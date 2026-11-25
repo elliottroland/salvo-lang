@@ -970,9 +970,26 @@ Conventions:
   `add(os, …)` is `proj(os) Str?`). An argument-less call assigned to an
   inferred local (`b = Mut List()`), which records no borrow and no fate
   link, takes the local's roots where its type leaves them unsaid: it holds
-  nothing of its own. A local never written keeps
-  its type as written (ROADMAP §0ce has the question). Struct fields,
+  nothing of its own. A call that binds a type variable from the open
+  local (unsaid then) binds it in the roots the write fixes, and its
+  result links to the arguments reaching them (`first_write_rooted`,
+  `add_joined_root_links`; `pick_or(os, () -> get(ys, 0) ?: …)` is a
+  `proj(ys) Str` that a change to `ys` poisons). Struct fields,
   obligations, handler state and type assertions still name their roots.
+* [proj-never-written] **A local written without its roots that nothing
+  writes is refused** (user, 2026-11-24, the answer after FL4f, option
+  (c); WP-F-late's FL4g): an open local [proj-first-write] whose `let`
+  wrote its type and that is still open when the body ends is
+  `proj-type:rootless` at its `let` (`refuse_never_written`), the
+  message saying to write the roots or use an owned element type. Not
+  refused: a local something wrote without fixing its roots (a fate
+  mutation, `open_written`: `remove_first(us)`, a write the first-write
+  rule does not learn), whose reads keep the written type; one read
+  inside a diagnostic's span (a write that failed to check: one mistake,
+  one diagnostic); one a loop's later walk fixes or writes. An inferred
+  local opened for its constant root ([proj-root-const]) is not refused:
+  nothing writing it, its recorded reads are typed again in the constant
+  root; a write reaching it without fixing its roots leaves it open.
 * [proj-query] **`proj?(place)` reports, per root of the place's value,
   where the value sits in it and whether it is live or poisoned there**
   (user decisions 2026-11-20, ROOTS_IN_TYPES.md §3.10): a compiler form
@@ -7114,15 +7131,37 @@ Conventions:
     ListIter<Mut Player>(squad)`, and the `next` beside it `T := proj(squad)
     Mut Player`, so the callback's parameter is a place in `squad`. The fill
     is matched with those places named as the parameter again. Only an
-    `?Iter` spread's `C` and its `iter` member bind so, and only where the
-    walk is seen to be minted from that one parameter: `C` occurs only as
-    one explicit parameter's whole type (`c: C`, `c: Mut C(?s)`), which the
-    clause keeps, and as an implicit's parameter — never an implicit's
-    result, the result, an effect's argument, a fn type's or another type's
-    argument — the body names the parameter only as a `for`'s subject or
-    `iter(c)`'s argument (no `copy(c)`, no capture, no call handing it on),
-    and the argument is a place; otherwise the roots stay unsaid and the
-    elements read-only (`Checker::source_places`, `only_minted_from`). The
+    `?Iter` spread's `C` and its `iter` member bind so: `C` occurs only as
+    explicit parameters' whole types (`c: C`, `c: Mut C(?s)`) and as an
+    implicit's parameter — never an implicit's result, the result, an
+    effect's argument, a fn type's or another type's argument; otherwise
+    the roots stay unsaid and the elements read-only
+    (`Checker::source_places`, `only_minted_from`).
+  * [iter-group-join] **A type variable has one type in the whole
+    signature, the join of what its occurrences bind** (user, 2026-11-24,
+    the answer after FL4f; WP-F-late's FL4g), by `proj(x) X <: proj(x | y)
+    X` (read-only positions covariant, writable invariant), as bare
+    occurrences [proj-type-var] and a read-only container beside a bare
+    argument already join. A source parameter the clause keeps and the
+    body names only as a `for`'s subject or `iter(c)`'s argument gives its
+    argument's roots (a place's, a temporary argument's own
+    [proj-root-temp]); `both(squad, other, f)` over `a: C, b: C` binds `It
+    := ListIter<Mut Player>(squad | other)` and `T := proj(squad | other)
+    Mut Player`, read-only through the join (`proj-handle:several-roots`).
+    A parameter the body names only as `copy(c)`'s argument
+    (`only_copied_from`) gives the call's own temporary root
+    (`call_temp_root`, spelled `name(…)`, ids beside `temp_roots`' but
+    never one of theirs): `total_copy(squad, f)`'s elements are
+    `proj(total_copy(…)) Player`, which a callback may write. A parameter
+    the body uses otherwise (a capture, a call handing it on, no clause
+    keeping it, a parameter it takes) gives its argument's roots *and*
+    the call's own root, a join: read-only and linked to the argument, so
+    `handon(squad, (p) -> { p.hp = 10 })` is `proj-independent:shared`.
+    An argument that is no place gives its temporary root or the roots its
+    type names; one giving none binds nothing.
+    A binding made with roots unsaid before every source argument was
+    typed is learned again from the sources (`relearn_from_sources`, at
+    each lead and at the winner). The
     instance is checked at the declaration up to its roots and `proj`
     [group-obligation]; what a call reads is the fill.
     A `?Iter<C, It, proj(?e) T>` binds its slot from the walk's `: Next`

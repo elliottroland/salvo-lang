@@ -4518,6 +4518,10 @@ struct Checker<'p, 'r> {
     /// `types::TEMP_ROOT_BASE` up, so a call checked again names the same
     /// temporary.
     temp_roots: std::cell::RefCell<HashMap<Key, u32>>,
+    /// [iter-group-join] The id of the place each call made for itself
+    /// (`call_temp_root`), by the call's key: from the same range as
+    /// `temp_roots`, never one of its ids.
+    call_temp_roots: std::cell::RefCell<HashMap<Key, u32>>,
     /// [node-id] The declaration the last key was in (`DeclIndex::key`).
     key_hint: std::cell::Cell<usize>,
     /// [fate-poison] [fate-move-mode] Every binding's links by the fate key
@@ -4724,6 +4728,23 @@ struct Checker<'p, 'r> {
     /// left the roots unsaid, and its reads): typed again in the roots the
     /// write fixes, the local's one type.
     open_reads: HashMap<u32, Vec<Key>>,
+    /// [proj-never-written] The `let` each open local whose type was written
+    /// without its roots was bound at (its name, its name's span): one
+    /// still open when the body ends is refused, since nothing says where
+    /// its values are.
+    open_sites: HashMap<u32, (String, Span)>,
+    /// [proj-first-write] Calls whose result type an open local's first
+    /// write rooted: their results link to the arguments that reach those
+    /// roots (`add_joined_root_links`).
+    first_write_rooted: HashSet<Key>,
+    /// [proj-never-written] Open locals something wrote (a fate mutation),
+    /// whether or not the write fixed their roots; and where each open
+    /// local was read.
+    open_written: HashSet<u32>,
+    open_read_spans: HashMap<u32, Vec<Span>>,
+    /// [proj-root-const] Each inferred local opened for its constant root,
+    /// with the type it had: one nothing writes keeps it.
+    const_open: HashMap<u32, Ty>,
     /// [proj-first-write] Locals whose roots a first write fixed: a later
     /// write into another root is `var-no-widen:roots`.
     write_fixed: HashSet<u32>,
@@ -5221,6 +5242,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             write_call: None,
             next_var_id: 0,
             temp_roots: std::cell::RefCell::new(HashMap::new()),
+            call_temp_roots: std::cell::RefCell::new(HashMap::new()),
             key_hint: std::cell::Cell::new(0),
             fate_log: HashMap::new(),
             fate_meta: HashMap::new(),
@@ -5269,6 +5291,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             annotated_locals: HashSet::new(),
             open_roots: HashSet::new(),
             open_reads: HashMap::new(),
+            open_sites: HashMap::new(),
+            first_write_rooted: HashSet::new(),
+            open_written: HashSet::new(),
+            open_read_spans: HashMap::new(),
+            const_open: HashMap::new(),
             write_fixed: HashSet::new(),
             lambda_over_borrows: false,
             lambda_lent_exp: None,
@@ -5634,10 +5661,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.next_var_id = 0;
         self.write_drops.clear();
         self.temp_roots.borrow_mut().clear();
+        self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
         self.open_roots.clear();
         self.open_reads.clear();
+        self.open_sites.clear();
+        self.first_write_rooted.clear();
+        self.open_written.clear();
+        self.open_read_spans.clear();
+        self.const_open.clear();
         self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
@@ -12073,6 +12106,31 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// and then the caller's variables bind from the instantiated candidate.
     /// Anything ambiguous or absent is left alone: [implicit-resolve] reports
     /// it at the end of the call, and one mistake gets one diagnostic.
+    /// [iter-group] What a call's arguments bound with roots unsaid (`T :=
+    /// proj Mut Player`, the element a callback is lent before anything says
+    /// where it lives, or before every source argument is typed) is learned
+    /// again from the call's sources (`implicit_sources`): kept only where
+    /// it is the same type with its roots said.
+    fn relearn_from_sources(&mut self, key: Option<DeclId>, callee_generics: &HashSet<String>, subst: &mut HashMap<String, Ty>, named: &[ast::NamedArg]) {
+        if self.implicit_sources.is_empty() {
+            return;
+        }
+        let unsaid: Vec<(String, Ty)> = callee_generics.iter().filter_map(|g| subst.get(g).filter(|b| self.has_unsaid_roots(b)).map(|b| (g.clone(), b.clone()))).collect();
+        if unsaid.is_empty() {
+            return;
+        }
+        let mut trial = subst.clone();
+        for (g, _) in &unsaid {
+            trial.remove(g);
+        }
+        self.extend_subst_from_implicits(key, callee_generics, &mut trial, named);
+        for (g, b) in unsaid {
+            if let Some(t) = trial.get(&g).filter(|t| !self.has_unsaid_roots(t) && unsay_links(t) == unsay_links(&b)) {
+                subst.insert(g, t.clone());
+            }
+        }
+    }
+
     fn extend_subst_from_implicits(
         &mut self,
         key: Option<DeclId>,
@@ -12982,10 +13040,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.next_var_id = 0;
         self.write_drops.clear();
         self.temp_roots.borrow_mut().clear();
+        self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
         self.open_roots.clear();
         self.open_reads.clear();
+        self.open_sites.clear();
+        self.first_write_rooted.clear();
+        self.open_written.clear();
+        self.open_read_spans.clear();
+        self.const_open.clear();
         self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
@@ -13324,7 +13388,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // parameters.)
         self.root_declared_claims();
         let saved_mut_paths = std::mem::take(&mut self.own_mut_paths);
+        let errors_at = self.out.errors.len();
         self.check_block_value(body);
+        self.refuse_never_written(errors_at);
         // [deduce-field] A written field entry is a promise about *where*
         // this body mutates, and the caller's precision rests on it: every
         // mutation the body performed must be covered by a declared path,
@@ -15755,6 +15821,52 @@ impl<'p, 'r> Checker<'p, 'r> {
         matches!(arg, Some(Expr::Ident(id)) if self.lookup(&id.name).is_some_and(|v| self.write_fixed.contains(&v.id)))
     }
 
+    /// [proj-never-written] A local whose type was written without its
+    /// roots and that nothing in the body writes is refused at its `let`
+    /// (`let vs: Mut List<proj Str> = Mut List()` only read): no write says
+    /// where its values are, so its type says nothing a reader could rely
+    /// on. A binding a loop's later walk fixed is not refused for an
+    /// earlier walk's; one something wrote without fixing its roots (a
+    /// write the first-write rule does not learn: a named argument, a
+    /// variadic, an assignment) keeps its written type, and one read
+    /// inside a diagnostic's span is not refused twice.
+    fn refuse_never_written(&mut self, errors_at: usize) {
+        // A binding some walk wrote, or whose reads an error covers (a write
+        // that did not check), is not refused.
+        let errs: Vec<Span> = self.out.errors[errors_at.min(self.out.errors.len())..].iter().filter(|d| d.file == self.file_idx).map(|d| d.span).collect();
+        let excused = |id: &u32| {
+            !self.open_roots.contains(id)
+                || self.open_written.contains(id)
+                || self.open_read_spans.get(id).is_some_and(|rs| rs.iter().any(|r| errs.iter().any(|e| e.start <= r.start && r.end <= e.end)))
+        };
+        let fixed: HashSet<Span> = self.open_sites.iter().filter(|(id, _)| excused(id)).map(|(_, (_, sp))| *sp).collect();
+        let mut open: Vec<(String, Span)> = self.open_sites.iter().filter(|(id, _)| !excused(id)).map(|(_, site)| site.clone()).filter(|(_, sp)| !fixed.contains(sp)).collect();
+        open.sort_by_key(|(_, sp)| (sp.start, sp.end));
+        open.dedup_by_key(|(_, sp)| *sp);
+        for (name, span) in open {
+            let place = format!(
+                "nothing writes `{name}`, so no write says where its values are; write the roots in its type (`proj(xs) T`, `View<T>(xs)` for values in `xs`), or use an owned element type"
+            );
+            self.error(span, messages::proj_type_rootless(&place));
+        }
+        self.open_sites.clear();
+        // [proj-root-const] An inferred local opened for its constant root
+        // that nothing wrote keeps the type it had: what was recorded of it
+        // is typed in it again. One a write reached without fixing its
+        // roots keeps the open type, as a written local does.
+        for (id, had) in std::mem::take(&mut self.const_open) {
+            if !self.open_roots.contains(&id) || self.open_written.contains(&id) {
+                continue;
+            }
+            for key in self.open_reads.remove(&id).unwrap_or_default() {
+                let Some(t) = self.out.expr_ty.get(&key) else { continue };
+                if let Some(f) = fill_roots_from_as(t, &had, true) {
+                    self.out.expr_ty.insert(key, f);
+                }
+            }
+        }
+    }
+
     /// [proj-first-write] A call writing a local whose roots are open (an
     /// argument at a writable parameter) fixes them from what the call's
     /// other arguments bind there (`add(us, get(xs, 0) ?: …)` makes `us` a
@@ -15762,10 +15874,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// initializer; a later write into another root of a local so fixed is
     /// `var-no-widen:roots`. Only for a call whose arguments are its
     /// explicit parameters in order.
-    fn first_write_roots(&mut self, decl: &'p FnDecl, args: &[&'p Expr], arg_tys: &[Ty], callee_generics: &HashSet<String>) {
+    fn first_write_roots(&mut self, decl: &'p FnDecl, args: &[&'p Expr], arg_tys: &[Ty], callee_generics: &HashSet<String>) -> Vec<(Ty, Ty)> {
+        let mut fixes: Vec<(Ty, Ty)> = Vec::new();
         let explicit: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
         if explicit.len() != args.len() || arg_tys.len() != args.len() || explicit.iter().any(|p| p.variadic) {
-            return;
+            return fixes;
         }
         let targets: Vec<(usize, String, u32)> = args
             .iter()
@@ -15776,7 +15889,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             })
             .collect();
         if targets.is_empty() {
-            return;
+            return fixes;
         }
         let saved = self.enter_generics(&decl.generics);
         let raw: Vec<Ty> = explicit.iter().map(|p| self.lower_type(&p.ty)).collect();
@@ -15821,12 +15934,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.out.expr_ty.insert(key, f);
                     }
                 }
+                fixes.push((raw[i].clone(), filled));
             } else if !(crate::types::links_fit(&filled, &have) && crate::types::links_fit(&have, &filled)) {
                 let declared = self.lookup(&name).map(|v| v.declared.clone()).unwrap_or_else(|| have.clone());
                 let shown = self.first_write_shown(Some(args[i]), fill_roots_from(&declared, &crate::types::join_links(&have, &filled)));
                 self.error(args[i].span(), messages::var_no_widen_roots(&name, &filled, &have, &shown, true));
             }
         }
+        fixes
     }
 
     /// [proj-root-none] Whether `ty` holds a struct some but not all of whose
@@ -15965,7 +16080,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// it.
     fn add_joined_root_links(&self, value: &Expr, bind_span: Span, links: &mut Vec<FateLink>) {
         let Expr::Call { args, span, .. } = value else { return };
-        if links.is_empty() || !self.out.borrows.get(&self.key(*span)).is_some_and(|b| b.kind == BorrowKind::View) {
+        // [proj-first-write] A call whose result type was rooted by an open
+        // local's first write (`pick_or(os, () -> get(ys, 0) ?: …)`'s
+        // `proj(ys) Str`) borrows what its type says, as a viewing one does.
+        let viewing = !links.is_empty() && self.out.borrows.get(&self.key(*span)).is_some_and(|b| b.kind == BorrowKind::View);
+        if !viewing && !self.first_write_rooted.contains(&self.key(*span)) {
             return;
         }
         let Some(ty) = self.out.ty_of(self.file_idx, *span) else { return };
@@ -23273,6 +23392,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let Some(var) = self.lookup(name) else { return };
         let (id, links) = (var.id, var.links.clone());
+        if self.open_roots.contains(&id) {
+            self.open_written.insert(id);
+        }
         if !links.is_empty() {
             // [proj-infer] A variable whose every link is *held* is an owned
             // object that merely projects its roots (a pass over a list):
@@ -30971,6 +31093,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.open_roots.insert(id);
                             let keys = vec![self.key(pid.span), self.key(value.span())];
                             self.open_reads.insert(id, keys);
+                            self.open_sites.insert(id, (pid.name.clone(), pid.span));
                         } else if ann_unsaid {
                             self.write_fixed.insert(id);
                         }
@@ -30986,6 +31109,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if !v.declared.is_proj() && !roots.is_empty() && roots.iter().all(crate::types::is_const_root) {
                             let id = v.id;
                             let open = unsay_links(&v.declared);
+                            self.const_open.insert(id, v.declared.clone());
                             if let Some(v) = self.lookup_mut(&pid.name) {
                                 v.declared = open.clone();
                                 v.narrowed = open;
@@ -32345,6 +32469,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let Some(v) = self.lookup(&id.name).filter(|v| self.open_roots.contains(&v.id)) {
                 let (vid, key) = (v.id, self.key(expr.span()));
                 self.open_reads.entry(vid).or_default().push(key);
+                self.open_read_spans.entry(vid).or_default().push(expr.span());
             }
         }
         if let Some(exp) = expected {
@@ -42306,18 +42431,24 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `It := ListIter<Mut Player>(squad)` and `T := proj(squad) Mut Player`,
     /// as `List<T> : Iter<self, ListIter<T>(self), proj(self) T>` says.
     ///
-    /// Only a `?Iter<C, It, T>` spread's `C` binds so, and only where the
-    /// signature and the body show that the walk is minted from that one
-    /// parameter: `C` occurs in the signature only as one explicit
-    /// parameter's whole type (`c: C`, `c: Mut C(?s)`), which the clause
-    /// keeps, and as an implicit's parameter — never an implicit's result,
-    /// the result, an effect's argument, a fn type's or another type's
-    /// argument — and the body names that parameter only as a `for`'s
-    /// subject or as `iter(c)`'s argument (no `copy(c)`, no lambda over
-    /// it, no call handing it on). The argument given there (among the
-    /// first `typed`) must be a place. Otherwise nothing is bound, and the
-    /// roots stay unsaid (read-only elements, as before).
-    fn source_places(&self, key: Option<DeclId>, decl: &FnDecl, args: &[&Expr], typed: usize) -> HashMap<String, Vec<Ty>> {
+    /// Only a `?Iter<C, It, T>` spread's `C` binds so, where `C` occurs in
+    /// the signature only as explicit parameters' whole types (`c: C`, `c:
+    /// Mut C(?s)`) and as an implicit's parameter — never an implicit's
+    /// result, the result, an effect's argument, a fn type's or another
+    /// type's argument. [iter-group-join] `C` has one type in the whole
+    /// signature, the join of what its occurrences bind: each such
+    /// parameter the clause keeps and the body names only as a `for`'s
+    /// subject or as `iter(c)`'s argument gives its argument's roots (a
+    /// place's, a temporary argument's own root, or the roots a computed
+    /// argument's type names), so `both(squad, other, …)` binds `It :=
+    /// ListIter<Mut Player>(squad | other)`; a parameter the body names
+    /// only as `copy(c)`'s argument gives the call's own temporary root
+    /// (`call_temp_root`): what the body hands out lives in a place it
+    /// made, for the call; one it uses any other way (a lambda over it, a
+    /// call handing it on, no clause keeping it) gives both, a join. An
+    /// argument not yet typed (beyond the first `typed`), or one naming no
+    /// root, binds nothing.
+    fn source_places(&self, key: Option<DeclId>, decl: &FnDecl, args: &[&Expr], typed: usize, call: (&str, Span)) -> HashMap<String, Vec<Ty>> {
         let mut out: HashMap<String, Vec<Ty>> = HashMap::new();
         if decl.params.iter().any(|p| p.variadic) || decl.body.is_none() {
             return out;
@@ -42372,8 +42503,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let mut roots: Vec<Ty> = Vec::new();
             let mut ok = true;
-            let mut given: Vec<&str> = Vec::new();
+            let mut given = 0usize;
+            // Whether the body walks something no argument's root holds (a
+            // copy, a parameter it takes or hands on): what it hands out is
+            // in a place the callee made, for the call.
+            let mut made = false;
             let mut ai = 0usize;
+            let add = |rs: Vec<Ty>, roots: &mut Vec<Ty>| {
+                for r in rs {
+                    if !roots.iter().any(|x| crate::types::same_root(x, &r)) {
+                        roots.push(r);
+                    }
+                }
+            };
             for p in decl.params.iter().filter(|p| !p.implicit) {
                 let at = ai;
                 ai += 1;
@@ -42385,32 +42527,45 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     continue;
                 }
-                given.push(p.name.name.as_str());
+                given += 1;
+                let body = decl.body.as_ref();
+                // A body that walks only copies of the parameter walks a
+                // place it made: none of the argument's.
+                if body.is_some_and(|b| only_copied_from(b, &p.name.name)) {
+                    made = true;
+                    continue;
+                }
                 let kept = decl.deductions.iter().flatten().all(|d| !(d.param_name().is_some_and(|n| n.name == p.name.name) && matches!(d.kind, ast::DeductionKind::Moved | ast::DeductionKind::Deferred)))
                     && decl.deductions.as_ref().is_some_and(|ds| ds.iter().any(|d| d.param_name().is_some_and(|n| n.name == p.name.name) || matches!(d.kind, ast::DeductionKind::KeepAll)));
-                if !kept || !decl.body.as_ref().is_some_and(|b| only_minted_from(b, &p.name.name)) {
-                    ok = false;
-                    break;
+                // Otherwise the walk may be of the argument (handed on,
+                // captured, taken): its roots are in the join, and so, where
+                // the body walks it otherwise than by minting, is a place
+                // the call made.
+                if !kept || !body.is_some_and(|b| only_minted_from(b, &p.name.name)) {
+                    made = true;
                 }
                 let Some(arg) = args.get(at).filter(|_| at < typed) else {
                     ok = false;
                     break;
                 };
-                let Some(place) = self.place_of(arg) else {
-                    ok = false;
-                    break;
+                // [proj-root-temp] A temporary argument is a place of its
+                // own; one forwarding a view is in the roots its type names.
+                let rs = match self.place_of(arg) {
+                    Some(place) => self.place_link_roots(&place),
+                    None => self.out.ty_of(self.file_idx, arg.span()).and_then(|t| self.temp_root_of(arg, t).map(|r| vec![r]).or_else(|| Some(self.arg_type_roots(t)))),
                 };
-                let Some(rs) = self.place_link_roots(&place) else {
-                    ok = false;
-                    break;
-                };
-                for r in rs {
-                    if !roots.iter().any(|x| crate::types::same_root(x, &r)) {
-                        roots.push(r);
+                match rs {
+                    Some(rs) if !rs.is_empty() => add(rs, &mut roots),
+                    _ => {
+                        ok = false;
+                        break;
                     }
                 }
             }
-            if ok && given.len() == 1 && !roots.is_empty() {
+            if ok && made {
+                add(vec![self.call_temp_root(call.0, call.1)], &mut roots);
+            }
+            if ok && given > 0 && !roots.is_empty() {
                 out.insert(v.to_string(), roots);
             }
         }
@@ -42987,10 +43142,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let key = self.key(arg.span());
+        let made = self.call_temp_roots.borrow().len();
         let mut ids = self.temp_roots.borrow_mut();
-        let next = crate::types::TEMP_ROOT_BASE + ids.len() as u32;
+        let next = crate::types::TEMP_ROOT_BASE + (made + ids.len()) as u32;
         let id = *ids.entry(key).or_insert(next);
         Some(crate::types::temp_root(temp_spelling(arg), id))
+    }
+
+    /// [proj-root-temp] The root naming the place a call made for itself
+    /// (what a callee walks that no argument's root holds, `copy(c)`): a
+    /// temporary of the call's own, spelled `name(…)`, the same each time
+    /// the call is checked.
+    fn call_temp_root(&self, name: &str, span: Span) -> Ty {
+        let key = self.key(span);
+        let taken = self.temp_roots.borrow().len();
+        let mut ids = self.call_temp_roots.borrow_mut();
+        let next = crate::types::TEMP_ROOT_BASE + (taken + ids.len()) as u32;
+        let id = *ids.entry(key).or_insert(next);
+        crate::types::temp_root(format!("{name}(…)"), id)
     }
 
     /// [proj-root-subst] `ty` (a callee's parameter or result type) with each
@@ -43490,11 +43659,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let mut subst = std::mem::take(&mut pool[pi].subst);
                     let generics = pool[pi].generics.clone();
                     let sources = match &candidates[pool[pi].index] {
-                        CallCand::Fn(entry) => self.source_places(key, entry.decl, args, i),
+                        CallCand::Fn(entry) => self.source_places(key, entry.decl, args, i, (name, span)),
                         _ => HashMap::new(),
                     };
                     let outer = std::mem::replace(&mut self.implicit_sources, sources);
                     self.extend_subst_from_implicits(key, &generics, &mut subst, named);
+                    self.relearn_from_sources(key, &generics, &mut subst, named);
                     self.implicit_sources = outer;
                     // [fn-lambda] A lambda's return may be what the call's
                     // result is going to: a type parameter only the return
@@ -43619,7 +43789,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // walks places as a walk given here would.
                     if let Some(pi) = lead {
                         if let CallCand::Fn(entry) = &candidates[pool[pi].index] {
-                            if !self.source_places(candidates[pool[pi].index].key(), entry.decl, args, i).is_empty() {
+                            if !self.source_places(candidates[pool[pi].index].key(), entry.decl, args, i, (name, span)).is_empty() {
                                 typed.extend(pool[pi].generics.iter().filter_map(|g| pool[pi].subst.get(g)).filter(|t| self.views_places(t) || self.views_a_list_of_borrows(t)).cloned());
                             }
                         }
@@ -44526,11 +44696,30 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let callee_generics: HashSet<String> =
             best.decl.generics.iter().map(|g| g.name.clone()).collect();
-        let subst = best.subst.clone();
+        let mut subst = best.subst.clone();
         let decl = best.decl;
         let best_key = best.key;
         if !typed_only && named.is_empty() {
-            self.first_write_roots(decl, args, &arg_tys, &callee_generics);
+            // [proj-first-write] What the call bound from an open local's
+            // roots, unsaid then, is in the roots its first write fixed
+            // (`pick_or(os, () -> get(ys, 0) ?: …)`'s `T`).
+            for (raw, filled) in self.first_write_roots(decl, args, &arg_tys, &callee_generics) {
+                let unsaid: Vec<String> = subst.iter().filter(|(_, b)| self.has_unsaid_roots(b)).map(|(g, _)| g.clone()).collect();
+                let mut trial = subst.clone();
+                for g in &unsaid {
+                    trial.remove(g);
+                }
+                if unify(&raw, &filled, &mut trial) {
+                    for g in unsaid {
+                        if let (Some(t), Some(b)) = (trial.get(&g), subst.get(&g)) {
+                            if !self.has_unsaid_roots(t) && unsay_links(t) == unsay_links(b) {
+                                subst.insert(g, t.clone());
+                                self.first_write_rooted.insert(self.key(span));
+                            }
+                        }
+                    }
+                }
+            }
         }
         // [linear-defer] The escape check: in a mixed send member, a
         // reply parameter handed to any callee but the discharge (std's
@@ -44742,28 +44931,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        let sources = self.source_places(best_key, decl, args, args.len());
+        let sources = self.source_places(best_key, decl, args, args.len(), (name, span));
         // [iter-group] What the arguments bound with roots unsaid (`T :=
         // proj Mut Player`, the element a callback is lent before anything
         // says where it lives) is learned again from the sources: kept only
         // where it is the same type with its roots said.
         let outer = std::mem::replace(&mut self.implicit_sources, sources.clone());
         self.extend_subst_from_implicits(best_key, &callee_generics, &mut subst, named);
-        if !sources.is_empty() {
-            let unsaid: Vec<(String, Ty)> = callee_generics.iter().filter_map(|g| subst.get(g).filter(|b| self.has_unsaid_roots(b)).map(|b| (g.clone(), b.clone()))).collect();
-            if !unsaid.is_empty() {
-                let mut trial = subst.clone();
-                for (g, _) in &unsaid {
-                    trial.remove(g);
-                }
-                self.extend_subst_from_implicits(best_key, &callee_generics, &mut trial, named);
-                for (g, b) in unsaid {
-                    if let Some(t) = trial.get(&g).filter(|t| !self.has_unsaid_roots(t) && unsay_links(t) == unsay_links(&b)) {
-                        subst.insert(g, t.clone());
-                    }
-                }
-            }
-        }
+        self.relearn_from_sources(best_key, &callee_generics, &mut subst, named);
         self.implicit_sources = outer;
         if let Some(sig) = self.written_sig(decl) {
             for occ in &sig.slots {
@@ -47891,7 +48066,9 @@ fn fill_roots_from_as(have: &Ty, from: &Ty, unsaid_only: bool) -> Option<Ty> {
         (Ty::Union(xs), Ty::Union(fs)) if xs.len() == fs.len() => Some(Ty::Union(xs.iter().zip(fs).map(|(x, f)| fill_roots_from_as(x, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?)),
         (Ty::Tuple(xs), Ty::Tuple(fs)) if xs.len() == fs.len() => Some(Ty::Tuple(xs.iter().zip(fs).map(|(x, f)| fill_roots_from_as(x, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?)),
         (Ty::Array(x), Ty::Array(f)) => Some(Ty::Array(Box::new(fill_roots_from_as(x, f, unsaid_only)?))),
-        (_, Ty::Var(_)) | (_, Ty::Unknown) => Some(have.clone()),
+        // A keyed container's identity is no root: whatever `from` says of
+        // it (a binder no argument bound, `?hash`), `have`'s stands.
+        (_, Ty::Var(_)) | (_, Ty::Unknown) | (Ty::FnName(_), Ty::FnName(_)) => Some(have.clone()),
         _ => (crate::types::same_shape(have, from)).then(|| have.clone()),
     }
 }
@@ -48563,6 +48740,30 @@ fn only_minted_from(body: &ast::Block, name: &str) -> bool {
     let mut u = Uses { name, all: 0, minted: 0 };
     salvo_syntax::visit::walk_block(&mut u, body);
     u.all == u.minted
+}
+
+/// [iter-group-join] Whether `body` names `name` (and names it at least
+/// once) only as the one argument of a `copy` call: what it walks of it is
+/// then a copy, a place the body made.
+fn only_copied_from(body: &ast::Block, name: &str) -> bool {
+    struct Uses<'a> {
+        name: &'a str,
+        all: usize,
+        copied: usize,
+    }
+    impl salvo_syntax::visit::Visitor for Uses<'_> {
+        fn visit_expr(&mut self, e: &Expr) {
+            let is_it = |x: &Expr| matches!(x, Expr::Ident(id) if id.name == self.name);
+            match e {
+                Expr::Ident(id) if id.name == self.name => self.all += 1,
+                Expr::Call { callee, args, named, .. } if matches!(&**callee, Expr::Ident(f) if f.name == "copy") && named.is_empty() && args.len() == 1 && is_it(&args[0]) => self.copied += 1,
+                _ => {}
+            }
+        }
+    }
+    let mut u = Uses { name, all: 0, copied: 0 };
+    salvo_syntax::visit::walk_block(&mut u, body);
+    u.all > 0 && u.all == u.copied
 }
 
 /// Whether the written type `t` names the type variable `v` anywhere.

@@ -648,6 +648,15 @@ write is of the same type. What a call finds in it before the first write
 is in the local itself: `let f = remove_first(us)` before any `add(us, …)`
 is a `proj(us) Str?`, and the write that follows ends it.
 
+A local whose type leaves its roots off and that nothing writes is an
+error: no write says where its values are. Write the roots in its type, or
+use an owned element type:
+
+```salvo
+let vs: Mut List<proj Str> = Mut List()     // error: nothing writes `vs`
+println(size(vs))
+```
+
 ## Locators: functions that answer a projection
 
 A function whose result is a projection is a **locator**. Its body answers a
@@ -2669,9 +2678,31 @@ as a `for`'s subject (or in `iter(c)`) and keeps it, and its signature has
 no other way to a `C`. std's instances say what such a walk is: `List<T> :
 Iter<self, ListIter<T>(self), proj(self) T>`. So the call binds the walk
 to the place given for `c` and the elements to places in it, with no roots
-written. A source the call makes on the spot (`total(List(1, 2), …)`), a
-body that walks a copy of `c`, or one taking two sources binds no places,
-and the elements are read as values.
+written. A source the call makes on the spot (`total(List(1, 2), …)`) is
+a place of its own, for the call.
+
+A type variable has one type in the whole signature, the join of what its
+occurrences bind, so a function taking two sources walks places in both:
+
+```salvo
+fn both<C, It, T>(a: C, b: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => a, b, f {
+    let sum = 0
+    for x in a { sum = sum + f(x) }
+    for y in b { sum = sum + f(y) }
+    return sum
+}
+
+both(squad, bench, (p) -> p.hp)   // It := ListIter<Mut Player>(squad | bench), T := proj(squad | bench) Mut Player
+```
+
+A projection into several roots can be read, not written through, as
+anywhere else. A body that walks only a `copy(c)` hands out elements in a
+place the call made for itself: they live for the call, and a callback may
+write them, since nothing of the caller's is. A body that uses its source
+otherwise (hands it on, captures it, or does not say it keeps it) may walk
+the argument as given, so its elements are in the join of the argument's
+roots and the call's own place, and a writing callback over them is
+refused as sharing the argument.
 
 Writing the elements is the second case of [Type variables and
 roots](#type-variables-and-roots): the source and a writing callback reach

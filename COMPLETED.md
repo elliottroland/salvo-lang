@@ -155,6 +155,81 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A type variable joins what its occurrences bind, implicit groups' included, and a local nothing writes must say its roots (WP-F-late's tenth slice, FL4g, of ROOTS_BUILD_PLAN.md; [iter-group-join] [proj-never-written] [proj-first-write])
+
+The user's answers after FL4f (ROADMAP §0ce), built:
+
+- **One type per type variable, the join of its occurrences** (answer 1):
+  `source_places` takes every explicit parameter whose whole type is the
+  `?Iter` source's `C`, not just one, joining their arguments' roots: a
+  kept parameter the body only mints from gives its argument's (a place's,
+  or a temporary argument's own root); a parameter the body walks
+  otherwise (`copy(c)`, a capture, a call handing it on, one not kept)
+  gives, where the body names it only as `copy(c)`'s argument, the
+  call's own temporary root (`call_temp_root`, `name(…)`), and where it
+  uses it any other way, the join of the argument's roots and that root
+  (review caught the first cut, which gave the temporary root alone to a
+  walk that may be the argument's: a writing callback could then reach
+  the caller's elements unchecked, and a result taken from them was
+  linked to nothing). So
+  `both(squad, other, f)` binds `It := ListIter<Mut Player>(squad |
+  other)` and `T := proj(squad | other) Mut Player`, and `total_copy(squad,
+  f)` hands `f` a `proj(total_copy(…)) Player`. The first cut still typed
+  `both`'s lambda rootless: the lead's implicits had bound `T` when only
+  `a` was typed; `relearn_from_sources` (factored out of
+  `resolve_named_call`, now also at each lead in `select_among`) learns a
+  binding with unsaid roots again once the sources are typed.
+- **A local nothing writes** (answer 2): an open local whose `let` wrote
+  its type without roots and that is still open when the body ends is
+  `proj-type:rootless` at the `let` (`refuse_never_written`, `open_sites`;
+  the message says to write the roots or use an owned element type). Review
+  narrowed it to what nothing writes: a local some write reached without
+  fixing its roots (`remove_first(us)`, a form `first_write_roots` does
+  not learn; `open_written`, set by a fate mutation) keeps its written
+  type, and a local read inside another diagnostic is not refused again
+  (call 35). An inferred local opened for its constant root keeps its
+  constant-rooted type instead (call 36).
+- **The remaining rootless expression types** (13 at 8b13dd15): the six
+  `?Iter` lambdas are rooted by the join; the never-written reads are
+  refused; `pick_or(os, () -> get(ys, 0) ?: …)` through an open `os` is
+  `proj(ys) Str` (call 34: the call's type variable is bound again in the
+  roots the first write fixed, and its result links to `ys`, which the
+  consistency check asked for); the rest are refused programs (`waitfor`'s
+  rootless reply). Probe after: **0 rootless expression types outside
+  bodies with errors**; the bindings with unsaid roots left are open
+  locals before their first write.
+- A keyed container's identity no longer stops a first write (call 37):
+  `put(m, w, 1)` fixes an open `Mut Map<Peek<Cell>, Int>`.
+
+Meaning sweep (checker data):
+`places/iterators.sv` (`a_source_has_one_type_the_join_of_its_parameters`,
+renamed): `both`'s `p` is `proj(squad | other) Player` (was `proj
+Player`); `total_copy`'s is in its temporary (its `type?` removed: a
+temporary's root cannot be written in a type); **`each_copy(squad, (p) ->
+{ p.hp = 10 })` is accepted** (was `proj-handle:no-place-write`): it
+writes the callee's copy, whose elements are a place the call made (Rust
+still refuses the program at emit, "this iterator hands out writable
+places", and Kotlin's generic `copy(c)` is refused as before, so nothing
+runs that did not). `places/root_slots.sv`: `vs` and `us`, never written,
+are `proj-type:rootless`. `places/first_write_roots.sv`: `found_elsewhere`'s `_r` is `proj(ys)
+Str` (was `proj Str`); new `found_elsewhere_changed`
+(`fate-poison:shared-root` after `add(ys, …)`); `os2`, read only inside
+the `var-no-widen:roots` error, is not refused again. New cases:
+`iterators.sv#a_source_walked_otherwise_than_by_minting_joins_the_call_s_own_place`
+(`handon`, `noclause`, `both_w` with writing callbacks:
+`proj-independent:shared`, where 8b13dd15 said
+`proj-handle:no-place-write`, one report per source for `both_w`) and
+`root_slots.sv#a_local_written_without_roots_is_refused_only_where_nothing_writes_it`.
+`places/views.sv`'s maps
+are fixed by their `put` and stay as annotated. On both backends
+`both(squad, other, f)` behaves as before (Rust's
+`rs-generic-proj:shape` refusal, now naming `proj(squad | other) Mut
+Player`; Kotlin runs it).
+Goldens, emitted code, `examples/*` and `modules/aws` byte-identical.
+Found and recorded (ROADMAP §0ce, "Found by WP-F-late's FL4g"): the same
+`pick_or` call over an *annotated* `os: Mut List<proj(ys) Str>` is not
+poisoned by a change to `ys`, at 8b13dd15 too.
+
 ### 2026-11-25 — An open local is one type from its binding, and what a call finds in it before its first write is in it (WP-F-late's ninth slice, FL4f's second commit, of ROOTS_BUILD_PLAN.md; [proj-first-write])
 
 The open-local residue, as far as the decisions made settle it (ROADMAP

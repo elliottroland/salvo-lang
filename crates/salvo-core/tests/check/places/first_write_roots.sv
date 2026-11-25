@@ -131,11 +131,23 @@ fn pick_or<T>(xs: Mut List<T>, f: () -> T) -> T => xs, f {
     return remove_first(xs) ?: f()
 }
 
+// What such a call answers is in the roots its type says: a change there
+// reaches it.
+fn found_elsewhere_changed() -> None {
+    let ys = Mut List("a")
+    let os = Mut List<proj Str>()
+    let r = pick_or(os, () -> get(ys, 0) ?: unreachable!())
+    add(ys, "b")
+    //~ error[fate-poison:shared-root]
+    let _q = r
+}
+
 fn found_elsewhere(ys: List<Str>, zs: Mut List<Str>) -> None => ys {
     let os = Mut List<proj Str>()
     let _r = pick_or(os, () -> get(ys, 0) ?: unreachable!())
-    // Its roots are unsaid: `os`'s element type, open when the call binds it.
-    //~ type[proj Str]
+    // `os`'s first write is this call, which binds `T` from the fn value's
+    // result: `os` is a `Mut List<proj(ys) Str>`, and so is what it answers.
+    //~ type[proj(ys) Str]
     type?(_r)
     let b = filter(ys, (s) -> size(s) > 0)
     let _n = size(b)
@@ -144,6 +156,8 @@ fn found_elsewhere(ys: List<Str>, zs: Mut List<Str>) -> None => ys {
     //~ error[var-no-widen:roots]
     b = c.copy()
     // Over an open local too: the copy is in `os` (what is found in it).
+    // Nothing writes `os2`, but its one read is the error below: one
+    // mistake, one diagnostic.
     let os2 = Mut List<proj Str>()
     //~ error[var-no-widen:roots]
     b = os2.copy()

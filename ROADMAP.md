@@ -1892,49 +1892,69 @@ WP-C2 entry, "C2's first slice"):
      gates are defensive: no program found reaches them with unsaid roots
      (`b = os.copy()` over an open `os` is `proj(os)` by call 31 and
      refused by roots), so no test exercises them.
-- **Questions from WP-F-late's FL4f (for the user; the FL5 assertion and
-  the wildcard's retirement wait on them)**: the probe after FL4f's second
-  commit shows **no bridge fill** (no binding with unsaid roots has a fate
-  link to fill them from) and **13 rootless expression types** (14 with
-  the commit's own guard test), in three classes: two the plan's
-  decisions do not settle or settle at a cost to confirm, one refused:
-  1. *A lambda over a source `?Iter` cannot bind to one parameter*
-     (`total_copy(squad, (p) -> …)` walking `copy(c)`, `both(squad, other,
-     (p) -> …)` walking two sources; `places/iterators.sv`, 6 sites; the
-     elements are read-only, `source_places`). Options: (a) the join of
-     the `C`-typed arguments' roots (`proj(squad | other) Player`;
-     `total_copy`'s copy is then claimed in `squad`, which holds for reads
-     and refuses more than needed); (b) the call's temporary root
-     (`proj(total_copy(squad, …)) Player`: the element lives in the callee,
-     for the call); (c) refuse such a callee's signature (`?Iter` whose
-     source is not one parameter) or the call. Recommendation: (b) for a
-     callee walking anything but its parameters (a copy), (a) where it
-     walks several parameters: each says where the element really is.
-  2. *A local whose type leaves roots unsaid and that nothing writes*
-     (`let vs: Mut List<proj Str> = Mut List()` read by `size(vs)`,
-     `places/root_slots.sv`, 4 sites; and a value a fn value gives through
-     one before its first write, `pick_or(os, () -> …)`, 1 site). Plan §6
-     reads the user's answer 2 as "its reads are typed `None`"; building
-     that costs more than it looked: `proj(None) T` is `T`, an owned
-     element, so every recorded fact of the local (its initializer, that
-     call's type arguments, the annotation's lowering the IR reads, each
-     read and what is derived from one) must be re-typed at the end of the
-     body, and Rust's element type changes (`Vec<String>` for
-     `Vec<&str>`). Keep (a) `None` at that cost, or switch to (b) roots in
-     the local itself (`Mut List<proj(vs) Str>`: it holds only what is in
-     it, which is nothing; nothing emitted changes), or (c) refuse
-     (`proj-type:rootless` where no write fixes the roots: write them, or
-     drop `proj`)? Recommendation: (c), which keeps "a type says where its
-     values are" with no special root; (b) if a program should be able to
-     declare an unused container of views.
-  3. *A `waitfor` reply of a rootless projection type and a fn type's
-     unsaid view parameter* (`places/canbe_proj.sv`, `places/views.sv`'s
-     `made`): refused programs (call 18). The FL5 assertion would skip a
-     body with errors; no decision needed unless the user wants the
-     refusal to come first.
+  33. **FL4g: a source the body names only as `copy(c)`'s argument gives
+     the call's own temporary root alone; one it uses otherwise (a
+     capture, a call handing it on, no clause keeping it) gives the join
+     of its argument's roots and the call's own root** (review: the walk
+     may be of the argument, so its elements must stay linked to it and
+     read-only; `handon(squad, (p) -> { p.hp = 10 })` is
+     `proj-independent:shared`, was `proj-handle:no-place-write`). A
+     temporary argument (`total(List(1, 2), …)`) gives its own temporary
+     root ([proj-root-temp]); one forwarding a view, the roots its type
+     names. An argument not yet typed when the
+     lead's implicits are inferred binds nothing; what was bound then with
+     roots unsaid is learned again once the sources are typed
+     (`relearn_from_sources`), so `both(squad, other, f)`'s lambda is typed
+     against the join.
+  34. **FL4g: what a call bound from an open local's unsaid roots is bound
+     again in the roots that call's first write fixes** (`pick_or(os, () ->
+     get(ys, 0) ?: …)` is a `proj(ys) Str`, not `proj Str`), and the
+     result links to the arguments reaching them (`add_joined_root_links`
+     at a `first_write_rooted` call), so a change to `ys` poisons it.
+     Before, the result was rootless and nothing reached `ys`.
+  35. **FL4g: an open local something writes without fixing its roots (a
+     removal, a write form the first-write rule does not learn) is not
+     refused** (the answer is about a local nothing writes); its reads keep
+     the written type (plan §6). Nor is one read inside a diagnostic's span.
+  36. **FL4g: an inferred local opened for its constant root that nothing
+     writes keeps its constant-rooted type** (its recorded reads typed
+     again in it at the body's end), not refused: the user's answer 2
+     is about a type the program wrote without roots, and this one had
+     its roots ('static).
+  37. **FL4g: a keyed container's identity arguments do not block a first
+     write** (`fill_roots_from_as` takes a `FnName` against a `FnName`,
+     the callee's unbound `?hash` included): `put(m, w, 1)` over `let m =
+     Mut Map<Peek<Cell>, Int>()` fixes `m` to `Map<Peek<Cell>(q), Int>`;
+     before, the identity made the fill fail and `m` stayed open.
+- *(Questions from WP-F-late's FL4f: answered by the user after FL4f
+  (below, "User's answers after FL4f"), built by FL4g, COMPLETED.md. The
+  `waitfor` reply of a rootless projection type and the fn type's unsaid
+  view parameter stay refused programs: the FL5 assertion skips a body
+  with errors.)*
 - *(FL4d's question, a concrete view's root binder written only in a fn
   type's result: the orchestrator's call (2) below, built by FL4e,
   COMPLETED.md.)*
+- **Found by WP-F-late's FL4g (not fixed; at 8b13dd15 too)**: a call
+  whose result is bound, through a type variable, from a fn value's result
+  rooted in a *written* root does not link to that root, so a change there
+  does not poison it:
+  ```salvo
+  fn pick_or<T>(xs: Mut List<T>, f: () -> T) -> T => xs, f {
+      return remove_first(xs) ?: f()
+  }
+  fn found() -> None {
+      let ys = Mut List("a")
+      let os: Mut List<proj(ys) Str> = Mut List()
+      let r = pick_or(os, () -> get(ys, 0) ?: unreachable!())
+      add(ys, "b")
+      let _q = r          // accepted; `r` is a `proj(ys) Str`
+  }
+  ```
+  The consistency check does not see it (a written root is the program's
+  claim). The same call over an open `os` links (FL4g's call 34). The
+  general fix: a viewing call's result links to every argument reaching
+  a root its type names, whether or not the call records a `View` borrow
+  (`add_joined_root_links`' gate).
 - **Found by WP-F-late's FL4c (not fixed; before FL4c too)**:
   - *(a copy of a writable view: the orchestrator's call (1) below, built
     by FL4e, COMPLETED.md.)*
@@ -2941,6 +2961,20 @@ WP-C2 entry, "C2's first slice"):
   ListIter<T>(?l)`), which nothing can bind, is refused
   (`proj-root-slot:unbound`, the existing rule); a type variable's slot
   there (`It(?i)`) is unaffected.
+- **User's answers after FL4f (2026-11-24)**: the two orchestrator's calls
+  after FL4d confirmed. (1) One general rule for every type variable,
+  implicit groups' included: a type variable has one type in the whole
+  signature, the **join** of what its occurrences bind, by `proj(x) X <:
+  proj(x | y) X` (read-only positions covariant, writable invariant), as
+  S1 (bare occurrences) and S5 (a read-only container beside a bare
+  argument) already join: `both(squad, other, f)` over `?Iter<C, It, T>`
+  binds `It := ListIter<Mut Player>(squad | other)` and `T := proj(squad |
+  other) Mut Player`. Where the body walks something no argument's root
+  holds (`each_copy` walks `copy(c)`), the instance's root is the call's
+  temporary (the orchestrator's reading of the same rule: `T`'s one type
+  is in a place the callee made). (2) A local written without roots that
+  nothing ever writes is refused (option (c)), with a message saying to
+  write the roots or use an owned element type.
 - **WP-L left**:
   - *(A struct field declared with a state qualifier: decided by the user
     2026-11-21, first as option (a) (built by WP-L2), then replaced by the

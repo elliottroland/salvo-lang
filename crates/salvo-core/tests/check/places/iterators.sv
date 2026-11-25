@@ -571,10 +571,14 @@ fn main() -> None {
     each_in(fixed, (p) -> { p.hp = 10 })
 }
 
-//--- a_source_the_body_does_not_only_mint_from_binds_nothing
-// [iter-group] Instance binding needs the body to mint its walks from the
-// one source parameter: a body walking a copy of it, or two sources, binds
-// no places, and the elements stay read-only.
+//--- a_source_has_one_type_the_join_of_its_parameters
+// [iter-group] [iter-group-join] A source's type variable has one type in
+// the whole signature, the join of what its parameters bind: a body
+// walking two sources hands out elements in both (`proj(squad | other)`,
+// read-only there as any joined projection is); a body walking a copy
+// hands out elements in a place the call made for itself
+// (`proj(total_copy(…))`), which a callback may write, since nothing of
+// the caller's is.
 struct Player canbe Mut { hp: Int }
 
 fn total_copy<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f {
@@ -607,16 +611,63 @@ fn both<C, It, T>(a: C, b: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => a, b,
 fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 })
     let other = Mut List(Mut Player { hp: 2 })
+    // `p` is a `proj(total_copy(…)) Player`, a root no program can spell.
     let _a = total_copy(squad, (p) -> {
-        //~ type[proj Player]
-        type?(p)
         return p.hp
     })
-    //~ error[proj-handle:no-place-write]
     each_copy(squad, (p) -> { p.hp = 10 })
     let _b = both(squad, other, (p) -> {
-        //~ type[proj Player]
+        //~ type[proj(squad | other) Player]
         type?(p)
         return p.hp
     })
+}
+
+//--- a_source_walked_otherwise_than_by_minting_joins_the_call_s_own_place
+// [iter-group-join] A source the body hands on, or keeps with no clause
+// saying so, may be walked as given: its argument's roots are in the join
+// beside the call's own place, so a writing callback over it shares the
+// argument as `each_unslotted`'s does; so does one over two sources.
+struct Player canbe Mut { hp: Int }
+
+fn count_of<C, It, T>(c: C, ?Iter<C, It, T>) -> Int => c {
+    let n = 0
+    for _x in c {
+        n = n + 1
+    }
+    return n
+}
+
+fn handon<C, It, T>(c: C, f: (x: Mut T) -> None, ?Iter<C, It, T>) -> None => c, f {
+    let _n = count_of(c)
+    for x in c {
+        f(x)
+    }
+}
+
+fn noclause<C, It, T>(c: C, f: (x: Mut T) -> None, ?Iter<C, It, T>) -> None {
+    for x in c {
+        f(x)
+    }
+}
+
+fn both_w<C, It, T>(a: C, b: C, f: (x: Mut T) -> None, ?Iter<C, It, T>) -> None => a, b, f {
+    for x in a {
+        f(x)
+    }
+    for y in b {
+        f(y)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let other = Mut List(Mut Player { hp: 2 })
+    //~ error[proj-independent:shared]
+    handon(squad, (p) -> { p.hp = 10 })
+    //~ error[proj-independent:shared]
+    noclause(squad, (p) -> { p.hp = 10 })
+    //~ error[proj-independent:shared]
+    //~ error[proj-independent:shared]
+    both_w(squad, other, (p) -> { p.hp = 10 })
 }
