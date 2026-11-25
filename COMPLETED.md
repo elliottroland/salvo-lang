@@ -155,6 +155,21 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A fn-typed implicit's borrowing result names its parameter (WP-F-late's seventh slice, FL4d, of ROOTS_BUILD_PLAN.md; [proj-infer-fn-type] [fn-type-roots])
+
+Checker data `carry/fn_type_lends.sv`'s two programs whose `?iter` result
+wrote a slot no argument binds (`?iter: (c: List<T>) -> Mut
+ListIter<T>(?l)`) say the root by the fn type's own parameter, `Mut
+ListIter<T>(c)` (and `<Int>(c)`), as the case's title says ("a concrete
+borrowing return says so itself"); both check as before (the poisoning
+case still poisons) and their walks are rooted, so the probe loses
+`for _ in iter(xs)` and `let it = iter(xs)` (25 bridge fills, 42 rootless
+expression types: FL4c's census less the two). Whether a concrete view's
+root may be a binder written only in a fn type's result is a question for
+the user (ROADMAP §0ce). Goldens,
+emitted code, `lib/platform`, `examples/*` and `modules/aws`
+byte-identical.
+
 ### 2026-11-25 — A copy of a view keeps its roots, a literal's text is in the constant root, and a fn type's view parameter writes its roots (WP-F-late's sixth slice, FL4c, of ROOTS_BUILD_PLAN.md; [proj-copy-view] [proj-root-const] [proj-root-slot])
 
 The user's answers after FL4b (ROADMAP §0ce), built. The wildcard, the

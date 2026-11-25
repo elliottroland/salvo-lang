@@ -1811,6 +1811,22 @@ WP-C2 entry, "C2's first slice"):
      refusal's message for a fn type's view parameter shows the struct's
      own slot names (`Cursor(?r)`), not the enclosing signature's slot of
      that struct where there is one (review's suggestion, not built).
+- **Question from WP-F-late's FL4d, for the user: may a concrete view's
+  root be a binder written only in a fn type's result?** A binder at a
+  concrete struct's root written nowhere but a fn type's result
+  (`?iter: (c: List<T>) -> Mut ListIter<T>(?l)`, the one site,
+  checker data `carry/fn_type_lends.sv`, rewritten by FL4d to `(c)`, the
+  root by the fn type's own parameter) is bound by no argument at a call,
+  so the result's roots are unsaid (rootless, what the wildcard FL5
+  retires lets fit anything). Options: (a) refuse it
+  (`proj-root-slot:unbound`, the message showing the fn type's parameter
+  or a parameter's slot); (b) read it as the call's own temporary (the
+  result lives in what the callee made); (c) leave it unsaid (the
+  wildcard stays for it). Recommendation: (a): a slot says "the caller's
+  place", and here there is none. Not in question: a type variable's slot
+  in a fn type's result (`?iter: (c: C) -> Mut It(?i)`, a dozen test
+  sites), which unifying with the implicit's candidate binds (ROOTS_IN_TYPES
+  §3), nor a binder an argument binds (call 12 above).
 - **Found by WP-F-late's FL4c (not fixed; before FL4c too)**:
   - a copy of a *writable* view means two things: `let d = copy(w)` with
     `w: Window<Mut Cell>(q)` (a `proj(d) Mut Deque<T>` field), then
@@ -1861,9 +1877,6 @@ WP-C2 entry, "C2's first slice"):
     the group's walk is not bound when the lambda is typed;
   - a callback's result through a fn value (`map(p, keep)`, `bx.f(b)`,
     `h.pick(d)`);
-  - a fn-typed implicit whose result writes a slot nothing binds
-    (`?iter: (c: List<T>) -> Mut ListIter<T>(?l)`: `for _ in iter(xs)`,
-    `let it = iter(xs)`); `(c)` would say it;
   - a literal field given a branch (`Holder { elem: if c { s } else { t }
     }`) or a re-typed read (call 6), destructuring a struct with a `None` root (`let { str:
     _str } = d`) or nested (`let { cur: { str, pos }, n: _ } = held`);
