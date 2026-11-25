@@ -365,3 +365,22 @@ fn nested_then_leave() -> None {
 }
 
 fn main() -> None { }
+
+//--- a_list_of_a_parameters_positions_is_poisoned_by_a_change_to_it
+// [fate-poison] [proj-root-subst] A parameter whose type names another
+// parameter as its root is linked to it: a change to the root's shape
+// poisons the list, before a write into it and after one.
+struct P canbe Mut { hp: Int }
+
+fn after_a_write(squad: Mut List<Mut P>, hurt: Mut List<proj(squad) Mut P>) -> None => squad: Mut, hurt: Mut {
+    add(hurt, get(squad, 0) ?: unreachable!())
+    add(squad, Mut P { hp: 1 })
+    //~ error[fate-poison:shared-root]
+    let _n = size(hurt)
+}
+
+fn without_one(squad: Mut List<Mut P>, hurt: Mut List<proj(squad) Mut P>) -> None => squad: Mut, hurt: Mut {
+    add(squad, Mut P { hp: 1 })
+    //~ error[fate-poison:shared-root]
+    let _n = size(hurt)
+}

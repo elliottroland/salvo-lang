@@ -155,6 +155,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A parameter's list of another parameter's positions stays poisoned after a write (WP-F-late's twelfth slice, FL6, of ROOTS_BUILD_PLAN.md; [fate-poison] [proj-root-subst])
+
+FL2's found defect (ROADMAP §0ce, WP-F-late's call 5: after
+`add(hurt, get(squad, 0) ?: …)` into a parameter `hurt: Mut
+List<proj(squad) Mut P>`, a change to `squad` no longer poisoned `hurt`)
+does not reproduce at 8b13dd15 or after: both before and after a write,
+`size(hurt)` after `add(squad, …)` is `fate-poison:shared-root`. FL6 pins
+it with checker data
+`places/root_changes.sv#a_list_of_a_parameters_positions_is_poisoned_by_a_change_to_it`
+and closes the entry. The rest of WP-F's leftovers (collapse off the
+types, `[proj-infer]` where a type is not fully rooted, C2 part 3's
+`let`/`return` exemptions, the `proj?` fallback) are recorded as they
+stand in ROADMAP §0ce "Left by WP-F-late (FL6)": none was started.
+Goldens, emitted code, `examples/*` and `modules/aws` byte-identical (no
+compiler change).
+
 ### 2026-11-25 — A rootless projection is an open type, and no expression's type is rootless (WP-F-late's eleventh slice, FL5, of ROOTS_BUILD_PLAN.md; [proj-open] [proj-entry-gate] [group-obligation] [fn-type-roots])
 
 The wildcard and the bridge retire, with the entry-gate assertion:

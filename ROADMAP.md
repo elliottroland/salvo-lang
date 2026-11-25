@@ -1690,10 +1690,11 @@ WP-C2 entry, "C2's first slice"):
   5. **FL2: a parameter naming another parameter as a root is linked to
      it** (held, unknown path, at the position its type names it), not
      anchored: [proj-anchor]'s sibling sparing stays for views and
-     handles. Found while building it (not fixed): after a write into
-     such a parameter (`add(hurt, get(squad, 0) ?: …)`), a change to
-     `squad` no longer poisons `hurt` itself (a local `hurt` stays
-     poisoned); what was built from it before the write still is.
+     handles. *(Found while building it: after a write into such a
+     parameter, a change to `squad` no longer poisoned `hurt` itself.
+     It does not reproduce at 8b13dd15 or after; FL6 pins it with
+     `places/root_changes.sv#a_list_of_a_parameters_positions_is_poisoned_by_a_change_to_it`,
+     COMPLETED.md.)*
   6. **FL3: a literal's field given a re-typed read
      leaves the root unsaid** (it may yield a local, [proj-root-temp]; a
      branch or a block gives each tail's, FL4e);
@@ -2031,28 +2032,53 @@ WP-C2 entry, "C2's first slice"):
   FL4a a local's annotation by its initializer, and FL4b view parameters'
   slots, lists of views, adaptor walks' callbacks, picks' fields, re-typed
   reads, `zip` temporaries and literals' deeper roots):
-  - a local written without roots and never written: question 2 above
-    *(read before its first write, and what a call finds in it then: built
-    by FL4f's second commit, calls 30–31)*;
-  - a lambda over a generic source through `?Iter<C, It, T>` the callee
-    does not mint from one parameter (`each_copy(squad, (p) -> …)`,
-    `total_copy`, `both(squad, other, …)`): question 1 above;
+  - *(a local written without roots and never written, and a lambda over
+    a generic source the callee does not mint from one parameter: the
+    user's answers after FL4f, built by FL4g; the entry gate (FL5) finds
+    no rootless expression type left over the suite)*;
   - *(a callback's result through a fn value, `map(p, keep)`, `bx.f(b)`,
     `h.pick(d)`, and a nested destructuring through a field whose view
     roots are unsaid: built by FL4f's first commit, COMPLETED.md; a literal
     field given a re-typed read no longer shows on the probe)*;
   - a `waitfor` reply type (call 18: a refused program).
-- **Left by WP-F's slice F3** (not built; for WP-F-late or a later package):
-  - C2 part 3's exemptions WP-F owns (plan §6): a mismatch only in a
-    value's own projection links at a `let` annotation or a `return` is
-    still left to the flow pass (`unsay_top_links` at `let` in
-    `check_let`'s annotation check, and at a `return`); making it a type
-    error moves `proj-local:root-mismatch` / `proj-readonly-return`
-    diagnostics from the flow pass to the checker, a diagnostic sweep of
-    its own. The assignment exemption went with Q4 (F2b).
-  - The group-obligation loop's comparison of view parameters' roots
-    (WP-E's note, §6 row "A group obligation's member and its candidate are
-    matched with their roots by parameter unsaid"): not started.
+- **Left by WP-F-late (FL6, not built; recorded 2026-11-25)**: WP-F-late
+  ends with FL5's retirements and FL6's closing of FL2's defect; F's
+  leftovers below are open, each as it stands at 2a8518ad:
+  - **Collapse read off the types** (the 24 call sites of WP-F's slice
+    F2d): the link-level collapse in `links_for_value` (a list link kept
+    `apart`, the hand-written rule) still decides where a binding's fate
+    links collapse; reading it off the types disagreed at 24 sites in F2d
+    (views, parameter aliases). Not re-measured; the cause was not looked
+    for. The next step is F2d's experiment again (replace the rule by the
+    type's chain collapse, `types::normalize_chain`, and list the sites
+    whose links change) now that no type is rootless outside the
+    open-read exemption (plan §6: the reads of an open local written
+    without its roots fixed, `refuse_never_written` / `open_written`).
+  - **`[proj-infer]`'s result-root inference where a type is not fully
+    rooted** (`fully_rooted`, `cut_links_to_type`): a type with an owned
+    part, a fn type or unsaid struct roots keeps links its type does not
+    account for. Unsaid struct roots remain where the entry gate does not
+    look (it checks projection quals only; a lambda parameter `v: Cursor`
+    over a view whose roots are unsaid is the one probe site), so the
+    exemption cannot go yet.
+  - **C2 part 3's `let`/`return` exemptions** (plan §6): a mismatch only in
+    a value's own projection links at a `let` annotation or a `return` is
+    left to the flow pass (`unsay_top_links` in `check_let`'s annotation
+    check and at a `return`); making it a type error moves
+    `proj-local:root-mismatch` / `proj-readonly-return` from the flow pass
+    to the checker, a diagnostic sweep of its own (every checker-data
+    `//~ error[proj-local:root-mismatch]` and
+    `//~ error[proj-readonly-return:…]` site would report from the checker,
+    and the flow pass's copies would be deleted). Not started.
+  - *(The group-obligation comparison of view roots: built by FL5,
+    COMPLETED.md.)*
+  - **The `proj?` fallback to fate links** (`ProjProbe::roots`, WP-H's
+    row in plan §6): where the place's type names a slot (a parameter's
+    `proj(?r)`), `proj?` still reports the links' roots; with no rootless
+    type left but the open-read exemption, the fallback is reached only
+    for slots, unsaid struct roots and the reads of an open local written
+    without its roots fixed. Not started.
+  - *(FL2's found defect: does not reproduce; pinned by FL6's test.)*
 - *(The F2d defect, a list of projections that is a parameter linked to
   nothing: fixed by WP-F-late's second slice; COMPLETED.md 2026-11-24.)*
 - **Question from WP-F (Q4's consequence), for the user**: a container of
