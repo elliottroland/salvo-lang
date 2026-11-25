@@ -5814,7 +5814,7 @@ messages! {
         // the local's first write; a call writing it into another root says
         // the type it would need.
         let lead = if first_write {
-            format!("`{name}` is `{target_ty}`: a local's type, roots included, is fixed by its first write, and this call writes it as `{value_ty}`")
+            format!("`{name}` is `{target_ty}`: a local's type, roots included, is fixed by its first write, and here it is written as `{value_ty}`")
         } else {
             format!("cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, roots included, is fixed by its initializer")
         };

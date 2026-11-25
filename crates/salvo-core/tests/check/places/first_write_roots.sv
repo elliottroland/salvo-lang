@@ -74,3 +74,31 @@ fn main(c: Bool) -> None {
     //~ error[var-no-widen:roots]
     add(is2, get(ys, 0) ?: unreachable!())
 }
+
+// An annotation leaving its roots off takes them from its initializer,
+// where that says them: the initializer is its first write.
+fn annotated() -> None {
+    let base = List(1, 2)
+    let other = List(3)
+    let p: Mut ListIter<Int>? = iter(base)
+    //~ type[Mut ListIter<Int>(base)?]
+    type?(p)
+    //~ error[var-no-widen:roots]
+    p = iter(other)
+    if p is Mut ListIter<Int> {
+        //~ type[Mut ListIter<Int>(base)]
+        type?(p)
+        let _n = next(p)
+    }
+    // Written roots are kept; only the unsaid ones are the initializer's.
+    let xs = List("a")
+    let ys = List("b")
+    let zs = List("c")
+    let _t: (proj(xs | ys) Str, proj Str) = (get(xs, 0) ?: unreachable!(), get(zs, 0) ?: unreachable!())
+    //~ type[(proj(xs | ys) Str, proj(zs) Str)]
+    type?(_t)
+    let _o: (proj Str)? = get(xs, 0)
+    //~ type[(proj(xs) Str)?]
+    type?(_o)
+    let _y = size(ys)
+}

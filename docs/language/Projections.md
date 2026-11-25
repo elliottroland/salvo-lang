@@ -639,6 +639,10 @@ let its = Mut List<Mut ListIter<Str>>()
 add(its, iter(names))                       // its: Mut List<Mut ListIter<Str>(names)>
 ```
 
+An annotation's initializer is its first write: `let p: Mut ListIter<Str>?
+= iter(names)` is a `Mut ListIter<Str>(names)?`, and assigning it
+`iter(others)` later is the same error.
+
 ## Locators: functions that answer a projection
 
 A function whose result is a projection is a **locator**. Its body answers a

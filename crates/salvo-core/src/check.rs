@@ -11622,7 +11622,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// shows the annotation that would let it take both.
     fn refuse_assign_mismatch(&mut self, at: Span, target: &Expr, value_ty: &Ty, target_ty: &Ty) {
         if let Expr::Ident(id) = target {
-            if self.inferred_local(&id.name) && crate::types::is_subtype_but_links(value_ty, target_ty) {
+            // [proj-first-write] So is one whose written type's roots its
+            // first write fixed.
+            let first_write = self.lookup(&id.name).is_some_and(|v| self.write_fixed.contains(&v.id));
+            if (self.inferred_local(&id.name) || first_write) && crate::types::is_subtype_but_links(value_ty, target_ty) {
                 let widened = crate::types::join_links(target_ty, value_ty);
                 // The annotation is shown where it would take both and can
                 // be written: every root it names declared before the local
@@ -11634,7 +11637,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => true,
                 });
                 let shown = (in_scope && !writes_through_several_roots(&widened) && is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened)).then(|| widened.to_string());
-                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown, false));
+                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown, first_write));
                 return;
             }
         }
@@ -15683,9 +15686,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     bound = trial;
                 }
             }
-            let inst = substitute_vars(&raw[i], &bound, callee_generics);
+            // A slot no other argument bound says nothing of the roots.
+            let inst = rootless_slots(&substitute_vars_keep_slots(&raw[i], &bound, callee_generics));
             let Some(have) = self.lookup(&name).map(|v| if self.write_fixed.contains(&v.id) { fill_roots_from(&v.narrowed, &v.declared).unwrap_or_else(|| v.narrowed.clone()) } else { v.narrowed.clone() }) else { continue };
-            let Some(filled) = fill_roots_from(&have, &inst) else { continue };
+            let Some(filled) = fill_roots_from_as(&have, &inst, self.open_roots.contains(&id)) else { continue };
             if self.open_roots.contains(&id) {
                 if self.has_unsaid_roots(&filled) || filled.to_string() == have.to_string() {
                     continue;
@@ -15693,7 +15697,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.open_roots.remove(&id);
                 self.write_fixed.insert(id);
                 if let Some(v) = self.lookup_mut(&name) {
-                    v.declared = fill_roots_from(&v.declared, &inst).unwrap_or_else(|| filled.clone());
+                    v.declared = fill_roots_from_as(&v.declared, &inst, true).unwrap_or_else(|| filled.clone());
                     v.narrowed = filled;
                 }
             } else if !(crate::types::links_fit(&filled, &have) && crate::types::links_fit(&have, &filled)) {
@@ -30626,8 +30630,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 let shown_ann = annotated.clone();
+                let ann_unsaid = annotated.as_ref().is_some_and(|a| self.has_unsaid_roots(a));
                 let declared = annotated
                     .map(|ann| fill_unwritten_args(&ann, &value_ty))
+                    // [proj-first-write] An annotation leaving roots unsaid
+                    // takes them from its initializer where that says them.
+                    .map(|ann| if ann_unsaid { fill_roots_from_as(&ann, &value_ty, true).unwrap_or(ann) } else { ann })
                     .unwrap_or_else(|| {
                         // [var-let-infer] Without an annotation the *logical* value
                         // type becomes
@@ -30755,8 +30763,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     || matches!(value, Expr::Call { type_args, .. } if !type_args.is_empty())
                     || matches!(value, Expr::StructLit { ty: Some(_), .. });
                 if let (true, Pattern::Ident(pid)) = (written_here, pattern) {
-                    if let Some(v) = self.lookup(&pid.name).filter(|v| self.has_unsaid_roots(&v.declared)) {
-                        self.open_roots.insert(v.id);
+                    if let Some(v) = self.lookup(&pid.name) {
+                        let id = v.id;
+                        if self.has_unsaid_roots(&v.declared) {
+                            self.open_roots.insert(id);
+                        } else if ann_unsaid {
+                            self.write_fixed.insert(id);
+                        }
                     }
                 }
                 if ty.is_some() {
@@ -47260,7 +47273,35 @@ fn computes_new_value(e: &Expr) -> bool {
 /// place, and each said root replaced by `from`'s there where `from` says
 /// one (what a write would make it). `None` where the two differ in shape.
 fn fill_roots_from(have: &Ty, from: &Ty) -> Option<Ty> {
+    fill_roots_from_as(have, from, false)
+}
+
+/// [proj-first-write] As [`fill_roots_from`], but with `unsaid_only` only the
+/// roots `have` leaves unsaid are filled: what a written type's first write
+/// gives it, its written roots kept.
+fn fill_roots_from_as(have: &Ty, from: &Ty, unsaid_only: bool) -> Option<Ty> {
     match (have, from) {
+        // One arm of a union, narrowed (`if p is Mut ListIter<Int>`), is
+        // filled from the arm of its shape.
+        (h, Ty::Union(fs)) if !matches!(h.strip_quals(), Ty::Union(_)) => {
+            Some(fs.iter().filter(|f| same_arm(h, f)).find_map(|f| fill_roots_from_as(h, f, unsaid_only)).unwrap_or_else(|| h.clone()))
+        }
+        // A value of one arm of a written union (`let p: Mut ListIter<Int>? =
+        // iter(base)`) fills the arm of its shape.
+        (Ty::Union(xs), f) if !matches!(f.strip_quals(), Ty::Union(_)) => {
+            let mut done = false;
+            Some(Ty::Union(
+                xs.iter()
+                    .map(|x| match (!done && same_arm(x, f)).then(|| fill_roots_from_as(x, f, unsaid_only)).flatten() {
+                        Some(y) => {
+                            done = true;
+                            y
+                        }
+                        None => x.clone(),
+                    })
+                    .collect(),
+            ))
+        }
         (Ty::Qualified { quals, base }, _) => {
             let fq = from.quals();
             let quals = quals
@@ -47270,28 +47311,38 @@ fn fill_roots_from(have: &Ty, from: &Ty) -> Option<Ty> {
                         return q.clone();
                     }
                     match fq.iter().find(|f| crate::types::is_proj_name(&f.name)) {
-                        Some(f) if !f.links.is_empty() => Qual { links: f.links.clone(), ..q.clone() },
+                        Some(f) if !f.links.is_empty() && (!unsaid_only || q.links.is_empty()) => Qual { links: f.links.clone(), ..q.clone() },
                         _ => q.clone(),
                     }
                 })
                 .collect();
-            let base = fill_roots_from(base, from.strip_quals())?;
+            let base = fill_roots_from_as(base, from.strip_quals(), unsaid_only)?;
             Some(Ty::Qualified { quals, base: Box::new(base) })
         }
-        (_, Ty::Qualified { base, .. }) => fill_roots_from(have, base),
+        (_, Ty::Qualified { base, .. }) => fill_roots_from_as(have, base, unsaid_only),
         (Ty::Named { name, roots, args }, Ty::Named { name: fname, roots: froots, args: fargs }) => {
             if name != fname || args.len() != fargs.len() {
                 return None;
             }
-            let roots = if froots.is_empty() { roots.clone() } else { froots.clone() };
-            let args = args.iter().zip(fargs).map(|(a, f)| fill_roots_from(a, f)).collect::<Option<Vec<Ty>>>()?;
+            let roots = if froots.is_empty() || (unsaid_only && !roots.is_empty()) { roots.clone() } else { froots.clone() };
+            let args = args.iter().zip(fargs).map(|(a, f)| fill_roots_from_as(a, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?;
             Some(Ty::Named { name: name.clone(), roots, args })
         }
-        (Ty::Union(xs), Ty::Union(fs)) if xs.len() == fs.len() => Some(Ty::Union(xs.iter().zip(fs).map(|(x, f)| fill_roots_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
-        (Ty::Tuple(xs), Ty::Tuple(fs)) if xs.len() == fs.len() => Some(Ty::Tuple(xs.iter().zip(fs).map(|(x, f)| fill_roots_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
-        (Ty::Array(x), Ty::Array(f)) => Some(Ty::Array(Box::new(fill_roots_from(x, f)?))),
+        (Ty::Union(xs), Ty::Union(fs)) if xs.len() == fs.len() => Some(Ty::Union(xs.iter().zip(fs).map(|(x, f)| fill_roots_from_as(x, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?)),
+        (Ty::Tuple(xs), Ty::Tuple(fs)) if xs.len() == fs.len() => Some(Ty::Tuple(xs.iter().zip(fs).map(|(x, f)| fill_roots_from_as(x, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?)),
+        (Ty::Array(x), Ty::Array(f)) => Some(Ty::Array(Box::new(fill_roots_from_as(x, f, unsaid_only)?))),
         (_, Ty::Var(_)) | (_, Ty::Unknown) => Some(have.clone()),
         _ => (crate::types::same_shape(have, from)).then(|| have.clone()),
+    }
+}
+
+/// [proj-first-write] Whether union arm `a` and value `b` are the same shape
+/// but for their roots (a struct by its name and arity, else by the type
+/// with links and qualifiers aside).
+fn same_arm(a: &Ty, b: &Ty) -> bool {
+    match (a.strip_quals(), b.strip_quals()) {
+        (Ty::Named { name: x, args: xa, .. }, Ty::Named { name: y, args: ya, .. }) => x == y && xa.len() == ya.len(),
+        (x, y) => !x.is_none_ty() && !y.is_none_ty() && crate::types::same_shape(x, y),
     }
 }
 

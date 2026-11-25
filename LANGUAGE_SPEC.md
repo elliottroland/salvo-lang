@@ -864,7 +864,12 @@ Conventions:
   only for a call whose arguments are its explicit parameters in order). A
   later write into another root is `var-no-widen:roots` (its first-write
   form), the message showing the annotation that takes both where it can
-  be written at the `let` (`first_write_shown`). The fixed roots hold on
+  be written at the `let` (`first_write_shown`). An annotation's
+  initializer is its first write: where it says roots the annotation
+  leaves unsaid, they are the local's (`let p: Mut ListIter<Int>? =
+  iter(base)` is a `Mut ListIter<Int>(base)?`; `fill_roots_from_as`, only
+  the unsaid roots, a union's arm by its shape, `same_arm`), and a later assignment into
+  another root is `var-no-widen:roots` too (`refuse_assign_mismatch`). The fixed roots hold on
   every path after the write, a branch walked later and a loop's head
   included (`restore_narrows`, `check_ident`). A local never written keeps
   its type as written. Struct fields, obligations, handler

@@ -1724,6 +1724,29 @@ WP-C2 entry, "C2's first slice"):
      assertion meets it).
      A local never written keeps its type as written until FL4 (§6 of
      ROOTS_BUILD_PLAN.md).
+  11. **FL4: an annotation's initializer is its first write**: an
+     annotation leaving roots unsaid takes those its initializer says
+     (only the unsaid ones; a union's arm by its shape, a struct by its
+     name and arity, `same_arm`), and a
+     later assignment into another root is `var-no-widen:roots` in its
+     first-write wording.
+- **Question from WP-F-late's fourth slice, for the user: what root is a
+  view into a string literal?** `substr("hello", 1, 3)` is rootless
+  today (a literal argument is not a temporary in [proj-root-temp], only
+  a call's or a struct literal's value), so it fits any root through the
+  wildcard that retires in FL5. Built first as a temporary root (`proj("hello")
+  Str`), the review showed it newly refusing programs accepted before:
+  `a = substr("world", …) ?: ""` after `let a = substr("hello", …) ?:
+  ""`, `add(ks, substr("lit", 0, 1) ?: "")` into a `Mut List<proj(names)
+  Str>`, `let v: proj(xs) Str = substr("literal", 0, 3) ?: ""` (though
+  `let v: proj(xs) Str = "literal"` is fine: a literal is its own owner).
+  Reverted. Options: (a) a temporary root, as Q-F1 makes a call's value
+  (two literals two roots; the Q-F1 question below then covers literals
+  too); (b) a constant root that fits wherever a root is asked, as an
+  owned literal does at a projection (Rust's `'static`, Kotlin's plain
+  reference); (c) `None`: a view into a constant is the constant, an
+  owned value. Recommendation: (b), matching what a literal already is at
+  `let v: proj(xs) Str = "literal"`.
 - **Question from WP-F-late's third slice, for the user: what is `copy`
   of a view?** The user's answer 1 lists `copy(c)` among the sites that
   follow the `None` root. Built so (a `Cursor(s)`'s copy a `Cursor(None)`,
@@ -1762,11 +1785,26 @@ WP-C2 entry, "C2's first slice"):
     writes: a `waitfor` reply type (`Reply<Mut List<proj Str>>`, written by
     `send`), a local never written, and a lambda parameter of a view type
     (`(v) -> fill(v, 7)` at `Window<Mut Cell>`);
+  - a view or a projection written without roots read before its first
+    write (`let us = Mut List<proj Str>()` at the `add` that fixes it; the
+    reads of a never-written local);
+  - an element of a list of views or of a struct of views (`for w in ws`
+    is `proj(ws) Window<Mut Cell>`, `get(vs, 0)` a `proj(vs) Mut
+    View<Int>`, `for m in ms`, `for r in rs`): the element struct's roots
+    unsaid inside the projection;
+  - a struct literal whose root a field names deeper than its own
+    projection (`Bag { ws: List(window(q, 0), …) }`, `Holder { pair: p, n:
+    7 }`, `Outer { inner: p, … }`), and a literal field given a branch;
+  - destructuring a struct one of whose roots is `None` (`let { str: _str }
+    = d` over a `Cursor(None)`: the bridge fills `proj(d)`), and a
+    destructured view's field over a `copy` (the question above);
+  - `let it = iter(xs)` (one site, `Mut ListIter<Int>`) and `let _ =
+    cursor`;
   - an adaptor over a walk with no roots (`taking(ticks(5), 2)`, `Mut
     Taking<Mut Ticks, Int, []>`) and an adaptor's own roots over a view
     (`taking(iter(xs), 2)`: `Mut Taking<Mut ListIter<Int>(xs), Int, []>`);
   - a temporary's projection: of a string literal (`substr("hello", 1,
-    3)`), of a `zip` result (`get(zip(names, tags), 0)`, `for p in
+    3)`, the question above), of a `zip` result (`get(zip(names, tags), 0)`, `for p in
     zip(…)`), a re-typed read (`get((ws: -NonEmpty), 0)`), a field of a
     pick (`get((get(teams, 0) ?: return 0).members, 1)` over a parameter);
   - a callback's result through a fn value (`map(p, keep)`, `bx.f(b)`);

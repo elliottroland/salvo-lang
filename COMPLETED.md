@@ -155,6 +155,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — An annotation without roots takes its initializer's (WP-F-late's fourth slice, FL4a, of ROOTS_BUILD_PLAN.md; [proj-first-write] [var-no-widen])
+
+Part of FL4 (the remaining rootless sources); the entry-gate assertion and
+the sources still left are ROADMAP §0ce "Left by WP-F-late's first slice".
+Agent's call 11 there.
+
+- **An annotation's initializer is its first write** ([proj-first-write]):
+  `check_let` fills the roots an annotation leaves unsaid from the
+  initializer's type (`fill_roots_from_as`, unsaid roots only; a union's
+  arm by its shape, `same_arm`, both ways, so an `is` narrowing to the
+  written arm is refilled too), and marks the local fixed; a call writing
+  a still-open local fills its unsaid roots only (review); a later
+  assignment into another root is `var-no-widen:roots` in its first-write
+  wording (`refuse_assign_mismatch`), its message now saying "here it is
+  written as" for a call or an assignment. `first_write_roots` reads a
+  slot no other argument binds as saying nothing (`rootless_slots` over
+  `substitute_vars_keep_slots`): `next(p)` over a fixed `p` was refused as
+  writing it into `None` (run data `implicits/implicit_parameters.sv`'s
+  `mutation_through_narrowed_places`, caught before the suite).
+- **A string literal argument as a temporary root: built, then reverted**
+  (review): it newly refused programs accepted before (two literals' views
+  two roots; a view into a literal stored in a list of another root's),
+  so what a view into a literal is rooted in is a question for the user
+  (ROADMAP §0ce, with options).
+- **Meaning sweep**: checker data `places/views.sv`'s
+  `a_signatures_view_names_its_roots` asserts `Cursor(None)` for `let c:
+  Cursor = Cursor { at: get(xs, 0) ?: return 0 }` (was `Cursor(xs)`, the
+  bridge's fill from the fate links): the field is a `proj(l) Int`, a Copy
+  scalar holding no place, so the literal is `Cursor(None)` (the user's
+  answer 1) and the annotation takes that. Every other program checks as
+  before. New in `places/first_write_roots.sv`: `annotated` (an optional
+  view's roots from `iter(base)`, an assignment into another root refused,
+  the `is` narrowing keeping them, `next(p)` on it; a tuple annotation
+  keeping its written roots and taking the unsaid one; an optional
+  projection's arm filled). Goldens and emitted code byte-identical.
+- **The probe**: 89 bridge fills and 85 rootless expression types (93 and
+  81 after FL3): the annotated locals' fills gone, the new test cases'
+  reads before a first write added.
+
 ### 2026-11-25 — A struct root holding no place is `None`, and a type written without roots takes them from its first write (WP-F-late's third slice, FL3, of ROOTS_BUILD_PLAN.md; [proj-root-none] [proj-first-write] [copy-fn] [var-no-widen])
 
 The user's answers to WP-F-late's two questions (2026-11-24, ROADMAP

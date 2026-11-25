@@ -479,8 +479,10 @@ fn all(cs: List<Cursor>) -> Int {
 }
 
 fn counted(xs: List<Int>) -> Int {
+    // A local's type may leave its roots off: its initializer gives them,
+    // here none, since a Copy scalar holds no place.
     let c: Cursor = Cursor { at: get(xs, 0) ?: return 0 }
-    //~ type[Cursor(xs)]
+    //~ type[Cursor(None)]
     type?(c)
     let its = Mut List<Mut ListIter<Int>>()
     add(its, iter(xs))
