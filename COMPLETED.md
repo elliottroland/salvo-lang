@@ -155,6 +155,59 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A rootless projection is an open type, and no expression's type is rootless (WP-F-late's eleventh slice, FL5, of ROOTS_BUILD_PLAN.md; [proj-open] [proj-entry-gate] [group-obligation] [fn-type-roots])
+
+The wildcard and the bridge retire, with the entry-gate assertion:
+
+- **The wildcard**: `types::chain_fits`, `struct_roots_fit` and
+  `links_match_renamed` no longer let a rootless chain (or unsaid struct
+  roots) fit any links. A rootless chain is *open*: wanted, any links fit
+  it; had, it fits none where a root is asked; in an invariant position
+  it takes what it meets (`links_same`, `leaves_unsaid`,
+  `named_args_fit`). A fn's parameters are contravariant in their links
+  (`links_fit`, `fn_param_fits`). Retiring it showed what it had been
+  hiding, each now said by the types (ROADMAP §0ce calls 38–44):
+  - every group obligation over a view struct failed: `self` had no roots
+    and the candidate's slots were taken out. `self` now has its struct's
+    own roots (passed in, since `symbols.structs` is keyed by bare name
+    and a program's `ListIter` met std's), the candidate keeps its slots
+    (`member_fn_ty_as`), a candidate parameter leaving roots unsaid takes
+    the obligation's, a result in a view parameter is in its roots, and
+    roots rename across kinds (a struct root to a slot or `#i`);
+  - a fn value's type dropped its slots, leaving a rootless result
+    (`next`'s `proj Emitted T`): a slot a parameter names is now `#i`
+    there (`slots_unsaid`), and a fit reads the result with the slots the
+    position binds (`slotted_ret`, a slot left unbound dropping out of a
+    chain whose inner link says the roots);
+  - the scoring of a `?Iter` call bound `T` without the sources the lead
+    had (`group_only`), and a slot-lent callback parameter rootless: the
+    first gets the sources and `relearn_from_sources`; the second is
+    transitional (call 40, plan §6);
+  - `param_view_places` reads an enclosing slot as a place (`h3(x, same)`).
+- **The bridge** `fill_unsaid_roots` is deleted (it filled nothing).
+- **`check_lambda`'s rootless-`return` branch** is deleted.
+- **The entry gate** ([proj-entry-gate], `assert_types_rooted`): in debug
+  builds, a body that checked with no error records no expression type
+  holding a rootless projection (fn types aside), except the reads of an
+  open local written without its roots fixed; a miss is
+  `proj-root-subst:rootless`, an internal error. Over the suite it
+  reports nothing (warm nextest 815/815).
+- Review caught an invariant comparison that skipped a whole type when any
+  part of it was open (`(proj Str, proj(a | b) Str)` against `(proj(c)
+  Str, proj(a) Str)` was one type): `links_same` now compares position by
+  position, an open position taking the other's, and the transitional
+  `fn_param_fits` clause compares the rooted positions; and a fn value's
+  slot named by several parameters is all of them (`#0 | #1`).
+
+Meaning sweep: no checker-data annotation changed. The unit test
+`types::tests::relations_read_links` now says a rootless projection is
+fitted by `proj(a)` and no longer fits it, is no `same_type` as it, that an
+open type argument takes the roots it meets, and that an open tuple
+element does not open its rooted sibling. New:
+`places/root_slots.sv`'s `get(us, 0)` over an open local a removal wrote
+is `proj(us) Str?` (the gate's exemption covers only the local's reads). Goldens, emitted code, `examples/*`,
+`lib/platform` and `modules/aws` byte-identical.
+
 ### 2026-11-25 — A type variable joins what its occurrences bind, implicit groups' included, and a local nothing writes must say its roots (WP-F-late's tenth slice, FL4g, of ROOTS_BUILD_PLAN.md; [iter-group-join] [proj-never-written] [proj-first-write])
 
 The user's answers after FL4f (ROADMAP §0ce), built:

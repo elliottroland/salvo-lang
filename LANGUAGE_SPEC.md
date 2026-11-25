@@ -715,7 +715,15 @@ Conventions:
   * **A declared fn or an effect member taken as a value** names its
     result's roots by its parameters (`roots_by_param`, renumbered over the
     explicit parameters where the value drops its implicits; a root naming
-    a dropped implicit is unsaid), and so does a **lambda** (`check_lambda`:
+    a dropped implicit is unsaid); a slot one of its parameters' types
+    names is, elsewhere in the value's type, that parameter's roots
+    (`slots_unsaid`: `next(p: Mut ListIter<T>(?l)) -> proj(?l) Emitted T`
+    is `(Mut ListIter<T>) -> proj(#0) Emitted T`, WP-F-late's FL5), and at
+    a fit the result is read off the signature with its slots bound by the
+    position's parameters (`slotted_ret`: over `Mut Filtering<…>(xs,
+    squad)`, `proj(?e)` is `proj(squad)`); a `#i` whose expected parameter
+    is a projection of places or of an enclosing slot is in those
+    (`param_view_places`). So does a **lambda** (`check_lambda`:
     an expected type's `#i` is the lambda's parameter `i`, by the name it
     gives it, so `(a, b) -> first_of(b, a)` where `(a, b) -> proj(a) …` is
     expected is `proj-type:root-mismatch`).
@@ -724,10 +732,16 @@ Conventions:
     by parameter unsaid (`unify`, `infer_read_back`), except a root `#i`
     where the pattern's parameter `i` is a view of named places: that is
     bound to those places (`unify`, `types::fn_result_in_param_places`;
-    `map(iter(words), keep)` binds `U := proj(words) Str`). A group obligation's
-    member and its candidate are matched with them unsaid, as before fn
-    types named them (a candidate's `proj(p) T` over its view parameter is
-    the obligation's `proj(r) T` over the struct's root).
+    `map(iter(words), keep)` binds `U := proj(words) Str`). A group
+    obligation's member and its candidate are matched with their roots
+    (WP-F-late's FL5; before, by parameter unsaid): `self` has its
+    struct's own roots (`ListIter<T>(l)`), the candidate keeps its slots
+    (`member_fn_ty_as`), a candidate's parameter leaving roots unsaid takes
+    the obligation's, a result in a view parameter (`proj(p)` over `p: Mut
+    ListIter<T>(?r)`) is in that view's roots, and `links_match_renamed`
+    renames a struct root or `self` to a slot or a parameter one for one;
+    links the obligation leaves unsaid (`: Iter<self, StrIter, Char>` over
+    a `StrIter(s)`) are open.
   * `ir::sig::ret_roots` is read off the result's type the same way
     (`result_root_params`).
   * **Backends** read the roots by index as the IR gives them (until
@@ -820,14 +834,19 @@ Conventions:
   so a root of the caller's own types spelled like a callee parameter
   (`list` beside `get`'s `list`) stays the caller's. Joins union links
   [proj-type].
-  * **Where a type does not say, the fate links do** (the bridge until fate
-    links take their roots from types): a binding's projection with no
-    link, or a view whose roots are unsaid, is given the ultimate roots of
-    the binding's fate links that are not `apart` (`fill_unsaid_roots`), at
-    any depth; with no fate link it is left rootless. A root of the
+  * *(The bridge, which gave a binding's unsaid roots the ultimate roots
+    of its fate links, is retired: WP-F-late's FL5, after FL4f found it
+    filled nothing.)* A root of the
     callee's that no substitution reached is unsaid at the call (every
     parameter of the callee not given a place, an implicit's or the
     variadic's, stands for none).
+  * [proj-entry-gate] **No expression's type is rootless** (debug builds,
+    so every test; WP-F-late's FL5): once a body checks with no error, no
+    recorded expression type holds a projection that names no root, fn
+    types aside (a fn value's parameter is an open position), except the
+    reads of an open local something wrote without fixing its roots
+    [proj-never-written] (ROOTS_BUILD_PLAN §6); a miss is
+    `proj-root-subst:rootless`, an internal error (`assert_types_rooted`).
   * A `when` binding (`when x = s { … }`, a lowered `?:`'s `__pick`) shares
     its subject's fate, as a `let` of it does; and a call through a fn
     value whose result holds projections in its type arguments (`->
@@ -874,7 +893,7 @@ Conventions:
   no projection and whose only roots are the constant root (`Mut
   List(substr("a", 0, 1) ?: "")`) is open from its `let` (its roots
   unsaid until its first write, as a written type's), so none refuses a
-  program the rootless wildcard accepted. Binding, returning or storing a view of
+  program the retired rootless wildcard accepted. Binding, returning or storing a view of
   the literal directly is still refused [proj-anywhere] (the Rust backend
   makes the literal a temporary `String`).
 * [proj-copy-view] **A `copy` of a view keeps the view's roots and is
@@ -932,7 +951,7 @@ Conventions:
   not rooted here (the backends' copy keeps the view's borrows; a question
   for the user, ROADMAP §0ce): it keeps what its argument's type says, so
   a copy of a view parameter keeps the parameter's root slot (FL4b) and a
-  copy of a view whose roots are unsaid is rooted by the bridge. A `None` root stays one through
+  copy of a view whose roots are unsaid keeps them unsaid. A `None` root stays one through
   substitution (`subst_vars_in`, `substitute_links`, `fill_roots_in`) and
   unification binds a slot against it `None`; a struct all of whose roots
   a substitution dropped (no root known for its argument) is unsaid. In
@@ -13183,9 +13202,21 @@ between endpoints and delivers what arrives into the scheduler.
     `unify` (a type variable bound twice to one type but for links binds
     their join, `join_links`, design §5.2) and `tys_match_renamed` (roots
     renamed bijectively, as variables). Roots compare as `same_root` has
-    them: places by identity, a slot or a fn type's parameter by name. A
-    projection with no links (a lowered slot's, a temporary's) still fits
-    and is fitted by any (until WP-D/WP-F), and chains of different lengths
+    them: places by identity, a slot or a fn type's parameter by name.
+    [proj-open] A projection with no links is **open** (WP-F-late's FL5:
+    a type a body wrote without its roots, before its first write
+    [proj-first-write]; an `is` test's type): any links fit it, it fits
+    none where a root is asked (`chain_fits`, `struct_roots_fit`), and in
+    an invariant position it takes the roots it meets (`links_same`,
+    `aligned`; `named_args_fit`): `send(r: Reply<Mut List<proj
+    Str>>, v)` binds. A root not yet inferred (`Ty::Unknown`, a struct
+    literal's while its fields are checked) passes [type-unknown-lenient].
+    A fn's parameters are contravariant in their links (`links_fit`,
+    `fn_param_fits`): a value taking any root, `(w: proj Str) -> proj(w)
+    Str`, fits where a `proj(words) Str` is passed; and, transitional
+    (ROOTS_BUILD_PLAN §6), a callback parameter the position leaves
+    rootless (a slot or source the scoring binds after the lead) takes the
+    value's, which the lead typed knowing them. Chains of different lengths
     (only a generic body's own slot keeps one from collapsing) compare on
     the links they share. **Overloads do not rank on links**: `spec_cmp`
     and `arms_cmp` read `==`, so two overloads differing only in a

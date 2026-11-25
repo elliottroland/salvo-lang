@@ -1926,6 +1926,50 @@ WP-C2 entry, "C2's first slice"):
      the callee's unbound `?hash` included): `put(m, w, 1)` over `let m =
      Mut Map<Peek<Cell>, Int>()` fixes `m` to `Map<Peek<Cell>(q), Int>`;
      before, the identity made the fill fail and `m` stayed open.
+  38. **FL5: a rootless projection is open, not a wildcard**: any links fit
+     it and it fits none where a root is asked; in an invariant position
+     it takes the roots it meets, position by position (`links_same`,
+     `named_args_fit`; review caught a first cut that skipped a whole type
+     when any part was open), since the only rootless types left are a
+     body's written types before their first write, the reads of an open
+     local written without its roots fixed, and `is` tests' types (the
+     entry gate checks the rest).
+     Taken instead of failing an invariant position against an open
+     local, which would refuse programs that check today
+     (`send(out, copy(long))` over `waitfor out: Reply<Mut List<proj Str>>`
+     keeps its `proj-send:view` refusal).
+  39. **FL5: a fn's parameters are contravariant in their links**
+     (`links_fit`, `fn_param_fits`): sound, and what a fn value whose
+     parameter takes any root needs (`keep(w: proj(?r) Str)` passed where
+     `(proj(words) Str) -> …` is expected). Types stay invariant there
+     ([fn-erased-variance]).
+  40. **FL5, transitional: a callback parameter the position leaves
+     rootless takes the value's** (`fn_param_fits`): the scoring of a call
+     binds a slot or a source after the lead typed the lambda knowing them
+     (`each_mut(iter(squad), (p) -> …)`'s `proj(?e) Mut T`), and the lambda's
+     parameter was typed by the same rules; plan §6 names the remover.
+  41. **FL5: a fn value's type names a slot by the parameters whose types
+     name it** (`#i`, every one: `pick(a: proj(?r) Str, b: proj(?r) Str)`
+     is `-> proj(#0 | #1) Str`; `slots_unsaid`) rather than dropping it, and a fit
+     reads the result off the signature with the slots the position's
+     parameters bind (`slotted_ret`). A multi-root view's slots all read
+     `#i` outside a fit (plan §6).
+  42. **FL5: an obligation's candidate whose result is in its view
+     parameter is in that view's roots** (`proj(p)` over `p: Mut
+     ListIter<T>(?r)` meets `: Next<self, proj(r) T>`): what the wildcard
+     accepted; true of iterators (plan §6).
+  43. **FL5: a root not yet inferred passes** (`link_fits` over
+     `Ty::Unknown`, [type-unknown-lenient]): a struct literal's root while
+     its fields are checked (`Bag { ws: List(window(q, 0)) }`).
+  43a. **FL5: an obligation's candidate root renamed to a parameter `#i`
+     is not checked to be that parameter's** (`links_match_renamed`'s
+     `ValueRef`↔`RootParam` arms; the rename is one for one, so a conflict
+     still fails); and the entry gate does not look at `Ty::Unknown`
+     roots (call 43's leniency), nor report the offending expression's
+     span (it reports the fn's name).
+  44. **FL5: the block-lambda branch for a rootless `return`
+     (`LambdaCtx::rootless_return`) is deleted**; its only test had gone
+     with FL4, and the entry gate would report what it guarded.
 - *(Questions from WP-F-late's FL4f: answered by the user after FL4f
   (below, "User's answers after FL4f"), built by FL4g, COMPLETED.md. The
   `waitfor` reply of a rootless projection type and the fn type's unsaid

@@ -1245,6 +1245,12 @@ messages! {
         "internal error: the type of `{name}` ({ty}) names the root `{root}`, which its \
          fate links do not reach"
     );
+    /// [proj-entry-gate] An expression typed with a projection that names no
+    /// root, in a body that checked (debug builds).
+    proj_root_subst_rootless = "proj-root-subst:rootless" (ty: &dyn std::fmt::Display) => format!(
+        "internal error: this expression's type ({ty}) holds a projection that names no \
+         root: a type says where its values are"
+    );
 
     // [proj-assert]
     /// A root assertion whose roots are not the value's live roots.

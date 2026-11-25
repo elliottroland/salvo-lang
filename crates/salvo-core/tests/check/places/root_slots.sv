@@ -177,6 +177,10 @@ fn main() -> None {
     let xs = List("a")
     let us = Mut List<proj Str>()
     let _f = remove_first(us)
+    // [proj-entry-gate] What is found in it is in it, rooted.
+    let _g = get(us, 0)
+    //~ type[proj(us) Str?]
+    type?(_g)
     for _x in xs {
         let ws = Mut List<proj Str>()
         add(ws, get(xs, 0) ?: unreachable!())

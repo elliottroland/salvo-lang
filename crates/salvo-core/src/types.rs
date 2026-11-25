@@ -1118,6 +1118,11 @@ pub fn is_subtype_but_links(a: &Ty, b: &Ty) -> bool {
 /// a fn type's parameter by name). `proj(a) X <: proj(a | b) X`, and nothing
 /// else (design §3.9).
 pub fn link_fits(have: &Ty, want: &Ty) -> bool {
+    // [type-unknown-lenient] A root not yet inferred (a struct literal's,
+    // while its fields are checked) passes, as an unknown type does.
+    if link_roots(have).iter().chain(link_roots(want)).any(|r| r.is_unknown()) {
+        return true;
+    }
     // [proj-root-const] The constant root lives as long as any root, so a
     // view into it fits wherever a root is asked.
     link_roots(have).iter().all(|r| is_const_root(r) || link_roots(want).iter().any(|w| same_root(r, w)))
@@ -1125,16 +1130,22 @@ pub fn link_fits(have: &Ty, want: &Ty) -> bool {
 
 /// [proj-type] Whether a projection's chain of links `have` (outermost
 /// first) fits where the chain `want` is expected: link by link, lined up at
-/// the inner end ([`link_fits`]). A rootless chain (a temporary's, an
-/// unsaid struct root's, a slot taken out of a fn value's type) fits and is
-/// fitted by any chain (ROOTS_BUILD_PLAN §6, until WP-F and WP-E). Chains
-/// of different lengths, which only a generic body's own slot keeps from
-/// collapsing (`proj(list) proj(root) T` beside
-/// `proj(root) T`, or beside a local's `proj(list) T`), compare on the links
-/// they share, lined up at either end.
+/// the inner end ([`link_fits`]). [proj-open] A chain that names no root
+/// is an *open* position: a type a body wrote without its roots, whose
+/// first write fixes them [proj-first-write] (an open local's), or an `is`
+/// test's, which asks nothing of roots; any chain fits it. A rootless
+/// chain fits nowhere a root is asked (no value's type is rootless outside
+/// an open local's reads: the entry-gate assertion). Chains of different
+/// lengths, which only a generic body's own slot keeps from collapsing
+/// (`proj(list) proj(root) T` beside `proj(root) T`, or beside a local's
+/// `proj(list) T`), compare on the links they share, lined up at either
+/// end.
 pub fn chain_fits(have: &[Ty], want: &[Ty]) -> bool {
-    if have.is_empty() || want.is_empty() || links_blind() {
+    if want.is_empty() || links_blind() {
         return true;
+    }
+    if have.is_empty() {
+        return false;
     }
     let n = have.len().min(want.len());
     let inner = have[have.len() - n..].iter().zip(&want[want.len() - n..]).all(|(h, w)| link_fits(h, w));
@@ -1148,10 +1159,10 @@ pub fn chain_same(a: &[Ty], b: &[Ty]) -> bool {
 }
 
 /// [proj-type] Whether a struct's roots `have` fit its roots `want`, link by
-/// link ([`link_fits`]); unsaid roots on either side fit any.
+/// link ([`link_fits`]). [proj-open] Unsaid roots wanted are an open
+/// position, which any fit; unsaid roots had fit nowhere roots are asked.
 pub(crate) fn struct_roots_fit(have: &[Ty], want: &[Ty]) -> bool {
-    links_blind()
-        || have.is_empty() || want.is_empty() || have.len() != want.len() || have.iter().zip(want).all(|(h, w)| link_fits(h, w))
+    links_blind() || want.is_empty() || (have.len() == want.len() && have.iter().zip(want).all(|(h, w)| link_fits(h, w)))
 }
 
 /// [proj-type] For two types equal but for their links (`==`): whether
@@ -1166,9 +1177,14 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
     if links_blind() {
         return true;
     }
+    // [proj-open] An invariant position asks the links both ways; a type
+    // that leaves its roots unsaid is open (a written type whose first
+    // write fixes them, `Reply<Mut List<proj Str>>`) and takes what it
+    // meets, so the direction from it is not asked.
     fn same(a: &Ty, b: &Ty) -> bool {
-        links_fit(a, b) && links_fit(b, a)
+        links_same(a, b)
     }
+    // A fn type inside an invariant position stays invariant in its links.
     fn all_same(a: &[Ty], b: &[Ty]) -> bool {
         a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same(x, y))
     }
@@ -1181,9 +1197,12 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
         (Ty::Named { roots: ra, args: aa, .. }, Ty::Named { roots: rb, args: ab, .. }) => struct_roots_fit(ra, rb) && all_same(aa, ab),
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => xa.len() == xb.len() && xa.iter().zip(xb).all(|(x, y)| links_fit(x, y)),
         (Ty::Array(x), Ty::Array(y)) => same(x, y),
+        // A fn's parameters take what the expected type's are given
+        // (contravariant in their links: a value taking any root, `(w: proj
+        // Str) -> …`, fits where a `proj(words) Str` is passed).
         (Ty::Fn { params: pa, ret: ra, effects: ea, .. }, Ty::Fn { params: pb, ret: rb, effects: eb, .. }) => {
             let ra = fn_result_as_expected(ra, rb, pb);
-            all_same(pa, pb) && links_fit(&ra, rb) && result_roots_known(&ra, rb) && all_same(ea, eb)
+            pa.len() == pb.len() && pb.iter().zip(pa).all(|(w, h)| links_fit(w, h)) && links_fit(&ra, rb) && result_roots_known(&ra, rb) && all_same(ea, eb)
         }
         _ => true,
     }
@@ -1194,8 +1213,7 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
 /// the fn type borrows only the arguments it names, so a value whose result
 /// holds a rootless projection, or a struct `want` roots by parameter with
 /// its roots unsaid, does not fit (its roots are not known). Where `want`
-/// names none by parameter, a rootless value still fits any links (the
-/// leniency WP-F retires).
+/// names none by parameter, the link relations decide ([`links_fit`]).
 pub fn result_roots_known(have: &Ty, want: &Ty) -> bool {
     if !has_root_params(want) {
         return true;
@@ -1313,8 +1331,8 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
     let projs: Vec<&Qual> = inner.iter().chain(&outer).collect();
     let name = if projs.iter().any(|q| q.name == "ref") { "ref" } else { "proj" };
     let args = projs.iter().find(|q| q.name == name).map(|q| q.args.clone()).unwrap_or_default();
-    // A rootless projection (a temporary's) matches any links, so the
-    // merge is rootless too, as a join with one is.
+    // [proj-open] A rootless projection is open (a written type before its
+    // first write), so the merge is too, as a join with one is.
     let rootless = projs.iter().any(|q| q.links.is_empty());
     let links = if rootless { Vec::new() } else { normalize_chain(outer.iter().chain(&inner).flat_map(|q| q.links.iter().cloned()).collect()) };
     // [proj-handle] A position is in one container: a handle merged with a
@@ -1736,8 +1754,9 @@ pub fn fn_roots_by_param(t: &Ty, names: &[Option<&str>]) -> Ty {
 }
 
 /// [fn-type-roots] The places a fn type's parameter `p` is a view of: the
-/// roots its outermost projection names, when every one is a place (no
-/// slot, no root by parameter). `None` otherwise.
+/// roots its outermost projection names, when every one is a place or a
+/// slot (an enclosing signature's, `proj(?r)`), no root by parameter.
+/// `None` otherwise.
 pub fn param_view_places(p: &Ty) -> Option<Vec<Ty>> {
     let mut t = p;
     loop {
@@ -1745,7 +1764,7 @@ pub fn param_view_places(p: &Ty) -> Option<Vec<Ty>> {
             Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
                 Some(q) => {
                     let roots = q.links.first().map(|l| link_roots(l).to_vec()).unwrap_or_default();
-                    let places = !roots.is_empty() && roots.iter().all(|r| matches!(r, Ty::ValueRef { .. }));
+                    let places = !roots.is_empty() && roots.iter().all(|r| matches!(r, Ty::ValueRef { .. } | Ty::RootSlot(_)));
                     return places.then_some(roots);
                 }
                 None => t = base,
@@ -2026,9 +2045,9 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
 /// not `List<Int>`.
 ///
 /// [proj-type] Links count: two projections are one type when their chains
-/// name the same roots ([`chain_same`]; a rootless chain agrees with any
-/// until WP-F and WP-E: a temporary's, an unsaid struct root's, a slot taken
-/// out of a fn value's type), and two structs when their roots do.
+/// name the same roots ([`chain_same`]; [proj-open] a rootless chain, an
+/// open type's, agrees only with a rootless one), and two structs when
+/// their roots do.
 /// [`same_shape`] is the same comparison without links.
 pub fn same_type(a: &Ty, b: &Ty) -> bool {
     same_type_with(a, b, true)
@@ -2077,9 +2096,10 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
 ///
 /// [proj-type] Links count (design §3.9): `proj(a) X <: proj(a | b) X` and
 /// nothing else, a writable target invariant in its element, a type
-/// argument invariant ([`links_fit`], [`chain_fits`]); a rootless
-/// projection fits and is fitted by any links until WP-F and WP-E (see
-/// [`same_type`]).
+/// argument invariant ([`links_fit`], [`chain_fits`]); [proj-open] a
+/// rootless projection (an open type's) is fitted by any links and fits
+/// none, but in an invariant position takes the roots it meets
+/// ([`links_same`]).
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     if a.is_unknown() || b.is_unknown() {
         return true;
@@ -2355,7 +2375,59 @@ fn named_args_fit(a: &[Ty], b: &[Ty]) -> bool {
     a[..common]
         .iter()
         .zip(&b[..common])
-        .all(|(x, y)| compatible(x, y) || claims_drop(x, y))
+        .all(|(x, y)| compatible(x, y) || claims_drop(x, y) || (compatible_but_links(x, y) && aligned(x, y) && links_same(x, y)))
+}
+
+/// [proj-open] Whether two types line up position by position, links aside
+/// (`==`, union arms and qualifiers in their order), a type not yet
+/// inferred lining up with any: what [`links_same`] needs to compare each
+/// position with its counterpart.
+pub fn aligned(a: &Ty, b: &Ty) -> bool {
+    fn all(x: &[Ty], y: &[Ty]) -> bool {
+        x.len() == y.len() && x.iter().zip(y).all(|(p, q)| aligned(p, q))
+    }
+    match (a, b) {
+        (Ty::Unknown, _) | (_, Ty::Unknown) => true,
+        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
+            qa.len() == qb.len() && qa.iter().zip(qb).all(|(x, y)| x.name == y.name && x.effect == y.effect && all(&x.args, &y.args)) && aligned(ba, bb)
+        }
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && all(aa, ab),
+        (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
+        (Ty::Array(x), Ty::Array(y)) => aligned(x, y),
+        (Ty::Fn { params: pa, ret: ra, .. }, Ty::Fn { params: pb, ret: rb, .. }) => all(pa, pb) && aligned(ra, rb),
+        _ => a == b,
+    }
+}
+
+/// [proj-open] Two types' links alike both ways, position by position (an
+/// invariant position): a projection's chain, or a struct's roots, that one
+/// side leaves unsaid takes the other's there (an open type, `Bag { ws:
+/// List(window(q, 0)) }` checked against `List<Window<T>>` before the
+/// literal's root is known); every position both sides root is compared
+/// both ways. A fn type compares as [`links_fit`] does, both ways.
+pub fn links_same(a: &Ty, b: &Ty) -> bool {
+    if links_blind() {
+        return true;
+    }
+    fn chains(x: &[Ty], y: &[Ty]) -> bool {
+        x.is_empty() || y.is_empty() || (chain_fits(x, y) && chain_fits(y, x))
+    }
+    fn roots(x: &[Ty], y: &[Ty]) -> bool {
+        x.is_empty() || y.is_empty() || (struct_roots_fit(x, y) && struct_roots_fit(y, x))
+    }
+    fn all(x: &[Ty], y: &[Ty]) -> bool {
+        x.len() == y.len() && x.iter().zip(y).all(|(p, q)| links_same(p, q))
+    }
+    match (a, b) {
+        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {
+            qa.len() == qb.len() && qa.iter().zip(qb).all(|(x, y)| (!is_proj_name(&x.name) || chains(&x.links, &y.links)) && all(&x.args, &y.args)) && links_same(ba, bb)
+        }
+        (Ty::Named { roots: ra, args: aa, .. }, Ty::Named { roots: rb, args: ab, .. }) => roots(ra, rb) && all(aa, ab),
+        (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
+        (Ty::Array(x), Ty::Array(y)) => links_same(x, y),
+        (Ty::Fn { .. }, Ty::Fn { .. }) => links_fit(a, b) && links_fit(b, a),
+        _ => true,
+    }
 }
 
 /// [effect-claim] A handle with more claims fits where one with fewer is
@@ -2570,9 +2642,36 @@ pub fn compatible(a: &Ty, b: &Ty) -> bool {
 /// parameter's top level, on a non-union base: inside type arguments
 /// variance is a separate question (ROADMAP §7), and a union's qualifiers can
 /// be the wrapper tags its runtime arms are told apart by [type-union-arm-identity].
+///
+/// [fn-type-roots] Links are contravariant here: a value whose parameter
+/// takes any root (`(w: proj Str) -> …`, a slot taken out) or more roots
+/// fits where the type passes fewer (`(proj(words) Str) -> …`), the types
+/// otherwise as above.
+///
+/// [proj-open] A parameter the expected type leaves rootless is a callback
+/// position whose roots the call binds after choosing its callee (a slot
+/// or a source the scoring does not bind as the lead did): the value's
+/// parameter, typed by the lead that knew them, stands there, every
+/// position both name roots compared ([`links_same`]) (ROOTS_BUILD_PLAN
+/// §6, transitional).
 pub fn fn_param_fits(have: &Ty, want: &Ty) -> bool {
     compatible(have, want)
         || (is_subtype(want, have) && compatible(&strip_erased_quals(want), &strip_erased_quals(have)))
+        || (is_subtype(want, have) && compatible_but_links(want, have))
+        || (has_rootless_proj(want) && compatible_but_links(want, have) && aligned(want, have) && links_same(want, have))
+}
+
+/// [proj-type] [`compatible`] with every link comparison agreeing, as
+/// [`is_subtype_but_links`] is [`is_subtype`].
+pub fn compatible_but_links(a: &Ty, b: &Ty) -> bool {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LINKS_BLIND.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(LINKS_BLIND.with(|c| c.replace(true)));
+    compatible(a, b)
 }
 
 /// [fn-kept-borrow] Whether a fn **value** whose parameter is the owned
@@ -3721,8 +3820,8 @@ mod tests {
 
     /// [proj-type] Links count in the relations (design §3.9): a link widens
     /// to one naming more roots, never the reverse, never to other roots; a
-    /// type argument is invariant; a rootless projection agrees with any
-    /// links; `same_type` reads links and `same_shape` does not; overloads
+    /// type argument is invariant; a rootless projection is open: fitted by
+    /// any links, fitting none; `same_type` reads links and `same_shape` does not; overloads
     /// do not rank on links.
     #[test]
     fn relations_read_links() {
@@ -3735,12 +3834,27 @@ mod tests {
         assert!(!is_subtype(&ab, &a));
         assert!(!is_subtype(&a, &b));
         assert!(is_subtype_but_links(&a, &b));
-        assert!(is_subtype(&rootless, &a) && is_subtype(&a, &rootless));
+        // [proj-open] A rootless projection is an open position: any fits
+        // it, and it fits nowhere a root is asked.
+        assert!(!is_subtype(&rootless, &a) && is_subtype(&a, &rootless));
         let list = |t: Ty| Ty::Named { name: "List".into(), roots: Vec::new(), args: vec![t] };
         assert!(!is_subtype(&list(a.clone()), &list(ab.clone())), "a type argument is invariant");
         assert!(is_subtype(&list(a.clone()), &list(a.clone())));
         assert!(!same_type(&a, &b) && same_shape(&a, &b));
-        assert!(same_type(&a, &a.clone()) && same_type(&a, &rootless));
+        assert!(same_type(&a, &a.clone()) && !same_type(&a, &rootless));
+        assert!(is_subtype(&list(a.clone()), &list(rootless.clone())), "an open type argument takes the roots it meets");
+        // [proj-open] Position by position: an open element takes the
+        // other's, a rooted one is still compared both ways.
+        let c = proj_over(s(), "proj", &["c"]);
+        let x = Ty::Tuple(vec![rootless.clone(), ab.clone()]);
+        let y = Ty::Tuple(vec![c.clone(), a.clone()]);
+        assert!(!links_same(&x, &y) && !is_subtype(&list(y.clone()), &list(x.clone())));
+        assert!(links_same(&Ty::Tuple(vec![rootless.clone(), a.clone()]), &y));
+        // Arms out of order are not lined up as if they were.
+        let int = || Ty::named("Int");
+        let u1 = Ty::Union(vec![a.clone(), int()]);
+        let u2 = Ty::Union(vec![int(), b.clone()]);
+        assert!(!aligned(&u1, &u2) && !is_subtype(&list(u1.clone()), &list(u2.clone())));
         assert_eq!(spec_cmp(&a, &b), Some(std::cmp::Ordering::Equal), "no overload ranks on links");
         assert_eq!(spec_cmp(&a, &ab), Some(std::cmp::Ordering::Equal));
     }
