@@ -41,8 +41,10 @@
 // they become part of its type, so two maps keyed differently do not mix.
 //
 // **Keys are never writable.** `Map<K !canbe Mut, V>`: a key is not a `Mut`
-// value or a writable place into another value, since a write would change
-// its hash while the map holds it; a value may be anything. Key by `copy(…)`
+// value or a writable place into another value, holds none inside it
+// (`Map<List<Mut Player>, Int>` is refused), and its struct declares no field
+// `Mut`, since a write would change its hash while the map holds it; a value
+// may be anything. Key by `copy(…)`
 // of a changing value, or by an index. A generic function over a `Map<K, V>`
 // writes `K !canbe Mut` too.
 //

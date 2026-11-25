@@ -19199,10 +19199,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [generic-canbe-mut] [col-key-place] A type variable written `T !canbe
-    /// Mut` (a keyed container's key) never binds a type carrying `Mut`: a
-    /// writable owned value or a writable place, at the top or in a tuple or
-    /// union the key is. A type parameter of the caller passed there must say
-    /// `!canbe Mut` itself, so the property holds through generic layers.
+    /// Mut` (a keyed container's key) never binds a type carrying `Mut`
+    /// anywhere, a writable place, or a struct declaring a `Mut` field
+    /// (`not_mut_offence`). A type parameter of the caller passed there, or
+    /// held anywhere in the binding, must say `!canbe Mut` itself, so the
+    /// property holds through generic layers.
     /// Reports at most one error, by sorted parameter name.
     fn check_not_mut_instantiation(&mut self, span: Span, callee: &str, decl: &FnDecl, subst: &HashMap<String, Ty>, generics: &HashSet<String>) {
         if decl.generic_not_canbe.is_empty() {
@@ -19242,12 +19243,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             let own = self.own_not_mut_generics.clone();
             match self.not_mut_offence(ty, &own) {
                 Some(NotMut::Var(outer)) if self.own_not_mut_reported.contains(&outer) => {}
-                Some(NotMut::Mut) => {
-                    self.error(span, messages::generic_canbe_mut_binds_mut(&var_name, &shown, ty));
-                    return;
-                }
                 Some(NotMut::Var(outer)) => {
                     self.error(span, messages::generic_canbe_mut_not_declared(&var_name, &shown, &outer));
+                    return;
+                }
+                Some(offence) => {
+                    self.error(span, messages::generic_canbe_mut_binds_mut(&var_name, &shown, ty, &offence.why(ty)));
                     return;
                 }
                 None => {}
@@ -19256,18 +19257,63 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [generic-canbe-mut] What keeps `ty` from binding a `!canbe Mut`
-    /// variable: `Mut` at its top (or a tuple element's or union arm's), a
-    /// writable place anywhere in it, or a type parameter of the current fn
-    /// not written `!canbe Mut`.
-    fn not_mut_offence(&self, ty: &Ty, marked: &HashSet<String>) -> Option<NotMut> {
+    /// variable: `Mut` anywhere in it (at its top, in a type argument, a
+    /// tuple element, a union arm or an array's element: a read-only
+    /// `List<Mut Person>` still hands out writable elements), a writable
+    /// place anywhere in it, a field a struct in it declares `Mut` (such a
+    /// field is writable in a plain value of the struct; a `canbe Mut` one
+    /// is not), or a type parameter of the current fn not written `!canbe
+    /// Mut`, wherever it appears. A fn type holds no value of its parameter
+    /// or result types, and a qualifier's arguments are claims, not
+    /// contents: neither is looked into.
+    fn not_mut_offence(&mut self, ty: &Ty, marked: &HashSet<String>) -> Option<NotMut> {
         if Self::carries_mut(ty) || self.ty_is_or_holds_projection(ty, true) {
             return Some(NotMut::Mut);
         }
-        let var = |v: &String| (self.generics.contains(v) && !marked.contains(v)).then(|| NotMut::Var(v.clone()));
+        self.not_mut_inside(ty, marked, &mut HashSet::new())
+    }
+
+    /// [generic-canbe-mut] `not_mut_offence` below the top of the bound
+    /// type: `NotMut::Nested` for a `Mut` there. `seen` holds the structs
+    /// whose fields are being looked at, so a recursive struct ends.
+    fn not_mut_inside(&mut self, ty: &Ty, marked: &HashSet<String>, seen: &mut HashSet<String>) -> Option<NotMut> {
+        let var = |me: &Self, v: &String| (me.generics.contains(v) && !marked.contains(v)).then(|| NotMut::Var(v.clone()));
+        let part = |me: &mut Self, t: &Ty, seen: &mut HashSet<String>| {
+            if Self::carries_mut(t) {
+                return Some(NotMut::Nested);
+            }
+            me.not_mut_inside(t, marked, seen)
+        };
         match ty.strip_quals() {
-            Ty::Var(v) | Ty::RootedVar { name: v, .. } => var(v),
-            Ty::Named { name, args, .. } if args.is_empty() => var(name),
-            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().find_map(|a| self.not_mut_offence(a, marked)),
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => var(self, v),
+            Ty::Named { name, args, .. } if args.is_empty() && self.generics.contains(name) => var(self, name),
+            Ty::Named { name, args, .. } => {
+                for a in args {
+                    if let Some(o) = part(self, a, seen) {
+                        return Some(o);
+                    }
+                }
+                let decl: &'p StructDecl = self.symbols.structs.get(name.as_str())?;
+                if !seen.insert(name.clone()) {
+                    return None;
+                }
+                let subst: HashMap<String, Ty> = decl.generics.iter().enumerate().map(|(i, g)| (g.name.clone(), args.get(i).cloned().unwrap_or(Ty::Unknown))).collect();
+                for field in decl.fields.iter().filter(|f| f.ty.is_some()) {
+                    let fty = self.struct_field_ty(field, &subst, false);
+                    let held = if Self::carries_mut(&fty) { Some(NotMut::Nested) } else { self.not_mut_inside(&fty, marked, seen) };
+                    match held {
+                        Some(NotMut::Nested) => {
+                            let declared_mut = Self::carries_mut(&fty);
+                            return Some(NotMut::Field { strukt: name.clone(), field: field.name.name.clone(), ty: fty, declared_mut });
+                        }
+                        Some(o) => return Some(o),
+                        None => {}
+                    }
+                }
+                None
+            }
+            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().find_map(|a| part(self, a, seen)),
+            Ty::Array(elem) => part(self, elem, seen),
             _ => None,
         }
     }
@@ -19340,13 +19386,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                         let offence = if lowered.is_unknown() { None } else { self.not_mut_offence(&lowered, marked) };
                         let shown = r.name.name.clone();
                         match offence {
-                            Some(NotMut::Mut) => {
-                                self.error(a.span(), messages::generic_canbe_mut_binds_mut(g, &shown, a));
-                                return None;
-                            }
                             Some(NotMut::Var(outer)) => {
                                 self.error(a.span(), messages::generic_canbe_mut_not_declared(g, &shown, &outer));
                                 return Some(outer);
+                            }
+                            Some(offence) => {
+                                self.error(a.span(), messages::generic_canbe_mut_binds_mut(g, &shown, a, &offence.why(&lowered)));
+                                return None;
                             }
                             None => {}
                         }
@@ -47818,10 +47864,45 @@ fn ast_mentions_effect_var(ty: &ast::Type, name: &str) -> bool {
 /// [generic-canbe-mut] What keeps a type from binding a `!canbe Mut`
 /// variable.
 enum NotMut {
-    /// It carries `Mut`, or holds a writable place.
+    /// It carries `Mut` at its top, or holds a writable place.
     Mut,
-    /// It is a type parameter in scope not written `!canbe Mut`.
+    /// It holds `Mut` below its top: in a type argument, a tuple element,
+    /// a union arm, an array's element.
+    Nested,
+    /// A struct in it declares a field `Mut` (`p: Mut Player`), writable in
+    /// every value of the struct, or one holding `Mut` inside its type
+    /// (`players: List<Mut Player>`): `strukt`'s `field`, of type `ty`,
+    /// `Mut` at its top when `declared_mut`.
+    Field { strukt: String, field: String, ty: Ty, declared_mut: bool },
+    /// It is, or holds, a type parameter in scope not written `!canbe Mut`.
     Var(String),
+}
+
+impl NotMut {
+    /// What `generic-canbe-mut:binds-mut` says of the bound type `ty`.
+    fn why(&self, ty: &Ty) -> String {
+        match self {
+            NotMut::Nested => messages::generic_canbe_mut_nested(ty, &without_mut(ty)),
+            NotMut::Field { strukt, field, ty: fty, declared_mut: true } => messages::generic_canbe_mut_field(strukt, field, fty),
+            NotMut::Field { strukt, field, ty: fty, declared_mut: false } => messages::generic_canbe_mut_field_nested(strukt, field, fty, &without_mut(fty)),
+            NotMut::Mut | NotMut::Var(_) => messages::generic_canbe_mut_top(),
+        }
+    }
+}
+
+/// [generic-canbe-mut] `ty` with every `Mut` taken out, at any depth: the
+/// key type a `generic-canbe-mut:binds-mut` suggests (`List<Person>` for
+/// `List<Mut Person>`).
+fn without_mut(ty: &Ty) -> Ty {
+    let m: HashSet<String> = ["Mut".to_string()].into_iter().collect();
+    match ty.clone().remove_quals(&m) {
+        Ty::Qualified { quals, base } => Ty::Qualified { quals, base: Box::new(without_mut(&base)) },
+        Ty::Named { name, roots, args } => Ty::Named { name, roots, args: args.iter().map(without_mut).collect() },
+        Ty::Union(arms) => Ty::Union(arms.iter().map(without_mut).collect()),
+        Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(without_mut).collect()),
+        Ty::Array(elem) => Ty::Array(Box::new(without_mut(&elem))),
+        other => other,
+    }
 }
 
 /// [generic-canbe-mut] The names a declaration writes `!canbe Mut` on.

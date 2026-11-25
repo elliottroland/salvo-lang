@@ -14248,14 +14248,26 @@ between endpoints and delivers what arrives into the scheduler.
   * **At a call** (`check_not_mut_instantiation`, for fns and effect
     members): the variable's binding (under a slot, the slot pattern
     instantiated: `T := Mut Unit` with `?root := {units}` is the place) is
-    `generic-canbe-mut:binds-mut` when it carries `Mut` at its top or at a
-    tuple element's or union arm's top, or holds a writable place anywhere
-    (`Mut Player`, `proj(units) Mut Unit`, a view struct with a place
-    field); `List<Mut Player>` as a key is not refused (its elements are
-    the list's own, and no key hands out a place into them). A type
-    parameter of the calling fn bound there is
+    `generic-canbe-mut:binds-mut` when it carries `Mut` **anywhere**
+    (user, 2026-11-24, option (a); WP-K3): at its top, in a type argument,
+    a tuple element, a union arm or an array's element (`Mut Player`,
+    `List<Mut Person>`, `(Int, Mut P)`, `Box<Mut P>`: a read-only
+    `List<Mut Person>` still hands out writable elements, so a key's hash
+    could change), holds a writable place anywhere (`proj(units) Mut
+    Unit`, a view struct with a place field), or names a struct that
+    declares a field `Mut` at any depth of its fields (`struct Team {
+    captain: Mut Player }`, and a `League` holding a `Team`: a field
+    written `Mut X` is writable through a plain struct value [struct-field-canbe-mut];
+    a field written `canbe Mut` follows the struct's `Mut` and is not
+    counted). The message names what to write: the type without its
+    nested `Mut` (`List<Person>`), or the field to declare `canbe Mut`. A
+    fn type is not looked into (a fn value holds no value of its parameter
+    or result types), nor are a qualifier's arguments (claims, not
+    contents). A type parameter of the calling fn bound there, or anywhere
+    inside the binding (`Set<List<T>>`), is
     `generic-canbe-mut:not-declared` unless it says `!canbe Mut` too, so
-    the property holds through generic layers. A call that must be given a
+    the property holds through generic layers (`not_mut_offence`,
+    `not_mut_inside`). A call that must be given a
     keyed container over the variable (`size(s)`, `put(m, k, v)`: a
     required, non-variadic parameter whose type is itself keyed by it) is
     not checked: it reads a container already made, whose key was checked
@@ -14270,9 +14282,11 @@ between endpoints and delivers what arrives into the scheduler.
   * **In a written type** (`check_not_mut_written`: a fn's value
     parameters and result, an effect member's, a struct's fields, a type
     alias's body, a qualifier's value slots): an argument at a `!canbe
-    Mut` position whose lowered type carries `Mut` or holds a writable
-    place (`Mut X`, an alias of one, a view struct with a place field), or
-    naming a type parameter in scope not written `!canbe Mut`, is refused
+    Mut` position whose lowered type carries `Mut` anywhere, holds a
+    writable place or names a struct with a `Mut` field, as at a call
+    (`Mut X`, `List<Mut X>`, an alias of one, a view struct with a place
+    field), or naming a type parameter in scope not written `!canbe Mut`
+    anywhere in it, is refused
     with the same two ids, once per type parameter of a declaration. An
     effect written with arguments is such a type wherever it is named: a
     fn's effect list (`[Registry<Mut Player>]`), a fn type's effect row, an

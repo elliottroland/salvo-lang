@@ -919,6 +919,52 @@ lambda added to a `Mut List<() -> Str>` E0308, …) is rendered or refused
 with an id before the build hands over, so the build ends with no known
 checker/emitter disagreement.
 
+### WP-K3 — `!canbe Mut` looks at the whole type (main tree; added 2026-11-24)
+
+User, 2026-11-24 (option (a); ROADMAP §0ce "The `in` respelling", the
+`!canbe Mut` bullet): `!canbe Mut` refuses `Mut` anywhere in the bound type,
+type arguments included — `Set<List<Mut Person>>` is refused (write
+`Set<List<Person>>`), since a read-only view of a key does not make its
+`Mut` elements read-only. Replaces WP-K's call 1 (`not_mut_offence`). The
+repro (`for k in s { (get(k, 0) ?: unreachable!()).name = "z" }` over a
+`Mut Set<List<Mut Person>>`) is refused; sweep std, examples, modules/aws,
+test data for keys with nested `Mut`.
+
+### WP-IN — The `in` respelling (main tree; after K3; added 2026-11-24)
+
+The spelling is ROADMAP §0ce "The `in` respelling" (user, 2026-11-24),
+verbatim; plus the constant root written `const` (`Str in const`; `const`
+becomes a keyword). Parser, AST/`TypeRef`, print.rs/`salvo fmt`, `Ty`'s
+`Display` (hover, diagnostics, `type?`, dumps), messages, the TextMate
+grammar, `proj?`/`proj!` reports, deductions (`=> .items: in list`), the
+`is` test (`is Str in strings` exact, `is Str in _` any root). No
+compatibility: `proj(…)` stops parsing (a plain parse error or a
+transitional error naming `in`). Sweep every example: lib/std,
+docs/language, LANGUAGE_SPEC.md, BACKEND_SPEC.*.md, ROOTS_IN_TYPES.md, this
+file, ROADMAP/COMPLETED syntax references, test data (`//~ type[…]`,
+`type!`), Rust tests' inline sources, examples, snapshots, std doc
+comments; flag what cannot be rewritten confidently. Internally a
+projection stays a `proj` qual with links.
+
+### WP-RB — Roots required in bodies (main tree; after IN; added 2026-11-24)
+
+User, 2026-11-24 (reversing Q-F2's "inferred in bodies"): a body's
+rootless projection type (a `let` annotation, a constructor's type
+argument, a struct literal's type, a lambda parameter's written type) is
+refused as in signatures, with a message showing the root to write; open
+locals, first-write re-typing (`open_roots`, `first_write_roots`,
+`open_reads`) and the never-written refusal retire.
+
+### WP-X2 — WP-X's answers and leftovers (main tree; after RB; added 2026-11-24)
+
+User, 2026-11-24: a lambda parameter with no written type and no expected
+type is refused; [fn-param-const] extends to lambda parameters (assigning
+one is an error; `kt-lambda-param-var` retires). Then WP-X's left items
+(ROADMAP §0ce "WP-X left"): `h4(a, copy)`, a `?Next` filled by name with a
+program's own step, `largest` (the IR's two `else` arms), owned callbacks
+recursing through a lambda (rustc's recursion limit); each rendered or
+refused with an id.
+
 ### WP-I — Platform functions emitted like any other function (backend)
 
 - The host gets the Rust ABI a Salvo function of that signature gets
@@ -1365,6 +1411,11 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | L2 | main | L | done (814/814, 4m09) | 9bc78531 |
 | L3 | main | L2 | done (814/814, 4m32) | e7a71400 |
 | E1 | main | L3 | done (814/814, 3m46) | 4f3e1d2c |
+| X | main | N | partly: 699304f0 (815/815, 3m08); left items → X2 | 699304f0 |
+| K3 | main | X | todo | |
+| IN | main | K3 | todo | |
+| RB | main | IN | todo | |
+| X2 | main | RB | todo | |
 | I | main | S; checkpoint held 2026-11-21 | done (814/815 + wiki regenerated, 3m33) | 78ab1c25 |
 | M | main | E1 | done (814/814, 3m55); `search_loop` left for the user (ROADMAP §0ce "WP-M's agent's calls") | 1fcae9d5 |
 | S | main | M | done: S0 3295ba0a, S1 f0c1c702, S2r b45672a6, S2 9d776c72, S3 0fd317b3, S4 e521501b (each green) | 3295ba0a … e521501b |

@@ -155,6 +155,52 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — `!canbe Mut` looks at the whole type (WP-K3 of ROOTS_BUILD_PLAN.md; [generic-canbe-mut] [col-key-place])
+
+The user (2026-11-24, option (a)): `!canbe Mut` refuses `Mut` anywhere in
+the bound type, type arguments included, replacing WP-K's call 1 (which
+let `Set<List<Mut Person>>` through). The orchestrator's repro, a `for k in
+s { let p = get(k, 0) ?: unreachable!(); p.name = "z" }` over a `Mut
+Set<List<Mut Person>>`, checked and ran on both backends, corrupting the
+set's hash; it is now `generic-canbe-mut:binds-mut` at the constructor,
+whose message suggests `List<Person>`.
+
+Built (`not_mut_offence` and the new `not_mut_inside` in check.rs): a
+binding is refused for `Mut` at its top or a writable place anywhere (as
+before), `Mut` below its top (a type argument, a tuple element, a union
+arm, an array's element), or a struct anywhere in it that declares a field
+`Mut`, at any depth of its fields and under its type arguments. The
+struct-field call: a field written `Mut X` is writable through a plain
+(read-only) value of its struct (Qualifiers.md, "Fields that follow the
+struct's `Mut`"; `fn poke(t: Team) { t.p.hp = 7 }` checks and Kotlin
+writes), so `Set<Team>` with `struct Team { captain: Mut Player }` is the
+same hole and is refused; a `canbe Mut` field follows the struct's `Mut`
+and is not counted. A caller's type parameter anywhere in the binding
+(`Set<List<T>>`) wants the mark. Not looked into: a fn type's parameters
+and result, a qualifier's arguments, a struct's roots. The message keeps
+its one id and takes the reason as an argument (top, nested with the type
+without `Mut`, or the field to declare `canbe Mut`). The agent's calls are
+ROADMAP §0ce "WP-K3's agent's calls".
+
+Sweep: std, examples, modules/aws and test data hold no key with nested
+`Mut` (every `Map<…, Mut …>` found is a value); one checker case changed,
+`places/views.sv`'s `a_view_cannot_outlive_its_root_or_be_a_key`, whose
+read-only `Peek` viewed a `Deque` declaring `items: Mut Array<T>`: the
+items there are now `canbe Mut`, so the read-only view is a key again and
+the case still pins `fate-derived-readonly:shares-fate`. No generated code
+or golden changed. Found, not fixed: writing a `Mut` field through a
+read-only parameter fails rustc E0594 with no Salvo diagnostic (ROADMAP
+§0ce, "WP-K3 found").
+
+Tests: checker data `collections/mut_keys.sv` gains
+`a_key_holds_no_mut_anywhere` (the repro; `Set<List<Person>>`,
+`Map<List<Person>, Int>` accepted; `(Int, Mut Person)`, an optional,
+`keyed<T !canbe Mut>` at `List<Mut Person>`, a written `Set<List<Mut
+Person>>`), `a_type_parameter_inside_a_key_says_not_canbe_mut` and
+`a_struct_declaring_a_mut_field_is_no_key` (`Team`, `League`, `Roster`,
+`Box<Mut Player>` refused; a `canbe Mut` field's `Squad` and `Box<Player>`
+accepted).
+
 ### 2026-11-25 — The rustc and kotlinc failures the roots build recorded are rendered or refused (WP-X of ROOTS_BUILD_PLAN.md; [rs-fn-field] [rs-handle] [rs-canbe-proj] [rs-pos-list] [rs-slot-root] [rs-root-bundle] [col-slice] [rs-view] [rs-proj-generic] [rs-loop-temp] [kt-lambda-param-var])
 
 WP-X re-ran every checked program ROADMAP §0ce's roots-in-types items

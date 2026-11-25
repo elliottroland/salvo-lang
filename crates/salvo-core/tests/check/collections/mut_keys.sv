@@ -562,3 +562,129 @@ fn main() [use] -> None {
     let s = Set<Player>()
     let _c = maybe(s)
 }
+
+//--- a_key_holds_no_mut_anywhere
+// [generic-canbe-mut] `Mut` anywhere in a key's type is refused, type
+// arguments included: a read-only `List<Mut Person>` still hands out
+// writable elements, and a write through one would change the key's hash.
+// `List<Person>` is a key.
+struct Person canbe Mut { name: Str }
+
+fn hash(p: Person) [] -> Long {
+    return hash(p.name)
+}
+
+fn eq(a: Person, b: Person) [] -> Bool {
+    return a.name == b.name
+}
+
+fn keyed<T !canbe Mut>(xs: List<T>, ?Hashed<T>) -> Set<T> => xs {
+    return to_set(xs)
+}
+
+fn main() -> None {
+    //~ error[generic-canbe-mut:binds-mut]
+    let s = Mut Set<List<Mut Person>>()
+    add(s, List(Mut Person { name: "a" }))
+    for k in s {
+        let p = get(k, 0) ?: unreachable!()
+        p.name = "z"
+    }
+    let ok = Mut Set<List<Person>>()
+    add(ok, List(Person { name: "a" }))
+    let by = Mut Map<List<Person>, Int>()
+    put(by, List(Person { name: "a" }), 1)
+    //~ error[generic-canbe-mut:binds-mut]
+    let _m = Mut Map<(Int, Mut Person), Int>()
+    //~ error[generic-canbe-mut:binds-mut]
+    let _o = Mut Set<List<Mut Person>?>()
+    let _vals = Mut Map<Str, List<Mut Person>>()
+    let lists = List(List(Mut Person { name: "a" }))
+    //~ error[generic-canbe-mut:binds-mut]
+    let _k = keyed(lists)
+    let _fine = keyed(List(List(Person { name: "a" })))
+}
+
+//~ error[generic-canbe-mut:binds-mut]
+fn written(s: Set<List<Mut Person>>) -> Int => s {
+    return size(s)
+}
+
+//--- a_type_parameter_inside_a_key_says_not_canbe_mut
+// [generic-canbe-mut] A type parameter of the caller anywhere in a key's
+// type may be bound to a type carrying `Mut`, so it says `!canbe Mut` too.
+struct Person { name: Str }
+
+//~ error[generic-canbe-mut:not-declared]
+fn lists<T>(s: Set<List<T>>) -> Int => s {
+    return size(s)
+}
+
+fn marked<T !canbe Mut>(s: Set<List<T>>) -> Int => s {
+    return size(s)
+}
+
+fn pairs<T>(xs: List<T>, ?Hashed<T>) -> Int => xs {
+    //~ error[generic-canbe-mut:not-declared]
+    let s = Mut Set<(Int, T)>()
+    return size(s) + size(xs)
+}
+
+//--- a_struct_declaring_a_mut_field_is_no_key
+// [generic-canbe-mut] A field written `Mut X` is writable in every value of
+// its struct, a read-only one too, so a struct declaring one (at any depth
+// of its fields) is no key. A `canbe Mut` field follows the struct's own
+// `Mut`, so a plain value of the struct is a key.
+struct Player canbe Mut { hp: Int }
+
+struct Team { captain: Mut Player }
+
+struct League { top: Team }
+
+struct Roster { players: List<Mut Player> }
+
+struct Squad canbe Mut { players: List<Player> canbe Mut }
+
+struct Box<T> { v: T }
+
+//~ error[generic-canbe-mut:binds-mut]
+fn teams(s: Set<Team>) -> Int => s { return size(s) }
+
+//~ error[generic-canbe-mut:binds-mut]
+fn leagues(s: Set<League>) -> Int => s { return size(s) }
+
+//~ error[generic-canbe-mut:binds-mut]
+fn rosters(m: Map<Roster, Int>) -> Int => m { return size(m) }
+
+//~ error[generic-canbe-mut:binds-mut]
+fn boxes(s: Set<Box<Mut Player>>) -> Int => s { return size(s) }
+
+fn squads(s: Set<Squad>) -> Int => s { return size(s) }
+
+fn plain_boxes(s: Set<Box<Player>>) -> Int => s { return size(s) }
+
+fn hash(t: Team) [] -> Long {
+    return hash(t.captain.hp)
+}
+
+fn eq(a: Team, b: Team) [] -> Bool {
+    return a.captain.hp == b.captain.hp
+}
+
+fn hash(l: League) [] -> Long { return 1 }
+fn eq(a: League, b: League) [] -> Bool { return true }
+fn hash(r: Roster) [] -> Long { return 1 }
+fn eq(a: Roster, b: Roster) [] -> Bool { return true }
+fn hash(s: Squad) [] -> Long { return 1 }
+fn eq(a: Squad, b: Squad) [] -> Bool { return true }
+fn hash<T>(b: Box<T>) [] -> Long => b { return 1 }
+fn eq<T>(a: Box<T>, b: Box<T>) [] -> Bool => a, b { return true }
+
+// The program that would corrupt the set: the write through the key's
+// field is accepted, so the set is refused where it is made.
+fn main() -> None {
+    //~ error[generic-canbe-mut:binds-mut]
+    let s = Mut Set<Team>()
+    add(s, Team { captain: Mut Player { hp: 1 } })
+    let _n = size(s)
+}

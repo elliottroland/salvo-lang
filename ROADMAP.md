@@ -2173,11 +2173,9 @@ WP-C2 entry, "C2's first slice"):
 
 - **WP-K's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-K entry):
-  1. **What "carries `Mut`" means**: `Mut` at the binding's top, or at a
-     tuple element's or union arm's top, or a writable place anywhere in it
-     (a view struct with a place field included). `Mut` inside a named
-     type's arguments (`Set<List<Mut Player>>`) is not refused: the
-     elements are the list's own and no key hands out a place into them.
+  1. ~~What "carries `Mut`" means: not `Mut` inside a named type's
+     arguments~~ — superseded by the user (2026-11-24, option (a)): `Mut`
+     anywhere is refused, built by WP-K3 (COMPLETED.md; its calls below).
   2. **The written-type check**: a `Set<T>` (or a map's `K`, a sorted
      container's key) written in a fn's value parameters or result, an
      effect member's, a struct field, a type alias body or a qualifier's
@@ -2246,6 +2244,45 @@ WP-C2 entry, "C2's first slice"):
      docs/language/Iteration.md's "A list of views passes on" paragraph
      (std's sequence fns "say `canbe proj`"), which needs rewording, not a
      spelling change (WP-F's first slice rewrote the `total` examples).
+- **WP-K3's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-K3 entry):
+  1. **A struct declaring a field `Mut` is no key**: a field written `Mut
+     X` is writable through a plain (read-only) value of its struct
+     (Qualifiers.md, "Fields that follow the struct's `Mut`"; checked:
+     `fn poke(t: Team) { t.p.hp = 7 }` is accepted and Kotlin writes), so
+     `Set<Team>` with `struct Team { captain: Mut Player }` is a hole of
+     the same kind and is refused, at any depth of the fields (`League {
+     top: Team }`), under the struct's type arguments (`Box<T> { v: T }`
+     at `Mut Player`). A field written `canbe Mut` follows the struct's
+     `Mut` and is not counted. The message names the field and suggests
+     `canbe Mut`.
+  2. **What is not looked into**: a fn type's parameters and result (a fn
+     value holds no value of them), a qualifier's arguments (claims, not
+     contents), a struct's roots. A recursive struct's fields are walked
+     once.
+  3. **A caller's type parameter anywhere in the binding** (`Set<List<T>>`,
+     `Set<(Int, T)>`) is `not-declared` unless it says `!canbe Mut`, as at
+     the top: the parameter could be bound to `Mut P`.
+  4. **The message** keeps one id (`binds-mut`) and takes the reason as an
+     argument [diag-id]: at the top (`copy(…)` or an index, as before),
+     nested (the type with every `Mut` taken out, `List<Person>`), or a
+     field (which struct, which field: declare it `canbe Mut` where the
+     field is `Mut` at its top, or the field type without `Mut` where it
+     holds `Mut` inside, `players: List<Player>`). It suggests
+     the key type, not the whole container (`Set<List<Person>>`), since the
+     check sees the binding.
+- **WP-K3 found** (not fixed; a [backend-never-wrong] gap): writing a field
+  declared `Mut X` through a read-only parameter fails rustc E0594 with no
+  Salvo diagnostic, though the checker accepts it and Kotlin runs it:
+  ```salvo
+  struct Player canbe Mut { hp: Int }
+  struct Team { p: Mut Player }
+  fn poke(t: Team) -> None { t.p.hp = 7 }
+  ```
+  (Rust renders `t: &crate::Team`.) Either the checker refuses the write
+  (a plain value's `Mut` field is read-only behind a borrow) or Rust
+  renders such a parameter `&mut`; a language question for the user
+  (whether a `Mut` field stays writable inside a read-only value).
 - **WP-J1's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J1 entry):
   1. **`FnDecl.borrows` stays a field** (the Rust rendering record §1.4's
@@ -2979,6 +3016,50 @@ WP-C2 entry, "C2's first slice"):
   is in a place the callee made). (2) A local written without roots that
   nothing ever writes is refused (option (c)), with a message saying to
   write the roots or use an owned element type.
+- **User's answers after WP-X (2026-11-24)**: (1) a lambda parameter with
+  no written type and no expected type is refused ("`x` has no type: write
+  one, or give the lambda an expected type"); (2) [fn-param-const] extends
+  to lambda parameters ("treat lambdas like functions as far as
+  possible"): assigning one is an error with the same remedies; WP-X's
+  Kotlin `var` copy (`kt-lambda-param-var`) retires. (3) **Roots are
+  required in bodies too** (reversing Q-F2's "inferred in bodies"; "wait
+  for a genuine use case for not requiring them before adding them"): a
+  body's rootless projection type is refused as in signatures, with a
+  message showing the root to write; open locals, first-write re-typing and
+  the never-written refusal retire.
+- **The `in` respelling (user, 2026-11-24; ROOTS_BUILD_PLAN.md WP-IN)**:
+  `proj` stops being a quasi-qualifier; a projection is written with a
+  postfix **modifier** `in` after the type (internally unchanged):
+  - `x: proj(?root) T` → `x: T in ?root`; `List<proj(squad) Mut Player>`
+    → `List<Mut Player in squad>` (`in` binds after qualifiers);
+  - **an unbracketed `in` takes exactly one root**; several roots are
+    bracketed: `Mut List<Player in (starting | bench)>`; so `Str in strings
+    | Str` is a union (`(Str in strings) | Str`), and `Str in (strings |
+    other_strings) | Str`;
+  - qualified values: `Emitted (proj(e) T) | Finished` → `Emitted (T in e)
+    | Finished`;
+  - optionals: a projection that is optional is bracketed, `(T in list)?`
+    (a `?` right after a root would look like it applies to the root);
+    `Int? in s` is a place in `s` holding an `Int?`;
+  - chains read innermost first, `proj(list) proj(squad) Player` →
+    `Player in squad & list`; collapse drops from the back; a chain link
+    with several roots is bracketed (`Player in (a | b) & list`), no
+    precedence between `&` and `|`;
+  - struct roots stay as they are, trailing in `()` like a qualifier's
+    slots: `ListIter<T>(l)`, `Window<T>(d)`, `Two(t | s)`, and they
+    combine: `List<Window<Mut Cell>(cells) in ws>`;
+  - testing the projection arm of a mixed value: `is Str in strings` (the
+    named roots must match exactly) or `is Str in _` (any root);
+  - deductions: `=> .items: proj(list)` → `=> .items: in list`;
+  - `proj?(x)` and `proj!(x: names)` keep their names (meta assertions; the
+    feature is still called projections in the docs).
+  - *(The user's `!canbe Mut` comment, `Mut` anywhere in a key: built by
+    WP-K3, COMPLETED.md.)*
+  - The constant root (a view into a string literal) is written and
+    printed **`const`**: `Str in const` (user, 2026-11-24: not `'static`,
+    which brings a Rust concept into Salvo; `const` becomes a keyword now,
+    ahead of the user's planned `const` bindings beside `let`, so no
+    variable or parameter can be named `const`). Built in WP-IN.
 - **WP-L left**:
   - *(A struct field declared with a state qualifier: decided by the user
     2026-11-21, first as option (a) (built by WP-L2), then replaced by the

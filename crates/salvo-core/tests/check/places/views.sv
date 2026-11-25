@@ -58,10 +58,12 @@ fn main() -> None {
 // [proj-infer] [fate-move] [generic-canbe-mut] A view of a local cannot be
 // returned, and a writable one cannot be a map's key: the map hashes its
 // keys, which a write through the view would change. The map's other
-// operations take the map, whose key was checked where it was made.
+// operations take the map, whose key was checked where it was made. A
+// read-only view is a key when what it shows declares no `Mut` field: the
+// deque's items follow its own `Mut`.
 struct Cell canbe Mut { v: Int }
 
-struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
+struct Deque<T> canbe Mut { items: Array<T> canbe Mut, head: Int, len: Int }
 
 struct Window<T>(d) {
     deque: proj(d) Mut Deque<T>,

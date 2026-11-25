@@ -38,8 +38,10 @@
 // drop one of the two.
 //
 // **Elements are never writable.** `Set<T !canbe Mut>`: an element is not a
-// `Mut` value or a writable place into another value, since a write would
-// change its hash while the set holds it. A set of read-only views is fine,
+// `Mut` value or a writable place into another value, holds none inside it
+// (`Set<List<Mut Player>>` is refused; write `Set<List<Player>>`), and its
+// struct declares no field `Mut`, since a write would change its hash while
+// the set holds it. A set of read-only views is fine,
 // and a change to what they view ends the set; to key by something that
 // changes, key by `copy(…)` of it or by an index. A generic function over a
 // `Set<T>` writes `T !canbe Mut` too.

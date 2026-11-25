@@ -56,6 +56,49 @@ pub fn op_safe_nav_several_arms(kept: &dyn std::fmt::Display, base_ty: &dyn std:
     )
 }
 
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// carrying `Mut` at its top, or holding a writable place.
+pub fn generic_canbe_mut_top() -> String {
+    "which carries `Mut`: such a parameter is kept where a write must not reach it, as a \
+     keyed container's key, whose value it hashes or orders. Use `copy(…)` of the value, or \
+     an index"
+        .to_string()
+}
+
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// holding `Mut` inside it (`List<Mut Person>`), with the type to write.
+pub fn generic_canbe_mut_nested(ty: &dyn std::fmt::Display, without: &dyn std::fmt::Display) -> String {
+    format!(
+        "which holds `Mut` values: such a parameter is kept where a write must not reach it, \
+         as a keyed container's key, whose value it hashes or orders, and a read-only `{ty}` \
+         still hands out its `Mut` parts to be written. Write `{without}` instead"
+    )
+}
+
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// holding a struct whose field holds `Mut` inside its type (`players:
+/// List<Mut Player>`), with the field type to write.
+pub fn generic_canbe_mut_field_nested(strukt: &dyn std::fmt::Display, field: &dyn std::fmt::Display, fty: &dyn std::fmt::Display, without: &dyn std::fmt::Display) -> String {
+    format!(
+        "and `{strukt}`'s field `{field}` is `{fty}`, which holds `Mut` values, writable in \
+         every `{strukt}`: such a parameter is kept where a write must not reach it, as a keyed \
+         container's key, whose value it hashes or orders. Declare the field `{without}`, or \
+         key by another type"
+    )
+}
+
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// holding a struct that declares a field `Mut` (`p: Mut Player`), writable
+/// in any value of the struct.
+pub fn generic_canbe_mut_field(strukt: &dyn std::fmt::Display, field: &dyn std::fmt::Display, fty: &dyn std::fmt::Display) -> String {
+    format!(
+        "and `{strukt}`'s field `{field}` is `{fty}`, writable in every `{strukt}`: such a \
+         parameter is kept where a write must not reach it, as a keyed container's key, whose \
+         value it hashes or orders. Declare the field `canbe Mut` in place of `Mut`, so that it \
+         is writable only in a `Mut {strukt}`, or key by another type"
+    )
+}
+
 /// [op-optional-operand] What an operator's refused call adds when an
 /// operand can be `None` (`none` when an operand *is* `None`), in place of
 /// the remedy that names a missing function; the refusal keeps its own id
@@ -4445,11 +4488,11 @@ messages! {
     );
     // [generic-canbe-mut]
     /// A `!canbe Mut` type variable bound to a type carrying `Mut`.
-    generic_canbe_mut_binds_mut = "generic-canbe-mut:binds-mut" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{name}` declares `<{var_name} !canbe Mut>`, but here `{var_name}` is `{ty}`, which \
-         carries `Mut`: such a parameter is kept where a write must not reach it, as a keyed \
-         container's key, whose value it hashes or orders. Use `copy(…)` of the value, or an \
-         index"
+    /// `why` says where the `Mut` is and what to write instead
+    /// ([`generic_canbe_mut_top`], [`generic_canbe_mut_nested`],
+    /// [`generic_canbe_mut_field`], [`generic_canbe_mut_field_nested`]).
+    generic_canbe_mut_binds_mut = "generic-canbe-mut:binds-mut" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
+        "`{name}` declares `<{var_name} !canbe Mut>`, but here `{var_name}` is `{ty}`, {why}"
     );
     /// A type variable without `!canbe Mut` passed where one is required.
     generic_canbe_mut_not_declared = "generic-canbe-mut:not-declared" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, outer: &dyn std::fmt::Display) => format!(

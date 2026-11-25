@@ -46,9 +46,9 @@
 // by code point on both backends.
 //
 // **Keys are never writable.** `SortedSet<T !canbe Mut>` and `SortedMap<K
-// !canbe Mut, V>`: a key is not a `Mut` value or a writable place into
-// another value, since a write would change its place in the order while the
-// container holds it. Key by `copy(…)` of a changing value, or by an index.
+// !canbe Mut, V>`: a key neither is nor holds a `Mut` value or a writable
+// place (nor a struct with a `Mut` field), since a write would change its
+// place in the order while the container holds it. Key by a copy, or an index.
 //
 // **One member per tie.** Two keys are the same member when the ordering
 // answers 0 for them; equality plays no part. A set sorted by age keeps one

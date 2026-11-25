@@ -91,11 +91,17 @@ generics](Projections.md#projections-and-generics).
 
 ### What a type parameter may not stand for: `!canbe Mut`
 
-`T !canbe Mut` is the converse: `T` never binds a type that carries `Mut`,
-whether a writable owned value (`Mut Player`) or a writable place into the
-caller's value (an element of a `filter` over a `Mut List<Mut Player>`).
-The keyed containers say it of their keys, since a container hashes or
-orders each key's value and a write would change it while it is a key:
+`T !canbe Mut` is the converse: `T` never binds a type that carries `Mut`
+anywhere in it: a writable owned value (`Mut Player`), a writable place into
+the caller's value (an element of a `filter` over a `Mut List<Mut Player>`),
+a type holding either inside it (`List<Mut Player>`, `(Int, Mut Player)`,
+`Box<Mut Player>`: a read-only list still hands out its `Mut` elements to be
+written), or a struct that declares a field `Mut` (`struct Team { captain:
+Mut Player }`: such a field is writable in every `Team`, read-only ones
+too). A field written `canbe Mut` follows its struct's own `Mut`, so a plain
+value of the struct is read-only all the way down and is a key. The keyed
+containers say it of their keys, since a container hashes or orders each
+key's value and a write would change it while it is a key:
 
 ```salvo
 export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut
@@ -106,10 +112,14 @@ fn distinct<T !canbe Mut>(xs: List<T>, ?Hashed<T>) -> Int => xs {
 ```
 
 A call binding such a parameter to a `Mut` type or a writable place is an
-error that suggests a `copy(…)` of the value, or an index, as the key. A
-read-only view is a key: a write to what it views ends the container. A
-generic function that hands its own type parameter to a `!canbe Mut` one,
-or writes it in a `Set<T>` or as a `Map`'s key, says `!canbe Mut` itself,
+error that suggests a `copy(…)` of the value, or an index, as the key; one
+holding `Mut` inside suggests the type without it (`List<Player>` for
+`List<Mut Player>`). A function type is not looked into: a function value
+holds no value of its parameter or result types. A read-only view is a key
+when what it views declares no `Mut` field: a write to what it views ends
+the container. A generic function that hands its own type parameter to a
+`!canbe Mut` one, or writes it anywhere in a `Set`'s element or a `Map`'s
+key (`Set<T>`, `Set<List<T>>`), says `!canbe Mut` itself,
 so the promise holds through every layer; a `Map<K, V>`'s values are not
 keys and take any type. `!canbe` takes only `Mut`, and it stands in place
 of a `canbe`: `Map<K !canbe Mut, V canbe linear>`. It is the opposite of
