@@ -318,3 +318,26 @@ fn a_type_shows_its_roots() {
         "{shown:#?}"
     );
 }
+
+/// [proj-body-roots] A type written in a body without its roots is refused,
+/// and the message shows the roots its value has where they are known: the
+/// initializer's at a `let`, a constructor's arguments' for its type
+/// argument; where nothing says them (`Mut List<proj Str>()`), it says to
+/// name the place.
+#[test]
+fn a_body_type_without_roots_shows_the_roots_to_write() {
+    let src = "fn main() [] -> Int {\n    \
+               let base = List(1, 2)\n    \
+               let ss = List(\"a\")\n    \
+               let p: Mut ListIter<Int>? = iter(base)\n    \
+               let l = List<proj Str>(get(ss, 0) ?: unreachable!())\n    \
+               let e = Mut List<proj Str>()\n    \
+               return size(l) + size(e) + (if p is None { 0 } else { 1 })\n}\n";
+    let out = salvo_testkit::front::check_main(src);
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
+    assert_eq!(shown.len(), 3, "{shown:#?}");
+    assert!(shown[0].contains("write `Mut ListIter<Int>(base)?`"), "{shown:#?}");
+    assert!(shown[1].contains("write `proj(ss) Str`"), "{shown:#?}");
+    assert!(shown[2].contains("write the place its values are in"), "{shown:#?}");
+}

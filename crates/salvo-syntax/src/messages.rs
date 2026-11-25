@@ -4389,7 +4389,7 @@ messages! {
     /// A member returning a borrow its obligation does not declare.
     iter_yield_proj_undeclared_borrow = "iter-yield-proj:undeclared-borrow" (name: &dyn std::fmt::Display, member: &dyn std::fmt::Display, obligation: &dyn std::fmt::Display) => format!(
         "`{name}`'s `{member}` returns a borrowed element (`proj`), so its obligation \
-         must say so: `: {obligation}<self, proj T>`"
+         must say so: `: {obligation}<self, proj(r) T>`, for the struct's root `r` it is in"
     );
 
     // [linear-composite]
@@ -4934,8 +4934,7 @@ messages! {
     );
     /// A use naming the wrong number of roots.
     proj_root_slot_arity = "proj-root-slot:arity" (ty: &dyn std::fmt::Display, want: &usize, got: &usize) => format!(
-        "`{ty}` declares {want} root(s), and this names {got}: name every root, in order \
-         (a body may leave them all off, to be inferred)"
+        "`{ty}` declares {want} root(s), and this names {got}: name every root, in order"
     );
     /// A view struct in a signature written without its roots.
     proj_root_slot_unsaid = "proj-root-slot:unsaid" (ty: &dyn std::fmt::Display, slots: &dyn std::fmt::Display, named: &Option<Option<String>>) => match named {
@@ -4969,7 +4968,7 @@ messages! {
     /// A local's written roots that its value does not project into.
     proj_root_slot_mismatch = "proj-root-slot:mismatch" (name: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
         "`{name}`'s type names its roots, and its value projects into `{root}`, which they do not \
-         name: add the root, or leave the roots off to have them inferred"
+         name: add the root, or leave the annotation off to have the type inferred"
     );
 
     // [proj-infer]
@@ -5558,14 +5557,14 @@ messages! {
     /// A local whose written root is not where its value is.
     proj_local_root_mismatch = "proj-local:root-mismatch" (written: &dyn std::fmt::Display, actual: &dyn std::fmt::Display) => format!(
         "the annotation says this projects `{written}`, and the value is {actual}: a \
-         written root is checked, not assumed. Name the value it is in, or leave the root \
-         off to have it inferred"
+         written root is checked, not assumed. Name the value it is in, or leave the \
+         annotation off to have the type inferred"
     );
     /// An owned annotation over a projection.
     proj_local_owned_annotation = "proj-local:owned-annotation" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
         "the annotation is an owned `{ann}`, and the value is a projection (`{value_ty}`): a \
          projection never silently becomes an owned value. Write `copy(…)` for a value of \
-         your own, or annotate it `proj {ann}`"
+         your own, or annotate it with its roots, `{value_ty}`"
     );
 
     // [runtime-layers]
@@ -5856,17 +5855,9 @@ messages! {
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
     );
     /// [proj-local] An assignment to an unannotated local of a projection
-    /// in a root its initializer did not name; or ([proj-first-write]) a
-    /// write into a root a local's first write did not name.
-    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>, first_write: bool) => {
-        // [proj-first-write] A type written without its roots took them from
-        // the local's first write; a call writing it into another root says
-        // the type it would need.
-        let lead = if first_write {
-            format!("`{name}` is `{target_ty}`: a local's type, roots included, is fixed by its first write, and here it is written as `{value_ty}`")
-        } else {
-            format!("cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, roots included, is fixed by its initializer")
-        };
+    /// in a root its initializer did not name.
+    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>) => {
+        let lead = format!("cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, roots included, is fixed by its initializer");
         match widened {
             Some(widened) => format!("{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`"),
             None => format!(

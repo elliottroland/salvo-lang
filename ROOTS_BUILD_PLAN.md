@@ -732,8 +732,8 @@ call 3), so after S: the "no links matches any" wildcard
 (`types::chain_fits`, `links_match_renamed`, `struct_roots_fit`) and the
 bridge `fill_unsaid_roots` retire, with the entry-gate assertion (no
 rootless projection qual except an `is` test's type; as built by FL5, the
-reads of an open local written without its roots fixed are exempt too,
-§6).
+reads of an open local written without its roots fixed were exempt too,
+§6, until WP-RB retired open locals).
 Also left by F's slices F2d and F3 (ROADMAP §0ce "Left by WP-F's slice
 F2d/F3"): collapse read off the types (24 call sites disagreed with the
 hand-written rule: views, parameter aliases), `[proj-infer]`'s result-root
@@ -930,7 +930,7 @@ repro (`for k in s { (get(k, 0) ?: unreachable!()).name = "z" }` over a
 `Mut Set<List<Mut Person>>`) is refused; sweep std, examples, modules/aws,
 test data for keys with nested `Mut`.
 
-### WP-IN — The `in` respelling (main tree; after K3; added 2026-11-24)
+### WP-IN — The `in` respelling (main tree; after RB; added 2026-11-24)
 
 The spelling is ROADMAP §0ce "The `in` respelling" (user, 2026-11-24),
 verbatim; plus the constant root written `const` (`Str in const`; `const`
@@ -946,7 +946,12 @@ file, ROADMAP/COMPLETED syntax references, test data (`//~ type[…]`,
 comments; flag what cannot be rewritten confidently. Internally a
 projection stays a `proj` qual with links.
 
-### WP-RB — Roots required in bodies (main tree; after IN; added 2026-11-24)
+### WP-RB — Roots required in bodies (main tree; after K3, before IN; added 2026-11-24)
+
+Orchestrator, 2026-11-24: RB goes before IN so that IN is a pure
+respelling: once every projection type is rooted, `in` never needs a
+rootless form, and a type written without `in` simply is not a projection.
+
 
 User, 2026-11-24 (reversing Q-F2's "inferred in bodies"): a body's
 rootless projection type (a `let` annotation, a constructor's type
@@ -955,7 +960,7 @@ refused as in signatures, with a message showing the root to write; open
 locals, first-write re-typing (`open_roots`, `first_write_roots`,
 `open_reads`) and the never-written refusal retire.
 
-### WP-X2 — WP-X's answers and leftovers (main tree; after RB; added 2026-11-24)
+### WP-X2 — WP-X's answers and leftovers (main tree; after IN; added 2026-11-24)
 
 User, 2026-11-24: a lambda parameter with no written type and no expected
 type is refused; [fn-param-const] extends to lambda parameters (assigning
@@ -1366,8 +1371,8 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | A group obligation's candidate whose result is in a view parameter (`proj(p)` over `p: Mut ListIter<T>(?r)`) is taken to be in that view's roots, which holds for an iterator (it views only its roots) and not for a struct holding owned data (`check_obligation_list`) | WP-F-late (FL5) | not scheduled (the struct's own fields say which) |
 | A fn value's type names a slot by the parameter whose type names it (`#i`, `slots_unsaid`), all of a multi-root view's slots alike (`Filtering(?i, ?e)`'s `proj(?e)` is `proj(#0)`); a fit reads the slots precisely (`slotted_ret`), other readers of the value's type do not | WP-F-late (FL5) | not scheduled (slots in fn types) |
 | A `?Iter` source parameter the body uses otherwise than by minting or copying (a capture, a call handing it on, no clause keeping it) gives the join of its argument's roots and the call's own temporary root (`source_places`): read-only and linked, so a writing callback over it is refused even where the callee hands `c` to one that only mints | WP-F-late (FL4g) | not scheduled (reading the walk through the callee `c` is handed to would say more) |
-| A local written without roots that something writes without fixing them (a removal, a named argument, a variadic, a uniform call of another shape, an assignment) keeps its written, rootless type at its reads (`refuse_never_written` excuses it, `open_written`); the FL5 assertion sees those reads | WP-F-late (FL4g) | not scheduled (each such write form learned by `first_write_roots`) |
-| A local whose type, written in a body, leaves its roots unsaid and that no write fixes keeps the written (rootless) type at its reads (`never = Mut List<proj Str>()` read by `size(never)`; *FL4f*: one written later is re-typed at its first write, reads before it included, so only the never-written case is left); and a first write is learned only from an annotation's initializer (FL4a) or at a call whose arguments are its explicit parameters in order, at a writable parameter (`first_write_roots`): a write through a named argument, a variadic, a uniform call taking another shape, a `send` to a `Reply<…>` or an assignment leaves the roots open | WP-F-late (FL3) | ~~WP-F-late (FL5: …)~~ — the never-written case removed by FL4g (the user's answer after FL4f: refused, `proj-type:rootless` at the `let`, `refuse_never_written`); the first-write forms that are not learned (a named argument, a variadic, …) stay |
+| ~~A local written without roots that something writes without fixing them (a removal, a named argument, a variadic, a uniform call of another shape, an assignment) keeps its written, rootless type at its reads (`refuse_never_written` excuses it, `open_written`); the FL5 assertion sees those reads~~ | WP-F-late (FL4g) | ~~not scheduled~~ — removed by WP-RB: a type written in a body without its roots is refused ([proj-body-roots]), so no local is open and no read keeps a rootless written type |
+| ~~A local whose type, written in a body, leaves its roots unsaid and that no write fixes keeps the written (rootless) type at its reads (`never = Mut List<proj Str>()` read by `size(never)`; *FL4f*: one written later is re-typed at its first write, reads before it included, so only the never-written case is left); and a first write is learned only from an annotation's initializer (FL4a) or at a call whose arguments are its explicit parameters in order, at a writable parameter (`first_write_roots`): a write through a named argument, a variadic, a uniform call taking another shape, a `send` to a `Reply<…>` or an assignment leaves the roots open~~ | WP-F-late (FL3) | ~~WP-F-late (FL5: …)~~ — the never-written case removed by FL4g; the rest (open locals, the first-write forms that are not learned) removed by WP-RB: a body's written type names its roots ([proj-body-roots]) |
 | The consistency check asks of a written (named) root only that it names a local in scope, skips parameters and lambda parameters, and covers a `for` element by its pass's roots (`check_link_coverage`); since F2c it skips a temporary's root (no binding links to one). *F2d revisited*: each exemption stays: a written root is the program's claim, which `[proj-local]` checks; a parameter's roots are its slots; a lambda parameter's are WP-S's; a `for` element lives no longer than its pass. *WP-F-late's FL2*: a parameter naming another parameter as a root is linked to it (`check_fn`), so the parameter exemption is no longer a gap in what poisons (ROADMAP's F2d defect closed); the check itself still runs at `declare_var` only | WP-B | WP-F-late (with the bridge) |
 | **A binding's links are fully its type's only where `fully_rooted`** (WP-F's slice F2d, `cut_links_to_type`): a held link the type does not account for is dropped only where every value the type holds is a Copy scalar or in a named root and it holds no fn type; a type with an owned part (a callback's result may be a borrow it does not say), a fn type (captures), or unsaid roots keeps its links; links a value is reached through (not held) keep theirs; and the link-level collapse (`links_for_value`, the list link kept `apart`) is still the hand-written rule, since reading it off the types also folds views and aliases of parameters, whose links must stay live (measured: 24 call sites where the two disagree) | WP-F (F2d) | not scheduled (ROADMAP §0ce "Left by WP-F-late (FL6)": WP-F-late did not start it) |
 | IR links renamed to IR local names (a narrowing alias to its storage) only where `Lower::ty_of` reads a type and in a call's `type_args` and `root_bindings` (`local_links`; the type arguments since J1), by resolving the spelling in scope, not by the checker's binding id; written types and declaration tables keep the source spelling | WP-B | stays (J1 extended it to type arguments; written types name parameters and slots only) |
@@ -1412,10 +1417,10 @@ P0 ─ H ─ A1 ─ A2 ─ B ─ C1 ─ C2 ─ C3 ─ D ─ K ─ E ─ F(1,2a) 
 | L3 | main | L2 | done (814/814, 4m32) | e7a71400 |
 | E1 | main | L3 | done (814/814, 3m46) | 4f3e1d2c |
 | X | main | N | partly: 699304f0 (815/815, 3m08); left items → X2 | 699304f0 |
-| K3 | main | X | todo | |
-| IN | main | K3 | todo | |
-| RB | main | IN | todo | |
-| X2 | main | RB | todo | |
+| K3 | main | X | done 6cbf1f42 (815/815, 227s) | 6cbf1f42 |
+| RB | main | K3 | todo | |
+| IN | main | RB | todo | |
+| X2 | main | IN | todo | |
 | I | main | S; checkpoint held 2026-11-21 | done (814/815 + wiki regenerated, 3m33) | 78ab1c25 |
 | M | main | E1 | done (814/814, 3m55); `search_loop` left for the user (ROADMAP §0ce "WP-M's agent's calls") | 1fcae9d5 |
 | S | main | M | done: S0 3295ba0a, S1 f0c1c702, S2r b45672a6, S2 9d776c72, S3 0fd317b3, S4 e521501b (each green) | 3295ba0a … e521501b |

@@ -1131,11 +1131,11 @@ pub fn link_fits(have: &Ty, want: &Ty) -> bool {
 /// [proj-type] Whether a projection's chain of links `have` (outermost
 /// first) fits where the chain `want` is expected: link by link, lined up at
 /// the inner end ([`link_fits`]). [proj-open] A chain that names no root
-/// is an *open* position: a type a body wrote without its roots, whose
-/// first write fixes them [proj-first-write] (an open local's), or an `is`
-/// test's, which asks nothing of roots; any chain fits it. A rootless
-/// chain fits nowhere a root is asked (no value's type is rootless outside
-/// an open local's reads: the entry-gate assertion). Chains of different
+/// is an *open* position: an `is` test's type, which asks nothing of
+/// roots, or a type a body wrote without them, refused once the body is
+/// checked [proj-body-roots]; any chain fits it. A rootless chain fits
+/// nowhere a root is asked (no value's type is rootless: the entry-gate
+/// assertion). Chains of different
 /// lengths, which only a generic body's own slot keeps from collapsing
 /// (`proj(list) proj(root) T` beside `proj(root) T`, or beside a local's
 /// `proj(list) T`), compare on the links they share, lined up at either
@@ -1178,9 +1178,9 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
         return true;
     }
     // [proj-open] An invariant position asks the links both ways; a type
-    // that leaves its roots unsaid is open (a written type whose first
-    // write fixes them, `Reply<Mut List<proj Str>>`) and takes what it
-    // meets, so the direction from it is not asked.
+    // that leaves its roots unsaid is open (a struct literal's before its
+    // roots are known, a callback's parameter the position leaves rootless)
+    // and takes what it meets, so the direction from it is not asked.
     fn same(a: &Ty, b: &Ty) -> bool {
         links_same(a, b)
     }
@@ -1331,8 +1331,8 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
     let projs: Vec<&Qual> = inner.iter().chain(&outer).collect();
     let name = if projs.iter().any(|q| q.name == "ref") { "ref" } else { "proj" };
     let args = projs.iter().find(|q| q.name == name).map(|q| q.args.clone()).unwrap_or_default();
-    // [proj-open] A rootless projection is open (a written type before its
-    // first write), so the merge is too, as a join with one is.
+    // [proj-open] A rootless projection is open, so the merge is too, as a
+    // join with one is.
     let rootless = projs.iter().any(|q| q.links.is_empty());
     let links = if rootless { Vec::new() } else { normalize_chain(outer.iter().chain(&inner).flat_map(|q| q.links.iter().cloned()).collect()) };
     // [proj-handle] A position is in one container: a handle merged with a

@@ -79,7 +79,7 @@ fn main() [use, spawn] -> None {
     let words = Mut List("apple", "pear")
     let long = filter(words, (w) -> size(w) > 3)
     //~ error[proj-send:view]
-    let r = waitfor out: Reply<Mut List<proj Str>> { send(out, copy(long)) }
+    let r = waitfor out: Reply<Mut List<proj(words) Str>> { send(out, copy(long)) }
     println(size(r))
 }
 
@@ -284,11 +284,31 @@ fn names(xs: List<proj Str>) -> Int => xs {
 }
 
 //--- a_root_slot_is_written_only_in_a_signature
+// [proj-body-roots] Refused by the syntax, the slot leaves a rootless type
+// the checker does not refuse again, a constructor's and a handler state
+// initializer's included.
 fn main() -> None {
     let xs = List("a")
     //~ error[proj-root-slot:outside-signature]
     let v: proj(?r) Str = get(xs, 0) ?: ""
     let _n = size(v)
+    //~ error[proj-root-slot:outside-signature]
+    let _us = Mut List<proj(?r) Str>()
+}
+
+effect Counter {
+    fn count() -> Int
+}
+
+handler Seen() for Counter {
+    state {
+        //~ error[proj-root-slot:outside-signature]
+        seen = Mut List<proj(?r) Str>()
+    }
+
+    fn count() -> Int {
+        return size(seen)
+    }
 }
 
 //--- a_root_slot_binds_none_or_a_root

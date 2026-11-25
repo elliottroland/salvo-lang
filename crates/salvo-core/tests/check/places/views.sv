@@ -107,7 +107,7 @@ fn eq(a: Peek<Cell>(?d), b: Peek<Cell>(?d2)) -> Bool { return a.from == b.from }
 fn keyed() -> None {
     let q = Deque { items: array_of(Cell { v: 1 }), head: 0, len: 1 }
     let w = peek(q, 0)
-    let m = Mut Map<Peek<Cell>, Int>()
+    let m = Mut Map<Peek<Cell>(q), Int>()
     //~ error[fate-derived-readonly:shares-fate]
     put(m, w, 1)
 }
@@ -497,12 +497,12 @@ fn made(xs: List<Int>) -> (v: Cursor) -> Int {
 }
 
 fn counted(xs: List<Int>) -> Int {
-    // A local's type may leave its roots off: its initializer gives them,
-    // here none, since a Copy scalar holds no place.
-    let c: Cursor = Cursor { at: get(xs, 0) ?: return 0 }
+    // An inferred local's roots are its initializer's, here none, since a
+    // Copy scalar holds no place.
+    let c = Cursor { at: get(xs, 0) ?: return 0 }
     //~ type[Cursor(None)]
     type?(c)
-    let its = Mut List<Mut ListIter<Int>>()
+    let its = Mut List<Mut ListIter<Int>(xs)>()
     add(its, iter(xs))
     return peek(c) + size(its)
 }

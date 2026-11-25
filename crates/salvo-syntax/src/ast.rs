@@ -56,6 +56,11 @@ pub struct Module {
     /// slots occur (`roots::lower`): beside the tree, for the checker
     /// (equal whatever it holds, and not in the debug form).
     pub written_sigs: crate::roots::WrittenSigs,
+    /// [proj-root-slot] The spans of the projections outside a signature
+    /// whose root slots `roots::lower` refused, left rootless: the checker
+    /// does not refuse them again [proj-body-roots] (equal whatever it
+    /// holds, and not in the debug form).
+    pub refused_slots: crate::roots::RefusedSlots,
 }
 
 impl Default for Module {
@@ -69,6 +74,7 @@ impl Default for Module {
             file_tag: crate::span::NO_FILE,
             trivia: Default::default(),
             written_sigs: Default::default(),
+            refused_slots: Default::default(),
         }
     }
 }
@@ -76,7 +82,7 @@ impl Default for Module {
 /// The tree, without the numbering (`node_ranges`): what the parser made.
 impl fmt::Debug for Module {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _ } = self;
+        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _ } = self;
         f.debug_struct("Module").field("docs", docs).field("items", items).field("uses", uses).field("namespaces", namespaces).finish()
     }
 }

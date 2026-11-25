@@ -858,7 +858,7 @@ impl<'s> Parser<'s> {
             }
         }
         let trivia = self.trivia();
-        Module { docs, items, uses, namespaces: Vec::new(), node_ranges: Vec::new(), file_tag: crate::span::NO_FILE, trivia, written_sigs: Default::default() }
+        Module { docs, items, uses, namespaces: Vec::new(), node_ranges: Vec::new(), file_tag: crate::span::NO_FILE, trivia, written_sigs: Default::default(), refused_slots: Default::default() }
     }
 
     /// Skips tokens until something that can plausibly start a top-level item.

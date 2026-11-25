@@ -12,8 +12,9 @@
 //! This pass, per file, before [`crate::positions::lower`]:
 //!
 //! * refuses a projection type with no root (`proj-type:rootless`) in a
-//!   signature, a struct's fields and obligations, a written local type, a
-//!   call's written type arguments and a type assertion (`type!`), and a
+//!   signature, a struct's fields and obligations, a handler's state and a
+//!   type assertion (`type!`; a body's other written types are the
+//!   checker's, [proj-body-roots]), and a
 //!   slot outside a signature (`proj-root-slot:outside-signature`);
 //! * drops `proj(None)` (`proj(None) X` is `X`);
 //! * records every fn's signature as written, with where each slot occurs
@@ -76,8 +77,14 @@ pub fn lower(module: &mut Module) -> Vec<Diagnostic> {
             aside.push((params, f.return_type.take(), groups));
         }
     }
-    let mut rest = Rest { diags: &mut diags };
+    let mut rest = Rest { diags: &mut diags, refused: Vec::new() };
     crate::node_id::walk_module(&mut rest, module);
+    let refused = std::mem::take(&mut rest.refused);
+    // As with the signatures: a tree lowered again (its slots already
+    // dropped) keeps what its first lowering refused.
+    if module.refused_slots.0.is_empty() {
+        module.refused_slots.0 = refused;
+    }
     let mut aside = aside.into_iter();
     for item in &mut module.items {
         for f in fns_mut(item).into_iter().filter(|f| f.stamped.is_none()) {
@@ -111,8 +118,9 @@ fn fns_mut(item: &mut Item) -> Vec<&mut FnDecl> {
 /// [proj-type] Every projection type names its roots outside signatures
 /// too: a struct's fields and obligations, and a handler's state. A type
 /// written in a body without its roots (a local's annotation, a call's
-/// type arguments, `Mut List<proj Str>()`) takes them from its first write
-/// ([proj-first-write], in the checker). A type test (`is proj Str`) names
+/// type arguments, `Mut List<proj Str>()`) is refused by the checker once
+/// the body is checked [proj-body-roots], where the message can show the
+/// roots its value has. A type test (`is proj Str`) names
 /// none: it asks about the type, not a value's place. A type assertion is
 /// exact on roots, so it names them ([`Rest`]).
 fn report_rootless_outside_signatures(module: &Module, diags: &mut Vec<Diagnostic>) {
@@ -451,6 +459,8 @@ fn drop_rootless(t: &mut Type) {
 /// diagnostic).
 struct Rest<'a> {
     diags: &'a mut Vec<Diagnostic>,
+    /// The projections whose slots were refused ([`RefusedSlots`]).
+    refused: Vec<crate::span::Span>,
 }
 
 impl MutVisitor for Rest<'_> {
@@ -491,9 +501,27 @@ impl MutVisitor for Rest<'_> {
             // A refused slot leaves the projection it was (one mistake, one
             // diagnostic); `proj(None)` alone is no projection.
             let had_slot = q.from.iter().any(is_slot);
+            if had_slot {
+                self.refused.push(q.span);
+            }
             q.from.retain(|f| !is_slot(f) && !is_none_root(f));
             !q.from.is_empty() || had_slot
         });
+    }
+}
+
+/// [proj-root-slot] The spans of the projections outside signatures whose
+/// root slots [`lower`] refused (`proj-root-slot:outside-signature`), each
+/// left a projection with no root: the checker, which refuses a body's
+/// rootless types [proj-body-roots], does not refuse them again (one
+/// mistake, one diagnostic). Layout of the side table, not tree, as
+/// [`WrittenSigs`] is.
+#[derive(Clone, Debug, Default)]
+pub struct RefusedSlots(pub Vec<crate::span::Span>);
+
+impl PartialEq for RefusedSlots {
+    fn eq(&self, _: &Self) -> bool {
+        true
     }
 }
 

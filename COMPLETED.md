@@ -155,6 +155,83 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A type written in a body names its roots (WP-RB of ROOTS_BUILD_PLAN.md; [proj-body-roots] [proj-root-const] [proj-entry-gate] [proj-open] [proj-copy-view])
+
+The user (2026-11-24, reversing Q-F2's "inferred in a body": "wait for a
+genuine use case for not requiring them before adding them"): a body's
+rootless projection type is refused as a signature's is, with a message
+showing the root to write; open locals, first-write re-typing and the
+never-written refusal retire. Built before WP-IN so that `in` never needs
+a rootless form.
+
+Built: `Checker::refuse_rootless_written`, run once a fn body is checked,
+walks the body's written types (`let` annotations, call and safe-call type
+arguments, struct literals' type arguments, lambda parameter and result
+types, `waitfor` reply types; not `is` tests or `when` arms), and those of
+a handler state field's initializer and a struct field's default, and refuses,
+`proj-type:rootless`, one that as lowered holds a projection naming no
+root or a view struct with unsaid roots, inside fn types too
+(`written_unsaid`). The message shows the type in its value's roots where
+they are known and writable (`let p: Mut ListIter<Int>? = iter(base)`
+shows `Mut ListIter<Int>(base)?`; `List<proj Str>(get(ss, 0) ?: "")`
+shows `proj(ss) Str`), else says to name the place. A struct literal's
+head is not asked (its fields give its roots). Retired from check.rs: the
+fields `open_roots`, `open_reads`, `open_read_spans`, `open_sites`,
+`open_written`, `first_write_rooted`, `const_open`, `write_fixed`; the
+fns `first_write_roots`, `refuse_never_written`, `first_write_shown`,
+`fixed_by_write`, `fill_roots_from` (and `fill_roots_from_as`'s flag, now
+`fill_unsaid_from`); the call-result fill "what a call finds in an open
+local", the first-write unification of a call's type variables, the
+re-narrowing after a first write, the entry gate's exemption, and
+`var-no-widen:roots`' first-write wording. The rules [proj-first-write]
+and [proj-never-written] are gone from LANGUAGE_SPEC.md, replaced by
+[proj-body-roots]; no diagnostic id retired (the never-written refusal
+was `proj-type:rootless`, which the new rule reuses). The agent's calls are
+ROADMAP §0ce "WP-RB's agent's calls"; ROOTS_BUILD_PLAN §6's two rows on
+open locals are struck.
+
+What fell out: an inferred container of string literals' views (`Mut
+List(substr("a", 0, 1) ?: "")`) was "open" for its constant root, and is
+now in `'static` alone (a place's view stored later is
+`proj-type:root-mismatch`; written `Mut List<proj(xs) Str>(…)` it takes
+both); the scalar assignment widening (`widen_const_rooted`) stays. A
+`copy` of a local whose written type names a root lost its poison link,
+since a written root is named, not rooted: `copied_view_roots` now
+resolves the name. A root slot written in a body, refused by the syntax,
+left a rootless projection the checker would refuse again: `roots::lower`
+records those (`Module::refused_slots`, per file). A handler state
+initializer refused leaves the field's type rootless for its members, whose
+bodies then skip the entry-gate assertion. Three messages stopped
+suggesting leaving roots off (`proj-local:root-mismatch`,
+`proj-root-slot:mismatch`, `proj-root-slot:arity`), and two stopped
+suggesting a rootless type (`proj-local:owned-annotation` shows the
+value's type; `iter-yield-proj:undeclared-borrow` writes `proj(r) T`). Found, not fixed: `let c: Cursor(None) = Cursor {
+at: get(xs, 0) ?: … }` is refused `proj-root-slot:mismatch` by the
+fate-link check though its type is `Cursor(None)` (ROADMAP §0ce, "WP-RB
+found").
+
+Sweep: std, examples and modules/aws wrote no rootless body type; nor
+did docs/language beyond Projections.md's first-write section (rewritten
+to the rule). Test data: checker `places/first_write_roots.sv` (whose
+point was the first write) deleted for `places/body_roots.sv` (the
+refusal at each site, a lambda's result, a fn type inside an annotation, a
+`waitfor` reply and a handler state initializer included; an `is` test
+not refused; an unknown type refused once; the rooted forms; an inferred
+local unaffected, the argument-less call assigned to one, and a receiver
+call's copy into another root still `var-no-widen:roots`), and
+`place_tests.rs`' `a_body_type_without_roots_shows_the_roots_to_write`
+pins the messages' shown types; `root_slots.sv`'s
+`a_local_written_without_roots_is_refused_only_where_nothing_writes_it`
+deleted (its point was the never-written exemptions);
+`copy_and_const_roots.sv`'s const case rewritten with roots, plus
+`an_inferred_container_of_literals_views_keeps_its_roots`; rooted in
+place: `places/{iterators,views,canbe_proj,copy_and_const_roots}.sv`,
+`iter_fn/iter_fn.sv`, Rust emit `types/narrowed_mut.sv`, run data
+`implicits/implicit_parameters.sv`, `handles/views_held.sv`,
+`types/root_slots.sv`. No generated code or golden changed. Suite: warm
+`cargo nextest run`, 816/816 (one more than before: `place_tests`' new
+test), 236s after a `salvo-core` rebuild on a loaded machine.
+
 ### 2026-11-25 — `!canbe Mut` looks at the whole type (WP-K3 of ROOTS_BUILD_PLAN.md; [generic-canbe-mut] [col-key-place])
 
 The user (2026-11-24, option (a)): `!canbe Mut` refuses `Mut` anywhere in
@@ -3235,7 +3312,7 @@ its type, not the bridge": `literal_roots` names a root projected by a
 field given an owned place as that place, as a call's substitution does
 (`place_link_roots`), so `Cursor { str: s, pos: 0 }` is `Cursor(s)` and an
 `iter fn`'s minter's literal is `Mut BagIter(bag)` where both were unsaid
-and left to the bridge (`fill_unsaid_roots`) at a binding, and unsaid in the
+and left to the bridge (`fill_unsaid_from`) at a binding, and unsaid in the
 IR. A Copy scalar stands for nothing (`Pair { first: x, second: y }` over
 `Int`s keeps its roots unsaid: found by the run data, the consistency check
 refusing `Pair<Int, Int>(x, y)` whose fate links reach neither).
@@ -3761,7 +3838,7 @@ What making the relations link-aware found (root causes, fixed):
   (`out = filter(iter(ws), …)` over an `out` bound in `local` read
   `proj(local | ws)`): an inferred local's roots are no expectation now.
 - A struct literal with unsaid roots got them from the bridge
-  (`fill_unsaid_roots`), every root filled with every root the fate links
+  (`fill_unsaid_from`), every root filled with every root the fate links
   reach (`Pair { first: xs[..], second: ys[..] }` read `Pair(xs, ys, xs,
   ys)`); it now names each root from the fields projecting it
   (`literal_roots`).
@@ -55720,6 +55797,20 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A root a body writes is named, not rooted** (2026-11-25, WP-RB): a
+  written `proj(xs)` or `Cursor(xs)` lowers to a `Ty::ValueRef` whose
+  `roots` (the local ids) are empty, while one a call or an initializer put
+  there carries them. Code that reads root ids off a type (`copied_view_roots`
+  did) misses every written root; since WP-RB every annotated body type is
+  written, so resolve a named root by `lookup(path)`.
+- **A body's written types are refused after the body is checked, not
+  where they are lowered** (2026-11-25, WP-RB): `refuse_rootless_written`
+  reads `out.written_types` by the AST node's address, and the message
+  needs the value's type; checking at the `let` would miss constructors'
+  and lambdas' types lowered elsewhere. A slot the syntax refused leaves a
+  rootless projection behind (`roots::Rest`), recorded in
+  `Module::refused_slots` so it is not refused twice.
 
 - **A `Visitor` whose `visit_type_ref` calls `walk_type_ref` never
   ends** (2026-11-24, WP-N): `salvo_syntax::visit::walk_type_ref` calls

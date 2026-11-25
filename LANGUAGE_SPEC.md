@@ -843,9 +843,9 @@ Conventions:
   * [proj-entry-gate] **No expression's type is rootless** (debug builds,
     so every test; WP-F-late's FL5): once a body checks with no error, no
     recorded expression type holds a projection that names no root, fn
-    types aside (a fn value's parameter is an open position), except the
-    reads of an open local something wrote without fixing its roots
-    [proj-never-written] (ROOTS_BUILD_PLAN §6); a miss is
+    types aside (a fn value's parameter is an open position), with no
+    exemption since WP-RB (a body's written type names its roots,
+    [proj-body-roots]); a miss is
     `proj-root-subst:rootless`, an internal error (`assert_types_rooted`).
   * A `when` binding (`when x = s { … }`, a lowered `?:`'s `__pick`) shares
     its subject's fate, as a `let` of it does; and a call through a fn
@@ -882,18 +882,18 @@ Conventions:
   nothing poisons it (a literal is never written), the consistency check
   skips it, and IR erasure drops it, so the backends see the borrow as
   before. A literal at a writable (`Mut`) parameter stands for no root
-  (`call_link_args`: nothing writes the constant root). A local the
-  program did not type (inferred, or fixed by its first write) whose every
-  root is the constant root takes a value differing only in roots by
-  widening (`Checker::widen_const_rooted`: `k = substr(xs, 0, 1) ?: ""`
-  after `let k = substr("hello", 0, 1) ?: ""` makes `k` a `proj(xs |
-  'static) Str`, its declared and narrowed type, so a loop walks again
-  with it), a first write of only literals' views leaves a written
-  type's roots open (`first_write_roots`), and an inferred local that is
-  no projection and whose only roots are the constant root (`Mut
-  List(substr("a", 0, 1) ?: "")`) is open from its `let` (its roots
-  unsaid until its first write, as a written type's), so none refuses a
-  program the retired rootless wildcard accepted. Binding, returning or storing a view of
+  (`call_link_args`: nothing writes the constant root). An inferred
+  local whose every root is the constant root takes a value differing only
+  in roots by assignment, widening (`Checker::widen_const_rooted`: `k =
+  substr(xs, 0, 1) ?: ""` after `let k = substr("hello", 0, 1) ?: ""`
+  makes `k` a `proj(xs | 'static) Str`, its declared and narrowed type,
+  so a loop walks again with it). An inferred container of literals'
+  views (`Mut List(substr("a", 0, 1) ?: "")`) is not re-typed: since
+  WP-RB retired open locals it is in the constant root alone, and a
+  place's view stored in it later is `proj-type:root-mismatch` (assigned,
+  `var-no-widen:roots`); the program writes the place's root in its type
+  (`Mut List<proj(xs) Str>(substr("a", 0, 1) ?: "")`), which the
+  literals' views fit. Binding, returning or storing a view of
   the literal directly is still refused [proj-anywhere] (the Rust backend
   makes the literal a temporary `String`).
 * [proj-copy-view] **A `copy` of a view keeps the view's roots and is
@@ -957,58 +957,43 @@ Conventions:
   a substitution dropped (no root known for its argument) is unsaid. In
   debug builds a checked expression's type never holds a struct with some
   roots said and others unsaid (`partly_rooted`).
-* [proj-first-write] **A type written in a body without its roots takes
-  them from its first write** (user, 2026-11-24, F-late's question 2,
-  option (a), "we might need to revisit this later"; WP-F-late's slice
-  FL3), as an inferred local takes them from its initializer
-  [var-no-widen]: a local's annotation or a call's type argument
-  (`Mut List<proj Str>()`, `let vs: Mut List<proj Str> = Mut List()`,
-  `Mut List<Mut ListIter<Int>>()`) is no longer `proj-type:rootless`; a
-  local whose `let` writes such a type (its annotation, or its
-  initializer's type arguments or literal type) is open (`open_roots`)
-  and is given, at the first
-  call passing it to a writable parameter, the roots the call's other
-  arguments bind at that parameter (`first_write_roots`, `fill_roots_from`;
-  only for a call whose arguments are its explicit parameters in order). A
-  later write into another root is `var-no-widen:roots` (its first-write
-  form), the message showing the annotation that takes both where it can
-  be written at the `let` (`first_write_shown`). An annotation's
-  initializer is its first write: where it says roots the annotation
-  leaves unsaid, they are the local's (`let p: Mut ListIter<Int>? =
-  iter(base)` is a `Mut ListIter<Int>(base)?`; `fill_roots_from_as`, only
-  the unsaid roots, a union's arm by its shape, `same_arm`), and a later assignment into
-  another root is `var-no-widen:roots` too (`refuse_assign_mismatch`). The fixed roots hold on
-  every path after the write, a branch walked later and a loop's head
-  included (`restore_narrows`, `check_ident`). The local has one type:
-  what was recorded of it before the write (its binding, its
-  initializer, its reads, the write's own target) is typed again in the
-  roots the write fixes (`open_reads`, WP-F-late's FL4f), and what a call
-  finds in it before then, every other argument saying its roots and none
-  a fn value (no named argument, a callee with no implicit parameter), is
-  in the local (`let _f = remove_first(os)` before any
-  `add(os, …)` is `proj(os) Str?`). An argument-less call assigned to an
-  inferred local (`b = Mut List()`), which records no borrow and no fate
-  link, takes the local's roots where its type leaves them unsaid: it holds
-  nothing of its own. A call that binds a type variable from the open
-  local (unsaid then) binds it in the roots the write fixes, and its
-  result links to the arguments reaching them (`first_write_rooted`,
-  `add_joined_root_links`; `pick_or(os, () -> get(ys, 0) ?: …)` is a
-  `proj(ys) Str` that a change to `ys` poisons). Struct fields,
-  obligations, handler state and type assertions still name their roots.
-* [proj-never-written] **A local written without its roots that nothing
-  writes is refused** (user, 2026-11-24, the answer after FL4f, option
-  (c); WP-F-late's FL4g): an open local [proj-first-write] whose `let`
-  wrote its type and that is still open when the body ends is
-  `proj-type:rootless` at its `let` (`refuse_never_written`), the
-  message saying to write the roots or use an owned element type. Not
-  refused: a local something wrote without fixing its roots (a fate
-  mutation, `open_written`: `remove_first(us)`, a write the first-write
-  rule does not learn), whose reads keep the written type; one read
-  inside a diagnostic's span (a write that failed to check: one mistake,
-  one diagnostic); one a loop's later walk fixes or writes. An inferred
-  local opened for its constant root ([proj-root-const]) is not refused:
-  nothing writing it, its recorded reads are typed again in the constant
-  root; a write reaching it without fixing its roots leaves it open.
+* [proj-body-roots] **A type written in a body names its roots, as one in
+  a signature does** (user, 2026-11-24, reversing Q-F2's "inferred in a
+  body": "wait for a genuine use case for not requiring them"; WP-RB): a
+  `let` annotation, a call's type arguments (`Mut List<proj Str>()`,
+  `List<proj Player>(a, b)`), a struct literal's type arguments, a
+  lambda's parameter and result types, a `waitfor` reply type and a safe
+  call's type arguments, in a fn body, a handler state field's initializer
+  or a struct field's default, that hold a projection naming no root or a view
+  struct whose roots are unsaid, fn types included (`let k: (proj Str) ->
+  Bool`), are `proj-type:rootless` at the type
+  (`Checker::refuse_rootless_written`, run once the body is checked, over
+  the types as lowered, `Checker::written_unsaid`). The message shows the
+  type in the roots its value has where they are known and writable (no
+  temporary's, no constant root's): the initializer's at a `let` (`let p:
+  Mut ListIter<Int>? = iter(base)` shows `Mut ListIter<Int>(base)?`), the result's or the arguments' joined at a
+  constructor's one type argument (`List<proj Str>(get(ss, 0) ?: "")`
+  shows `proj(ss) Str`), the literal's, the lambda's checked parameter;
+  otherwise it says to name the place the values are in or use an owned
+  type. Not looked at: an `is` test's and a `when` arm's type (a question
+  about a type, not a place, [proj-open]); a struct literal's own head
+  (`Cursor { … }`, whose roots its fields give, [proj-root-none]); a type
+  with an error inside it, or whose root slot the syntax refused outside a
+  signature (`Module::refused_slots`): one mistake, one diagnostic. Until
+  the body ends, a refused annotation takes its initializer's unsaid roots
+  (`fill_unsaid_from`), so nothing else reports for it. An unannotated
+  `let` is unaffected: an inferred local fixes its roots at its
+  initializer (Q4, [var-no-widen]); and an argument-less call assigned to
+  an inferred local (`b = Mut List()`), which records no borrow and no fate
+  link, takes the local's roots where its type leaves them unsaid, holding
+  nothing of its own. A root a body writes is named, not rooted
+  ([proj-root-subst]); a `copy` of a value whose type names one is linked
+  to the local of that name ([proj-copy-view]). Struct fields,
+  obligations, handler state and type assertions name their roots by the
+  syntax's check (`salvo_syntax::roots`). *(Retired by WP-RB: open locals
+  and first-write re-typing, WP-F-late's FL3–FL4f, and the never-written
+  refusal, FL4g: once every written type names its roots, no local's type
+  is learned from a later write.)*
 * [proj-query] **`proj?(place)` reports, per root of the place's value,
   where the value sits in it and whether it is live or poisoned there**
   (user decisions 2026-11-20, ROOTS_IN_TYPES.md §3.10): a compiler form
@@ -6872,7 +6857,8 @@ Conventions:
   read a borrowed one: `any(vs, longer)` with `vs: List<proj Str>` and
   `longer(s: Str) -> Bool`, and so `all`, `count`, `find_first`, `map`,
   `filter`, `reduce` over `vs`, a forwarded `(Str) -> Bool` parameter, a
-  fn-typed local `let k: (proj Str) -> Bool = longer`
+  fn-typed local `let k: (proj(ws) Str) -> Bool = longer` (over `vs:
+  List<proj(ws) Str>`)
   (`types::fn_param_reads_borrow`, `types::fn_contract_keeps`, in
   `is_subtype`'s fn arm).
   * **A consumed parameter** (`=> !s`) stays refused: it would move out of
@@ -13204,12 +13190,13 @@ between endpoints and delivers what arrives into the scheduler.
     renamed bijectively, as variables). Roots compare as `same_root` has
     them: places by identity, a slot or a fn type's parameter by name.
     [proj-open] A projection with no links is **open** (WP-F-late's FL5:
-    a type a body wrote without its roots, before its first write
-    [proj-first-write]; an `is` test's type): any links fit it, it fits
+    an `is` test's type, a struct literal's before its roots are known, a
+    callback's parameter the position leaves rootless; a type a body
+    writes without its roots is refused once the body is checked,
+    [proj-body-roots], and is open until then): any links fit it, it fits
     none where a root is asked (`chain_fits`, `struct_roots_fit`), and in
     an invariant position it takes the roots it meets (`links_same`,
-    `aligned`; `named_args_fit`): `send(r: Reply<Mut List<proj
-    Str>>, v)` binds. A root not yet inferred (`Ty::Unknown`, a struct
+    `aligned`; `named_args_fit`). A root not yet inferred (`Ty::Unknown`, a struct
     literal's while its fields are checked) passes [type-unknown-lenient].
     A fn's parameters are contravariant in their links (`links_fit`,
     `fn_param_fits`): a value taking any root, `(w: proj Str) -> proj(w)
@@ -14636,8 +14623,9 @@ between endpoints and delivers what arrives into the scheduler.
   (`Lookup<K, V>(?m, ?hash, ?eq)` beside `?Hashed<K>`). An `iter fn`'s
   generated pass struct is rooted too, at the parameters it borrows
   [iter-fn] (since WP-F; the backends emit it as before).
-  * **A view's roots are written in a signature, inferred in a body**
-    (user, 2026-11-21, Q-F2; built in WP-F): a view struct (one declaring
+  * **A view's roots are written in a signature** (user, 2026-11-21,
+    Q-F2; built in WP-F) **and in a body** (user, 2026-11-24, reversing
+    Q-F2's "inferred in a body"; WP-RB, [proj-body-roots]): a view struct (one declaring
     roots) in a result or a parameter type, at any depth outside fn types,
     names them, `proj-root-slot:unsaid` otherwise, the message showing the
     fix: a result the parameters it views (`-> Mut ListIter<Int>(xs)`) or
@@ -14645,8 +14633,10 @@ between endpoints and delivers what arrives into the scheduler.
     caller's places at each call (`c: Cursor(?r)`; two parameters take two
     slots, `a: Cursor(?r), b: Cursor(?r2)`, since one slot would join them).
     In a body (a `let` annotation, a constructor's type argument) an
-    omitted struct root is inferred as an omitted type argument is: `let c:
-    Cursor = Cursor { … }` is `Cursor(xs)`. (`Checker::refuse_unsaid_view_roots`.)
+    omitted struct root is `proj-type:rootless` [proj-body-roots]: `let c:
+    Cursor = Cursor { … }` is refused, the message showing `Cursor(xs)`; a
+    struct literal's own head (`Cursor { … }`) names none, its roots being
+    what its fields give [proj-root-none]. (`Checker::refuse_unsaid_view_roots`.)
     A fn type's parameter inside a signature (a parameter's, an
     implicit's or the result's fn type, nested ones included) names them
     too (user, 2026-11-24, after WP-F-late's FL4b): `f: (v: Window<Mut
@@ -14760,9 +14750,9 @@ between endpoints and delivers what arrives into the scheduler.
     Outside signatures a written
     projection type in a struct's fields or obligations, or a handler's
     state, names its roots too, else `proj-type:rootless`; a written local
-    type and a call's written type argument may name a value in scope
+    type and a call's written type argument name a value in scope
     (`let vs: Mut List<proj(xs) Str> = Mut List()`, `Mut List<proj(s)
-    Str>()`) or leave them to the first write [proj-first-write]; a type
+    Str>()`), else `proj-type:rootless` [proj-body-roots]; a type
     test (`is proj Str`) names none, and a
     type assertion names them like a local's type does (`type!(s: proj(xs)
     Str)`; a rootless one is `proj-type:rootless`, [type-assert]). A root written in a

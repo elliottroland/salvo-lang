@@ -625,37 +625,27 @@ projections keeps its elements' roots exactly (`Mut List<proj(names)
 Str>` is no `Mut List<proj(names | others) Str>`), so a local holding one
 cannot be re-pointed at another root's; bind a second local instead.
 
-A type written in a body may leave its roots off, in a local's annotation
-or a constructor's type argument. The local then takes them from its
-**first write**, the way an inferred local takes them from its initializer,
-and a later write into another root is an error whose message shows the
-annotation that takes both:
+A type written in a body names its roots, as one in a signature does: a
+local's annotation, a constructor's type argument and a lambda's parameter
+type all say where their values are. Written without them, the type is an
+error whose message shows the roots to write where the value says them:
 
 ```salvo
-let us = Mut List<proj Str>()
-add(us, get(names, 0) ?: return)            // us: Mut List<proj(names) Str> from here on
-add(us, get(others, 0) ?: return)           // error: us is fixed to names; write `Mut List<proj(names | others) Str>`
-let its = Mut List<Mut ListIter<Str>>()
-add(its, iter(names))                       // its: Mut List<Mut ListIter<Str>(names)>
+let us = Mut List<proj(names) Str>()
+add(us, get(names, 0) ?: return)            // fine
+add(us, get(others, 0) ?: return)           // error: us holds values in names only
+let both: Mut List<proj(names | others) Str> = Mut List()
+add(both, get(others, 0) ?: return)         // fine
+let its = Mut List<Mut ListIter<Str>(names)>()
+add(its, iter(names))                       // fine
+let p: Mut ListIter<Str>? = iter(names)     // error: write `Mut ListIter<Str>(names)?`
+let vs = Mut List<proj Str>()               // error: name the place its values are in
 ```
 
-An annotation's initializer is its first write: `let p: Mut ListIter<Str>?
-= iter(names)` is a `Mut ListIter<Str>(names)?`, and assigning it
-`iter(others)` later is the same error.
-
-The local has that one type for its whole life, so a read before the first
-write is of the same type. What a call finds in it before the first write
-is in the local itself: `let f = remove_first(us)` before any `add(us, …)`
-is a `proj(us) Str?`, and the write that follows ends it.
-
-A local whose type leaves its roots off and that nothing writes is an
-error: no write says where its values are. Write the roots in its type, or
-use an owned element type:
-
-```salvo
-let vs: Mut List<proj Str> = Mut List()     // error: nothing writes `vs`
-println(size(vs))
-```
+Only an unannotated local takes its roots from somewhere else, its
+initializer. A container that holds no projection needs no roots
+(`Mut List<Str>()`), and neither does a struct literal, whose roots are
+what its fields give.
 
 ## Locators: functions that answer a projection
 
@@ -1538,7 +1528,11 @@ nothing poisons it: `let k = substr("hello", 0, 1) ?: ""` may be given to a
 `proj(xs) Str` local, stored in a `Mut List<proj(xs) Str>`, or joined with
 a projection into `xs` (`proj(xs | 'static) Str`). A local whose only
 root is the constant one takes a place's view later (`k = substr(xs, 0,
-1) ?: ""` after the line above), since nothing it was read as is lost.
+1) ?: ""` after the line above), since nothing it was read as is lost. An
+inferred container is not re-typed so: `Mut List(substr("a", 0, 1) ?: "")`
+holds the constant root's views only, and one that will take a view of
+`xs` later says so in its type, `Mut List<proj(xs) Str>(substr("a", 0, 1)
+?: "")`.
 Binding the view itself directly (`let a = substr("hello", 1, 3)`) is
 refused as for any temporary.
 
@@ -1920,9 +1914,10 @@ written in a fn type's result (`?iter: (c: List<T>) -> Mut
 ListIter<T>(?l)`) must be one a parameter's type names outside any fn
 type's result, the fn type's own parameters included; written only in
 results, no call binds it, and it is an error. A type variable's slot
-there (`It(?i)`) is bound by the implicit's candidate. In a body they
-may be left off: on a local they are inferred, as an omitted type
-argument is, or written and checked. A `copy` of a view is a view of the
+there (`It(?i)`) is bound by the implicit's candidate. A type written in
+a body names them too (`let it: Mut ListIter<Int>(xs)? = iter(xs)`), and
+is checked; a local written with no type takes them from its
+initializer. A `copy` of a view is a view of the
 same roots: `copy(c)` with `c: Cursor(xs)` is a `Cursor(xs)` (and a copy
 of a `Cursor(xs)?` or a `List<Cursor(xs)>` is in `xs` too), the copy
 holding the borrows `c` holds, so a write to `xs` ends the copy as it

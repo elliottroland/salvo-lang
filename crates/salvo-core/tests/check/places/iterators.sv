@@ -171,7 +171,7 @@ fn stash_too<It>(it: It(?i), out: Mut List<It>) -> It? => !it, out: Mut {
 
 fn a_view_a_writable_parameter_could_keep_stays_refused() -> None {
     let xs = Mut List(Mut P { hp: 1 })
-    let out = Mut List<Mut ListIter<Mut P>>()
+    let out = Mut List<Mut ListIter<Mut P>(xs)>()
     let it = iter(xs)
     //~ error[fate-derived-readonly:shares-fate]
     let _r = stash_too(it, out)
@@ -179,7 +179,7 @@ fn a_view_a_writable_parameter_could_keep_stays_refused() -> None {
 
 fn a_view_given_where_no_result_holds_it_stays_refused() -> None {
     let xs = Mut List(Mut P { hp: 1 })
-    let out = Mut List<Mut ListIter<Mut P>>()
+    let out = Mut List<Mut ListIter<Mut P>(xs)>()
     let it = iter(xs)
     //~ error[fate-derived-readonly:shares-fate]
     stash(it, out)

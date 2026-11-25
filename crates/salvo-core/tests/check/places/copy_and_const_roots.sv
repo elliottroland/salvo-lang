@@ -64,7 +64,7 @@ struct Cursor(r) {
 fn main() -> None {
     let xs = "${1}hello"
     let c = Cursor { str: xs, pos: 0 }
-    let o: Cursor? = c
+    let o: Cursor(xs)? = c
     let oc = copy(o)
     //~ type[Cursor(xs)?]
     type?(oc)
@@ -80,25 +80,40 @@ fn main() -> None {
 }
 
 //--- a_local_of_literals_views_takes_a_place_later
-// [proj-root-const] A local whose roots only the constant root gave, by its
-// initializer or its first write, takes a place's view later: the constant
-// root fits any root, so nothing it was read as is lost.
+// [proj-root-const] An inferred local whose roots only the constant root
+// gave takes a place's view by assignment: the constant root fits any
+// root, so nothing it was read as is lost. A container written with a
+// place's root takes literals' views too.
 fn main() -> None {
     let xs = "${1}hello"
     let k = substr("hello", 0, 1) ?: ""
     k = substr(xs, 0, 1) ?: ""
-    let ls = Mut List<proj Str>()
+    let ls = Mut List<proj(xs) Str>()
     add(ls, substr("hi", 0, 1) ?: "")
     add(ls, substr(xs, 0, 1) ?: "")
     //~ type[Mut NonEmpty List<proj(xs) Str>]
     type?(ls)
-    // An inferred container of literals' views is open until a place's
-    // view is stored in it.
     let ms = Mut List(k)
     add(ms, substr(xs, 0, 1) ?: "")
-    let ns = Mut List(substr("a", 0, 1) ?: "")
+    let ns = Mut List<proj(xs) Str>(substr("a", 0, 1) ?: "")
     add(ns, substr(xs, 0, 1) ?: "")
     let _n = size(ls) + size(ms) + size(ns)
+}
+
+//--- an_inferred_container_of_literals_views_keeps_its_roots
+// [proj-root-const] [proj-body-roots] An inferred container's roots are its
+// initializer's, the constant root's alone here: a place's view stored in
+// it later is refused, as any other root is (write the place's root in its
+// type, as above).
+fn main() -> None {
+    let xs = "${1}hello"
+    let ns = Mut List(substr("a", 0, 1) ?: "")
+    //~ error[proj-type:root-mismatch]
+    add(ns, substr(xs, 0, 1) ?: "")
+    let ds = Mut List(substr("a", 0, 1) ?: "")
+    //~ error[var-no-widen:roots]
+    ds = Mut List(substr(xs, 0, 1) ?: "")
+    let _n = size(ns) + size(ds)
 }
 
 //--- a_copy_of_a_writable_view_is_a_second_writer

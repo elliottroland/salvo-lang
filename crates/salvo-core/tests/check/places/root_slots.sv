@@ -153,8 +153,8 @@ fn walked_any<C, It>(c: C, ?iter: (c: C) -> Mut It(?i)) -> Int => c {
 
 fn main() -> None {
     let xs = List("a")
-    // [proj-never-written] Nothing writes these, so nothing says where
-    // their values are.
+    // [proj-body-roots] Written in a body without their roots, they are
+    // refused as in a signature.
     //~ error[proj-type:rootless]
     let vs: Mut List<proj Str> = Mut List()
     //~ error[proj-type:rootless]
@@ -166,34 +166,6 @@ fn main() -> None {
     type!(_s: proj Str)
     type!(_s: proj(xs) Str)
     let _n = size(vs) + size(us) + size(ws)
-}
-
-//--- a_local_written_without_roots_is_refused_only_where_nothing_writes_it
-// [proj-never-written] A write that says no roots (a removal) still
-// writes the local; a binding a loop's walk writes is written; a read
-// inside another error is not refused again; an inferred local of
-// literals' views has its roots (the constant root).
-fn main() -> None {
-    let xs = List("a")
-    let us = Mut List<proj Str>()
-    let _f = remove_first(us)
-    // [proj-entry-gate] What is found in it is in it, rooted.
-    let _g = get(us, 0)
-    //~ type[proj(us) Str?]
-    type?(_g)
-    for _x in xs {
-        let ws = Mut List<proj Str>()
-        add(ws, get(xs, 0) ?: unreachable!())
-    }
-    let vs = Mut List<proj Str>()
-    //~ error[name-ident-resolve:unknown]
-    add(vs, nowhere)
-    let cs = Mut List(substr("a", 0, 1) ?: "")
-    // Assigned a value of another root, it is written without its roots
-    // fixed: it keeps the open type, read-only.
-    let ds = Mut List(substr("a", 0, 1) ?: "")
-    ds = Mut List(get(xs, 0) ?: "")
-    let _n = size(us) + size(cs) + size(ds)
 }
 
 //--- a_local_names_its_roots_and_is_checked

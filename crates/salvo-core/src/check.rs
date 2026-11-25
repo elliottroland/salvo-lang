@@ -3227,6 +3227,7 @@ fn file_checker<'r, 'p>(
     checker.type_annotations = ctx.type_annotations;
     checker.written_sigs = Some(ctx.written_sigs);
     checker.sig_nodes = Some(ctx.sig_nodes);
+    checker.refused_slots = ctx.program.modules.iter().map(|m| m.refused_slots.0.clone()).collect();
     checker.runtime_files = ctx
         .program
         .files
@@ -4592,6 +4593,14 @@ struct Checker<'p, 'r> {
     /// [proj-root-slot] Every fn's written signature, by its name's place
     /// (`WalkCtx::written_sigs`).
     written_sigs: Option<&'r WrittenIndex<'p>>,
+    /// [proj-body-roots] The projections whose slots the syntax refused
+    /// outside a signature, per file as `Program::modules` is
+    /// (`Module::refused_slots`): not refused again.
+    refused_slots: Vec<Vec<Span>>,
+    /// [proj-body-roots] The handlers' state blocks (by address) an
+    /// initializer of which wrote a rootless type, refused there: their
+    /// members' reads of it are not asserted rooted.
+    rootless_state: HashSet<usize>,
     /// [proj-root-slot] Every signature type's signature
     /// (`WalkCtx::sig_nodes`).
     sig_nodes: Option<&'r SigNodes<'p>>,
@@ -4720,38 +4729,10 @@ struct Checker<'p, 'r> {
     /// roots included; an inferred local's is typed on its own and then held
     /// to the local's type ([var-no-widen]).
     annotated_locals: HashSet<u32>,
-    /// [proj-first-write] Locals whose type, written in the body, leaves
-    /// roots unsaid (`Mut List<proj Str>()`): the first write fixes them.
-    open_roots: HashSet<u32>,
-    /// [proj-first-write] What was recorded of each open local before its
-    /// first write (its binding and initializer where its written type
-    /// left the roots unsaid, and its reads): typed again in the roots the
-    /// write fixes, the local's one type.
-    open_reads: HashMap<u32, Vec<Key>>,
-    /// [proj-never-written] The `let` each open local whose type was written
-    /// without its roots was bound at (its name, its name's span): one
-    /// still open when the body ends is refused, since nothing says where
-    /// its values are.
-    open_sites: HashMap<u32, (String, Span)>,
-    /// [proj-first-write] Calls whose result type an open local's first
-    /// write rooted: their results link to the arguments that reach those
-    /// roots (`add_joined_root_links`).
-    first_write_rooted: HashSet<Key>,
     /// [proj-entry-gate] Every expression recorded in the body being
     /// checked, for the assertion at its end (debug builds).
     #[cfg(debug_assertions)]
     body_expr_keys: Vec<Key>,
-    /// [proj-never-written] Open locals something wrote (a fate mutation),
-    /// whether or not the write fixed their roots; and where each open
-    /// local was read.
-    open_written: HashSet<u32>,
-    open_read_spans: HashMap<u32, Vec<Span>>,
-    /// [proj-root-const] Each inferred local opened for its constant root,
-    /// with the type it had: one nothing writes keeps it.
-    const_open: HashMap<u32, Ty>,
-    /// [proj-first-write] Locals whose roots a first write fixed: a later
-    /// write into another root is `var-no-widen:roots`.
-    write_fixed: HashSet<u32>,
     /// [iter-yield-proj] Set while a lambda argument is checked unless an
     /// argument before it walks places and none walks a list of borrows:
     /// its parameters are then no places.
@@ -5257,6 +5238,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             silenced_miss: false,
             type_annotations: None,
             written_sigs: None,
+            refused_slots: Vec::new(),
+            rootless_state: HashSet::new(),
             sig_nodes: None,
             slot_names: None,
             fn_type_params: Vec::new(),
@@ -5289,16 +5272,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             lent_elem_params: HashSet::new(),
             lambda_place_params: HashSet::new(),
             annotated_locals: HashSet::new(),
-            open_roots: HashSet::new(),
-            open_reads: HashMap::new(),
-            open_sites: HashMap::new(),
-            first_write_rooted: HashSet::new(),
             #[cfg(debug_assertions)]
             body_expr_keys: Vec::new(),
-            open_written: HashSet::new(),
-            open_read_spans: HashMap::new(),
-            const_open: HashMap::new(),
-            write_fixed: HashSet::new(),
             lambda_over_borrows: false,
             lambda_lent_exp: None,
             lambda_links: HashMap::new(),
@@ -5666,14 +5641,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
-        self.open_roots.clear();
-        self.open_reads.clear();
-        self.open_sites.clear();
-        self.first_write_rooted.clear();
-        self.open_written.clear();
-        self.open_read_spans.clear();
-        self.const_open.clear();
-        self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
             self.elem_pass_roots.clear();
@@ -5793,6 +5760,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // state is its own, so the inferred type is read by its
             // members' bodies only: the body pass's.
             if let (true, Some(default)) = (body, &field.default) {
+                let errors_at = self.out.errors.len();
                 // [handler-state] An initialiser may read the constructor's
                 // parameters: the state is built from them, once, at construction.
                 let frame = self.read_only_frame(&h.params);
@@ -5812,6 +5780,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 self.locals.pop();
+                // [proj-body-roots] The initializer's written types name
+                // their roots, as a body's do; the members reading a field
+                // so refused are not asserted rooted.
+                if self.refuse_rootless_written(None, &[default], errors_at) {
+                    self.rootless_state.insert(h.state.as_ptr() as usize);
+                }
             }
         }
         // [handler-init] The `init` block is checked as one more
@@ -6902,7 +6876,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if let (true, Some(default)) = (body, &field.default) {
                             let expected = self.lower_type(written);
                             self.locals.push(HashMap::new());
+                            let errors_at = self.out.errors.len();
                             self.check_default(default, &expected);
+                            let _ = self.refuse_rootless_written(None, &[default], errors_at);
                             self.locals.pop();
                         }
                     }
@@ -7259,7 +7235,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // iterator's element is.
                         let candidate = match (candidate.strip_quals(), expected.strip_quals()) {
                             (Ty::Fn { params: cp, ret, contract, effects }, Ty::Fn { params: ep, .. }) if cp.len() == ep.len() => {
-                                let params: Vec<Ty> = cp.iter().zip(ep).map(|(c, e)| fill_roots_from_as(c, e, true).unwrap_or_else(|| c.clone())).collect();
+                                let params: Vec<Ty> = cp.iter().zip(ep).map(|(c, e)| fill_unsaid_from(c, e).unwrap_or_else(|| c.clone())).collect();
                                 let ret = crate::types::subst_root_params(ret, &mut |i| match params.get(i).map(Ty::strip_quals) {
                                     Some(Ty::Named { roots, .. }) if !roots.is_empty() => roots.iter().flat_map(|l| crate::types::link_roots(l).to_vec()).collect(),
                                     _ => vec![Ty::RootParam(i)],
@@ -11792,15 +11768,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-root-const] For a local whose type the program did not write
-    /// (inferred, or fixed by its first write) and whose every root is the
-    /// constant root, given a value differing from it only in roots: the
+    /// and whose every root is the constant root, given a value differing
+    /// from it only in roots: the
     /// local re-typed to take both (`proj('static) Str` given a `proj(xs)
     /// Str` is `proj(xs | 'static) Str`). The constant root fits any root,
     /// so the wider type loses nothing the local's reads relied on; a loop
     /// walks again with it.
     fn widen_const_rooted(&mut self, name: &str, value_ty: &Ty, target_ty: &Ty) -> Option<Ty> {
-        let v = self.lookup(name)?;
-        let unwritten = self.inferred_local(name) || self.write_fixed.contains(&v.id);
+        let unwritten = self.inferred_local(name);
         let roots = target_ty.roots_of();
         if !unwritten || roots.is_empty() || !roots.iter().all(crate::types::is_const_root) || is_subtype(value_ty, target_ty) || !crate::types::is_subtype_but_links(value_ty, target_ty) {
             return None;
@@ -11827,10 +11802,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// shows the annotation that would let it take both.
     fn refuse_assign_mismatch(&mut self, at: Span, target: &Expr, value_ty: &Ty, target_ty: &Ty) {
         if let Expr::Ident(id) = target {
-            // [proj-first-write] So is one whose written type's roots its
-            // first write fixed.
-            let first_write = self.lookup(&id.name).is_some_and(|v| self.write_fixed.contains(&v.id));
-            if (self.inferred_local(&id.name) || first_write) && crate::types::is_subtype_but_links(value_ty, target_ty) {
+            if self.inferred_local(&id.name) && crate::types::is_subtype_but_links(value_ty, target_ty) {
                 let widened = crate::types::join_links(target_ty, value_ty);
                 // The annotation is shown where it would take both and can
                 // be written: every root it names declared before the local
@@ -11842,7 +11814,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => true,
                 });
                 let shown = (in_scope && !writes_through_several_roots(&widened) && is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened)).then(|| widened.to_string());
-                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown, first_write));
+                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown));
                 return;
             }
         }
@@ -11851,7 +11823,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-root-slot] [proj-root] A signature's view structs name their
     /// roots, a result the parameters it views and a parameter slots the
-    /// caller's places bind (only a body infers omitted roots); a result's
+    /// caller's places bind (a body's are [proj-body-roots]); a result's
     /// writable view has one place per root.
     fn refuse_unsaid_signature_roots(&mut self, params: &[ast::Param], ret: Option<&ast::Type>, params_too: bool) {
         if let Some(rt) = ret {
@@ -13154,14 +13126,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
-        self.open_roots.clear();
-        self.open_reads.clear();
-        self.open_sites.clear();
-        self.first_write_rooted.clear();
-        self.open_written.clear();
-        self.open_read_spans.clear();
-        self.const_open.clear();
-        self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
             self.elem_pass_roots.clear();
@@ -13503,10 +13467,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         #[cfg(debug_assertions)]
         let outer_keys = std::mem::take(&mut self.body_expr_keys);
         self.check_block_value(body);
-        self.refuse_never_written(errors_at);
+        let left_rootless = self.refuse_rootless_written(Some(body), &[], errors_at);
+        #[cfg(not(debug_assertions))]
+        let _ = left_rootless;
         #[cfg(debug_assertions)]
         {
-            self.assert_types_rooted(errors_at, f.name.span);
+            if !left_rootless && !self.rootless_state.contains(&(state.as_ptr() as usize)) {
+                self.assert_types_rooted(errors_at, f.name.span);
+            }
             self.body_expr_keys = outer_keys;
         }
         // [deduce-field] A written field entry is a promise about *where*
@@ -15112,13 +15080,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         if let Some(var) = self.lookup(&id.name) {
             let mut narrowed = var.narrowed.clone();
-            // [proj-first-write] Roots a first write fixed hold on every path
-            // after it, a join or a loop's head included.
-            if self.write_fixed.contains(&var.id) && self.has_unsaid_roots(&narrowed) {
-                if let Some(n) = fill_roots_from(&narrowed, &var.declared) {
-                    narrowed = n;
-                }
-            }
             // [qual-retype] After a re-typing peeled a wrapper the
             // storage view is the inner value, which the IR rebinds the
             // variable to, so reads (and any further narrowing) unwrap
@@ -15881,57 +15842,45 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-root-subst] Whether `ty` holds a projection with no links or a
     /// view struct whose roots are unsaid, at any depth (fn types aside).
     fn has_unsaid_roots(&self, ty: &Ty) -> bool {
+        self.unsaid_roots_in(ty, false)
+    }
+
+    /// [proj-body-roots] Whether a type the program wrote leaves roots
+    /// unsaid anywhere: [`Self::has_unsaid_roots`], and inside a fn type's
+    /// parameters and result too (`(proj Str) -> Bool`), which a value's
+    /// type may leave open but a written one names as a signature does.
+    fn written_unsaid(&self, ty: &Ty) -> bool {
+        self.unsaid_roots_in(ty, true)
+    }
+
+    fn unsaid_roots_in(&self, ty: &Ty, through_fns: bool) -> bool {
+        let deeper = |t: &Ty| self.unsaid_roots_in(t, through_fns);
         match ty {
-            Ty::Qualified { quals, base } => {
-                quals.iter().any(|q| (crate::types::is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(|a| self.has_unsaid_roots(a))) || self.has_unsaid_roots(base)
-            }
-            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| self.has_unsaid_roots(x)),
-            Ty::Array(e) => self.has_unsaid_roots(e),
+            Ty::Qualified { quals, base } => quals.iter().any(|q| (crate::types::is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(deeper)) || deeper(base),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(deeper),
+            Ty::Array(e) => deeper(e),
             Ty::Named { name, roots, args } => {
                 let n = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d).len()).unwrap_or(0);
-                (n > 0 && roots.len() != n) || args.iter().any(|a| self.has_unsaid_roots(a))
+                (n > 0 && roots.len() != n) || args.iter().any(deeper)
             }
+            Ty::Fn { params, ret, .. } if through_fns => params.iter().any(deeper) || deeper(ret),
             _ => false,
         }
     }
 
-    /// [proj-first-write] The annotation a refused write's message shows:
-    /// where it can be written at the local's `let`, every root it names
-    /// declared before the local and none a temporary, and no write through
-    /// several roots.
-    fn first_write_shown(&self, arg: Option<&Expr>, widened: Option<Ty>) -> Option<String> {
-        let Some(Expr::Ident(id)) = arg else { return None };
-        let local = self.lookup(&id.name)?.id;
-        let widened = widened?;
-        let in_scope = roots_outside_fn_types(&widened).iter().all(|r| match r {
-            Ty::ValueRef { roots, .. } => !crate::types::is_temp_root(r) && roots.iter().all(|x| *x < local),
-            _ => true,
-        });
-        (in_scope && !writes_through_several_roots(&widened)).then(|| widened.to_string())
-    }
-
-    /// [proj-first-write] Whether `arg` names a local whose roots its first
-    /// write fixed.
-    fn fixed_by_write(&self, arg: Option<&Expr>) -> bool {
-        matches!(arg, Some(Expr::Ident(id)) if self.lookup(&id.name).is_some_and(|v| self.write_fixed.contains(&v.id)))
-    }
-
     /// [proj-entry-gate] In debug builds, once a body has checked with no
     /// error: no expression's type holds a projection that names no root,
-    /// fn types aside (a fn value's parameter is an open position). Exempt,
-    /// as ROOTS_BUILD_PLAN §6 lists: the reads of an open local something
-    /// wrote without fixing its roots (`refuse_never_written`), which keep
-    /// the type the program wrote. A miss is an internal error.
+    /// fn types aside (a fn value's parameter is an open position). A miss
+    /// is an internal error.
     #[cfg(debug_assertions)]
     fn assert_types_rooted(&mut self, errors_at: usize, at: Span) {
         let keys = std::mem::take(&mut self.body_expr_keys);
         if self.out.errors.len() > errors_at {
             return;
         }
-        let exempt: HashSet<Key> = self.open_reads.iter().filter(|(id, _)| self.open_roots.contains(id)).flat_map(|(_, ks)| ks.iter().copied()).collect();
         let mut seen: HashSet<Key> = HashSet::new();
         for k in keys {
-            if exempt.contains(&k) || !seen.insert(k) {
+            if !seen.insert(k) {
                 continue;
             }
             if let Some(t) = self.out.expr_ty.get(&k).filter(|t| crate::types::has_rootless_proj(t)).cloned() {
@@ -15941,127 +15890,153 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [proj-never-written] A local whose type was written without its
-    /// roots and that nothing in the body writes is refused at its `let`
-    /// (`let vs: Mut List<proj Str> = Mut List()` only read): no write says
-    /// where its values are, so its type says nothing a reader could rely
-    /// on. A binding a loop's later walk fixed is not refused for an
-    /// earlier walk's; one something wrote without fixing its roots (a
-    /// write the first-write rule does not learn: a named argument, a
-    /// variadic, an assignment) keeps its written type, and one read
-    /// inside a diagnostic's span is not refused twice.
-    fn refuse_never_written(&mut self, errors_at: usize) {
-        // A binding some walk wrote, or whose reads an error covers (a write
-        // that did not check), is not refused.
+    /// [proj-body-roots] A type written in a body names its roots as a
+    /// signature's does: a `let` annotation, a call's type arguments, a
+    /// struct literal's type, a lambda's parameter and result types and a
+    /// `waitfor`'s reply type, lowered with a projection that names no root
+    /// or a view struct whose roots are unsaid, are `proj-type:rootless`.
+    /// The message shows the type with the roots its value has where they
+    /// are known and writable (the initializer's at a `let`, the result's
+    /// at a constructor, the literal's, the lambda's checked parameter),
+    /// and otherwise says to name them. An `is` test's type and a `when`
+    /// arm's ask about a type, not a place, and are not looked at; a type
+    /// already refused (an error inside its span, or a root slot the syntax
+    /// refused there) is not refused again.
+    /// Run once the body is checked, so every type has been lowered and
+    /// every value typed. Answers whether a written type was left rootless
+    /// (refused here or by the syntax), so the caller does not assert the
+    /// body's types rooted [proj-entry-gate].
+    fn refuse_rootless_written(&mut self, body: Option<&'p Block>, exprs: &[&'p Expr], errors_at: usize) -> bool {
+        let mut refused = false;
+        enum At {
+            Let(Span),
+            TypeArg { call: Span, idx: usize, ctor: Option<String>, args: Vec<Span> },
+            Lit(Span),
+            LambdaParam(Span, usize),
+            LambdaRet(Span),
+            Other,
+        }
+        struct Sites(Vec<(usize, Span, At)>);
+        impl salvo_syntax::visit::Visitor for Sites {
+            fn visit_stmt(&mut self, s: &Stmt) {
+                if let Stmt::Let { ty: Some(t), value, .. } = s {
+                    self.0.push((written_type_key(t), t.span(), At::Let(value.span())));
+                }
+            }
+            fn visit_expr(&mut self, e: &Expr) {
+                match e {
+                    Expr::Call { callee, type_args, args, span, .. } => {
+                        let ctor = match &**callee {
+                            Expr::Ident(id) => Some(id.name.clone()),
+                            _ => None,
+                        };
+                        let arg_spans: Vec<Span> = if type_args.len() == 1 { args.iter().map(|a| a.span()).collect() } else { Vec::new() };
+                        for (idx, t) in type_args.iter().enumerate() {
+                            self.0.push((written_type_key(t), t.span(), At::TypeArg { call: *span, idx, ctor: ctor.clone(), args: arg_spans.clone() }));
+                        }
+                    }
+                    Expr::SafeNav { access: ast::SafeAccess::Call { type_args, .. }, .. } => {
+                        for t in type_args {
+                            self.0.push((written_type_key(t), t.span(), At::Other));
+                        }
+                    }
+                    Expr::StructLit { ty: Some(t), span, .. } => self.0.push((written_type_key(t), t.span(), At::Lit(*span))),
+                    Expr::Lambda { params, ret, span, .. } => {
+                        for (i, p) in params.iter().enumerate() {
+                            if let Some(t) = &p.ty {
+                                self.0.push((written_type_key(t), t.span(), At::LambdaParam(*span, i)));
+                            }
+                        }
+                        if let Some(t) = ret {
+                            self.0.push((written_type_key(t), t.span(), At::LambdaRet(*span)));
+                        }
+                    }
+                    Expr::WaitFor { ty: Some(t), .. } => self.0.push((written_type_key(t), t.span(), At::Other)),
+                    _ => {}
+                }
+            }
+        }
+        let mut sites = Sites(Vec::new());
+        if let Some(body) = body {
+            salvo_syntax::visit::walk_block(&mut sites, body);
+        }
+        for e in exprs {
+            salvo_syntax::visit::walk_expr(&mut sites, e);
+        }
         let errs: Vec<Span> = self.out.errors[errors_at.min(self.out.errors.len())..].iter().filter(|d| d.file == self.file_idx).map(|d| d.span).collect();
-        let excused = |id: &u32| {
-            !self.open_roots.contains(id)
-                || self.open_written.contains(id)
-                || self.open_read_spans.get(id).is_some_and(|rs| rs.iter().any(|r| errs.iter().any(|e| e.start <= r.start && r.end <= e.end)))
-        };
-        let fixed: HashSet<Span> = self.open_sites.iter().filter(|(id, _)| excused(id)).map(|(_, (_, sp))| *sp).collect();
-        let mut open: Vec<(String, Span)> = self.open_sites.iter().filter(|(id, _)| !excused(id)).map(|(_, site)| site.clone()).filter(|(_, sp)| !fixed.contains(sp)).collect();
-        open.sort_by_key(|(_, sp)| (sp.start, sp.end));
-        open.dedup_by_key(|(_, sp)| *sp);
-        for (name, span) in open {
-            let place = format!(
-                "nothing writes `{name}`, so no write says where its values are; write the roots in its type (`proj(xs) T`, `View<T>(xs)` for values in `xs`), or use an owned element type"
-            );
-            self.error(span, messages::proj_type_rootless(&place));
-        }
-        self.open_sites.clear();
-        // [proj-root-const] An inferred local opened for its constant root
-        // that nothing wrote keeps the type it had: what was recorded of it
-        // is typed in it again. One a write reached without fixing its
-        // roots keeps the open type, as a written local does.
-        for (id, had) in std::mem::take(&mut self.const_open) {
-            if !self.open_roots.contains(&id) || self.open_written.contains(&id) {
+        let mut seen: HashSet<Span> = HashSet::new();
+        for (key, span, at) in sites.0 {
+            let Some(lowered) = self.out.written_types.get(&key).cloned() else { continue };
+            // A struct literal's own roots are what its fields give
+            // [proj-root-none]: only its type arguments are asked.
+            let unsaid = match (&at, lowered.strip_quals()) {
+                (At::Lit(_), Ty::Named { args, .. }) => args.iter().any(|a| self.written_unsaid(a)),
+                _ => self.written_unsaid(&lowered),
+            };
+            if !unsaid {
                 continue;
             }
-            for key in self.open_reads.remove(&id).unwrap_or_default() {
-                let Some(t) = self.out.expr_ty.get(&key) else { continue };
-                if let Some(f) = fill_roots_from_as(t, &had, true) {
-                    self.out.expr_ty.insert(key, f);
-                }
-            }
-        }
-    }
-
-    /// [proj-first-write] A call writing a local whose roots are open (an
-    /// argument at a writable parameter) fixes them from what the call's
-    /// other arguments bind there (`add(us, get(xs, 0) ?: …)` makes `us` a
-    /// `Mut List<proj(xs) Str>`), as Q4 fixes an inferred local at its
-    /// initializer; a later write into another root of a local so fixed is
-    /// `var-no-widen:roots`. Only for a call whose arguments are its
-    /// explicit parameters in order.
-    fn first_write_roots(&mut self, decl: &'p FnDecl, args: &[&'p Expr], arg_tys: &[Ty], callee_generics: &HashSet<String>) -> Vec<(Ty, Ty)> {
-        let mut fixes: Vec<(Ty, Ty)> = Vec::new();
-        let explicit: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
-        if explicit.len() != args.len() || arg_tys.len() != args.len() || explicit.iter().any(|p| p.variadic) {
-            return fixes;
-        }
-        let targets: Vec<(usize, String, u32)> = args
-            .iter()
-            .enumerate()
-            .filter_map(|(i, a)| match a {
-                Expr::Ident(id) => self.lookup(&id.name).filter(|v| self.open_roots.contains(&v.id) || self.write_fixed.contains(&v.id)).map(|v| (i, id.name.clone(), v.id)),
-                _ => None,
-            })
-            .collect();
-        if targets.is_empty() {
-            return fixes;
-        }
-        let saved = self.enter_generics(&decl.generics);
-        let raw: Vec<Ty> = explicit.iter().map(|p| self.lower_type(&p.ty)).collect();
-        self.generics = saved;
-        for (i, name, id) in targets {
-            if !Self::carries_mut(&raw[i]) {
+            // Refused already or not, the type is left rootless.
+            refused = true;
+            if errs.iter().any(|e| spans_overlap(*e, span)) || self.refused_slots.get(self.file_idx).is_some_and(|rs| rs.iter().any(|r| r.start <= span.end && span.start <= r.end)) || !seen.insert(span) {
                 continue;
             }
-            let mut bound: HashMap<String, Ty> = HashMap::new();
-            for (j, (p, a)) in raw.iter().zip(arg_tys).enumerate() {
-                if j == i {
-                    continue;
-                }
-                let mut trial = bound.clone();
-                if unify(p, a, &mut trial) {
-                    bound = trial;
-                }
-            }
-            // A slot no other argument bound says nothing of the roots.
-            let inst = rootless_slots(&substitute_vars_keep_slots(&raw[i], &bound, callee_generics));
-            let Some(have) = self.lookup(&name).map(|v| if self.write_fixed.contains(&v.id) { fill_roots_from(&v.narrowed, &v.declared).unwrap_or_else(|| v.narrowed.clone()) } else { v.narrowed.clone() }) else { continue };
-            let Some(filled) = fill_roots_from_as(&have, &inst, self.open_roots.contains(&id)) else { continue };
-            if self.open_roots.contains(&id) {
-                // [proj-root-const] The constant root fits any root, so a
-                // write of literals' views only leaves the roots open.
-                let filled_roots = filled.roots_of();
-                let const_only = !filled_roots.is_empty() && filled_roots.iter().all(crate::types::is_const_root);
-                if const_only || self.has_unsaid_roots(&filled) || filled.to_string() == have.to_string() {
-                    continue;
-                }
-                self.open_roots.remove(&id);
-                self.write_fixed.insert(id);
-                if let Some(v) = self.lookup_mut(&name) {
-                    v.declared = fill_roots_from_as(&v.declared, &inst, true).unwrap_or_else(|| filled.clone());
-                    v.narrowed = filled.clone();
-                }
-                // What was recorded of the local before (this write's target
-                // among it) is of the local's one type, now rooted.
-                for key in self.open_reads.remove(&id).unwrap_or_default() {
-                    let Some(t) = self.out.expr_ty.get(&key) else { continue };
-                    if let Some(f) = fill_roots_from_as(t, &filled, true).filter(|f| !self.has_unsaid_roots(f)) {
-                        self.out.expr_ty.insert(key, f);
+            let found = |c: &Self, s: Span| c.out.ty_of(c.file_idx, s).cloned();
+            let lit = matches!(at, At::Lit(_));
+            let from = match at {
+                At::Let(value) => found(self, value),
+                At::Lit(lit) => found(self, lit),
+                At::TypeArg { call, idx, ctor, args } => {
+                    let of_result = match found(self, call).as_ref().map(Ty::strip_quals) {
+                        Some(Ty::Named { name, args, .. }) if ctor.as_deref() == Some(name.as_str()) => args.get(idx).cloned(),
+                        _ => None,
+                    };
+                    // A constructor's one type argument is what its
+                    // arguments are (`List<proj Str>(a, b)`): their roots
+                    // joined.
+                    let rooted = |t: &Ty| !self.has_unsaid_roots(t);
+                    match of_result.as_ref().and_then(|r| fill_unsaid_from(&lowered, r)).filter(|t| rooted(t)) {
+                        Some(t) => Some(t),
+                        None if !args.is_empty() => args
+                            .iter()
+                            .map(|a| found(self, *a).and_then(|t| fill_unsaid_from(&lowered, &t)).filter(|t| rooted(t)))
+                            .collect::<Option<Vec<Ty>>>()
+                            .and_then(|ts| ts.into_iter().reduce(|a, b| crate::types::join_links(&a, &b))),
+                        None => None,
                     }
                 }
-                fixes.push((raw[i].clone(), filled));
-            } else if !(crate::types::links_fit(&filled, &have) && crate::types::links_fit(&have, &filled)) {
-                let declared = self.lookup(&name).map(|v| v.declared.clone()).unwrap_or_else(|| have.clone());
-                let shown = self.first_write_shown(Some(args[i]), fill_roots_from(&declared, &crate::types::join_links(&have, &filled)));
-                self.error(args[i].span(), messages::var_no_widen_roots(&name, &filled, &have, &shown, true));
-            }
+                At::LambdaParam(lambda, i) => match found(self, lambda).as_ref().map(Ty::strip_quals) {
+                    Some(Ty::Fn { params, .. }) => params.get(i).cloned(),
+                    _ => None,
+                },
+                At::LambdaRet(lambda) => match found(self, lambda).as_ref().map(Ty::strip_quals) {
+                    Some(Ty::Fn { ret, .. }) => Some((**ret).clone()),
+                    _ => None,
+                },
+                At::Other => None,
+            };
+            let shown = from
+                .and_then(|f| fill_unsaid_from(&lowered, &f))
+                .map(|t| match t {
+                    // A literal's head is written without its roots.
+                    Ty::Named { name, args, .. } if lit => Ty::Named { name, roots: Vec::new(), args },
+                    Ty::Qualified { quals, base } if lit => match *base {
+                        Ty::Named { name, args, .. } => Ty::Qualified { quals, base: Box::new(Ty::Named { name, roots: Vec::new(), args }) },
+                        b => Ty::Qualified { quals, base: Box::new(b) },
+                    },
+                    t => t,
+                })
+                .filter(|t| roots_writable(t) && match (lit, t.strip_quals()) {
+                    (true, Ty::Named { args, .. }) => !args.iter().any(|a| self.written_unsaid(a)),
+                    _ => !self.written_unsaid(t),
+                });
+            let place = match shown {
+                Some(t) => format!("a type written in a body names its roots as a signature's does: write `{t}`, the roots its value has"),
+                None => "a type written in a body names its roots as a signature's does: write the place its values are in (`proj(xs) T`, `View<T>(xs)` for values in `xs`), or use an owned type".to_string(),
+            };
+            self.error(span, messages::proj_type_rootless(&place));
         }
-        fixes
+        refused
     }
 
     /// [proj-root-none] Whether `ty` holds a struct some but not all of whose
@@ -16200,11 +16175,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// it.
     fn add_joined_root_links(&self, value: &Expr, bind_span: Span, links: &mut Vec<FateLink>) {
         let Expr::Call { args, span, .. } = value else { return };
-        // [proj-first-write] A call whose result type was rooted by an open
-        // local's first write (`pick_or(os, () -> get(ys, 0) ?: …)`'s
-        // `proj(ys) Str`) borrows what its type says, as a viewing one does.
         let viewing = !links.is_empty() && self.out.borrows.get(&self.key(*span)).is_some_and(|b| b.kind == BorrowKind::View);
-        if !viewing && !self.first_write_rooted.contains(&self.key(*span)) {
+        if !viewing {
             return;
         }
         let Some(ty) = self.out.ty_of(self.file_idx, *span) else { return };
@@ -16276,9 +16248,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let ty = self.out.ty_of(self.file_idx, span)?;
+        // A root the program wrote (`let o: Cursor(xs)? = c`) is named, not
+        // rooted: it is the local of that name in scope [proj-body-roots].
         let ids: Vec<u32> = roots_outside_fn_types(ty)
             .iter()
             .filter_map(|r| match r {
+                Ty::ValueRef { path, roots, .. } if roots.is_empty() => self.lookup(path).map(|v| vec![v.id]),
                 Ty::ValueRef { roots, .. } => Some(roots.clone()),
                 _ => None,
             })
@@ -23558,9 +23533,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let Some(var) = self.lookup(name) else { return };
         let (id, links) = (var.id, var.links.clone());
-        if self.open_roots.contains(&id) {
-            self.open_written.insert(id);
-        }
         if !links.is_empty() {
             // [proj-infer] A variable whose every link is *held* is an owned
             // object that merely projects its roots (a pass over a list):
@@ -25090,14 +25062,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             for (name, state) in saved {
                 if let Some(var) = frame.get_mut(name) {
                     var.narrowed = state.narrowed.clone();
-                    // [proj-first-write] Roots a first write fixed are the
-                    // local's type from then on, on every path: a branch
-                    // walked after it sees them.
-                    if self.write_fixed.contains(&var.id) {
-                        if let Some(n) = fill_roots_from(&var.narrowed, &var.declared) {
-                            var.narrowed = n;
-                        }
-                    }
                     var.links = state.links.clone();
                     var.place_narrows = state.place_narrows.clone();
                     var.widened = state.widened.clone();
@@ -31123,9 +31087,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let ann_unsaid = annotated.as_ref().is_some_and(|a| self.has_unsaid_roots(a));
                 let declared = annotated
                     .map(|ann| fill_unwritten_args(&ann, &value_ty))
-                    // [proj-first-write] An annotation leaving roots unsaid
-                    // takes them from its initializer where that says them.
-                    .map(|ann| if ann_unsaid { fill_roots_from_as(&ann, &value_ty, true).unwrap_or(ann) } else { ann })
+                    // [proj-body-roots] An annotation leaving roots unsaid is
+                    // refused once the body is checked; until then it takes
+                    // them from its initializer, one mistake one diagnostic.
+                    .map(|ann| if ann_unsaid { fill_unsaid_from(&ann, &value_ty).unwrap_or(ann) } else { ann })
                     .unwrap_or_else(|| {
                         // [var-let-infer] Without an annotation the *logical* value
                         // type becomes
@@ -31245,46 +31210,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 self.mark_maybe_owned(pattern, value);
-                // [proj-first-write] A type written here without its roots (the
-                // annotation, or the initializer's written type arguments or
-                // literal type: `Mut List<proj Str>()`) takes them from the
-                // local's first write.
-                let written_here = ty.is_some()
-                    || matches!(value, Expr::Call { type_args, .. } if !type_args.is_empty())
-                    || matches!(value, Expr::StructLit { ty: Some(_), .. });
-                if let (true, Pattern::Ident(pid)) = (written_here, pattern) {
-                    if let Some(v) = self.lookup(&pid.name) {
-                        let id = v.id;
-                        if self.has_unsaid_roots(&v.declared) {
-                            self.open_roots.insert(id);
-                            let keys = vec![self.key(pid.span), self.key(value.span())];
-                            self.open_reads.insert(id, keys);
-                            self.open_sites.insert(id, (pid.name.clone(), pid.span));
-                        } else if ann_unsaid {
-                            self.write_fixed.insert(id);
-                        }
-                    }
-                }
-                // [proj-root-const] An inferred container whose only roots
-                // are the constant root (`Mut List(substr("a", 0, 1) ?: "")`)
-                // is open: the constant root fits any, so its first write
-                // into a place fixes its roots ([proj-first-write]).
-                if let (false, Pattern::Ident(pid)) = (written_here, pattern) {
-                    if let Some(v) = self.lookup(&pid.name) {
-                        let roots = v.declared.roots_of();
-                        if !v.declared.is_proj() && !roots.is_empty() && roots.iter().all(crate::types::is_const_root) {
-                            let id = v.id;
-                            let open = unsay_links(&v.declared);
-                            self.const_open.insert(id, v.declared.clone());
-                            if let Some(v) = self.lookup_mut(&pid.name) {
-                                v.declared = open.clone();
-                                v.narrowed = open;
-                            }
-                            self.open_roots.insert(id);
-                            self.open_reads.insert(id, Vec::new());
-                        }
-                    }
-                }
                 if ty.is_some() {
                     fn bound<'a>(p: &'a Pattern, out: &mut Vec<&'a Ident>) {
                         match p {
@@ -31354,7 +31279,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let inferred_target = matches!(target, Expr::Ident(id) if self.inferred_local(&id.name));
                 let expect = if inferred_target { unsay_links(&target_ty) } else { target_ty.clone() };
                 let value_ty = self.check_expr(value, Some(&expect));
-                // [proj-first-write] A call given nothing that borrows nothing
+                // [var-no-widen] A call given nothing that borrows nothing
                 // and links to nothing (`b = Mut List()`) holds nothing of its
                 // own: the roots its type leaves unsaid are the local's.
                 let value_ty = if inferred_target
@@ -31363,7 +31288,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     && !self.out.borrows.contains_key(&self.key(value.span()))
                     && self.links_for_value(value, value.span()).is_empty()
                 {
-                    match fill_roots_from_as(&value_ty, &target_ty, true).filter(|t| !self.has_unsaid_roots(t)) {
+                    match fill_unsaid_from(&value_ty, &target_ty).filter(|t| !self.has_unsaid_roots(t)) {
                         Some(t) => {
                             self.out.expr_ty.insert(self.key(value.span()), t.clone());
                             t
@@ -32633,13 +32558,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.out.expr_ty.insert(self.key(expr.span()), ty.clone());
         #[cfg(debug_assertions)]
         self.body_expr_keys.push(self.key(expr.span()));
-        if let Expr::Ident(id) = expr {
-            if let Some(v) = self.lookup(&id.name).filter(|v| self.open_roots.contains(&v.id)) {
-                let (vid, key) = (v.id, self.key(expr.span()));
-                self.open_reads.entry(vid).or_default().push(key);
-                self.open_read_spans.entry(vid).or_default().push(expr.span());
-            }
-        }
         if let Some(exp) = expected {
             let repr = self.repr_of(expr, &ty);
             self.maybe_coerce(expr.span(), &ty, &repr, exp);
@@ -44602,18 +44520,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // whose struct names its roots, is anchored: the anchor's
                     // own message.
                     ProjBlock::Roots if param_ty.is_ref() || matches!(param_ty.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty()) => messages::proj_anchor_not_a_handle(),
-                    // [proj-first-write] A local whose roots its first write
-                    // fixed, written into another root: Q4's refusal.
-                    ProjBlock::Roots if self.fixed_by_write(args.get(i).copied()) => {
-                        let have = arg_tys.get(i).cloned().unwrap_or(Ty::Unknown);
-                        let declared = match args.get(i) {
-                            Some(Expr::Ident(id)) => self.lookup(&id.name).map(|v| v.declared.clone()),
-                            _ => None,
-                        };
-                        let widened = declared.and_then(|d| fill_roots_from(&d, &param_ty));
-                        let shown = self.first_write_shown(args.get(i).copied(), widened);
-                        messages::var_no_widen_roots(&what.trim_matches('`'), &param_ty, &have, &shown, true)
-                    }
                     ProjBlock::Roots => messages::proj_type_root_mismatch(&what, &arg_shown, &callee, &pname, &param_ty),
                 };
                 self.error(span, msg);
@@ -44867,31 +44773,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let callee_generics: HashSet<String> =
             best.decl.generics.iter().map(|g| g.name.clone()).collect();
-        let mut subst = best.subst.clone();
+        let subst = best.subst.clone();
         let decl = best.decl;
         let best_key = best.key;
-        if !typed_only && named.is_empty() {
-            // [proj-first-write] What the call bound from an open local's
-            // roots, unsaid then, is in the roots its first write fixed
-            // (`pick_or(os, () -> get(ys, 0) ?: …)`'s `T`).
-            for (raw, filled) in self.first_write_roots(decl, args, &arg_tys, &callee_generics) {
-                let unsaid: Vec<String> = subst.iter().filter(|(_, b)| self.has_unsaid_roots(b)).map(|(g, _)| g.clone()).collect();
-                let mut trial = subst.clone();
-                for g in &unsaid {
-                    trial.remove(g);
-                }
-                if unify(&raw, &filled, &mut trial) {
-                    for g in unsaid {
-                        if let (Some(t), Some(b)) = (trial.get(&g), subst.get(&g)) {
-                            if !self.has_unsaid_roots(t) && unsay_links(t) == unsay_links(b) {
-                                subst.insert(g, t.clone());
-                                self.first_write_rooted.insert(self.key(span));
-                            }
-                        }
-                    }
-                }
-            }
-        }
         // [linear-defer] The escape check: in a mixed send member, a
         // reply parameter handed to any callee but the discharge (std's
         // `send`, whose first argument is the token being fulfilled) leaves
@@ -46092,27 +45976,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             let promoted = promote_proj_to_ref(result);
             self.out.expr_ty.insert(self.key(span), promoted.clone());
             promoted
-        } else {
-            result
-        };
-        // [proj-first-write] What a call finds in a local whose roots its
-        // first write has not yet fixed is in that local (`remove_first(os)`
-        // before any `add(os, …)`): where every other argument says its
-        // roots and none is a fn value, nothing else can have given it.
-        let result = if !typed_only && named.is_empty() && decl.params.iter().all(|p| !p.implicit) && self.has_unsaid_roots(&result) {
-            let mut open: Vec<Ty> = Vec::new();
-            let mut others_said = true;
-            for (a, t) in args.iter().zip(&arg_tys) {
-                let open_local = match a {
-                    Expr::Ident(id) => self.lookup(&id.name).filter(|v| self.open_roots.contains(&v.id)).map(|v| Self::local_root(&id.name, v.id)),
-                    _ => None,
-                };
-                match open_local {
-                    Some(r) => open.push(r),
-                    None => others_said &= !self.has_unsaid_roots(t) && !self.ty_holds_fn(t, 0),
-                }
-            }
-            if open.is_empty() || !others_said { result } else { self.fill_roots_in(result, &open) }
         } else {
             result
         };
@@ -48209,23 +48072,18 @@ fn computes_new_value(e: &Expr) -> bool {
     }
 }
 
-/// [proj-first-write] `have` with each projection that names no roots and
-/// each struct whose roots are unsaid given the roots `from` says at the same
-/// place, and each said root replaced by `from`'s there where `from` says
-/// one (what a write would make it). `None` where the two differ in shape.
-fn fill_roots_from(have: &Ty, from: &Ty) -> Option<Ty> {
-    fill_roots_from_as(have, from, false)
-}
-
-/// [proj-first-write] As [`fill_roots_from`], but with `unsaid_only` only the
-/// roots `have` leaves unsaid are filled: what a written type's first write
-/// gives it, its written roots kept.
-fn fill_roots_from_as(have: &Ty, from: &Ty, unsaid_only: bool) -> Option<Ty> {
+/// [proj-body-roots] `have` with each projection that names no roots and
+/// each struct whose roots are unsaid given the roots `from` says at the
+/// same place, its said roots kept: the roots a value gives a type written
+/// without them (a refused annotation's, for the message and for one
+/// diagnostic only), or a callback's parameter the expected type roots.
+/// `None` where the two differ in shape.
+fn fill_unsaid_from(have: &Ty, from: &Ty) -> Option<Ty> {
     match (have, from) {
         // One arm of a union, narrowed (`if p is Mut ListIter<Int>`), is
         // filled from the arm of its shape.
         (h, Ty::Union(fs)) if !matches!(h.strip_quals(), Ty::Union(_)) => {
-            Some(fs.iter().filter(|f| same_arm(h, f)).find_map(|f| fill_roots_from_as(h, f, unsaid_only)).unwrap_or_else(|| h.clone()))
+            Some(fs.iter().filter(|f| same_arm(h, f)).find_map(|f| fill_unsaid_from(h, f)).unwrap_or_else(|| h.clone()))
         }
         // A value of one arm of a written union (`let p: Mut ListIter<Int>? =
         // iter(base)`) fills the arm of its shape.
@@ -48233,7 +48091,7 @@ fn fill_roots_from_as(have: &Ty, from: &Ty, unsaid_only: bool) -> Option<Ty> {
             let mut done = false;
             Some(Ty::Union(
                 xs.iter()
-                    .map(|x| match (!done && same_arm(x, f)).then(|| fill_roots_from_as(x, f, unsaid_only)).flatten() {
+                    .map(|x| match (!done && same_arm(x, f)).then(|| fill_unsaid_from(x, f)).flatten() {
                         Some(y) => {
                             done = true;
                             y
@@ -48252,26 +48110,26 @@ fn fill_roots_from_as(have: &Ty, from: &Ty, unsaid_only: bool) -> Option<Ty> {
                         return q.clone();
                     }
                     match fq.iter().find(|f| crate::types::is_proj_name(&f.name)) {
-                        Some(f) if !f.links.is_empty() && (!unsaid_only || q.links.is_empty()) => Qual { links: f.links.clone(), ..q.clone() },
+                        Some(f) if !f.links.is_empty() && q.links.is_empty() => Qual { links: f.links.clone(), ..q.clone() },
                         _ => q.clone(),
                     }
                 })
                 .collect();
-            let base = fill_roots_from_as(base, from.strip_quals(), unsaid_only)?;
+            let base = fill_unsaid_from(base, from.strip_quals())?;
             Some(Ty::Qualified { quals, base: Box::new(base) })
         }
-        (_, Ty::Qualified { base, .. }) => fill_roots_from_as(have, base, unsaid_only),
+        (_, Ty::Qualified { base, .. }) => fill_unsaid_from(have, base),
         (Ty::Named { name, roots, args }, Ty::Named { name: fname, roots: froots, args: fargs }) => {
             if name != fname || args.len() != fargs.len() {
                 return None;
             }
-            let roots = if froots.is_empty() || (unsaid_only && !roots.is_empty()) { roots.clone() } else { froots.clone() };
-            let args = args.iter().zip(fargs).map(|(a, f)| fill_roots_from_as(a, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?;
+            let roots = if froots.is_empty() || !roots.is_empty() { roots.clone() } else { froots.clone() };
+            let args = args.iter().zip(fargs).map(|(a, f)| fill_unsaid_from(a, f)).collect::<Option<Vec<Ty>>>()?;
             Some(Ty::Named { name: name.clone(), roots, args })
         }
-        (Ty::Union(xs), Ty::Union(fs)) if xs.len() == fs.len() => Some(Ty::Union(xs.iter().zip(fs).map(|(x, f)| fill_roots_from_as(x, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?)),
-        (Ty::Tuple(xs), Ty::Tuple(fs)) if xs.len() == fs.len() => Some(Ty::Tuple(xs.iter().zip(fs).map(|(x, f)| fill_roots_from_as(x, f, unsaid_only)).collect::<Option<Vec<Ty>>>()?)),
-        (Ty::Array(x), Ty::Array(f)) => Some(Ty::Array(Box::new(fill_roots_from_as(x, f, unsaid_only)?))),
+        (Ty::Union(xs), Ty::Union(fs)) if xs.len() == fs.len() => Some(Ty::Union(xs.iter().zip(fs).map(|(x, f)| fill_unsaid_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
+        (Ty::Tuple(xs), Ty::Tuple(fs)) if xs.len() == fs.len() => Some(Ty::Tuple(xs.iter().zip(fs).map(|(x, f)| fill_unsaid_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
+        (Ty::Array(x), Ty::Array(f)) => Some(Ty::Array(Box::new(fill_unsaid_from(x, f)?))),
         // A keyed container's identity is no root: whatever `from` says of
         // it (a binder no argument bound, `?hash`), `have`'s stands.
         (_, Ty::Var(_)) | (_, Ty::Unknown) | (Ty::FnName(_), Ty::FnName(_)) => Some(have.clone()),
@@ -48279,7 +48137,7 @@ fn fill_roots_from_as(have: &Ty, from: &Ty, unsaid_only: bool) -> Option<Ty> {
     }
 }
 
-/// [proj-first-write] Whether union arm `a` and value `b` are the same shape
+/// [proj-body-roots] Whether union arm `a` and value `b` are the same shape
 /// but for their roots (a struct by its name and arity, else by the type
 /// with links and qualifiers aside).
 fn same_arm(a: &Ty, b: &Ty) -> bool {
@@ -48393,6 +48251,17 @@ fn roots_outside_fn_types(t: &Ty) -> Vec<Ty> {
     let mut out = Vec::new();
     walk(t, &mut out);
     out
+}
+
+/// [proj-body-roots] Whether every root `t` names can be written in a
+/// body: a place that is not a temporary nor the constant root, or a fn
+/// type's own parameter.
+fn roots_writable(t: &Ty) -> bool {
+    t.roots_of().iter().all(|r| match r {
+        Ty::ValueRef { .. } => !crate::types::is_temp_root(r),
+        Ty::RootParam(_) => true,
+        _ => false,
+    })
 }
 
 /// [qual-depend] Every root-free place argument in `t`, as written (the

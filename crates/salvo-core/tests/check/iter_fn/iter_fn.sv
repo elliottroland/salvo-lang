@@ -448,7 +448,7 @@ fn go_from() -> Int {
     for x in from(c) {
         sum = sum + x
     }
-    let p: Mut CountdownIter = from(c)
+    let p: Mut CountdownIter(c) = from(c)
     let _s = next(p)
     return sum
 }

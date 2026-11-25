@@ -112,7 +112,7 @@ fn main() [use] -> None {
     if second is Window<Mut Cell> {
         fill(second, 6)
     }
-    let o: Window<Mut Cell>? = window(q, 1, 1)
+    let o: Window<Mut Cell>(q)? = window(q, 1, 1)
     if o is Window<Mut Cell> {
         fill(o, 7)
     }

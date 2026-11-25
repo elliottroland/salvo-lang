@@ -1343,7 +1343,7 @@ WP-C2 entry, "C2's first slice"):
      WP-E, [fn-type-roots].)*
   8. **A struct literal names its roots from the fields projecting them**
      (`literal_roots`) where its type leaves them unsaid, rather than
-     leaving them to the bridge (`fill_unsaid_roots`), which fills every
+     leaving them to the bridge (`fill_unsaid_from`), which fills every
      root with every root its fate links reach (`Pair { first: xs[..],
      second: ys[..] }` was `Pair(xs, ys, xs, ys)`, read as two links of
      both; a link-aware argument fit then refused `sort_both(xs, ys, p)`).
@@ -1648,7 +1648,11 @@ WP-C2 entry, "C2's first slice"):
     (E0599, E0277) before.
 
 - **WP-F-late's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-F-late entries):
+  (COMPLETED.md's WP-F-late entries). *(WP-RB retired what calls 10, 11,
+  30, 31 and 34–37 decided, and call 23's first-write and open-container
+  parts: a type written in a body names its roots [proj-body-roots], so
+  no local is open and none is re-typed by a later write; call 23's
+  assignment widening of an inferred `'static` local stands.)*
   1. **FL1: a group member's result is read off its signature as
      written** (`slotted_fit`): the fn's slots bound against the
      position's argument types; a slot no argument binds is unsaid, as
@@ -1917,7 +1921,10 @@ WP-C2 entry, "C2's first slice"):
      when any part was open), since the only rootless types left are a
      body's written types before their first write, the reads of an open
      local written without its roots fixed, and `is` tests' types (the
-     entry gate checks the rest).
+     entry gate checks the rest). *(Since WP-RB a body's written type
+     names its roots, refused once the body is checked: the open types
+     left are `is` tests', struct literals' before their roots are known
+     and callback parameters a position leaves rootless.)*
      Taken instead of failing an invariant position against an open
      local, which would refuse programs that check today
      (`send(out, copy(long))` over `waitfor out: Reply<Mut List<proj Str>>`
@@ -2029,16 +2036,18 @@ WP-C2 entry, "C2's first slice"):
     (views, parameter aliases). Not re-measured; the cause was not looked
     for. The next step is F2d's experiment again (replace the rule by the
     type's chain collapse, `types::normalize_chain`, and list the sites
-    whose links change) now that no type is rootless outside the
-    open-read exemption (plan §6: the reads of an open local written
-    without its roots fixed, `refuse_never_written` / `open_written`).
+    whose links change), now that no expression type is rootless at all
+    (WP-RB retired the open-read exemption: a body's written type names
+    its roots, so the entry gate has no exemption left).
   - **`[proj-infer]`'s result-root inference where a type is not fully
     rooted** (`fully_rooted`, `cut_links_to_type`): a type with an owned
     part, a fn type or unsaid struct roots keeps links its type does not
     account for. Unsaid struct roots remain where the entry gate does not
     look (it checks projection quals only; a lambda parameter `v: Cursor`
-    over a view whose roots are unsaid is the one probe site), so the
-    exemption cannot go yet.
+    over a view whose roots are unsaid was the one probe site, and since
+    WP-RB a written `v: Cursor` is refused, `proj-type:rootless`; an
+    unwritten lambda parameter typed by such a position may still be one,
+    not re-probed), so the exemption cannot go yet.
   - **C2 part 3's `let`/`return` exemptions** (plan §6): a mismatch only in
     a value's own projection links at a `let` annotation or a `return` is
     left to the flow pass (`unsay_top_links` in `check_let`'s annotation
@@ -2053,9 +2062,8 @@ WP-C2 entry, "C2's first slice"):
   - **The `proj?` fallback to fate links** (`ProjProbe::roots`, WP-H's
     row in plan §6): where the place's type names a slot (a parameter's
     `proj(?r)`), `proj?` still reports the links' roots; with no rootless
-    type left but the open-read exemption, the fallback is reached only
-    for slots, unsaid struct roots and the reads of an open local written
-    without its roots fixed. Not started.
+    type left (WP-RB retired the open-read exemption), the fallback is
+    reached only for slots and unsaid struct roots. Not started.
   - *(FL2's found defect: does not reproduce; pinned by FL6's test.)*
 - *(The F2d defect, a list of projections that is a parameter linked to
   nothing: fixed by WP-F-late's second slice; COMPLETED.md 2026-11-24.)*
@@ -2283,6 +2291,65 @@ WP-C2 entry, "C2's first slice"):
   (a plain value's `Mut` field is read-only behind a borrow) or Rust
   renders such a parameter `&mut`; a language question for the user
   (whether a `Mut` field stays writable inside a read-only value).
+- **WP-RB's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-RB entry):
+  1. **One id, the signature's**: a body's rootless type is
+     `proj-type:rootless`, with a body message; a view struct whose roots
+     a body leaves unsaid is the same id (in a signature it is
+     `proj-root-slot:unsaid`, whose message is about slots and results).
+  2. **Refused once the body is checked** (`refuse_rootless_written`, after
+     `check_block_value` in `check_fn_body`), over the types as lowered,
+     so the message can show the roots the value has: the initializer's at
+     a `let`, a constructor's result or its arguments joined for its one
+     type argument, the literal's, the lambda's checked parameter. The
+     sites: `let` annotations, call and safe-call type arguments, struct
+     literals' type arguments, lambda parameter and result types,
+     `waitfor` reply types, in a fn body, a handler state field's
+     initializer and a struct field's default. A handler whose state
+     initializer was refused has its members' bodies spared the entry-gate
+     assertion (their reads of the field are of the refused type).
+  3. **A struct literal's head names no roots** (`Cursor { … }`): its roots
+     are what its fields give [proj-root-none]; only its type arguments
+     are asked.
+  4. **Fn types inside a written type are asked** (`let k: (proj Str) ->
+     Bool = longer` is refused; write the place, `(proj(ws) Str) -> Bool`),
+     beyond `has_unsaid_roots`, which a value's type may leave open there:
+     WP-IN relies on no rootless projection type being writable.
+  5. **A shown type names only writable roots**: no temporary, no slot, no
+     constant root (`'static` cannot be written; with WP-IN's `const` it
+     could be shown).
+  6. **The constant root's open container retired with the rest**: an
+     inferred `Mut List(substr("a", 0, 1) ?: "")` is in `'static` alone, a
+     place's view stored in it later is `proj-type:root-mismatch` (assigned,
+     `var-no-widen:roots`); written `Mut List<proj(xs) Str>(…)` it takes
+     both. The assignment widening of an inferred local rooted only in
+     `'static` (`widen_const_rooted`, `k = substr(xs, 0, 1) ?: ""`) stays:
+     it re-types no container and no written type.
+  7. **A refused annotation still takes its initializer's unsaid roots**
+     (`fill_unsaid_from`) for the rest of the body: one diagnostic.
+  8. **A slot the syntax refused in a body is not refused again**:
+     `roots::lower` records the projections it left rootless
+     (`Module::refused_slots`, a side table like `written_sigs`).
+  9. **A `copy` of a value whose type a body wrote with a root** (`let o:
+     Cursor(xs)? = c`, then `copy(o)`) is linked to the local of that name
+     (`copied_view_roots`): a written root is named, not rooted, and the
+     copy lost its poison link without it.
+  10. **Messages**: `var-no-widen:roots` lost its first-write form;
+     `proj-local:root-mismatch` and `proj-root-slot:mismatch` say to leave
+     the annotation off (not the roots), `proj-root-slot:arity` no longer
+     says a body may leave them off, and `proj-local:owned-annotation` and
+     `iter-yield-proj:undeclared-borrow` no longer suggest a rootless
+     `proj` type (the value's type, roots included; `proj(r) T`).
+- **WP-RB found** (not fixed): `let c: Cursor(None) = Cursor { at: get(xs,
+  0) ?: return 0 }` (`struct Cursor(l) { at: proj(l) Int }`, checker data
+  `places/views.sv`) is refused
+  `proj-root-slot:mismatch` ("its value projects into `xs`"), though the
+  checker types the literal `Cursor(None)` (a Copy scalar holds no place):
+  the written-roots check reads the value's fate links, which reach `xs`
+  through the read. The unannotated `let` is accepted. And the refusal of a
+  place's view stored in an inferred `'static` container (call 6) is
+  `proj-type:root-mismatch`, whose message suggests `copy(…)`, not the
+  annotation that takes both.
 - **WP-J1's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J1 entry):
   1. **`FnDecl.borrows` stays a field** (the Rust rendering record §1.4's
@@ -2967,7 +3034,8 @@ WP-C2 entry, "C2's first slice"):
   roots gets them from its first write, like Q4 fixes a local at its
   initializer (F-late's question 2, option (a); "we might need to revisit
   this later"); (1) and (2) built by WP-F-late's third slice, FL3
-  ([proj-root-none], [proj-first-write]); (4) `Map`'s `Iter` instance: added later, none for now;
+  ([proj-root-none]; (2) reversed after WP-X, answer (3) below, and
+  retired by WP-RB, [proj-body-roots]); (4) `Map`'s `Iter` instance: added later, none for now;
   (6) `wip/point17` deleted. Then, after examples: (3) `search_loop`:
   option (c), no native loop — a locator's `for` renders through the walk's
   own `iter`/`next` (WP-M2, built); "we can always optimize later". (5.i) std's
@@ -3026,7 +3094,8 @@ WP-C2 entry, "C2's first slice"):
   for a genuine use case for not requiring them before adding them"): a
   body's rootless projection type is refused as in signatures, with a
   message showing the root to write; open locals, first-write re-typing and
-  the never-written refusal retire.
+  the never-written refusal retire. *(Built by WP-RB, COMPLETED.md; its
+  calls are "WP-RB's agent's calls" above.)*
 - **The `in` respelling (user, 2026-11-24; ROOTS_BUILD_PLAN.md WP-IN)**:
   `proj` stops being a quasi-qualifier; a projection is written with a
   postfix **modifier** `in` after the type (internally unchanged):

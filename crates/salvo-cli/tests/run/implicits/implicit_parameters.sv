@@ -870,20 +870,20 @@ iter fn iter(f: Flat) -> Emitted Int | Finished {
 fn main() [use] {
     use StdConsole()
     let base = List(1, 2)
-    let p: Mut ListIter<Int>? = iter(base)
+    let p: Mut ListIter<Int>(base)? = iter(base)
     if p is Mut ListIter<Int> {
         show(next(p))
         show(next(p))
         show(next(p))
     }
     let qs = List(7, 8)
-    let q: Mut ListIter<Int> | Int = iter(qs)
+    let q: Mut ListIter<Int>(qs) | Int = iter(qs)
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))
     }
     let rs = List(1, 2, 3)
-    let r: Mut ListIter<Int>? = iter(rs)
+    let r: Mut ListIter<Int>(rs)? = iter(rs)
     if r is Mut ListIter<Int> {
         r.at = 2
         show(next(r))
