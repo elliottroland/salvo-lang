@@ -901,12 +901,18 @@ Conventions:
   roots there, a spread whose roots are unsaid, or a value whose fate
   links do not reach the roots its type says (a list of views built by a
   call that links nothing, ROADMAP §0ce) leaves the struct's roots
-  unsaid as before; so does a field given a branch, a block or a re-typed
-  read (which may yield a local [proj-root-temp]): only a computed value
-  (`computes_new_value`) or a literal is an owned temporary here.
+  unsaid as before; so does a field given a re-typed read (which may
+  yield a local [proj-root-temp]): only a computed value
+  (`computes_new_value`) or a literal is an owned temporary here. A field
+  given a branch or a block puts in the root what each tail does
+  (`join_value_roots`, WP-F-late's FL4e): a local yielded is a place there,
+  an owned temporary nothing (`Holder { elem: if c { s } else { label(1) }
+  }` is `Holder(s)`), a tail whose roots are not known leaves them unsaid.
   Destructuring and a field read follow the struct's roots, a `None`
   root's field holding its value owned (`proj(None) T` is `T`) and read as
-  a place in the struct (`k.str` is `proj(k) Str`). A `copy` of a view is
+  a place in the struct (`k.str` is `proj(k) Str`; `let { str } = k` binds
+  a `proj(k) Str`, the value's own place links' ultimate roots giving the
+  root, FL4e). A `copy` of a view is
   not rooted here (the backends' copy keeps the view's borrows; a question
   for the user, ROADMAP §0ce): it keeps what its argument's type says, so
   a copy of a view parameter keeps the parameter's root slot (FL4b) and a

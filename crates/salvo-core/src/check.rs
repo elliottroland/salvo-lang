@@ -31367,7 +31367,34 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // bound in this value's; roots the value's type leaves
                     // unsaid are left to its fate links (`declare_var`).
                     let fty = if Self::has_links(&fty) {
-                        let lmap = self.struct_root_link_args(&ty, None);
+                        let mut lmap = self.struct_root_link_args(&ty, None);
+                        // [proj-root-none] A field projecting a `None` root
+                        // holds its value in the struct, so a binding of it
+                        // is a place in the destructured value, as the
+                        // field's read is: its roots are the value's own
+                        // (`let { str } = d` with `d: Cursor(None)` binds a
+                        // `proj(d) Str`).
+                        if let Ty::Named { name, roots, .. } = ty.strip_quals() {
+                            let names = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d)).unwrap_or_default();
+                            let own: Vec<Ty> = {
+                                let live: Vec<FateLink> = links.iter().filter(|l| !l.held && !l.apart).cloned().collect();
+                                let mut out: Vec<Ty> = Vec::new();
+                                for l in if live.is_empty() { Vec::new() } else { self.ultimate_links(&live) } {
+                                    let r = Self::local_root(&l.root_name, l.root_id);
+                                    if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                                        out.push(r);
+                                    }
+                                }
+                                out
+                            };
+                            if roots.len() == names.len() && !own.is_empty() {
+                                for (n, r) in names.iter().zip(roots) {
+                                    if matches!(r, Ty::Link(rs) if rs.is_empty()) {
+                                        lmap.insert(n.name.clone(), Some(own.clone()));
+                                    }
+                                }
+                            }
+                        }
                         Self::substitute_links(&fty, &lmap)
                     } else {
                         fty
@@ -36103,6 +36130,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if crate::types::moves_for_free(&vty) {
                 continue;
             }
+            let joined = if join_tails(value).is_some() { self.join_value_roots(value) } else { None };
             for (i, b) in binders.iter().enumerate() {
                 if !names(&top, &b.name) {
                     continue;
@@ -36111,16 +36139,30 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Some(rs) => rs,
                     None => Self::own_link_roots(&vty),
                 };
+                // [proj-root-none] A branch or a block puts in the root what
+                // each of its tails does: a local yielded is a place there
+                // (`elem: if c { s } else { t }` is `Holder(s | t)`), an owned
+                // temporary nothing.
+                if own.is_empty() && join_tails(value).is_some() {
+                    match joined.clone() {
+                        Some(rs) => {
+                            for r in rs {
+                                if !found[i].iter().any(|x| crate::types::same_root(x, &r)) {
+                                    found[i].push(r);
+                                }
+                            }
+                            continue;
+                        }
+                        None => return ty,
+                    }
+                }
                 // [proj-root-none] An owned temporary (`label(5)`, `"own"`,
                 // `None`) is no place: it puts nothing in the root. A
-                // projection whose roots are unsaid, or a branch, a block or
-                // a re-typed read (which may yield a local [proj-root-temp]),
-                // leaves the root unsaid.
+                // projection whose roots are unsaid, or a re-typed read
+                // (which may yield a local [proj-root-temp]), leaves the root
+                // unsaid.
                 if own.is_empty() {
-                    let owned_temp = computes_new_value(value)
-                        || matches!(value, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. } | Expr::Str { .. })
-                        || matches!(value, Expr::Ident(id) if id.name == "None");
-                    if !owned_temp || crate::types::has_rootless_proj(&vty) || self.has_unsaid_roots(&vty) {
+                    if !self.owned_temporary(value, &vty) {
                         return ty;
                     }
                     continue;
@@ -36137,6 +36179,56 @@ impl<'p, 'r> Checker<'p, 'r> {
         // is `Pair<Int, Int>(None, None)`).
         let named = Ty::Named { name, roots: found.into_iter().map(Ty::Link).collect(), args };
         named.qualify(ty.quals().to_vec())
+    }
+
+    /// [proj-root-none] The places a join value's tails put in a struct
+    /// root: each tail's place's roots, or its own projection's; nothing for
+    /// an owned temporary; `None` when a tail's is not known (a projection
+    /// of unsaid roots, a call whose result may borrow).
+    fn join_value_roots(&self, value: &Expr) -> Option<Vec<Ty>> {
+        let mut out: Vec<Ty> = Vec::new();
+        let push = |r: Ty, out: &mut Vec<Ty>| {
+            if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                out.push(r);
+            }
+        };
+        for t in join_tails(value)? {
+            if join_tails(t).is_some() {
+                for r in self.join_value_roots(t)? {
+                    push(r, &mut out);
+                }
+                continue;
+            }
+            let vty = self.out.expr_ty.get(&self.key(t.span())).cloned()?;
+            if crate::types::moves_for_free(&vty) || matches!(vty, Ty::Never) {
+                continue;
+            }
+            let own = match self.place_of(t).and_then(|pl| self.place_link_roots(&pl)) {
+                Some(rs) => rs,
+                None => Self::own_link_roots(&vty),
+            };
+            if own.is_empty() {
+                if !self.owned_temporary(t, &vty) {
+                    return None;
+                }
+                continue;
+            }
+            for r in own {
+                push(r, &mut out);
+            }
+        }
+        Some(out)
+    }
+
+    /// [proj-root-none] Whether a literal's field value `e` of type `ty`,
+    /// found in no place, is an owned temporary (`label(5)`, `"own"`,
+    /// `None`), which puts nothing in a root, rather than a value that may
+    /// yield a local or whose roots are unsaid.
+    fn owned_temporary(&self, e: &Expr, ty: &Ty) -> bool {
+        let owned = computes_new_value(e)
+            || matches!(e, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. } | Expr::Str { .. })
+            || matches!(e, Expr::Ident(id) if id.name == "None");
+        owned && !crate::types::has_rootless_proj(ty) && !self.has_unsaid_roots(ty)
     }
 }
 

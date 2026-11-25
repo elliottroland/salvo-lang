@@ -1694,8 +1694,9 @@ WP-C2 entry, "C2's first slice"):
      such a parameter (`add(hurt, get(squad, 0) ?: …)`), a change to
      `squad` no longer poisons `hurt` itself (a local `hurt` stays
      poisoned); what was built from it before the write still is.
-  6. **FL3: a literal's field given a branch, a block or a re-typed read
-     leaves the root unsaid** (it may yield a local, [proj-root-temp]);
+  6. **FL3: a literal's field given a re-typed read
+     leaves the root unsaid** (it may yield a local, [proj-root-temp]; a
+     branch or a block gives each tail's, FL4e);
      only a computed value or a literal is an owned temporary, `None`.
   7. **FL3: a literal's root given by an unwritten field** is the spread's
      value's there, or `None` where a default gives it (a default is a
@@ -1824,6 +1825,13 @@ WP-C2 entry, "C2's first slice"):
      types' results) (`keep: (x: proj(?e) T)` binds `?e` for another fn type's
      result), and by an implicit group's arguments; only a binder written
      in fn types' results alone is refused.
+  26. **FL4e: a field destructured out of a `None` root is a place in the
+     value's own place links' ultimate roots** (the links not held and not
+     apart; the bridge took every link not apart; out of a projection `g` of `cs`, in
+     `cs`, as `g.str` is);
+     with none (a value reached through what it holds), the root is left
+     to the fate links as before. A struct root that is unsaid (not `None`)
+     is not touched.
 - *(FL4d's question, a concrete view's root binder written only in a fn
   type's result: the orchestrator's call (2) below, built by FL4e,
   COMPLETED.md.)*
@@ -1852,7 +1860,8 @@ WP-C2 entry, "C2's first slice"):
 - **Left by WP-F-late's first slice** (the probe after FL1: 109 bridge
   fills, 52 rootless expression types; after FL4b 36 and 50; after FL4c
   (`copy` of a view, the constant root, fn types' view parameters) 27 and
-  42; what is left,
+  42; measured after FL4e's first commit 26 and 46, after its second 24
+  and 46; what is left,
   by source, after FL3 rooted struct literals, spreads and destructurings,
   FL4a a local's annotation by its initializer, and FL4b view parameters'
   slots, lists of views, adaptor walks' callbacks, picks' fields, re-typed
@@ -1870,9 +1879,12 @@ WP-C2 entry, "C2's first slice"):
     the group's walk is not bound when the lambda is typed;
   - a callback's result through a fn value (`map(p, keep)`, `bx.f(b)`,
     `h.pick(d)`);
-  - a literal field given a branch (`Holder { elem: if c { s } else { t }
-    }`) or a re-typed read (call 6), destructuring a struct with a `None` root (`let { str:
-    _str } = d`) or nested (`let { cur: { str, pos }, n: _ } = held`);
+  - a literal field given a re-typed read (call 6); a nested destructuring
+    through a field typed with a view whose roots are unsaid (`let { cur:
+    { str, pos }, n: _ } = held`, `struct Held { cur: Cursor, n: Int }`:
+    `Held` declares no roots, so `cur`'s `Cursor` roots are unsaid in the
+    declaration; *(a field given a branch or a block, and destructuring a
+    struct with a `None` root: built by FL4e, COMPLETED.md)*);
   - a `waitfor` reply type (call 18: a refused program).
 - **Left by WP-F's slice F3** (not built; for WP-F-late or a later package):
   - C2 part 3's exemptions WP-F owns (plan §6): a mismatch only in a

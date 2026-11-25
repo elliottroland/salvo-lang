@@ -155,6 +155,34 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A literal's branch field and a destructured `None` root's field say their roots (WP-F-late's eighth slice, FL4e's second commit, of ROOTS_BUILD_PLAN.md; [proj-root-none] [proj-root-subst])
+
+Two of the bridge's remaining sources rooted in types:
+
+- **A struct literal's field given a branch or a block** puts in the root
+  what each tail does (`join_value_roots` in `literal_roots`, over
+  `join_tails`, nested joins recursed into): a local yielded is a place
+  there, an owned temporary nothing, a tail of unknown roots leaves the
+  struct's roots unsaid. `Holder { elem: if c { s } else { t } }` is
+  `Holder(s | t)` from the literal, not from the bridge; `if c { s } else
+  { label(1) }` is `Holder(s)`. A re-typed read still leaves the roots
+  unsaid (FL3's call 6).
+- **A field destructured out of a value whose root is `None`** is a place
+  in that value, as the field's read is: the destructuring substitutes the
+  value's own place links' roots for each `None` root (`let { str: _str }
+  = d` with `d: Cursor(None)` binds a `proj(d) Str`; out of `if c { e }
+  else { f }`, `proj(e | f) Str`). ROADMAP §0ce call 26.
+
+Meaning sweep: no annotation changed (the bridge gave the same types);
+checker data `places/none_roots.sv` gains a branch with an owned tail, a
+block's join and a destructured join. Goldens, emitted code,
+`lib/platform`, `examples/*` and `modules/aws` byte-identical. Probe: 24
+bridge fills (from 26), 46 rootless expression types. Left (ROADMAP §0ce
+"Left by WP-F-late's first slice"): open locals, `?Iter` lambdas,
+fn-value results, a re-typed read, a nested destructuring through a
+field whose view roots its declaration leaves unsaid, `waitfor`; FL5 not
+started.
+
 ### 2026-11-25 — A copy of a writable view writes the view's root, and a fn type's result cannot name a root nothing binds (WP-F-late's eighth slice, FL4e's first commit, of ROOTS_BUILD_PLAN.md; [proj-copy-view] [copy-plan] [kt-copy] [rs-view] [proj-root-slot])
 
 The orchestrator's two calls after FL4d (ROADMAP §0ce), applying the

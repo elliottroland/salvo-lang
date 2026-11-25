@@ -57,6 +57,35 @@ fn spreads(c: Bool) -> None {
     let _b = Holder { elem: if c { s } else { t } }
     //~ type[Holder(s | t)]
     type?(_b)
+    // Each tail puts its place in the root, an owned temporary none, and a
+    // block's tail is its value's.
+    let _b2 = Holder { elem: if c { s } else { label(1) } }
+    //~ type[Holder(s)]
+    type?(_b2)
+    let _b3 = Holder { elem: { if c { s } else { t } } }
+    //~ type[Holder(s | t)]
+    type?(_b3)
+    // A field destructured out of a value whose root is `None` is a place
+    // in that value, as the field's read is.
+    let e = Cursor { str: "lit", pos: 0 }
+    let f = Cursor { str: "lat", pos: 1 }
+    let { str: _x, pos: _ } = if c { e } else { f }
+    //~ type[proj(e | f) Str]
+    type?(_x)
+    // A tail that never yields puts nothing in the root.
+    let _b4 = Holder { elem: if c { s } else { unreachable!() } }
+    //~ type[Holder(s)]
+    type?(_b4)
+    // Out of a projection, the field is in what the projection is in, as
+    // its read is.
+    let cs = List(e, f)
+    for g in cs {
+        //~ type[proj(cs) Str]
+        type?(g.str)
+        let { str: _y, pos: _ } = g
+        //~ type[proj(cs) Str]
+        type?(_y)
+    }
     // A `None` root holds no place: a value holding one does not fit it.
     //~ error[proj-root-slot:mismatch]
     let _h: Holder(None) = Holder { elem: s }
