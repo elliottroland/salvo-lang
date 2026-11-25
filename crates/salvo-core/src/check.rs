@@ -12663,6 +12663,28 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [proj-root-slot] A root binder written in a fn type's result
+        // (`?iter: (c: List<T>) -> Mut ListIter<T>(?l)`) is bound by that fn
+        // type's parameters or by a parameter of the fn outside any fn
+        // type's result; one nothing binds names no caller's place. A type
+        // variable's slot there (`It(?i)`) has no struct roots and is bound
+        // where the implicit's candidate unifies.
+        for p in f.params.iter().chain(extra_params.iter()) {
+            for (fparams, fret) in fn_types_in(&p.ty) {
+                for r in all_type_refs(fret) {
+                    let (roots, _) = self.split_roots(r);
+                    for b in roots.iter().flat_map(root_bases).filter(|b| b.binder) {
+                        let slot = format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, b.name.name);
+                        let bound = fparams.iter().any(|t| slot_bound_outside_fn_results(t, &slot))
+                            || f.params.iter().chain(extra_params.iter()).any(|q| slot_bound_outside_fn_results(&q.ty, &slot))
+                            || f.implicit_groups.iter().flat_map(|g| g.args.iter()).any(|a| slot_bound_outside_fn_results(a, &slot));
+                        if !bound {
+                            self.error(b.span, messages::proj_root_slot_unbound(&b.name.name, &r.name.name));
+                        }
+                    }
+                }
+            }
+        }
         // [proj-root-slot] A view struct (one declaring roots) names them in
         // a signature.
         self.refuse_unsaid_signature_roots(&f.params, f.return_type.as_ref(), false);
@@ -46937,6 +46959,53 @@ fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
 /// included (not inside fn types).
 fn all_type_refs(ty: &ast::Type) -> Vec<&TypeRef> {
     type_refs(ty, false)
+}
+
+/// [proj-root-slot] Every fn type written in `ty`, however deep: its
+/// parameter types and its result.
+fn fn_types_in(ty: &ast::Type) -> Vec<(&[ast::Type], &ast::Type)> {
+    fn walk<'a>(ty: &'a ast::Type, out: &mut Vec<(&'a [ast::Type], &'a ast::Type)>) {
+        let in_ref = |r: &'a TypeRef, out: &mut Vec<(&'a [ast::Type], &'a ast::Type)>| r.args.iter().chain(&r.value_args).for_each(|a| walk(a, out));
+        match ty {
+            ast::Type::Named { qualifiers, base } => qualifiers.iter().chain(std::iter::once(base)).for_each(|r| in_ref(r, out)),
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+                qualifiers.iter().for_each(|r| in_ref(r, out));
+                walk(base, out);
+            }
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, out),
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| walk(a, out)),
+            ast::Type::Fn { params, ret, .. } => {
+                out.push((params.as_slice(), &**ret));
+                params.iter().for_each(|p| walk(p, out));
+                walk(ret, out);
+            }
+            ast::Type::Literal { .. } => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(ty, &mut out);
+    out
+}
+
+/// [proj-root-slot] Whether `ty` names the root slot `slot` (`?l`) where a
+/// call binds it: anywhere but in a fn type's result, which only says where
+/// the fn value's own result looks.
+fn slot_bound_outside_fn_results(ty: &ast::Type, slot: &str) -> bool {
+    let names = |r: &TypeRef| {
+        r.from.iter().any(|f| f.name == slot)
+            || r.value_args.iter().any(|a| {
+                matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder && slot.strip_prefix(salvo_syntax::roots::SLOT_PREFIX) == Some(base.name.name.as_str()))
+            })
+    };
+    let in_ref = |r: &TypeRef| names(r) || r.args.iter().chain(&r.value_args).any(|a| slot_bound_outside_fn_results(a, slot));
+    match ty {
+        ast::Type::Named { qualifiers, base } => qualifiers.iter().chain(std::iter::once(base)).any(in_ref),
+        ast::Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(in_ref) || slot_bound_outside_fn_results(base, slot),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => slot_bound_outside_fn_results(inner, slot),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| slot_bound_outside_fn_results(a, slot)),
+        ast::Type::Fn { params, .. } => params.iter().any(|p| slot_bound_outside_fn_results(p, slot)),
+        ast::Type::Literal { .. } => false,
+    }
 }
 
 /// The parameter types of every fn type written in `ty`, however deep

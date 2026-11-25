@@ -1896,13 +1896,22 @@ type take two slots (`a: Cursor(?r), b: Cursor(?r2)`), since one slot
 would say they share a place. So does a fn type's parameter inside a
 signature: `f: (v: Cursor) -> Int` is an error, and `f: (v: Cursor(?r))
 -> Int` gives the callback a view in a slot of the enclosing signature
-(the one the view it is handed is in, `c: Cursor(?r)`). In a body they
+(the one the view it is handed is in, `c: Cursor(?r)`). A root slot
+written in a fn type's result (`?iter: (c: List<T>) -> Mut
+ListIter<T>(?l)`) must be one a parameter's type names outside any fn
+type's result, the fn type's own parameters included; written only in
+results, no call binds it, and it is an error. A type variable's slot
+there (`It(?i)`) is bound by the implicit's candidate. In a body they
 may be left off: on a local they are inferred, as an omitted type
 argument is, or written and checked. A `copy` of a view is a view of the
 same roots: `copy(c)` with `c: Cursor(xs)` is a `Cursor(xs)` (and a copy
 of a `Cursor(xs)?` or a `List<Cursor(xs)>` is in `xs` too), the copy
 holding the borrows `c` holds, so a write to `xs` ends the copy as it
-ends `c`.
+ends `c`. A copy of a writable view writes the same root: with `w:
+Window<Mut Cell>(q)`, `copy(w)` is a second writer of `q`, not a window
+onto a duplicate of it, so what it adds lands in `q`, a shape change
+through either ends the other, and the two cannot be passed to one call
+that may write through both.
 Each field answers to its own root: a change to `ys` poisons a `Pair<T,
 U>(xs, ys)`'s `second` and leaves its `first` readable.
 

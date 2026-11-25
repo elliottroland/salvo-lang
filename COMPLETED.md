@@ -155,6 +155,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A copy of a writable view writes the view's root, and a fn type's result cannot name a root nothing binds (WP-F-late's eighth slice, FL4e's first commit, of ROOTS_BUILD_PLAN.md; [proj-copy-view] [copy-plan] [kt-copy] [rs-view] [proj-root-slot])
+
+The orchestrator's two calls after FL4d (ROADMAP §0ce), applying the
+user's earlier answers, built; the calls themselves await the user's
+confirmation (ROADMAP §0ce).
+
+- **A copy of a writable view is a second writer of its root.** With `w:
+  Window<Mut Cell>(q)`, `let d = copy(w)` then `add(d.deque.items, …)`
+  checked (the checker already said `d` is in `q`), printed `0` on Kotlin
+  because core's copy plan copied the struct's `proj(d) Mut` field deeply,
+  so `d` had a deque of its own (FL4c's record said `1`, a slip) and was refused by Rust (the copy's root was not
+  known to `view_root_of`). Now core's plan shares every *part* typed as a
+  projection (`copyplan::part_plan`: a view's projecting field, a list's
+  `proj` elements, a map's projected values), so Kotlin's copy of a
+  `Window` is the data class's shallow `.copy()`; the Rust backend gives a
+  `copy` of a view the view's roots. Both print `1`. The independence
+  rules were already right: a shape change through the copy ends the
+  original (`fate-poison:shared-root`), and the two in one call that may
+  write through both is `proj-independent:two-views`. Checker data
+  `places/copy_and_const_roots.sv`
+  (`a_copy_of_a_writable_view_is_a_second_writer`); run data
+  `handles/view_roots.sv` (`a_copy_of_a_writable_view_writes_the_same_root`,
+  both backends).
+- **A root slot written only in a fn type's result is refused**
+  (`proj-root-slot:unbound`, the existing id): `?iter: (c: List<T>) -> Mut
+  ListIter<T>(?l)` names a place no call binds. Bound where the fn type's
+  own parameters or the signature's parameters outside fn types' results
+  name it (`fn_types_in`, `slot_bound_outside_fn_results` in `check_fn`);
+  a type variable's slot (`It(?i)`) has no struct roots and is untouched.
+  No test data or std wrote one (FL4d rewrote the one site); checker data
+  `places/root_slots.sv` (`walked`, `walked_beside`, `walked_any`).
+
+Meaning sweep: no annotation changed. Goldens, emitted code,
+`lib/platform`, `examples/*` and `modules/aws` byte-identical (no
+checked-in program copies a writable view). Probe over salvo-core's and
+both backends' tests before FL4e's residue work: 26 bridge fills, 46
+rootless expression types (FL4d's 25/42 was an estimate, not re-measured).
+ROADMAP §0ce calls 24–25.
+
 ### 2026-11-25 — A fn-typed implicit's borrowing result names its parameter (WP-F-late's seventh slice, FL4d, of ROOTS_BUILD_PLAN.md; [proj-infer-fn-type] [fn-type-roots])
 
 Checker data `carry/fn_type_lends.sv`'s two programs whose `?iter` result

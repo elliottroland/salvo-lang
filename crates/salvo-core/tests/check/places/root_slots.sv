@@ -133,6 +133,24 @@ fn nowhere(xs: List<Str>) -> Holder(?z) {
     return Holder { elem: get(xs, 0) ?: unreachable!() }
 }
 
+// So must a root slot of a fn type's result: one the fn type's parameters
+// or the fn's own parameters bind (`d` below), not one written only there.
+// A type variable's slot there (`It(?i)`) is bound by the implicit's
+// candidate.
+fn walked<T>(c: List<T>,
+    //~ error[proj-root-slot:unbound]
+    ?iter: (c: List<T>) -> Mut ListIter<T>(?l)) -> Int => c {
+    return size(c)
+}
+
+fn walked_beside<T>(c: List<T>, d: ListIter<T>(?l), ?iter: (c: List<T>) -> Mut ListIter<T>(?l)) -> Int => c {
+    return size(c)
+}
+
+fn walked_any<C, It>(c: C, ?iter: (c: C) -> Mut It(?i)) -> Int => c {
+    return 0
+}
+
 fn main() -> None {
     let xs = List("a")
     let vs: Mut List<proj Str> = Mut List()

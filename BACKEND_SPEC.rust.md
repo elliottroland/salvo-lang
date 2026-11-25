@@ -1129,6 +1129,11 @@ the blanket rule:
   before, and a `__of_: PhantomData<fn() -> (T, …)>` field keeps the type
   parameters the positions do not mention:
   `pub struct Window<T> { pub deque: (), pub from: i32, pub len: i32, pub __of_: std::marker::PhantomData<fn() -> (T,)> }`.
+  * **A copy of a view looks where the view looks** [proj-copy-view]
+    (WP-F-late's FL4e): `copy(w)`'s positions are `w`'s, cloned, and its
+    roots are `w`'s (`view_root_of`), so a copy of a writable view writes
+    through the root passed alongside, as `w` does (before, the copy's root
+    was not known and the program was refused).
   * **A view over several root slots takes a root for each** (Q3b-6,
     2026-11-17, [proj-root-slot]): `struct Mixed<T>(d, a) { deque: proj(d)
     Mut Deque<T>, extra: proj(a) Mut Array<T> }` is one root of each

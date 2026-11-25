@@ -872,8 +872,14 @@ Conventions:
   (`fate-poison:shared-root`), as both backends' copies of a read-only
   view keep the borrow. A copy of a view parameter is in the parameter's
   slots. A copy of a *writable* view (`Window<Mut Cell>(q)`, a `proj(d)
-  Mut` field) is not settled: Kotlin's copy is deep there [kt-copy] (a
-  deque of its own) and Rust refuses it (ROADMAP §0ce, found by FL4c).
+  Mut` field) is a **second writer of `q`** (orchestrator's call after
+  FL4d, applying the user's answer that a copy keeps the view's roots;
+  pending the user's confirmation; WP-F-late's FL4e): it shares the view's
+  projecting parts ([copy-plan] copies a part typed `proj` as itself), so
+  what it writes lands in `q`; a shape change through one ends the other
+  (`fate-poison:shared-root`) and the two meet in one call only as any two
+  views of `q` do (`proj-independent:two-views`). The Rust backend gives
+  the copy the view's roots (`view_root_of`).
 * [proj-root-none] **A struct root that holds no place is an explicit
   `None` root** (user, 2026-11-24, F-late's question 1, option (a);
   WP-F-late's slice FL3), `Ty::Link([])`, shown and written `None`
@@ -14460,7 +14466,15 @@ between endpoints and delivers what arrives into the scheduler.
     position to its roots. A struct that declares roots names them at the
     use [proj-root-slot], by a parameter or by a root slot a parameter
     binds (`-> Emitted Enumerated<T>(?l) | Finished`); a slot
-    no parameter's type names is `proj-root-slot:unbound`.
+    no parameter's type names is `proj-root-slot:unbound`. So is a struct's
+    root slot written in a *fn type's* result (`?iter: (c: List<T>) -> Mut
+    ListIter<T>(?l)`) that neither the fn type's parameters nor the
+    signature's parameters outside fn types' results bind
+    (orchestrator's call after FL4d, pending the user's confirmation;
+    `fn_types_in`,
+    `slot_bound_outside_fn_results`); a type variable's slot there (`It(?i)`)
+    has no struct roots and is bound where the implicit's candidate
+    unifies.
   * The caller links the result to the lent arguments, *held*
     [proj-readonly]; returning a view rooted in a local is an error ("a
     local that dies with this call"), and a returned view may be rooted
@@ -15171,7 +15185,12 @@ between endpoints and delivers what arrives into the scheduler.
   immutable, are shared (ROADMAP 0m, 2026-10-30: a fn slot's identity counts
   as immutable, so a plain map of immutable entries is shared), a struct
   a copy with each still-mutable field replaced by its own copy, an array of
-  immutable elements a new array. A struct reached again inside its own copy
+  immutable elements a new array. A *part* typed as a projection (a view's
+  `proj(d) Mut Deque<T>` field, the `proj(d) T` elements of a list a view
+  holds) is shared, never copied: it is where the copy looks, not what it
+  owns [proj-copy-view]; the value given to `copy` is not a part, nor is a
+  union's arm of it (a copy of a `proj Mut Str` is a new buffer, and
+  `copy`'s result un-projects the value's own level). A struct reached again inside its own copy
   has no plan and is refused. A backend whose copy is always deep (Rust's
   `clone`) ignores the plan; one whose values share structure renders it
   ([kt-copy]).

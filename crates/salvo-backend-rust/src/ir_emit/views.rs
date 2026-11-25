@@ -648,6 +648,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 Some(vec![h])
             }
+            // [proj-copy-view] A copy of a view looks where the view looks:
+            // a copy of a writable view is a second writer of its roots.
+            ExprKind::Call { target: FnRef::Decl(id), args, .. }
+                if args.len() == 1 && self.s.ast_fn(id).is_some_and(|f| f.intrinsic && f.name.name == "copy") && self.s.view_in(&args[0].ty).is_some() =>
+            {
+                self.view_root_of(&args[0], indent, pre)
+            }
             ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
                 let f = self.s.fn_decl(id)?;
                 let slots = self.s.view_in(&e.ty).map_or(1, |(n, _)| self.s.view_slot_count(&n));

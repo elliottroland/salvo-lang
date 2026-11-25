@@ -1292,7 +1292,11 @@ nothing but the monitor.
     does; a `canbe Mut` field is typed as the value has it (`Mut` in a `Mut`
     struct) [struct-field-canbe-mut]. With no such field it is the shallow
     `.copy()`. A struct reached again inside its own copy (a list of itself)
-    is refused rather than recursed on;
+    is refused rather than recursed on. A field typed as a projection (a
+    writable view's `proj(d) Mut Deque<T>`) is shared, as core's plan says
+    [proj-copy-view]: a copy of `w: Window<Mut Cell>(q)` is `w.copy()`, a
+    second writer of the same deque (before WP-F-late's FL4e it copied the
+    deque, so what the copy added never reached `q`);
   * `Array<T>` with immutable `T` → `.copyOf()` (arrays are index-assignable
     without `Mut`);
   * anything else — a map's mutable values, generic `T`, `Iter`, unknown

@@ -1811,32 +1811,25 @@ WP-C2 entry, "C2's first slice"):
      refusal's message for a fn type's view parameter shows the struct's
      own slot names (`Cursor(?r)`), not the enclosing signature's slot of
      that struct where there is one (review's suggestion, not built).
-- **Question from WP-F-late's FL4d, for the user: may a concrete view's
-  root be a binder written only in a fn type's result?** A binder at a
-  concrete struct's root written nowhere but a fn type's result
-  (`?iter: (c: List<T>) -> Mut ListIter<T>(?l)`, the one site,
-  checker data `carry/fn_type_lends.sv`, rewritten by FL4d to `(c)`, the
-  root by the fn type's own parameter) is bound by no argument at a call,
-  so the result's roots are unsaid (rootless, what the wildcard FL5
-  retires lets fit anything). Options: (a) refuse it
-  (`proj-root-slot:unbound`, the message showing the fn type's parameter
-  or a parameter's slot); (b) read it as the call's own temporary (the
-  result lives in what the callee made); (c) leave it unsaid (the
-  wildcard stays for it). Recommendation: (a): a slot says "the caller's
-  place", and here there is none. Not in question: a type variable's slot
-  in a fn type's result (`?iter: (c: C) -> Mut It(?i)`, a dozen test
-  sites), which unifying with the implicit's candidate binds (ROOTS_IN_TYPES
-  §3), nor a binder an argument binds (call 12 above).
+  24. **FL4e: a copy shares every part typed as a projection** below the
+     copied value ([copy-plan]'s `part_plan`: a struct's `proj(d) Mut`
+     field, a list's or deque's `proj(d) T` elements, a map's projected
+     values), not only a view struct's own fields; the value `copy` is given
+     still copies, arm by arm for a union (a `proj Mut Str` is a new
+     buffer; `copy`'s result un-projects the value's own level). Only the
+     field case is in the test data.
+  25. **FL4e: a fn type's root binder is bound by any parameter's type
+     outside fn types' results**, a fn-typed parameter's own parameters
+     included (the fn type's own parameters likewise outside nested fn
+     types' results) (`keep: (x: proj(?e) T)` binds `?e` for another fn type's
+     result), and by an implicit group's arguments; only a binder written
+     in fn types' results alone is refused.
+- *(FL4d's question, a concrete view's root binder written only in a fn
+  type's result: the orchestrator's call (2) below, built by FL4e,
+  COMPLETED.md.)*
 - **Found by WP-F-late's FL4c (not fixed; before FL4c too)**:
-  - a copy of a *writable* view means two things: `let d = copy(w)` with
-    `w: Window<Mut Cell>(q)` (a `proj(d) Mut Deque<T>` field), then
-    `add(d.deque.items, …)` and `size(q.items)`, checks (the checker says
-    `d` is in `q`), prints `1` on Kotlin (its copy of a struct with a
-    writable field is deep, [kt-copy], so `d` has a deque of its own) and
-    is refused by the Rust backend. A question for the user: is a
-    writable view's copy a second writer of `q` (two writers, refused as
-    [proj-independent] refuses two), a deep copy (a view of nothing:
-    `None` roots), or refused?
+  - *(a copy of a writable view: the orchestrator's call (1) below, built
+    by FL4e, COMPLETED.md.)*
   - a pick over a literal's view in a pick's default fails rustc: `let j
     = substr(xs, 0, 2) ?: substr("zz", 0, 1) ?: ""` stored in a list
     (`add(ls, …)`) is `E0716` (the `String::from("zz")` temporary is
@@ -2834,6 +2827,16 @@ WP-C2 entry, "C2's first slice"):
   type's parameter is refused as for declared fns: the fn type writes the
   root (`f: (v: Window<Mut Cell>(?d)) -> None`, the enclosing slot). All
   three built by WP-F-late's FL4c (COMPLETED.md).
+- **To confirm with the user: the orchestrator's calls after FL4d**
+  (2026-11-24, built by WP-F-late's FL4e, COMPLETED.md): (1) `copy` of a writable view (`copy(w)`, `w: Window<Mut
+  Cell>(q)`) is a second writer of `q`, by the user's answer that a copy of
+  a view keeps the view's roots: Kotlin's copy, which duplicates the deque,
+  diverges and is fixed to copy the view; Rust renders it or refuses with
+  an id (the independence rules apply to the two writers). (2) A root
+  binder written only in a fn type's result (`?iter: (c: List<T>) -> Mut
+  ListIter<T>(?l)`), which nothing can bind, is refused
+  (`proj-root-slot:unbound`, the existing rule); a type variable's slot
+  there (`It(?i)`) is unaffected.
 - **WP-L left**:
   - *(A struct field declared with a state qualifier: decided by the user
     2026-11-21, first as option (a) (built by WP-L2), then replaced by the

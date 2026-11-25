@@ -70,7 +70,7 @@ fn plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<Cop
         // [col-deque] One class serves `Deque` and `Mut Deque`, so even a
         // plain deque may be an object someone else mutates.
         Ty::Named { name, args, .. } if (name == "Deque" || name == "List") && args.len() == 1 => {
-            let elem = plan(symbols, &args[0], copying)?;
+            let elem = part_plan(symbols, &args[0], copying)?;
             Some(CopyPlan::Elements { deque: name == "Deque", mutable: has_mut, elem: Box::new(elem) })
         }
         // [copy-plan] A keyed collection: its type arguments are its key (or
@@ -84,7 +84,7 @@ fn plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<Cop
                 return None;
             }
             let value = match types.get(1) {
-                Some(v) if matches!(name.as_str(), known::MAP_TYPE | known::SORTED_MAP_TYPE) => plan(symbols, v, copying)?,
+                Some(v) if matches!(name.as_str(), known::MAP_TYPE | known::SORTED_MAP_TYPE) => part_plan(symbols, v, copying)?,
                 _ => CopyPlan::Identity,
             };
             Some(CopyPlan::Keyed { value: Box::new(value) })
@@ -132,9 +132,26 @@ fn struct_plan(
         if immutable(symbols, &fty, &mut vec![name.clone()]) {
             continue;
         }
-        fields.push((field.name.name.clone(), plan(symbols, &fty, copying)?));
+        match part_plan(symbols, &fty, copying)? {
+            CopyPlan::Identity => {}
+            p => fields.push((field.name.name.clone(), p)),
+        }
     }
     Some(CopyPlan::Struct { name, fields })
+}
+
+/// [proj-copy-view] How a part of a copied value copies: a part that is a
+/// projection (a view's `proj(d) Mut Deque<T>` field, a list of
+/// `proj(d) T` elements) is where the copy looks, not what it owns, so the
+/// copy shares it — a copy of a writable view is a second writer of the
+/// view's roots, not a view of a duplicate. The value `copy` is given is
+/// not a part, nor is a union's arm of it (`copy`'s result un-projects the
+/// value's own level): a copy of a `proj Mut Str` is a new buffer.
+fn part_plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<CopyPlan> {
+    if ty.is_proj() {
+        return Some(CopyPlan::Identity);
+    }
+    plan(symbols, ty, copying)
 }
 
 fn mut_platform_value(symbols: &Symbols<'_>, name: &str) -> bool {

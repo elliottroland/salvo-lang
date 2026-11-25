@@ -100,3 +100,43 @@ fn main() -> None {
     add(ns, substr(xs, 0, 1) ?: "")
     let _n = size(ls) + size(ms) + size(ns)
 }
+
+//--- a_copy_of_a_writable_view_is_a_second_writer
+// [proj-copy-view] A copy of a writable view writes the view's root: a shape
+// change through the copy ends the original, and the two cannot meet in one
+// call that may write through either.
+struct Cell canbe Mut { v: Int }
+
+struct Dq<T> canbe Mut { items: Mut List<T>, head: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Dq<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Dq<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn both(a: Window<Mut Cell>(?d), b: Window<Mut Cell>(?e)) -> None {
+    a.deque.head = 1
+    b.deque.head = 2
+}
+
+fn main() -> None {
+    let q = Mut Dq<Mut Cell> { items: Mut List<Mut Cell>(), head: 0 }
+    let w = window(q, 0)
+    let d = copy(w)
+    //~ type[Window<Mut Cell>(q)]
+    type?(d)
+    //~ error[proj-independent:two-views]
+    both(w, d)
+}
+
+fn shape(q: Mut Dq<Mut Cell>) -> None => q: Mut {
+    let w = window(q, 0)
+    let d = copy(w)
+    add(d.deque.items, Mut Cell { v: 1 })
+    //~ error[fate-poison:shared-root]
+    w.deque.head = 3
+}

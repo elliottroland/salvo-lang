@@ -334,3 +334,35 @@ fn main() [use] -> None {
 //= kiwi
 //= pear
 //= 4
+
+//--- a_copy_of_a_writable_view_writes_the_same_root
+// [proj-copy-view] [copy-plan] A copy of a writable view is a second writer
+// of the view's root: what it adds through its `proj(d) Mut` field lands in
+// `q`, on both backends (the copy shares the field, it does not duplicate
+// the deque).
+struct Cell canbe Mut { v: Int }
+
+struct Dq<T> canbe Mut { items: Mut List<T>, head: Int }
+
+struct Window<T>(d) {
+    deque: proj(d) Mut Dq<T>,
+    from: Int
+}
+
+fn window<T>(d: Mut Dq<T>, from: Int) -> Window<T>(d) {
+    return Window { deque: d, from: from }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let q = Mut Dq<Mut Cell> { items: Mut List<Mut Cell>(), head: 0 }
+    let w = window(q, 4)
+    let d = copy(w)
+    add(d.deque.items, Mut Cell { v: 1 })
+    d.deque.head = d.from + 1
+    println(size(q.items))
+    println(q.head)
+}
+//= stdout
+//= 1
+//= 5
