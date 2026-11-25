@@ -394,7 +394,7 @@ fn a_literals_index_is_not_anothers(s: Str, t: Str) [] -> Char => s, t {
 
 // A cursor variable given another value: an index read from the old one is
 // not kept, since the variable's `str` is a different string now.
-fn the_cursor_reassigned(a: Cursor(?r), b: Cursor(?r2)) [] -> Char => a, b {
+fn the_cursor_reassigned(a: Cursor(?r), b: Cursor(?r)) [] -> Char => a, b {
     let cursor = copy(a)
     let i = cursor.pos
     let _ok: Char = cursor.str.read_char(i)
@@ -588,7 +588,7 @@ fn mk() [] -> (Str, Int) {
     return ("made", 0)
 }
 
-fn a_pair_written_together(cursor: Mut Cursor(?r), s: Str, other: Cursor(?r2)) [] -> None => cursor: Mut, s, other {
+fn a_pair_written_together(cursor: Mut Cursor(?r), s: Str, other: Cursor(?r)) [] -> None => cursor: Mut, s, other {
     (cursor.str, cursor.pos) = (s, 0 as! Idx(s))
     (cursor.pos, cursor.str) = (0 as! Idx(s), s)
     cursor.(str, pos) = (s, 0 as! Idx(s))

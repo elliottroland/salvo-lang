@@ -66,12 +66,12 @@ fn only_the_index_destructured(cursor: Cursor(?r)) [] -> None => cursor {
 
 // The cursor's own type, and its borrowed field.
 fn the_cursor_itself(cursor: Mut Cursor(?r)) [] -> None => cursor {
-    //~ type[Mut Cursor]
+    //~ type[Mut Cursor(r)]
     type?(cursor)
-    type!(cursor: Mut Cursor)
-    //~ type[proj(cursor) Str]
+    type!(cursor: Mut Cursor(r))
+    //~ type[proj(r) Str]
     type?(cursor.str)
-    type!(cursor.str: proj(cursor) Str)
+    type!(cursor.str: proj(r) Str)
     //~ error[type-assert:mismatch]
     type!(cursor: Cursor)
 }

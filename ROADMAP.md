@@ -1730,6 +1730,75 @@ WP-C2 entry, "C2's first slice"):
      name and arity, `same_arm`), and a
      later assignment into another root is `var-no-widen:roots` in its
      first-write wording.
+  12. **FL4b: a binder written once at a view's root is a slot**
+     (`binder_at_view_root`), outside fn types and only for a parameter the
+     result does not name: a result naming the parameter (`-> Window<T>(w)`)
+     reads its fields through it, as before; a binder in a fn type
+     (`?iter: (c: List<T>) -> Mut ListIter<T>(?l)`) stays as it was (made a
+     slot, nothing binds it and the implicit no longer fits `iter`). The
+     body names the slot (`body_slots`), but a callee's unbound slot of the
+     same name (std's `?d`, `?r`) is not kept as the body's
+     (`enclosing_slot` reads the signature's projection slots only;
+     review).
+  13. **FL4b: a copy of a view parameter keeps its slot**: `copy`'s rule is
+     unchanged (it keeps what its argument's type says; the question below
+     stands), but its argument now says the slot, so `the_cursor_reassigned`
+     (checker data `dependent/sibling_fields.sv`) writes its two cursors
+     with one slot: with two, `cursor = copy(b)` is `var-no-widen:roots`, as
+     for locals. An answer (b) to the `copy` question would make both
+     copies `Cursor(None)` again.
+  14. **FL4b: a walk lends its callback the root its `Next` claim projects**
+     (`element_roots`) only where the claim's element is `proj(r) X` with
+     `r` a declared root and `X` a type parameter of the callback's
+     element's shape; anything else still lends a borrow of no known root.
+     The claim is found by its group's name, `Next`, as written on the
+     struct (not resolved: a program's own group named `Next` would be
+     read the same way).
+  15. **FL4b: a field read off a value that is no place is where the nearest
+     base that is a projection, or a view holding only places in its
+     roots, is** (`field_base_roots`), at a call's argument only; under a
+     view holding a value of its own it is in no known root; the field's
+     own type, when it names roots, wins. A re-typed read is its place at
+     a call's argument and in `provenance` (links, moves, writes), not yet
+     as a literal's field (call 6).
+  16. **FL4b: a computed owned container whose elements are all in roots
+     its type names is a temporary root** (`owns_what_it_names`: no view,
+     no projection at its top, no fn, `fully_rooted`), though its fate links
+     reach those roots.
+  17. **FL4b: a literal's deeper root is read off the value's type only
+     where the value's held fate links reach it**; a literal whose type
+     names a root (no fn field) holds what its fields hold, as one with
+     `proj` fields does.
+  18. **FL4b: a `waitfor` reply type left rootless is not rooted**: a
+     `Reply` of a projection is `proj-send:view` already, so the one site
+     (checker data `places/canbe_proj.sv`'s `a_view_sent_to_an_actor`) is a
+     refused program; the entry-gate assertion should skip a body with
+     errors.
+- **Question from WP-F-late's fifth slice, for the user: what roots does a
+  view have as a fn type's parameter written without them?** A declared
+  fn's view parameter must write its roots (`w: Window<Mut Cell>` is
+  refused: "write `Window<…>(?d)`"), but a fn type's is not
+  (`f: (v: Window<Mut Cell>) -> None` in `apply(w: Window<Mut Cell>(?d),
+  f: …)`), and the lambda's `v` is a view whose roots are unsaid, fitting
+  anything through the wildcard FL5 retires. Sites: run data
+  `handles/views_held.sv` (`apply`, `each`), `handles/view_roots.sv`
+  (`twice`, `apply` over `Pair<Int, Int>`), Rust emit data
+  `handles/views.sv` (`apply`), checker data `places/independent.sv`
+  (`run`). Options: (a) refuse it as a declared fn's parameter is, and
+  rewrite the sites with the enclosing signature's slot (`f: (v:
+  Window<Mut Cell>(?d)) -> None`), which hands the lambda the caller's
+  root ([proj-root-slot], ROOTS_IN_TYPES §5.4); (b) read a rootless view
+  parameter of a fn type as the enclosing signature's slot of the same
+  struct position when there is exactly one (implicit); (c) the lambda's
+  own fresh slot, its places reached only through `v` (a fn type
+  polymorphic in roots). Recommendation: (a), the rule a declared fn
+  already follows.
+- **Found by WP-F-late's fifth slice (not fixed)**: a struct literal whose
+  only view is held deeper than a field's own projection held nothing
+  before FL4b (`Bag { ws: List(window(q, 0), …) }` was linked to no root:
+  a shape change of `q` did not reach `b`); FL4b links it where its type
+  names the root, but a literal whose deeper root it cannot read (a value
+  whose held links do not reach it) still holds nothing.
 - **Question from WP-F-late's fourth slice, for the user: what root is a
   view into a string literal?** `substr("hello", 1, 3)` is rootless
   today (a literal argument is not a temporary in [proj-root-temp], only
@@ -1775,40 +1844,39 @@ WP-C2 entry, "C2's first slice"):
   into `q`"): the check in `check_let` counts the binding's link to `q`
   itself as a borrow the written roots must name.
 - **Left by WP-F-late's first slice** (the probe after FL1: 109 bridge
-  fills, 52 rootless expression types; what is left, by source, after
-  FL3 rooted struct literals, spreads and destructurings, and a local's
-  annotation and a constructor's type argument written without roots, by
-  their first write):
-  - `copy(c)` of a view, and what is destructured from one (the question
-    above);
-  - a view or a projection written without roots in a body that no call
-    writes: a `waitfor` reply type (`Reply<Mut List<proj Str>>`, written by
-    `send`), a local never written, and a lambda parameter of a view type
-    (`(v) -> fill(v, 7)` at `Window<Mut Cell>`);
-  - a view or a projection written without roots read before its first
-    write (`let us = Mut List<proj Str>()` at the `add` that fixes it; the
-    reads of a never-written local);
-  - an element of a list of views or of a struct of views (`for w in ws`
-    is `proj(ws) Window<Mut Cell>`, `get(vs, 0)` a `proj(vs) Mut
-    View<Int>`, `for m in ms`, `for r in rs`): the element struct's roots
-    unsaid inside the projection;
-  - a struct literal whose root a field names deeper than its own
-    projection (`Bag { ws: List(window(q, 0), …) }`, `Holder { pair: p, n:
-    7 }`, `Outer { inner: p, … }`), and a literal field given a branch;
-  - destructuring a struct one of whose roots is `None` (`let { str: _str }
-    = d` over a `Cursor(None)`: the bridge fills `proj(d)`), and a
-    destructured view's field over a `copy` (the question above);
-  - `let it = iter(xs)` (one site, `Mut ListIter<Int>`) and `let _ =
-    cursor`;
-  - an adaptor over a walk with no roots (`taking(ticks(5), 2)`, `Mut
-    Taking<Mut Ticks, Int, []>`) and an adaptor's own roots over a view
-    (`taking(iter(xs), 2)`: `Mut Taking<Mut ListIter<Int>(xs), Int, []>`);
-  - a temporary's projection: of a string literal (`substr("hello", 1,
-    3)`, the question above), of a `zip` result (`get(zip(names, tags), 0)`, `for p in
-    zip(…)`), a re-typed read (`get((ws: -NonEmpty), 0)`), a field of a
-    pick (`get((get(teams, 0) ?: return 0).members, 1)` over a parameter);
-  - a callback's result through a fn value (`map(p, keep)`, `bx.f(b)`);
-  - in a generic body, `for _ in iter(xs)` over `List<T>` (`proj T`).
+  fills, 52 rootless expression types; after FL4b 36 and 50; what is left,
+  by source, after FL3 rooted struct literals, spreads and destructurings,
+  FL4a a local's annotation by its initializer, and FL4b view parameters'
+  slots, lists of views, adaptor walks' callbacks, picks' fields, re-typed
+  reads, `zip` temporaries and literals' deeper roots):
+  - `copy(c)` of a view whose roots are unsaid, and what is destructured
+    from one (the question above; a copy of a view parameter keeps its
+    slot since FL4b, call 13);
+  - a temporary's projection of a string literal (`substr("hello", 1,
+    3)`, `word("-ish", 0, 4)`; the question above);
+  - a view written without roots as a fn type's parameter (`f: (v:
+    Window<Mut Cell>) -> None`; the question above): `apply`, `each`,
+    `twice`, `run`, `apply` over `Pair<Int, Int>`;
+  - a local written without roots, read before its first write (the
+    write's own target, `add(us, …)`; `size(us)` before it) or never
+    written (`let ws = Mut List<Window<Mut Cell>>()`, `let m = Mut
+    Map<…>()`, `let its = …`, `remove_first(os)` over one): by the user's
+    answer 2 a never-written one holds nothing, so its reads are `None`;
+    not built (a `None` projection is no projection, `Mut List<Str>`, which
+    the first write's call then misfits: the open state must be kept
+    beside the `None` read type);
+  - a lambda over a generic source through `?Iter<C, It, T>`
+    (`each_copy(squad, (p) -> …)`, `total_copy`, `both(squad, other, …)`):
+    the group's walk is not bound when the lambda is typed;
+  - a callback's result through a fn value (`map(p, keep)`, `bx.f(b)`,
+    `h.pick(d)`);
+  - a fn-typed implicit whose result writes a slot nothing binds
+    (`?iter: (c: List<T>) -> Mut ListIter<T>(?l)`: `for _ in iter(xs)`,
+    `let it = iter(xs)`); `(c)` would say it;
+  - a literal field given a branch (`Holder { elem: if c { s } else { t }
+    }`) or a re-typed read (call 6), destructuring a struct with a `None` root (`let { str:
+    _str } = d`) or nested (`let { cur: { str, pos }, n: _ } = held`);
+  - a `waitfor` reply type (call 18: a refused program).
 - **Left by WP-F's slice F3** (not built; for WP-F-late or a later package):
   - C2 part 3's exemptions WP-F owns (plan §6): a mismatch only in a
     value's own projection links at a `let` annotation or a `return` is

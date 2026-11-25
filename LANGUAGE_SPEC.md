@@ -736,6 +736,13 @@ Conventions:
     a projection keeps its root, so `get(team.roster, 0)` with `team:
     proj(league) Mut Team` is in `league`, and `next(it)` at `it =
     iter(squad)` is in `squad`);
+  * a **re-typed read** (`(ws: -NonEmpty)`): the place it re-types, and
+    its fate links are that place's (WP-F-late's slice FL4b);
+  * a **field read off a value that is no place** (`(get(teams, 0) ?:
+    …).members`): where the field's own type names no root, the roots of
+    the nearest base that is a projection or a view holding only places in
+    its roots (`field_base_roots`): a field lies where the projected
+    struct holding it does; under a view holding a value of its own, none;
   * a **temporary**: the roots its own type lives in (its projection's
     outermost link, else its struct roots); where its type names none and
     a call or a struct literal computed it, the temporary itself
@@ -766,7 +773,11 @@ Conventions:
   binding or a pick made of it is a borrow of it, and a pick bound by a
   `let` (`let k = substr(label(i), 0, 1) ?: ""`) keeps its root, the
   temporary living as long as that binding (the Rust backend hoists it,
-  [rs-loop-temp]). Only a value a call or a struct literal computes (or a
+  [rs-loop-temp]). A computed owned container whose links reach other
+  roots, but whose every element is in a root its type names (`zip(names,
+  tags)`'s `Mut List<(proj(names) Str, proj(tags) Str)>`, no view, no fn),
+  is a temporary too (`owns_what_it_names`): `get(zip(names, tags), 0)` is
+  `proj(zip(names, tags)) (proj(names) Str, proj(tags) Str)`. Only a value a call or a struct literal computes (or a
   field of one, or its presence unwrap) is a temporary here: a branch, a block or a re-typed read
   (`(xs: -NonEmpty)`) may yield a local, and what is found in one is left as
   its type says. The consistency check skips a temporary's root (no binding
@@ -833,9 +844,16 @@ Conventions:
   [proj-root-temp], nothing for a Copy scalar or an owned temporary
   (`label(5)`, `"own"`, `None`); a field the literal does not write gives
   its root what the spread's value has there, or nothing when its default
-  gives it; a root nothing gives is `None`. A field whose value has unsaid
-  roots, a spread whose roots are unsaid, or a root a field names deeper
-  than its own projection (`List<proj(r) Str>`) leaves the struct's roots
+  gives it; a root nothing gives is `None`. A root a field names deeper
+  than its own projection (`ws: List<Window<T>(d)>`, `pair: Pair<T, U>(a,
+  b)`) is what the value's type says at the same spot (`binder_roots_at`,
+  WP-F-late's slice FL4b; a spread's value gives its own root whatever the
+  field's depth), where the value's fate links reach it; a literal whose
+  type so names a root holds what its fields hold, as one with `proj`
+  fields does. A field whose value has unsaid
+  roots there, a spread whose roots are unsaid, or a value whose fate
+  links do not reach the roots its type says (a list of views built by a
+  call that links nothing, ROADMAP §0ce) leaves the struct's roots
   unsaid as before; so does a field given a branch, a block or a re-typed
   read (which may yield a local [proj-root-temp]): only a computed value
   (`computes_new_value`) or a literal is an owned temporary here.
@@ -843,7 +861,9 @@ Conventions:
   root's field holding its value owned (`proj(None) T` is `T`) and read as
   a place in the struct (`k.str` is `proj(k) Str`). A `copy` of a view is
   not rooted here (the backends' copy keeps the view's borrows; a question
-  for the user, ROADMAP §0ce). A `None` root stays one through
+  for the user, ROADMAP §0ce): it keeps what its argument's type says, so
+  a copy of a view parameter keeps the parameter's root slot (FL4b) and a
+  copy of a view whose roots are unsaid is rooted by the bridge. A `None` root stays one through
   substitution (`subst_vars_in`, `substitute_links`, `fill_roots_in`) and
   unification binds a slot against it `None`; a struct all of whose roots
   a substitution dropped (no root known for its argument) is unsaid. In
@@ -14483,7 +14503,15 @@ between endpoints and delivers what arrives into the scheduler.
     SortedMapEntriesIter<K, V>(?m)) -> Emitted MapEntry<K, V>(?m) |
     Finished`: the entry is rooted where the iterator is), and lowered so
     (`binder_written_twice`, WP-J3); written once (`next(p: Mut
-    StrIter(?s))`), it binds nothing the signature names again. (The
+    StrIter(?s))`), it binds nothing the signature names again. A binder
+    a parameter writes once at the root of a struct declaring roots, outside
+    any fn type, is a slot as well where the result does not name that
+    parameter (`fn fill_all(ws: List<Window<Mut Cell>(?d)>)`,
+    `binder_at_view_root`, WP-F-late's slice FL4b): the body reads the
+    parameter as `List<Window<Mut Cell>(?d)>`, its elements as `proj(ws)
+    Window<Mut Cell>(?d)`, and names the slot `d` (`Window<Mut
+    Cell>(d)`, `proj(d) Str`), where it read a view whose roots were
+    unsaid. (The
     checker tests for any binder written twice; an identity binder of a
     qualifier or keyed type, `Sorted<T>(?cmp)`, lowers as before.) std's tuple `eq` and `cmp` (pairs to six-tuples) and `to_str`
     (pairs and triples) write `?ra`, `?rb`, …
@@ -14513,7 +14541,15 @@ between endpoints and delivers what arrives into the scheduler.
     pattern against a **mixed union** (`proj(xs) Str | Str`) binds **arm
     by arm** (`^r@T`), so `remove_first` over a list of mixed values
     keeps both arms and `map(ms, (v) -> v)` collects them; a callback
-    lent such an element is lent each arm as it is. A slot that no
+    lent such an element is lent each arm as it is. A callback's bare `T`
+    over a walk the call's other bindings hold (`each_mut(filtering(iter(squad),
+    …), (p) -> …)`) is lent a borrow in the roots the walk hands its
+    elements from (`element_roots`): every root of a view holding only
+    places in its roots, or the root its `Next` claim projects (`Filtering<It,
+    T>(i, e) : Next<self, proj(e) T>` hands out places in `e`; `Mapping`'s
+    `u`) where the claim's element is the callback's; a walk whose type
+    says neither still lends a borrow of no known root (WP-F-late's slice
+    FL4b). A slot that no
     argument bound may be bound by the expected type (`let e: Mut
     List<proj(squad) P> = Mut List()`); one the arguments bound keeps
     what they said. A result written with a slot holds what the call

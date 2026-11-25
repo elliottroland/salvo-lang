@@ -155,6 +155,82 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — View parameters, adaptor walks, picks' fields, `zip` and deeper literal roots say their roots in types (WP-F-late's fifth slice, FL4b, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [proj-root-subst] [proj-root-temp] [proj-root-none] [qual-retype])
+
+More of FL4 (the remaining rootless sources). The wildcard, the bridge and
+the entry-gate assertion stay (the probe is not at zero); what is left, by
+source, is ROADMAP §0ce "Left by WP-F-late's first slice". Agent's calls
+12–18 there.
+
+- **A view parameter's root slot** ([proj-root-slot]): a signature whose
+  only slot is a binder written once at a view's root (`fill_all(ws:
+  List<Window<Mut Cell>(?d)>, v: Int)`, `one(w: Window<Mut Cell>(?d))`)
+  was not lowered as written (`sig_node_index` took a signature only with
+  a projection slot, a binder written twice, or a handed root), so its
+  body read `Window<Mut Cell>` with the roots unsaid and the bridge filled
+  its elements from the fate links (`proj(ws) Window<Mut Cell>(ws)`).
+  `binder_at_view_root` adds such a signature, outside fn types and for a
+  parameter the result does not name (`sub(w: Window<T>(?d)) ->
+  Window<T>(w)` reads its fields through `w`, as before); the body names
+  the slot (`body_slots` takes every slot the lowered parameters carry).
+  This rooted the elements of lists of views (`for w in ws`, `get(vs,
+  0)`, `for m in ms`, `for r in rs`) and, through `copy`'s unchanged rule
+  (it keeps what its argument's type says), the copies of view parameters
+  and what is destructured from them.
+- **Adaptor walks** ([proj-root-slot]): a callback's bare `T` over a walk
+  that holds fn values (`each_mut(filtering(iter(squad), …), (p) -> …)`,
+  `mapping` under `filtering`, `taking(filtering(…))`) was lent a borrow
+  of no known root; `element_roots` reads the walk's `Next` claim (`proj(e)
+  T` in `Filtering<It, T>(i, e)`), so it is lent `proj(squad) Mut Player`.
+- **A field read off a pick** ([proj-root-subst]): `get((get(teams, 0) ?:
+  return 0).members, 1)` over a parameter `teams` found no place and no
+  root in the argument's own type; `field_base_roots` takes the nearest
+  base that is a projection (`proj(teams) Mut Team`) or a view holding only
+  places in its roots, so the result is `proj(teams) Mut P`; under a view
+  holding a value of its own, whose owned field lives in the view, it
+  takes none (review).
+- **A re-typed read** ([proj-root-subst] [qual-retype]): `get((ws:
+  -NonEmpty), 0)` is in `ws`, and its fate links are `ws`'s (`provenance`
+  sees through a re-typing; the consistency check caught the missing link).
+  So a call writing a re-typed read writes the place: `add((ys:
+  -NonEmpty), "c")` now poisons what was bound from `ys` (it did not, and
+  on Rust the read after it would have met rustc), and a field moved out
+  through a re-typing is a move of the place's field.
+- **`zip` temporaries** ([proj-root-temp]): a computed owned container
+  whose every element is in a root its type names (`owns_what_it_names`)
+  is a temporary root though its links reach other roots: `get(zip(names,
+  tags), 0)` and `for p in zip(…)` are `proj(zip(names, tags))
+  (proj(names) Str, proj(tags) Str)`.
+- **A literal's deeper roots** ([proj-root-none]): `Bag { ws:
+  List(window(q, 0), window(q, 1)), n: 2 }` is `Bag<Mut Cell>(q)`, read
+  off the value's type at the spot the field's type names the binder
+  (`binder_roots_at`), where the value's fate links reach it; a literal
+  whose type so names a root holds what its fields hold (it held nothing:
+  `b` was linked to nothing, which the consistency check caught).
+- **Meaning sweep**: checker data `flow/identity.sv`'s `the_cursor_itself`
+  asserts `Mut Cursor(r)` and `proj(r) Str` (were `Mut Cursor` and
+  `proj(cursor) Str`: the parameter's roots were unsaid, read through the
+  parameter); in `dependent/sibling_fields.sv` two cases give their two
+  cursors one slot `?r` (were `?r`, `?r2`), since each is about an index
+  claim, not roots: `a_pair_written_together`'s `cursor.(str, pos) =
+  (other.str, other.pos)` writes `other`'s string into a `Mut
+  Cursor(?r)`'s field, `var-no-widen:assign-mismatch` with two slots (the
+  unsaid roots fitted any before; the refusal is tested in
+  `places/types_say_roots.sv`), and `the_cursor_reassigned`'s `cursor =
+  copy(b)` after `copy(a)` is `var-no-widen:roots` with two, as it is for
+  two locals' cursors (its `return-mismatch` stands);
+  the testkit's own `a_type_annotation_is_judged_by_the_value_it_is_about`
+  asserts `Mut Cursor(r)`. Every other checker-data and run-data program
+  checks and runs as before. New: checker data
+  `places/types_say_roots.sv` (a view parameter's slot and its list's
+  elements, a pick's field, an adaptor's callback, a re-typed read and the
+  write through one, a literal's deeper root, a view parameter's field
+  refusing another slot's string). A `zip` temporary's root cannot be
+  written in an annotation, so its type is checked by the probe only. Goldens, emitted code, `lib/platform`,
+  `examples/*` and `modules/aws` byte-identical.
+- **The probe**: 36 bridge fills and 50 rootless expression types (89 and
+  85 after FL4a).
+
 ### 2026-11-25 — An annotation without roots takes its initializer's (WP-F-late's fourth slice, FL4a, of ROOTS_BUILD_PLAN.md; [proj-first-write] [var-no-widen])
 
 Part of FL4 (the remaining rootless sources); the entry-gate assertion and

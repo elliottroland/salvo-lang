@@ -2922,7 +2922,7 @@ fn sig_node_index<'p>(program: &'p Program, resolution: &Resolution, index: &Wri
             // So is one whose parameter writes a binder as the root of a
             // struct declaring roots (`next(m: Mut Mapping<It, T, U>(?i,
             // ?e))`): its body reads the fields' links through it.
-            if sig.name.name != f.name.name || sig.params.len() != f.params.len() || (sig.slots.is_empty() && !binder_written_twice(f) && !binder_at_struct_root(f, resolution)) {
+            if sig.name.name != f.name.name || sig.params.len() != f.params.len() || (sig.slots.is_empty() && !binder_written_twice(f) && !binder_at_struct_root(f, resolution) && !binder_at_view_root(f, resolution)) {
                 continue;
             }
             for p in &f.params {
@@ -2979,6 +2979,36 @@ fn hands_a_root(s: &ast::StructDecl) -> bool {
         let in_fn = s.fields.iter().filter_map(|f| f.ty.as_ref()).filter(|t| fn_field(t)).any(|t| salvo_syntax::roots::names_root(t, &r.name));
         let held = s.fields.iter().filter_map(|f| f.ty.as_ref()).filter(|t| !fn_field(t)).any(|t| salvo_syntax::roots::names_root(t, &r.name));
         in_fn && !held
+    })
+}
+
+/// [proj-root-slot] Whether a parameter of `f` the result does not name
+/// writes a binder at a root of a struct declaring roots (`w:
+/// Window<Mut Cell>(?d)`), outside any fn type: its body reads the view's
+/// roots as the slot.
+fn binder_at_view_root(f: &FnDecl, resolution: &Resolution) -> bool {
+    struct Find<'a>(&'a Resolution<'a>, Vec<Span>, bool);
+    impl salvo_syntax::visit::Visitor for Find<'_> {
+        fn visit_type(&mut self, t: &ast::Type) {
+            if let ast::Type::Fn { span, .. } = t {
+                self.1.push(*span);
+            }
+        }
+        fn visit_type_ref(&mut self, r: &TypeRef) {
+            if self.1.iter().any(|s| s.start <= r.span.start && r.span.end <= s.end) {
+                return;
+            }
+            let view = self.0.names.written(r).and_then(|w| self.0.names.meaning(w).structure).is_some_and(|s| !struct_roots(s).is_empty());
+            if view && r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder)) {
+                self.2 = true;
+            }
+        }
+    }
+    let named = |p: &ast::Param| f.return_type.as_ref().is_some_and(|t| salvo_syntax::roots::names_root(t, &p.name.name));
+    f.params.iter().filter(|p| !named(p)).any(|p| {
+        let mut find = Find(resolution, Vec::new(), false);
+        salvo_syntax::visit::walk_type(&mut find, &p.ty);
+        find.2
     })
 }
 
@@ -12968,6 +12998,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                 },
             );
         }
+        // [proj-root-slot] A view's root a parameter writes as a binder no
+        // projection names (`w: Window<Mut Cell>(?d)`) is a slot too: the
+        // body names it as `proj(d)` or `Window<Mut Cell>(d)`.
+        let view_slots: Vec<String> = top
+            .values()
+            .flat_map(|v| roots_outside_fn_types(&v.declared))
+            .filter_map(|r| match r {
+                Ty::RootSlot(s) => Some(s),
+                _ => None,
+            })
+            .filter(|s| !self.body_slots.contains(s))
+            .collect();
+        // Only for the names the body writes: a callee's unbound slot of
+        // the same name (std's `?d`, `?r`) is not kept as this body's
+        // (`enclosing_slot`).
+        self.body_slots.extend(view_slots);
         // [implicit-group] A group's members are not in `f.params`, so they
         // are declared here. Kept, never consumable: an implicit belongs to
         // whoever supplied it, exactly like a kept fn-typed parameter.
@@ -15813,6 +15859,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Ident(id) => out.push(id),
             Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => Self::provenance(base, out),
             Expr::Index { base, .. } => Self::provenance(base, out),
+            // [qual-retype] A re-typed read is the place it re-types.
+            Expr::Retype { subject, .. } => Self::provenance(subject, out),
             e if e.presence_unwrapped().is_some() => Self::provenance(e.presence_unwrapped().unwrap(), out),
             _ => {}
         }
@@ -15945,7 +15993,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                let holds = self.ty_holds_proj(&strip_slot_proj(struct_ty));
+                // [proj-root-slot] A literal whose type names roots (a view,
+                // `Bag<Mut Cell>(q)` holding `q`'s windows) holds what its
+                // fields hold.
+                let named_roots = matches!(struct_ty.strip_quals(), Ty::Named { roots, .. } if roots.iter().any(|l| !crate::types::link_roots(l).is_empty()));
+                let holds = self.ty_holds_proj(&strip_slot_proj(struct_ty)) || (named_roots && !self.ty_holds_fn(struct_ty, 0));
                 // [fate-held] A struct storing a fn value holds what it holds:
                 // its captures, and the roots it writes or holds by its type.
                 if proj_fields.is_empty() && !holds && self.ty_holds_fn(struct_ty, 0) {
@@ -17668,6 +17720,44 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Some(ast::Type::Fn { .. }) => true,
                 _ => false,
             })
+    }
+
+    /// [proj-root-slot] The roots a walk of type `ty` hands out its elements
+    /// `elem` from: every root of a view holding only places in its roots,
+    /// or the root its `Next` claim projects (`Filtering<It, T>(i, e) :
+    /// Next<self, proj(e) T>` hands out places in `e`) where the claim's
+    /// element is `elem`'s shape. `None` where its type does not say (a
+    /// view whose roots are unsaid; a claim's element owned).
+    fn element_roots(&self, ty: &Ty, elem: &Ty) -> Option<Vec<Ty>> {
+        let Ty::Named { name, roots, args } = ty.strip_quals() else { return None };
+        let decl = self.symbols.structs.get(name.as_str())?;
+        let declared = struct_roots(decl);
+        if declared.is_empty() || roots.len() != declared.len() {
+            return None;
+        }
+        if self.views_only_its_roots(ty) {
+            let mut out: Vec<Ty> = Vec::new();
+            for r in roots.iter().flat_map(|l| crate::types::link_roots(l).to_vec()) {
+                if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                    out.push(r);
+                }
+            }
+            return Some(out);
+        }
+        let claim = decl.obligations.iter().find(|o| o.group.name.name == "Next")?;
+        let Some(ast::Type::Named { qualifiers, base }) = claim.group.args.get(1) else { return None };
+        let [q] = qualifiers.as_slice() else { return None };
+        let [r] = q.from.as_slice() else { return None };
+        if q.name.name != "proj" || !base.args.is_empty() {
+            return None;
+        }
+        let k = declared.iter().position(|d| d.name == r.name)?;
+        let g = decl.generics.iter().position(|g| g.name == base.name.name)?;
+        let arg = args.get(g)?;
+        if !crate::types::same_shape(arg.strip_quals(), elem.strip_quals()) {
+            return None;
+        }
+        Some(crate::types::link_roots(&roots[k]).to_vec())
     }
 
     /// [fn-type-roots] The roots a value of type `ty` given at a parameter
@@ -35823,21 +35913,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             StructLitFieldKind::Spread(e) => Some(e),
             _ => None,
         });
-        // A binder a field's type names other than as the field's own
-        // projection (`List<proj(r) Str>`) is not read off the values here.
         let names = |rs: &[Ty], b: &str| rs.iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == b));
-        for df in decl.fields.iter().filter(|d| d.ty.is_some()) {
-            let fty = self.struct_field_ty(df, subst, lit_mut);
-            let (top, all) = (top_proj_roots(&fty), roots_outside_fn_types(&fty));
-            if binders.iter().any(|b| names(&all, &b.name) && !names(&top, &b.name)) {
-                return ty;
-            }
-        }
         for df in decl.fields.iter().filter(|d| d.ty.is_some() && !written(&d.name.name)) {
             let fty = self.struct_field_ty(df, subst, lit_mut);
-            let top = top_proj_roots(&fty);
+            let all = roots_outside_fn_types(&fty);
             for (i, b) in binders.iter().enumerate() {
-                if !names(&top, &b.name) {
+                if !names(&all, &b.name) {
                     continue;
                 }
                 let Some(e) = spread else {
@@ -35860,6 +35941,40 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Some(df) = decl.fields.iter().find(|d| d.name.name == fname.name && d.ty.is_some()) else { continue };
             let fty = self.struct_field_ty(df, subst, lit_mut);
             let top = top_proj_roots(&fty);
+            let all = roots_outside_fn_types(&fty);
+            // A binder the field's type names deeper than its own projection
+            // (`ws: List<Window<T>(d)>`, `pair: Pair<T, U>(a, b)`) is what
+            // the value's type says at the same spot.
+            let deep: Vec<usize> = (0..binders.len()).filter(|i| names(&all, &binders[*i].name) && !names(&top, &binders[*i].name)).collect();
+            if !deep.is_empty() {
+                let Some(vty) = self.out.expr_ty.get(&self.key(value.span())).cloned() else { return ty };
+                // Only where the value's fate links reach what its type says
+                // (a list built of views, `List(window(q, 0), …)`, is linked
+                // to nothing yet: ROADMAP §0ce).
+                let linked: Vec<FateLink> = self.links_for_value(value, value.span()).into_iter().filter(|l| l.held || fty.is_proj()).collect();
+                for i in deep {
+                    let Some(rs) = binder_roots_at(&fty, &vty, &binders[i].name) else { return ty };
+                    let reached = |r: &Ty| match r {
+                        Ty::ValueRef { path, roots, .. } => {
+                            let name = path.split('.').next().unwrap_or(path);
+                            linked.iter().any(|l| {
+                                l.root_name == name
+                                    || roots.contains(&l.root_id)
+                                    || self.var_by_id(l.root_id).is_some_and(|v| v.links.iter().any(|x| x.root_name == name || roots.contains(&x.root_id)))
+                            })
+                        }
+                        _ => true,
+                    };
+                    if !rs.iter().all(reached) {
+                        return ty;
+                    }
+                    for r in rs {
+                        if !found[i].iter().any(|x| crate::types::same_root(x, &r)) {
+                            found[i].push(r);
+                        }
+                    }
+                }
+            }
             if top.is_empty() {
                 continue;
             }
@@ -38401,7 +38516,7 @@ fn consumed_borrow_hint(value: &Ty, want: &Ty, what: &str) -> Option<String> {
 /// bare `T` reads the element where it lives. `None` when there is none.
 /// What a fn value whose parameter is a borrow fits, and what the hint for
 /// one that consumes its parameter names.
-fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String, Ty>, views: Option<&dyn Fn(&str) -> bool>, only_roots: Option<&dyn Fn(&Ty) -> bool>) -> Option<Ty> {
+fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String, Ty>, views: Option<&dyn Fn(&str) -> bool>, element_roots: Option<&dyn Fn(&Ty, &Ty) -> Option<Vec<Ty>>>) -> Option<Ty> {
     let (Ty::Fn { params: pp, .. }, Ty::Fn { params: sps, ret, contract, effects }) = (p.strip_quals(), sp.strip_quals()) else { return None };
     if pp.len() != sps.len() {
         return None;
@@ -38426,7 +38541,7 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
             });
             if pt.is_proj() {
                 let Some(slot) = own_slot.filter(|_| !st.is_proj() && views.is_some()) else { return st.clone() };
-                let Some((kind, roots)) = subst.get(&slot_key(&slot)).map(slot_entry_parts).or_else(|| held_projection_of(subst, g, views, only_roots)) else { return st.clone() };
+                let Some((kind, roots)) = subst.get(&slot_key(&slot)).map(slot_entry_parts).or_else(|| held_projection_of(subst, g, views, element_roots)) else { return st.clone() };
                 let Some(kind) = kind else { return st.clone() };
                 changed = true;
                 let links = if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots)] };
@@ -38467,7 +38582,7 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
             let Some((kind, roots)) = subst
                 .get(&slot_key(&slot))
                 .map(slot_entry_parts)
-                .or_else(|| held_projection_of(subst, g, views, only_roots))
+                .or_else(|| held_projection_of(subst, g, views, element_roots))
                 .or_else(|| views.is_none().then(|| (Some("proj".to_string()), Vec::new())))
             else {
                 return st.clone();
@@ -38537,7 +38652,7 @@ fn ref_as_proj(t: &Ty) -> Ty {
 /// implicit group's): the projection the call's other bindings hold `g`'s
 /// binding under (`It := ListIter<proj Mut P>` over `T := Mut P`), as kind
 /// and roots: the element a walk of borrows hands out is a borrow.
-fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn Fn(&str) -> bool>, only_roots: Option<&dyn Fn(&Ty) -> bool>) -> Option<(Option<String>, Vec<Ty>)> {
+fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn Fn(&str) -> bool>, element_roots: Option<&dyn Fn(&Ty, &Ty) -> Option<Vec<Ty>>>) -> Option<(Option<String>, Vec<Ty>)> {
     let elem = subst.get(g)?;
     fn find(t: &Ty, elem: &Ty) -> Option<(Option<String>, Vec<Ty>)> {
         match t {
@@ -38562,12 +38677,12 @@ fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn F
     keys.sort();
     let found: Vec<(Option<String>, Vec<Ty>)> = keys.iter().filter_map(|k| find(&subst[*k], elem)).collect();
     // A view (a struct declaring roots, `ListIter<Str>(words)`) over the
-    // element hands out places in its roots: a borrow in the view's roots
-    // (one of them where it has several) where it holds only places in
-    // them (`only_roots`), else a borrow of no known root (an adaptor
-    // holding its walk, `Mapping<It, T, U>(i, e)`, whose `U` may be owned;
-    // a view whose roots are unsaid); a snapshot (`SetIter<Str>`, no roots)
-    // hands out the element.
+    // element hands out places in the roots `element_roots` says: all of
+    // them (one of them where it has several) where it holds only places
+    // in them, the root its `Next` claim projects (`Filtering<It, T>(i,
+    // e)`'s `e`, `Mapping`'s `u`), else a borrow of no known root (a view
+    // whose roots are unsaid, a claim's element owned); a snapshot
+    // (`SetIter<Str>`, no roots) hands out the element.
     let over_view = || -> Option<Vec<Ty>> {
         let mut out: Vec<Ty> = Vec::new();
         let mut any = false;
@@ -38576,13 +38691,15 @@ fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn F
             if let Ty::Named { name, roots, args } = subst[*k].strip_quals() {
                 if (!roots.is_empty() || views.is_some_and(|v| v(name))) && args.iter().any(|a| crate::types::same_shape(a.strip_quals(), elem.strip_quals())) {
                     any = true;
-                    if roots.is_empty() || !only_roots.is_some_and(|o| o(&subst[*k])) {
-                        unsaid = true;
-                    }
-                    for r in roots.iter().flat_map(|l| crate::types::link_roots(l).to_vec()) {
-                        if !out.iter().any(|x| crate::types::same_root(x, &r)) {
-                            out.push(r);
+                    match element_roots.and_then(|o| o(&subst[*k], elem)).filter(|_| !roots.is_empty()) {
+                        Some(rs) => {
+                            for r in rs {
+                                if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                                    out.push(r);
+                                }
+                            }
                         }
+                        None => unsaid = true,
                     }
                 }
             }
@@ -42492,9 +42609,16 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn call_link_args(&self, fixed: &[&'p ast::Param], args: &[&'p Expr], arg_tys: &[Ty], places: bool) -> HashMap<String, Option<Vec<Ty>>> {
         let mut out = HashMap::new();
         for (i, (p, a)) in fixed.iter().zip(args).enumerate() {
-            let from_place = if places { self.place_of(a).and_then(|pl| self.place_link_roots(&pl)) } else { None };
+            // [qual-retype] A re-typed read (`(ws: -NonEmpty)`) is the place
+            // it re-types.
+            let mut read = *a;
+            while let Expr::Retype { subject, .. } = read {
+                read = subject;
+            }
+            let from_place = if places { self.place_of(read).and_then(|pl| self.place_link_roots(&pl)) } else { None };
             let roots = from_place.or_else(|| {
                 let own = arg_tys.get(i).map(Self::own_link_roots).unwrap_or_default();
+                let own = if own.is_empty() && places { self.field_base_roots(a) } else { own };
                 if own.is_empty() {
                     if let (true, Some(t)) = (places, arg_tys.get(i)) {
                         return self.temp_root_of(a, t).map(|r| vec![r]);
@@ -42509,6 +42633,42 @@ impl<'p, 'r> Checker<'p, 'r> {
         out
     }
 
+    /// [proj-root-subst] For a field read off a value that is no place (a
+    /// pick, `(get(teams, 0) ?: …).members`), the roots of the nearest base
+    /// that is a projection, or a view holding nothing but places in its
+    /// roots: a field lies where the projected struct holding it does.
+    /// Empty where a base is a view holding a value of its own (its owned
+    /// field lives in the view), or none says.
+    fn field_base_roots(&self, arg: &Expr) -> Vec<Ty> {
+        let mut at = arg;
+        while let Expr::Field { base, .. } = at {
+            if let Some(t) = self.out.ty_of(self.file_idx, base.span()) {
+                if t.is_proj() || self.views_only_its_roots(&t) {
+                    return Self::own_link_roots(&t);
+                }
+                if matches!(t.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty()) {
+                    return Vec::new();
+                }
+            }
+            at = base;
+        }
+        Vec::new()
+    }
+
+    /// [proj-root-temp] Whether a computed value of `ty` is a temporary of
+    /// its own though its links reach other roots: an owned container (no
+    /// view, no projection at its top, no fn) whose every element is in a
+    /// root its type names (`zip(names, tags)`'s `Mut List<(proj(names)
+    /// Str, proj(tags) Str)>`), so what a projection into it reaches
+    /// through it is said by the element type.
+    fn owns_what_it_names(&self, ty: &Ty) -> bool {
+        Self::own_link_roots(ty).is_empty()
+            && !ty.is_proj()
+            && matches!(ty.strip_quals(), Ty::Named { roots, .. } if roots.is_empty())
+            && !self.ty_holds_fn(ty, 0)
+            && self.fully_rooted(ty)
+    }
+
     /// [proj-root-temp] The root naming the temporary `arg` is, when it is
     /// one (no place, no call forwarding a view of one, no Copy scalar, its
     /// type naming every root it holds): a
@@ -42519,7 +42679,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // A temporary holding projections of no known root may hold what
         // lives elsewhere (a callback's results): what is found in it is
         // left unsaid, as they are.
-        if crate::types::moves_for_free(ty) || matches!(ty, Ty::Unknown | Ty::Never) || ty.is_none_ty() || self.has_unsaid_roots(ty) || !computes_new_value(arg) || !self.is_temporary(arg) {
+        if crate::types::moves_for_free(ty) || matches!(ty, Ty::Unknown | Ty::Never) || ty.is_none_ty() || self.has_unsaid_roots(ty) || !computes_new_value(arg) || !(self.is_temporary(arg) || self.owns_what_it_names(ty)) {
             return None;
         }
         let key = self.key(arg.span());
@@ -43172,7 +43332,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             let groups: Vec<Ty> = decl.implicit_groups.iter().flat_map(|g| g.args.iter()).map(|t| self.lower_type(t)).collect();
                             self.generics = saved;
                             let sources: Vec<Ty> = pool[pi].rank.patterns.iter().cloned().chain(groups).collect();
-                            pool[pi].rank.patterns.get(i).and_then(|p| lent_callback_params(p, e, &sources, &pool[pi].subst, Some(&|n: &str| self.symbols.structs.get(n).is_some_and(|d| !struct_roots(d).is_empty())), Some(&|t: &Ty| self.views_only_its_roots(t))))
+                            pool[pi].rank.patterns.get(i).and_then(|p| lent_callback_params(p, e, &sources, &pool[pi].subst, Some(&|n: &str| self.symbols.structs.get(n).is_some_and(|d| !struct_roots(d).is_empty())), Some(&|t: &Ty, elem: &Ty| self.element_roots(t, elem))))
                         }
                         _ => None,
                     };
@@ -47344,6 +47504,70 @@ fn same_arm(a: &Ty, b: &Ty) -> bool {
         (Ty::Named { name: x, args: xa, .. }, Ty::Named { name: y, args: ya, .. }) => x == y && xa.len() == ya.len(),
         (x, y) => !x.is_none_ty() && !y.is_none_ty() && crate::types::same_shape(x, y),
     }
+}
+
+/// [proj-root-none] What the value type `v` says at each spot where the
+/// field type `f` names the struct's binder `b` (a projection's link, a
+/// struct's root), every such spot's roots joined: `None` where `v` leaves
+/// one unsaid or its shape differs there.
+fn binder_roots_at(f: &Ty, v: &Ty, b: &str) -> Option<Vec<Ty>> {
+    fn names(l: &Ty, b: &str) -> bool {
+        crate::types::link_roots(l).iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == b))
+    }
+    fn mentions(t: &Ty, b: &str) -> bool {
+        roots_outside_fn_types(t).iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == b))
+    }
+    fn walk(f: &Ty, v: &Ty, b: &str, out: &mut Vec<Ty>) -> bool {
+        if !mentions(f, b) {
+            return true;
+        }
+        let push = |l: &Ty, out: &mut Vec<Ty>| {
+            for r in crate::types::link_roots(l) {
+                if !out.iter().any(|x| crate::types::same_root(x, r)) {
+                    out.push(r.clone());
+                }
+            }
+        };
+        match (f, v) {
+            (Ty::Qualified { quals: fq, base: fb }, _) => {
+                let vq = v.quals();
+                for q in fq.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
+                    if !q.links.iter().any(|l| names(l, b)) {
+                        continue;
+                    }
+                    let Some(w) = vq.iter().find(|w| crate::types::is_proj_name(&w.name)) else { return false };
+                    if w.links.len() != q.links.len() {
+                        return false;
+                    }
+                    for (fl, vl) in q.links.iter().zip(&w.links) {
+                        if names(fl, b) {
+                            push(vl, out);
+                        }
+                    }
+                }
+                walk(fb, v.strip_quals(), b, out)
+            }
+            (_, Ty::Qualified { base: vb, .. }) => walk(f, vb, b, out),
+            (Ty::Named { name: fname, roots: fr, args: fa }, Ty::Named { name: vname, roots: vr, args: va }) if fname == vname && fa.len() == va.len() => {
+                if fr.iter().any(|l| names(l, b)) {
+                    if vr.len() != fr.len() {
+                        return false;
+                    }
+                    for (fl, vl) in fr.iter().zip(vr) {
+                        if names(fl, b) {
+                            push(vl, out);
+                        }
+                    }
+                }
+                fa.iter().zip(va).all(|(x, y)| walk(x, y, b, out))
+            }
+            (Ty::Union(fx), Ty::Union(vx)) | (Ty::Tuple(fx), Ty::Tuple(vx)) if fx.len() == vx.len() => fx.iter().zip(vx).all(|(x, y)| walk(x, y, b, out)),
+            (Ty::Array(x), Ty::Array(y)) => walk(x, y, b, out),
+            _ => false,
+        }
+    }
+    let mut out = Vec::new();
+    walk(f, v, b, &mut out).then_some(out)
 }
 
 /// [proj-root-none] The roots `t`'s own projection names, or each arm's of

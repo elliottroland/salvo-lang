@@ -637,7 +637,7 @@ mod tests {
         let body = "fn f(cursor: Mut Cursor(?r)) [] -> None => cursor {\n    let { str, pos } = cursor\n    \
                     //~ type[Idx(cursor.str) Int]\n    type?(pos)\n    \
                     //~ type[Idx(str) Int]\n    type?(cursor.pos)\n    \
-                    //~ type[Mut Cursor]\n    type?(cursor)\n    \
+                    //~ type[Mut Cursor(r)]\n    type?(cursor)\n    \
                     let _n = str.char_at(pos)\n}\n";
         assert_eq!(checked(body), None);
         let head = "fn f(a: Cursor(?r), b: Cursor(?r2)) [] -> None => a, b {\n    \
