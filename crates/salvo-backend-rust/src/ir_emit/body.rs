@@ -74,6 +74,9 @@ pub(crate) struct FnState {
     pub pos_iters: HashMap<String, super::paths::Handle>,
     pub pos_steps: HashMap<String, super::paths::Handle>,
     pub pos_elems: HashMap<String, super::paths::Handle>,
+    /// Every local the fn's body names anywhere (read, captured, called,
+    /// narrowed, aliased or assigned).
+    pub named: Option<HashSet<String>>,
     /// [rs-iter-place] How each walk of positions (not an adaptor over one)
     /// is held: detached from the list it walks, or over a list of positions.
     pub pos_shapes: HashMap<String, super::rooted::WalkShape>,
@@ -246,6 +249,12 @@ pub(crate) struct FnState {
     pub gen_paths: Vec<((String, String), String)>,
     /// The type parameters in scope.
     pub generics: HashSet<String>,
+    /// The fn's own type parameters, without an enclosing handler's (whose
+    /// are `Send + Sync + 'static` already).
+    pub fn_generics: HashSet<String>,
+    /// [runtime-kept-fn] The lambda being rendered is a runtime-kept
+    /// `Box<dyn FnMut>`, not a shared `Fn`.
+    pub boxed_fnmut: bool,
     /// [rs-generic-proj] The enclosing fn's type parameters a slot is
     /// written over (`ir::sig::slot_over`): its body's `T` may be a
     /// projection.
@@ -333,6 +342,18 @@ fn infer_nested_borrows(t: &Ty) -> Ty {
         Ty::Array(e) => Ty::Array(Box::new(infer_nested_borrows(e))),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
+    }
+}
+
+/// The first type variable of `scope` that `t` mentions.
+fn generic_var_in(t: &Ty, scope: &HashSet<String>) -> Option<String> {
+    match t {
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } => scope.contains(v).then(|| v.clone()),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().find_map(|a| generic_var_in(a, scope)),
+        Ty::Qualified { base, .. } => generic_var_in(base, scope),
+        Ty::Array(e) => generic_var_in(e, scope),
+        Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).find_map(|a| generic_var_in(a, scope)).or_else(|| generic_var_in(ret, scope)),
+        _ => None,
     }
 }
 
@@ -535,6 +556,29 @@ fn hands_to_writer(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::Dec
         }
     });
     writes.get()
+}
+
+/// Every local `b` names: read, captured, called, narrowed or aliased from,
+/// or assigned.
+pub(crate) fn named_locals(b: &Block) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let mut fs_names: Vec<String> = Vec::new();
+    walk_block(b, &mut |s| match s {
+        Stmt::Narrow { from, .. } | Stmt::Alias { place: from, .. } => fs_names.push(from.root.0.clone()),
+        Stmt::Assign { place, .. } => fs_names.push(place.root.0.clone()),
+        _ => {}
+    }, &mut |e| match &e.kind {
+        ExprKind::Read { place, .. } => {
+            out.insert(place.root.0.clone());
+        }
+        ExprKind::FnValue(FnRef::Local(l)) | ExprKind::Call { target: FnRef::Local(l), .. } => {
+            out.insert(l.0.clone());
+        }
+        ExprKind::Lambda { captures, .. } => out.extend(captures.iter().map(|c| c.local.0.clone())),
+        _ => {}
+    });
+    out.extend(fs_names);
+    out
 }
 
 pub(crate) fn walk_block<'b>(b: &'b Block, fs: &mut impl FnMut(&'b Stmt), fe: &mut impl FnMut(&'b Expr)) {
@@ -1415,6 +1459,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // loop ends: the adaptor's stored callbacks have drop glue, which
             // would hold the walk's borrow of its source to the end of the
             // scope.
+            // So does a bound adaptor nothing names again (rustc's E0502 at
+            // a later write to its source).
+            if let Stmt::Let { local, ty, .. } = s {
+                if self.f.named.as_ref().is_some_and(|n| !n.contains(&local.0)) && self.names_bundled(ty) {
+                    out.push_str(&format!("{}std::mem::drop({});\n", Self::pad(indent), rs_local(&local.0)));
+                }
+            }
             if let (Stmt::Loop { .. }, Some(Stmt::Let { local, ty, .. })) = (s, k.checked_sub(1).and_then(|j| stmts.get(j))) {
                 if local.0.starts_with("__pass") && self.names_bundled(ty) {
                     out.push_str(&format!("{}std::mem::drop({});\n", Self::pad(indent), rs_local(&local.0)));
@@ -1915,9 +1966,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-str-borrow] An empty list of string projections says it is one,
         // so a `&String` stored in it (a `for` element, a named value) is
         // lent as the `&str` the list holds.
-        let empty_str_list = matches!(&value.kind, ExprKind::Call { args, .. } if args.is_empty())
-            && matches!(ty.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && is_proj(&args[0]) && !is_mut_borrow(&args[0]) && super::is_str(&args[0].strip_top_proj()) && args[0].value_arms().len() == 1 && !args[0].has_none_arm());
-        let annot = if self.annotatable(ty) && (!self.nested_proj(ty) || (split && self.concrete(ty)) || empty_str_list) { format!(": {}", self.ty(ty)) } else { String::new() };
+        // So does an empty list of borrows of a type variable, which a read
+        // of its elements beside the type variable's own values would
+        // otherwise make rustc infer as a list of the values (E0308).
+        let empty_list_of = |elem: &dyn Fn(&Ty) -> bool| {
+            matches!(&value.kind, ExprKind::Call { args, .. } if args.is_empty())
+                && matches!(ty.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && is_proj(&args[0]) && !is_mut_borrow(&args[0]) && elem(&args[0]) && args[0].value_arms().len() == 1 && !args[0].has_none_arm())
+        };
+        let empty_str_list = empty_list_of(&|e: &Ty| super::is_str(&e.strip_top_proj()));
+        let empty_var_list = empty_list_of(&|e: &Ty| matches!(salvo_core::ir::build::refs::storage(e), Ty::Var(_)));
+        let annot = if self.annotatable(ty) && (!self.nested_proj(ty) || (split && self.concrete(ty)) || empty_str_list || empty_var_list) { format!(": {}", self.ty(ty)) } else { String::new() };
         format!("{pad}let mut {n}{annot} = {code};\n")
     }
 
@@ -2523,6 +2581,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let (text, kind) = self.place_text(place, indent);
             self.f.place_mut = saved;
             if place.steps.is_empty() {
+                // [rs-canbe-proj] A handle into a read-only list parameter
+                // lent mutably (an element handed to `f: (x: Mut T)`): the
+                // list is a `&Vec`, so its element cannot be lent `&mut`.
+                if let Some(super::paths::HandleBinding::Total(h) | super::paths::HandleBinding::Optional { prefix: h, .. }) = self.handle_of(&place.root.0) {
+                    if self.f.kinds.get(&h.root) == Some(&Kind::Ref) && text.starts_with(&format!("{}[", rs_local(&h.root))) {
+                        self.error(messages::rs_canbe_proj_elem_written(&h.root));
+                    }
+                }
                 return match kind {
                     Kind::Ref | Kind::RefMut => format!("&mut *{text}"),
                     _ => format!("&mut {text}"),
@@ -2691,6 +2757,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let v = self.value(value, indent);
                 self.rewrap(&v, from, &e.ty)
             }
+            // [col-slice] A writable view a call answers, given up for
+            // reading (a slice handed to a read-only `It`): borrowed shared,
+            // so the view's type and a closure reading its root beside it
+            // agree with the call.
+            ExprKind::DropMut { value } if matches!(value.kind, ExprKind::Call { .. }) && is_proj(&value.ty) && is_mut(&value.ty) && matches!(value.ty.strip_quals(), Ty::Array(_)) => match self.locator(value, indent) {
+                Some(m) => self.materialize_as(m, &e.ty, false),
+                None => self.value(value, indent),
+            },
             ExprKind::DropMut { value } => self.value(value, indent),
             // [var-drop-assign] `Mut` erases on this backend.
             ExprKind::IntoMut { value } => self.value(value, indent),
@@ -2991,6 +3065,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return "()".to_string();
         };
         if let Some(h) = self.s.impl_decl(&name) {
+            // [rs-handle] A handler's type arguments are `Send + Sync +
+            // 'static`; the enclosing fn's type variable is not known to be.
+            if let Some(v) = args.iter().find_map(|a| generic_var_in(a, &self.f.fn_generics)).filter(|_| !self.s.erased.handlers.contains(&h.name)) {
+                self.error(messages::rs_handle_generic_use(&h.name, &v));
+                return "()".to_string();
+            }
             // A handler: `H::new(params…, deps…)`.
             let mut a = Vec::new();
             for p in &h.ctor_params {
@@ -5310,6 +5390,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // capture of a borrowed local is an owned value: passed on as `&x`,
         // not as the reference it was outside.
         let mv = if matches!(pos, FnPos::Owned | FnPos::Stored) { "move " } else { "" };
+        // [rs-fn-field] A kept closure owns copies of its captures, so an
+        // assignment to one would not reach the enclosing body's local.
+        if !mv.is_empty() && !self.f.boxed_fnmut {
+            let mut own: HashSet<String> = params.iter().map(|p| p.local.0.clone()).collect();
+            let mut assigned: Vec<String> = Vec::new();
+            let mut inner: Vec<String> = Vec::new();
+            walk_block(body, &mut |s| match s {
+                Stmt::Assign { place, .. } => assigned.push(place.root.0.clone()),
+                Stmt::Let { local, .. } | Stmt::ForEach { local, .. } | Stmt::Narrow { local, .. } | Stmt::Alias { local, .. } => {
+                    own.insert(local.0.clone());
+                }
+                _ => {}
+            }, &mut |e| {
+                if let ExprKind::Lambda { params, .. } = &e.kind {
+                    inner.extend(params.iter().map(|p| p.local.0.clone()));
+                }
+            });
+            own.extend(inner);
+            let written = assigned.into_iter().find(|l| !own.contains(l) && saved_kinds.contains_key(l));
+            if let Some(l) = written {
+                self.error(messages::rs_fn_field_writes_capture(&l));
+            }
+        }
         let mut caps: Vec<String> = Vec::new();
         if !mv.is_empty() {
             walk_block(body, &mut |_| {}, &mut |e| {
@@ -6467,6 +6570,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.mixed_params(f, args, v, s, arms, &mut arg_ps);
                 }
                 let (mut lets, mut a) = if sig::ref_anchors(self.s.slotted.of_fn(f)).is_empty() { self.call_args(&arg_ps, args, indent) } else { self.anchored_args(f, &arg_ps, args, indent) };
+                // [rs-loop-temp] A string literal lent to a `Str` parameter the
+                // result holds a borrow of is the `'static` literal itself, so
+                // a borrow kept past the statement is of no temporary.
+                let ret_roots = f.ret.roots_of();
+                for (j, p) in arg_ps.iter().enumerate().take(args.len()) {
+                    let held = ret_roots.iter().any(|r| matches!(r, Ty::ValueRef { path, at, .. } if *path == p.local.0 && at.is_empty()));
+                    if held && j < a.len() && p.mode == PassMode::Lent && super::is_str(&p.ty) && !is_proj(&p.ty) {
+                        if let ExprKind::Str(lit) = &peel_wrappers(&args[j]).kind {
+                            a[j] = format!("\"{}\"", escape_string(lit));
+                        }
+                    }
+                }
                 if !top_reps.is_empty() {
                     self.top_slot_args(f, args, &top_reps, &mut a);
                 }
@@ -6544,9 +6659,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
                 a.extend(roots);
+                // [rs-slot-root] A list over projections of a concrete,
+                // non-Copy type is a list of borrows; an owned list is not.
+                for (i, p) in ps.iter().enumerate().take(args.len()).filter(|_| f.kind != salvo_core::ir::FnKind::Platform) {
+                    let elem = |t: &Ty| match t.strip_quals() {
+                        Ty::Named { name, args, .. } if name == "List" => args.first().cloned(),
+                        _ => None,
+                    };
+                    let Some(pe) = elem(&self.s.unalias(&p.ty)) else { continue };
+                    let concrete = is_proj(&pe) && !is_mut(&pe) && matches!(pe.strip_quals(), Ty::Named { .. }) && !is_copy_ty(&pe);
+                    if concrete && elem(&args[i].ty).is_some_and(|ae| !is_proj(&ae)) {
+                        let callee = self.s.ir.ref_name(id);
+                        self.error(messages::rs_slot_root_concrete_element(callee.split('@').next().unwrap_or(&callee), &p.local.0));
+                    }
+                }
                 // [rs-pos-list] A list-of-places parameter's root, lent `&mut`.
                 for i in 0..ps.len() {
-                    if !is_pos_list(&ps[i].ty) {
+                    if !is_pos_list(&ps[i].ty) || super::rooted::pos_list_param_root(&ps, i).is_some() {
                         continue;
                     }
                     match pos_args.get(i).cloned().flatten().and_then(|l| self.f.pos_lists.get(&l).cloned()) {
@@ -6665,7 +6794,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // plain fn.
                 for i in 0..args.len() {
                     if let Some((boxed, _)) = self.s.kept_param(f, i) {
+                        // [runtime-kept-fn] A boxed `FnMut` may write what it
+                        // captures (its own copy, as the runtime's bodies do).
+                        let saved = std::mem::replace(&mut self.f.boxed_fnmut, boxed);
                         let c = self.fn_arg(&args[i], &ps[i].ty, if boxed { FnPos::Owned } else { FnPos::Local }, indent);
+                        self.f.boxed_fnmut = saved;
                         a[i] = if boxed { format!("std::boxed::Box::new({c})") } else { c };
                     }
                 }

@@ -53,6 +53,12 @@ Conventions:
   actor classes and codecs — and every fact it renders (which declaration a
   reference names, which arm a narrowing reads, what a value's type is, what a
   boundary checks) is the IR's.
+* [kt-lambda-param-var] **A lambda's parameter the body assigns whole is
+  shadowed by a `var` copy** (WP-X): Kotlin's parameters are `val`, so
+  `bump(hurt, (x) -> { x = h; x.hp = 70 })` opens with `var x = x` and
+  assigns that, rebinding the lambda's own name as Rust's copy does (it was
+  kotlinc's "'val' cannot be reassigned"). A declared fn's parameter is
+  never assigned ([fn-param-const]).
 * [kt-imports] **References are fully qualified**, so a file imports
   nothing [kt-runtime-qualified]: a fn is `salvo.<module>.<fn>` — its
   own module's too [kt-decl-call-qualified] — a foreign type

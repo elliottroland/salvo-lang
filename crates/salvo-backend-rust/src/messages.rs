@@ -250,6 +250,11 @@ salvo_syntax::messages! {
     );
 
     // [rs-slot-root]
+    /// A list of owned values given to a list parameter over projections
+    /// of a concrete type (`xs: List<proj(?r) Fighter>`).
+    rs_slot_root_concrete_element = "rs-slot-root:concrete-element" (callee: &str, param: &str) => format!(
+        "this gives `{callee}`'s `{param}`, a list of projections of a concrete type (`List<proj(?r) Fighter>`), a list of owned values: the Rust backend renders that parameter as a list of borrows, which an owned list is not, and cannot render it yet (the Kotlin backend runs it). Make `{callee}` generic over the element (`List<proj(?r) T>`), or pass a list `filter` answered"
+    );
     /// A bare `T` beside a top-level slot that needs the element.
     rs_slot_root_element = "rs-slot-root:element" (callee: &str, var: &str) => format!(
         "`{callee}` takes its `{var}` both under a root slot (`proj(?r) {var}`) and bare, and this call needs the bare one as an element of its own (consumed, answered or kept, or beside a place written through), while the Rust backend holds `{var}` as the projection the slot is given, a borrow or a position, so it cannot render it (the Kotlin backend runs it). `copy(…)` the projection, or take the bare value as a parameter of another type"
@@ -306,6 +311,20 @@ salvo_syntax::messages! {
         "this gives the field `{field}` (a `proj T` at a scalar type) a computed value or a local of this body, which the Rust backend holds as a borrow the struct could outlive, so it cannot render it yet (the Kotlin backend runs it); give it a literal, a parameter's place or an element picked out of a list, or use a struct whose field is the scalar type"
     );
 
+    // [rs-fn-field]
+    /// A closure kept past the call (an `Arc<dyn Fn>`, owning clones of
+    /// its captures) that assigns a local of the enclosing body.
+    rs_fn_field_writes_capture = "rs-fn-field:writes-capture" (local: &str) => format!(
+        "this lambda is kept past the call and assigns `{local}`, a local of the enclosing body: the Rust backend keeps such a closure as a shared `Fn` owning copies of what it captures, so the write could not reach `{local}`, and it cannot render it yet (the Kotlin backend runs it). Keep the state in a `Mut` struct the lambda is given, or pass the lambda where it is only called during the call"
+    );
+
+    // [rs-handle]
+    /// A `use` of a handler instantiated at the enclosing fn's type
+    /// variable.
+    rs_handle_generic_use = "rs-handle:generic-use" (handler: &str, var: &str) => format!(
+        "this `use` instantiates `{handler}` at `{var}`, a type variable of the enclosing fn: the Rust backend shares a handler across threads, so its type arguments must be `Send + Sync + 'static`, which `{var}` is not known to be (it may be a borrow of the caller's places), and it cannot render it yet (the Kotlin backend runs it). Use the handler in the caller, at a concrete type"
+    );
+
     // [rs-pos-list]
     /// A list of positions used where the backend cannot resolve it.
     rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(
@@ -349,7 +368,7 @@ salvo_syntax::messages! {
     );
     /// An element of a read-only list of a type parameter handed to a writing position.
     rs_canbe_proj_elem_written = "rs-canbe-proj:elem-written" (list: &str) => format!(
-        "an element of `{list}`, a list of a type parameter, is handed to a position that writes through it (a `Mut` callback parameter, say), and `{list}` is not `Mut`: the Rust backend walks such a list mutably, which a read-only list cannot be (the Kotlin backend runs it). Declare it `Mut List<T>`"
+        "an element of `{list}`, a list of a type parameter, is handed to a position that writes through it (a `Mut` callback parameter, say), and `{list}` is not `Mut`: the Rust backend lends such a list's elements `&mut`, which a read-only list cannot (the Kotlin backend runs it). Declare it `Mut List<T>`"
     );
 
     // [rs-path]

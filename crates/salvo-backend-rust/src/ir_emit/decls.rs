@@ -1214,6 +1214,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.render_subst = subst.clone();
         self.f.current_impl = Some(self.s.key_of(&h.id, &h.name));
         self.f.generics = h.type_params.iter().chain(&f.type_params).map(|t| t.name.clone()).collect();
+        self.f.fn_generics = f.type_params.iter().map(|t| t.name.clone()).collect();
         self.f.own_proj = self.s.slotted_vars(f).into_iter().map(str::to_string).collect();
         self.f.own_slots = self.s.slotted.own_slots(&f.id);
         for p in &h.ctor_params {
@@ -1277,6 +1278,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f = super::body::FnState::default();
         if let Some(b) = &f.body {
             self.f.pos_walks = self.positioned_walks(b);
+            self.f.named = Some(super::body::named_locals(b));
         }
         self.f.spared = self.s.ir.decision.spared_locals.get(&f.id).cloned().unwrap_or_default();
         if !self.f.spared.is_empty() {
@@ -1316,6 +1318,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.generics = f.type_params.iter().map(|t| t.name.clone()).collect();
+        self.f.fn_generics = self.f.generics.clone();
         self.f.own_proj = self.s.slotted_vars(f).into_iter().map(str::to_string).collect();
         self.f.own_slots = self.s.slotted.own_slots(&f.id);
         self.f.effect_vars = f.type_params.iter().filter(|t| t.effect).map(|t| t.name.clone()).collect();
@@ -1620,19 +1623,127 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [rs-fn-field] Whether the fn hands back a fn value or a struct
-    /// holding a fn field (its callbacks are kept past the call).
+    /// holding a fn field, or its body hands one of its fn parameters to
+    /// something keeping it (`hands_on_a_fn_param`): its callbacks are kept
+    /// past the call.
     fn stores_callbacks(&self, f: &FnDecl) -> bool {
-        if !f.params.iter().any(|p| matches!(p.ty.strip_quals(), Ty::Fn { .. })) {
+        if !f.params.iter().any(|p| matches!(self.s.unalias(&p.ty).strip_quals(), Ty::Fn { .. })) {
             return false;
         }
-        match f.ret.strip_quals() {
+        let by_result = match f.ret.strip_quals() {
             // A returned fn value may be one of them: a fn parameter a
             // `return` mentions (itself, or captured by a returned lambda).
             Ty::Fn { .. } => returns_a_fn_param(f),
             Ty::Named { name, .. } => self.s.struct_decl(name).is_some_and(|s| s.fields.iter().any(|x| matches!(x.ty.strip_quals(), Ty::Fn { .. }))),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
+        };
+        by_result || self.hands_on_a_fn_param(f)
+    }
+
+    /// [rs-fn-field] Whether the body hands one of its fn parameters to
+    /// something that keeps it past the call: a callee keeping its
+    /// callbacks, a consumed parameter of a callee not typed as a fn (a
+    /// bare `T`, which stores the value), or a `return` — directly, through
+    /// a lambda capturing or calling it, or through a local bound to
+    /// either. Such a parameter is kept, so the fn takes its callbacks
+    /// owned, as one returning a fn value does.
+    ///
+    /// Whether one fn hands a parameter on depends on whether its callees
+    /// keep theirs, so the answer is a fixpoint over every fn of the
+    /// program: each starts out keeping nothing, and a fn found keeping
+    /// one is asked again of its callers until nothing changes (an answer
+    /// only turns from no to yes, so this ends, whatever the call cycles).
+    fn hands_on_a_fn_param(&self, f: &FnDecl) -> bool {
+        if let Some(known) = self.s.keeps_fn_params.borrow().as_ref() {
+            return known.contains(&f.id);
         }
+        *self.s.keeps_fn_params.borrow_mut() = Some(HashSet::new());
+        let fns: Vec<&FnDecl> = self
+            .s
+            .decls
+            .values()
+            .filter_map(|d| match d {
+                salvo_core::ir::Decl::Fn(g) if g.body.is_some() => Some(g),
+                _ => None,
+            })
+            .collect();
+        loop {
+            let mut grew = false;
+            for g in &fns {
+                if self.s.keeps_fn_params.borrow().as_ref().is_some_and(|k| k.contains(&g.id)) {
+                    continue;
+                }
+                if self.hands_on_a_fn_param_uncached(g) {
+                    self.s.keeps_fn_params.borrow_mut().as_mut().unwrap().insert(g.id.clone());
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        self.s.keeps_fn_params.borrow().as_ref().is_some_and(|k| k.contains(&f.id))
+    }
+
+    fn hands_on_a_fn_param_uncached(&self, f: &FnDecl) -> bool {
+        let fn_params: HashSet<&str> = f.params.iter().filter(|p| matches!(self.s.unalias(&p.ty).strip_quals(), Ty::Fn { .. })).map(|p| p.local.0.as_str()).collect();
+        let Some(body) = &f.body else { return false };
+        if fn_params.is_empty() {
+            return false;
+        }
+        let ret_fn = matches!(f.ret.strip_quals(), Ty::Fn { .. });
+        let mut seeds: Vec<&salvo_core::ir::Expr> = Vec::new();
+        let mut returned: Vec<&salvo_core::ir::Expr> = Vec::new();
+        let mut lets: Vec<(&str, &salvo_core::ir::Expr)> = Vec::new();
+        super::body::walk_block(body, &mut |s| match s {
+            Stmt::Return(Some(e), _) if ret_fn => returned.push(e),
+            Stmt::Let { local, value, .. } => lets.push((local.0.as_str(), value)),
+            _ => {}
+        }, &mut |e| {
+            let ExprKind::Call { target: salvo_core::ir::FnRef::Decl(id), args, .. } = &e.kind else { return };
+            let Some(callee) = self.s.fn_decl(id) else { return };
+            let keeps = callee.id != f.id && self.stores_callbacks(callee);
+            for (j, a) in args.iter().enumerate() {
+                let Some(p) = callee.params.get(j) else { continue };
+                let fn_typed = matches!(self.s.unalias(&p.ty).strip_quals(), Ty::Fn { .. });
+                if (keeps && fn_typed) || (!fn_typed && p.mode == PassMode::Moved && matches!(self.s.unalias(&a.ty).strip_quals(), Ty::Fn { .. })) {
+                    seeds.push(a);
+                }
+            }
+        });
+        seeds.extend(returned);
+        if ret_fn {
+            if let Some(v) = &body.value {
+                seeds.push(v);
+            }
+        }
+        // Locals the seeds hold, to a fixpoint over the `let`s binding them
+        // (a call of a local outside a lambda answers its result, not it).
+        let mut kept: HashSet<String> = HashSet::new();
+        let mut todo = seeds;
+        while let Some(e) = todo.pop() {
+            let mut named: Vec<String> = Vec::new();
+            super::body::walk_expr(e, &mut |_| {}, &mut |x| match &x.kind {
+                ExprKind::Read { place, .. } => named.push(place.root.0.clone()),
+                ExprKind::FnValue(salvo_core::ir::FnRef::Local(l)) => named.push(l.0.clone()),
+                ExprKind::Lambda { captures, body, .. } => {
+                    named.extend(captures.iter().map(|c| c.local.0.clone()));
+                    super::body::walk_block(body, &mut |_| {}, &mut |y| {
+                        if let ExprKind::Call { target: salvo_core::ir::FnRef::Local(l), .. } = &y.kind {
+                            named.push(l.0.clone());
+                        }
+                    });
+                }
+                _ => {}
+            });
+            for n in named {
+                if kept.insert(n.clone()) {
+                    todo.extend(lets.iter().filter(|(l, _)| *l == n).map(|(_, v)| *v));
+                }
+            }
+        }
+        fn_params.iter().any(|p| kept.contains(*p))
     }
 
     /// [platform-fn] A platform fn's wrapper: the host's fn, checked.

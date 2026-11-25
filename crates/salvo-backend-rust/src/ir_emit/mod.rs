@@ -123,6 +123,7 @@ fn run(
         path_pairs: Vec::new(),
         needs_proj: false,
         send_bounds: HashMap::new(),
+        keeps_fn_params: std::cell::RefCell::new(None),
         view_writes: HashSet::new(),
         view_ret_steps: HashMap::new(),
         view_structs: HashSet::new(),
@@ -512,6 +513,10 @@ pub(crate) struct Shared<'p> {
     /// [rs-fn-field-send] Per generic fn, the type parameters a closure it
     /// keeps (or one a callee keeps) needs `Send + Sync + 'static`.
     pub send_bounds: HashMap<DeclId, HashSet<String>>,
+    /// [rs-fn-field] The fns whose body hands one of their fn parameters
+    /// to something keeping it past the call: a whole-program fixpoint,
+    /// computed at the first question (`decls::hands_on_a_fn_param`).
+    pub keeps_fn_params: std::cell::RefCell<Option<HashSet<DeclId>>>,
     /// [rs-view] The view parameters whose root comes alongside `&mut`.
     pub view_writes: HashSet<(DeclId, usize)>,
     /// [rs-view] Per fn answering a view over a field of its root, per root

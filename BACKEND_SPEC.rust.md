@@ -479,6 +479,19 @@ Conventions:
     `&mut |__a0_: &str| (p.keep)(__a0_)`,
     `&mut { let __f_ = crate::picker(); move |__a0_: &str| __f_(__a0_) }`
     (bound once, so the call is evaluated once), `&mut |__a0_: &str| (k)(__a0_)`;
+  * **a fn parameter handed on to a keeper** is kept too (WP-X): a fn
+    whose body gives one of its fn parameters to a callee that keeps its
+    callbacks, to a consumed parameter not typed as a fn (a bare `T`, which
+    stores it: `add(out, () -> to_str(x))`), or to a `return` through a
+    local bound to it (`let g = f; return g`), takes its callbacks owned
+    (`decls::hands_on_a_fn_param`, beside `returns_a_fn_param`), so `stash`
+    and `caller(g) => !g { let k = keeper(g) … }` render;
+  * **a kept closure assigning a capture is refused**
+    (`rs-fn-field:writes-capture`, WP-X): the closure owns copies of its
+    captures, so `keeper((x) -> { c = c + x; return c })` would write a copy
+    of `c` (rustc's E0594 before). The Kotlin backend runs it. A body the
+    runtime keeps as a `Box<dyn FnMut>` ([runtime-kept-fn], `body_of`) is
+    not concerned;
   * **a fn value at a bare type variable** (`add(fs, () -> "x")` at `T :=
     () -> Str`) is the `Arc` the variable is instantiated at
     (`std::sync::Arc::new(move || -> String { … })`, lent as `&Arc…`), and
@@ -833,6 +846,12 @@ the blanket rule:
   `&'static str`. Nothing is owned by a slot, so there is no `Slot` and no
   hidden owner (the Q1b/Q3b-2 `crate::seq::Slot`, its `Holds` reader and
   the per-site owner are retired; COMPLETED.md, R3).
+* [rs-proj-generic] **An empty list of borrows of a type variable says so**
+  (WP-X): `let out = Mut List<proj(list) proj(root) T>()` is `let mut out:
+  Vec<&T> = vec![];`, as an empty list of string projections is
+  `Vec<&str>`; unannotated, a read of its elements beside the variable's
+  own values (`cmp(y, x)`) made rustc infer `Vec<T>` (E0308). std's
+  `filter` bodies gain the annotation.
 * [rs-proj-generic] **A string projection rendered `&str` given to a
   generic `proj T` field at `T = Str`** (`Pair { first: get(xs, 0) ?:
   unreachable!(), … }` over `List<Str>`, the field a `&'s_ String`) is
@@ -1117,6 +1136,11 @@ the blanket rule:
   already: `if ({ let __l1__ = crate::std_core_list::get(&xs, i); xs[__l1__] } == 20i32)`.
   Non-Copy operands are not touched (a deref there would move out of a
   borrow). Kotlin has no references and needs nothing.
+* [rs-view] **A view's field over its whole root resolves to the place**:
+  where the root is a reference parameter (`fn viewed(x: Mut P)`, `let v =
+  view(x)`, `status(v.p)`), the field is `(*x)`, so a read lends `&*x`, not
+  the reference itself (`&*&mut x`, rustc's E0596 before; WP-X,
+  `paths::render_path`).
 * [rs-view] **A writable view is its positions, with the root alongside**
   (P5c-2b, 2026-11-17, [proj-root-slot]; Projection-Rendering.md,
   Projections.md "What the backends do"; `ir_emit/views.rs`). A struct
@@ -1333,6 +1357,11 @@ the blanket rule:
   * **A view's writable field at a call** (`both(s.left, s.right)`, R4) is
     a handle into the view's root, as a destructured half is: two of them
     split as two handles do (`salvo_split_ranges`).
+* [rs-pos-list] **A list-of-places parameter rooted in another parameter
+  takes no hidden root** (WP-X): `count(squad: List<Mut Player>, hurt: Mut
+  List<proj(squad) Mut Player>)` resolves `hurt`'s positions in `squad`
+  itself, and a call passes `squad` once (`count(&mut squad, &mut hurt)`;
+  it passed `&mut squad` twice, rustc's E0499; `rooted::pos_list_param_root`).
 * [rs-pos-list] **A list of writable projections is a list of positions**
   (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never
@@ -1657,7 +1686,10 @@ the blanket rule:
     borrow. The pass of a `for` over an adaptor is dropped as the loop
     ends (`std::mem::drop(__pass__1_);`): the adaptor's stored callbacks have drop
     glue, which would otherwise hold a borrowed walk to the end of the
-    scope.
+    scope. For the same reason a bound adaptor nothing in the fn names
+    again (`let f2 = filtering(iter(squad), …)`, unused) is dropped right
+    after its `let` (WP-X; rustc's E0502 at a later write to `squad`
+    before; `FnState::named`).
   * **Not built** (still `rs-iter-place:unsupported`, Kotlin runs them): a
     walk used any other way than above (given to an adaptor after being
     bound, returned, captured) keeps its borrow, and a write through it is
@@ -1665,6 +1697,13 @@ the blanket rule:
     closure forwarding an adaptor's `next` leaves the borrows its parameter
     type holds as type arguments to inference (`&mut Filtering<ListIter<'_,
     String>, _, (), ()>`, `infer_nested_borrows`).
+* [rs-slot-root] **A list of projections of a concrete type is a list of
+  borrows** (`xs: List<proj(?r) Fighter>` is `&Vec<&Fighter>`): a list
+  `filter` answered over a read-only list is one, an owned list is not, so
+  a call giving one an owned list is refused (`rs-slot-root:concrete-element`,
+  WP-X; rustc's E0308 before), a Copy element (`List<proj(?r) Int>`, held
+  by value) excepted. The Kotlin backend runs it. Rendering it (`T:
+  Proj<R, Fighter>`, the user's answer for hosts) is not built.
 * [rs-slot-root] **A fn takes one hidden root per slot group** (WP-J3,
   2026-11-23; COMPLETED.md's "Design record: Rust rendering of roots in
   types" §1; `ir_emit/slots.rs` `slot_groups`,
@@ -2151,7 +2190,10 @@ the blanket rule:
     list with `iter_mut()`, so a `Mut` element is `&mut` and a position
     resolves its root mutably through the `elem_mut` adapter; over a
     read-only `List<T>` that is `rs-canbe-proj:elem-written` (Kotlin runs
-    it; ROADMAP §0ce). `body.rs`'s `hands_to_writer`.
+    it; ROADMAP §0ce). `body.rs`'s `hands_to_writer`. So is an element a
+    handle took out of a read-only list parameter (`let x = get(xs, i)`)
+    lent `&mut` (`f(x)` in `zip_heal(xs: List<proj(?a) T>, …)`, WP-X): the
+    list is a `&Vec` (rustc's E0596 before; `borrow_mut`).
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
   `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
@@ -2184,7 +2226,10 @@ the blanket rule:
     (`paths::compose_ranges`); two runs written at once split with
     `crate::index::salvo_split_ranges`, trapping where they overlap. A
     read-only slice is a borrow, `&[E]`, as any concrete read-only result
-    is. **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
+    is, and so is a writable one a call answers and the IR drops `Mut` from
+    (`walk(slice(squad), …)` at a read-only `It`, WP-X): lent `&squad[…]`,
+    so the turbofish's `&[E]` and a lambda reading `squad` beside it agree
+    (rustc's E0308 before). **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
     borrowed (a kept parameter, a `proj Array<E>`, a fn type's parameter;
     `decls::unsized_ty`), so a whole `Vec` and a run of one pass alike, and
     an owned copy of one is `.to_vec()`. `b is Disjoint(a)` over arrays
@@ -2503,6 +2548,11 @@ the blanket rule:
     (`format!("{}", crate::strings::salvo_f64_text(d))`), and a container's
     or a struct's `to_str`, which are Salvo fns handed the element's `to_str`
     (`crate::std_core_list::to_str::<f64>(&xs, &mut |__a0_: &f64| crate::strings::salvo_f64_text(*__a0_))`).
+* [rs-loop-temp] **A string literal a call's result keeps a borrow of is the
+  `'static` literal** (WP-X): at a `Str` parameter the result's roots name
+  (`substr("zz", 0, 1)`), the argument is `"zz"`, not `&String::from("zz")`,
+  so a pick nested in another pick's default keeps no temporary (rustc's
+  E0716 before, where the hoist below did not reach the inner pick).
 * [rs-loop-temp] **A borrow of a temporary that outlives its statement is
   hoisted.** Inside a block expression's value (a pick's block,
   `println(substr("hello", 1, 3) ?: "")`) the hoisted temporary is an owner
@@ -3094,7 +3144,13 @@ effects" keeps the history).
   caller waiting on the servant holds nothing), intrinsic handlers,
   `threadsafe` hosts. A generic handler's parameters carry
   `Clone + Send + Sync + 'static`, since the instance sits in an `Arc`;
-  every Salvo type satisfies them.
+  every Salvo type satisfies them (a `use` at the enclosing fn's type
+  variable is refused, below; rustc's E0277 before, even at an owned `T`).
+* [rs-handle] **A `use` of a handler at the enclosing fn's type variable is
+  refused** (`rs-handle:generic-use`, WP-X): the handler's type arguments
+  must be `Send + Sync + 'static`, which a generic body's `T` is not known to
+  be (it may be a borrow of the caller's places). A handler whose generics
+  are erased is not concerned; the Kotlin backend runs it.
 * **A `use` is the handle**: the instance is bound, then wrapped —
   `let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();`
   `let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);` — and the

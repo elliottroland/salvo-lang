@@ -550,3 +550,50 @@ fn main() -> None {
     //~ refused[rs-slot-root:two-roots]
     heal_both(hurt, tired, (a) -> { a.hp = a.hp + 10 })
 }
+
+//--- a_read_only_list_of_positions_whose_elements_are_written_is_refused
+// [rs-canbe-proj] `xs` is a read-only list, a `&Vec`, so the element handed
+// to the writing callback cannot be lent `&mut` (the Kotlin backend runs
+// it; the `Mut List<…>` form renders, above).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn zip_heal<T, U>(xs: List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+    for i in range(0, size(xs)) {
+        let x = get(xs, i)
+        let y = get(ys, i)
+        if x is None { return }
+        if y is None { return }
+        //~ refused[rs-canbe-proj:elem-written]
+        //~ refused[rs-canbe-proj:elem-written]
+        f(x, y)
+    }
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 9 })
+    let team = Mut List(Mut Player { name: "di", hp: 3 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let tired = filter(team, (p) -> p.hp < 5)
+    zip_heal(hurt, tired, (a, b) -> {
+        a.hp = a.hp + 10
+        b.hp = b.hp + 20
+    })
+}
+
+//--- a_list_of_places_rooted_in_another_parameter_takes_no_hidden_root
+// [rs-pos-list] `hurt`'s positions are in `squad`, a parameter of the same
+// fn: they resolve there, and the call passes `squad` once.
+struct Player canbe Mut { name: Str, hp: Int }
+
+//~ emits: pub fn count(squad: &mut Vec<crate::Player>, hurt: &mut Vec<usize>) -> i32 {
+fn count(squad: List<Mut Player>, hurt: Mut List<proj(squad) Mut Player>) -> Int {
+    for p in hurt { p.hp = p.hp + 100 }
+    return size(hurt)
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 90 })
+    let hurt = filter(squad, (p) -> p.hp < 50)
+    //~ emits: crate::count(&mut squad, &mut hurt)
+    let _n = count(squad, hurt)
+}

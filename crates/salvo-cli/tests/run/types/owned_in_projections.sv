@@ -700,3 +700,25 @@ fn main() [use] {
 //= num 7
 //= num 1
 //= 7
+
+//--- a_concrete_list_of_projections_given_a_list_of_borrows
+// [rs-slot-root] A list `filter` answered over a read-only list is a list
+// of borrows on Rust, which `xs` takes; an owned list is refused there
+// (`rs-slot-root:concrete-element`, Rust emit data
+// `types/owned_in_projections.sv`).
+struct Fighter { name: Str, hp: Int }
+
+fn total_ro(xs: List<proj(?r) Fighter>) -> Int {
+    let n = 0
+    for x in xs { n = n + x.hp }
+    return n
+}
+
+fn main() [use] {
+    use StdConsole()
+    let ro = List(Fighter { name: "a", hp: 3 }, Fighter { name: "b", hp: 4 })
+    let few = filter(ro, (f) -> f.hp > 3)
+    println(total_ro(few))
+}
+//= stdout
+//= 4

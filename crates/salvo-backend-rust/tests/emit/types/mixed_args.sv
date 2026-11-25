@@ -158,3 +158,21 @@ fn main() [use] -> None {
     //~ refused[rs-mixed-arg:arms]
     println(longer(u, w))
 }
+
+//--- a_set_of_mixed_values_is_refused
+// [rs-generic-proj] `Mut Set(w)` keeps `?hash`, a closure over the union
+// that reaches `xs`, past the call (the Kotlin backend runs it: run data
+// `types/mixed_unions.sv`).
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("a", "#3")
+    let u = get(xs, 1) ?: label(1)
+    let w = get(xs, 5) ?: label(3)
+    //~ refused[rs-generic-proj:shape]
+    let s = Mut Set(w)
+    println(contains(s, u))
+}

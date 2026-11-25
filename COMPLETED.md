@@ -155,6 +155,51 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — The rustc and kotlinc failures the roots build recorded are rendered or refused (WP-X of ROOTS_BUILD_PLAN.md; [rs-fn-field] [rs-handle] [rs-canbe-proj] [rs-pos-list] [rs-slot-root] [rs-root-bundle] [col-slice] [rs-view] [rs-proj-generic] [rs-loop-temp] [kt-lambda-param-var])
+
+WP-X re-ran every checked program ROADMAP §0ce's roots-in-types items
+recorded as failing a target compiler (22 repros at 343ac166; the triage is
+in the WP-X entries struck there) and closed what it could without a
+language decision:
+
+- **Rendered on Rust**: a fn parameter handed to a keeper is kept, so the
+  fn takes its callbacks owned (`stash`'s `add(out, () -> to_str(x))`, a
+  consumed parameter given to `keeper`, `let g = f; return g`;
+  `decls::hands_on_a_fn_param`); a list-of-places parameter rooted in
+  another parameter takes no hidden root (`count(squad, hurt)`, was
+  `&mut squad` twice); a writable slice a call answers, given up for
+  reading, is lent shared (`walk(slice(squad), …)`); a view's field over a
+  whole reference parameter is `(*x)`; an empty list of borrows of a type
+  variable is annotated (`ssort_by`; std's `filter` bodies gain `: Vec<&T>`
+  in three examples' generated `seq.rs`, the only generated change); an
+  unused bound adaptor is dropped after its `let`; a string literal a
+  result keeps a borrow of is the `'static` literal (the nested pick over
+  `substr("zz", …)`).
+- **Rendered on Kotlin**: a lambda's parameter assigned whole is shadowed
+  by a `var` copy ([kt-lambda-param-var]).
+- **Refused on Rust** (Kotlin runs them; ROOTS_BUILD_PLAN.md §6):
+  `rs-fn-field:writes-capture`, `rs-handle:generic-use`,
+  `rs-slot-root:concrete-element`, and `rs-canbe-proj:elem-written` at a
+  handle out of a read-only list parameter (`zip_heal`).
+- **Already closed at 343ac166**, pinned by run data: a closure over a kept
+  implicit (`later("b")`), `longer`'s `eq(a, b)` over one arm; the mixed
+  `Set` was already `rs-generic-proj:shape` (emit data added).
+
+Left, with reasons (ROADMAP §0ce "WP-X left"): a let-bound lambda with no
+expected type (a checker question for the user), `h4(a, copy)`, a `?Next`
+filled by name with a program's own step, and S4's `largest`, each failing
+both backends; and owned callbacks recursing through a lambda built in the
+body, which reaches rustc's recursion limit (an `impl Fn` per owned
+parameter). The agent's calls are ROADMAP §0ce "WP-X's agent's calls".
+
+Tests: run data `functions/kept_fn_values.sv` (new),
+`regressions/rendered_rustc_failures.sv` (new),
+`types/owned_in_projections.sv#a_concrete_list_of_projections_given_a_list_of_borrows`,
+`types/free_callbacks.sv#a_parameter_assigned_whole_rebinds_a_copy` (now
+both backends); Rust emit data `functions/kept_fn_values.sv` (new),
+`effects/generic_handlers.sv`, `handles/position_lists.sv`,
+`types/mixed_args.sv`, `types/owned_in_projections.sv`.
+
 ### 2026-11-25 — A parameter's list of another parameter's positions stays poisoned after a write (WP-F-late's twelfth slice, FL6, of ROOTS_BUILD_PLAN.md; [fate-poison] [proj-root-subst])
 
 FL2's found defect (ROADMAP §0ce, WP-F-late's call 5: after

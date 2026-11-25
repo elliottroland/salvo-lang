@@ -137,9 +137,7 @@ fn main() [use] -> None {
 //= 66
 
 //--- a_parameter_assigned_whole_rebinds_a_copy
-// BACKENDS: rust
-// Kotlin renders a lambda's parameter as a `val`, which cannot be assigned
-// (ROADMAP §0ce, "WP-J5a left").
+// [kt-lambda-param-var] Kotlin shadows the assigned parameter with a `var`.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn bump<T>(xs: Mut List<Mut T>, f: (x: Mut T) -> None) -> None {

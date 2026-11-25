@@ -46,3 +46,32 @@ fn main() [use] {
     println(show(7))
     println(tagged(7))
 }
+
+//--- a_handler_used_at_the_enclosing_fn_s_type_variable_is_refused
+// [rs-handle] A handler's type arguments are `Send + Sync + 'static`; a
+// generic body's `T` may be a borrow (the Kotlin backend runs it).
+effect Store<T> {
+    fn put(value: T) -> None => !value
+    fn first() -> Str
+}
+
+handler Keep<T>(?to_str: (x: T) -> Str) for Store<T> {
+    state { held: Mut List<T> = Mut List<T>() }
+    fn put(value: T) -> None => !value { add(held, value) }
+    fn first() -> Str {
+        let v = get(held, 0) ?: return "none"
+        return to_str(v)
+    }
+}
+
+fn inside<T>(x: T, ?to_str: (x: T) -> Str) [use, Console] -> None => !x {
+    //~ refused[rs-handle:generic-use]
+    use Keep<T>()
+    put(x)
+    println(first())
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    inside("c")
+}

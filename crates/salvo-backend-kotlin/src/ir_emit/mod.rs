@@ -1754,6 +1754,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let r = self.ret_ty(ret);
                 let saved_unit = std::mem::replace(&mut self.ret_is_unit, ret.is_none_ty());
                 let saved = std::mem::take(&mut self.out);
+                // [kt-lambda-param-var] A lambda's parameter is a `val`: one
+                // the body assigns whole is shadowed by a `var` copy.
+                let reassigned = assigned_whole(body);
+                for p in params.iter().filter(|p| reassigned.contains(&p.local)) {
+                    let n = kt_local(&p.local);
+                    self.out.push_str(&format!("{}var {n} = {n}\n", "    ".repeat(indent + 1)));
+                }
                 self.block_stmts(body, indent + 1);
                 if let Some(v) = &body.value {
                     let code = self.expr(v, indent + 1);
@@ -2925,63 +2932,75 @@ fn e_id(e: &Expr) -> u32 {
 /// Every local a block assigns (as a whole or through a projection),
 /// nested blocks and lambdas included.
 fn assigned_locals(b: &Block) -> HashSet<Local> {
-    fn block(b: &Block, out: &mut HashSet<Local>) {
+    assigned_in(b, false)
+}
+
+/// Every local a block assigns as a whole (`x = …`), nested blocks and
+/// lambdas included.
+fn assigned_whole(b: &Block) -> HashSet<Local> {
+    assigned_in(b, true)
+}
+
+fn assigned_in(b: &Block, whole: bool) -> HashSet<Local> {
+    fn block(b: &Block, whole: bool, out: &mut HashSet<Local>) {
         for s in &b.stmts {
             match s {
                 Stmt::Assign { place, value } => {
-                    out.insert(place.root.clone());
-                    expr(value, out);
+                    if !whole || place.steps.is_empty() {
+                        out.insert(place.root.clone());
+                    }
+                    expr(value, whole, out);
                 }
-                Stmt::Let { value, .. } | Stmt::Expr(value) | Stmt::Return(Some(value), _) => expr(value, out),
-                Stmt::Loop { body, .. } => block(body, out),
-                Stmt::ForEach { body, .. } => block(body, out),
+                Stmt::Let { value, .. } | Stmt::Expr(value) | Stmt::Return(Some(value), _) => expr(value, whole, out),
+                Stmt::Loop { body, .. } => block(body, whole, out),
+                Stmt::ForEach { body, .. } => block(body, whole, out),
                 _ => {}
             }
         }
         if let Some(v) = &b.value {
-            expr(v, out);
+            expr(v, whole, out);
         }
     }
-    fn expr(e: &Expr, out: &mut HashSet<Local>) {
+    fn expr(e: &Expr, whole: bool, out: &mut HashSet<Local>) {
         match &e.kind {
             ExprKind::Branch { arms, otherwise, .. } => {
                 for (c, b) in arms {
-                    expr(c, out);
-                    block(b, out);
+                    expr(c, whole, out);
+                    block(b, whole, out);
                 }
                 if let Some(o) = otherwise {
-                    block(o, out);
+                    block(o, whole, out);
                 }
             }
             ExprKind::Switch { subject, arms, .. } => {
-                expr(subject, out);
+                expr(subject, whole, out);
                 for a in arms {
-                    block(&a.body, out);
+                    block(&a.body, whole, out);
                 }
             }
-            ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, out),
+            ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, whole, out),
             ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::Tuple(args) | ExprKind::List(args) | ExprKind::Array(args) | ExprKind::Concat(args) => {
                 for a in args {
-                    expr(a, out);
+                    expr(a, whole, out);
                 }
             }
             ExprKind::MemberCall { instance, args, .. } | ExprKind::HandlerCall { instance, args, .. } => {
-                expr(instance, out);
+                expr(instance, whole, out);
                 for a in args {
-                    expr(a, out);
+                    expr(a, whole, out);
                 }
             }
             ExprKind::Construct { fields } => {
                 for (_, v) in fields {
-                    expr(v, out);
+                    expr(v, whole, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, whole, out),
             _ => {}
         }
     }
     let mut out = HashSet::new();
-    block(b, &mut out);
+    block(b, whole, &mut out);
     out
 }
 

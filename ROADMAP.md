@@ -1410,26 +1410,9 @@ WP-C2 entry, "C2's first slice"):
     and `contains(ms, u)`~~: fixed by WP-J6 (COMPLETED.md).
   - ~~A lambda added to a `Mut List<() -> Str>` fails rustc E0308~~:
     fixed by WP-Q (a fn value at a bare `T` is the `Arc` [rs-fn-field]).
-  - **A closure kept past the call capturing a lent fn parameter fails
-    rustc E0277** (found by WP-Q): `fn stash<T>(x: T, out: Mut List<() ->
-    Str>, ?to_str: (x: T) -> Str) => !x, out: Mut { add(out, () ->
-    to_str(x)) }` at an owned `P`: the stored closure must be `Send + Sync
-    + 'static`, and the lent `to_str` is a `&mut dyn FnMut`. Taking such a
-    parameter owned (as a fn returning a fn value now does) changes the
-    callee's signature for every caller. Unowned.
-  - **Two more kept-fn-value shapes fail rustc** (found by WP-Q; at the
-    baseline too, where the callee itself failed E0599): a kept lambda
-    writing a capture (`let c = 0; let k = keeper((x) -> { c = c + x;
-    return c })`, E0594: a kept closure is `Fn`; Kotlin prints `3`, `3`),
-    and a consumed fn parameter handed on to a callee keeping it (`fn
-    caller(g: (x: Int) -> Int) => !g { let k = keeper(g) … }`, E0599:
-    `g` is rendered `&mut dyn FnMut`). A fn parameter returned through a
-    local (`let g = f; return g`, `let h = (x) -> f(x); return h`) is not
-    seen as kept (`returns_a_fn_param` walks the returned expressions only),
-    so it stays lent and fails rustc as at the baseline. Unowned.
-  - A `use` of a generic handler with an implicit inside a generic body
-    fails rustc E0277 (`T` not Send/Sync) and E0599, even at `T := Str`.
-    Unowned.
+  - ~~A closure kept past the call capturing a lent fn parameter (`stash`) fails rustc E0277~~: rendered (WP-X, COMPLETED.md's WP-X entry).
+  - ~~Two more kept-fn-value shapes fail rustc~~ (WP-X, COMPLETED.md's WP-X entry): a kept lambda assigning a capture is `rs-fn-field:writes-capture`; `caller(g)` → `keeper(g)` and `let g = f; return g` render; `let h = (x) -> f(x); return h` is "WP-X left".
+  - ~~A `use` of a generic handler inside a generic body fails rustc~~: refused (WP-X, COMPLETED.md's WP-X entry) (`rs-handle:generic-use`).
   - ~~A handler's constructor arguments are not held by its `use`~~:
     closed by WP-Q ([fate-held], `fate-poison:handler`). ~~A generic
     handler's state holding a projection is the same gap.~~ (Closed by
@@ -2003,12 +1986,7 @@ WP-C2 entry, "C2's first slice"):
 - **Found by WP-F-late's FL4c (not fixed; before FL4c too)**:
   - *(a copy of a writable view: the orchestrator's call (1) below, built
     by FL4e, COMPLETED.md.)*
-  - a pick over a literal's view in a pick's default fails rustc: `let j
-    = substr(xs, 0, 2) ?: substr("zz", 0, 1) ?: ""` stored in a list
-    (`add(ls, …)`) is `E0716` (the `String::from("zz")` temporary is
-    dropped while borrowed), though the checker accepts it (it did with
-    the rootless wildcard too); the Rust backend's [rs-loop-temp] hoist
-    does not reach a nested pick's subject.
+  - ~~a pick over a literal's view in a pick's default fails rustc E0716~~: rendered (WP-X, COMPLETED.md's WP-X entry).
 - **Found by WP-F-late's fifth slice (not fixed)**: a struct literal whose
   only view is held deeper than a field's own projection held nothing
   before FL4b (`Bag { ws: List(window(q, 0), …) }` was linked to no root:
@@ -2449,14 +2427,7 @@ WP-C2 entry, "C2's first slice"):
     `get` and `is`, is refused `rs-slot-root:position` and also
     `rs-iter-place:unsupported` (the handle is not found for a `LentMut`
     argument, and the call is read as handing out places); Kotlin runs it.
-  - **A list-rooted fn writing elements through a callback over a
-    read-only list parameter fails rustc**: `fn zip_heal<T, U>(xs:
-    List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) ->
-    None)`, called over two lists of positions, checks and runs on Kotlin,
-    and Rust passes `&mut xs[h]` with `xs: &Vec<T>` (E0596). The
-    `Mut List<…>` form renders (run data `types/root_slots.sv`). Not
-    taken by WP-J (still E0596 at `1c89c890`): open, after the
-    roots-in-types build (the rooted list's lending, or a refusal).
+  - ~~A list-rooted fn writing elements through a callback over a read-only list parameter (`zip_heal`) fails rustc E0596~~: refused (WP-X, COMPLETED.md's WP-X entry) (`rs-canbe-proj:elem-written`).
 - **WP-J4's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J4 entry):
   1. **Which locators take `Placed`** (`placed::placed_var`): a top-level
@@ -2556,11 +2527,7 @@ WP-C2 entry, "C2's first slice"):
 - **WP-J5a left** (J5b built the rest: §7's `kept-callback`, N8, N10,
   the `types/generic_proj.sv` rewrite, `types/free_binding.sv`'s flips,
   `h3`):
-  - **A lambda's parameter assigned whole fails kotlinc** (`'val' cannot
-    be reassigned`): `bump(hurt, (x) -> { x = h; x.hp = 70 })` checks, and
-    Rust rebinds its copy (run data `types/free_callbacks.sv`, Rust only).
-    Owner: the Kotlin backend (a `var` copy of an assigned lambda
-    parameter). Not WP-J's.
+  - ~~A lambda's parameter assigned whole fails kotlinc~~: rendered (WP-X, COMPLETED.md's WP-X entry) ([kt-lambda-param-var]).
 - **WP-J5b's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J5b entry):
   1. **Clauses 1 and 2 read every variable no slot touches** bound to a
@@ -2619,12 +2586,7 @@ WP-C2 entry, "C2's first slice"):
   - `rs-generic-proj:shape`'s cases have no remover yet (the union case
     was removed by J6); `rs-generic-proj:host` was retired by WP-I.
   - §7's clause 3 second half stays defensive (case (ii), unreachable).
-  - **Found, not WP-J5b's**: a writable slice handed to a generic,
-    `walk(slice(squad), () -> { let _x = h.hp })` with `walk<It>(it: It,
-    f: () -> None)`, fails rustc E0308 (`expected &Vec<Player>, found
-    &&mut [Player]`): the IR erases the call's type argument to `Mut
-    Array<Mut Player>` (`borrow_as`), so nothing marks it a view, as
-    before J5b. Unowned.
+  - ~~A writable slice handed to a generic (`walk(slice(squad), …)`) fails rustc E0308~~: rendered (WP-X, COMPLETED.md's WP-X entry).
 - **WP-J6's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-J6 entry):
   1. **The arms are read off the arguments where the binding records
@@ -2672,20 +2634,12 @@ WP-C2 entry, "C2's first slice"):
 - **WP-J6 left**:
   - ~~Kotlin compares a mixed union's wrappers; the same call over a struct
     fails kotlinc~~ — fixed by WP-KT (COMPLETED.md, [kt-mixed-arg]).
-  - **A `Set` of mixed values fails rustc** (found by WP-KT's review, not
-    fixed): `let s = Mut Set(w)` then `contains(s, u)`, `u, w: proj(xs)
-    Str | Str`: E0282 on the `?hash` fill's closure (`&mut |__a0_| { …
-    Hash::hash(&__a0_[..], …) }`, untyped) and E0308 at
-    `contains_platform_(&s, &u, …)` (expected `&&Union2<&str, String>`).
-    Run data `types/mixed_unions.sv#a_set_of_mixed_values_is_searched_by_value`,
-    Kotlin only (prints `true`, [proj-mixed-eq]). `u != w` agrees on both
-    (`false`). A tuple holding a mixed value is refused by the checker
-    ("cannot store `w`, a projection of `xs`"). Owner: the Rust backend
-    (no work package scheduled).
+  - ~~A `Set` of mixed values fails rustc~~: refused at 343ac166 (`rs-generic-proj:shape`; emit data `types/mixed_args.sv`, WP-X).
   - **Refused by `rs-mixed-arg:arms`, Kotlin runs them**: a bare lent
     `T` beside a slot bound arm by arm (`hp_or(u, w, f)`), and a mixed
     value at a `proj(?r) T?` while `T` is the union (`longer(u, w)`). The
-    second's callee also fails rustc on its own, mixed or not: `longer`'s
+    second's callee no longer fails rustc on its own (over one arm it runs
+    at 343ac166, run data `regressions/rendered_rustc_failures.sv`, WP-X); `longer`'s
     body `eq(a, b)` renders `eq__TOpt_TOpt_::<&T>(&Some(a.clone()), b, …)`
     (E0308, at e26f3863 too). Unowned.
   - **A place of a mixed union does not narrow arm by arm**: `let s =
@@ -2769,17 +2723,12 @@ WP-C2 entry, "C2's first slice"):
     roots stays the checker's refusal on every backend
     (`proj-handle:several-roots`); a "one of" position needs a tag per
     value and a root per alternative for one slot. Open, not scheduled.
-  - **A writable slice handed to a generic** (`walk(slice(squad), () ->
-    { let _x = h.hp })`) fails rustc E0308 ("WP-J5b left"). Open, after
-    the roots-in-types build.
+  - ~~**A writable slice handed to a generic**~~: rendered (WP-X, COMPLETED.md's WP-X entry).
   - **A lambda answering a view that carries its path** is refused
     (`rs-view:unsupported`; "WP-J7 left"). Open, after the roots-in-types
     build.
-  - **A list-rooted fn writing through a callback over a read-only list
-    parameter fails rustc E0596** (`zip_heal` over `List<proj(?a) T>`;
-    "WP-J3 left"), and **a declared list-of-places parameter beside its
-    root fails rustc E0499** (`count(squad, hurt)`; "WP-C4 left"). Open,
-    after the roots-in-types build.
+  - ~~`zip_heal` over read-only lists (E0596) and `count(squad, hurt)`
+    (E0499)~~: refused and rendered (WP-X, COMPLETED.md's WP-X entry).
   - **An internal error beside the expected independence error**
     (checker defect 3 of the Rust rendering record §9.3): `judge(hurt2,
     squad, (q) -> (get(q, 0) ?: unreachable!()).hp < 2)`, with
@@ -2853,14 +2802,7 @@ WP-C2 entry, "C2's first slice"):
     `(Unknown) -> Unknown`, [type-unknown-lenient]), so `h3b((p) ->
     copy(p), a)` is too. Pre-existing; owner: the call's argument order
     (check a lambda after the arguments that bind its expected type).
-  - **A declared list-of-places parameter beside its root fails rustc**:
-    `fn count(squad: List<Mut Player>, hurt: Mut List<proj(squad) Mut
-    Player>) -> Int`, called `count(squad, hurt)` with `hurt =
-    filter(squad, …)`, checks (and runs on Kotlin) but the Rust call passes
-    `&mut squad` twice (`count(&mut squad, &mut hurt, &mut squad)`, E0499:
-    the hidden root beside the explicit one). Pre-existing; not taken by
-    WP-J (still E0499 at `1c89c890`): open, after the roots-in-types
-    build (the anchored root is the explicit parameter).
+  - ~~A declared list-of-places parameter beside its root (`count(squad, hurt)`) fails rustc E0499~~: rendered (WP-X, COMPLETED.md's WP-X entry).
   - WP-A2's `type!` note is narrowed: `type!(p: proj(squad) Mut Player)`
     over a `for` element and `type!(hurt: Mut List<proj(squad) Mut
     Player>)` hold; `type!(e: proj(squad) Emitted Mut Player | Finished)`
@@ -2969,15 +2911,7 @@ WP-C2 entry, "C2's first slice"):
      needs a new declaration form (user, agreed). Owner: WP-M (widened).
   4. Kotlin's mixed-union comparison (J6's finding) is fixed soon: owner
      WP-KT (ROOTS_BUILD_PLAN.md). Done (COMPLETED.md's WP-KT entry).
-- **Found preparing WP-I's checkpoint** (open; still failing after WP-I,
-  re-run 2026-11-24): a Salvo fn `fn total_ro(xs: List<proj(?r) Fighter>)`
-  given an owned `List(Fighter {…})` emits `total_ro(&ro)` against
-  `&Vec<&Fighter>`, which rustc rejects (E0308) with no Salvo diagnostic
-  (a [backend-never-wrong] defect). The user's answer for hosts (render a
-  concrete element generically, `T: Proj<R, Fighter>`, after WP-S) is the
-  same rendering for Salvo fns; WP-I kept the host refusal
-  (`rs-host-abi:concrete-element`, WP-I's agent's call 3) and did not build
-  it for either.
+- ~~`total_ro(xs: List<proj(?r) Fighter>)` given an owned list fails rustc E0308~~: refused (WP-X, COMPLETED.md's WP-X entry) (`rs-slot-root:concrete-element`).
 - **The root bundle, to revisit (user, 2026-11-21)**: `It(?i)` given a
   struct type with several roots is refused on Rust
   (`rs-slot-root:two-roots`): a generic fn cannot take one hidden root per
@@ -3067,19 +3001,7 @@ WP-C2 entry, "C2's first slice"):
   a field place whose type has roots of its own, and a view over several
   fields of one root are moot with WP-L3's refusal, which needs no exit
   check and walks a link's path whatever its types hold; still open:)*
-  - A view over a `Mut` parameter, read through its writable field, fails
-    rustc (E0596), with or without a qualifier (found by WP-L2, open at
-    `6cd00a53`):
-    ```salvo
-    struct V(r) { p: proj(r) Mut P }
-    fn view(p: Mut P) -> V(p) { return V { p: p } }
-    fn viewed(x: Mut P) [Console] -> None => x: Mut {
-        let v = view(x)
-        v.p.hp = 0
-        println(status(v.p))      // rustc: `&*&mut x` with `x: &mut P`
-    }
-    ```
-    Over a local `x` it runs (`writes_drop_state.sv`).
+  - ~~A view over a `Mut` parameter, read through its writable field, fails rustc E0596~~: rendered (WP-X, COMPLETED.md's WP-X entry).
 - **WP-E1's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-E1 entry):
   1. **A pick whose right side escapes is a locator** (`locator` in
@@ -3370,26 +3292,14 @@ WP-C2 entry, "C2's first slice"):
   - ~~Checker: an unslotted `Mut List<proj(list) T>` result over an owned
     list answers borrows, not places~~ — fixed by S2 (positions.rs
     `elem_roots` takes any type parameter at `list: List<T>`).
-  - **Found (not S2r's): a generic body's `insert_at(out, at, x)` into `let
-    out: Mut List<proj(list) T> = Mut List()` beside a read of `out`'s
-    elements fails rustc** (E0308: the `let` is unannotated, a nested
-    projection, and rustc infers `Vec<T>` from the read), slotted or not.
-    A [backend-never-wrong] defect; repro: `ssort_by<T>(list:
-    List<proj(?root) T>, cmp: (T, T) -> Int) -> Mut List<proj(list)
-    proj(?root) T>` inserting each element at the first index `cmp` puts
-    after it.
+  - ~~A generic body's `insert_at` into an empty `Mut List<proj(list) T>` beside a read of it fails rustc E0308 (`ssort_by`)~~: rendered (WP-X, COMPLETED.md's WP-X entry).
 - **WP-S left**:
   - **Rust: an owned place joined with a projection at a bare `T`** (S1,
     Q-G1: `same(q, d)` binds `proj(squad | d) Player`) is
     `rs-generic-proj:shape`: the place would be lent as a borrow of a
     borrow (`&&d`), which the call site does not build yet. Kotlin runs it
     (run data `types/free_binding.sv`).
-  - **Found (not WP-S's): a closure over a kept implicit fails rustc**:
-    `later<T>(x: T, ?to_str: (v: T) -> Str) -> () -> Str => x { return ()
-    -> to_str(x) }` called `later("b")` (an owned `T`) is E0277 (`dyn
-    FnMut(&T) -> String` is not `Send`/`Sync` inside the `Arc` closure).
-    Kotlin runs it. A [backend-never-wrong] defect: the closure needs the
-    implicit's rendering as an `Arc<dyn Fn + Send + Sync>`, or a refusal.
+  - ~~A closure over a kept implicit (`later("b")`) fails rustc~~: runs at 343ac166 (run data `functions/kept_fn_values.sv`, WP-X).
 - **WP-S2's agent's calls** (roots-in-types build), to confirm
   (COMPLETED.md's WP-S2 entry). Calls 1–4 are the orchestrator's
   (2026-11-24), on the first S2 run's stop points:
@@ -3566,11 +3476,7 @@ WP-C2 entry, "C2's first slice"):
     too (an iterator binding declaring roots), as at the baseline; ~~the
     checker accepts a write through its elements (WP-Q)~~ (refused since
     WP-Q, `fate-poison:loop-source`).
-  - **Found (not S3's; at the baseline too): an adaptor bound to a local
-    and left unused, then a write to its source, fails rustc** (E0502:
-    `let f2 = filtering(iter(squad), …)`, then `for p in filtering(iter(squad),
-    …) { p.hp = … }`; the bound adaptor's `Drop` keeps its borrow of `squad`
-    to the end of the scope). A [backend-never-wrong] defect; Kotlin runs it.
+  - ~~An adaptor bound to a local and left unused, then a write to its source, fails rustc E0502~~: rendered (WP-X, COMPLETED.md's WP-X entry).
   - **Found (not S3's; at the baseline too): an adaptor over `mapping`'s
     owned results of a non-Copy type fails to resolve its `?Next`**
     (`filtering(mapping(iter(words), (w) -> "${w}!"), (w) -> w != "b!")`,
@@ -3796,6 +3702,68 @@ WP-C2 entry, "C2's first slice"):
     by WP-D: `Checker::replies_with` reads struct fields and aliases;
     checker data
     `slots/free_binding.sv#a_generic_reply_in_a_struct_or_alias_refuses_a_projection`).
+
+- **WP-X's agent's calls** (roots-in-types build), to confirm
+  (COMPLETED.md's WP-X entry):
+  1. **Rendered where the rendering was local, refused otherwise**:
+     refused on Rust, Kotlin running them, are a kept lambda assigning a
+     capture (`rs-fn-field:writes-capture`: rendering it needs shared
+     mutable captures, `Arc<Mutex<…>>`), a `use` of a handler at the
+     enclosing fn's type variable (`rs-handle:generic-use`: a `'static`
+     handler cannot hold a borrow), an element of a read-only list
+     parameter lent `&mut` (`rs-canbe-proj:elem-written`, as the `for` form
+     already was) and an owned list at a concrete list of projections
+     (`rs-slot-root:concrete-element`: the generic rendering is the user's
+     answer for hosts, not built).
+  2. **What hands a fn parameter on** (`hands_on_a_fn_param`): an argument
+     at a callee that keeps its callbacks, at a consumed parameter not typed
+     as a fn (a bare `T`), or a `return` of a fn-typed result, through
+     lambdas capturing or calling it and the `let`s binding either; a
+     fixpoint over every fn of the program, so a call cycle answers as its
+     longest chain does. Over-approximate: a parameter so handed is owned
+     for every caller, as one returned is.
+  3. **An unused bound adaptor is dropped after its `let`** only for a
+     struct the bundle names (`names_bundled`, the predicate the `for`
+     pass's drop uses), so no other value is dropped early.
+  4. **A string literal is passed as `"…"` only where the result's roots
+     name the parameter** (`substr`, `get` over a string), which leaves
+     every other `&String::from(…)` (and every golden) as it was.
+  5. **A lambda's parameter assigned whole is Kotlin's to render**
+     ([kt-lambda-param-var]), not refused by [fn-param-const]: the checker
+     declares a lambda's parameters as locals, and the run data asserts
+     Rust's rebinding, so the rule was read as a declared fn's. Extending
+     [fn-param-const] to lambdas is the user's call (WP-X left).
+  6. **One commit for X1, X2 and X4**: the slices share `body.rs` and
+     `messages.rs`, and the repository stages whole files.
+- **WP-X left** (each checks; neither backend runs it):
+  - **A lambda bound with no expected type** (`fn ret2(f: (x: Int) -> Int)
+    -> (x: Int) -> Int => !f { let h = (x) -> f(x); return h }`): `x` is
+    typed `?` with no diagnostic; Rust reports "a value of type `?` reached
+    rust code generation", kotlinc "argument type mismatch: actual type is
+    'Any'". A checker question for the user (no rule says how such a
+    parameter is typed, or that it must be written): infer it from the
+    `let`'s later use, or refuse an unannotated parameter with no expected
+    type ([type-unknown-lenient] needs its one diagnostic).
+  - **A named fn at a mixed fn-type result** (`h4(a, copy)`, "WP-C4
+    left"): Kotlin passes `{ __a0_ -> __a0_ }` where a `Union2<Player,
+    Player>` is answered, and Rust instantiates `proj(?s) T | T` at `T :=
+    &Player`, both arms a borrow, against `w: Union2<&Player, Player>`
+    (E0308). Rust needs the owned arm's representation apart from `T`'s.
+  - **A `?Next` filled by name with a step of the program's own** at an
+    element-generic callee ("WP-G's agent's calls", call 5): `both(…, next
+    = step)` is the IR's "no `to_str` for `?` in an interpolation" on both,
+    `each_mut(…, next = step)` Rust's `?` type and kotlinc's unresolved
+    `hp`: the fill's element type is not inferred (a checker gap).
+  - **Owned callbacks recursing through a lambda built in the body** (`a`
+    calls `b((x) -> x * 2, 0)`, `b` hands its `g` to `a`; Rust emit data
+    `functions/kept_fn_values.sv#a_call_cycle_hands_on_a_fn_parameter`):
+    each owned fn parameter is an `impl Fn`, so the lambda's type grows
+    with every instantiation and rustc stops at its recursion limit
+    (before WP-X `b`'s lent `g` failed E0277 instead). Kotlin runs it.
+    Rendering owned callbacks as `Arc<dyn Fn + Send + Sync>` would end it.
+  - **A generic body reassigning an unannotated pick local in a loop**
+    (`largest`, "WP-S4 found"): kotlinc's two `else` arms, rustc's write
+    into the list (E0308).
 
 **DECISION (raised by the orchestrator in the explicit-roots run, to
 design with the user): roots in the checker's types.** P1 built root slots

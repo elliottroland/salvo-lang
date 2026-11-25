@@ -185,6 +185,20 @@ pub fn pos_list_root(t: &Ty) -> Option<(Ty, Ty)> {
     Some((Ty::named_plain("List", vec![e.clone()]), e))
 }
 
+/// [rs-pos-list] The parameter a list-of-places parameter's positions are
+/// in, when it is another of the fn's own (`hurt: Mut List<proj(squad) Mut
+/// Player>` beside `squad: List<Mut Player>`): they resolve there, so the
+/// fn takes no hidden root for it, and a call passes none.
+pub fn pos_list_param_root(params: &[Param], i: usize) -> Option<usize> {
+    let Ty::Named { args, .. } = params.get(i)?.ty.strip_quals() else { return None };
+    let roots = args.first()?.own_roots();
+    let [Ty::ValueRef { path, at, .. }] = roots.as_slice() else { return None };
+    if !at.is_empty() {
+        return None;
+    }
+    params.iter().position(|p| p.local.0 == *path).filter(|&j| j != i && matches!(params[j].ty.strip_quals(), Ty::Named { name, .. } if name == "List"))
+}
+
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-pos-list] Binds a fn's list-of-places parameters (`ps:
     /// List<proj Mut Player>`, root elided) to their hidden roots, lent
@@ -193,6 +207,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         for (i, p) in params.iter().enumerate() {
             if !super::body::is_pos_list(&p.ty) {
+                continue;
+            }
+            if let Some(j) = pos_list_param_root(params, i) {
+                self.f.pos_lists.insert(p.local.0.clone(), super::paths::Handle { root: params[j].local.0.clone(), steps: Vec::new() });
                 continue;
             }
             let Some((c, _)) = pos_list_root(&p.ty) else { continue };

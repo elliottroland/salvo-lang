@@ -69,7 +69,8 @@ fn main() [use] {
 
 //--- a_set_of_mixed_values_is_searched_by_value
 // [proj-mixed-eq] A view of `"#3"` is found in a set holding an owned
-// `"#3"`. Rust fails rustc here (ROADMAP §0ce, "WP-J6 left").
+// `"#3"`. Rust refuses it (`rs-generic-proj:shape`: the set keeps a
+// `?hash` closure over the union; Rust emit data `types/mixed_args.sv`).
 // BACKENDS: kotlin
 fn label(n: Int) [] -> Str {
     return "#${n}"

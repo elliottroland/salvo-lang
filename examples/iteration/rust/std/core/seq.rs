@@ -60,7 +60,7 @@ pub fn map__List_Fn_<T: Clone, U: Clone, E: Clone>(e_: &E, list: &Vec<T>, f: &mu
 }
 
 pub fn filter__List_Fn_<'a_, T: Clone, E: Clone>(e_: &E, list: &'a_ Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<&'a_ T> {
-    let mut out = vec![];
+    let mut out: Vec<&T> = vec![];
     for mut x in list.iter() {
         if keep(e_, x) {
             crate::std_core_list::add_platform_(&mut out, x);

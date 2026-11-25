@@ -567,7 +567,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `&` otherwise.
     pub fn render_path(&mut self, root: &str, steps: &[SStep], mutable: bool) -> String {
         // [rs-view] A path into a view's writable field is one at its root.
-        let (root, steps) = self.norm_view(root, steps);
+        let (vroot, steps) = self.norm_view(root, steps);
+        // A view's field over its whole root, a reference parameter: the
+        // place it refers to (`&*&mut x` would lend the reference itself).
+        let root = if vroot != root && steps.is_empty() && matches!(self.f.kinds.get(&vroot), Some(Kind::Ref | Kind::RefMut)) { format!("(*{vroot})") } else { vroot };
         let steps = &compose_ranges(&steps)[..];
         let mut out = root.clone();
         for (i, s) in steps.iter().enumerate() {

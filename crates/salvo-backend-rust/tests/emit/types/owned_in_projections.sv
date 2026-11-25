@@ -199,3 +199,21 @@ fn main() [use] {
     let q = Pair { first: size(xs) + 1, second: 2 }
     println(q.first + q.second)
 }
+
+//--- an_owned_list_at_a_concrete_list_of_projections_is_refused
+// [rs-slot-root] `xs` is a list of borrows on Rust; an owned list is not
+// one (the Kotlin backend runs it). A list `filter` answered renders (run
+// data `types/owned_in_projections.sv`).
+struct Fighter { name: Str, hp: Int }
+
+fn total_ro(xs: List<proj(?r) Fighter>) -> Int {
+    let n = 0
+    for x in xs { n = n + x.hp }
+    return n
+}
+
+fn main() -> None {
+    let ro = List(Fighter { name: "a", hp: 3 }, Fighter { name: "b", hp: 4 })
+    //~ refused[rs-slot-root:concrete-element]
+    let _a = total_ro(ro)
+}
