@@ -392,9 +392,18 @@ fn a_literals_index_is_not_anothers(s: Str, t: Str) [] -> Char => s, t {
     return t.read_char(cursor.pos)
 }
 
+// A copy keeps its view's roots, so a cursor copied from `a` is in `a`'s
+// slot and cannot take a copy of `b`, in another.
+fn the_cursor_reassigned(a: Cursor(?r), b: Cursor(?r2)) [] -> Char => a, b {
+    let cursor = copy(a)
+    //~ error[var-no-widen:roots]
+    cursor = copy(b)
+    return cursor.str.read_char(cursor.pos)
+}
+
 // A cursor variable given another value: an index read from the old one is
 // not kept, since the variable's `str` is a different string now.
-fn the_cursor_reassigned(a: Cursor(?r), b: Cursor(?r)) [] -> Char => a, b {
+fn the_cursor_reassigned_in_its_slot(a: Cursor(?r), b: Cursor(?r)) [] -> Char => a, b {
     let cursor = copy(a)
     let i = cursor.pos
     let _ok: Char = cursor.str.read_char(i)

@@ -159,7 +159,7 @@ fn peek(a: Run<Int>(?a2), b: Reader<Int>(?a3)) -> Int { return b.items[0] }
 
 fn both_read(a: Reader<Int>(?a2), b: Reader<Int>(?a3)) -> Int { return a.items[0] + b.items[0] }
 
-fn through(a: Run<Int>(?a2), b: Run<Int>(?a3), f: (x: Run<Int>, y: Run<Int>) -> None) -> None {
+fn through(a: Run<Int>(?a2), b: Run<Int>(?a3), f: (x: Run<Int>(?a2), y: Run<Int>(?a3)) -> None) -> None {
     f(a, b)
 }
 
@@ -261,7 +261,7 @@ fn fill3(v: Window<Mut Cell>(?d)) -> None {
     v.deque.items[k].v = 3
 }
 
-fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>) -> None) -> None {
+fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>(?d)) -> None) -> None {
     f(w)
 }
 
@@ -269,7 +269,7 @@ fn total(q: Deque<Mut Cell>) -> Int {
     return q.len
 }
 
-fn run(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>, g: () -> Int) -> None) -> None {
+fn run(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>(?d), g: () -> Int) -> None) -> None {
     //~ error[proj-independent:shared]
     f(w, () -> w.deque.len)
 }

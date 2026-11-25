@@ -482,7 +482,9 @@ add(zs, 6)           // fine, and ys is untouched
 
 The escape hatch is one word: the standard library's
 [`copy`](../../lib/std/core/basic.sv#fn-copy) duplicates a value, leaving the
-source untouched and producing a fresh value with no links. Its parameter
+source untouched and producing a fresh value with no links (except a
+copy of a view, which is in the view's roots, since it holds the same
+borrows: see [Projections](Projections.md)). Its parameter
 says `proj(?root) T` because a projection is exactly what `copy` is *for*,
 and an owned value fits a root slot too (its `root` is then `None`), so
 `copy` of anything works. The slot takes one level off what it is given,

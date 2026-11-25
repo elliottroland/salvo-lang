@@ -478,6 +478,22 @@ fn all(cs: List<Cursor>) -> Int {
     return size(cs)
 }
 
+// A fn type's parameter in a signature writes its view's roots too: a slot
+// of the enclosing signature, which the call binds.
+//~ error[proj-root-slot:unsaid]
+fn apply(c: Cursor(?l), f: (v: Cursor) -> Int) -> Int {
+    return f(c)
+}
+
+fn applied(c: Cursor(?l), f: (v: Cursor(?l)) -> Int) -> Int {
+    return f(c)
+}
+
+//~ error[proj-root-slot:unsaid]
+fn made(xs: List<Int>) -> (v: Cursor) -> Int {
+    return (v) -> copy(v.at)
+}
+
 fn counted(xs: List<Int>) -> Int {
     // A local's type may leave its roots off: its initializer gives them,
     // here none, since a Copy scalar holds no place.

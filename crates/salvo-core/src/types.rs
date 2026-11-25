@@ -1045,6 +1045,23 @@ pub fn temp_root(text: String, id: u32) -> Ty {
     Ty::ValueRef { path: text, roots: vec![id], at: vec![String::new()] }
 }
 
+/// [proj-root-const] The id of the constant root: the place a string
+/// literal's text lives in, for the whole program (Rust's `'static`). It is
+/// a temporary's in all but lifetime: no binding links to it, and nothing
+/// writes it.
+pub const CONST_ROOT_ID: u32 = u32::MAX;
+
+/// [proj-root-const] The constant root, spelled `'static`: no name a
+/// program declares can be spelled so.
+pub fn const_root() -> Ty {
+    Ty::ValueRef { path: "'static".to_string(), roots: vec![CONST_ROOT_ID], at: vec![String::new()] }
+}
+
+/// [proj-root-const] Whether a root reference is the constant root.
+pub fn is_const_root(r: &Ty) -> bool {
+    matches!(r, Ty::ValueRef { roots, .. } if roots.as_slice() == [CONST_ROOT_ID])
+}
+
 /// [proj-root-temp] Whether a root reference names a temporary.
 pub fn is_temp_root(r: &Ty) -> bool {
     matches!(r, Ty::ValueRef { roots, .. } if roots.len() == 1 && roots[0] >= TEMP_ROOT_BASE)
@@ -1101,7 +1118,9 @@ pub fn is_subtype_but_links(a: &Ty, b: &Ty) -> bool {
 /// a fn type's parameter by name). `proj(a) X <: proj(a | b) X`, and nothing
 /// else (design §3.9).
 pub fn link_fits(have: &Ty, want: &Ty) -> bool {
-    link_roots(have).iter().all(|r| link_roots(want).iter().any(|w| same_root(r, w)))
+    // [proj-root-const] The constant root lives as long as any root, so a
+    // view into it fits wherever a root is asked.
+    link_roots(have).iter().all(|r| is_const_root(r) || link_roots(want).iter().any(|w| same_root(r, w)))
 }
 
 /// [proj-type] Whether a projection's chain of links `have` (outermost

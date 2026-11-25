@@ -833,6 +833,47 @@ Conventions:
     parameter's or a lambda parameter's roots; a `let` is checked once the
     statement is, and not when it was refused. Slots and fn types'
     parameters reach types in WP-C2 and WP-E.
+* [proj-root-const] **A string literal's text is in the constant root**
+  (user, 2026-11-24, after WP-F-late's FL4b): a temporary argument that is
+  a string literal with no interpolation stands for the constant root
+  (`types::const_root`, id `types::CONST_ROOT_ID`), so `substr("hello", 1,
+  3)` is `proj('static) Str?` (`word(…)` over a literal alike). It lives
+  for the whole program, like Rust's `'static`, and is **spelled
+  `'static`**, which no name can be (agent's call). It **fits wherever a
+  root is asked** (`types::link_fits` skips it on the fitting side: a
+  written root, a slot, a container's element root; `proj(xs | 'static)
+  Str` fits `proj(xs) Str`), and it is a temporary's root in every other
+  respect (`types::is_temp_root` holds of it): no binding links to it, so
+  nothing poisons it (a literal is never written), the consistency check
+  skips it, and IR erasure drops it, so the backends see the borrow as
+  before. A literal at a writable (`Mut`) parameter stands for no root
+  (`call_link_args`: nothing writes the constant root). A local the
+  program did not type (inferred, or fixed by its first write) whose every
+  root is the constant root takes a value differing only in roots by
+  widening (`Checker::widen_const_rooted`: `k = substr(xs, 0, 1) ?: ""`
+  after `let k = substr("hello", 0, 1) ?: ""` makes `k` a `proj(xs |
+  'static) Str`, its declared and narrowed type, so a loop walks again
+  with it), a first write of only literals' views leaves a written
+  type's roots open (`first_write_roots`), and an inferred local that is
+  no projection and whose only roots are the constant root (`Mut
+  List(substr("a", 0, 1) ?: "")`) is open from its `let` (its roots
+  unsaid until its first write, as a written type's), so none refuses a
+  program the rootless wildcard accepted. Binding, returning or storing a view of
+  the literal directly is still refused [proj-anywhere] (the Rust backend
+  makes the literal a temporary `String`).
+* [proj-copy-view] **A `copy` of a view keeps the view's roots and is
+  linked to them** (user, 2026-11-24, after WP-F-late's FL4b): `let d =
+  copy(c)` with `c: Cursor(xs)` is `Cursor(xs)` (`copy<T>`'s `T` is bound
+  to the view's type), and `d` holds what `c` holds: the links of `c` to
+  each local root its type names outside fn types, held and borrowed
+  (`Checker::copied_view_roots` in `links_for_value_base_with`; a
+  `Cursor(xs)?`, a `List<Cursor(xs)>`, a `List<proj(xs) Str>` and a dot
+  call `c.copy()` alike), so a write to `xs` ends `d`
+  (`fate-poison:shared-root`), as both backends' copies of a read-only
+  view keep the borrow. A copy of a view parameter is in the parameter's
+  slots. A copy of a *writable* view (`Window<Mut Cell>(q)`, a `proj(d)
+  Mut` field) is not settled: Kotlin's copy is deep there [kt-copy] (a
+  deque of its own) and Rust refuses it (ROADMAP §0ce, found by FL4c).
 * [proj-root-none] **A struct root that holds no place is an explicit
   `None` root** (user, 2026-11-24, F-late's question 1, option (a);
   WP-F-late's slice FL3), `Ty::Link([])`, shown and written `None`
@@ -12266,7 +12307,8 @@ between endpoints and delivers what arrives into the scheduler.
   (`proj(p)` [proj-readonly-return]), in which case the result
   links to the argument; a fn returning a projection of a kept
   parameter *without* the annotation must `copy` internally.
-  `copy(...)` produces an unlinked value [copy-fn].
+  `copy(...)` produces an unlinked value [copy-fn], except that a copy
+  of a view keeps the view's links to its roots [proj-copy-view].
   * Provenance is static: bare identifiers and field/index/`!` chains
     over one. Values built by calls, literals, operators, or branch
     expressions are independent.
@@ -14475,7 +14517,12 @@ between endpoints and delivers what arrives into the scheduler.
     In a body (a `let` annotation, a constructor's type argument) an
     omitted struct root is inferred as an omitted type argument is: `let c:
     Cursor = Cursor { … }` is `Cursor(xs)`. (`Checker::refuse_unsaid_view_roots`.)
-    A fn type's parameters inside a signature are not checked yet (WP-F's
+    A fn type's parameter inside a signature (a parameter's, an
+    implicit's or the result's fn type, nested ones included) names them
+    too (user, 2026-11-24, after WP-F-late's FL4b): `f: (v: Window<Mut
+    Cell>) -> None` is `proj-root-slot:unsaid`, `f: (v: Window<Mut
+    Cell>(?d)) -> None` a slot of the enclosing signature
+    (`fn_type_params`); a fn type's result is not checked (WP-F-late's
     agent's call).
   * **A signature's root slots** (user and orchestrator, 2026-11-18,
     Projections.md "Naming the root"; built 2026-11-18, P1 of the
@@ -15148,7 +15195,9 @@ between endpoints and delivers what arrives into the scheduler.
   copy<T>(value: T) -> T`, point 19) and is written with a slot until a
   kept bare `T` lends a union of projections (transitional, WIP.md) —
   duplicates a value: the argument is kept untouched, and the
-  result is a fresh owned value with no fate links. The parameter says
+  result is a fresh owned value with no fate links (but a view's copy,
+  which is in the view's roots and holds its links to them,
+  [proj-copy-view]). The parameter says
   `proj T` because a projection is exactly what `copy` is *for* — and
   `X <: proj X` [proj-type] means an owned value is accepted too. The
   binding un-projects one level and keeps the rest: `copy` of a

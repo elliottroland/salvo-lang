@@ -11640,6 +11640,30 @@ impl<'p, 'r> Checker<'p, 'r> {
             || (kept && param.is_proj() && Self::union_proj_fits(arg, param))
     }
 
+    /// [proj-root-const] For a local whose type the program did not write
+    /// (inferred, or fixed by its first write) and whose every root is the
+    /// constant root, given a value differing from it only in roots: the
+    /// local re-typed to take both (`proj('static) Str` given a `proj(xs)
+    /// Str` is `proj(xs | 'static) Str`). The constant root fits any root,
+    /// so the wider type loses nothing the local's reads relied on; a loop
+    /// walks again with it.
+    fn widen_const_rooted(&mut self, name: &str, value_ty: &Ty, target_ty: &Ty) -> Option<Ty> {
+        let v = self.lookup(name)?;
+        let unwritten = self.inferred_local(name) || self.write_fixed.contains(&v.id);
+        let roots = target_ty.roots_of();
+        if !unwritten || roots.is_empty() || !roots.iter().all(crate::types::is_const_root) || is_subtype(value_ty, target_ty) || !crate::types::is_subtype_but_links(value_ty, target_ty) {
+            return None;
+        }
+        let widened = crate::types::join_links(target_ty, value_ty);
+        if !(is_subtype(value_ty, &widened) && is_subtype(target_ty, &widened)) {
+            return None;
+        }
+        let v = self.lookup_mut(name)?;
+        v.declared = widened.clone();
+        v.narrowed = widened.clone();
+        Some(widened)
+    }
+
     /// [proj-type] Whether `name` is a local whose type was inferred: no
     /// parameter, no written `let` type.
     fn inferred_local(&self, name: &str) -> bool {
@@ -11690,6 +11714,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         for p in params.iter().filter(|_| params_too) {
             for r in all_type_refs(&p.ty) {
+                self.refuse_unsaid_view_roots(r, None);
+            }
+        }
+        // [proj-root-slot] A fn type's parameter in a signature writes its
+        // view's roots as a declared fn's does: a slot of the enclosing
+        // signature (`f: (v: Window<Mut Cell>(?d)) -> None`).
+        let written = params.iter().filter(|_| params_too).map(|p| &p.ty).chain(ret);
+        for fp in written.flat_map(fn_type_params).collect::<Vec<_>>() {
+            for r in all_type_refs(fp) {
                 self.refuse_unsaid_view_roots(r, None);
             }
         }
@@ -15737,7 +15770,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Some(have) = self.lookup(&name).map(|v| if self.write_fixed.contains(&v.id) { fill_roots_from(&v.narrowed, &v.declared).unwrap_or_else(|| v.narrowed.clone()) } else { v.narrowed.clone() }) else { continue };
             let Some(filled) = fill_roots_from_as(&have, &inst, self.open_roots.contains(&id)) else { continue };
             if self.open_roots.contains(&id) {
-                if self.has_unsaid_roots(&filled) || filled.to_string() == have.to_string() {
+                // [proj-root-const] The constant root fits any root, so a
+                // write of literals' views only leaves the roots open.
+                let filled_roots = filled.roots_of();
+                let const_only = !filled_roots.is_empty() && filled_roots.iter().all(crate::types::is_const_root);
+                if const_only || self.has_unsaid_roots(&filled) || filled.to_string() == have.to_string() {
                     continue;
                 }
                 self.open_roots.remove(&id);
@@ -15952,6 +15989,27 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [proj-copy-view] The locals a call to `copy` names as roots of the
+    /// value it answers, at any depth outside fn types (`copy(c)` at
+    /// `Cursor(xs)`, `Cursor(xs)?` or `List<proj(xs) Str>`: `xs`); `None`
+    /// for any other call, or a copy naming no local root.
+    fn copied_view_roots(&self, span: Span) -> Option<Vec<u32>> {
+        let decl = self.fn_decl_by_key(self.out.call_decl(self.key(span))?)?;
+        if !(decl.intrinsic && decl.name.name == "copy") {
+            return None;
+        }
+        let ty = self.out.ty_of(self.file_idx, span)?;
+        let ids: Vec<u32> = roots_outside_fn_types(ty)
+            .iter()
+            .filter_map(|r| match r {
+                Ty::ValueRef { roots, .. } => Some(roots.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        (!ids.is_empty()).then_some(ids)
+    }
+
     fn links_for_value_base(&self, value: &Expr, bind_span: Span) -> Vec<FateLink> {
         self.links_for_value_base_with(value, bind_span, true)
     }
@@ -16153,6 +16211,22 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(operand) = value.presence_unwrapped() {
             if matches!(operand, Expr::Call { .. }) {
                 return self.links_for_value(operand, bind_span);
+            }
+        }
+        // [proj-copy-view] A copy of a view holds what the view holds: the
+        // roots its type names (`copy(c)` with `c: Cursor(xs)` is
+        // `Cursor(xs)`, ended by a write to `xs`), not the view itself.
+        if let Expr::Call { callee, args, named, span, .. } = value {
+            if let (Some(roots), [arg]) = (self.copied_view_roots(*span), self.call_args(callee, args, named, *span).as_slice()) {
+                let mut links: Vec<FateLink> = Vec::new();
+                for mut l in self.links_for_value(arg, bind_span) {
+                    if roots.contains(&l.root_id) && !links.iter().any(|e| e.root_id == l.root_id) {
+                        l.borrowed = true;
+                        l.held = true;
+                        links.push(l);
+                    }
+                }
+                return links;
             }
         }
         // [proj-readonly-return] The result of a derived-return call borrows
@@ -30862,6 +30936,24 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
+                // [proj-root-const] An inferred container whose only roots
+                // are the constant root (`Mut List(substr("a", 0, 1) ?: "")`)
+                // is open: the constant root fits any, so its first write
+                // into a place fixes its roots ([proj-first-write]).
+                if let (false, Pattern::Ident(pid)) = (written_here, pattern) {
+                    if let Some(v) = self.lookup(&pid.name) {
+                        let roots = v.declared.roots_of();
+                        if !v.declared.is_proj() && !roots.is_empty() && roots.iter().all(crate::types::is_const_root) {
+                            let id = v.id;
+                            let open = unsay_links(&v.declared);
+                            if let Some(v) = self.lookup_mut(&pid.name) {
+                                v.declared = open.clone();
+                                v.narrowed = open;
+                            }
+                            self.open_roots.insert(id);
+                        }
+                    }
+                }
                 if ty.is_some() {
                     fn bound<'a>(p: &'a Pattern, out: &mut Vec<&'a Ident>) {
                         match p {
@@ -30933,6 +31025,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => target_ty.clone(),
                 };
                 let value_ty = self.check_expr(value, Some(&expect));
+                // [proj-root-const] A local whose roots only the constant
+                // root fixed takes the value's roots beside it.
+                let target_ty = match target {
+                    Expr::Ident(id) => self.widen_const_rooted(&id.name, &value_ty, &target_ty).unwrap_or(target_ty),
+                    _ => target_ty,
+                };
                 // [var-drop-assign] A variable takes a value with fewer
                 // qualifiers than it was declared with, and reads without them
                 // until a value gives them back (user decisions 2026-09-23,
@@ -42621,7 +42719,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let own = if own.is_empty() && places { self.field_base_roots(a) } else { own };
                 if own.is_empty() {
                     if let (true, Some(t)) = (places, arg_tys.get(i)) {
-                        return self.temp_root_of(a, t).map(|r| vec![r]);
+                        // [proj-root-const] Nothing writes the constant root:
+                        // a literal at a writable parameter stands for none.
+                        let writes = crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut");
+                        return self.temp_root_of(a, t).filter(|r| !(writes && crate::types::is_const_root(r))).map(|r| vec![r]);
                     }
                     None
                 } else {
@@ -42676,6 +42777,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// (`names()`; a long one `make(…)`). The same temporary checked again
     /// is the same root.
     fn temp_root_of(&self, arg: &Expr, ty: &Ty) -> Option<Ty> {
+        // [proj-root-const] A string literal's text is in the constant root.
+        if let Expr::Str { parts, .. } = arg {
+            if parts.iter().all(|p| matches!(p, StrExprPart::Text { .. })) {
+                return Some(crate::types::const_root());
+            }
+        }
         // A temporary holding projections of no known root may hold what
         // lives elsewhere (a callback's results): what is found in it is
         // left unsaid, as they are.
@@ -46830,6 +46937,34 @@ fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
 /// included (not inside fn types).
 fn all_type_refs(ty: &ast::Type) -> Vec<&TypeRef> {
     type_refs(ty, false)
+}
+
+/// The parameter types of every fn type written in `ty`, however deep
+/// (nested fn types' too).
+fn fn_type_params(ty: &ast::Type) -> Vec<&ast::Type> {
+    fn walk<'a>(ty: &'a ast::Type, out: &mut Vec<&'a ast::Type>) {
+        let in_ref = |r: &'a TypeRef, out: &mut Vec<&'a ast::Type>| r.args.iter().chain(&r.value_args).for_each(|a| walk(a, out));
+        match ty {
+            ast::Type::Named { qualifiers, base } => {
+                qualifiers.iter().chain(std::iter::once(base)).for_each(|r| in_ref(r, out));
+            }
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => {
+                qualifiers.iter().for_each(|r| in_ref(r, out));
+                walk(base, out);
+            }
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, out),
+            ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| walk(a, out)),
+            ast::Type::Fn { params, ret, .. } => {
+                out.extend(params.iter());
+                params.iter().for_each(|p| walk(p, out));
+                walk(ret, out);
+            }
+            ast::Type::Literal { .. } => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(ty, &mut out);
+    out
 }
 
 /// Every type reference written in `ty`: its qualifiers and bases and their

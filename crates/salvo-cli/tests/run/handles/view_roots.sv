@@ -31,7 +31,7 @@ fn bump_held(h: Holder<Int, Int>(?a, ?b)) -> None {
     h.pair.first[1] += h.n
 }
 
-fn apply(p: Pair<Int, Int>(?a, ?b), f: (p: Pair<Int, Int>) -> None) -> None {
+fn apply(p: Pair<Int, Int>(?a, ?b), f: (p: Pair<Int, Int>(?a, ?b)) -> None) -> None {
     f(p)
 }
 
@@ -115,7 +115,7 @@ fn bump(w: Window<Int>(?d)) -> None {
     w.deque.items[w.deque.head] += 10
 }
 
-fn twice(w: Window<Int>(?d), f: (w: Window<Int>) -> None) -> None {
+fn twice(w: Window<Int>(?d), f: (w: Window<Int>(?d)) -> None) -> None {
     f(w)
     f(w)
 }

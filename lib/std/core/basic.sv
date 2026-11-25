@@ -169,7 +169,9 @@ export intrinsic fn to_int(value: Byte) [] -> Int => value
 // Salvo moves values rather than sharing them, so `copy` is how a program
 // keeps a value and also hands it on, or stores an element it was only
 // lent. A linear value (one that must be used exactly once) cannot be
-// copied.
+// copied. A copy of a view (a struct declaring roots) is a view of the
+// same places: it holds the borrows the view holds, so a write to one of
+// those places ends the copy as it ends the view.
 //
 // ```
 // let a = Mut List(1, 2)

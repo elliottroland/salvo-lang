@@ -155,6 +155,82 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A copy of a view keeps its roots, a literal's text is in the constant root, and a fn type's view parameter writes its roots (WP-F-late's sixth slice, FL4c, of ROOTS_BUILD_PLAN.md; [proj-copy-view] [proj-root-const] [proj-root-slot])
+
+The user's answers after FL4b (ROADMAP §0ce), built. The wildcard, the
+bridge and the entry-gate assertion stay (the probe is not at zero); the
+rest is ROADMAP §0ce "Left by WP-F-late's first slice". Agent's calls
+19–22 there.
+
+- **`copy` of a view** ([proj-copy-view], user answer 1; at any depth outside
+  fn types after review: an optional view, a list of views, a dot call): `copy(c)` with
+  `c: Cursor(xs)` was typed `Cursor(xs)` already (`copy<T>`'s `T` binds
+  the view's type) but linked to nothing, which the debug consistency
+  check reported ("names the root `xs`, which its fate links do not
+  reach"), and a write to `xs` left the copy readable though both
+  backends' copies keep the borrow. `copied_view_roots` (a call resolved
+  to the `copy` intrinsic whose type names local roots) makes the copy hold
+  the argument's links to those roots, held and borrowed, so a write to
+  `xs` ends it (`fate-poison:shared-root`); no link to the view itself.
+- **The constant root** ([proj-root-const], user answer 2): a string
+  literal argument with no interpolation stands for `types::const_root()`,
+  spelled `'static`, in `temp_root_of`, so `substr("hello", 1, 3)` is
+  `proj('static) Str?`. Its id `CONST_ROOT_ID` (`u32::MAX`) is above
+  `TEMP_ROOT_BASE`, so it is a temporary's root in every other respect (no
+  binding links to it, the consistency check skips it, IR erasure drops
+  it: the backends see what they did); `link_fits` lets it fit any root.
+  Every program FL4a's review found newly refused under a temporary root
+  checks: a pick of one literal reassigned another's, a literal's view
+  stored in a `Mut List<proj(xs) Str>`, given to a `proj(xs) Str` local,
+  or joined with a projection into `xs`. Review found two it refused at
+  first, now accepted: a local rooted only in `'static` given a place's
+  view later widens (`widen_const_rooted`), and a first write of only
+  literals' views leaves a written type's roots open, as does an inferred
+  container rooted only in `'static` (`Mut List(k)`) at its `let` (call
+  23). A literal
+  at a `Mut` parameter stands for no root (nothing writes the constant
+  root).
+- **A fn type's view parameter** ([proj-root-slot], user answer 3):
+  `refuse_unsaid_signature_roots` also walks every fn type written in a
+  signature's parameters and result (`fn_type_params`, nested ones too),
+  so `f: (v: Window<Mut Cell>) -> None` is `proj-root-slot:unsaid`. Swept
+  and rewritten with the enclosing signature's slot: run data
+  `handles/views_held.sv` (`apply` twice, `each`), `handles/view_roots.sv`
+  (`apply` over `Pair<Int, Int>(?a, ?b)`, `twice`), Rust emit data
+  `handles/views.sv` (`apply` twice, `each` over `Mixed<Int>(?d, ?a)`),
+  checker data `places/independent.sv` (`apply`, `run`, `through` over
+  `Run<Int>(?a2)`/`(?a3)`); std, the examples and `modules/aws` had none.
+  Each program checks, emits and runs as before.
+- **Meaning sweep**: checker data `dependent/sibling_fields.sv`'s
+  `the_cursor_reassigned` gives its cursors two slots again (`?r`, `?r2`;
+  FL4b had given them one) and its `cursor = copy(b)` after `copy(a)` is
+  `var-no-widen:roots`, as the user's answer 1 says: the copy is in `a`'s
+  slot. Refused, the assignment does not happen, so the index claim the
+  case was about moved to a new case, `the_cursor_reassigned_in_its_slot`
+  (one slot, its `return-mismatch` as before). Every other checker-data and
+  run-data program checks and runs as before. New: checker data
+  `places/copy_and_const_roots.sv` (a copy ended by a write to its root, a
+  copy of a view parameter returned in its slot, copies of an optional
+  view, a list of views and a dot call ended alike, a literal's views
+  fitting a written root, a list's element root and a join, and a local of
+  literals' views widened by a place's view later), run data
+  `types/owned_in_projections.sv`'s `literals_views_fit_a_places_root` (both
+  backends; the nested pick over a literal it first held fails rustc, a
+  defect from before, ROADMAP §0ce) and three cases in
+  `places/views.sv`'s `a_signatures_view_names_its_roots` (a fn type's
+  parameter refused, written with the slot, and a result fn type's
+  parameter refused). A `type[…]` annotation cannot spell `'static` (no
+  program can), so the constant root's type is checked by what it fits.
+  Goldens, emitted code, `lib/platform`, `examples/*` and `modules/aws`
+  byte-identical. The rules saying a copy is unlinked ([copy-fn],
+  [fate-link]), Deductions-and-Ownership.md and std's `copy` doc now say
+  a view's copy is the exception.
+- **Found, not fixed** (ROADMAP §0ce): a copy of a writable view checks,
+  prints the deep copy's answer on Kotlin and is refused on Rust (a
+  question for the user); a nested pick over a literal's view fails rustc.
+- **The probe**: 27 bridge fills and 42 rootless expression types (36 and
+  50 after FL4b), measured before the new test cases.
+
 ### 2026-11-25 — View parameters, adaptor walks, picks' fields, `zip` and deeper literal roots say their roots in types (WP-F-late's fifth slice, FL4b, of ROOTS_BUILD_PLAN.md; [proj-root-slot] [proj-root-subst] [proj-root-temp] [proj-root-none] [qual-retype])
 
 More of FL4 (the remaining rootless sources). The wildcard, the bridge and

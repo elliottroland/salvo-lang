@@ -1774,68 +1774,65 @@ WP-C2 entry, "C2's first slice"):
      (checker data `places/canbe_proj.sv`'s `a_view_sent_to_an_actor`) is a
      refused program; the entry-gate assertion should skip a body with
      errors.
-- **Question from WP-F-late's fifth slice, for the user: what roots does a
-  view have as a fn type's parameter written without them?** A declared
-  fn's view parameter must write its roots (`w: Window<Mut Cell>` is
-  refused: "write `Window<…>(?d)`"), but a fn type's is not
-  (`f: (v: Window<Mut Cell>) -> None` in `apply(w: Window<Mut Cell>(?d),
-  f: …)`), and the lambda's `v` is a view whose roots are unsaid, fitting
-  anything through the wildcard FL5 retires. Sites: run data
-  `handles/views_held.sv` (`apply`, `each`), `handles/view_roots.sv`
-  (`twice`, `apply` over `Pair<Int, Int>`), Rust emit data
-  `handles/views.sv` (`apply`), checker data `places/independent.sv`
-  (`run`). Options: (a) refuse it as a declared fn's parameter is, and
-  rewrite the sites with the enclosing signature's slot (`f: (v:
-  Window<Mut Cell>(?d)) -> None`), which hands the lambda the caller's
-  root ([proj-root-slot], ROOTS_IN_TYPES §5.4); (b) read a rootless view
-  parameter of a fn type as the enclosing signature's slot of the same
-  struct position when there is exactly one (implicit); (c) the lambda's
-  own fresh slot, its places reached only through `v` (a fn type
-  polymorphic in roots). Recommendation: (a), the rule a declared fn
-  already follows.
+  19. **FL4c: the constant root is spelled `'static`** ([proj-root-const]):
+     the user's answer 2 asked for a spelling no name can take; `const` and
+     `static` are not keywords (a local may be named so), `'static` cannot
+     be an identifier and reads as Rust's. A join keeps it
+     (`proj(xs | 'static) Str`), though it adds nothing to what fits: the
+     type says where the value may be.
+  20. **FL4c: a view of a literal bound directly stays refused**: `let a =
+     substr("hello", 1, 3)` is still `proj-anywhere`'s "a view of a
+     temporary" (the shape rule is unchanged), since the Rust backend
+     makes the literal a temporary `String`; a pick of it (`?: ""`) is
+     bound as before.
+  21. **FL4c: a fn type's result is not checked for unsaid view roots**:
+     the user's answer 3 is about a fn type's parameters; a fn type's
+     result written without its roots (`-> (c: X) -> Cursor`) keeps the
+     rule a fn type's result had (roots by its own parameters, or unsaid).
+  22. **FL4c: a copy's link is the view's link to each local root its type
+     names** (`copied_view_roots`): a copy of a view holds no link to the
+     view itself (reassigning `c` leaves `copy(c)` standing), and the
+     poisoning message still suggests `copy(...)` for a copy that a write
+     to its root ended (it names the shared root, which is what to act
+     on).
+  23. **FL4c: a local rooted only in the constant root widens** (found by
+     review: the constant root first refused programs the rootless
+     wildcard accepted, `k = substr(xs, 0, 1) ?: ""` after `let k =
+     substr("hello", 0, 1) ?: ""`, and a `Mut List<proj Str>()` first
+     written with a literal's view then with `xs`'s): an inferred or
+     first-write local whose every root is `'static` is re-typed to the
+     join at an assignment (`widen_const_rooted`), and a first write of
+     only literals' views leaves the roots open, as does an inferred
+     container rooted only in `'static` at its `let` (`Mut List(k)`, found
+     by the second review round: a call's write cannot widen it, since
+     the overload is chosen first); so those stay on the probe's open-local
+     list. A local annotated by the
+     program cannot name `'static`, so no written type widens. The
+     refusal's message for a fn type's view parameter shows the struct's
+     own slot names (`Cursor(?r)`), not the enclosing signature's slot of
+     that struct where there is one (review's suggestion, not built).
+- **Found by WP-F-late's FL4c (not fixed; before FL4c too)**:
+  - a copy of a *writable* view means two things: `let d = copy(w)` with
+    `w: Window<Mut Cell>(q)` (a `proj(d) Mut Deque<T>` field), then
+    `add(d.deque.items, …)` and `size(q.items)`, checks (the checker says
+    `d` is in `q`), prints `1` on Kotlin (its copy of a struct with a
+    writable field is deep, [kt-copy], so `d` has a deque of its own) and
+    is refused by the Rust backend. A question for the user: is a
+    writable view's copy a second writer of `q` (two writers, refused as
+    [proj-independent] refuses two), a deep copy (a view of nothing:
+    `None` roots), or refused?
+  - a pick over a literal's view in a pick's default fails rustc: `let j
+    = substr(xs, 0, 2) ?: substr("zz", 0, 1) ?: ""` stored in a list
+    (`add(ls, …)`) is `E0716` (the `String::from("zz")` temporary is
+    dropped while borrowed), though the checker accepts it (it did with
+    the rootless wildcard too); the Rust backend's [rs-loop-temp] hoist
+    does not reach a nested pick's subject.
 - **Found by WP-F-late's fifth slice (not fixed)**: a struct literal whose
   only view is held deeper than a field's own projection held nothing
   before FL4b (`Bag { ws: List(window(q, 0), …) }` was linked to no root:
   a shape change of `q` did not reach `b`); FL4b links it where its type
   names the root, but a literal whose deeper root it cannot read (a value
   whose held links do not reach it) still holds nothing.
-- **Question from WP-F-late's fourth slice, for the user: what root is a
-  view into a string literal?** `substr("hello", 1, 3)` is rootless
-  today (a literal argument is not a temporary in [proj-root-temp], only
-  a call's or a struct literal's value), so it fits any root through the
-  wildcard that retires in FL5. Built first as a temporary root (`proj("hello")
-  Str`), the review showed it newly refusing programs accepted before:
-  `a = substr("world", …) ?: ""` after `let a = substr("hello", …) ?:
-  ""`, `add(ks, substr("lit", 0, 1) ?: "")` into a `Mut List<proj(names)
-  Str>`, `let v: proj(xs) Str = substr("literal", 0, 3) ?: ""` (though
-  `let v: proj(xs) Str = "literal"` is fine: a literal is its own owner).
-  Reverted. Options: (a) a temporary root, as Q-F1 makes a call's value
-  (two literals two roots; the Q-F1 question below then covers literals
-  too); (b) a constant root that fits wherever a root is asked, as an
-  owned literal does at a projection (Rust's `'static`, Kotlin's plain
-  reference); (c) `None`: a view into a constant is the constant, an
-  owned value. Recommendation: (b), matching what a literal already is at
-  `let v: proj(xs) Str = "literal"`.
-- **Question from WP-F-late's third slice, for the user: what is `copy`
-  of a view?** The user's answer 1 lists `copy(c)` among the sites that
-  follow the `None` root. Built so (a `Cursor(s)`'s copy a `Cursor(None)`,
-  linked to nothing, [copy-fn]), the review found both backends' copy
-  keeping the view's borrows: Rust `clone`s a struct of `&'s_` fields,
-  Kotlin's copy of a non-`Mut` struct is the struct itself [kt-copy]. So
-  `let w = copy(View { items: xs })` then `add(xs, 3)` and `size(w.items)`
-  would mean 2, print 3 on Kotlin and fail rustc (E0502). Reverted: a copy
-  of a view is as at the baseline (rootless where its argument's roots are
-  slots, the bridge's; `Cursor(s)` with no links over a local, which the
-  debug consistency check reports). Options: (a) a copy of a view keeps
-  the view's roots and is linked to them (held), as "un-projects one level
-  and keeps the rest" reads ([copy-fn]); `the_cursor_reassigned`'s `cursor
-  = copy(b)` after `copy(a)` (checker data `dependent/sibling_fields.sv`)
-  becomes `var-no-widen:roots`; (b) `None` roots, with both backends
-  copying a view's projection fields deeply (a `&str` field cloned to an
-  owned `String`, which needs a representation of an owned value in a
-  borrowed field on Rust); (c) `copy` of a view refused, naming the
-  fields. Recommendation: (a), the only one matching what the backends
-  already do.
 - **Found by WP-F-late's third slice (not fixed; at the baseline too)**: a
   local whose type writes its struct roots, bound from another local of
   that type, is refused as projecting into that local (`let q = Pair {
@@ -1844,19 +1841,13 @@ WP-C2 entry, "C2's first slice"):
   into `q`"): the check in `check_let` counts the binding's link to `q`
   itself as a borrow the written roots must name.
 - **Left by WP-F-late's first slice** (the probe after FL1: 109 bridge
-  fills, 52 rootless expression types; after FL4b 36 and 50; what is left,
+  fills, 52 rootless expression types; after FL4b 36 and 50; after FL4c
+  (`copy` of a view, the constant root, fn types' view parameters) 27 and
+  42; what is left,
   by source, after FL3 rooted struct literals, spreads and destructurings,
   FL4a a local's annotation by its initializer, and FL4b view parameters'
   slots, lists of views, adaptor walks' callbacks, picks' fields, re-typed
   reads, `zip` temporaries and literals' deeper roots):
-  - `copy(c)` of a view whose roots are unsaid, and what is destructured
-    from one (the question above; a copy of a view parameter keeps its
-    slot since FL4b, call 13);
-  - a temporary's projection of a string literal (`substr("hello", 1,
-    3)`, `word("-ish", 0, 4)`; the question above);
-  - a view written without roots as a fn type's parameter (`f: (v:
-    Window<Mut Cell>) -> None`; the question above): `apply`, `each`,
-    `twice`, `run`, `apply` over `Pair<Int, Int>`;
   - a local written without roots, read before its first write (the
     write's own target, `add(us, …)`; `size(us)` before it) or never
     written (`let ws = Mut List<Window<Mut Cell>>()`, `let m = Mut
@@ -2822,6 +2813,14 @@ WP-C2 entry, "C2's first slice"):
   roots joins them (`T := proj(squad | bench) Mut Player`), so `T` means
   the same in both positions and `either(hurt, b)` answers `proj(squad |
   bench) Mut Player` (WP-S5).
+- **User's answers after FL4b (2026-11-24)**: (1) `copy` of a view keeps
+  the view's roots and is linked to them (`d = copy(c)` is `Cursor(xs)`;
+  a write to `xs` ends `d`); (2) a view into a string literal has a
+  constant root that fits wherever a root is asked (it lives for the whole
+  program, like `'static`); (3) a view written without roots as a fn
+  type's parameter is refused as for declared fns: the fn type writes the
+  root (`f: (v: Window<Mut Cell>(?d)) -> None`, the enclosing slot). All
+  three built by WP-F-late's FL4c (COMPLETED.md).
 - **WP-L left**:
   - *(A struct field declared with a state qualifier: decided by the user
     2026-11-21, first as option (a) (built by WP-L2), then replaced by the

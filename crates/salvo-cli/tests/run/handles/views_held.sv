@@ -330,7 +330,7 @@ fn fill(w: Window<Mut Cell>(?d), n: Int) -> None {
 fn fill3(v: Window<Mut Cell>(?d)) -> None {
     fill(v, 3)
 }
-fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>) -> None) -> None {
+fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>(?d)) -> None) -> None {
     f(w)
 }
 fn show(q: Deque<Mut Cell>) [use] -> None {
@@ -377,7 +377,7 @@ fn make_and_bump(d: Mut Deque<Mut Cell>, mk: (d: Mut Deque<Mut Cell>) -> Window<
     let w = mk(d)
     bump(w)
 }
-fn each(ws: List<Window<Mut Cell>(?d)>, f: (w: Window<Mut Cell>) -> None) -> None {
+fn each(ws: List<Window<Mut Cell>(?d)>, f: (w: Window<Mut Cell>(?d)) -> None) -> None {
     for w in ws {
         f(w)
     }
@@ -485,7 +485,7 @@ fn fill3(v: Window<Mut Cell>(?d)) -> None {
     let k = v.from % size(v.deque.items)
     v.deque.items[k].v = 3
 }
-fn apply<T>(w: Window<T>(?d), f: (v: Window<T>) -> None) -> None {
+fn apply<T>(w: Window<T>(?d), f: (v: Window<T>(?d)) -> None) -> None {
     f(w)
 }
 fn show(q: Deque<Mut Cell>) [use] -> None {

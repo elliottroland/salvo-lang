@@ -1515,6 +1515,19 @@ fine (`println(get(make_names(), 0) ?: "")`, `when n = get(make_names(),
 both backends. A pick bound by `let` (`let n = get(make_names(), 0) ?:
 ""`) keeps the temporary's root, and the temporary lives as long as `n`.
 
+A string literal's text is the one temporary that lives for the whole
+program, like a `'static` value in Rust: what a call finds in it,
+`substr("hello", 1, 3)`, is in the **constant root**, printed `'static`
+(`proj('static) Str?`), a spelling no name can take. It fits wherever a
+root is asked, since it outlives every place, and nothing writes it, so
+nothing poisons it: `let k = substr("hello", 0, 1) ?: ""` may be given to a
+`proj(xs) Str` local, stored in a `Mut List<proj(xs) Str>`, or joined with
+a projection into `xs` (`proj(xs | 'static) Str`). A local whose only
+root is the constant one takes a place's view later (`k = substr(xs, 0,
+1) ?: ""` after the line above), since nothing it was read as is lost.
+Binding the view itself directly (`let a = substr("hello", 1, 3)`) is
+refused as for any temporary.
+
 ## Function types and callbacks
 
 A fn type's parameters follow the same rules as a function's, and they
@@ -1880,8 +1893,16 @@ A signature always names them: `fn look(c: Cursor) -> Int` and `fn
 mine(xs: List<Int>) -> Mut ListIter<Int>` are errors, whose messages show
 `c: Cursor(?r)` and `-> Mut ListIter<Int>(xs)`; two parameters of one view
 type take two slots (`a: Cursor(?r), b: Cursor(?r2)`), since one slot
-would say they share a place. In a body they may be left off: on a local
-they are inferred, as an omitted type argument is, or written and checked.
+would say they share a place. So does a fn type's parameter inside a
+signature: `f: (v: Cursor) -> Int` is an error, and `f: (v: Cursor(?r))
+-> Int` gives the callback a view in a slot of the enclosing signature
+(the one the view it is handed is in, `c: Cursor(?r)`). In a body they
+may be left off: on a local they are inferred, as an omitted type
+argument is, or written and checked. A `copy` of a view is a view of the
+same roots: `copy(c)` with `c: Cursor(xs)` is a `Cursor(xs)` (and a copy
+of a `Cursor(xs)?` or a `List<Cursor(xs)>` is in `xs` too), the copy
+holding the borrows `c` holds, so a write to `xs` ends the copy as it
+ends `c`.
 Each field answers to its own root: a change to `ys` poisons a `Pair<T,
 U>(xs, ys)`'s `second` and leaves its `first` readable.
 

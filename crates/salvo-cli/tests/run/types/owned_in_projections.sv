@@ -395,6 +395,33 @@ fn main() [use] {
 //= el
 //= none
 
+// [proj-root-const] Views into string literals are in the constant root:
+// one stored in a list of a place's views, a local re-pointed from one into
+// a place.
+//--- literals_views_fit_a_places_root
+fn main() [use] {
+    use StdConsole()
+    let xs = "${1}hello"
+    let k = substr("hello", 0, 1) ?: ""
+    println(k)
+    k = substr(xs, 1, 3) ?: ""
+    println(k)
+    let ls = Mut List<proj(xs) Str>()
+    add(ls, substr("hi", 0, 1) ?: unreachable!())
+    add(ls, substr(xs, 0, 1) ?: unreachable!())
+    let j = substr(xs, 0, 2) ?: substr(xs, 0, 1) ?: ""
+    add(ls, j)
+    for s in ls {
+        println(s)
+    }
+}
+//= stdout
+//= h
+//= he
+//= h
+//= 1
+//= 1h
+
 // [proj-local] A projection local assigned another inside a branch is
 // re-pointed.
 //--- a_projection_local_is_re_pointed_in_a_branch

@@ -1,0 +1,102 @@
+//--- a_copy_of_a_view_keeps_its_roots
+// [proj-copy-view] `copy` of a view is a view of the same roots, linked to
+// them: a write to the root ends the copy as it ends the original.
+struct Cursor(r) {
+    str: proj(r) Str
+    pos: Int
+}
+
+fn main() -> None {
+    let xs = "${1}hello"
+    let c = Cursor { str: xs, pos: 0 }
+    let d = copy(c)
+    //~ type[Cursor(xs)]
+    type?(d)
+    let _before = d.str
+    xs = "other"
+    //~ error[fate-poison:shared-root]
+    let _after = d.str
+}
+
+//--- a_copy_of_a_view_parameter_keeps_its_slot
+// [proj-copy-view] A view parameter's copy is in the parameter's slot, so
+// the result may be it.
+struct Cursor(r) {
+    str: proj(r) Str
+    pos: Int
+}
+
+fn copied(c: Cursor(?r)) -> Cursor(?r) => c {
+    let d = copy(c)
+    return d
+}
+
+fn main() -> None {
+    let xs = "${1}hello"
+    let _d = copied(Cursor { str: xs, pos: 0 })
+}
+
+//--- a_string_literals_view_is_in_the_constant_root
+// [proj-root-const] A view into a string literal is in the constant root,
+// `'static`: it fits wherever a root is asked, and nothing writes it.
+fn main() -> None {
+    let xs = "${1}hello"
+    let k = substr("hello", 0, 1) ?: ""
+    k = substr("other", 1, 2) ?: ""
+    // In `'static`, it fits a written root.
+    let w: proj(xs) Str = k
+    let ls = Mut List<proj(xs) Str>()
+    add(ls, substr("hi", 0, 1) ?: unreachable!())
+    add(ls, substr(xs, 0, 1) ?: unreachable!())
+    let b = substr(xs, 0, 2) ?: substr("zz", 0, 1) ?: ""
+    add(ls, b)
+    let _n = size(ls) + size(w)
+}
+
+//--- a_copy_of_what_holds_a_view_keeps_its_roots
+// [proj-copy-view] So does a copy of an optional view, of a list of views,
+// and a dot call's.
+struct Cursor(r) {
+    str: proj(r) Str
+    pos: Int
+}
+
+fn main() -> None {
+    let xs = "${1}hello"
+    let c = Cursor { str: xs, pos: 0 }
+    let o: Cursor? = c
+    let oc = copy(o)
+    //~ type[Cursor(xs)?]
+    type?(oc)
+    let d = c.copy()
+    let ccs = copy(List(c))
+    xs = "z"
+    //~ error[fate-poison:shared-root]
+    let _a = oc
+    //~ error[fate-poison:shared-root]
+    let _c = d.str
+    //~ error[fate-poison:shared-root]
+    let _b = ccs
+}
+
+//--- a_local_of_literals_views_takes_a_place_later
+// [proj-root-const] A local whose roots only the constant root gave, by its
+// initializer or its first write, takes a place's view later: the constant
+// root fits any root, so nothing it was read as is lost.
+fn main() -> None {
+    let xs = "${1}hello"
+    let k = substr("hello", 0, 1) ?: ""
+    k = substr(xs, 0, 1) ?: ""
+    let ls = Mut List<proj Str>()
+    add(ls, substr("hi", 0, 1) ?: "")
+    add(ls, substr(xs, 0, 1) ?: "")
+    //~ type[Mut NonEmpty List<proj(xs) Str>]
+    type?(ls)
+    // An inferred container of literals' views is open until a place's
+    // view is stored in it.
+    let ms = Mut List(k)
+    add(ms, substr(xs, 0, 1) ?: "")
+    let ns = Mut List(substr("a", 0, 1) ?: "")
+    add(ns, substr(xs, 0, 1) ?: "")
+    let _n = size(ls) + size(ms) + size(ns)
+}

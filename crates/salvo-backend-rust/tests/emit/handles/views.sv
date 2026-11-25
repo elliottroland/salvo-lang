@@ -297,7 +297,7 @@ fn shift(m: Mixed<Int>(?d, ?a)) -> None {
 }
 
 //~ emits: pub fn each(ms: &Vec<crate::Mixed<i32>>, f: &mut dyn FnMut(&crate::Mixed<i32>, &mut crate::Deque<i32>, &mut [i32]), __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32]) {
-fn each(ms: List<Mixed<Int>(?d, ?a)>, f: (m: Mixed<Int>) -> None) -> None {
+fn each(ms: List<Mixed<Int>(?d, ?a)>, f: (m: Mixed<Int>(?d, ?a)) -> None) -> None {
     for m in ms {
         f(m)
     }
@@ -547,7 +547,7 @@ fn fill3(v: Window<Mut Cell>(?d)) -> None {
 
 //~ emits: pub fn apply(w: &crate::Window<crate::Cell>, f: &mut dyn FnMut(&crate::Window<crate::Cell>, &mut crate::Deque<crate::Cell>), __vr0_: &mut crate::Deque<crate::Cell>) {
 //~|     f(w, &mut *__vr0_);
-fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>) -> None) -> None {
+fn apply(w: Window<Mut Cell>(?d), f: (v: Window<Mut Cell>(?d)) -> None) -> None {
     f(w)
 }
 
@@ -855,7 +855,7 @@ fn fill3(v: Window<Mut Cell>(?d)) -> None {
     v.deque.items[k].v = 3
 }
 
-fn apply<T>(w: Window<T>(?d), f: (v: Window<T>) -> None) -> None {
+fn apply<T>(w: Window<T>(?d), f: (v: Window<T>(?d)) -> None) -> None {
     f(w)
 }
 
