@@ -4686,6 +4686,12 @@ struct Checker<'p, 'r> {
     /// roots included; an inferred local's is typed on its own and then held
     /// to the local's type ([var-no-widen]).
     annotated_locals: HashSet<u32>,
+    /// [proj-first-write] Locals whose type, written in the body, leaves
+    /// roots unsaid (`Mut List<proj Str>()`): the first write fixes them.
+    open_roots: HashSet<u32>,
+    /// [proj-first-write] Locals whose roots a first write fixed: a later
+    /// write into another root is `var-no-widen:roots`.
+    write_fixed: HashSet<u32>,
     /// [iter-yield-proj] Set while a lambda argument is checked unless an
     /// argument before it walks places and none walks a list of borrows:
     /// its parameters are then no places.
@@ -5226,6 +5232,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             lent_elem_params: HashSet::new(),
             lambda_place_params: HashSet::new(),
             annotated_locals: HashSet::new(),
+            open_roots: HashSet::new(),
+            write_fixed: HashSet::new(),
             lambda_over_borrows: false,
             lambda_lent_exp: None,
             lambda_links: HashMap::new(),
@@ -5592,6 +5600,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
+        self.open_roots.clear();
+        self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
             self.elem_pass_roots.clear();
@@ -11624,7 +11634,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => true,
                 });
                 let shown = (in_scope && !writes_through_several_roots(&widened) && is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened)).then(|| widened.to_string());
-                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown));
+                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown, false));
                 return;
             }
         }
@@ -12580,7 +12590,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         continue;
                     }
                     let is_param = f.params.iter().any(|p| p.name.name == b.name.name) || extra_params.iter().any(|p| p.name.name == b.name.name);
-                    if !is_param {
+                    // [proj-root-none] `None` is the root holding no place.
+                    if !is_param && b.name.name != "None" {
                         self.error(b.span, messages::proj_root_slot_not_a_value(&b.name.name, &r.name.name));
                     }
                 }
@@ -12878,6 +12889,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
+        self.open_roots.clear();
+        self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
             self.elem_pass_roots.clear();
@@ -14803,6 +14816,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         if let Some(var) = self.lookup(&id.name) {
             let mut narrowed = var.narrowed.clone();
+            // [proj-first-write] Roots a first write fixed hold on every path
+            // after it, a join or a loop's head included.
+            if self.write_fixed.contains(&var.id) && self.has_unsaid_roots(&narrowed) {
+                if let Some(n) = fill_roots_from(&narrowed, &var.declared) {
+                    narrowed = n;
+                }
+            }
             // [qual-retype] After a re-typing peeled a wrapper the
             // storage view is the inner value, which the IR rebinds the
             // variable to, so reads (and any further narrowing) unwrap
@@ -15602,6 +15622,104 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [proj-first-write] The annotation a refused write's message shows:
+    /// where it can be written at the local's `let`, every root it names
+    /// declared before the local and none a temporary, and no write through
+    /// several roots.
+    fn first_write_shown(&self, arg: Option<&Expr>, widened: Option<Ty>) -> Option<String> {
+        let Some(Expr::Ident(id)) = arg else { return None };
+        let local = self.lookup(&id.name)?.id;
+        let widened = widened?;
+        let in_scope = roots_outside_fn_types(&widened).iter().all(|r| match r {
+            Ty::ValueRef { roots, .. } => !crate::types::is_temp_root(r) && roots.iter().all(|x| *x < local),
+            _ => true,
+        });
+        (in_scope && !writes_through_several_roots(&widened)).then(|| widened.to_string())
+    }
+
+    /// [proj-first-write] Whether `arg` names a local whose roots its first
+    /// write fixed.
+    fn fixed_by_write(&self, arg: Option<&Expr>) -> bool {
+        matches!(arg, Some(Expr::Ident(id)) if self.lookup(&id.name).is_some_and(|v| self.write_fixed.contains(&v.id)))
+    }
+
+    /// [proj-first-write] A call writing a local whose roots are open (an
+    /// argument at a writable parameter) fixes them from what the call's
+    /// other arguments bind there (`add(us, get(xs, 0) ?: …)` makes `us` a
+    /// `Mut List<proj(xs) Str>`), as Q4 fixes an inferred local at its
+    /// initializer; a later write into another root of a local so fixed is
+    /// `var-no-widen:roots`. Only for a call whose arguments are its
+    /// explicit parameters in order.
+    fn first_write_roots(&mut self, decl: &'p FnDecl, args: &[&'p Expr], arg_tys: &[Ty], callee_generics: &HashSet<String>) {
+        let explicit: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
+        if explicit.len() != args.len() || arg_tys.len() != args.len() || explicit.iter().any(|p| p.variadic) {
+            return;
+        }
+        let targets: Vec<(usize, String, u32)> = args
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| match a {
+                Expr::Ident(id) => self.lookup(&id.name).filter(|v| self.open_roots.contains(&v.id) || self.write_fixed.contains(&v.id)).map(|v| (i, id.name.clone(), v.id)),
+                _ => None,
+            })
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+        let saved = self.enter_generics(&decl.generics);
+        let raw: Vec<Ty> = explicit.iter().map(|p| self.lower_type(&p.ty)).collect();
+        self.generics = saved;
+        for (i, name, id) in targets {
+            if !Self::carries_mut(&raw[i]) {
+                continue;
+            }
+            let mut bound: HashMap<String, Ty> = HashMap::new();
+            for (j, (p, a)) in raw.iter().zip(arg_tys).enumerate() {
+                if j == i {
+                    continue;
+                }
+                let mut trial = bound.clone();
+                if unify(p, a, &mut trial) {
+                    bound = trial;
+                }
+            }
+            let inst = substitute_vars(&raw[i], &bound, callee_generics);
+            let Some(have) = self.lookup(&name).map(|v| if self.write_fixed.contains(&v.id) { fill_roots_from(&v.narrowed, &v.declared).unwrap_or_else(|| v.narrowed.clone()) } else { v.narrowed.clone() }) else { continue };
+            let Some(filled) = fill_roots_from(&have, &inst) else { continue };
+            if self.open_roots.contains(&id) {
+                if self.has_unsaid_roots(&filled) || filled.to_string() == have.to_string() {
+                    continue;
+                }
+                self.open_roots.remove(&id);
+                self.write_fixed.insert(id);
+                if let Some(v) = self.lookup_mut(&name) {
+                    v.declared = fill_roots_from(&v.declared, &inst).unwrap_or_else(|| filled.clone());
+                    v.narrowed = filled;
+                }
+            } else if !(crate::types::links_fit(&filled, &have) && crate::types::links_fit(&have, &filled)) {
+                let declared = self.lookup(&name).map(|v| v.declared.clone()).unwrap_or_else(|| have.clone());
+                let shown = self.first_write_shown(Some(args[i]), fill_roots_from(&declared, &crate::types::join_links(&have, &filled)));
+                self.error(args[i].span(), messages::var_no_widen_roots(&name, &filled, &have, &shown, true));
+            }
+        }
+    }
+
+    /// [proj-root-none] Whether `ty` holds a struct some but not all of whose
+    /// roots are said (a root holding no place is said, `None`), at any
+    /// depth (fn types aside).
+    fn partly_rooted(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(|a| self.partly_rooted(a))) || self.partly_rooted(base),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| self.partly_rooted(x)),
+            Ty::Array(e) => self.partly_rooted(e),
+            Ty::Named { name, roots, args } => {
+                let n = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d).len()).unwrap_or(0);
+                (n > 0 && !roots.is_empty() && roots.len() != n) || args.iter().any(|a| self.partly_rooted(a))
+            }
+            _ => false,
+        }
+    }
+
     fn fill_roots_in(&self, ty: Ty, roots: &[Ty]) -> Ty {
         let filled = || -> Vec<Ty> { if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots.to_vec())] } };
         match ty {
@@ -15627,7 +15745,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let n = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d).len()).unwrap_or(0);
                 let own = if n == 0 {
                     own
-                } else if own.len() == n && own.iter().any(|l| matches!(l, Ty::Link(rs) if !rs.is_empty())) {
+                } else if own.len() == n {
                     own
                 } else if roots.is_empty() {
                     Vec::new()
@@ -24478,6 +24596,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             for (name, state) in saved {
                 if let Some(var) = frame.get_mut(name) {
                     var.narrowed = state.narrowed.clone();
+                    // [proj-first-write] Roots a first write fixed are the
+                    // local's type from then on, on every path: a branch
+                    // walked after it sees them.
+                    if self.write_fixed.contains(&var.id) {
+                        if let Some(n) = fill_roots_from(&var.narrowed, &var.declared) {
+                            var.narrowed = n;
+                        }
+                    }
                     var.links = state.links.clone();
                     var.place_narrows = state.place_narrows.clone();
                     var.widened = state.widened.clone();
@@ -26569,7 +26695,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }),
                 })
                 .collect::<Option<Vec<Ty>>>()
-                .filter(|rs| rs.iter().any(|l| !crate::types::link_roots(l).is_empty()))
                 .unwrap_or_default()
         } else {
             Vec::new()
@@ -30533,7 +30658,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(ast::Type::Named { base, .. }) = ty.as_ref().filter(|_| !ann_refused) {
                     let (written, _) = self.split_roots(base);
                     if !written.is_empty() {
-                        let names: Vec<(String, Span)> = written.iter().flat_map(root_bases).map(|b| (b.name.name.clone(), b.span)).collect();
+                        // [proj-root-none] `None` is the root holding no place.
+                        let names: Vec<(String, Span)> = written.iter().flat_map(root_bases).filter(|b| b.name.name != "None").map(|b| (b.name.name.clone(), b.span)).collect();
                         let mut unknown = false;
                         for (n, at) in &names {
                             if self.lookup(n).is_none() {
@@ -30621,6 +30747,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 self.mark_maybe_owned(pattern, value);
+                // [proj-first-write] A type written here without its roots (the
+                // annotation, or the initializer's written type arguments or
+                // literal type: `Mut List<proj Str>()`) takes them from the
+                // local's first write.
+                let written_here = ty.is_some()
+                    || matches!(value, Expr::Call { type_args, .. } if !type_args.is_empty())
+                    || matches!(value, Expr::StructLit { ty: Some(_), .. });
+                if let (true, Pattern::Ident(pid)) = (written_here, pattern) {
+                    if let Some(v) = self.lookup(&pid.name).filter(|v| self.has_unsaid_roots(&v.declared)) {
+                        self.open_roots.insert(v.id);
+                    }
+                }
                 if ty.is_some() {
                     fn bound<'a>(p: &'a Pattern, out: &mut Vec<&'a Ident>) {
                         match p {
@@ -31907,6 +32045,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => self.check_expr_inner(expr, expected),
         };
         debug_assert!(ty.one_proj_qual(), "[proj-type] one projection qualifier per type: {ty:?}");
+        debug_assert!(!self.partly_rooted(&ty), "[proj-root-none] a struct's roots are all said or all unsaid: {ty}");
         self.out.expr_ty.insert(self.key(expr.span()), ty.clone());
         if let Some(exp) = expected {
             let repr = self.repr_of(expr, &ty);
@@ -35660,39 +35799,83 @@ impl<'p, 'r> Checker<'p, 'r> {
             return ty;
         }
         let (name, args) = (name.clone(), args.clone());
-        // A root projected by a field the literal does not write (a spread's,
-        // a default's) is not known from the written fields alone.
+        let mut found: Vec<Vec<Ty>> = vec![Vec::new(); binders.len()];
+        // [proj-root-none] A root projected by a field the literal does not
+        // write is the spread's root there (`Cursor { ...e, pos: i }` is in
+        // `e`'s roots), or, given by a written default, holds no place (a
+        // default is a constant, built for the literal). A spread whose
+        // roots are unsaid leaves them unsaid.
         let written = |n: &str| fields.iter().any(|g| matches!(&g.kind, StructLitFieldKind::Named { name, .. } if name.name == n));
-        for df in decl.fields.iter().filter(|d| d.ty.is_some() && !written(&d.name.name)) {
+        let spread = fields.iter().find_map(|g| match &g.kind {
+            StructLitFieldKind::Spread(e) => Some(e),
+            _ => None,
+        });
+        // A binder a field's type names other than as the field's own
+        // projection (`List<proj(r) Str>`) is not read off the values here.
+        let names = |rs: &[Ty], b: &str| rs.iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == b));
+        for df in decl.fields.iter().filter(|d| d.ty.is_some()) {
             let fty = self.struct_field_ty(df, subst, lit_mut);
-            let projects = fty.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).and_then(|q| q.links.first()).is_some_and(|outer| {
-                crate::types::link_roots(outer).iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if binders.iter().any(|b| &b.name == path)))
-            });
-            if projects {
+            let (top, all) = (top_proj_roots(&fty), roots_outside_fn_types(&fty));
+            if binders.iter().any(|b| names(&all, &b.name) && !names(&top, &b.name)) {
                 return ty;
             }
         }
-        let mut found: Vec<Vec<Ty>> = vec![Vec::new(); binders.len()];
+        for df in decl.fields.iter().filter(|d| d.ty.is_some() && !written(&d.name.name)) {
+            let fty = self.struct_field_ty(df, subst, lit_mut);
+            let top = top_proj_roots(&fty);
+            for (i, b) in binders.iter().enumerate() {
+                if !names(&top, &b.name) {
+                    continue;
+                }
+                let Some(e) = spread else {
+                    if df.default.is_some() {
+                        continue;
+                    }
+                    return ty;
+                };
+                let Some(Ty::Named { roots: sr, .. }) = self.out.expr_ty.get(&self.key(e.span())).map(|t| t.strip_quals().clone()) else { return ty };
+                let Some(Ty::Link(rs)) = sr.get(i) else { return ty };
+                for r in rs {
+                    if !found[i].iter().any(|x| crate::types::same_root(x, r)) {
+                        found[i].push(r.clone());
+                    }
+                }
+            }
+        }
         for f in fields {
             let StructLitFieldKind::Named { name: fname, value } = &f.kind else { continue };
             let Some(df) = decl.fields.iter().find(|d| d.name.name == fname.name && d.ty.is_some()) else { continue };
             let fty = self.struct_field_ty(df, subst, lit_mut);
-            let Some(outer) = fty.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).and_then(|q| q.links.first()) else { continue };
+            let top = top_proj_roots(&fty);
+            if top.is_empty() {
+                continue;
+            }
             let Some(vty) = self.out.expr_ty.get(&self.key(value.span())).cloned() else { return ty };
             // [copy-scalar-free] A Copy scalar is the value, no place.
             if crate::types::moves_for_free(&vty) {
                 continue;
             }
             for (i, b) in binders.iter().enumerate() {
-                if !crate::types::link_roots(outer).iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if path == &b.name)) {
+                if !names(&top, &b.name) {
                     continue;
                 }
                 let own = match self.place_of(value).and_then(|pl| self.place_link_roots(&pl)) {
                     Some(rs) => rs,
                     None => Self::own_link_roots(&vty),
                 };
+                // [proj-root-none] An owned temporary (`label(5)`, `"own"`,
+                // `None`) is no place: it puts nothing in the root. A
+                // projection whose roots are unsaid, or a branch, a block or
+                // a re-typed read (which may yield a local [proj-root-temp]),
+                // leaves the root unsaid.
                 if own.is_empty() {
-                    return ty;
+                    let owned_temp = computes_new_value(value)
+                        || matches!(value, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. } | Expr::Str { .. })
+                        || matches!(value, Expr::Ident(id) if id.name == "None");
+                    if !owned_temp || crate::types::has_rootless_proj(&vty) || self.has_unsaid_roots(&vty) {
+                        return ty;
+                    }
+                    continue;
                 }
                 for r in own {
                     if !found[i].iter().any(|x| crate::types::same_root(x, &r)) {
@@ -35701,9 +35884,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        if found.iter().any(|rs| rs.is_empty()) {
-            return ty;
-        }
+        // [proj-root-none] A root no field puts a place in holds none: an
+        // explicit `None` root (`Pair { first: x, second: y }` over `Int`s
+        // is `Pair<Int, Int>(None, None)`).
         let named = Ty::Named { name, roots: found.into_iter().map(Ty::Link).collect(), args };
         named.qualify(ty.quals().to_vec())
     }
@@ -39296,11 +39479,11 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 for (i, pl) in pr.iter().enumerate() {
                     for r in crate::types::link_roots(pl) {
                         if let Ty::RootSlot(slot) = r {
-                            // A root the struct's other roots say beside it
-                            // but that names nothing (`Mapping<…>(squad,
-                            // squad, None)`) holds no place: the slot binds
-                            // `None`.
-                            let said = ar.len() == pr.len() && ar.iter().any(|l| !crate::types::link_roots(l).is_empty());
+                            // [proj-root-none] A root that names nothing
+                            // (`Mapping<…>(squad, squad, None)`,
+                            // `Pair<Int, Int>(None, None)`) holds no place:
+                            // the slot binds `None`.
+                            let said = ar.len() == pr.len();
                             match ar.get(i).map(crate::types::link_roots) {
                                 Some(rs) if !rs.is_empty() => bind_slot(subst, slot, Some("proj"), rs),
                                 Some(_) if said => bind_slot(subst, slot, None, &[]),
@@ -40277,12 +40460,9 @@ fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet
             Ty::effect_row(substitute_effects(args, subst, callee_generics).into_iter().filter(|t| !t.is_open_effects()).collect())
         }
         Ty::Named { name, roots, args } => {
-            let mut roots: Vec<Ty> = roots.iter().map(|a| subst_vars_in(a, subst, callee_generics, keep_slots)).collect();
-            // [proj-root-slot] A struct root whose slot bound `None` names
-            // nothing: the struct is rootless, as a written `None` root leaves it.
-            if roots.iter().all(|r| matches!(r, Ty::Link(rs) if rs.is_empty())) {
-                roots = Vec::new();
-            }
+            let roots: Vec<Ty> = roots.iter().map(|a| subst_vars_in(a, subst, callee_generics, keep_slots)).collect();
+            // [proj-root-none] A struct root whose slot bound `None` names
+            // nothing, an explicit `None` root, as a written one is.
             let args: Vec<Ty> = args.iter().map(|a| subst_vars_in(a, subst, callee_generics, keep_slots)).collect();
             // [type-union-spread] A spread whose variable is bound is the
             // span it was bound to: `T | ...S` at `S = Int | None` is
@@ -42341,7 +42521,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// it, the chain normalized (so `proj(list) proj(squad) X` over a `list`
     /// of `hurt` collapses to `proj(squad) X`). A root whose argument is no
     /// root (a temporary) is dropped; a projection left with no link is
-    /// rootless, and so is a struct one of whose roots is left empty.
+    /// rootless, and so is a struct all of whose roots are left empty so
+    /// (a root written `None` stays `None`).
     fn substitute_links(ty: &Ty, map: &HashMap<String, Option<Vec<Ty>>>) -> Ty {
         if map.is_empty() {
             return ty.clone();
@@ -42380,9 +42561,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base: Box::new(rec(base)),
             },
             Ty::Named { name, roots, args } => {
-                let roots: Vec<Ty> = roots.iter().map(|l| link(l, map)).collect();
-                let rootless = roots.iter().all(|l| matches!(l, Ty::Link(rs) if rs.is_empty()));
-                Ty::Named { name: name.clone(), roots: if rootless { Vec::new() } else { roots }, args: args.iter().map(rec).collect() }
+                let subbed: Vec<Ty> = roots.iter().map(|l| link(l, map)).collect();
+                // [proj-root-none] A root written `None` stays `None`; one
+                // whose places were all dropped (no root known for them)
+                // leaves the struct's roots unsaid where no root names a
+                // place.
+                let dropped = roots.iter().zip(&subbed).any(|(o, n)| !crate::types::link_roots(o).is_empty() && crate::types::link_roots(n).is_empty());
+                let unsaid = dropped && subbed.iter().all(|l| crate::types::link_roots(l).is_empty());
+                Ty::Named { name: name.clone(), roots: if unsaid { Vec::new() } else { subbed }, args: args.iter().map(rec).collect() }
             }
             Ty::Union(arms) => Ty::Union(arms.iter().map(rec).collect()),
             Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(rec).collect()),
@@ -43598,6 +43784,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // whose struct names its roots, is anchored: the anchor's
                     // own message.
                     ProjBlock::Roots if param_ty.is_ref() || matches!(param_ty.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty()) => messages::proj_anchor_not_a_handle(),
+                    // [proj-first-write] A local whose roots its first write
+                    // fixed, written into another root: Q4's refusal.
+                    ProjBlock::Roots if self.fixed_by_write(args.get(i).copied()) => {
+                        let have = arg_tys.get(i).cloned().unwrap_or(Ty::Unknown);
+                        let declared = match args.get(i) {
+                            Some(Expr::Ident(id)) => self.lookup(&id.name).map(|v| v.declared.clone()),
+                            _ => None,
+                        };
+                        let widened = declared.and_then(|d| fill_roots_from(&d, &param_ty));
+                        let shown = self.first_write_shown(args.get(i).copied(), widened);
+                        messages::var_no_widen_roots(&what.trim_matches('`'), &param_ty, &have, &shown, true)
+                    }
                     ProjBlock::Roots => messages::proj_type_root_mismatch(&what, &arg_shown, &callee, &pname, &param_ty),
                 };
                 self.error(span, msg);
@@ -43854,6 +44052,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let subst = best.subst.clone();
         let decl = best.decl;
         let best_key = best.key;
+        if !typed_only && named.is_empty() {
+            self.first_write_roots(decl, args, &arg_tys, &callee_generics);
+        }
         // [linear-defer] The escape check: in a mixed send member, a
         // reply parameter handed to any callee but the discharge (std's
         // `send`, whose first argument is the token being fulfilled) leaves
@@ -47051,6 +47252,60 @@ fn computes_new_value(e: &Expr) -> bool {
         Expr::Call { .. } | Expr::StructLit { .. } => true,
         Expr::Field { base, .. } => computes_new_value(base),
         e => e.presence_unwrapped().is_some_and(computes_new_value),
+    }
+}
+
+/// [proj-first-write] `have` with each projection that names no roots and
+/// each struct whose roots are unsaid given the roots `from` says at the same
+/// place, and each said root replaced by `from`'s there where `from` says
+/// one (what a write would make it). `None` where the two differ in shape.
+fn fill_roots_from(have: &Ty, from: &Ty) -> Option<Ty> {
+    match (have, from) {
+        (Ty::Qualified { quals, base }, _) => {
+            let fq = from.quals();
+            let quals = quals
+                .iter()
+                .map(|q| {
+                    if !crate::types::is_proj_name(&q.name) {
+                        return q.clone();
+                    }
+                    match fq.iter().find(|f| crate::types::is_proj_name(&f.name)) {
+                        Some(f) if !f.links.is_empty() => Qual { links: f.links.clone(), ..q.clone() },
+                        _ => q.clone(),
+                    }
+                })
+                .collect();
+            let base = fill_roots_from(base, from.strip_quals())?;
+            Some(Ty::Qualified { quals, base: Box::new(base) })
+        }
+        (_, Ty::Qualified { base, .. }) => fill_roots_from(have, base),
+        (Ty::Named { name, roots, args }, Ty::Named { name: fname, roots: froots, args: fargs }) => {
+            if name != fname || args.len() != fargs.len() {
+                return None;
+            }
+            let roots = if froots.is_empty() { roots.clone() } else { froots.clone() };
+            let args = args.iter().zip(fargs).map(|(a, f)| fill_roots_from(a, f)).collect::<Option<Vec<Ty>>>()?;
+            Some(Ty::Named { name: name.clone(), roots, args })
+        }
+        (Ty::Union(xs), Ty::Union(fs)) if xs.len() == fs.len() => Some(Ty::Union(xs.iter().zip(fs).map(|(x, f)| fill_roots_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
+        (Ty::Tuple(xs), Ty::Tuple(fs)) if xs.len() == fs.len() => Some(Ty::Tuple(xs.iter().zip(fs).map(|(x, f)| fill_roots_from(x, f)).collect::<Option<Vec<Ty>>>()?)),
+        (Ty::Array(x), Ty::Array(f)) => Some(Ty::Array(Box::new(fill_roots_from(x, f)?))),
+        (_, Ty::Var(_)) | (_, Ty::Unknown) => Some(have.clone()),
+        _ => (crate::types::same_shape(have, from)).then(|| have.clone()),
+    }
+}
+
+/// [proj-root-none] The roots `t`'s own projection names, or each arm's of
+/// a union (`proj(r) Str | Str`, `proj(r) Str?`): where a struct field puts
+/// the place its value is in.
+fn top_proj_roots(t: &Ty) -> Vec<Ty> {
+    match t {
+        Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
+            Some(q) => q.links.first().map(|l| crate::types::link_roots(l).to_vec()).unwrap_or_default(),
+            None => top_proj_roots(base),
+        },
+        Ty::Union(arms) => arms.iter().flat_map(top_proj_roots).collect(),
+        _ => Vec::new(),
     }
 }
 

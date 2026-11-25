@@ -625,6 +625,20 @@ projections keeps its elements' roots exactly (`Mut List<proj(names)
 Str>` is no `Mut List<proj(names | others) Str>`), so a local holding one
 cannot be re-pointed at another root's; bind a second local instead.
 
+A type written in a body may leave its roots off, in a local's annotation
+or a constructor's type argument. The local then takes them from its
+**first write**, the way an inferred local takes them from its initializer,
+and a later write into another root is an error whose message shows the
+annotation that takes both:
+
+```salvo
+let us = Mut List<proj Str>()
+add(us, get(names, 0) ?: return)            // us: Mut List<proj(names) Str> from here on
+add(us, get(others, 0) ?: return)           // error: us is fixed to names; write `Mut List<proj(names | others) Str>`
+let its = Mut List<Mut ListIter<Str>>()
+add(its, iter(names))                       // its: Mut List<Mut ListIter<Str>(names)>
+```
+
 ## Locators: functions that answer a projection
 
 A function whose result is a projection is a **locator**. Its body answers a
@@ -1870,8 +1884,8 @@ U>(xs, ys)`'s `second` and leaves its `first` readable.
 The commas separate distinct roots. A root that may be in one of several
 places names them with `|`, as a projection does: a `Two(t | s)`, for a
 `struct Two(a)`, has one root, in `t` or in `s`, which is what
-`Two { ...d, first: s }` makes of a `d: Two(t)`. The places are locals or
-parameters (never a slot or `None`), and the form stands only where a
+`Two { ...d, first: s }` makes of a `d: Two(t)`. The places joined with `|`
+are locals or parameters (never a slot or `None`), and the form stands only where a
 struct's roots do. A pair may mix the two: `Pair<Str, Str>(t | s, ys)`.
 A view that writes through a root has one place there, as a writable
 projection does: `-> View(a | b)` is refused when `View` has a field
@@ -1887,6 +1901,22 @@ literal, or a named value, which the struct then views (`Holder { elem: d
 }` makes the holder a view of `d`, and its type names `d` among its roots).
 A field that may hold a value of its own is written mixed,
 `elem: proj(a) Str | Str`.
+
+A root that no field puts a place in holds none, and the type says `None`
+there. A literal given only numbers, owned temporaries or `None` for a
+root's fields is rooted in nothing at that root:
+
+```salvo
+let p = Pair { first: 3, second: 4 }        // Pair<Int, Int>(None, None)
+let m = Mixed { elem: label(5) }            // Mixed(None): an owned Str
+let k = Cursor { str: "abc", pos: 0 }       // Cursor(None)
+let e = Cursor { ...k, pos: 2 }             // Cursor(None): the spread's roots
+```
+
+A spread gives a literal the roots of the value it spreads. A field of a
+`None` root holds its value owned (`proj(None) T` is `T`), and reading it
+reads a place in the struct itself: `k.str` is a `proj(k) Str`. The same
+spelling may be written, `let s: Pair<Str, Int>(xs, None) = …`.
 
 A view is an ordinary owned object otherwise: its `Mut` is real (an
 iterator is advanced in place), its fields that are not projections are its

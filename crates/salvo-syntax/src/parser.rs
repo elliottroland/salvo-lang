@@ -4931,7 +4931,12 @@ impl<'s> Parser<'s> {
                 && matches!(
                     self.peek_at(2).kind,
                     TokenKind::Comma | TokenKind::RParen | TokenKind::At | TokenKind::Dot | TokenKind::Pipe
-                ));
+                ))
+            // [proj-root-none] A struct root holding no place, `None`, touching
+            // its type: `Pair<Int, Int>(None, None)`.
+            || (touching
+                && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n == "None")
+                && matches!(self.peek_at(2).kind, TokenKind::Comma | TokenKind::RParen));
         let read_args = at_paren
             && (value_first
                 || ((touching || self.refs_only || self.paren_then_type()) && constant_first));

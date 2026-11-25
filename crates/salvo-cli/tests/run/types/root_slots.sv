@@ -204,3 +204,34 @@ fn main() [use] {
 //= stdout
 //= 9
 //= 5
+
+//--- a_type_written_without_roots_takes_them_from_its_first_write
+// [proj-first-write] [proj-root-none] A list written `Mut List<proj Str>()`
+// is in the roots of what is first added to it; a struct literal over Copy
+// scalars or a string literal holds no place, and neither does a spread of
+// one.
+struct Pair<A, B>(a, b) { first: proj(a) A, second: proj(b) B }
+struct Cursor(s) { str: proj(s) Str, pos: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("ada", "bo")
+    let us = Mut List<proj Str>()
+    add(us, get(xs, 1) ?: unreachable!())
+    add(us, get(xs, 0) ?: unreachable!())
+    for u in us {
+        println(u)
+    }
+    let p = Pair { first: 3, second: 4 }
+    println(p.first + p.second)
+    let d = Cursor { str: "abc", pos: 1 }
+    println(d.str)
+    let e = Cursor { ...d, pos: 2 }
+    println("${e.str} ${e.pos}")
+}
+//= stdout
+//= bo
+//= ada
+//= 7
+//= abc
+//= abc 2

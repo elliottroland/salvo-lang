@@ -155,6 +155,83 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A struct root holding no place is `None`, and a type written without roots takes them from its first write (WP-F-late's third slice, FL3, of ROOTS_BUILD_PLAN.md; [proj-root-none] [proj-first-write] [copy-fn] [var-no-widen])
+
+The user's answers to WP-F-late's two questions (2026-11-24, ROADMAP
+§0ce "User's answers after WP-N"): (1) option (a), a struct root that holds
+no place is an explicit `None` root; (2) option (a), a type written in a
+body without roots gets them from its first write, like Q4 fixes an
+inferred local at its initializer ("we might need to revisit this later").
+Built by WP-F-late's agent; its calls are ROADMAP §0ce "WP-F-late's
+agent's calls" 6–10.
+
+- **`None` roots** ([proj-root-none]): `literal_roots` names a root from
+  the fields projecting it, a field's own projection or each arm's
+  (`top_proj_roots`, so `Mixed`'s `proj(r) Str | Str` and `Maybe`'s
+  `proj(r) Str?` count); a Copy scalar or an owned temporary (`label(5)`,
+  `"own"`, `None`) gives nothing, an unwritten field the spread's root or,
+  under a default, nothing, and a root nothing gives is `None`:
+  `Pair { first: x, second: y }` over `Int`s is `Pair<Int, Int>(None,
+  None)`, `Mixed { elem: label(5) }` is `Mixed(None)`; a field given a
+  branch, a block or a re-typed read, which may yield a local, leaves the
+  roots unsaid (review). Destructuring and field reads follow (`k.str` is
+  `proj(k) Str`). **`copy(c)` of a view is not rooted** (a question for the
+  user, ROADMAP §0ce): built first as `None` at every root, the review
+  showed both backends' copy keeping the view's borrows (Rust's `clone` of
+  a struct of `&'s_` fields, Kotlin's identity copy of a non-`Mut`
+  struct), so a `None` copy would let a write to the root reach it
+  silently on Kotlin and fail rustc; reverted to the baseline. WP-S5's
+  collapse of an all-`None` struct to rootless is gone at `subst_vars_in`,
+  `fill_roots_in`, `unify`'s struct-roots arm and the lowering of written
+  roots; `substitute_links` keeps it only where every root was dropped by
+  an argument of no known root (agent's call 8: a struct field's expected
+  type over a literal not yet rooted, `Bag { ws: List(window(q, 0), …) }`,
+  would otherwise have been `List<Window(None)>`). The parser reads
+  `None` touching a type's `(` as a root, and a written `None` root names
+  no value. S5's missing guard: in debug builds a checked expression's
+  type never holds a struct some of whose roots are said and others
+  unsaid (`partly_rooted`).
+- **First-write roots** ([proj-first-write]): `salvo_syntax::roots` no
+  longer refuses a rootless projection in a local's annotation, a call's
+  type arguments or a struct literal's written type (it still does in
+  struct fields, obligations, handler state and type assertions). A local
+  declared with roots unsaid is open (`open_roots`); the first call
+  passing it to a writable parameter fixes them from what the other
+  arguments bind there (`first_write_roots`, `fill_roots_from`), so
+  `let us = Mut List<proj Str>()` then `add(us, get(xs, 0) ?: …)` makes
+  `us` a `Mut List<proj(xs) Str>`; a later write into another root is
+  `var-no-widen:roots`, its message saying "fixed by its first write" and
+  showing the annotation that takes both (`let us: Mut List<proj(xs | ys)
+  Str> = …`) where it can be written at the `let`. Only a local whose
+  `let` writes such a type is open (review: not an inferred local whose
+  initializer left roots unsaid). The fixed roots hold on every path after
+  the write (review: a branch walked after it, and a loop's head, restored
+  the rootless type, so a write there went through the wildcard):
+  `restore_narrows` and `check_ident` refill them from the declared type.
+  A local never written keeps its written type (§6 row, FL4).
+- **Meaning sweep**: checker data `places/root_slots.sv` loses its two
+  `proj-type:rootless` annotations (`let vs: Mut List<proj Str> = Mut
+  List()`, `let us = Mut List<proj Str>()`: accepted now, the user's answer
+  2); every other checker-data and run-data program checks as before.
+  New: checker data `places/none_roots.sv` (a `Holder(None)` annotation
+  refuses a value holding a place), `places/first_write_roots.sv` (a
+  branch and a loop writing another root, a `Mut` call binding nothing
+  leaving the roots open);
+  run data `types/root_slots.sv#a_type_written_without_roots_takes_them_from_its_first_write`
+  (both backends). The unit test `substitutions_reach_links_and_roots`
+  stands (a struct all of whose roots a temporary dropped is unsaid).
+  Goldens, emitted code, `lib/platform`, `examples/*` and `modules/aws`
+  byte-identical.
+- **The probe** (notes' `SALVO_PROBE_ROOTLESS` over salvo-core's and both
+  backends' tests): at d3cbdf87 117 bridge fills and 67 rootless
+  expression types (FL1 left 109 and 52; S5 and I2 added cases); after
+  FL3 93 and 81: of the sites before it 85 and 63 are left (32 literals and
+  adaptors over unrooted walks no longer reach the bridge), and the new
+  tests add 8 and 18, the open locals before their first write (FL4 types
+  them).
+- **Found, not fixed** (ROADMAP §0ce): `let _w: Pair<Str, Str>(xs, ys) =
+  q` over a local `q` of that type is refused as projecting into `q`.
+
 ### 2026-11-24 — std's host locators answer positions, and a program's `canbe linear` host `T` is a Salvo fn's (WP-I2 of ROOTS_BUILD_PLAN.md; [platform-proj] [rs-host-abi] [rs-path] [rs-place] [rs-loc] [col-locate])
 
 The user's answers 5.i and 5.ii (b) of 2026-11-24 (ROADMAP §0ce, "User's

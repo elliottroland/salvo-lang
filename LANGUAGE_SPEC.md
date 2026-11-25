@@ -743,8 +743,9 @@ Conventions:
     for nothing, and a temporary whose type holds a projection or a view of
     unsaid roots (a callback's results: what it holds may live elsewhere),
     which stands for none. A projection left with no link is rootless
-    (transitional, see below), a struct with a root left empty has its
-    roots unsaid.
+    (transitional, see below), a struct all of whose roots are left empty
+    so has its roots unsaid (a root written or bound `None` stays `None`,
+    [proj-root-none]).
 * [proj-root-temp] **A temporary is a root of its own** (user, 2026-11-21,
   ROOTS_BUILD_PLAN.md §8 item 7, Q-F1; WP-F's slice F2c): what a call finds
   in a temporary argument is in that temporary, `get(names(), 0)` is
@@ -821,6 +822,53 @@ Conventions:
     parameter's or a lambda parameter's roots; a `let` is checked once the
     statement is, and not when it was refused. Slots and fn types'
     parameters reach types in WP-C2 and WP-E.
+* [proj-root-none] **A struct root that holds no place is an explicit
+  `None` root** (user, 2026-11-24, F-late's question 1, option (a);
+  WP-F-late's slice FL3), `Ty::Link([])`, shown and written `None`
+  (`Pair<Int, Int>(None, None)`; the parser reads a `None` touching a
+  type's `(` as a root, and a root written `None` names no value). A
+  struct literal names each root from the fields projecting it
+  (`literal_roots`, a field's own projection or each arm's,
+  `top_proj_roots`): a place's or a projection's roots, a temporary's own
+  [proj-root-temp], nothing for a Copy scalar or an owned temporary
+  (`label(5)`, `"own"`, `None`); a field the literal does not write gives
+  its root what the spread's value has there, or nothing when its default
+  gives it; a root nothing gives is `None`. A field whose value has unsaid
+  roots, a spread whose roots are unsaid, or a root a field names deeper
+  than its own projection (`List<proj(r) Str>`) leaves the struct's roots
+  unsaid as before; so does a field given a branch, a block or a re-typed
+  read (which may yield a local [proj-root-temp]): only a computed value
+  (`computes_new_value`) or a literal is an owned temporary here.
+  Destructuring and a field read follow the struct's roots, a `None`
+  root's field holding its value owned (`proj(None) T` is `T`) and read as
+  a place in the struct (`k.str` is `proj(k) Str`). A `copy` of a view is
+  not rooted here (the backends' copy keeps the view's borrows; a question
+  for the user, ROADMAP §0ce). A `None` root stays one through
+  substitution (`subst_vars_in`, `substitute_links`, `fill_roots_in`) and
+  unification binds a slot against it `None`; a struct all of whose roots
+  a substitution dropped (no root known for its argument) is unsaid. In
+  debug builds a checked expression's type never holds a struct with some
+  roots said and others unsaid (`partly_rooted`).
+* [proj-first-write] **A type written in a body without its roots takes
+  them from its first write** (user, 2026-11-24, F-late's question 2,
+  option (a), "we might need to revisit this later"; WP-F-late's slice
+  FL3), as an inferred local takes them from its initializer
+  [var-no-widen]: a local's annotation or a call's type argument
+  (`Mut List<proj Str>()`, `let vs: Mut List<proj Str> = Mut List()`,
+  `Mut List<Mut ListIter<Int>>()`) is no longer `proj-type:rootless`; a
+  local whose `let` writes such a type (its annotation, or its
+  initializer's type arguments or literal type) is open (`open_roots`)
+  and is given, at the first
+  call passing it to a writable parameter, the roots the call's other
+  arguments bind at that parameter (`first_write_roots`, `fill_roots_from`;
+  only for a call whose arguments are its explicit parameters in order). A
+  later write into another root is `var-no-widen:roots` (its first-write
+  form), the message showing the annotation that takes both where it can
+  be written at the `let` (`first_write_shown`). The fixed roots hold on
+  every path after the write, a branch walked later and a loop's head
+  included (`restore_narrows`, `check_ident`). A local never written keeps
+  its type as written. Struct fields, obligations, handler
+  state and type assertions still name their roots.
 * [proj-query] **`proj?(place)` reports, per root of the place's value,
   where the value sits in it and whether it is live or poisoned there**
   (user decisions 2026-11-20, ROOTS_IN_TYPES.md §3.10): a compiler form
@@ -14302,11 +14350,11 @@ between endpoints and delivers what arrives into the scheduler.
     links in those slots (`next(m: Mut Mapping<It, T, U>(?i, ?e, ?u))`;
     `sig_node_index`, `binder_at_struct_root`, `hands_a_root`);
   * **a struct root holding no place is `None`** beside roots that hold
-    some (the user's answer to F-late's question 1, option (a), built as
-    far as WP-S5 needed it): a slot bound `None` leaves that root an empty
-    link, shown and written `None` (`Mapping<…>(squad, squad, None)`), and
-    a struct whose every root is `None` is rootless as before
-    (`subst_vars_in`, `substitute_links`, `fill_roots_in`); unified with a
+    some (the user's answer to F-late's question 1, option (a), first
+    built as far as WP-S5 needed it, then everywhere [proj-root-none]): a
+    slot bound `None` leaves that root an empty link, shown and written
+    `None` (`Mapping<…>(squad, squad, None)`), a struct whose every root is
+    `None` included (`subst_vars_in`, `substitute_links`, `fill_roots_in`); unified with a
     pattern's slot, such a root binds it `None` (`unify`); a result
     projecting over slots the call bound `None` borrows nothing, and a
     `for` over a `next` projecting only over roots the pass holds as `None`
@@ -14491,11 +14539,13 @@ between endpoints and delivers what arrives into the scheduler.
     parameter directly (`return a` in `pick`, as `-> proj(?r) T`) answers
     its place: deduction reads the slot's roots as the parameters writing
     it, so `a` and `b` stay kept [deduce-default].
-    Outside signatures every
-    written projection type names its roots too: a written local type and
-    a call's written type argument name a value in scope (`let vs: Mut
-    List<proj(xs) Str> = Mut List()`, `Mut List<proj(s) Str>()`), else
-    `proj-type:rootless`; a type test (`is proj Str`) names none, and a
+    Outside signatures a written
+    projection type in a struct's fields or obligations, or a handler's
+    state, names its roots too, else `proj-type:rootless`; a written local
+    type and a call's written type argument may name a value in scope
+    (`let vs: Mut List<proj(xs) Str> = Mut List()`, `Mut List<proj(s)
+    Str>()`) or leave them to the first write [proj-first-write]; a type
+    test (`is proj Str`) names none, and a
     type assertion names them like a local's type does (`type!(s: proj(xs)
     Str)`; a rootless one is `proj-type:rootless`, [type-assert]). A root written in a
     local's type is a declared lend ([proj-local]), so a list declared

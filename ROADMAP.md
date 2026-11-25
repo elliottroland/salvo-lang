@@ -1694,19 +1694,73 @@ WP-C2 entry, "C2's first slice"):
      such a parameter (`add(hurt, get(squad, 0) ?: …)`), a change to
      `squad` no longer poisons `hurt` itself (a local `hurt` stays
      poisoned); what was built from it before the write still is.
+  6. **FL3: a literal's field given a branch, a block or a re-typed read
+     leaves the root unsaid** (it may yield a local, [proj-root-temp]);
+     only a computed value or a literal is an owned temporary, `None`.
+  7. **FL3: a literal's root given by an unwritten field** is the spread's
+     value's there, or `None` where a default gives it (a default is a
+     constant built for the literal); a root a field names deeper than its
+     own projection (`List<proj(r) Str>`) is not read off the values and
+     leaves the struct's roots unsaid, as before.
+  8. **FL3: a struct all of whose roots a substitution dropped** (an
+     argument with no known root) stays unsaid, not `None`
+     (`substitute_links`); a root written or bound `None` stays `None`.
+  9. **FL3: `None` touching a type's `(` is a root**
+     (`Pair<Int, Int>(None, None)` parses, and names no value at a `let`
+     or a result).
+  10. **FL3: a first write is learned at a writable parameter of a call
+     whose arguments are its explicit parameters in order**
+     (`first_write_roots`), from what the call's other arguments bind
+     there; the refusal of a later write is `var-no-widen:roots` worded
+     "fixed by its first write", showing the local's declared type with
+     the call's roots. `proj-type:rootless` no longer fires on a local's
+     annotation, a call's type arguments or a struct literal's written
+     type; it still does on struct fields, obligations, handler state and
+     type assertions. Only a local whose `let` writes such a type (its
+     annotation, its initializer's type arguments or literal type) is
+     open; an inferred local whose initializer left roots unsaid is not.
+     A call's written type argument left rootless whose result no `let`
+     binds (`f<proj Str>(x)`) is accepted and rooted by nothing (FL4's
+     assertion meets it).
+     A local never written keeps its type as written until FL4 (§6 of
+     ROOTS_BUILD_PLAN.md).
+- **Question from WP-F-late's third slice, for the user: what is `copy`
+  of a view?** The user's answer 1 lists `copy(c)` among the sites that
+  follow the `None` root. Built so (a `Cursor(s)`'s copy a `Cursor(None)`,
+  linked to nothing, [copy-fn]), the review found both backends' copy
+  keeping the view's borrows: Rust `clone`s a struct of `&'s_` fields,
+  Kotlin's copy of a non-`Mut` struct is the struct itself [kt-copy]. So
+  `let w = copy(View { items: xs })` then `add(xs, 3)` and `size(w.items)`
+  would mean 2, print 3 on Kotlin and fail rustc (E0502). Reverted: a copy
+  of a view is as at the baseline (rootless where its argument's roots are
+  slots, the bridge's; `Cursor(s)` with no links over a local, which the
+  debug consistency check reports). Options: (a) a copy of a view keeps
+  the view's roots and is linked to them (held), as "un-projects one level
+  and keeps the rest" reads ([copy-fn]); `the_cursor_reassigned`'s `cursor
+  = copy(b)` after `copy(a)` (checker data `dependent/sibling_fields.sv`)
+  becomes `var-no-widen:roots`; (b) `None` roots, with both backends
+  copying a view's projection fields deeply (a `&str` field cloned to an
+  owned `String`, which needs a representation of an owned value in a
+  borrowed field on Rust); (c) `copy` of a view refused, naming the
+  fields. Recommendation: (a), the only one matching what the backends
+  already do.
+- **Found by WP-F-late's third slice (not fixed; at the baseline too)**: a
+  local whose type writes its struct roots, bound from another local of
+  that type, is refused as projecting into that local (`let q = Pair {
+  first: get(xs, 0) ?: …, second: get(ys, 0) ?: … }` then `let _w:
+  Pair<Str, Str>(xs, ys) = q` is `proj-root-slot`'s "its value projects
+  into `q`"): the check in `check_let` counts the binding's link to `q`
+  itself as a borrow the written roots must name.
 - **Left by WP-F-late's first slice** (the probe after FL1: 109 bridge
-  fills, 52 rootless expression types; what is left, by source):
-  - a struct literal whose root is given only Copy scalars (`Pair {
-    first: x, second: y }` over `Int`s), only temporaries (`Holder { elem:
-    label(5) }`, `Holder { elem: "own" }`), a spread or a default (`Cursor
-    { ...e, pos: i }`), or a named owned optional/union (`Maybe { v: f2 }`);
-    and `copy(c)` of a view, and destructuring one (`let { str, pos } =
-    cursor`);
-  - a view or a projection written without roots in a body: a local's
-    annotation or a constructor's type argument (`Mut List<proj Str>()`,
-    `Mut List<Mut ListIter<Int>>()`, `Mut Map<Window<Mut Cell>, Int>()`,
-    `let p: Mut ListIter<Int>? = iter(base)`), a `waitfor` reply type
-    (`Reply<Mut List<proj Str>>`), a lambda parameter of a view type
+  fills, 52 rootless expression types; what is left, by source, after
+  FL3 rooted struct literals, spreads and destructurings, and a local's
+  annotation and a constructor's type argument written without roots, by
+  their first write):
+  - `copy(c)` of a view, and what is destructured from one (the question
+    above);
+  - a view or a projection written without roots in a body that no call
+    writes: a `waitfor` reply type (`Reply<Mut List<proj Str>>`, written by
+    `send`), a local never written, and a lambda parameter of a view type
     (`(v) -> fill(v, 7)` at `Window<Mut Cell>`);
   - an adaptor over a walk with no roots (`taking(ticks(5), 2)`, `Mut
     Taking<Mut Ticks, Int, []>`) and an adaptor's own roots over a view
@@ -2644,7 +2698,8 @@ WP-C2 entry, "C2's first slice"):
   (F-late's question 1, option (a)); (2) a type written in a body without
   roots gets them from its first write, like Q4 fixes a local at its
   initializer (F-late's question 2, option (a); "we might need to revisit
-  this later"); (4) `Map`'s `Iter` instance: added later, none for now;
+  this later"); (1) and (2) built by WP-F-late's third slice, FL3
+  ([proj-root-none], [proj-first-write]); (4) `Map`'s `Iter` instance: added later, none for now;
   (6) `wip/point17` deleted. Then, after examples: (3) `search_loop`:
   option (c), no native loop — a locator's `for` renders through the walk's
   own `iter`/`next` (WP-M2, built); "we can always optimize later". (5.i) std's

@@ -135,9 +135,7 @@ fn nowhere(xs: List<Str>) -> Holder(?z) {
 
 fn main() -> None {
     let xs = List("a")
-    //~ error[proj-type:rootless]
     let vs: Mut List<proj Str> = Mut List()
-    //~ error[proj-type:rootless]
     let us = Mut List<proj Str>()
     let ws: Mut List<proj(xs) Str> = Mut List()
     add(ws, get(xs, 0) ?: unreachable!())

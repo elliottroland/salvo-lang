@@ -5807,21 +5807,27 @@ messages! {
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
     );
     /// [proj-local] An assignment to an unannotated local of a projection
-    /// in a root its initializer did not name.
-    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>) => match widened {
-        Some(widened) => format!(
-            "cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, \
-             roots included, is fixed by its initializer. To let it take both, write its type: \
-             `let {name}: {widened} = …`"
-        ),
-        None => format!(
-            "cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, \
-             roots included, is fixed by its initializer, and no annotation written there \
-             takes both (a container's elements keep their roots exactly, a writable \
-             projection has one root, a root declared after the local is not in scope \
-             at its `let`, and a temporary, `f(…)` in `proj(f(…))`, is a root no annotation \
-             can name). Bind the new value to a local of its own"
-        ),
+    /// in a root its initializer did not name; or ([proj-first-write]) a
+    /// write into a root a local's first write did not name.
+    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>, first_write: bool) => {
+        // [proj-first-write] A type written without its roots took them from
+        // the local's first write; a call writing it into another root says
+        // the type it would need.
+        let lead = if first_write {
+            format!("`{name}` is `{target_ty}`: a local's type, roots included, is fixed by its first write, and this call writes it as `{value_ty}`")
+        } else {
+            format!("cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, roots included, is fixed by its initializer")
+        };
+        match widened {
+            Some(widened) => format!("{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`"),
+            None => format!(
+                "{lead}, and no annotation written at its `let` takes both (a container's elements \
+                 keep their roots exactly, a writable projection has one root, a root declared \
+                 after the local is not in scope at its `let`, and a temporary, `f(…)` in \
+                 `proj(f(…))`, is a root no annotation can name). Bind the new value to a local \
+                 of its own"
+            ),
+        }
     };
 
     // [var-unused]

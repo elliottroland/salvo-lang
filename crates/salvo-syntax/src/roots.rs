@@ -109,32 +109,15 @@ fn fns_mut(item: &mut Item) -> Vec<&mut FnDecl> {
 }
 
 /// [proj-type] Every projection type names its roots outside signatures
-/// too: a struct's fields and obligations, a written local type, a call's
-/// written type arguments (`Mut List<proj(xs) Str>()`). A type test (`is
-/// proj Str`) names none: it asks about the type, not a value's place. A
-/// type assertion is exact on roots, so it names them ([`Rest`]).
+/// too: a struct's fields and obligations, and a handler's state. A type
+/// written in a body without its roots (a local's annotation, a call's
+/// type arguments, `Mut List<proj Str>()`) takes them from its first write
+/// ([proj-first-write], in the checker). A type test (`is proj Str`) names
+/// none: it asks about the type, not a value's place. A type assertion is
+/// exact on roots, so it names them ([`Rest`]).
 fn report_rootless_outside_signatures(module: &Module, diags: &mut Vec<Diagnostic>) {
-    struct Bodies<'a>(&'a mut Vec<Diagnostic>);
-    impl crate::visit::Visitor for Bodies<'_> {
-        fn visit_stmt(&mut self, s: &Stmt) {
-            if let Stmt::Let { ty: Some(t), .. } = s {
-                report_rootless_as(t, Some(LOCAL_ROOT), self.0);
-            }
-        }
-        fn visit_expr(&mut self, e: &Expr) {
-            let written: Vec<&Type> = match e {
-                Expr::Call { type_args, .. } | Expr::SafeNav { access: SafeAccess::Call { type_args, .. }, .. } => type_args.iter().collect(),
-                Expr::StructLit { ty: Some(t), .. } => vec![t],
-                _ => Vec::new(),
-            };
-            for t in written {
-                report_rootless_as(t, Some(LOCAL_ROOT), self.0);
-            }
-        }
-    }
     for item in &module.items {
-        let fns: Vec<&FnDecl> = match item {
-            Item::Fn(f) => vec![f],
+        match item {
             Item::Struct(s) => {
                 for f in &s.fields {
                     if let Some(t) = &f.ty {
@@ -146,32 +129,15 @@ fn report_rootless_outside_signatures(module: &Module, diags: &mut Vec<Diagnosti
                         report_rootless_as(a, Some(FIELD_ROOT), diags);
                     }
                 }
-                s.fns.iter().collect()
             }
-            Item::Type(t) => t.fns.iter().collect(),
-            Item::Effect(e) => e.fns.iter().collect(),
             Item::Handler(h) => {
                 for f in &h.state {
                     if let Some(t) = &f.ty {
-                        report_rootless_as(t, Some(LOCAL_ROOT), diags);
+                        report_rootless_as(t, Some(STATE_ROOT), diags);
                     }
                 }
-                h.fns.iter().chain(h.init.iter()).collect()
             }
-            Item::Qualifier(q) => q.fns.iter().collect(),
-            Item::Fns(g) => g.fns.iter().collect(),
-            _ => Vec::new(),
-        };
-        for f in fns {
-            if f.stamped.is_some() {
-                continue;
-            }
-            if let Some(b) = &f.body {
-                crate::visit::walk_block(&mut Bodies(diags), b);
-            }
-        }
-        if let Item::Test(t) = item {
-            crate::visit::walk_block(&mut Bodies(diags), &t.body);
+            _ => {}
         }
     }
 }
@@ -459,7 +425,7 @@ fn report_rootless_as(t: &Type, place: Option<&str>, diags: &mut Vec<Diagnostic>
 const SIG_ROOT: &str = "write `proj(r) T` for a parameter `r` (or a struct root), a root slot `proj(?r) T` bound at each call, or a plain parameter type, which the call lends";
 const FIELD_ROOT: &str = "a struct's field writes `proj(r) T` for one of the struct's roots, declared after its type parameters (`struct Holder(r) { elem: proj(r) Str }`)";
 const ASSERT_ROOT: &str = "a type assertion is exact on roots: write the roots the value has (`type!(s: proj(xs) Str)`)";
-const LOCAL_ROOT: &str = "a local's type writes `proj(x) T` for the value in scope it projects (`let vs: Mut List<proj(xs) Str> = Mut List()`), or leaves the type to be inferred";
+const STATE_ROOT: &str = "a handler's state field writes `proj(x) T` for the value it projects";
 
 fn drop_rootless(t: &mut Type) {
     struct Drop;
