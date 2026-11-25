@@ -960,9 +960,19 @@ Conventions:
   the unsaid roots, a union's arm by its shape, `same_arm`), and a later assignment into
   another root is `var-no-widen:roots` too (`refuse_assign_mismatch`). The fixed roots hold on
   every path after the write, a branch walked later and a loop's head
-  included (`restore_narrows`, `check_ident`). A local never written keeps
-  its type as written. Struct fields, obligations, handler
-  state and type assertions still name their roots.
+  included (`restore_narrows`, `check_ident`). The local has one type:
+  what was recorded of it before the write (its binding, its
+  initializer, its reads, the write's own target) is typed again in the
+  roots the write fixes (`open_reads`, WP-F-late's FL4f), and what a call
+  finds in it before then, every other argument saying its roots and none
+  a fn value (no named argument, a callee with no implicit parameter), is
+  in the local (`let _f = remove_first(os)` before any
+  `add(os, …)` is `proj(os) Str?`). An argument-less call assigned to an
+  inferred local (`b = Mut List()`), which records no borrow and no fate
+  link, takes the local's roots where its type leaves them unsaid: it holds
+  nothing of its own. A local never written keeps
+  its type as written (ROADMAP §0ce has the question). Struct fields,
+  obligations, handler state and type assertions still name their roots.
 * [proj-query] **`proj?(place)` reports, per root of the place's value,
   where the value sits in it and whether it is live or poisoned there**
   (user decisions 2026-11-20, ROOTS_IN_TYPES.md §3.10): a compiler form

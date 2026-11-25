@@ -1862,6 +1862,76 @@ WP-C2 entry, "C2's first slice"):
      }`) is `Cursor(held)` (the base's `place_link_roots`), and a
      destructured `cur` / `str` likewise (the destructured value's live
      place links' ultimate roots, as call 26).
+  30. **FL4f: an open local has one type**: at its first write, what was
+     recorded of it before (the binding, the initializer, every read, the
+     write's own target) is typed again in the roots the write fixes
+     (`open_reads`), rather than the orchestrator's "reads before the
+     write are `None`": a `None` read type collapses `proj(None) T` to `T`,
+     an owned element, while the local, its initializer's call and its
+     instantiation stay borrowed, so the IR and the Rust backend would see
+     two element types for one local. Re-rooting does reach the IR (erasure
+     keeps a projection's links and a struct's roots; the Rust backend
+     branches on whether a link is empty): what makes it safe is that each
+     re-typed record is then what the local's type says, as every record
+     after the write already was; goldens, run data and examples are
+     byte-identical.
+  31. **FL4f: what a call finds in an open local before its first write is
+     in that local** (`let _f = remove_first(os)` is `proj(os) Str?`, the
+     type the bridge gave; the write that follows ends it), only for a
+     callee with no implicit parameters, given no named argument, every
+     other argument saying its roots and none a fn value (`pick_or(os, ()
+     -> get(ys, 0) ?: …)` stays `proj Str`, unsaid: a residue site of
+     question 2's kind).
+  32. **FL4f: an argument-less call assigned to an inferred local, which
+     records no borrow and no fate link, takes the local's roots where its
+     type leaves them unsaid** (`b = Mut List()` over a `Mut List<proj(ws)
+     Str>` is that type, no longer `Mut List<proj Str>`): it holds nothing
+     of its own. The value is still typed on its own first
+     ([var-no-widen]), so a dot call (`b = c.copy()`, whose receiver is
+     an argument) is held to `b`'s roots as before. The borrow and link
+     gates are defensive: no program found reaches them with unsaid roots
+     (`b = os.copy()` over an open `os` is `proj(os)` by call 31 and
+     refused by roots), so no test exercises them.
+- **Questions from WP-F-late's FL4f (for the user; the FL5 assertion and
+  the wildcard's retirement wait on them)**: the probe after FL4f's second
+  commit shows **no bridge fill** (no binding with unsaid roots has a fate
+  link to fill them from) and **13 rootless expression types** (14 with
+  the commit's own guard test), in three classes: two the plan's
+  decisions do not settle or settle at a cost to confirm, one refused:
+  1. *A lambda over a source `?Iter` cannot bind to one parameter*
+     (`total_copy(squad, (p) -> …)` walking `copy(c)`, `both(squad, other,
+     (p) -> …)` walking two sources; `places/iterators.sv`, 6 sites; the
+     elements are read-only, `source_places`). Options: (a) the join of
+     the `C`-typed arguments' roots (`proj(squad | other) Player`;
+     `total_copy`'s copy is then claimed in `squad`, which holds for reads
+     and refuses more than needed); (b) the call's temporary root
+     (`proj(total_copy(squad, …)) Player`: the element lives in the callee,
+     for the call); (c) refuse such a callee's signature (`?Iter` whose
+     source is not one parameter) or the call. Recommendation: (b) for a
+     callee walking anything but its parameters (a copy), (a) where it
+     walks several parameters: each says where the element really is.
+  2. *A local whose type leaves roots unsaid and that nothing writes*
+     (`let vs: Mut List<proj Str> = Mut List()` read by `size(vs)`,
+     `places/root_slots.sv`, 4 sites; and a value a fn value gives through
+     one before its first write, `pick_or(os, () -> …)`, 1 site). Plan §6
+     reads the user's answer 2 as "its reads are typed `None`"; building
+     that costs more than it looked: `proj(None) T` is `T`, an owned
+     element, so every recorded fact of the local (its initializer, that
+     call's type arguments, the annotation's lowering the IR reads, each
+     read and what is derived from one) must be re-typed at the end of the
+     body, and Rust's element type changes (`Vec<String>` for
+     `Vec<&str>`). Keep (a) `None` at that cost, or switch to (b) roots in
+     the local itself (`Mut List<proj(vs) Str>`: it holds only what is in
+     it, which is nothing; nothing emitted changes), or (c) refuse
+     (`proj-type:rootless` where no write fixes the roots: write them, or
+     drop `proj`)? Recommendation: (c), which keeps "a type says where its
+     values are" with no special root; (b) if a program should be able to
+     declare an unused container of views.
+  3. *A `waitfor` reply of a rootless projection type and a fn type's
+     unsaid view parameter* (`places/canbe_proj.sv`, `places/views.sv`'s
+     `made`): refused programs (call 18). The FL5 assertion would skip a
+     body with errors; no decision needed unless the user wants the
+     refusal to come first.
 - *(FL4d's question, a concrete view's root binder written only in a fn
   type's result: the orchestrator's call (2) below, built by FL4e,
   COMPLETED.md.)*
@@ -1891,22 +1961,18 @@ WP-C2 entry, "C2's first slice"):
   fills, 52 rootless expression types; after FL4b 36 and 50; after FL4c
   (`copy` of a view, the constant root, fn types' view parameters) 27 and
   42; measured after FL4e's first commit 26 and 46, after its second 24
-  and 46, after FL4f's first commit 21 and 39; what is left,
+  and 46, after FL4f's first commit 21 and 39, after its second (measured
+  on final types) no bridge fill and 13 (the questions above); what is left,
   by source, after FL3 rooted struct literals, spreads and destructurings,
   FL4a a local's annotation by its initializer, and FL4b view parameters'
   slots, lists of views, adaptor walks' callbacks, picks' fields, re-typed
   reads, `zip` temporaries and literals' deeper roots):
-  - a local written without roots, read before its first write (the
-    write's own target, `add(us, …)`; `size(us)` before it) or never
-    written (`let ws = Mut List<Window<Mut Cell>>()`, `let m = Mut
-    Map<…>()`, `let its = …`, `remove_first(os)` over one): by the user's
-    answer 2 a never-written one holds nothing, so its reads are `None`;
-    not built (a `None` projection is no projection, `Mut List<Str>`, which
-    the first write's call then misfits: the open state must be kept
-    beside the `None` read type);
-  - a lambda over a generic source through `?Iter<C, It, T>`
-    (`each_copy(squad, (p) -> …)`, `total_copy`, `both(squad, other, …)`):
-    the group's walk is not bound when the lambda is typed;
+  - a local written without roots and never written: question 2 above
+    *(read before its first write, and what a call finds in it then: built
+    by FL4f's second commit, calls 30–31)*;
+  - a lambda over a generic source through `?Iter<C, It, T>` the callee
+    does not mint from one parameter (`each_copy(squad, (p) -> …)`,
+    `total_copy`, `both(squad, other, …)`): question 1 above;
   - *(a callback's result through a fn value, `map(p, keep)`, `bx.f(b)`,
     `h.pick(d)`, and a nested destructuring through a field whose view
     roots are unsaid: built by FL4f's first commit, COMPLETED.md; a literal

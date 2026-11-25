@@ -643,6 +643,11 @@ An annotation's initializer is its first write: `let p: Mut ListIter<Str>?
 = iter(names)` is a `Mut ListIter<Str>(names)?`, and assigning it
 `iter(others)` later is the same error.
 
+The local has that one type for its whole life, so a read before the first
+write is of the same type. What a call finds in it before the first write
+is in the local itself: `let f = remove_first(us)` before any `add(us, …)`
+is a `proj(us) Str?`, and the write that follows ends it.
+
 ## Locators: functions that answer a projection
 
 A function whose result is a projection is a **locator**. Its body answers a

@@ -155,6 +155,51 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — An open local is one type from its binding, and what a call finds in it before its first write is in it (WP-F-late's ninth slice, FL4f's second commit, of ROOTS_BUILD_PLAN.md; [proj-first-write])
+
+The open-local residue, as far as the decisions made settle it (ROADMAP
+§0ce calls 30–32):
+
+- **Re-typed at the first write**: a local whose written type leaves
+  roots unsaid records its binding, its initializer and every read while
+  open (`open_reads`, filled in `check_expr`), and the first write that
+  fixes it types them again in the fixed roots (`first_write_roots`,
+  `fill_roots_from_as`). The write's own target was the commonest site.
+  Built instead of typing reads before the write `None`, which would give
+  the local two element types (call 30).
+- **Found in an open local**: a call's result with unsaid roots, where an
+  argument is an open local and every other says its roots and holds no
+  fn (no named argument, no implicit parameter), is in that local (`resolve_named_call`'s end): `remove_first(os)`
+  before `add(os, …)` is `proj(os) Str?`, what the bridge gave, and the
+  write that follows ends it.
+- **`b = Mut List()`** over an inferred `b: Mut List<proj(ws) Str>` takes
+  `b`'s roots where its type leaves them unsaid: an argument-less call
+  given no named argument that records no borrow and no fate link holds
+  nothing. It is still typed on its own first, so `out = filter(ws, …)`
+  and a dot call (`b = c.copy()`, receiver an argument) are held to the
+  local's roots as before. Review caught the first cut, which gave every
+  argument-less call (dot calls included) the local's rooted expectation.
+
+Meaning sweep: no annotation changed. Checker data
+`places/first_write_roots.sv` gains `type?(_f)` (`proj(os) Str?`),
+`reassigned` (`b = Mut List()` is `Mut List<proj(ws) Str>`),
+`found_before` (the first write ends what was found, `fate-poison:shared-root`)
+and `found_elsewhere` (a fn value's result through an open local stays
+unsaid, `proj Str`; `b = c.copy()` and `b = os2.copy()` over an open
+`os2` are `var-no-widen:roots`). Re-typing
+reaches the IR (links survive erasure), so the byte-identical gates are the
+evidence that nothing emitted moved.
+Goldens, emitted code, `lib/platform`, `examples/*` and `modules/aws`
+byte-identical. Probe, now taken on final types (a probe that recorded a
+type when it was first inserted counted the re-typed reads): **no bridge
+fill** (every binding left with unsaid roots has no fate link, so
+`fill_unsaid_roots` changes nothing), 13 rootless expression types (14 with
+`found_elsewhere`): a
+lambda over a `?Iter` source the callee does not mint from one parameter
+(6), a never-written open local (4), refused programs (3). The first two
+are questions for the user (ROADMAP §0ce "Questions from WP-F-late's
+FL4f"); FL5 waits on them.
+
 ### 2026-11-25 — A call through a fn-typed field or a computed callee is in its arguments, and a field's unsaid view roots are where the field is (WP-F-late's ninth slice, FL4f's first commit, of ROOTS_BUILD_PLAN.md; [fn-type-roots] [proj-root-subst])
 
 Three of the bridge's remaining sources rooted in types (ROADMAP §0ce

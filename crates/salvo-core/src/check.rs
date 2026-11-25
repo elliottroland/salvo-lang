@@ -4719,6 +4719,11 @@ struct Checker<'p, 'r> {
     /// [proj-first-write] Locals whose type, written in the body, leaves
     /// roots unsaid (`Mut List<proj Str>()`): the first write fixes them.
     open_roots: HashSet<u32>,
+    /// [proj-first-write] What was recorded of each open local before its
+    /// first write (its binding and initializer where its written type
+    /// left the roots unsaid, and its reads): typed again in the roots the
+    /// write fixes, the local's one type.
+    open_reads: HashMap<u32, Vec<Key>>,
     /// [proj-first-write] Locals whose roots a first write fixed: a later
     /// write into another root is `var-no-widen:roots`.
     write_fixed: HashSet<u32>,
@@ -5263,6 +5268,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             lambda_place_params: HashSet::new(),
             annotated_locals: HashSet::new(),
             open_roots: HashSet::new(),
+            open_reads: HashMap::new(),
             write_fixed: HashSet::new(),
             lambda_over_borrows: false,
             lambda_lent_exp: None,
@@ -5631,6 +5637,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
         self.open_roots.clear();
+        self.open_reads.clear();
         self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
@@ -12978,6 +12985,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lambda_place_params.clear();
         self.annotated_locals.clear();
         self.open_roots.clear();
+        self.open_reads.clear();
         self.write_fixed.clear();
         #[cfg(debug_assertions)]
         {
@@ -15803,7 +15811,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.write_fixed.insert(id);
                 if let Some(v) = self.lookup_mut(&name) {
                     v.declared = fill_roots_from_as(&v.declared, &inst, true).unwrap_or_else(|| filled.clone());
-                    v.narrowed = filled;
+                    v.narrowed = filled.clone();
+                }
+                // What was recorded of the local before (this write's target
+                // among it) is of the local's one type, now rooted.
+                for key in self.open_reads.remove(&id).unwrap_or_default() {
+                    let Some(t) = self.out.expr_ty.get(&key) else { continue };
+                    if let Some(f) = fill_roots_from_as(t, &filled, true).filter(|f| !self.has_unsaid_roots(f)) {
+                        self.out.expr_ty.insert(key, f);
+                    }
                 }
             } else if !(crate::types::links_fit(&filled, &have) && crate::types::links_fit(&have, &filled)) {
                 let declared = self.lookup(&name).map(|v| v.declared.clone()).unwrap_or_else(|| have.clone());
@@ -30953,6 +30969,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         let id = v.id;
                         if self.has_unsaid_roots(&v.declared) {
                             self.open_roots.insert(id);
+                            let keys = vec![self.key(pid.span), self.key(value.span())];
+                            self.open_reads.insert(id, keys);
                         } else if ann_unsaid {
                             self.write_fixed.insert(id);
                         }
@@ -30973,6 +30991,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 v.narrowed = open;
                             }
                             self.open_roots.insert(id);
+                            self.open_reads.insert(id, Vec::new());
                         }
                     }
                 }
@@ -31042,11 +31061,28 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // then held to the local's type, roots included
                 // ([var-no-widen]: `out = filter(ws, …)` over an `out` bound in
                 // `local` is refused, not typed into both).
-                let expect = match target {
-                    Expr::Ident(id) if self.inferred_local(&id.name) => unsay_links(&target_ty),
-                    _ => target_ty.clone(),
-                };
+                let inferred_target = matches!(target, Expr::Ident(id) if self.inferred_local(&id.name));
+                let expect = if inferred_target { unsay_links(&target_ty) } else { target_ty.clone() };
                 let value_ty = self.check_expr(value, Some(&expect));
+                // [proj-first-write] A call given nothing that borrows nothing
+                // and links to nothing (`b = Mut List()`) holds nothing of its
+                // own: the roots its type leaves unsaid are the local's.
+                let value_ty = if inferred_target
+                    && matches!(value, Expr::Call { args, named, .. } if args.is_empty() && named.is_empty())
+                    && self.has_unsaid_roots(&value_ty)
+                    && !self.out.borrows.contains_key(&self.key(value.span()))
+                    && self.links_for_value(value, value.span()).is_empty()
+                {
+                    match fill_roots_from_as(&value_ty, &target_ty, true).filter(|t| !self.has_unsaid_roots(t)) {
+                        Some(t) => {
+                            self.out.expr_ty.insert(self.key(value.span()), t.clone());
+                            t
+                        }
+                        None => value_ty,
+                    }
+                } else {
+                    value_ty
+                };
                 // [proj-root-const] A local whose roots only the constant
                 // root fixed takes the value's roots beside it.
                 let target_ty = match target {
@@ -32305,6 +32341,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         debug_assert!(ty.one_proj_qual(), "[proj-type] one projection qualifier per type: {ty:?}");
         debug_assert!(!self.partly_rooted(&ty), "[proj-root-none] a struct's roots are all said or all unsaid: {ty}");
         self.out.expr_ty.insert(self.key(expr.span()), ty.clone());
+        if let Expr::Ident(id) = expr {
+            if let Some(v) = self.lookup(&id.name).filter(|v| self.open_roots.contains(&v.id)) {
+                let (vid, key) = (v.id, self.key(expr.span()));
+                self.open_reads.entry(vid).or_default().push(key);
+            }
+        }
         if let Some(exp) = expected {
             let repr = self.repr_of(expr, &ty);
             self.maybe_coerce(expr.span(), &ty, &repr, exp);
@@ -45704,6 +45746,27 @@ impl<'p, 'r> Checker<'p, 'r> {
             let promoted = promote_proj_to_ref(result);
             self.out.expr_ty.insert(self.key(span), promoted.clone());
             promoted
+        } else {
+            result
+        };
+        // [proj-first-write] What a call finds in a local whose roots its
+        // first write has not yet fixed is in that local (`remove_first(os)`
+        // before any `add(os, …)`): where every other argument says its
+        // roots and none is a fn value, nothing else can have given it.
+        let result = if !typed_only && named.is_empty() && decl.params.iter().all(|p| !p.implicit) && self.has_unsaid_roots(&result) {
+            let mut open: Vec<Ty> = Vec::new();
+            let mut others_said = true;
+            for (a, t) in args.iter().zip(&arg_tys) {
+                let open_local = match a {
+                    Expr::Ident(id) => self.lookup(&id.name).filter(|v| self.open_roots.contains(&v.id)).map(|v| Self::local_root(&id.name, v.id)),
+                    _ => None,
+                };
+                match open_local {
+                    Some(r) => open.push(r),
+                    None => others_said &= !self.has_unsaid_roots(t) && !self.ty_holds_fn(t, 0),
+                }
+            }
+            if open.is_empty() || !others_said { result } else { self.fill_roots_in(result, &open) }
         } else {
             result
         };

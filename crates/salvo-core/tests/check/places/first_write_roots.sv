@@ -41,7 +41,10 @@ fn main(c: Bool) -> None {
     type?(ws)
     // A write that binds nothing at the local leaves its roots open.
     let os = Mut List<proj Str>()
+    // What is found in it before then is in it.
     let _f = remove_first(os)
+    //~ type[proj(os) Str?]
+    type?(_f)
     add(os, get(ys, 0) ?: unreachable!())
     //~ type[Mut NonEmpty List<proj(ys) Str>]
     type?(os)
@@ -101,4 +104,47 @@ fn annotated() -> None {
     //~ type[(proj(xs) Str)?]
     type?(_o)
     let _y = size(ys)
+}
+
+// A call given nothing assigned to a local holds nothing of its own: it is
+// in the roots the local's type says.
+fn reassigned(ws: List<Str>) -> None => ws {
+    let b = filter(ws, (s) -> size(s) > 0)
+    b = Mut List()
+    //~ type[Mut List<proj(ws) Str>]
+    type?(b)
+    let _n = size(b)
+}
+
+// What is found in an open local is ended by its first write.
+fn found_before(ys: List<Str>) -> None => ys {
+    let os = Mut List<proj Str>()
+    let f = remove_first(os)
+    add(os, get(ys, 0) ?: unreachable!())
+    //~ error[fate-poison:shared-root]
+    let _g = f
+}
+
+// Only a call that finds nothing elsewhere: a value a fn value gives is not
+// taken to be in the open local.
+fn pick_or<T>(xs: Mut List<T>, f: () -> T) -> T => xs, f {
+    return remove_first(xs) ?: f()
+}
+
+fn found_elsewhere(ys: List<Str>, zs: Mut List<Str>) -> None => ys {
+    let os = Mut List<proj Str>()
+    let _r = pick_or(os, () -> get(ys, 0) ?: unreachable!())
+    // Its roots are unsaid: `os`'s element type, open when the call binds it.
+    //~ type[proj Str]
+    type?(_r)
+    let b = filter(ys, (s) -> size(s) > 0)
+    let _n = size(b)
+    let c = filter(zs, (s) -> size(s) > 0)
+    // A call given no argument but a receiver holds what the receiver does.
+    //~ error[var-no-widen:roots]
+    b = c.copy()
+    // Over an open local too: the copy is in `os` (what is found in it).
+    let os2 = Mut List<proj Str>()
+    //~ error[var-no-widen:roots]
+    b = os2.copy()
 }
