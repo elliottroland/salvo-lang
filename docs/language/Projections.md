@@ -1591,7 +1591,9 @@ A caller of such a fn value knows which argument each root is, exactly as
 for a declared function: `mk(a, b)` is a `Pair<Int, Int>(a, b)` and
 `mk(b, a)` a `Pair<Int, Int>(b, a)`, and the result lives in those
 arguments only, so writing an argument its type does not name leaves it
-usable.
+usable. This holds however the fn value is reached: a local, an implicit,
+a fn-typed field (`h.pick(d)` with `h.pick: (c: List<Str>) -> proj(c)
+Str?` is a `proj(d) Str?`) or the result of a call (`picker()(d)`).
 
 ```salvo
 fn in_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
@@ -1616,7 +1618,10 @@ slot, and a lambda bound there is handed what the call binds it to.
 
 A function or a lambda taken as a value has a fn type of this kind too:
 `first_of` as a value is `(a: Mut List<Int>, b: Mut List<Int>) -> proj(a)
-List<Int>`. In Rust terms, the type says which argument each result
+List<Int>`. Where a callback's parameter is a view of named places, a
+value whose result is in that parameter is in those places: `map(iter(words),
+keep)`, with `keep(w: proj(?root) Str) -> proj(w) Str`, is a `Mut
+List<proj(words) Str>`. In Rust terms, the type says which argument each result
 lifetime comes from, as `fn(&'a [i32], &'b [i32]) -> &'a [i32]` does,
 without writing the lifetime.
 
@@ -1992,6 +1997,14 @@ T>`).
   call.
 - The body is never consulted for the lends a caller sees: they are the
   signature's, and the body is only checked against them.
+
+A struct that declares no roots may still hold a view in a field whose
+type leaves the view's roots unsaid (`struct Held { cur: Cursor, n: Int }`,
+where `Cursor(s)` views a string). The view is read in the place of the
+struct that holds it: `held.cur` is a `Cursor(held)`, and a `str`
+destructured out of it, `let { cur: { str, pos } } = held`, is a
+`proj(held) Str`. What the cursor looks into is reached through `held`, so
+a change to that string ends both, as it ends `held`.
 
 A mutable view may be made to project something else: assigning a
 projection field re-points it. A function that does so says which field and

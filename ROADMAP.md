@@ -1832,6 +1832,36 @@ WP-C2 entry, "C2's first slice"):
      with none (a value reached through what it holds), the root is left
      to the fate links as before. A struct root that is unsaid (not `None`)
      is not touched.
+  27. **FL4f: a call through any computed callee borrows as a local fn
+     value's call does**: a fn-typed field (`h.pick(d)`) or a call's result
+     (`picker()(d)`) records the borrow of the arguments its result names
+     (`record_fn_value_borrows`, factored out of the local path) and its
+     result names their places (`fn_value_result` lost its `places` flag).
+     `h.pick(d)` was `proj Str?`, now `proj(d) Str?`; a lambda answering
+     `bx.f(b)` where `proj(a)` is expected is now `proj-type:root-mismatch`
+     (it was `call-resolve:no-overload` through the unknown roots).
+  28. **FL4f: a value's result rooted in its parameter `#i` fits a fn type
+     whose parameter `i` is a view of named places**, read as those places
+     (`types::fn_result_as_expected`: `is_subtype`'s, `links_fit`'s and
+     `fn_value_fits`'s fn arms read the value's result `#i` as the places
+     the expected parameter `i` views, only where the expected result names
+     no parameter; `unify` binds a result variable the same way): `map(p, keep)` is `Mut
+     List<proj(words) Str>`. Only a parameter whose own outermost
+     projection names places counts (`types::param_view_places`); a slot or
+     `#j` there leaves `#i` unsaid (`slotted(words, keep)` with `f: (a:
+     proj(?l) Str) -> U` binds `U := proj Str`, as before), and where the
+     expected result names a parameter the value's must name the same one
+     (`second` where `(a: proj(xs) Str, b: proj(xs) Str) -> proj(a) Str` is
+     expected stays refused, though both view `xs`: the Rust backend spells
+     the two parameters' lifetimes apart). The block-lambda rule for a
+     rootless `return` (`check_lambda`) lost its test with the computed
+     callee's rootless result; FL5 deletes it with the wildcard if nothing
+     else reaches it.
+  29. **FL4f: a field whose declared type leaves a view's roots unsaid is in
+     the place it is a field of**: `held.cur` (`struct Held { cur: Cursor
+     }`) is `Cursor(held)` (the base's `place_link_roots`), and a
+     destructured `cur` / `str` likewise (the destructured value's live
+     place links' ultimate roots, as call 26).
 - *(FL4d's question, a concrete view's root binder written only in a fn
   type's result: the orchestrator's call (2) below, built by FL4e,
   COMPLETED.md.)*
@@ -1861,7 +1891,7 @@ WP-C2 entry, "C2's first slice"):
   fills, 52 rootless expression types; after FL4b 36 and 50; after FL4c
   (`copy` of a view, the constant root, fn types' view parameters) 27 and
   42; measured after FL4e's first commit 26 and 46, after its second 24
-  and 46; what is left,
+  and 46, after FL4f's first commit 21 and 39; what is left,
   by source, after FL3 rooted struct literals, spreads and destructurings,
   FL4a a local's annotation by its initializer, and FL4b view parameters'
   slots, lists of views, adaptor walks' callbacks, picks' fields, re-typed
@@ -1877,14 +1907,10 @@ WP-C2 entry, "C2's first slice"):
   - a lambda over a generic source through `?Iter<C, It, T>`
     (`each_copy(squad, (p) -> …)`, `total_copy`, `both(squad, other, …)`):
     the group's walk is not bound when the lambda is typed;
-  - a callback's result through a fn value (`map(p, keep)`, `bx.f(b)`,
-    `h.pick(d)`);
-  - a literal field given a re-typed read (call 6); a nested destructuring
-    through a field typed with a view whose roots are unsaid (`let { cur:
-    { str, pos }, n: _ } = held`, `struct Held { cur: Cursor, n: Int }`:
-    `Held` declares no roots, so `cur`'s `Cursor` roots are unsaid in the
-    declaration; *(a field given a branch or a block, and destructuring a
-    struct with a `None` root: built by FL4e, COMPLETED.md)*);
+  - *(a callback's result through a fn value, `map(p, keep)`, `bx.f(b)`,
+    `h.pick(d)`, and a nested destructuring through a field whose view
+    roots are unsaid: built by FL4f's first commit, COMPLETED.md; a literal
+    field given a re-typed read no longer shows on the probe)*;
   - a `waitfor` reply type (call 18: a refused program).
 - **Left by WP-F's slice F3** (not built; for WP-F-late or a later package):
   - C2 part 3's exemptions WP-F owns (plan §6): a mismatch only in a

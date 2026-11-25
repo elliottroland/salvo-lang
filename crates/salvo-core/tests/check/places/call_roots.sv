@@ -284,15 +284,23 @@ fn main(list: List<Str>) -> None {
     type?(_w)
 }
 
-//--- a_computed_callee_s_result_names_no_place
-// A call through a fn-typed field records no borrow of its arguments, so
-// its result says none of their roots.
+//--- a_computed_callee_s_result_is_in_its_arguments
+// A call through a fn-typed field, or through any computed callee, borrows
+// the arguments its result names, as a call through a local fn value does:
+// its result is in their roots.
 struct Holder { pick: (c: List<Str>) -> proj(c) Str? }
+
+fn picker() -> (c: List<Str>) -> proj(c) Str? {
+    return (c) -> get(c, 0)
+}
 
 fn main(d: List<Str>, h: Holder) -> None {
     let _p = h.pick(d)
-    //~ type[proj Str?]
+    //~ type[proj(d) Str?]
     type?(_p)
+    let _q = picker()(d)
+    //~ type[proj(d) Str?]
+    type?(_q)
 }
 
 //--- a_struct_literal_names_the_places_its_fields_project
@@ -396,4 +404,28 @@ fn main() -> None {
     p.first[0] = 3
     let q = pair_right(xs, ys)
     q.first[0] = 4
+}
+
+//--- a_view_held_in_a_field_of_a_rootless_struct_ends_with_what_it_views
+// `Held` declares no roots, so the view in its field is read, and
+// destructured, in `held`; what the view looks into is reached through
+// `held`'s own links, so writing it ends both.
+struct Win(s) { xs: proj(s) List<Int>, pos: Int }
+
+struct Held { cur: Win, n: Int }
+
+fn main() -> None {
+    let s = Mut List(1, 2)
+    let held = Held { cur: Win { xs: s, pos: 0 }, n: 1 }
+    let c = held.cur
+    //~ type[Win(held)]
+    type?(c)
+    let { cur: { xs } } = held
+    //~ type[proj(held) List<Int>]
+    type?(xs)
+    add(s, 3)
+    //~ error[fate-poison:shared-root]
+    let _a = size(c.xs)
+    //~ error[fate-poison:shared-root]
+    let _b = size(xs)
 }

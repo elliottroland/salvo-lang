@@ -78,3 +78,28 @@ fn main() [use] -> None {
 }
 //= stdout
 //= 1 13 14 4
+
+//--- a_fn_typed_field_s_result_is_a_view_of_its_argument
+// [fn-type-roots] [proj-root-subst] A call through a fn-typed field, or
+// through a call's result, is in the argument its result names, as a call
+// through a local fn value is.
+struct Holder { pick: (c: List<Str>) -> proj(c) Str? }
+
+fn first(c: List<Str>) -> proj(c) Str? {
+    return get(c, 0)
+}
+
+fn picker() -> (c: List<Str>) -> proj(c) Str? {
+    return first
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let names = List("ann", "bo")
+    let h = Holder { pick: first }
+    let p = h.pick(names)
+    let q = picker()(names)
+    println("${p ?: "-"} ${q ?: "-"}")
+}
+//= stdout
+//= ann ann

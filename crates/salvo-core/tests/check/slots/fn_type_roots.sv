@@ -201,10 +201,10 @@ fn main() -> None {
     })
 }
 
-//--- a_value_leaving_a_named_root_unsaid_does_not_fit
-// A call through the fn type borrows only the argument its result names, so
-// a value whose result's roots are not known (a call through a fn-typed
-// field records none) does not fit, whichever argument it reads.
+//--- a_call_through_a_fn_typed_field_is_in_the_argument_its_result_names
+// A call through the fn type borrows only the argument its result names; a
+// call through a fn-typed field does too, so a lambda answering `bx.f(b)`
+// is in `b`'s roots and does not fit where the result is `a`'s.
 struct Bx { f: (x: Mut List<Int>) -> proj(x) List<Int> }
 
 fn in_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
@@ -230,23 +230,29 @@ fn main() -> None {
     let xs = Mut List(1)
     let ys = Mut List(2)
     let bx = Bx { f: id }
-    //~ error[call-resolve:no-overload]
+    //~ error[proj-type:root-mismatch]
     in_first(xs, ys, (a, b) -> bx.f(b))
+    in_first(xs, ys, (a, b) -> bx.f(a))
     // Inside a type argument too.
     let fs = List((a: Mut List<Int>, b: Mut List<Int>) -> bx.f(b))
     //~ error[call-resolve:no-overload]
     use_fs(xs, ys, fs)
     in_first(xs, ys, (a, b) -> id(a))
-    // A block answers its declared type: a `return` of unknown roots
-    // leaves the roots it names unsaid.
-    //~ error[call-resolve:no-overload]
-    in_first(xs, ys, (a, b) -> {
-        return bx.f(b)
-    })
     // An optional result is judged by its arms.
-    //~ error[call-resolve:no-overload]
+    //~ error[proj-type:root-mismatch]
     maybe_first(xs, ys, (a, b) -> bx.f(b))
+    maybe_first(xs, ys, (a, b) -> bx.f(a))
     maybe_first(xs, ys, (a, b) -> id(a))
+}
+
+// The field call's result is a view of its argument, as a declared fn's
+// is: a write to the argument ends it.
+fn ends(bx: Bx) -> None {
+    let xs = Mut List(1)
+    let r = bx.f(xs)
+    add(xs, 3)
+    //~ error[fate-poison:shared-root]
+    let _n = size(r)
 }
 
 //--- a_nested_fn_type_cannot_name_an_outer_one_s_parameter
@@ -258,4 +264,35 @@ fn outer(a: Mut List<Int>, f: (a: Mut List<Int>) -> (b: Int) -> proj(a) List<Int
 fn main() -> None {
     // Its own parameter, it may.
     let _h: (a: Mut List<Int>) -> (b: Mut List<Int>) -> proj(b) List<Int> = (a) -> (b) -> b
+}
+
+//--- a_value_s_result_in_its_parameter_is_in_the_places_that_parameter_views
+// A value whose result is in its parameter fits where that parameter views
+// named places and the result is in them; where the expected result names
+// a parameter, the value's must name the same one, even when both views
+// are of the same places.
+fn second(a: proj(?r) Str, b: proj(?q) Str) -> proj(b) Str => b {
+    return b
+}
+
+fn first(a: proj(?r) Str, b: proj(?q) Str) -> proj(a) Str => a {
+    return a
+}
+
+fn both_in(xs: List<Str>, f: (a: proj(xs) Str, b: proj(xs) Str) -> proj(a) Str) -> None {
+}
+
+fn in_xs(xs: List<Str>, f: (a: proj(xs) Str) -> proj(xs) Str) -> None {
+}
+
+fn keep(w: proj(?root) Str) -> proj(w) Str => w {
+    return w
+}
+
+fn main() -> None {
+    let words = List("ann", "bo")
+    //~ error[proj-type:root-mismatch]
+    both_in(words, second)
+    both_in(words, first)
+    in_xs(words, keep)
 }

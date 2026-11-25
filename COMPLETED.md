@@ -155,6 +155,67 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — A call through a fn-typed field or a computed callee is in its arguments, and a field's unsaid view roots are where the field is (WP-F-late's ninth slice, FL4f's first commit, of ROOTS_BUILD_PLAN.md; [fn-type-roots] [proj-root-subst])
+
+Three of the bridge's remaining sources rooted in types (ROADMAP §0ce
+calls 27–29):
+
+- **A call through a fn-typed field or any computed callee** (`h.pick(d)`,
+  `picker()(d)`) records the borrow a call through a local fn value does
+  (`record_fn_value_borrows`, factored out of the local path in
+  `check_name_call`), so its result's `#i` names argument `i`'s
+  place (`fn_value_result` no longer takes a `places` flag). Before, no
+  borrow was recorded through a computed callee and the roots were left
+  unsaid for the bridge.
+- **A value's result in its parameter `#i`, at a fn type whose parameter
+  `i` views named places**, is in those places: `types::is_subtype`'s fn
+  arm, `links_fit` and `fn_value_fits` read the value's `#i` as the
+  places the expected parameter's outermost projection names, where the
+  expected result names no parameter (`types::fn_result_as_expected`;
+  where it does, the value must name the same parameter, so a fit by index
+  is never widened to one by places), and `unify` binds a result type
+  variable the same way, so `map(iter(words), keep)` (`keep(w: proj(?root) Str) ->
+  proj(w) Str`) is `Mut List<proj(words) Str>`. Building the `unify` half
+  alone first refused that program (`proj-type:root-mismatch`: the
+  subtype check compared `#0` with `words`); review found the first cut
+  substituted both sides (which would have let `second` answer a `proj(a)`
+  result over two views of the same places) and read slots too, both
+  removed.
+- **A field whose declared type leaves a view's roots unsaid** (`struct
+  Held { cur: Cursor, n: Int }`) is read in the place it is a field of
+  (`held.cur` is `Cursor(held)`, the base's `place_link_roots`), and
+  destructured likewise (`let { cur: { str, pos } } = held` binds `str:
+  proj(held) Str`, from the destructured value's live place links' ultimate
+  roots, which FL4e's `None`-root case now shares).
+
+Meaning sweep: checker data `places/call_roots.sv`'s
+`a_computed_callee_s_result_names_no_place` becomes
+`a_computed_callee_s_result_is_in_its_arguments`: `h.pick(d)`'s `type?`
+was `proj Str?` (no root, the computed callee recorded no borrow) and is
+`proj(d) Str?`, with `picker()(d)` added. `slots/fn_type_roots.sv`'s
+`a_value_leaving_a_named_root_unsaid_does_not_fit` becomes
+`a_call_through_a_fn_typed_field_is_in_the_argument_its_result_names`: a
+lambda answering `bx.f(b)` where `proj(a)` is expected was
+`call-resolve:no-overload` (the result's roots were unknown, so it did not
+fit any overload) and is now `proj-type:root-mismatch` (its result is
+known to be in `b`); `bx.f(a)` is accepted; the block-lambda case whose
+point was a `return` of unknown roots is gone, since there are none; a new
+function shows the field call's result poisoned by a write to its
+argument (`fate-poison:shared-root`). The list-of-lambdas case keeps
+`call-resolve:no-overload` (a `List` of lambdas typed without an expected
+type). `fate/proj.sv` and `dependent/sibling_fields.sv` gain `type?`
+assertions for `map(p, keep)`, `str` and `held.cur`; run data
+`types/fn_type_roots.sv` gains
+`a_fn_typed_field_s_result_is_a_view_of_its_argument` (both backends);
+checker data gains `slots/fn_type_roots.sv`'s
+`a_value_s_result_in_its_parameter_is_in_the_places_that_parameter_views`
+(`second` refused, `first` and `keep` accepted) and `places/call_roots.sv`'s
+`a_view_held_in_a_field_of_a_rootless_struct_ends_with_what_it_views` (a
+literal-built `Held` over a local: the read and the destructured field are
+in `held`, and writing the local poisons both through `held`'s links).
+Probe: 21 bridge fills (from 24), 39 rootless expression types (from 46).
+Left: open locals, `?Iter` lambdas, `waitfor`; then FL5.
+
 ### 2026-11-25 — A literal's branch field and a destructured `None` root's field say their roots (WP-F-late's eighth slice, FL4e's second commit, of ROOTS_BUILD_PLAN.md; [proj-root-none] [proj-root-subst])
 
 Two of the bridge's remaining sources rooted in types:

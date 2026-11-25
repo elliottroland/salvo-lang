@@ -1182,7 +1182,8 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => xa.len() == xb.len() && xa.iter().zip(xb).all(|(x, y)| links_fit(x, y)),
         (Ty::Array(x), Ty::Array(y)) => same(x, y),
         (Ty::Fn { params: pa, ret: ra, effects: ea, .. }, Ty::Fn { params: pb, ret: rb, effects: eb, .. }) => {
-            all_same(pa, pb) && links_fit(ra, rb) && result_roots_known(ra, rb) && all_same(ea, eb)
+            let ra = fn_result_as_expected(ra, rb, pb);
+            all_same(pa, pb) && links_fit(&ra, rb) && result_roots_known(&ra, rb) && all_same(ea, eb)
         }
         _ => true,
     }
@@ -1734,6 +1735,47 @@ pub fn fn_roots_by_param(t: &Ty, names: &[Option<&str>]) -> Ty {
     }
 }
 
+/// [fn-type-roots] The places a fn type's parameter `p` is a view of: the
+/// roots its outermost projection names, when every one is a place (no
+/// slot, no root by parameter). `None` otherwise.
+pub fn param_view_places(p: &Ty) -> Option<Vec<Ty>> {
+    let mut t = p;
+    loop {
+        match t {
+            Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
+                Some(q) => {
+                    let roots = q.links.first().map(|l| link_roots(l).to_vec()).unwrap_or_default();
+                    let places = !roots.is_empty() && roots.iter().all(|r| matches!(r, Ty::ValueRef { .. }));
+                    return places.then_some(roots);
+                }
+                None => t = base,
+            },
+            _ => return None,
+        }
+    }
+}
+
+/// [fn-type-roots] A fn value's result `ret` read where it is expected
+/// with parameters `params`: a root naming the value's parameter `#i` is
+/// the places `params[i]` is a view of ([`param_view_places`]), since every
+/// call through the expected type passes them; any other `#i` stays.
+pub fn fn_result_in_param_places(ret: &Ty, params: &[Ty]) -> Ty {
+    subst_root_params(ret, &mut |i| params.get(i).and_then(param_view_places).unwrap_or_else(|| vec![Ty::RootParam(i)]))
+}
+
+/// [fn-type-roots] A fn value's result `have` as a fit against an expected
+/// result `want` with parameters `params` reads it: in the places those
+/// parameters view ([`fn_result_in_param_places`]) where `want` names no
+/// parameter, as it is where `want` does (then the value must name the same
+/// parameters, whatever places they view).
+pub fn fn_result_as_expected<'t>(have: &'t Ty, want: &Ty, params: &[Ty]) -> std::borrow::Cow<'t, Ty> {
+    if has_root_params(have) && !has_root_params(want) {
+        std::borrow::Cow::Owned(fn_result_in_param_places(have, params))
+    } else {
+        std::borrow::Cow::Borrowed(have)
+    }
+}
+
 /// [fn-type-roots] `t` (a fn type's parameter or result type) with each of
 /// the fn type's own parameter roots, `Ty::RootParam(i)`, replaced by
 /// `f(i)`: a call's argument places, or nothing (the root unsaid). A nested
@@ -2273,6 +2315,11 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 effects: eb,
             },
         ) => {
+            // [fn-type-roots] A result rooted in a parameter the expected
+            // type gives a view of named places (`(proj(words) Str) ->
+            // proj(words) Str`) is in those places: every call passes them.
+            let ra = fn_result_as_expected(ra, rb, pb);
+            let ra = &*ra;
             pa.len() == pb.len()
                 && pa.iter().zip(pb).enumerate().all(|(i, (x, y))| fn_param_fits(x, y) || (fn_param_reads_borrow(x, y) && fn_contract_keeps(ca.as_deref(), i)))
                 && is_subtype(ra, rb)

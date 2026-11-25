@@ -680,11 +680,17 @@ Conventions:
     names a result root by parameter, a value whose result holds a
     rootless projection (or a struct it roots by parameter with its roots
     unsaid) does not fit (`types::result_roots_known`): the call through the
-    fn type trusts the root, so a lambda answering a computed callee's
-    rootless result is refused there; a block lambda answers its declared
-    type, so where a `return` gave a rootless projection the roots it names
-    of its parameters are unsaid. At a fn-typed parameter, which is
-    invariant, the rule holds both ways. A type prints its
+    fn type trusts the root, so a block lambda answers its declared type:
+    where a `return` gave a rootless projection, the roots it names of its
+    parameters are unsaid. A value whose result names its parameter `#i`
+    fits a fn type whose result names no parameter and whose parameter `i`
+    is a view of named places (`keep` at `(a: proj(xs) Str) -> proj(xs)
+    Str`): every call passes those places, so `#i` is read as them
+    (`types::fn_result_as_expected`, in `is_subtype`, `links_fit` and
+    `fn_value_fits`; `unify` binds a result variable the same way,
+    WP-F-late's slice FL4f). Where the expected result names a parameter,
+    the value's must name the same one, whatever places the two view. At a
+    fn-typed parameter, which is invariant, the rule holds both ways. A type prints its
     roots by the names its contract keeps (`(a: Mut List<Int>, b: Mut
     List<Int>) -> proj(a) List<Int>`), `#i` where it keeps none.
   * **Scope** (user, 2026-11-21): inside a fn type, its parameters' names
@@ -696,9 +702,12 @@ Conventions:
     written on a fn type's parameter (`keep: (x: proj(?l) T) -> Bool`) is
     the enclosing signature's slot [proj-root-slot], and a lambda bound
     there is typed from it.
-  * **A call through a fn value** substitutes argument `i`'s place for
+  * **A call through a fn value** — held by a local or an implicit, a
+    fn-typed field (`h.pick(d)`) or any computed callee (`picker()(d)`)
+    alike — substitutes argument `i`'s place for
     `#i`, as a declared fn's call substitutes its parameters
-    [proj-root-subst] (`fn_value_result`); a result whose every root is a
+    [proj-root-subst] (`fn_value_result`), and records the borrow
+    (`record_fn_value_borrows`); a result whose every root is a
     parameter's borrows exactly those arguments (`roots_by_param_only`:
     its fate links reach them and no others), so writing another argument
     leaves it usable. Otherwise the result borrows every kept non-Copy
@@ -712,7 +721,10 @@ Conventions:
     expected is `proj-type:root-mismatch`).
   * **Nothing outside a fn type names its parameters**: a type variable
     bound to a fn type's result, or a slot bound from one, binds its roots
-    by parameter unsaid (`unify`, `infer_read_back`). A group obligation's
+    by parameter unsaid (`unify`, `infer_read_back`), except a root `#i`
+    where the pattern's parameter `i` is a view of named places: that is
+    bound to those places (`unify`, `types::fn_result_in_param_places`;
+    `map(iter(words), keep)` binds `U := proj(words) Str`). A group obligation's
     member and its candidate are matched with them unsaid, as before fn
     types named them (a candidate's `proj(p) T` over its view parameter is
     the obligation's `proj(r) T` over the struct's root).
@@ -797,9 +809,13 @@ Conventions:
   `proj(xs) List<Str>`; a destructured field too), and a pass's `: Next<self,
   proj(l) T>` clause (`pass_declared_elem_ty`). A call through a **fn
   value** held by a local or an implicit substitutes its argument places
-  for the fn type's roots by parameter [fn-type-roots]; one through a
-  computed callee (a fn-typed field, a call's result), which records no
-  borrow of its arguments, leaves them unsaid. The callee's names are marked in its declared
+  for the fn type's roots by parameter [fn-type-roots], and so does one
+  through a computed callee (a fn-typed field, a call's result): each
+  records the borrow of the arguments its result names. A **field whose
+  declared type leaves a view's roots unsaid** (`cur: Cursor` in a struct
+  declaring no roots) is read, and destructured, in the place it is a field
+  of: `held.cur` at `held: Held` is `Cursor(held)`, and `str` out of `let
+  { cur: { str, pos } } = held` is `proj(held) Str`. The callee's names are marked in its declared
   result before the type arguments are substituted (`callee_root_mark`),
   so a root of the caller's own types spelled like a callee parameter
   (`list` beside `get`'s `list`) stays the caller's. Joins union links

@@ -166,6 +166,9 @@ fn main() [use] {
     let words = List("ann", "bo")
     let p = iter(words)
     let kept = map(p, keep)
+    // `keep`'s result is in its parameter, a view of `words`.
+    //~ type[Mut List<proj(words) Str>]
+    type?(kept)
     // The combinator's type, named whole by the refusal to consume it.
     //~ error[proj-type:nested-borrow]
     eat(kept)

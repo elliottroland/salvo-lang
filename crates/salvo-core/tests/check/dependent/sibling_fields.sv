@@ -59,6 +59,13 @@ fn a_nested_destructured_field_roots_to_the_sibling_local(held: Held) [] -> Char
     let { cur: { str, pos }, n: _ } = held
     //~ type[Idx(str) Int]
     type?(pos)
+    // `Held` declares no roots, so the cursor it holds lives where `held`
+    // does, read or destructured.
+    //~ type[proj(held) Str]
+    type?(str)
+    let _c = held.cur
+    //~ type[Cursor(held)]
+    type?(_c)
     let _a: Char = held.cur.str.read_char(pos)
     return str.read_char(pos)
 }

@@ -31366,6 +31366,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [proj-root-subst] A field typed in its struct's roots is
                     // bound in this value's; roots the value's type leaves
                     // unsaid are left to its fate links (`declare_var`).
+                    // [proj-root-none] The places the destructured value is
+                    // in, by its live fate links.
+                    let own: Vec<Ty> = {
+                        let live: Vec<FateLink> = links.iter().filter(|l| !l.held && !l.apart).cloned().collect();
+                        let mut out: Vec<Ty> = Vec::new();
+                        for l in if live.is_empty() { Vec::new() } else { self.ultimate_links(&live) } {
+                            let r = Self::local_root(&l.root_name, l.root_id);
+                            if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                                out.push(r);
+                            }
+                        }
+                        out
+                    };
                     let fty = if Self::has_links(&fty) {
                         let mut lmap = self.struct_root_link_args(&ty, None);
                         // [proj-root-none] A field projecting a `None` root
@@ -31376,17 +31389,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // `proj(d) Str`).
                         if let Ty::Named { name, roots, .. } = ty.strip_quals() {
                             let names = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d)).unwrap_or_default();
-                            let own: Vec<Ty> = {
-                                let live: Vec<FateLink> = links.iter().filter(|l| !l.held && !l.apart).cloned().collect();
-                                let mut out: Vec<Ty> = Vec::new();
-                                for l in if live.is_empty() { Vec::new() } else { self.ultimate_links(&live) } {
-                                    let r = Self::local_root(&l.root_name, l.root_id);
-                                    if !out.iter().any(|x| crate::types::same_root(x, &r)) {
-                                        out.push(r);
-                                    }
-                                }
-                                out
-                            };
                             if roots.len() == names.len() && !own.is_empty() {
                                 for (n, r) in names.iter().zip(roots) {
                                     if matches!(r, Ty::Link(rs) if rs.is_empty()) {
@@ -31399,6 +31401,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     } else {
                         fty
                     };
+                    // [proj-root-subst] A field whose declared type leaves a
+                    // view's roots unsaid (`cur: Cursor` in a struct that
+                    // declares none) holds the view in the struct: a binding
+                    // of it is in the destructured value's places, as the
+                    // field's read is.
+                    let fty = if !own.is_empty() && self.has_unsaid_roots(&fty) { self.fill_roots_in(fty, &own) } else { fty };
                     // [qual-depend-field] [fate-field-disjoint] A destructured
                     // binding is a projection of the source at its field, for
                     // fate as for claims.
@@ -32590,6 +32598,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let read = if Self::has_links(&read) {
                     let lmap = self.struct_root_link_args(&base_ty, Some(base));
                     Self::substitute_links(&read, &lmap)
+                } else {
+                    read
+                };
+                // [proj-root-subst] A field whose declared type leaves a
+                // view's roots unsaid (`cur: Cursor` in a struct that declares
+                // none) holds the view in the struct: it is read in the place
+                // it is a field of.
+                let read = if self.has_unsaid_roots(&read) {
+                    match self.place_of(base).and_then(|p| self.place_link_roots(&p)) {
+                        Some(r) => self.fill_roots_in(read, &r),
+                        None => read,
+                    }
                 } else {
                     read
                 };
@@ -39062,8 +39082,10 @@ fn fn_value_fits(candidate: &Ty, want: &Ty) -> bool {
                 && cp.iter().zip(wp).enumerate().all(|(i, (c, w))| {
                     is_subtype(w, c) || (crate::types::fn_param_reads_borrow(c, w) && crate::types::fn_contract_keeps(cc.as_deref(), i))
                 })
-                && is_subtype(cr, wr)
-                && crate::types::result_roots_known(cr, wr)
+                && {
+                    let cr = crate::types::fn_result_as_expected(cr, wr, wp);
+                    is_subtype(&cr, wr) && crate::types::result_roots_known(&cr, wr)
+                }
                 && crate::types::contract_fits(cc.as_deref(), wc.as_deref(), cp.len())
                 && crate::types::effects_fit(ce, we)
         }
@@ -39924,7 +39946,19 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                     }
                     (ps != *p || as_ != *a) && unify(&ps, &as_, subst)
                 })
-                && unify(pr, &crate::types::subst_root_params(ar, &mut |_| Vec::new()), subst)
+                && ({
+                    // [fn-type-roots] The value's result rooted in its own
+                    // parameter is in what the pattern lends that parameter
+                    // (`keep` at `(T) -> U`, `T := proj(words) Str`).
+                    // `#i` the pattern does not give places for is unsaid,
+                    // as nothing outside a fn type names its parameters.
+                    let given: Vec<Ty> = pp.iter().map(|p| match p.strip_quals() {
+                        Ty::Var(g) if !p.is_proj() => subst.get(g).cloned().unwrap_or_else(|| p.clone()),
+                        _ => p.clone(),
+                    }).collect();
+                    let ar = if crate::types::has_root_params(pr) { ar.as_ref().clone() } else { crate::types::fn_result_in_param_places(ar, &given) };
+                    unify(pr, &crate::types::subst_root_params(&ar, &mut |_| Vec::new()), subst)
+                })
                 // [fn-contract] keeps <: consumes (inverted, like
                 // [fn-once]); mutation permission must be granted.
                 && crate::types::contract_fits(ac.as_deref(), pc.as_deref(), pp.len())
@@ -41212,9 +41246,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             let arg_refs: Vec<&'p Expr> = args.iter().collect();
             self.check_fn_value_args(what, &arg_refs, &params, contract.as_deref(), None, span);
             self.throw_states_after_args(mark);
-            // [proj-root-subst] No borrow is recorded through a computed
-            // callee, so its result names none of the caller's places.
-            return self.fn_value_result(*ret, &arg_refs, false);
+            // [proj-root-subst] A computed callee borrows as a local holding
+            // the fn value does, so its result names the caller's places.
+            self.record_fn_value_borrows(&params, &ret, contract.as_deref(), &arg_refs, span);
+            return self.fn_value_result(*ret, &arg_refs);
         }
         // [call-resolve] A known non-fn type is not callable.
         for a in args {
@@ -41224,6 +41259,108 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::call_resolve_not_callable(&cty));
         }
         Ty::Unknown
+    }
+
+    /// [proj-readonly-return] [proj-infer] The borrow a call through a fn
+    /// value of parameters `params` and result `ret` records: a local's, an
+    /// implicit's, a fn-typed field's or a computed callee's alike.
+    fn record_fn_value_borrows(&mut self, params: &[Ty], ret: &Ty, contract: Option<&[FnParamContract]>, all: &[&'p Expr], span: Span) {
+        // [proj-readonly-return] A fn value whose return is a
+        // **wholesale** projection lends that argument outright
+        // (`?at: (c: C, k: Int) -> proj(c) Mut T?`, or a plain
+        // read-only `proj`): record it like any derived-return
+        // call, so the result links to the argument [fate-link]
+        // and the backends know which one it borrows. Both
+        // projection flavours fate-link the same way, so this
+        // asks "is this a borrow of a source" ([`Ty::is_proj`],
+        // covers `proj` and `ref`), not the handle-specific
+        // question. The type keeps no source names, so the
+        // sources are the kept non-Copy arguments —
+        // conservative in the same direction as the held case
+        // below.
+        // [proj-root-slot] A projection rooted only in the enclosing
+        // fn's slots is in what its caller passed: no argument's.
+        let fate_ret = strip_slot_proj(&ret);
+        let wholesale = fate_ret.is_proj()
+            || matches!(&fate_ret, Ty::Union(arms)
+                if arms.iter().any(|a| a.is_proj()));
+        // [fn-type-roots] A result whose every root names one of the
+        // value's parameters by index borrows exactly those
+        // arguments, as a declared fn's result rooted in its
+        // parameters does.
+        let named = roots_by_param_only(&fate_ret).filter(|_| !self.has_unsaid_roots(&fate_ret));
+        if wholesale {
+            let mut sources: Vec<usize> = if let Some(named) = &named { named.clone() } else { (0..params.len())
+                .filter(|&i| {
+                    contract
+                        .as_deref()
+                        .and_then(|c| c.get(i))
+                        .is_none_or(|e| e.kept)
+                        && params
+                            .get(i)
+                            .is_some_and(|t| !crate::types::is_copy_scalar(t))
+                })
+                .collect() };
+            // [proj-handle] A handle is a position in *one*
+            // container: the first one it is lent (the
+            // locator convention the IR and the backends read
+            // too), not the key it was found by.
+            if has_ref_arm(&ret) {
+                sources.retain(|&i| !params.get(i).is_some_and(|t| matches!(t.strip_quals(), Ty::Fn { .. })));
+                sources.truncate(1);
+            }
+            if !sources.is_empty() {
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary: false, at: Vec::new(), moved: Vec::new() });
+            }
+        }
+        // [proj-infer] A fn value has no body to read: its result
+        // holds a borrow of the arguments its type declares
+        // (`[p: proj]`), or conservatively of every kept one.
+        // [proj-root-subst] So does a result holding projections
+        // in its type arguments (`-> Mut List<proj(c) Str>`), which
+        // its type now names the caller's places for.
+        let elems_held = !wholesale && !self.ty_holds_proj(&fate_ret) && ty_mentions_proj(&fate_ret);
+        if self.ty_holds_proj(&fate_ret) || elems_held {
+            let declared: Vec<usize> = contract
+                .as_deref()
+                .map(|c| {
+                    c.iter()
+                        .enumerate()
+                        .filter(|(_, e)| e.lent)
+                        .map(|(i, _)| i)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let lent: Vec<usize> = if !declared.is_empty() {
+                declared
+            } else if let Some(named) = &named {
+                named.clone()
+            } else {
+                (0..params.len())
+                    .filter(|&i| {
+                        contract
+                            .as_deref()
+                            .and_then(|c| c.get(i))
+                            .is_none_or(|e| e.kept)
+                    })
+                    .collect()
+            };
+            // [proj-root-subst] Projections in type arguments are of
+            // the non-Copy arguments, and of a temporary one only
+            // for the statement, as a declared fn's are.
+            let (lent, temporary) = if elems_held {
+                let lent: Vec<usize> = lent.into_iter().filter(|&i| params.get(i).is_some_and(|t| !crate::types::is_copy_scalar(t))).collect();
+                let temporary = lent.iter().any(|&i| all.get(i).copied().is_some_and(|a| self.is_temporary(a)));
+                (lent, temporary)
+            } else {
+                (lent, false)
+            };
+            // A result that holds borrows is the held kind, whatever
+            // its wholesale shape (written over the view above).
+            if !lent.is_empty() {
+                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary, at: Vec::new(), moved: Vec::new() });
+            }
+        }
     }
 
     /// [call-resolve] [fn-uniform] The part of a call by name that a local
@@ -41358,102 +41495,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let callee_name = format!("`{}`", id.name);
                 self.check_fn_value_args(&callee_name, &all, &params, contract.as_deref(), typed, span);
                 self.throw_states_after_args(mark);
-                // [proj-readonly-return] A fn value whose return is a
-                // **wholesale** projection lends that argument outright
-                // (`?at: (c: C, k: Int) -> proj(c) Mut T?`, or a plain
-                // read-only `proj`): record it like any derived-return
-                // call, so the result links to the argument [fate-link]
-                // and the backends know which one it borrows. Both
-                // projection flavours fate-link the same way, so this
-                // asks "is this a borrow of a source" ([`Ty::is_proj`],
-                // covers `proj` and `ref`), not the handle-specific
-                // question. The type keeps no source names, so the
-                // sources are the kept non-Copy arguments —
-                // conservative in the same direction as the held case
-                // below.
-                // [proj-root-slot] A projection rooted only in the enclosing
-                // fn's slots is in what its caller passed: no argument's.
-                let fate_ret = strip_slot_proj(&ret);
-                let wholesale = fate_ret.is_proj()
-                    || matches!(&fate_ret, Ty::Union(arms)
-                        if arms.iter().any(|a| a.is_proj()));
-                // [fn-type-roots] A result whose every root names one of the
-                // value's parameters by index borrows exactly those
-                // arguments, as a declared fn's result rooted in its
-                // parameters does.
-                let named = roots_by_param_only(&fate_ret).filter(|_| !self.has_unsaid_roots(&fate_ret));
-                if wholesale {
-                    let mut sources: Vec<usize> = if let Some(named) = &named { named.clone() } else { (0..params.len())
-                        .filter(|&i| {
-                            contract
-                                .as_deref()
-                                .and_then(|c| c.get(i))
-                                .is_none_or(|e| e.kept)
-                                && params
-                                    .get(i)
-                                    .is_some_and(|t| !crate::types::is_copy_scalar(t))
-                        })
-                        .collect() };
-                    // [proj-handle] A handle is a position in *one*
-                    // container: the first one it is lent (the
-                    // locator convention the IR and the backends read
-                    // too), not the key it was found by.
-                    if has_ref_arm(&ret) {
-                        sources.retain(|&i| !params.get(i).is_some_and(|t| matches!(t.strip_quals(), Ty::Fn { .. })));
-                        sources.truncate(1);
-                    }
-                    if !sources.is_empty() {
-                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary: false, at: Vec::new(), moved: Vec::new() });
-                    }
-                }
-                // [proj-infer] A fn value has no body to read: its result
-                // holds a borrow of the arguments its type declares
-                // (`[p: proj]`), or conservatively of every kept one.
-                // [proj-root-subst] So does a result holding projections
-                // in its type arguments (`-> Mut List<proj(c) Str>`), which
-                // its type now names the caller's places for.
-                let elems_held = !wholesale && !self.ty_holds_proj(&fate_ret) && ty_mentions_proj(&fate_ret);
-                if self.ty_holds_proj(&fate_ret) || elems_held {
-                    let declared: Vec<usize> = contract
-                        .as_deref()
-                        .map(|c| {
-                            c.iter()
-                                .enumerate()
-                                .filter(|(_, e)| e.lent)
-                                .map(|(i, _)| i)
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let lent: Vec<usize> = if !declared.is_empty() {
-                        declared
-                    } else if let Some(named) = &named {
-                        named.clone()
-                    } else {
-                        (0..params.len())
-                            .filter(|&i| {
-                                contract
-                                    .as_deref()
-                                    .and_then(|c| c.get(i))
-                                    .is_none_or(|e| e.kept)
-                            })
-                            .collect()
-                    };
-                    // [proj-root-subst] Projections in type arguments are of
-                    // the non-Copy arguments, and of a temporary one only
-                    // for the statement, as a declared fn's are.
-                    let (lent, temporary) = if elems_held {
-                        let lent: Vec<usize> = lent.into_iter().filter(|&i| params.get(i).is_some_and(|t| !crate::types::is_copy_scalar(t))).collect();
-                        let temporary = lent.iter().any(|&i| all.get(i).copied().is_some_and(|a| self.is_temporary(a)));
-                        (lent, temporary)
-                    } else {
-                        (lent, false)
-                    };
-                    // A result that holds borrows is the held kind, whatever
-                    // its wholesale shape (written over the view above).
-                    if !lent.is_empty() {
-                        self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::Held, from: lent, temporary, at: Vec::new(), moved: Vec::new() });
-                    }
-                }
+                self.record_fn_value_borrows(&params, &ret, contract.as_deref(), &all, span);
                 // [fn-once] Calling a `once` fn consumes it: the IR flow
                 // pass's move then enforces the multiplicity (second
                 // call, loop back edge, branch merges).
@@ -41468,7 +41510,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                     }
                 }
-                return Some(self.fn_value_result(*ret, &all, true));
+                return Some(self.fn_value_result(*ret, &all));
             }
             // [call-resolve] The local's type is known and is not a
             // function, so this call can never succeed — including a
@@ -42345,14 +42387,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [fn-type-roots] [proj-root-subst] A call through a fn value's result
     /// type in the caller's places: a root naming one of the fn type's
     /// parameters (`Ty::RootParam(i)`) is argument `i`'s, as at a declared
-    /// fn's call, or with `places` false (a call whose borrows are not
-    /// recorded) unsaid; one naming nothing here is left unsaid.
-    fn fn_value_result(&self, ret: Ty, args: &[&'p Expr], places: bool) -> Ty {
+    /// fn's call; one naming nothing here is left unsaid.
+    fn fn_value_result(&self, ret: Ty, args: &[&'p Expr]) -> Ty {
         if !Self::has_links(&ret) {
             return ret;
         }
         let ret = crate::types::subst_root_params(&ret, &mut |i| {
-            let Some(a) = args.get(i).filter(|_| places) else { return Vec::new() };
+            let Some(a) = args.get(i) else { return Vec::new() };
             if let Some(r) = self.place_of(a).and_then(|pl| self.place_link_roots(&pl)) {
                 return r;
             }
