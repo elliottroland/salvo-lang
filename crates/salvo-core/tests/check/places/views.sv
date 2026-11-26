@@ -502,6 +502,13 @@ fn counted(xs: List<Int>) -> Int {
     let c = Cursor { at: get(xs, 0) ?: return 0 }
     //~ type[Cursor(None)]
     type?(c)
+    // Written, the annotation says the same.
+    let _d: Cursor(None) = Cursor { at: get(xs, 0) ?: return 0 }
+    // `None` holds no place, so it fits any root: a value that does hold
+    // one is checked by its links (`root_slots.sv`'s `Pair(xs, zs)`).
+    let ys = List(4)
+    let _n = size(ys)
+    let _e: Cursor(ys) = Cursor { at: get(xs, 0) ?: return 0 }
     let its = Mut List<Mut ListIter<Int>(xs)>()
     add(its, iter(xs))
     return peek(c) + size(its)

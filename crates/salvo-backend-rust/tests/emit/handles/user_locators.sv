@@ -229,6 +229,24 @@ fn best(s: Stack<Mut Entry>) -> (Mut Entry in s)? {
     return None
 }
 
+//--- a_local_holding_a_position_assigned_whole_is_refused
+// [rs-loc] [backend-never-wrong] `best` holds `get`'s position, and `best =
+// x` rebinds it: on Rust the local is the position, bound once, so the
+// assignment is refused (it rendered as a write into the list, E0308).
+// Kotlin runs it (run data `regressions/rust_refusals_kotlin_runs.sv`).
+fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list {
+    let best = get(list, 0) ?: return None
+    for x in list {
+        //~ refused[rs-loc:handle-rebound]
+        if cmp(x, best) > 0 { best = x }
+    }
+    return best
+}
+
+fn main() -> None {
+    let _b = largest(List(3, 9, 1)) ?: 0
+}
+
 //--- a_search_over_a_place_indexed_in_place_is_refused
 // [rs-loc] A subject indexed where it is walked (`t.stacks[0]`) is not
 // searched: each step would evaluate its index again. Answering its

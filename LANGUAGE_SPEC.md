@@ -5682,6 +5682,17 @@ Conventions:
     passed by name (`takes(eq)` for a stamped generic `eq` was refused); and
     by-name selection compared the claim-less type while the chosen value
     carried the claim.
+  * **A result that is an arm of the position's union result** (WP-X2,
+    2026-11-24): `h(twice)` with `twice(x: Int) -> Int` at `f: (x: Int) ->
+    Int | Str` fits by subtyping, and the value is a lambda calling the fn
+    and converting its answer into the union, by the rule any value meets
+    there (`Checker::fn_value_ret_convert`, recorded as `FnValue::Decl`'s
+    `ret`). A fn answering its slotted type variable bare (`copy<T>(value:
+    T in ?root) -> T`) answers the element, owned, so at a mixed `T in ?s
+    | T` it takes the owned arm. Before, both backends passed the fn as it
+    was (kotlinc and rustc refused it); with the IR's wrap at the arm of
+    the fn's matched type, `h4(a, copy)` would have taken the projection
+    arm.
 * [effect-member-call] An effect member call is a call: it is selected and
   checked by the call's rule (the pipeline record B3.5, census D17 and D25,
   2026-10-28) — the fit [fn-overload-rank], arity with defaults and named
@@ -6746,6 +6757,14 @@ Conventions:
   * Without it the generic half of a sequence function would only work with
     a written type-argument list: the lambda would be checked against an
     unbound `T`, and `U` would then be undeterminable [call-type-args].
+  * **A read-back that knows nothing binds nothing** (WP-X2, 2026-11-24):
+    a binding the winner gives that mentions `?` is not taken. A fill
+    written by name with one generic candidate (`next = step`, `step<T>(p:
+    Mut ListIter<T in ?root>(?l))`) is read back before the argument that
+    binds `It` is typed, and bound `It := ListIter<Mut ?>`; the argument
+    could then not bind `It`, nothing bound `T`, and the call's lambdas were
+    typed `Mut ?` (both backends failed). The default `next`, overloaded,
+    teaches nothing there, which is why only a written fill met it.
 * [implicit-with] **Implicits that are filled together.** A deduction clause
   entry relates two implicit parameters — `=> eq with hash` — and says they are
   one decision: a call fills every member of the relation **from one source**, or
@@ -6943,8 +6962,21 @@ Conventions:
     `{` that does not open a struct literal, or by `...`, is the return
     type; anything else is the body. So `(n) -> Point { x: n }` returns a
     struct literal, and a fieldless one is written `() -> (Finished {})`.
-  * Param types come from annotation or the expected fn type; early
-    `return` inside expression-position lambdas is a codegen error
+  * **A parameter's type** comes from its annotation or the expected fn
+    type (an argument position, an annotated `let`, a declared return, and
+    a value branch's or block's tail under one: `let f: (x: Int) -> Int = if
+    c { (x) -> x + 1 } else { … }`); with
+    neither it is refused at the parameter (`fn-lambda:untyped-param`, user
+    decision 2026-11-24), a bare type parameter (`identity<T>(x: T)`)
+    included. Before, it was typed `?` silently ([type-unknown-lenient]
+    had no diagnostic to stand on) and both target compilers refused the
+    code. At a call, and under an annotated `let`, the refusal waits for
+    the call or the `let` to be checked: one that reported an error of its
+    own (no overload, overloads disagreeing on the lambda,
+    `fn-overload-rank:lambda-untyped`, an unknown callee, an annotation
+    naming no type) has said what is wrong already, and its arguments were
+    typed with nothing expected (a warning is no such report).
+  * Early `return` inside expression-position lambdas is a codegen error
     (deliberate cut).
 * [fn-lambda-sig] **A lambda's effect list and deduction clause** (user
   decision 2026-10-30, ROADMAP 0bc option (b)): written between the
@@ -13234,8 +13266,13 @@ between endpoints and delivers what arrives into the scheduler.
     `return` and at a `let` annotation, a mismatch only in the value's
     *own* projection links (`unsay_top_links`) is not a type error there,
     since fate links check them once ([proj-readonly-return],
-    `proj-local:root-mismatch`); a `let`'s struct roots are checked by the
-    written-roots check (`proj-root-slot:mismatch`, `:not-a-value`) and,
+    `proj-local:root-mismatch`; an annotation that is a chain, `Str in xs
+    & ys`, names every link's roots, since the value may borrow from any,
+    WP-X2); a `let`'s struct roots are checked by the
+    written-roots check (`proj-root-slot:mismatch`, `:not-a-value`; a value
+    whose type, inferred, already has the written roots is not, since its
+    links may reach a place the type does not hold: `Cursor { at: get(xs,
+    0) ?: … }` is `Cursor(None)`, WP-X2) and,
     where every root is named but at another position (`Pair<…>(ys, xs)`),
     by the relation (`var-let-infer:annotation-mismatch`); a result whose
     written roots the signature or the lend check already refused
@@ -13741,6 +13778,14 @@ between endpoints and delivers what arrives into the scheduler.
     lives in the lowered type ([proj-type]) *and* on the fate link —
     `FateLink.borrowed && !held` is a wholesale projection, `held` a borrow
     an owned object carries [proj-infer].
+  * **A handle and a borrow of the same source join as the borrow**
+    (WP-X2, 2026-11-24, `join_narrowed`, `handle_as_proj`): `get`'s handle
+    on one path and a `for` element's read-only borrow on another (`best =
+    x` in `largest`) is the read-only projection, `Mut` kept only if every
+    path has it. Before, the join kept the qualifiers both paths name, so
+    neither projection qualifier survived: `best` was `T`, the loop's join
+    `T | T in list`, and the IR dispatched a call over two arms of one
+    Kotlin type.
 * [proj-root] **The root of a projection result** (user decisions
   2026-11-15, Projections.md "Naming the root", the scopes-and-projections design record (COMPLETED.md)):
   every written projection names its root since 2026-11-18 ([proj-root-slot]'s
@@ -14335,7 +14380,10 @@ between endpoints and delivers what arrives into the scheduler.
   by-type split. The remedies the diagnostic names: bind a local
   (`let next = n + 1`), or assign a **field** of the parameter
   (`h.tags = …`) to change what the caller holds. A handler's *state* field
-  is not a parameter in this sense and stays assignable.
+  is not a parameter in this sense and stays assignable. **A lambda's
+  parameter is one too** (user decision 2026-11-24, "treat lambdas like
+  functions as far as possible"): `(x) -> { x = h }` is refused, where
+  before Kotlin shadowed it with a `var` copy and Rust rebound it.
   * Closed a defect rather than added a restriction: the construct was
     accepted and then refused by the target compilers — Kotlin because
     parameters are `val`, Rust for any borrowed one — so it was a
@@ -15044,7 +15092,7 @@ between endpoints and delivers what arrives into the scheduler.
   itself a "temporary" a view could dangle from). A capture the closure
   *consumes* is owned, not borrowed — the `once` rule [fate-lambda] —
   and a Copy scalar capture links nothing [copy-scalar-free]. Before
-  this rule, naming the lambda (`let f = (i) -> (get(words, i) ?: unreachable!())`) evaded
+  this rule, naming the lambda (`let f = (i: Int) -> (get(words, i) ?: unreachable!())`) evaded
   the discipline entirely: `eat(words)` was accepted with the view live.
   * Rust: a capture-rooted projection in a lambda tail stays the borrow
     (`|i| all.get((*i) as usize).unwrap()` returning `&str` into a

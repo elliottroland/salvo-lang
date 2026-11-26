@@ -69,6 +69,27 @@ Str`. When the function type's return is a type parameter the call is still
 inferring, as `transform`'s `T` above, it says nothing, and a block-bodied
 lambda writes its type (`(i) -> Str { … }`).
 
+A lambda parameter's type is written, `(n: Int) -> …`, or comes from the
+function type the lambda is passed as, assigned to or returned at. With
+neither, nothing says what the parameter is, and it is an error:
+
+```salvo
+fn twice(f: (x: Int) -> Int) -> (x: Int) -> Int => !f {
+    let h = (x) -> f(f(x))                // error: write the type, `(x: Int) -> …`
+    let g: (x: Int) -> Int = (x) -> f(x)  // the annotation says what `x` is
+    return (x) -> f(f(x))                 // so does the declared return type
+}
+```
+
+A function's bare type parameter is no function type, so `identity((x) ->
+x)`, with `identity<T>(x: T) -> T`, writes the type too.
+
+A lambda's parameters are constant bindings, as a declared function's are
+([A parameter cannot be assigned](Deductions-and-Ownership.md#a-parameter-cannot-be-assigned)):
+`(x) -> { x = other }` is an error, and the body binds a local instead.
+Assigning a field of the parameter, `x.hp = 70`, changes what the caller
+lent, as it does through a function's `Mut` parameter.
+
 A type before a brace is the return type unless the brace opens a struct
 literal, so `(n: Int) -> Point { x: n }` still answers a `Point` built from
 `n`; a fieldless struct literal is written in parentheses, `() ->

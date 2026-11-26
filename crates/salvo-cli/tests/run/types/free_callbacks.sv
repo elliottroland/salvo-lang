@@ -136,32 +136,6 @@ fn main() [use] -> None {
 //= stdout
 //= 66
 
-//--- a_parameter_assigned_whole_rebinds_a_copy
-// [kt-lambda-param-var] Kotlin shadows the assigned parameter with a `var`.
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn bump<T>(xs: Mut List<Mut T>, f: (x: Mut T) -> None) -> None {
-    for x in xs { f(x) }
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 }, Mut Player { name: "c", hp: 2 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    let h = get(squad, 1) ?: unreachable!()
-    bump(hurt, (x) -> {
-        x = h
-        x.hp = 70
-    })
-    for q in hurt { print("${q.hp} ") }
-    println("")
-    for q in squad { print("${q.hp} ") }
-    println("")
-}
-//= stdout
-//= 1 2 
-//= 1 70 2 
-
 //--- a_placed_locator_over_positions_answers_a_place_in_the_root
 struct Player canbe Mut { hp: Int }
 

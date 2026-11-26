@@ -371,3 +371,34 @@ fn main() [use] {
 //= b 12
 //= c 3
 //= d 4
+
+//--- a_step_of_the_program_s_own_filled_by_name
+// [implicit-infer] `next = step` at callees whose callbacks are generic in
+// the element: the fill teaches the element only once the walk's type is
+// known, so what it reads back before (`It` as `ListIter<Mut ?>`) binds
+// nothing, and the lambdas are typed `Mut Player`.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn both<It, T, [E]>(it: Mut It(?i), f: (x: Mut T) [E] -> None, g: (x: T) [E] -> None, ?Next<It, Mut T in ?e, [E]>) [E] -> None => it: Mut {
+    for x in it {
+        f(x)
+        g(x)
+    }
+}
+
+fn step<T>(p: Mut ListIter<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
+    return next(p)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { name: "ada", hp: 1 }, Mut Player { name: "bo", hp: 7 })
+    both(iter(squad), (p) -> { p.hp = p.hp * 2 }, (p) -> println("saw ${p.name}"), next = step)
+    each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }, next = step)
+    for p in squad { println("${p.name} ${p.hp}") }
+}
+//= stdout
+//= saw ada
+//= saw bo
+//= ada 3
+//= bo 15

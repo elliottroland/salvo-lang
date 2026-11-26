@@ -410,3 +410,39 @@ fn a_write_the_head_sees(x: Int | Str | Bool, n: Int) [] -> None {
 }
 
 fn main() {}
+
+//--- a_handle_and_a_borrow_of_one_source_join_as_the_borrow
+// [proj-handle] `get` answers a handle, a `for` element over a read-only
+// list a borrow of the same list: the join is the borrow, `T in list`, not
+// `T` (which made the loop's join `T | T in list`). A `Mut` every path
+// keeps stays.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list {
+    let best = get(list, 0) ?: return None
+    for x in list {
+        //~ type[T in list]
+        type?(best)
+        if cmp(x, best) > 0 { best = x }
+    }
+    //~ type[T in list]
+    type?(best)
+    return best
+}
+
+fn weakest(squad: Mut List<Mut Player>) -> Int {
+    let best = get(squad, 0) ?: return 0
+    for x in iter(squad) {
+        if x.hp < best.hp { best = x }
+    }
+    //~ type[Mut Player in squad]
+    type?(best)
+    best.hp = 3
+    return 0
+}
+
+fn main() -> None {
+    let _b = largest(List(3, 9, 1)) ?: 0
+    let squad = Mut List(Mut Player { name: "a", hp: 1 })
+    let _w = weakest(squad)
+}

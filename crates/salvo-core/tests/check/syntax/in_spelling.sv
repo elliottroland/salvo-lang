@@ -75,10 +75,14 @@ fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
 fn first(xs: List<Str>) -> Int => xs {
     let ys = Mut List<Str in xs>()
     add(ys, get(xs, 0) ?: unreachable!())
-    // (The chain's annotation is then checked against its outermost root,
-    // `ys`, though the value collapses to `Str in xs`: ROADMAP §0ce.)
-    //~ error[proj-type:nested-in]
+    // [proj-local] A chain's annotation names every link's roots: the
+    // value, `Str in xs`, borrows one of them.
+    let _w: Str in xs & ys = get(ys, 0) ?: unreachable!()
+    // A root outside the chain is still refused.
+    let zs = List("z")
     //~ error[proj-local:root-mismatch]
+    let _v: Str in xs & ys = get(zs, 0) ?: unreachable!()
+    //~ error[proj-type:nested-in]
     let _y: (Str in xs) in ys = get(ys, 0) ?: unreachable!()
     //~ error[proj-type:nested-in]
     let _z: Mut List<Mut (Str in xs) in ys> = Mut List()

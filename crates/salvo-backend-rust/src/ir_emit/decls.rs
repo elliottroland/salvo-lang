@@ -1276,6 +1276,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let pad = "    ".repeat(indent);
         self.f = super::body::FnState::default();
+        self.f.fn_id = Some(f.id.clone());
         if let Some(b) = &f.body {
             self.f.pos_walks = self.positioned_walks(b);
             self.f.named = Some(super::body::named_locals(b));
@@ -1639,6 +1640,52 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             _ => false,
         };
         by_result || self.hands_on_a_fn_param(f)
+    }
+
+    /// [rs-fn-field] A closure (a lambda, or a named fn, which is passed as
+    /// one) handed to a fn-typed parameter of `callee`, which keeps its
+    /// callbacks (each an `impl Fn` type parameter), from a body generic
+    /// over its own callbacks (kept or lent) or types, where `callee` calls
+    /// this fn back: the closure's type is one of this fn's instantiation,
+    /// so every round of the cycle instantiates both at a new closure type
+    /// and rustc stops at its recursion limit. Refused at the call.
+    pub(crate) fn refuse_recursive_callback(&mut self, callee: &FnDecl, args: &[salvo_core::ir::Expr]) {
+        let Some(me) = self.f.fn_id.clone() else { return };
+        let Some(caller) = self.s.fn_decl(&me) else { return };
+        // Any fn parameter makes the caller generic: a kept one is an `impl
+        // Fn`, a lent one an `&mut impl FnMut`.
+        let generic = !caller.type_params.is_empty() || caller.params.iter().any(|p| matches!(self.s.unalias(&p.ty).strip_quals(), Ty::Fn { .. }));
+        // A local is passed as it is; anything else at a fn-typed parameter
+        // (a lambda, a named fn) is a closure built here.
+        let lambda_at_fn = args.iter().enumerate().any(|(i, a)| {
+            let a = super::body::peel_wrappers(a);
+            super::body::bare(a).is_none()
+                && !matches!(a.kind, ExprKind::FnValue(salvo_core::ir::FnRef::Local(_)))
+                && callee.params.get(i).is_some_and(|p| matches!(self.s.unalias(&p.ty).strip_quals(), Ty::Fn { .. }))
+        });
+        if generic && lambda_at_fn && self.calls_reach(&callee.id, &me) {
+            self.error(messages::rs_fn_field_recursive_callback(&callee.name, &caller.name));
+        }
+    }
+
+    /// Whether `from`'s body calls `to`, directly or through other fns.
+    fn calls_reach(&self, from: &salvo_core::ir::DeclId, to: &salvo_core::ir::DeclId) -> bool {
+        let mut seen: HashSet<salvo_core::ir::DeclId> = HashSet::new();
+        let mut todo = vec![from.clone()];
+        while let Some(id) = todo.pop() {
+            if &id == to {
+                return true;
+            }
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let Some(body) = self.s.fn_decl(&id).and_then(|g| g.body.as_ref()) else { continue };
+            super::body::walk_block(body, &mut |_| {}, &mut |e| match &e.kind {
+                ExprKind::Call { target: salvo_core::ir::FnRef::Decl(t), .. } | ExprKind::FnValue(salvo_core::ir::FnRef::Decl(t)) => todo.push(t.clone()),
+                _ => {}
+            });
+        }
+        false
     }
 
     /// [rs-fn-field] Whether the body hands one of its fn parameters to

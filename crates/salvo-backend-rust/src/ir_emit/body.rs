@@ -58,6 +58,8 @@ pub(crate) struct FreeLambda {
 /// Per-fn state.
 #[derive(Default)]
 pub(crate) struct FnState {
+    /// The fn whose body this is ([rs-fn-field]'s call cycles).
+    pub fn_id: Option<salvo_core::ir::DeclId>,
     pub kinds: HashMap<String, Kind>,
     /// [rs-pick-handle] While a locator's call is rendered
     /// (`with_bound_anchor`), its container argument when a nested locator
@@ -93,9 +95,6 @@ pub(crate) struct FnState {
     /// parameter over a position (by index) and the container it indexes,
     /// whether the lambda answers a position, and the refusal's words.
     pub free_cbs: HashMap<usize, FreeLambda>,
-    /// [rs-generic-proj] Inside such a lambda, its parameters over a
-    /// position (a copy of it, bound as a handle), with the refusal's words.
-    pub free_params: HashMap<String, (String, String, String)>,
     /// [rs-iter-place] The same callbacks' arguments (by address), however
     /// written (a lambda, a named fn, a local).
     pub walk_cb_args: HashSet<usize>,
@@ -1578,24 +1577,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if !place.steps.is_empty() && self.f.iter_places.contains(&place.root.0) {
                     self.error(messages::rs_iter_place_unsupported());
                 }
-                // [rs-generic-proj] A callback's parameter over a position
-                // assigned whole is rebound: its copy takes the other
-                // position, and the callee's stored one is untouched.
-                if place.steps.is_empty() {
-                    if let Some(why) = self.f.free_params.get(&place.root.0).cloned() {
-                        let n = rs_local(&place.root.0);
-                        return match self.pos_rebind(&place.root.0, value) {
-                            Some(code) => format!("{pad}{n} = {code};\n"),
-                            None => {
-                                self.error(messages::rs_generic_proj_shape(&why.0, &why.1, &why.2, "a callback's parameter over it is assigned a value other than a position in its container"));
-                                String::new()
-                            }
-                        };
-                    }
-                }
                 // [rs-view] A view's root is fixed where it is bound.
                 if place.steps.is_empty() && self.f.views.contains_key(&rs_local(&place.root.0)) {
                     self.error(messages::rs_view_unsupported("a view reassigned (its root is fixed where it is bound; bind a new name)"));
+                }
+                // [rs-loc] A local holding a position assigned whole
+                // rebinds the local; it never writes through the position.
+                // Its position is bound once, by a `let`, so rebinding it is
+                // refused.
+                if place.steps.is_empty() && self.handle_of(&place.root.0).is_some() {
+                    self.error(messages::rs_loc_handle_rebound());
+                    return String::new();
                 }
                 // [rs-view] An element of a list of views written: its root.
                 let text = rs_local(&place.root.0);
@@ -4215,17 +4207,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.call_args_with(params, args, &[], indent)
     }
 
-    /// [rs-generic-proj] The position a callback's parameter over a
-    /// position is rebound to by `local = value`: `value`'s, when it is a
-    /// handle into the same container.
-    fn pos_rebind(&mut self, local: &str, value: &Expr) -> Option<String> {
-        let Some(super::paths::HandleBinding::Total(mut h)) = self.handle_of(local) else { return None };
-        h.steps.pop();
-        let (vh, code) = self.index_handle(value)?;
-        let (a, b) = (self.render_path(&h.root, &h.steps, false), self.render_path(&vh.root, &vh.steps, false));
-        (a == b).then_some(code)
-    }
-
     /// [rs-generic-proj] A call binding free variables to positions
     /// (the Rust rendering record §2.1, §3): each handle argument passed as its
     /// position; with call-site callbacks, every other argument that is not
@@ -5265,10 +5246,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved_kinds = self.f.kinds.clone();
         // [rs-path] A parameter shadows a handle of the same name.
         let saved_handles = self.f.ref_handles.clone();
-        let saved_fp = self.f.free_params.clone();
         for p in params {
             self.f.ref_handles.remove(&p.local.0);
-            self.f.free_params.remove(&p.local.0);
         }
         let saved_ret = self.f.ret.replace(ret.clone());
         // [rs-throw-controlflow] A closure throws only where its slot's fn
@@ -5310,19 +5289,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let n = rs_local(&p.local.0);
             let mode = modes.get(i).copied().unwrap_or(PassMode::Moved);
             // [rs-generic-proj] A position arrives lent (`&usize`, `&mut
-            // usize`): the lambda holds a copy of it, so assigning the
-            // whole parameter rebinds the copy, never the callee's stored
-            // position; reads and writes through it resolve in the
-            // container.
+            // usize`): the lambda holds a copy of it; reads and writes
+            // through it resolve in the container.
             if let Some(h) = free.as_ref().and_then(|fl| fl.params.iter().find(|(j, _)| j + slot_effects == i)).map(|(_, h)| h.clone()) {
-                peel.push_str(&format!("{}let mut {n}: usize = *{n};\n", Self::pad(indent + 1)));
+                peel.push_str(&format!("{}let {n}: usize = *{n};\n", Self::pad(indent + 1)));
                 self.f.tys.insert(p.local.0.clone(), p.ty.clone());
                 let mut steps = h.steps.clone();
                 steps.push(super::paths::SStep::Dyn(super::paths::PStep::Index, n.clone()));
                 self.bind_handle(&p.local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: h.root.clone(), steps }));
-                if let Some(fl) = &free {
-                    self.f.free_params.insert(p.local.0.clone(), fl.why.clone());
-                }
                 let r = if mode == PassMode::LentMut { "&mut usize" } else { "&usize" };
                 ps.push(if annotate { format!("{n}: {r}") } else { n });
                 continue;
@@ -5489,7 +5463,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.placed = saved_placed;
         (self.f.loc_index, self.f.loc_walks, self.f.loc_steps) = saved_li;
         self.f.ref_handles = saved_handles;
-        self.f.free_params = saved_fp;
         if let Some(p) = saved_pls {
             self.f.pos_list_size = p;
         }
@@ -6810,6 +6783,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.s.erased.fns.contains(&(fi, af.name.span))
                 });
                 let impl_params = self.stores_callbacks_pub(f);
+                if impl_params {
+                    self.refuse_recursive_callback(f, args);
+                }
                 let spell = |s: &mut Self, t: &Ty| s.ty(t);
                 let ta = if walk.is_some() {
                     String::new()

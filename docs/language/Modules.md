@@ -296,7 +296,7 @@ let _ = log_line("again")          // a second `_` in the same scope is fine
 let (_, second) = pair             // skip a tuple element
 let { name, age: _ } = person      // skip a field
 for _ in range(0, 3) { tick() }    // repeat three times
-let always_one = (_) -> 1          // a lambda that ignores its argument
+let always_one = (_: Int) -> 1     // a lambda that ignores its argument
 fn on_event(_: Event) -> None { }  // a parameter the body does not need
 ```
 

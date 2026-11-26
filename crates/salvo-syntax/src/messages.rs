@@ -3801,6 +3801,13 @@ messages! {
          type: `({name}: ...) -> ...`)"
     );
 
+    // [fn-lambda]
+    /// A lambda parameter with no written type where no fn type is expected.
+    fn_lambda_untyped_param = "fn-lambda:untyped-param" (name: &dyn std::fmt::Display) => format!(
+        "lambda parameter `{name}` has no type: no function type is expected where the \
+         lambda is written, so nothing says what it is. Write its type: `({name}: T) -> …`"
+    );
+
     // [fn-lambda-sig]
     /// A lambda clause entry other than `p` or `!p`.
     fn_lambda_sig_entry_kind = "fn-lambda-sig:entry-kind" () =>

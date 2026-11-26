@@ -492,6 +492,18 @@ Conventions:
     of `c` (rustc's E0594 before). The Kotlin backend runs it. A body the
     runtime keeps as a `Box<dyn FnMut>` ([runtime-kept-fn], `body_of`) is
     not concerned;
+  * **a closure handed round a call cycle of kept callbacks is refused**
+    (`rs-fn-field:recursive-callback`, WP-X2): a fn value built at a call
+    (a lambda, or a named fn, passed as a closure) from a fn generic over
+    its types or taking a fn parameter (a kept one is an `impl Fn`, a lent
+    one an `&mut impl FnMut`), to a fn-typed parameter of a callee keeping its
+    callbacks that calls the fn back (`a` calls `b((x) -> x * 2, 0)`, `b`
+    hands its `g` to `a`; `decls::refuse_recursive_callback`): the
+    closure's type is one of the caller's instantiation, so each round
+    instantiates the pair at a new closure type and rustc stops at its
+    recursion limit. A callback the caller was given is handed on as it is
+    and renders. The Kotlin backend runs it. Rendering such callbacks as
+    `Arc<dyn Fn + Send + Sync>` would end it;
   * **a fn value at a bare type variable** (`add(fs, () -> "x")` at `T :=
     () -> Str`) is the `Arc` the variable is instantiated at
     (`std::sync::Arc::new(move || -> String { … })`, lent as `&Arc…`), and
@@ -1788,7 +1800,10 @@ the blanket rule:
     owned (the checker refuses an owned value there, [proj-mixed]), so the
     variable's representation is the value handed back. Refused:
     `rs-slot-root:element`, a bare `T` beside a position, or consumed,
-    answered or held (`hp_take(…)` with `=> !d`); `rs-slot-root:position`,
+    answered or held (`hp_take(…)` with `=> !d`), or a union of the slot
+    and the bare variable (`-> T in ?s | T`, in the result or a fn type's,
+    WP-X2: the variable held as the projection would make the owned arm a
+    borrow too, rustc's E0308); `rs-slot-root:position`,
     a written slot whose argument is not held as a position (an element
     taken with `?:` and a default that is not an element, a union), or
     whose result no `let` binds; one taken with `get` and `is`, or with
@@ -2011,13 +2026,13 @@ the blanket rule:
   * **Call-site callbacks**: each fn value over a position variable is
     built at the call over the position, resolving it in its container:
     a lambda directly, each parameter over the variable a copy of the
-    position bound as a handle (`&mut |q| { let mut q: usize = *q;
+    position bound as a handle (`&mut |q| { let q: usize = *q;
     squad[q].hp < 2i32 }`), answering a parameter as its position (`->
     usize`); a fn by name, a local or an implicit fill wrapped (`&mut
     |__x0_| (&mut |__a0_: &crate::Player| crate::label(__a0_))(&squad[*__x0_])`);
     a fn value computed by an expression evaluated in its place and
-    wrapped. Assigning a lambda's parameter whole rebinds its copy (`x =
-    __h1__;`), never the callee's stored position. With callbacks, every
+    wrapped. (A lambda's parameter is never assigned whole:
+    [fn-param-const].) With callbacks, every
     other argument that is not effect-free (a literal, a lambda, a fn
     value, a place indexed by locals or literals) is evaluated first, in
     source order, into a temporary (`let __arg1__ = …size…(&squad);
@@ -2414,6 +2429,12 @@ the blanket rule:
     indexed in place (`t.lists[i]`), or a name bound to the element and
     assigned again or captured, is no position: answering it is refused
     (`rs-loc:returns-non-anchor-handle`).
+  * **A local holding a position assigned whole is refused**
+    (`rs-loc:handle-rebound`, WP-X2): the local is the position, bound once
+    by its `let`, and assigning it rebinds the local in Salvo, never writes
+    through it; before, the assignment rendered as a write into the
+    container (`list[__h3__] = x`, rustc's E0308 in `largest`). The Kotlin
+    backend runs it.
   * **Anchored handle parameters** ([proj-anchor], 2026-10-08, replacing
     `canbe`'s covered positions): a parameter `a: Mut T in c` renders as a
     **`usize` position in its container parameter**, which the callee

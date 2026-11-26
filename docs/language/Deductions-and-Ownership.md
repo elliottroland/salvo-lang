@@ -399,7 +399,9 @@ A parameter is a **constant binding**: `n = n + 1` inside a function is an
 error, whatever `n`'s type. Bind a local (`let next = n + 1`) instead. To
 change what the caller holds, assign a *field* of the parameter
 (`h.tags = …`), which is what
-[Which field a call mutates](#which-field-a-call-mutates) describes.
+[Which field a call mutates](#which-field-a-call-mutates) describes. A
+lambda's parameters are constant bindings too: `(x) -> { x = other }` is
+the same error.
 
 ## Projections: borrowing without copying
 

@@ -839,7 +839,13 @@ pub enum FnValue {
     /// where the position threads other effects than the fn declares
     /// [fn-effects], the adapter: for each effect the fn takes (the throw
     /// effect left out), its index among the ones the position passes.
-    Decl { nested: Vec<ImplicitArg>, adapter: Option<Vec<usize>> },
+    /// [fn-value] And where the position's result is a union the fn's
+    /// result is an arm of (`(x: Int) -> Int | Str` given `twice`), the
+    /// conversion of the fn's result into it, with the result the call
+    /// answers (`copy`'s element, owned, where its `T` binds a projection):
+    /// the value is then a lambda calling the fn and converting what it
+    /// answers.
+    Decl { nested: Vec<ImplicitArg>, adapter: Option<Vec<usize>>, ret: Option<(Ty, Convert)> },
     /// [effect-member-overload] [effect-at] An effect's member, `m@E` at a
     /// fn-typed position: always an [`ImplicitArg::Member`], lowered to a
     /// closure over the instance, as for a member that fills an implicit.
@@ -2267,6 +2273,24 @@ pub fn platform_keeps_param(f: &ast::FnDecl, p: &ast::Param) -> bool {
         })
 }
 
+/// [fn-lambda] What a checking step held untyped lambda parameters over
+/// answers: whether it resolved (`Checker::with_untyped_lambdas_held`).
+trait HoldOutcome {
+    fn resolved(&self) -> bool;
+}
+
+impl HoldOutcome for Ty {
+    fn resolved(&self) -> bool {
+        true
+    }
+}
+
+impl HoldOutcome for bool {
+    fn resolved(&self) -> bool {
+        *self
+    }
+}
+
 /// The join of the narrowed types of a local on the paths that fall
 /// through: agreeing states win; `Never` on any path is `Never`; otherwise
 /// only the qualifiers every path keeps survive.
@@ -2283,6 +2307,12 @@ fn join_narrowed(states: &[&Ty]) -> Ty {
         let first_proj = states[0].is_proj();
         let (a, b) = (join_narrowed(&proj), join_narrowed(&owned));
         if first_proj { Ty::union_of(vec![a, b]) } else { Ty::union_of(vec![b, a]) }
+    } else if states.iter().all(|t| t.is_proj()) && states.iter().any(|t| t.quals().iter().any(|q| q.name == "ref")) && states.iter().any(|t| t.quals().iter().any(|q| q.name == "proj")) {
+        // [proj-handle] A handle on one path and a borrow of the same
+        // source on another (`get`'s handle, a `for` element's borrow) join
+        // as the borrow: a handle is a borrow that may also be written.
+        let read: Vec<Ty> = states.iter().map(|t| handle_as_proj(t)).collect();
+        join_narrowed(&read.iter().collect::<Vec<&Ty>>())
     } else {
         // Keep only qualifiers every path preserves. [qual-depend-field] A
         // dependent claim is preserved only as the same fact: `Idx(t)` on one
@@ -4653,6 +4683,10 @@ struct Checker<'p, 'r> {
     /// [fn-overload-return] The expected type of a value `if`/`when`, handed
     /// to the branch block about to be checked for its tail (R-3).
     tail_hint: Option<Ty>,
+    /// [fn-lambda] The fn type a value branch's tail lambda is checked
+    /// against: the branch's expected type, so `let f: (x: Int) -> Int = if
+    /// c { (x) -> x + 1 } else { … }` types `x`.
+    tail_lambda: Option<Ty>,
     /// [linear-obligation] The next `check_branch_block` is a branch of an
     /// `if` or `when`: its tail is the branch's value, which the enclosing
     /// expression's type carries on, so a linear tail is not dropped there.
@@ -4724,6 +4758,14 @@ struct Checker<'p, 'r> {
     /// by binding id: places, written through as a fn's `Mut … in ?r`
     /// parameter is.
     lambda_place_params: HashSet<u32>,
+    /// [fn-param-const] Every lambda parameter, by binding id: a constant
+    /// binding, as a declared fn's parameter is.
+    lambda_params: HashSet<u32>,
+    /// [fn-lambda] Untyped lambda parameters met while a call's arguments
+    /// are typed (`select_among`), one entry per call being resolved: a
+    /// call that fails, or reports anything, has said what is wrong, so
+    /// they are reported only once it resolves cleanly.
+    untyped_lambda_params: Vec<Vec<(Span, String)>>,
     /// [proj-type] Locals bound by a `let` that writes their type: the
     /// value an assignment gives one is checked against its written type,
     /// roots included; an inferred local's is typed on its own and then held
@@ -5255,6 +5297,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             copy_unused: HashMap::new(),
             select_hint: None,
             tail_hint: None,
+            tail_lambda: None,
             value_tail: false,
             tail_is_value: false,
             value_expected: None,
@@ -5271,6 +5314,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             lent_ro_params: HashMap::new(),
             lent_elem_params: HashSet::new(),
             lambda_place_params: HashSet::new(),
+            lambda_params: HashSet::new(),
+            untyped_lambda_params: Vec::new(),
             annotated_locals: HashSet::new(),
             #[cfg(debug_assertions)]
             body_expr_keys: Vec::new(),
@@ -5640,6 +5685,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.temp_roots.borrow_mut().clear();
         self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
+        self.lambda_params.clear();
         self.annotated_locals.clear();
         #[cfg(debug_assertions)]
         {
@@ -10976,7 +11022,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let adapter: Option<Vec<usize>> = (threaded_taken != threaded_own)
             .then(|| threaded_own.iter().filter_map(|t| threaded_taken.iter().position(|x| x == t)).collect());
         self.out.effects_taken.insert(self.key(name_span), taken);
-        self.out.fn_values.insert(self.key(name_span), FnValue::Decl { nested: Vec::new(), adapter: adapter.clone() });
+        self.out.fn_values.insert(self.key(name_span), FnValue::Decl { nested: Vec::new(), adapter: adapter.clone(), ret: None });
         // [fn-value] At an expected fn type, the value is what the shared
         // rule makes of the declaration there — generics instantiated, its
         // own implicits filled — exactly as an implicit filled by it would
@@ -10999,7 +11045,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             None => None,
         };
         let Some(value) = fitted else {
-            return self.fn_value_ty(entry.key, decl);
+            // [fn-value] A fn whose result is an arm of the position's
+            // union result fits by subtyping, and is adapted.
+            let own = self.fn_value_ty(entry.key, decl);
+            if let Some(ret) = want.as_ref().and_then(|w| self.fn_value_ret_convert(name_span, &own, w, decl)) {
+                self.out.fn_values.insert(self.key(name_span), FnValue::Decl { nested: Vec::new(), adapter, ret: Some(ret) });
+            }
+            return own;
         };
         // [effect-var] A fn with effect variables of its own takes each as one
         // pack, where the position hands it the effects one by one: the
@@ -11035,8 +11087,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             // (`slot_value`), which reads the packs recorded here.
             (!open).then(|| flat.iter().filter_map(|t| threaded_taken.iter().position(|x| x == t)).collect())
         };
-        if !value.nested.is_empty() || !decl.effect_generics.is_empty() {
-            self.out.fn_values.insert(self.key(name_span), FnValue::Decl { nested: value.nested, adapter });
+        // [fn-value] A result the position wraps into its union.
+        let ret = want.as_ref().and_then(|w| self.fn_value_ret_convert(name_span, &value.ty, w, decl));
+        if !value.nested.is_empty() || !decl.effect_generics.is_empty() || ret.is_some() {
+            self.out.fn_values.insert(self.key(name_span), FnValue::Decl { nested: value.nested, adapter, ret });
         }
         // [linear-generics] The instantiation ban applies here as at any
         // call: an unopted generic cannot bind a linear type.
@@ -11061,6 +11115,43 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         value.ty
+    }
+
+    /// [fn-value] The conversion of a fn value's result (`own`'s) into
+    /// the union result of the fn type `want` it is given at, when the two
+    /// differ: what the adapter lambda applies to the fn's answer. Worked
+    /// out by the rule any value meets at a union (`coerce_repr`), at
+    /// `at`'s key, which is left as it was.
+    ///
+    /// A fn answering its slotted type variable bare (`copy<T>(value: T in
+    /// ?root) -> T`) answers the element, owned, though the variable binds
+    /// the projection when the fn is matched as a value
+    /// (`answers_slotted_var_bare`): its answer takes the owned arm.
+    ///
+    /// Answers the result as the adapter's call answers it, with the
+    /// conversion. A value that does not fit the position (reported where it
+    /// is used), or whose result fits no arm, answers nothing: the probe's
+    /// own diagnostics are dropped, one mistake one diagnostic.
+    fn fn_value_ret_convert(&mut self, at: Span, value: &Ty, want: &Ty, decl: &FnDecl) -> Option<(Ty, Convert)> {
+        if value.is_unknown() || !is_subtype(value, want) {
+            return None;
+        }
+        let (Ty::Fn { ret: own, .. }, Ty::Fn { ret: wanted, .. }) = (value.strip_quals(), want.strip_quals()) else { return None };
+        let own: Ty = if answers_slotted_var_bare(decl) { own.strip_top_proj() } else { (**own).clone() };
+        if !wanted.is_wrapper_union() || own == **wanted || ty_mentions_unknown(&own) || crate::types::mentions_var(&own) {
+            return None;
+        }
+        let key = self.key(at);
+        let saved = self.out.converts.remove(&key);
+        let errors = self.out.errors.len();
+        self.coerce_repr(at, &own, &own, wanted);
+        let failed = self.out.errors.len() > errors;
+        self.out.errors.truncate(errors);
+        let found = self.out.converts.remove(&key);
+        if let Some(c) = saved {
+            self.out.converts.insert(key, c);
+        }
+        found.filter(|c| !failed && !c.steps.is_empty()).map(|c| (own, c))
     }
 
     /// [fn-value-select] Which of `pool` (the visible overloads of `name`,
@@ -12400,7 +12491,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             if let Some(extended) = infer_read_back(&pattern, &fit.ty, progressive, &roots_at) {
                 for (g, ty) in extended {
-                    if unbound.contains(&g) {
+                    // A binding read off a probe that knew nothing there
+                    // (`It` as `ListIter<Mut ?>` from a fill's own generic
+                    // signature, before the argument binding `It` is typed)
+                    // is no binding: taking it would keep the argument from
+                    // binding the variable, and what the fill teaches next.
+                    if unbound.contains(&g) && !ty_mentions_unknown(&ty) {
                         progressive.insert(g, ty);
                     }
                 }
@@ -13122,6 +13218,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.temp_roots.borrow_mut().clear();
         self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
+        self.lambda_params.clear();
         self.annotated_locals.clear();
         #[cfg(debug_assertions)]
         {
@@ -13510,7 +13607,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// 2026-09-25): parameters are constant bindings — the reading a future
     /// `const` will extend to struct fields, for scalars and non-scalars
     /// alike, so the rule is the same shape everywhere. A handler's *state*
-    /// field is not a parameter in this sense and stays assignable.
+    /// field is not a parameter in this sense and stays assignable. A
+    /// lambda's parameter is one (user decision 2026-11-24: lambdas are
+    /// treated as functions as far as possible).
     ///
     /// Before this the construct was accepted and then refused by the target
     /// compilers — Kotlin because parameters are `val`, and Rust for any
@@ -13519,7 +13618,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn reject_param_assignment(&mut self, name: &str, span: Span, how: &str) -> bool {
         let is_param = self
             .lookup(name)
-            .is_some_and(|v| v.is_param && !v.is_handler_state && !v.lambda_kept);
+            .is_some_and(|v| (v.is_param && !v.is_handler_state && !v.lambda_kept) || self.lambda_params.contains(&v.id));
         if !is_param {
             return false;
         }
@@ -30945,11 +31044,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let (Some(h), Stmt::Expr(Expr::Call { .. })) = (&tail_hint, stmt) {
                     self.select_hint = Some(h.clone());
                 }
+                if let (Some(h), Stmt::Expr(Expr::Lambda { .. })) = (&tail_hint, stmt) {
+                    self.tail_lambda = Some(h.clone()).filter(|h| matches!(h.strip_quals(), Ty::Fn { .. }));
+                }
             }
             self.tail_is_value = value_tail && si == last;
             value = self.check_stmt(stmt);
             self.tail_is_value = false;
             self.select_hint = None;
+            self.tail_lambda = None;
             if matches!(value, Ty::Never) {
                 diverged = true;
             }
@@ -30986,6 +31089,15 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn check_stmt(&mut self, stmt: &'p Stmt) -> Ty {
+        // [fn-lambda] An annotation that fails (`let f: Nope = (x) -> x`) has
+        // said what is wrong: an untyped lambda under it is not refused too.
+        if matches!(stmt, Stmt::Let { ty: Some(_), .. }) {
+            return self.with_untyped_lambdas_held(|c| c.check_stmt_inner(stmt));
+        }
+        self.check_stmt_inner(stmt)
+    }
+
+    fn check_stmt_inner(&mut self, stmt: &'p Stmt) -> Ty {
         match stmt {
             Stmt::Retype { target, retype, .. } => {
                 self.check_retype_stmt(target, retype);
@@ -31134,7 +31246,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 self.error(*at, messages::proj_root_slot_not_a_value(n, &base.name.name));
                             }
                         }
-                        let stray = if unknown { None } else { links.iter().map(|l| l.root_name.clone()).find(|r| !names.iter().any(|(n, _)| n == r)) };
+                        // A value whose type already has the written roots
+                        // fits them: its links may reach a place its type
+                        // does not hold (`Cursor { at: get(xs, 0) ?: … }` is
+                        // `Cursor(None)`, a Copy scalar holding no place).
+                        let typed_so = shown_ann.as_ref().is_some_and(|a| !ty_mentions_unknown(&value_ty) && is_subtype(&value_ty, a));
+                        let stray = if unknown || typed_so { None } else { links.iter().map(|l| l.root_name.clone()).find(|r| !names.iter().any(|(n, _)| n == r)) };
                         if unknown || stray.is_some() {
                             struct_roots_mismatch = false;
                         }
@@ -31419,7 +31536,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Stmt::Expr(e) => {
                 let is_value = std::mem::take(&mut self.tail_is_value);
-                let ty = self.check_expr(e, None);
+                let expected = self.tail_lambda.take();
+                let ty = self.check_expr(e, expected.as_ref());
                 // [linear-obligation] A linear value in statement
                 // position is dropped on the spot. A read of a place drops
                 // nothing — the place still holds it (a lowered `?:`'s first
@@ -32553,7 +32671,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     // ================= expressions =================
     fn check_expr(&mut self, expr: &'p Expr, expected: Option<&Ty>) -> Ty {
         let ty = match expr {
-            Expr::Call { .. } | Expr::Binary { .. } | Expr::Unary { op: UnaryOp::Neg, .. } | Expr::Field { .. } => self.check_dispatching(expr, expected),
+            Expr::Call { .. } => self.with_untyped_lambdas_held(|c| c.check_dispatching(expr, expected)),
+            Expr::Binary { .. } | Expr::Unary { op: UnaryOp::Neg, .. } | Expr::Field { .. } => self.check_dispatching(expr, expected),
             _ => self.check_expr_inner(expr, expected),
         };
         debug_assert!(ty.one_proj_qual(), "[proj-type] one projection qualifier per type: {ty:?}");
@@ -35337,6 +35456,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .or_else(|| lent_params.get(i).filter(|l| l.is_proj() || matches!(l, Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))).cloned())
                     .or_else(|| exp_params.as_ref().and_then(|ps| ps.get(i).cloned()))
                     .unwrap_or(Ty::Unknown);
+            // [fn-lambda] A parameter's type is written or comes from the
+            // expected fn type; with neither nothing could say what it is.
+            if p.ty.is_none() && exp_params.is_none() {
+                match self.untyped_lambda_params.last_mut() {
+                    Some(pending) => pending.push((p.name.span, p.name.name.clone())),
+                    None => self.error(p.name.span, messages::fn_lambda_untyped_param(&p.name.name)),
+                }
+            } else if p.ty.is_none() {
+                for pending in &mut self.untyped_lambda_params {
+                    pending.retain(|(at, _)| *at != p.name.span);
+                }
+            }
             // [proj-generic-lend] Lent read-only by a bare-`T` callback
             // position: the body sees the value without its `Mut`; the
             // lambda's type keeps the position's.
@@ -35385,6 +35516,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(var) = self.lookup_mut(&p.name.name) {
                     var.lambda_kept = true;
                 }
+            }
+            if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
+                self.lambda_params.insert(id);
             }
             param_tys.push(ty);
         }
@@ -43716,6 +43850,53 @@ impl<'p, 'r> Checker<'p, 'r> {
         pre_typed: Option<Vec<Ty>>,
         span: Span,
     ) -> Option<(Viable<'p>, Vec<Ty>)> {
+        let mut found = None;
+        self.with_untyped_lambdas_held(|c| {
+            found = c.select_among_typed(name, candidates, type_args, args, named, expected, at, pre_typed, span);
+            found.is_some()
+        });
+        found
+    }
+
+    /// [fn-lambda] Runs `check` (a call's checking) with the untyped lambda
+    /// parameters it meets held back: they are reported once it is done, if
+    /// it reported no error of its own. A failed call (an unknown callee, no
+    /// overload, overloads disagreeing on the lambda, a handler called as a
+    /// fn) has said what is wrong already, and its arguments are typed with
+    /// nothing expected; a warning is no such report. Held reports go to an
+    /// enclosing call's frame, if any, which decides in turn. `check`
+    /// answers whether it resolved (a `Ty` always does).
+    fn with_untyped_lambdas_held<R: HoldOutcome>(&mut self, check: impl FnOnce(&mut Self) -> R) -> R {
+        self.untyped_lambda_params.push(Vec::new());
+        let before = self.out.errors.len();
+        let out = check(self);
+        let pending = self.untyped_lambda_params.pop().unwrap_or_default();
+        let reported = self.out.errors.get(before..).is_some_and(|new| new.iter().any(|d| d.is_error()));
+        if out.resolved() && !reported {
+            match self.untyped_lambda_params.last_mut() {
+                Some(outer) => outer.extend(pending),
+                None => {
+                    for (at, name) in pending {
+                        self.error(at, messages::fn_lambda_untyped_param(&name));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn select_among_typed(
+        &mut self,
+        name: &str,
+        candidates: &[CallCand<'p>],
+        type_args: &'p [ast::Type],
+        args: &[&'p Expr],
+        named: &'p [ast::NamedArg],
+        expected: Option<&Ty>,
+        at: Option<Selector<'p>>,
+        pre_typed: Option<Vec<Ty>>,
+        span: Span,
+    ) -> Option<(Viable<'p>, Vec<Ty>)> {
         // Type the arguments once, then match candidates against them.
         // The **lead** candidate's parameter types flow into the arguments
         // as expected types — which is what lets lambda literals infer
@@ -47390,10 +47571,13 @@ fn tuple_of_borrows(t: &Ty) -> bool {
 
 fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
     match ty {
-        ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers
-            .iter()
-            .find(|q| crate::types::is_proj_name(&q.name.name) && !q.from.is_empty())
-            .map(|q| (q.from.iter().map(|i| i.name.clone()).collect(), q.span)),
+        // A chain (`Str in xs & ys`, one projection qualifier per link) names
+        // every link's roots: the value may borrow from any of them.
+        ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => {
+            let links: Vec<&TypeRef> = qualifiers.iter().filter(|q| crate::types::is_proj_name(&q.name.name) && !q.from.is_empty()).collect();
+            let at = links.first()?.span;
+            Some((links.iter().flat_map(|q| q.from.iter().map(|i| i.name.clone())).collect(), at))
+        }
         ast::Type::Nullable { inner, .. } => local_written_roots(inner),
         ast::Type::Union { arms, .. } => arms.iter().find_map(local_written_roots),
         _ => None,

@@ -171,6 +171,11 @@ salvo_syntax::messages! {
     /// A locator returning something other than a handle of its anchor.
     rs_loc_returns_non_anchor_handle = "rs-loc:returns-non-anchor-handle" () =>
         "a locator returns something other than a handle of its anchor";
+    /// A local holding a position assigned whole.
+    rs_loc_handle_rebound = "rs-loc:handle-rebound" () =>
+        "a local holding a position in its container (a `get`, a locator's answer) is \
+         assigned whole: on Rust such a local is the position, bound once, so it cannot take \
+         another value; bind a new name, or keep the index and `get` the element at the end";
 
     // [rs-place]
     /// A locator the calls render over `Placed` whose declaration cannot
@@ -316,6 +321,12 @@ salvo_syntax::messages! {
     /// its captures) that assigns a local of the enclosing body.
     rs_fn_field_writes_capture = "rs-fn-field:writes-capture" (local: &str) => format!(
         "this lambda is kept past the call and assigns `{local}`, a local of the enclosing body: the Rust backend keeps such a closure as a shared `Fn` owning copies of what it captures, so the write could not reach `{local}`, and it cannot render it yet (the Kotlin backend runs it). Keep the state in a `Mut` struct the lambda is given, or pass the lambda where it is only called during the call"
+    );
+
+    /// A closure built in a fn generic over its callbacks, handed to a kept
+    /// callback of a callee that calls that fn back.
+    rs_fn_field_recursive_callback = "rs-fn-field:recursive-callback" (callee: &str, caller: &str) => format!(
+        "this fn value is handed to `{callee}` as a closure built here; `{callee}` keeps its callbacks and calls `{caller}` back: the Rust backend takes kept callbacks as type parameters (`impl Fn`), and a closure built in `{caller}` has a type of `{caller}`'s own, so each round of the cycle instantiates the pair at a new closure type and rustc stops at its recursion limit. It cannot render it yet (the Kotlin backend runs it). Hand on a callback `{caller}` was given instead, or break the cycle"
     );
 
     // [rs-handle]

@@ -709,11 +709,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [fn-effects] [fn-value] The checker's answer: an adapter where the
         // position threads other effects than the fn takes, or its own
         // implicits to fill; else the fn itself.
-        let (nested, adapter): (Vec<ImplicitArg>, Option<Vec<usize>>) = match self.ctx.checked.fn_values.get(&key) {
-            Some(FnValue::Decl { nested, adapter }) => (nested.clone(), adapter.clone()),
-            _ => (Vec::new(), None),
+        let (nested, adapter, ret_convert): (Vec<ImplicitArg>, Option<Vec<usize>>, Option<(Ty, crate::check::Convert)>) = match self.ctx.checked.fn_values.get(&key) {
+            Some(FnValue::Decl { nested, adapter, ret }) => (nested.clone(), adapter.clone(), ret.clone()),
+            _ => (Vec::new(), None, None),
         };
-        if adapter.is_none() && nested.is_empty() {
+        if adapter.is_none() && nested.is_empty() && ret_convert.is_none() {
             return Expr { ty, span, kind: ExprKind::FnValue(FnRef::Decl(id)) };
         }
         let (params, ret) = match ty.strip_quals() {
@@ -744,7 +744,26 @@ impl<'a, 'p> Lower<'a, 'p> {
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: false, moved: false } });
         }
         args.extend(self.implicit_list(&nested, &[], span));
-        let call = Expr { ty: ret.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+        // [fn-value] The fn's answer converted into the position's union:
+        // the call answers what the checker says it does (an element, owned,
+        // for `copy` at a projection), then the conversion.
+        let answers = match &ret_convert {
+            Some((own, _)) => self.ctx.ir_ty(own),
+            None => ret.clone(),
+        };
+        let call = Expr { ty: answers, span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+        let (call, ret, ty) = match &ret_convert {
+            Some((_, c)) => {
+                let wrapped = apply_convert(c, call, span);
+                let ret = wrapped.ty.clone();
+                let ty = match ty.strip_quals() {
+                    Ty::Fn { params, contract, effects, .. } => Ty::Fn { params: params.clone(), ret: Box::new(ret.clone()), contract: contract.clone(), effects: effects.clone() },
+                    _ => ty,
+                };
+                (wrapped, ret, ty)
+            }
+            None => (call, ret, ty),
+        };
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span }, captures: Vec::new() } }
     }
 

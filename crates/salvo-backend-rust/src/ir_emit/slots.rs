@@ -669,6 +669,13 @@ pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
     matches!(base.as_ref(), Ty::Var(x) if x == v) && quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name) && q.links.iter().flat_map(slots_of).any(|x| x == s))
 }
 
+/// Whether `t` is a union with the slot `s` right over `v` for one arm and
+/// the bare `v` for another (`T in ?s | T`).
+pub(crate) fn slot_and_bare_arms(t: &Ty, s: &str, v: &str) -> bool {
+    let Ty::Union(arms) = t.strip_quals() else { return false };
+    arms.iter().any(|a| top_slot_at(a, s, v)) && arms.iter().any(|a| bare_at(a, v))
+}
+
 /// Whether `t` is the bare variable `v` (`T`, `Mut T`, `T?`), no slot over it.
 pub(crate) fn bare_at(t: &Ty, v: &str) -> bool {
     let t = match t {
@@ -851,7 +858,11 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
             // => !value`) hands the value on as it is.
             let lent = sig.params.iter().skip(sig.effect_params).all(|p| p.mode != PassMode::Moved || !top_slot_at(&p.ty, slot, &tp.name));
             let tys = sig.params.iter().skip(sig.effect_params).map(|p| &p.ty).chain(std::iter::once(sig.ret));
-            let top = tys.into_iter().all(|t| matches!(self.s.unalias(t).strip_quals(), Ty::Fn { .. }) || top_slot_at(t, slot, &tp.name) || !slots_of(t).contains(slot));
+            // A union of the slot over the variable and the bare variable
+            // (`-> T in ?s | T`) counts, so the call is judged (and refused:
+            // the bare arm needs the element, `top_rep`) rather than
+            // instantiated at the projection with both arms borrows.
+            let top = tys.into_iter().all(|t| matches!(self.s.unalias(t).strip_quals(), Ty::Fn { .. }) || top_slot_at(t, slot, &tp.name) || slot_and_bare_arms(t, slot, &tp.name) || !slots_of(t).contains(slot));
             if top && lent && sig.params.iter().skip(sig.effect_params).any(|p| top_slot_at(&p.ty, slot, &tp.name)) {
                 out.push((*ti, tp.name.clone(), slot.clone()));
             }

@@ -155,6 +155,88 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-25 — Untyped lambda parameters are refused, and WP-X's leftovers closed (WP-X2 of ROOTS_BUILD_PLAN.md; [fn-lambda] [fn-param-const] [fn-value] [implicit-infer] [proj-handle] [proj-local] [proj-root-slot] [rs-loc] [rs-slot-root] [rs-fn-field] [rs-generic-proj])
+
+**User decisions of 2026-11-24, built.** (1) A lambda parameter with no
+written type and no expected fn type is refused at the parameter
+(`fn-lambda:untyped-param`, option (b) of WP-X's question): `let h = (x)
+-> f(x)` and `ident((x) -> x)` at a bare `T` write the type; an argument
+position, an annotated `let` and a declared return type it, as before. Before, `x`
+was typed `?` silently and both target compilers refused the code. At a
+call the refusal waits for the call (`select_among` is now a wrapper over
+`select_among_typed` holding the pending reports): a call that fails or
+whose overloads disagree on the lambda reports that, one diagnostic; so
+does every call and annotated `let` (`with_untyped_lambdas_held`, at
+`check_expr` for a call and `check_stmt` for a `let`): one that reports
+an error of its own (an unknown callee, a handler called as a fn, an
+annotation naming no type) drops the held reports. (2)
+[fn-param-const] extends to lambda parameters ("treat lambdas like
+functions as far as possible"; `Checker::lambda_params`): `(x) -> { x = h
+}` and `n++` are refused. `kt-lambda-param-var` retired (the Kotlin `var`
+copy and `assigned_whole` are gone), and so did the Rust rebinding of a
+call-site callback's position copy (`free_params`, `pos_rebind`; the copy
+is `let q: usize = *q`). The sweep found two check-data lambdas relying on
+the silent `?` (`fate/lambdas.sv`, `syntax/names.sv`), Modules.md's `let
+always_one = (_) -> 1` and a LANGUAGE_SPEC.md prose example, now typed;
+std, the examples and modules/aws had none. A value branch's or block's
+tail lambda under an annotated `let` was typed `?` too (the branch's
+expected type reached only a tail call, R-3's `tail_hint`); it now types
+the lambda (`Checker::tail_lambda`), so that form is not refused.
+
+**WP-X's left items** (ROADMAP §0ce "WP-X left"), each re-probed at
+8935c4d4 first, all still failing:
+
+- **`largest`** (a generic body reassigning an unannotated pick local in
+  a loop): the cause was a join, not the IR. `get` answers a handle
+  (`ref`) and a `for` element is a borrow (`proj`) of the same `list`; the
+  join kept only qualifiers both name, so `best` became `T`, then `T | T
+  in list` at the loop head, and the IR dispatched `cmp(x, best)` per arm
+  with two `else` arms. A handle and a borrow now join as the borrow
+  (`join_narrowed`, `handle_as_proj`). Kotlin runs it; on Rust a local
+  holding a position assigned whole is `rs-loc:handle-rebound` (it
+  rendered as a write into the list, `list[__h3__] = x`).
+- **`h4(a, copy)`** (a named fn at a mixed fn-type result): a named fn
+  whose result is an arm of the position's union result is now a lambda
+  calling it and converting its answer (`FnValue::Decl`'s `ret`,
+  `Checker::fn_value_ret_convert`, the IR's `fn_value` adapter), which also
+  fixed the simpler `h(twice)` at `(x: Int) -> Int | Str` on both backends
+  (it failed both before). `copy` answers its element owned
+  (`answers_slotted_var_bare`), so it takes the owned arm (a first cut
+  read the arm off the matched type, where `copy`'s `T` binds the whole
+  projection, and Kotlin then printed the projection arm: a silently
+  wrong answer, caught by the run's output). On Rust a union of a slot over
+  `T` and bare `T` (`-> T in ?s | T`) is `rs-slot-root:element`
+  (`slots::slot_and_bare_arms`), as is `h5(a, b)` returning either.
+- **`next = step`** (a `?Next` filled by name at an element-generic
+  callee): the fill, one generic candidate, was read back before the walk
+  argument was typed and bound `It := ListIter<Mut ?>`, so nothing bound
+  `T` before the lambdas. A read-back binding mentioning `?` is no longer
+  taken (`learn_from_implicits_with`). Runs on both.
+- **The recursion limit** (owned callbacks recursing through a closure
+  built in the body): refused on Rust, `rs-fn-field:recursive-callback`
+  (`decls::refuse_recursive_callback`, `calls_reach`), for any fn value
+  that is not a local, a named fn included (Rust passes it as a closure
+  too), from a caller with type parameters or any fn parameter (a lent
+  one is an `&mut impl FnMut`). Kotlin runs it. The fixpoint's emit case now hands the caller's own
+  callback round the cycle, which renders.
+
+**Optional items, both small, built**: a `let` annotated with a chain
+(`Str in xs & ys`) names every link's roots (`local_written_roots`; it
+was checked against the outermost, WP-IN's find); and a value whose type
+already has a struct annotation's written roots fits them
+(`let c: Cursor(None) = Cursor { at: get(xs, 0) ?: … }`, WP-RB's find),
+the fate-link check reading only a value that does not.
+
+Tests: check data `syntax/lambda_params.sv` (new), cases in
+`syntax/in_spelling.sv`, `places/views.sv`; run data
+`functions/overloads_and_fn_values.sv#a_named_fn_at_a_union_result_is_wrapped`,
+`iteration/iterators_hand_out_places.sv#a_step_of_the_program_s_own_filled_by_name`,
+three Kotlin-only cases in `regressions/rust_refusals_kotlin_runs.sv`;
+Rust emit data `handles/user_locators.sv`, `types/free_callbacks.sv`,
+`functions/kept_fn_values.sv` (the lambda-parameter rebinding cases in run
+and emit data deleted). The agent's calls are in ROADMAP §0ce "WP-X2's
+agent's calls". No generated file changed.
+
 ### 2026-11-25 — Projections are written `T in root` (WP-IN of ROOTS_BUILD_PLAN.md; [proj-type] [proj-mixed] [proj-root-const] [deduce-syntax])
 
 The user (2026-11-24, ROADMAP §0ce "The `in` respelling"): `proj` stops
@@ -374,7 +456,7 @@ Person>>`), `a_type_parameter_inside_a_key_says_not_canbe_mut` and
 `Box<Mut Player>` refused; a `canbe Mut` field's `Squad` and `Box<Player>`
 accepted).
 
-### 2026-11-25 — The rustc and kotlinc failures the roots build recorded are rendered or refused (WP-X of ROOTS_BUILD_PLAN.md; [rs-fn-field] [rs-handle] [rs-canbe-proj] [rs-pos-list] [rs-slot-root] [rs-root-bundle] [col-slice] [rs-view] [rs-proj-generic] [rs-loop-temp] [kt-lambda-param-var])
+### 2026-11-25 — The rustc and kotlinc failures the roots build recorded are rendered or refused (WP-X of ROOTS_BUILD_PLAN.md; [rs-fn-field] [rs-handle] [rs-canbe-proj] [rs-pos-list] [rs-slot-root] [rs-root-bundle] [col-slice] [rs-view] [rs-proj-generic] [rs-loop-temp] `kt-lambda-param-var`)
 
 WP-X re-ran every checked program ROADMAP §0ce's roots-in-types items
 recorded as failing a target compiler (22 repros at 343ac166; the triage is
@@ -395,7 +477,8 @@ language decision:
   result keeps a borrow of is the `'static` literal (the nested pick over
   `substr("zz", …)`).
 - **Rendered on Kotlin**: a lambda's parameter assigned whole is shadowed
-  by a `var` copy ([kt-lambda-param-var]).
+  by a `var` copy (`kt-lambda-param-var`; retired by WP-X2, which refuses
+  the assignment, [fn-param-const]).
 - **Refused on Rust** (Kotlin runs them; ROOTS_BUILD_PLAN.md §6):
   `rs-fn-field:writes-capture`, `rs-handle:generic-use`,
   `rs-slot-root:concrete-element`, and `rs-canbe-proj:elem-written` at a

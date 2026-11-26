@@ -94,3 +94,27 @@ fn main() [use] -> None {
 //= 4 7
 //= 12 12
 //= true false
+
+//--- a_named_fn_at_a_union_result_is_wrapped
+// [fn-value] A fn whose result is an arm of the position's union result
+// is passed as a lambda calling it and wrapping what it answers into that
+// arm: `twice` answers the `Int` arm, `shout` the `Str` one.
+fn twice(x: Int) -> Int { return x * 2 }
+fn shout(x: Int) -> Str { return "${x}!" }
+fn h(f: (x: Int) -> Int | Str) -> Int | Str { return f(3) }
+
+fn show(r: Int | Str) [Console] -> None {
+    when r {
+        is Int { println("int ${r}") }
+        is Str { println("str ${r}") }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    show(h(twice))
+    show(h(shout))
+}
+//= stdout
+//= int 6
+//= str 3!

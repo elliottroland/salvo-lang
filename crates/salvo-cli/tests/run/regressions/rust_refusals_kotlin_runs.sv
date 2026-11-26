@@ -109,3 +109,69 @@ fn main() [use] {
 //= stdout
 //= 7
 //= 4
+
+//--- a_local_holding_a_position_assigned_whole
+// BACKENDS: kotlin
+// Rust: rs-loc:handle-rebound (emit data handles/user_locators.sv). The
+// handle `get` answers and the walk's element join as a borrow of `list`.
+fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list {
+    let best = get(list, 0) ?: return None
+    for x in list {
+        if cmp(x, best) > 0 { best = x }
+    }
+    return best
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(largest(List(3, 9, 1)) ?: 0)
+    println(largest(List("b", "c", "a")) ?: "none")
+}
+//= stdout
+//= 9
+//= c
+
+//--- a_named_fn_at_a_mixed_fn_type_result
+// BACKENDS: kotlin
+// Rust: rs-slot-root:element (emit data types/free_callbacks.sv). `copy`
+// answers the element, owned, so its answer is the union's owned arm.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn h4<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s | T) -> T in ?s | T {
+    return f(x)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 })
+    let a = get(squad, 0) ?: unreachable!()
+    let r = h4(a, copy)
+    when r {
+        is Player in squad { println("proj ${r.name}") }
+        is Player { println("own ${r.name}") }
+    }
+}
+//= stdout
+//= own a
+
+//--- a_lambda_handed_round_a_call_cycle_of_kept_callbacks
+// BACKENDS: kotlin
+// Rust: rs-fn-field:recursive-callback (emit data functions/kept_fn_values.sv).
+fn a(f: (x: Int) -> Int, n: Int) -> (x: Int) -> Int => !f {
+    if n > 5 {
+        let _m = b((x) -> x * 2, 0)
+    }
+    return f
+}
+
+fn b(g: (x: Int) -> Int, n: Int) -> Int => !g {
+    let k = a(g, n)
+    return k(1)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(b((x) -> x + 1, 7))
+}
+//= stdout
+//= 2

@@ -32,7 +32,7 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits: crate::bump::<usize>(&mut hurt, &mut |x| {
-    //~|         let mut x: usize = *x;
+    //~|         let x: usize = *x;
     //~|         squad[x].hp = i32::wrapping_add(squad[x].hp, 100i32);
     bump(hurt, (x) -> { x.hp = x.hp + 100 })
 }
@@ -124,28 +124,6 @@ fn main() [use] -> None {
     println(keep_n(hurt, (q) -> q.hp < 2, grow(squad)))
 }
 
-//--- a_parameter_assigned_whole_is_a_copy_rebound
-// The lambda holds a copy of the position, so `x = h` rebinds the copy, and
-// `hurt` keeps its positions. (Kotlin cannot render a lambda's parameter
-// assigned: ROADMAP §0ce.)
-struct Player canbe Mut { name: Str, hp: Int }
-
-fn bump<T>(xs: Mut List<Mut T>, f: (x: Mut T) -> None) -> None {
-    for x in xs { f(x) }
-}
-
-fn main() -> None {
-    let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
-    let hurt = filter(squad, (p) -> p.hp < 5)
-    let h = get(squad, 1) ?: unreachable!()
-    //~ emits:         x = __h3__;
-    //~|         squad[x].hp = 70i32;
-    bump(hurt, (x) -> {
-        x = h
-        x.hp = 70
-    })
-}
-
 //--- a_named_fn_and_a_computed_one_are_wrapped
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -192,7 +170,7 @@ fn main() [use] -> None {
     let squad = Mut List(Mut Player { name: "a", hp: 1 }, Mut Player { name: "b", hp: 9 })
     let hurt = filter(squad, (p) -> p.hp < 5)
     //~ emits: crate::lmap::<usize, usize>(&hurt, &mut |p| -> usize {
-    //~|         let mut p: usize = *p;
+    //~|         let p: usize = *p;
     //~|         p
     println(size(lmap(hurt, (p) -> p)))
     //~ emits: crate::lmap::<usize, String>(&hurt, &mut |p| -> String {
@@ -211,7 +189,7 @@ fn main() -> None {
     let h = get(squad, 1)
     if h is None { return }
     //~ emits: crate::set_hp::<usize>(&mut { __h2__ }, &mut |x| {
-    //~|         let mut x: usize = *x;
+    //~|         let x: usize = *x;
     //~|         squad[x].hp = 66i32;
     set_hp(h, (x) -> { x.hp = 66 })
 }
@@ -269,4 +247,30 @@ fn main() -> None {
     let first = get(squad, 1) ?: unreachable!()
     //~ emits: { let __arg4__ = squad[__h3__].hp; crate::each_with::<usize, i32>(&mut hurt, &mut |p| {
     each_with(hurt, (p) -> { p.hp = 1 }, first.hp)
+}
+
+//--- a_slot_and_its_bare_variable_in_one_result_union_are_refused
+// [rs-slot-root] `T in ?s | T`: Rust holds `T` as the projection the slot
+// is given, so the owned arm would be a borrow too (rustc's E0308, both
+// arms `&Player`). Kotlin runs both (run data
+// `regressions/rust_refusals_kotlin_runs.sv`).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn h4<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s | T) -> T in ?s | T {
+    return f(x)
+}
+
+fn h5<T>(x: T in ?s, o: T) -> T in ?s | T => !o {
+    if size("ab") > 5 { return x }
+    return o
+}
+
+fn main() -> None {
+    let squad = List(Player { name: "a", hp: 1 })
+    let a = get(squad, 0) ?: unreachable!()
+    //~ refused[rs-slot-root:element]
+    let _r = h4(a, copy)
+    let b = Player { name: "b", hp: 2 }
+    //~ refused[rs-slot-root:element]
+    let _s = h5(a, b)
 }

@@ -151,7 +151,7 @@ fn main() [use] {
     // 3. the named-lambda form is linked the same way: consuming
     // the capture poisons the result derived through the closure
     let all2 = List("a", "b")
-    let f = (i) -> (get(all2, i) ?: unreachable!())
+    let f = (i: Int) -> (get(all2, i) ?: unreachable!())
     let picked2 = map(iter(indices), f)
     eat(all2)
     //~ error[fate-poison:shared-root]
