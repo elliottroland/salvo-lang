@@ -467,8 +467,10 @@ fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
     let words = List("a", "bb")
     let _a = cw(iter(squad), (q) -> {
-        //~ type[Player in squad]
-        type?(q)
+        // A `Mut Player in squad` no annotation spells (a written one is a
+        // position): its root says it.
+        //~ proj[squad live]
+        proj?(q)
         return q.hp < 5
     })
     for p in filtering(iter(squad), (q) -> q.hp < 5) {

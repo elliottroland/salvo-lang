@@ -1602,9 +1602,11 @@ refused as for any temporary.
 A fn type's parameters follow the same rules as a function's, and they
 decide what a callback receives when the function hands it an element:
 
-- `(x: T)` receives a **materialized read-only value**, even where the
-  element is a place, and even where `T` is a `Mut` type. A lambda passed
-  there may not write through `x`.
+- `(x: T)` receives **`T` as it is**: where the element is a place (`T`
+  is `Mut Player in squad`), the position, and where `T` is a `Mut` type,
+  the element itself. Either may be written through, and the write lands
+  in the caller's list. Where `T` has no `Mut` (`Player`), `x` is
+  read-only, as anywhere.
 - `(x: Mut T)` receives a **writable** one, lent for the call. It fits only
   where the element is writable: an element type written `Mut`. A
   `Mut List<Player>` holds players that are never changed in place (its
@@ -1624,10 +1626,20 @@ fn each_mut<T>(list: List<Mut T>, f: (x: Mut T) -> None) -> None => list, f {
 }
 
 let hurt = filter(squad, (p) -> p.hp < 5)    // Mut List<Mut Player in squad>
-each(hurt, (p) -> { p.hp = 10 })              // error: `each` lends `p` read-only
+each(hurt, (p) -> { p.hp = 10 })              // fine: `p` is a position, writes squad's elements
+each(squad, (p) -> { p.hp = 10 })             // fine: `p` is a `Mut Player` of squad's
+each(fixed, (p) -> { p.hp = 10 })             // error: `fixed` is a `List<Player>`: no `Mut` on its elements
 each_mut(hurt, (p) -> { p.hp = 10 })          // fine: writes squad's elements
 each_mut(fixed, (p) -> { p.hp = 10 })         // error: `fixed` is a `List<Player>`: no `Mut` on its elements
 ```
+
+A function passed there is judged the same way: `fn bump(p: Mut Player)`
+fits `each(hurt, bump)` and `each(squad, bump)`. The list itself stays
+read-only either way: `each` may not replace or resize it. A call whose
+callback writes through what it is handed writes the list's elements, so
+a read-only borrow of one of them taken before the call cannot be used
+after it, as across any other write of them; `hurt`, whose positions the
+write keeps, stands.
 
 `each_mut` writes through its elements without its list being `Mut`:
 writing through an element needs `Mut` on the element type only, which
@@ -1635,11 +1647,9 @@ writing through an element needs `Mut` on the element type only, which
 [update](../../lib/std/core/list.sv#fn-update) does. Over `squad` itself
 `T` is `Player`; over `hurt`, `T` binds the places.
 
-The read-only rule for `(x: T)` holds where `T` is an element the function
-hands the callback (it appears inside another parameter's type, such as
-`list: List<T>`, or in an implicit). An accumulator passed in
-bare, like [reduce](../../lib/std/core/seq.sv#fn-reduce)'s `init: A`, is the
-caller's own value, and a lambda may write it.
+On Rust, a callback writing the `Mut` elements of the list itself (`each(squad,
+…)`) is refused for now: the generic function walks its list read-only. Over
+positions (`each(hurt, …)`) it is rendered, as `each_mut` is.
 
 A lambda cannot capture a root its call lends: that is independence
 applied to captures. A callback that receives `squad`'s elements for
@@ -2411,9 +2421,10 @@ A writable container's elements are exactly its element type, so there
 A callback over `T` is built where `T` is concrete, at the call, so it
 reads through a projection like any code that has one:
 
-- `(x: T)` is lent its element **read-only**, even where `T` is a place or
-  a `Mut` type: `map(hurt, (p) -> p.hp)` reads, and a lambda there that
-  writes through `p` is refused.
+- `(x: T)` is handed `T` **as it is**: `map(hurt, (p) -> p.hp)` reads a
+  place, and a lambda there may write through it (`count(hurt, (p) -> { p.hp
+  = 1; return true })` writes `squad`'s elements). A projection into
+  several roots is read only.
 - `(x: Mut T)` is handed a **writable** place: std's
   [each_mut](../../lib/std/core/seq.sv#fn-each_mut) writes through what a
   walk finds (`each_mut(iter(hurt), (p) -> { p.hp = 10 })` writes

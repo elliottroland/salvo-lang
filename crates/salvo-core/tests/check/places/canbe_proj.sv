@@ -147,10 +147,11 @@ fn both<T canbe linear canbe Mut>(xs: List<T>) -> Int => xs {
     return size(xs)
 }
 
-//--- a_bare_callback_lends_read_only
-// [proj-generic-lend] A callback parameter written as a bare `T` lends its
-// argument read-only, whatever `T` is bound to: a `Mut` element or a place.
-// A lambda that writes through it needs `f: (x: Mut T)`.
+//--- a_bare_callback_gets_its_argument_as_it_is
+// [fn-callback-as-is] A callback parameter written as a bare `T` is handed
+// what `T` is bound to, as it is: a place (`hurt`'s positions) or a `Mut`
+// element, either of which a lambda may write through. `T := Player`, with
+// no `Mut`, is read-only there as anywhere.
 struct Player canbe Mut { hp: Int }
 
 fn each<T>(xs: List<T in ?root>, f: (x: T) -> None) -> None => xs {
@@ -163,19 +164,174 @@ fn heal(p: Mut Player) -> None => p: Mut {
     p.hp = 9
 }
 
-fn calls(squad: Mut List<Mut Player>, lists: Mut List<Mut List<Int>>) -> None => squad: Mut, lists: Mut {
+fn calls(squad: Mut List<Mut Player>, lists: Mut List<Mut List<Int>>, plain: Mut List<Player>) -> None => squad: Mut, lists: Mut, plain: Mut {
     let hurt = filter(squad, (p) -> p.hp < 3)
-    //~ error[proj-generic-lend:writing-callback]
     each(hurt, (p) -> { p.hp = 9 })
-    //~ error[proj-generic-lend:writing-callback]
     each(hurt, (p) -> heal(p))
-    //~ error[proj-generic-lend:writing-callback]
+    each(hurt, heal)
     each(squad, (p) -> { p.hp = 9 })
-    //~ error[proj-generic-lend:writing-callback]
+    each(squad, heal)
     each(lists, (l) -> { add(l, 2) })
-    // Reading is what the position is for.
     each(hurt, (p) -> { let _n = p.hp })
+    //~ error[struct-mut:immutable-field-assign]
+    each(plain, (p) -> { p.hp = 9 })
+}
+
+//--- a_writing_callback_writes_its_root
+// [fn-callback-as-is] [fate-poison] A callback over a bare `T` that writes
+// through its argument writes what `T` is bound to: the root of the places
+// in `hurt`, or the list's own `Mut` elements. A value read from that root
+// across the call falls, as across a write through one of its elements; the
+// list of positions handed to the call, whose root's shape it keeps, stands;
+// a callback that only reads changes nothing.
+struct Player canbe Mut { hp: Int }
+
+fn each<T>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn peek(xs: List<Mut Player>) -> Player in xs {
+    return get(xs, 0) ?: unreachable!()
+}
+
+fn bump(p: Mut Player) -> None => p: Mut {
+    p.hp = p.hp + 1
+}
+
+fn over_places(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let first = peek(squad)
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each(hurt, (p) -> { p.hp = 10 })
+    //~ error[fate-poison:shared-root]
+    return first.hp + size(hurt)
+}
+
+fn over_elements(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each(squad, bump)
+    //~ error[fate-poison:shared-root]
+    return size(hurt)
+}
+
+fn reading(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let first = peek(squad)
     each(squad, (p) -> { let _n = p.hp })
+    return first.hp
+}
+
+// A root the list's annotation names is found by its name.
+fn written_root(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let first = peek(squad)
+    let hurt: Mut List<Mut Player in squad> = filter(squad, (p) -> p.hp < 5)
+    each(hurt, (p) -> { p.hp = 10 })
+    //~ error[fate-poison:shared-root]
+    return first.hp + size(hurt)
+}
+
+fn by_call(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let first = peek(squad)
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each(hurt, (p) -> bump(p))
+    //~ error[fate-poison:shared-root]
+    return first.hp
+}
+
+fn by_name(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let first = peek(squad)
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each(hurt, bump)
+    //~ error[fate-poison:shared-root]
+    return first.hp
+}
+
+fn nested(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let first = peek(squad)
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each(hurt, (p) -> {
+        let set = (n: Int) -> { p.hp = n }
+        set(3)
+    })
+    //~ error[fate-poison:shared-root]
+    return first.hp
+}
+
+fn each_apart<T>(xs: List<T in ?root>, f: (x: T) -> None) -> None => xs {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn slot_apart(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let first = peek(squad)
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each_apart(hurt, (p) -> { p.hp = 10 })
+    //~ error[fate-poison:shared-root]
+    return first.hp
+}
+
+fn each_last<T>(f: (x: T) -> None, xs: List<T>) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn each_beside<T, U>(ys: List<U>, xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+// The list handed over is the one over `T`, wherever it is in the
+// signature; another list of `squad`'s elements falls.
+fn handed_last(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each_last((p) -> { p.hp = 10 }, hurt)
+    return size(hurt)
+}
+
+fn beside(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let views = filter(squad, (p) -> p.hp > 0)
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each_beside(views, hurt, (p) -> { p.hp = 10 })
+    //~ error[fate-poison:shared-root]
+    return size(views) + size(hurt)
+}
+
+//--- a_bare_callback_over_a_join_only_reads
+// [fn-callback-as-is] [proj-root-slot] Handed `T` as it is, a callback over
+// two sources is given a projection into both, which is read, never written
+// through: it is no place, for a lambda and for a fn whose parameter writes.
+struct Player canbe Mut { hp: Int }
+
+fn both<C, It, T>(a: C, b: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => a, b, f {
+    let sum = 0
+    for x in a {
+        sum = sum + f(x)
+    }
+    for y in b {
+        sum = sum + f(y)
+    }
+    return sum
+}
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let other = Mut List(Mut Player { hp: 2 })
+    let _r = both(squad, other, (p) -> p.hp)
+    let _w = both(squad, other, (p) -> {
+        //~ error[proj-handle:several-roots]
+        p.hp = 5
+        return p.hp
+    })
+    //~ error[call-resolve:no-overload]
+    let _f = both(squad, other, zero_hp)
+}
+
+fn zero_hp(p: Mut Player) -> Int => p: Mut {
+    p.hp = 0
+    return 1
 }
 
 //--- a_mut_callback_writes_at_a_place_and_at_a_mut_element
@@ -196,10 +352,9 @@ fn calls(squad: Mut List<Mut Player>) -> None => squad: Mut {
     each_mut(squad, (p) -> { p.hp = p.hp + 1 })
 }
 
-//--- an_accumulator_is_not_lent_read_only
-// [proj-generic-lend] Only an element a callback is handed is lent
-// read-only: `reduce`'s accumulator is the caller's own `init`, so a
-// lambda may write a `Mut` one.
+//--- an_accumulator_may_be_written
+// [fn-callback-as-is] `reduce`'s accumulator is handed to its callback as it
+// is, the caller's own `init`: a lambda may write a `Mut` one.
 fn sum_into(xs: List<Int>) -> Int {
     let out = reduce(xs, Mut List<Int>(), (acc, x) -> {
         add(acc, x)

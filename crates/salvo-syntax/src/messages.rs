@@ -4499,13 +4499,6 @@ messages! {
          signature a name is one thing, so rename one of them"
     );
     // [proj-generic-lend]
-    /// A lambda writing through what a bare-`T` callback position lends it.
-    proj_generic_lend_writing_callback = "proj-generic-lend:writing-callback" (param: &dyn std::fmt::Display, callee: &dyn std::fmt::Display) => format!(
-        "this lambda writes through `{param}`, which `{callee}` lends it read-only: a \
-         callback parameter written as a bare type parameter (`f: (x: T)`) only reads its \
-         argument, even where `T` is a `Mut` type or a place. Declare the callback `f: (x: \
-         Mut T)` on `{callee}` if it may write, or `copy(…)` the value to change your own"
-    );
     proj_generic_lend_not_writable = "proj-generic-lend:not-writable" (var_name: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "`{callee}` hands its `{var_name}` elements to a callback that may write them (`(x: Mut \
          {var_name})`), but here `{var_name}` is `{ty}`, whose values are not writable in place: \

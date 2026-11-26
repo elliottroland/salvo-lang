@@ -646,10 +646,6 @@ before the build is at the end ("Before the build").
 Each item below was a question for the user, decided 2026-11-26, and is being built (batch U2–U7,
 `notes/batch-2026-11-26.md`); the package that builds it removes its entry.
 
-- **A bare `(x: T)` callback over places** (Q-G2; decided 2026-11-26, being
-  built (batch U4)): the callback gets `T` as it is, a position when `T` is
-  a `Mut` place, so `each(hurt, (p) -> { p.hp = 10 })` writes `squad`
-  (replaces K5 (a)).
 - **Places at an effect-member call** (WP-G's call 2b; decided 2026-11-26,
   being built (batch U5)): a member call whose declared signature hands
   out places answers places, as a fn call does; Rust refuses with an id
@@ -1133,6 +1129,36 @@ programs are accepted (2026-11-26), for the user to confirm:
   element the right side does not write out (`(xs, n) = pair()`) is not
   judged fresh, so it widens only a read-only container.
 
+#### U4's agent's calls
+
+Calls U4 (D3, a bare `(x: T)` callback gets `T` as it is) took that change
+what programs are accepted (2026-11-26), for the user to confirm:
+
+- **Rust refuses the owned case** (`rs-callback-as-is:owned-element`):
+  `each(squad, (p) -> { p.hp = 9 })` over a `List<Mut Player>` runs on
+  Kotlin only. Rendering it needs a second Rust instantiation of the
+  generic fn with `xs: &mut Vec<T>` and `FnMut(&mut T)` (or `xs` promoted
+  `&mut` for every caller), which U1's per-declaration promotion
+  (`ir::mut_fields::promote`) cannot express. The position case
+  (`each(hurt, …)`) renders, a fn value included.
+- **A projection into several roots handed as it is is read only**:
+  `both(squad, other, (p) -> { p.hp = 5 })` at `f: (x: T)`, `T := Mut
+  Player in (squad | other)`, is `proj-handle:several-roots`, as a write
+  through such a projection is anywhere (Projections.md). Kotlin could run
+  it.
+- **The call writes what a writing callback is handed**: a read-only
+  borrow of `squad` taken before `each(hurt, writer)` or `each(squad,
+  writer)` cannot be used after it (`fate-poison:shared-root`), and claims
+  about its elements go; the lists of places handed to the call stand,
+  other lists of positions into `squad` fall (as at a `for` writing
+  through elements). A lambda writes what its body writes through; a
+  named fn whatever its type says it may (`p: Mut Player` writes).
+- **An unnamed fn type keeps no contract at a substitution**:
+  `reduce`'s `(A, T) -> A` at `T := Mut Player` takes a writing lambda,
+  but a named fn whose parameter is `Mut` is refused there
+  (`call-resolve:no-overload`); naming the parameters (`(acc: A, x: T)`)
+  would grant it.
+
 #### Transitional items the build left
 
 From the build plan's transitional list (§6), the rows still open at its retirement, each
@@ -1470,8 +1496,7 @@ P4's agent's calls (explicit-roots run), to confirm:
   that need none of that. The copy is O(n) where the walk is bound; a
   read-only walk keeps its borrow. Positions stay `usize` (no `Pos`).
 - **A lambda parameter at a `(x: Mut T)` callback position is a place**
-  when its type is a writable projection, it is not lent read-only
-  ([proj-generic-lend]), and no argument before it walks a list of borrows
+  when its type is a writable projection and no argument before it walks a list of borrows
   (`each_mut(iter(picked), …)` over `filter(iter(xs), …)`'s answer stays
   `proj-handle:no-place-write`). The write is counted at the call, which
   lends the walk mutably; a lambda stored and called elsewhere with places
@@ -1733,13 +1758,8 @@ R1's agent's calls, to confirm (COMPLETED.md's R1 entry):
   the iterator `?iter` mints is the body's while `c` is only handed to the
   implicit. Every combinator over `?Iter<C, It, T>` now needs `It canbe
   proj`, since the iterator of even an owned list is a view of it.
-- **K5 (a) applies to any `T` with `Mut`**, not only places: `each(squad,
-  (p) -> { p.hp = 9 })` with `f: (x: T)` at `T = Mut Player` is refused
-  too (it was rustc's E0594 on Rust, and Kotlin wrote the element). It
-  applies where `T` is an element the callee hands the callback (inside a
-  value parameter's type, or an implicit group's), not to an accumulator
-  met only bare (`reduce`'s `init: A`, which a lambda may write). Only
-  lambdas are checked; a named fn passed there is fitted by type.
+- *(K5 (a), a bare-`T` callback lends read-only, was replaced by
+  [fn-callback-as-is], 2026-11-26 D3: COMPLETED.md.)*
 
 R2's agent's calls, to confirm (2026-11-18; COMPLETED.md's R2 entry):
 
@@ -2030,8 +2050,8 @@ Q3b-1 left (not built):
 
 - *(Built 2026-11-18, R1: a lambda in an `x: Mut T` slot at a position or
   at `T = Mut X` checks and runs on both backends over a `Mut List<T>`;
-  a writing lambda at an `(x: T)` callback is the checker's
-  `proj-generic-lend:writing-callback`. COMPLETED.md; "R1 left" above.)*
+  a writing lambda at an `(x: T)` callback is handed `T` as it is since
+  U4 [fn-callback-as-is]. COMPLETED.md; "R1 left" above.)*
 - *(Built, Q3b-4: `enumerate(hurt)` as a `for`'s subject and
   `contains(hurt, p)` over a list of positions, COMPLETED.md.)* Positions
   held inside any other rooted fn's result stay refused

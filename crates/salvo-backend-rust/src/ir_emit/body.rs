@@ -109,6 +109,10 @@ pub(crate) struct FnState {
     /// [rs-iter-place] Set once a walk call was refused, so its callback is
     /// not refused again.
     pub walk_refused: bool,
+    /// [rs-callback-as-is] Set while the arguments of a call whose callbacks
+    /// over positions were refused render, so a writing callback there is
+    /// not refused again.
+    pub free_cb_refused: bool,
     /// [rs-root-bundle] The type parameters of the declaration being
     /// rendered whose fn types take the bundle (empty outside a bundled one).
     pub bundle_vars: Vec<String>,
@@ -505,6 +509,25 @@ pub(crate) fn assigns_outer_proj(body: &Block, tys: &HashMap<String, Ty>) -> boo
         _ => {}
     }, &mut |_| {});
     assigned.iter().any(|l| !inner.contains(l) && tys.get(l).is_some_and(|t| is_proj(t) || t.value_arms().iter().any(|a| is_proj(a))))
+}
+
+/// [fn-callback-as-is] The fn type `t` with its parameters `at` lent
+/// mutably: where the value passed for it writes through them.
+fn grant_mut(t: &Ty, at: &[usize]) -> Ty {
+    let Ty::Fn { params, ret, contract, effects } = t.strip_quals() else { return t.clone() };
+    if at.is_empty() {
+        return t.clone();
+    }
+    let mut c = contract.clone().unwrap_or_default();
+    while c.len() < params.len() {
+        c.push(salvo_core::types::FnParamContract { name: None, kept: true, effect: salvo_core::types::QualEffect::KeepAll, mutable: false, lent: false });
+    }
+    for &k in at {
+        if let Some(e) = c.get_mut(k) {
+            e.mutable = true;
+        }
+    }
+    Ty::Fn { params: params.clone(), ret: ret.clone(), contract: Some(c), effects: effects.clone() }
 }
 
 /// [rs-mut-field] Whether `e` makes a value of its own rather than reading
@@ -4596,13 +4619,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if free.cbs.is_empty() {
             return;
         }
+        // [fn-callback-as-is] A fn value whose own parameter writes, at a
+        // bare position variable of its slot (`each(hurt, bump)` with `bump(p:
+        // Mut Player)`): it is handed the element `&mut`, as a writing
+        // lambda is the position.
+        let writes = |s: &Self, j: usize| -> Vec<usize> {
+            let Ty::Fn { params: sp, .. } = s.s.unalias(&ps[j].ty).strip_quals().clone() else { return Vec::new() };
+            (0..sp.len())
+                .filter(|&k| free.pos.iter().any(|p| super::generic_proj::bare_plain(&sp[k], &p.var)) && s.value_writes_param(&args[j], k))
+                .collect()
+        };
         // A callback that is not a lambda, rendered over the elements.
         let over_elems = |s: &mut Self, j: usize| {
             let saved = s.f.call_subst.clone();
             for p in &free.pos {
                 s.f.call_subst.insert(p.var.clone(), p.elem.clone());
             }
-            let c = s.arg(&args[j], &ps[j], FnPos::Param, indent);
+            let w = writes(s, j);
+            let c = if w.is_empty() {
+                s.arg(&args[j], &ps[j], FnPos::Param, indent)
+            } else {
+                let mut slot = ps[j].clone();
+                slot.ty = grant_mut(&s.s.unalias(&ps[j].ty), &w);
+                s.arg(&args[j], &slot, FnPos::Param, indent)
+            };
             s.f.call_subst = saved;
             c
         };
@@ -4632,7 +4672,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             let inner = if cb.kind == CbKind::Wrap { over_elems(self, cb.idx) } else { a[cb.idx].clone() };
-            let t = self.s.unalias(&ps[cb.idx].ty);
+            let t = grant_mut(&self.s.unalias(&ps[cb.idx].ty), &writes(self, cb.idx));
             let Ty::Fn { params, effects, .. } = t.strip_quals() else { continue };
             let mut xs = Vec::new();
             let mut call = Vec::new();
@@ -4653,6 +4693,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
             a[cb.idx] = format!("&mut |{}| ({inner})({})", xs.join(", "), call.join(", "));
+        }
+    }
+
+    /// [fn-callback-as-is] Whether the fn value `e` writes through its
+    /// parameter `k` (effects not counted): a declared fn's lent mutably,
+    /// another value's by its type's contract.
+    pub(crate) fn value_writes_param(&self, e: &Expr, k: usize) -> bool {
+        let x = peel_wrappers(e);
+        if let ExprKind::FnValue(FnRef::Decl(id)) = &x.kind {
+            return self.s.fn_decl(id).is_some_and(|f| f.params.get(f.effect_params + k).is_some_and(|p| p.mode == PassMode::LentMut));
+        }
+        match self.s.unalias(&x.ty).strip_quals() {
+            Ty::Fn { contract: Some(c), .. } => c.get(k).is_some_and(|c| c.kept && c.mutable),
+            _ => false,
         }
     }
 
@@ -5502,6 +5556,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let names: Vec<String> = sp.iter().map(|(n, _)| n.clone()).collect();
+        let mut refused = false;
         let conv: Vec<String> = names
             .iter()
             .enumerate()
@@ -5515,6 +5570,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     n.clone()
                 };
+                // [rs-callback-as-is] A fn value writing a `Mut` element the
+                // slot lends read-only: no `&mut` reaches it.
+                if (sm[i], lm[i]) == (PassMode::Lent, PassMode::LentMut) && !retag[i] && own_ps.get(i).is_some_and(|t| is_mut(t) && !is_proj(t)) {
+                    refused = true;
+                }
                 match (sm[i], lm[i]) {
                     (PassMode::Moved, PassMode::Moved) | (PassMode::Lent, PassMode::Lent) | (PassMode::LentMut, PassMode::LentMut) => base,
                     (PassMode::Lent | PassMode::LentMut, PassMode::Moved) => format!("(*{base}).clone()"),
@@ -5525,6 +5585,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             })
             .collect();
+        if refused && !self.f.free_cb_refused {
+            self.error(messages::rs_callback_as_is_owned_element());
+        }
         // Typed where the instantiated slot is concrete (a stored callback
         // or a retagged one says what arrives); otherwise the coercion to
         // the slot's `dyn FnMut` types the parameters.
@@ -5696,6 +5759,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 peel.push_str(&format!("{}let {n} = {}*{n};\n", Self::pad(indent + 1), if mut_peel { "&mut *" } else { "" }));
                 k = if mut_peel { Kind::RefMut } else { Kind::Ref };
                 self.f.tys.insert(p.local.0.clone(), inst_params.get(i).cloned().filter(is_proj).unwrap_or_else(|| p.ty.clone()));
+            }
+            // [rs-callback-as-is] A `Mut` element the slot lends read-only
+            // (`f: (x: T)` at an owned `T := Mut Player`): the generic fn
+            // walks its list `&`, so no `&mut` reaches the element.
+            if mode == PassMode::Lent && !p_proj && !self.f.free_cb_refused && is_mut(&p.ty) && writes_param(body, &p.local.0, &self.s.decls, &self.f.tys) {
+                self.error(messages::rs_callback_as_is_owned_element());
             }
             self.f.kinds.insert(p.local.0.clone(), k);
             self.f.tys.insert(p.local.0.clone(), p.ty.clone());
@@ -5951,6 +6020,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
             _ => Vec::new(),
         };
+        // [rs-callback-as-is] A fn writing through a parameter its slot lends
+        // read-only (`each(squad, bump)` at `f: (x: T)`, `T := Mut Player`):
+        // no `&mut` reaches the element. (Over positions the call wraps the
+        // fn and hands it each element `&mut`, `free_args`.)
+        if let Some(f) = self.s.fn_decl(id) {
+            let lent_ro = f.params.iter().rev().zip(modes.iter().rev()).zip(inst_params.iter().rev()).any(|((p, m), at)| {
+                p.mode == PassMode::LentMut && *m == PassMode::Lent && is_mut(&p.ty) && !is_proj(&p.ty) && !is_proj(at) && !at.is_ref()
+            });
+            if lent_ro && !self.f.free_cb_refused {
+                self.f.kinds = saved;
+                self.error(messages::rs_callback_as_is_owned_element());
+                return String::new();
+            }
+        }
         let mut args = Vec::new();
         let mut peel = String::new();
         let slot_params: Vec<Ty> = match slot.strip_quals() {
@@ -6767,6 +6850,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // §2.1, §3); with a written top-level slot's (§2.3).
                 let mut free = super::generic_proj::FreePlan::default();
                 let mut free_refused = false;
+                let saved_fcr = self.f.free_cb_refused;
                 if !flagged.is_empty() {
                     match self.free_plan(f, &flagged, args, &pos_args, &e.ty, pos_ret) {
                         Ok(p) => {
@@ -6817,6 +6901,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             super::generic_proj::CbRefusal::Shape(why) => self.error(messages::rs_generic_proj_shape(&f.name, &v, &b.to_string(), why)),
                         }
                         free.cbs.clear();
+                        self.f.free_cb_refused = true;
                     }
                 }
                 // [rs-generic-proj] Each callback lambda over a position is
@@ -6983,6 +7068,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.walk_elems = saved_we;
                 self.f.walk_cb_args = saved_wca;
                 self.f.walk_args = saved_wa;
+                self.f.free_cb_refused = saved_fcr;
                 if let Some(w) = &walk {
                     self.render_walk_call(w, &ps, &mut lets, &mut a);
                     if !w.forced {

@@ -206,6 +206,15 @@ salvo_syntax::messages! {
          — a copy would be a snapshot on one backend and a live handle on the other, so the program has to \
          choose: `copy({place})` for the snapshot, or give the mutating call its own statement first (at {at})"
     );
+    // [rs-callback-as-is]
+    /// A callback writing a `Mut` element its slot `(x: T)` lends read-only.
+    rs_callback_as_is_owned_element = "rs-callback-as-is:owned-element" () => format!(
+        "cannot lower this callback on Rust: it writes through its argument, a `Mut` value the generic \
+         function hands a callback written `(x: T)` and lends read-only (`&`): a `Mut` element of the list \
+         it walks, or a value it was given, so no `&mut` reaches it (the Kotlin backend runs it). Walk the \
+         list itself (`for p in squad {{ … }}`), pass a list of its positions (`filter(squad, …)`), whose \
+         callback writes the place, or declare the callback `(x: Mut T)`"
+    );
     // [rs-mut-field]
     /// A write into a `Mut` field through a local bound as a shared borrow.
     rs_mut_field_shared_borrow = "rs-mut-field:shared-borrow" (local: &dyn std::fmt::Display) => format!(

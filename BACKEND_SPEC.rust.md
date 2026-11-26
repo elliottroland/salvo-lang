@@ -1161,6 +1161,18 @@ the blanket rule:
     references (the `qualifies` callback's `&T` parameters, unchanged).
   * Kotlin needs none of this — objects alias natively, so the handle is the
     element reference.
+* [rs-callback-as-is] [fn-callback-as-is] **A bare-`T` callback writing an
+  owned `Mut` element is refused** (`rs-callback-as-is:owned-element`):
+  `each(squad, (p) -> { p.hp = 9 })` or `each(squad, bump)` with `fn
+  each<T>(xs: List<T>, f: (x: T) -> None)` at `T := Mut Player`. The
+  generic `each` is one Rust function, `xs: &Vec<T>` and `f: &mut impl
+  FnMut(&T)`, so no `&mut` reaches the element; lending `xs` mutably per
+  instantiation would need a second rendering of `each`. Checked where the
+  lambda's parameter arrives `&` and its body writes through it
+  (`writes_param`), and where a fn value's parameter is lent mutably at a
+  slot that lends `&` (`fn_value`, `fn_adapter`). Over positions (`each(hurt,
+  …)`) the write renders (above, [rs-canbe-proj]). Kotlin runs both,
+  sharing the element.
 * [rs-mut-field] [struct-field-canbe-mut] **A `Mut` field written through a
   read-only value** (user decision 2026-11-26) is reached the way a `Mut`
   element of a read-only list is, by `&mut`:
@@ -2270,10 +2282,13 @@ the blanket rule:
     of positions [rs-iter-place] (the positions would travel inside a value,
     with no root), so also a walk of positions whose `enumerate` pair is
     used whole rather than through its fields, and an element beside the
-    list that is not a handle into its root. Kotlin runs all of them. A lambda that writes through its
-    parameter given to a callback over the bare `T` (`each(hurt, (p) -> {
-    p.hp = 9 })` with `f: (x: T)`) is the checker's error on both backends
-    (2026-11-18), `proj-generic-lend:writing-callback`.
+    list that is not a handle into its root. Kotlin runs all of them. A
+    callback over the bare `T` (`f: (x: T)`) that writes through its
+    parameter is handed the position as it is [fn-callback-as-is]: a
+    lambda (`each(hurt, (p) -> { p.hp = 9 })`) resolves it against the
+    root mutably, and a fn whose parameter writes (`each(hurt, bump)`,
+    `bump(p: Mut Player)`) is wrapped and given `&mut squad[*x]`
+    (`free_args`, `grant_mut`).
   * **A generic answering its lent bare `T`** (`fn pick<T>(a: T in ?r,
     b: T in ?r, first: Bool) -> T in ?r`, rendered `a: &T` and `-> T`)
     given projections renders since WP-J3 as a top-level slot

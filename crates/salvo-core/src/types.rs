@@ -2340,7 +2340,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             let ra = fn_result_as_expected(ra, rb, pb);
             let ra = &*ra;
             pa.len() == pb.len()
-                && pa.iter().zip(pb).enumerate().all(|(i, (x, y))| fn_param_fits(x, y) || (fn_param_reads_borrow(x, y) && fn_contract_keeps(ca.as_deref(), i)))
+                && pa.iter().zip(pb).enumerate().all(|(i, (x, y))| fn_param_fits(x, y) || (fn_param_reads_borrow(x, y) && fn_contract_keeps(ca.as_deref(), i)) || (fn_param_writes_place(x, y) && ca.as_deref().and_then(|l| l.get(i)).is_none_or(|e| e.kept)))
                 && is_subtype(ra, rb)
                 && result_roots_known(ra, rb)
                 && contract_fits(ca.as_deref(), cb.as_deref(), pa.len())
@@ -2671,6 +2671,16 @@ pub fn compatible_but_links(a: &Ty, b: &Ty) -> bool {
     }
     let _restore = Restore(LINKS_BLIND.with(|c| c.replace(true)));
     compatible(a, b)
+}
+
+/// [fn-callback-as-is] Whether a fn value's owned `Mut` parameter `have`
+/// takes the writable place `want` (`(p: Mut Player)` where the fn type
+/// passes a `Mut Player in squad` position): the value writes the place, as
+/// a writing lambda given the position does. The value must also keep the
+/// parameter (a consuming one would move out of the container).
+pub fn fn_param_writes_place(have: &Ty, want: &Ty) -> bool {
+    let mutable = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut");
+    want.is_ref() && want.own_roots().len() <= 1 && mutable(want) && mutable(have) && !have.is_proj() && is_subtype(&want.clone().remove_quals(&proj_names()), have)
 }
 
 /// [fn-kept-borrow] Whether a fn **value** whose parameter is the owned

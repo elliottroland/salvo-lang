@@ -6916,6 +6916,38 @@ Conventions:
   * Unification binds through the bases when a pattern's parameter carries
     erased qualifiers the value's does not (`unify`'s fn arm), so the call
     reaches the subtype test above instead of failing to bind.
+* [fn-callback-as-is] **A callback parameter written as a bare `T` is handed
+  `T` as it is** (user decision 2026-11-26, D3, replacing 2026-11-18's K5
+  (a); Projections.md "Function types and callbacks"): `f: (x: T)` gets
+  what the callee hands it of `T`, so where `T` is a place (`Mut Player in
+  squad`, `filter`'s elements) the callback gets the position and may write
+  through it, and where `T` is an owned `Mut` type (`Mut Player`, a `Mut`
+  element of a read-only list [struct-field-canbe-mut]) it gets the element,
+  writable. `T := Player` is read-only, as anywhere; the list itself stays
+  read-only (no replacing or resizing). A projection into several roots
+  (`both(squad, other, …)`'s `Mut Player in (squad | other)`) is read, never
+  written through: it is no place (`proj-handle:several-roots`).
+  * **A fn value there**: a written fn type's contract at a substitution
+    grants what the binding does (`contract_at_binding`, in `unify` and
+    `subst_vars_in`): `(x: T)` at `T := Mut Player` takes a fn whose
+    parameter is `Mut Player` (`each(squad, bump)`). An owned `Mut`
+    parameter fits a writable position it keeps
+    (`types::fn_param_writes_place`, `each(hurt, bump)`). An unnamed fn type
+    (`reduce`'s `(A, T) -> A`) has no contract, and keeps none.
+  * **The call writes what the callback is handed** (`callback_written_vars`,
+    `callback_writes_root` in `check_call`'s contract loop): where the
+    lambda's body writes through such a parameter (`Checker::lambda_writes`,
+    recorded by `record_mutation`) or a fn value's contract says `Mut`
+    there, the call is a write of the roots `T`'s binding names, or, at an
+    owned `T`, of the elements of the arguments over `T`: a value read from
+    them across the call falls [fate-poison] (`let first = peek(squad);
+    each(hurt, (p) -> { p.hp = 10 }); first.hp` is
+    `fate-poison:shared-root`), claims about their elements go
+    [proj-write-claims], and the lists of places handed to the call stand
+    (their root's shape is kept). A callback that only reads writes nothing.
+  * Rust renders the position case, a fn value wrapped and given `&mut`;
+    the owned case is `rs-callback-as-is:owned-element` (BACKEND_SPEC.rust.md).
+
 * [fn-kept-borrow] **A kept owned parameter reads a borrow** (user decision
   2026-10-14, ROADMAP §7 option (b); (a), leaving it refused with the lambda
   as the spelling, was not chosen): a written fn value whose parameter is an
@@ -14072,31 +14104,17 @@ between endpoints and delivers what arrives into the scheduler.
   a projection are unified after the others. Implementation: the candidate unification in `select_overload`'s
   scoring loop (`kept_bare`). Where a type variable binds a projection
   instead is [proj-type-var]'s.
-  * **A bare-`T` callback parameter lends read-only** (user decision
-    2026-11-18, K5 (a); Projections.md "Projections and generics"): `f: (x:
-    T)` reads its argument even where `T` is bound to a `Mut` type or a
-    place, so a lambda passed there that writes through `x` (assigns
-    through it, or passes it where every candidate writes) is
-    `proj-generic-lend:writing-callback`; a writing callback is declared
-    `f: (x: Mut T)`. Only where `T` is an element the callee hands the
-    callback: `T` appears inside a value parameter's type (`xs: List<T>`)
-    or an implicit group's; an accumulator met only bare (`reduce`'s
-    `init: A`) is the caller's own value and may be written. The lambda's parameter is declared without `Mut` in
-    its body; its fn type keeps the position's, so the call binds as before.
-    Only lambdas: a named fn passed there is fitted by type. On Rust the
-    position hands the element `&E` either way, so this was rustc's E0594
-    (owned `Mut` elements) and `rs-canbe-proj:unsupported` (places).
-    Implementation: `lent_ro_pending` set at the lambda argument in
-    `select_among`, read by `check_lambda`; `lent_ro_root` at the
-    field-write check and at the no-overload path.
+  * **A bare-`T` callback parameter is handed `T` as it is**
+    [fn-callback-as-is].
   * **A callback's bare `T` written apart from its slot gets the element**
     (WP-S2, retiring WP-C2's transitional call): where a signature writes
     the list's elements with a slot and the callback's parameter without
     (`list: List<T in ?root>, f: (x: T)`, user code; std writes both
     the same, `map<T, U>(list: List<T>, f: (x: T) -> U)`), a lambda there
-    is given the materialized element, read-only (`Player` at `T := Mut
-    Player`), not the projection: `(p) -> p` answers the element as a
-    value, not a view of the list. Written the same (`List<T>`, `(x: T)`,
+    is given the materialized element (`Mut Player` at `T := Mut Player
+    in squad`, writable as an owned `Mut` element is [fn-callback-as-is]),
+    not the projection: `(p) -> p` answers the element as a value, not a
+    view of the list. Written the same (`List<T>`, `(x: T)`,
     or `in ?e` on both, as `each_mut` writes it), the lambda is given
     what `T` binds, the projection included. Implementation:
     `lent_callback_params` (its lambda-typing call, `views` given).

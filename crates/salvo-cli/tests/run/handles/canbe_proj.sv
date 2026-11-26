@@ -127,6 +127,113 @@ fn main() [use] {
 //= 10
 //= 6
 
+// [fn-callback-as-is] [rs-generic-proj] A bare `(x: T)` callback is handed
+// `T` as it is: over a list of places, a position, which a lambda, a named
+// fn taking `Mut Player` and std's `count` all write through to the root
+// (on Rust each position resolves against its root mutably).
+//--- a_bare_callback_writes_through_places
+struct Player canbe Mut { hp: Int }
+
+fn each<T>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn bump(p: Mut Player) -> None => p: Mut {
+    p.hp = p.hp + 100
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 3 }, Mut Player { hp: 7 }, Mut Player { hp: 12 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each(hurt, (p) -> { p.hp = 10 })
+    let low = filter(squad, (p) -> p.hp < 9)
+    each(low, bump)
+    let n = count(low, (p) -> {
+        p.hp = p.hp + 1
+        return p.hp > 107
+    })
+    println("${n}")
+    for p in squad {
+        println("${p.hp}")
+    }
+}
+//= stdout
+//= 1
+//= 10
+//= 108
+//= 12
+
+// [fn-callback-as-is] A signature writing the list's slot apart from the
+// callback's `T` (`List<T in ?root>` beside `(x: T)`) hands it the element
+// itself, not a copy: a write through it reaches `squad`. Kotlin only: on
+// Rust the element is lent `&` (`rs-callback-as-is:owned-element`).
+//--- a_bare_callback_written_apart_writes_the_element
+// BACKENDS: kotlin
+struct Player canbe Mut { hp: Int }
+
+fn each_apart<T>(xs: List<T in ?root>, f: (x: T) -> None) -> None => xs {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 3 }, Mut Player { hp: 7 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    each_apart(hurt, (p) -> { p.hp = 10 })
+    for p in squad {
+        println("${p.hp}")
+    }
+}
+//= stdout
+//= 10
+//= 7
+
+// [fn-callback-as-is] Over a list of `Mut` elements a bare `(x: T)` callback
+// is handed the element itself, which it may write: a `Mut` value stays
+// writable inside a read-only list. Kotlin only: on Rust the generic
+// function walks the list read-only (`rs-callback-as-is:owned-element`).
+//--- a_bare_callback_writes_mut_elements
+// BACKENDS: kotlin
+struct Player canbe Mut { hp: Int }
+
+fn each<T>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn bump(p: Mut Player) -> None => p: Mut {
+    p.hp = p.hp + 100
+}
+
+fn heal_all(squad: List<Mut Player>) -> None {
+    each(squad, (p) -> { p.hp = 9 })
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = Mut List(Mut Player { hp: 3 }, Mut Player { hp: 7 })
+    heal_all(squad)
+    each(squad, bump)
+    let n = count(squad, (p) -> {
+        p.hp = p.hp + 1
+        return true
+    })
+    println("${n}")
+    for p in squad {
+        println("${p.hp}")
+    }
+}
+//= stdout
+//= 2
+//= 110
+//= 110
+
 // [rs-canbe-proj] `enumerate` and `contains` over a list of places: on Rust
 // the pairs hold positions resolved at the list's root, and `contains` is
 // given the element's position in that root.

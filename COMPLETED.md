@@ -159,6 +159,76 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — A callback is handed its argument as it is (U4 of the 2026-11-26 batch; [fn-callback-as-is] [rs-callback-as-is] [proj-generic-lend] [fate-poison] [rs-generic-proj])
+
+**User decision D3 (2026-11-26), verbatim:** "Since `each` says that what
+is in xs is given to f, I think this should work. We should pass it as it
+is, so if `T = Mut Player in squad` then it's a position and f should get
+the position as its argument." It replaces K5 (a) of 2026-11-18 (a
+bare-`T` callback lent read-only, `proj-generic-lend:writing-callback`,
+now retired with `lent_ro_pending`, `lent_ro_params` and `lent_ro_root`).
+
+What was built:
+
+- **Checker, typing.** A lambda at `f: (x: T)` keeps `T`'s `Mut`: over
+  `filter(squad, …)`'s positions it is given the position, over a
+  `List<Mut Player>` (read-only or not, D1) the `Mut Player`. A written fn
+  type's contract follows the substitution (`contract_at_binding`, in
+  `unify` and `subst_vars_in`): `(x: T)` at a `T` carrying `Mut` grants
+  mutation, so `each(squad, bump)` with `bump(p: Mut Player)` fits; an
+  unnamed fn type (`reduce`'s `(A, T) -> A`) keeps `None`, which a first
+  try that synthesized kept entries for broke (`fn-contract:consume-kept`
+  on `reduce`'s accumulator). An owned `Mut` parameter fits a writable
+  position it keeps (`types::fn_param_writes_place`, one root only), so
+  `each(hurt, bump)` fits. A bare-`T` lambda parameter bound to a
+  projection into several roots is no place (`bare_cb_pending`), so a
+  write through it is `proj-handle:several-roots`.
+- **Checker, flow.** A call whose bare-`T` callback writes through its
+  argument writes what it is handed (`callback_written_vars`,
+  `callback_writes_root`): the roots of `T`'s binding (found by name where
+  a written annotation named them), or at an owned `T` the arguments over
+  `T` (a list of places handed over materialized writes its links' roots).
+  A lambda writes what its body writes through (`lambda_writes`, recorded
+  by `record_mutation` for lambda parameters); a fn value what its type's
+  contract says. A read-only borrow of `squad` across the call falls
+  (`fate-poison:shared-root`), claims about its elements go, the lists of
+  places handed to the call stand (zipped params-then-args: the review
+  found a filter-before-zip that paired the wrong arguments), other lists
+  of `squad`'s positions fall, as at a `for` writing through elements.
+- **Rust.** The position case renders: a lambda as before, a named fn
+  wrapped and given `&mut squad[*x]` (`free_args`' `writes`, `grant_mut`,
+  `value_writes_param`: a declared fn's mode or a fn type's contract, not
+  the instantiated type's `Mut`, which handed `eq` two `&mut`s of one root
+  in the first suite run). The captures rule counts such writers
+  ([rs-generic-proj] §7 clause 3; review round 1), so `two(hurt, writer,
+  reader)` is `rs-generic-proj:shape`. The owned case is
+  `rs-callback-as-is:owned-element` (new): the generic fn walks `&Vec<T>`
+  and takes `FnMut(&T)`; it is checked at a lambda's parameter, in
+  `fn_adapter` and in `fn_value`, and not again inside a call whose
+  callbacks were refused (`free_cb_refused`, per call). Kotlin runs both.
+- **Tests.** Check data `places/canbe_proj.sv`: `a_bare_callback_gets_its_argument_as_it_is`
+  (replacing `a_bare_callback_lends_read_only`), `a_writing_callback_writes_its_root`
+  (places, elements, a reader, by call, by name, nested, slot apart,
+  written root, handed last, a list beside), `a_bare_callback_over_a_join_only_reads`,
+  `an_accumulator_may_be_written` (renamed); `iterators.sv`,
+  `types_say_roots.sv` and `slots/free_binding.sv` now assert a lambda's
+  `Mut Player in squad` by `proj?`, since a written `Mut X in r` is a
+  position (gotcha below). Run data `handles/canbe_proj.sv`:
+  `a_bare_callback_writes_through_places` (both backends, a lambda, a named
+  fn and `count`), `a_bare_callback_writes_mut_elements` and
+  `a_bare_callback_written_apart_writes_the_element` (Kotlin). Emit data
+  `types/free_callbacks.sv`: the wrapped named writer, both owned
+  refusals, the captures refusals and one diagnostic per refused call.
+- **Docs.** LANGUAGE_SPEC [fn-callback-as-is] (new) and the
+  [proj-generic-lend] sub-bullets; BACKEND_SPEC.rust.md [rs-callback-as-is]
+  (new) and the [rs-canbe-proj] note; Projections.md "Function types and
+  callbacks" and "Callbacks and implicits over projections". ROADMAP's
+  "decided, being built" entry and the K5 (a) items are gone; the agent's
+  calls are in ROADMAP §0ce "U4's agent's calls".
+- Two gpu-reviewer rounds. Suite: warm `cargo nextest run`, 818/818 (data
+  cases only, no new test), 4m03 wall (225s in nextest) on the final tree;
+  `modules/aws/check.sh` green, 1m41. No generated code or golden changed.
+
 ### 2026-11-26 — A container's roots widen at a `let` and an assignment (U3 of the 2026-11-26 batch; [var-local-widen] [var-no-widen] [var-drop-assign] [proj-root-slot])
 
 **User decision D2 (2026-11-26), verbatim from the batch notes:** "**D2
@@ -57782,6 +57852,12 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A `Mut` projection that is no position cannot be annotated**
+  (2026-11-26, U4): a written `Mut X in r` over one root lowers to a
+  position (`ref`), so `//~ type[Mut Player in squad]` never matches a
+  lambda parameter bound to a `Mut proj(squad)` (an `?Iter` source's
+  elements, handed as they are); the report says "held by no annotation
+  here". Assert its root with `//~ proj[squad live]` and `proj?(p)`.
 - **A reader of a *written* signature asking whether a result borrows must
   strip the fn's own slots and accept the position spelling** (2026-11-22,
   WP-D; moved here from ROADMAP when the build plan retired): a type

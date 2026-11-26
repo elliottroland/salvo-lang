@@ -274,3 +274,121 @@ fn main() -> None {
     //~ refused[rs-slot-root:element]
     let _s = h5(a, b)
 }
+
+//--- a_named_writer_over_positions_is_handed_the_element_mut
+// [fn-callback-as-is] [rs-generic-proj] A fn whose parameter writes, passed
+// at a bare `(x: T)` over positions, is handed each element `&mut`.
+struct Player canbe Mut { hp: Int }
+
+fn each<T>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn bump(p: Mut Player) -> None => p: Mut {
+    p.hp = p.hp + 100
+}
+
+fn boost(squad: Mut List<Mut Player>) -> None => squad: Mut {
+    let low = filter(squad, (p) -> p.hp < 9)
+    //~ emits: |__a0_: &mut crate::main::Player| crate::main::bump(
+    //~ emits: (&mut squad[*__x0_])
+    each(low, bump)
+}
+
+//--- a_writer_of_owned_mut_elements_is_refused
+// [rs-callback-as-is] A bare `(x: T)` callback writing the `Mut` elements of
+// the list itself: the generic function walks the list `&`, so the element
+// cannot be reached `&mut` (the Kotlin backend runs it).
+struct Player canbe Mut { hp: Int }
+
+fn each<T>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn bump(p: Mut Player) -> None => p: Mut {
+    p.hp = p.hp + 100
+}
+
+fn heal(squad: Mut List<Mut Player>) -> None => squad: Mut {
+    //~ refused[rs-callback-as-is:owned-element]
+    each(squad, (p) -> { p.hp = 9 })
+}
+
+//--- a_named_writer_of_owned_mut_elements_is_refused
+struct Player canbe Mut { hp: Int }
+
+fn each<T>(xs: List<T>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn bump(p: Mut Player) -> None => p: Mut {
+    p.hp = p.hp + 100
+}
+
+fn boost(squad: Mut List<Mut Player>) -> None => squad: Mut {
+    //~ refused[rs-callback-as-is:owned-element]
+    each(squad, bump)
+}
+
+//--- a_writing_bare_callback_beside_another_is_refused
+// [fn-callback-as-is] [rs-generic-proj] A lambda writing through what a
+// bare `(x: T)` hands it captures the root writably, as a `(x: Mut T)` one
+// does: beside another callback over it, or the root passed again, the
+// call is refused.
+struct Player canbe Mut { hp: Int }
+
+fn two<T>(xs: List<T>, f: (x: T) -> None, g: (x: T) -> Int) -> Int {
+    let n = 0
+    for x in xs {
+        f(x)
+        n = n + g(x)
+    }
+    return n
+}
+
+fn each2<T, U>(xs: List<T>, ys: List<U>, f: (x: T) -> None) -> None {
+    for x in xs {
+        f(x)
+    }
+}
+
+fn bump(p: Mut Player) -> None => p: Mut {
+    p.hp = p.hp + 100
+}
+
+fn a(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 9)
+    //~ refused[rs-generic-proj:shape]
+    return two(hurt, (p) -> { p.hp = 1 }, (p) -> p.hp)
+}
+
+fn b(squad: Mut List<Mut Player>) -> None => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 9)
+    //~ refused[rs-generic-proj:shape]
+    each2(hurt, squad, bump)
+}
+
+fn pair<U>(xs: List<U>, f: (x: U) -> None, g: (x: U) -> Int) -> Int {
+    let n = 0
+    for x in xs {
+        f(x)
+        n = n + g(x)
+    }
+    return n
+}
+
+// A refused call's callback is not refused again; a later call's is.
+fn c(squad: Mut List<Mut Player>) -> Int => squad: Mut {
+    let hurt = filter(squad, (p) -> p.hp < 9)
+    //~ refused[rs-generic-proj:shape]
+    let n = pair(hurt, (p) -> { p.hp = 1 }, (p) -> p.hp)
+    //~ refused[rs-callback-as-is:owned-element]
+    each2(squad, hurt, (p) -> { p.hp = 2 })
+    return n
+}

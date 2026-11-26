@@ -1,7 +1,7 @@
 // [proj-type-var] [proj-type-arg] [proj-root-slot] What a callback's bare
 // `T` is given: written as the list's elements are (`List<T>` beside `(x:
 // T)`, std's `map`), the projection `T` binds, so `(p) -> p` collects views
-// of the list's root; written apart from the elements' slot (`List<T in ?root>` beside `(x: T)`), the element itself, lent read-only, so `(p) ->
+// of the list's root; written apart from the elements' slot (`List<T in ?root>` beside `(x: T)`), the element itself, so `(p) ->
 // copy(p)` collects values and `(p) -> p` is refused; a writing `(x: Mut
 // T)` is given the place. An unslotted `Mut List<T in list>` result over an
 // owned list of `Mut` elements holds places in it, as the slotted form's

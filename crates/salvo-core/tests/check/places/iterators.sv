@@ -532,8 +532,10 @@ fn main() -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let _a = total(List(1, 2, 3), (n) -> n)
     let _b = total(squad, (p) -> {
-        //~ type[Player in squad]
-        type?(p)
+        // A `Mut Player in squad` no annotation spells (a written one is a
+        // position): its root says it.
+        //~ proj[squad live]
+        proj?(p)
         return p.hp
     })
     let _c = total(hurt, (p) -> p.hp)
@@ -575,7 +577,7 @@ fn main() -> None {
 // [iter-group] [iter-group-join] A source's type variable has one type in
 // the whole signature, the join of what its parameters bind: a body
 // walking two sources hands out elements in both (`in (squad | other)`,
-// read-only there as any joined projection is); a body walking a copy
+// places in either, as `T` is bound); a body walking a copy
 // hands out elements in a place the call made for itself
 // (`… in total_copy(…)`), which a callback may write, since nothing of
 // the caller's is.
@@ -617,7 +619,7 @@ fn main() -> None {
     })
     each_copy(squad, (p) -> { p.hp = 10 })
     let _b = both(squad, other, (p) -> {
-        //~ type[Player in (squad | other)]
+        //~ type[Mut Player in (squad | other)]
         type?(p)
         return p.hp
     })

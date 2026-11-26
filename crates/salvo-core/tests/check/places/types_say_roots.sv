@@ -40,8 +40,10 @@ fn second(teams: List<Team>) -> Int => teams {
 fn main() -> None {
     let squad = Mut List(Mut P { name: "a", hp: 1 })
     let n = reduce(filtering(iter(squad), (q) -> q.hp > 0), 0, (a, p) -> {
-        //~ type[P in squad]
-        type?(p)
+        // A `Mut P in squad` no annotation spells (a written one is a
+        // position): its root says it.
+        //~ proj[squad live]
+        proj?(p)
         a + p.hp })
     let ws = List("w")
     let w = get((ws: -NonEmpty), 0) ?: unreachable!()

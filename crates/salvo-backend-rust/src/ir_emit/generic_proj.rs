@@ -949,9 +949,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     _ => true,
                 };
+                // [fn-callback-as-is] A bare `(x: T)` slot is read-only by
+                // its type, but what is passed there may write through the
+                // position: a lambda whose body does, a fn whose parameter
+                // is lent mutably (wrapped, it is handed `&mut`).
+                let writes_through = match (&x.kind, lambda_params) {
+                    (ExprKind::Lambda { body, .. }, Some(lps)) => {
+                        let off = lps.len().saturating_sub(fps.len());
+                        lps.get(off + j).is_some_and(|lp| self.block_writes(body, &lp.local.0))
+                    }
+                    _ => self.value_writes_param(x, j),
+                };
                 if uses {
                     captured.push(pv.clone());
-                    if mode == PassMode::LentMut {
+                    if mode == PassMode::LentMut || writes_through {
                         written.push(pv);
                     }
                 }

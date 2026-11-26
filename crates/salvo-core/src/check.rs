@@ -4740,14 +4740,6 @@ struct Checker<'p, 'r> {
     /// against a result already bound when they were checked: the call's
     /// later judgement of its fn-valued arguments skips them.
     answers_judged: HashSet<Span>,
-    /// [proj-generic-lend] The lambda about to be checked as a call's
-    /// argument (its span), the parameters a bare-`T` callback position
-    /// lends it read-only (`f: (x: T)` at a `T` that carries `Mut`), and
-    /// the callee's name.
-    lent_ro_pending: Option<(Span, Vec<usize>, String)>,
-    /// [proj-generic-lend] Lambda parameters lent read-only so, by binding
-    /// id: the callee whose `(x: T)` position lent them.
-    lent_ro_params: HashMap<u32, String>,
     /// [proj-type-var] Lambda parameters lent an element they do not own,
     /// by binding id: the materialized element a bare `(x: T)` written apart
     /// from its slot is given, or a projection given to a parameter whose
@@ -4762,6 +4754,16 @@ struct Checker<'p, 'r> {
     /// [fn-param-const] Every lambda parameter, by binding id: a constant
     /// binding, as a declared fn's parameter is.
     lambda_params: HashSet<u32>,
+    /// [fn-callback-as-is] The lambda parameters (by binding id) a lambda
+    /// body writes through: a mutation event rooted at one.
+    lambda_param_writes: HashSet<u32>,
+    /// [fn-callback-as-is] Which of a lambda's parameters its body writes
+    /// through, by the lambda's span.
+    lambda_writes: HashMap<Span, Vec<bool>>,
+    /// [fn-callback-as-is] The lambda about to be checked as a call's
+    /// argument (its span), and its parameters the position writes as a
+    /// bare `T`.
+    bare_cb_pending: Option<(Span, Vec<usize>)>,
     /// [fn-lambda] Untyped lambda parameters met while a call's arguments
     /// are typed (`select_among`), one entry per call being resolved: a
     /// call that fails, or reports anything, has said what is wrong, so
@@ -5319,11 +5321,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_written: Vec::new(),
             lambda_ctx: Vec::new(),
             answers_judged: HashSet::new(),
-            lent_ro_pending: None,
-            lent_ro_params: HashMap::new(),
             lent_elem_params: HashSet::new(),
             lambda_place_params: HashSet::new(),
             lambda_params: HashSet::new(),
+            lambda_param_writes: HashSet::new(),
+            lambda_writes: HashMap::new(),
+            bare_cb_pending: None,
             untyped_lambda_params: Vec::new(),
             annotated_locals: HashSet::new(),
             fresh_inits: HashSet::new(),
@@ -5705,7 +5708,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.elem_pass_roots.clear();
             self.pass_roots_at.clear();
         }
-        self.lent_ro_params.clear();
         self.lent_elem_params.clear();
         let saved = self.enter_generics(&h.generics);
         let (iface, body) = (self.pass.interface(), self.pass.body());
@@ -13322,7 +13324,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.elem_pass_roots.clear();
             self.pass_roots_at.clear();
         }
-        self.lent_ro_params.clear();
         self.lent_elem_params.clear();
         self.body_slots = self
             .written_sig(f)
@@ -17759,6 +17760,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         acting_views: Vec<u32>,
         contents_only: bool,
     ) {
+        if self.lambda_params.contains(&root_id) {
+            self.lambda_param_writes.insert(root_id);
+        }
         // [fate-held] A write inside a lambda to a root bound outside it.
         if !self.lambda_ctx.is_empty() {
             if let Some(frame) = self.frame_of_id(root_id) {
@@ -24622,6 +24626,66 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let place = Place { root, path: at };
         self.refuse_declared_drop(span, what, &place, &field, removed, from_elements);
+    }
+
+    /// [fn-callback-as-is] The callee's type variables a callback over a
+    /// bare `T` (`f: (x: T)`) is handed where the fn value passed for it
+    /// writes through that argument (its type's contract says `Mut` there:
+    /// a lambda writing `p.hp`, a fn taking `p: Mut Player`).
+    fn callback_written_vars(&self, decl: &ast::FnDecl, args: &[&Expr]) -> Vec<String> {
+        let generics: Vec<&str> = decl.generics.iter().map(|g| g.name.as_str()).collect();
+        let mut out = Vec::new();
+        for (param, arg) in decl.params.iter().filter(|p| !p.implicit).zip(args) {
+            let ast::Type::Fn { params, .. } = &param.ty else { continue };
+            let Some(Ty::Fn { params: aps, contract, .. }) = self.out.ty_of(self.file_idx, arg.span()).map(|t| t.strip_quals().clone()) else { continue };
+            // A lambda writes what its body writes through; a fn value what
+            // its type says it may.
+            let lambda = match arg {
+                Expr::Lambda { span, .. } => Some(self.lambda_writes.get(span).cloned().unwrap_or_default()),
+                _ => None,
+            };
+            for (k, t) in params.iter().enumerate() {
+                // A `(x: Mut T)` callback is a writer by its type, the
+                // callee's to say (`takes_mut_callback`).
+                let plain = matches!(t, ast::Type::Named { qualifiers, .. } if qualifiers.is_empty());
+                let Some(g) = generics.iter().find(|g| plain && Self::type_is_bare_var(t, g)) else { continue };
+                let writes = match (&lambda, contract.as_ref().and_then(|c| c.get(k))) {
+                    (Some(w), _) => w.get(k).copied().unwrap_or(false),
+                    (None, Some(c)) => c.mutable,
+                    (None, None) => aps.get(k).is_some_and(Self::carries_mut),
+                };
+                if writes && !out.iter().any(|o: &String| o == g) {
+                    out.push(g.to_string());
+                }
+            }
+        }
+        out
+    }
+
+    /// [fn-callback-as-is] A call whose callback writes in `root`: the
+    /// places `T` is bound to (`Mut Player in squad`), or a list's own `Mut`
+    /// elements. Its shape stays, so the lists of its places handed to the
+    /// call (`spare`, a `filter` result) stand; every other value read from
+    /// it falls [fate-poison], as at a write through one of its elements.
+    fn callback_writes_root(&mut self, root: u32, name: &str, span: Span, spare: &[String]) {
+        // [proj-write-claims] What is claimed of its elements goes.
+        let removed = self.drop_state_quals(name, root);
+        self.remember_write_drops(root, removed, "a call whose callback writes its elements");
+        self.drop_mut_elems_state(root);
+        self.strip_dependent_claims(name, &with_identity(&[]));
+        self.record_param_mutation(name);
+        self.record_mutation(root, name, span, Some(&[]), root, None, Vec::new(), true);
+        self.keep_shape(span, name);
+        let key = self.key(span);
+        if let Some(facts) = self.out.fate_mutations.get_mut(&key) {
+            for fact in facts.iter_mut().filter(|f| f.root == name) {
+                for n in spare {
+                    if !fact.spared.contains(n) {
+                        fact.spared.push(n.clone());
+                    }
+                }
+            }
+        }
     }
 
     /// A mutation of a whole variable: every projection fact under it
@@ -32101,20 +32165,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         go(fty, decl, drop_unknown, sibling).unwrap_or_else(|| fty.clone())
     }
 
-    /// [proj-generic-lend] The lambda parameter a place is rooted in, when
-    /// a bare-`T` callback position lent it read-only, and that position's
-    /// callee.
-    fn lent_ro_root(&self, e: &Expr) -> Option<(String, String)> {
-        match e {
-            Expr::Ident(id) => {
-                let v = self.lookup(&id.name)?;
-                self.lent_ro_params.get(&v.id).map(|c| (id.name.clone(), c.clone()))
-            }
-            Expr::Field { base, .. } | Expr::Index { base, .. } => self.lent_ro_root(base),
-            _ => None,
-        }
-    }
-
     /// [proj-handle] The type of the first base on a written place's path
     /// that is a projection carrying `Mut` but no place (a `proj`, not a
     /// position), and why it has none: a borrow from an iterator, a lambda,
@@ -32219,11 +32269,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if self.symbols.structs.contains_key(name.as_str())
             );
             let has_mut = base_ty.quals().iter().any(|q| q.name == "Mut");
-            if let (Some((param, callee)), false) = (self.lent_ro_root(base), has_mut) {
-                // [proj-generic-lend] Written through what a bare-`T`
-                // callback position lent read-only.
-                self.error(field.span, messages::proj_generic_lend_writing_callback(&param, &callee));
-            } else if is_struct && !has_mut && base_ty.presents_proj() {
+            if is_struct && !has_mut && base_ty.presents_proj() {
                 // [proj-readonly] A read-only projection's element: the two
                 // ways out are a `Mut` element type and a copy.
                 self.error(field.span, messages::proj_readonly_field_write(&field.name, &base_ty));
@@ -35688,12 +35734,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             writes: Vec::new(),
         });
         self.locals.push(HashMap::new());
-        let lent_ro = self.lent_ro_pending.take().filter(|(at, _, _)| *at == span);
+        let bare_cb: Option<Vec<usize>> = self.bare_cb_pending.take().filter(|(at, _)| *at == span).map(|(_, b)| b);
         let lent_params: Vec<Ty> = match self.lambda_lent_exp.take() {
             Some((at, Ty::Fn { params, .. })) if at == span => params,
             _ => Vec::new(),
         };
         let mut param_tys = Vec::new();
+        let mut param_ids: Vec<Option<u32>> = Vec::new();
         let declaring = std::mem::replace(&mut self.declaring_lambda_params, true);
         for (i, p) in params.iter().enumerate() {
             // [proj-root-slot] A parameter the position lends where a slot
@@ -35719,25 +35766,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     pending.retain(|(at, _)| *at != p.name.span);
                 }
             }
-            // [proj-generic-lend] Lent read-only by a bare-`T` callback
-            // position: the body sees the value without its `Mut`; the
-            // lambda's type keeps the position's.
-            match lent_ro.as_ref().filter(|(_, js, _)| js.contains(&i)) {
-                Some((_, _, callee)) => {
-                    let ro = ty.clone().remove_quals(&HashSet::from(["Mut".to_string()]));
-                    self.declare(&p.name, ro);
-                    if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
-                        self.lent_ro_params.insert(id, callee.clone());
-                    }
-                }
-                None => {
-                    self.declare(&p.name, ty.clone());
-                    let place = p.ty.is_none() && !self.lambda_over_borrows && ty.quals().iter().any(|q| q.name == "proj") && ty.quals().iter().any(|q| q.name == "Mut");
-                    if place {
-                        if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
-                            self.lambda_place_params.insert(id);
-                        }
-                    }
+            self.declare(&p.name, ty.clone());
+            // [fn-callback-as-is] Handed as it is at a bare `T`, a projection
+            // into several roots is read, never written through: it is no
+            // place ([proj-root-slot]).
+            let joined = bare_cb.as_ref().is_some_and(|b| b.contains(&i)) && ty.own_roots().len() > 1;
+            let place = p.ty.is_none() && !self.lambda_over_borrows && !joined && ty.quals().iter().any(|q| q.name == "proj") && ty.quals().iter().any(|q| q.name == "Mut");
+            if place {
+                if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
+                    self.lambda_place_params.insert(id);
                 }
             }
             // [proj-type-var] Lent an element it does not own: the
@@ -35770,7 +35807,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
                 self.lambda_params.insert(id);
+                self.lambda_param_writes.remove(&id);
             }
+            param_ids.push(self.lookup(&p.name.name).map(|v| v.id));
             param_tys.push(ty);
         }
         self.declaring_lambda_params = declaring;
@@ -35934,6 +35973,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.effect_env.truncate(open_mark);
         }
         let ctx = self.lambda_ctx.pop().expect("lambda ctx pushed above");
+        let writes: Vec<bool> = param_ids.iter().map(|id| id.is_some_and(|i| self.lambda_param_writes.contains(&i))).collect();
+        self.lambda_writes.insert(span, writes);
         if ctx.judged {
             self.answers_judged.insert(span);
         }
@@ -40608,6 +40649,13 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                                     return true;
                                 }
                             }
+                            // [fn-callback-as-is] A value's `Mut` parameter
+                            // takes the place `T` is bound to (`(p: Mut
+                            // Player)` at `T := Mut Player in squad`): it
+                            // writes the place, as a writing lambda there does.
+                            if crate::types::fn_param_writes_place(a, &bound) {
+                                return true;
+                            }
                         }
                     }
                     (ps != *p || as_ != *a) && unify(&ps, &as_, subst)
@@ -40627,7 +40675,8 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 })
                 // [fn-contract] keeps <: consumes (inverted, like
                 // [fn-once]); mutation permission must be granted.
-                && crate::types::contract_fits(ac.as_deref(), pc.as_deref(), pp.len())
+                // [fn-callback-as-is] A `(x: T)` grants what `T` binds.
+                && crate::types::contract_fits(ac.as_deref(), contract_at_binding(pc.as_deref(), pp, subst).as_deref(), pp.len())
         }
         (Ty::Any, _) => true,
         _ => param == arg,
@@ -41487,6 +41536,35 @@ fn substitute_vars_keep_slots(ty: &Ty, subst: &HashMap<String, Ty>, callee_gener
     subst_vars_in(ty, subst, callee_generics, true)
 }
 
+/// [fn-callback-as-is] A fn type's contract at a substitution: a parameter
+/// written as a type variable (`(x: T)`) bound to a type carrying `Mut`
+/// (`Mut Player`, a place `Mut Player in squad`) grants what the binding
+/// does, so a callback there may write through its argument as a `(x: Mut
+/// Player)` written out would. The other entries are as written.
+fn contract_at_binding(contract: Option<&[FnParamContract]>, params: &[Ty], subst: &HashMap<String, Ty>) -> Option<Vec<FnParamContract>> {
+    let grants: Vec<bool> = params
+        .iter()
+        .map(|p| match p.strip_quals() {
+            Ty::Var(g) => subst.get(g).is_some_and(|b| b.quals().iter().any(|q| q.name == "Mut")),
+            _ => false,
+        })
+        .collect();
+    if !grants.iter().any(|g| *g) {
+        return contract.map(|c| c.to_vec());
+    }
+    // An unnamed fn type (`(A, T) -> A`) says nothing of its parameters'
+    // contracts, and saying "kept" for it would forbid what it allows.
+    let Some(contract) = contract else { return None };
+    let mut out: Vec<FnParamContract> = contract.to_vec();
+    while out.len() < params.len() {
+        out.push(FnParamContract { name: None, kept: true, effect: QualEffect::KeepAll, mutable: false, lent: false });
+    }
+    for (c, g) in out.iter_mut().zip(&grants) {
+        c.mutable |= *g;
+    }
+    Some(out)
+}
+
 fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>, keep_slots: bool) -> Ty {
     if let Ty::Qualified { quals, base } = ty {
         if let Some(t) = subst_arm_slots(quals, base, subst) {
@@ -41588,7 +41666,7 @@ fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet
                 .iter()
                 .map(|p| subst_vars_in(p, subst, callee_generics, keep_slots))
                 .collect(),
-            contract: contract.clone(),
+            contract: contract_at_binding(contract.as_deref(), params, subst),
             effects: substitute_effects(effects, subst, callee_generics),
             ret: Box::new(subst_vars_in(ret, subst, callee_generics, keep_slots)),
         },
@@ -44330,34 +44408,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 Expr::Lambda { .. } => {
-                    // [proj-generic-lend] A bare-`T` callback position lends
-                    // its argument read-only where `T` is an element the
-                    // callee hands it (`T` inside a value parameter's type,
-                    // `xs: List<T>`, or met through an implicit), whatever
-                    // `T` is bound to: a lambda that writes through it needs
-                    // `(x: Mut T)`. An accumulator (`reduce`'s bare `init:
-                    // A`) is the caller's own value, and is not lent so.
-                    let elem_var = |pi: usize, g: &str| match &candidates[pool[pi].index] {
-                        CallCand::Fn(entry) => {
-                            entry.decl.params.iter().any(|p| !p.implicit && !matches!(p.ty, ast::Type::Fn { .. }) && !Self::type_is_bare_var(&p.ty, g) && type_mentions_generic(&p.ty, g))
-                                || entry.decl.implicit_groups.iter().any(|r| r.args.iter().any(|a| type_mentions_generic(a, g)))
-                        }
-                        _ => false,
-                    };
-                    let lent: Vec<usize> = match (lead, exp.as_ref().map(|t| t.strip_quals())) {
-                        (Some(pi), Some(Ty::Fn { params: eps, .. })) => match pool[pi].rank.patterns.get(i).map(|p| p.strip_quals()) {
-                            Some(Ty::Fn { params: pps, .. }) => pps
-                                .iter()
-                                .zip(eps)
-                                .enumerate()
-                                .filter(|(_, (p, e))| matches!(p, Ty::Var(g) if pool[pi].generics.contains(g) && elem_var(pi, g)) && e.quals().iter().any(|q| q.name == "Mut"))
-                                .map(|(j, _)| j)
-                                .collect(),
-                            _ => Vec::new(),
-                        },
-                        _ => Vec::new(),
-                    };
-                    let saved = std::mem::replace(&mut self.lent_ro_pending, (!lent.is_empty()).then(|| (a.span(), lent, name.to_string())));
                     // [iter-yield-proj] A walk over a list of borrows hands
                     // out no places, so neither does a callback over its
                     // elements.
@@ -44390,10 +44440,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => None,
                     };
                     let saved_lent = std::mem::replace(&mut self.lambda_lent_exp, lent_exp.map(|t| (a.span(), t)));
+                    // [fn-callback-as-is] The parameters the position writes
+                    // as a bare `T` (`f: (x: T)`), handed `T` as it is.
+                    let bare: Vec<usize> = match lead.and_then(|pi| pool[pi].rank.patterns.get(i).map(|p| (pi, p.strip_quals()))) {
+                        Some((pi, Ty::Fn { params, .. })) => params.iter().enumerate().filter(|(_, p)| matches!(p, Ty::Var(g) if pool[pi].generics.contains(g))).map(|(j, _)| j).collect(),
+                        _ => Vec::new(),
+                    };
+                    let saved_bare = std::mem::replace(&mut self.bare_cb_pending, Some((a.span(), bare)));
                     let t = self.check_expr(a, exp.as_ref());
+                    self.bare_cb_pending = saved_bare;
                     self.lambda_lent_exp = saved_lent;
                     self.lambda_over_borrows = saved_ob;
-                    self.lent_ro_pending = saved;
                     t
                 }
                 // [call-type-args] A *concrete* parameter type flows
@@ -44966,21 +45023,6 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         if viable.is_empty() {
             let shown: Vec<String> = arg_tys.iter().map(|t| t.to_string()).collect();
-            // [proj-generic-lend] What a bare-`T` callback position lent
-            // read-only, passed where every candidate writes it.
-            let lent_written = args.iter().enumerate().find_map(|(i, a)| {
-                let lent = self.lent_ro_root(a)?;
-                let writes = !candidates.is_empty()
-                    && candidates.iter().all(|c| match c {
-                        CallCand::Fn(entry) => entry.decl.params.iter().filter(|p| !p.implicit).nth(i).is_some_and(|p| crate::param_mode::type_has_mut(&p.ty)),
-                        _ => false,
-                    });
-                writes.then_some(lent)
-            });
-            if let Some((param, callee)) = lent_written {
-                self.error(span, messages::proj_generic_lend_writing_callback(&param, &callee));
-                return None;
-            }
             if let Some((module, missing)) = unfillable.first() {
                 self.error(
                     span,
@@ -45762,6 +45804,46 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [proj-write-own-state] What a refusal of a write the call makes
             // says it is.
             let saved_what = self.write_what.replace(format!("the call to `{}`", decl.name.name));
+            // [fn-callback-as-is] The type variables a callback written over
+            // a bare `T` (`f: (x: T)`) is handed, where the fn value passed
+            // there writes through its argument: what the callee hands it
+            // of the arguments over that `T` is written.
+            let written_vars = self.callback_written_vars(decl, args);
+            // A `T` bound to places writes their roots; one bound to an owned
+            // `Mut` type writes the elements of the arguments over `T`.
+            let mut owned_vars: Vec<String> = Vec::new();
+            for g in &written_vars {
+                // A written root is named, not rooted: found by its name.
+                let roots: Vec<u32> = subst
+                    .get(g)
+                    .map(|b| b.roots_of().iter().filter_map(|r| match r {
+                        Ty::ValueRef { roots, .. } if !roots.is_empty() => Some(roots.clone()),
+                        Ty::ValueRef { path, .. } => self.lookup(path.split('.').next().unwrap_or(path)).map(|v| vec![v.id]),
+                        _ => None,
+                    }).flatten().collect())
+                    .unwrap_or_default();
+                let named: Vec<(u32, String)> = roots.iter().filter_map(|id| self.name_of_id(*id).map(|n| (*id, n))).collect();
+                if named.is_empty() {
+                    owned_vars.push(g.clone());
+                }
+                // The lists of places handed over (`hurt`) stand: the call
+                // writes through them and keeps their root's shape.
+                let handed: Vec<String> = decl
+                    .params
+                    .iter()
+                    .filter(|p| !p.implicit)
+                    .zip(args.iter())
+                    .filter(|(p, _)| !matches!(p.ty, ast::Type::Fn { .. }) && type_mentions_generic(&p.ty, g))
+                    .filter_map(|(_, a)| match a {
+                        Expr::Ident(id) => Some(id.name.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                for (id, n) in named {
+                    self.callback_writes_root(id, &n, span, &handed);
+                }
+            }
+            let cb_writes_param = |t: &ast::Type| !matches!(t, ast::Type::Fn { .. }) && owned_vars.iter().any(|g| type_mentions_generic(t, g));
             for (i, arg) in args.iter().enumerate() {
                 if i >= fixed_count {
                     // [linear-generics] A *kept* tail lends its elements to
@@ -46005,7 +46087,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             self.drop_mut_elems_state(var_id);
                         }
                     }
-                } else if (ast_args_carry_mut(&param.ty) || takes_mut_callback(decl))
+                } else if (ast_args_carry_mut(&param.ty) || takes_mut_callback(decl) || cb_writes_param(&param.ty))
                     && self.lookup(&id.name).is_some_and(|v| holds_mut_elements(&v.narrowed))
                 {
                     // [proj-write-claims] A callee given a value whose
@@ -46039,6 +46121,25 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     self.strip_dependent_claims(&name, &with_identity(&preserved));
                     self.mutate_lent_links(&name, span);
+                }
+                if cb_writes_param(&param.ty) {
+                    if let Some(v) = self.lookup(&id.name).filter(|v| holds_mut_elements(&v.narrowed)) {
+                        let (vid, name) = (v.id, id.name.clone());
+                        // A list of places handed over materialized (a
+                        // signature writing `List<T in ?root>` and `(x: T)`)
+                        // writes their root, the list standing.
+                        let roots: Vec<(u32, String)> = if holds_mut_proj(&v.narrowed) {
+                            v.links.iter().filter(|l| l.held).map(|l| (l.root_id, l.root_name.clone())).collect()
+                        } else {
+                            Vec::new()
+                        };
+                        if roots.is_empty() {
+                            self.callback_writes_root(vid, &name, span, &[]);
+                        }
+                        for (rid, rname) in roots {
+                            self.callback_writes_root(rid, &rname, span, std::slice::from_ref(&name));
+                        }
+                    }
                 }
                 // [deduce-syntax] Computed against what the argument
                 // actually carries: an exhaustive list drops qualifiers
