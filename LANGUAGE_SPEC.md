@@ -777,7 +777,12 @@ Conventions:
     which stands for none. A projection left with no link is rootless
     (transitional, see below), a struct all of whose roots are left empty
     so has its roots unsaid (a root written or bound `None` stays `None`,
-    [proj-root-none]).
+    [proj-root-none]);
+  * a **join that is no place** (a pick, an `if` with an `else`, a `when`, a
+    block): what each of its tails stands for, gathered (`arg_link_roots`
+    over `join_tails`; a Copy scalar's or an escaping tail's nothing), so
+    `for m in b.items ?: List<Int>()` walks a pass in `b | List<Int>()`;
+    none when a tail's is not known.
 * [proj-root-temp] **A temporary is a root of its own** (user, 2026-11-21,
   Q-F1, the roots-in-types record; WP-F's slice F2c): what a call finds
   in a temporary argument is in that temporary, `get(names(), 0)` is

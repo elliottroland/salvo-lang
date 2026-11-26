@@ -43320,31 +43320,54 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn call_link_args(&self, fixed: &[&'p ast::Param], args: &[&'p Expr], arg_tys: &[Ty], places: bool) -> HashMap<String, Option<Vec<Ty>>> {
         let mut out = HashMap::new();
         for (i, (p, a)) in fixed.iter().zip(args).enumerate() {
-            // [qual-retype] A re-typed read (`(ws: -NonEmpty)`) is the place
-            // it re-types.
-            let mut read = *a;
-            while let Expr::Retype { subject, .. } = read {
-                read = subject;
-            }
-            let from_place = if places { self.place_of(read).and_then(|pl| self.place_link_roots(&pl)) } else { None };
-            let roots = from_place.or_else(|| {
-                let own = arg_tys.get(i).map(Self::own_link_roots).unwrap_or_default();
-                let own = if own.is_empty() && places { self.field_base_roots(a) } else { own };
-                if own.is_empty() {
-                    if let (true, Some(t)) = (places, arg_tys.get(i)) {
-                        // [proj-root-const] Nothing writes the constant root:
-                        // a literal at a writable parameter stands for none.
-                        let writes = crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut");
-                        return self.temp_root_of(a, t).filter(|r| !(writes && crate::types::is_const_root(r))).map(|r| vec![r]);
-                    }
-                    None
-                } else {
-                    Some(own)
-                }
-            });
-            out.insert(p.name.name.clone(), roots);
+            // [proj-root-const] Nothing writes the constant root: a literal
+            // at a writable parameter stands for none.
+            let writes = crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut");
+            out.insert(p.name.name.clone(), self.arg_link_roots(a, arg_tys.get(i), places, writes));
         }
         out
+    }
+
+    /// [proj-root-subst] What stands for one argument `a` of type `ty` in a
+    /// callee's links ([`Self::call_link_args`]). [proj-root-temp] A join (a
+    /// pick, a branch, a block) that is no place stands for what each of its
+    /// tails does — a place's roots, a temporary's own — so `for m in
+    /// b.items ?: List<Int>()` walks a pass in `b` or the temporary; `None`
+    /// where a tail's is not known.
+    fn arg_link_roots(&self, a: &Expr, ty: Option<&Ty>, places: bool, writes: bool) -> Option<Vec<Ty>> {
+        // [qual-retype] A re-typed read (`(ws: -NonEmpty)`) is the place it
+        // re-types.
+        let mut read = a;
+        while let Expr::Retype { subject, .. } = read {
+            read = subject;
+        }
+        if places {
+            if let Some(rs) = self.place_of(read).and_then(|pl| self.place_link_roots(&pl)) {
+                return Some(rs);
+            }
+        }
+        let own = ty.map(Self::own_link_roots).unwrap_or_default();
+        let own = if own.is_empty() && places { self.field_base_roots(a) } else { own };
+        if !own.is_empty() {
+            return Some(own);
+        }
+        let t = ty.filter(|_| places)?;
+        if let Some(tails) = join_tails(read).filter(|_| !crate::types::moves_for_free(t)) {
+            let mut out: Vec<Ty> = Vec::new();
+            for tail in tails {
+                let tail_ty = self.out.expr_ty.get(&self.key(tail.span())).cloned()?;
+                if crate::types::moves_for_free(&tail_ty) || matches!(tail_ty, Ty::Never) {
+                    continue;
+                }
+                for r in self.arg_link_roots(tail, Some(&tail_ty), places, writes)? {
+                    if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+                        out.push(r);
+                    }
+                }
+            }
+            return (!out.is_empty()).then_some(out);
+        }
+        self.temp_root_of(a, t).filter(|r| !(writes && crate::types::is_const_root(r))).map(|r| vec![r])
     }
 
     /// [proj-root-subst] For a field read off a value that is no place (a

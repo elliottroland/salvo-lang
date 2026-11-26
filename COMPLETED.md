@@ -159,6 +159,32 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — A `for` over a pick of a field and a temporary walks it again (WP-AW; [proj-root-subst] [proj-root-temp])
+
+A defect fix. `modules/aws/check.sh glue` failed at `sqs_live`: `for m in
+got.messages ?: List<Message>()` was refused as `proj-anchor:not-a-handle`
+(repro: `for m in b.items ?: List<Int>()` over `b: Box`; an `if` of a field
+and a call failed the same way). The cause, bisected: 2a8518ad (WP-F-late,
+"Retire the rootless wildcard…") made a rootless struct root fit nowhere a
+root is asked, and a join that is no place (a pick, a branch, a block) was
+still given no root by `call_link_args` (not a place, no roots in its type,
+not a temporary of its own), so `iter`'s `Mut ListIter<T>(list)` came back
+rootless and `next`'s `ListIter<T>(?l)` refused it. The fix,
+`Checker::arg_link_roots`: such a join stands for what each of its tails
+does (`join_tails`: a place's roots, a temporary's own; a Copy scalar or an
+escaping tail nothing; none when a tail's is not known), so the pass is in
+`b | List<Int>()`. Tests: run data `iteration/walking_a_join.sv` (both
+backends; a pick off a `Mut` parameter, a branch, a pick of two fields) and
+the checker cases `places/call_roots.sv`
+`a_join_that_is_no_place_stands_for_each_of_its_tails` and
+`a_join_with_a_temporary_tail_is_not_only_in_the_field_s_root` (the
+pass is in `b | List<Int>()`, so not a pass in `b`). The review asked
+about a tail naming a block local that shadows an outer name: Salvo
+refuses shadowing, and a tail whose local is out of scope has no known
+root, so the join stays unrooted and refused. Left as they were:
+`let it = iter(b.items ?: b.all)` is refused as `proj-anywhere:temporary`,
+and a block tail naming the block's own local is refused (ROADMAP §0ce).
+
 ### 2026-11-25 — The roots-in-types documents are retired (WP-P of the roots-in-types build)
 
 The build's last package, under AGENTS.md's retirement rule. ROOTS_IN_TYPES.md

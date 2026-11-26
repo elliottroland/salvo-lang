@@ -705,24 +705,17 @@ before the build is at the end ("Before the build").
 
 **Checker: roots and fate links.**
 
-- **A `for` over a pick of a narrowed union's field with a temporary
-  default is refused** (found by WP-P's `modules/aws/check.sh` at
-  `55f2d6fc`; a false refusal, so `check.sh glue` fails for `sqs_live` on
-  both backends): in `modules/aws/demo/sqs_live/salvo/main.sv`,
-  ```salvo
-  when got {
-      is Ok {
-          for m in got.messages ?: List<Message>() {
-              println("received: ${m.body ?: ""}")
-          }
-      }
-      …
-  }
-  ```
-  is "`for` over `List<Message>` is `next(iter(List<Message>))`: this
-  argument must be a projection into the container passed for its `in …`
-  parameter" (`proj-anchor:not-a-handle`). When it started was not
-  bisected (the build's packages ran `check.sh examples`, not `glue`).
+- **A view bound from a call over a pick of two fields is refused as a
+  view of a temporary** (found by WP-AW, 2026-11-26; a false refusal):
+  `let it = iter(b.items ?: b.all)` over `b: Box { items: List<Int>?, all:
+  List<Int> }` is `proj-anywhere:temporary`, though neither tail is a
+  temporary (the binding check's `is_temporary` reads a join as one;
+  `call_link_args` roots the pass in `b`). `for m in b.items ?: b.all`
+  is accepted and runs. Likewise a `for` over a block whose tail is a
+  field of the block's own local (`for m in { let c = Box { … }` / `c.all
+  }`) is still refused as `proj-anchor:not-a-handle`: the local is out of
+  scope when the call's links are rooted, so the tail's root is unknown.
+
 - **Left by WP-F-late (FL6, not built; recorded 2026-11-25)**, each as it
   stands at 2a8518ad:
   - **Collapse read off the types** (the 24 call sites of WP-F's slice

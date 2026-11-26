@@ -429,3 +429,37 @@ fn main() -> None {
     //~ error[fate-poison:shared-root]
     let _b = size(xs)
 }
+
+//--- a_join_that_is_no_place_stands_for_each_of_its_tails
+// [proj-root-subst] [proj-root-temp] A pick or a branch passed where the
+// callee names its parameter is in what each tail is: a field's root, a
+// temporary's own. So a `for` over one walks the pass it mints.
+struct Box { items: List<Int>?, all: List<Int> }
+
+fn spare() -> List<Int> { return List<Int>(7) }
+
+fn show(b: Box, x: Bool) -> Int {
+    let n = 0
+    for m in b.items ?: List<Int>() {
+        n = n + m
+    }
+    for m in if x { b.all } else { spare() } {
+        n = n + m
+    }
+    for m in b.items ?: b.all {
+        n = n + m
+    }
+    return n
+}
+
+//--- a_join_with_a_temporary_tail_is_not_only_in_the_field_s_root
+// [proj-root-subst] [proj-root-temp] The pass minted from `b.items ?:
+// List<Int>()` is in `b` and in the temporary, so it is no pass in `b`
+// alone (and a view of the temporary cannot be returned).
+struct Box { items: List<Int>? }
+
+fn g(b: Box) -> Mut ListIter<Int>(b) {
+    //~ error[fn-syntax:return-mismatch]
+    //~ error[proj-anywhere:temporary]
+    return iter(b.items ?: List<Int>())
+}
