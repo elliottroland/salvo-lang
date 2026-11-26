@@ -5,7 +5,7 @@
 // statement-scoped mints never are.
 //
 // Over std's `std.core.list`: `get(es, i)` with a plain `Int` is the optional
-// mint (`proj(es) T?`, picked with `?: unreachable!()`); with an `Idx(es) Int`
+// mint (`(T in es)?`, picked with `?: unreachable!()`); with an `Idx(es) Int`
 // it is the total one, and so is `get`.
 
 struct Entity canbe Mut { hp: Int }
@@ -155,14 +155,14 @@ fn touch2_proven(es: List<Mut Entity>, i: Idx(es) Int, j: Idx(es) Int,
 }
 
 // A callee taking two handles anchored at one container parameter
-// [proj-anchor]: `proj(c)` on both says they may be the same element.
-fn duel(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) [] -> None {
+// [proj-anchor]: `in c` on both says they may be the same element.
+fn duel(c: List<Mut Entity>, a: Mut Entity in c, d: Mut Entity in c) [] -> None {
     a.hp = a.hp - 1
     d.hp = d.hp - 2
     return None
 }
 
-// [proj-anchor] ④b — a callee whose two handle parameters are both `proj(c)`
+// [proj-anchor] ④b — a callee whose two handle parameters are both `in c`
 // takes two element handles of one container with **no disjointness proof**:
 // the same-call rule stands down exactly for the pair anchored at one
 // container parameter — including the self-strike. (The first call writes
@@ -190,9 +190,9 @@ fn an_uncovered_callee_still_refuses_the_pair(es: List<Mut Entity>, i: Idx(es) I
     return None
 }
 
-// [GB-fix-1b] [proj-anchor] A `proj(c)` pair drawn from **two different
+// [GB-fix-1b] [proj-anchor] An `in c` pair drawn from **two different
 // containers** is refused at the call: each handle must come from the very
-// container passed for its `proj(…)` parameter. (The `canbe` shape this
+// container passed for its `in …` parameter. (The `canbe` shape this
 // replaces used to compile and silently miscompile on Rust — one list's handle
 // redirected onto the other — a backend-parity break.)
 fn a_covered_pair_from_two_containers_is_refused(es: List<Mut Entity>, fs: List<Mut Entity>, i: Idx(es) Int, j: Idx(fs) Int) [] -> None {
@@ -221,7 +221,7 @@ fn a_projection_with_no_place_does_not_fit_a_fn_values_mut_position(es: List<Mut
 
 // [proj-anchor] A handle parameter's container must be another parameter.
 //~ error[proj-anchor:not-a-param]
-fn bad(c: List<Mut Entity>, a: proj(nosuch) Mut Entity) [] -> None {
+fn bad(c: List<Mut Entity>, a: Mut Entity in nosuch) [] -> None {
     a.hp = a.hp - 1
     return None
 }
@@ -269,14 +269,14 @@ struct Album canbe Mut { tracks: List<Mut Track> }
 
 struct Library canbe Mut { albums: List<Mut Album> }
 
-fn swap_in(lib: Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj(al) Mut Track) [] -> None {
+fn swap_in(lib: Library, al: Mut Album in lib, a: Mut Track in al, b: Mut Track in al) [] -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
     return None
 }
 
-// [proj-anchor] A handle anywhere inside the container fits, and a `proj(c)` may
+// [proj-anchor] A handle anywhere inside the container fits, and an `in c` may
 // name another handle parameter: the handles of one chain are positions in one
 // container, so they may alias with nothing to prove (user decisions
 // 2026-10-10).

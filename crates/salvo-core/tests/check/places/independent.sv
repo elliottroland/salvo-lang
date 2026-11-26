@@ -83,17 +83,17 @@ fn calls() [Console] -> None {
 }
 
 //--- read_only_anchors
-// [proj-anchor] A read-only `proj(list)` parameter says `t` may be in
+// [proj-anchor] A read-only `in list` parameter says `t` may be in
 // `list`: the call passes a projection into that very list, and inside the
 // body a change to `list` poisons `t`.
-fn report(list: Mut List<Str>, t: proj(list) Str) [Console] -> None => list: Mut, t {
+fn report(list: Mut List<Str>, t: Str in list) [Console] -> None => list: Mut, t {
     println(t)
     remove_first(list)
     //~ error[fate-poison:shared-root]
     println(t)
 }
 
-fn report_before(list: Mut List<Str>, t: proj(list) Str) [Console] -> None => list: Mut, t {
+fn report_before(list: Mut List<Str>, t: Str in list) [Console] -> None => list: Mut, t {
     println(t)
     remove_first(list)
 }
@@ -113,7 +113,7 @@ fn calls() [Console] -> None {
 // poisons it; a write through one anchored sibling leaves the other.
 struct P canbe Mut { hp: Int }
 
-fn bump(c: Mut List<Mut P>, a: proj(c) Mut P, d: proj(c) Mut P) -> None => c: Mut, a: Mut, d: Mut {
+fn bump(c: Mut List<Mut P>, a: Mut P in c, d: Mut P in c) -> None => c: Mut, a: Mut, d: Mut {
     a.hp = 2
     d.hp = 3
     a.hp = a.hp + d.hp
@@ -129,9 +129,9 @@ fn bump(c: Mut List<Mut P>, a: proj(c) Mut P, d: proj(c) Mut P) -> None => c: Mu
 // value too. Anchored, the body writes through either and the other stands.
 // Two read-only views share freely, and views stored by a consuming
 // parameter (a list's) are not written by the call.
-struct Run<T>(a) { items: proj(a) Mut Array<T>, tag: Int }
+struct Run<T>(a) { items: Mut Array<T> in a, tag: Int }
 
-struct Reader<T>(a) { items: proj(a) Array<T> }
+struct Reader<T>(a) { items: Array<T> in a }
 
 fn run_of<T>(xs: Mut Array<T>, from: Int, to: Int, tag: Int) -> Run<T>(xs) {
     return Run { items: xs[from..to], tag: tag }
@@ -202,7 +202,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -248,7 +248,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 

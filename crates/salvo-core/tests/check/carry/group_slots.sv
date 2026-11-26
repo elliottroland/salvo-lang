@@ -11,7 +11,7 @@ struct HashMap<K, V>(?Hashed<K>) canbe Mut {
 }
 
 struct Lookup<K, V>(m, ?Hashed<K>) {
-    map: proj(m) HashMap<K, V>
+    map: HashMap<K, V> in m
 }
 
 fn size_of<K, V>(map: HashMap<K, V>(?hash, ?eq)) -> Int {

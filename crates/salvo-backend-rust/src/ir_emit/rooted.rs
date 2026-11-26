@@ -177,8 +177,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 }
 
 /// [rs-pos-list] The root type of a list of positions and its element: the
-/// positions are indices into a list of the element (`List<proj(xs) Mut
-/// X>` holds indices into the `List<Mut X>` `xs`).
+/// positions are indices into a list of the element (`List<Mut
+/// X in xs>` holds indices into the `List<Mut X>` `xs`).
 pub fn pos_list_root(t: &Ty) -> Option<(Ty, Ty)> {
     let Ty::Named { args, .. } = t.strip_quals() else { return None };
     let e = salvo_core::ir::build::refs::storage(args.first()?);
@@ -186,8 +186,8 @@ pub fn pos_list_root(t: &Ty) -> Option<(Ty, Ty)> {
 }
 
 /// [rs-pos-list] The parameter a list-of-places parameter's positions are
-/// in, when it is another of the fn's own (`hurt: Mut List<proj(squad) Mut
-/// Player>` beside `squad: List<Mut Player>`): they resolve there, so the
+/// in, when it is another of the fn's own (`hurt: Mut List<Mut
+/// Player in squad>` beside `squad: List<Mut Player>`): they resolve there, so the
 /// fn takes no hidden root for it, and a call passes none.
 pub fn pos_list_param_root(params: &[Param], i: usize) -> Option<usize> {
     let Ty::Named { args, .. } = params.get(i)?.ty.strip_quals() else { return None };
@@ -201,7 +201,7 @@ pub fn pos_list_param_root(params: &[Param], i: usize) -> Option<usize> {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-pos-list] Binds a fn's list-of-places parameters (`ps:
-    /// List<proj Mut Player>`, root elided) to their hidden roots, lent
+    /// List<Mut Player in _>`, root elided) to their hidden roots, lent
     /// `&mut`; answers the hidden parameters' declarations.
     pub fn bind_pos_list_params(&mut self, params: &[Param]) -> Vec<String> {
         let mut out = Vec::new();
@@ -260,7 +260,7 @@ pub enum WalkShape {
 }
 
 /// [rs-iter-place] A walk struct held apart from the list it walks: its
-/// fields viewing the list (`items: proj(l) List<T>`) point at an empty
+/// fields viewing the list (`items: List<T> in l`) point at an empty
 /// list between steps, and each step makes the struct again over the list
 /// for that step only, its other fields (scalars: `at`) carried in and back.
 #[derive(Clone, Debug)]
@@ -339,10 +339,10 @@ fn walks_writable(t: &Ty) -> bool {
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-iter-place] [iter-hands-out] Whether `g` makes a walk positions
     /// can stand in for its list in: one lent parameter, a list of a type
-    /// parameter's elements (`list: List<proj(?root) T>`), answering a
+    /// parameter's elements (`list: List<T in ?root>`), answering a
     /// struct of one root, that list, over the same type parameter (`-> Mut
-    /// ListIter<proj(?root) T>(list)`), whose fields either view the list
-    /// (`items: proj(l) List<T>`) or are scalars ([`Detach`]). Generic in
+    /// ListIter<T in ?root>(list)`), whose fields either view the list
+    /// (`items: List<T> in l`) or are scalars ([`Detach`]). Generic in
     /// what it walks, it walks positions as it walks elements, whatever it
     /// is called: std's `iter`, `reversed`, `enumerate` and a walk of the
     /// program's own alike.
@@ -874,8 +874,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-slot-root] [proj-struct-rooted-field] The type variable an
     /// adaptor's callback answers places in, when the call puts them in the
-    /// root its source's elements are in: `mapping`'s `f: (x: proj(?e) T)
-    /// -> proj(?u) U` at a call whose result is `Mapping<It, Mut Player, Mut
+    /// root its source's elements are in: `mapping`'s `f: (x: T in ?e)
+    /// -> U in ?u` at a call whose result is `Mapping<It, Mut Player, Mut
     /// Player>(squad, squad, squad)` (the identity mapping). The callback's
     /// answer is then a place in the bundle the source's elements resolve
     /// in, rendered as its position ([`Self::render_walk_call`]). Elsewhere
@@ -1013,7 +1013,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             // [rs-slot-root] A callback answering places under a handed root
-            // (`mapping`'s `proj(?u) U`): in the elements' root, its answer
+            // (`mapping`'s `U in ?u`): in the elements' root, its answer
             // is rendered as the position ([`Self::render_walk_call`]); in
             // another, the bundle holds one root only.
             let answered = f.type_params.iter().find(|tp| !tp.effect && is_bare_var(ret, &tp.name) && self.s.slot_over_var(f, &tp.name)).map(|tp| tp.name.clone());

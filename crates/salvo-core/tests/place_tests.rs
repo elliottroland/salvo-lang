@@ -160,7 +160,7 @@ fn assignment_to_the_place_invalidates() {
 /// not by its spelling (`tests/check/flow/joins.sv` has the claims).
 #[test]
 fn a_join_spells_its_claims_where_it_is() {
-    let src = "struct Cursor(r) canbe Mut {\n    str: proj(r) Str\n    pos: Idx(str) Int\n}\n\n\
+    let src = "struct Cursor(r) canbe Mut {\n    str: Str in r\n    pos: Idx(str) Int\n}\n\n\
                fn f(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Int => a, b {\n    \
                let p = if c {\n        let { str, pos } = a\n        let _n = size(str)\n        pos\n    } else {\n        a.pos\n    }\n    \
                type?(p)\n    \
@@ -247,7 +247,7 @@ fn a_temporary_s_root_is_spelled_as_written() {
     let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
     assert_eq!(
         shown,
-        ["type of `g`: proj(names()) Str", "type of `w`: proj(List(…)) Str", "type of `u`: proj(Box2 { items: names() }.items) Str"],
+        ["type of `g`: Str in names()", "type of `w`: Str in List(…)", "type of `u`: Str in Box2 { items: names() }.items"],
         "{shown:#?}"
     );
 }
@@ -264,29 +264,29 @@ fn the_ir_holds_no_temporary_s_root() {
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (ir, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
     assert!(errors.is_empty(), "{errors:?}");
-    assert!(ir.contains("proj Str"), "{ir}");
-    assert!(!ir.contains("proj(names"), "{ir}");
+    assert!(ir.contains("Str in _"), "{ir}");
+    assert!(!ir.contains("in names()"), "{ir}");
 }
 
 /// [proj-type] [proj-root-subst] A type names its roots, and `type?` shows
 /// them: a written root, the join of two roots (and an optional of one),
-/// `proj(None)` as no projection, a call's result in the caller's places
+/// `in None` as no projection, a call's result in the caller's places
 /// (`keep(squad, …)` is in `squad`), a chain collapsed onto its inner real
 /// root, and a view struct's roots.
 #[test]
 fn a_type_shows_its_roots() {
     let src = "struct Player canbe Mut { name: Str, hp: Int }\n\n\
-               fn keep<T>(source: List<proj(?r) T>, k: (T) -> Bool) -> Mut List<proj(source) proj(?r) T> {\n    return filter(source, k)\n}\n\n\
-               fn pick<T>(from: List<proj(?r) T>, i: Int) -> (proj(from) proj(?r) T)? {\n    return get(from, i)\n}\n\n\
+               fn keep<T>(source: List<T in ?r>, k: (T) -> Bool) -> Mut List<T in ?r & source> {\n    return filter(source, k)\n}\n\n\
+               fn pick<T>(from: List<T in ?r>, i: Int) -> (T in ?r & from)? {\n    return get(from, i)\n}\n\n\
                fn f(xs: List<Str>, ys: List<Str>, c: Bool, d: Bool) -> None {\n    \
-               let a: proj(xs) Str = get(xs, 0) ?: unreachable!()\n    \
+               let a: Str in xs = get(xs, 0) ?: unreachable!()\n    \
                type?(a)\n    \
-               let b: proj(ys) Str = get(ys, 0) ?: unreachable!()\n    \
+               let b: Str in ys = get(ys, 0) ?: unreachable!()\n    \
                let w = if c { a } else { b }\n    \
                type?(w)\n    \
                let o = if c { a } elif d { b } else { None }\n    \
                type?(o)\n    \
-               let n: proj(None) Str = \"x\"\n    \
+               let n: Str in None = \"x\"\n    \
                type?(n)\n    \
                let _k = size(w) + size(n)\n    \
                let _p = o\n}\n\n\
@@ -305,15 +305,15 @@ fn a_type_shows_its_roots() {
     assert_eq!(
         shown,
         [
-            "type of `a`: proj(xs) Str",
-            "type of `w`: proj(xs | ys) Str",
-            "type of `o`: proj(xs | ys) Str?",
+            "type of `a`: Str in xs",
+            "type of `w`: Str in (xs | ys)",
+            "type of `o`: (Str in (xs | ys))?",
             "type of `n`: Str",
-            "type of `hurt`: Mut List<proj(squad) Mut Player>",
-            // `pick`'s `proj(hurt)` over the element's `proj(squad)`: the
+            "type of `hurt`: Mut List<Mut Player in squad>",
+            // `pick`'s `in hurt` over the element's `in squad`: the
             // chain collapses onto its inner root.
-            "type of `one`: proj(squad) Mut Player?",
-            "type of `it`: Mut ListIter<proj(squad) Mut Player>(hurt)",
+            "type of `one`: (Mut Player in squad)?",
+            "type of `it`: Mut ListIter<Mut Player in squad>(hurt)",
         ],
         "{shown:#?}"
     );
@@ -322,7 +322,7 @@ fn a_type_shows_its_roots() {
 /// [proj-body-roots] A type written in a body without its roots is refused,
 /// and the message shows the roots its value has where they are known: the
 /// initializer's at a `let`, a constructor's arguments' for its type
-/// argument; where nothing says them (`Mut List<proj Str>()`), it says to
+/// argument; where nothing says them (`Mut List<Str in _>()`), it says to
 /// name the place.
 #[test]
 fn a_body_type_without_roots_shows_the_roots_to_write() {
@@ -330,14 +330,14 @@ fn a_body_type_without_roots_shows_the_roots_to_write() {
                let base = List(1, 2)\n    \
                let ss = List(\"a\")\n    \
                let p: Mut ListIter<Int>? = iter(base)\n    \
-               let l = List<proj Str>(get(ss, 0) ?: unreachable!())\n    \
-               let e = Mut List<proj Str>()\n    \
+               let l = List<Str in _>(get(ss, 0) ?: unreachable!())\n    \
+               let e = Mut List<Str in _>()\n    \
                return size(l) + size(e) + (if p is None { 0 } else { 1 })\n}\n";
     let out = salvo_testkit::front::check_main(src);
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
     assert_eq!(shown.len(), 3, "{shown:#?}");
     assert!(shown[0].contains("write `Mut ListIter<Int>(base)?`"), "{shown:#?}");
-    assert!(shown[1].contains("write `proj(ss) Str`"), "{shown:#?}");
+    assert!(shown[1].contains("write `Str in ss`"), "{shown:#?}");
     assert!(shown[2].contains("write the place its values are in"), "{shown:#?}");
 }

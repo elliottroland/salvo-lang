@@ -12,7 +12,7 @@
 // An array is also the type of a **slice**: a run of consecutive elements
 // of an array or a list, seen as one value without copying it. The range
 // step `arr[from..to]` and [slice] answer one, a projection of the place it
-// views (`proj(xs) Array<T>`, or `proj(xs) Mut Array<T>` from a `Mut`
+// views (`Array<T> in xs`, or `Mut Array<T> in xs` from a `Mut`
 // root): `slice(xs)[i]` is the element `xs[from + i]` itself, a write
 // through a `Mut` slice is a write to its root, and a function written over
 // `Array<T>` takes a whole array, a slice of one, and a slice of a list
@@ -84,11 +84,11 @@ export intrinsic fn size<T canbe linear>(array: Array<T>) [] -> Int => array
 // (negative, or not less than the size).
 //
 // The element is borrowed from the array, not copied.
-export intrinsic fn get<T>(array: Array<T>, index: Int) [] -> (proj(array) T)? => array, index
+export intrinsic fn get<T>(array: Array<T>, index: Int) [] -> (T in array)? => array, index
 
 // The first element of an array, borrowed from it, or `None` when it is
 // empty.
-export intrinsic fn first<T>(array: Array<T>) [] -> proj(array) T? => array
+export intrinsic fn first<T>(array: Array<T>) [] -> (T in array)? => array
 
 // A new iterator over an array's elements, front to back. The array is
 // borrowed, not moved, and each element is borrowed from it.
@@ -110,17 +110,17 @@ export fn iter<T>(array: Array<T>) [] -> Mut ArrayIter<T>(array) => array {
 //
 // It is the array form of [std.core.list]'s [ListIter].
 // @compilerrules [iter-protocol, iter-for-native]
-export struct ArrayIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+export struct ArrayIter<T>(l) : Next<self, T in l> canbe Mut {
     // The array being walked, borrowed.
     // @compilerrules [proj-field]
-    items: proj(l) Array<T>
+    items: Array<T> in l
     // The index of the next element to emit.
     at: Int
 }
 
 // Advances the iterator: the element at its position, or the end of the
 // array.
-export fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ArrayIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     // The backends keep their native loop for a `for` over an array; this
     // shape is what combinators see [iter-for-native].
     let elem = get(p.items, p.at)
@@ -167,7 +167,7 @@ export fn drain<T canbe linear, [E]>(items: Array<T>, each: (x: T) [E] -> None) 
 // let mid = xs[1..3]                                   // [2, 3]
 // ```
 // @compilerrules [place, col-slice, col-index-trap]
-export intrinsic fn range_step<T>(array: Array<T>, from: Int, to: Int) [] -> proj(array) Array<T> => array, from, to
+export intrinsic fn range_step<T>(array: Array<T>, from: Int, to: Int) [] -> Array<T> in array => array, from, to
 
 // [range_step] over a `Mut` array: the run may be written through.
 //
@@ -177,7 +177,7 @@ export intrinsic fn range_step<T>(array: Array<T>, from: Int, to: Int) [] -> pro
 // tail[0] = 9                                          // xs: [1, 2, 9, 4]
 // ```
 // @compilerrules [place, col-slice, col-index-trap]
-export intrinsic fn range_step<T>(array: Mut Array<T>, from: Int, to: Int) [] -> proj(array) Mut Array<T> => array, from, to
+export intrinsic fn range_step<T>(array: Mut Array<T>, from: Int, to: Int) [] -> Mut Array<T> in array => array, from, to
 
 // A slice of an array: the elements from one index up to (not including)
 // another, viewed in place, as `array[from..to]` is.
@@ -189,23 +189,23 @@ export intrinsic fn range_step<T>(array: Mut Array<T>, from: Int, to: Int) [] ->
 // let front = slice(xs, 0, 2)                          // [5, 6]
 // ```
 // @compilerrules [col-slice]
-export fn slice<T>(array: Array<T>, from: Int, to: Int) [] -> proj(array) Array<T> => array, from, to {
+export fn slice<T>(array: Array<T>, from: Int, to: Int) [] -> Array<T> in array => array, from, to {
     return array[from..to]
 }
 
 // [slice] over a `Mut` array: the slice may be written through.
-export fn slice<T>(array: Mut Array<T>, from: Int, to: Int) [] -> proj(array) Mut Array<T> => array, from, to {
+export fn slice<T>(array: Mut Array<T>, from: Int, to: Int) [] -> Mut Array<T> in array => array, from, to {
     return array[from..to]
 }
 
 // The whole array as a slice: what a function over a slice is handed to
 // work on every element.
-export fn slice<T>(array: Array<T>) [] -> proj(array) Array<T> => array {
+export fn slice<T>(array: Array<T>) [] -> Array<T> in array => array {
     return array[0..size(array)]
 }
 
 // [slice] of the whole of a `Mut` array, which may be written through.
-export fn slice<T>(array: Mut Array<T>) [] -> proj(array) Mut Array<T> => array {
+export fn slice<T>(array: Mut Array<T>) [] -> Mut Array<T> in array => array {
     return array[0..size(array)]
 }
 
@@ -309,8 +309,8 @@ export fn fill<T>(array: Mut Array<T>, value: T, ?copy: (v: T) -> T) [] -> None 
 // ```
 // @compilerrules [qual-depend-field, col-slice, proj-disjoint, proj-root-slot]
 export struct Split<T>(a) {
-    left: proj(a) Mut Array<T>,
-    right: Disjoint(left) proj(a) Mut Array<T>
+    left: Mut Array<T> in a,
+    right: Disjoint(left) Mut Array<T> in a
 }
 
 // Splits an array into the run before an index and the run from it on, as

@@ -544,7 +544,7 @@ type Shape = Circle | Square : ToStr<self> {
         }
     }
 
-    fn area(shape: proj Shape) -> Int {
+    fn area(shape: Shape in _) -> Int {
         return when shape {
             is Circle { 3 * shape.radius * shape.radius }
             is Square { shape.side * shape.side }
@@ -758,7 +758,7 @@ part bound to `_` is an error at any depth, as it is at the top.
 Each field named must be one the struct declares, and a field may be skipped
 by binding it to `_` or by not naming it. A generic struct's fields have its
 type arguments: walking a `Map<Str, Int>`'s entries,
-`for {key, value: age} in ages` binds the key, a `proj Str` (a view of the
+`for {key, value: age} in ages` binds the key, a `Str in _` (a view of the
 map's key), and an `Int` age.
 
 A destructured field is a value read out of the struct: writing to the local

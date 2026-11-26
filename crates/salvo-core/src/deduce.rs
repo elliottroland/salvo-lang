@@ -63,7 +63,7 @@ pub struct ParamDeduction {
     /// What a call does to the *argument's* known qualifiers. Only
     /// meaningful when `kept`.
     pub effect: QualEffect,
-    /// [proj-infer] A `proj(p)` entry names this parameter: the
+    /// [proj-infer] An `in p` entry names this parameter: the
     /// result holds a borrow of it. Only ever `true` from a written clause.
     pub lent: bool,
     /// [deduce-syntax] The entry was *written* (`=> p …`), as opposed to
@@ -418,7 +418,7 @@ pub(crate) fn from_written(
             }
         }
     }
-    // [proj-infer] The parameters some `proj(…)` entry names.
+    // [proj-infer] The parameters some `in …` entry names.
     let lent_names: HashSet<&str> = list
         .iter()
         .filter_map(|d| d.proj_sources())
@@ -439,7 +439,7 @@ pub(crate) fn from_written(
                 // takes its default (a written clause is partial — the entries
                 // it omits are not inferred, they default like a clauseless
                 // fn's, per-parameter). The `lent` flag still comes from any
-                // `proj(…)` entry naming this parameter.
+                // `in …` entry naming this parameter.
                 let mut d = default_param(decl, p);
                 d.lent = lent;
                 return d;
@@ -1051,8 +1051,8 @@ impl<'p> Walk<'_, 'p> {
     fn returns_projection_of(&self, e: &Expr) -> bool {
         let Some(rt) = &self.decl.return_type else { return false };
         // [proj-root-slot] A slot's roots are the parameters writing it: a
-        // parameter `a: proj(?r) T` returned as `-> proj(?r) T` answers its
-        // place (`pick`), as `a: proj(c) T` returned as `-> proj(c) T` does.
+        // parameter `a: T in ?r` returned as `-> T in ?r` answers its
+        // place (`pick`), as `a: T in c` returned as `-> T in c` does.
         let sources: Vec<String> = salvo_syntax::roots::root_params(self.decl, &proj_sources_of(rt));
         if sources.is_empty() {
             return false;
@@ -1302,7 +1302,7 @@ impl<'p> Walk<'_, 'p> {
             // [expr-escape] Returning or breaking with a value **moves** it
             // (2026-09-21: the same rule, now reached as an expression).
             Expr::Return { value: Some(v), .. } => {
-                // [proj-readonly-return] A fn returning `proj(p | …) T` hands
+                // [proj-readonly-return] A fn returning `T in (p | …)` hands
                 // its result out *borrowed*: returning a source (or a
                 // projection of one) keeps it. Everything else returned is
                 // moved.

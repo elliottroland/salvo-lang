@@ -5,8 +5,8 @@
 // [fn-type-roots] Each root slot of a fn value's view result looks into the
 // argument at the parameter it names.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
@@ -46,8 +46,8 @@ struct Deque canbe Mut { items: Mut Array<Int>, head: Int }
 struct Outer canbe Mut { a: Mut Deque, b: Mut Deque }
 
 struct Two(d, e) {
-    left: proj(d) Mut Deque,
-    right: proj(e) Mut Deque
+    left: Mut Deque in d,
+    right: Mut Deque in e
 }
 
 fn pick(o: Mut Outer, p: Mut Outer, first: Bool) -> Two(o, p) {
@@ -83,13 +83,13 @@ fn main() [use] -> None {
 // [fn-type-roots] [proj-root-subst] A call through a fn-typed field, or
 // through a call's result, is in the argument its result names, as a call
 // through a local fn value is.
-struct Holder { pick: (c: List<Str>) -> proj(c) Str? }
+struct Holder { pick: (c: List<Str>) -> (Str in c)? }
 
-fn first(c: List<Str>) -> proj(c) Str? {
+fn first(c: List<Str>) -> (Str in c)? {
     return get(c, 0)
 }
 
-fn picker() -> (c: List<Str>) -> proj(c) Str? {
+fn picker() -> (c: List<Str>) -> (Str in c)? {
     return first
 }
 

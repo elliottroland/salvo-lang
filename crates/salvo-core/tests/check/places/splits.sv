@@ -33,8 +33,8 @@ fn main() -> None {
 // [qual-depend-field] Without the `assert!`, the literal stores a `right`
 // nothing proves apart from `left`.
 struct Split<T>(a) {
-    left: proj(a) Mut Array<T>,
-    right: Disjoint(left) proj(a) Mut Array<T>
+    left: Mut Array<T> in a,
+    right: Disjoint(left) Mut Array<T> in a
 }
 
 fn split_at<T>(xs: Mut Array<T>, at: Int) -> Split<T>(xs) {
@@ -50,8 +50,8 @@ fn split_at<T>(xs: Mut Array<T>, at: Int) -> Split<T>(xs) {
 // two projections that might overlap: a write through one poisons the
 // other.
 struct Halves<T>(a) {
-    left: proj(a) Mut Array<T>,
-    right: proj(a) Mut Array<T>
+    left: Mut Array<T> in a,
+    right: Mut Array<T> in a
 }
 
 fn halves<T>(xs: Mut Array<T>, at: Idx(xs) Int) -> Halves<T>(xs) {
@@ -72,7 +72,7 @@ fn main() -> None {
 // [qual-depend-field] Only a claim about which place the sibling is spares
 // a `Mut` projection: a writable list may change size under an `Idx`.
 struct Cursor<T>(a) {
-    items: proj(a) Mut List<T>,
+    items: Mut List<T> in a,
     //~ error[qual-depend-field:mutable-sibling]
     at: Idx(items) Int
 }
@@ -86,13 +86,13 @@ fn main() [use] -> None {
     use StdConsole()
     let xs = array_of(5, 3, 8, 1, 9, 2)
     let { left, right: _right } = split_at(xs, 3)
-    type!(left: proj(xs) Mut Array<Int>)
-    //~ type[proj(xs) Mut Array<Int>]
+    type!(left: Mut Array<Int> in xs)
+    //~ type[Mut Array<Int> in xs]
     type?(left)
     println(size(left))
     let parts = List(split_at(xs, 2))
     for { left: a, right: b } in parts {
-        //~ type[proj(xs) Mut Array<Int>]
+        //~ type[Mut Array<Int> in xs]
         type?(a)
         println(size(a) + size(b))
     }

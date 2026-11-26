@@ -455,7 +455,7 @@ pub struct TypeDecl {
     /// `canbe` list.
     pub obligations: Vec<Obligation>,
     /// [type-union-body] [fn-attached] Functions written inside a **named
-    /// union**'s body (`type Json = A | B { fn to_str(json: proj Json) -> Str
+    /// union**'s body (`type Json = A | B { fn to_str(json: Json in _) -> Str
     /// … }`): declared on the type exactly as a struct body's are, hoisted to
     /// module level by the same desugaring. Always empty on an opaque type,
     /// whose body holds refinements only.
@@ -1388,7 +1388,7 @@ pub struct FnDecl {
     /// position, so type arguments stay positional; this says which ones
     /// are effect variables.
     pub effect_generics: Vec<Ident>,
-    /// `-> proj(param) T`: the returned value is derived from
+    /// `-> T in param`: the returned value is derived from
     /// (borrows) the named kept parameter [proj-readonly-return].
     pub derived_return: Option<Ident>,
     pub params: Vec<Param>,
@@ -1492,11 +1492,11 @@ pub enum EffectRef {
 /// `=> list: None` (exhaustive and empty — every qualifier stripped),
 /// `=> list: -NonEmpty` (*delta* — drop `NonEmpty`, keep the rest),
 /// `=> !list` (moved; `list: Never` says the same),
-/// `=> .items: proj(list)` (the result's field projects `list`),
-/// `=> v.items: proj(other)` (a parameter's field is re-pointed), and
+/// `=> .items: in list` (the result's field projects `list`),
+/// `=> v.items: in other` (a parameter's field is re-pointed), and
 /// the **opaque** entry (`DeductionTarget::Opaque`) synthesized by the
 /// parser from the roots written on the return type's nested positions
-/// (`-> Mut List<proj(c) T>`) — the result holds a borrow of `c` inside
+/// (`-> Mut List<T in c>`) — the result holds a borrow of `c` inside
 /// [proj-infer]. A parameter the clause does not mention is *inferred*
 /// from the body; a bodiless declaration must mention every parameter
 /// except Copy scalars.
@@ -1542,7 +1542,7 @@ pub enum DeductionTarget {
     /// The result as a whole, opaquely: the result *holds* a borrow of the
     /// sources somewhere inside [proj-infer]. Never written as a clause
     /// entry — the parser synthesizes it from the roots on the return
-    /// type's nested positions (`-> Mut List<proj(c) T>`, on fn declarations
+    /// type's nested positions (`-> Mut List<T in c>`, on fn declarations
     /// and fn types alike).
     Opaque,
 }
@@ -1576,7 +1576,7 @@ pub enum DeductionKind {
     /// exercised. The load-bearing consequence is the mixed handler's
     /// rung-4 opt-in [actor-mixed-handler]; elsewhere it is checked documentation.
     Deferred,
-    /// `proj(a | b)`: a projection of the named parameters — of the
+    /// `in (a | b)`: a projection of the named parameters — of the
     /// entry's target (a result path, a parameter, a parameter's field) or,
     /// with no target, held somewhere inside the result [proj-infer].
     Proj(Vec<Ident>),
@@ -1760,10 +1760,9 @@ impl Type {
 
     pub fn span(&self) -> Span {
         match self {
-            Type::Named { qualifiers, base } => qualifiers
-                .first()
-                .map(|q| q.span.to(base.span))
-                .unwrap_or(base.span),
+            // [proj-type] A projection's `in` link follows its type, so the
+            // span covers every qualifier, wherever it was written.
+            Type::Named { qualifiers, base } => qualifiers.iter().fold(base.span, |s, q| q.span.to(s)),
             Type::Union { span, .. }
             | Type::Literal { span, .. }
             | Type::Tuple { span, .. }
@@ -1851,7 +1850,7 @@ pub enum SlotDecl {
     /// members are visible.
     Group(TypeRef),
     /// [proj-root-slot] A struct's **root**, a bare name: `struct Pair<T,
-    /// U>(a, b) { first: proj(a) T, … }`. A value of the type projects into
+    /// U>(a, b) { first: T in a, … }`. A value of the type projects into
     /// the values its use names there (`Pair<T, U>(xs, ys)`). Roots come
     /// before the fn slots, and only a struct declares them.
     Root(Ident),
@@ -1911,10 +1910,10 @@ pub struct TypeRef {
     /// block is where local references and constants will land in later
     /// steps of the refinement-types sequence.
     pub value_args: Vec<Type>,
-    /// [proj-anywhere] `proj(a | b)`: for the `proj` qualifier, the
+    /// [proj-anywhere] `in (a | b)`: for the `proj` qualifier, the
     /// kept parameters the value borrows from (several when a projection is
     /// joined across branches). Only `proj` carries them, wherever a type
-    /// does — a return, a union arm (`(proj(xs) T)?`). Empty on a
+    /// does — a return, a union arm (`(T in xs)?`). Empty on a
     /// field or parameter (the source is the value's, not the type's).
     pub from: Vec<Ident>,
     /// [cmp-carry] `cmp@Person` in a type-argument position: the selector
@@ -1967,10 +1966,16 @@ impl fmt::Display for TypeRef {
         if self.name.name == "Message" && !self.binder && self.at.is_none() && self.args.len() == 1 {
             return write!(f, "message[{}]", self.args[0]);
         }
-        // [proj-type] A position reads as the `proj` it was written as.
-        if self.name.name == crate::positions::POSITION {
-            write!(f, "proj")?;
-        } else {
+        // [proj-type] A projection link alone reads as the `in` clause it
+        // was written as: `in xs`, `in (a | b)`, `in _`.
+        if crate::positions::is_projection(&self.name.name) {
+            let names: Vec<&str> = self.from.iter().map(|i| i.name.as_str()).collect();
+            return match names.as_slice() {
+                [] => write!(f, "in _"),
+                _ => write!(f, "in {}", crate::roots::in_roots_text(&names)),
+            };
+        }
+        {
             write!(f, "{}", self.name.name)?;
         }
         if let Some(alias) = &self.alias {
@@ -1983,10 +1988,6 @@ impl fmt::Display for TypeRef {
             let args: Vec<String> = self.args.iter().map(|a| a.to_string()).collect();
             write!(f, "<{}>", args.join(", "))?;
         }
-        if !self.from.is_empty() {
-            let names: Vec<&str> = self.from.iter().map(|i| i.name.as_str()).collect();
-            write!(f, "({})", names.join(", "))?;
-        }
         if !self.value_args.is_empty() {
             let args: Vec<String> = self.value_args.iter().map(|a| a.to_string()).collect();
             write!(f, "({})", args.join(", "))?;
@@ -1997,6 +1998,30 @@ impl fmt::Display for TypeRef {
 
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // [proj-type] A projection reads after its type, as written:
+        // `Mut Player in squad`, `Player in (a | b) & list`.
+        if let Some((links, rest)) = crate::print::split_in(self) {
+            let paren = matches!(rest, Type::Union { .. } | Type::Spread { .. } | Type::Fn { .. });
+            if paren {
+                write!(f, "({rest}) in ")?;
+            } else {
+                write!(f, "{rest} in ")?;
+            }
+            for (i, l) in links.iter().rev().enumerate() {
+                if i > 0 {
+                    write!(f, " & ")?;
+                }
+                match l.from.as_slice() {
+                    [] => write!(f, "_")?,
+                    [one] => write!(f, "{}", one.name)?,
+                    many => {
+                        let names: Vec<&str> = many.iter().map(|i| i.name.as_str()).collect();
+                        write!(f, "({})", names.join(" | "))?;
+                    }
+                }
+            }
+            return Ok(());
+        }
         match self {
             Type::Named { qualifiers, base } => {
                 for q in qualifiers {
@@ -2037,6 +2062,7 @@ impl fmt::Display for Type {
                 write!(f, "({})", elems.join(", "))
             }
             Type::Array { elem, .. } => write!(f, "Array<{elem}>"),
+            Type::Nullable { inner, .. } if crate::print::split_in(inner).is_some() => write!(f, "({inner})?"),
             Type::Nullable { inner, .. } => write!(f, "{inner}?"),
             Type::Spread { inner, .. } => write!(f, "...{inner}"),
             Type::Fn {

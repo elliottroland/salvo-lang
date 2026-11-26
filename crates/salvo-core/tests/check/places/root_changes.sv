@@ -339,13 +339,13 @@ fn walks_a_temporary_holding_borrows() -> None {
     }
 }
 
-fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(proj(xs) A, proj(ys) B)> {
-    let out: Mut List<(proj(xs) A, proj(ys) B)> = Mut List()
+fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(A in xs, B in ys)> {
+    let out: Mut List<(A in xs, B in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) A, proj(ys) B) = (x, y)
+        let pair: (A in xs, B in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -372,14 +372,14 @@ fn main() -> None { }
 // poisons the list, before a write into it and after one.
 struct P canbe Mut { hp: Int }
 
-fn after_a_write(squad: Mut List<Mut P>, hurt: Mut List<proj(squad) Mut P>) -> None => squad: Mut, hurt: Mut {
+fn after_a_write(squad: Mut List<Mut P>, hurt: Mut List<Mut P in squad>) -> None => squad: Mut, hurt: Mut {
     add(hurt, get(squad, 0) ?: unreachable!())
     add(squad, Mut P { hp: 1 })
     //~ error[fate-poison:shared-root]
     let _n = size(hurt)
 }
 
-fn without_one(squad: Mut List<Mut P>, hurt: Mut List<proj(squad) Mut P>) -> None => squad: Mut, hurt: Mut {
+fn without_one(squad: Mut List<Mut P>, hurt: Mut List<Mut P in squad>) -> None => squad: Mut, hurt: Mut {
     add(squad, Mut P { hp: 1 })
     //~ error[fate-poison:shared-root]
     let _n = size(hurt)

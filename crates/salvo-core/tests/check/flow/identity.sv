@@ -5,7 +5,7 @@
 // `//~ type[T]` annotation is judged as `type!` judges, at the `type?`.
 
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -69,9 +69,9 @@ fn the_cursor_itself(cursor: Mut Cursor(?r)) [] -> None => cursor {
     //~ type[Mut Cursor(r)]
     type?(cursor)
     type!(cursor: Mut Cursor(r))
-    //~ type[proj(r) Str]
+    //~ type[Str in r]
     type?(cursor.str)
-    type!(cursor.str: proj(r) Str)
+    type!(cursor.str: Str in r)
     //~ error[type-assert:mismatch]
     type!(cursor: Cursor)
 }

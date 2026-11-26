@@ -1,14 +1,14 @@
 # Borrowing: projections, handles, and shared containers
 
 Salvo has no `&`, no `&mut`, no lifetimes, and no explicit ownership. What it
-has is one qualifier, **`proj(c)`**, a *projection*: a view of a place inside
+has is one qualifier, **`in c`**, a *projection*: a view of a place inside
 `c`, read-only unless its element type carries `Mut`, and then a **handle**
 that may be written through. And three answers to the question a mutable
 borrow raises:
 
 1. say nothing, and hold **one handle at a time**;
 2. **prove** two handles name different storage (`Disjoint`), and use both;
-3. **name the container** two handles share (`proj(c)` parameters), and let the callee
+3. **name the container** two handles share (`in c` parameters), and let the callee
    cope with their being the same element.
 
 This program is those three, plus what a read projection is and what a
@@ -28,7 +28,7 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
 ## What it shows, section by section
 
 1. **A read projection is a borrow.** `named(roster, "Ada")` searches and hands
-   back what it found as `proj(roster) Fighter` — the element itself, not a
+   back what it found as `Fighter in roster` — the element itself, not a
    copy, and the list keeps owning it. Returning the *parameter* would be a
    different sentence: a return value is owned by the caller, so returning a
    parameter moves it. Three further shapes of the same fact: a projection may
@@ -36,19 +36,19 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
    `add(names, copy(ada.name))` — the copy is written, because a copy never
    happens without the program asking), a **view** struct (`Window`) is an owned
    value that *holds* a borrow in a `proj` field and may not outlive it, and
-   `filter` answers `Mut List<proj Fighter>` — a list of borrows, built without
+   `filter` answers `Mut List<Fighter in _>` — a list of borrows, built without
    copying an element.
 2. **A writable projection is a handle.** Element mutability belongs to the
    **element type**, not the container handle: `Mut List<T>` is a mutable
    *container* (`add`, `remove_at`, `swap`), `List<Mut T>` is a container of
    mutable *elements*. `get` is the one accessor, and its result says what
    you may do: over the `Mut List<Fighter>` bench, `get(bench, 0) ?:
-   unreachable!()` answers a read-only `proj(bench) Fighter`, while over the
+   unreachable!()` answers a read-only `Fighter in bench`, while over the
    `List<Mut Fighter>` squad, `get(squad, 0) ?: unreachable!()` answers
-   `proj(squad) Mut Fighter` — the handle, whose element's `Mut` is the
+   `Mut Fighter in squad` — the handle, whose element's `Mut` is the
    permission to write through it. The section locates one where it is used,
    binds one and holds it across a **read** of its own container, lends one
-   out of a **search loop** (`wounded`, `-> (proj(squad) Mut Fighter)?`), and
+   out of a **search loop** (`wounded`, `-> (Mut Fighter in squad)?`), and
    lends one from a *generic* function whose accessor the caller supplies
    (`rally_at`, over `fns Get`).
 3. **Two handles, proven apart.** `duel` mutates both parameters and says
@@ -60,13 +60,13 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
    `preserve Idx`, so the reads after it stay *total* — an in-place write
    moves no boundary.
 4. **Handles that share a container.** `strike(c: List<Mut Fighter>, a:
-   proj(c) Mut Fighter, d: proj(c) Mut Fighter)` *means* to accept two handles
+   Mut Fighter in c, d: Mut Fighter in c)` *means* to accept two handles
    that might be one element: both are positions in `c`. No caller needs a
    proof, and the self-strike (`strike(squad, get(squad, i) ?: unreachable!(), get(squad, i) ?: unreachable!())`)
    is legal — one fighter spending its own energy on itself. The caller must
    hand in handles located in the container it passes as `c`; a handle into
    another list is refused. Any number of parameters may name one container —
-   one `proj(members)` each, not one relation per pair — and the container
+   one `in members` each, not one relation per pair — and the container
    may be a field path at the call: `rotate(team.members, get(team.members,
    i) ?: unreachable!(), get(team.members, j) ?: unreachable!())` passes
    handles **beside the container they came from**.
@@ -133,7 +133,7 @@ if i == j {
 }
 ```
 
-An anchored `proj(c)` is one function for both cases, and the emission is exact rather
+An anchored `in c` is one function for both cases, and the emission is exact rather
 than defensive: the container is passed once and each handle as a position in
 it, so when they alias they index the same storage.
 
@@ -173,7 +173,7 @@ Rust refuses is *using* either result alongside the container, which is §2.
   A custom container's handle is the same thing with more steps
   (`lib.tracks[i]`, or a generated enum when its accessor can take several
   ways).
-- **Anchored `proj(c)` parameters are positions.** `strike` is
+- **Anchored `in c` parameters are positions.** `strike` is
   `strike(c: &mut Vec<Fighter>, __c1: usize, __c2: usize)` — one borrow of the
   container it names, two positions, indexing `c[__c1]` — while the *proven*
   pair keeps two `&mut Fighter` parameters (`duel`) and is fed by a

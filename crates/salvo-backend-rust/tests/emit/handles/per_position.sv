@@ -6,13 +6,13 @@
 //--- a_pick_out_of_a_call_answering_pairs_is_refused
 // A pick straight out of the list a call answers: the list is not a local
 // the backend holds as positions (bind it first).
-fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
+    let out: Mut List<(T in xs, U in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) T, proj(ys) U) = (x, y)
+        let pair: (T in xs, U in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -34,8 +34,8 @@ fn main() [use] {
 // The call's borrows become positions in the roots its binding's links
 // name, and the field is read in its root.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
@@ -54,13 +54,13 @@ fn main() [use] {
 }
 
 //--- a_list_of_pairs_and_a_pick_out_of_it_are_held_as_positions
-fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
+    let out: Mut List<(T in xs, U in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) T, proj(ys) U) = (x, y)
+        let pair: (T in xs, U in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -103,8 +103,8 @@ fn main() [use] {
 // A field bound out of the pair before the change holds the other root
 // nowhere, and a handler member is refused as a fn is.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
@@ -137,8 +137,8 @@ fn main() [use] {
 // Reading the pair's fields before the change, the read the checker accepted
 // already, renders as before.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
@@ -165,7 +165,7 @@ fn main() [use] {
     let ys = Mut List("b")
     let a = get(xs, 0) ?: unreachable!()
     let b = get(ys, 0) ?: unreachable!()
-    let w: (proj(xs) Str, proj(ys) Str) = (a, b)
+    let w: (Str in xs, Str in ys) = (a, b)
     add(xs, "c")
     println(w.1)
 }

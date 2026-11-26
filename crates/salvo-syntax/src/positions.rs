@@ -1,20 +1,20 @@
 //! [proj-root] [proj-handle] Which projections are **positions**.
 //!
-//! A projection `proj(c) T` is spelled one way, and the checker tells two
+//! A projection `T in c` is spelled one way, and the checker tells two
 //! kinds apart: a *position* (a place in `c` that may be written through
 //! when its element is `Mut`, which a locator answers) and a plain *borrow*
 //! (readable only). Which one a declaration means is decided by its declared
 //! type alone, never by a call site (user decisions 2026-11-15, Q2):
 //!
-//! * a fn result `proj(c) Mut X`, or `proj(c) T` over a type parameter `T`
+//! * a fn result `Mut X in c`, or `T in c` over a type parameter `T`
 //!   (which a call may instantiate at a `Mut` type), on the result itself or
 //!   on the present arm of an optional, makes the fn a **locator**: its
 //!   result is a position, and its body must answer a place;
 //! * any other projection in a result is a borrow (a concrete read-only
-//!   `proj(c) X`, or one wrapped in another arm such as an iterator's
-//!   `Emitted (proj(p) T) | Finished`);
-//! * a parameter `a: proj(c) …` naming another parameter is a position
-//!   anchored in `c` [proj-anchor], and `p: proj Mut X` is a position the
+//!   `X in c`, or one wrapped in another arm such as an iterator's
+//!   `Emitted (T in p) | Finished`);
+//! * a parameter `a: … in c` naming another parameter is a position
+//!   anchored in `c` [proj-anchor], and `p: Mut X in _` is a position the
 //!   caller materializes (the same as a kept `p: Mut X`);
 //! * a local annotated `proj … Mut X` is a position;
 //! * an `intrinsic` fn's result is a borrow, except the intrinsic
@@ -116,8 +116,8 @@ pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
                 }
             }
             // [proj-type-arg] A struct field's held writable projections
-            // are positions, as a parameter's are (`items: Mut List<proj(e)
-            // Mut Player>` holds what `filter` answers).
+            // are positions, as a parameter's are (`items: Mut List<Mut
+            // Player in e>` holds what `filter` answers).
             Item::Struct(s) => {
                 for field in &mut s.fields {
                     if let Some(t) = &mut field.ty {
@@ -136,7 +136,7 @@ fn names(ids: &[Ident]) -> Vec<String> {
 }
 
 fn lower_fn(f: &mut FnDecl, generics: &[String], host: bool, diags: &mut Vec<Diagnostic>) {
-    // [proj-root-slot] A type variable's own slot (`proj(?r) T`) says what
+    // [proj-root-slot] A type variable's own slot (`T in ?r`) says what
     // binds the variable, not that the fn answers a place: the rules below
     // do not see it.
     let slotted = crate::roots::slotted_vars(f);
@@ -189,15 +189,15 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
     for p in &mut f.params {
         lower_param(&mut p.ty);
         // [proj-type-arg-param] A writable projection held in a parameter's type
-        // (`ps: List<proj Mut Player>`) is a list of places in the caller's
+        // (`ps: List<Mut Player in _>`) is a list of places in the caller's
         // values; its root, when unwritten, is the caller's to know.
         mark_held_positions(&mut p.ty, false, diags);
         lower_fn_types(&mut p.ty, generics);
     }
     // [proj-type-arg] [proj-type-var] The parameters that hold a type
     // parameter as their element (`list: List<T>`, slotted or not): a
-    // `proj(list) T` held in the result is a position at a `Mut`
-    // instantiation, a place in `list` as a top-level `proj(list) T` is.
+    // `T in list` held in the result is a position at a `Mut`
+    // instantiation, a place in `list` as a top-level `T in list` is.
     let elem_roots: Vec<(String, String)> = f
         .params
         .iter()
@@ -237,8 +237,8 @@ fn lower_fn_marked(f: &mut FnDecl, generics: &[String], host: bool, slotted: &st
     }
 }
 
-/// A parameter's own projection: anchored (`proj(c) …` naming another
-/// parameter) or writable (`proj Mut X`) is a position.
+/// A parameter's own projection: anchored (`… in c` naming another
+/// parameter) or writable (`Mut X in _`) is a position.
 fn lower_param(ty: &mut Type) {
     let Some((quals, _)) = top_quals(ty) else { return };
     let Some(i) = quals.iter().position(|q| q.name.name == "proj") else { return };
@@ -279,7 +279,7 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, diags: &mut Vec<
         }
     }
     // [proj-type-arg] A writable projection held in a list (`-> Mut
-    // List<proj(list) Mut T>`) is a list of positions: each element is a
+    // List<Mut T in list>`) is a list of positions: each element is a
     // place in its one root, as a writable result is. A host fn declaring
     // one answers the positions itself.
     mark_held_positions(rt, false, diags);
@@ -287,17 +287,17 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, diags: &mut Vec<
 }
 
 /// [proj-type-arg] Marks every projection inside a type argument whose
-/// element is written `Mut` (`List<proj(xs) Mut X>`) as a position (one
+/// element is written `Mut` (`List<Mut X in xs>`) as a position (one
 /// root: several are an error).
 /// A projection over a bare type parameter stays a borrow: a list of
-/// `proj(xs) T` holds positions only where its type says `Mut`.
+/// `T in xs` holds positions only where its type says `Mut`.
 fn mark_held_positions(ty: &mut Type, inside_arg: bool, diags: &mut Vec<Diagnostic>) {
     mark_held(ty, inside_arg, &mut |q| mark_position(q, diags));
 }
 
 /// [proj-type-arg] [proj-local] A written annotation's held writable
 /// projections (a local's, a lambda parameter's, a struct field's: `Mut
-/// List<proj(squad) Mut Player>`) are positions, as a parameter's are, so
+/// List<Mut Player in squad>`) are positions, as a parameter's are, so
 /// the annotation is the type `filter` answers. One written over several
 /// roots stays a borrow, as at a local's top level: a position is in one
 /// container.
@@ -337,7 +337,7 @@ fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)
         }
         Type::Fn { params, ret, .. } => {
             // A fn type's parameters and result are written types too
-            // (`f: (h: Mut List<proj(squad) Mut Player>) -> Int` takes what
+            // (`f: (h: Mut List<Mut Player in squad>) -> Int` takes what
             // a lambda written so takes).
             for p in params {
                 mark_held(p, false, mark);
@@ -348,10 +348,10 @@ fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)
     }
 }
 
-/// [proj-type-arg] [proj-type-var] Marks a `proj(list) T` held inside a
+/// [proj-type-arg] [proj-type-var] Marks a `T in list` held inside a
 /// result's type argument as a position when `list` holds `T` as its
-/// element (`filter`'s `Mut List<proj(list) T>`): at `T = Mut X` each is a
-/// place in `list`, as a top-level `proj(list) T` is; at a read-only `T` it
+/// element (`filter`'s `Mut List<T in list>`): at `T = Mut X` each is a
+/// place in `list`, as a top-level `T in list` is; at a read-only `T` it
 /// is a read-only projection.
 fn mark_generic_held(ty: &mut Type, inside_arg: bool, elem_roots: &[(String, String)]) {
     match ty {
@@ -387,7 +387,7 @@ fn mark_position(q: &mut TypeRef, diags: &mut Vec<Diagnostic>) {
 }
 
 /// The type a result's position would sit on: the result itself, or the
-/// present arm of an optional (`proj(c) T?`, `(proj(c) T)?`).
+/// present arm of an optional (`(T in c)?`).
 fn position_arm(rt: &mut Type) -> Option<&mut Type> {
     fn is_proj_top(t: &Type) -> bool {
         match t {
@@ -412,7 +412,7 @@ fn position_arm(rt: &mut Type) -> Option<&mut Type> {
 
 /// Whether a projected arm may be written through: its element carries
 /// `Mut`, or is a bare type parameter (a call may instantiate it at a `Mut`
-/// type). A nullable inside the arm (`proj(c) T?`) is looked through.
+/// type). A nullable inside the arm (`(T in c)?`) is looked through.
 fn writable(arm: &Type, generics: &[String]) -> bool {
     match arm {
         Type::Named { qualifiers, base } => {
@@ -465,7 +465,7 @@ impl MutVisitor for FnTypes<'_> {
 }
 
 /// A local annotated with a writable projection is a position: `let h:
-/// proj Mut Counter = get(xs, 0) ?: return`.
+/// Mut Counter in _ = get(xs, 0) ?: return`.
 struct Locals<'g> {
     generics: &'g [String],
     elem_roots: &'g [(String, String)],
@@ -508,8 +508,8 @@ fn lower_local_annotation(t: &mut Type) {
         if explicit_mut {
             if let Some((quals, _)) = top_quals(arm) {
                 // [proj-root-slot] A position is in one container: a
-                // projection written over several roots (`proj(squad | other)
-                // Mut Player`, what a slot's join answers) is a borrow.
+                // projection written over several roots (`Mut Player in
+                // (squad | other)`, what a slot's join answers) is a borrow.
                 if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj" && q.from.len() <= 1) {
                     q.name.name = POSITION.to_string();
                 }
@@ -521,7 +521,7 @@ fn lower_local_annotation(t: &mut Type) {
 /// [type-assert] [test-data] A type that asserts a place's type (`type!(x:
 /// T)`, a checker data annotation's `//~ type[T]`) spells a position as a
 /// local's annotation does: a writable projection is one, at the top
-/// (`proj(xs) Mut Array<Int>`) or held inside (`List<proj(xs) Mut X>`).
+/// (`Mut Array<Int> in xs`) or held inside (`List<Mut X in xs>`).
 pub fn lower_annotation(t: &mut Type) {
     lower_local_annotation(t);
     mark_held_positions(t, false, &mut Vec::new());

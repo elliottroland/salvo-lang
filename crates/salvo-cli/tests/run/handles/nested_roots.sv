@@ -2,20 +2,20 @@
 // [proj-infer] [proj-anywhere].
 
 //--- a_zip_of_two_lists_reads_both
-fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
+    let out: Mut List<(T in xs, U in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) T, proj(ys) U) = (x, y)
+        let pair: (T in xs, U in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
     return out
 }
 
-fn keep_long(words: List<Str>, limits: List<Int>) -> Mut List<proj(words) Str> {
+fn keep_long(words: List<Str>, limits: List<Int>) -> Mut List<Str in words> {
     return filter(words, (w) -> size(w) > size(limits))
 }
 
@@ -82,7 +82,7 @@ fn size<T>(bag: Bag<T>) -> Int {
     return bag.len
 }
 
-fn get<T>(bag: Bag<T>, i: Int) -> proj(bag) T? {
+fn get<T>(bag: Bag<T>, i: Int) -> (T in bag)? {
     if i is Idx(bag) { return bag.items[i] }
     return None
 }
@@ -155,13 +155,13 @@ fn main() [use] {
 // pair `zip` made, what was read out of it, a pair walked while the other
 // root grows, and a `Pair`'s `first`. On Rust each is held as positions in
 // its roots.
-fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
+    let out: Mut List<(T in xs, U in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) T, proj(ys) U) = (x, y)
+        let pair: (T in xs, U in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -169,8 +169,8 @@ fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
 }
 
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
@@ -208,8 +208,8 @@ fn main() [use] {
 // [proj-anchor] A parameter anchored by two struct roots takes a pair into
 // the very arrays passed beside it.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 fn sort_both(xs: Mut Array<Int>, ys: Mut Array<Int>, p: Pair<Int, Int>(xs, ys)) -> None {

@@ -9,16 +9,16 @@ const SRC: &str = r#"
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct Window<T>(d) {
-    items: proj(d) List<T>
+    items: List<T> in d
 }
 
 struct Pair<T, U>(a, b) {
-    left: proj(a) T
-    right: proj(b) U
+    left: T in a
+    right: U in b
     count: Int
 }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     return todo!()
 }
 
@@ -34,7 +34,7 @@ fn peek<T>(w: Window<T>(d), d: List<T>) -> Int {
     return 0
 }
 
-fn heal(squad: Mut List<Mut Player>, p: proj(squad) Mut Player) -> None {
+fn heal(squad: Mut List<Mut Player>, p: Mut Player in squad) -> None {
     p.hp = 10
 }
 
@@ -43,7 +43,7 @@ fn fmt(n: Int) -> Str => n {
 }
 
 effect Keep {
-    fn keep<T>(x: proj(?k) T) -> Str => x
+    fn keep<T>(x: T in ?k) -> Str => x
     fn show(v: Int, ?fmt: (Int) -> Str) -> Str => v
 }
 
@@ -110,7 +110,7 @@ fn slot_over_reads_the_slot_written_over_a_variable() {
     // U, [E]>(?i, ?e))`: its slots are the struct's roots, none over a
     // variable (the Rust backend reads `T` as under the handed `?e`).
     assert!(slotted(fn_named(&ir, "std.core.seq", "next", "Mut Mapping<")).is_empty());
-    // `pick(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T`.
+    // `pick(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r`.
     assert_eq!(slotted(fn_named(&ir, "main", "pick", "")), ["T"]);
     // `next(p: Mut ListIter<T>(?l))`: `?l` is the struct's root, no slot
     // over `T`; nor over `filter`'s `List<T>` or `get`'s.
@@ -131,7 +131,7 @@ fn ref_anchors_name_each_handle_s_container() {
     let ir = ir();
     let heal = fn_named(&ir, "main", "heal", "");
     assert_eq!(pairs(heal, &sig::ref_anchors(Sig::of(heal))), [("p".to_string(), "squad".to_string())]);
-    // A slot is the caller's root: `pick`'s `proj(?r) T` anchors nothing.
+    // A slot is the caller's root: `pick`'s `T in ?r` anchors nothing.
     let pick = fn_named(&ir, "main", "pick", "");
     assert!(sig::ref_anchors(Sig::of(pick)).is_empty());
     let get = fn_named(&ir, "std.core.list", "get", "List<");
@@ -157,13 +157,13 @@ fn ret_roots_name_the_parameters_a_result_struct_s_roots_are() {
     assert_eq!(names(window, &sig::ret_roots(Sig::of(window))), ["d"]);
     let pair = fn_named(&ir, "main", "pair", "");
     assert_eq!(names(pair, &sig::ret_roots(Sig::of(pair))), ["xs", "ys"]);
-    // `iter(list) -> Mut ListIter<proj(?root) T>(list)`.
+    // `iter(list) -> Mut ListIter<T in ?root>(list)`.
     let iter = fn_named(&ir, "std.core.list", "iter", "List<");
     assert_eq!(names(iter, &sig::ret_roots(Sig::of(iter))), ["list"]);
-    // A projection result names no struct root: `get`'s `proj(list) …`.
+    // A projection result names no struct root: `get`'s `… in list`.
     let get = fn_named(&ir, "std.core.list", "get", "List<");
     assert!(sig::ret_roots(Sig::of(get)).is_empty());
-    // A slot root is no parameter: `next`'s `Emitted (proj(?l) …) | Finished`.
+    // A slot root is no parameter: `next`'s `Emitted (… in ?l) | Finished`.
     let next = fn_named(&ir, "std.core.list", "next", "Mut ListIter<");
     assert!(sig::ret_roots(Sig::of(next)).is_empty());
 }

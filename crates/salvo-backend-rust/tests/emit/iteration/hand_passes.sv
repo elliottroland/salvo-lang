@@ -210,8 +210,8 @@ fn main() [use] {
 // aliased it and did, so the two backends disagreed [backend-parity]). That
 // `take` binds no `__pass` local is asserted in `codegen_tests.rs` (a
 // needle's absence from one function).
-struct Slice<T>(r) : Next<self, proj(r) T> canbe Mut {
-    items: proj(r) List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
@@ -219,7 +219,7 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()

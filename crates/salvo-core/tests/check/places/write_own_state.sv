@@ -81,7 +81,7 @@ fn need(p: Healthy P) -> Int => p {
 fn handle(squad: List<Healthy Mut P>) -> None {
     let p = get(squad, 0) ?: return
     p.hp = -1
-    //~ type[proj(squad) Mut P]
+    //~ type[Mut P in squad]
     type?(p)
     //~ type[List<Mut P>]
     type?(squad)
@@ -152,7 +152,7 @@ fn held(squad: Mut List<Healthy Mut P>) -> None => squad: Mut {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let q = get(hurt, 0) ?: return
     q.hp = -1
-    //~ type[Mut List<proj(squad) Mut P>]
+    //~ type[Mut List<Mut P in squad>]
     type?(hurt)
     //~ type[Mut List<Mut P>]
     type?(squad)
@@ -165,7 +165,7 @@ fn held_the_other_way(squad: Mut List<Healthy Mut P>) -> None => squad: Mut {
     let _hurt = filter(squad, (p) -> p.hp < 5)
     let q = get(squad, 0) ?: return
     q.hp = -1
-    //~ type[Mut List<proj(squad) Mut P>]
+    //~ type[Mut List<Mut P in squad>]
     type?(_hurt)
 }
 
@@ -196,7 +196,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 qualifier Fresh<T> for Deque<T>
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -205,7 +205,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn at<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn at<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }

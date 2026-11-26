@@ -1237,19 +1237,19 @@ impl Server<'_> {
                 roots.join(", ")
             );
             // [proj-type] The prefix is skipped when the *type* already leads
-            // with a `proj` — a `get` result is `(proj(list) T)?`, and
+            // with a `proj` — a `get` result is `(T in list)?`, and
             // the fate link and the declared borrow are the same claim, so
-            // prefixing one anyway read `proj proj T?` (the heap demo's item 3,
+            // prefixing one anyway read `((T in _) in _)?` (the heap demo's item 3,
             // fixed 2026-09-22). The detail line names the binding sites.
             // [proj-local] The type line names the roots, as a written
-            // `proj(xs) T` would: the root is part of what the type says.
+            // `T in xs` would: the root is part of what the type says.
             let mut root_names: Vec<&str> = Vec::new();
             for r in reads {
                 if !root_names.contains(&r.root.as_str()) {
                     root_names.push(r.root.as_str());
                 }
             }
-            let rooted = format!("proj({})", root_names.join(", "));
+            let rooted = format!("in {}", salvo_syntax::roots::in_roots_text(&root_names));
             let is_view = match ty.strip_quals() {
                 Ty::Named { name, .. } => struct_has_roots(&analysis.program, name),
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -1262,10 +1262,18 @@ impl Server<'_> {
                 shown
             } else if is_view && !ty.presents_proj() {
                 format!("{shown}({})", root_names.join(", "))
+            } else if let Some(at) = shown.rfind(" in _").filter(|_| ty.presents_proj()) {
+                // The value's own link prints last, after any nested one.
+                format!("{} {rooted}{}", &shown[..at], &shown[at + " in _".len()..])
             } else if ty.presents_proj() {
-                shown.replacen("proj", &rooted, 1)
+                shown
+            } else if let Some(inner) = shown.strip_suffix('?').filter(|_| ty.has_none_arm() && ty.value_arms().len() == 1) {
+                format!("({inner} {rooted})?")
+            } else if matches!(ty.strip_quals(), Ty::Union(_) | Ty::Fn { .. }) {
+                // `in` would take the last arm, or the fn type's result.
+                format!("({shown}) {rooted}")
             } else {
-                format!("{rooted} {shown}")
+                format!("{shown} {rooted}")
             };
             return Some(markdown_hover(
                 docs::hover_markdown(&line, &[Some(detail)]),
@@ -4752,7 +4760,7 @@ pub(crate) fn fn_decl_signature_with(decl: &FnDecl, inferred: Option<&[ParamDedu
 
 /// Renders an effective deduction clause [deduce-syntax]: `!p` for a moved
 /// parameter, bare for keep-all, `p: A B` for an exhaustive set (`p: None`
-/// when it is empty), `p: -A` for a delta, and `proj(a | b)` for the
+/// when it is empty), `p: -A` for a delta, and `in (a | b)` for the
 /// parameters the result holds borrows of [proj-infer]. Empty when there is
 /// nothing to say (every parameter kept whole, nothing lent).
 fn render_deductions(
@@ -4791,8 +4799,8 @@ fn render_deductions(
         })
         .collect();
     // [proj-infer] Lends already shown on the return type's nested
-    // positions (`-> Mut List<proj(p) T>`) are not repeated here; what remains is lends
-    // written per field (`.f: proj(a)`) or inferred from the body.
+    // positions (`-> Mut List<T in p>`) are not repeated here; what remains is lends
+    // written per field (`.f: in a`) or inferred from the body.
     let opaque: HashSet<&str> = decl
         .deductions
         .iter()
@@ -4809,7 +4817,7 @@ fn render_deductions(
         .map(|d| d.param.as_str())
         .collect();
     if !lent.is_empty() {
-        entries.push(format!("proj({})", lent.join(", ")));
+        entries.push(format!("in {}", salvo_syntax::roots::in_roots_text(&lent)));
     }
     entries.join(", ")
 }
@@ -4846,7 +4854,7 @@ fn render_declared(list: &[salvo_syntax::ast::Deduction]) -> String {
         // A bare kept entry says what the default says: nothing to show.
         .filter(|d| !matches!(d.kind, DeductionKind::KeepAll))
         // [proj-infer] The opaque lends render on the return type
-        // (`-> Mut List<proj(p) T>`), where they are written.
+        // (`-> Mut List<T in p>`), where they are written.
         .filter(|d| !matches!(d.target, DeductionTarget::Opaque))
         .map(|d| {
             let t = target(d);
@@ -4890,9 +4898,9 @@ fn render_declared(list: &[salvo_syntax::ast::Deduction]) -> String {
                 DeductionKind::Proj(sources) => {
                     let srcs: Vec<&str> = sources.iter().map(|s| s.name.as_str()).collect();
                     if t.is_empty() {
-                        format!("proj({})", srcs.join(", "))
+                        format!("in {}", salvo_syntax::roots::in_roots_text(&srcs))
                     } else {
-                        format!("{t}: proj({})", srcs.join(", "))
+                        format!("{t}: in {}", salvo_syntax::roots::in_roots_text(&srcs))
                     }
                 }
             }

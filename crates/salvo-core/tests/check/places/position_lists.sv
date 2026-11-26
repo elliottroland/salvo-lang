@@ -87,7 +87,7 @@ fn main(squad: Mut List<Player>) [use] -> None {
 // its type names, as a local bound from it is: what is built from it is in
 // `squad`, so a change to the list leaves it standing and a change to
 // `squad` poisons it.
-fn from_a_parameter(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>) [use] -> None {
+fn from_a_parameter(squad: Mut List<Player>, hurt: Mut List<Player in squad>) [use] -> None {
     use StdConsole()
     let worst = filter(hurt, (p) -> p.hp < 3)
     add(hurt, get(squad, 0) ?: unreachable!())
@@ -97,7 +97,7 @@ fn from_a_parameter(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>)
     println(size(worst))
 }
 
-fn a_parameter_list_of_projections_is_in_its_root(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>) [use] -> None {
+fn a_parameter_list_of_projections_is_in_its_root(squad: Mut List<Player>, hurt: Mut List<Player in squad>) [use] -> None {
     use StdConsole()
     add(squad, Player { name: "Cy", hp: 1 })
     //~ error[fate-poison:shared-root]
@@ -106,7 +106,7 @@ fn a_parameter_list_of_projections_is_in_its_root(squad: Mut List<Player>, hurt:
 
 // Passed on beside a writable `squad`, the parameter is rooted in it, as a
 // local list filtered from `squad` is at the same call.
-fn passed_on(squad: Mut List<Player>, hurt: Mut List<proj(squad) Player>, n: Int) -> Int => squad: Mut, hurt {
+fn passed_on(squad: Mut List<Player>, hurt: Mut List<Player in squad>, n: Int) -> Int => squad: Mut, hurt {
     if n == 0 { return size(hurt) }
     //~ error[proj-independent:shared]
     return passed_on(squad, hurt, n - 1)
@@ -122,14 +122,14 @@ fn from_a_local(squad: Mut List<Player>) -> Int => squad: Mut {
 // chained; a fn value's signature naming a root holds none of it.
 struct Q canbe Mut { name: Str }
 
-fn chained(c: Mut List<Mut Q>, a: proj(c) Mut Q, ns: List<proj(a) Str>) [use] -> None => c: Mut, a, ns {
+fn chained(c: Mut List<Mut Q>, a: Mut Q in c, ns: List<Str in a>) [use] -> None => c: Mut, a, ns {
     use StdConsole()
     let _r = remove_first(c)
     //~ error[fate-poison:shared-root]
     println(size(ns))
 }
 
-fn apply(squad: Mut List<Player>, f: (h: Mut List<proj(squad) Player>) -> Int) -> Int => squad: Mut, f {
+fn apply(squad: Mut List<Player>, f: (h: Mut List<Player in squad>) -> Int) -> Int => squad: Mut, f {
     add(squad, Player { name: "x", hp: 1 })
     return f(filter(squad, (p) -> p.hp < 3))
 }
@@ -147,12 +147,12 @@ fn reads(squad: List<Mut Player>) -> None {
 }
 
 //--- a_generic_result_over_its_list_parameter_holds_places
-// [proj-type-arg] [proj-root-slot] A generic fn's `Mut List<proj(xs) T>`
+// [proj-type-arg] [proj-root-slot] A generic fn's `Mut List<T in xs>`
 // over its `xs: List<T>` holds places in `xs` at a `Mut` instantiation, as
 // std's `filter` does: a parameter's place in a result is a parameter root.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn keep<T>(xs: List<T>) -> Mut List<proj(xs) T> {
+fn keep<T>(xs: List<T>) -> Mut List<T in xs> {
     return filter(xs, (x) -> true)
 }
 
@@ -172,7 +172,7 @@ fn writes(squad: List<Mut Player>) -> Int {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ error[proj-root:several]
-fn either(a: List<Mut Player>, b: List<Mut Player>) -> Mut List<proj(a | b) Mut Player> {
+fn either(a: List<Mut Player>, b: List<Mut Player>) -> Mut List<Mut Player in (a | b)> {
     return filter(a, (p) -> true)
 }
 
@@ -188,7 +188,7 @@ fn size<T>(bag: Bag<T>) -> Int {
     return bag.len
 }
 
-fn get<T>(bag: Bag<T>, i: Int) -> proj(bag) T? {
+fn get<T>(bag: Bag<T>, i: Int) -> (T in bag)? {
     if i is Idx(bag) { return bag.items[i] }
     return None
 }
@@ -207,7 +207,7 @@ fn refuses_a_read_only_pick(fixed: List<Player>) -> None {
 //--- an_element_in_another_root_joins_a_list_of_places
 // [proj-type-var] A kept bare `elem: T` given a projection in roots apart
 // from the ones the read-only list binds `T` to joins them: `T :=
-// proj(squad | bench) Mut Player`, which the list's elements fit.
+// Mut Player in (squad | bench)`, which the list's elements fit.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() -> None {

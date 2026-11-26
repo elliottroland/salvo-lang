@@ -126,7 +126,7 @@ export fn indices<T>(list: List<T>) [] -> Mut IndicesIter<T>(list) => list {
 export struct IndicesIter<T>(l) : Next<self, Idx(self.list) Int> canbe Mut {
     // The list whose indices are emitted, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    list: proj(l) List<T>
+    list: List<T> in l
     // The index the next turn emits.
     at: Int
     // `1` front to back, `-1` back to front.

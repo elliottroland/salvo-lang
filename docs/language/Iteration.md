@@ -263,7 +263,7 @@ fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
 The iterator `iter` mints is a view of `c`, and `It` binds it with its
 root, the place the call gives for `c`, as a type variable binds any type;
 so `total(squad, …)` walks places in `squad`, as std's `List<T> :
-Iter<self, ListIter<T>(self), proj(self) T>` says (see
+Iter<self, ListIter<T>(self), T in self>` says (see
 [Projections and generics](Projections.md#projections-and-generics)).
 [Sources](Iterators.md#sources-iter) has the details.
 
@@ -291,7 +291,7 @@ let also = total(bag)
 
 A `fns` group can also be an obligation on a **struct**, so the requirement
 travels with the type rather than with each function that takes it:
-`export struct ArrayIter<T> : Next<self, proj T>` in std, or `struct Bag<T>
+`export struct ArrayIter<T> : Next<self, T in _>` in std, or `struct Bag<T>
 : Iter<self, ListIter<T>, T>` above. See
 [A struct that requires them](Implicit-Parameters.md#a-struct-that-requires-them).
 

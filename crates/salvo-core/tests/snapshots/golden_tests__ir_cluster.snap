@@ -51,8 +51,8 @@ impl Indexing(lent words: List<Str>) for Search@main {
   fn query(moved word: Str, moved out: Reply<Int>) -> None {
     obligation gain-params [out]
     bind#1 let n: Int = 0
-    foreach#2 w: proj(words) Str in read words {
-      branch#3 cond#0 call eq@std.core.string(borrow_as[proj(words) Str -> Str](read w), read word) {
+    foreach#2 w: (Str in words) in read words {
+      branch#3 cond#0 call eq@std.core.string(borrow_as[Str in words -> Str](read w), read word) {
         assign n = (read n + 1)
       }
     }
@@ -113,7 +113,7 @@ impl Gathering() for Gather@main stateful {
     call add_last@std.core.deque<Reply<Int>>(read pending, !read out)
     assign left = call size@std.core.list<eff[Search@main]>(read members)
     assign total = 0
-    foreach#1 m: eff[proj(members) Search@main] in read members {
+    foreach#1 m: (eff[in members Search@main]) in read members {
       send query@Search(read m, call copy@std.core.basic<Str>(read word), replyto partial())
     }
   }
@@ -166,7 +166,7 @@ impl Racing() for Race@main stateful {
     obligation gain-params [out]
     obligation release [out]
     call add_last@std.core.deque<Reply<Str>>(read pending, !read out)
-    foreach#1 m: eff[proj(members) Lookup@main] in read members {
+    foreach#1 m: (eff[in members Lookup@main]) in read members {
       send lookup@Lookup(read m, call copy@std.core.basic<Str>(read key), replyto first())
     }
   }
@@ -199,7 +199,7 @@ impl LastHost(lent nodes: eff[NodeGroup], lent me: NodeEndpoint) for Leader {
     }
     bind#2 let best_host: Str = call copy@std.core.basic<Str>(read me.host)
     bind#3 let best: NodeId = call this_node@std.net()
-    foreach#4 n: proj(peers) Node in read peers {
+    foreach#4 n: (Node in peers) in read peers {
       branch#5 cond#0 (call cmp@std.core.string(read n.at.host, read best_host) > 0) {
         assign best_host = call copy@std.core.basic<Str>(read n.at.host)
         assign best = call copy@std.core.basic<NodeId>(read n.id)
@@ -219,7 +219,7 @@ fn fresh_id@main(lent sequencer_: Sequencer@main) -> Str {
 
 fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent skus: List<Str>) -> None {
   bind#1 let shards: Mut List<Str> = call Mut_List()@std.core.list<Str>()
-  foreach#2 sku: proj(skus) Str in read skus {
+  foreach#2 sku: (Str in skus) in read skus {
     bind#3 let answer: Str = waitfor out: Reply<Str> {
       obligation gain [out]
       obligation release [out]
@@ -227,10 +227,10 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
     }
     bind#4 let parts: Mut List<Str> = call split@std.core.string(read answer, ":")
     call add@std.core.list<Str>(read shards, call copy@std.core.basic<Str>(branch#8 cond#0 true {
-      bind#6 let __pick1_: proj(parts) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 0)
+      bind#6 let __pick1_: (Str in parts)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 0)
       value switch#5 read __pick1_ {
         arm#0 (arm 0) {
-          narrow#7[switch#5.arm#0] __pick1~1: proj(parts) Str = __pick1_
+          narrow#7[switch#5.arm#0] __pick1~1: Str in parts = __pick1_
           value !read __pick1~1
         }
         arm#1 (else) {
@@ -239,10 +239,10 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }))
     call println(Str)@std.core.console(read console_, concat("  ", read sku, ": ", branch#12 cond#0 true {
-      bind#10 let __pick2_: proj(parts) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 1)
+      bind#10 let __pick2_: (Str in parts)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read parts), 1)
       value switch#9 read __pick2_ {
         arm#0 (arm 0) {
-          narrow#11[switch#9.arm#0] __pick2~2: proj(parts) Str = __pick2_
+          narrow#11[switch#9.arm#0] __pick2~2: Str in parts = __pick2_
           value !read __pick2~2
         }
         arm#1 (else) {
@@ -251,22 +251,22 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }, " reserved on its shard so far"))
   }
-  call println(Str)@std.core.console(read console_, concat("  apple and apple on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[proj(shards) Str -> Str](branch#16 cond#0 true {
-    bind#14 let __pick3_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+  call println(Str)@std.core.console(read console_, concat("  apple and apple on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[Str in shards -> Str](branch#16 cond#0 true {
+    bind#14 let __pick3_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#13 read __pick3_ {
       arm#0 (arm 0) {
-        narrow#15[switch#13.arm#0] __pick3~3: proj(shards) Str = __pick3_
+        narrow#15[switch#13.arm#0] __pick3~3: Str in shards = __pick3_
         value !read __pick3~3
       }
       arm#1 (else) {
         value unreachable() at main:250:69
       }
     }
-  }), borrow_as[proj(shards) Str -> Str](branch#20 cond#0 true {
-    bind#18 let __pick4_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 2)
+  }), borrow_as[Str in shards -> Str](branch#20 cond#0 true {
+    bind#18 let __pick4_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 2)
     value switch#17 read __pick4_ {
       arm#0 (arm 0) {
-        narrow#19[switch#17.arm#0] __pick4~4: proj(shards) Str = __pick4_
+        narrow#19[switch#17.arm#0] __pick4~4: Str in shards = __pick4_
         value !read __pick4~4
       }
       arm#1 (else) {
@@ -274,22 +274,22 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   })))))
-  call println(Str)@std.core.console(read console_, concat("  apple and fig on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[proj(shards) Str -> Str](branch#24 cond#0 true {
-    bind#22 let __pick5_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+  call println(Str)@std.core.console(read console_, concat("  apple and fig on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[Str in shards -> Str](branch#24 cond#0 true {
+    bind#22 let __pick5_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#21 read __pick5_ {
       arm#0 (arm 0) {
-        narrow#23[switch#21.arm#0] __pick5~5: proj(shards) Str = __pick5_
+        narrow#23[switch#21.arm#0] __pick5~5: Str in shards = __pick5_
         value !read __pick5~5
       }
       arm#1 (else) {
         value unreachable() at main:251:67
       }
     }
-  }), borrow_as[proj(shards) Str -> Str](branch#28 cond#0 true {
-    bind#26 let __pick6_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 3)
+  }), borrow_as[Str in shards -> Str](branch#28 cond#0 true {
+    bind#26 let __pick6_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 3)
     value switch#25 read __pick6_ {
       arm#0 (arm 0) {
-        narrow#27[switch#25.arm#0] __pick6~6: proj(shards) Str = __pick6_
+        narrow#27[switch#25.arm#0] __pick6~6: Str in shards = __pick6_
         value !read __pick6~6
       }
       arm#1 (else) {
@@ -297,22 +297,22 @@ fn checkout@main(lent inventory_: Inventory@main, lent console_: Console; lent s
       }
     }
   })))))
-  call println(Str)@std.core.console(read console_, concat("  apple and pear on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[proj(shards) Str -> Str](branch#32 cond#0 true {
-    bind#30 let __pick7_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
+  call println(Str)@std.core.console(read console_, concat("  apple and pear on one shard: ", call to_str(Bool)@std.core.basic(call eq@std.core.string(borrow_as[Str in shards -> Str](branch#32 cond#0 true {
+    bind#30 let __pick7_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 0)
     value switch#29 read __pick7_ {
       arm#0 (arm 0) {
-        narrow#31[switch#29.arm#0] __pick7~7: proj(shards) Str = __pick7_
+        narrow#31[switch#29.arm#0] __pick7~7: Str in shards = __pick7_
         value !read __pick7~7
       }
       arm#1 (else) {
         value unreachable() at main:252:68
       }
     }
-  }), borrow_as[proj(shards) Str -> Str](branch#36 cond#0 true {
-    bind#34 let __pick8_: proj(shards) Str? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 1)
+  }), borrow_as[Str in shards -> Str](branch#36 cond#0 true {
+    bind#34 let __pick8_: (Str in shards)? = call get(List<T>, Int)@std.core.list<Str>(drop_mut(read shards), 1)
     value switch#33 read __pick8_ {
       arm#0 (arm 0) {
-        narrow#35[switch#33.arm#0] __pick8~8: proj(shards) Str = __pick8_
+        narrow#35[switch#33.arm#0] __pick8~8: Str in shards = __pick8_
         value !read __pick8~8
       }
       arm#1 (else) {

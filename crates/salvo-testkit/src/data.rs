@@ -615,7 +615,7 @@ mod tests {
         assert!(parse("//~ proj[xs live] more\nfn a() {}\n").is_err(), "a tail");
     }
 
-    const CURSOR: &str = "struct Cursor(r) canbe Mut {\n    str: proj(r) Str\n    pos: Idx(str) Int\n}\n";
+    const CURSOR: &str = "struct Cursor(r) canbe Mut {\n    str: Str in r\n    pos: Idx(str) Int\n}\n";
 
     fn checked(body: &str) -> Option<String> {
         let cases = parse(&format!("{CURSOR}{body}\nfn main() {{}}\n")).unwrap();

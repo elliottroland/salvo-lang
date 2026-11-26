@@ -97,7 +97,7 @@ struct Bag wire {
 }
 
 struct BagIter canbe Mut {
-  bag: proj(bag) Bag@main
+  bag: Bag@main in bag
   at: Int
 }
 
@@ -172,9 +172,9 @@ fn sum_of@main<It>(lent_mut it: Mut It; ?lent next: (Mut It) -> Int | Finished) 
   return !read total
 }
 
-fn total@main<C, It>(lent c: C; ?lent iter: (C) -> proj(?i) Mut It, lent next: (proj(?i) Mut It) -> Int | Finished) -> Int {
+fn total@main<C, It>(lent c: C; ?lent iter: (C) -> Mut It in ?i, lent next: (Mut It in ?i) -> Int | Finished) -> Int {
   bind#1 let total: Int = 0
-  bind#3 let __pass~1: proj(?i) Mut It = call local iter(!read c)
+  bind#3 let __pass~1: Mut It in ?i = call local iter(!read c)
   loop#2 {
     bind#4 let __step~2: Int | Finished = call local next(read __pass~1)
     switch#5 read __step~2 {
@@ -305,9 +305,9 @@ fn main@main() -> None {
   })
   call println(Str)@std.core.console(read __handle~2, concat("5. list: ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read doubled))), " doubled, ", call to_str(Int)@std.core.basic(call size@std.core.list<Int>(drop_mut(read odd))), " odd, total ", call to_str(Int)@std.core.basic(read total)))
   bind#41 let words: List<Str> = call List(T, Array<T>)@std.core.list<Str>("ann", array[Array<Str>]("bo", "carol"))
-  bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>(words), proj(words) Str, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: proj(words) Str) -> Int {
-    value call size@std.core.string(borrow_as[proj(words) Str -> Str](read w))
-  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Str>(words)) -> proj(words) Str | Finished {
+  bind#42 let lengths: Mut List<Int> = call map(Mut It, (T) [E] -> U)@std.core.seq<ListIter<Str>(words), Str in words, Int, ()>(tuple(), call iter@std.core.list<Str>(read words), lambda(lent __leff0_: (), lent w: Str in words) -> Int {
+    value call size@std.core.string(borrow_as[Str in words -> Str](read w))
+  }, lambda(lent __fx0_: (), lent_mut __a0_: Mut ListIter<Str>(words)) -> Str in words | Finished {
     value call next(Mut ListIter<T>(?l))@std.core.list(read __a0_)
   })
   call println(Str)@std.core.console(read __handle~2, concat("5. lengths: ", call to_str(Int)@std.core.basic(call reduce(Mut It, A, (A, T) [E] -> A)@std.core.seq<ListIter<Int>(lengths), Int, Int, ()>(tuple(), call iter@std.core.list<Int>(drop_mut(read lengths)), 0, lambda(lent __leff0_: (), lent acc: Int, lent n: Int) -> Int {

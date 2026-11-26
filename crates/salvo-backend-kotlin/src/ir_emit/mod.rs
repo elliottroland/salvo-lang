@@ -1419,7 +1419,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // A wrapper union: one arm's payload (the arm may itself be a
             // union), or a sub-union rewrapped.
             // [proj-mixed] The arm itself first, then one of its runtime
-            // type: `proj(xs) Str | Str` keeps a projection arm beside the
+            // type: `Str in xs | Str` keeps a projection arm beside the
             // owned arm of the same erased type, told apart by projectness.
             let at = from_arms
                 .iter()
@@ -2132,8 +2132,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [kt-mixed-arg] [proj-mixed-eq] For each argument of the call of `id`, the Kotlin
     /// type of its arms' value where the argument is a mixed union
-    /// (`proj(xs) Str | Str`: two or more arms Kotlin renders alike) given
-    /// at a top-level occurrence of a type variable (`proj(?r) T?`, `T`)
+    /// (`Str in xs | Str`: two or more arms Kotlin renders alike) given
+    /// at a top-level occurrence of a type variable (`(T in ?r)?`, `T`)
     /// the call binds to the element (`eq<Str>(u, w)`), so it is passed as
     /// that value: Salvo compares and hands on a mixed value as the value
     /// its arm holds, where the wrappers would tell a view from an owned
@@ -2264,7 +2264,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let mut out = Vec::new();
                     let mut identity = true;
                     // [proj-mixed] Arms alike but for a borrow are one arm of
-                    // the copy (`copy(proj(xs) Str | Str)` is a `Str`): each
+                    // the copy (`copy(Str in xs | Str)` is a `Str`): each
                     // lands in the result's arm it is alike to.
                     let res: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                     let collapsed = res.len() < n;
@@ -2557,7 +2557,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // means `(A|B|C)` and a nested `((A|B|C))` both render identically,
         // so this also absorbs a single-arm wrapper around the same union.)
         // [proj-mixed] Unless it reorders arms Kotlin renders alike: `Str |
-        // proj Str` into `proj Str | Str` swaps the wrapper's tags.
+        // Str in _` into `Str in _ | Str` swaps the wrapper's tags.
         let permuted = from_arms.len() == to_arms.len()
             && from_arms.len() >= 2
             && from_arms.iter().any(|a| a.is_proj())
@@ -3004,8 +3004,8 @@ fn assigned_in(b: &Block, whole: bool) -> HashSet<Local> {
     out
 }
 
-/// [kt-mixed-arg] The type variable at `t`'s top level: `T`, `proj(?r) T`,
-/// `proj(?r) T?`, any qualifiers stripped.
+/// [kt-mixed-arg] The type variable at `t`'s top level: `T`, `T in ?r`,
+/// `(T in ?r)?`, any qualifiers stripped.
 fn top_var(t: &Ty) -> Option<String> {
     let st = salvo_core::types::spread_union_quals(t);
     let vs = st.value_arms();

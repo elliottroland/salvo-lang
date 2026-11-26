@@ -20,7 +20,7 @@ fn both_read(list: List<Str>, t: Str) [Console] -> None {
     println("${t} of ${size(list)}")
 }
 
-fn report(list: Mut List<Str>, t: proj(list) Str) [Console] -> None => list: Mut, t {
+fn report(list: Mut List<Str>, t: Str in list) [Console] -> None => list: Mut, t {
     println(t)
     remove_first(list)
     println(size(list))
@@ -49,11 +49,11 @@ fn main() [use] -> None {
 //--- a_read_only_result_answered_by_an_if
 // [proj-readonly-return] Projections.md's `pick`: a join of borrows of two
 // roots, answered by one `if`.
-fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs | ys) Str? {
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> (Str in (xs | ys))? {
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
 
-fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs | ys) Str {
+fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> Str in (xs | ys) {
     return if left { get(xs, 0) ?: unreachable!() } else { get(ys, 0) ?: unreachable!() }
 }
 
@@ -77,7 +77,7 @@ fn main() [use] -> None {
 struct Player canbe Mut { hp: Int }
 struct Team canbe Mut { squad: List<Mut Player> }
 
-fn bump(squad: List<Mut Player>, p: proj(squad) Mut Player) -> None {
+fn bump(squad: List<Mut Player>, p: Mut Player in squad) -> None {
     p.hp = p.hp + size(squad)
 }
 
@@ -113,7 +113,7 @@ fn main() [use] -> None {
 //--- a_local_reassigned_from_a_loops_element_is_returned
 // [proj-readonly-return] A projection local reassigned from a `for`'s
 // element, returned under the walked list's root.
-fn longest(names: List<Str>) -> proj(names) Str {
+fn longest(names: List<Str>) -> Str in names {
     let best = get(names, 0) ?: return ""
     for n in names {
         if size(n) > size(best) { best = n }

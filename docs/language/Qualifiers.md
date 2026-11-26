@@ -530,7 +530,7 @@ what you want.
 ## Arguments and spacing
 
 Some qualifiers take arguments: constants (`InRange(0, 100) Int`), the
-value a claim is about (`KeyOf(m) Str`, `proj(xs) T`), or the function a
+value a claim is about (`KeyOf(m) Str`, `T in xs`), or the function a
 claim was made with (`Heap<T>(?cmp) Mut List<T>`). The arguments are in
 parentheses that touch the qualifier's name, with nothing between, as a
 call's do; the type the qualifier applies to comes after a space. The
@@ -547,9 +547,9 @@ fn ranged(n: InRange(0, 100) Int) -> None {
 ```
 
 So a qualifier written against a type is an error naming the space:
-`Mut(Str)` reads as `Mut` given an argument, and `proj(xs)T` lacks the
-space before `T`. A space before a qualifier's arguments is an error too
-where the parentheses can only be arguments, as in `proj (xs) T` or
+`Mut(Str)` reads as `Mut` given an argument, and `InRange(0, 9)Int` lacks
+the space before `Int`. A space before a qualifier's arguments is an error too
+where the parentheses can only be arguments, as in `Heap<T> (?cmp)` or
 `InRange (0, 100) Int`. The same rule holds for every name with an argument
 list, a function call or declaration among them, so a Rust or Kotlin reader
 writes these the way they already would. A qualifier's type arguments
@@ -628,7 +628,7 @@ fn hit(s: Healthy Mut P, squad: List<Healthy Mut P>) -> None => s: Mut {
         let _hp = need(s)                 // tested again: Healthy
     }
     let p = get(squad, 0) ?: return
-    p.hp = 0                              // p is a proj(squad) Mut P,
+    p.hp = 0                              // p is a Mut P in squad,
                                           // squad a List<Mut P>
 }
 ```
@@ -651,7 +651,7 @@ the qualifier, or declare the field without it and test it where it
 matters. A call that keeps the qualifier is no such write: `add` makes a
 list non-empty, so `add(t.members, p)` with `members: NonEmpty Mut List<P>`
 is accepted, as is a call that keeps its parameter (`=> p`). A view's
-writable projection field (`p: proj(r) Healthy Mut P`) follows the same
+writable projection field (`p: Healthy Mut P in r`) follows the same
 rule, since the view's declaration fixes it:
 
 ```salvo
@@ -910,7 +910,7 @@ So a struct's body, a named union's, or an opaque type's `{ … }` body, may
 hold refinements about that type:
 
 ```salvo
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), proj(self) T> {
+export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self> {
     // Adding an element makes the list non-empty.
     refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }

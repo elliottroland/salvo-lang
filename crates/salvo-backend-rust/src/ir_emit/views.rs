@@ -1,5 +1,5 @@
 //! [rs-view] A writable view on Rust is its **positions**: a struct holding
-//! a `proj(d) Mut X` field stores, for that field, the path from the view's
+//! a `Mut X in d` field stores, for that field, the path from the view's
 //! root to the field's place (`()` for the whole root, `(usize, usize)` for a
 //! run of an array root), never a borrow. A fn taking a view receives its
 //! root alongside, as a hidden parameter after the declared ones; a fn

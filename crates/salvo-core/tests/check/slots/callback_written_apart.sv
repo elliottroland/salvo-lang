@@ -1,10 +1,9 @@
 // [proj-type-var] [proj-type-arg] [proj-root-slot] What a callback's bare
 // `T` is given: written as the list's elements are (`List<T>` beside `(x:
 // T)`, std's `map`), the projection `T` binds, so `(p) -> p` collects views
-// of the list's root; written apart from the elements' slot (`List<proj(?root)
-// T>` beside `(x: T)`), the element itself, lent read-only, so `(p) ->
+// of the list's root; written apart from the elements' slot (`List<T in ?root>` beside `(x: T)`), the element itself, lent read-only, so `(p) ->
 // copy(p)` collects values and `(p) -> p` is refused; a writing `(x: Mut
-// T)` is given the place. An unslotted `Mut List<proj(list) T>` result over an
+// T)` is given the place. An unslotted `Mut List<T in list>` result over an
 // owned list of `Mut` elements holds places in it, as the slotted form's
 // did.
 
@@ -23,7 +22,7 @@ fn main() -> None {
 //--- written_apart_hands_on_the_element
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn lmap<T, U>(list: List<proj(?root) T>, f: (x: T) -> U) -> Mut List<U> => list, f {
+fn lmap<T, U>(list: List<T in ?root>, f: (x: T) -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -42,8 +41,8 @@ fn main() -> None {
 //--- an_unslotted_filter_over_an_owned_list_holds_places
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn ufilter<T>(list: List<T>, keep: (x: T) -> Bool) -> Mut List<proj(list) T> => list, keep {
-    let out: Mut List<proj(list) T> = Mut List()
+fn ufilter<T>(list: List<T>, keep: (x: T) -> Bool) -> Mut List<T in list> => list, keep {
+    let out: Mut List<T in list> = Mut List()
     for x in list {
         if keep(x) {
             add(out, x)
@@ -63,7 +62,7 @@ fn main() -> None {
 //--- written_apart_a_writing_callback_keeps_the_place
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn lmapw<T, U>(list: List<proj(?root) T>, f: (x: Mut T) -> U) -> Mut List<U> => list, f {
+fn lmapw<T, U>(list: List<T in ?root>, f: (x: Mut T) -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -85,7 +84,7 @@ fn main() -> None {
 // owned parameter type, are lent: answering one gives it away.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn lmap<T, U>(list: List<proj(?root) T>, f: (x: T) -> U) -> Mut List<U> => list, f {
+fn lmap<T, U>(list: List<T in ?root>, f: (x: T) -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -131,7 +130,7 @@ fn main() -> None {
 // or a block's tail is answered too.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn lmap<T, U>(list: List<proj(?root) T>, f: (x: T) -> U) -> Mut List<U> => list, f {
+fn lmap<T, U>(list: List<T in ?root>, f: (x: T) -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -177,7 +176,7 @@ fn main() -> None {
 // change to either root reaches it; a writable list stays invariant.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+fn either<T>(list: List<T>, d: T) -> T in d => list, d {
     return d
 }
 
@@ -187,7 +186,7 @@ fn main() -> None {
     let views = filter(squad, (q) -> q.hp < 5)
     let b = get(bench, 0) ?: unreachable!()
     let e = either(views, b)
-    //~ type[proj(squad | bench) Mut Player]
+    //~ type[Mut Player in (squad | bench)]
     type?(e)
     //~ error[proj-handle:several-roots]
     e.hp = 3
@@ -201,7 +200,7 @@ fn main() -> None {
 // names: a change to the list's root ends it, as one to the argument's does.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+fn either<T>(list: List<T>, d: T) -> T in d => list, d {
     return d
 }
 

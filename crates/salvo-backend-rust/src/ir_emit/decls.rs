@@ -43,7 +43,7 @@ pub(crate) fn fn_ty_param_mode(t: &Ty, i: usize) -> PassMode {
     }
 }
 
-/// The names a `proj(...)`/`proj(...)` qualifier says a type borrows from.
+/// The names an `in …` qualifier says a type borrows from.
 pub(crate) fn proj_sources(t: &Ty, out: &mut Vec<String>) {
     match t {
         Ty::Qualified { quals, base } => {
@@ -144,7 +144,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Qualified { quals, base } => {
                 // [proj-type] A plain read-only `proj` renders as a borrow
                 // of its base, `Mut` riding along as part of the element
-                // type (never `&mut`): `proj Mut T` is `&T`, not a handle.
+                // type (never `&mut`): `Mut T in _` is `&T`, not a handle.
                 if quals.iter().any(|q| q.name == "proj") && !is_copy_ty(base) {
                     let lt = self.f.lt.clone().map(|l| format!("{l} ")).unwrap_or_default();
                     let saved = self.f.lt.take();
@@ -1420,7 +1420,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
-        // [proj-anchor] A handle parameter `a: proj(c) Mut T` is a position in
+        // [proj-anchor] A handle parameter `a: Mut T in c` is a position in
         // its container parameter, which the callee already takes: the
         // container is passed once and every handle into it indexes it, so
         // two handles may coincide.
@@ -1437,7 +1437,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ps.push(format!("{c}: {pt_text}"));
                 let steps = self.steps_of_value(&pt, &c);
                 // [proj-anchor] An anchor that is itself a handle parameter
-                // (`a: proj(al)`, `al: proj(lib)`): the handle is a path in
+                // (`a: in al`, `al: in lib`): the handle is a path in
                 // the anchor's own container, through the anchor's path.
                 let handle = match self.handle_of(&params[k].local.0) {
                     Some(super::paths::HandleBinding::Total(h)) => {

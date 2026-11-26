@@ -1,4 +1,4 @@
-// [proj-mixed-eq] [proj-mixed] A mixed union (`proj(xs) Str | Str`) bound
+// [proj-mixed-eq] [proj-mixed] A mixed union (`Str in xs | Str`) bound
 // to a type variable, run: where every occurrence of the variable is a
 // top-level parameter (std's `eq`, filled for an implicit too) each
 // argument is handed on as its arm's value (on Rust lent as a borrow of
@@ -52,7 +52,7 @@ fn main() [use] {
     let w = get(xs, 5) ?: label(3)
     println(same(u, w))
     println(eq(u, w))
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 1) ?: unreachable!())
     println(contains(ms, w))
     println(eq(u, label(3)))
@@ -96,11 +96,11 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn twin<T>(a: proj(?r) T, b: proj(?r) T, ?to_str: (T) -> Str) -> Str {
+fn twin<T>(a: T in ?r, b: T in ?r, ?to_str: (T) -> Str) -> Str {
     return "${to_str(a)}/${to_str(b)}"
 }
 
-fn pick<T>(a: proj(?s) T, b: proj(?s) T) -> proj(?s) T {
+fn pick<T>(a: T in ?s, b: T in ?s) -> T in ?s {
     return b
 }
 
@@ -129,7 +129,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     add(ms, label(3))
     let u = get(xs, 5) ?: label(3)
@@ -171,7 +171,7 @@ fn main() [use] {
     let w = get(xs, 9) ?: label(2)
     show(u)
     show(w)
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, u)
     add(ms, w)
     show_all(ms)
@@ -185,20 +185,20 @@ fn main() [use] {
 //= 2
 
 //--- a_place_in_a_list_of_mixed_values_is_the_element
-// [rs-place] `second`'s place of an element of `List<proj(xs) Str | Str>`
+// [rs-place] `second`'s place of an element of `List<Str in xs | Str>`
 // is a path into the list (`Owned`), read as the union it holds.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
 }
 
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, label(3))
     add(ms, get(xs, 1) ?: unreachable!())
     let s = second(ms) ?: label(7)
@@ -206,7 +206,7 @@ fn main() [use] {
     add(ms, label(4))
     let t = second(ms)
     if t is None { println("none") } else { println(t) }
-    let one: Mut List<proj(xs) Str | Str> = Mut List()
+    let one: Mut List<Str in xs | Str> = Mut List()
     add(one, label(1))
     println(second(one) ?: label(9))
 }
@@ -239,7 +239,7 @@ fn main() [use] {
     let w = get(squad, 7) ?: mk(2)
     println(same(u, w))
     println(eq(u, w))
-    let ms: Mut List<proj(squad) P | P> = Mut List()
+    let ms: Mut List<P in squad | P> = Mut List()
     add(ms, u)
     add(ms, mk(5))
     println(contains(ms, mk(5)))
@@ -256,7 +256,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn pick(xs: List<Str>, i: Int) -> proj(xs) Str | Str | None => xs {
+fn pick(xs: List<Str>, i: Int) -> Str in xs | Str | None => xs {
     if i > 5 { return None }
     return get(xs, i) ?: label(i)
 }

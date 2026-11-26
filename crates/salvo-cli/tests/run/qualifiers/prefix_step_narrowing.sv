@@ -6,7 +6,7 @@
 
 //--- a_string_reader_over_a_claimed_cursor
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

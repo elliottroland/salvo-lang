@@ -255,7 +255,7 @@ What an `iter fn` may be:
 
 - It may have any name and any number of parameters (named types; no
   variadics, no implicits yet), and must return `Emitted T | Finished`, or
-  `Emitted (proj(xs) T) | Finished` when it emits borrowed elements of its
+  `Emitted (T in xs) | Finished` when it emits borrowed elements of its
   parameter `xs`.
 - An `iter fn` whose `state` would hold a linear value is refused: the
   struct would have to be linear and have a discharger, and the compiler
@@ -311,13 +311,13 @@ The iterator is a view of `c`, and `It` binds it with its root, the place
 `c` is given.
 
 std's containers state that in their instance: `List<T> : Iter<self,
-ListIter<T>(self), proj(self) T>`, and the same for `Deque`. The iterator
+ListIter<T>(self), T in self>`, and the same for `Deque`. The iterator
 `iter` mints views the list it was given (`ListIter<T>(self)`), and its
-elements are places in that list (`proj(self) T`). What the call reads is
+elements are places in that list (`T in self`). What the call reads is
 the `iter` that fills the pair (the instance is checked against it at the
 type, up to its roots and `proj`). A function over any source writes no
 roots for it: at `total(squad, …)` the call binds `It` to `ListIter<Mut
-Player>(squad)` and `T` to `proj(squad) Mut Player`, when the body mints
+Player>(squad)` and `T` to `Mut Player in squad`, when the body mints
 its walks from `c` alone (it names `c` only in `for x in c` or `iter(c)`,
 and keeps it). A body that walks a copy of `c`, or takes two sources, binds
 no places, and its elements are read as values. Writing those places is
@@ -347,12 +347,12 @@ that walks data declares the value it views as its root and answers
 projections into it, not into itself:
 
 ```salvo
-struct ListIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>,
+struct ListIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l,
     at: Int
 }
 
-fn next<T>(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut
+fn next<T>(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut
 ```
 
 So advancing an iterator poisons nothing it has handed out, and over a list
@@ -370,7 +370,7 @@ places, whatever it is called. A function called `next` whose result lies
 anywhere else hands out none.
 
 ```salvo
-fn skip_one<T>(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn skip_one<T>(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
     let _ = next(p)
     return next(p)
 }

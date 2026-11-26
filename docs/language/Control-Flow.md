@@ -222,11 +222,11 @@ name.
 
 ### A borrowed subject
 
-A subject may be a *borrowed* union, `proj (A | B)`: a `proj` parameter, an
+A subject may be a *borrowed* union, `(A | B) in _`: a `proj` parameter, an
 element of a list of unions met in a `for`, a map entry's value (see
 [Projections](Projections.md#projections-as-parameters)).
 The `when` matches the union's arms, and each arm stays borrowed: inside
-`is A` the subject is a `proj A`, so its fields can be read without copying
+`is A` the subject is a `A in _`, so its fields can be read without copying
 anything, and they read as borrows too.
 
 ```salvo
@@ -238,9 +238,9 @@ namespace Json {
 
 type Json = Json.Str | Json.Number | Json.Null
 
-fn to_str(json: proj Json) -> Str {
+fn to_str(json: Json in _) -> Str {
     return when json {
-        is .Str { "\"${json.value}\"" }   // `json` is a `proj Json.Str`
+        is .Str { "\"${json.value}\"" }   // `json` is a `Json.Str in _`
         is .Number { "${json.value}" }
         is .Null { "null" }
     }
@@ -252,8 +252,8 @@ cover several (`is .Str | .Null`, a borrowed union of the two), and a binding
 binds the borrowed arm. What a borrow cannot do, a narrowed borrow cannot do
 either: assigning a field of `json` in `is .Str`, or passing it where the
 value is consumed or mutated, needs `copy(json)` first. A borrow of a union is
-a borrow of whichever arm it holds, so `proj (A | B)` is usable as `(proj A) |
-(proj B)`.
+a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
+(B in _)`.
 
 Only a read-only borrow reads through to the arms this way. A writable
 projection of a union (what `get` gives over a `List<Mut A | Mut B>`) cannot
@@ -470,7 +470,7 @@ advance" loop is:
 
 ```salvo
 struct Cursor(r) canbe Mut {
-    text: proj(r) Str
+    text: Str in r
     pos: Idx(text) Int
 }
 
@@ -559,7 +559,7 @@ subject once. Inside its body a leading-dot `.name` is the subject's member:
 
 ```salvo
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Int
 }
 
@@ -912,7 +912,7 @@ and the `!` says the build can break.
 
 ```salvo
 struct Parsing(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -939,13 +939,12 @@ fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
 - **The type is the whole type**, every qualifier included (`proj`, `Mut`,
   claims such as `Idx(str)`), written with a borrow first and the rest in name
   order. The order you write them in `type!` does not matter. A projection
-  shows its roots (`proj(xs | ys) Str`), and a view struct its own
-  (`ListIter<proj(squad) Mut Player>(hurt)`). The roots are part of the
-  type `type!` checks: `type!(w: proj(xs) Str)` fails for a `proj(xs | ys)
-  Str`, and a `proj` written without roots is refused, as in a local's
+  shows its roots (`Str in (xs | ys)`), and a view struct its own
+  (`ListIter<Mut Player in squad>(hurt)`). The roots are part of the
+  type `type!` checks: `type!(w: Str in xs)` fails for a `Str in (xs | ys)`, and a `proj` written without roots is refused, as in a local's
   type.
   A call's result is in the caller's places: after `let p = get(squad,
-  0)`, `p` is `proj(squad) Mut Player`.
+  0)`, `p` is `Mut Player in squad`.
 - **A claim is compared by the value it is about**, not by its spelling: in
   the example, `Idx(str)` and `Idx(parsing.str)` are one claim, because the
   destructured `str` is `parsing.str`. A claim about another cursor's `str`

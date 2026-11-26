@@ -9,7 +9,7 @@
 struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -26,26 +26,26 @@ fn one(w: Window<Mut Cell>(?d), ws: List<Window<Mut Cell>(?d)>) -> None {
     //~ type[Window<Mut Cell>(d)]
     type?(w)
     for x in ws {
-        //~ type[proj(ws) Window<Mut Cell>(d)]
+        //~ type[Window<Mut Cell>(d) in ws]
         type?(x)
         let _y = x
     }
 }
 fn second(teams: List<Team>) -> Int => teams {
     let p = get((get(teams, 0) ?: return 0).members, 1) ?: return 0
-    //~ type[proj(teams) Mut P]
+    //~ type[Mut P in teams]
     type?(p)
     return p.hp
 }
 fn main() -> None {
     let squad = Mut List(Mut P { name: "a", hp: 1 })
     let n = reduce(filtering(iter(squad), (q) -> q.hp > 0), 0, (a, p) -> {
-        //~ type[proj(squad) P]
+        //~ type[P in squad]
         type?(p)
         a + p.hp })
     let ws = List("w")
     let w = get((ws: -NonEmpty), 0) ?: unreachable!()
-    //~ type[proj(ws) Str]
+    //~ type[Str in ws]
     type?(w)
     let q = Mut Deque { items: array_of(Mut Cell { v: 0 }, Mut Cell { v: 0 }), head: 0, len: 2 }
     let b = Bag { ws: List(window(q, 0), window(q, 1)), n: 2 }
@@ -57,7 +57,7 @@ fn main() -> None {
 //--- a_view_parameters_field_takes_only_its_roots
 // [proj-root-slot] A view parameter's root slot is in its type, so its field
 // takes a string in that slot and no other parameter's.
-struct Cursor(r) canbe Mut { str: proj(r) Str, pos: Int }
+struct Cursor(r) canbe Mut { str: Str in r, pos: Int }
 fn set(cursor: Mut Cursor(?r), same: Cursor(?r), other: Cursor(?o)) -> None => cursor: Mut, same, other {
     cursor.str = same.str
     //~ error[var-no-widen:assign-mismatch]
@@ -75,7 +75,7 @@ fn main() [use] -> None {
     let ys = Mut List("a", "b")
     let s = get(ys, 0) ?: unreachable!()
     let t = get((ys: -NonEmpty), 1) ?: unreachable!()
-    //~ type[proj(ys) Str]
+    //~ type[Str in ys]
     type?(t)
     println(t)
     add((ys: -NonEmpty), "c")

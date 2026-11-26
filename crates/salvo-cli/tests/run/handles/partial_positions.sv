@@ -9,7 +9,7 @@ fn main() [use] {
     let xs = Mut List("a", "b")
     let ys = Mut List("y")
     let t = (get(xs, 1) ?: unreachable!(), get(ys, 0) ?: "none")
-    let u: (proj(xs) Str, proj(ys) Str) = (get(xs, 0) ?: unreachable!(), get(ys, 4) ?: "none")
+    let u: (Str in xs, Str in ys) = (get(xs, 0) ?: unreachable!(), get(ys, 4) ?: "none")
     add(xs, "c")
     println(t.1)
     println(u.1)
@@ -23,8 +23,8 @@ fn main() [use] {
 
 //--- a_struct_literal_over_two_roots_reads_the_unchanged_field
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn main() [use] {
@@ -48,8 +48,8 @@ fn main() [use] {
 struct Num { n: Int }
 
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn last_of<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
@@ -85,7 +85,7 @@ fn main() [use] {
     let hit = get(xs, 1) ?: label(1)
     let miss = get(xs, 7) ?: label(7)
     when hit {
-        is proj Str { println("view ${hit}") }
+        is Str in _ { println("view ${hit}") }
         is Str { println("own ${hit}") }
     }
     if miss is Str {
@@ -94,7 +94,7 @@ fn main() [use] {
     }
     add(xs, "d")
     if miss is Str { println("after ${miss}") }
-    if hit is proj Str { println("hit was a view") }
+    if hit is Str in _ { println("hit was a view") }
     println(size(xs))
 }
 //= stdout
@@ -118,7 +118,7 @@ fn main() [use] {
     let i = 0
     while i < 2 {
         let d = label(i)
-        let views: Mut List<proj(xs | d) Str> = Mut List()
+        let views: Mut List<Str in (xs | d)> = Mut List()
         add(views, get(xs, 0) ?: unreachable!())
         add(views, d)
         println(views)

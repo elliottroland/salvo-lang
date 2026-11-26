@@ -96,7 +96,7 @@ makes type-directed lowering possible where one generic template could not
 express it. The standard library's `copy` is the canonical example:
 
 ```salvo
-intrinsic fn copy<T>(value: proj(?root) T) -> T => value
+intrinsic fn copy<T>(value: T in ?root) -> T => value
 ```
 
 A backend that does not implement an intrinsic fn, or cannot lower it for a

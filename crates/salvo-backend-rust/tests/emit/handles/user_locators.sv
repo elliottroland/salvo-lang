@@ -19,7 +19,7 @@ fn size<T>(list: ArrayList<T>) -> Int {
 }
 
 //~ emits: pub fn get<T: Clone>(list: &crate::ArrayList<T>, mut i: i32) -> Option<usize> {
-fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
+fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     //~ emits: return Some({ let __i_ = crate::index::SalvoIx(((i) as usize), "main:19:43"); let _ = &list.items[__i_]; __i_.0 });
     if i is Idx(list) { return list.items[i] }
     return None
@@ -54,7 +54,7 @@ fn size<T>(list: ArrayList<T>) -> Int {
     return list.len
 }
 
-fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
+fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     if i is Idx(list) { return list.items[i] }
     return None
 }
@@ -66,7 +66,7 @@ fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T>(list) => list {
 struct Table canbe Mut { buckets: Mut ArrayList<Mut ArrayList<Mut Entry>> }
 
 //~ emits: pub fn find(t: &crate::main::Table, key: &str) -> Option<(usize, usize)> {
-fn find(t: Table, key: Str) -> proj(t) Mut Counter? {
+fn find(t: Table, key: Str) -> (Mut Counter in t)? {
     let bucket = get(t.buckets, 0) ?: unreachable!()
     //~ emits: let mut __pass__2_: crate::std_core_array::ArrayIter<'_, crate::main::Entry> = crate::main::iter(&t.buckets.items[__h1__]);
     //~|     loop {
@@ -96,7 +96,7 @@ fn size<T>(list: ArrayList<T>) -> Int {
     return list.len
 }
 
-fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
+fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     if i is Idx(list) { return list.items[i] }
     return None
 }
@@ -107,7 +107,7 @@ fn iter<T>(list: ArrayList<T>) -> Mut ArrayIter<T>(list) => list {
 
 struct Table canbe Mut { buckets: Mut ArrayList<Mut ArrayList<Mut Entry>> }
 
-fn find(t: Table, key: Str) -> proj(t) Mut Counter? {
+fn find(t: Table, key: Str) -> (Mut Counter in t)? {
     //~ emits 1: crate::main::get(&t.buckets, 0i32)
     //~ emits: = crate::main::iter(&t.buckets.items[__q1__]);
     for e in get(t.buckets, 0) ?: unreachable!() {
@@ -131,7 +131,7 @@ fn iter<T>(s: Stack<T>) -> Mut ListReversedIter<T>(s) => s {
 }
 
 //~ emits: pub fn find(s: &crate::main::Stack<crate::main::Entry>, key: &str) -> Option<usize> {
-fn find(s: Stack<Mut Entry>, key: Str) -> proj(s) Mut Entry? {
+fn find(s: Stack<Mut Entry>, key: Str) -> (Mut Entry in s)? {
     //~ emits: = crate::std_core_list::next__ListReversedIter_(&mut __pass__1_);
     //~ emits: let __li1__ = crate::seq::index_in(&s.items, __emitted__3_);
     for e in s {
@@ -151,12 +151,12 @@ struct Bag<T> canbe Mut {
     items: Mut List<T>
 }
 
-struct Skip<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>,
+struct Skip<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l,
     at: Int
 }
 
-fn next<T>(p: Mut Skip<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut Skip<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -169,7 +169,7 @@ fn iter<T>(b: Bag<T>) -> Mut Skip<T>(b) => b {
     return Mut Skip<T> { items: b.items, at: 0 }
 }
 
-fn find(b: Bag<Mut Entry>, key: Str) -> proj(b) Mut Entry? {
+fn find(b: Bag<Mut Entry>, key: Str) -> (Mut Entry in b)? {
     //~ emits: let mut __pass__1_: crate::main::Skip<'_, crate::main::Entry> = crate::main::iter(b);
     //~ emits: = crate::main::next(&mut __pass__1_);
     //~ emits: let __li1__ = crate::seq::index_in(&b.items, __emitted__3_);
@@ -195,7 +195,7 @@ fn iter<T>(t: Two<T>) -> Mut ListIter<T>(t) => t {
     return iter(t.b)
 }
 
-fn find(t: Two<Mut Entry>, key: Str) -> proj(t) Mut Entry? {
+fn find(t: Two<Mut Entry>, key: Str) -> (Mut Entry in t)? {
     for e in t {
         //~ refused[rs-loc:returns-non-anchor-handle]
         if e.key == key { return e }
@@ -217,7 +217,7 @@ fn iter<T>(s: Stack<T>) -> Mut ListIter<T>(s) => s {
     return iter(s.items)
 }
 
-fn best(s: Stack<Mut Entry>) -> proj(s) Mut Entry? {
+fn best(s: Stack<Mut Entry>) -> (Mut Entry in s)? {
     for e in s {
         let b = e
         for f in s {
@@ -245,7 +245,7 @@ fn iter<T>(s: Stack<T>) -> Mut ListIter<T>(s) => s {
 
 struct Table canbe Mut { stacks: Mut Array<Mut Stack<Mut Entry>> }
 
-fn find(t: Table, key: Str) -> proj(t) Mut Entry? {
+fn find(t: Table, key: Str) -> (Mut Entry in t)? {
     for e in t.stacks[0] {
         //~ refused[rs-loc:returns-non-anchor-handle]
         if e.key == key { return e }

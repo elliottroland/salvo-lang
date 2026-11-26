@@ -5,31 +5,31 @@ struct Person canbe Mut {
     name: Str
 }
 
-// [proj-anywhere] `proj(p)` is an ordinary qualifier now, writable
+// [proj-anywhere] `in p` is an ordinary qualifier now, writable
 // wherever a type appears: the old return prefix and the union-arm spelling
-// mean the same thing, and a parameter may take a root slot, `proj(?root)`.
-fn head_a(list: List<Person>) [] -> proj(list) Person? => list {
+// mean the same thing, and a parameter may take a root slot, `in ?root`.
+fn head_a(list: List<Person>) [] -> (Person in list)? => list {
     return first(list)
 }
 
-fn head_b(list: List<Person>) [] -> (proj(list) Person)? => list {
+fn head_b(list: List<Person>) [] -> (Person in list)? => list {
     return first(list)
 }
 
-fn hold(p: proj(?root) Person) [] -> Int => p {
+fn hold(p: Person in ?root) [] -> Int => p {
     return 1
 }
 
 // [proj-root] A read-only `proj` result with no root borrows from every
 // kept non-scalar parameter; one that keeps none has nothing to borrow from.
-fn head_c(list: List<Person>) [] -> proj(list) Person? => list {
+fn head_c(list: List<Person>) [] -> (Person in list)? => list {
     return None
 }
 
 // [proj-anywhere] The source must be a parameter — checked for every
 // occurrence, so a tuple borrowing from two parameters names each.
 //~ error[proj-infer:not-a-param]
-fn head_d(list: List<Person>) [] -> (proj(nope) Person)? => list {
+fn head_d(list: List<Person>) [] -> (Person in nope)? => list {
     return first(list)
 }
 
@@ -38,7 +38,7 @@ fn head_d(list: List<Person>) [] -> (proj(nope) Person)? => list {
 // into a consuming position.
 fn eat_person(p: Person) [] -> None => !p {}
 
-fn hold_and_move(p: proj(?root) Person) [] -> Int => p {
+fn hold_and_move(p: Person in ?root) [] -> Int => p {
     //~ error[proj-consume:moved]
     eat_person(p)
     return 1
@@ -49,7 +49,7 @@ fn hold_and_move(p: proj(?root) Person) [] -> Int => p {
 // [proj-field] Any struct may hold a `proj` field; it is written without a
 // source — each literal decides what it projects.
 struct View<T>(r) canbe Mut {
-    items: proj(r) List<T>,
+    items: List<T> in r,
     at: Int
 }
 
@@ -64,7 +64,7 @@ fn advance<T>(v: Mut View<T>(?r)) -> Int => v: Mut {
 
 struct Bad<T> {
     //~ error[proj-field:source-named]
-    items: proj(x) List<T>
+    items: List<T> in x
 }
 
 // [proj-infer] A constructed view is an owned object: it may be advanced
@@ -105,10 +105,10 @@ fn a_read_only_projection_may_not(vs: List<View<Int>(?r)>) {
     advance(v)
 }
 
-// [proj-readonly] A parameter written with a top-level `proj Mut` is a
+// [proj-readonly] A parameter written with a top-level `Mut … in _` is a
 // writable projection the caller hands in, the same as a kept `Mut`
 // parameter: the body may write through it.
-fn rename_through(p: proj(?root) Mut Person) -> None {
+fn rename_through(p: Mut Person in ?root) -> None {
     p.name = "x"
 }
 
@@ -118,7 +118,7 @@ fn rename_both(vs: List<Mut Person>) -> None {
     rename_through(mine)
 }
 
-fn read_nested(xs: List<proj(?root) Mut Str>) -> Int {
+fn read_nested(xs: List<Mut Str in ?root>) -> Int {
     return 0
 }
 
@@ -136,7 +136,7 @@ fn a_view_keeps_its_source_alive(xs: List<Int>) => !xs {
 // [proj-infer] A root written on a nested position must cover what the
 // body lends: a result rooted in `a` cannot answer `b`'s elements.
 //~ error[proj-infer:lends-disagree]
-fn mk<T>(a: List<T>, b: List<T>) -> Mut List<proj(a) T> => a, b {
+fn mk<T>(a: List<T>, b: List<T>) -> Mut List<T in a> => a, b {
     return filter(b, (x) -> true)
 }
 
@@ -165,8 +165,8 @@ fn a_written_proj_entry_keeps_and_declares(xs: List<Int>, tag: Str) [Src] => !xs
 // user decisions 2026-09-24): two *read* handles coexist; mutating through
 // one handle poisons a sibling derivation of the container; the acting
 // handle itself survives its own mutation (its storage did not move). std's
-// `get` is a derived optional read-only projection (`proj(list) T`), and its
-// `get` the mint of a mutable handle (`proj(list) T`) [proj-handle].
+// `get` is a derived optional read-only projection (`T in list`), and its
+// `get` the mint of a mutable handle (`T in list`) [proj-handle].
 struct Counter canbe Mut {
     n: Int
 }

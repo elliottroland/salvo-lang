@@ -514,7 +514,7 @@ Conventions:
     emission (`ir_emit/send.rs`); a call's argument and result types say
     which caller parameters are involved, conservatively.
   * Only those parameters: a generic fn whose closures are all passed to
-    `&mut dyn FnMut` slots is unchanged, so a borrow (`proj T`) still
+    `&mut dyn FnMut` slots is unchanged, so a borrow (`T in _`) still
     instantiates it.
 * [backend-never-wrong] A **`fns` group in a struct field** is still a
   codegen error: a bundle of functions has no single type to store. The
@@ -658,7 +658,7 @@ references; the Rust backend spells the modes mechanically:
   variable).
 * [rs-repoint] [fate-link] **A re-pointed view gets a Rust variable per live
   range** (2026-10-14, ROADMAP 0v). Salvo lets a local holding a view (any
-  type with a borrow in it: `List<proj Str>`, `proj Str`, a borrowing struct
+  type with a borrow in it: `List<Str in _>`, `Str in _`, a borrowing struct
   such as `ListIter<'_, T>`) be assigned a view of another source, its links
   following the assignment; Rust gives a variable one type and so one
   lifetime, and every borrow ever stored in it is held while the variable is
@@ -688,7 +688,7 @@ references; the Rust backend spells the modes mechanically:
   writes), so a missed split leaves the one variable rather than a wrong one.
   Since an unannotated local's type fixes its roots at its initializer
   ([var-no-widen]), a re-point to another root needs a written type that
-  names both (`let s: proj(mine | ws) Str`), which only a single
+  names both (`let s: Str in (mine | ws)`), which only a single
   projection takes: a container of views keeps its elements' roots, so a
   list of views is re-pointed within one root only.
   Chosen over an owned copy at the borrowing assignment, which would be a
@@ -728,7 +728,7 @@ references; the Rust backend spells the modes mechanically:
 The `proj` rules of LANGUAGE_SPEC.md ([proj-type] [proj-readonly-return]
 [proj-anywhere] [proj-readonly] [proj-field] [proj-infer] [iter-yield-proj])
 are the one place Salvo's source states a borrow, and this backend has
-**one rendering rule**: `proj X` *is* `&X` (2026-09-12, following
+**one rendering rule**: `X in _` *is* `&X` (2026-09-12, following
 [proj-type]) — at whatever depth the projection sits: a union arm
 (`Union2<&str, Finished>`), a type argument (`Vec<&str>`), a struct
 field, a parameter, a return. Under a named lifetime context it is
@@ -740,7 +740,7 @@ the blanket rule:
   it ([proj-type], [copy-scalar-free]).
 * [rs-str-borrow] **A read-only borrow of a string is `&str`** (2026-11-17,
   Q6 of the scopes-and-projections design record (COMPLETED.md), with [str-slice]): a kept `Str` parameter, a
-  `proj Str` result, local, list element (`Vec<&str>`) or union arm
+  `Str in _` result, local, list element (`Vec<&str>`) or union arm
   (`Option<&str>`, `Union2<i32, &str>`), and a fn type's lent `Str`
   parameter (`&mut dyn FnMut(&str)`), so an owned `String` and a slice of
   one (`substr`'s `&s[a..b]`, the host turning character indices into byte
@@ -749,7 +749,7 @@ the blanket rule:
   core/string.rs`, the effect traits' members, the filesystem host). What
   changes with it:
   * **Copying one is `.to_string()`**: `copy` of a borrowed string, a read
-    of a kept parameter or a `proj Str` field into an owned slot, an owned
+    of a kept parameter or a `Str in _` field into an owned slot, an owned
     copy of a union arm (`.clone()` of a `&str` is the reference).
   * **A generic `&T` at `T = Str` is still `&String`** (a generic body takes
     `&T` uniformly, and `str` is not `Sized`). Its results are re-borrowed
@@ -758,8 +758,8 @@ the blanket rule:
     `&str` argument at such a slot (a kept `Str` parameter passed to
     `bigger<T>(a: T, b: T)`, a map key) is **copied**,
     `&(a).to_string()`: Rust has no `&String` of a slice. The cost is an
-    allocation per such argument; retagging the call at `T = proj Str`
-    would avoid it (ROADMAP §0ca). At `T = proj Str` itself an owned
+    allocation per such argument; retagging the call at `T = Str in _`
+    would avoid it (ROADMAP §0ca). At `T = Str in _` itself an owned
     argument is lent as `&&(x)[..]`, a literal as `&"def"`.
   * An owned string arm lent into a kept union is `String::as_str(__v_)`
     (which also settles a union arm the source never builds), or `&**__v_`
@@ -825,21 +825,21 @@ the blanket rule:
     straight out of a call's list; a value of a reader that answers no
     list element) leaves its fn refused ([rs-proj-position]).
 * [rs-proj-mixed] **A mixed union is an ordinary union enum** (user
-  decision K4 (C), 2026-11-18, [proj-mixed]): `proj(xs) Str | Str` is
+  decision K4 (C), 2026-11-18, [proj-mixed]): `Str in xs | Str` is
   `crate::unions::Union2<&str, String>`, its projection arm a borrow and
   its owned arm owned, in declared arm order; a field of that type
   `Union2<&'s_ str, String>`. A kept parameter of the type lends both arms
   (`Union2<&str, &str>`, the owned arm through `String::as_str`; arms of
   one erased type pair in order, `read_arm_map`). An owned optional or
   union named into a field of borrowed arms (`Maybe { v: f }` for `v:
-  proj(a) Str?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
+  (Str in a)?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
   Held as positions where a read needs it [rs-proj-partial].
 * [rs-proj-named] **A named value a read-only projection slot holds is
   borrowed where it is** (2026-11-18, R3, [proj-mixed]: the name is a root
   of the slot): `add(views, d)` is `add_platform_(&mut views, &(&d)[..])`
   (a string is lent as the `&str` a list of string projections holds; an
   empty one is annotated `Vec<&str>` so a `for` element's `&String` is
-  lent so too), `let v: proj(xs | d) Str = d` is `let mut v: &str =
+  lent so too), `let v: Str in (xs | d) = d` is `let mut v: &str =
   &(&d)[..]`, and a named mixed value
   is lent arm by arm, `(match &e { Union2::U1(__a_) => *__a_,
   Union2::U2(__a_) => __a_.as_str() })` (`held`). A string literal is a
@@ -847,18 +847,18 @@ the blanket rule:
   hidden owner (the Q1b/Q3b-2 `crate::seq::Slot`, its `Holds` reader and
   the per-site owner are retired; COMPLETED.md, R3).
 * [rs-proj-generic] **An empty list of borrows of a type variable says so**
-  (WP-X): `let out = Mut List<proj(list) proj(root) T>()` is `let mut out:
+  (WP-X): `let out = Mut List<T in root & list>()` is `let mut out:
   Vec<&T> = vec![];`, as an empty list of string projections is
   `Vec<&str>`; unannotated, a read of its elements beside the variable's
   own values (`cmp(y, x)`) made rustc infer `Vec<T>` (E0308). std's
   `filter` bodies gain the annotation.
 * [rs-proj-generic] **A string projection rendered `&str` given to a
-  generic `proj T` field at `T = Str`** (`Pair { first: get(xs, 0) ?:
+  generic `T in _` field at `T = Str`** (`Pair { first: get(xs, 0) ?:
   unreachable!(), … }` over `List<Str>`, the field a `&'s_ String`) is
   `rs-proj-generic:str-field` (2026-11-17, Q3b-2; was rustc's E0308): a
   `&str` cannot become a `&String`. An element a `for` binds over a
   `List<Str>` is a `&String` already and renders. Kotlin runs both.
-* [rs-proj-generic] **A Copy scalar given to a generic `proj T` field**
+* [rs-proj-generic] **A Copy scalar given to a generic `T in _` field**
   (the field a `&'s_ T`, [copy-scalar-free]; R3, 2026-11-18, replacing the
   `Slot` field): a literal is a constant (`&5i32`), a place is borrowed (a
   local of the body only outside a value returned), and a pick out of a
@@ -867,19 +867,18 @@ the blanket rule:
   struct may be returned. Any other scalar (computed, `size(xs) + 1`) would
   be a borrow of a temporary: `rs-proj-generic:scalar-field`. Kotlin runs
   it.
-* [rs-proj-generic] `proj T` over a **bare generic parameter at its
+* [rs-proj-generic] `T in _` over a **bare generic parameter at its
   definition site**, with no lifetime context, renders owned `T`: a generic
   body treats `T` uniformly, and whether a use borrows is the
-  instantiation's fact — the caller substitutes `T = proj Str` (rendering
+  instantiation's fact — the caller substitutes `T = Str in _` (rendering
   `&str`) and the turbofish retag spells it [rs-proj-arm]. Rendering `&T`
   at the definition would borrow for every instantiation, owned ones
   included. (Inside a borrowing struct or its `next`, where `'s` is in
   scope, a generic projection *does* render `&'s T` — the struct's own
   borrow.)
   * **Except over a variable a source parameter holds** (2026-10-14,
-    ROADMAP 0v): in `filter<T>(list: List<T>, …) -> Mut List<proj(list)
-    T>` the borrow is the definition's — every element of the
-    lent list is borrowed, whatever `T` is — so the nested `proj T` renders
+    ROADMAP 0v): in `filter<T>(list: List<T>, …) -> Mut List<T in list>` the borrow is the definition's — every element of the
+    lent list is borrowed, whatever `T` is — so the nested `T in _` renders
     `&'a T` in the signature (`-> Vec<&'a T>`) and at the call, matching what
     the same Salvo type is everywhere else (`Vec<&str>`, the call's
     `Vec<&String>` mapped through `String::as_str` at `T = Str`
@@ -888,20 +887,20 @@ the blanket rule:
     (`filter__List_Fn_::<i32, (), (), _>(&(), &xs, …, &()).into_iter().copied().collect::<Vec<_>>()`).
     Before, the fast path answered owned clones while its type said view,
     so its result could not be returned as, or passed to, a
-    `List<proj Str>` (E0308).
+    `List<Str in _>` (E0308).
   * [rs-proj-flat] **A borrow of a borrowed instantiation is copied flat**
-    (2026-10-27, ROADMAP 0z): a callee whose result is `proj T` over a
+    (2026-10-27, ROADMAP 0z): a callee whose result is `T in _` over a
     variable it renders `&'a T` (`get`, `last`, `first`, a pass's `next`)
-    answers `&&str` when the call instantiates `T = proj Str` (a
-    `List<proj Str>`), where the Salvo type is `proj Str` (`proj proj Str`
-    is `proj Str`, [proj-type]). A shared reference is `Copy`, so the call
+    answers `&&str` when the call instantiates `T = Str in _` (a
+    `List<Str in _>`), where the Salvo type is `Str in _` (`Str in _ & _`
+    is `Str in _`, [proj-type]). A shared reference is `Copy`, so the call
     copies the outer one out, as it copies a Copy element:
     `get_platform(&vs, 0i32).copied()`, `(*first::<&str>(&vs))`, and a
     `next` arm by arm (`Union2::U1(__v_) => Union2::U1(*__v_)`). The call's
     instantiation is its type arguments, or, where the IR states none (a
     `for` loop's `next`, a forwarding closure's call, a `?Next` adapter),
     what its arguments' types bind the variables to, as rustc infers them
-    (`Mut ListIter<T>` at `Mut ListIter<proj Str>`: `T = proj Str`). A
+    (`Mut ListIter<T>` at `Mut ListIter<Str in _>`: `T = Str in _`). A
     position's instantiation is not flattened. Before, every such read of a view
     list's element was E0308 on Rust (Kotlin has no references to nest).
 
@@ -919,7 +918,7 @@ the blanket rule:
   (`pub fn longest<'a>(a: &'a String, b: &'a String) -> &'a String`), and
   only there — a lent parameter the result does not borrow keeps an elided
   lifetime. Implicit parameters count: one rendered `&mut dyn FnMut` is a
-  second reference, so `top(r: Ranked<T>(?cmp)) -> (proj(r) T)?`, whose
+  second reference, so `top(r: Ranked<T>(?cmp)) -> (T in r)?`, whose
   binder is captured from `r`'s type [cmp-binder], names `'a`. A returned
   projection of a pass parameter that is itself a borrowing struct names the
   *struct's* source lifetime instead
@@ -944,11 +943,11 @@ the blanket rule:
     value position clones through it (`(s).clone()`); a `proj`-typed result
     keeps the borrow (`let mut h: &str = { let mut __elv__14_: Option<&str> = …; … __some__17_ };`).
   * **A borrow *of* an optional** (`&Option<T>`, the total `get` over a
-    `List<T?>`, checker type `proj(xs) T?`) is narrowed through
+    `List<T?>`, checker type `(T in xs)?`) is narrowed through
     `s.as_ref().unwrap()`, a `&T`.
   * [proj-type] [fate-lambda-view] An unwrap whose own checker type is a
     projection stays the reference — no clone, no deref: a lambda tail
-    `get(all, i) ?: unreachable!()` typed `proj Str` yields `&str` into the closure's
+    `get(all, i) ?: unreachable!()` typed `Str in _` yields `&str` into the closure's
     return (`&mut |mut i| -> &str { … }`, `Vec<&str>` at the call),
     and an interpolated `first(names) ?: unreachable!()` displays through the reference. Any
     position that truly needs ownership was checker-refused without `copy`
@@ -991,7 +990,7 @@ the blanket rule:
   `pub fn count<'k, 'c, C: Clone, K: Clone, It: Clone, T: Clone>(c: &'c C, k: &'k K, iter: &mut dyn FnMut(&'c C, &'k K) -> It, …)`.
   The enclosing fn must keep the parameter (a consumed one has nothing a
   view could outlive — reported). Re-pointing entries
-  (`v.items: proj(other)`) tie a lifetime on the target struct and the
+  (`v.items: in other`) tie a lifetime on the target struct and the
   source parameters, and the assignment renders as a borrow.
 * [rs-proj-arm] A union with a `proj` arm is an ordinary instantiation of
   the shared enum with a reference arm (`Union2<&'s T, Finished>`). At a
@@ -999,7 +998,7 @@ the blanket rule:
   is **retagged** to `&T` in the turbofish
   (`crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter>(…)`)
   — unless the substituted type already carries the projection
-  (`T = proj Str` renders `&str` on its own [proj-type]). User callbacks
+  (`T = Str in _` renders `&str` on its own [proj-type]). User callbacks
   at a retagged position arrive one reference deeper and peel it
   (`let f = *f;` at the top of a lambda); resolved implicit adapters clone a
   retagged position out where the callee owns it, and `copy` at a retagged
@@ -1025,17 +1024,17 @@ the blanket rule:
     (`&mut *keep`).
   * **A kept owned parameter at a borrowed slot** [fn-kept-borrow]
     (2026-10-27, user decision 2026-10-14): a written `longer(s: Str)` at
-    `any(vs, …)` over a `List<proj Str>` (`T = &str`, the slot
+    `any(vs, …)` over a `List<Str in _>` (`T = &str`, the slot
     `&mut dyn FnMut(&&str)`) is the same adaptation — a named fn's
     forwarding closure peels the element (`&mut |__a0: &&str| { let
     __a0 = *__a0; crate::longer(__a0) }`), a forwarded parameter goes
     through `fn_adapter` (`&mut |__a0_: &&str| keep(*__a0_)`). A slot
-    whose parameter is *written* `proj Str` passes the borrow by value
+    whose parameter is *written* `Str in _` passes the borrow by value
     (`&str`), which is what the kept parameter takes, so the closure
     passes it on as it is (`|__a0_: &str| crate::longer(__a0_)`, not
     `&__a0_`). An **owned argument at a kept slot the call instantiates as a
-    borrow** — the key of a `Map<proj Str, V>`'s `get`, `contains` of a
-    `Set<proj Str>` (`key: &K`, `K = &str`) — is lent twice:
+    borrow** — the key of a `Map<Str in _, V>`'s `get`, `contains` of a
+    `Set<Str in _>` (`key: &K`, `K = &str`) — is lent twice:
     `get_platform(&m, &"def", …)` (a literal is a `&str` already). std's resolved `hash`,
     `eq`, `cmp`, `to_str` of `Str` at those slots use the adapters the
     resolved implicits already had.
@@ -1144,7 +1143,7 @@ the blanket rule:
 * [rs-view] **A writable view is its positions, with the root alongside**
   (P5c-2b, 2026-11-17, [proj-root-slot]; Projection-Rendering.md,
   Projections.md "What the backends do"; `ir_emit/views.rs`). A struct
-  with a `proj(d) Mut X` field stores, for that field, the path from the
+  with a `Mut X in d` field stores, for that field, the path from the
   view's root to the field's place, never a borrow: the root is taken to be
   of the field's own type (one root per root slot, below), so the path is
   `()` for the whole root
@@ -1159,8 +1158,7 @@ the blanket rule:
     through the root passed alongside, as `w` does (before, the copy's root
     was not known and the program was refused).
   * **A view over several root slots takes a root for each** (Q3b-6,
-    2026-11-17, [proj-root-slot]): `struct Mixed<T>(d, a) { deque: proj(d)
-    Mut Deque<T>, extra: proj(a) Mut Array<T> }` is one root of each
+    2026-11-17, [proj-root-slot]): `struct Mixed<T>(d, a) { deque: Mut Deque<T> in d, extra: Mut Array<T> in a }` is one root of each
     slot's own type (`salvo_core::ir::sig::field_root_slots` says which
     slot a field, or each root of a view it holds, looks into), so roots of two types and
     several roots of one type render alike: each view binding holds one
@@ -1359,11 +1357,11 @@ the blanket rule:
     split as two handles do (`salvo_split_ranges`).
 * [rs-pos-list] **A list-of-places parameter rooted in another parameter
   takes no hidden root** (WP-X): `count(squad: List<Mut Player>, hurt: Mut
-  List<proj(squad) Mut Player>)` resolves `hurt`'s positions in `squad`
+  List<Mut Player in squad>)` resolves `hurt`'s positions in `squad`
   itself, and a call passes `squad` once (`count(&mut squad, &mut hurt)`;
   it passed `&mut squad` twice, rustc's E0499; `rooted::pos_list_param_root`).
 * [rs-pos-list] **A list of writable projections is a list of positions**
-  (P4b, 2026-11-17, [proj-type-arg]): `List<proj(xs) Mut X>` renders
+  (P4b, 2026-11-17, [proj-type-arg]): `List<Mut X in xs>` renders
   `Vec<usize>`, the indices of the elements in the list root `xs`, never
   `Vec<&mut X>` (which no second use of `xs` could coexist with). A local
   bound from a call answering one (std's `filter` over a `List<Mut T>`,
@@ -1372,7 +1370,7 @@ the blanket rule:
   handle into that root: `for p in hurt { p.hp = 10 }` is `for __pi in
   0..hurt.len() { squad[hurt[__pi]].hp = 10; }`. What the backend does not
   render yet is refused (`rs-pos-list:unsupported`): a list of positions
-  built in Salvo (`let out: Mut List<proj(xs) Mut X> = Mut List()`), bound
+  built in Salvo (`let out: Mut List<Mut X in xs> = Mut List()`), bound
   from anything but such a call, or used other than as a `for`'s subject
   or `size`'s argument (P5a, 2026-11-17; passing the list to a fn is built
   since Q3b-1, `enumerate(hurt)` and `contains(hurt, p)` since Q3b-4,
@@ -1388,18 +1386,18 @@ the blanket rule:
     (`crate::std_core_list::last::<_, crate::seq::Stored>(&hurt)`; std's
     `first`, `last` and the proven `get` are such locators). Any other
     locator whose anchor is an unslotted `List<T>`, whose result is a place
-    of that `T` in it (`(proj(list) T)?`, one index into the list), and whose
+    of that `T` in it (`(T in list)?`, one index into the list), and whose
     other parameters do not mention `T` answers an index into the positions,
     mapped to the position stored there (`.map(|__k_| hurt[__k_])`, or
     `hurt[…]` when total): std's platform `get` is the one that reaches it,
     a Salvo-bodied locator of that shape being `Placed`. Anything else over
     positions is refused (`rs-pos-list:unsupported`): a slotted anchor
-    (`List<proj(?root) T>`, emit data `platform/missing_host.sv`), or a
+    (`List<T in ?root>`, emit data `platform/missing_host.sv`), or a
     callback over `T`, which would be handed the position for the element
     (`types/free_callbacks.sv`).
   * Since R8 (2026-11-18) `get(hurt, i)`, `size(hurt)` and the `Idx` form
-    are std's platform `get`, `size` and `get_at` at `T = proj(squad) Mut
-    Player` [platform-proj]: the backend never calls the host's `get` over
+    are std's platform `get`, `size` and `get_at` at `T = Mut
+    Player in squad` [platform-proj]: the backend never calls the host's `get` over
     positions; `size` is rendered as any call
     (`crate::std_core_list::size_platform_(&hurt)`: the list of positions is
     as long as the list of places).
@@ -1408,7 +1406,7 @@ the blanket rule:
     (c.len() as i32))`).
   * **Passed on** (Q3b-1, 2026-11-17): a list of positions travels with its
     root. A parameter that is a list of places in the caller's root (`ps:
-    List<proj Mut Player>`, [proj-type-arg-param]) takes that root as a
+    List<Mut Player in _>`, [proj-type-arg-param]) takes that root as a
     hidden parameter after the declared ones and the view roots, lent
     `&mut`, and resolves each element against it
     (`ModuleEmitter::bind_pos_list_params`):
@@ -1424,9 +1422,9 @@ the blanket rule:
     parameter of a type variable no slot is written over (since WP-J5a:
     the list passes as it is, `T` is the position, and the callbacks over
     `T` capture the root at the call, [rs-generic-proj]); a list built in Salvo outside a `canbe
-    proj` body (`let out: Mut List<proj(xs) Mut X> = Mut List()`) still is. A struct
-    with a field holding a list of positions (`items: Mut List<proj(e) Mut
-    Player>`) is refused at the struct (`ModuleEmitter::struct_decl`, WP-C4,
+    proj` body (`let out: Mut List<Mut X in xs> = Mut List()`) still is. A struct
+    with a field holding a list of positions (`items: Mut List<Mut
+    Player in e>`) is refused at the struct (`ModuleEmitter::struct_decl`, WP-C4,
     2026-11-23): it would need its root beside it, which no struct carries
     yet, and rendered as `Vec<usize>` its lifetime went unused (E0392); a
     lambda parameter of that type, given a list, is refused at the call. A rooted fn given a list of positions and a callback that answers a
@@ -1474,7 +1472,7 @@ the blanket rule:
     `squad[__h5__]`; `ModuleEmitter::answers_free_position`, the `locator`
     arm it opens, `FreePlan::ret_pos`), which Salvo fns get too
     (`remove_first(hurt)`).
-  * **Slotted** (`List<proj(?root) T>`): rooted as a Salvo fn is
+  * **Slotted** (`List<T in ?root>`): rooted as a Salvo fn is
     [rs-canbe-proj], the group's root last, `T: Proj<R, E>` (`ProjMut` and
     `&mut R` with a writing callback) and the callbacks over the element
     `E`: `pub fn tally_by<T: Clone + crate::seq::Proj<R, E>, R: ?Sized, E:
@@ -1510,14 +1508,14 @@ the blanket rule:
     `T::Place<usize>`; the map's `get` and the sorted map's answer
     `Option<usize>`, `get_present` `usize`; the walks' `key_at`/`value_at`
     the slot of the key and of the value. A read-only projection of a value
-    that is no type variable (`-> proj(b) Str`, std's `substr`) is a
+    that is no type variable (`-> Str in b`, std's `substr`) is a
     borrow.
-  * **Handle parameters** (`a: proj(t) Mut Fighter` [proj-anchor]) are
+  * **Handle parameters** (`a: Mut Fighter in t` [proj-anchor]) are
     handed to the host as a Salvo fn takes them, the path in their
     container under the parameter's own name: the index into a list, the
     generated path enum into a struct (`a: crate::__Proj_Team__Fighter_`).
   * **Refused**: a projection of a concrete type inside a parameter's type
-    (`xs: List<proj(?r) Player>`), in a platform fn or a member of an
+    (`xs: List<Player in ?r>`), in a platform fn or a member of an
     effect a platform handler serves, `rs-host-abi:concrete-element` at the
     declaration: over an owned list it would be borrows and over places
     positions, two ABIs for one host fn (the generic rendering, `T:
@@ -1551,22 +1549,22 @@ the blanket rule:
     (`rooted::steps_positions`), so it steps a walk of positions as it
     steps one of elements: std's `next`s, and a step of the
     program's own over a list's walk (`skip_one(p: Mut
-    ListIter<proj(?root) T>(?l)) -> Emitted (proj(?l) proj(?root) T) |
+    ListIter<T in ?root>(?l)) -> Emitted (T in ?root & ?l) |
     Finished`), called as it is (`crate::skip_one(&mut it)`). A step at one
     element type (`ListIter<Mut Player>`), or a fn handing out places that
-    is no step (`-> (proj(?l) T)?`), is not handed positions: its walk
+    is no step (`-> (T in ?l)?`), is not handed positions: its walk
     keeps the borrow. A place answered by any fn handing out places
     whose walk is not held as positions is read through the walk's borrow
     (`iter_places`), a write through it refused, whatever the fn is called.
   * **Its walk is read off its maker's signature, not a name** (WP-M,
     2026-11-24; `ModuleEmitter::walk_maker`): a fn of one lent parameter, a
-    list of a type parameter's elements (`list: List<proj(?root) T>`),
+    list of a type parameter's elements (`list: List<T in ?root>`),
     answering a struct of one root, that list, over the same type parameter
-    (`-> Mut ListIter<proj(?root) T>(list)`), whose fields either view the
-    list (`items: proj(l) List<T>`: with `T` opaque, the list itself) or are
+    (`-> Mut ListIter<T in ?root>(list)`), whose fields either view the
+    list (`items: List<T> in l`: with `T` opaque, the list itself) or are
     scalars (`at: Int`). Generic in what it walks, it walks positions as it
     walks elements: a walk of the program's own of that shape
-    (`walk<T>(list: List<proj(?root) T>) -> Mut Walk<proj(?root) T>(list)`). The parameter is lent read-only, the view fields are read-only
+    (`walk<T>(list: List<T in ?root>) -> Mut Walk<T in ?root>(list)`). The parameter is lent read-only, the view fields are read-only
     (a borrow on Rust), and the fn is rooted over its list's elements
     [rs-canbe-proj], so its call is `walk::<_, (), _>(&squad, &())`. **The
     unslotted maker** (WP-S2r, 2026-11-24) is recognised by the same rule:
@@ -1698,19 +1696,19 @@ the blanket rule:
     type holds as type arguments to inference (`&mut Filtering<ListIter<'_,
     String>, _, (), ()>`, `infer_nested_borrows`).
 * [rs-slot-root] **A list of projections of a concrete type is a list of
-  borrows** (`xs: List<proj(?r) Fighter>` is `&Vec<&Fighter>`): a list
+  borrows** (`xs: List<Fighter in ?r>` is `&Vec<&Fighter>`): a list
   `filter` answered over a read-only list is one, an owned list is not, so
   a call giving one an owned list is refused (`rs-slot-root:concrete-element`,
-  WP-X; rustc's E0308 before), a Copy element (`List<proj(?r) Int>`, held
+  WP-X; rustc's E0308 before), a Copy element (`List<Int in ?r>`, held
   by value) excepted. The Kotlin backend runs it. Rendering it (`T:
   Proj<R, Fighter>`, the user's answer for hosts) is not built.
 * [rs-slot-root] **A fn takes one hidden root per slot group** (WP-J3,
   2026-11-23; COMPLETED.md's "Design record: Rust rendering of roots in
   types" §1; `ir_emit/slots.rs` `slot_groups`,
   `ir_emit/bundle.rs` `hidden_roots`). Slots that lie within one another (a
-  chain `proj(?l) proj(?root) T`, a struct's root over its type arguments
-  `ListIter<proj(?root) T>(?l)`, a step over a rooted variable `It(?i)`
-  answering `Emitted proj(?e) T | Finished`) are one group. A group takes a
+  chain `T in ?root & ?l`, a struct's root over its type arguments
+  `ListIter<T in ?root>(?l)`, a step over a rooted variable `It(?i)`
+  answering `Emitted T in ?e | Finished`) are one group. A group takes a
   parameter `__r{k}_: &__R{k}_` (`&mut` when a fn type of the signature
   writes through it) only when values under it reach the body held: as a
   list's elements whose callbacks can be rebound ([rs-canbe-proj], one
@@ -1727,9 +1725,9 @@ the blanket rule:
   takes `__R0_`/`__r0_` (`next__Filtering_<It, T, E, __R0_>(e_: &E, t: &mut
   Filtering<It, T, E, __R0_>, __r0_: &__R0_)`), handing it to the field
   calls. A type variable right under a handed root (`Filtering`'s `T` under
-  `e`, in its fields' `proj(e) T`) stands for the elements'
-  representation, as one under a fn's own slot does: `proj(e) T` and a
-  member's `proj(?e) T` are the variable, a result projecting only into
+  `e`, in its fields' `T in e`) stands for the elements'
+  representation, as one under a fn's own slot does: `T in e` and a
+  member's `T in ?e` are the variable, a result projecting only into
   handed roots borrows no parameter (`FnDecl::borrows` cleared), a struct
   type whose handed root is bound to places spells its type argument as
   the projection the root binds (`Filtering<ListIter<…>(hurt), Mut
@@ -1772,8 +1770,7 @@ the blanket rule:
   * **A slot over a variable at a top-level lent parameter takes no root**
     (`ir_emit/slots.rs` `top_slots`, `top_rep`, `top_slot_args`; the Rust
     rendering record §2.3): a slot written right over the variable, every occurrence of which
-    outside fn types is a lent parameter's or the result's top (`a: proj(?r)
-    T`, `proj(?r) T?`, `-> proj(?r) T`), in a fn no list or iterator group
+    outside fn types is a lent parameter's or the result's top (`a: T in ?r`, `(T in ?r)?`, `-> T in ?r`), in a fn no list or iterator group
     of which holds the variable. Bound to a projection, the variable is the
     **borrow** `&X` when every occurrence is read-only: a projection argument
     at the slot or at a bare `d: T` is lent one deeper (`&&a`), an owned one
@@ -1815,8 +1812,7 @@ the blanket rule:
   declaring no roots that keeps a step over its type parameters takes none,
   and a call keeping a fn value over a type variable bound to the caller's
   places through it is `rs-generic-proj:shape`.* A Salvo fn with a body that takes an iterator's
-  step over a type parameter written with a slot (a `?Next<It, proj(?e)
-  T>` or any callback answering `Emitted T | Finished`), or takes or
+  step over a type parameter written with a slot (a `?Next<It, T in ?e>` or any callback answering `Emitted T | Finished`), or takes or
   answers a struct handing its roots (std's adaptors `Mapping`, `Filtering`,
   `Taking`, `TakingWhile`, `Skipping`, `SkippingWhile`), is *bundled*: it
   takes a type parameter and a value parameter for the bundle, both last:
@@ -1841,7 +1837,7 @@ the blanket rule:
     writable places is held as positions, the bundle is that list itself
     (`__R0_ = Vec<Player>`, passed `&squad` / `&mut squad`), one root,
     passed once however many of the callee's slots bind it (an adaptor's
-    `It(?i)` and its element's `proj(?e) T` both bind `squad`). The
+    `It(?i)` and its element's `T in ?e` both bind `squad`). The
     closures the caller writes resolve the positions in the bundle they are
     handed; a step borrows the root for the step only, so the loop body
     writes it between steps. A call handed two walks of writable places
@@ -1944,7 +1940,7 @@ the blanket rule:
     `ModuleEmitter::own_pos_lists`): a call of an unslotted Salvo fn
     giving `list: List<T>` an owned local list whose result the checker
     types as a list of positions in it (`filter(squad, keep)` answering
-    `Mut List<proj(squad) Mut Player>`) passes the list as its own
+    `Mut List<Mut Player in squad>`) passes the list as its own
     positions (`&(0..squad.len()).collect::<Vec<usize>>()`), so `T` is the
     position and the call renders as over a list of positions (call-site
     callbacks capturing `squad`), as the slotted form's hidden root did.
@@ -1971,7 +1967,7 @@ the blanket rule:
     one; and, for a variable
     held as positions, a parameter over it other than `List<T>`, `List<Mut
     T>`, a lent bare `T` or a step fill over a walk, a variadic one, a
-    result other than a list of `T` or of its places (`List<proj(xs) T>`)
+    result other than a list of `T` or of its places (`List<T in xs>`)
     or a walk of its list (`T`, `T?`: `remove_first(hurt)`), positions
     into two containers, a handle at a read-only bare `T` beside no list
     of positions, a callee that is a locator, keeps its callbacks or takes
@@ -1983,8 +1979,7 @@ the blanket rule:
     the elements, or a walk of positions whose root is not known at the
     call ([rs-iter-place], emit data `types/generic_proj.sv`,
     `iteration/unslotted.sv`); and an owned place the checker joined with a
-    projection at a bare `T` (Q-G1, `same(q, d)` binding `proj(squad | d)
-    Player`: the place would be lent as a borrow of a borrow; read off the
+    projection at a bare `T` (Q-G1, `same(q, d)` binding `Player in (squad | d)`: the place would be lent as a borrow of a borrow; read off the
     argument's `Held { lent: true, composite: false }`, `body.rs`'s
     `FnRef::Decl` call).
   * **A platform fn** is rendered as a Salvo fn [rs-host-abi]; an
@@ -1993,8 +1988,7 @@ the blanket rule:
   * **The representation** is read off the arguments and the
     signature's occurrences, not the binding alone (the checker splits a
     written element's `Mut` off into the signature: `bump<T>(xs: Mut
-    List<Mut T>, f: (x: Mut T) -> None)` binds `T := proj(squad)
-    Player`): the **position** (the path type, spelled `usize` in the
+    List<Mut T>, f: (x: Mut T) -> None)` binds `T := Player in squad`): the **position** (the path type, spelled `usize` in the
     turbofish) where an argument at a `List<T>` holds positions, the
     signature writes the variable (`Mut T`, `List<Mut T>`, a fn type's
     `(x: Mut T)`), or the call's result is a list of positions; then a
@@ -2005,14 +1999,14 @@ the blanket rule:
     `T` lent one deeper (`&b`). A step fill over the variable gives it
     the representation of the walk it steps: the position in the root of
     a walk of a list of positions, the borrow for a walk of a list of
-    its own elements ([rs-iter-place]). A result `List<proj(xs) T>` over
+    its own elements ([rs-iter-place]). A result `List<T in xs>` over
     positions is a list of borrows of them, copied flat
     (`.into_iter().copied().collect::<Vec<usize>>()`). A variable no
     argument holds, bound to a writable projection or answered as
     positions, takes the position in the root its link names, or, with no
     link (`map(hurt, (p) -> p)`'s `U`, bound to a rootless projection), in
     the root of the position variable a callback answers it from. A borrow beside
-    positions (a `p: proj(?r) Mut Player` parameter, a `&mut Player`,
+    positions (a `p: Mut Player in ?r` parameter, a `&mut Player`,
     given beside a list of positions) is `rs-generic-proj:two-reps`.
   * **Call-site callbacks**: each fn value over a position variable is
     built at the call over the position, resolving it in its container:
@@ -2037,9 +2031,9 @@ the blanket rule:
   of each arm's value, the variable rendered as the borrowed element**
   (WP-J6 of ROOTS_BUILD_PLAN.md, the Rust rendering record §6; [proj-root-slot]
   [proj-mixed]; `ir_emit/mixed.rs`, read at the call in `body.rs`'s
-  `top_slots` loop). A mixed union is `proj(xs) Str | Str`, arms alike but
+  `top_slots` loop). A mixed union is `Str in xs | Str`, arms alike but
   for a projection, `Union2<&str, String>` on Rust.
-  * **Every occurrence top-level lent** (`proj(?r) T` or `proj(?r) T?`,
+  * **Every occurrence top-level lent** (`T in ?r` or `(T in ?r)?`,
     read-only; `top_slots` with a read-only `top_rep`), no bare `T`
     beside it, none in the result, and every fn value over `T` given not
     over the union (a fn by name such as std's `eq@std.core.string`; a
@@ -2065,7 +2059,7 @@ the blanket rule:
     otherwise.
   * **An unslotted `T` or `T?`** (WP-S2, `ModuleEmitter::bare_mixed`):
     the same, where the call binds the variable to the element (`eq(u,
-    w)` over `eq<T>(a: T?, b: T?)` at `T := proj(xs) Str`, which the
+    w)` over `eq<T>(a: T?, b: T?)` at `T := Str in xs`, which the
     checker accepts a mixed argument at) or carries no binding (a fill,
     every variable such a one), every value parameter over it a lent `T` or
     `T?`, none in the result and no fn value over the union.
@@ -2085,11 +2079,11 @@ the blanket rule:
     union, its parameters typed from the callee's turbofish.
   * **Refused, `rs-mixed-arg:arms`** (`mixed_union_refused`), at a
     top-level slot where the union is what renders: a bare lent `T`
-    beside it (`hp_or(u, w, f)` with `hp_or<T>(a: proj(?r) T?, d: T, f:
+    beside it (`hp_or(u, w, f)` with `hp_or<T>(a: (T in ?r)?, d: T, f:
     (x: T) -> Int)`: no rendering lends the union and its element
-    together), a mixed value at an optional occurrence (`proj(?r) T?`
+    together), a mixed value at an optional occurrence (`(T in ?r)?`
     would need the union copied into an option), a type argument that is
-    not the union, and a writable occurrence (`proj(?r) Mut T`) given a
+    not the union, and a writable occurrence (`Mut T in ?r`) given a
     single arm's value (a write through the wrapped arm would reach a
     temporary, not the place; defensive: the checker refuses writing
     through a `Mut` element of a mixed union, "no known place"). A
@@ -2097,8 +2091,7 @@ the blanket rule:
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
-  explicit-roots run) the source writes a root slot, `xs: List<proj(?root)
-  T>`, where it wrote `T canbe proj`; the IR's signature says which type
+  explicit-roots run) the source writes a root slot, `xs: List<T in ?root>`, where it wrote `T canbe proj`; the IR's signature says which type
   parameters are written with a slot (`salvo_core::ir::sig::slot_over`,
   read off its types since WP-J1: `It(?i)` counts; read through
   `slots::Slotted`, the signatures as they were before this backend read
@@ -2149,7 +2142,7 @@ the blanket rule:
   * **Not rooted** (emitted as before): locators (they answer paths), a fn
     keeping its callbacks (`impl Fn`), an erased fn, and a `T` whose
     callbacks cannot be rebound (one answering `T`, taking it moved or as
-    `proj T`, kept or `once`), or with a writing callback beside another
+    `T in _`, kept or `once`), or with a writing callback beside another
     over `T`. A list of positions reaches none of them.
   * **An element beside the list** (Q3b-4, 2026-11-17): a bare `T`
     parameter given a handle one index step below the list's root
@@ -2164,7 +2157,7 @@ the blanket rule:
     (), _>(&hurt, &()); … squad[(*e.elem)].hp …`.
   * **Refused** (`rs-canbe-proj:unsupported`, the call naming the callee):
     a list of positions given to a rooted fn whose result holds `T` other
-    than as `List<proj(list) T>`, except a walk maker's call bound as a walk
+    than as `List<T in list>`, except a walk maker's call bound as a walk
     of positions [rs-iter-place] (the positions would travel inside a value,
     with no root), so also a walk of positions whose `enumerate` pair is
     used whole rather than through its fields, and an element beside the
@@ -2172,16 +2165,16 @@ the blanket rule:
     parameter given to a callback over the bare `T` (`each(hurt, (p) -> {
     p.hp = 9 })` with `f: (x: T)`) is the checker's error on both backends
     (2026-11-18), `proj-generic-lend:writing-callback`.
-  * **A generic answering its lent bare `T`** (`fn pick<T>(a: proj(?r) T,
-    b: proj(?r) T, first: Bool) -> proj(?r) T`, rendered `a: &T` and `-> T`)
+  * **A generic answering its lent bare `T`** (`fn pick<T>(a: T in ?r,
+    b: T in ?r, first: Bool) -> T in ?r`, rendered `a: &T` and `-> T`)
     given projections renders since WP-J3 as a top-level slot
     [rs-slot-root] (`pick::<&X>(&&a, &&b, c)`, or `pick::<usize>(&h1, &h2,
     c)` written through), and since WP-J5b given a fn value over `T` as
-    well (`h3(a, (p) -> p)` with `h3<T>(x: proj(?s) T, f: (y: proj(?s) T)
-    -> proj(?s) T) -> proj(?s) T`, written or read only: the fn value is
+    well (`h3(a, (p) -> p)` with `h3<T>(x: T in ?s, f: (y: T in ?s)
+    -> T in ?s) -> T in ?s`, written or read only: the fn value is
     built at the call over the representation). A consumed `T` (std's
     `emitted`) is rendered as before.
-  * **`copy` of a mixed value** (`proj(xs) Str | Str`, [proj-mixed]) whose
+  * **`copy` of a mixed value** (`Str in xs | Str`, [proj-mixed]) whose
     result collapses the arms (a `Str`) lands each arm's copy in the
     result's arm it is alike to (`intrinsic_call`'s `copy`); a result arm
     matching none is `rs-ir:unsupported-node`.
@@ -2192,11 +2185,11 @@ the blanket rule:
     read-only `List<T>` that is `rs-canbe-proj:elem-written` (Kotlin runs
     it; ROADMAP §0ce). `body.rs`'s `hands_to_writer`. So is an element a
     handle took out of a read-only list parameter (`let x = get(xs, i)`)
-    lent `&mut` (`f(x)` in `zip_heal(xs: List<proj(?a) T>, …)`, WP-X): the
+    lent `&mut` (`f(x)` in `zip_heal(xs: List<T in ?a>, …)`, WP-X): the
     list is a `&Vec` (rustc's E0596 before; `borrow_mut`).
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
   COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
-  `proj(c)`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
+  `in c`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
   indices, map *slots* — computed once at the locator by running the locator's
   body, and resolved at every use. The IR names each handle's container type
   on its position qualifier (dumped `proj<C>`; [proj-handle], `salvo_core::ir::build::refs`), and the
@@ -2211,7 +2204,7 @@ the blanket rule:
     `!canbe Mut`), the key's only where no place in the value has the
     element's type (WP-I2, 2026-11-24: so a `Map<Int, Int>`'s `Int` place
     stays the value's one way). A locator declared to answer a key's place
-    (a generic host's `-> proj(m) K?`), called where the instantiated
+    (a generic host's `-> (K in m)?`), called where the instantiated
     map's value holds a place of the key's type, is refused at the call,
     `rs-path:key-place` (`ModuleEmitter::key_place_shifted`, at a locator
     call and where a named locator fills a fn-typed slot), never read as
@@ -2230,7 +2223,7 @@ the blanket rule:
     (`walk(slice(squad), …)` at a read-only `It`, WP-X): lent `&squad[…]`,
     so the turbofish's `&[E]` and a lambda reading `squad` beside it agree
     (rustc's E0308 before). **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
-    borrowed (a kept parameter, a `proj Array<E>`, a fn type's parameter;
+    borrowed (a kept parameter, a `Array<E> in _`, a fn type's parameter;
     `decls::unsized_ty`), so a whole `Vec` and a run of one pass alike, and
     an owned copy of one is `.to_vec()`. `b is Disjoint(a)` over arrays
     calls `crate::index::salvo_disjoint` on both, borrowed shared, rather
@@ -2252,9 +2245,9 @@ the blanket rule:
     `impl Path<crate::Team, crate::Entity> for usize`. Concrete code still
     renders the resolution inline (the place above); code **generic over
     the container** resolves through the trait. In Rust, a
-    position `proj(c)` *is* the path into `C`;
+    position `in c` *is* the path into `C`;
   * **generic containers**: a fn whose handle sits in a type-parameter
-    container (`fn bump<C>(c: C, a: proj(c) Mut Player)`) takes the path as
+    container (`fn bump<C>(c: C, a: Mut Player in c)`) takes the path as
     a type parameter of its own, `__Pk: crate::seq::Path<C, Player>`, and its handle parameter as `__c1: __Pk`; a locator over one
     (`borrow_via<C, L>(…, ?Get<C, L, Mut Player>)`) answers `Option<__Pk_>`.
     A call site's turbofish spells `_` for each path parameter, which the
@@ -2273,7 +2266,7 @@ the blanket rule:
 * [rs-place] **A generic locator's place collapses where the call binds
   its `T`** (WP-J4, the Rust rendering record §4; `ir_emit/placed.rs`,
   `runtime/seq.rs`). A locator answering a place of its own `T` in one of
-  its parameters (`fn second<T>(xs: List<T>) -> proj(xs) T?`) holds it as
+  its parameters (`fn second<T>(xs: List<T>) -> (T in xs)?`) holds it as
   `T::Place<P>` of the runtime trait `crate::seq::Placed<M>`, `P` the path
   into the parameter, `M` chosen at each call: `Owned` for an owned element
   (the place is the path), `Stored` for an element that is itself a place
@@ -2300,7 +2293,7 @@ the blanket rule:
     argument (rustc fills them from the arguments): `Stored` for a Copy
     scalar, whose call answers the value with no locator step
     (`crate::second::<_, crate::seq::Stored>(&ints)`), but `Owned` where
-    the caller borrows the place (a pick into a generic `proj T` field, a
+    the caller borrows the place (a pick into a generic `T in _` field, a
     position held [rs-proj-partial]: `ModuleEmitter::index_locator`,
     `FnState::placed_path`); the calling
     locator's own `__M_` where it forwards a place of its own `T` in its
@@ -2326,14 +2319,13 @@ the blanket rule:
   [rs-path] and finished 2026-10-10 — "positions are preserved, never
   recovered"; refined by the user's Q2, 2026-11-15, docs/compiler/Projection-Rendering.md):
   **one face per fn, chosen by the declared result type**. A **locator** —
-  a fn whose declared result is `proj(c) Mut X`, or `proj(c) T` over a type
+  a fn whose declared result is `Mut X in c`, or `T in c` over a type
   parameter (which a call may instantiate at a `Mut` type) — renders
   **only** as the fn answering its path, under its own name: no
   borrow-answering face beside it, no per-call-site choice, and no `__loc_`
   twin (`pub fn wounded(squad: &Vec<crate::Fighter>) -> Option<usize>`;
   std's `get`s are `get_platform_` for the optional form and `get` for the
-  total one). A fn whose declared result is a concrete read-only `proj(c)
-  X` is a **reader** and answers a borrow. A reader is never turned into a
+  total one). A fn whose declared result is a concrete read-only `X in c` is a **reader** and answers a borrow. A reader is never turned into a
   locator: the checker refuses a position built from one [proj-handle], so
   no analysis has to recover a position from a borrow.
   * **A locator's result used as a borrow** — read in a value position,
@@ -2390,7 +2382,7 @@ the blanket rule:
     `platform handler` cannot implement a member returning a position (a
     checker error, [proj-handle]); an actor's members cannot return one.
   * **Anchor chains** (2026-10-10): a handle parameter anchored at another
-    handle parameter (`a: proj(al)`, `al: proj(lib)`) is a path in the root
+    handle parameter (`a: in al`, `al: in lib`) is a path in the root
     container through the anchor's path; a call computes it relative to
     the anchor's handle. An argument handle anywhere inside its container
     is a longer path of the container's path type, and `anchor_handle`
@@ -2423,7 +2415,7 @@ the blanket rule:
     assigned again or captured, is no position: answering it is refused
     (`rs-loc:returns-non-anchor-handle`).
   * **Anchored handle parameters** ([proj-anchor], 2026-10-08, replacing
-    `canbe`'s covered positions): a parameter `a: proj(c) Mut T` renders as a
+    `canbe`'s covered positions): a parameter `a: Mut T in c` renders as a
     **`usize` position in its container parameter**, which the callee
     already takes —
     `pub fn strike(c: &mut Vec<crate::Fighter>, __c1_: usize, __c2_: usize)`
@@ -2431,7 +2423,7 @@ the blanket rule:
     first (a bound handle's own path, or the locator's) and passes
     the container `&mut` once:
     `{ let __q7__ = crate::std_core_list::get_platform_(&squad, i).expect(…); let __c8__ = __q7__; …; crate::strike(&mut squad, __c8__, __c10__) };`.
-    The parameter's type is the path type [rs-path] (`a: proj(l) Mut Player`
+    The parameter's type is the path type [rs-path] (`a: Mut Player in l`
     over a `League` takes `__c1_: crate::__Proj_League__Player_`), and an
     argument's path is taken relative to the container argument.
     Two `&mut` into one container cannot coexist, which is why sharing a
@@ -2483,7 +2475,7 @@ the blanket rule:
     (`hoist_lend`). `None` is `None`; a wrap into one arm wraps the borrow.
     A mutable binding is reborrowed (`&mut **__v_`, `.as_deref_mut()`), an
     optional handle walked mutably.
-  * [when-proj-subject] **A borrowed union** (`proj (A | B)`, an
+  * [when-proj-subject] **A borrowed union** (`(A | B) in _`, an
     `&UnionN<A, B>` — a `for` element, an entry's value) lends to a union of
     borrows as the owned union it refers to, `(v).as_ref()`: its arms are
     owned, so the per-arm `&**__v_` (which assumes `&UnionN<&A, &B>`) would
@@ -2501,7 +2493,7 @@ the blanket rule:
     arm into the IR's owned union (`let mut k: Option<String> = match key {
     Some(__v) => Some(__v.clone()), None => None }`), since an owned value is
     stored in it [rs-borrow-locals] (2026-10-20, ROADMAP §2d item 11).
-  * A single borrowed value (`proj X` into a kept `X`) is already `&X`:
+  * A single borrowed value (`X in _` into a kept `X`) is already `&X`:
     `salvo_core::ir::walk::unwrap_single_borrows` reduces its `BorrowAs` to the
     value (or a `DropMut`).
 * [rs-union-convert] **One primitive converts a value of any union type into

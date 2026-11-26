@@ -19,7 +19,7 @@ roots in types".
 
 ## The two renderings
 
-A projection `proj(c) T` is a view of a place in `c`. Rust has two ways to
+A projection `T in c` is a view of a place in `c`. Rust has two ways to
 spell one:
 
 | rendering | what it is | can be written through | survives a change to `c`'s shape |
@@ -40,20 +40,20 @@ exists, and Kotlin never needs a path.
   struct's field, or carried by an iterator, is rendered by the declared
   result type of the locator that produced it ("one face per fn, chosen by
   the type, never per call site"):
-  - a result `proj(c) Mut X`, or `proj(c) T` over a type parameter `T`
+  - a result `Mut X in c`, or `T in c` over a type parameter `T`
     (which may be instantiated at a `Mut` type), makes the fn a **path fn**:
     it answers position data, and every use re-resolves;
-  - a concrete read-only result `proj(c) X` makes the fn a **reader**: it
+  - a concrete read-only result `X in c` makes the fn a **reader**: it
     answers a borrow, as readers always have.
-- A writable view (a struct with a `proj(d) Mut` field) is its positions,
+- A writable view (a struct with a `Mut … in d` field) is its positions,
   with no borrow inside, and a fn taking one receives the root alongside as
-  a hidden parameter, the rendering anchored `proj(c)` parameters have
+  a hidden parameter, the rendering anchored `in c` parameters have
   always had.
 - A **read-only local that stays partly usable** after a change to one of
   its roots (user decisions K1 (a) and K4 (C), 2026-11-18; built R3) is
   positions too (`[rs-proj-partial]`): a value over several roots (a tuple
   of picks, `zip`'s pairs, a `Pair<T, U>(xs, ys)`) or a mixed one
-  (`proj(xs) Str | Str`), wherever the flow pass lets a read of it stand
+  (`Str in xs | Str`), wherever the flow pass lets a read of it stand
   after such a change. A borrow has one lifetime for everything it holds,
   so after a change to one root rustc refuses every later read of the
   value; a position (`crate::seq::At`: an index into a list root, or a
@@ -75,9 +75,8 @@ exists, and Kotlin never needs a path.
   each step while the loop body writes it between steps; a call handed two
   walks of writable places is refused.
 - **A generic fn takes one hidden root per slot group** (`[rs-slot-root]`,
-  WP-J3). Slots that lie within one another (a chain `proj(?l) proj(?root)
-  T`, a struct's root over its type arguments, a step `It(?i)` answering
-  `proj(?e) T`) are one group, and a group takes a root (`__r{k}_:
+  WP-J3). Slots that lie within one another (a chain `T in ?root & ?l`, a struct's root over its type arguments, a step `It(?i)` answering
+  `T in ?e`) are one group, and a group takes a root (`__r{k}_:
   &__R{k}_`, `&mut` where a callback writes through it) only where values
   under it reach the body held: a list's elements, whose callbacks the body
   rebinds over the root on entry (`[rs-canbe-proj]`), or an iterator's
@@ -87,7 +86,7 @@ exists, and Kotlin never needs a path.
   handing its declared roots to its fn fields (std's adaptors,
   `Filtering<It, T>(i, e)`) takes one too, `Filtering<It, T, E, __R0_>`, and
   the fns over it hand it to the field calls (`[rs-slot-root]`). A slot at a **top-level lent
-  parameter** (`pick<T>(a: proj(?r) T, b: proj(?r) T, …) -> proj(?r) T`)
+  parameter** (`pick<T>(a: T in ?r, b: T in ?r, …) -> T in ?r`)
   takes no root: `T` is the borrow `&X` where every occurrence is read
   only, and the position where one is written (`pick::<usize>(&h1, &h2,
   …)`).
@@ -109,14 +108,14 @@ exists, and Kotlin never needs a path.
   copied out before the closures are built.
 - **A place of a `T` collapses where the call binds `T`**
   (`[rs-place]`, WP-J4): a locator answering a place of its own `T` in a
-  list or deque parameter (`second<T>(xs: List<T>) -> proj(xs) T?`) holds
+  list or deque parameter (`second<T>(xs: List<T>) -> (T in xs)?`) holds
   it as `T::Place<P>` of the runtime trait `Placed<M>`, the marker spelled
   at each call: `Owned` when the element is owned (the place is the path),
   `Stored` when the element is itself a place or a copy (the place is the
   element: `second(hurt)` over a list of positions answers the stored
   position, a place in `squad`). A place borrows nothing, so a body may
   write its container while it holds one.
-- **A mixed union** (`proj(xs) Str | Str`, `Union2<&str, String>`) bound to
+- **A mixed union** (`Str in xs | Str`, `Union2<&str, String>`) bound to
   a slot whose variable occurs only at top-level lent parameters is passed
   as a borrow of each arm's value, `T` the borrowed element (`eq(u, w)`
   is `eq__TOpt_TOpt_::<&str>(…)`); where the callee holds the variable in a
@@ -163,7 +162,7 @@ generated code.
    it within its statement). The first undoes the uniformity; the second is
    a language restriction.
 4. **Generics over iterators grow a path parameter.** A generic body
-   holding a `proj T` element from `?Next<It, T>` has an opaque position
+   holding a `T in _` element from `?Next<It, T>` has an opaque position
    type, so the fn takes `__P: Proj<It, T>`, as the generic-container
    locators do today, for every read-only generic over iterators.
 5. **Reads pay a bounds check instead of a dereference**, on every read of

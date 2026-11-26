@@ -125,7 +125,7 @@
 // println("${names} ${seen}")              // [ada, grace] [linus]
 // ```
 // @compilerrules [type-canbe-mut, linear-container, platform-value-type, qual-refn-type]
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), proj(self) T> {
+export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self> {
     // Adding makes a list non-empty. `add` cannot say this itself: a function
     // that mutates may not promise back a qualifier it has never heard of,
     // and appending is exactly the operation that makes a list non-empty.
@@ -299,7 +299,7 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 // }
 // ```
 // @compilerrules [col-locate, proj-handle, rs-path, platform-proj, proj-type-arg-param]
-export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
+export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (T in list)? => list, index
 
 // `Idx`, the claim about an index, is `std.core.index`'s: one `Idx` serves
 // every container with a `size`.
@@ -320,7 +320,7 @@ export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(li
 // }
 // ```
 // @compilerrules [col-idx, fn-overload-rank, col-of-nonempty]
-export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
+export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> T in list
 => list, index {
     // The host's position is the element itself: going through the optional
     // [get] and `!` would read a stored `None` of a `List<T?>` as absence on a
@@ -329,7 +329,7 @@ export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(li
 }
 
 // The host's locator; the proven index is in range.
-platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> proj(list) T => list, index
+platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> T in list => list, index
 
 // Exchanges two elements of a list, at indices proven in range.
 //
@@ -410,7 +410,7 @@ export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) I
 // ```
 // @compilerrules [col-locate, implicit-group, proj-handle]
 export fns Get<C, L, T> {
-    fn get(c: C, l: L) -> proj(c) T?
+    fn get(c: C, l: L) -> (T in c)?
 }
 
 // Changes the element at an index proven in range, in place, by handing a
@@ -629,13 +629,13 @@ export platform fn remove_last<T canbe linear>(list: Mut List<T>) [] -> T? => li
 // let ys = List(1, 2)
 // let one = first(ys)                      // 1, an Int
 // ```
-export fn first<T canbe linear>(list: List<T>) [] -> proj(list) T? => list {
+export fn first<T canbe linear>(list: List<T>) [] -> (T in list)? => list {
     return get(list, 0)
 }
 
 // [first] of a list known non-empty: answers the element itself.
 // @compilerrules [col-nonempty, fn-overload-rank]
-export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> proj(list) T => list {
+export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> T in list => list {
     // It delegates to `get`, not to `first`: `first@core.list(list)` would
     // pick *this* overload again (the scope selector names the module, and
     // within it a `NonEmpty` argument still ranks this one first) and recurse
@@ -654,7 +654,7 @@ export platform fn size<T canbe linear>(list: List<T>) [] -> Int => list
 
 // The last element, borrowed, or `None` when the list is empty.
 // @compilerrules [col-salvo]
-export fn last<T canbe linear>(list: List<T>) [] -> proj(list) T? => list {
+export fn last<T canbe linear>(list: List<T>) [] -> (T in list)? => list {
     return get(list, size(list) - 1)
 }
 
@@ -750,7 +750,7 @@ export fn remove_back_while<T canbe linear, [E]>(list: Mut List<T>, keep: (x: T)
 // println(size(mid))                       // 2
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> proj(list) Array<T> => list, from, to
+export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> Array<T> in list => list, from, to
 
 // [slice] of a `Mut` list: the slice may be written through, and its
 // elements replaced and rearranged ([std.core.array]'s [swap], [sort],
@@ -761,7 +761,7 @@ export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> proj(list)
 // sort(slice(xs, 0, 2))                    // xs: [3, 4, 2, 1]
 // ```
 // @compilerrules [col-slice, col-locate, col-index-trap]
-export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> proj(list) Mut Array<T> => list, from, to
+export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> Mut Array<T> in list => list, from, to
 
 // The whole list as a slice: how a function written over `Array<T>` is
 // handed a list, at no cost.
@@ -771,12 +771,12 @@ export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> proj(l
 // sort(slice(xs))                          // xs: [1, 2, 3]
 // ```
 // @compilerrules [col-slice]
-export fn slice<T>(list: List<T>) [] -> proj(list) Array<T> => list {
+export fn slice<T>(list: List<T>) [] -> Array<T> in list => list {
     return slice(list, 0, size(list))
 }
 
 // [slice] of the whole of a `Mut` list, which may be written through.
-export fn slice<T>(list: Mut List<T>) [] -> proj(list) Mut Array<T> => list {
+export fn slice<T>(list: Mut List<T>) [] -> Mut Array<T> in list => list {
     return slice(list, 0, size(list))
 }
 
@@ -985,10 +985,10 @@ export fn iter<T>(list: List<T>) [] -> Mut ListIter<T>(list) => list {
 // An ordinary struct with an ordinary `next`: there is no special container
 // protocol.
 // @compilerrules [iter-protocol, iter-for-native]
-export struct ListIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+export struct ListIter<T>(l) : Next<self, T in l> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj(l) List<T>
+    items: List<T> in l
     // The index of the next element to emit.
     at: Int
 }
@@ -1000,7 +1000,7 @@ export struct ListIter<T>(l) : Next<self, proj(l) T> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once the position is past the last element.
-export fn next<T>(p: Mut ListIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ListIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     // Out of range is the end: [get] answers `None` past the last index, so
     // the bound is read rather than remembered.
     let elem = get(p.items, p.at)
@@ -1031,17 +1031,17 @@ export fn reversed<T>(list: List<T>) [] -> Mut ListReversedIter<T>(list) => list
 
 // The iterator [reversed] answers: the list, borrowed, and the index of the
 // next element to emit, counting down.
-export struct ListReversedIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+export struct ListReversedIter<T>(l) : Next<self, T in l> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj(l) List<T>
+    items: List<T> in l
     // The index of the next element to emit; `-1` is the end.
     at: Int
 }
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the first element has been emitted.
-export fn next<T>(p: Mut ListReversedIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ListReversedIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     // `-1` reads as `None` like any out-of-range index.
     let elem = get(p.items, p.at)
     if elem is None {
@@ -1066,7 +1066,7 @@ export struct Enumerated<T>(l) {
     // The element's index in the list.
     index: Int
     // The element, borrowed.
-    elem: proj(l) T
+    elem: T in l
 }
 
 // A view struct, not a tuple: the element part is a borrow of the walked
@@ -1108,7 +1108,7 @@ export fn enumerate_rev<T>(list: List<T>) [] -> Mut ListEnumerateIter<T>(list) =
 export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>(l)> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj(l) List<T>
+    items: List<T> in l
     // The index of the next element to emit.
     at: Int
     // `1` front to back, `-1` back to front.

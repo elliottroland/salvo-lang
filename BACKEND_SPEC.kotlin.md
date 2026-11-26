@@ -245,7 +245,7 @@ Conventions:
   * `copy` of an optional copies its present arm, `(v)?.let { __c_ -> … }`,
     or is the value itself when the arm copies as itself; of a wrapper
     union, arm by arm (`v.let { when (it) { is Union2.U1<*, *> -> … } }`)
-    [proj-opt-slot]. A mixed value (`proj(xs) Str | Str`, [proj-mixed]) whose copy is
+    [proj-opt-slot]. A mixed value (`Str in xs | Str`, [proj-mixed]) whose copy is
     one owned type lands each arm's copy in the result's arm it is alike to
     (`(m).let { when (it) { is salvo.Union2.U1<*, *> -> (it.value as
     String); … } }` for a `Str`), WP-C2's second part (2026-11-21).
@@ -273,7 +273,7 @@ Conventions:
   of the run cannot be told from a view of it (equal content, nothing to
   alias); the JVM's `substring` copies the characters, and no view type
   exists in the runtime (a `CharSequence` view would break every `String`
-  parameter it meets). A `proj Str` is a `String` like an owned one, and
+  parameter it meets). A `Str in _` is a `String` like an owned one, and
   `copy` of it is the value itself. Rust borrows the run instead
   ([rs-str-borrow]); both print the same.
 * [kt-none-unit] `None` as a return type is `Unit`; `None` as a union arm
@@ -521,12 +521,12 @@ Conventions:
   call binds its type variable to the element is passed as its arm's
   value** (WP-KT of ROOTS_BUILD_PLAN.md; `ModuleEmitter::mixed_elem_args`,
   `mixed_elem`, `mixed_value` in `ir_emit/mod.rs`, from `call`). A mixed
-  union (`proj(xs) Str | Str`, arms alike but for a projection, which
+  union (`Str in xs | Str`, arms alike but for a projection, which
   Kotlin renders alike: `Union2<String, String>`) keeps its two wrappers,
   so a test can tell the view from the owned value; but the wrappers are
   data classes, and comparing them would make a view of `"#3"` unequal to
   an owned `"#3"`. So an argument that is a mixed union at a top-level
-  occurrence of a type variable (`proj(?r) T?`, `T`) is unwrapped,
+  occurrence of a type variable (`(T in ?r)?`, `T`) is unwrapped,
   `(((u) as salvo.Union2<*, *>).value as String)` (`?.value as String?`
   where it has a `None` arm), when the call binds that variable to one
   type (`eq__TOpt_TOpt_` for `eq<Str>(u, w)`, and `u == w`), or, for the
@@ -1299,7 +1299,7 @@ nothing but the monitor.
     struct) [struct-field-canbe-mut]. With no such field it is the shallow
     `.copy()`. A struct reached again inside its own copy (a list of itself)
     is refused rather than recursed on. A field typed as a projection (a
-    writable view's `proj(d) Mut Deque<T>`) is shared, as core's plan says
+    writable view's `Mut Deque<T> in d`) is shared, as core's plan says
     [proj-copy-view]: a copy of `w: Window<Mut Cell>(q)` is `w.copy()`, a
     second writer of the same deque (before WP-F-late's FL4e it copied the
     deque, so what the copy added never reached `q`);

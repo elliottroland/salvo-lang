@@ -628,6 +628,9 @@ impl<'s> Lexer<'s> {
             (':', _) => TokenKind::Colon,
             ('.', _) => TokenKind::Dot,
             ('|', _) => TokenKind::Pipe,
+            // [proj-type] `&` joins a projection chain's links: `Player in
+            // squad & list`.
+            ('&', _) => TokenKind::Amp,
             ('?', _) => TokenKind::Question,
             ('!', _) => TokenKind::Bang,
             ('=', _) => TokenKind::Eq,

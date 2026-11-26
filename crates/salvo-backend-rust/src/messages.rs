@@ -39,9 +39,9 @@ salvo_syntax::messages! {
     );
 
     // [proj-anchor]
-    /// A `proj(c)` argument that is not a handle into the argument passed as `c`.
+    /// An `in c` argument that is not a handle into the argument passed as `c`.
     proj_anchor_not_into_anchor = "proj-anchor:not-into-anchor" () =>
-        "a `proj(c)` argument that is not a projection into the argument passed as `c`";
+        "an `in c` argument that is not a projection into the argument passed as `c`";
 
     // [rs-actor]
     /// The IR met an addr instance whose type is not a named one.
@@ -226,7 +226,7 @@ salvo_syntax::messages! {
     );
 
     // [rs-view]
-    /// A writable view (a struct holding a `proj(d) Mut …` field) in a
+    /// A writable view (a struct holding a `Mut … in d` field) in a
     /// shape or a use the backend does not render as positions.
     rs_view_unsupported = "rs-view:unsupported" (what: &str) => format!(
         "this is {what}, which the Rust backend cannot render as a writable view's positions yet (the Kotlin backend runs it)"
@@ -251,13 +251,13 @@ salvo_syntax::messages! {
 
     // [rs-slot-root]
     /// A list of owned values given to a list parameter over projections
-    /// of a concrete type (`xs: List<proj(?r) Fighter>`).
+    /// of a concrete type (`xs: List<Fighter in ?r>`).
     rs_slot_root_concrete_element = "rs-slot-root:concrete-element" (callee: &str, param: &str) => format!(
-        "this gives `{callee}`'s `{param}`, a list of projections of a concrete type (`List<proj(?r) Fighter>`), a list of owned values: the Rust backend renders that parameter as a list of borrows, which an owned list is not, and cannot render it yet (the Kotlin backend runs it). Make `{callee}` generic over the element (`List<proj(?r) T>`), or pass a list `filter` answered"
+        "this gives `{callee}`'s `{param}`, a list of projections of a concrete type (`List<Fighter in ?r>`), a list of owned values: the Rust backend renders that parameter as a list of borrows, which an owned list is not, and cannot render it yet (the Kotlin backend runs it). Make `{callee}` generic over the element (`List<T in ?r>`), or pass a list `filter` answered"
     );
     /// A bare `T` beside a top-level slot that needs the element.
     rs_slot_root_element = "rs-slot-root:element" (callee: &str, var: &str) => format!(
-        "`{callee}` takes its `{var}` both under a root slot (`proj(?r) {var}`) and bare, and this call needs the bare one as an element of its own (consumed, answered or kept, or beside a place written through), while the Rust backend holds `{var}` as the projection the slot is given, a borrow or a position, so it cannot render it (the Kotlin backend runs it). `copy(…)` the projection, or take the bare value as a parameter of another type"
+        "`{callee}` takes its `{var}` both under a root slot (`{var} in ?r`) and bare, and this call needs the bare one as an element of its own (consumed, answered or kept, or beside a place written through), while the Rust backend holds `{var}` as the projection the slot is given, a borrow or a position, so it cannot render it (the Kotlin backend runs it). `copy(…)` the projection, or take the bare value as a parameter of another type"
     );
     /// A position at a top-level slot the backend does not hold as one.
     rs_slot_root_position = "rs-slot-root:position" (callee: &str) => format!(
@@ -299,16 +299,16 @@ salvo_syntax::messages! {
     );
 
     // [rs-proj-generic]
-    /// A projection rendered `&str` given to a generic `proj T` field at
+    /// A projection rendered `&str` given to a generic `T in _` field at
     /// `T = Str`, which is a `&String`.
     rs_proj_generic_str_field = "rs-proj-generic:str-field" (field: &str) => format!(
-        "this gives the field `{field}` (a `proj T` at `T = Str`) a string projection that is not a list's element, which the Rust backend cannot render yet (the Kotlin backend runs it); `copy` it into a struct whose field is `Str`, or bind the element with `for`"
+        "this gives the field `{field}` (a `T in _` at `T = Str`) a string projection that is not a list's element, which the Rust backend cannot render yet (the Kotlin backend runs it); `copy` it into a struct whose field is `Str`, or bind the element with `for`"
     );
 
-    /// A computed Copy scalar given to a generic `proj T` field, which is a
+    /// A computed Copy scalar given to a generic `T in _` field, which is a
     /// `&T`.
     rs_proj_generic_scalar_field = "rs-proj-generic:scalar-field" (field: &str) => format!(
-        "this gives the field `{field}` (a `proj T` at a scalar type) a computed value or a local of this body, which the Rust backend holds as a borrow the struct could outlive, so it cannot render it yet (the Kotlin backend runs it); give it a literal, a parameter's place or an element picked out of a list, or use a struct whose field is the scalar type"
+        "this gives the field `{field}` (a `T in _` at a scalar type) a computed value or a local of this body, which the Rust backend holds as a borrow the struct could outlive, so it cannot render it yet (the Kotlin backend runs it); give it a literal, a parameter's place or an element picked out of a list, or use a struct whose field is the scalar type"
     );
 
     // [rs-fn-field]
@@ -328,7 +328,7 @@ salvo_syntax::messages! {
     // [rs-pos-list]
     /// A list of positions used where the backend cannot resolve it.
     rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(
-        "a list of writable projections (`List<proj(xs) Mut X>`) is {where_}, which the Rust backend cannot render yet: it renders one answered by `filter`, walked by a `for`, measured by `size`, read by `get`, and passed to a list-of-places parameter or a generic over `List<proj(?root) T>`; bind an element in the `for` to pass it on, or `copy` the elements for a list of your own"
+        "a list of writable projections (`List<Mut X in xs>`) is {where_}, which the Rust backend cannot render yet: it renders one answered by `filter`, walked by a `for`, measured by `size`, read by `get`, and passed to a list-of-places parameter or a generic over `List<T in ?root>`; bind an element in the `for` to pass it on, or `copy` the elements for a list of your own"
     );
 
     // [rs-generic-proj]
@@ -338,14 +338,14 @@ salvo_syntax::messages! {
     /// that may keep a fn value over it or a closure over what it consumes
     /// past the call (a closure kept is `'static`).
     rs_generic_proj_shape = "rs-generic-proj:shape" (callee: &str, var: &str, ty: &str, why: &str) => format!(
-        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and {why}: the Rust backend cannot render that yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`proj(?r) {var}`, `{var}(?r)` for a view)"
+        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and {why}: the Rust backend cannot render that yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`{var} in ?r`, `{var}(?r)` for a view)"
     );
 
     // [rs-host-abi]
     /// A host signature holding projections of a concrete type inside a
-    /// parameter's type (`xs: List<proj(?r) Player>`).
+    /// parameter's type (`xs: List<Player in ?r>`).
     rs_host_abi_concrete_element = "rs-host-abi:concrete-element" (what: &str, param: &str) => format!(
-        "{what} takes projections of a concrete type inside `{param}` (`List<proj(?r) Player>`), which the Rust backend cannot hand its host code yet: the elements would be borrows over an owned list and positions over places, two ABIs for one host fn (the Kotlin backend runs it). Make the fn generic over the element (`List<T>`) with a callback that reads it, take plain values, or write it in Salvo"
+        "{what} takes projections of a concrete type inside `{param}` (`List<Player in ?r>`), which the Rust backend cannot hand its host code yet: the elements would be borrows over an owned list and positions over places, two ABIs for one host fn (the Kotlin backend runs it). Make the fn generic over the element (`List<T>`) with a callback that reads it, take plain values, or write it in Salvo"
     );
     /// A type variable of std's runtime, bound `Send + 'static` for its
     /// host, bound to a borrow.
@@ -361,7 +361,7 @@ salvo_syntax::messages! {
 
     // [rs-canbe-proj]
     /// A list of positions handed to a generic whose type variable stands
-    /// beside a root slot (`List<proj(?root) T>`), which would hold its
+    /// beside a root slot (`List<T in ?root>`), which would hold its
     /// elements where their root cannot follow.
     rs_canbe_proj_unsupported = "rs-canbe-proj:unsupported" (callee: &str, why: &str) => format!(
         "a list of writable projections is passed to `{callee}`, which {why}; the Rust backend cannot render that yet (the Kotlin backend runs it): walk the list with `for` and pass each element on"

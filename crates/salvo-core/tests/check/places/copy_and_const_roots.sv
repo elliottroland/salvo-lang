@@ -2,7 +2,7 @@
 // [proj-copy-view] `copy` of a view is a view of the same roots, linked to
 // them: a write to the root ends the copy as it ends the original.
 struct Cursor(r) {
-    str: proj(r) Str
+    str: Str in r
     pos: Int
 }
 
@@ -22,7 +22,7 @@ fn main() -> None {
 // [proj-copy-view] A view parameter's copy is in the parameter's slot, so
 // the result may be it.
 struct Cursor(r) {
-    str: proj(r) Str
+    str: Str in r
     pos: Int
 }
 
@@ -38,14 +38,20 @@ fn main() -> None {
 
 //--- a_string_literals_view_is_in_the_constant_root
 // [proj-root-const] A view into a string literal is in the constant root,
-// `'static`: it fits wherever a root is asked, and nothing writes it.
+// `const`: it fits wherever a root is asked, and nothing writes it.
 fn main() -> None {
     let xs = "${1}hello"
     let k = substr("hello", 0, 1) ?: ""
     k = substr("other", 1, 2) ?: ""
-    // In `'static`, it fits a written root.
-    let w: proj(xs) Str = k
-    let ls = Mut List<proj(xs) Str>()
+    // Written as it prints: `Str in const`.
+    let o = substr("hey", 0, 1) ?: ""
+    //~ type[Str in const]
+    type?(o)
+    let c: Str in const = o
+    let _u = c
+    // In `const`, it fits a written root.
+    let w: Str in xs = k
+    let ls = Mut List<Str in xs>()
     add(ls, substr("hi", 0, 1) ?: unreachable!())
     add(ls, substr(xs, 0, 1) ?: unreachable!())
     let b = substr(xs, 0, 2) ?: substr("zz", 0, 1) ?: ""
@@ -57,7 +63,7 @@ fn main() -> None {
 // [proj-copy-view] So does a copy of an optional view, of a list of views,
 // and a dot call's.
 struct Cursor(r) {
-    str: proj(r) Str
+    str: Str in r
     pos: Int
 }
 
@@ -88,14 +94,14 @@ fn main() -> None {
     let xs = "${1}hello"
     let k = substr("hello", 0, 1) ?: ""
     k = substr(xs, 0, 1) ?: ""
-    let ls = Mut List<proj(xs) Str>()
+    let ls = Mut List<Str in xs>()
     add(ls, substr("hi", 0, 1) ?: "")
     add(ls, substr(xs, 0, 1) ?: "")
-    //~ type[Mut NonEmpty List<proj(xs) Str>]
+    //~ type[Mut NonEmpty List<Str in xs>]
     type?(ls)
     let ms = Mut List(k)
     add(ms, substr(xs, 0, 1) ?: "")
-    let ns = Mut List<proj(xs) Str>(substr("a", 0, 1) ?: "")
+    let ns = Mut List<Str in xs>(substr("a", 0, 1) ?: "")
     add(ns, substr(xs, 0, 1) ?: "")
     let _n = size(ls) + size(ms) + size(ns)
 }
@@ -125,7 +131,7 @@ struct Cell canbe Mut { v: Int }
 struct Dq<T> canbe Mut { items: Mut List<T>, head: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Dq<T>,
+    deque: Mut Dq<T> in d,
     from: Int
 }
 
@@ -154,4 +160,11 @@ fn shape(q: Mut Dq<Mut Cell>) -> None => q: Mut {
     add(d.deque.items, Mut Cell { v: 1 })
     //~ error[fate-poison:shared-root]
     w.deque.head = 3
+}
+
+//--- const_is_reserved
+// [proj-root-const] `const` is a keyword: no local may be named so.
+fn main() -> None {
+    //~ error[syntax-expected:identifier]
+    let const = 1
 }

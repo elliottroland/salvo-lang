@@ -346,7 +346,7 @@ pub struct FnDecl {
     pub ret: Ty,
     /// [proj-infer] indices into `params` the result holds a view of.
     pub borrows: Vec<usize>,
-    /// [deduce-field] `p.f: proj(q)`: after the call, parameter `.0` holds a
+    /// [deduce-field] `p.f: in q`: after the call, parameter `.0` holds a
     /// view of parameter `.1` (indices into `params`).
     pub holds: Vec<(usize, usize)>,
     /// [iter-hands-out] The parameter (index into `params`) the fn hands
@@ -746,7 +746,7 @@ pub enum ExprKind {
     /// `ty`, at a kept position: `arms` pairs each value arm of `ty`, in
     /// order, with the arm of the value that lands there (`None`: no arm
     /// does). The pair says what the arm does — a handle read as its element
-    /// (`ref Mut A` → `Mut A`), a borrow read as the value (`proj Mut A` →
+    /// (`ref Mut A` → `Mut A`), a borrow read as the value (`Mut A in _` →
     /// `A`), an owned arm lent (`B` → `B`).
     BorrowAs { value: Box<Expr>, arms: Vec<BorrowArm> },
     /// [op-promote] a numeric operand widened within its class to `ty`

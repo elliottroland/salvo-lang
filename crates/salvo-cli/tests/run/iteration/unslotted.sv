@@ -1,5 +1,5 @@
 // Unslotted copies of std's walks and consumers (`List<T>`, `It`, `?Next<It, T>`,
-// `-> Mut List<proj(xs) T>`, no root slot), over an owned list, a list of
+// `-> Mut List<T in xs>`, no root slot), over an owned list, a list of
 // positions, a walk of an owned list and a walk of a list of positions: on
 // Rust a generic body never resolves a `T`, so the callbacks and `?Next`
 // fills are built at the call over what the caller holds.
@@ -10,8 +10,8 @@
 // positions, by a `for` and stepped by hand.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -19,7 +19,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -64,8 +64,8 @@ fn main() [use] {
 // through back to front.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -73,7 +73,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -82,8 +82,8 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut 
     return emitted(elem)
 }
 
-struct URev<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct URev<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -91,7 +91,7 @@ fn ureversed<T>(list: List<T>) [] -> Mut URev<T>(list) => list {
     return Mut URev<T> { items: list, at: size(list) - 1 }
 }
 
-fn next<T>(p: Mut URev<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut URev<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -137,8 +137,8 @@ fn main() [use] {
 // read.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -146,7 +146,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -156,7 +156,7 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut 
 }
 
 struct UEnum<T>(l) : Next<self, Enumerated<T>(l)> canbe Mut {
-    items: proj(l) List<T>
+    items: List<T> in l
     at: Int
 }
 
@@ -206,13 +206,13 @@ fn main() [use] {
 
 //--- unslotted_filter
 // [rs-generic-proj] [rs-iter-place] Unslotted `filter` copies (the list form
-// answering `List<proj(list) T>`, the walk form `List<T>`): read over an
+// answering `List<T in list>`, the walk form `List<T>`): read over an
 // owned list and its walk, written through over a list of positions and its
 // walk.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -220,7 +220,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -239,8 +239,8 @@ fn ufilter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It,
     return out
 }
 
-fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T> => list, keep {
-    let out: Mut List<proj(list) T> = Mut List()
+fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
+    let out: Mut List<T in list> = Mut List()
     for x in list {
         if keep(x) {
             add(out, x)
@@ -305,8 +305,8 @@ fn main() [use] {
 // walks, answering scalars, borrows and the elements themselves.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -314,7 +314,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -491,8 +491,8 @@ fn main() [use] {
 // walks.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -500,7 +500,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -578,8 +578,8 @@ fn main() [use] {
 // callback needs a slot: emit data).
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -587,7 +587,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -646,8 +646,8 @@ fn main() [use] {
 // [rs-generic-proj] [rs-iter-place] Unslotted `to_list` copies.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -655,7 +655,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -672,8 +672,8 @@ fn uto_list<It canbe linear, T, [E]>(it: Mut It, ?Next<It, T, [E]>) -> Mut List<
     return out
 }
 
-fn uto_list<T>(list: List<T>) -> Mut List<proj(list) T> => list {
-    let out: Mut List<proj(list) T> = Mut List()
+fn uto_list<T>(list: List<T>) -> Mut List<T in list> => list {
+    let out: Mut List<T in list> = Mut List()
     for x in list {
         add(out, x)
     }
@@ -738,8 +738,8 @@ fn main() [use] {
 // `add` and `swap`), read and written through.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -747,7 +747,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -756,8 +756,8 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut 
     return emitted(elem)
 }
 
-fn usort_by<T>(list: List<T>, cmp: (T, T) -> Int) -> Mut List<proj(list) T> => list, cmp {
-    let out: Mut List<proj(list) T> = Mut List()
+fn usort_by<T>(list: List<T>, cmp: (T, T) -> Int) -> Mut List<T in list> => list, cmp {
+    let out: Mut List<T in list> = Mut List()
     for x in list {
         add(out, x)
     }
@@ -854,8 +854,8 @@ fn main() [use] {
 // and a list of positions, given a place.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -863,7 +863,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -929,8 +929,8 @@ fn main() [use] {
 // a locator (written through), the walk form answering the element.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -938,7 +938,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -947,7 +947,7 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut 
     return emitted(elem)
 }
 
-fn ufirst<T>(list: List<T>) -> proj(list) T? => list {
+fn ufirst<T>(list: List<T>) -> (T in list)? => list {
     return get(list, 0)
 }
 
@@ -1001,8 +1001,8 @@ fn main() [use] {
 // owned list.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -1010,7 +1010,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -1045,8 +1045,8 @@ fn main() [use] {
 // mapped and filtered by the unslotted copies: each stays in its own root.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -1054,7 +1054,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -1089,8 +1089,8 @@ fn ufilter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It,
     return out
 }
 
-fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T> => list, keep {
-    let out: Mut List<proj(list) T> = Mut List()
+fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
+    let out: Mut List<T in list> = Mut List()
     for x in list {
         if keep(x) {
             add(out, x)
@@ -1189,7 +1189,7 @@ fn main() [use] {
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
     println(eq(u, w))
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     add(ms, label(3))
     println(contains(ms, u))
@@ -1224,11 +1224,11 @@ fn main() [use] {
 
 //--- written_apart_writing_callback_writes_the_place
 // [proj-type-var] [proj-root-slot] A callback written `(x: Mut T)` beside
-// a `List<proj(?root) T>` is given the place, so its writes land in the
+// a `List<T in ?root>` is given the place, so its writes land in the
 // list's root; a read-only `(x: T)` there is given the element.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn lmapw<T, U>(list: Mut List<proj(?root) T>, f: (x: Mut T) -> U) -> Mut List<U> => list, f {
+fn lmapw<T, U>(list: Mut List<T in ?root>, f: (x: Mut T) -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -1236,7 +1236,7 @@ fn lmapw<T, U>(list: Mut List<proj(?root) T>, f: (x: Mut T) -> U) -> Mut List<U>
     return out
 }
 
-fn lmap<T, U>(list: List<proj(?root) T>, f: (x: T) -> U) -> Mut List<U> => list, f {
+fn lmap<T, U>(list: List<T in ?root>, f: (x: T) -> U) -> Mut List<U> => list, f {
     let out = Mut List<U>()
     for x in list {
         add(out, f(x))
@@ -1281,7 +1281,7 @@ fn main() [use] {
 
 //--- std_contains_joins_an_element_in_another_root
 // [proj-type-var] An element in another root beside a read-only list of
-// places joins the list's roots (`T := proj(squad | bench) Mut Player`),
+// places joins the list's roots (`T := Mut Player in (squad | bench)`),
 // read for the call; so does a program's own fn answering it.
 // BACKENDS: kotlin
 // Rust: an element beside a list of positions into another container has
@@ -1301,7 +1301,7 @@ fn main() [use] {
     println(e.name)
 }
 
-fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+fn either<T>(list: List<T>, d: T) -> T in d => list, d {
     return d
 }
 //= stdout

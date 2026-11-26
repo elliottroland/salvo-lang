@@ -188,7 +188,7 @@ fn main() -> None {
 // the root, each is handed the bundle.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<It, proj(?e) Mut T>) -> None => it: Mut {
+fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<It, Mut T in ?e>) -> None => it: Mut {
     for x in it {
         f(x)
         g(x)
@@ -265,7 +265,7 @@ fn main() -> None {
 // root each: the call builds one walk of positions only.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, proj(?e) Mut T>, ?Next<J, proj(?g) U>) -> None => a: Mut, b: Mut {
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, Mut T in ?e>, ?Next<J, U in ?g>) -> None => a: Mut, b: Mut {
     for x in a {
         f(x)
     }
@@ -287,7 +287,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub fn two<I: Clone, J: Clone, T: Clone, U: Clone, __R0_, __R1_>(a: &mut I, b: &mut J, f: &mut dyn FnMut(&mut T, &mut __R0_), next: &mut dyn FnMut(&mut I, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, next__1: &mut dyn FnMut(&mut J, &__R1_) -> crate::unions::Union2<U, crate::std_core_iterator::Finished>, __r0_: &mut __R0_, __r1_: &__R1_) {
 //~ emits:             f(&mut x, &mut *__r0_);
-fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, proj(?e) Mut T>, ?Next<J, proj(?g) U>) -> None => a: Mut, b: Mut {
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, Mut T in ?e>, ?Next<J, U in ?g>) -> None => a: Mut, b: Mut {
     for x in a {
         f(x)
     }
@@ -301,7 +301,7 @@ fn main() -> None {
 // root, over walks of no positions: each group would be handed its own root
 // and its own closures, which the Rust backend does not build (Kotlin runs
 // it).
-fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: T) -> Int, ?Next<I, proj(?e) T>, ?Next<J, proj(?g) U>) -> Int => a: Mut, b: Mut {
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: T) -> Int, ?Next<I, T in ?e>, ?Next<J, U in ?g>) -> Int => a: Mut, b: Mut {
     let n = 0
     for x in a {
         n = n + f(x)
@@ -322,7 +322,7 @@ fn main() -> None {
 // root, and the second group's left with none.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, proj(?e) Mut T>, ?Next<J, proj(?g) U>) -> None => a: Mut, b: Mut {
+fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, Mut T in ?e>, ?Next<J, U in ?g>) -> None => a: Mut, b: Mut {
     for x in a {
         f(x)
     }
@@ -344,15 +344,15 @@ fn main() -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct Walk<T>(l) canbe Mut {
-    items: proj(l) List<T>
+    items: List<T> in l
     at: Int
 }
 
-fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
-    return Mut Walk<proj(root) T> { items: list, at: 0 }
+fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
+    return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -376,22 +376,22 @@ fn main() -> None {
 
 //--- a_walk_viewing_its_list_writable_keeps_its_borrow
 // [rs-iter-place] A maker lending its list writable, whose walk views it
-// writable (`proj(l) Mut List<T>`, a position on Rust, not a borrow), is no
+// writable (`Mut List<T> in l`, a position on Rust, not a borrow), is no
 // maker a walk of positions is made by: the walk keeps its borrow, and a
 // write through what its step answers is refused (the Kotlin backend runs
 // it).
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct MWalk<T>(l) canbe Mut {
-    items: proj(l) Mut List<T>
+    items: Mut List<T> in l
     at: Int
 }
 
-fn mwalk<T>(list: Mut List<proj(?root) T>) [] -> Mut MWalk<proj(?root) T>(list) => list: Mut {
-    return Mut MWalk<proj(root) T> { items: list, at: 0 }
+fn mwalk<T>(list: Mut List<T in ?root>) [] -> Mut MWalk<T in ?root>(list) => list: Mut {
+    return Mut MWalk<T in root> { items: list, at: 0 }
 }
 
-fn mstep<T>(p: Mut MWalk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn mstep<T>(p: Mut MWalk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -434,15 +434,15 @@ fn main() -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct Walk<T>(l) canbe Mut {
-    items: proj(l) List<T>
+    items: List<T> in l
     at: Int
 }
 
-fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
-    return Mut Walk<proj(root) T> { items: list, at: 0 }
+fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
+    return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -466,7 +466,7 @@ fn main() -> None {
 // borrow, and a write through what the step answers is refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn step(p: Mut ListIter<Mut Player>(?l)) [] -> Emitted (proj(?l) Mut Player) | Finished => p: Mut {
+fn step(p: Mut ListIter<Mut Player>(?l)) [] -> Emitted (Mut Player in ?l) | Finished => p: Mut {
     return next(p)
 }
 
@@ -482,12 +482,12 @@ fn main() -> None {
 
 //--- a_step_answering_an_optional_writing_its_places_is_refused
 // [rs-iter-place] [iter-hands-out] A fn handing out places that is no step
-// (`(proj(?l) T)?`, not `Emitted T | Finished`) is not one a walk of
+// (`(T in ?l)?`, not `Emitted T | Finished`) is not one a walk of
 // positions is stepped by: the walk keeps its borrow, and a write through
 // what it answers is refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn here<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> (proj(?l) proj(?root) T)? => p: Mut {
+fn here<T>(p: Mut ListIter<T in ?root>(?l)) [] -> (T in ?root & ?l)? => p: Mut {
     return get(p.items, p.at)
 }
 
@@ -545,7 +545,7 @@ fn main() -> None {
 // source it mints its walk from: the walk holds a borrow, not positions.
 struct Player canbe Mut { hp: Int }
 
-fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, Mut T in ?e>) -> None => c, f {
     for x in c {
         //~ refused[rs-iter-place:unsupported]
         f(x)

@@ -63,7 +63,7 @@ struct Entity canbe Mut { hp: Int }
 //~ emits: pub fn front(es: &Vec<crate::Entity>) -> Option<usize>
 //~ !emits: Option<&mut crate::Entity>
 //~ !emits: __loc
-fn front(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+fn front(es: List<Mut Entity>) -> (Mut Entity in es)? {
     return get(es, 0)
 }
 
@@ -93,7 +93,7 @@ fn main() [use] {
 // shape a bound `&mut` could never survive (E0502).
 struct Entity canbe Mut { hp: Int }
 
-fn front(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+fn front(es: List<Mut Entity>) -> (Mut Entity in es)? {
     return get(es, 0)
 }
 
@@ -123,7 +123,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 
 //~ emits: -> Option<usize>
 fn bump_at(es: List<Mut Entity>, i: Int,
-           locate: (c: List<Mut Entity>, k: Int) -> proj(c) Mut Entity?) -> None {
+           locate: (c: List<Mut Entity>, k: Int) -> (Mut Entity in c)?) -> None {
     //~ emits: let __h1__: Option<usize> = locate(&*es, i);
     //~ emits: &mut es[__h2__]
     heal(locate(es, i) ?: unreachable!())
@@ -181,11 +181,11 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 effect Lender {
     //~ emits: fn lease(&mut self, es: &Vec<crate::Entity>) -> Option<usize>;
     //~ !emits: lease_loc
-    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es
 }
 
 handler FirstLender for Lender {
-    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es {
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es {
         return get(es, 0)
     }
 }
@@ -239,17 +239,17 @@ fn main() [use] {
 struct Entity canbe Mut { hp: Int }
 struct Team canbe Mut { name: Str, members: List<Mut Entity> }
 
-fn pick(t: Team, i: Int) -> (proj(t) Mut Entity)? => t {
+fn pick(t: Team, i: Int) -> (Mut Entity in t)? => t {
     return get(t.members, i)
 }
 
 effect Roster {
     //~ emits: fn member(&self, t: &crate::Team, i: i32) -> Option<usize>;
-    fn member(t: Team, i: Int) -> (proj(t) Mut Entity)? => t
+    fn member(t: Team, i: Int) -> (Mut Entity in t)? => t
 }
 
 handler Plain for Roster {
-    fn member(t: Team, i: Int) -> (proj(t) Mut Entity)? => t {
+    fn member(t: Team, i: Int) -> (Mut Entity in t)? => t {
         return pick(t, i)
     }
 }
@@ -282,7 +282,7 @@ fn main() [use] {
 //--- handles_into_generic_containers
 // [rs-path] Handles into a container that is a type parameter: the
 // handle's path is the fn's own type parameter `P: Proj<C, E>`, resolved at
-// each use — `proj(c)` parameters, a pair proven apart and split by
+// each use — `in c` parameters, a pair proven apart and split by
 // `resolve_split`, a handle located through `?Ref`, and a delegating locator.
 struct Player canbe Mut { name: Str, goals: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
@@ -292,7 +292,7 @@ struct League canbe Mut {
 }
 
 //~ emits: impl crate::seq::Proj<crate::League, crate::Player> for crate::__Proj_League__Player_
-fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
         return get(l.bench, -n - 1)
     }
@@ -305,19 +305,19 @@ fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
 
 // Generic over the container: the handle's path is opaque here.
 //~ emits: pub fn bump<C: Clone, __P0_: crate::seq::Path<C, crate::Player>>(c: &mut C, __c1_: __P0_)
-fn bump<C>(c: C, a: proj(c) Mut Player) -> None {
+fn bump<C>(c: C, a: Mut Player in c) -> None {
     //~ emits: (*__c1_.resolve(&mut *c)).goals
     a.goals = a.goals + 1
 }
 
-fn swap_goals<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
+fn swap_goals<C>(c: C, a: Mut Player in c, b: Mut Player in c) -> None {
     let g = a.goals
     a.goals = b.goals
     b.goals = g
 }
 
 // A delegating mint: the accessor comes in through `?Ref`.
-fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> (Mut Player in c)? => c, l {
     return get(c, l)
 }
 
@@ -333,7 +333,7 @@ fn score(a: Mut Player, b: Mut Player) -> None => a: Mut, b: Mut {
 }
 
 // Two handles into a generic container, proven apart: one split, resolved.
-fn score_both<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
+fn score_both<C>(c: C, a: Mut Player in c, b: Mut Player in c) -> None {
     if b is Disjoint(a) {
         //~ emits: .resolve_split(&
         score(a, b)
@@ -372,7 +372,7 @@ fn bump(e: Mut E) -> None => e: Mut {
     e.hp = e.hp + 1
 }
 
-fn hit(c: List<Mut E>, a: proj(c) Mut E, b: proj(c) Mut E) -> None {
+fn hit(c: List<Mut E>, a: Mut E in c, b: Mut E in c) -> None {
     a.hp = a.hp - 1
     b.hp = b.hp - 2
 }
@@ -436,7 +436,7 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
         return get(l.bench, -n - 1)
     }
@@ -447,7 +447,7 @@ fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
     return get(t.roster, n)
 }
 
-fn trade(l: League, a: proj(l) Mut Player, b: proj(l) Mut Player) -> None {
+fn trade(l: League, a: Mut Player in l, b: Mut Player in l) -> None {
     let g = copy(a.goals)
     a.goals = b.goals
     b.goals = g
@@ -471,7 +471,7 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn get(a: Outer, index: Int) [] -> proj(a) Mut Cell? => a, index {
+fn get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
     return get(a.b.c, index)
 }
 
@@ -559,14 +559,14 @@ fn main() [use] {
 //--- handle_reads
 // [proj-handle] [rs-path] A handle read where a value is expected: unwrapped
 // into a kept owned slot, passed whole (optional) to a borrowed optional
-// slot (`proj(c) T <: proj T`, the optional walked if present), and copied
+// slot (`T in c <: T in _`, the optional walked if present), and copied
 // (`copy` binds `T` to the element, not the handle) — the copy is a value
 // of its own, so a later write through the handle leaves it alone.
 struct Word canbe Mut { text: Str }
 struct B canbe Mut { c: List<Mut Word> }
 struct A canbe Mut { b: B, d: List<Mut Word> }
 
-fn get(a: A, index: Int) [] -> proj(a) Mut Word? => a, index {
+fn get(a: A, index: Int) [] -> (Mut Word in a)? => a, index {
     if index < 0 {
         return a.d.get(-index)
     }
@@ -577,7 +577,7 @@ fn print_one(w: Word) [Console] => w {
     println(w.text)
 }
 
-fn maybe_print(w: (proj(?root) Word)?) [Console] => w {
+fn maybe_print(w: (Word in ?root)?) [Console] => w {
     if w is Word {
         println(w.text)
     }
@@ -614,23 +614,23 @@ struct Counter canbe Mut { n: Int }
 // The path function only: no borrow-answering face beside it.
 //~ !emits: __loc
 //~ emits: -> Option<T::Place<usize>>
-fn head_of<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn head_of<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 0)
 }
 
 fns Pick<C, L, T> {
-    fn pick(c: C, l: L) -> proj(c) T?
+    fn pick(c: C, l: L) -> (T in c)?
 }
 
-fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> proj(c) T? => c, l {
+fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> (T in c)? => c, l {
     return pick(c, l)
 }
 
-fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> proj(c) T? => c, l {
+fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> (T in c)? => c, l {
     return pick_via(c, l)
 }
 
-fn pick<T>(c: List<T>, l: Int) -> proj(c) T? => c, l {
+fn pick<T>(c: List<T>, l: Int) -> (T in c)? => c, l {
     return get(c, l)
 }
 

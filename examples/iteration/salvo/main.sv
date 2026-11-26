@@ -185,7 +185,7 @@ fn sum_of<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
 // `?Iter<C, It, T>` is the same over a *source*: it brings in the `iter` that
 // mints an `It` and the `next` that drives it, so a combinator can take the
 // container itself — a `Bag`, a `List`, anything with an `iter`.
-fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?Iter<C, It in ?i, Int>) -> Int => c {
     let total = 0
     for n in c {
         total = total + n

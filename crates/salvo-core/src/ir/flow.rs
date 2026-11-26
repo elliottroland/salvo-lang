@@ -529,7 +529,7 @@ struct Moved {
     /// position, or derived from a value holding the root elsewhere (an
     /// `apart` link). A read of one stands only through this precision.
     spared: std::collections::BTreeSet<String>,
-    /// [fate-mixed-arm] The locals of a mixed type (`proj(xs) Str | Str`)
+    /// [fate-mixed-arm] The locals of a mixed type (`Str in xs | Str`)
     /// an event poisoned on the arms that might be projections only: the
     /// tag test stays legal, and a read of the value narrowed to an owned
     /// arm stands.
@@ -2434,7 +2434,7 @@ fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
 }
 
 /// [fate-mixed-arm] A mixed type: a union with an arm that might be a
-/// projection beside a value arm that holds none (`proj(xs) Str | Str`).
+/// projection beside a value arm that holds none (`Str in xs | Str`).
 fn is_mixed(t: &Ty, views: &HashSet<String>) -> bool {
     match t {
         Ty::Union(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),

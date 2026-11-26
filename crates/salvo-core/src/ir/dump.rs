@@ -329,7 +329,13 @@ impl<'a> Dumper<'a> {
                 self.block(body, indent);
             }
             Stmt::ForEach { id, local, ty, iterable, body } => {
-                let _ = write!(self.out, "foreach#{} {}: {ty} in ", id.0, local.0);
+                // [proj-type] A projection's own `in` is bracketed, so the
+                // loop's `in` reads as the loop's.
+                if ty.presents_proj() {
+                    let _ = write!(self.out, "foreach#{} {}: ({ty}) in ", id.0, local.0);
+                } else {
+                    let _ = write!(self.out, "foreach#{} {}: {ty} in ", id.0, local.0);
+                }
                 self.expr(iterable, indent);
                 self.out.push(' ');
                 self.block(body, indent);

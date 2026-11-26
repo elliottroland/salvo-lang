@@ -7,9 +7,9 @@ use salvo_syntax::ast::*;
 use crate::types::is_proj_name;
 
 /// [proj-handle] Whether a fn type's return is a **wholesale mutable lend** —
-/// `-> proj(c) Mut T` or its optional: the fn mints a mutable handle into
+/// `-> Mut T in c` or its optional: the fn mints a mutable handle into
 /// its argument, so that argument is lent mutably. The held form
-/// (`-> Mut List<proj(c) T>`) is an owned value carrying borrows and is not
+/// (`-> Mut List<T in c>`) is an owned value carrying borrows and is not
 /// this case.
 pub fn fn_type_lends_mut(ret: &Type) -> bool {
     fn is_top_ref(t: &Type) -> bool {

@@ -142,13 +142,13 @@ fn main() -> None { }
 //--- per_position
 // [fate-position] A value holding two roots at two positions: a change to
 // one poisons its position only.
-fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(proj(xs) A, proj(ys) B)> {
-    let out: Mut List<(proj(xs) A, proj(ys) B)> = Mut List()
+fn zip<A, B>(xs: List<A>, ys: List<B>) -> Mut List<(A in xs, B in ys)> {
+    let out: Mut List<(A in xs, B in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) A, proj(ys) B) = (x, y)
+        let pair: (A in xs, B in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -241,7 +241,7 @@ fn main() -> None {
 // by what it was bound from.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn param(xs: List<Str>, k: proj(xs) Str) [] -> Int => xs, k {
+fn param(xs: List<Str>, k: Str in xs) [] -> Int => xs, k {
     //~ proj[xs live]
     proj?(k)
     proj!(k: xs)

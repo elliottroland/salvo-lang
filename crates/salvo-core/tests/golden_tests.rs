@@ -85,7 +85,7 @@ export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
 fn a_pick_of_two_positions_in_one_container_is_a_position() {
     let src = "\
 struct Player canbe Mut { name: Str, hp: Int }\n\
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {\n    return todo!()\n}\n\
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {\n    return todo!()\n}\n\
 fn one(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {\n    let a = get(squad, 0) ?: return\n    let b = get(squad, 1) ?: return\n    let w = pick(a, b, c)\n    w.hp = 3\n}\n";
     let program = salvo_testkit::front::program("kt", &[("main.sv", src)]).program;
     let (text, _errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");

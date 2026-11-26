@@ -1004,8 +1004,8 @@ fn main() [use] {
 
 //--- a_combinator_over_a_next_spread
 
-struct Slice<T>(r) : Next<self, proj(r) T> canbe Mut {
-    items: proj(r) List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
@@ -1013,7 +1013,7 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -1453,7 +1453,7 @@ fn main() [use] {
 
 //--- a_generic_implicit_over_a_projection_finds_the_element_s_function
 // [proj-generic-lend] [implicit-resolve] `same`'s `T` binds the element the
-// projections `get(hurt, i)` lend, `contains`'s `proj(squad) Mut P`; both
+// projections `get(hurt, i)` lend, `contains`'s `Mut P in squad`; both
 // fill `?eq` with the program's `eq(a: P, b: P)`, which compares `hp` only:
 // the two players differ by name, so `true` says it was the one called.
 

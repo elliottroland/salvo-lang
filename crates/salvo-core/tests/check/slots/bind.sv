@@ -7,7 +7,7 @@
 // write to either root, then a use of the pick, is refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     //~ warning[assert-fn:todo]
     return todo!()
 }
@@ -16,7 +16,7 @@ fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> 
     let p = get(squad, 0) ?: return
     let q = get(other, 0) ?: return
     let w = pick(p, q, c)
-    //~ type[proj(squad | other) Mut Player]
+    //~ type[Mut Player in (squad | other)]
     type?(w)
     add(other, Mut Player { name: "n", hp: 2 })
     //~ error[fate-poison:shared-root]
@@ -26,7 +26,7 @@ fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> 
 fn with_owned(squad: Mut List<Mut Player>, d: Mut Player, c: Bool) -> None => squad: Mut, d: Mut {
     let p = get(squad, 0) ?: return
     let x = pick(p, d, c)
-    //~ type[proj(squad | d) Mut Player]
+    //~ type[Mut Player in (squad | d)]
     type?(x)
     d.hp = 3
     //~ error[fate-poison:shared-root]
@@ -44,7 +44,7 @@ fn owned_temporaries(c: Bool) -> None {
 // [proj-root-slot] [proj-root-subst] What a slot binds, as `type?` reports
 // it: a type variable binds the element, the slot its roots, and the
 // result names them (collapsed: `hurt`'s elements are in `squad`). A slot
-// against a mixed union binds arm by arm (`map`'s `proj(?u) U` collects
+// against a mixed union binds arm by arm (`map`'s `U in ?u` collects
 // both kinds; `remove_first` keeps both arms).
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -55,19 +55,19 @@ fn label(n: Int) [] -> Str {
 fn reads(squad: Mut List<Mut Player>) -> None => squad: Mut {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let _g = get(hurt, 0)
-    //~ type[(proj(squad) Mut Player)?]
+    //~ type[(Mut Player in squad)?]
     type?(_g)
     let _f = first(hurt)
-    //~ type[(proj(squad) Mut Player)?]
+    //~ type[(Mut Player in squad)?]
     type?(_f)
     let _it = iter(hurt)
-    //~ type[Mut ListIter<proj(squad) Mut Player>(hurt)]
+    //~ type[Mut ListIter<Mut Player in squad>(hurt)]
     type?(_it)
     let _names = map(hurt, (p) -> p.name)
     //~ type[Mut List<Str>]
     type?(_names)
     let _r = remove_first(hurt)
-    //~ type[(proj(squad) Mut Player)?]
+    //~ type[(Mut Player in squad)?]
     type?(_r)
 }
 
@@ -78,14 +78,14 @@ fn copies(xs: List<Str>) -> None {
 }
 
 fn mixed(xs: List<Str>) -> None {
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     add(ms, label(3))
     let _both = map(ms, (v) -> v)
-    //~ type[Mut List<proj(xs) Str | Str>]
+    //~ type[Mut List<Str in xs | Str>]
     type?(_both)
     let _rm = remove_first(ms)
-    //~ type[proj(xs) Str | Str | None]
+    //~ type[Str in xs | Str | None]
     type?(_rm)
 }
 
@@ -113,7 +113,7 @@ fn adds(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) -> None => squ
 // the temporary, so it is not bound.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     //~ warning[assert-fn:todo]
     return todo!()
 }
@@ -122,7 +122,7 @@ fn one(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
     let a = get(squad, 0) ?: return
     let b = get(squad, 1) ?: return
     let w = pick(a, b, c)
-    //~ type[proj(squad) Mut Player]
+    //~ type[Mut Player in squad]
     type?(w)
     w.hp = 3
 }
@@ -145,7 +145,7 @@ fn temp(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn mixed(squad: Mut List<Mut Player>) -> None => squad: Mut {
-    let ms: Mut List<proj(squad) Mut Player | Mut Player> = Mut List()
+    let ms: Mut List<Mut Player in squad | Mut Player> = Mut List()
     add(ms, Mut Player { name: "o", hp: 1 })
     let _n = size(ms)
 }
@@ -156,7 +156,7 @@ fn mixed(squad: Mut List<Mut Player>) -> None => squad: Mut {
 // read of one container between two reads of the pick ends nothing.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     //~ warning[assert-fn:todo]
     return todo!()
 }
@@ -199,13 +199,13 @@ fn mixed(xs: List<Str>, w: Str, i: Int) -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 effect Pick {
-    fn both<T>(a: proj(?k) T, b: proj(?k) T) -> proj(?k) T => a, b
+    fn both<T>(a: T in ?k, b: T in ?k) -> T in ?k => a, b
 }
 
 fn with_owned(squad: Mut List<Mut Player>, d: Mut Player) [Pick] -> None => squad: Mut, d: Mut {
     let p = get(squad, 0) ?: return
     let x = both(p, d)
-    //~ type[proj(squad | d) Mut Player]
+    //~ type[Mut Player in (squad | d)]
     type?(x)
     d.hp = 3
     //~ error[fate-poison:shared-root]
@@ -219,13 +219,13 @@ fn with_owned(squad: Mut List<Mut Player>, d: Mut Player) [Pick] -> None => squa
 // be a local or a parameter, and a result writing the slot borrows `x`.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int {
+fn total<T>(list: List<T in ?root>, f: (x: T) -> Int) -> Int {
     let sum = 0
     for x in list { sum = sum + f(x) }
     return sum
 }
 
-fn first_or<T>(list: List<proj(?root) T>, d: proj(?root) T) -> proj(?root) T {
+fn first_or<T>(list: List<T in ?root>, d: T in ?root) -> T in ?root {
     //~ warning[assert-fn:todo]
     return todo!()
 }
@@ -250,7 +250,7 @@ fn owned_place(squad: Mut List<Mut Player>, d: Mut Player) -> None => squad: Mut
     let _w = first_or(hurt, d, root = squad)
 }
 
-fn view<T>(x: proj(?r) T) -> proj(?r) T => x {
+fn view<T>(x: T in ?r) -> T in ?r => x {
     //~ warning[assert-fn:todo]
     return todo!()
 }
@@ -267,7 +267,7 @@ fn agrees(squad: Mut List<Mut Player>) -> None => squad: Mut {
     // An override that agrees changes nothing: the position stays one.
     let a = get(squad, 0) ?: return
     let v = view(a, r = squad)
-    //~ type[proj(squad) Mut Player]
+    //~ type[Mut Player in squad]
     type?(v)
     v.hp = 2
 }
@@ -276,7 +276,7 @@ fn borrows(squad: Mut List<Mut Player>) -> None => squad: Mut {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let p = get(squad, 0) ?: return
     let w = first_or(hurt, p, root = squad)
-    //~ type[proj(squad) Mut Player]
+    //~ type[Mut Player in squad]
     type?(w)
     add(squad, Mut Player { name: "z", hp: 1 })
     //~ error[fate-poison:shared-root]
@@ -285,7 +285,7 @@ fn borrows(squad: Mut List<Mut Player>) -> None => squad: Mut {
 
 //--- an_owned_list_of_obligations_binds_its_slot_to_none
 // [proj-root-slot] [linear-container] A list of linear elements at
-// `List<proj(?r) X>` binds `?r := None` and `X` to the element: the call
+// `List<X in ?r>` binds `?r := None` and `X` to the element: the call
 // reads the list and its elements stay in it, owed by the caller, which
 // still drains it.
 linear struct Token { id: Int }
@@ -293,11 +293,11 @@ linear struct Token { id: Int }
 fn spend(t: Token) [] -> None => !t {
 }
 
-fn count<X canbe linear>(xs: List<proj(?r) X>) [] -> Int => xs {
+fn count<X canbe linear>(xs: List<X in ?r>) [] -> Int => xs {
     return size(xs)
 }
 
-fn first_id(xs: List<proj(?r) Token>) [] -> Int => xs {
+fn first_id(xs: List<Token in ?r>) [] -> Int => xs {
     let t = get(xs, 0) ?: return 0
     return t.id
 }
@@ -337,13 +337,13 @@ fn sets(words: List<Str>, units: Mut List<Mut Unit>) [] -> Int => units: Mut {
 
 //--- a_pick_with_its_natural_body_answers_its_arguments_places
 // [proj-root-slot] [deduce-default] `pick` written as it reads: returning a
-// parameter `a: proj(?r) T` as the `proj(?r) T` result answers its place,
+// parameter `a: T in ?r` as the `T in ?r` result answers its place,
 // so `a` and `b` stay kept. A pick of two places in one container is
 // written through; a pick across two containers is read, and a write
 // through it is refused (`proj-handle:several-roots`).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         return a
     }
@@ -354,7 +354,7 @@ fn within(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
     let p = get(squad, 0) ?: return
     let q = get(squad, 1) ?: return
     let w = pick(p, q, c)
-    //~ type[proj(squad) Mut Player]
+    //~ type[Mut Player in squad]
     type?(w)
     w.hp = 9
 }
@@ -371,19 +371,19 @@ fn across(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, c: Bool) -> 
 
 //--- a_struct_roots_slot_over_a_variable_is_a_projection_the_fn_answers
 // [proj-root-slot] A slot bound to a struct's root (`Walk<…>(?l)`) is no
-// type variable's own slot, even written over one (`proj(?l) T`): the
+// type variable's own slot, even written over one (`T in ?l`): the
 // result answers places in the walked list, so a shape change of the list
 // ends it.
 struct Walk<T>(l) canbe Mut {
-    items: proj(l) List<T>
+    items: List<T> in l
     at: Int
 }
 
-fn walk<T>(xs: List<proj(?root) T>) -> Mut Walk<proj(?root) T>(xs) => xs {
+fn walk<T>(xs: List<T in ?root>) -> Mut Walk<T in ?root>(xs) => xs {
     return Mut Walk { items: xs, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<proj(?root) T>(?l)) -> proj(?l) T? => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) -> (T in ?l)? => p: Mut {
     let elem = get(p.items, p.at)
     p.at = p.at + 1
     return elem
@@ -402,11 +402,11 @@ fn main() [use] -> None {
 
 //--- a_slot_only_writable_locator_lends_its_argument
 // [proj-root-slot] [proj-handle] A writable result rooted only by a slot the
-// parameter writes (`proj(?r) Mut P`, a position once `positions` has run)
+// parameter writes (`Mut P in ?r`, a position once `positions` has run)
 // answers a place in that argument: the result is the source's element.
 struct P canbe Mut { hp: Int }
 
-fn same(p: proj(?r) Mut P) -> proj(?r) Mut P {
+fn same(p: Mut P in ?r) -> Mut P in ?r {
     return p
 }
 
@@ -416,7 +416,7 @@ fn main() -> None {
     for i in indices(ys) {
         let a = get(ys, i)
         let b = same(a)
-        //~ type[proj(ys) Mut P]
+        //~ type[Mut P in ys]
         type?(b)
         b.hp = 4
         add(ys, Mut P { hp: 2 })
@@ -444,7 +444,7 @@ fn main() -> None {
     let p = get(squad, 0) ?: return
     let q = get(bench, 0) ?: return
     let r = pk(p, q, true)
-    //~ type[proj(squad | bench) Mut Player]
+    //~ type[Mut Player in (squad | bench)]
     type?(r)
     //~ error[proj-handle:several-roots]
     r.hp = 4

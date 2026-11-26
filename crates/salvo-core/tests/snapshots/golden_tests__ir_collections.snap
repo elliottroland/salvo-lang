@@ -52,9 +52,9 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, concat("3. struct key: size ", call to_str(Int)@std.core.basic(call size@std.core.set<Point@main>(drop_mut(read corners))), ", second add ", call to_str(Bool)@std.core.basic(read again)))
   bind#16 let labels: Mut Map<Point@main, Str> = call Mut_Map@std.core.map<Point@main, Str>(array[Array<(Point@main, Str)>](), fn hash@main, fn eq(Point, Point)@main)
   call put@std.core.map<Point@main, Str>(read labels, construct Point@main { x: 1, y: 1 }, "diagonal", fn hash@main, fn eq(Point, Point)@main)
-  bind#17 let found: proj(labels) Str? = call get(Map<K, V>(?hash, ?eq), K)@std.core.map<Point@main, Str>(drop_mut(read labels), construct Point@main { x: 1, y: 1 }, fn hash@main, fn eq(Point, Point)@main)
+  bind#17 let found: (Str in labels)? = call get(Map<K, V>(?hash, ?eq), K)@std.core.map<Point@main, Str>(drop_mut(read labels), construct Point@main { x: 1, y: 1 }, fn hash@main, fn eq(Point, Point)@main)
   branch#18 cond#0 check#19 (read found is arm 0) {
-    narrow#20[check#19] found~4: proj(labels) Str = found
+    narrow#20[check#19] found~4: Str in labels = found
     call println(Str)@std.core.console(read __handle~2, concat("3. looked up by value ", read found~4))
   }
   bind#21 let a: Point@main = construct Point@main { x: 1, y: 2 }
@@ -128,7 +128,7 @@ fn main@main() -> None {
       arm#0 (arm 0) {
         narrow#59[switch#58.arm#0] __emitted~13: MapEntry<Str, Int>(ages) = __step~12
         bind#60 let __elem~14: MapEntry<Str, Int>(ages) = !read __emitted~13
-        bind#61 let name: proj(ages) Str = !read __elem~14.key
+        bind#61 let name: Str in ages = !read __elem~14.key
         bind#62 let age: Int = !read __elem~14.value
         call println(Str)@std.core.console(read __handle~2, concat("7. ", read name, " is ", call to_str(Int)@std.core.basic(read age)))
       }

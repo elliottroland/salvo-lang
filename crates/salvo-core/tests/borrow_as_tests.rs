@@ -1,5 +1,5 @@
 //! [proj-opt-slot] [ir-dump] A borrow read at a kept owned position is a
-//! `BorrowAs` in the IR, arm by arm — the one-arm case (`proj X` -> `X`)
+//! `BorrowAs` in the IR, arm by arm — the one-arm case (`X in _` -> `X`)
 //! included — so what an arm does is visible, even where a backend ignores it.
 
 
@@ -44,7 +44,7 @@ fn dump(src: &str) -> String {
 #[test]
 fn a_borrow_at_a_kept_position_is_a_borrow_as_arm_by_arm() {
     let ir = dump(SRC);
-    assert!(ir.contains("borrow_as[proj(xs)<List<Mut A@main>> Mut A@main -> A@main]("), "{ir}");
-    assert!(ir.contains("borrow_as[proj(xs)<List<Mut A@main>> Mut A@main -> Mut A@main]("), "{ir}");
-    assert!(ir.contains("borrow_as[proj(xs) Mut A@main -> A@main, B@main -> B@main]("), "{ir}");
+    assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> A@main]("), "{ir}");
+    assert!(ir.contains("borrow_as[Mut A@main in xs<List<Mut A@main>> -> Mut A@main]("), "{ir}");
+    assert!(ir.contains("borrow_as[Mut A@main in xs -> A@main, B@main -> B@main]("), "{ir}");
 }

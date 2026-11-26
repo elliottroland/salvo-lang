@@ -119,7 +119,7 @@ fn main() [use] -> None {
 
 struct Entity canbe Mut { hp: Int }
 
-fn front(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+fn front(es: List<Mut Entity>) -> (Mut Entity in es)? {
     return get(es, 0)
 }
 
@@ -348,7 +348,7 @@ struct Album canbe Mut { name: Str, tracks: List<Mut Track> }
 struct Library canbe Mut { albums: List<Mut Album> }
 
 // A mint reaching two levels into the library.
-fn track(lib: Library, i: Int, j: Int) -> proj(lib) Mut Track? {
+fn track(lib: Library, i: Int, j: Int) -> (Mut Track in lib)? {
     let al = get(lib.albums, i)
     if al is Album {
         return get(al.tracks, j)
@@ -357,7 +357,7 @@ fn track(lib: Library, i: Int, j: Int) -> proj(lib) Mut Track? {
 }
 
 // Handles anywhere inside `lib`.
-fn swap_plays(lib: Library, a: proj(lib) Mut Track, b: proj(lib) Mut Track) -> None {
+fn swap_plays(lib: Library, a: Mut Track in lib, b: Mut Track in lib) -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
@@ -365,7 +365,7 @@ fn swap_plays(lib: Library, a: proj(lib) Mut Track, b: proj(lib) Mut Track) -> N
 
 // A handle parameter anchored at another handle parameter: positions in
 // `al`, which is a position in `lib`.
-fn swap_in(lib: Library, al: proj(lib) Mut Album, a: proj(al) Mut Track, b: proj(al) Mut Track) -> None {
+fn swap_in(lib: Library, al: Mut Album in lib, a: Mut Track in al, b: Mut Track in al) -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
@@ -690,7 +690,7 @@ struct League canbe Mut {
     bench: List<Mut Player>
 }
 
-fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
         return get(l.bench, -n - 1)
     }
@@ -702,18 +702,18 @@ fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
 }
 
 // Generic over the container: the handle's path is opaque here.
-fn bump<C>(c: C, a: proj(c) Mut Player) -> None {
+fn bump<C>(c: C, a: Mut Player in c) -> None {
     a.goals = a.goals + 1
 }
 
-fn swap_goals<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
+fn swap_goals<C>(c: C, a: Mut Player in c, b: Mut Player in c) -> None {
     let g = a.goals
     a.goals = b.goals
     b.goals = g
 }
 
 // A delegating mint: the accessor comes in through `?Ref`.
-fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> proj(c) Mut Player? => c, l {
+fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> (Mut Player in c)? => c, l {
     return get(c, l)
 }
 
@@ -729,7 +729,7 @@ fn score(a: Mut Player, b: Mut Player) -> None => a: Mut, b: Mut {
 }
 
 // Two handles into a generic container, proven apart: one split, walked.
-fn score_both<C>(c: C, a: proj(c) Mut Player, b: proj(c) Mut Player) -> None {
+fn score_both<C>(c: C, a: Mut Player in c, b: Mut Player in c) -> None {
     if b is Disjoint(a) {
         score(a, b)
     }
@@ -765,7 +765,7 @@ struct Word canbe Mut { text: Str }
 struct B canbe Mut { c: List<Mut Word> }
 struct A canbe Mut { b: B, d: List<Mut Word> }
 
-fn get(a: A, index: Int) [] -> proj(a) Mut Word? => a, index {
+fn get(a: A, index: Int) [] -> (Mut Word in a)? => a, index {
     if index < 0 {
         return a.d.get(-index)
     }
@@ -776,7 +776,7 @@ fn print_one(w: Word) [Console] => w {
     println(w.text)
 }
 
-fn maybe_print(w: (proj(?root) Word)?) [Console] => w {
+fn maybe_print(w: (Word in ?root)?) [Console] => w {
     if w is Word {
         println(w.text)
     }
@@ -1085,11 +1085,11 @@ fn main() [use] {
 struct Entity canbe Mut { hp: Int }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es
 }
 
 handler FirstLender for Lender {
-    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es {
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es {
         return get(es, 0)
     }
 }
@@ -1116,16 +1116,16 @@ fn main() [use] {
 struct Entity canbe Mut { hp: Int }
 struct Team canbe Mut { name: Str, members: List<Mut Entity> }
 
-fn pick(t: Team, i: Int) -> (proj(t) Mut Entity)? => t {
+fn pick(t: Team, i: Int) -> (Mut Entity in t)? => t {
     return get(t.members, i)
 }
 
 effect Roster {
-    fn member(t: Team, i: Int) -> (proj(t) Mut Entity)? => t
+    fn member(t: Team, i: Int) -> (Mut Entity in t)? => t
 }
 
 handler Plain for Roster {
-    fn member(t: Team, i: Int) -> (proj(t) Mut Entity)? => t {
+    fn member(t: Team, i: Int) -> (Mut Entity in t)? => t {
         return pick(t, i)
     }
 }
@@ -1161,7 +1161,7 @@ fn main() [use] {
 
 struct Entity canbe Mut { hp: Int }
 
-fn front(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+fn front(es: List<Mut Entity>) -> (Mut Entity in es)? {
     return get(es, 0)
 }
 
@@ -1188,7 +1188,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 }
 
 fn bump_at(es: List<Mut Entity>, i: Int,
-           locate: (c: List<Mut Entity>, k: Int) -> proj(c) Mut Entity?) -> None {
+           locate: (c: List<Mut Entity>, k: Int) -> (Mut Entity in c)?) -> None {
     heal(locate(es, i) ?: unreachable!())
     return None
 }
@@ -1211,11 +1211,11 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es
 }
 
 handler FirstLender for Lender {
-    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es {
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es {
         return get(es, 0)
     }
 }
@@ -1452,7 +1452,7 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
         return get(l.bench, -n - 1)
     }
@@ -1463,7 +1463,7 @@ fn get(l: League, team: Str, n: Int) [] -> proj(l) Mut Player? => l, team, n {
     return get(t.roster, n)
 }
 
-fn trade(l: League, a: proj(l) Mut Player, b: proj(l) Mut Player) -> None {
+fn trade(l: League, a: Mut Player in l, b: Mut Player in l) -> None {
     let g = copy(a.goals)
     a.goals = b.goals
     b.goals = g
@@ -1487,7 +1487,7 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn get(a: Outer, index: Int) [] -> proj(a) Mut Cell? => a, index {
+fn get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
     return get(a.b.c, index)
 }
 
@@ -1601,7 +1601,7 @@ fn named(e: Entity?) -> Str {
     return "nobody"
 }
 
-fn view(s: Str?) -> (proj(s) Str)? => s {
+fn view(s: Str?) -> (Str in s)? => s {
     return s
 }
 
@@ -1876,23 +1876,23 @@ fn main() [use] {
 //--- one_rendering_for_a_ref_result
 struct Counter canbe Mut { n: Int }
 
-fn head_of<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn head_of<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 0)
 }
 
 fns Pick<C, L, T> {
-    fn pick(c: C, l: L) -> proj(c) T?
+    fn pick(c: C, l: L) -> (T in c)?
 }
 
-fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> proj(c) T? => c, l {
+fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> (T in c)? => c, l {
     return pick(c, l)
 }
 
-fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> proj(c) T? => c, l {
+fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> (T in c)? => c, l {
     return pick_via(c, l)
 }
 
-fn pick<T>(c: List<T>, l: Int) -> proj(c) T? => c, l {
+fn pick<T>(c: List<T>, l: Int) -> (T in c)? => c, l {
     return get(c, l)
 }
 
@@ -1930,7 +1930,7 @@ struct Squad canbe Mut {
     members: List<Mut Fighter>
 }
 
-fn trade(members: List<Mut Fighter>, one: proj(members) Mut Fighter, other: proj(members) Mut Fighter) -> None {
+fn trade(members: List<Mut Fighter>, one: Mut Fighter in members, other: Mut Fighter in members) -> None {
     one.energy = one.energy - 1
     other.energy = other.energy + 1
     return None
@@ -1944,7 +1944,7 @@ fn main() [use] {
     let i = 0
     let j = 1
     trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, j) ?: unreachable!())
-    // …and the aliasing case `proj(c)` exists for: one fighter, both roles.
+    // …and the aliasing case `in c` exists for: one fighter, both roles.
     trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, i) ?: unreachable!())
     println("${(get(squad.members, 0) ?: unreachable!()).energy} ${(get(squad.members, 1) ?: unreachable!()).energy}")
 }
@@ -1995,7 +1995,7 @@ fn bump(e: Mut E) -> None => e: Mut {
     e.hp = e.hp + 1
 }
 
-fn hit(c: List<Mut E>, a: proj(c) Mut E, b: proj(c) Mut E) -> None {
+fn hit(c: List<Mut E>, a: Mut E in c, b: Mut E in c) -> None {
     a.hp = a.hp - 1
     b.hp = b.hp - 2
 }

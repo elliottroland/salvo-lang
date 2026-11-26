@@ -394,7 +394,7 @@ fn main() [use] -> None {
 // than read as the value. A map whose values hold none renders (run data
 // `platform/boundary.sv#a_host_locator_answers_a_map_keys_place`).
 //~ refused[platform-tree:missing-host-file]
-platform fn first_key<K !canbe Mut, V>(m: Map<K, V>) [] -> (proj(m) K)? => m
+platform fn first_key<K !canbe Mut, V>(m: Map<K, V>) [] -> (K in m)? => m
 struct Named { name: Str }
 
 fn main() [use] {
@@ -410,6 +410,6 @@ fn main() [use] {
     println("${via(b, first_key)}")
 }
 
-fn via(m: Map<Int, Int>, f: (m: Map<Int, Int>) -> (proj(m) Int)?) -> Int {
+fn via(m: Map<Int, Int>, f: (m: Map<Int, Int>) -> (Int in m)?) -> Int {
     return f(m) ?: 0
 }

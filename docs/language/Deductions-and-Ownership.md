@@ -58,7 +58,7 @@ that one Salvo program behaves the same on both backends, and they are
 checked on both.
 
 A function can also hand back a **borrow** of its argument rather than a
-copy. That is a *projection*, written `proj(x)` on the return type, and it is
+copy. That is a *projection*, written `in x` on the return type, and it is
 how std reads an element out of a list without copying it:
 
 ```salvo
@@ -121,13 +121,13 @@ fn take_head<T>(list: Mut NonEmpty List<T>) -> T => list: Mut
 | `=> list: None` | exhaustive and empty: every qualifier stripped |
 | `=> list: -NonEmpty` | **delta**: drops `NonEmpty`, leaves everything else intact |
 | `=> list: +Sorted Mut` | exhaustive, and `Sorted` is **re-established by this function**, only in the file that declares it |
-| `=> .items: proj(list)` | the result's field `items` projects `list` (see [Projections](Projections.md#in-a-struct)) |
-| `=> v.items: proj(other)` | the call re-points the parameter `v`'s field to project `other` |
+| `=> .items: in list` | the result's field `items` projects `list` (see [Projections](Projections.md#in-a-struct)) |
+| `=> v.items: in other` | the call re-points the parameter `v`'s field to project `other` |
 | `=>[keep] !t` | a group: these entries are about the fn-typed parameter `keep` (its own parameter `t` named in its type, `keep: (t: T) -> Bool`) |
 
 One projection statement is *not* a clause entry: a result that is owned but
 **holds** borrows names their root on the position that holds them,
-`-> Mut List<proj(list) T>` (see [Projections](Projections.md#in-a-list)).
+`-> Mut List<T in list>` (see [Projections](Projections.md#in-a-list)).
 
 ### Mutation and qualifiers
 
@@ -372,7 +372,7 @@ back when the body returns it owned: `=> x` with `return x` is a compile-time
 error.
 
 The way to give a caller access to a parameter's data *without* moving it is
-to return a **projection** of it, `-> proj(x) T`, which is a borrow (see
+to return a **projection** of it, `-> T in x`, which is a borrow (see
 [Projections](Projections.md#naming-the-root)). This is purely a constraint of the Rust backend (the Kotlin
 backend ignores deductions, since everything is a garbage-collected reference
 on the JVM), but one Salvo codebase must compile to both, so the checker
@@ -485,13 +485,13 @@ The escape hatch is one word: the standard library's
 source untouched and producing a fresh value with no links (except a
 copy of a view, which is in the view's roots, since it holds the same
 borrows: see [Projections](Projections.md)). Its parameter
-says `proj(?root) T` because a projection is exactly what `copy` is *for*,
+says `T in ?root` because a projection is exactly what `copy` is *for*,
 and an owned value fits a root slot too (its `root` is then `None`), so
 `copy` of anything works. The slot takes one level off what it is given,
-the rest kept: `copy` of a `proj(xs) Mut Str` is a `Mut Str` of your own.
+the rest kept: `copy` of a `Mut Str in xs` is a `Mut Str` of your own.
 
 ```salvo
-fn copy<T>(value: proj(?root) T) -> T => value   // intrinsic: each backend implements it
+fn copy<T>(value: T in ?root) -> T => value   // intrinsic: each backend implements it
 ```
 
 Here is the discipline at work, together with the deduction contract. With a
@@ -623,7 +623,7 @@ both parameters move, or `f(a, size(a))`, are errors at the second argument
 
 - **Values from calls are independent, unless they project.** `copy(x)` and
   most function results carry no links. A function that returns a
-  *projection* of a kept parameter (`fn first<T>(list: List<T>) -> proj(list) T?`),
+  *projection* of a kept parameter (`fn first<T>(list: List<T>) -> (T in list)?`),
   or a value that *holds* one (an iterator over a list), hands the caller
   something that shares fate with the argument: mutating the collection
   poisons it, and moving it out needs `copy`. See

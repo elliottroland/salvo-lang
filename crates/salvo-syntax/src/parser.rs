@@ -1889,7 +1889,7 @@ impl<'s> Parser<'s> {
                         // joined by `|`. A second `canbe` is a parse error.
                         // [proj-type-var] `canbe proj` is no opt-in: a type
                         // variable binds any type, and a signature sharing a
-                        // place writes it as `proj(?root) T`.
+                        // place writes it as `T in ?root`.
                         // [generic-canbe-mut] `T !canbe Mut`: the variable
                         // never binds a type carrying `Mut`. Only `Mut`
                         // follows it, and it stands instead of `canbe`.
@@ -1904,12 +1904,19 @@ impl<'s> Parser<'s> {
                             }
                         } else if self.eat(&TokenKind::KwCanbe).is_some() {
                             loop {
-                                match self.parse_type_ref() {
-                                    Some(q) if q.name.name == "proj" => {
-                                        self.error(messages::proj_type_var_canbe_proj(&id.name), q.span)
+                                if self.at(&TokenKind::KwProj) {
+                                    let span = self.bump().span;
+                                    self.error(messages::proj_type_var_canbe_proj(&id.name), span);
+                                    // A type written after it (`canbe proj
+                                    // Foo`) is read and dropped.
+                                    if self.at_type_name() && self.same_line() {
+                                        let _ = self.parse_type_ref();
                                     }
-                                    Some(q) => canbe.push((id.clone(), q)),
-                                    None => break,
+                                } else {
+                                    match self.parse_type_ref() {
+                                        Some(q) => canbe.push((id.clone(), q)),
+                                        None => break,
+                                    }
                                 }
                                 if self.eat(&TokenKind::Pipe).is_none() {
                                     break;
@@ -3360,7 +3367,7 @@ impl<'s> Parser<'s> {
             } else {
             let ty = self.parse_type()?;
             // [proj-infer] A root written on a nested position (`-> Mut
-            // List<proj(list) T>`): the result is owned and holds borrows of
+            // List<T in list>`): the result is owned and holds borrows of
             // the named parameters inside it.
             // A root naming no parameter is the checker's to report, once
             // (`proj-infer:not-a-param`), so only parameters become lends.
@@ -3385,8 +3392,8 @@ impl<'s> Parser<'s> {
                 .filter(|(roots, _)| !roots.is_empty());
             // [proj-anywhere] The derived-return summary the checker and the
             // emitters consume: the parameter named by the *first* `proj` in
-            // the return type. `proj(p) T` is an ordinary qualifier
-            // on `T`, so the old prefix spelling reads identically.
+            // the return type, which `T in p` holds as a `proj` qualifier
+            // on `T`.
             derived_return = first_proj_source(&ty);
             return_type = Some(ty);
             }
@@ -3753,7 +3760,7 @@ impl<'s> Parser<'s> {
 
     /// One entry [deduce-syntax]: `!elem`, `elem`, `elem: Qual…`,
     /// `elem: None`, `elem: Never`, `elem: -Qual…`, `elem: +Qual…`,
-    /// `x.f: proj(a)`, `.f: proj(a)`, or a bare `proj(a)`.
+    /// `x.f: in a`, `.f: in a`, or a bare `in a`.
     fn parse_deduction_entry(&mut self) -> Option<Deduction> {
         let start = self.peek().span;
         // `!elem`: consumed.
@@ -3865,14 +3872,22 @@ impl<'s> Parser<'s> {
             });
         }
         let kind = if self.eat(&TokenKind::Colon).is_some() {
-            // `: proj(…)`
-            if matches!(&self.peek().kind, TokenKind::KwProj) {
-                let r = self.parse_type_ref()?;
-                if r.from.is_empty() {
-                    self.error(messages::deduce_syntax_projection_without_sources(), r.span);
+            // `: in list`, `: in (a | b)` [proj-type]
+            if self.at(&TokenKind::KwIn) {
+                let in_span = self.peek().span;
+                if !self.peek_at(1).newline_before && matches!(self.peek_at(1).kind, TokenKind::Ident(_) | TokenKind::LParen | TokenKind::Question | TokenKind::KwConst) {
+                    let r = self.parse_in_links(true)?.pop()?;
+                    if r.from.is_empty() {
+                        self.error(messages::deduce_syntax_projection_without_sources(), r.span);
+                    }
+                    end = r.span;
+                    DeductionKind::Proj(r.from)
+                } else {
+                    self.bump();
+                    self.error(messages::deduce_syntax_projection_without_sources(), in_span);
+                    end = in_span;
+                    DeductionKind::Proj(Vec::new())
                 }
-                end = r.span;
-                DeductionKind::Proj(r.from)
             } else if self.at_word("preserve")
                 && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
             {
@@ -3967,7 +3982,7 @@ impl<'s> Parser<'s> {
         }
         if let DeductionTarget::Param { path, .. } = &target {
             // [deduce-field] A parameter's **field path** may state a
-            // projection (`v.items: proj(p)`) or — since 2026-09-25 — a
+            // projection (`v.items: in p`) or — since 2026-09-25 — a
             // *field-granular mutation*: `=> h.tags: Mut` says the call
             // mutates only that field, narrowing the whole-value event the
             // parameter's `Mut` would otherwise produce, and `=> !h.tags`
@@ -4028,7 +4043,134 @@ impl<'s> Parser<'s> {
             let span = start.to(inner.span());
             return Some(Type::Spread { inner: Box::new(inner), span });
         }
-        self.parse_type_postfix()
+        let ty = self.parse_type_postfix()?;
+        self.parse_in_tail(ty)
+    }
+
+    /// [proj-type] A projection's postfix `in`: `T in root`, `Mut Player in
+    /// (starting | bench)`, a chain innermost first `Player in squad & list`.
+    /// It binds after the qualifiers and `?`s of the type before it (`Int?
+    /// in s` holds an `Int?`) and before a union's `|` (`Str in strings |
+    /// Str` is `(Str in strings) | Str`). A `?` after the roots is refused:
+    /// an optional projection is bracketed, `(T in list)?`. The projection
+    /// is the `proj` qualifier it always was, one per link, outermost first.
+    fn parse_in_tail(&mut self, ty: Type) -> Option<Type> {
+        if !(self.at(&TokenKind::KwIn) && self.same_line()) {
+            return Some(ty);
+        }
+        // A projection of a projection is a chain, written with `&`: `(T in
+        // a) in b` is refused and read as `T in a & b`.
+        let nested = crate::print::split_in(&ty).or_else(|| match &ty {
+            // `Mut (T in a) in b`: the bracketed projection under the outer
+            // qualifiers is the chain's inner link too.
+            Type::QualifiedGroup { qualifiers, base, span } => crate::print::split_in(base).map(|(inner, rest)| {
+                (inner, Type::QualifiedGroup { qualifiers: qualifiers.clone(), base: Box::new(rest), span: *span })
+            }),
+            _ => None,
+        });
+        let mut links = self.parse_in_links(false)?;
+        let ty = match nested {
+            Some((inner, rest)) => {
+                let span = links.first().map(|l| l.span).unwrap_or(ty.span());
+                self.error(messages::proj_type_nested_in(), span);
+                let mut all: Vec<TypeRef> = inner.into_iter().rev().collect();
+                all.append(&mut links);
+                links = all;
+                rest
+            }
+            None => ty,
+        };
+        let mut ty = wrap_in(ty, links);
+        if self.at(&TokenKind::Question) && self.same_line() {
+            let end = self.bump().span;
+            self.error(messages::proj_type_optional_unbracketed(&crate::print::type_text(&ty)), end);
+            let span = ty.span().to(end);
+            ty = Type::Nullable { inner: Box::new(ty), span };
+        }
+        Some(ty)
+    }
+
+    /// [proj-type] The links after an `in` (at the `in`): each one root, or
+    /// several bracketed and joined by `|` (`(a | b)`), joined by `&`,
+    /// innermost first, as `proj` qualifiers. A root is a local or
+    /// parameter, a slot `?r`, `None`, the constant root `const`, or `_`
+    /// (any root, for an `is` test: a link with no roots). `single` reads
+    /// one link (a deduction's entry).
+    fn parse_in_links(&mut self, single: bool) -> Option<Vec<TypeRef>> {
+        let mut links = Vec::new();
+        let mut head = self.bump().span; // `in`
+        loop {
+            let mut from = Vec::new();
+            let end;
+            if self.at(&TokenKind::LParen) && self.same_line() {
+                self.bump();
+                self.group_depth += 1;
+                loop {
+                    let Some(root) = self.parse_in_root() else {
+                        self.group_depth -= 1;
+                        return None;
+                    };
+                    from.extend(root);
+                    if let Some(comma) = self.eat(&TokenKind::Comma) {
+                        self.error(messages::proj_type_roots_comma(), comma.span);
+                        continue;
+                    }
+                    if self.eat(&TokenKind::Pipe).is_none() {
+                        break;
+                    }
+                }
+                self.group_depth -= 1;
+                end = self.expect(&TokenKind::RParen)?.span;
+            } else {
+                let at = self.peek().span;
+                let root = self.parse_in_root()?;
+                end = root.first().map(|r| r.span).unwrap_or(at);
+                from.extend(root);
+            }
+            links.push(TypeRef {
+                name: Ident { name: "proj".to_string(), span: head },
+                args: Vec::new(),
+                value_args: Vec::new(),
+                from,
+                at: None,
+                binder: false,
+                established: false,
+                alias: None,
+                span: head.to(end),
+            });
+            if single || !(self.at(&TokenKind::Amp) && self.same_line()) {
+                break;
+            }
+            head = self.bump().span;
+        }
+        Some(links)
+    }
+
+    /// [proj-type] One root after `in`: `Some(vec![])` for `_` (any root).
+    fn parse_in_root(&mut self) -> Option<Vec<Ident>> {
+        let span = self.peek().span;
+        match self.kind().clone() {
+            TokenKind::Question if matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase())) => {
+                let q = self.bump().span;
+                let mut root = self.ident()?;
+                root.name = format!("{}{}", crate::roots::SLOT_PREFIX, root.name);
+                root.span = q.to(root.span);
+                Some(vec![root])
+            }
+            TokenKind::KwConst => {
+                self.bump();
+                Some(vec![Ident { name: crate::roots::CONST_ROOT.to_string(), span }])
+            }
+            TokenKind::Ident(n) if n == crate::DISCARD => {
+                self.bump();
+                Some(Vec::new())
+            }
+            TokenKind::Ident(n) if n == "None" || n.starts_with(|c: char| c.is_lowercase()) => Some(vec![self.ident()?]),
+            other => {
+                self.error(messages::proj_type_expected_root(&other.describe()), span);
+                None
+            }
+        }
     }
 
     /// [type-literal] A literal in type position: a plain string (no
@@ -4446,7 +4588,7 @@ impl<'s> Parser<'s> {
                 && !((self.at_ident()
                     || matches!(
                         self.kind(),
-                        TokenKind::KwProj | TokenKind::KwOnce | TokenKind::KwLinear
+                        TokenKind::KwOnce | TokenKind::KwLinear
                     ))
                     && self.same_line())
             {
@@ -4515,13 +4657,6 @@ impl<'s> Parser<'s> {
             }
         }
         let base = refs.pop().unwrap();
-        // [proj-type] A projection qualifies a type, so a chain ending in
-        // `proj(…)` has none: `-> Mut List<Int> holds proj(a)`, the retired
-        // spelling of a result's lends, is the common way to write one.
-        if base.name.name == "proj" {
-            self.error(messages::proj_type_missing_type(), base.span);
-            return None;
-        }
         if base.name.name == crate::known::ARRAY_TYPE {
             return Some(self.array_type(refs, base));
         }
@@ -4612,7 +4747,7 @@ impl<'s> Parser<'s> {
             }
             let ret = self.parse_type()?;
             // [proj-infer] A root on a nested position of a fn type's
-            // result (`-> Mut List<proj(c) T>`): the value's result holds
+            // result (`-> Mut List<T in c>`): the value's result holds
             // borrows of its own parameter `c`. The synthesized entry lands
             // in the fn type's own contract list, which an `=>[f]` group
             // extends rather than replaces.
@@ -4686,7 +4821,7 @@ impl<'s> Parser<'s> {
     /// makes that decidable.
     fn type_ref_name(&mut self) -> Option<Ident> {
         // [obligation-spelling] The obligation keywords stand in qualifier
-        // position: `proj NonEmpty List<T>`, `once (A) -> B`. They carry
+        // position: `once (A) -> B`, `canbe linear`. They carry
         // their keyword spelling as the name, so the checker and displays
         // agree with the source. `linear` parses here too — `canbe linear`
         // bounds arrive through this path — and the *checker* refuses it in
@@ -4694,10 +4829,6 @@ impl<'s> Parser<'s> {
         // could be forgotten), keeping the diagnostic better than a parse
         // error.
         match self.kind() {
-            TokenKind::KwProj => {
-                let span = self.bump().span;
-                return Some(Ident { name: "proj".to_string(), span });
-            }
             TokenKind::KwOnce => {
                 let span = self.bump().span;
                 return Some(Ident { name: "once".to_string(), span });
@@ -4818,51 +4949,7 @@ impl<'s> Parser<'s> {
             end = sel.span;
             at = Some(sel);
         }
-        // [proj-anywhere] [proj-root] `proj(param)`: the projection's root,
-        // written on the qualifier itself so it can sit anywhere a type does
-        // — a union arm, a type argument, a tuple element — and so a type
-        // borrowing from two parameters names each (`proj(a | b)`). The roots
-        // are value names (lowercase, by [name-casing]), which is what tells
-        // them from a qualified group (`proj (Ok Str | Err Int)` — a type
-        // inside).
-        // [proj-root-slot] A root may also be a signature's **root slot**
-        // `?r`, kept as the name `?r` (a name no program can write), or
-        // `None`, a projection into nothing (`proj(None) T` is `T`, which
-        // `roots::lower` drops).
-        let mut from = Vec::new();
-        let root_at = |p: &Self, i: usize| match &p.peek_at(i).kind {
-            TokenKind::Ident(n) => n.starts_with(|c: char| c.is_lowercase()) || n == "None",
-            _ => false,
-        };
-        let first_root = (root_at(self, 1) && matches!(self.peek_at(2).kind, TokenKind::Pipe | TokenKind::Comma | TokenKind::RParen))
-            || (matches!(self.peek_at(1).kind, TokenKind::Question)
-                && root_at(self, 2)
-                && matches!(self.peek_at(3).kind, TokenKind::Pipe | TokenKind::Comma | TokenKind::RParen));
-        if name.name == "proj" && self.at(&TokenKind::LParen) && self.same_line() && first_root {
-            // [syntax-space] `proj (c)` is refused and read as `proj(c)`.
-            self.args_touch();
-            self.bump(); // (
-            loop {
-                let slot = self.eat(&TokenKind::Question).map(|t| t.span);
-                let mut root = self.ident()?;
-                if let Some(q) = slot {
-                    root.name = format!("{}{}", crate::roots::SLOT_PREFIX, root.name);
-                    root.span = q.to(root.span);
-                }
-                from.push(root);
-                // [proj-type] A projection that may be in one of several
-                // places names them with `|`: `proj(t | s)`. A comma is
-                // refused, and read as `|`.
-                if let Some(comma) = self.eat(&TokenKind::Comma) {
-                    self.error(messages::proj_type_roots_comma(), comma.span);
-                    continue;
-                }
-                if self.eat(&TokenKind::Pipe).is_none() {
-                    break;
-                }
-            }
-            end = self.expect(&TokenKind::RParen)?.span;
-        }
+        let from = Vec::new();
         if self.at(&TokenKind::Lt) {
             // [syntax-space] `List <Int>`, and `List` / `<Int>` across a
             // line break, are refused and read as `List<Int>`.
@@ -5180,13 +5267,13 @@ impl<'s> Parser<'s> {
             end = self.expect(&TokenKind::RParen)?.span;
         }
         // [syntax-space] What a qualifier qualifies is a space away from its
-        // arguments' `)`: `proj(c)T` is refused, and read as `proj(c) T`.
+        // arguments' `)`: `InRange(0, 9)Int` is refused, and read as
+        // `InRange(0, 9) Int`.
         if (!from.is_empty() || !value_args.is_empty())
             && self.touches_prev()
             && matches!(
                 self.kind(),
                 TokenKind::Ident(_)
-                    | TokenKind::KwProj
                     | TokenKind::KwOnce
                     | TokenKind::KwLinear
                     | TokenKind::LParen
@@ -6521,7 +6608,7 @@ impl<'s> Parser<'s> {
                 None
             };
             let opens_ref = self.at_type_name()
-                || matches!(self.kind(), TokenKind::KwOnce | TokenKind::KwLinear | TokenKind::KwProj);
+                || matches!(self.kind(), TokenKind::KwOnce | TokenKind::KwLinear);
             if !opens_ref {
                 if sign.is_some() {
                     let span = self.peek().span;
@@ -7121,14 +7208,26 @@ impl<'s> Parser<'s> {
                 refs.push(self.parse_type_splice()?);
                 continue;
             }
-            // [obligation-spelling] `is once (A) -> B`, `is proj Str`: the
-            // obligation keywords open a type ref like any qualifier.
-            if matches!(
-                self.kind(),
-                TokenKind::KwProj | TokenKind::KwOnce | TokenKind::KwLinear
-            ) {
+            // [obligation-spelling] `is once (A) -> B`: the obligation
+            // keywords open a type ref like any qualifier.
+            if matches!(self.kind(), TokenKind::KwOnce | TokenKind::KwLinear) {
                 refs.push(self.parse_type_ref()?);
                 continue;
+            }
+            // [proj-mixed] `is Str in strings`, `is Str in _` (any root):
+            // the projection arm of a mixed value, its links in front of
+            // the refs as a written type holds them.
+            // The roots end the test, as they end a type: only a binding
+            // may follow (`is Str in xs s`).
+            if !refs.is_empty() && self.at(&TokenKind::KwIn) {
+                let mut links = self.parse_in_links(false)?;
+                links.reverse();
+                links.extend(refs);
+                refs = links;
+                if self.same_line() && matches!(self.kind(), TokenKind::Ident(n) if n == crate::DISCARD || n.starts_with(|c: char| c.is_lowercase())) {
+                    binding = self.ident();
+                }
+                break;
             }
             // [type-literal] `is "STANDARD"`, `is 3`, `is true`: a literal
             // tests the value. It rides the check as a type ref spelled as
@@ -9636,12 +9735,37 @@ fn same_place(a: &Expr, b: &Expr) -> bool {
     }
 }
 
-/// [proj-anywhere] The source parameter of the first `proj(p)` in a
+/// [proj-type] `ty in links` (links innermost first): the projection's
+/// `proj` qualifiers in front of `ty`'s own, outermost first, as the chain
+/// `Player in squad & list` was always held. A named type takes them
+/// as qualifiers; anything else (a group, an optional, a tuple) is
+/// qualified as a group.
+pub fn wrap_in(ty: Type, links: Vec<TypeRef>) -> Type {
+    let end = links.last().map(|l| l.span).unwrap_or(ty.span());
+    let mut projs: Vec<TypeRef> = links;
+    projs.reverse();
+    match ty {
+        Type::Named { qualifiers, base } if base.span.parens == 0 => {
+            projs.extend(qualifiers);
+            Type::Named { qualifiers: projs, base }
+        }
+        Type::QualifiedGroup { qualifiers, base, span } if span.parens == 0 => {
+            projs.extend(qualifiers);
+            Type::QualifiedGroup { qualifiers: projs, base, span: span.to(end) }
+        }
+        other => {
+            let span = other.span().ungrouped().to(end);
+            Type::QualifiedGroup { qualifiers: projs, base: Box::new(other), span }
+        }
+    }
+}
+
+/// [proj-anywhere] The source parameter of the first `in p` in a
 /// type, searching arms, arguments and elements in order.
 pub fn first_proj_source(ty: &Type) -> Option<Ident> {
     // [proj-infer] Only a *wholesale* `proj` — on the result itself, an
     // arm, a tuple element — makes a derived return. A `proj` inside a type
-    // argument (`List<proj T>`) is a borrow the result *holds*, tracked as a
+    // argument (`List<T in _>`) is a borrow the result *holds*, tracked as a
     // lend, so type arguments are not descended into.
     fn in_ref(r: &TypeRef) -> Option<Ident> {
         if r.name.name == "proj" || r.name.name == "ref" {
@@ -9724,8 +9848,8 @@ pub fn struct_root_names(ty: &Type) -> Vec<Ident> {
 }
 
 /// [proj-infer] The roots written on the *nested* projections of a result
-/// type: a `proj(c)` inside a type argument (`List<proj(c) T>`,
-/// `List<(proj(xs) T, proj(ys) U)>`), where the value holds a borrow
+/// type: an `in c` inside a type argument (`List<T in c>`,
+/// `List<(T in xs, U in ys)>`), where the value holds a borrow
 /// rather than being one. Answers the roots, in order and without repeats,
 /// and the span of the first, or `None` when no nested position names one.
 pub fn nested_proj_roots(ty: &Type) -> Option<(Vec<Ident>, Span)> {

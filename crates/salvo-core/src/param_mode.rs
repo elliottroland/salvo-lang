@@ -152,9 +152,9 @@ impl<'a, 'p> Modes<'a, 'p> {
             return PassMode::Moved;
         }
         // [proj-handle] A container the fn hands a mutable handle into — the
-        // source of a `-> proj(c) Mut T` mint, or the container a `proj(c)
-        // Mut` parameter is anchored at [proj-anchor] — is lent mutably,
-        // whatever container it is.
+        // source of a `-> Mut T in c` mint, or the container a `Mut … in c`
+        // parameter is anchored at [proj-anchor] — is lent mutably, whatever
+        // container it is.
         if let Some(decl) = key.and_then(|k| self.fn_by_key(k)) {
             let mints_from = decl.derived_return.as_ref().is_some_and(|d| d.name == param.name.name)
                 && decl.return_type.as_ref().is_some_and(crate::mut_lends::fn_type_lends_mut);

@@ -11,20 +11,20 @@ use salvo_syntax::roots::{SlotKind, SlotSite, SlotStep};
 const SRC: &str = r#"
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     return todo!()
 }
 
 effect Keep {
-    fn keep<T>(x: proj(?k) T) -> Str => x
-    fn both<T>(a: proj(?k) T, b: proj(?k) T) -> proj(?k) T => a, b
+    fn keep<T>(x: T in ?k) -> Str => x
+    fn both<T>(a: T in ?k, b: T in ?k) -> T in ?k => a, b
 }
 
 handler Keeper for Keep {
-    fn keep<T>(x: proj(?k) T) -> Str => x {
+    fn keep<T>(x: T in ?k) -> Str => x {
         return "kept"
     }
-    fn both<T>(a: proj(?k) T, b: proj(?k) T) -> proj(?k) T => a, b {
+    fn both<T>(a: T in ?k, b: T in ?k) -> T in ?k => a, b {
         return todo!()
     }
 }
@@ -53,19 +53,19 @@ fn picks(squad: Mut List<Mut Player>, other: Mut List<Mut Player>, d: Mut Player
     let ulens = umap(iter(hurt), (pl: Mut Player) -> pl.hp)
 }
 
-fn umap<It canbe linear, T, U>(it: Mut It(?i), f: (T) -> proj(?u) U, ?Next<It, proj(?e) T>) -> Mut List<proj(?u) U> => it: Mut, f {
+fn umap<It canbe linear, T, U>(it: Mut It(?i), f: (T) -> U in ?u, ?Next<It, T in ?e>) -> Mut List<U in ?u> => it: Mut, f {
     return todo!()
 }
 
-fn ulist<T>(first: proj(?r) T, ...rest: Array<proj(?r) T>) -> Mut List<proj(?r) T> => first, rest {
+fn ulist<T>(first: T in ?r, ...rest: Array<T in ?r>) -> Mut List<T in ?r> => first, rest {
     return todo!()
 }
 
-fn first_of<T>(a: proj(?r) T, flag: Bool = true) -> proj(?r) T {
+fn first_of<T>(a: T in ?r, flag: Bool = true) -> T in ?r {
     return todo!()
 }
 
-fn later<T>(a: proj(?r) T, b: proj(?r) T? = None) -> None {
+fn later<T>(a: T in ?r, b: (T in ?r)? = None) -> None {
 }
 "#;
 
@@ -209,8 +209,8 @@ fn an_ir_call_carries_its_root_bindings_by_ir_names() {
 
 #[test]
 fn a_struct_root_counts_the_written_roots_before_it() {
-    let src = "struct Pair<T>(a, b) { first: proj(a) T, second: proj(b) T }\n\
-               fn second_of<T>(xs: List<T>, p: Pair<T>(xs, ?l)) -> proj(?l) T {\n    return todo!()\n}\n";
+    let src = "struct Pair<T>(a, b) { first: T in a, second: T in b }\n\
+               fn second_of<T>(xs: List<T>, p: Pair<T>(xs, ?l)) -> T in ?l {\n    return todo!()\n}\n";
     let (mut module, diags) = salvo_syntax::parse_module(src);
     assert!(diags.is_empty(), "{diags:?}");
     salvo_syntax::desugar::lower_module(&mut module);

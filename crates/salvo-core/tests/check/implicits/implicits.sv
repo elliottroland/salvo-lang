@@ -87,7 +87,7 @@ fn override_of_the_wrong_type() -> Int {
 // It fits as it would by name: a fn reading a borrow of its parameter fits a
 // position passing that parameter, so `copy = copy@std.core.basic` is what
 // resolution would have filled (found by the round trip, PIPELINE B4: the
-// override was held to plain subtyping, and refused `(proj Str) -> Str`).
+// override was held to plain subtyping, and refused `(Str in _) -> Str`).
 fn duplicate<T>(v: T, ?copy: (v: T) -> T) -> T => v {
     return copy(v)
 }

@@ -262,7 +262,7 @@ fn eq<T>(a: Bag<T>, b: Bag<T>, ?Eq<T>) [] -> Bool => a, b {
     return true
 }
 
-fn contains_eq<T>(xs: proj(?root) List<T>, x: T, ?Eq<T>) [] -> Bool => xs, x {
+fn contains_eq<T>(xs: List<T> in ?root, x: T, ?Eq<T>) [] -> Bool => xs, x {
     for y in xs {
         if eq(x, y) {
             return true
@@ -341,7 +341,7 @@ fn main() [use] -> None {
 
 // [struct-slot] [cmp-binder] A struct with a fn slot, run on Rust: a
 // captured binder is a trailing reference parameter, which counts against
-// lifetime elision for `top`'s `proj(r)` return [proj-readonly-return].
+// lifetime elision for `top`'s `in r` return [proj-readonly-return].
 //--- struct_slot
 
 struct Ranked<T>(?cmp: (T, T) -> Int) canbe Mut {
@@ -364,7 +364,7 @@ fn push<T>(r: Mut Ranked<T>(?cmp), x: T) [] -> None => r: Mut, !x {
     insert_at(r.items, i, x)
 }
 
-fn top<T>(r: Ranked<T>(?cmp)) [] -> (proj(r) T)? => r {
+fn top<T>(r: Ranked<T>(?cmp)) [] -> (T in r)? => r {
     return get(r.items, 0)
 }
 

@@ -251,7 +251,7 @@ fn render(ty: &Type, args: bool, quals: bool, own: &[salvo_syntax::span::Span]) 
         Type::Named { qualifiers, base } => {
             let mut out = String::new();
             if quals {
-                // [proj-root-slot] A type variable's own slot (`proj(?r) T`)
+                // [proj-root-slot] A type variable's own slot (`T in ?r`)
                 // names no overload apart.
                 for q in qualifiers.iter().filter(|q| !own.contains(&q.span)) {
                     out.push_str(&flat(&q.name.name));

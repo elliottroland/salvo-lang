@@ -5,7 +5,7 @@
 //--- do_loops_run_their_body_first
 
 struct Parsing(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

@@ -254,8 +254,8 @@ fn main() [use] {
 // The spread position renders as a Kotlin function type whose result is the
 // union *wrapper*, not the Salvo text.
 // (`YIELD_SPREAD_DEMO` in codegen_tests.rs.)
-struct Slice<T>(r) : Next<self, proj(r) T> canbe Mut {
-    items: proj(r) List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
@@ -263,7 +263,7 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()

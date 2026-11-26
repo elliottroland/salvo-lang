@@ -1919,7 +1919,7 @@ pub fn salvo_pair_mut<T>(xs: &mut [T], i: usize, j: usize) -> Option<(&mut T, &m
 /// [rs-path] [rs-canbe-proj] An element held in a way only the holder and
 /// its root `C` know: an owned value or a borrow (root `()`), or a position
 /// into `C`. Code generic over how its elements are held (a fn over
-/// `List<proj(?root) T>`) reads each through it, its root alongside. Both results are tied to
+/// `List<T in ?root>`) reads each through it, its root alongside. Both results are tied to
 /// the holder as well as the root, so a holder that owns its element
 /// answers it too.
 pub trait Proj<C: ?Sized, E: ?Sized> {
@@ -1934,7 +1934,7 @@ pub trait ProjMut<C: ?Sized, E: ?Sized>: Proj<C, E> {
 }
 
 /// [rs-path] A projection into a container `C` yielding an element `E`:
-/// what a position `proj(c)` *is* on Rust. A path type implements it once
+/// what a position `in c` *is* on Rust. A path type implements it once
 /// per (container, element) pair, so code generic over the container
 /// resolves a handle it knows only as `P: Path<C, E>`.
 pub trait Path<C: ?Sized, E: ?Sized>: ProjMut<C, E> + Copy + PartialEq {
@@ -2136,7 +2136,7 @@ pub struct Owned;
 pub struct Stored;
 
 /// [rs-place] How a generic body holds a place of its `T` in one of its own
-/// parameters (`proj(xs) T`), chosen at each call by the marker `M`. A
+/// parameters (`T in xs`), chosen at each call by the marker `M`. A
 /// place is data (`Copy`, borrowing nothing), so a body may write its
 /// container while it holds one.
 pub trait Placed<M>: Sized {

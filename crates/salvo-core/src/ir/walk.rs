@@ -244,7 +244,7 @@ pub fn strip_probes(program: &mut Program) {
 
 /// [proj-opt-slot] An opt-in pass for a backend whose borrow of a single
 /// value *is* the borrowed value's own rendering (both backends, today): a
-/// [`ExprKind::BorrowAs`] over one arm (`proj X` → `X`, `ref Mut X` → `Mut
+/// [`ExprKind::BorrowAs`] over one arm (`X in _` → `X`, `ref Mut X` → `Mut
 /// X`) becomes its value — kept as a [`ExprKind::DropMut`] when the reading
 /// drops a `Mut`, which a backend may still render as a conversion. Unions
 /// are left for the backend to lower.

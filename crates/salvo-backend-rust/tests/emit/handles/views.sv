@@ -1,4 +1,4 @@
-// A writable view (a struct holding a `proj(d) Mut` field) is its
+// A writable view (a struct holding a `Mut … in d` field) is its
 // positions, with the root passed alongside [rs-view].
 
 //--- a_view_is_positions_with_its_root_alongside
@@ -17,7 +17,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 //~|     pub __of_: std::marker::PhantomData<fn() -> (T,)>,
 //~| }
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -27,7 +27,7 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
 }
 
 //~ emits: >(w: &crate::Window<T>, mut i: i32, __vr0_: &crate::Deque<T>) -> usize {
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     //~ emits: (i32::wrapping_add(i32::wrapping_add(__vr0_.head, w.from), i), (__vr0_.items.len() as i32))
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
@@ -55,8 +55,8 @@ fn main() -> None {
 // usize)` each; destructured, each half is a handle into that array.
 //~ emits: pub left: (usize, usize),
 struct Pair<T>(a) {
-    left: proj(a) Mut Array<T>,
-    right: Disjoint(left) proj(a) Mut Array<T>
+    left: Mut Array<T> in a,
+    right: Disjoint(left) Mut Array<T> in a
 }
 
 fn halves<T>(xs: Mut Array<T>) -> Pair<T>(xs) {
@@ -80,7 +80,7 @@ fn main() -> None {
 // one call only through parameters anchored in that root (two unanchored
 // ones are the checker's `proj-independent:two-views`): the root is passed
 // once, `&mut`, and each view resolves its positions there.
-struct Run<T>(a) { items: proj(a) Mut Array<T>, tag: Int }
+struct Run<T>(a) { items: Mut Array<T> in a, tag: Int }
 
 fn run_of<T>(xs: Mut Array<T>, from: Int, to: Int, tag: Int) -> Run<T>(xs) {
     return Run { items: xs[from..to], tag: tag }
@@ -109,7 +109,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -117,7 +117,7 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
@@ -143,8 +143,8 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 //~ refused[rs-view:unsupported]
 struct Both<T>(d) {
-    deque: proj(d) Mut Deque<T>,
-    items: proj(d) Mut Array<T>
+    deque: Mut Deque<T> in d,
+    items: Mut Array<T> in d
 }
 
 fn both<T>(d: Mut Deque<T>) -> Both<T>(d) {
@@ -165,7 +165,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 struct Outer<T> canbe Mut { inner: Mut Deque<T> }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn inner_window<T>(o: Mut Outer<T>) -> Window<T>(o) {
@@ -197,7 +197,7 @@ struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T> }
 
 //~ emits: pub __root0_: crate::seq::Root,
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
@@ -227,7 +227,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T> }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
@@ -256,7 +256,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T>, tag: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 //~ emits: pub fn bump_at(o: &mut crate::Outer<i32>, w: &crate::Window<i32>, __vp1_0_: crate::__Proj_Outer_Int___Deque_Int__) {
@@ -281,8 +281,8 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 //~|     pub deque: (),
 //~|     pub extra: (usize, usize),
 struct Mixed<T>(d, a) {
-    deque: proj(d) Mut Deque<T>,
-    extra: proj(a) Mut Array<T>
+    deque: Mut Deque<T> in d,
+    extra: Mut Array<T> in a
 }
 
 fn mixed<T>(d: Mut Deque<T>, a: Mut Array<T>) -> Mixed<T>(d, a) {
@@ -316,8 +316,8 @@ fn main() -> None {
 // [rs-view] [fn-type-roots] A fn value answering a view over two roots: each
 // root slot looks into the argument at the parameter it names.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
@@ -344,12 +344,12 @@ fn main() -> None {
 // [rs-view] A fn value's root slot naming a parameter that is itself a view
 // is refused: which of that view's roots the slot looks into is not known.
 struct Run<T>(a) {
-    items: proj(a) Mut Array<T>
+    items: Mut Array<T> in a
 }
 
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 fn rerun(r: Run<Int>(?x), ys: Mut Array<Int>) -> Pair<Int, Int>(r, ys) {
@@ -382,8 +382,8 @@ struct Deque canbe Mut { items: Mut Array<Int>, head: Int }
 struct Outer canbe Mut { a: Mut Deque, b: Mut Deque }
 
 struct Two(d, e) {
-    left: proj(d) Mut Deque,
-    right: proj(e) Mut Deque
+    left: Mut Deque in d,
+    right: Mut Deque in e
 }
 
 fn pick(o: Mut Outer, p: Mut Outer, first: Bool) -> Two(o, p) {
@@ -418,7 +418,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 struct Outer<T> canbe Mut { inner: Mut Deque<T>, tag: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn inner_window(o: Mut Outer<Int>) -> Window<Int>(o) {
@@ -449,7 +449,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 struct P<T> canbe Mut { x: T, a: Mut Deque<Int>, b: Mut Deque<Int> }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn pick<T>(p: Mut P<T>, left: Bool) -> Window<Int>(p) {
@@ -477,8 +477,8 @@ fn main() -> None {
 //--- a_view_whose_two_roots_are_one_written_is_refused
 // [rs-view] Two root slots given one root would lend it `&mut` twice.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 fn bump(p: Pair<Int, Int>(?a, ?b)) -> None {
@@ -500,8 +500,8 @@ fn main() -> None {
 struct Num { n: Int }
 
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn both_heads(xs: List<Num>, ys: List<Num>) -> Pair<Num, Num>(xs, ys) {
@@ -528,7 +528,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -569,7 +569,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -602,7 +602,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -647,7 +647,7 @@ fn main() -> None {
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn window<T>(d: Mut Deque<T>) -> Window<T>(d) {
@@ -676,7 +676,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -685,7 +685,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
@@ -730,7 +730,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -739,7 +739,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
@@ -771,7 +771,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -780,7 +780,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
@@ -809,7 +809,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -818,7 +818,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
@@ -842,7 +842,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 

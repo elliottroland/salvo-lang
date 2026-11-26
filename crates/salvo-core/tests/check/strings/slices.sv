@@ -1,5 +1,5 @@
 // [str-slice] [proj-consume] [proj-local] `substr` answers a slice of its
-// string: a read-only projection `proj(s) Str`, optional or total. It is
+// string: a read-only projection `Str in s`, optional or total. It is
 // read like any `Str`, it never silently becomes an owned string (`copy`
 // makes one), and a change to the variable holding its root ends it.
 
@@ -7,13 +7,13 @@
 fn main() -> None {
     let text = "value: false"
     let word = substr(text, 7, 12)
-    //~ type[proj(text) Str?]
+    //~ type[(Str in text)?]
     type?(word)
     let _same = word == "false"
     let sp = Span { start: 0, end: 5 }
     if sp is SpanOf(text) {
         let head = substr(text, sp)
-        //~ type[proj(text) Str]
+        //~ type[Str in text]
         type?(head)
         let _n = size(head)
     }
@@ -25,7 +25,7 @@ fn owned_word(s: Str) -> Str? {
     return substr(s, 0, 1)
 }
 
-fn kept_word(s: Str) -> proj(s) Str? {
+fn kept_word(s: Str) -> (Str in s)? {
     return substr(s, 0, 1)
 }
 

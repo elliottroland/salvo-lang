@@ -172,7 +172,7 @@ with *no* argument has nothing to imply it, so there the written form is the
 only way.
 
 A handler's type arguments never reach the caller's places: `use
-Keep<proj(xs) Str>()`, or `use Seeded(get(xs, 0) ?: "")` inferring a
+Keep<Str in xs>()`, or `use Seeded(get(xs, 0) ?: "")` inferring a
 projection, is an error that points at `copy(…)`. The handler's state lives
 for the whole `use`, so it would keep a view of `xs` while the code beside
 it changes `xs`. Inside a generic function, `use Keep<T>()` is fine even

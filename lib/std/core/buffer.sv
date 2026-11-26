@@ -188,7 +188,7 @@ export fn iter(buf: IntBuffer) [] -> Mut IntBufferIter(buf) => buf {
 export struct IntBufferIter(b) : Next<self, Int> canbe Mut {
     // The buffer being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    buf: proj(b) IntBuffer
+    buf: IntBuffer in b
     // The next slot to emit.
     at: Int
 }
@@ -214,7 +214,7 @@ export fn iter(buf: LongBuffer) [] -> Mut LongBufferIter(buf) => buf {
 export struct LongBufferIter(b) : Next<self, Long> canbe Mut {
     // The buffer being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    buf: proj(b) LongBuffer
+    buf: LongBuffer in b
     // The next slot to emit.
     at: Int
 }

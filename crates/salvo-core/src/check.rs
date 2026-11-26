@@ -251,7 +251,7 @@ struct Viable<'p> {
     effect: Option<&'p EffectDecl>,
 }
 
-/// [proj-handle] Why a written `proj Mut` has no place to write
+/// [proj-handle] Why a written `Mut … in _` has no place to write
 /// (`write_through_no_place`).
 #[derive(Clone, Copy)]
 enum NoPlace {
@@ -577,12 +577,12 @@ pub enum ConvertStep {
     /// (Kotlin's `StringBuilder(s)`, `toMutableList()`); where it erases,
     /// nothing. Always the last step.
     IntoMut { to: Ty },
-    /// [proj-opt-slot] A union with borrowed arms (`proj Mut A | B`, an
+    /// [proj-opt-slot] A union with borrowed arms (`Mut A in _ | B`, an
     /// optional handle) read where an owned union is expected — a kept
     /// position, which only reads: each arm of `from` is read as the arm of
     /// `to` it lands on ([`crate::types::read_arm_map`]). What an arm does
     /// is the pair: a handle read as its element (`ref Mut A` → `Mut A`), a
-    /// borrow read as the value (`proj Mut A` → `A`, a `Mut` drop on the
+    /// borrow read as the value (`Mut A in _` → `A`, a `Mut` drop on the
     /// way), an owned arm lent. A backend with references builds the
     /// borrowed rendering of `to` from it; one without may ignore all but
     /// the `Mut` drops.
@@ -699,7 +699,7 @@ pub struct RootBinding {
     pub held_roots: Ty,
     /// [proj-root-slot] Where the slot was bound arm by arm over the type
     /// variable directly under it (Q-G8, a list of mixed values): the
-    /// arms as bound (`proj(xs) Str | Str`).
+    /// arms as bound (`Str in xs | Str`).
     pub arms: Option<Ty>,
 }
 
@@ -888,7 +888,7 @@ pub struct Borrow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BorrowKind {
     /// [proj-readonly-return] The result *is* the arguments' data: a
-    /// wholesale `proj(p)` return.
+    /// wholesale `in p` return.
     View,
     /// [proj-infer] The result is an owned value holding borrows of them: a
     /// struct with `proj` fields, say.
@@ -1913,7 +1913,7 @@ pub struct ImplicitParam {
     pub span: Span,
     /// [proj-anywhere] Which union arms of the member's *written* return
     /// type carry `proj` — a borrow the lowered `Ty` no longer shows. `Next`'s
-    /// `next` has `[0]`: `Emitted (proj(it) T) | Finished`. A backend
+    /// `next` has `[0]`: `Emitted (T in it) | Finished`. A backend
     /// that distinguishes borrows from values (Rust) renders those arms as
     /// references. Empty for a non-union return or a plain implicit.
     pub borrowed_arms: Vec<usize>,
@@ -2381,8 +2381,8 @@ fn meet_quals_deep(states: &[&Ty]) -> Option<Ty> {
 
 /// [proj-type] [flow-join] `joined` (a join of the paths' types, one but for
 /// links) naming every path's roots: each state, its qualifiers `joined`
-/// does not keep dropped, joined link by link (`proj(a) Str` on one path
-/// and `proj(b) Str` on the other is `proj(a | b) Str`), as a join of values
+/// does not keep dropped, joined link by link (`Str in a` on one path
+/// and `Str in b` on the other is `Str in (a | b)`), as a join of values
 /// is ([`Ty::union_of`]). A state of another shape adds nothing.
 fn join_path_links(joined: Ty, states: &[&Ty]) -> Ty {
     let mut out = joined;
@@ -2602,7 +2602,7 @@ fn check_std_deductions_total(program: &Program, out: &mut Checked) {
 }
 
 /// [proj-root-slot] Whether `f` answers a type variable it writes under a
-/// slot elsewhere, bare (`copy<T>(value: proj(?root) T) -> T`): the variable
+/// slot elsewhere, bare (`copy<T>(value: T in ?root) -> T`): the variable
 /// is the element under the slot, so the answer is owned.
 fn answers_slotted_var_bare(f: &FnDecl) -> bool {
     let Some(ast::Type::Named { qualifiers, base }) = &f.return_type else { return false };
@@ -2613,7 +2613,7 @@ fn answers_slotted_var_bare(f: &FnDecl) -> bool {
 }
 
 /// [proj-local] Whether a type is itself a borrow at its top level: a `proj`
-/// or `ref` value, or a union with such an arm (`proj Str?`). A Copy scalar's
+/// or `ref` value, or a union with such an arm (`(Str in _)?`). A Copy scalar's
 /// `proj` erases, so it never is.
 pub(crate) fn holds_top_borrow(t: &Ty) -> bool {
     let top = |t: &Ty| t.quals().iter().any(|q| crate::types::is_proj_name(&q.name));
@@ -2636,13 +2636,13 @@ fn is_copy_scalar_param(p: &ast::Param) -> bool {
 /// implies: a plain entry for every non-implicit, non-scalar parameter —
 /// `!p` moved, `p: ...` for a qualifier effect, bare `p` for keep-all (which
 /// the hover omits but a total clause states, so inference treats it as
-/// fixed) — plus a trailing `proj(...)` for inferred lends not already shown
+/// fixed) — plus a trailing `in …` for inferred lends not already shown
 /// on the return type. The order follows the parameter list.
 fn total_deduction_clause(f: &ast::FnDecl, deductions: &[crate::deduce::ParamDeduction]) -> String {
     use crate::types::QualEffect;
     let by_name: HashMap<&str, &crate::deduce::ParamDeduction> =
         deductions.iter().map(|d| (d.param.as_str(), d)).collect();
-    // Lends already shown on the return type (`-> Mut List<proj(p) T>`) are
+    // Lends already shown on the return type (`-> Mut List<T in p>`) are
     // not repeated.
     let opaque: HashSet<&str> = f
         .deductions
@@ -2689,7 +2689,7 @@ fn total_deduction_clause(f: &ast::FnDecl, deductions: &[crate::deduce::ParamDed
         .map(|d| d.param.as_str())
         .collect();
     if !lent.is_empty() {
-        entries.push(format!("proj({})", lent.join(", ")));
+        entries.push(format!("in {}", salvo_syntax::roots::in_roots_text(&lent)));
     }
     entries.join(", ")
 }
@@ -3026,7 +3026,7 @@ fn binder_at_struct_root(f: &FnDecl, resolution: &Resolution) -> bool {
             }
         }
     }
-    // A result naming the parameter (`-> Emitted (proj(p) Str)`, `->
+    // A result naming the parameter (`-> Emitted (Str in p)`, `->
     // Pair<T>(r, ys)`) reads its fields through the parameter, as before.
     let named = |p: &ast::Param| f.return_type.as_ref().is_some_and(|t| salvo_syntax::roots::names_root(t, &p.name.name));
     f.params.iter().filter(|p| !named(p)).any(|p| {
@@ -3816,8 +3816,8 @@ fn flat_arms(arms: Vec<Ty>) -> Vec<Ty> {
 /// [proj-type] [proj-mixed] The arms of a join with every **literal** arm
 /// that a read-only projection arm of the join covers folded into it: a
 /// literal is a constant place, an owner that never changes, so
-/// `get(xs, i) ?: "default"` is a `proj(xs) Str`. Any other owned arm stays
-/// an arm of its own (`get(xs, i) ?: label(n)` is `proj(xs) Str | Str`,
+/// `get(xs, i) ?: "default"` is a `Str in xs`. Any other owned arm stays
+/// an arm of its own (`get(xs, i) ?: label(n)` is `Str in xs | Str`,
 /// user decision K4 (C), 2026-11-18): a slot of the projection holds only
 /// projections. The projection arm stands where the first of the two did.
 /// A position (a writable `ref`) never absorbs a value: a literal is no
@@ -4022,7 +4022,7 @@ struct FateLink {
     claim: Option<Vec<Step>>,
     /// [fate-position] **Where in this value** the borrow of the root sits,
     /// for a value holding borrows of several roots at different positions:
-    /// `zip`'s `Mut List<(proj(xs) T, proj(ys) U)>` links to `ys` at
+    /// `zip`'s `Mut List<(T in xs, U in ys)>` links to `ys` at
     /// `[[?], .1]`, a `Pair<T, U>(xs, ys)` at `[.second]`. `None` is the
     /// whole value (every other derivation). An event on the root poisons
     /// only that position of the value, so a read elsewhere in it stands.
@@ -4611,7 +4611,7 @@ struct Checker<'p, 'r> {
     /// innermost last.
     fn_type_params: Vec<HashSet<String>>,
     /// [proj-root-slot] While a fn's body is checked: its signature's slots,
-    /// without their `?`, which the body names as roots (`proj(root) T`).
+    /// without their `?`, which the body names as roots (`T in root`).
     body_slots: HashSet<String>,
     /// [proj-struct-rooted-field] While a struct's fields are checked: its
     /// declared roots, so a field typed `It(i)` names one of them.
@@ -4716,12 +4716,12 @@ struct Checker<'p, 'r> {
     /// [proj-type-var] Lambda parameters lent an element they do not own,
     /// by binding id: the materialized element a bare `(x: T)` written apart
     /// from its slot is given, or a projection given to a parameter whose
-    /// written type is owned (`(pl: Mut Player)` at `T := proj(squad) Mut
-    /// Player`). Answering one gives away what the lambda was lent.
+    /// written type is owned (`(pl: Mut Player)` at `T := Mut
+    /// Player in squad`). Answering one gives away what the lambda was lent.
     lent_elem_params: HashSet<u32>,
     /// [iter-yield-proj] Lambda parameters at a callback position that
     /// lends a writable projection mutably (`f: (x: Mut T)` over places),
-    /// by binding id: places, written through as a fn's `proj(?r) Mut`
+    /// by binding id: places, written through as a fn's `Mut … in ?r`
     /// parameter is.
     lambda_place_params: HashSet<u32>,
     /// [proj-type] Locals bound by a `let` that writes their type: the
@@ -4780,7 +4780,7 @@ struct Checker<'p, 'r> {
     /// report them again.
     own_not_mut_reported: HashSet<String>,
     /// The current fn's derived-return parameter
-    /// (`-> proj(p) T` [proj-readonly-return]): every returned
+    /// (`-> T in p` [proj-readonly-return]): every returned
     /// value must be derived from `p`, and the return is a *borrow*, not
     /// a move.
     own_derived_return: Option<String>,
@@ -4806,15 +4806,15 @@ struct Checker<'p, 'r> {
     /// exactly those arguments.
     lent_args: HashSet<Span>,
     /// [proj-mixed] The roots a local's annotation names (`let views: Mut
-    /// List<proj(xs) Str>`), by the local's id: a named value lent to it
+    /// List<Str in xs>`), by the local's id: a named value lent to it
     /// must be among them.
     written_lends: HashMap<u32, Vec<String>>,
     /// [proj-anywhere] Every source of the fn's wholesale `proj` return
-    /// (`proj(a | b) T`): a returned value may derive from any of them.
+    /// (`T in (a | b)`): a returned value may derive from any of them.
     own_derived_sources: Vec<String>,
     /// [proj-anywhere] When the return type is a union, the *qualifier
     /// names* of the arms that carry `proj` (`Emitted` for
-    /// `Emitted (proj(p) T) | Finished`). A returned value whose
+    /// `Emitted (T in p) | Finished`). A returned value whose
     /// constructor builds one of these arms must be derived from the
     /// source; a value into any other arm is an ordinary move. Empty when
     /// the whole return type is the borrow (the pre-2b shape).
@@ -6204,8 +6204,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [platform-check] D10 C5: a result borrowed from a
                         // parameter would need host lifetimes.
                         // [platform-value-type] std's own collections answer a
-                        // borrow of the one parameter they name (`get -> (proj(list)
-                        // T)?`): std's privilege (user decision 2026-10-04).
+                        // borrow of the one parameter they name (`get -> (T in list)?`): std's privilege (user decision 2026-10-04).
                         // Under the fn's own generics: the lowered type is
                         // also what the IR reads for the declaration.
                         let saved = self.enter_generics(&f.generics);
@@ -7124,7 +7123,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let lowered = self.lower_type_subst(&written, &HashMap::new(), 0);
                 self.generics = saved;
                 // [group-obligation] A struct's own roots are `self`'s: the
-                // obligation's `proj(l) T` is over the root `l` its value
+                // obligation's `T in l` is over the root `l` its value
                 // has (`ListIter<T>(l)`).
                 match lowered {
                     Ty::Named { name: n, roots, args } if roots.is_empty() => {
@@ -7184,7 +7183,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let expected = substitute_vars(&member_ty, &subst, &bound);
                 // [iter-yield-proj] Which borrowness this member's filler must
                 // deliver: a `proj` on an argument the member's return
-                // mentions (`Next<self, proj T>`'s `next`). Checked only on a
+                // mentions (`Next<self, T in _>`'s `next`). Checked only on a
                 // member over `self` — `Iter`'s `next` is over the iterator
                 // struct, whose own `: Next` obligation answers it.
                 let self_generic = group
@@ -7223,14 +7222,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [fn-type-roots] [group-obligation] An obligation's
                         // member and its candidate are matched with their
                         // roots renamed one for one (`links_match_renamed`):
-                        // a candidate's `proj(?l) T` over its view
-                        // parameter's slot is the obligation's `proj(l) T`
+                        // a candidate's `T in ?l` over its view
+                        // parameter's slot is the obligation's `T in l`
                         // over the struct's root, and its result in its
                         // parameter (`ListIter<T>(#0)`) is the obligation's
                         // in `self` (`ListIter<T>(self)`). A candidate's
                         // parameter that leaves roots unsaid takes any, so
                         // it takes the obligation's; a result in a view
-                        // parameter (`proj(p)` over `p: Mut
+                        // parameter (`in p` over `p: Mut
                         // ListIter<T>(?r)`) is in that view's roots, as an
                         // iterator's element is.
                         let candidate = match (candidate.strip_quals(), expected.strip_quals()) {
@@ -7250,7 +7249,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [iter-yield-proj] A member not over `self` (`Iter`'s
                         // `next`) reads its element's borrowness off the
                         // iterator struct's own `: Next`, so a walking
-                        // iterator's `Emitted (proj(p) T)` fills `Emitted T`.
+                        // iterator's `Emitted (T in p)` fills `Emitted T`.
                         let (expected_m, candidate) = if over_self {
                             (expected.clone(), candidate)
                         } else {
@@ -7276,7 +7275,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             }
                             // [iter-yield-proj] `proj` strips from types, so the
                             // shapes match either way; the *borrowness* has to
-                            // agree separately. An obligation at `proj T`
+                            // agree separately. An obligation at `T in _`
                             // promises borrowed elements, which the member's
                             // written return must deliver — and vice versa:
                             // a `next` emitting `proj` under a plain
@@ -7653,9 +7652,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [fate-held] The places a value of type `ty` holds through the fn
     /// values in it: every concrete root a fn type in it names (its
     /// parameters' and its result's), struct fields expanded, each with
-    /// whether the fn type names it writably (`proj(squad) Mut Player`). A
+    /// whether the fn type names it writably (`Mut Player in squad`). A
     /// handed root names no place here: a slot stays a slot, and a
-    /// struct's declared root (`keep: (x: proj(e) T)` in `Filtering(i,
+    /// struct's declared root (`keep: (x: T in e)` in `Filtering(i,
     /// e)`, `step: (s: Mut It(i))`) is no type argument.
     fn fn_held_roots(&self, ty: &Ty) -> Vec<(u32, bool)> {
         let mut out: Vec<(u32, bool)> = Vec::new();
@@ -8309,7 +8308,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let ty = self.member_fn_ty(member);
                 self.generics = saved;
                 let ty = substitute_vars(&ty, &subst, &group_generics);
-                // [iter-yield-proj] `?Next<It, proj T>`: a `proj` on a spread
+                // [iter-yield-proj] `?Next<It, T in _>`: a `proj` on a spread
                 // argument marks the arms of the member's return that mention
                 // that generic as borrows — the caller requires a pass that
                 // *walks* data. The member's own return may mark arms too.
@@ -8694,8 +8693,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// slot: [fn-type-roots] a slot a parameter's type names is, everywhere
     /// else in the type, that parameter's roots by index (`#i`: what the
     /// slot binds at a call is in what that argument's type names, so
-    /// `next(p: Mut ListIter<T>(?l)) -> proj(?l) Emitted T` is `(Mut
-    /// ListIter<T>) -> proj(#0) Emitted T`); in the parameter itself it is
+    /// `next(p: Mut ListIter<T>(?l)) -> Emitted T in ?l` is `(Mut
+    /// ListIter<T>) -> Emitted T in #0`); in the parameter itself it is
     /// taken out (`types::unslot`), which leaves it an open position, and so
     /// is a type variable's own slot with its projection. Answers the
     /// result; `params` are rewritten in place.
@@ -8703,8 +8702,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let tys: Vec<&Ty> = params.iter().chain(std::iter::once(ret)).collect();
         let over: Vec<String> = crate::types::slots_over_vars(&tys).into_iter().map(|(s, _)| s).collect();
         // Every parameter naming the slot: a call binds it to the join of
-        // what they are given (`pick(a: proj(?r) Str, b: proj(?r) Str) ->
-        // proj(?r) Str` is `-> proj(#0 | #1) Str`).
+        // what they are given (`pick(a: Str in ?r, b: Str in ?r) ->
+        // Str in ?r` is `-> Str in (#0 | #1)`).
         let mut at: HashMap<String, Vec<usize>> = HashMap::new();
         for (i, p) in params.iter().enumerate() {
             let _ = crate::types::map_roots_outside_fns(p, &mut |r| {
@@ -8836,8 +8835,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // A slot the position leaves unbound drops out of a chain whose
-        // inner links say the roots (`proj(?l) proj(words) Str` over a
-        // rootless walk of a list of borrows is `proj(words) Str`).
+        // inner links say the roots (`Str in words & ?l` over a
+        // rootless walk of a list of borrows is `Str in words`).
         let ret = rootless_slots(&substitute_vars_keep_slots(&ret, &b, generics));
         if crate::types::has_rootless_proj(&ret) {
             return None;
@@ -9029,7 +9028,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let mut candidate = if generics.is_empty() { shape.clone() } else { substitute_vars(&shape, &binding, &generics) };
             // [fn-type-roots] [proj-root-slot] A result rooted in a slot is
             // read where the position's parameters bind it (`next`'s
-            // `proj(?e)` over `Mut Filtering<…>(xs, squad)` is `proj(squad)`),
+            // `in ?e` over `Mut Filtering<…>(xs, squad)` is `in squad`),
             // the slots its type names by parameter only standing in where
             // no parameter there says.
             if have.len() == keep.len() {
@@ -11736,33 +11735,32 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [proj-root-slot] A read-only container of projections fits one
             // whose element projection a slot joined wider (`List<ref(squad)
             // P>` where `contains(hurt, b)` joined `{squad, bench}`): the
-            // design's read-only covariance (`ref <: proj`, `proj(a) X <:
-            // proj(a | b) X`), at the type arguments too.
+            // design's read-only covariance (`ref <: proj`, `X in a <:
+            // X in (a | b)`), at the type arguments too.
             || (kept && !Self::carries_mut(param) && widens_nested_proj(arg, param, false))
             || (kept
                 && arg.is_proj()
                 && is_subtype(&arg.strip_top_proj(), param)
                 // [proj-type] A projection parameter takes a projection by
-                // its roots (design §3.9: `proj(a) X <: proj(a | b) X`, and
+                // its roots (design §3.9: `X in a <: X in (a | b)`, and
                 // nothing else): read through, it would fit any.
                 && !Self::top_roots_disagree(arg, param)
                 // [proj-handle] A `Mut` position needs mutation permission,
-                // which a projection has exactly when it is a `proj(c)`
+                // which a projection has exactly when it is an `in c`
                 // handle that carries `Mut` — a mutable element handle
-                // (`get` over `List<Mut T>`, which now returns `proj(list)
-                // Mut T`). A plain `proj` carrying `Mut` is not a handle
+                // (`get` over `List<Mut T>`, which now returns `Mut T in list`). A plain `proj` carrying `Mut` is not a handle
                 // and never fits a `Mut` position; a read-only projection
                 // (of either flavour) still fits a kept non-`Mut` position
                 // (P-3's lift, user decisions 2026-09-24; the narrowing of
                 // [proj-readonly]; [proj-handle] for the `ref`-only split).
                 && (!Self::carries_mut(param) || (arg.is_ref() && Self::carries_mut(arg))))
-            // [proj-opt-slot] A union with borrowed arms — `(proj T)?`, an
-            // optional handle, `proj A | B` — fits a kept owned union
+            // [proj-opt-slot] A union with borrowed arms — `(T in _)?`, an
+            // optional handle, `A in _ | B` — fits a kept owned union
             // position **arm by arm**: each value arm is read as the
             // parameter's arm it lands on, by the rule above, and `None`
             // is `None` (user decisions 2026-10-10).
             || (kept && self.union_borrow_fits(arg, param))
-            // `proj T` with `T` bound to an owned union (`copy`'s): the
+            // `T in _` with `T` bound to an owned union (`copy`'s): the
             // borrow reads each value arm.
             || (kept && param.is_proj() && Self::union_proj_fits(arg, param))
     }
@@ -11770,8 +11768,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-root-const] For a local whose type the program did not write
     /// and whose every root is the constant root, given a value differing
     /// from it only in roots: the
-    /// local re-typed to take both (`proj('static) Str` given a `proj(xs)
-    /// Str` is `proj(xs | 'static) Str`). The constant root fits any root,
+    /// local re-typed to take both (`Str in const` given a `Str in xs` is `Str in (xs | const)`). The constant root fits any root,
     /// so the wider type loses nothing the local's reads relied on; a loop
     /// walks again with it.
     fn widen_const_rooted(&mut self, name: &str, value_ty: &Ty, target_ty: &Ty) -> Option<Ty> {
@@ -11880,13 +11877,13 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-root] Refuses a result's view whose struct root is one of
     /// several places (`View(a | b)`) when the struct writes through that
-    /// root (a field `proj(d) Mut …`): a write through several roots is
-    /// refused, as at `proj(a | b) Mut X`.
+    /// root (a field `Mut … in d`): a write through several roots is
+    /// refused, as at `Mut X in (a | b)`.
     fn refuse_writable_view_several_roots(&mut self, r: &TypeRef) {
         // Whether `ty`, under a projection into `root`, may be written: a
         // `Mut` anywhere at or below the projection, or a type parameter
         // the use instantiates with one (`Window<Mut Cell>` over `deque:
-        // proj(d) Deque<T>`).
+        // Deque<T> in d`).
         fn has_mut(ty: &ast::Type, mut_vars: &[&str]) -> bool {
             let named = |qualifiers: &[TypeRef], base: Option<&TypeRef>| {
                 qualifiers.iter().any(|q| q.name.name == "Mut") || base.is_some_and(|b| (b.args.is_empty() && mut_vars.contains(&b.name.name.as_str())) || b.args.iter().any(|a| has_mut(a, mut_vars)))
@@ -11921,7 +11918,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-type] Whether two projections' own chains of links disagree
-    /// (`proj(xs | ys) Str` against `proj(xs) Str`, a `ref(xs)` alike): the
+    /// (`Str in (xs | ys)` against `Str in xs`, a `ref(xs)` alike): the
     /// argument names a root the parameter does not.
     fn top_roots_disagree(arg: &Ty, param: &Ty) -> bool {
         let chain = |t: &Ty| t.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).map(|q| q.links.clone());
@@ -12190,7 +12187,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Anything ambiguous or absent is left alone: [implicit-resolve] reports
     /// it at the end of the call, and one mistake gets one diagnostic.
     /// [iter-group] What a call's arguments bound with roots unsaid (`T :=
-    /// proj Mut Player`, the element a callback is lent before anything says
+    /// Mut Player in _`, the element a callback is lent before anything says
     /// where it lives, or before every source argument is typed) is learned
     /// again from the call's sources (`implicit_sources`): kept only where
     /// it is the same type with its roots said.
@@ -12365,8 +12362,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // its slots taken out, so its result's roots are unsaid there:
             // read back off its signature as written instead, each slot bound
             // by the position's arguments (`next(p: Mut ListIter<T>(?l)) ->
-            // … proj(?l) T` over `Mut ListIter<Mut P>(squad)` answers
-            // `proj(squad) Mut P`). Lowered inside the window whose errors
+            // … T in ?l` over `Mut ListIter<Mut P>(squad)` answers
+            // `Mut P in squad`). Lowered inside the window whose errors
             // are dropped, as the fit's own lowering is.
             let picked = picked.map(|(cand, fit)| {
                 let have = match &cand {
@@ -12604,7 +12601,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if f.constructs.is_some() {
             self.check_constructor_sig(f);
         }
-        // [proj-readonly-return] `-> proj(p) T`: `p` must be a
+        // [proj-readonly-return] `-> T in p`: `p` must be a
         // parameter and must be *kept* — a moved parameter's data needs
         // no annotation (the callee owns it), and a borrow of a moved
         // value could not outlive the call.
@@ -12692,7 +12689,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 preserve.insert(name.name.clone(), names);
             }
         }
-        // [proj-root-slot] A type variable's own slot (`proj(?r) T`) says
+        // [proj-root-slot] A type variable's own slot (`T in ?r`) says
         // what binds the variable: no projection the result answers.
         let own_slots = salvo_syntax::roots::own_slot_quals(f);
         let derived_sources: Vec<String> = f
@@ -12705,7 +12702,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|r| slot_params(&r.from, f.params.iter().chain(extra_params.iter())))
             .unwrap_or_default();
         // [proj-infer] What this fn's result holds borrows of: declared with
-        // nested roots (`List<proj(p) T>`), else every kept non-Copy parameter — from the
+        // nested roots (`List<T in p>`), else every kept non-Copy parameter — from the
         // signature alone (the pipeline record 4.2). A written list is checked against
         // what the body visibly lends (`check_written_lends_against_body`, in
         // the body pass); the default covers every kept parameter by
@@ -12749,7 +12746,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // result, an arm, a tuple element — must say what it borrows from:
         // without a root there is nothing to link the result to, and the
         // caller could not know which argument it depends on. A `proj` on a
-        // nested position (`List<proj(list) T>`) is a borrow the result
+        // nested position (`List<T in list>`) is a borrow the result
         // *holds*: its root, when written, names a lend [proj-infer], and
         // unwritten the lend is the default. Parameters may write a bare
         // `proj` (it names the *kind* of value expected, not a source).
@@ -12777,7 +12774,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if !is_param {
                         self.error(
                             from.span,
-                            messages::proj_infer_not_a_param(&r.name.name, &from.name),
+                            messages::proj_infer_not_a_param(&from.name),
                         );
                     }
                 }
@@ -12794,8 +12791,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if b.binder {
                         let slot = format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, b.name.name);
                         // A fn-typed parameter's or an implicit group's slot
-                        // binds it too (`keep: (x: proj(?e) T)`, `?Next<It,
-                        // proj(?e) T>`), as it does a result's `proj(?e)`.
+                        // binds it too (`keep: (x: T in ?e)`, `?Next<It,
+                        // T in ?e>`), as it does a result's `in ?e`.
                         let bound = f.params.iter().chain(extra_params.iter()).any(|p| salvo_syntax::roots::names_slot(&p.ty, &slot))
                             || f.implicit_groups.iter().flat_map(|g| g.args.iter()).any(|a| salvo_syntax::roots::names_slot(a, &slot));
                         if !bound {
@@ -12863,7 +12860,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         self.refuse_slot_name_clashes(f, extra_params);
-        // [proj-anchor] A `proj(c)` parameter names another parameter as its
+        // [proj-anchor] An `in c` parameter names another parameter as its
         // container.
         for p in &f.params {
             let quals = match &p.ty {
@@ -12871,7 +12868,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 _ => continue,
             };
             for r in quals.iter().filter(|q| q.name.name == "ref") {
-                // A slot (`proj(?r) Mut X`) is the caller's root, no anchor.
+                // A slot (`Mut X in ?r`) is the caller's root, no anchor.
                 for from in r.from.iter().filter(|f| !salvo_syntax::roots::is_slot(f)) {
                     let ok = from.name != p.name.name
                         && (f.params.iter().any(|q| q.name.name == from.name)
@@ -12915,7 +12912,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|(id, _)| id.name.clone())
             .collect();
         // [proj-type-var] [proj-root-slot] The type variables the signature
-        // writes with a root slot (`proj(?r) T`, `It(?i)`).
+        // writes with a root slot (`T in ?r`, `It(?i)`).
         let proj_generics: HashSet<String> = salvo_syntax::roots::slotted_vars(f).into_iter().collect();
         for (_, q) in &f.generic_canbe {
             if q.name.name != "linear" {
@@ -13202,7 +13199,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [proj-root-slot] A view's root a parameter writes as a binder no
         // projection names (`w: Window<Mut Cell>(?d)`) is a slot too: the
-        // body names it as `proj(d)` or `Window<Mut Cell>(d)`.
+        // body names it as `in d` or `Window<Mut Cell>(d)`.
         let view_slots: Vec<String> = top
             .values()
             .flat_map(|v| roots_outside_fn_types(&v.declared))
@@ -13376,7 +13373,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.record_fate_bind(name.span, &links);
         }
         // [fate-link] [proj-root-subst] A parameter whose type names another
-        // parameter as a root (`hurt: Mut List<proj(squad) Player>`) holds
+        // parameter as a root (`hurt: Mut List<Player in squad>`) holds
         // borrows of it, as a local bound from it would: linked to it, so a
         // change to the root's shape poisons the parameter and what is built
         // from it. Not anchored ([proj-anchor] above is for views and
@@ -15284,7 +15281,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// none, first: a struct's `n` roots are its first `n` arguments when
     /// they are bare names, and left off otherwise.
     /// [proj-anchor] The parameters `p` is anchored in: the `c` of `p:
-    /// proj(c) …`, or the roots written on `p`'s own struct (`w: Window<T>(d)`)
+    /// … in c`, or the roots written on `p`'s own struct (`w: Window<T>(d)`)
     /// that name another parameter.
     fn param_anchors(&self, p: &Param, params: &[Param]) -> Vec<String> {
         if let Some(c) = ref_anchor_of(&p.ty) {
@@ -15303,9 +15300,9 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [fate-position] Where in a value of the written type `ty` the borrows
     /// of the parameter `root` sit: the common prefix of every position
-    /// that names it (`[[?], .1]` for `ys` in `Mut List<(proj(xs) T,
-    /// proj(ys) U)>`, `[.second]` for `ys` in `Pair<T, U>(xs, ys)` with
-    /// `second: proj(b) U`), or `None` for the whole value (or none named).
+    /// that names it (`[[?], .1]` for `ys` in `Mut List<(T in xs,
+    /// U in ys)>`, `[.second]` for `ys` in `Pair<T, U>(xs, ys)` with
+    /// `second: U in b`), or `None` for the whole value (or none named).
     fn root_position(&self, ty: &ast::Type, root: &str, slots: &[String]) -> Option<Vec<Step>> {
         let mut out = Vec::new();
         self.root_positions(ty, root, slots, &mut Vec::new(), &mut out);
@@ -15333,7 +15330,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let declared = struct_roots(d);
                     let (written, _) = self.split_roots(base);
                     // A field holding a borrow that names none of the slots
-                    // (a read-only `proj T`, a view written without roots)
+                    // (a read-only `T in _`, a view written without roots)
                     // may hold any root the body chose: the whole value.
                     let declared_names: Vec<&str> = declared.iter().map(|r| r.name.as_str()).collect();
                     let unslotted = d.fields.iter().filter_map(|f| f.ty.as_ref()).any(|t| self.holds_unslotted_borrow(t, &declared_names));
@@ -15410,7 +15407,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [fate-position] Whether a written field type holds, at some position,
-    /// a borrow that names none of its struct's `slots`: a rootless `proj T`
+    /// a borrow that names none of its struct's `slots`: a rootless `T in _`
     /// or `ref`, one naming something else, or a view struct whose written
     /// roots name no slot.
     fn holds_unslotted_borrow(&self, t: &ast::Type, slots: &[&str]) -> bool {
@@ -15847,7 +15844,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-body-roots] Whether a type the program wrote leaves roots
     /// unsaid anywhere: [`Self::has_unsaid_roots`], and inside a fn type's
-    /// parameters and result too (`(proj Str) -> Bool`), which a value's
+    /// parameters and result too (`(Str in _) -> Bool`), which a value's
     /// type may leave open but a written one names as a signature does.
     fn written_unsaid(&self, ty: &Ty) -> bool {
         self.unsaid_roots_in(ty, true)
@@ -15992,7 +15989,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => None,
                     };
                     // A constructor's one type argument is what its
-                    // arguments are (`List<proj Str>(a, b)`): their roots
+                    // arguments are (`List<Str in _>(a, b)`): their roots
                     // joined.
                     let rooted = |t: &Ty| !self.has_unsaid_roots(t);
                     match of_result.as_ref().and_then(|r| fill_unsaid_from(&lowered, r)).filter(|t| rooted(t)) {
@@ -16032,7 +16029,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 });
             let place = match shown {
                 Some(t) => format!("a type written in a body names its roots as a signature's does: write `{t}`, the roots its value has"),
-                None => "a type written in a body names its roots as a signature's does: write the place its values are in (`proj(xs) T`, `View<T>(xs)` for values in `xs`), or use an owned type".to_string(),
+                None => "a type written in a body names its roots as a signature's does: write the place its values are in (`T in xs`, `View<T>(xs)` for values in `xs`), or use an owned type".to_string(),
             };
             self.error(span, messages::proj_type_rootless(&place));
         }
@@ -16111,7 +16108,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // program wrote (an annotation's, a type argument's: named, not
             // rooted) is the program's claim, which [proj-local] and
             // [proj-mixed] check — an owned value may stand in a written
-            // `proj(xs)` slot with no fate link to `xs`.
+            // `in xs` slot with no fate link to `xs`.
             let Ty::ValueRef { path, roots, .. } = &r else { continue };
             // [proj-root-temp] A temporary's root has no binding to link
             // to: it lives for its statement, past which a view of it is
@@ -16169,8 +16166,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-type-var] The links a borrowing call's result adds for the
     /// roots its type names through a type variable its arguments joined
-    /// (`either(hurt, b)` with `-> proj(d) T` at `T := proj(squad | bench)
-    /// Mut Player`): the argument that put a root in the join is borrowed
+    /// (`either(hurt, b)` with `-> T in d` at `T := Mut Player in (squad | bench)`): the argument that put a root in the join is borrowed
     /// too, so a change there reaches the result its type says may be in
     /// it.
     fn add_joined_root_links(&self, value: &Expr, bind_span: Span, links: &mut Vec<FateLink>) {
@@ -16240,7 +16236,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-copy-view] The locals a call to `copy` names as roots of the
     /// value it answers, at any depth outside fn types (`copy(c)` at
-    /// `Cursor(xs)`, `Cursor(xs)?` or `List<proj(xs) Str>`: `xs`); `None`
+    /// `Cursor(xs)`, `Cursor(xs)?` or `List<Str in xs>`: `xs`); `None`
     /// for any other call, or a copy naming no local root.
     fn copied_view_roots(&self, span: Span) -> Option<Vec<u32>> {
         let decl = self.fn_decl_by_key(self.out.call_decl(self.key(span))?)?;
@@ -16284,7 +16280,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let mut proj_fields = self.proj_fields_of(struct_ty);
                 // [proj-field] [fate-link] A field whose type is a type
                 // parameter the literal instantiates at a projection (`Box {
-                // item: get(xs, 0) … }`, a `Box<proj Str>`) holds that borrow
+                // item: get(xs, 0) … }`, a `Box<Str in _>`) holds that borrow
                 // as a declared `proj` field does.
                 if let Ty::Named { name, args, .. } = struct_ty.strip_quals() {
                     if let Some(decl) = self.symbols.structs.get(name.as_str()).copied() {
@@ -16490,7 +16486,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         {
             if let Some(borrow) = self.out.borrows.get(&self.key(*span)).cloned() {
                 // [copy-scalar-free] A borrowed copy scalar *is* the value on
-                // both backends — `proj Int` is `Int`, which `Ty::qualify`
+                // both backends — `Int in _` is `Int`, which `Ty::qualify`
                 // already erases — so a call handing one back borrows nothing
                 // and the result travels freely. Without this, reading an
                 // element of a `List<Double>` and returning it asks for a
@@ -16506,8 +16502,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let call_args = self.call_args(callee, args, named, *span);
                 let mut links: Vec<FateLink> = Vec::new();
                 // [proj-chain] A view of a slot that holds a projection is
-                // that projection: `get(hurt, 0)` over a `List<proj(squad)
-                // Mut Player>` is `proj(squad) Mut Player`, so the result
+                // that projection: `get(hurt, 0)` over a `List<Mut Player in squad>` is `Mut Player in squad`, so the result
                 // keeps the element's roots and not the list's (a change to
                 // `hurt` leaves it standing). Only where the argument's
                 // elements are projections whose roots are known, and the
@@ -17016,7 +17011,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// such pair per call; anything less is refused, naming the remedy.
     ///
     /// [proj-anchor] `anchors[i]` is `Some(k)` when the callee's parameter
-    /// `i` is a `proj(c) Mut` handle naming parameter `k` as its container:
+    /// `i` is a `Mut … in c` handle naming parameter `k` as its container:
     /// the argument must then be a handle into the argument passed at `k`
     /// (the callee indexes *that* container with it), and two such
     /// arguments anchored at the same `k` may alias — two positions into
@@ -17096,8 +17091,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 };
                 // [proj-anchor] Two handles anchored at one container
                 // parameter may alias: accepted, nothing to prove. An
-                // anchor that is itself a handle parameter (`a: proj(al)`,
-                // `al: proj(lib)`) chains to the container it is in: every
+                // anchor that is itself a handle parameter (`a: in al`,
+                // `al: in lib`) chains to the container it is in: every
                 // handle of the chain is a position in that one container.
                 let prev_param = *prev_param;
                 let root_anchor = |mut j: usize| -> Option<usize> {
@@ -18004,7 +17999,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-type-arg] [iter-yield-proj] Whether a pass walks a list of
     /// borrows: it is, or holds as a type argument (an adaptor's source), a
     /// view of its roots only over a borrowed element type
-    /// (`ListIter<proj(xs) Mut P>` over `filter(iter(xs), …)`'s answer).
+    /// (`ListIter<Mut P in xs>` over `filter(iter(xs), …)`'s answer).
     /// Such a list holds no places, so neither does the pass.
     fn views_a_list_of_borrows(&self, ty: &Ty) -> bool {
         let Ty::Named { args, .. } = ty.strip_quals() else { return false };
@@ -18051,7 +18046,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-root-slot] The roots a walk of type `ty` hands out its elements
     /// `elem` from: every root of a view holding only places in its roots,
     /// or the root its `Next` claim projects (`Filtering<It, T>(i, e) :
-    /// Next<self, proj(e) T>` hands out places in `e`) where the claim's
+    /// Next<self, T in e>` hands out places in `e`) where the claim's
     /// element is `elem`'s shape. `None` where its type does not say (a
     /// view whose roots are unsaid; a claim's element owned).
     fn element_roots(&self, ty: &Ty, elem: &Ty) -> Option<Vec<Ty>> {
@@ -18244,7 +18239,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 });
             let root = l.root_name.clone();
             // [proj-root-slot] A consumed parameter that holds only places
-            // in slots the result names (`items: List<proj(?e) T>` moved
+            // in slots the result names (`items: List<T in ?e>` moved
             // into a `Gate<T>(?e)`) hands those places on: the result is in
             // the slot, not a borrow of the parameter.
             let consumed = |n: &str| self.own_contract.as_ref().is_some_and(|c| c.iter().any(|d| d.param == n && !d.kept));
@@ -18339,8 +18334,8 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-struct-rooted-field] Whether every value arm of `ty` is a
     /// projection whose outermost link names root slots only, each one the
-    /// result's own outermost links name (`proj(?e) T` answered at `->
-    /// Emitted (proj(?e) T)`; one in another parameter's `?f` is not).
+    /// result's own outermost links name (`T in ?e` answered at `->
+    /// Emitted (T in ?e)`; one in another parameter's `?f` is not).
     fn in_slots_only(ty: &Ty, result: &Ty) -> bool {
         fn arms(t: &Ty) -> Vec<&Ty> {
             match t.strip_quals() {
@@ -18393,7 +18388,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return;
         }
-        // Any of the declared sources will do (`proj(a | b)`).
+        // Any of the declared sources will do (`in (a | b)`).
         let sources: Vec<String> = if self.own_derived_sources.is_empty() {
             vec![from.to_string()]
         } else {
@@ -18417,7 +18412,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // [proj-struct-rooted-field] A value whose own type puts it in the
-        // fn's root slots only (`proj(?e) T`, what a struct's fn field over
+        // fn's root slots only (`T in ?e`, what a struct's fn field over
         // its declared root `e` answered) is in the roots the caller hands:
         // nothing in a body reaches a slot but through the parameters
         // writing it.
@@ -18433,8 +18428,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let gone = |l: &FateLink| !l.borrowed && self.var_by_id(l.root_id).is_none();
         let links: Vec<FateLink> = if links.iter().any(|l| !gone(l)) { links.iter().filter(|l| !gone(l)).cloned().collect() } else { links };
         // [proj-readonly-return] [proj-mixed] An owned value is free in an
-        // owned arm of the result (`-> proj(s) Str | Int` returning an
-        // `Int`, `-> proj(xs) Str | Str` a computed `Str`), and a literal (a
+        // owned arm of the result (`-> Str in s | Int` returning an
+        // `Int`, `-> Str in xs | Str` a computed `Str`), and a literal (a
         // constant place) where a read-only projection is answered; any
         // other owned value there is refused (`proj-type:owned-value`). The
         // caller owns it; it is moved out. A writable projection is a place,
@@ -18448,7 +18443,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let Some(t) = self.out.expr_ty.get(&self.key(value.span())).cloned() {
                 // [proj-mixed] Only a literal, a constant place, enters a
                 // read-only result; another owned value needs an owned arm
-                // (`-> proj(xs) Str | Str`).
+                // (`-> Str in xs | Str`).
                 if expr_literal(value).is_none() && self.owned_needs_owner(&t, result) {
                     self.error(value.span(), messages::proj_type_owned_value(result, &owned_part(&t), true, false));
                 } else {
@@ -18833,7 +18828,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [fate-lambda-view] Whether the signature itself carries what argument
     /// `p` reaches into `target` (a result or a writable parameter's type):
     /// a slot written on both (`It(?i)` and `Filtering<…>(?i, ?e)`), or
-    /// `target` naming `p` as a root (`proj(p) T`, `-> Pair(p, q)`). Such a
+    /// `target` naming `p` as a root (`T in p`, `-> Pair(p, q)`). Such a
     /// root reaches the target through the call's slot or root links.
     fn carried_by_signature(&mut self, decl: &FnDecl, p: &ast::Param, target: &ast::Type) -> bool {
         let saved = self.enter_generics(&decl.generics);
@@ -19010,7 +19005,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-type-var] Whether a type argument is, or holds, a
     /// projection — a `proj` (or position) qualifier anywhere in it, or a
     /// type parameter of the current fn written `canbe proj`, which may be
-    /// one. `writable` asks only for positions (`proj(c) Mut X`).
+    /// one. `writable` asks only for positions (`Mut X in c`).
     fn ty_is_or_holds_projection(&self, ty: &Ty, writable: bool) -> bool {
         match ty {
             // A `canbe proj` parameter of the current fn may be a
@@ -19146,7 +19141,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [proj-root-slot] A type variable under a slot stands, for these
         // rules, for the slot pattern instantiated: `T := Mut Unit` with
-        // `?root := {units}` is the place `proj(units) Mut Unit` it is lent.
+        // `?root := {units}` is the place `Mut Unit in units` it is lent.
         let slotted = self.slot_instantiations(decl, subst);
         let mut instantiations: Vec<(&String, Ty)> = subst
             .iter()
@@ -19433,7 +19428,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-root-slot] Each of `decl`'s type variables with a slot written
-    /// over it (`proj(?root) T`, in a parameter or an implicit group) that the
+    /// over it (`T in ?root`, in a parameter or an implicit group) that the
     /// call bound to a projection: the variable's binding under the slot's
     /// kind and roots (`T := Mut Unit`, `?root := {units}` as a position is
     /// `ref(units) Mut Unit`). What the rules over a type variable bound to
@@ -19491,7 +19486,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-mixed] A named value (owned, or mixed) given to a read-only
     /// projection local whose owned arm the local would hold (`let v:
-    /// proj(xs | d) Str = d`): lent, the name a root of the local, which
+    /// Str in (xs | d) = d`): lent, the name a root of the local, which
     /// must be among the roots the local's type names, when it names any.
     /// Whether it was lent (or refused as unnamed).
     fn note_lent(&mut self, value: &Expr, value_ty: &Ty, slot: &Ty, written: Option<Vec<String>>, holder: Option<&str>) -> bool {
@@ -19524,7 +19519,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// slot [proj-mixed]: a call that stores it (`add(views, d)`) is lent it,
     /// not given it, so the name stays where it is, and the list it is stored
     /// into must be a local of this body whose type, where it names its
-    /// roots, names this one too (`Mut List<proj(xs | d) Str>`); a literal's
+    /// roots, names this one too (`Mut List<Str in (xs | d)>`); a literal's
     /// field borrows it, as it borrows any place. A computed owned value has
     /// no owner and is refused.
     ///
@@ -19688,9 +19683,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-mixed] Whether an owned value of type `value` given to `slot`
     /// would be held by a read-only projection arm of it with no owner: an
     /// owned arm that is no literal (a literal is a constant place) and that
-    /// no owned arm of the slot takes. A slot typed `proj(xs) T` holds only
+    /// no owned arm of the slot takes. A slot typed `T in xs` holds only
     /// projections (user decision K4 (C), 2026-11-18), so such a value needs
-    /// a name (`let`), or the slot the mixed type `proj(xs) T | T`.
+    /// a name (`let`), or the slot the mixed type `T in xs | T`.
     fn owned_needs_owner(&self, value: &Ty, slot: &Ty) -> bool {
         if value.is_unknown() || !holds_top_borrow(slot) {
             return false;
@@ -19734,7 +19729,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-root-slot] Whether a result's projection arms are rooted only
-    /// in slots (`-> proj(?s) T`): the places the call's other occurrences
+    /// in slots (`-> T in ?s`): the places the call's other occurrences
     /// bind.
     fn answers_own_slot(result: &Ty) -> bool {
         let mut any = false;
@@ -19805,7 +19800,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `a`), or at a writable result whatever names its root: an owned value
     /// there has no owner in the result, so it is refused at the answer. A
     /// read-only result whose roots are the lambda's own parameters, or
-    /// that the answer itself binds (`map`'s `proj(?u) U`, still unbound
+    /// that the answer itself binds (`map`'s `U in ?u`, still unbound
     /// here), is not judged. Whether it reported.
     fn refuse_owned_answer(&mut self, value: &Expr, value_ty: &Ty, want: &Ty) -> bool {
         let own: Vec<String> = self.lambda_ctx.last().map(|c| c.params.clone()).unwrap_or_default();
@@ -19852,7 +19847,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 _ => Vec::new(),
             };
             // A named fn answering its slotted type variable bare (`copy<T>(value:
-            // proj(?root) T) -> T`) answers the element, owned, though the
+            // T in ?root) -> T`) answers the element, owned, though the
             // variable binds the projection when the fn is matched as a value.
             let element_answer = !matches!(arg, Expr::Lambda { .. })
                 && self.out.fn_refs.get(&self.key(arg.span())).copied().and_then(|k| self.fn_decl_by_key(k)).is_some_and(answers_slotted_var_bare);
@@ -20010,6 +20005,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             is_none: false,
             unresolved: false,
             exact: None,
+            roots: Vec::new(),
         };
         let Some(test) = self.union_test_for(&repr, &pat) else {
             return false;
@@ -23633,7 +23629,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if handle_mut {
                 // [proj-type-arg] The sibling rule: a handle that is an
                 // element of a value holding projections into a root (a
-                // `Mut List<proj(squad) Mut Player>`) writes that root, and
+                // `Mut List<Mut Player in squad>`) writes that root, and
                 // the holder is spared — its projections are positions in
                 // one root, which may alias without a proof. Only a shape
                 // change of the root poisons them.
@@ -25453,7 +25449,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn lower_type(&mut self, ty: &ast::Type) -> Ty {
         let subst = HashMap::new();
         // [proj-root-slot] A signature's type is lowered with its root slots
-        // (`proj(?r) T`, `It(?i)`, `ListIter<T>(?l)`).
+        // (`T in ?r`, `It(?i)`, `ListIter<T>(?l)`).
         let sig = self.sig_nodes.and_then(|m| m.get(&written_type_key(ty))).copied();
         let lowered = match sig {
             Some(sig) if self.slot_names.is_none() => {
@@ -25684,7 +25680,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // Named but no group, or unnamed: keeps everything.
                     _ => (true, QualEffect::KeepAll),
                 };
-                // [proj-infer] `-> Mut List<proj(c) T>` on a fn type (synthesized
+                // [proj-infer] `-> Mut List<T in c>` on a fn type (synthesized
                 // into its contract list by the parser): what a bodiless
                 // value's result holds.
                 let written = match (name, deductions) {
@@ -25771,7 +25767,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .collect();
         let mut out: Vec<Qual> = Vec::new();
         for (q, slots) in qualifiers.iter().zip(&slotted) {
-            // [proj-type] `proj(None) T` is `T`.
+            // [proj-type] `T in None` is `T`.
             if Self::written_none_proj(q) {
                 continue;
             }
@@ -25807,7 +25803,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             out.push(self.lower_qual_plain(q, subst, depth, subject));
         }
-        // [proj-type] A written chain (`proj(list) proj(root) T`) is one
+        // [proj-type] A written chain (`T in root & list`) is one
         // projection qualifier, its links outermost first, as written; a
         // `ref` in it (a position in the outermost root) names the merge.
         if out.iter().filter(|q| crate::types::is_proj_name(&q.name)).count() > 1 {
@@ -26696,9 +26692,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         qualifiers.iter()
             // [proj-type] `proj` is part of the lowered type (user decision
-            // 2026-09-12): `proj Str` and `Str` are different types, ordered
-            // `Str <: proj Str`, so a borrow inside a union arm or a container
-            // is visible wherever the value flows. Its roots (`proj(a | b)`)
+            // 2026-09-12): `Str in _` and `Str` are different types, ordered
+            // `Str <: Str in _`, so a borrow inside a union arm or a container
+            // is visible wherever the value flows. Its roots (`in (a | b)`)
             // are its links; fate links still decide every check of them.
             .map(|q| {
                 // [lsp-definition] qualifier name -> its declaration, but only
@@ -26756,7 +26752,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-type] The links a written projection qualifier names: its
-    /// roots (`proj(a | b)`) as one link of places, `None` left out. A slot
+    /// roots (`in (a | b)`) as one link of places, `None` left out. A slot
     /// (`?r`) is a `Ty::RootSlot` in its signature and leaves the link
     /// rootless anywhere else; a projection written with no roots has no
     /// link.
@@ -26766,7 +26762,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [proj-root-slot] In a signature lowered as written, a slot is a
         // root of its own (`Ty::RootSlot`); in its fn's body it is named
-        // without its `?` (`proj(root) T`), where no local of that name is in
+        // without its `?` (`T in root`), where no local of that name is in
         // scope.
         let slots = self.slot_names.as_ref();
         let slotted = |r: &Ident| slots.is_some_and(|ss| ss.contains(&r.name));
@@ -26784,6 +26780,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|r| {
                 if salvo_syntax::roots::is_slot(r) {
                     Ty::RootSlot(r.name[salvo_syntax::roots::SLOT_PREFIX.len()..].to_string())
+                } else if r.name == salvo_syntax::roots::CONST_ROOT {
+                    // [proj-root-const] `Str in const`: the constant root.
+                    crate::types::const_root()
                 } else if body_slot(r) {
                     Ty::RootSlot(r.name.clone())
                 } else {
@@ -26799,7 +26798,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-type] Whether a written projection names only `None` as its
-    /// roots (`proj(None) T`), so that it is no projection.
+    /// roots (`T in None`), so that it is no projection.
     fn written_none_proj(q: &TypeRef) -> bool {
         crate::types::is_proj_name(&q.name.name) && !q.from.is_empty() && q.from.iter().all(|r| r.name == "None")
     }
@@ -26932,12 +26931,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // [proj-type-arg] A `proj` type argument makes a *container of
-        // borrows* (`List<proj T>` is a view, `Vec<&T>`). That is only
+        // borrows* (`List<T in _>` is a view, `Vec<&T>`). That is only
         // meaningful for the intrinsic containers the backends render that
         // way; on a user struct it would smuggle a borrow into a field
         // through the back door of generics, unseen by [proj-infer]'s
         // field-driven inference.
-        // A written root declares the borrow (`Box<proj(xs) Str>`, the
+        // A written root declares the borrow (`Box<Str in xs>`, the
         // result lending `xs`), so only a rootless one is refused.
         if !matches!(name, "List") && meaning.structure.is_some() {
             for arg in &base.args {
@@ -27125,7 +27124,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [proj-root-slot] In a fn's body, a struct root named
                     // like one of the fn's slots, with no local of that
                     // name in scope, is the slot (`Gate<T>(e)` in a fn
-                    // answering `Gate<T>(?e)`), as `proj(e)` is.
+                    // answering `Gate<T>(?e)`), as `in e` is.
                     ast::Type::Named { qualifiers, base: b }
                         if qualifiers.is_empty() && !b.binder && self.body_slots.contains(&b.name.name) && self.lookup(&b.name.name).is_none() && !self.fn_type_params.iter().any(|ps| ps.contains(&b.name.name)) =>
                     {
@@ -28452,7 +28451,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // cannot take.
             let slotless = match decl {
                 Some(d) => d.fn_slots.is_empty() && d.value_slots.is_empty(),
-                // `proj(c)` and `proj(c)` carry their sources apart.
+                // `in c` and `in c` carry their sources apart.
                 None => is_intrinsic_qualifier(&q.name.name) && !matches!(q.name.name.as_str(), "proj" | "ref"),
             };
             if slotless && !q.value_args.is_empty() {
@@ -30658,6 +30657,11 @@ struct CheckPat {
     /// [when-lowered] A hole's arms, matched by identity: what the type
     /// checker filled a lowered `when`'s head with.
     exact: Option<Vec<Ty>>,
+    /// [proj-mixed] The roots a test names after `in` (`is Str in xs`), per
+    /// link outermost first, rooted where the test is, which an arm's must
+    /// be exactly, link by link; empty for any root (`in _`) or no
+    /// projection.
+    roots: Vec<Vec<Ty>>,
 }
 
 /// The outcome of analyzing one `is` expression.
@@ -31155,8 +31159,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 // [proj-local] [fate-link] A root written inside the
-                // annotation's type arguments (`let views: Mut List<proj(xs)
-                // Str> = Mut List()`) is a declared lend, as on a result: the
+                // annotation's type arguments (`let views: Mut List<Str in xs> = Mut List()`) is a declared lend, as on a result: the
                 // local holds borrows of it from here on, so a change to `xs`
                 // poisons `views` whatever was stored in it.
                 let mut links = links;
@@ -31637,7 +31640,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // is a place in the destructured value, as the
                         // field's read is: its roots are the value's own
                         // (`let { str } = d` with `d: Cursor(None)` binds a
-                        // `proj(d) Str`).
+                        // `Str in d`).
                         if let Ty::Named { name, roots, .. } = ty.strip_quals() {
                             let names = self.symbols.structs.get(name.as_str()).map(|d| struct_roots(d)).unwrap_or_default();
                             if roots.len() == names.len() && !own.is_empty() {
@@ -31916,7 +31919,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else if is_struct && !has_mut {
                 self.error(field.span, messages::struct_mut_immutable_field_assign(&field.name, &base_ty));
             } else if let Some((no_place, why)) = self.write_through_no_place(base) {
-                // [proj-handle] A `proj Mut` with no known place may be read,
+                // [proj-handle] A `Mut … in _` with no known place may be read,
                 // never written: only a position has somewhere to write.
                 // [proj-handle] One that may live in either of several
                 // containers would need all of them while it lives.
@@ -32847,7 +32850,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let fty = self.field_ty_or_error(&base_ty, field);
                 let read = self.root_field_read(&base_ty, fty, base);
                 // [proj-root-subst] A field typed in its struct's roots
-                // (`items: proj(l) List<T>`) is read in this value's roots.
+                // (`items: List<T> in l`) is read in this value's roots.
                 let read = if Self::has_links(&read) {
                     let lmap = self.struct_root_link_args(&base_ty, Some(base));
                     Self::substitute_links(&read, &lmap)
@@ -33394,7 +33397,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         } else if self.own_derived_return.is_none() && Self::answers_own_slot(&expected) && expr_literal(v).is_none() && self.owned_answered_as_place(&vty, &expected) {
                             // [proj-mixed] [proj-readonly-return] [proj-root-slot]
                             // A result typed by a type variable's own slot
-                            // (`-> proj(?s) T`) answers a place in what the
+                            // (`-> T in ?s`) answers a place in what the
                             // call's other occurrences of `?s` bind: an owned
                             // value (`copy(x)`, a fn value's `T`, a consumed
                             // `d: T`) is in none of them.
@@ -33408,7 +33411,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // the `proj → ref` promotion at the designated
                         // locator. A plain `proj` body for a `proj` return is
                         // unaffected; only a `ref` *return type* promotes.
-                        // The handle is usually optional (`proj(c) Mut T?`),
+                        // The handle is usually optional (`(Mut T in c)?`),
                         // so the promotion distributes over union arms.
                         let ref_mint = has_ref_arm(&expected)
                             && !has_ref_arm(&vty)
@@ -33489,7 +33492,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // through a tag constructor whose operand is the
                             // borrowed value (`emitted(x)`); the arm test
                             // above is what established that. A plain
-                            // `proj(p) T` return is checked as
+                            // `T in p` return is checked as
                             // written — unwrapping any one-argument call
                             // here mistook `list.get(0)` for a constructor
                             // and asked the *index* for its provenance.
@@ -34020,7 +34023,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // then each element shares fate with the pass's source, and
                 // driving the pass is a read of that source, not a move.
                 // [proj-root-slot] A `next` whose result projects over a slot
-                // the pass bound `None` (`mapping`'s `Emitted (proj(?u) U)` at
+                // the pass bound `None` (`mapping`'s `Emitted (U in ?u)` at
                 // a lambda answering an owned value) hands its element over.
                 let next_borrows = recorded.as_ref().is_some_and(|d| {
                     if d.step_call {
@@ -34064,7 +34067,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // `T`) lives in the pass's roots as a borrowing `next`'s
                     // does: it is not the loop's to own.
                     // [proj-root-slot] A body's own slot over the element
-                    // (`proj(e) T`) is in what the caller passed, as a bare
+                    // (`T in e`) is in what the caller passed, as a bare
                     // `T` was.
                     if (next_borrows || strip_slot_proj(&elem).is_proj()) && is_view {
                         // The element is a borrow of what the pass walks: it
@@ -34182,7 +34185,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let over_temp_view = matches!(iterable.presence_unwrapped().unwrap_or(iterable.as_ref()), Expr::Call { span, .. }
                     if self.out.borrows.get(&self.key(*span)).is_some_and(|b| b.temporary && !b.moved.is_empty()));
                 // [proj-root-slot] …but an element in the body's own slot
-                // (`proj(e) T`) is in what the caller passed, and stays one.
+                // (`T in e`) is in what the caller passed, and stays one.
                 let in_own_slot = !elem.is_unknown() && strip_slot_proj(&elem).quals().len() < elem.quals().len();
                 let elem = if links.is_empty() && !over_temp_view && !in_own_slot {
                     elem.strip_top_proj()
@@ -34194,13 +34197,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // is a sequence of positions in the walked container, so a
                 // body may write through the element (user decision
                 // 2026-10-04), as through an `at` mint.
-                // [proj-type-arg] A list of *borrows* (`List<proj(xs) T>` at
+                // [proj-type-arg] A list of *borrows* (`List<T in xs>` at
                 // `T = Mut X`, an iterator's elements collected) holds no
                 // places: its element is a borrow, which may only be read. A
-                // list of positions (`List<proj(xs) Mut X>` as declared) is
+                // list of positions (`List<Mut X in xs>` as declared) is
                 // walked as handles, its elements already positions.
                 // [proj-root-slot] A generic body's own slot over the
-                // elements (`Mut List<proj(root) T>`) is what the caller
+                // elements (`Mut List<T in root>`) is what the caller
                 // passes, owned or a place: not a list of borrows.
                 let walked = strip_slot_proj(&iter_ty);
                 let walks_borrows = matches!(walked.strip_quals(), Ty::Named { name, args, .. } if (name == "List" || name == "Deque") && args.first().is_some_and(|a| a.is_proj() && !a.is_ref()))
@@ -34507,7 +34510,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// immutable all the way down.
     fn struct_field_ty(&mut self, field: &ast::FieldDecl, subst: &HashMap<String, Ty>, mutable: bool) -> Ty {
         // [proj-struct-rooted-field] A field's roots are its struct's, never
-        // the slots of the body reading it (`proj(e)` in a field of
+        // the slots of the body reading it (`in e` in a field of
         // `Picking<…>(i, e)` read off `b: Picking<…>(?j, ?f)` in a fn that
         // has its own `?e`): the reader's links substitute them.
         let slots = std::mem::take(&mut self.body_slots);
@@ -34553,7 +34556,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     ///
     /// [proj-type] The pass also decides whether its elements are *borrowed*:
     /// a binding an argument made (`(s: Str) -> …`) is widened to the pass's
-    /// `proj Str` when it fits under it — a kept lambda parameter reads the
+    /// `Str in _` when it fits under it — a kept lambda parameter reads the
     /// projection just fine, and the `next` that fills the spread returns it.
     fn learn_next_elems(
         &mut self,
@@ -34574,7 +34577,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if elem.is_unknown() {
                 continue;
             }
-            // [proj-root-slot] The group's element as written (`proj(?e) T`)
+            // [proj-root-slot] The group's element as written (`T in ?e`)
             // binds from the pass's: its slot the element's roots, `T` the
             // type under them.
             let saved = self.enter_generics(&decl.generics);
@@ -34667,7 +34670,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let elem = next_elem_arg(ob).map(|a| self.lower_type_subst(a, &subst, 0));
         self.generics = saved;
         // [proj-root-subst] The clause names the struct's roots (`:
-        // Next<self, proj(l) T>`); this pass's are its own.
+        // Next<self, T in l>`); this pass's are its own.
         elem.map(|e| if Self::has_links(&e) { Self::substitute_links(&e, &self.struct_root_link_args(pass, None)) } else { e })
     }
 
@@ -35325,7 +35328,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (i, p) in params.iter().enumerate() {
             // [proj-root-slot] A parameter the position lends where a slot
             // over its `T` is bound (`lent_callback_params`) is typed as the
-            // borrow it is lent (`proj(squad) Mut Player`), as before slots
+            // borrow it is lent (`Mut Player in squad`), as before slots
             // reached the types: typed as the element, a lambda answering
             // its parameter would collect owned copies of places.
             let ty =
@@ -36013,7 +36016,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 fty
                             };
                             // [proj-root-subst] A field typed in its struct's
-                            // roots (`elem: proj(l) T`) is in the roots the
+                            // roots (`elem: T in l`) is in the roots the
                             // literal's type gives (`Split<T>(xs)`), or, unsaid,
                             // in roots still to learn: a rootless projection.
                             let fty = if Self::has_links(&fty) {
@@ -36024,7 +36027,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             };
                             self.check_expr(value, Some(&fty));
                             let vty = self.out.expr_ty[&self.key(value.span())].clone();
-                            // [proj-type] A `proj T` field given an owned
+                            // [proj-type] A `T in _` field given an owned
                             // value owns it.
                             self.note_stored(value, &vty, &fty, None, false);
                             let claim_missing = Self::ty_has_value_ref(&fty) && !vty.is_unknown() && !Self::dependent_demands_met(&fty, &vty);
@@ -36260,7 +36263,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-root-subst] A literal of a struct with roots, its roots unsaid
     /// (`Pair { first: xs[0..3], second: ys[0..3] }`), names each root as
     /// the fields projecting it say: root `a` is where the values of the
-    /// fields typed `proj(a) …` live (`Pair<…>(xs, ys)`), an owned place
+    /// fields typed `… in a` live (`Pair<…>(xs, ys)`), an owned place
     /// standing for itself as at a call (`Cursor { str: s, … }` is
     /// `Cursor(s)`), rather than every root the value's fate links reach on
     /// each. A Copy scalar stands for nothing. Left unsaid when a root has no
@@ -37296,7 +37299,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 (self.mk_union(m), Some(self.mk_union(r)))
             }
             // [is-narrowing] A union read through a qualifier that is about
-            // where the value lives, not what it holds — a `proj(list)`
+            // where the value lives, not what it holds — an `in list`
             // element of a `List<P?>` — narrows like the union, each side
             // keeping the qualifier: the matched arm is still a view.
             Ty::Qualified { quals, base } if matches!(base.as_ref(), Ty::Union(_)) && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => {
@@ -37412,6 +37415,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 is_none: true,
                 unresolved: false,
                 exact: None,
+                roots: Vec::new(),
             };
         }
         let mut quals = Vec::new();
@@ -37513,6 +37517,38 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (q, r) in quals.iter_mut().zip(qual_refs) {
             *q = self.written_qual_key(r, subject.as_ref());
         }
+        // [proj-mixed] `is Str in xs`: the roots the projection arm must
+        // name exactly, rooted here as an annotation's are (`const` the
+        // constant root). `None` names nothing: `is Str in None` is `is Str`.
+        let mut roots: Vec<Vec<Ty>> = Vec::new();
+        for link in check.iter().filter(|r| salvo_syntax::positions::is_projection(&r.name.name) && !r.from.is_empty()) {
+            let mut one = Vec::new();
+            for f in &link.from {
+                if f.name == "None" {
+                    continue;
+                }
+                if f.name == salvo_syntax::roots::CONST_ROOT {
+                    one.push(crate::types::const_root());
+                    continue;
+                }
+                let rooted = self.root_annotation(&Ty::ValueRef { path: f.name.clone(), roots: Vec::new(), at: Vec::new() });
+                match rooted {
+                    Ty::ValueRef { roots: ref ids, .. } if !ids.is_empty() => one.push(rooted),
+                    _ => {
+                        self.error(f.span, messages::proj_mixed_unknown_root(&f.name));
+                        unresolved = true;
+                    }
+                }
+            }
+            // A link naming only `None` is none, as in a type.
+            if !one.is_empty() {
+                roots.push(one);
+            }
+        }
+        let named = check.iter().any(|r| salvo_syntax::positions::is_projection(&r.name.name) && !r.from.is_empty());
+        if named && roots.is_empty() && !unresolved {
+            quals.retain(|q| !crate::types::is_proj_name(q));
+        }
         CheckPat {
             quals,
             qual_args,
@@ -37520,6 +37556,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             is_none: false,
             unresolved,
             exact: None,
+            roots,
         }
     }
 
@@ -37549,15 +37586,29 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         let arm_quals: Vec<&str> = arm.quals().iter().map(|q| q.name.as_str()).collect();
-        pat.quals.iter().all(|q| arm_quals.contains(&q.as_str()))
+        if !pat.quals.iter().all(|q| arm_quals.contains(&q.as_str())) {
+            return false;
+        }
+        // [proj-mixed] Named roots match exactly: `is Str in xs` is the arm
+        // in `xs`, not one in `(xs | ys)` or in `ys`.
+        if !pat.roots.is_empty() {
+            let arm_links: Vec<&Ty> = arm.quals().iter().filter(|q| crate::types::is_proj_name(&q.name)).flat_map(|q| q.links.iter()).collect();
+            let same = |a: &Ty, b: &Ty| crate::types::same_root(a, b) || (crate::types::is_const_root(a) && crate::types::is_const_root(b));
+            return arm_links.len() == pat.roots.len()
+                && arm_links.iter().zip(&pat.roots).all(|(l, want)| {
+                    let have = crate::types::link_roots(l);
+                    have.iter().all(|a| want.iter().any(|w| same(a, w))) && want.iter().all(|w| have.iter().any(|a| same(a, w)))
+                });
+        }
+        true
     }
 
     /// [proj-mixed] Whether arm `arm` of the union whose arms are `all`
     /// matches `pat`: as [`Self::arm_matches`], except that a test naming no
     /// `proj` is about the **owned** arm where the union has one beside a
-    /// projection of its type (`v is Str` on `proj(xs) Str | Str`); `v is
-    /// proj Str` names the projection arm. Without an owned arm of its type
-    /// a projection arm still matches the bare test (`is Str` on `proj Str |
+    /// projection of its type (`v is Str` on `Str in xs | Str`); `v is
+    /// Str in _` names the projection arm. Without an owned arm of its type
+    /// a projection arm still matches the bare test (`is Str` on `Str in _ |
     /// Int`).
     fn arm_matches_among(&self, arm: &Ty, all: &[&Ty], pat: &CheckPat) -> bool {
         if !self.arm_matches(arm, pat) {
@@ -37888,7 +37939,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [when-proj-subject] Whether a type is a union read through a
-    /// read-only borrow (`proj (A | B)`), whose arms are the union's. A `ref`
+    /// read-only borrow (`(A | B) in _`), whose arms are the union's. A `ref`
     /// handle to a union is not one: its arms would be positions.
     fn is_borrowed_union(ty: &Ty) -> bool {
         matches!(ty, Ty::Qualified { quals, base } if matches!(**base, Ty::Union(_)) && quals.iter().all(|q| q.name == "proj"))
@@ -37925,9 +37976,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             Some(_) => subj_ty.clone(),
             None => self.repr_of(subject, subj_ty),
         };
-        // [when-proj-subject] A borrowed union (`proj (A | B)`, a `proj(list)`
+        // [when-proj-subject] A borrowed union (`(A | B) in _`, an `in list`
         // element of a `List<A | B>`) is matched arm by arm, and each arm
-        // stays borrowed: `is .Str` makes the subject a `proj Json.Str`. The
+        // stays borrowed: `is .Str` makes the subject a `Json.Str in _`. The
         // qualifier says where the value lives, not what it holds, so its
         // arms are the union's — the reading `is` gives it [is-narrowing].
         let (all_arms, borrow) = match subj_ty {
@@ -38012,7 +38063,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [call-union-arms] A dispatched node's copy for one arm.
                         ast::ArmHole::Arm(j) => all_arms.get(j as usize).filter(|a| remaining.contains(a)).cloned().into_iter().collect(),
                     };
-                    CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact) }
+                    CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new() }
                 }
                 None => self.parse_check(&branch.check, Some(&subj_ty)),
             };
@@ -38519,7 +38570,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [proj-opt-slot] Borrowed arms read into an owned union: the
         // per-arm reading replaces whatever representation change was
         // recorded (a rewrap, a drop), since it says all of it.
-        // A single borrow is the one-arm case (`proj X` into a kept `X`):
+        // A single borrow is the one-arm case (`X in _` into a kept `X`):
         // the IR says it the same way, so every such reading is visible.
         let single = logical.is_proj()
             && !matches!(crate::types::spread_union_quals(logical), Ty::Union(_))
@@ -38529,7 +38580,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let to = crate::types::spread_union_quals(expected);
             let owned = |a: &Ty| !(a.is_proj() || crate::types::mentions_var(a) || matches!(a.strip_quals(), Ty::Any | Ty::Never | Ty::Unknown | Ty::Fn { .. }));
             // A single borrow wrapped into a union arm keeps its wrap: the
-            // node is the one-arm reading, `proj X` → `X`.
+            // node is the one-arm reading, `X in _` → `X`.
             let plain = match &to {
                 Ty::Union(arms) => !single && arms.iter().all(owned),
                 t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => owned(t),
@@ -38567,7 +38618,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.record_mut_drop(span, from);
     }
 
-    /// An optional whose one value arm carries `Mut`: `(proj Mut Str)?`.
+    /// An optional whose one value arm carries `Mut`: `(Mut Str in _)?`.
     fn optional_of_mut(ty: &Ty) -> bool {
         matches!(ty, Ty::Union(arms) if arms.len() == 2
             && arms.iter().any(|a| a.is_none_ty())
@@ -38761,7 +38812,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .collect();
             // [proj-mixed] A mixed union's two arms of one type are told
             // apart by projectness: an owned value is the owned arm, a
-            // projection the projection arm (`proj(xs) Str | Str`).
+            // projection the projection arm (`Str in xs | Str`).
             let matches: Vec<usize> = match matches.len() {
                 n if n > 1 => {
                     let alike: Vec<usize> = matches.iter().copied().filter(|&i| arms[i].is_proj() == holds_top_borrow(&effective)).collect();
@@ -38977,9 +39028,8 @@ fn consumed_borrow_hint(value: &Ty, want: &Ty, what: &str) -> Option<String> {
 
 /// [proj-root-slot] A callback position `p` (substituted: `sp`) whose
 /// parameters are bare type variables with a slot over them elsewhere in
-/// the signature, bound to a projection (`f: (x: T)` beside `List<proj(?root)
-/// T>` over a list of positions): the position with each such parameter the
-/// borrow it is lent (`(proj(squad) Mut Player) -> …`), since a callback's
+/// the signature, bound to a projection (`f: (x: T)` beside `List<T in ?root>` over a list of positions): the position with each such parameter the
+/// borrow it is lent (`(Mut Player in squad) -> …`), since a callback's
 /// bare `T` reads the element where it lives. `None` when there is none.
 /// What a fn value whose parameter is a borrow fits, and what the hint for
 /// one that consumes its parameter names.
@@ -38996,7 +39046,7 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
             // A bare `T`, or one with qualifiers of its own (`Mut T`).
             let Ty::Var(g) = pt.strip_quals() else { return st.clone() };
             // [proj-root-slot] A parameter written over its own slot
-            // (`f: (x: proj(?e) T)`, the adaptors') whose slot the call has
+            // (`f: (x: T in ?e)`, the adaptors') whose slot the call has
             // not bound yet (an implicit group's): lent what the group's
             // binding holds, as a bare `T` with a slot elsewhere is.
             let own_slot = pt.quals().iter().filter(|q| crate::types::is_proj_name(&q.name)).flat_map(|q| q.links.iter()).find_map(|l| match l {
@@ -39026,10 +39076,9 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
                 }
             }
             // [proj-type-var] A callback's bare `T` written apart from the
-            // slot its other occurrences carry (`f: (x: T)` beside `List<proj(?root)
-            // T>`) is given the element itself, materialized and lent
+            // slot its other occurrences carry (`f: (x: T)` beside `List<T in ?root>`) is given the element itself, materialized and lent
             // read-only: the projection is the slot's, which `f` does not
-            // write (`f: (x: proj(?root) T)` hands it the projection).
+            // write (`f: (x: T in ?root)` hands it the projection).
             // A writing one (`f: (x: Mut T)`, `each_mut`'s) is lent the
             // projection, below: it writes the element where it lives.
             if views.is_some() && !pt.quals().iter().any(|q| q.name == "Mut") {
@@ -39067,7 +39116,7 @@ fn lent_callback_params(p: &Ty, sp: &Ty, patterns: &[Ty], subst: &HashMap<String
 
 /// [proj-type-var] [fn-kept-borrow] A lambda argument `a` at a callback
 /// position `p` whose parameter is a bare `T` already bound to a projection
-/// (`map(hurt, (pl: Mut Player) -> pl.hp)`, `T := proj(squad) Mut Player`):
+/// (`map(hurt, (pl: Mut Player) -> pl.hp)`, `T := Mut Player in squad`):
 /// the lambda's written parameter type does not bind `T`; a lambda over the
 /// projected type (`Mut Player`, or `Player` reading it) takes the
 /// projection, lent. `a` with each such parameter the projection, or `None`
@@ -39106,7 +39155,7 @@ fn handle_as_proj(t: &Ty) -> Ty {
 }
 
 /// [proj-type-var] A top-level projection read as a read-only borrow
-/// (`proj(r) X`, a handle's `ref` and its `Mut` gone): what a join of a
+/// (`X in r`, a handle's `ref` and its `Mut` gone): what a join of a
 /// projection with an owned place lends of either.
 fn ref_as_proj(t: &Ty) -> Ty {
     let Some(q) = t.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).cloned() else { return t.clone() };
@@ -39117,7 +39166,7 @@ fn ref_as_proj(t: &Ty) -> Ty {
 
 /// [proj-root-slot] For a callback whose slot no argument bound (an
 /// implicit group's): the projection the call's other bindings hold `g`'s
-/// binding under (`It := ListIter<proj Mut P>` over `T := Mut P`), as kind
+/// binding under (`It := ListIter<Mut P in _>` over `T := Mut P`), as kind
 /// and roots: the element a walk of borrows hands out is a borrow.
 fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn Fn(&str) -> bool>, element_roots: Option<&dyn Fn(&Ty, &Ty) -> Option<Vec<Ty>>>) -> Option<(Option<String>, Vec<Ty>)> {
     let elem = subst.get(g)?;
@@ -39181,7 +39230,7 @@ fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn F
 }
 
 /// [proj-root-slot] The slot written over the type variable `g` somewhere in
-/// `patterns` (`proj(?root) T` in `List<proj(?root) T>`), if one is.
+/// `patterns` (`T in ?root` in `List<T in ?root>`), if one is.
 fn slot_over_var(patterns: &[Ty], g: &str) -> Option<String> {
     fn find(t: &Ty, g: &str) -> Option<String> {
         match t {
@@ -39381,7 +39430,7 @@ fn slot_entry_exact(entry: &Ty) -> bool {
 
 thread_local! {
     /// [proj-root-slot] Set while `unify` is inside a struct's type
-    /// arguments (`List<proj(?r) T>`, `Mut Map<proj(?k) K, V>`): an owned
+    /// arguments (`List<T in ?r>`, `Mut Map<K in ?k, V>`): an owned
     /// element there fixes its slot ([`bind_slot`]).
     static SLOT_NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -39454,12 +39503,12 @@ fn slot_unbound(subst: &HashMap<String, Ty>, key: &str) -> bool {
 }
 
 /// [proj-root-slot] The key of a slot pattern's per-arm entry: `^r@T` for
-/// `proj(?r) T` ([`bind_arm_slots`]).
+/// `T in ?r` ([`bind_arm_slots`]).
 fn arm_slot_key(slot: &str, var: &str) -> String {
     format!("^{slot}@{var}")
 }
 
-/// [proj-root-slot] The slot pattern `proj(?r) T` (one link, one slot, over
+/// [proj-root-slot] The slot pattern `T in ?r` (one link, one slot, over
 /// a type variable) that `q` over `base` is, if it is one: the slot and the
 /// variable.
 fn slot_pattern<'t>(q: &'t Qual, base: &'t Ty) -> Option<(&'t str, &'t str)> {
@@ -39473,14 +39522,13 @@ fn slot_pattern<'t>(q: &'t Qual, base: &'t Ty) -> Option<(&'t str, &'t str)> {
     }
 }
 
-/// [proj-root-slot] A slot pattern (`proj(?r) T`) against a union with a
+/// [proj-root-slot] A slot pattern (`T in ?r`) against a union with a
 /// projection arm binds **arm by arm** (Q-G8): beside the joined entry (the
 /// slot the arms' roots, `T` their bases), the arms themselves are kept under
 /// [`arm_slot_key`], each with its own kind and link (`None` for an owned
 /// arm), so an occurrence of the same pattern substitutes back to the union
-/// arm by arm: `map`'s `proj(?u) U` over a callback answering `proj(names)
-/// Str | Str` collects that mixed union, and `add(mixed, label(3))` into a
-/// `Mut List<proj(xs) Str | Str>` takes the owned arm.
+/// arm by arm: `map`'s `U in ?u` over a callback answering `Str in names | Str` collects that mixed union, and `add(mixed, label(3))` into a
+/// `Mut List<Str in xs | Str>` takes the owned arm.
 fn bind_arm_slots(q: &Qual, base: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) {
     let Some((slot, var)) = slot_pattern(q, base) else { return };
     let key = arm_slot_key(slot, var);
@@ -39492,7 +39540,7 @@ fn bind_arm_slots(q: &Qual, base: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>
     let decided = |t: &Ty| matches!(t, Ty::Never) || slot_entry_exact(t);
     let arms = match crate::types::spread_union_quals(arg) {
         // Mixed: arms that differ in being a projection or in its roots
-        // (`proj(xs) Str | Str`). A borrowed union (`proj(r) (A | B)`), or
+        // (`Str in xs | Str`). A borrowed union (`(A | B) in r`), or
         // arms one projection over all, are the joined entry's.
         Ty::Union(arms)
             if arms.iter().any(|a| a.is_proj())
@@ -39535,9 +39583,8 @@ fn bind_arm_slots(q: &Qual, base: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>
 /// qualifiers on each value arm.
 fn subst_arm_slots(quals: &[Qual], base: &Ty, subst: &HashMap<String, Ty>) -> Option<Ty> {
     let p = quals.iter().find(|q| crate::types::is_proj_name(&q.name))?;
-    // A chain whose innermost link is the slot alone (`proj(list) proj(?r)
-    // T`): the arms substitute under the outer links, which wrap the union
-    // as a projection of their own (`proj(views) (proj(xs) Str | Str)`, an
+    // A chain whose innermost link is the slot alone (`T in ?r & list`): the arms substitute under the outer links, which wrap the union
+    // as a projection of their own (`(Str in xs | Str) in views`, an
     // element of a list of mixed values): arm identity stays the union's.
     let (outer, inner) = p.links.split_at(p.links.len().checked_sub(1)?);
     let lone = Qual { links: inner.to_vec(), ..p.clone() };
@@ -39573,11 +39620,11 @@ fn slot_tail_key(slot: &str) -> String {
 }
 
 /// [proj-root-slot] Binds the slots a pattern's projection chain names
-/// (`proj(?r) T`, `proj(a | ?r) T`, `proj(list) proj(?r) T`) from the
+/// (`T in ?r`, `T in (a | ?r)`, `T in ?r & list`) from the
 /// argument's: each pattern link lined up with the argument's at the inner
 /// end, a slot binding the roots of its argument link. An argument with no
 /// projection binds each slot to `None`; a union with projection arms
-/// (`(proj(xs) Str)?`) binds what its arms say.
+/// (`(Str in xs)?`) binds what its arms say.
 fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>) {
     let slots_of = |l: &Ty| -> Vec<String> {
         crate::types::link_roots(l).iter().filter_map(|r| match r { Ty::RootSlot(s) => Some(s.clone()), _ => None }).collect()
@@ -39603,7 +39650,7 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
             }
             continue;
         }
-        // A chain longer than the pattern (`proj(items) proj(root) T`, which
+        // A chain longer than the pattern (`T in root & items`, which
         // only a generic body's own slot keeps from collapsing): the pattern
         // destructures it from the outside, one link a link, and its
         // innermost link's slots keep the arg's inner rest as their tail
@@ -39622,8 +39669,7 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
             continue;
         }
         // An argument inside the rest an earlier, longer occurrence kept as
-        // the slot's tail (`add(out, x)` with `out: Mut List<proj(it)
-        // proj(root) T>` and `x: proj(root) T`): the tail is not the slot's,
+        // the slot's tail (`add(out, x)` with `out: Mut List<T in root & it>` and `x: T in root`): the tail is not the slot's,
         // so what is outside it binds (here nothing, as an owned argument).
         let tail = pattern.last().and_then(|pl| slots_of(pl).first().and_then(|s| subst.get(&slot_tail_key(s)).cloned()));
         let links: &[Ty] = match &tail {
@@ -39725,8 +39771,8 @@ fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>)
 
 /// [call-type-args] [proj-root-slot] Whether a union pattern's arm is a bare
 /// type variable for the arm-order rule (a concrete arm is tried first): a
-/// variable, a rooted one, or a slot's projection over one (`proj(?r) T` in
-/// `proj(?r) T?`), which binds whatever its variable binds.
+/// variable, a rooted one, or a slot's projection over one (`T in ?r` in
+/// `(T in ?r)?`), which binds whatever its variable binds.
 fn var_arm(p: &Ty) -> bool {
     match p {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
@@ -39859,8 +39905,8 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                     } else if bound == *arg {
                         // [proj-type] Two occurrences one type but for their
                         // links bind the join (design §3.4, §5.2: `pick(a, b)`
-                        // over `proj(xs) Str` and `proj(ys) Str` binds
-                        // `proj(xs | ys) Str`); each argument then fits it
+                        // over `Str in xs` and `Str in ys` binds
+                        // `Str in (xs | ys)`); each argument then fits it
                         // by §3.9's subtyping.
                         let joined = crate::types::join_links(&bound, arg);
                         // [proj-handle] A position is in one container: two
@@ -39938,7 +39984,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // [fn-erased-variance] [proj-type-var] A qualifier on a
             // variable already bound to a type that carries it adds nothing:
             // `Mut T` at `T = Mut Player` is `Mut Player`, and at `T =
-            // proj(xs) Mut Player` (a place) that place. The argument then
+            // Mut Player in xs` (a place) that place. The argument then
             // fits the binding as it is; it never widens it (a plain
             // `Player` there is not a `Mut T`).
             // [proj-root-slot] The slots of the pattern's projection bind the
@@ -39963,23 +40009,23 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             // position expecting more, so the claim need not be present on
             // the argument — while an effect the argument *does* claim must
             // be one the position expects, which `is_subtype` then checks.
-            // [proj-type] `proj T` is satisfied by an owned value too
-            // (`X <: proj X`), so it need not be on the argument either.
+            // [proj-type] `T in _` is satisfied by an owned value too
+            // (`X <: X in _`), so it need not be on the argument either.
             // The residual the base unifies against keeps the argument's
             // never-drop qualifiers the pattern did not match (`Emitted T`
-            // against `Emitted (proj Str)` binds `T = proj Str`), and
+            // against `Emitted (Str in _)` binds `T = Str in _`), and
             // drops the droppable ones as before.
             let residual = {
                 let mut names: HashSet<String> = pq.iter().map(|q| q.name.clone()).collect();
                 // [proj-handle] A borrow position matches either flavour: a
-                // `ref` handle read through `proj T` binds `T` to what it
+                // `ref` handle read through `T in _` binds `T` to what it
                 // names, not to the handle.
                 if pq.iter().any(|q| crate::types::is_proj_name(&q.name)) {
                     names.extend(crate::types::proj_names());
                 }
                 match arg {
                     // [proj-opt-slot] A union with borrowed arms read through
-                    // `proj T` binds `T` to the owned union: `copy(get(xs,
+                    // `T in _` binds `T` to the owned union: `copy(get(xs,
                     // i))` is a `Str?` of its own.
                     Ty::Union(arms)
                         if pq.iter().any(|q| crate::types::is_proj_name(&q.name))
@@ -40033,7 +40079,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         (Ty::Union(parms), _) => match arg {
             Ty::Union(aarms) => unify_union_arms(parms, aarms, subst),
             // [when-proj-subject] A borrowed union meets a union pattern arm
-            // by arm, each borrowed (`proj (A | B) <: (proj A) | (proj B)`).
+            // by arm, each borrowed (`(A | B) in _ <: (A in _) | (B in _)`).
             Ty::Qualified { quals, base } if matches!(**base, Ty::Union(_)) && quals.iter().all(|q| q.name == "proj") => {
                 let Ty::Union(aarms) = crate::types::spread_union_quals(arg) else { unreachable!() };
                 unify_union_arms(parms, &aarms, subst)
@@ -40056,7 +40102,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         // `Qual T` can be passed where `T` is expected — except `once`,
         // which may never be dropped [fn-once]. (A top-level `proj` is
         // dropped *here*, for the binding: `size(list: List<T>)` given a
-        // `proj List<Str>` binds `T = Str`; whether the position may take
+        // `List<Str> in _` binds `T = Str`; whether the position may take
         // the projection is the assignability check's business
         // [proj-type].)
         (_, Ty::Qualified { quals, base }) => {
@@ -40184,7 +40230,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 && ({
                     // [fn-type-roots] The value's result rooted in its own
                     // parameter is in what the pattern lends that parameter
-                    // (`keep` at `(T) -> U`, `T := proj(words) Str`).
+                    // (`keep` at `(T) -> U`, `T := Str in words`).
                     // `#i` the pattern does not give places for is unsaid,
                     // as nothing outside a fn type names its parameters.
                     let given: Vec<Ty> = pp.iter().map(|p| match p.strip_quals() {
@@ -40438,7 +40484,7 @@ fn ty_mentions_unknown(ty: &Ty) -> bool {
 /// `Unknown` — which is what lets a partially known pattern still bind
 /// something (`(List<Int>) -> Iter<T>` teaches `T`; `(?) -> ?` teaches
 /// nothing).
-/// [proj-handle] [proj-root] A position over a type parameter (`proj(c) T`
+/// [proj-handle] [proj-root] A position over a type parameter (`T in c`
 /// in a locator's result) whose instantiation can never be written through
 /// — no `Mut` on it or its arms, and no type parameter left that a caller
 /// could instantiate at one — is a plain borrow at the call: the caller
@@ -40496,7 +40542,7 @@ fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -
         .collect();
     let links = crate::types::normalize_chain(links);
     // A position is in one container: a slot bound as one names a position
-    // only where the substituted link is that one root (`proj(a | ?r) T` at
+    // only where the substituted link is that one root (`T in (a | ?r)` at
     // `?r := ref(x)` is a borrow of both).
     let one_root = matches!(links.as_slice(), [l] if crate::types::link_roots(l).len() == 1);
     (links, slot_ref && one_root, rootless)
@@ -40519,7 +40565,7 @@ fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &Hash
         Ty::Named { .. } => ty.map_named(|a| substitute_known(a, subst, callee_generics)),
         Ty::Qualified { quals, base } => {
             let new_base = substitute_known(base, subst, callee_generics);
-            // A written `Mut` beside the position (`proj(c) Mut T`) is
+            // A written `Mut` beside the position (`Mut T in c`) is
             // writable whatever `T` is.
             let readonly = !quals.iter().any(|q| q.name == "Mut") && demotes_position(base, &new_base, callee_generics);
             new_base.qualify(
@@ -40866,7 +40912,7 @@ fn fn_name_clash(files: &[crate::source::SourceFile], resolution: &Resolution<'_
 
 
 /// [fate-held] Whether `ty` reaches the root `id` only through writable
-/// projections below its top level (`List<proj(squad) Mut Player>`, a walk
+/// projections below its top level (`List<Mut Player in squad>`, a walk
 /// of one): positions, which borrow nothing of the root. A projection at
 /// the top, a read-only one, or the root as a struct's root is a borrow.
 fn positions_only(ty: &Ty, id: u32) -> bool {
@@ -40935,7 +40981,7 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
 }
 
 /// [proj-root] Whether `ty` holds a writable projection whose outermost
-/// link names several roots (`Mut List<proj(a | b) Mut Player>`), which the
+/// link names several roots (`Mut List<Mut Player in (a | b)>`), which the
 /// signature's own check refuses (`proj-root:several`).
 fn writes_through_several_roots(ty: &Ty) -> bool {
     match ty {
@@ -41112,7 +41158,7 @@ fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet
             // Re-normalize through `qualify`: the substituted base may
             // itself be qualified (e.g. `Ok T` with `T = Ok Str`).
             let new_base = subst_vars_in(base, subst, callee_generics, keep_slots);
-            // A written `Mut` beside the position (`proj(c) Mut T`) is
+            // A written `Mut` beside the position (`Mut T in c`) is
             // writable whatever `T` is.
             let readonly = !quals.iter().any(|q| q.name == "Mut") && demotes_position(base, &new_base, callee_generics);
             new_base.qualify(
@@ -41514,7 +41560,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn record_fn_value_borrows(&mut self, params: &[Ty], ret: &Ty, contract: Option<&[FnParamContract]>, all: &[&'p Expr], span: Span) {
         // [proj-readonly-return] A fn value whose return is a
         // **wholesale** projection lends that argument outright
-        // (`?at: (c: C, k: Int) -> proj(c) Mut T?`, or a plain
+        // (`?at: (c: C, k: Int) -> (Mut T in c)?`, or a plain
         // read-only `proj`): record it like any derived-return
         // call, so the result links to the argument [fate-link]
         // and the backends know which one it borrows. Both
@@ -41564,7 +41610,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // holds a borrow of the arguments its type declares
         // (`[p: proj]`), or conservatively of every kept one.
         // [proj-root-subst] So does a result holding projections
-        // in its type arguments (`-> Mut List<proj(c) Str>`), which
+        // in its type arguments (`-> Mut List<Str in c>`), which
         // its type now names the caller's places for.
         let elems_held = !wholesale && !self.ty_holds_proj(&fate_ret) && ty_mentions_proj(&fate_ret);
         if self.ty_holds_proj(&fate_ret) || elems_held {
@@ -42469,7 +42515,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// variable the place is in, or — when that variable is itself a
     /// projection with known roots — the roots it lives in, since reaching
     /// into a projection keeps its root (`get(team.roster, 0)` with `team:
-    /// proj(league) Mut Team` is in `league`). The variable is named by its
+    /// Mut Team in league` is in `league`). The variable is named by its
     /// spelling and rooted by its binding, so a later binding of the name is
     /// another root. `None` when the place's base is not a local.
     fn place_link_roots(&self, place: &Place) -> Option<Vec<Ty>> {
@@ -42508,8 +42554,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// of `decl`'s type variables that only whole parameters carry, so that
     /// an implicit minting from one (`?Iter<C, It, T>`'s `iter: (collection:
     /// C) -> Mut It`) is known to mint from them: `total(squad, …)` binds
-    /// `It := ListIter<Mut Player>(squad)` and `T := proj(squad) Mut Player`,
-    /// as `List<T> : Iter<self, ListIter<T>(self), proj(self) T>` says.
+    /// `It := ListIter<Mut Player>(squad)` and `T := Mut Player in squad`,
+    /// as `List<T> : Iter<self, ListIter<T>(self), T in self>` says.
     ///
     /// Only a `?Iter<C, It, T>` spread's `C` binds so, where `C` occurs in
     /// the signature only as explicit parameters' whole types (`c: C`, `c:
@@ -42724,7 +42770,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [proj-root-slot] A root slot named like a parameter (`fn f(x: T, y:
-    /// proj(?x) T)`) or an identity slot (`proj(?cmp) T` beside `Sorted<T>(?cmp)`)
+    /// T in ?x)`) or an identity slot (`T in ?cmp` beside `Sorted<T>(?cmp)`)
     /// of its own signature is refused at the declaration (user,
     /// 2026-11-21): one name is one thing in a signature. Reported once per
     /// slot, at its first occurrence.
@@ -42991,10 +43037,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .map(|b| crate::types::link_roots(&b.link).to_vec())
                 .unwrap_or_default();
             // [proj-type] Checked by subtyping (design §3.9): every root an
-            // argument binds the slot to must be `x` (`proj(a) X` fits only
+            // argument binds the slot to must be `x` (`X in a` fits only
             // where `a` is named), and an owned place standing for itself is
-            // such a root; an owned value fits a projection (`X <: proj(x)
-            // X`), so it binds nothing and agrees, its binding left owned. A
+            // such a root; an owned value fits a projection (`X <: X in x`), so it binds nothing and agrees, its binding left owned. A
             // container of owned elements, whose occurrence is invariant,
             // holds no projection of `x`.
             let at_root = Ty::Link(vec![root.clone()]);
@@ -43191,8 +43236,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [proj-root-temp] Whether a computed value of `ty` is a temporary of
     /// its own though its links reach other roots: an owned container (no
     /// view, no projection at its top, no fn) whose every element is in a
-    /// root its type names (`zip(names, tags)`'s `Mut List<(proj(names)
-    /// Str, proj(tags) Str)>`), so what a projection into it reaches
+    /// root its type names (`zip(names, tags)`'s `Mut List<(Str in names, Str in tags)>`), so what a projection into it reaches
     /// through it is said by the element type.
     fn owns_what_it_names(&self, ty: &Ty) -> bool {
         Self::own_link_roots(ty).is_empty()
@@ -43244,8 +43288,8 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-root-subst] `ty` (a callee's parameter or result type) with each
     /// link root naming a parameter replaced by what `map` says stands for
-    /// it, the chain normalized (so `proj(list) proj(squad) X` over a `list`
-    /// of `hurt` collapses to `proj(squad) X`). A root whose argument is no
+    /// it, the chain normalized (so `X in squad & list` over a `list`
+    /// of `hurt` collapses to `X in squad`). A root whose argument is no
     /// root (a temporary) is dropped; a projection left with no link is
     /// rootless, and so is a struct all of whose roots are left empty so
     /// (a root written `None` stays `None`).
@@ -44063,8 +44107,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             // [proj-root-slot] The implicit groups' types too: a slot over a
-            // callback's `T` may be written only there (`?Next<It, proj(?e)
-            // T>`).
+            // callback's `T` may be written only there (`?Next<It, T in ?e>`).
             let slot_sources: Vec<Ty> = patterns
                 .iter()
                 .cloned()
@@ -44191,7 +44234,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [proj-generic-lend] [proj-type-var] Q-G1: the bare occurrences
             // of a `T` given a projection join, an owned place among them
             // standing for its place (`pick(get(squad, 0), d, c)` binds
-            // `proj(squad | d) Player`), unless an occurrence that is not
+            // `Player in (squad | d)`), unless an occurrence that is not
             // a bare value parameter, or a temporary at a bare one, binds `T`
             // to an owned type: then the projection is lent (`T := Str` for
             // `expect_eq(get(xs, 0) ?: "", "a")`).
@@ -44354,9 +44397,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                             .unwrap_or_else(|| format!("argument {}", i + 1));
                         // `fits` already failed, so an arg landing in a kept
                         // `Mut` position here lacks what [`arg_fits_param`]
-                        // requires: either it is not a `proj(c)` handle at
+                        // requires: either it is not an `in c` handle at
                         // all (`NotHandle` — a plain `proj`, including
-                        // `proj Mut`, is read-only [proj-handle]), or it is a
+                        // `Mut … in _`, is read-only [proj-handle]), or it is a
                         // `ref` that itself does not carry `Mut`
                         // (`Mutates`, the original "read-only projection"
                         // case).
@@ -44800,7 +44843,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.note_none_unit(args[i], &pt);
             // [proj-type] An argument the callee stores where a read-only
             // projection is kept (`add(views, "extra")` into a `Mut
-            // List<proj(xs) Str>`): the slot owns an owned value.
+            // List<Str in xs>`): the slot owns an owned value.
             if best.consumed.contains(&i) {
                 let into = self.slot_container(i, &pt, &pairings, args);
                 self.note_stored(args[i], &logical, &pt, into.clone(), true);
@@ -44959,7 +45002,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let slots_before = subst.clone();
                 for (g, ty) in from_expected {
                     // [proj-root-slot] A slot no argument bound binds what
-                    // the expected type says (`let e: Mut List<proj(squad) P>
+                    // the expected type says (`let e: Mut List<P in squad>
                     // = Mut List()`).
                     if (callee_generics.contains(&g) || slot_unbound(&slots_before, &g)) && !ty.is_unknown() && !subst.contains_key(&g) {
                         subst.insert(g, ty);
@@ -44970,7 +45013,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [proj-root-slot] A slot nothing bound is `None`: bound so, it is
         // not taken for a slot of the enclosing fn of the same name. A slot
         // an implicit group writes is the group's to bind first
-        // (`taking(it: It(?i), n, ?Next<It, proj(?e) T>)`: `?e` is the
+        // (`taking(it: It(?i), n, ?Next<It, T in ?e>)`: `?e` is the
         // elements' roots the source's `next` answers).
         let group_slots: HashSet<String> = decl
             .implicit_groups
@@ -44988,7 +45031,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let sources = self.source_places(best_key, decl, args, args.len(), (name, span));
         // [iter-group] What the arguments bound with roots unsaid (`T :=
-        // proj Mut Player`, the element a callback is lent before anything
+        // Mut Player in _`, the element a callback is lent before anything
         // says where it lives) is learned again from the sources: kept only
         // where it is the same type with its roots said.
         let outer = std::mem::replace(&mut self.implicit_sources, sources.clone());
@@ -45048,7 +45091,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.sync_root_bindings(span, &mut subst);
         self.refuse_owned_fn_answers(decl, args, &subst, &callee_generics);
         // [proj-mixed] Q-G8: a copy of a mixed value is one owned type, its
-        // arms alike but for the borrow merged (`copy(proj(xs) Str | Str)` is
+        // arms alike but for the borrow merged (`copy(Str in xs | Str)` is
         // a `Str`). Only `copy`'s: a `T` another parameter shares keeps the
         // arms the value has at run time.
         if decl.intrinsic && decl.name.name == "copy" {
@@ -45386,7 +45429,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 // [proj-consume] A projection local stored where the call
                 // bound the slot to a projection (`add(out, x)` into a
-                // `Mut List<proj(xs) T>`) is held there, not given away:
+                // `Mut List<T in xs>`) is held there, not given away:
                 // the overload accepted it only into a projection slot.
                 // So is a tuple made of projections ([fate-position]).
                 if !d.kept && !arg_once && self.out.ty_of(self.file_idx, arg.span()).is_some_and(|t| holds_top_borrow(t) || tuple_of_borrows(t)) {
@@ -45618,7 +45661,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // to it, and the Rust backend renders the result as a borrow.
         if decl.derived_return.is_some() && !typed_only {
             // Every source of the *first* wholesale `proj` in the return type
-            // (`proj(a | b) T`: a projection joined across branches is
+            // (`T in (a | b)`: a projection joined across branches is
             // of both) [proj-anywhere].
             // A type variable's own slot is no projection the result answers.
             let own_slots = salvo_syntax::roots::own_slot_quals(decl);
@@ -45631,7 +45674,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         .find(|r| !r.from.is_empty() && !own_slots.contains(&r.span))
                         // [proj-root-slot] A projection over slots the call
                         // bound `None` answers an owned value (`mapping`'s
-                        // `Emitted (proj(?u) U)` at a lambda answering a
+                        // `Emitted (U in ?u)` at a lambda answering a
                         // scalar): it borrows nothing.
                         .filter(|r| !r.from.iter().all(|f| salvo_syntax::roots::is_slot(f) && subst.get(&slot_key(&f.name[salvo_syntax::roots::SLOT_PREFIX.len()..])).is_some_and(|e| matches!(slot_entry_parts(e), (None, rs) if rs.is_empty()))))
                         .map(|r| {
@@ -45655,8 +45698,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary, at, moved: Vec::new() });
             }
         }
-        // [deduce-syntax] Re-pointing entries — `v.items: proj(other)`
-        // or `v: proj(other)` — say the call makes the argument at `v`
+        // [deduce-syntax] Re-pointing entries — `v.items: in other`
+        // or `v: in other` — say the call makes the argument at `v`
         // hold a borrow of the argument at `other`: the variable passed as
         // `v` gains a held link to `other`'s roots. (The body is trusted for
         // these today; see ROADMAP.)
@@ -45716,7 +45759,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let mut lent = self.infer_lends(decl);
             // [proj-type] Instantiation can make a result hold borrows the
             // declaration could not see: `keep_all<It, T>(…) -> Mut List<T>`
-            // with `T = proj Str` (a `?Next` filled from a borrowing pass)
+            // with `T = Str in _` (a `?Next` filled from a borrowing pass)
             // returns a view. With nothing inferable from the body about
             // *which* argument, the result is linked to every kept one —
             // conservative, exact for the one-source case, and nothing for a
@@ -45800,7 +45843,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         continue;
                     }
                     // A result the instantiation makes hold borrows
-                    // (`last(it) -> T?` at `T = proj Mut P`, a `?Next`
+                    // (`last(it) -> T?` at `T = Mut P in _`, a `?Next`
                     // filled from a borrowing pass) may hold the view's,
                     // reached through the callee's type variables.
                     if !consumed || !(moves_into_result(decl, p) || generic_ret_holds_proj || closure) {
@@ -45811,8 +45854,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let temp_view = self.out.borrows.get(&self.key(arg.span())).is_some_and(|b| b.temporary);
                     let links = self.links_for_value(arg, span);
                     // [proj-type-var] A projection moved in at a type
-                    // variable the result holds (`Mut Set(w)` with `w: proj(xs)
-                    // Str`, `...elems: Array<T>`) is held by the result: it
+                    // variable the result holds (`Mut Set(w)` with `w: Str in xs`, `...elems: Array<T>`) is held by the result: it
                     // carries the projection's links, as a slot over `T` did.
                     let moved_proj = generic_ret_holds_proj && !links.is_empty() && self.out.ty_of(self.file_idx, arg.span()).is_some_and(ty_mentions_proj);
                     if temp_view || links.iter().any(|l| l.held) || (closure && !links.is_empty()) || moved_proj {
@@ -45849,8 +45891,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.link_closure_targets(decl, best_key, args, span, &subst, &callee_generics);
         }
         // [proj-root-slot] [fate-link] A result that writes a slot (`pick(a:
-        // proj(?r) T, b: proj(?r) T) -> proj(?r) T`, `List(first: proj(?root)
-        // T, ...rest)`) holds what the call bound the slot from: the slot's
+        // T in ?r, b: T in ?r) -> T in ?r`, `List(first: T in ?root, ...rest)`) holds what the call bound the slot from: the slot's
         // join makes the type name those arguments' roots, so the result's
         // fate links reach them too. A wholesale occurrence in the result is
         // a view of each argument written with the slot; a nested one holds
@@ -45879,7 +45920,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let subst = self.settle_type_args(name, decl, &ret, subst, expected, &arg_tys, span);
         // [proj-root-subst] The result's links name the callee's parameters;
         // the caller's are the places (or a temporary's own roots) its
-        // arguments are: `get(squad, 0)` is `proj(squad) Mut Player`.
+        // arguments are: `get(squad, 0)` is `Mut Player in squad`.
         // The callee's names are marked in the declared result first, so a
         // root of the caller's own types the type arguments bring (an
         // annotation's, spelled like a callee parameter) is never taken
@@ -46088,7 +46129,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let slots_before = subst.clone();
                 for (g, ty) in from_expected {
                     // [proj-root-slot] A slot no argument bound binds what
-                    // the expected type says (`let e: Mut List<proj(squad) P>
+                    // the expected type says (`let e: Mut List<P in squad>
                     // = Mut List()`).
                     if (callee_generics.contains(&g) || slot_unbound(&slots_before, &g)) && !ty.is_unknown() && !subst.contains_key(&g) {
                         subst.insert(g, ty);
@@ -47156,7 +47197,7 @@ fn first_qual_span(ty: &ast::Type, want: fn(&str) -> bool) -> Option<Span> {
 /// [proj-anywhere] Every `proj`/`ref` qualifier reference in a type, in
 /// order.
 /// [proj-infer] The `proj`/`ref` references that sit inside a type
-/// *argument* (`List<proj T>`, `Map<K, proj V>`): borrows the value holds,
+/// *argument* (`List<T in _>`, `Map<K, V in _>`): borrows the value holds,
 /// as opposed to wholesale ones on the value itself.
 fn proj_refs_in_type_args(ty: &ast::Type) -> Vec<&TypeRef> {
     fn walk<'a>(ty: &'a ast::Type, inside_arg: bool, out: &mut Vec<&'a TypeRef>) {
@@ -47207,7 +47248,7 @@ enum ProjBlock {
     Mutates,
     /// A top-level projection into a consumed position.
     Consumes,
-    /// A plain `proj` (not a `proj(c)` handle) into a kept `Mut` position:
+    /// A plain `proj` (not an `in c` handle) into a kept `Mut` position:
     /// read-only, so it fits the kept half but not the mutation permission
     /// [proj-handle].
     NotHandle,
@@ -47263,7 +47304,7 @@ fn strip_all_proj(ty: &Ty) -> Ty {
 
 /// [proj-root-slot] The type with every projection rooted only in root
 /// slots removed, at every depth: inside a generic body such a projection
-/// (`proj(root) T`) is in what the caller passed, no local of the body, so
+/// (`T in root`) is in what the caller passed, no local of the body, so
 /// for fate links it is what a bare type variable was before slots reached
 /// the types (until WP-F reads fate links off the types).
 pub(crate) fn strip_slot_proj(ty: &Ty) -> Ty {
@@ -47298,7 +47339,7 @@ pub(crate) fn strip_slot_proj(ty: &Ty) -> Ty {
 
 /// [proj-local] [fate-link] The roots a local's annotation writes on a
 /// `proj` inside it, below its top level (a type argument, a tuple element,
-/// an array element): `xs` in `Mut List<proj(xs) Str | Str>`.
+/// an array element): `xs` in `Mut List<Str in xs | Str>`.
 fn nested_written_roots(ty: &ast::Type) -> Vec<String> {
     fn walk(ty: &ast::Type, nested: bool, out: &mut Vec<String>) {
         let quals = |qs: &[TypeRef], out: &mut Vec<String>| {
@@ -47335,8 +47376,7 @@ fn nested_written_roots(ty: &ast::Type) -> Vec<String> {
     out
 }
 
-/// [proj-local] The roots written on a local's own projection (`proj(xs)
-/// Str`, `(proj(xs) Str)?`), and where: the value itself or a union arm,
+/// [proj-local] The roots written on a local's own projection (`Str in xs`, `(Str in xs)?`), and where: the value itself or a union arm,
 /// never a type argument.
 /// [fate-position] A tuple whose every element is a read-only projection
 /// (or a tuple of them): stored, it is held, as a projection is.
@@ -47491,7 +47531,7 @@ fn type_refs(ty: &ast::Type, deep: bool) -> Vec<&TypeRef> {
 }
 
 /// [platform-proj] Every root a projection in the written type names
-/// (`proj(c) T`), read-only or writable, however deep.
+/// (`T in c`), read-only or writable, however deep.
 fn proj_roots_in<'a>(ty: &'a ast::Type, out: &mut Vec<&'a Ident>) {
     fn in_quals<'a>(qualifiers: &'a [TypeRef], out: &mut Vec<&'a Ident>) {
         for q in qualifiers {
@@ -47526,7 +47566,7 @@ fn proj_roots_in<'a>(ty: &'a ast::Type, out: &mut Vec<&'a Ident>) {
 
 /// [proj-infer] [proj-root-slot] Whether every projection written in a
 /// struct's type argument names a root: a place, or a type variable's own
-/// slot (`Box<proj(?r) T>`, which says what binds `T`). A slot alone over
+/// slot (`Box<T in ?r>`, which says what binds `T`). A slot alone over
 /// any other type names none the struct could be checked against, as a
 /// rootless projection names none.
 fn struct_arg_rooted(ty: &ast::Type, generic: &dyn Fn(&str) -> bool) -> bool {
@@ -47644,7 +47684,7 @@ fn proj_arm_qualifiers(ty: &ast::Type, own_slots: &[Span]) -> Vec<String> {
 
 /// [proj-root-slot] Whether `f`'s result projects only over slots its first
 /// parameter writes as struct roots (`next(m: Mut Mapping<…>(?i, ?e, ?u))
-/// -> Emitted (proj(?u) U) | Finished`) that `pass` holds as `None` beside
+/// -> Emitted (U in ?u) | Finished`) that `pass` holds as `None` beside
 /// roots holding places (`Mapping<…>(squad, squad, None)`): an element it
 /// answers is owned.
 fn answers_over_none_roots(f: &FnDecl, pass: &Ty) -> bool {
@@ -47678,7 +47718,7 @@ fn answers_over_none_roots(f: &FnDecl, pass: &Ty) -> bool {
 
 /// [iter-yield-proj] [proj-root-slot] Whether `f`'s written result has an
 /// arm that is a projection the fn answers. A type variable's own slot
-/// (`Emitted (proj(?u) U)`) is not one: whether that arm borrows is the
+/// (`Emitted (U in ?u)`) is not one: whether that arm borrows is the
 /// binding of `U`, which the element's checked type carries.
 fn fn_ret_emits_borrow(f: &FnDecl) -> bool {
     f.return_type
@@ -48212,7 +48252,7 @@ fn binder_roots_at(f: &Ty, v: &Ty, b: &str) -> Option<Vec<Ty>> {
 }
 
 /// [proj-root-none] The roots `t`'s own projection names, or each arm's of
-/// a union (`proj(r) Str | Str`, `proj(r) Str?`): where a struct field puts
+/// a union (`Str in r | Str`, `(Str in r)?`): where a struct field puts
 /// the place its value is in.
 fn top_proj_roots(t: &Ty) -> Vec<Ty> {
     match t {
@@ -48254,11 +48294,12 @@ fn roots_outside_fn_types(t: &Ty) -> Vec<Ty> {
 }
 
 /// [proj-body-roots] Whether every root `t` names can be written in a
-/// body: a place that is not a temporary nor the constant root, or a fn
-/// type's own parameter.
+/// body: a place that is not a temporary, the constant root (`const`), or
+/// a fn type's own parameter.
 fn roots_writable(t: &Ty) -> bool {
     t.roots_of().iter().all(|r| match r {
-        Ty::ValueRef { .. } => !crate::types::is_temp_root(r),
+        // [proj-root-const] The constant root is written `const`.
+        Ty::ValueRef { .. } => !crate::types::is_temp_root(r) || crate::types::is_const_root(r),
         Ty::RootParam(_) => true,
         _ => false,
     })
@@ -48394,7 +48435,7 @@ fn join_tails(value: &Expr) -> Option<Vec<&Expr>> {
 }
 
 /// [proj-mixed] The owned value arms of a type, for a message: `Str` of
-/// `proj Str | Str`.
+/// `Str in _ | Str`.
 fn owned_part(ty: &Ty) -> Ty {
     let arms: Vec<Ty> = ty.arms().iter().filter(|a| !a.is_proj() && !a.is_none_ty()).cloned().collect();
     if arms.is_empty() {
@@ -48467,7 +48508,7 @@ fn takes_mut_callback(decl: &ast::FnDecl) -> bool {
 }
 
 /// [proj-write-claims] Whether a type holds a writable projection among its
-/// type arguments (`List<proj(squad) Mut P>`).
+/// type arguments (`List<Mut P in squad>`).
 fn holds_mut_proj(ty: &Ty) -> bool {
     match ty.strip_quals() {
         Ty::Named { args, .. } => args.iter().any(|a| (a.is_proj() && a.quals().iter().any(|q| q.name == "Mut")) || holds_mut_proj(a)),
@@ -48484,15 +48525,15 @@ fn with_identity(preserve: &[String]) -> Vec<String> {
     p
 }
 
-/// [proj-anchor] The container a parameter's `proj(c)` names, when its written
-/// type is a top-level `proj(c)` handle (`a: proj(c) Mut T`).
+/// [proj-anchor] The container a parameter's `in c` names, when its written
+/// type is a top-level `in c` handle (`a: Mut T in c`).
 pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
     let quals = match ty {
         ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers,
         _ => return None,
     };
     let r = quals.iter().find(|q| q.name.name == "ref")?;
-    // A slot (`proj(?r) Mut X`) is the caller's root, no anchor.
+    // A slot (`Mut X in ?r`) is the caller's root, no anchor.
     match r.from.as_slice() {
         [c] if !salvo_syntax::roots::is_slot(c) => Some(c),
         _ => None,
@@ -48503,12 +48544,12 @@ pub fn ref_anchor_of(ty: &ast::Type) -> Option<&Ident> {
 /// view's roots, read off its signature whatever it is called: the index
 /// among its written parameters of one it advances (declared `Mut`) that
 /// every root of an arm of the result lies in: a slot its type names
-/// (`ListIter<T>(?l)`, `Filtering<It(?i), proj(?root) T>`), or the
+/// (`ListIter<T>(?l)`, `Filtering<It(?i), T in ?root>`), or the
 /// parameter itself when it is a view by its signature
-/// ([`written_with_slots`]). An arm's roots are its outermost `proj(..)`'s, or a struct arm's
-/// written roots (`next(p: Mut ListIter<T>(?l)) -> Emitted (proj(?l) T) |
+/// ([`written_with_slots`]). An arm's roots are its outermost `in …`'s, or a struct arm's
+/// written roots (`next(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) |
 /// Finished`, `-> Emitted Enumerated<T>(?l) | Finished`, an `iter fn`'s
-/// step `-> Emitted (proj(__p_) T) | Finished`). A platform or intrinsic fn
+/// step `-> Emitted (T in __p_) | Finished`). A platform or intrinsic fn
 /// answers host values, never places. Whether a call of it answers a place
 /// depends on what it is called with: the view an argument of a type that
 /// views only its roots, the arm `Mut` there.
@@ -48529,7 +48570,7 @@ pub fn hands_out_places(f: &ast::FnDecl) -> Option<usize> {
 /// [iter-hands-out] Whether a written parameter type is a view by its
 /// signature: a struct or a type variable written with root slots
 /// (`ListIter<T>(?l)`, `It(?i)`), so a projection into it lies in those.
-/// A list is no view (`List<proj(?root) T>` slots its elements).
+/// A list is no view (`List<T in ?root>` slots its elements).
 fn written_with_slots(t: &ast::Type) -> bool {
     match t {
         ast::Type::Named { base, .. } => base.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.binder)),
@@ -48572,7 +48613,7 @@ fn result_arm_roots(t: &ast::Type, out: &mut Vec<Vec<String>>) {
 }
 
 /// [proj-handle] Whether a type is a `ref` handle at its top level or in any
-/// union arm (an optional handle is `proj(c) Mut T?`).
+/// union arm (an optional handle is `(Mut T in c)?`).
 fn has_ref_arm(ty: &Ty) -> bool {
     match ty {
         Ty::Union(arms) => arms.iter().any(has_ref_arm),
@@ -48783,7 +48824,7 @@ fn roots_to_source_params(raw: &Ty, want: Ty, sources: &HashMap<String, Vec<Ty>>
 
 /// [iter-group] Whether a value of `t` is itself in roots its type names:
 /// a projection, or a struct with roots (a walk). A container of positions
-/// (`List<proj(squad) P>`) is not: its elements are, the list is the
+/// (`List<P in squad>`) is not: its elements are, the list is the
 /// caller's own.
 fn names_own_roots(t: &Ty) -> bool {
     t.is_proj() || matches!(t.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty())
@@ -48972,7 +49013,7 @@ fn ast_holds_projection(t: &ast::Type, writable: bool) -> bool {
 }
 
 /// [fate-position] Whether the written type `ty` names `root` anywhere: a
-/// `proj(root)` or `ref(root)`, or a bare value argument (a struct's root
+/// `in root` or `ref(root)`, or a bare value argument (a struct's root
 /// slot, a nested view's).
 fn type_mentions_root(ty: &ast::Type, root: &str) -> bool {
     let in_ref = |r: &TypeRef| {
@@ -48992,7 +49033,7 @@ fn type_mentions_root(ty: &ast::Type, root: &str) -> bool {
 /// [fate-position] Which part of its parameter `i` a derived return of
 /// `decl` is, when the signature says: an element (`[[?]]`) for a result
 /// of the element type of a list, deque or array parameter (`get(list:
-/// List<T>, i: Int) -> proj(list) T?`). `None` when it does not.
+/// List<T>, i: Int) -> (T in list)?`). `None` when it does not.
 fn view_part(decl: &FnDecl, i: usize) -> Option<Vec<Step>> {
     fn bare(t: &ast::Type) -> Option<&str> {
         match t {
@@ -49028,7 +49069,7 @@ fn view_part(decl: &FnDecl, i: usize) -> Option<Vec<Step>> {
 /// [proj-root-slot] A struct's roots, the leading bare names of its
 /// parentheses.
 /// [fate-mixed-arm] The names of the structs that are views: they declare
-/// roots, or a field holds a projection (`items: proj List<T>`).
+/// roots, or a field holds a projection (`items: List<T> in _`).
 pub fn view_struct_names(symbols: &Symbols) -> HashSet<String> {
     symbols
         .structs
@@ -49126,7 +49167,7 @@ mod root_walker_tests {
         Ty::ValueRef { path: path.into(), roots: Vec::new(), at: Vec::new() }
     }
 
-    /// `proj(xs) T` over `Window<T>(xs)`: a projection qualifier with one link,
+    /// `T in xs` over `Window<T>(xs)`: a projection qualifier with one link,
     /// over a rooted struct with one root.
     fn sample() -> Ty {
         let base = Ty::Named { name: "Window".into(), roots: vec![Ty::Link(vec![place("xs")])], args: vec![Ty::Var("T".into())] };

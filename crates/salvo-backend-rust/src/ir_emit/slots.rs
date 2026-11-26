@@ -8,9 +8,9 @@
 //! the borrow or the position (`top_slots`, `top_rep`, `top_slot_args`).
 //! The emitted types are still read with the slots taken out, once:
 //!
-//! The IR's types carry their slots (`proj(?r) T`, `It(?i)`, a struct root
+//! The IR's types carry their slots (`T in ?r`, `It(?i)`, a struct root
 //! `ListIter<T>(?l)`), and a type variable under a slot binds only the type
-//! under it (`T = Mut Player` under `proj(?r) T`). This backend renders a
+//! under it (`T = Mut Player` under `T in ?r`). This backend renders a
 //! slot as the shape it was written for before slots reached the types:
 //! - in a fn's own types, a slot right over one of its type variables is
 //!   that variable (the variable stands for what the slot binds), any other
@@ -42,7 +42,7 @@ pub struct Slotted {
     fns: HashMap<DeclId, Signature>,
     members: HashMap<(DeclId, usize), Signature>,
     /// A fn's slots written right over one of its type parameters
-    /// (`proj(?r) T`, `salvo_core::types::slots_over_vars`), with the
+    /// (`T in ?r`, `salvo_core::types::slots_over_vars`), with the
     /// parameter's index.
     over: HashMap<DeclId, Vec<(String, usize)>>,
     /// [rs-slot-root] Of those, the ones a fn writes as a struct's handed
@@ -95,7 +95,7 @@ impl Slotted {
 
     /// [rs-slot-root] The type variables of `f` a struct's handed root
     /// written in its signature sits right over (`T` in `next(t: Mut
-    /// Filtering<It, T>(?i, ?e)) -> Emitted (proj(?e) T)`).
+    /// Filtering<It, T>(?i, ?e)) -> Emitted (T in ?e)`).
     pub fn handed_vars(&self, f: &FnDecl) -> Vec<String> {
         let Some(slots) = self.handed.get(&f.id) else { return Vec::new() };
         self.over.get(&f.id).map(|v| v.iter().filter(|(s, _)| slots.contains(s)).filter_map(|(_, i)| f.type_params.get(*i).map(|t| t.name.clone())).collect()).unwrap_or_default()
@@ -189,7 +189,7 @@ pub fn read_slots(ir: &mut Program, key: &dyn Fn(&StructDecl) -> String) -> Slot
 
 /// Reads one fn's slots: its own slots go from its types, and a result
 /// projecting only into a struct's handed roots (`next(t: Mut
-/// Filtering<It, T>(?i, ?e)) -> Emitted (proj(?e) T)`) borrows no
+/// Filtering<It, T>(?i, ?e)) -> Emitted (T in ?e)`) borrows no
 /// parameter: what it answers is in the caller's root, which the struct
 /// does not hold.
 fn read_fn_slots(slotted: &Slotted, fd: &mut FnDecl, handed: &HashMap<String, Handed>) {
@@ -291,7 +291,7 @@ fn proj_over_vars(t: &Ty, f: &mut dyn FnMut(&[Ty], &str)) {
 /// [rs-slot-root] `t` with each handed-root struct's type arguments that
 /// sit under a handed root bound to a place spelled as the projection the
 /// root binds (`Filtering<It, Mut Player>(squad, squad)` holds elements
-/// `proj(squad) Mut Player`): its Rust type parameter stands for the
+/// `Mut Player in squad`): its Rust type parameter stands for the
 /// elements' representation, as a slotted fn's does.
 fn with_handed_args(t: &Ty, handed: &HashMap<String, Handed>) -> Ty {
     let un = |t: &Ty| with_handed_args(t, handed);
@@ -368,9 +368,9 @@ fn without_handed_links(t: &Ty, names: &[String]) -> Ty {
 
 /// [rs-slot-root] The slots a signature writes as a struct's handed root
 /// (`Filtering<It, T>(?i, ?e)`, `handed` from [`handed_roots`]) that sit
-/// right over a type variable elsewhere in it (`Emitted (proj(?e) T)`),
+/// right over a type variable elsewhere in it (`Emitted (T in ?e)`),
 /// each with its variable: such a slot is the variable's own, as a fn's
-/// `proj(?r) T` is, so the variable stands for what it binds.
+/// `T in ?r` is, so the variable stands for what it binds.
 fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<(String, String)> {
     fn walk(t: &Ty, f: &mut dyn FnMut(&Ty)) {
         f(t);
@@ -444,9 +444,9 @@ fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<
 }
 
 /// [rs-slot-root] A group of a signature's root slots: slots lying within
-/// one another (a chain `proj(?a) proj(?b) T`, a struct's root over its
-/// type arguments `S<proj(?b) T>(?a)`, a step over a rooted variable
-/// `It(?i)` answering `Emitted proj(?e) T | Finished`) are one group, and
+/// one another (a chain `T in ?b & ?a`, a struct's root over its
+/// type arguments `S<T in ?b>(?a)`, a step over a rooted variable
+/// `It(?i)` answering `Emitted T in ?e | Finished`) are one group, and
 /// `vars` are the type variables a slot of the group sits over.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotGroup {
@@ -659,7 +659,7 @@ pub enum TopRefusal {
 }
 
 /// Whether `t` is the slot `s` right over the variable `v` at its top
-/// (`proj(?s) T`, `proj(?s) Mut T`, `proj(?s) T?`).
+/// (`T in ?s`, `Mut T in ?s`, `(T in ?s)?`).
 pub(crate) fn top_slot_at(t: &Ty, s: &str, v: &str) -> bool {
     let t = match t {
         Ty::Union(arms) if arms.len() == 2 && arms.iter().any(|a| a.is_none_ty()) => arms.iter().find(|a| !a.is_none_ty()).unwrap_or(t),
@@ -690,7 +690,7 @@ fn writes_var(t: &Ty, v: &str) -> bool {
 }
 
 /// [rs-slot-root] The type argument a top-level-slot variable is spelled
-/// with: its projection read-only (`proj(squad) Player`, rendered `&X`) for
+/// with: its projection read-only (`Player in squad`, rendered `&X`) for
 /// the borrow, as a `ref` (its path type) for the position.
 pub fn top_type_arg(arg: &Ty, rep: TopRep) -> Ty {
     let Ty::Qualified { quals, base } = arg else { return arg.clone() };
@@ -832,7 +832,7 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     /// slot**: a slot written right over the variable that takes no root
     /// (no list group or iterator group holds the variable), every
     /// occurrence of which outside fn types is a parameter's or the
-    /// result's top (`a: proj(?r) T`, `-> proj(?r) T`, `proj(?r) T?`). By
+    /// result's top (`a: T in ?r`, `-> T in ?r`, `(T in ?r)?`). By
     /// type parameter index.
     pub fn top_slots(&self, f: &FnDecl) -> Vec<(usize, String, String)> {
         if !self.hidden_roots(f).is_empty() || self.s.is_locator(f) {
@@ -847,8 +847,8 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
             if rooted.contains(&tp.name) {
                 continue;
             }
-            // A consumed parameter at the slot (`emitted(value: proj(?root)
-            // T) => !value`) hands the value on as it is.
+            // A consumed parameter at the slot (`emitted(value: T in ?root)
+            // => !value`) hands the value on as it is.
             let lent = sig.params.iter().skip(sig.effect_params).all(|p| p.mode != PassMode::Moved || !top_slot_at(&p.ty, slot, &tp.name));
             let tys = sig.params.iter().skip(sig.effect_params).map(|p| &p.ty).chain(std::iter::once(sig.ret));
             let top = tys.into_iter().all(|t| matches!(self.s.unalias(t).strip_quals(), Ty::Fn { .. }) || top_slot_at(t, slot, &tp.name) || !slots_of(t).contains(slot));
@@ -990,7 +990,7 @@ mod tests {
         let step = |it: &str, e: Ty| Ty::Fn { params: vec![var(it)], ret: Box::new(Ty::Union(vec![e, finished.clone()])), contract: None, effects: Vec::new() };
         let param = |n: &str, ty: Ty| Param { local: salvo_core::ir::nodes::Local(n.into()), ty, mode: PassMode::Lent, variadic: false, check: None, span: salvo_syntax::Span::default() };
         let is_step = |t: &Ty| matches!(t, Ty::Fn { ret, .. } if matches!(ret.as_ref(), Ty::Union(a) if a.iter().any(|x| matches!(x, Ty::Named { name, .. } if name == "Finished"))));
-        // `two<I, J, T, U>(a: I(?i), b: J(?j), ?Next<I, proj(?e) T>, ?Next<J, proj(?g) U>)`.
+        // `two<I, J, T, U>(a: I(?i), b: J(?j), ?Next<I, T in ?e>, ?Next<J, U in ?g>)`.
         let ps = vec![
             param("a", rooted("I", "i")),
             param("b", rooted("J", "j")),
@@ -1006,8 +1006,8 @@ mod tests {
         assert_eq!(gs[0].vars, ["I", "T"]);
         assert_eq!(gs[1].slots, ["j", "g"]);
         assert_eq!(gs[1].vars, ["J", "U"]);
-        // A chain, `proj(?l) proj(?root) T`, and a struct root over its
-        // arguments, `ListIter<proj(?root) T>(?l)`.
+        // A chain, `T in ?root & ?l`, and a struct root over its
+        // arguments, `ListIter<T in ?root>(?l)`.
         let iter = Ty::Named { name: "ListIter".into(), roots: vec![slot("l")], args: vec![proj(vec![slot("root")], var("T"))] };
         let ret = Ty::Union(vec![proj(vec![slot("l"), slot("root")], var("T")), finished.clone()]);
         let ps = vec![param("p", iter)];
@@ -1034,11 +1034,11 @@ mod tests {
         use salvo_core::ir::Decl;
         let src = r#"
 struct Pair<T, U>(a, b) {
-    left: proj(a) T
-    right: proj(b) U
+    left: T in a
+    right: U in b
 }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     return todo!()
 }
 

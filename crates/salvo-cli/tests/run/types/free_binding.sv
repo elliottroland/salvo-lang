@@ -19,7 +19,7 @@ fn sum_rootless<It>(it: Mut It, ?Next<It, Int>) -> Int {
     return s
 }
 
-fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
 }
 
@@ -47,7 +47,7 @@ fn main() [use] -> None {
 // A view struct at `List<T>`, and a variable met only through implicits
 // (bound to a view and a read-only projection).
 struct Window<T>(d) {
-    deque: proj(d) Mut List<T>,
+    deque: Mut List<T> in d,
     from: Int
 }
 
@@ -80,7 +80,7 @@ fn main() [use] -> None {
 // (`h3::<usize>(&a, &mut |p| … p)`).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+fn h3<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s) -> T in ?s {
     return f(x)
 }
 
@@ -101,15 +101,15 @@ fn main() [use] {
 // the borrow: `h3::<&Player>(&x, …)`).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+fn h3<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s) -> T in ?s {
     return f(x)
 }
 
-fn same(p: proj(?q) Player) -> proj(?q) Player {
+fn same(p: Player in ?q) -> Player in ?q {
     return p
 }
 
-fn look(x: proj(?r) Player) [Console] -> None {
+fn look(x: Player in ?r) [Console] -> None {
     let w = h3(x, (p) -> p)
     println(w.hp)
     let v = h3(x, same)
@@ -188,12 +188,12 @@ fn main() [use] -> None {
 struct Player canbe Mut { hp: Int }
 
 struct Gate<T>(e) canbe Mut {
-    items: List<proj(e) T>,
+    items: List<T in e>,
     at: Int,
-    keep: (x: proj(e) T) -> Bool
+    keep: (x: T in e) -> Bool
 }
 
-fn gate<T>(items: List<proj(?e) T>, keep: (x: proj(?e) T) -> Bool) -> Mut Gate<T>(?e) => !items, !keep {
+fn gate<T>(items: List<T in ?e>, keep: (x: T in ?e) -> Bool) -> Mut Gate<T>(?e) => !items, !keep {
     return Mut Gate<T>(e) { items: items, at: 0, keep: keep }
 }
 

@@ -20,16 +20,16 @@ fn size<T>(list: ArrayList<T>) -> Int {
     return list.len
 }
 
-fn get<T>(list: ArrayList<T>, i: Idx(list) Int) -> proj(list) T {
+fn get<T>(list: ArrayList<T>, i: Idx(list) Int) -> T in list {
     return list.items[i]
 }
 
-fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
+fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     if i is Idx(list) { return list.items[i] }
     return None
 }
 
-fn slice<T>(list: ArrayList<T>, from: Int, to: Int) -> proj(list) Mut Array<T> {
+fn slice<T>(list: ArrayList<T>, from: Int, to: Int) -> Mut Array<T> in list {
     return list.items[from..to]
 }
 
@@ -43,7 +43,7 @@ fn heal_first(list: ArrayList<Mut Player>) -> None {
     p.hp = p.hp + 1000
 }
 
-fn bump_with(cs: ArrayList<Mut Counter>, i: Int, locate: (c: ArrayList<Mut Counter>, k: Int) -> proj(c) Mut Counter?) -> None {
+fn bump_with(cs: ArrayList<Mut Counter>, i: Int, locate: (c: ArrayList<Mut Counter>, k: Int) -> (Mut Counter in c)?) -> None {
     let counter = locate(cs, i) ?: return
     counter.n = counter.n + 10
 }
@@ -107,7 +107,7 @@ fn size<T>(list: ArrayList<T>) -> Int {
     return list.len
 }
 
-fn get<T>(list: ArrayList<T>, i: Int) -> proj(list) T? {
+fn get<T>(list: ArrayList<T>, i: Int) -> (T in list)? {
     if i is Idx(list) { return list.items[i] }
     return None
 }
@@ -123,7 +123,7 @@ struct HashMap<K, V>(?Hashed<K>) canbe Mut {
 }
 
 struct Lookup<K, V>(m, ?Hashed<K>) {
-    map: proj(m) HashMap<K, V>,
+    map: HashMap<K, V> in m,
     key: K
 }
 
@@ -140,7 +140,7 @@ fn bucket_of<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> Int {
     return to_int(((hash(key) % n) + n) % n)
 }
 
-fn get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> proj(map) V? {
+fn get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K) -> (V in map)? {
     let bucket = get(map.buckets, bucket_of(map, key)) ?: unreachable!()
     for e in bucket {
         if e.key == key { return e.value }
@@ -181,7 +181,7 @@ fn iter<T>(s: Stack<T>) -> Mut ListReversedIter<T>(s) => s {
     return reversed(s.items)
 }
 
-fn find(s: Stack<Mut Entry>, key: Str) -> proj(s) Mut Entry? {
+fn find(s: Stack<Mut Entry>, key: Str) -> (Mut Entry in s)? {
     for e in s {
         if e.key == key { return e }
     }
@@ -214,12 +214,12 @@ struct Bag<T> canbe Mut {
     items: Mut List<T>
 }
 
-struct Skip<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>,
+struct Skip<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l,
     at: Int
 }
 
-fn next<T>(p: Mut Skip<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut Skip<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -232,7 +232,7 @@ fn iter<T>(b: Bag<T>) -> Mut Skip<T>(b) => b {
     return Mut Skip<T> { items: b.items, at: 0 }
 }
 
-fn find(b: Bag<Mut Entry>, key: Str) -> proj(b) Mut Entry? {
+fn find(b: Bag<Mut Entry>, key: Str) -> (Mut Entry in b)? {
     for e in b {
         if e.key == key { return e }
     }
@@ -260,7 +260,7 @@ fn main() [use] {
 // so it answers the last element that matches.
 struct P canbe Mut { name: Str, hp: Int }
 
-fn last_hurt(xs: List<Mut P>) -> proj(xs) Mut P? {
+fn last_hurt(xs: List<Mut P>) -> (Mut P in xs)? {
     for p in reversed(xs) {
         if p.hp < 5 { return p }
     }

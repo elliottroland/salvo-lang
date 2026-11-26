@@ -1079,7 +1079,7 @@ fn normalize(ty: &Type, generics: &[&str]) -> String {
         Type::Literal { value, .. } => value.to_string(),
         Type::Named { qualifiers, base } => {
             let mut s = String::new();
-            // [proj-root-slot] A type variable's own slot (`proj(?r) T`)
+            // [proj-root-slot] A type variable's own slot (`T in ?r`)
             // says which roots bind it, which no overload is told apart by.
             let over_var = base.args.is_empty() && generics.contains(&base.name.name.as_str());
             let innermost = qualifiers.iter().rposition(|q| crate::types::is_proj_name(&q.name.name));

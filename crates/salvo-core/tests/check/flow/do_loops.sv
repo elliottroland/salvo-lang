@@ -4,7 +4,7 @@
 // the condition failed (or a `break` left).
 
 struct Parsing(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

@@ -1,7 +1,7 @@
-// [proj-mixed] [proj-local] A slot typed `proj(xs) T` holds only
+// [proj-mixed] [proj-local] A slot typed `T in xs` holds only
 // projections: an owned value enters one through a literal (a constant
 // place) or a name, and a value that may be either says so in its type,
-// `proj(xs) Str | Str`, an ordinary union whose arms a test tells apart. A
+// `Str in xs | Str`, an ordinary union whose arms a test tells apart. A
 // pick falls back to a literal as a projection, and to a computed value as
 // the mixed union; a result union answers an owned arm.
 
@@ -10,9 +10,9 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn say(v: proj(?root) Str | Str) [Console] -> None {
+fn say(v: Str in ?root | Str) [Console] -> None {
     when v {
-        is proj Str { println("view ${v}") }
+        is Str in _ { println("view ${v}") }
         is Str { println("own ${v}") }
     }
 }
@@ -72,7 +72,7 @@ fn main() [use] {
     add(xs, "d")
     if p is Str { println("own ${p}") } else { println("p was a view") }
     when q {
-        is proj Str { println("q was a view") }
+        is Str in _ { println("q was a view") }
         is Str { println("own ${q}") }
     }
 }
@@ -90,11 +90,11 @@ fn up(s: Str) [] -> Str? {
 }
 
 fn walk_list(xs: List<Str>) [] -> Int => xs {
-    let k: (proj(xs) Str | Str)? = get(xs, 0)
+    let k: (Str in xs | Str)? = get(xs, 0)
     let n = 0
     while k !is None {
         let here = when k {
-            is proj Str { copy(k) }
+            is Str in _ { copy(k) }
             is Str { copy(k) }
         }
         n = n + 1
@@ -111,7 +111,7 @@ fn main() [use] {
     println(k)
     k = "now owned"
     println(k)
-    let v: proj(xs) Str = "literal"
+    let v: Str in xs = "literal"
     println(v)
 }
 //= stdout
@@ -121,7 +121,7 @@ fn main() [use] {
 //= literal
 
 //--- a_result_union_answers_an_owned_arm
-fn first_or_size(s: Str, n: Int) [] -> proj(s) Str | Int => s {
+fn first_or_size(s: Str, n: Int) [] -> Str in s | Int => s {
     if n > 0 {
         return n
     }
@@ -150,9 +150,9 @@ fn main() [use] {
 // `proj` field hold literals beside projections. A string literal is a
 // `&'static str` on Rust, so these run on both backends.
 //--- a_projection_slot_holds_a_literal_beside_a_projection
-struct Holder(r) { elem: proj(r) Str }
+struct Holder(r) { elem: Str in r }
 
-fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
+fn show_all(vs: List<Str in ?root>) [Console] -> None {
     for v in vs {
         println(v)
     }
@@ -161,7 +161,7 @@ fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let views: Mut List<proj(xs) Str> = Mut List()
+    let views: Mut List<Str in xs> = Mut List()
     add(views, get(xs, 0) ?: unreachable!())
     add(views, "extra")
     show_all(views)
@@ -177,23 +177,23 @@ fn main() [use] {
 //= own b
 
 // [proj-mixed] A named value stored into a list of projections is a root of
-// the list, which names it (`proj(xs | l3 | e)`): the list borrows it, and a
+// the list, which names it (`in (xs | l3 | e)`): the list borrows it, and a
 // struct's `proj` field borrows one too. The list is printed and passed to
 // a function that reads a list of projections.
 //--- a_projection_slot_holds_a_named_owned_value
-struct Holder(r) { elem: proj(r) Str }
+struct Holder(r) { elem: Str in r }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
+fn show_all(vs: List<Str in ?root>) [Console] -> None {
     for v in vs {
         println(v)
     }
 }
 
-fn head_of(vs: List<proj(?root) Str>) [] -> Str {
+fn head_of(vs: List<Str in ?root>) [] -> Str {
     return copy(get(vs, 0) ?: "")
 }
 
@@ -202,7 +202,7 @@ fn main() [use] {
     let xs = List("a", "b")
     let l3 = label(3)
     let e = label(4)
-    let views: Mut List<proj(xs | l3 | e) Str> = Mut List()
+    let views: Mut List<Str in (xs | l3 | e)> = Mut List()
     add(views, get(xs, 0) ?: unreachable!())
     add(views, l3)
     add(views, e)
@@ -223,7 +223,7 @@ fn main() [use] {
 //= #5 b 3
 
 // [proj-mixed] A list of projections given computed values is written
-// mixed: `List<proj(xs) Str | Str>` holds both, told apart by a test.
+// mixed: `List<Str in xs | Str>` holds both, told apart by a test.
 //--- a_list_of_mixed_values_holds_both_kinds
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -232,7 +232,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let views: Mut List<proj(xs) Str | Str> = Mut List()
+    let views: Mut List<Str in xs | Str> = Mut List()
     add(views, get(xs, 0) ?: unreachable!())
     add(views, label(3))
     add(views, get(xs, 9) ?: label(4))
@@ -250,23 +250,23 @@ fn main() [use] {
 // [proj-type] A parameter that reads a list of projections takes a list
 // holding borrows of named values, a list `filter` answers and a list of
 // `for` elements alike; a second fn's list local is its own, and a generic
-// `proj T` field given a named owned value and a literal.
+// `T in _` field given a named owned value and a literal.
 //--- a_list_of_projections_parameter_takes_every_kind
-struct Box2<T>(r) { item: proj(r) T, tag: T }
+struct Box2<T>(r) { item: T in r, tag: T }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
+fn show_all(vs: List<Str in ?root>) [Console] -> None {
     for v in vs {
         println(v)
     }
     println(get(vs, 0) ?: "-")
 }
 
-fn other(xs: List<Str>) [] -> List<proj(xs) Str> {
-    let ws: Mut List<proj(xs) Str> = Mut List()
+fn other(xs: List<Str>) [] -> List<Str in xs> {
+    let ws: Mut List<Str in xs> = Mut List()
     add(ws, get(xs, 0) ?: unreachable!())
     return ws
 }
@@ -275,12 +275,12 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let l1 = label(1)
-    let views: Mut List<proj(xs | l1) Str> = Mut List()
+    let views: Mut List<Str in (xs | l1)> = Mut List()
     views.add(l1)
     add(views, get(xs, 1) ?: unreachable!())
     show_all(views)
     show_all(filter(xs, (s) -> s == "a"))
-    let ws: Mut List<proj(xs) Str> = Mut List()
+    let ws: Mut List<Str in xs> = Mut List()
     for e in xs {
         add(ws, e)
     }
@@ -304,23 +304,23 @@ fn main() [use] {
 //= lit #3 qr
 
 // [proj-mixed] A result that may be a projection or an owned value the
-// function computes says so, `-> proj(xs) Str | Str`, and a function
+// function computes says so, `-> Str in xs | Str`, and a function
 // returning such a call passes it on.
 //--- a_mixed_result_answers_a_computed_owned_value
-fn label(xs: List<Str>, i: Int) [] -> proj(xs) Str | Str {
+fn label(xs: List<Str>, i: Int) [] -> Str in xs | Str {
     if i < size(xs) {
         return get(xs, i) ?: unreachable!()
     }
     return to_str(i)
 }
 
-fn relabel(xs: List<Str>, i: Int) [] -> proj(xs) Str | Str {
+fn relabel(xs: List<Str>, i: Int) [] -> Str in xs | Str {
     return label(xs, i + 1)
 }
 
-fn show(v: proj(?root) Str | Str) [Console] -> None {
+fn show(v: Str in ?root | Str) [Console] -> None {
     when v {
-        is proj Str { println("<${v}>") }
+        is Str in _ { println("<${v}>") }
         is Str { println("(${v})") }
     }
 }
@@ -353,7 +353,7 @@ fn main() [use] {
 // [proj-type] [proj-mixed] A union's projection arm given a named owned
 // value borrows it.
 //--- a_union_slot_holds_a_named_owned_value
-struct Tagged(r) { v: proj(r) Str | Int }
+struct Tagged(r) { v: Str in r | Int }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -406,7 +406,7 @@ fn main() [use] {
     println(k)
     k = substr(xs, 1, 3) ?: ""
     println(k)
-    let ls = Mut List<proj(xs) Str>()
+    let ls = Mut List<Str in xs>()
     add(ls, substr("hi", 0, 1) ?: unreachable!())
     add(ls, substr(xs, 0, 1) ?: unreachable!())
     let j = substr(xs, 0, 2) ?: substr(xs, 0, 1) ?: ""
@@ -441,14 +441,14 @@ fn main() [use] {
 //= stdout
 //= b
 
-// [proj-type] [rs-proj-generic] A string pick in a generic `proj T` field at
+// [proj-type] [rs-proj-generic] A string pick in a generic `T in _` field at
 // `T = Str`: Kotlin runs it; Rust refuses it (`rs-proj-generic:str-field`,
 // the emit data's), the field being a `&String`.
 //--- a_string_pick_in_a_generic_proj_field
 // BACKENDS: kotlin
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn main() [use] {
@@ -462,12 +462,12 @@ fn main() [use] {
 //= a 2
 
 // [copy-scalar-free] [rs-proj-generic] A scalar pick stored in a generic
-// `proj T` field: on Rust the field borrows the element picked, so the
+// `T in _` field: on Rust the field borrows the element picked, so the
 // struct may be returned, and a `for` element and a literal fit beside it.
 //--- a_scalar_pick_in_a_generic_proj_field_is_returned
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, ys) {
@@ -505,14 +505,14 @@ fn main() [use] {
 // named owned values, borrows, `None` and scalars, read by narrowing, by
 // `?:`, by `when` and passed on.
 //--- optional_and_union_slots_are_read_every_way
-struct Tagged(r) { v: proj(r) Str | Int }
-struct Maybe(a) { v: proj(a) Str? }
+struct Tagged(r) { v: Str in r | Int }
+struct Maybe(a) { v: (Str in a)? }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn show(v: proj(?root) Str | Int) [Console] -> None {
+fn show(v: Str in ?root | Int) [Console] -> None {
     if v is Str { println("show ${v}") } else { println("show int ${v}") }
 }
 
@@ -520,7 +520,7 @@ fn head_of(xs: List<Str>) -> Maybe(xs) {
     return Maybe { v: get(xs, 0) }
 }
 
-fn retag(v: proj(?root) Str | Int) [Console] -> None {
+fn retag(v: Str in ?root | Int) [Console] -> None {
     let r = Tagged { v: v }
     show(r.v)
 }
@@ -569,8 +569,8 @@ fn main() [use] {
 // [proj-type] [proj-mixed] A named owned optional and a named owned union
 // stored whole into optional and union projection fields borrow them.
 //--- named_optionals_and_unions_fill_projection_fields_whole
-struct Tagged(r) { v: proj(r) Str | Int }
-struct Maybe(a) { v: proj(a) Str? }
+struct Tagged(r) { v: Str in r | Int }
+struct Maybe(a) { v: (Str in a)? }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -623,8 +623,8 @@ fn main() [use] {
 // named optional is lent into a field of borrowed arms, and a join whose
 // arms come in the other order is rewrapped into a mixed parameter.
 //--- a_mixed_field_and_a_lent_optional
-struct Holder(r) { elem: proj(r) Str | Str }
-struct Maybe(a) { v: proj(a) Str? }
+struct Holder(r) { elem: Str in r | Str }
+struct Maybe(a) { v: (Str in a)? }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -635,8 +635,8 @@ fn find(n: Int) [] -> Str? {
     return None
 }
 
-fn say(v: proj(?root) Str | Str) [Console] -> None {
-    if v is proj Str { println("view ${v}") } else { println("own ${v}") }
+fn say(v: Str in ?root | Str) [Console] -> None {
+    if v is Str in _ { println("view ${v}") } else { println("own ${v}") }
 }
 
 fn main() [use] {
@@ -645,7 +645,7 @@ fn main() [use] {
     let h = Holder { elem: label(2) }
     let g = Holder { elem: get(xs, 1) ?: unreachable!() }
     if h.elem is Str { println("own ${h.elem}") }
-    if g.elem is proj Str { println("view ${g.elem}") }
+    if g.elem is Str in _ { println("view ${g.elem}") }
     let f = find(3)
     let m = Maybe { v: f }
     println(m.v ?: "none")
@@ -676,7 +676,7 @@ fn main() [use] {
     use StdConsole()
     let xs = Mut List("a", "b")
     let d: Str = "dee"
-    let vs: Mut List<proj(xs | d) Str | Int> = Mut List()
+    let vs: Mut List<Str in (xs | d) | Int> = Mut List()
     add(vs, d)
     add(vs, 3)
     add(vs, get(xs, 0) ?: unreachable!())
@@ -685,7 +685,7 @@ fn main() [use] {
     }
     let ns = Mut List(Num { n: 1 })
     let e = Num { n: 7 }
-    let ws: Mut List<proj(ns | e) Num | Int> = Mut List()
+    let ws: Mut List<Num in (ns | e) | Int> = Mut List()
     add(ws, e)
     add(ws, get(ns, 0) ?: unreachable!())
     for w in ws {
@@ -708,7 +708,7 @@ fn main() [use] {
 // `types/owned_in_projections.sv`).
 struct Fighter { name: Str, hp: Int }
 
-fn total_ro(xs: List<proj(?r) Fighter>) -> Int {
+fn total_ro(xs: List<Fighter in ?r>) -> Int {
     let n = 0
     for x in xs { n = n + x.hp }
     return n

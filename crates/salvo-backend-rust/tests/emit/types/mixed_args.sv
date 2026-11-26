@@ -51,7 +51,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     let u = get(xs, 5) ?: label(3)
     //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, &u,
@@ -73,7 +73,7 @@ fn count_all<T>(xs: List<T>) -> Int {
 fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, label(3))
     //~ emits: crate::count_all::<crate::unions::Union2<&str, String>>(&ms)
     println(count_all(ms))
@@ -84,7 +84,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn pick(xs: List<Str>, i: Int) -> proj(xs) Str | Str | None => xs {
+fn pick(xs: List<Str>, i: Int) -> Str in xs | Str | None => xs {
     if i > 5 { return None }
     return get(xs, i) ?: label(i)
 }
@@ -104,7 +104,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn twin<T>(a: proj(?r) T, b: proj(?r) T, ?to_str: (T) -> Str) -> Str {
+fn twin<T>(a: T in ?r, b: T in ?r, ?to_str: (T) -> Str) -> Str {
     return "${to_str(a)}/${to_str(b)}"
 }
 
@@ -125,7 +125,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn hp_or<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int {
+fn hp_or<T>(a: (T in ?r)?, d: T, f: (x: T) -> Int) -> Int {
     if a is None { return f(d) }
     return f(a)
 }
@@ -140,13 +140,13 @@ fn main() [use] -> None {
 }
 
 //--- a_mixed_value_at_an_optional_slot_over_the_union_is_refused
-// `?eq` is filled over the union, so `T` is the union, and `b: proj(?r)
+// `?eq` is filled over the union, so `T` is the union, and `b: in ?r
 // T?` would need it copied into an option.
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn longer<T>(a: proj(?r) T, b: proj(?r) T?, ?eq: (T, T) -> Bool) -> Bool {
+fn longer<T>(a: T in ?r, b: (T in ?r)?, ?eq: (T, T) -> Bool) -> Bool {
     return eq(a, b)
 }
 

@@ -1,12 +1,12 @@
 // [proj-root-none] A struct root that holds no place is an explicit `None`
 // root: a literal whose root is given only Copy scalars or owned
 // temporaries, a spread of such a value, and what is destructured from one. A field projecting a `None` root holds its value
-// owned (`proj(None) T` is `T`), read as a place in the struct.
-struct Pair<A, B>(a, b) { first: proj(a) A, second: proj(b) B }
-struct Mixed(r) { elem: proj(r) Str | Str }
-struct Cursor(s) { str: proj(s) Str, pos: Int }
-struct Maybe(r) { v: proj(r) Str? }
-struct Holder(r) { elem: proj(r) Str }
+// owned (`T in None` is `T`), read as a place in the struct.
+struct Pair<A, B>(a, b) { first: A in a, second: B in b }
+struct Mixed(r) { elem: Str in r | Str }
+struct Cursor(s) { str: Str in s, pos: Int }
+struct Maybe(r) { v: (Str in r)? }
+struct Holder(r) { elem: Str in r }
 
 fn label(n: Int) -> Str {
     return "#${n}"
@@ -45,10 +45,10 @@ fn spreads(c: Bool) -> None {
     let d = Cursor { str: "lit", pos: 0 }
     //~ type[Cursor(None)]
     type?(d)
-    //~ type[proj(d) Str]
+    //~ type[Str in d]
     type?(d.str)
     let { str: _str } = d
-    //~ type[proj(d) Str]
+    //~ type[Str in d]
     type?(_str)
     let _e = Cursor { ...d, pos: 3 }
     //~ type[Cursor(None)]
@@ -70,7 +70,7 @@ fn spreads(c: Bool) -> None {
     let e = Cursor { str: "lit", pos: 0 }
     let f = Cursor { str: "lat", pos: 1 }
     let { str: _x, pos: _ } = if c { e } else { f }
-    //~ type[proj(e | f) Str]
+    //~ type[Str in (e | f)]
     type?(_x)
     // A tail that never yields puts nothing in the root.
     let _b4 = Holder { elem: if c { s } else { unreachable!() } }
@@ -80,10 +80,10 @@ fn spreads(c: Bool) -> None {
     // its read is.
     let cs = List(e, f)
     for g in cs {
-        //~ type[proj(cs) Str]
+        //~ type[Str in cs]
         type?(g.str)
         let { str: _y, pos: _ } = g
-        //~ type[proj(cs) Str]
+        //~ type[Str in cs]
         type?(_y)
     }
     // A `None` root holds no place: a value holding one does not fit it.

@@ -45,7 +45,7 @@ fn main() [use] {
 struct Fighter canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
-platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn tally_by<T>(xs: List<T in ?root>, weight: (x: T) -> Int) [] -> Int => xs, weight
 
 fn main() [use] {
     use StdConsole()
@@ -63,7 +63,7 @@ fn main() [use] {
 struct Fighter canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
-platform fn last_of<T>(xs: List<proj(?root) T>) [] -> (proj(xs) proj(?root) T)? => xs
+platform fn last_of<T>(xs: List<T in ?root>) [] -> (T in ?root & xs)? => xs
 
 fn main() [use] {
     use StdConsole()
@@ -80,7 +80,7 @@ fn main() [use] {
 struct Fighter canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
-platform fn heal_by<T>(xs: List<proj(?root) Mut T>, f: (x: Mut T) -> None, w: (x: T) -> Int) [] -> None => xs, f, w
+platform fn heal_by<T>(xs: List<Mut T in ?root>, f: (x: Mut T) -> None, w: (x: T) -> Int) [] -> None => xs, f, w
 
 fn main() [use] {
     use StdConsole()
@@ -99,7 +99,7 @@ struct Unit canbe Mut { hp: Int }
 
 //~ refused[platform-tree:missing-host-file]
 //~ refused[rs-host-abi:concrete-element]
-platform fn total_hp(xs: List<proj(?r) Unit>) [] -> Int => xs
+platform fn total_hp(xs: List<Unit in ?r>) [] -> Int => xs
 
 fn main() [use] {
     use StdConsole()

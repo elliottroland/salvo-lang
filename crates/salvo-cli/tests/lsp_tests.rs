@@ -420,7 +420,7 @@ fn diagnostics_hover_and_shutdown() {
         .as_str()
         .unwrap_or_else(|| panic!("hover contents not markdown: {response}"));
     assert!(
-        value.starts_with("```salvo\nproj(xs) Str\n```"),
+        value.starts_with("```salvo\nStr in xs\n```"),
         "unexpected hover type line: {value}"
     );
     assert!(
@@ -489,9 +489,9 @@ fn diagnostics_hover_and_shutdown() {
     );
 
     // [proj-type] A value whose *declared* type already leads with a `proj`
-    // gets **one**, not two: `get` answers `(proj(list) T)?`, and the
+    // gets **one**, not two: `get` answers `(T in list)?`, and the
     // fate link says the same thing the type says. Reported by
-    // `demo/heap.sv` as `proj proj T?` (the heap plan's item 3, fixed
+    // `demo/heap.sv` as `((T in _) in _)?` (the heap plan's item 3, fixed
     // 2026-09-22) — a hover-only defect, since the checker's own type was
     // right all along.
     send(
@@ -523,7 +523,7 @@ fn diagnostics_hover_and_shutdown() {
         .as_str()
         .unwrap_or_else(|| panic!("hover contents not markdown: {response}"));
     assert!(
-        value.starts_with("```salvo\nproj(xs) Str?\n```"),
+        value.starts_with("```salvo\n(Str in xs)?\n```"),
         "the borrow should be stated once, with its root: {value}"
     );
     // …and the link's binding site is still named.
@@ -1953,9 +1953,9 @@ fn hover_works_in_a_std_shadowing_file() {
 }
 
 /// [proj-infer] [lsp-hover] A root on a nested position of the result
-/// renders where it is written — on the return type, `-> Mut List<proj(xs)
-/// T>` — and not again as a clause entry. The same holds inside a fn *type*,
-/// whose Display carries its own return type.
+/// renders where it is written — on the return type, `-> Mut List<T in
+/// xs>` — and not again as a clause entry. The same holds inside a fn
+/// *type*, whose Display carries its own return type.
 #[test]
 fn hover_renders_the_opaque_projection_on_the_return_type() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_opaque_proj");
@@ -1964,15 +1964,15 @@ fn hover_renders_the_opaque_projection_on_the_return_type() {
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
 struct View<T>(r) canbe Mut {
-    items: proj(r) List<T>,
+    items: List<T> in r,
     at: Int
 }
 
-fn borrowed<T>(xs: List<T>, keep: (T) -> Bool) -> Mut List<proj(xs) T> => xs, keep {
+fn borrowed<T>(xs: List<T>, keep: (T) -> Bool) -> Mut List<T in xs> => xs, keep {
     return filter(xs, keep)
 }
 
-fn total(c: List<Str>, ?pick: (c: List<Str>) -> Mut List<proj(c) Str>) -> Int => c {
+fn total(c: List<Str>, ?pick: (c: List<Str>) -> Mut List<Str in c>) -> Int => c {
     let sum = 0
     let p = pick(c)
     for s in p {
@@ -2004,21 +2004,21 @@ fn main() [use] {
     let diags = params["diagnostics"].as_array().unwrap();
     assert!(diags.is_empty(), "diagnostics: {params}");
 
-    // The fn declaration: the root on the return, no `proj` clause entry.
+    // The fn declaration: the root on the return, no `in` clause entry.
     let value = hover(&mut lsp, 30, &uri, 5, 4);
     assert!(
-        value.contains("-> Mut List<proj(xs) T>"),
+        value.contains("-> Mut List<T in xs>"),
         "expected the root on the return type: {value}"
     );
     assert!(
-        !value.contains("=> proj") && !value.contains(", proj(xs)"),
+        !value.contains("=> in") && !value.contains(", in xs"),
         "the lends must not repeat as a clause entry: {value}"
     );
 
     // The fn type: its Display carries the root on its own return.
     let value = hover(&mut lsp, 31, &uri, 9, 4);
     assert!(
-        value.contains("-> Mut List<proj(c) Str>"),
+        value.contains("-> Mut List<Str in c>"),
         "expected the fn type's own root: {value}"
     );
 
@@ -4725,7 +4725,7 @@ fn completion_labels(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u3
 /// Lines 0–13 of the sources that use it.
 const SIBLING_CURSOR: &str = "\
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -4855,7 +4855,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 1 struct Line { len: Int }
     // 2
     // 3 type Mark = Dot | Line {
-    // 4     fn weight(m: proj Mark) -> Int {
+    // 4     fn weight(m: Mark in ?root) -> Int {
     // 5         return 1
     // 6     }
     // 7 }
@@ -4863,7 +4863,7 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     // 9 fn total(m: Mark) -> Int => m {
     // 10     return weight(m) + m.weight() + weight@Mark(m)
     // 11 }
-    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: proj(?root) Mark) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
+    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: Mark in ?root) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
     let diags = set_text(&mut lsp, &uri, 4, text);
     assert!(diags.is_empty(), "[union body] {diags:?}");
     let loc = definition(&mut lsp, 10, &uri, 10, 12);
@@ -4871,10 +4871,10 @@ fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     let loc = definition(&mut lsp, 11, &uri, 10, 39);
     assert_eq!(loc["range"]["start"], json!({"line": 4, "character": 7}), "[union body] the selector: {loc}");
     let value = hover(&mut lsp, 12, &uri, 10, 12);
-    assert!(value.contains("fn weight(m: proj"), "[union body] {value}");
+    assert!(value.contains("fn weight(m: Mark in ?root)"), "[union body] {value}");
     let result = rename_at(&mut lsp, 13, &uri, 4, 8, "heft");
     let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[union body] {result}")));
-    assert!(renamed.contains("    fn heft(m: proj(?root) Mark) -> Int {"), "[union body] {renamed}");
+    assert!(renamed.contains("    fn heft(m: Mark in ?root) -> Int {"), "[union body] {renamed}");
     assert!(renamed.contains("return heft(m) + m.heft() + heft@Mark(m)"), "[union body] {renamed}");
     let diags = set_text(&mut lsp, &uri, 5, &renamed);
     assert!(diags.is_empty(), "[union body] the renamed program checks: {diags:?}\n{renamed}");
@@ -5118,8 +5118,8 @@ fn hover_shows_a_views_roots() {
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn main() [use] {

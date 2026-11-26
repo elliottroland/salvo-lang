@@ -259,7 +259,7 @@ fn go_total() -> Int {
 
 // The same function over a container with a *written* `iter`.
 struct Bag1 { items: List<Int> }
-struct BagNext(r) : Next<self, Int> canbe Mut { items: proj(r) List<Int>, at: Int }
+struct BagNext(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int }
 fn iter(bag: Bag1) -> Mut BagNext(bag) => bag {
     return Mut BagNext { items: bag.items, at: 0 }
 }
@@ -321,7 +321,7 @@ fn go_bag2() -> Int {
 
 // …or by a hand-written `iter` returning the named iterator struct.
 struct Bag3 : Iter<self, Bag3Iter, Int> { items: List<Int> }
-struct Bag3Iter(r) : Next<self, Int> canbe Mut { items: proj(r) List<Int>, at: Int }
+struct Bag3Iter(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int }
 fn iter(bag: Bag3) -> Mut Bag3Iter(bag) => bag {
     return Mut Bag3Iter { items: bag.items, at: 0 }
 }
@@ -357,7 +357,7 @@ fn next(b: Mut Both) -> Emitted Int | Finished => b: Mut {
 // `?Iter<C, It, T>`: `for x in c` mints with the `iter` implicit and drives
 // with the `next` beside it, and a call fills the pair from whatever `C`
 // turns out to be — an `iter fn`'s minter, a named struct's, or std's own.
-fn total_spread<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
+fn total_spread<C, It>(c: C, ?Iter<C, It in ?i, Int>) -> Int => c {
     let sum = 0
     for n in c {
         sum = sum + n
@@ -378,7 +378,7 @@ fn count_it<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
     }
     return n
 }
-fn count<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
+fn count<C, It>(c: C, ?Iter<C, It in ?i, Int>) -> Int => c {
     let p = iter(c)
     return count_it(p)
 }

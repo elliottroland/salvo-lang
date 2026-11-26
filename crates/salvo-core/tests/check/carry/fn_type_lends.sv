@@ -4,7 +4,7 @@
 // (`ListIter<T>(c)`). Neither writes anything.
 
 //--- an_opaque_slot_lends_without_saying_so
-fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int
+fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, T in ?e>) -> Int
 => c {
     let n = 0
     for _ in iter(c) {

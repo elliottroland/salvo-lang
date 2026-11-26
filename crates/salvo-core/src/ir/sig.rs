@@ -44,7 +44,7 @@ impl<'a> Sig<'a> {
 }
 
 /// [proj-root-slot] Whether the signature writes a root slot over the type
-/// variable `var`: `proj(?s) var`, the innermost projection over it written
+/// variable `var`: `var in ?s`, the innermost projection over it written
 /// with slots only, none of them a struct's root
 /// ([`slots_over_vars`]); or `var(?i)`, a rooted variable.
 pub fn slot_over(sig: Sig<'_>, var: &str) -> bool {
@@ -73,8 +73,8 @@ fn bare_name(link: &Ty) -> Option<&str> {
 }
 
 /// [proj-anchor] The handle parameters and the container parameter each
-/// names: `a: proj(c) Mut T` is `(a, c)` (indices into `params`). A slot
-/// (`proj(?r) Mut T`) is the caller's root, no anchor.
+/// names: `a: Mut T in c` is `(a, c)` (indices into `params`). A slot
+/// (`Mut T in ?r`) is the caller's root, no anchor.
 pub fn ref_anchors(sig: Sig<'_>) -> Vec<(usize, usize)> {
     sig.declared()
         .filter_map(|i| {
@@ -163,7 +163,7 @@ fn result_root_params(t: &Ty) -> Vec<usize> {
 }
 
 /// [proj-root-slot] The struct's root slots `field` looks into, by index:
-/// one for a `proj(a)` field, and for a field holding a value of a struct
+/// one for an `in a` field, and for a field holding a value of a struct
 /// with roots (`Window<T>(a)`, `List<Pair<T, U>(a, b)>`) the slot each of
 /// the held struct's roots names, in its order. Empty for a field that
 /// names no root of its struct.

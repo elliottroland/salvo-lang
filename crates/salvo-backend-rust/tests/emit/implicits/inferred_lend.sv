@@ -18,13 +18,13 @@
 // [proj-infer-fn-type] The signature it produces: **one** lifetime, shared by
 // the container and by the slot's matching parameter, so the pass the slot
 // mints can hold it.
-struct Stepped(r) : Next<self, proj(r) Str> canbe Mut {
-    items: proj(r) List<Str>,
+struct Stepped(r) : Next<self, Str in r> canbe Mut {
+    items: List<Str> in r,
     at: Int,
     step: Int
 }
 
-fn next(p: Mut Stepped(?r)) [] -> Emitted (proj(p) Str) | Finished => p: Mut {
+fn next(p: Mut Stepped(?r)) [] -> Emitted (Str in p) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -40,7 +40,7 @@ fn iter(list: List<Str>, step: Int) [] -> Mut Stepped(list) => list, step {
 // No root written on either slot.
 // Each lent parameter names its lifetime, and the slot takes both.
 //~ emits(main.rs): pub fn count<'k, 'c, C: Clone, K: Clone, It: Clone, T: Clone, __R0_>(c: &'c C, k: &'k K, iter: &mut dyn FnMut(&'c C, &'k K, &__R0_) -> It
-fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int
+fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, T in ?e>) -> Int
 => c, k {
     let n = 0
     for _ in iter(c, k) {
@@ -51,7 +51,7 @@ fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, p
 
 // The one-parameter case ties the same way.
 //~ emits(main.rs): pub fn total<'c, C: Clone, It: Clone, T: Clone, __R0_>(c: &'c C, iter: &mut dyn FnMut(&'c C, &__R0_) -> It
-fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int => c {
+fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, T in ?e>) -> Int => c {
     let n = 0
     for _ in iter(c) {
         n = n + 1

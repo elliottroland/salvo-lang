@@ -14,9 +14,9 @@ fn the_elements_of_a_map_walk(m: Map<Str, Int>, s: SortedMap<Int, Str>) [] -> In
         n = n + e.value
     }
     for { key, value } in s {
-        //~ type[proj Int]
+        //~ type[Int in _]
         type?(key)
-        //~ type[proj(s) Str]
+        //~ type[Str in s]
         type?(value)
         n = n + key + size(value)
     }

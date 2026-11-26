@@ -50,7 +50,7 @@ fn heal_first(squad: Mut List<Mut Player>) -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub fn names<T: Clone + crate::seq::Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(xs: &Vec<T>, to_str: &mut dyn FnMut(&__E0_) -> String, __r0_: &__R0_) -> String {
-fn names<T>(xs: List<proj(?root) T>, ?to_str: (T) -> Str) -> Str => xs {
+fn names<T>(xs: List<T in ?root>, ?to_str: (T) -> Str) -> Str => xs {
     //~ emits: let to_str: &mut dyn FnMut(&T) -> String = &mut |__x0_| to_str(__x0_.elem(&*__r0_));
     let out = Mut Str()
     for x in xs {
@@ -75,7 +75,7 @@ fn show(squad: Mut List<Mut Player>) -> Str {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub fn heal_all(ps: &mut Vec<usize>, __pr0_: &mut Vec<crate::main::Player>) {
-fn heal_all(ps: List<proj(?root) Mut Player>) -> None {
+fn heal_all(ps: List<Mut Player in ?root>) -> None {
     for p in ps {
         //~ emits: __pr0_[ps[__pi1__]].hp = 10i32;
         p.hp = 10
@@ -143,7 +143,7 @@ fn show(squad: Mut List<Mut Player>) [use] -> None {
 // inside a value is refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn idx<T>(p: Enumerated<proj(?root) T>(?l)) [] -> Int {
+fn idx<T>(p: Enumerated<T in ?root>(?l)) [] -> Int {
     return p.index
 }
 
@@ -203,7 +203,7 @@ fn show(squad: Mut List<Mut Player>) [use] -> None {
 // Kotlin runs it.
 struct Player canbe Mut { hp: Int }
 
-fn each_mut<T>(xs: List<proj(?root) T>, f: (x: Mut T) -> None) -> None => xs {
+fn each_mut<T>(xs: List<T in ?root>, f: (x: Mut T) -> None) -> None => xs {
     for x in xs {
         //~ refused[rs-canbe-proj:elem-written]
         f(x)
@@ -257,7 +257,7 @@ fn heal(squad: Mut List<Mut Player>, i: Int) -> None {
 // `copy(a)` there is the checker's `proj-type:owned-value`.)
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         return a
     }
@@ -279,7 +279,7 @@ fn one(squad: List<Player>, c: Bool) [use] -> None {
 // a handle into their container.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         return a
     }
@@ -306,7 +306,7 @@ fn main() -> None {
 // its positions.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         return a
     }
@@ -333,7 +333,7 @@ fn main() -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 struct Team canbe Mut { members: Mut List<Mut Player> }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         return a
     }
@@ -361,7 +361,7 @@ fn main() -> None {
 // `T` answering no `T` is no refusal.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn hp_or<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int {
+fn hp_or<T>(a: (T in ?r)?, d: T, f: (x: T) -> Int) -> Int {
     if a is None {
         return f(d)
     }
@@ -381,7 +381,7 @@ fn main() [use] {
 // own, which a borrow is not (Kotlin runs it and prints `9`).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn hp_take<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int => !d {
+fn hp_take<T>(a: (T in ?r)?, d: T, f: (x: T) -> Int) -> Int => !d {
     if a is None {
         return f(d)
     }
@@ -403,7 +403,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 //~ refused[rs-pos-list:unsupported]
 struct Hold(e) {
-    items: Mut List<proj(e) Mut Player>
+    items: Mut List<Mut Player in e>
 }
 
 fn main() [use] {
@@ -420,7 +420,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 //~ refused[rs-pos-list:unsupported]
 struct Hold(e) {
-    items: (Mut List<proj(e) Mut Player>)?
+    items: (Mut List<Mut Player in e>)?
 }
 
 fn main() [use] {
@@ -441,7 +441,7 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 90 })
     let hurt = filter(squad, (p) -> p.hp < 50)
-    let heal = (h: Mut List<proj(squad) Mut Player>) -> size(h)
+    let heal = (h: Mut List<Mut Player in squad>) -> size(h)
     //~ refused[rs-pos-list:unsupported]
     println(heal(hurt))
 }
@@ -454,10 +454,10 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 //~ refused[rs-pos-list:unsupported]
 struct Meter(e) {
-    f: (h: Mut List<proj(e) Mut Player>) -> Int
+    f: (h: Mut List<Mut Player in e>) -> Int
 }
 
-fn apply(squad: List<Mut Player>, hurt: Mut List<proj(squad) Mut Player>, f: (h: Mut List<proj(squad) Mut Player>) -> Int) -> Int {
+fn apply(squad: List<Mut Player>, hurt: Mut List<Mut Player in squad>, f: (h: Mut List<Mut Player in squad>) -> Int) -> Int {
     //~ refused[rs-pos-list:unsupported]
     return f(hurt)
 }
@@ -466,7 +466,7 @@ fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "ann", hp: 3 }, Mut Player { name: "bo", hp: 90 })
     let hurt = filter(squad, (p) -> p.hp < 50)
-    println(apply(squad, hurt, (h: Mut List<proj(squad) Mut Player>) -> size(h)))
+    println(apply(squad, hurt, (h: Mut List<Mut Player in squad>) -> size(h)))
 }
 
 //--- two_lists_of_positions_in_two_roots_take_a_root_each
@@ -475,7 +475,7 @@ fn main() [use] {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: (xs: &mut Vec<T>, ys: &mut Vec<U>, f: &mut dyn FnMut(&mut __E0_, &mut __E1_), __r0_: &mut __R0_, __r1_: &mut __R1_) {
-fn zip_heal<T, U>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+fn zip_heal<T, U>(xs: Mut List<T in ?a>, ys: Mut List<U in ?b>, f: (x: Mut T, y: Mut U) -> None) -> None {
     for i in range(0, size(xs)) {
         let x = get(xs, i)
         let y = get(ys, i)
@@ -503,7 +503,7 @@ fn main() -> None {
 // (Kotlin runs it).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn zip_heal<T, U>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+fn zip_heal<T, U>(xs: Mut List<T in ?a>, ys: Mut List<U in ?b>, f: (x: Mut T, y: Mut U) -> None) -> None {
     for i in range(0, size(xs)) {
         let x = get(xs, i)
         let y = get(ys, i)
@@ -531,7 +531,7 @@ fn main() -> None {
 // it).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn heal_both<T>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) T>, g: (x: Mut T) -> None) -> None {
+fn heal_both<T>(xs: Mut List<T in ?a>, ys: Mut List<T in ?b>, g: (x: Mut T) -> None) -> None {
     for i in range(0, size(xs)) {
         let x = get(xs, i) ?: return
         g(x)
@@ -557,7 +557,7 @@ fn main() -> None {
 // it; the `Mut List<…>` form renders, above).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn zip_heal<T, U>(xs: List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+fn zip_heal<T, U>(xs: List<T in ?a>, ys: List<U in ?b>, f: (x: Mut T, y: Mut U) -> None) -> None {
     for i in range(0, size(xs)) {
         let x = get(xs, i)
         let y = get(ys, i)
@@ -586,7 +586,7 @@ fn main() -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub fn count(squad: &mut Vec<crate::Player>, hurt: &mut Vec<usize>) -> i32 {
-fn count(squad: List<Mut Player>, hurt: Mut List<proj(squad) Mut Player>) -> Int {
+fn count(squad: List<Mut Player>, hurt: Mut List<Mut Player in squad>) -> Int {
     for p in hurt { p.hp = p.hp + 100 }
     return size(hurt)
 }

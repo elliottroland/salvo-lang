@@ -20,7 +20,7 @@ fn main() [use] {
 
 //--- a_programs_own_adaptor_declaring_its_roots_takes_one_too
 // [proj-struct-rooted-field] The same shape written by the program: its
-// `T` is the elements' representation, `proj(e) T` spelled `T`.
+// `T` is the elements' representation, `T in e` spelled `T`.
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ emits: pub struct Picking<It, T, E, __R0_> {
@@ -28,14 +28,14 @@ struct Player canbe Mut { name: Str, hp: Int }
 //~|     pub step: std::sync::Arc<dyn Fn(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> + Send + Sync>,
 //~|     pub keep: std::sync::Arc<dyn Fn(&E, &T, &__R0_) -> bool + Send + Sync>,
 //~| }
-struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, proj(e) T, [E]> canbe Mut {
+struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (proj(e) T) | Finished
-    keep: (x: proj(e) T) [E] -> Bool
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    keep: (x: T in e) [E] -> Bool
 }
 
 //~ emits: pub fn next<It, T: Clone, E: Clone, __R0_>(e_: &E, t: &mut crate::Picking<It, T, E, __R0_>, __r0_: &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> {
-fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (proj(?e) T) | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
@@ -50,8 +50,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emit
 
 fn picking<It canbe linear, T, [E]>(
     it: It(?i),
-    keep: (x: proj(?e) T) [E] -> Bool,
-    ?Next<It, proj(?e) T, [E]>
+    keep: (x: T in ?e) [E] -> Bool,
+    ?Next<It, T in ?e, [E]>
 ) [] -> Mut Picking<It, T, [E]>(?i, ?e) => !it, !keep {
     return Mut Picking<It, T, [E]>(i, e) { src: it, step: copy(next), keep: keep }
 }
@@ -113,7 +113,7 @@ fn main() [use] {
 
 //--- the_identity_mapping_answers_positions_in_the_bundle
 // [rs-slot-root] [proj-struct-rooted-field] `Mapping<It, T, U, [E]>(i, e,
-// u)`'s `f` answers `proj(u) U`: at a call putting `u` in the elements'
+// u)`'s `f` answers `U in u`: at a call putting `u` in the elements'
 // root, a lambda answering the element it is given (the identity mapping)
 // answers the position it is handed, so the loop writes through the
 // source's places.
@@ -145,13 +145,13 @@ fn main() [use] {
 
 //--- a_joined_element_answered_by_a_programs_fn_is_refused
 // [rs-generic-proj] [proj-type-var] `either(hurt, b)` joins `squad` and
-// `bench` (`T := proj(squad | bench) Mut Player`); its body answers a
+// `bench` (`T := Mut Player in (squad | bench)`); its body answers a
 // projection of a parameter it does not anchor, and a list of positions is
 // given to it.
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ refused[rs-loc:returns-non-anchor-handle]
-fn either<T>(list: List<T>, d: T) -> proj(d) T => list, d {
+fn either<T>(list: List<T>, d: T) -> T in d => list, d {
     return d
 }
 

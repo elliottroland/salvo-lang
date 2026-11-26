@@ -1,5 +1,5 @@
 // An owned value is not a place: where the type says the answer is a
-// `proj(…) T` the call binds to a root, a copy, a computed value or a named
+// `T in …` the call binds to a root, a copy, a computed value or a named
 // one answered there is in none of the caller's places
 // [proj-mixed] [proj-readonly-return] [proj-root-slot].
 
@@ -9,7 +9,7 @@
 // data, where it was refused only by the backend).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         //~ error[proj-type:owned-value]
         return copy(a)
@@ -32,12 +32,12 @@ fn one(squad: Mut List<Mut Player>, c: Bool) [use] -> None {
 // `outer` answer what `helper` answers, and raise nothing of their own.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn helper<T>(x: proj(?s) T) -> proj(?s) T {
+fn helper<T>(x: T in ?s) -> T in ?s {
     //~ error[proj-type:owned-value]
     return copy(x)
 }
 
-fn pick<T>(a: proj(?r) T) -> proj(?r) T {
+fn pick<T>(a: T in ?r) -> T in ?r {
     return helper(a)
 }
 
@@ -52,12 +52,12 @@ fn outer(squad: Mut List<Mut Player>) [use] -> None {
 //--- a_fn_value_s_owned_answer_and_a_consumed_value_are_refused
 // [proj-mixed] [proj-readonly-return] `f` answers an owned `T`, and `d` is
 // the caller's value moved in: neither is a place in what `x` is in.
-fn h2<T>(x: proj(?s) T, f: (y: T) -> T) -> proj(?s) T {
+fn h2<T>(x: T in ?s, f: (y: T) -> T) -> T in ?s {
     //~ error[proj-type:owned-value]
     return f(x)
 }
 
-fn h5<T>(x: proj(?s) T, d: T) -> proj(?s) T
+fn h5<T>(x: T in ?s, d: T) -> T in ?s
 => !d {
     //~ error[proj-type:owned-value]
     return d
@@ -66,12 +66,12 @@ fn h5<T>(x: proj(?s) T, d: T) -> proj(?s) T
 //--- a_join_with_an_owned_arm_is_refused
 // [proj-mixed] [proj-root-slot] A pick or an `if` joining the place with a
 // copy answers an owned value on one path.
-fn pk<T>(a: proj(?r) T, b: proj(?r) T?) -> proj(?r) T {
+fn pk<T>(a: T in ?r, b: (T in ?r)?) -> T in ?r {
     //~ error[proj-type:owned-value]
     return b ?: copy(a)
 }
 
-fn pi<T>(a: proj(?r) T, c: Bool) -> proj(?r) T {
+fn pi<T>(a: T in ?r, c: Bool) -> T in ?r {
     //~ error[proj-type:owned-value]
     return if c { a } else { copy(a) }
 }
@@ -82,11 +82,11 @@ fn pi<T>(a: proj(?r) T, c: Bool) -> proj(?r) T {
 // owned. A fn answering its argument itself (`same`) is the place.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+fn h3<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s) -> T in ?s {
     return f(x)
 }
 
-fn same<T>(y: proj(?r) T) -> proj(?r) T {
+fn same<T>(y: T in ?r) -> T in ?r {
     return y
 }
 
@@ -97,7 +97,7 @@ fn copied(squad: Mut List<Mut Player>) -> None {
     w.hp = 1
 }
 
-fn h4<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T | T) -> proj(?s) T | T {
+fn h4<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s | T) -> T in ?s | T {
     return f(x)
 }
 
@@ -118,7 +118,7 @@ fn kept(squad: Mut List<Mut Player>) -> None {
 // root: an owned value there is refused.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn first(f: (ys: Mut List<Mut Player>) -> proj(ys) Mut Player, l: Mut List<Mut Player>) -> None {
+fn first(f: (ys: Mut List<Mut Player>) -> Mut Player in ys, l: Mut List<Mut Player>) -> None {
     let w = f(l)
     w.hp = 1
 }
@@ -135,7 +135,7 @@ fn built(squad: Mut List<Mut Player>) -> None {
 // too; the parameter itself is the place.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+fn h3<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s) -> T in ?s {
     return f(x)
 }
 
@@ -199,19 +199,18 @@ fn captured_read_only(squad: List<Player>) [use] -> None {
 //--- places_and_free_values_still_check
 // [proj-mixed] [proj-root-slot] The parameter answered back is a place,
 // written or read-only; a body returning its parameter, `pick`'s natural
-// body, `copy`, and an answer that binds its own slot (`map`'s `proj(?u)
-// U`, bound to `None` by the lambda) all check.
+// body, `copy`, and an answer that binds its own slot (`map`'s `U in ?u`, bound to `None` by the lambda) all check.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn h3<T>(x: proj(?s) T, f: (y: proj(?s) T) -> proj(?s) T) -> proj(?s) T {
+fn h3<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s) -> T in ?s {
     return f(x)
 }
 
-fn same<T>(a: proj(?r) T) -> proj(?r) T {
+fn same<T>(a: T in ?r) -> T in ?r {
     return a
 }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         return a
     }

@@ -8,7 +8,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T> {
     //~ error[proj-type:rootless]
-    deque: proj Mut Deque<T>,
+    deque: Mut Deque<T> in _,
     from: Int
 }
 
@@ -22,7 +22,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -31,7 +31,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -66,7 +66,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Array<T> canbe Mut, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -93,7 +93,7 @@ fn main() -> None {
 }
 
 struct Peek<T>(d) {
-    deque: proj(d) Deque<T>,
+    deque: Deque<T> in d,
     from: Int
 }
 
@@ -123,7 +123,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -132,7 +132,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -167,7 +167,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -176,7 +176,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -200,7 +200,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -209,7 +209,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -236,7 +236,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -245,7 +245,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -272,7 +272,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) canbe Mut {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -281,7 +281,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Mut Window<T>(d) {
     return Mut Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -317,14 +317,14 @@ fn main() -> None {
 struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -364,7 +364,7 @@ fn main() -> None {
 struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -399,7 +399,7 @@ fn windows() -> None {
 struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -409,7 +409,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
 fn sub<T>(w: Window<T>(?d), from: Int, len: Int) -> Window<T>(w) {
     return Window { deque: w.deque, from: w.from + from, len: len }
 }
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -437,7 +437,7 @@ fn main() -> None {
 // `let` annotation from its initializer, a type argument from what the
 // list is given.
 struct Cursor(l) {
-    at: proj(l) Int
+    at: Int in l
 }
 
 //~ error[proj-root-slot:unsaid]
@@ -510,13 +510,13 @@ fn counted(xs: List<Int>) -> Int {
 //--- a_writable_view_has_one_root
 // [proj-root] A result's view whose struct root is one of several places
 // is refused when the struct writes through that root, as a write through
-// `proj(a | b) Mut X` is; a view that only reads may be one of several.
+// `Mut X in (a | b)` is; a view that only reads may be one of several.
 struct View(d) {
-    items: proj(d) Mut List<Int>
+    items: Mut List<Int> in d
 }
 
 struct Look(d) {
-    items: proj(d) List<Int>
+    items: List<Int> in d
 }
 
 //~ error[proj-root:several-view]
@@ -537,7 +537,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Deque<T>,
+    deque: Deque<T> in d,
     from: Int
 }
 

@@ -107,7 +107,7 @@ fn boxed(b: Mut Box<Healthy Mut P>) -> None => b: Mut {
 // view.
 struct S2 canbe Mut { b: Mut Box<Healthy Mut P> }
 
-struct V(r) { p: proj(r) Mut P }
+struct V(r) { p: Mut P in r }
 
 fn view(p: Mut P) -> V(p) {
     return V { p: p }
@@ -263,7 +263,7 @@ fn fresh() -> Healthy Mut P {
 }
 
 // A view over the field: the write lands in it.
-struct V(r) { p: proj(r) Mut P }
+struct V(r) { p: Mut P in r }
 
 fn view(p: Mut P) -> V(p) {
     return V { p: p }
@@ -279,7 +279,7 @@ fn aliased(h: Mut H) -> None => h: Mut {
 
 // A view's own projection field declared with the qualifier: the view's
 // declaration fixes it.
-struct W(r) { p: proj(r) Healthy Mut P }
+struct W(r) { p: Healthy Mut P in r }
 
 fn view_healthy(p: Healthy Mut P) -> W(p) {
     return W { p: p }
@@ -296,7 +296,7 @@ fn viewed() -> None {
 // projects.
 struct Q canbe Mut { b: Healthy Mut P }
 
-struct VQ(r) { q: proj(r) Mut Q }
+struct VQ(r) { q: Mut Q in r }
 
 fn view_q(q: Mut Q) -> VQ(q) {
     return VQ { q: q }

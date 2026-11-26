@@ -1,7 +1,7 @@
 // ===== the written root on a nested position [proj-infer] =====
 
 // [proj-infer] What `filter`'s written root **buys**, over std's own
-// declaration: `-> Mut List<proj(it) T>` names the pass as the only
+// declaration: `-> Mut List<T in it>` names the pass as the only
 // source, so a later mutation of something the *predicate* captured leaves
 // the filtered view standing. Without the root the conservative fallback
 // links the result to every kept argument — the callback included — and

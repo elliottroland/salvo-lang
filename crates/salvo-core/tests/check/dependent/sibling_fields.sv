@@ -17,7 +17,7 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 }
 
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -61,7 +61,7 @@ fn a_nested_destructured_field_roots_to_the_sibling_local(held: Held) [] -> Char
     type?(pos)
     // `Held` declares no roots, so the cursor it holds lives where `held`
     // does, read or destructured.
-    //~ type[proj(held) Str]
+    //~ type[Str in held]
     type?(str)
     let _c = held.cur
     //~ type[Cursor(held)]
@@ -470,7 +470,7 @@ fn an_elements_index_is_not_the_lists(strs: List<Str>) [] -> None => strs {
 
 // Two fields bound out of a value that holds a borrow are two values, as
 // its two field reads are.
-struct Doc(r) { str: proj(r) Str, a: Str, b: Str }
+struct Doc(r) { str: Str in r, a: Str, b: Str }
 
 fn fields_beside_a_held_borrow(s: Str) [] -> None => s {
     let d = Doc { str: s, a: "abcdef", b: "" }

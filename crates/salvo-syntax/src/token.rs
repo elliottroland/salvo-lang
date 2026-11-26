@@ -76,13 +76,16 @@ pub enum TokenKind {
     KwTry,
     KwTrue,
     KwFalse,
-    /// [obligation-spelling] `proj` — the borrow obligation, in type
-    /// positions and deduction entries (`proj(p)`).
+    /// [obligation-spelling] `proj` — reserved: the projection meta
+    /// assertions `proj?(x)` and `proj!(x: roots)`, and the refused `canbe
+    /// proj`. A projection type is written `T in root` [proj-type].
     KwProj,
-    /// [proj-handle] `ref` — a handle into a named container, in type
-    /// positions (`proj(c) Mut T`). The mutable-element-handle flavour of a
-    /// projection; `proj` is the read-only flavour.
+    /// `ref` — reserved, with no grammar: the internal name of a position
+    /// ([`crate::positions::POSITION`]), which no program can write.
     KwRef,
+    /// [proj-root-const] `const` — reserved: the constant root (`Str in
+    /// const`), and later constant bindings.
+    KwConst,
     /// [obligation-spelling] `once` — the at-most-once obligation.
     KwOnce,
     /// [obligation-spelling] `linear` — the exactly-once obligation:
@@ -108,6 +111,7 @@ pub enum TokenKind {
     PipePipe, // ||
     PipeGt,   // |> — the [expr-pipe] pipe operator
     AmpAmp,   // &&
+    Amp,      // & — a projection chain's links [proj-type]
     Question, // ? — the first token of an [op-elvis] run (`?`, `??`, …)
     Bang,     // !
     Eq,       // =
@@ -195,6 +199,7 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     // `linear` before `struct` and in `canbe linear` bounds.
     ("proj", TokenKind::KwProj),
     ("ref", TokenKind::KwRef),
+    ("const", TokenKind::KwConst),
     ("once", TokenKind::KwOnce),
     ("linear", TokenKind::KwLinear),
 ];
@@ -249,6 +254,7 @@ impl TokenKind {
             TokenKind::PipePipe => "||",
             TokenKind::PipeGt => "|>",
             TokenKind::AmpAmp => "&&",
+            TokenKind::Amp => "&",
             TokenKind::Question => "?",
             TokenKind::Bang => "!",
             TokenKind::Eq => "=",

@@ -132,7 +132,7 @@ struct P canbe Mut { hp: Int }
 
 qualifier Fresh<T> for List<T>
 
-fn each_mut<T>(xs: Mut List<proj(?root) T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+fn each_mut<T>(xs: Mut List<T in ?root>, f: (x: Mut T) -> None) -> None => xs: Mut {
     for x in xs {
         f(x)
     }

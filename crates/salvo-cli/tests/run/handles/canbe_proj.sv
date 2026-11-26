@@ -1,9 +1,9 @@
-// [proj-type-var] [proj-root-slot] A generic over `List<proj(?root) T>`
+// [proj-type-var] [proj-root-slot] A generic over `List<T in ?root>`
 // takes lists of projections: read-only ones, and places, whose writes
 // reach the root; an owned list binds the slot to `None`.
 
 //--- a_generic_over_read_only_projections
-fn names<T>(xs: List<proj(?root) T>, ?to_str: (T) -> Str) -> Str => xs {
+fn names<T>(xs: List<T in ?root>, ?to_str: (T) -> Str) -> Str => xs {
     let out = Mut Str()
     for x in xs {
         append(out, to_str(x))
@@ -32,7 +32,7 @@ fn main() [use] {
 // a list-of-places parameter: on Rust the positions travel with their root.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn names<T>(xs: List<proj(?root) T>, ?to_str: (T) -> Str) -> Str => xs {
+fn names<T>(xs: List<T in ?root>, ?to_str: (T) -> Str) -> Str => xs {
     let out = Mut Str()
     for x in xs {
         append(out, to_str(x))
@@ -41,7 +41,7 @@ fn names<T>(xs: List<proj(?root) T>, ?to_str: (T) -> Str) -> Str => xs {
     return out
 }
 
-fn heal_all(ps: List<proj(?root) Mut Player>) -> None {
+fn heal_all(ps: List<Mut Player in ?root>) -> None {
     for p in ps {
         p.hp = 10
     }
@@ -107,7 +107,7 @@ fn main() [use] {
 //--- a_writing_lambda_at_a_mut_callback
 struct Player canbe Mut { hp: Int }
 
-fn each_mut<T>(xs: Mut List<proj(?root) T>, f: (x: Mut T) -> None) -> None => xs: Mut {
+fn each_mut<T>(xs: Mut List<T in ?root>, f: (x: Mut T) -> None) -> None => xs: Mut {
     for x in xs {
         f(x)
     }
@@ -161,7 +161,7 @@ fn main() [use] {
 // `squad`, `names` to `None`.
 struct Player canbe Mut { hp: Int }
 
-fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int => list {
+fn total<T>(list: List<T in ?root>, f: (x: T) -> Int) -> Int => list {
     let n = 0
     for x in list {
         n = n + f(x)

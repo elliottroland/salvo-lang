@@ -1,5 +1,5 @@
 // [rs-place] A locator answering a place of its own `T` held as a list's
-// or a deque's element (`proj(xs) T`) takes `Placed<__M_>` on `T`, answers
+// or a deque's element (`T in xs`) takes `Placed<__M_>` on `T`, answers
 // `T::Place<usize>` and wraps each path it computes `T::place_in`. Every
 // call spells the marker: `Stored` for a Copy scalar (the call answers the
 // value, with no locator step), the caller's own `__M_` where a `Placed`
@@ -11,13 +11,13 @@ struct Player canbe Mut { hp: Int }
 
 //~ emits: pub fn second<T: Clone + crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>> {
 //~|     return crate::std_core_list::get_platform_::<_, __M_>(xs, 1i32);
-fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
 }
 
 // A search answers the place it found.
 //~ emits: return Some(T::place_in(&*xs, __li1__));
-fn first_where<T>(xs: List<T>, keep: (x: T) -> Bool) -> proj(xs) T? => xs {
+fn first_where<T>(xs: List<T>, keep: (x: T) -> Bool) -> (T in xs)? => xs {
     for x in xs {
         if keep(x) {
             return x
@@ -55,7 +55,7 @@ fn second_then<T>(xs: List<T>, f: (x: T) -> Int) -> Int {
 
 //~ emits: pub fn second_on<T: Clone + crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>> {
 //~|     return crate::second::<_, __M_>(xs);
-fn second_on<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second_on<T>(xs: List<T>) -> (T in xs)? => xs {
     return second(xs)
 }
 
@@ -63,12 +63,12 @@ fn second_on<T>(xs: List<T>) -> proj(xs) T? => xs {
 // passed `Owned` under the body's own bound, then wrapped.
 //~ emits: let __h1__: usize = crate::second::<_, crate::seq::Owned>(xs).expect("salvo: value is absent at main:22:27");
 //~|     return Some(T::place_in(&*xs, __h1__));
-fn second_kept<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second_kept<T>(xs: List<T>) -> (T in xs)? => xs {
     let p = second(xs) ?: unreachable!()
     return p
 }
 
-fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
 }
 

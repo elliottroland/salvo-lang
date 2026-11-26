@@ -288,7 +288,7 @@ pub fn fn_call(
         ("Mut_List", _) => "vec![]".to_string(),
         // `T?` is physical here, so an out-of-range index must produce
         // `None` rather than panic. The element is **borrowed**
-        // (`Option<&T>`): `get` declares `(proj(list) T)?`, and a
+        // (`Option<&T>`): `get` declares `(T in list)?`, and a
         // caller that needs ownership says `copy` [copy-opt-in]. (Until
         // 2026-09-11 every read cloned, even one that only tested `None`.)
         ("get", Some("[]")) => {
@@ -305,7 +305,7 @@ pub fn fn_call(
                 format!("{}.get({})", a(0), index(1))
             }
         }
-        // `first` is a derived return (`proj(list)`), so it
+        // `first` is a derived return (`in list`), so it
         // borrows rather than clones [proj-readonly-return].
         ("first", Some("[]")) => format!("{}.first()", a(0)),
         ("size", Some("[]")) => {

@@ -1,6 +1,6 @@
-// [when-proj-subject] A `when` over a borrowed union, `proj (A | B)`, matches
+// [when-proj-subject] A `when` over a borrowed union, `(A | B) in _`, matches
 // the union's arms, and each arm stays borrowed: inside `is A` the subject is
-// a `proj A`, whose fields read as borrows. It is exhaustive over the arms
+// a `A in _`, whose fields read as borrows. It is exhaustive over the arms
 // like any `when` [when-exhaustive], and what a borrow may not do — be
 // mutated, be moved — it may not do narrowed either [proj-readonly].
 
@@ -12,7 +12,7 @@ type ABC = A | B | C
 
 fn len(s: Str) [] -> Int => s { return s.size() }
 
-fn plain(v: proj(?root) ABC) [] -> Int {
+fn plain(v: ABC in ?root) [] -> Int {
     return when v {
         is A { v.x + len(v.name) }
         is B { len(v.s) }
@@ -21,7 +21,7 @@ fn plain(v: proj(?root) ABC) [] -> Int {
 }
 
 // A union head, a binding, and the binding form over a borrowed subject.
-fn heads(v: proj(?root) ABC) [] -> Str {
+fn heads(v: ABC in ?root) [] -> Str {
     return when v {
         is A a { a.name }
         is B | C { "other" }
@@ -36,7 +36,7 @@ fn bound(xs: List<ABC>) [] -> Str => xs {
 }
 
 // A branch that leaves takes its arms with it [is-narrow-guard].
-fn guard(v: proj(?root) ABC) [] -> Int {
+fn guard(v: ABC in ?root) [] -> Int {
     when v {
         is C { return 0 }
         is A | B { }
@@ -74,14 +74,14 @@ struct A { x: Int }
 struct B {}
 type AB = A | B
 
-fn missing(v: proj(?root) AB) [] -> Int {
+fn missing(v: AB in ?root) [] -> Int {
     //~ error[when-exhaustive:missing-arms]
     return when v {
         is A { v.x }
     }
 }
 
-fn dead(v: proj(?root) AB) [] -> Int {
+fn dead(v: AB in ?root) [] -> Int {
     return when v {
         is A | B { 0 }
         //~ error[when-exhaustive:dead-branch]
@@ -89,7 +89,7 @@ fn dead(v: proj(?root) AB) [] -> Int {
     }
 }
 
-fn several(v: proj(?root) AB) [] -> Int {
+fn several(v: AB in ?root) [] -> Int {
     return when v {
         //~ error[is-union:binding]
         is A | B both { 0 }
@@ -105,7 +105,7 @@ fn keep(a: A) [] -> None => !a {}
 
 fn bump(a: Mut A) [] -> None => a: Mut { a.x = a.x + 1 }
 
-fn moves(v: proj(?root) AB) [] -> None {
+fn moves(v: AB in ?root) [] -> None {
     when v {
         is A {
             //~ error[call-resolve:no-overload]
@@ -153,25 +153,25 @@ fn walk() [] -> Int {
 }
 
 //--- a_borrow_of_a_union_is_a_union_of_borrows
-// `proj (A | B) <: (proj A) | (proj B)`: a borrow of a union is a borrow of
+// `(A | B) in _ <: (A in _) | (B in _)`: a borrow of a union is a borrow of
 // whichever arm it holds.
 struct A {}
 struct B {}
 
-fn whole(v: proj(?root) (A | B)) [] -> Int {
+fn whole(v: (A | B) in ?root) [] -> Int {
     return when v {
         is A { 0 }
         is B { 1 }
     }
 }
 
-fn arms(v: (proj(?root) A) | (proj(?root) B)) [] -> Int {
+fn arms(v: (A in ?root) | (B in ?root)) [] -> Int {
     return when v {
         is A { 0 }
         is B { 1 }
     }
 }
 
-fn forward(v: proj(?root) (A | B)) [] -> Int {
+fn forward(v: (A | B) in ?root) [] -> Int {
     return arms(v)
 }

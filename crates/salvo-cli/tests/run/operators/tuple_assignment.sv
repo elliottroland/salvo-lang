@@ -24,7 +24,7 @@ fn main() [use] -> None {
 
 //--- a_claimed_pair_rewritten
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

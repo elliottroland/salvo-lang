@@ -293,6 +293,40 @@ fn is_message_union(arms: &[Type]) -> bool {
     message_effects(arms).is_some()
 }
 
+/// [proj-type] A projection type's links (outermost first) and the type
+/// they follow, its other qualifiers kept: `Mut Player in squad` is
+/// the link `in squad` over `Mut Player`. `None` for a type that is no
+/// projection.
+pub fn split_in(t: &Type) -> Option<(Vec<TypeRef>, Type)> {
+    let is_proj = |q: &TypeRef| crate::positions::is_projection(&q.name.name);
+    match t {
+        Type::Named { qualifiers, base } if qualifiers.iter().any(is_proj) => {
+            let (links, rest): (Vec<TypeRef>, Vec<TypeRef>) = qualifiers.iter().cloned().partition(is_proj);
+            // The parentheses counted on the base are the whole type's.
+            let mut base = base.clone();
+            base.span = base.span.ungrouped();
+            Some((links, Type::Named { qualifiers: rest, base }))
+        }
+        Type::QualifiedGroup { qualifiers, base, span } if qualifiers.iter().any(is_proj) => {
+            let (links, rest): (Vec<TypeRef>, Vec<TypeRef>) = qualifiers.iter().cloned().partition(is_proj);
+            let inner = if rest.is_empty() {
+                (**base).clone()
+            } else {
+                Type::QualifiedGroup { qualifiers: rest, base: base.clone(), span: span.ungrouped() }
+            };
+            Some((links, inner))
+        }
+        _ => None,
+    }
+}
+
+/// [proj-type] Whether the type before an `in` needs parentheses: a union
+/// (whose last arm the `in` would take), a type ending in a fn type's
+/// return, or a spread. A group, a tuple or an optional does not.
+fn in_inner_needs_parens(t: &Type) -> bool {
+    t.parens() == 0 && (matches!(t, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(t))
+}
+
 /// [fmt-author-breaks] Where one arm of a union ends and the next begins.
 fn union_gaps(arms: &[Type]) -> Vec<(u32, u32)> {
     arms.windows(2).map(|w| (w[0].span().end, w[1].span().start)).collect()
@@ -866,7 +900,9 @@ impl<'n> Printer<'n> {
     /// where they are; and outside both, where the parser needs a pair to
     /// read the break, they get one of the printer's.
     fn is_tests(&mut self, checks: &[&[TypeRef]], binding: Option<&Ident>, head: Span, anchor: Span) {
-        let gaps: Vec<(u32, u32)> = checks.windows(2).filter_map(|w| Some((w[0].last()?.span.end, w[1].first()?.span.start))).collect();
+        // [proj-mixed] A test's `in` link follows its refs, so a test's
+        // extent is its refs' widest.
+        let gaps: Vec<(u32, u32)> = checks.windows(2).filter_map(|w| Some((w[0].iter().map(|r| r.span.end).max()?, w[1].iter().map(|r| r.span.start).min()?))).collect();
         let written = head.parens;
         let added = u8::from(written == 0 && checks.len() > 1 && self.group == 0 && self.written_broken(anchor, &gaps));
         let parens = written + added;
@@ -882,7 +918,12 @@ impl<'n> Printer<'n> {
         }
         let breakable = checks.len() > 1 && self.group > 0;
         self.bar_list(checks, anchor, &gaps, breakable, |p, i, check| {
-            p.list(check, " ", |p, r| p.type_ref(r));
+            let (links, refs): (Vec<&TypeRef>, Vec<&TypeRef>) = check.iter().partition(|r| crate::positions::is_projection(&r.name.name));
+            p.list(&refs, " ", |p, r| p.type_ref(r));
+            for (k, l) in links.iter().rev().enumerate() {
+                p.push(if k == 0 { " in " } else { " & " });
+                p.in_link(l);
+            }
             if let (0, Some(b)) = (i, binding) {
                 p.push(" ");
                 p.ident(b);
@@ -2561,9 +2602,14 @@ impl<'n> Printer<'n> {
             }
             DeductionKind::Proj(sources) => {
                 target(self);
-                self.push(": proj(");
-                self.list(sources, ", ", |p, id| p.ident(id));
-                self.push(")");
+                self.push(": in ");
+                if let [one] = sources.as_slice() {
+                    self.ident(one);
+                } else {
+                    self.push("(");
+                    self.list(sources, " | ", |p, id| p.ident(id));
+                    self.push(")");
+                }
             }
             DeductionKind::Preserve(quals) => {
                 target(self);
@@ -2619,6 +2665,27 @@ impl<'n> Printer<'n> {
 
     fn ty_inner(&mut self, t: &Type) {
         let s = self.at();
+        // [proj-type] A projection is written after its type: `Mut Player
+        // in squad`, its links innermost first.
+        if let Some((links, rest)) = split_in(t) {
+            let paren = in_inner_needs_parens(&rest);
+            if paren {
+                self.push("(");
+            }
+            self.group += u32::from(paren);
+            self.ty(&rest);
+            self.group -= u32::from(paren);
+            if paren {
+                self.push(")");
+            }
+            for (i, l) in links.iter().rev().enumerate() {
+                self.push(if i == 0 { " in " } else { " & " });
+                self.in_link(l);
+            }
+            let e = self.at();
+            self.record(t.span(), s, e, s, e);
+            return;
+        }
         match t {
             Type::Named { qualifiers, base } => {
                 // [actor-message] `Message<E>` is written `message[E]`.
@@ -2675,7 +2742,7 @@ impl<'n> Printer<'n> {
             }
             Type::Spread { inner, .. } => {
                 self.push("...");
-                let paren = inner.parens() == 0 && (matches!(**inner, Type::Union { .. }) || ends_in_fn(inner));
+                let paren = inner.parens() == 0 && (matches!(**inner, Type::Union { .. }) || ends_in_fn(inner) || split_in(inner).is_some());
                 if paren {
                     self.push("(");
                 }
@@ -2704,7 +2771,7 @@ impl<'n> Printer<'n> {
                 // [ast-print] A prefix qualifier binds tighter than `?`
                 // (`Mut Str?` is `(Mut Str)?`), so only a union, a spread and
                 // a type ending in a fn type's return need them.
-                let paren = elem.parens() == 0 && (matches!(**elem, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(elem));
+                let paren = elem.parens() == 0 && (matches!(**elem, Type::Union { .. } | Type::Spread { .. }) || ends_in_fn(elem) || split_in(elem).is_some());
                 if paren {
                     self.push("(");
                 }
@@ -2739,6 +2806,20 @@ impl<'n> Printer<'n> {
         }
         let e = self.at();
         self.record(t.span(), s, e, s, e);
+    }
+
+    /// [proj-type] One link after `in`: its root, its roots bracketed
+    /// (`(a | b)`), or `_` for none (an `is` test's any root).
+    fn in_link(&mut self, l: &TypeRef) {
+        match l.from.as_slice() {
+            [] => self.push("_"),
+            [one] => self.ident(one),
+            many => {
+                self.push("(");
+                self.list(many, " | ", |p, id| p.ident(id));
+                self.push(")");
+            }
+        }
     }
 
     fn type_ref(&mut self, r: &TypeRef) {

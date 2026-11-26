@@ -115,7 +115,7 @@ fn a_claim_lost_by_mutation(xs: Mut List<Int>) [] -> None => xs: Mut {
 
 // A call that may mutate a cursor strips the claims read from it.
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

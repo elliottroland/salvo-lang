@@ -1,4 +1,4 @@
-// Borrowing, without references: a *projection* (`proj(c) T`) is a view of a
+// Borrowing, without references: a *projection* (`T in c`) is a view of a
 // place inside a value `c` someone else owns. It is read-only unless its
 // element type carries `Mut`, and then it is a **handle**: a write through it
 // changes the place. Two handles that name the same container are what a
@@ -29,13 +29,13 @@ struct Fighter canbe Mut {
 // ===== 1. a read projection =====
 
 // Searches a roster and lends back what it found. The result type says what
-// the value *is*: `proj(roster) Fighter` — the element itself, borrowed from
+// the value *is*: `Fighter in roster` — the element itself, borrowed from
 // the parameter. Nothing is copied, and the caller's list keeps owning it.
 //
 // `return roster` would be a different sentence: returning a parameter *moves*
 // it, because a return value is owned by the caller. A projection is how you
 // hand back access without handing over ownership.
-fn named(roster: List<Fighter>, name: Str) -> (proj(roster) Fighter)? => roster, name {
+fn named(roster: List<Fighter>, name: Str) -> (Fighter in roster)? => roster, name {
     for f in roster {
         if f.name == name {
             return f
@@ -45,13 +45,13 @@ fn named(roster: List<Fighter>, name: Str) -> (proj(roster) Fighter)? => roster,
 }
 
 // A **view**: an owned struct that holds a borrow. The struct declares *that*
-// it projects (`roster: proj List<Fighter>`), each literal says *what*. It is
+// it projects (`roster: List<Fighter> in _`), each literal says *what*. It is
 // an ordinary value — mutable in place, movable, storable — except that it may
 // not outlive what it borrows, which the compiler tracks without anything
 // being written on `window` below.
 struct Window(r) canbe Mut {
     // The roster this window looks into.
-    roster: proj(r) List<Fighter>
+    roster: List<Fighter> in r
     // Where it is looking.
     at: Int
 }
@@ -63,7 +63,7 @@ fn window(roster: List<Fighter>) -> Mut Window(roster) => roster {
 // The window lends on: the element is a projection of `w`, which projects the
 // roster. Two links, one borrow — and `peek` needs no `Mut`, since reading
 // through a view is not a mutation of it.
-fn peek(w: Window(?r)) -> (proj(w) Fighter)? => w {
+fn peek(w: Window(?r)) -> (Fighter in w)? => w {
     return get(w.roster, w.at)
 }
 
@@ -76,12 +76,12 @@ fn heal(f: Mut Fighter) -> None => f: Mut {
     return None
 }
 
-// A lender of your own: `-> proj(squad) Mut Fighter` says the result is a
+// A lender of your own: `-> Mut Fighter in squad` says the result is a
 // handle into `squad`. The shape to look at in the generated Rust: the loop
 // becomes an indexed one and the found *position* travels out
 // (`wounded(squad: &Vec<Fighter>) -> Option<usize>`), so no reference
 // outlives the search.
-fn wounded(squad: List<Mut Fighter>) -> (proj(squad) Mut Fighter)? {
+fn wounded(squad: List<Mut Fighter>) -> (Mut Fighter in squad)? {
     for f in squad {
         if f.hp < 10 {
             return f
@@ -116,7 +116,7 @@ fn duel(a: Mut Fighter, d: Mut Fighter) -> None => a: Mut, d: Mut {
 
 // ===== 4. handles that share a container =====
 
-// `proj(c)` on a parameter is the other answer: `a` and `d` are both handles
+// `in c` on a parameter is the other answer: `a` and `d` are both handles
 // into `c`, so this function *means* to accept two handles that might be one
 // element — no caller needs a proof, and the self-strike case is legal. The
 // container is a parameter like any other, and the caller must hand in
@@ -127,7 +127,7 @@ fn duel(a: Mut Fighter, d: Mut Fighter) -> None => a: Mut, d: Mut {
 // programmer writes the `i == j` case as a second function. The Rust backend
 // renders `strike` as the container once plus a position per handle, so the
 // aliasing is *exact*: both positions index the same storage.
-fn strike(c: List<Mut Fighter>, a: proj(c) Mut Fighter, d: proj(c) Mut Fighter) -> None {
+fn strike(c: List<Mut Fighter>, a: Mut Fighter in c, d: Mut Fighter in c) -> None {
     a.energy = a.energy - 1
     d.hp = d.hp - 2
     return None
@@ -141,11 +141,11 @@ struct Squad canbe Mut {
     members: List<Mut Fighter>
 }
 
-// Any number of handles may name one container — one `proj(members)` per
+// Any number of handles may name one container — one `in members` per
 // parameter, not one relation per pair. At the call the container is a field
 // path, `team.members`, and the handles travel *beside the container they
 // came from*.
-fn rotate(members: List<Mut Fighter>, from: proj(members) Mut Fighter, to: proj(members) Mut Fighter) -> None {
+fn rotate(members: List<Mut Fighter>, from: Mut Fighter in members, to: Mut Fighter in members) -> None {
     from.energy = from.energy - 1
     to.energy = to.energy + 1
     return None
@@ -206,7 +206,7 @@ fn main() [use] {
     w.at = 1
     println("1. window at ${w.at}: ${(peek(w) ?: unreachable!()).name}")
 
-    // `filter` answers `Mut List<proj Fighter>` — a list *of borrows*,
+    // `filter` answers `Mut List<Fighter in _>` — a list *of borrows*,
     // holding a borrow of the pass it walked. Nothing was copied to build it.
     let pass = iter(roster)
     let standing = filter(pass, (f: Fighter) -> {
@@ -287,7 +287,7 @@ fn main() [use] {
 
     // No proof anywhere, and none needed: `strike` names the container.
     strike(squad, get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())
-    // …including the case `proj(c)` exists for: one fighter, both roles,
+    // …including the case `in c` exists for: one fighter, both roles,
     // spending its own energy on itself.
     strike(squad, get(squad, i) ?: unreachable!(), get(squad, i) ?: unreachable!())
     println("4. ${(get(squad, 0) ?: unreachable!()).hp} hp / ${(get(squad, 0) ?: unreachable!()).energy} energy after striking itself")

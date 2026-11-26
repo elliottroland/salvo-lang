@@ -1,4 +1,4 @@
-// Mixed unions (`proj(xs) Str | Str`): a view's arm and an owned arm of one
+// Mixed unions (`Str in xs | Str`): a view's arm and an owned arm of one
 // type, compared and handed on as the value their arm holds.
 
 //--- a_mixed_value_at_an_element_variable_is_its_arms_value
@@ -13,7 +13,7 @@ fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool {
     return eq(a, b)
 }
 
-fn pick(xs: List<Str>, i: Int) -> proj(xs) Str | Str | None => xs {
+fn pick(xs: List<Str>, i: Int) -> Str in xs | Str | None => xs {
     if i > 5 { return None }
     return get(xs, i) ?: label(i)
 }
@@ -40,7 +40,7 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn twin<T>(a: proj(?r) T, b: proj(?r) T, ?to_str: (T) -> Str) -> Str {
+fn twin<T>(a: T in ?r, b: T in ?r, ?to_str: (T) -> Str) -> Str {
     return "${to_str(a)}/${to_str(b)}"
 }
 
@@ -49,7 +49,7 @@ fn main() [use] {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 1) ?: unreachable!())
     //~ emits: salvo.std.core.list.contains(ms, w,
     println(contains(ms, w))

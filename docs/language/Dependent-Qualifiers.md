@@ -106,10 +106,10 @@ export qualifier Idx<C>(c: C) for Int {
 }
 
 // The optional read: no claim, so it may answer nothing.
-export platform fn get<T>(list: List<T>, index: Int) -> (proj(list) T)?
+export platform fn get<T>(list: List<T>, index: Int) -> (T in list)?
 
 // The total read: the claim did the checking, so there is no `None` arm.
-export fn get<T>(list: List<T>, index: Idx(list) Int) -> proj(list) T
+export fn get<T>(list: List<T>, index: Idx(list) Int) -> T in list
 ```
 
 A signature fills the slot with a sibling parameter: `Idx(list)` names the
@@ -321,7 +321,7 @@ or build a new value with both fields:
 
 ```salvo
 struct Parsing(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -381,7 +381,7 @@ qualifier SpanOf(str: Str) for Span {
     }
 }
 
-fn substr(str: Str, at: SpanOf(str) Span) -> proj(str) Str     // total, a slice
+fn substr(str: Str, at: SpanOf(str) Span) -> Str in str     // total, a slice
 ```
 
 A single claim over a two-field struct carries the cross-field fact

@@ -98,7 +98,7 @@ const PASS: &str = "__p_";
 enum Hold {
     /// Owned, as written: a Copy scalar, whose copy is free [copy-scalar-free].
     Owned,
-    /// Borrowed whole: `proj T` [proj-field].
+    /// Borrowed whole: `T in _` [proj-field].
     Whole,
 }
 
@@ -192,8 +192,8 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // The parser has reported a missing name.
     let pass_name = f.iter_state_name.clone()?;
     // [iter-fn] [proj-root-slot] The pass struct's roots: every parameter it
-    // borrows, by the parameter's name (`struct Pass<T>(xs) { xs: proj(xs)
-    // List<T> }`), so the minter answers `Pass<T>(xs)` and the step's
+    // borrows, by the parameter's name (`struct Pass<T>(xs) { xs: List<T>
+    // in xs }`), so the minter answers `Pass<T>(xs)` and the step's
     // parameter writes a slot per root.
     let pass_roots: Vec<Ident> = f
         .params
@@ -249,7 +249,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
 
     // [iter-fn] The struct holds **every** parameter (user decision
     // 2026-10-20, R5): a Copy scalar owned, anything else borrowed whole
-    // (`proj(p) T`, in its root `p`), so the struct's shape is a function of
+    // (`T in p`, in its root `p`), so the struct's shape is a function of
     // the header and not of what the step happens to read. The borrow makes
     // the iterator a view of the value [proj-field], so the value cannot be
     // written while the iterator lives [proj-infer].
@@ -279,7 +279,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         let ty = if matches!(hold, Hold::Owned) {
             p.ty.clone()
         } else {
-            // [proj-field] `proj(p) T`: the iterator projects the value,
+            // [proj-field] `T in p`: the iterator projects the value,
             // in the struct's root of the parameter's name.
             proj_of(&p.ty, &p.name.name, field_span)
         };
@@ -533,7 +533,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     };
     rewrite.block(&mut next_body);
     // [iter-yield-proj] An `iter fn` emitting borrowed elements names the
-    // *parameter* as their source (`Emitted (proj(list) T)`); in the
+    // *parameter* as their source (`Emitted (T in list)`); in the
     // generated `next` the value is reached through the iterator, so the
     // source is the struct parameter — the borrow chains through its `proj`
     // field to the value the caller holds. [qual-depend] A dependent claim
@@ -1428,7 +1428,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
     walk_block(body, reserved, out);
 }
 
-/// [proj-field] `ty` under a `proj(root)` qualifier: the pass struct's
+/// [proj-field] `ty` under an `in root` qualifier: the pass struct's
 /// borrowed field type.
 fn proj_of(ty: &Type, root: &str, span: Span) -> Type {
     let mut proj = type_ref("proj", span);
@@ -1452,7 +1452,7 @@ fn is_copy_scalar(ty: &Type) -> bool {
     crate::is_copy_scalar_type(ty)
 }
 
-/// [iter-yield-proj] Renames the source of every `proj(old)` in `ty` to
+/// [iter-yield-proj] Renames the source of every `in old` in `ty` to
 /// `new`, in place.
 fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
     fn in_ref(r: &mut TypeRef, old: &str, new: &str) {

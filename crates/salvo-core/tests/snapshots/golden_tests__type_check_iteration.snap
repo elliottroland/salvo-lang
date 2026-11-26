@@ -142,7 +142,7 @@ struct Bag : Iter<self, BagIter, Int> {
 // The iterator struct of `iter fn iter`, generated from it [iter-fn].
 struct BagIter(bag) : Next<self, Int> canbe Mut {
     // The `bag` being iterated — borrowed, so the iterator is a view of it [proj-field]: nothing is copied at the mint, and the value cannot be moved or mutated while the iterator lives [iter-fn].
-    bag: proj(bag) Bag
+    bag: Bag in bag
     at: Int
 }
 
@@ -234,7 +234,7 @@ fn sum_of<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
 // `?Iter<C, It, T>` is the same over a *source*: it brings in the `iter` that
 // mints an `It` and the `next` that drives it, so a combinator can take the
 // container itself — a `Bag`, a `List`, anything with an `iter`.
-fn total<C, It>(c: C, ?Iter<C, proj(?i) It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?Iter<C, It in ?i, Int>) -> Int => c {
     let total: Int = 0
     for n in c #{local iter, local next} {
         total = plus@std.core.basic(total, n)
@@ -310,7 +310,7 @@ fn main() [use] {
     println@std.core.console("5. list: ${to_str@std.core.basic(size@std.core.list<Int>(doubled#{as List<Int>}))} doubled, ${to_str@std.core.basic(size@std.core.list<Int>(odd#{as List<Int>}))} odd, total ${to_str@std.core.basic(total)}")
 
     let words: NonEmpty List<Str> = List@std.core.list<Str>("ann", "bo", "carol")
-    let lengths: Mut List<Int> = map@std.core.seq<ListIter<Str>(words), proj(words) Str, Int, ()>(iter@std.core.list<Str>(words), (w: proj(words) Str) -> size@std.core.string(w#{as Str}), next = next@std.core.list)
+    let lengths: Mut List<Int> = map@std.core.seq<ListIter<Str>(words), Str in words, Int, ()>(iter@std.core.list<Str>(words), (w: Str in words) -> size@std.core.string(w#{as Str}), next = next@std.core.list)
     println@std.core.console("5. lengths: ${to_str@std.core.basic(reduce@std.core.seq<ListIter<Int>(lengths), Int, Int, ()>(iter@std.core.list<Int>(lengths#{as List<Int>}), 0, (acc: Int, n: Int) -> plus@std.core.basic(acc, n), next = next@std.core.list))}")
 
     // `filter` returns a *view* of the elements it keeps, so what it walks

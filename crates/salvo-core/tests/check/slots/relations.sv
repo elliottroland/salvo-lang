@@ -1,16 +1,16 @@
 // The type relations read roots (design §3.9): a projection fits where
-// every root it names is named too (`proj(a) T` fits `proj(a | b) T`, never
+// every root it names is named too (`T in a` fits `T in (a | b)`, never
 // the reverse), a container whose elements are written holds exactly its
 // roots, a read-only one widens them, and `type!` stays exact.
 
 //--- a_projection_fits_a_parameter_naming_more_roots
-// [proj-type] A `proj(a)` value at a `proj(a | b)` parameter fits; the
+// [proj-type] An `in a` value at an `in (a | b)` parameter fits; the
 // reverse, and another root, do not.
-fn both(a: List<Str>, b: List<Str>, x: proj(a | b) Str) -> Int => a, b, x {
+fn both(a: List<Str>, b: List<Str>, x: Str in (a | b)) -> Int => a, b, x {
     return size(x)
 }
 
-fn one(a: List<Str>, b: List<Str>, x: proj(a) Str) -> Int => a, b, x {
+fn one(a: List<Str>, b: List<Str>, x: Str in a) -> Int => a, b, x {
     return size(x)
 }
 
@@ -29,22 +29,22 @@ fn calls(xs: List<Str>, ys: List<Str>, c: Bool) -> None {
 }
 
 //--- a_written_container_holds_its_roots_exactly
-// [proj-type] A writable `Mut List<proj(xs) Str>` refuses an element of
+// [proj-type] A writable `Mut List<Str in xs>` refuses an element of
 // another root (the slot joins `{xs, ys}`, which the list's exact element
-// type refuses); a read-only `List<proj(a | b) Str>` takes a list of
-// `proj(a)` elements, and a `List<proj(a) Str>` no wider one.
-fn reads_ab(a: List<Str>, b: List<Str>, xs: List<proj(a | b) Str>) -> Int => a, b, xs {
+// type refuses); a read-only `List<Str in (a | b)>` takes a list of
+// `in a` elements, and a `List<Str in a>` no wider one.
+fn reads_ab(a: List<Str>, b: List<Str>, xs: List<Str in (a | b)>) -> Int => a, b, xs {
     return size(xs)
 }
 
-fn reads_a(a: List<Str>, b: List<Str>, xs: List<proj(a) Str>) -> Int => a, b, xs {
+fn reads_a(a: List<Str>, b: List<Str>, xs: List<Str in a>) -> Int => a, b, xs {
     return size(xs)
 }
 
 fn lists(xs: List<Str>, ys: List<Str>) -> None {
     let p = get(xs, 0) ?: return
     let y = get(ys, 0) ?: return
-    let only: Mut List<proj(xs) Str> = Mut List()
+    let only: Mut List<Str in xs> = Mut List()
     add(only, p)
     //~ error[proj-type:root-mismatch]
     add(only, y)
@@ -52,7 +52,7 @@ fn lists(xs: List<Str>, ys: List<Str>) -> None {
     let _j = reads_a(xs, ys, only)
     //~ error[proj-type:root-mismatch]
     let _i = reads_a(ys, xs, only)
-    let wide: Mut List<proj(xs | ys) Str> = Mut List()
+    let wide: Mut List<Str in (xs | ys)> = Mut List()
     add(wide, p)
     add(wide, y)
     //~ error[proj-type:root-mismatch]
@@ -68,7 +68,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -95,7 +95,7 @@ struct Player canbe Mut { name: Str, hp: Int }
 
 fn annotated(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) -> None => squad: Mut, other: Mut {
     //~ error[proj-local:root-mismatch]
-    let a: proj(squad) Mut Player = get(other, 0) ?: return
+    let a: Mut Player in squad = get(other, 0) ?: return
     a.hp = 1
 }
 
@@ -105,12 +105,12 @@ fn annotated(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) -> None =
 fn asserts(xs: List<Str>, ys: List<Str>, c: Bool) -> None {
     let p = get(xs, 0) ?: return
     let _q = if c { p } else { get(ys, 0) ?: return }
-    type!(p: proj(xs) Str)
-    type!(_q: proj(xs | ys) Str)
+    type!(p: Str in xs)
+    type!(_q: Str in (xs | ys))
     //~ error[type-assert:mismatch]
-    type!(p: proj(xs | ys) Str)
+    type!(p: Str in (xs | ys))
     //~ error[type-assert:mismatch]
-    type!(_q: proj(xs) Str)
+    type!(_q: Str in xs)
 }
 
 //--- an_unannotated_local_fixes_its_roots_at_its_initializer
@@ -127,11 +127,11 @@ fn last_of(names: List<Str>, others: List<Str>) [Console] -> None {
 }
 
 fn last_of_either(names: List<Str>, others: List<Str>) [Console] -> None {
-    let best: proj(names | others) Str = get(names, 0) ?: return
+    let best: Str in (names | others) = get(names, 0) ?: return
     for n in others {
         best = n
     }
-    //~ type[proj(names | others) Str]
+    //~ type[Str in (names | others)]
     type?(best)
     println(best)
 }
@@ -149,12 +149,12 @@ fn swapped(names: List<Str>, others: List<Str>) [Console] -> None {
 //--- overloads_do_not_differ_by_roots
 // [fn-overload-rank] [proj-type] Two overloads that differ only in the
 // roots a parameter names are one signature: no overload ranks on roots.
-fn f(a: List<Str>, b: List<Str>, x: proj(a) Str) -> Int => a, b, x {
+fn f(a: List<Str>, b: List<Str>, x: Str in a) -> Int => a, b, x {
     return 1
 }
 
 //~ error[fn-overload-return:duplicate-fn]
-fn f(a: List<Str>, b: List<Str>, x: proj(b) Str) -> Int => a, b, x {
+fn f(a: List<Str>, b: List<Str>, x: Str in b) -> Int => a, b, x {
     return 2
 }
 
@@ -168,10 +168,10 @@ fn f(a: List<Str>, b: List<Str>, x: proj(b) Str) -> Int => a, b, x {
 struct Player canbe Mut { name: Str, hp: Int }
 
 effect Pick {
-    fn both<T>(a: proj(?k) T, b: proj(?k) T) -> proj(?k) T => a, b
+    fn both<T>(a: T in ?k, b: T in ?k) -> T in ?k => a, b
 }
 
-fn view<T>(x: proj(?r) T) -> proj(?r) T => x {
+fn view<T>(x: T in ?r) -> T in ?r => x {
     //~ warning[assert-fn:todo]
     return todo!()
 }
@@ -179,7 +179,7 @@ fn view<T>(x: proj(?r) T) -> proj(?r) T => x {
 fn members(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) [Pick] -> None => squad: Mut, other: Mut {
     let p = get(squad, 0) ?: return
     let _w = both(p, p, k = squad)
-    //~ type[proj(squad) Mut Player]
+    //~ type[Mut Player in squad]
     type?(_w)
     //~ error[proj-root-slot:override-disagrees]
     let _z = both(p, p, k = other)
@@ -201,7 +201,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -230,7 +230,7 @@ fn main() -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn annotated(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) -> None => squad: Mut, other: Mut {
-    let a: proj(squad) Mut Player = get(squad, 0) ?: return
+    let a: Mut Player in squad = get(squad, 0) ?: return
     //~ error[var-no-widen:assign-mismatch]
     a = get(other, 0) ?: return
     a.hp = 1
@@ -239,11 +239,11 @@ fn annotated(squad: Mut List<Mut Player>, other: Mut List<Mut Player>) -> None =
 fn nested(xs: List<Str>, ys: List<Str>) -> None {
     let yv = filter(ys, (s) -> true)
     //~ error[var-let-infer:annotation-mismatch]
-    let _l: List<proj(xs) Str> = yv
+    let _l: List<Str in xs> = yv
 }
 
-fn result(a: List<Str>, b: List<Str>) -> Mut List<proj(a) Str> => a, b {
-    let out: Mut List<proj(b) Str> = Mut List()
+fn result(a: List<Str>, b: List<Str>) -> Mut List<Str in a> => a, b {
+    let out: Mut List<Str in b> = Mut List()
     let y = get(b, 0) ?: return Mut List()
     add(out, y)
     //~ error[fn-syntax:return-mismatch]
@@ -256,7 +256,7 @@ fn result(a: List<Str>, b: List<Str>) -> Mut List<proj(a) Str> => a, b {
 struct Player canbe Mut { name: Str, hp: Int }
 
 effect Tally {
-    fn tally<T>(list: List<proj(?root) T>, ?to_str: (x: T) -> Str) -> Int => list
+    fn tally<T>(list: List<T in ?root>, ?to_str: (x: T) -> Str) -> Int => list
 }
 
 fn to_str(p: Player) -> Str {
@@ -275,8 +275,8 @@ fn uses(squad: Mut List<Mut Player>) [Tally] -> None => squad: Mut {
 // field written through a value whose roots are said takes a projection of
 // its root only. A literal names each root from the fields projecting it.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 struct Cell canbe Mut { v: Int }
@@ -284,7 +284,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) canbe Mut {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 

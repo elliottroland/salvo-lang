@@ -1,7 +1,7 @@
 // [proj-generic-lend] [implicit-resolve] A generic implicit over values
 // lent from a projection resolves to the element's function: `same`'s `T`
 // binds the element `get(hurt, i)` projects, and `contains`'s binds
-// `proj(squad) Mut P`; both fills find the program's `eq(a: P, b: P)`, the
+// `Mut P in squad`; both fills find the program's `eq(a: P, b: P)`, the
 // only `eq` over a `P` (std declares none for a struct), so a fill that
 // found nothing would be refused.
 
@@ -20,7 +20,7 @@ fn lent(squad: Mut List<Mut P>) -> None => squad: Mut {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let a = get(hurt, 0) ?: return
     let b = get(hurt, 1) ?: return
-    //~ type[proj(squad) Mut P]
+    //~ type[Mut P in squad]
     type?(a)
     let _s = same(a, b)
     //~ type[Bool]

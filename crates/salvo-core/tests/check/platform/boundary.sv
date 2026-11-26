@@ -23,38 +23,38 @@ struct Box { v: Str }
 struct Unit canbe Mut { hp: Int }
 struct Team canbe Mut { captain: Mut Unit, bench: Mut List<Mut Unit> }
 
-platform fn best(t: Team, i: Int) [] -> proj(t) Mut Unit => t, i
-platform fn peek(b: Box) [] -> proj(b) Str => b
-platform fn pick(units: List<Mut Unit>, i: Int) [] -> (proj(units) Mut Unit)? => units, i
-platform fn first_of<T>(xs: List<T>) [] -> (proj(xs) T)? => xs
+platform fn best(t: Team, i: Int) [] -> Mut Unit in t => t, i
+platform fn peek(b: Box) [] -> Str in b => b
+platform fn pick(units: List<Mut Unit>, i: Int) [] -> (Mut Unit in units)? => units, i
+platform fn first_of<T>(xs: List<T>) [] -> (T in xs)? => xs
 platform fn into<C>(
 //~ error[platform-proj:generic-root]
-    c: C, unit: proj(c) Mut Unit
+    c: C, unit: Mut Unit in c
 ) [] -> None => c, unit
 //~ error[platform-proj:generic-root]
-platform fn look<C>(c: C) [] -> proj(c) Str => c
+platform fn look<C>(c: C) [] -> Str in c => c
 
 // [platform-proj] Projections of a concrete type inside a parameter's type
 // are accepted as a Salvo fn's are (the Rust backend refuses them in host
 // code, `rs-host-abi:concrete-element`). A projection parameter itself is
 // materialized at the call.
-platform fn total_hp(xs: List<proj(?r) Unit>) [] -> Int => xs
-platform fn total_hp_of(xs: Array<proj(?r) Mut Unit>) [] -> Int => xs
-platform fn named(xs: List<(Str, proj(?r) Unit)>) [] -> Int => xs
-platform fn hp(u: proj(?r) Unit) [] -> Int => u
+platform fn total_hp(xs: List<Unit in ?r>) [] -> Int => xs
+platform fn total_hp_of(xs: Array<Mut Unit in ?r>) [] -> Int => xs
+platform fn named(xs: List<(Str, Unit in ?r)>) [] -> Int => xs
+platform fn hp(u: Unit in ?r) [] -> Int => u
 
 // [platform-proj] Places are opaque elements to a generic host, whatever it
 // is given beside them: a callback (the compiler resolves each element for
 // it), a callback inside a list, a slotted set, an implicit group, a struct
 // holding a callback. A place lent to a bare kept `T` is materialized.
-platform fn tally<T>(xs: List<proj(?root) T>) [] -> Int => xs
-platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
-platform fn tally_each<T>(xs: List<proj(?root) T>, weights: List<(x: T) -> Int>) [] -> Int => xs, weights
-platform fn tally_ranked<T>(xs: List<proj(?root) T>, ?Ordered<T>) [] -> Int => xs
-platform fn tally_set<T !canbe Mut>(xs: List<proj(?root) T>, seen: Set<proj(?root) T>(?hash, ?eq)) [] -> Int => xs, seen
+platform fn tally<T>(xs: List<T in ?root>) [] -> Int => xs
+platform fn tally_by<T>(xs: List<T in ?root>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn tally_each<T>(xs: List<T in ?root>, weights: List<(x: T) -> Int>) [] -> Int => xs, weights
+platform fn tally_ranked<T>(xs: List<T in ?root>, ?Ordered<T>) [] -> Int => xs
+platform fn tally_set<T !canbe Mut>(xs: List<T in ?root>, seen: Set<T in ?root>(?hash, ?eq)) [] -> Int => xs, seen
 struct Weigher<T> { f: (x: T) -> Int }
-platform fn tally_weigher<T>(xs: List<proj(?root) T>, w: Weigher<proj(?root) T>) [] -> Int => xs, w
-platform fn tally_values<K !canbe Mut, V>(m: Map<proj(?k) K, proj(?v) V>(?hash, ?eq)) [] -> Int => m
+platform fn tally_weigher<T>(xs: List<T in ?root>, w: Weigher<T in ?root>) [] -> Int => xs, w
+platform fn tally_values<K !canbe Mut, V>(m: Map<K in ?k, V in ?v>(?hash, ?eq)) [] -> Int => m
 platform fn weigh<T>(x: T) [] -> Int => x
 fn hp_of(u: Unit) -> Int { return u.hp }
 
@@ -73,7 +73,7 @@ fn use_tally(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
     //~ error[implicit-resolve:no-fit]
     //~ error[generic-canbe-mut:binds-mut]
     println(tally_set(hurt, Set()))
-    let by_name = Mut Map<Str, proj(units) Mut Unit>()
+    let by_name = Mut Map<Str, Mut Unit in units>()
     println(tally_values(by_name))
     let u = get(units, 0) ?: return
     println(weigh(u))
@@ -83,10 +83,10 @@ fn use_tally(words: List<Str>, units: List<Mut Unit>) [Console] -> None {
 
 // [platform-proj] A Salvo fn passing its slot on to host code is a call
 // checked against the host's signature, one hop or more.
-fn names<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) -> Int {
+fn names<T>(xs: List<T in ?root>, weight: (x: T) -> Int) -> Int {
     return tally_by(xs, weight)
 }
-fn names_twice<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) -> Int {
+fn names_twice<T>(xs: List<T in ?root>, weight: (x: T) -> Int) -> Int {
     return names(xs, weight) + names(xs, weight)
 }
 

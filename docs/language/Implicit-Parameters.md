@@ -66,7 +66,7 @@ A function you supply fits the position as a function passed by name does
 * it may ask less of its argument by a claim, so a `render_row(xs:
   List<Int>)` fills `?to_str: (x: NonEmpty List<Int>) -> Str`;
 * an owned parameter it keeps may read a borrow, so std's `hash` of a `Str`
-  fills `?hash: (x: proj Str) -> Long` for a set of views;
+  fills `?hash: (x: Str in _) -> Long` for a set of views;
 * but it must take `Mut` where the position passes `Mut`.
 
 A resolved implicit is exactly the function value you would get by passing
@@ -309,10 +309,10 @@ A struct can state that its type parameter must come with a bundle, using a
 *type's*, not each function's:
 
 ```salvo
-// std.core.array: the iterator an array is walked by. `: Next<self, proj(l) T>` is the
+// std.core.array: the iterator an array is walked by. `: Next<self, T in l>` is the
 // obligation: this struct comes with a `next`, and `self` names the struct.
-export struct ArrayIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) Array<T>,
+export struct ArrayIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: Array<T> in l,
     at: Int
 }
 ```

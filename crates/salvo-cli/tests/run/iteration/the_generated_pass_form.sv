@@ -56,7 +56,7 @@ fn main() [use] {
 //--- the_deduction_clause_projections
 
 struct View(r) canbe Mut {
-    items: proj(r) List<Int>,
+    items: List<Int> in r,
     at: Int
 }
 
@@ -64,12 +64,12 @@ fn view(items: List<Int>) -> Mut View(items) {
     return Mut View { items: items, at: 0 }
 }
 
-fn repoint(v: Mut View(?r), other: List<Int>) -> None => v: Mut, v.items: proj(other) {
+fn repoint(v: Mut View(?r), other: List<Int>) -> None => v: Mut, v.items: in other {
     v.items = other
     v.at = 0
 }
 
-fn either(a: List<Int>, b: List<Int>, flag: Bool) -> proj(a | b) List<Int> {
+fn either(a: List<Int>, b: List<Int>, flag: Bool) -> List<Int> in (a | b) {
     if flag {
         return a
     }
@@ -144,7 +144,7 @@ struct Box<T> {
     items: List<T>
 }
 
-iter fn iter<T>(b: Box<T>) -> Emitted (proj(b) T) | Finished {
+iter fn iter<T>(b: Box<T>) -> Emitted (T in b) | Finished {
     state BoxIter {
         at: Int = 0
     }

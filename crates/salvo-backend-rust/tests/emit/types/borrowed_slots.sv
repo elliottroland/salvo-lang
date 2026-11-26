@@ -31,7 +31,7 @@ fn named(e: Entity?) -> Str {
     return "nobody"
 }
 
-fn view(s: Str?) -> (proj(s) Str)? => s {
+fn view(s: Str?) -> (Str in s)? => s {
     return s
 }
 
@@ -78,7 +78,7 @@ fn main() [use] {
 }
 
 //--- unions_of_borrows
-// [proj-opt-slot] [rs-opt-borrow] Unions of borrows: a `proj Mut A | B`
+// [proj-opt-slot] [rs-opt-borrow] Unions of borrows: a `Mut A in _ | B`
 // value, an owned union and an optional `get` all reach kept `A | B` and
 // `(A | B)?` parameters, which bind, narrow and pass the union on; a `Mut A
 // | Mut B` parameter is mutated through its arm; `copy` of a borrowed union

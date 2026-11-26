@@ -31,7 +31,7 @@ fn drop_entry(e: Entry) [Console] -> None => !e {
     close(handle)
 }
 
-fn length(s: proj(?root) Segment) [] -> Int {
+fn length(s: Segment in ?root) [] -> Int {
     let { from: { x: x0, y: y0 }, to: { x: x1, y: y1 } } = s
     return (x1 - x0) + (y1 - y0)
 }

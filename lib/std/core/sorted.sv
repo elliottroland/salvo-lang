@@ -269,7 +269,7 @@ export platform fn Mut SortedMap<K !canbe Mut, V>(...entries: Array<(K, V)>, ?Or
 // let pear = get(prices, "pear") ?: 0      // 3
 // ```
 // @compilerrules [copy-opt-in]
-export platform fn get<K !canbe Mut, V>(map: SortedMap<K, V>(?cmp), key: K) [] -> (proj(map) V)?
+export platform fn get<K !canbe Mut, V>(map: SortedMap<K, V>(?cmp), key: K) [] -> (V in map)?
 => map, key
 
 // Stores a value under a key, replacing any value already there.
@@ -338,8 +338,8 @@ platform fn key_list<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> List<K> => map
 // The entry at a position, `0 <= at < map_size(map)`, its key and value
 // borrowed: what [iter] walks.
 // @compilerrules [col-map-iter]
-platform fn key_at<K !canbe Mut, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) K => map, at
-platform fn value_at<K !canbe Mut, V>(map: SortedMap<K, V>, at: Int) [] -> proj(map) V => map, at
+platform fn key_at<K !canbe Mut, V>(map: SortedMap<K, V>, at: Int) [] -> K in map => map, at
+platform fn value_at<K !canbe Mut, V>(map: SortedMap<K, V>, at: Int) [] -> V in map => map, at
 
 // The text form of a sorted map, `{a: 1, b: 2}` in key order: what
 // `"${m}"` prints.
@@ -388,7 +388,7 @@ export fn eq<K !canbe Mut, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp)
     }
     for { key, value } in a {
         // Written out: inferred from the borrowed key, `K` would be bound to
-        // `proj K` (ROADMAP §0bv).
+        // `K in _` (ROADMAP §0bv).
         let theirs = get<K, V>(b, key)
         if theirs is None {
             return false
@@ -423,7 +423,7 @@ export fn iter<K !canbe Mut, V>(map: SortedMap<K, V>) [] -> Mut SortedMapEntries
 export struct SortedMapEntriesIter<K !canbe Mut, V>(m) : Next<self, MapEntry<K, V>(m)> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj(m) SortedMap<K, V>
+    map: SortedMap<K, V> in m
     // The position of the next entry.
     at: Int
 }

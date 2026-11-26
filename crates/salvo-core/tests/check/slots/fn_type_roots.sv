@@ -1,36 +1,36 @@
 // [fn-type-roots] A fn type names its result's roots by its own parameters,
-// by index: `(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>`
+// by index: `(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a`
 // answers a projection into its first argument, whatever the parameters are
 // called. A call through the value is typed in the arguments' places, as a
 // declared fn's call is, and shares their fate; a declared fn or a lambda
 // taken as a value names its result's roots the same way.
 
 //--- a_call_through_a_fn_value_is_in_the_argument_it_names
-fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int> {
+fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a {
     return a
 }
 
-fn in_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
-    //~ type[(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>]
+fn in_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a) -> None {
+    //~ type[(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a]
     type?(mk)
     let r = mk(xs, ys)
-    //~ type[proj(xs) List<Int>]
+    //~ type[List<Int> in xs]
     type?(r)
     // The other argument is not where the result lives.
     add(ys, 5)
     let _n = size(r)
 }
 
-fn first_written(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
+fn first_written(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a) -> None {
     let r = mk(xs, ys)
     add(xs, 3)
     //~ error[fate-poison:shared-root]
     let _n = size(r)
 }
 
-fn swapped(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
+fn swapped(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a) -> None {
     let r = mk(ys, xs)
-    //~ type[proj(ys) List<Int>]
+    //~ type[List<Int> in ys]
     type?(r)
     add(xs, 3)
     let _n = size(r)
@@ -48,22 +48,22 @@ fn main() -> None {
 }
 
 //--- fn_types_differing_only_in_parameter_names_are_one
-fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int> {
+fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a {
     return a
 }
 
-fn second_of(a: Mut List<Int>, b: Mut List<Int>) -> proj(b) List<Int> {
+fn second_of(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in b {
     return b
 }
 
-fn takes(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
+fn takes(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a) -> None {
     let _r = mk(xs, ys)
 }
 
-fn renamed(xs: Mut List<Int>, ys: Mut List<Int>, mk: (p: Mut List<Int>, q: Mut List<Int>) -> proj(p) List<Int>) -> None {
-    type!(mk: (x: Mut List<Int>, y: Mut List<Int>) -> proj(x) List<Int>)
+fn renamed(xs: Mut List<Int>, ys: Mut List<Int>, mk: (p: Mut List<Int>, q: Mut List<Int>) -> List<Int> in p) -> None {
+    type!(mk: (x: Mut List<Int>, y: Mut List<Int>) -> List<Int> in x)
     //~ error[type-assert:mismatch]
-    type!(mk: (x: Mut List<Int>, y: Mut List<Int>) -> proj(y) List<Int>)
+    type!(mk: (x: Mut List<Int>, y: Mut List<Int>) -> List<Int> in y)
     takes(xs, ys, mk)
 }
 
@@ -77,18 +77,18 @@ fn main() -> None {
 }
 
 //--- a_declared_fn_as_a_value_names_its_result_s_roots_by_parameter
-fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int> {
+fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a {
     return a
 }
 
 fn main() -> None {
     let xs = Mut List(1)
     let ys = Mut List(2)
-    let f: (x: Mut List<Int>, y: Mut List<Int>) -> proj(x) List<Int> = first_of
-    //~ type[(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>]
+    let f: (x: Mut List<Int>, y: Mut List<Int>) -> List<Int> in x = first_of
+    //~ type[(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a]
     type?(f)
     let q = f(ys, xs)
-    //~ type[proj(ys) List<Int>]
+    //~ type[List<Int> in ys]
     type?(q)
     add(xs, 1)
     let _m = size(q)
@@ -98,11 +98,11 @@ fn main() -> None {
 }
 
 //--- a_lambda_is_checked_against_the_roots_its_position_names
-fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int> {
+fn first_of(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a {
     return a
 }
 
-fn takes(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
+fn takes(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a) -> None {
     let _r = mk(xs, ys)
 }
 
@@ -119,8 +119,8 @@ fn main() -> None {
 //--- a_view_over_two_roots_answered_by_a_fn_value
 // The view a fn value answers names both arguments, each in its own slot.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut List<T>,
-    second: proj(b) Mut List<U>
+    first: Mut List<T> in a,
+    second: Mut List<U> in b
 }
 
 fn pair_up(xs: Mut List<Int>, ys: Mut List<Int>) -> Pair<Int, Int>(xs, ys) {
@@ -156,15 +156,15 @@ fn main() -> None {
 //--- a_fn_type_s_parameter_names_shadow_the_signature_s
 // Inside a fn type, its own parameters' names are its parameters: the
 // enclosing fn's `a` and slot `?r` are other things.
-fn shadow(a: List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>) -> proj(a) List<Int>) -> None {
+fn shadow(a: List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>) -> List<Int> in a) -> None {
     let r = mk(ys)
-    //~ type[proj(ys) List<Int>]
+    //~ type[List<Int> in ys]
     type?(r)
     let _n = size(a) + size(r)
 }
 
-fn slotted<T>(x: proj(?r) T, f: (r: List<Str>) -> proj(r) Str?) -> proj(?r) T {
-    //~ type[(r: List<Str>) -> proj(r) Str?]
+fn slotted<T>(x: T in ?r, f: (r: List<Str>) -> (Str in r)?) -> T in ?r {
+    //~ type[(r: List<Str>) -> (Str in r)?]
     type?(f)
     return x
 }
@@ -181,7 +181,7 @@ fn main() -> None {
 // root the call binds it to.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn count_if<T>(xs: List<proj(?l) T>, keep: (x: proj(?l) T) -> Bool) -> Int {
+fn count_if<T>(xs: List<T in ?l>, keep: (x: T in ?l) -> Bool) -> Int {
     let n = 0
     for x in xs {
         if keep(x) {
@@ -195,7 +195,7 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "Ann", hp: 3 }, Mut Player { name: "Bo", hp: 9 })
     let hurt = filter(squad, (q) -> q.hp < 5)
     let _n = count_if(hurt, (q) -> {
-        //~ type[proj(squad) Mut Player]
+        //~ type[Mut Player in squad]
         type?(q)
         return q.hp < 5
     })
@@ -205,24 +205,24 @@ fn main() -> None {
 // A call through the fn type borrows only the argument its result names; a
 // call through a fn-typed field does too, so a lambda answering `bx.f(b)`
 // is in `b`'s roots and does not fit where the result is `a`'s.
-struct Bx { f: (x: Mut List<Int>) -> proj(x) List<Int> }
+struct Bx { f: (x: Mut List<Int>) -> List<Int> in x }
 
-fn in_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>) -> None {
+fn in_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a) -> None {
     let r = mk(xs, ys)
     add(ys, 5)
     let _n = size(r)
 }
 
-fn maybe_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>?) -> None {
+fn maybe_first(xs: Mut List<Int>, ys: Mut List<Int>, mk: (a: Mut List<Int>, b: Mut List<Int>) -> (List<Int> in a)?) -> None {
     let _r = mk(xs, ys)
 }
 
-fn use_fs(xs: Mut List<Int>, ys: Mut List<Int>, fs: List<(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>>) -> None {
+fn use_fs(xs: Mut List<Int>, ys: Mut List<Int>, fs: List<(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a>) -> None {
     let f = get(fs, 0) ?: return
     let _r = f(xs, ys)
 }
 
-fn id(x: Mut List<Int>) -> proj(x) List<Int> {
+fn id(x: Mut List<Int>) -> List<Int> in x {
     return x
 }
 
@@ -257,13 +257,13 @@ fn ends(bx: Bx) -> None {
 
 //--- a_nested_fn_type_cannot_name_an_outer_one_s_parameter
 //~ error[fn-type-roots:outer-param]
-fn outer(a: Mut List<Int>, f: (a: Mut List<Int>) -> (b: Int) -> proj(a) List<Int>) -> None {
+fn outer(a: Mut List<Int>, f: (a: Mut List<Int>) -> (b: Int) -> List<Int> in a) -> None {
     let _g = f(a)
 }
 
 fn main() -> None {
     // Its own parameter, it may.
-    let _h: (a: Mut List<Int>) -> (b: Mut List<Int>) -> proj(b) List<Int> = (a) -> (b) -> b
+    let _h: (a: Mut List<Int>) -> (b: Mut List<Int>) -> List<Int> in b = (a) -> (b) -> b
 }
 
 //--- a_value_s_result_in_its_parameter_is_in_the_places_that_parameter_views
@@ -271,21 +271,21 @@ fn main() -> None {
 // named places and the result is in them; where the expected result names
 // a parameter, the value's must name the same one, even when both views
 // are of the same places.
-fn second(a: proj(?r) Str, b: proj(?q) Str) -> proj(b) Str => b {
+fn second(a: Str in ?r, b: Str in ?q) -> Str in b => b {
     return b
 }
 
-fn first(a: proj(?r) Str, b: proj(?q) Str) -> proj(a) Str => a {
+fn first(a: Str in ?r, b: Str in ?q) -> Str in a => a {
     return a
 }
 
-fn both_in(xs: List<Str>, f: (a: proj(xs) Str, b: proj(xs) Str) -> proj(a) Str) -> None {
+fn both_in(xs: List<Str>, f: (a: Str in xs, b: Str in xs) -> Str in a) -> None {
 }
 
-fn in_xs(xs: List<Str>, f: (a: proj(xs) Str) -> proj(xs) Str) -> None {
+fn in_xs(xs: List<Str>, f: (a: Str in xs) -> Str in xs) -> None {
 }
 
-fn keep(w: proj(?root) Str) -> proj(w) Str => w {
+fn keep(w: Str in ?root) -> Str in w => w {
     return w
 }
 

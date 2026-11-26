@@ -2,10 +2,10 @@
 // borrows lends [proj-infer] [proj-anywhere] [proj-type-arg].
 
 //--- a_nested_root_names_the_lend
-// [proj-infer] `-> Mut List<proj(list) T>` lends `list` only: a change to
+// [proj-infer] `-> Mut List<T in list>` lends `list` only: a change to
 // what the predicate captured leaves the result standing, and a change to
 // `list` poisons it.
-fn keep<T>(list: List<T>, k: (T) -> Bool) -> Mut List<proj(list) T> {
+fn keep<T>(list: List<T>, k: (T) -> Bool) -> Mut List<T in list> {
     return filter(list, k)
 }
 
@@ -15,7 +15,7 @@ fn main() [use] {
     let limits = Mut List(1)
     let long = keep(words, (s) -> size(s) > size(limits))
     add(limits, 2)
-    //~ type[Mut List<proj(words) Str>]
+    //~ type[Mut List<Str in words>]
     type?(long)
     println(size(long))
     add(words, "dddd")
@@ -28,13 +28,13 @@ fn main() [use] {
 // both, and a change to one root poisons its own positions only. After a
 // change to `tags` the `.0` of every pair stands, read off an element or
 // bound before; the `.1`s and every use of the whole list are poisoned.
-fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
+    let out: Mut List<(T in xs, U in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) T, proj(ys) U) = (x, y)
+        let pair: (T in xs, U in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -74,13 +74,13 @@ fn main() [use] {
 //--- a_loop_element_of_a_zip_answers_per_position
 // [fate-position] The element of a list of pairs holds each root at its own
 // position: a change to `tags` in the body leaves the element's `.0`.
-fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(proj(xs) T, proj(ys) U)> {
-    let out: Mut List<(proj(xs) T, proj(ys) U)> = Mut List()
+fn zip<T, U>(xs: List<T>, ys: List<U>) -> Mut List<(T in xs, U in ys)> {
+    let out: Mut List<(T in xs, U in ys)> = Mut List()
     let i = 0
     for x in xs {
         let y = get(ys, i)
         if y is None { return out }
-        let pair: (proj(xs) T, proj(ys) U) = (x, y)
+        let pair: (T in xs, U in ys) = (x, y)
         add(out, pair)
         i = i + 1
     }
@@ -113,19 +113,19 @@ fn main() [use] {
 //--- a_root_must_cover_what_the_body_lends
 // [proj-infer] The written roots are checked against the body.
 //~ error[proj-infer:lends-disagree]
-fn mixed<T>(a: List<T>, b: List<T>) -> Mut List<proj(a) T> {
+fn mixed<T>(a: List<T>, b: List<T>) -> Mut List<T in a> {
     return filter(b, (x) -> true)
 }
 
 //--- a_root_names_a_kept_parameter
 // [proj-infer] A root names a parameter, and a kept one.
 //~ error[proj-infer:not-a-param]
-fn nowhere<T>(a: List<T>) -> Mut List<proj(z) T> {
+fn nowhere<T>(a: List<T>) -> Mut List<T in z> {
     return filter(a, (x) -> true)
 }
 
 //~ error[proj-infer:consumed-and-projected]
-fn gone<T>(a: List<T>) -> Mut List<proj(a) T> => !a {
+fn gone<T>(a: List<T>) -> Mut List<T in a> => !a {
     return Mut List()
 }
 
@@ -135,7 +135,7 @@ fn gone<T>(a: List<T>) -> Mut List<proj(a) T> => !a {
 struct Box<T> { value: T }
 
 //~ error[proj-type:rootless]
-fn boxed(xs: List<Str>) -> Box<proj Str> {
+fn boxed(xs: List<Str>) -> Box<Str in _> {
     //~ error[proj-consume:moved]
     return Box { value: get(xs, 0) ?: unreachable!() }
 }
@@ -144,30 +144,30 @@ fn boxed(xs: List<Str>) -> Box<proj Str> {
 // [proj-type-arg] [proj-root-slot] A slot alone over a concrete element of
 // a user struct's type argument names no root the struct is checked
 // against, as a rootless one names none: refused, in a parameter and in a
-// result. A type variable's own slot (`Box<proj(?r) T>`) says what binds
+// result. A type variable's own slot (`Box<T in ?r>`) says what binds
 // `T`, and is no projection here.
 struct Box<T> { value: T }
 
 //~ error[proj-infer:struct-type-arg]
-fn unbox(b: Box<proj(?r) Str>) -> Int {
+fn unbox(b: Box<Str in ?r>) -> Int {
     return 0
 }
 
 //~ error[proj-infer:struct-type-arg]
-fn boxed(xs: List<proj(?r) Str>) -> Box<proj(?r) Str> {
+fn boxed(xs: List<Str in ?r>) -> Box<Str in ?r> {
     return Box { value: get(xs, 0) ?: unreachable!() }
 }
 
-fn rebox<T>(b: Box<proj(?r) T>) -> Int {
+fn rebox<T>(b: Box<T in ?r>) -> Int {
     return 0
 }
 
 //--- a_rooted_struct_type_argument_lends_its_root
-// [proj-type-arg] [proj-root-slot] `Box<proj(xs) Str>` lends `xs`: a
+// [proj-type-arg] [proj-root-slot] `Box<Str in xs>` lends `xs`: a
 // shape change of `xs` poisons the box.
 struct Box<T> { value: T }
 
-fn boxed(xs: List<Str>) -> Box<proj(xs) Str> {
+fn boxed(xs: List<Str>) -> Box<Str in xs> {
     return Box { value: get(xs, 0) ?: unreachable!() }
 }
 

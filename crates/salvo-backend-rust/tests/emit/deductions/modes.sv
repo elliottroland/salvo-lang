@@ -186,7 +186,7 @@ struct Person {
 }
 
 //~ emits: pub fn find_adult(persons: &Vec<crate::Person>) -> Option<&crate::Person>
-fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
+fn find_adult(persons: List<Person>) -> (Person in persons)? => persons {
     for person in persons {
         if person.age >= 18 {
             //~ emits: return Some(person);
@@ -197,7 +197,7 @@ fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
 }
 
 //~ emits: pub fn head_of<'a_>(persons: &'a_ Vec<crate::Person>, tag: &str) -> Option<&'a_ crate::Person>
-fn head_of(persons: List<Person>, tag: Str) -> proj(persons) Person? => persons, tag {
+fn head_of(persons: List<Person>, tag: Str) -> (Person in persons)? => persons, tag {
     //~ emits: return { match crate::std_core_list::first__List_::<_, crate::seq::Owned>(persons) { Some(__l1__) => Some(&persons[__l1__]), None => None } };
     return first(persons)
 }

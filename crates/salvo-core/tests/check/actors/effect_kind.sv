@@ -63,7 +63,7 @@ actor effect Bad {
 // [actor-sendable] The other half of C-4(a): a `proj` view borrows the
 // sender's value, so it cannot cross either.
 struct Window(r) {
-    over: proj(r) List<Int>
+    over: List<Int> in r
 }
 
 actor effect Peek {

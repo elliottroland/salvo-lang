@@ -4,7 +4,7 @@
 
 //--- type_queries_and_type_assertions_print_nothing
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

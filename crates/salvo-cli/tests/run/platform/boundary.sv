@@ -743,7 +743,7 @@ package salvo.platform.main
 import salvo.main.*
 fun <K, V> firstKey(m: salvo.platform.std.core.map.Map<K, V>): K? = m.firstOrNull()?.first
 // FILE: main.sv
-platform fn first_key<K !canbe Mut, V>(m: Map<K, V>) [] -> (proj(m) K)? => m
+platform fn first_key<K !canbe Mut, V>(m: Map<K, V>) [] -> (K in m)? => m
 
 fn main() [use] {
     use StdConsole()
@@ -893,7 +893,7 @@ fn main() [use] {
 // [platform-proj] A projection written in a platform signature is fine
 // where it is into a value of a platform type the host represents: a
 // `&str` borrowed from `s` on Rust.
-platform fn tail(s: Str) [] -> proj(s) Str => s
+platform fn tail(s: Str) [] -> Str in s => s
 
 fn main() [use] {
     use StdConsole()
@@ -971,8 +971,8 @@ fun shown(f: Fighter): Int = f.hp
 // FILE: main.sv
 struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
 
-platform fn count<T>(xs: List<proj(?root) T>) [] -> Int => xs
-platform fn tally_by<T>(xs: List<proj(?root) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn count<T>(xs: List<T in ?root>) [] -> Int => xs
+platform fn tally_by<T>(xs: List<T in ?root>, weight: (x: T) -> Int) [] -> Int => xs, weight
 platform fn each_of<T>(xs: List<Mut T>, f: (x: Mut T) -> None) [] -> None => xs, f
 platform fn shown(f: Fighter) [] -> Int => f
 
@@ -1132,7 +1132,7 @@ fun totalHp(xs: List<Soldier>): Int = xs.sumOf { it.hp }
 // FILE: main.sv
 struct Soldier canbe Mut { hp: Int }
 
-platform fn total_hp(xs: List<proj(?r) Soldier>) [] -> Int => xs
+platform fn total_hp(xs: List<Soldier in ?r>) [] -> Int => xs
 
 fn main() [use] {
     use StdConsole()
@@ -1150,7 +1150,7 @@ fn main() [use] {
 // (`T::place_in(xs, i)`: over a list of places it is the stored position,
 // so a write through it lands in `squad`); into a struct, the path, a
 // generated enum with one variant per way named after the field path
-// (`Captain`, `Bench(usize)`); a read-only `proj(b) Str` stays a borrow.
+// (`Captain`, `Bench(usize)`); a read-only `Str in b` stays a borrow.
 // Kotlin's host answers the element itself.
 //--- a_host_locator_answers_the_place
 // FILE: salvo.toml
@@ -1187,10 +1187,10 @@ struct Fighter canbe Mut { hp: Int }
 struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
 struct Label { text: Str }
 
-platform fn pick(units: List<Mut Fighter>, i: Int) [] -> (proj(units) Mut Fighter)? => units, i
-platform fn final_of<T>(xs: List<T>) [] -> (proj(xs) T)? => xs
-platform fn best(t: Team, i: Int) [] -> proj(t) Mut Fighter => t, i
-platform fn tail(b: Label) [] -> proj(b) Str => b
+platform fn pick(units: List<Mut Fighter>, i: Int) [] -> (Mut Fighter in units)? => units, i
+platform fn final_of<T>(xs: List<T>) [] -> (T in xs)? => xs
+platform fn best(t: Team, i: Int) [] -> Mut Fighter in t => t, i
+platform fn tail(b: Label) [] -> Str in b => b
 
 fn main() [use] {
     use StdConsole()
@@ -1216,7 +1216,7 @@ fn main() [use] {
 //= nside
 
 // [rs-host-abi] [proj-anchor] A host taking a handle parameter
-// (`a: proj(t) Mut Fighter`) is handed it as a Salvo fn is: on Rust the
+// (`a: Mut Fighter in t`) is handed it as a Salvo fn is: on Rust the
 // path in its container, the generated enum into a struct and the index
 // into a list, under the parameter's own name; on Kotlin the element. A
 // callback calling a Salvo fn still answers a position (`heaviest(hurt,
@@ -1266,10 +1266,10 @@ struct Fighter canbe Mut { hp: Int }
 struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
 
 platform fn heaviest<T>(xs: List<T>, weight: (x: T) -> Int) [] -> T? => xs, weight
-platform fn bump(t: Mut Team, a: proj(t) Mut Fighter) [] -> None => t, a
-platform fn bump_at(xs: List<Mut Fighter>, a: proj(xs) Mut Fighter) [] -> None => xs, a
+platform fn bump(t: Mut Team, a: Mut Fighter in t) [] -> None => t, a
+platform fn bump_at(xs: List<Mut Fighter>, a: Mut Fighter in xs) [] -> None => xs, a
 
-fn cap(t: Team) -> proj(t) Mut Fighter => t {
+fn cap(t: Team) -> Mut Fighter in t => t {
     return t.captain
 }
 

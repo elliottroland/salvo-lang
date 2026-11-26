@@ -393,8 +393,8 @@ fn mixed<T>(kept: A List<T>, eaten: List<T>, stripped: A B List<T>) -> None => s
 /// diagnostic is `deduce/clauses.sv`'s `leak`).
 #[test]
 fn a_derived_return_error_spans_the_returned_call() {
-    let src = "fn pick<T>(list: List<T>, index: Int) -> proj(list) List<T> {\n    return list\n}\n\n\
-               fn leak<T>(list: List<T>, other: List<T>) -> proj(list) List<T> {\n    return pick(other, 0)\n}\n";
+    let src = "fn pick<T>(list: List<T>, index: Int) -> List<T> in list {\n    return list\n}\n\n\
+               fn leak<T>(list: List<T>, other: List<T>) -> List<T> in list {\n    return pick(other, 0)\n}\n";
     let out = salvo_testkit::front::check_main(src);
     assert_eq!(out.ids(), vec!["proj-readonly-return:not-derived"], "{:#?}", out.errors());
     let d = out.diagnostics().next().unwrap();

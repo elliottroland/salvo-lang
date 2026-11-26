@@ -19,7 +19,7 @@ fn main() -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let _n = count_owned(hurt)
     let _f = first_of(hurt)
-    //~ type[proj(squad) Mut Player | None]
+    //~ type[Mut Player in squad | None]
     type?(_f)
 }
 
@@ -89,7 +89,7 @@ fn main() -> None {
     let d = Mut Player { hp: 4 }
     let p = get(squad, 0) ?: return
     let w = pick(p, d, false)
-    //~ type[proj(squad | d) Player]
+    //~ type[Player in (squad | d)]
     type?(w)
     //~ type[Mut Player]
     type?(d)
@@ -115,12 +115,12 @@ fn writes_and_moves() -> None {
     let q = get(squad, 1) ?: return
     let r = get(squad, 0) ?: return
     let _m = mix(q, r)
-    //~ type[proj(squad) Player]
+    //~ type[Player in squad]
     type?(_m)
     let r2 = get(squad, 1) ?: return
     let q2 = get(squad, 0) ?: return
     let _m2 = mix(q2, r2)
-    //~ type[proj(squad) Player]
+    //~ type[Player in squad]
     type?(_m2)
 }
 
@@ -172,8 +172,8 @@ fn main() -> None {
 //--- a_view_struct_binds_a_bare_variable
 // A view struct, one with roots or `proj` fields, binds a bare `T` too.
 struct Pair<A, B>(r) {
-    first: proj(r) A,
-    second: proj(r) B
+    first: A in r,
+    second: B in r
 }
 
 fn keep<T>(xs: List<T>) -> Int => xs {
@@ -193,7 +193,7 @@ fn keep<T>(xs: List<T>) -> Int => xs {
     return 0
 }
 
-fn pass_on<T>(xs: List<proj(?root) T>) -> Int => xs {
+fn pass_on<T>(xs: List<T in ?root>) -> Int => xs {
     return keep(xs)
 }
 
@@ -319,7 +319,7 @@ fn written() [use] -> None {
     use StdConsole()
     let xs = Mut List("a", "b")
     //~ error[proj-handler:type-arg]
-    use Keep<proj(xs) Str>()
+    use Keep<Str in xs>()
     put(get(xs, 0) ?: unreachable!())
     let _gone = remove_first(xs)
     println(first())
@@ -380,7 +380,7 @@ fn main() [use, spawn] -> None {
     use StdConsole()
     let xs = Mut List("a", "b")
     //~ error[proj-send:view]
-    let r = waitfor out: Reply<proj(xs) Str> { answer(out, get(xs, 0) ?: unreachable!()) }
+    let r = waitfor out: Reply<Str in xs> { answer(out, get(xs, 0) ?: unreachable!()) }
     println(r)
 }
 
@@ -404,10 +404,10 @@ fn main() [use, spawn] -> None {
     use StdConsole()
     let xs = Mut List("a", "b")
     //~ error[proj-send:view]
-    let r = waitfor out: Reply<proj(xs) Str> { answer_in(Out { r: out }, get(xs, 0) ?: unreachable!()) }
+    let r = waitfor out: Reply<Str in xs> { answer_in(Out { r: out }, get(xs, 0) ?: unreachable!()) }
     println(r)
     //~ error[proj-send:view]
-    let s = waitfor out: Reply<proj(xs) Str> { answer_as(out, get(xs, 1) ?: unreachable!()) }
+    let s = waitfor out: Reply<Str in xs> { answer_as(out, get(xs, 1) ?: unreachable!()) }
     println(s)
 }
 
@@ -467,7 +467,7 @@ fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 }, Mut Player { hp: 9 })
     let words = List("a", "bb")
     let _a = cw(iter(squad), (q) -> {
-        //~ type[proj(squad) Player]
+        //~ type[Player in squad]
         type?(q)
         return q.hp < 5
     })
@@ -475,7 +475,7 @@ fn main() -> None {
         p.hp = 1
     }
     let _n: Mut List<Int> = map(iter(words), (w) -> {
-        //~ type[proj(words) Str]
+        //~ type[Str in words]
         type?(w)
         return size(w)
     })
@@ -488,12 +488,12 @@ fn main() -> None {
 struct Player canbe Mut { hp: Int }
 
 struct Gate<T>(e) canbe Mut {
-    items: List<proj(e) T>,
+    items: List<T in e>,
     at: Int,
-    keep: (x: proj(e) T) -> Bool
+    keep: (x: T in e) -> Bool
 }
 
-fn gate<T>(items: List<proj(?e) T>, keep: (x: proj(?e) T) -> Bool) -> Mut Gate<T>(?e) => !items, !keep {
+fn gate<T>(items: List<T in ?e>, keep: (x: T in ?e) -> Bool) -> Mut Gate<T>(?e) => !items, !keep {
     return Mut Gate<T>(e) { items: items, at: 0, keep: keep }
 }
 
@@ -511,25 +511,25 @@ fn main() -> None {
 // a projection in that slot: a list that is no place in `?e` (kept or
 // consumed) is refused, and a local named like the slot is the local.
 struct Holder<T>(e) {
-    xs: proj(e) List<T>
+    xs: List<T> in e
 }
 
 struct Gate<T>(e) canbe Mut {
-    items: List<proj(e) T>,
+    items: List<T in e>,
     at: Int
 }
 
-fn hold<T>(items: List<proj(?e) T>) -> Holder<proj(?e) T>(?e) => items {
+fn hold<T>(items: List<T in ?e>) -> Holder<T in ?e>(?e) => items {
     //~ error[proj-type:root-mismatch]
-    return Holder<proj(e) T>(e) { xs: items }
+    return Holder<T in e>(e) { xs: items }
 }
 
-fn hold_moved<T>(items: List<proj(?e) T>) -> Holder<proj(?e) T>(?e) => !items {
+fn hold_moved<T>(items: List<T in ?e>) -> Holder<T in ?e>(?e) => !items {
     //~ error[proj-type:root-mismatch]
-    return Holder<proj(e) T>(e) { xs: items }
+    return Holder<T in e>(e) { xs: items }
 }
 
-fn local_named_e<T>(items: List<proj(?e) T>) -> Mut Gate<T>(?e) => !items {
+fn local_named_e<T>(items: List<T in ?e>) -> Mut Gate<T>(?e) => !items {
     let e = Mut List(1)
     add(e, 2)
     //~ error[fn-syntax:return-mismatch]

@@ -252,19 +252,19 @@ fn bigger@main<T>(moved a: T, moved b: T; ?lent cmp: (T, T) -> Int) -> T {
 After the return type, a function signature may list:
 
 * **`borrows [p]`**: the result holds a view of parameter `p` (a projection,
-  `proj`): `fn first_of@main(lent xs: List<Str>) -> proj Str? borrows [xs]`.
+  `proj`): `fn first_of@main(lent xs: List<Str>) -> (Str in _)? borrows [xs]`.
 * **`holds [p <- q]`**: after the call, parameter `p` holds a view of `q`
-  (the deduction `p.f: proj(q)`):
+  (the deduction `p.f: in q`):
   `fn repoint@main(lent_mut v: Mut View@main, lent other: List<Int>) -> None holds [v <- other]`.
 * **`throws M`**: the function may throw a message of type `M`
   ([Throwing](Throwing.md)). A `[Throw<Str>]` in the effect list is not an
   effect parameter in the IR; it becomes `throws Str`.
-* **`anchors a in c, d in c`**: parameters typed `proj(c)`, handles into
+* **`anchors a in c, d in c`**: parameters typed `in c`, handles into
   the container parameter `c`, which may therefore name the same element
   (`FnDecl::ref_anchors`; [Projections](Projections.md#parameters-that-share-a-root)). A
   position's type dumps as `proj<C> Mut T`, naming its container's type
   (what a backend builds the handle's storage path from); a plain borrow is
-  `proj Mut T`, with no container:
+  `Mut T in _`, with no container:
   `fn strike@main(lent_mut c: List<Mut Fighter@main>, lent_mut a: proj<List<Mut Fighter@main>> Mut Fighter@main, lent_mut d: proj<List<Mut Fighter@main>> Mut Fighter@main) -> None anchors a in c, d in c`.
 
 ## Statements
@@ -307,7 +307,7 @@ A place is a local followed by field, tuple and index steps: `b.n`,
 | `widen[Long](e)` | a number widened within its class (`Int` to `Long`, `Float` to `Double`) |
 | `drop_mut(e)` | a `Mut` value used where the plain type is needed |
 | `into_mut(e)` | the reverse: a plain value stored into `Mut` storage |
-| `borrow_as[proj Mut A -> A, B -> B](e)` | a borrow read at a position that takes the owned type (a kept parameter), arm by arm: for each arm of the target, the argument's arm that lands there. `ref Mut A -> Mut A` is a handle read as its element, `proj Mut A -> A` a borrow read as the value (dropping `Mut`), `B -> B` an owned arm lent. A single value is the one-arm case, `borrow_as[proj Str -> Str](e)` |
+| `borrow_as[Mut A in _ -> A, B -> B](e)` | a borrow read at a position that takes the owned type (a kept parameter), arm by arm: for each arm of the target, the argument's arm that lands there. `ref Mut A -> Mut A` is a handle read as its element, `Mut A in _ -> A` a borrow read as the value (dropping `Mut`), `B -> B` an owned arm lent. A single value is the one-arm case, `borrow_as[Str in _ -> Str](e)` |
 | `tuple(…)`, `list[T](…)`, `array[T](…)`, `...xs` | literals. A spread appears only inside an array |
 | `concat(…)` | string concatenation. Every part is a `Str` |
 | `branch#n cond#0 c { … } else { … }` | `if`/`elif`/`else`: ordered conditions |

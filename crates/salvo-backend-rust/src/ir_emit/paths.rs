@@ -1,4 +1,4 @@
-//! [rs-path] A `proj(c)` handle on Rust is a **storage path** from its
+//! [rs-path] An `in c` handle on Rust is a **storage path** from its
 //! container: field steps, tuple steps, list indices and map slots, computed
 //! once when the locator answers it and walked at every use (COMPLETED.md's
 //! "Design record: group borrowing"). The path's type belongs to the (container type, element type)
@@ -149,7 +149,7 @@ pub enum HandleBinding {
 /// [rs-pos-list] Whether the locator `f` answers a place of its anchor
 /// parameter `k`'s own element: `k` is a list of a type parameter's elements
 /// with no slot over them (`list: List<T>`), the result, optional or not, is
-/// a place of that `T` in it (`proj(list) T`), one index into the list, and
+/// a place of that `T` in it (`T in list`), one index into the list, and
 /// no other parameter mentions `T` (a callback over it would be handed the
 /// position for the element).
 fn answers_own_element(s: &Shared<'_>, f: &salvo_core::ir::FnDecl, k: usize) -> bool {
@@ -665,7 +665,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// A handle's steps with the container's own steps taken off the
-    /// front (a `proj(c)` argument is a path in the argument passed as `c`).
+    /// front (an `in c` argument is a path in the argument passed as `c`).
     pub fn strip_prefix(&mut self, h: &Handle, container: &Handle) -> Option<Vec<SStep>> {
         if h.root != container.root || h.steps.len() < container.steps.len() {
             return None;

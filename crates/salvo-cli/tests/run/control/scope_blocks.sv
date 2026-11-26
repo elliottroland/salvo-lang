@@ -8,7 +8,7 @@
 // cursor's own `pos`, so nothing is checked back in at the end.
 //--- a_cursor_parsing_loop
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Int
 }
 

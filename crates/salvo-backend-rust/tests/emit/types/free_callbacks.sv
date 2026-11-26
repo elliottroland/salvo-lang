@@ -56,7 +56,7 @@ fn main() [use] -> None {
 }
 
 //--- a_borrow_beside_positions_written_is_refused
-// A parameter `p: proj(?r) Mut Player` is a borrow on Rust; `List<Mut T>`
+// A parameter `p: Mut Player in ?r` is a borrow on Rust; `List<Mut T>`
 // makes `T` the position. Declared only: the checker refuses every call of
 // `inner2` (Kotlin runs the program).
 struct Player canbe Mut { name: Str, hp: Int }
@@ -65,7 +65,7 @@ fn bw<T>(xs: List<Mut T>, x: T, f: (y: Mut T, z: T) -> None) -> None {
     for y in xs { f(y, x) }
 }
 
-fn inner2(p: proj(?r) Mut Player, ps: List<proj(?r) Mut Player>) -> None {
+fn inner2(p: Mut Player in ?r, ps: List<Mut Player in ?r>) -> None {
     //~ refused[rs-generic-proj:two-reps]
     bw(ps, p, (y, z) -> { y.hp = z.hp })
 }
@@ -84,7 +84,7 @@ fn two<T>(xs: List<T>, x: T, f: (y: T) -> Int) -> Int {
     return n
 }
 
-fn inner(p: proj(?r) Mut Player, ps: List<proj(?r) Mut Player>) -> Int {
+fn inner(p: Mut Player in ?r, ps: List<Mut Player in ?r>) -> Int {
     //~ refused[rs-generic-proj:two-reps]
     return two(ps, p, (q) -> q.hp)
 }
@@ -202,7 +202,7 @@ fn main() [use] -> None {
 //--- a_written_top_level_slot_builds_its_callbacks_at_the_call
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn set_hp<T>(a: proj(?r) Mut T, f: (x: Mut T) -> None) -> None {
+fn set_hp<T>(a: Mut T in ?r, f: (x: Mut T) -> None) -> None {
     f(a)
 }
 
@@ -221,7 +221,7 @@ fn main() -> None {
 // a handle into the positions' root.
 struct Player canbe Mut { hp: Int }
 
-fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
 }
 
@@ -239,7 +239,7 @@ fn main() -> None {
 // answers the stored position.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn second_if<T>(xs: List<T>, keep: (x: T) -> Bool) -> proj(xs) T? => xs {
+fn second_if<T>(xs: List<T>, keep: (x: T) -> Bool) -> (T in xs)? => xs {
     let p = get(xs, 1)
     if p is None { return None }
     if keep(p) { return p }

@@ -1,6 +1,6 @@
 // [proj-struct-rooted-field] Adaptors declaring their sources' roots, the
 // iterator's own apart from its elements' (`Filtering<It, T, [E]>(i, e)`):
-// a field typed `It(i)`, fn fields over `proj(e) T`, members handed the
+// a field typed `It(i)`, fn fields over `T in e`, members handed the
 // roots per call.
 
 struct Player canbe Mut { name: Str, hp: Int }
@@ -11,13 +11,13 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn roots_kept_apart(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
     let hurt = filter(squad, (q) -> q.hp < 5)
     let _s = skipping(iter(hurt), 1)
-    //~ type[Mut Skipping<Mut ListIter<proj(squad) Mut Player>(hurt), Mut Player, []>(hurt, squad)]
+    //~ type[Mut Skipping<Mut ListIter<Mut Player in squad>(hurt), Mut Player, []>(hurt, squad)]
     type?(_s)
     let f = filtering(iter(hurt), (q) -> q.hp > 1)
-    //~ type[Mut Filtering<Mut ListIter<proj(squad) Mut Player>(hurt), Mut Player, []>(hurt, squad)]
+    //~ type[Mut Filtering<Mut ListIter<Mut Player in squad>(hurt), Mut Player, []>(hurt, squad)]
     type?(f)
     for p in f {
-        //~ type[proj(squad) Mut Player]
+        //~ type[Mut Player in squad]
         type?(p)
         p.hp = 0
     }
@@ -45,20 +45,20 @@ fn shape_changed_in_the_loop(squad: Mut List<Mut Player>) [] -> None => squad: M
 
 // [proj-struct-rooted-field] The identity mapping hands out the source's
 // places: its result is in a root of its own (`Mapping<…>(i, e, u)`, `f`
-// answering `proj(u) U`), handed per step as the elements' is, so a write
+// answering `U in u`), handed per step as the elements' is, so a write
 // through what it handed out leaves it standing.
 fn identity_mapping(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
     let m = mapping(iter(squad), (q) -> q)
     //~ type[Mut Mapping<Mut ListIter<Mut Player>(squad), Mut Player, Mut Player, []>(squad, squad, squad)]
     type?(m)
     for p in m {
-        //~ type[proj(squad) Mut Player]
+        //~ type[Mut Player in squad]
         type?(p)
         p.hp = 2
     }
     let hurt = filter(squad, (q) -> q.hp < 5)
     for p in mapping(iter(hurt), (q) -> q) {
-        //~ type[proj(squad) Mut Player]
+        //~ type[Mut Player in squad]
         type?(p)
         p.hp = 3
     }
@@ -94,19 +94,19 @@ fn identity_mapping_shape_changed(squad: Mut List<Mut Player>) [] -> None => squ
 }
 
 // A program's own adaptor of the same shape.
-struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, proj(e) T, [E]> canbe Mut {
+struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (proj(e) T) | Finished
-    keep: (x: proj(e) T) [E] -> Bool
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    keep: (x: T in e) [E] -> Bool
 }
 
 // A body answers what a fn field over the handed root answered: it is in
 // the root the caller hands, not in `t`.
-fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (proj(?e) T) | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    //~ type[proj(e) Emitted T | Finished]
+    //~ type[Emitted T in e | Finished]
     type?(x)
     while x is Emitted {
         if keep(x) {
@@ -121,8 +121,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emit
 // an implicit group's.
 fn picking<It canbe linear, T, [E]>(
     it: It(?i),
-    keep: (x: proj(?e) T) [E] -> Bool,
-    ?Next<It, proj(?e) T, [E]>
+    keep: (x: T in ?e) [E] -> Bool,
+    ?Next<It, T in ?e, [E]>
 ) [] -> Mut Picking<It, T, [E]>(?i, ?e) => !it, !keep {
     return Mut Picking<It, T, [E]>(i, e) { src: it, step: copy(next), keep: keep }
 }
@@ -134,7 +134,7 @@ fn detach<It canbe linear, T, [E]>(it: Picking<It, T, [E]>(?i, ?e)) [] -> It(?i)
 // What another adaptor's fn field answered is in that adaptor's roots, not
 // the result's, even where its root is named like one of the fn's own
 // slots.
-fn next_of_the_other<It canbe linear, T, [E]>(a: Mut Picking<It, T, [E]>(?i, ?e), b: Mut Picking<It, T, [E]>(?j, ?f)) [E] -> Emitted (proj(?e) T) | Finished => a: Mut, b: Mut {
+fn next_of_the_other<It canbe linear, T, [E]>(a: Mut Picking<It, T, [E]>(?i, ?e), b: Mut Picking<It, T, [E]>(?j, ?f)) [E] -> Emitted (T in ?e) | Finished => a: Mut, b: Mut {
     let step = b.step
     let x = step(b.src)
     if x is Emitted {
@@ -157,7 +157,7 @@ fn stepped_by_hand(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
 fn own_adaptor(squad: Mut List<Mut Player>) [] -> None => squad: Mut {
     let hurt = filter(squad, (q) -> q.hp < 5)
     let k = picking(iter(hurt), (q) -> q.hp > 1)
-    //~ type[Mut Picking<Mut ListIter<proj(squad) Mut Player>(hurt), Mut Player, []>(hurt, squad)]
+    //~ type[Mut Picking<Mut ListIter<Mut Player in squad>(hurt), Mut Player, []>(hurt, squad)]
     type?(k)
     for p in k {
         p.hp = 3

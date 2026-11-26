@@ -1,5 +1,5 @@
 //! [rs-mixed-arg] A root slot bound arm by arm over a mixed union
-//! (`proj(xs) Str | Str`, `RootBinding.arms`): where every occurrence of
+//! (`Str in xs | Str`, `RootBinding.arms`): where every occurrence of
 //! the slot's type variable is a top-level lent parameter, the variable is
 //! the borrowed element and each argument is lent as a borrow of its arm's
 //! value; otherwise the variable is the union for the whole callee.
@@ -50,9 +50,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-mixed-arg] Where the call `e` of `f` holds its top-level slot
     /// `slot` over `var`, bound arm by arm, as the borrowed element (rule
     /// 2 of the Rust rendering record §6.2): the arms and the element's type
-    /// argument (`proj Str`, `&str`). Only where every occurrence of `var`
-    /// is a top-level lent read-only parameter (`proj(?r) T`, `proj(?r)
-    /// T?`) or a fn type whose argument is not over the union (a lambda
+    /// argument (`Str in _`, `&str`). Only where every occurrence of `var`
+    /// is a top-level lent read-only parameter (`T in ?r`, `(T in ?r)?`) or a fn type whose argument is not over the union (a lambda
     /// the checker typed over the arms keeps the union): no bare `T`
     /// beside it, `T` nowhere in the result.
     pub(crate) fn mixed_borrow(&self, e: &Expr, f: &FnDecl, args: &[Expr], var: &str, slot: &str) -> Option<(Ty, Ty)> {
@@ -88,8 +87,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-mixed-arg] The borrowed element a variable bound arm by arm to
     /// `arms` is rendered as at a call holding it read-only: the element
-    /// the arms are alike to, as a projection of no root (`&str` for `proj(xs)
-    /// Str | Str`). `None` when the arms are not one element's.
+    /// the arms are alike to, as a projection of no root (`&str` for `Str in xs | Str`). `None` when the arms are not one element's.
     fn mixed_elem(arms: &Ty) -> Option<Ty> {
         let st = salvo_core::types::spread_union_quals(arms);
         if st.has_none_arm() || !is_mixed(&st) {
@@ -198,7 +196,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// the union (the binding records the element, `T := Str`), a bare
     /// `T` lent beside the slot (`hp_or(u, w, f)`: no rendering lends the
     /// union and its arms' element together), a mixed value at an
-    /// optional occurrence (`proj(?r) T?` would need the union copied into
+    /// optional occurrence (`(T in ?r)?` would need the union copied into
     /// an option), and a writable occurrence given a single arm's value (a
     /// write through the arm wrapped into a union would reach a temporary,
     /// not the place) are refused. A consumed bare `T` stays
@@ -236,7 +234,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-mixed-arg] The unslotted variables of `f` a call holds as the
     /// borrowed element of a mixed argument (`eq(u, w)` over `eq<T>(a: T?,
-    /// b: T?)`, `T := proj(xs) Str`, `u: proj(xs) Str | Str`), as a top-level
+    /// b: T?)`, `T := Str in xs`, `u: Str in xs | Str`), as a top-level
     /// slot bound arm by arm is held (`mixed_borrow`): every value parameter
     /// over the variable a lent read-only `T` or `T?`, the variable nowhere
     /// in the result, no fn value over the union, and the binding the

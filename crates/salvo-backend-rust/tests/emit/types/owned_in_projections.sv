@@ -28,7 +28,7 @@ fn main() [use] {
 
 //--- a_list_of_mixed_values_is_a_list_of_unions
 // [proj-mixed] A list of projections given computed values is written
-// mixed, `List<proj(xs) Str | Str>`: a `Vec` of the union.
+// mixed, `List<Str in xs | Str>`: a `Vec` of the union.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -36,7 +36,7 @@ fn label(n: Int) -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a")
-    let views: Mut List<proj(xs) Str | Str> = Mut List()
+    let views: Mut List<Str in xs | Str> = Mut List()
     //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U2(crate::label(1i32)));
     add(views, label(1))
     //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U1({
@@ -55,7 +55,7 @@ fn label(n: Int) -> Str {
 }
 
 //~ emits: pub fn show_all(console_: &crate::std_core_console::Console, vs: &Vec<&str>) {
-fn show_all(vs: List<proj(?root) Str>) [Console] -> None {
+fn show_all(vs: List<Str in ?root>) [Console] -> None {
     for v in vs {
         println(v)
     }
@@ -65,7 +65,7 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a")
     let d = label(1)
-    let views: Mut List<proj(xs | d) Str> = Mut List()
+    let views: Mut List<Str in (xs | d)> = Mut List()
     //~ emits: crate::std_core_list::add_platform_(&mut views, &(&d)[..]);
     add(views, d)
     //~ emits: crate::std_core_list::add_platform_(&mut views, "extra");
@@ -75,10 +75,10 @@ fn main() [use] {
 }
 
 //--- a_mixed_field_is_a_union
-// [proj-mixed] A struct field typed `proj Str | Str` is the union of a
+// [proj-mixed] A struct field typed `Str in _ | Str` is the union of a
 // borrow and an owned value.
 //~ emits: pub elem: crate::unions::Union2<&'s_ str, String>,
-struct Holder(r) { elem: proj(r) Str | Str }
+struct Holder(r) { elem: Str in r | Str }
 
 fn label(n: Int) -> Str {
     return "#${n}"
@@ -91,15 +91,15 @@ fn main() [use] {
     let h = Holder { elem: label(2) }
     let g = Holder { elem: get(xs, 0) ?: unreachable!() }
     if h.elem is Str { println(h.elem) }
-    if g.elem is proj Str { println(g.elem) }
+    if g.elem is Str in _ { println(g.elem) }
 }
 
 //--- a_computed_owned_result_is_a_mixed_union
 // [proj-mixed] A fn whose read-only projection result may be an owned value
-// it computes says so, `-> proj(xs) Str | Str`: it answers the union.
+// it computes says so, `-> Str in xs | Str`: it answers the union.
 //~ emits: pub fn label(xs: &Vec<String>, mut i: i32) -> crate::unions::Union2<&str, String> {
 //~ emits: return crate::unions::Union2::U2(format!("{}", i));
-fn label(xs: List<Str>, i: Int) -> proj(xs) Str | Str {
+fn label(xs: List<Str>, i: Int) -> Str in xs | Str {
     if i < size(xs) {
         return get(xs, i) ?: unreachable!()
     }
@@ -112,7 +112,7 @@ fn main() [use] {
     let r = label(xs, 3)
     when r {
         is Str { println(r) }
-        is proj Str { println(r) }
+        is Str in _ { println(r) }
     }
 }
 
@@ -131,7 +131,7 @@ fn main() [use] {
     let p = get(xs, 5) ?: label(3)
     when p {
         //~ emits: crate::unions::Union2::U1(__v_) => __v_.of(&xs)
-        is proj Str { println(p) }
+        is Str in _ { println(p) }
         is Str { println("own") }
     }
     add(xs, "b")
@@ -139,11 +139,11 @@ fn main() [use] {
 }
 
 //--- a_string_pick_in_a_generic_field_is_refused
-// [rs-proj-generic] A generic `proj T` field at `T = Str` is a `&String`; a
+// [rs-proj-generic] A generic `T in _` field at `T = Str` is a `&String`; a
 // pick (a `&str`) cannot fill it. An element a `for` binds can.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn main() [use] {
@@ -160,13 +160,13 @@ fn main() [use] {
 }
 
 //--- a_scalar_in_a_generic_proj_field_is_borrowed
-// [copy-scalar-free] [rs-proj-generic] A generic `proj T` field is a `&T`: a
+// [copy-scalar-free] [rs-proj-generic] A generic `T in _` field is a `&T`: a
 // scalar pick borrows the element picked, so the struct may be returned; a
 // literal is a constant.
 struct Pair<T, U>(a, b) {
     //~ emits: pub first: &'s_ T,
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn both_heads(xs: List<Int>, ys: List<Int>) -> Pair<Int, Int>(xs, ys) {
@@ -188,8 +188,8 @@ fn main() [use] {
 // [rs-proj-generic] A computed scalar would be a borrow of a temporary the
 // struct outlives.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn main() [use] {
@@ -206,7 +206,7 @@ fn main() [use] {
 // data `types/owned_in_projections.sv`).
 struct Fighter { name: Str, hp: Int }
 
-fn total_ro(xs: List<proj(?r) Fighter>) -> Int {
+fn total_ro(xs: List<Fighter in ?r>) -> Int {
     let n = 0
     for x in xs { n = n + x.hp }
     return n

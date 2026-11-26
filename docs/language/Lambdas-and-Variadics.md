@@ -130,7 +130,7 @@ list:
 ```salvo
 fn longer(s: Str) -> Bool { return size(s) > 2 }
 
-let vs = filter(iter(ws), (s) -> size(s) > 1)   // a Mut List<proj(ws) Str>
+let vs = filter(iter(ws), (s) -> size(s) > 1)   // a Mut List<Str in ws>
 any(vs, longer)                                 // fine: `longer` keeps `s`
 let short = filter(vs, longer)
 let m = to_map(vs, (v) -> (v, size(v)))         // std's `hash` and `eq` of `Str` read the keys
@@ -142,16 +142,16 @@ that copies (`(s) -> eat(copy(s))`) if that is what you mean.
 
 A qualifier that changes how the argument is passed is different: a
 `count(xs: List<Int>)` does not fit `(xs: Mut List<Int>) -> Int`, and a
-function reading a list does not fit a slot handing it a `proj Mut` one.
+function reading a list does not fit a slot handing it a `Mut … in _` one.
 Wrap it in a lambda (`(xs) -> count(xs)`) where you mean it. Both
 allowances apply to the parameter's outer qualifiers only, not to those
-inside a type argument (`List<NonEmpty List<Int>>`, `List<proj(ws) Str>`) or on
+inside a type argument (`List<NonEmpty List<Int>>`, `List<Str in ws>`) or on
 a union's arms.
 
 A function type's result may name a root by one of its parameters
-(`(a: Mut List<Int>, b: Mut List<Int>) -> proj(a) List<Int>`: the result
+(`(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a`: the result
 lives in the first argument). The root names the parameter by position, so
-`(p: Mut List<Int>, q: Mut List<Int>) -> proj(p) List<Int>` is the same
+`(p: Mut List<Int>, q: Mut List<Int>) -> List<Int> in p` is the same
 type, and a function or a lambda fits it when its result lives in its first
 parameter, whatever it calls it. A claim about a parameter (`(xs:
 List<Int>, i: Idx(xs) Int)`) still names it by name, so there the names

@@ -7,7 +7,7 @@
 fn main() -> None {
     let fixed: Array<Int> = array_of(1, 2, 3, 4)
     let a = fixed[1..3]
-    //~ type[proj(fixed) Array<Int>]
+    //~ type[Array<Int> in fixed]
     type?(a)
     let live = array_of(1, 2, 3, 4)
     let b = live[1..3]
@@ -20,7 +20,7 @@ fn main() -> None {
     c[1] = 0
     let ys = List(1, 2, 3)
     let d = slice(ys)
-    //~ type[proj(ys) Array<Int>]
+    //~ type[Array<Int> in ys]
     type?(d)
     let _n = size(d)
     //~ error[col-index-resolve:not-indexable]

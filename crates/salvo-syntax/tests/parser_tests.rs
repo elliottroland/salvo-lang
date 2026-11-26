@@ -1579,14 +1579,14 @@ iter fn iter(c: Countdown) -> Emitted Int | Finished {
 /// fn-typed parameter, and a clause continued on the next line. The bracket
 /// form after `->` is a plain parse error (no compatibility [decision
 /// 2026-09-03]). The opaque lends are the roots on the return type's nested
-/// positions (`-> Mut List<proj(a) T>`) [proj-infer], which the parser
+/// positions (`-> Mut List<T in a>`) [proj-infer], which the parser
 /// synthesizes into the clause as a `DeductionTarget::Opaque` entry.
 #[test]
 fn the_deduction_clause_parses_every_entry_form() {
     use salvo_syntax::ast::{DeductionKind, DeductionTarget, Item, Type};
-    let src = "fn f<T, U>(a: List<T>, b: List<U>, c: Mut View, keep: (t: T) -> Bool, d: Q Int, e: Int) -> Mut List<proj(a) T>\n\
+    let src = "fn f<T, U>(a: List<T>, b: List<U>, c: Mut View, keep: (t: T) -> Bool, d: Q Int, e: Int) -> Mut List<T in a>\n\
                =>[keep] !t\n\
-               => !a, b: None, c: Mut, d: -Q, .first: proj(a), .second: proj(a | b), c.items: proj(b) {\n\
+               => !a, b: None, c: Mut, d: -Q, .first: in a, .second: in (a | b), c.items: in b {\n\
                }\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     let errs: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
@@ -1670,8 +1670,8 @@ fn the_deduction_clause_parses_every_entry_form() {
 // `proj` still takes its `[from: …]` bracket.
 #[test]
 fn obligation_keywords_parse_in_type_positions() {
-    let source = "fn f(step: Emitted (proj Str) | Finished, g: once (Int) -> Str) \
-                  -> proj(step) Str => step, g {\n    return \"x\"\n}\n";
+    let source = "fn f(step: Emitted (Str in _) | Finished, g: once (Int) -> Str) \
+                  -> Str in step => step, g {\n    return \"x\"\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
@@ -1683,7 +1683,7 @@ fn obligation_keywords_parse_in_type_positions() {
         panic!("expected a qualified fn type, got {:?}", f.params[1].ty);
     };
     assert_eq!(qualifiers[0].name.name, "once");
-    // The return type is `proj(step) Str`.
+    // The return type is `Str in step`.
     let Some(salvo_syntax::ast::Type::Named { qualifiers, .. }) = &f.return_type else {
         panic!("expected a named return type");
     };
@@ -2619,14 +2619,14 @@ fn test_stays_an_ordinary_name() {
 }
 
 /// [proj-infer] Roots written on a result's nested positions (`-> Mut
-/// List<(proj(a) Int, proj(b) Int)>`) synthesize the `DeductionTarget::Opaque`
+/// List<(Int in a, Int in b)>`) synthesize the `DeductionTarget::Opaque`
 /// entry, on fn declarations and on fn types; the retired `holds proj(…)` is
 /// a plain parse error: checker data, `salvo-core/tests/check/syntax/`.
 #[test]
 fn nested_roots_are_the_results_lends() {
     use salvo_syntax::ast::{DeductionKind, DeductionTarget, Item, Type};
     // On a fn declaration: sources synthesize into the clause, in order.
-    let src = "fn view(a: List<Int>, b: List<Int>) -> Mut List<(proj(a) Int, proj(b) Int)> | None\n=> a, b {\n}\n";
+    let src = "fn view(a: List<Int>, b: List<Int>) -> Mut List<(Int in a, Int in b)> | None\n=> a, b {\n}\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
     let Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
@@ -2648,7 +2648,7 @@ fn nested_roots_are_the_results_lends() {
     );
 
     // On a fn type: the entry lands in the fn type's own contract list.
-    let src = "fn total<T>(c: List<T>, ?pick: (c: List<T>) -> Mut List<proj(c) T>) -> Int => c {\n    return 0\n}\n";
+    let src = "fn total<T>(c: List<T>, ?pick: (c: List<T>) -> Mut List<T in c>) -> Int => c {\n    return 0\n}\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
     let Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
@@ -3741,7 +3741,7 @@ fn a_list_for_head_is_spelled_with_a_spread() {
 #[test]
 fn one_of_roots_are_separated_by_a_bar() {
     use salvo_syntax::ast::{Item, Type};
-    let src = "fn f<T>(xs: Mut List<proj(?r) T>, squad: List<T>, t: Str, s: Str) -> proj(?r | squad) T {\n    let p: Pair<Int, Int>(t | s, s) = make()\n}\n";
+    let src = "fn f<T>(xs: Mut List<T in ?r>, squad: List<T>, t: Str, s: Str) -> T in (?r | squad) {\n    let p: Pair<Int, Int>(t | s, s) = make()\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(src);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     let Some(Item::Fn(f)) = module.items.first() else { panic!("a fn") };
@@ -3749,9 +3749,9 @@ fn one_of_roots_are_separated_by_a_bar() {
     let roots: Vec<&str> = qualifiers[0].from.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(roots, vec![format!("{}r", salvo_syntax::roots::SLOT_PREFIX).as_str(), "squad"]);
     let printed = salvo_syntax::fmt::format(src).expect("formats");
-    assert!(printed.contains("-> proj(?r | squad) T"), "{printed}");
+    assert!(printed.contains("-> T in (?r | squad)"), "{printed}");
     assert!(printed.contains("Pair<Int, Int>(t | s, s)"), "{printed}");
-    let (_, diagnostics) = salvo_syntax::parse_module("fn f(xs: List<Str>, ys: List<Str>) -> proj(xs, ys) Str? {}\n");
+    let (_, diagnostics) = salvo_syntax::parse_module("fn f(xs: List<Str>, ys: List<Str>) -> (Str in (xs, ys))? {}\n");
     assert_eq!(diagnostics.iter().map(|d| d.id).collect::<Vec<_>>(), vec![Some("proj-type:roots-comma")]);
     for root in ["t | ?r", "?r | t", "t | None", "t, None | t"] {
         let (_, diagnostics) = salvo_syntax::parse_module(&format!("fn f(t: Str) -> None {{\n    let p: Two({root}) = make()\n}}\n"));

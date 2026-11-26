@@ -75,17 +75,17 @@ fn eq(a: Player, b: Player) [] -> Bool {
 }
 
 //~ error[generic-canbe-mut:not-declared]
-fn unmarked<T>(xs: List<proj(?root) T>, ?Hashed<T>) -> Set<proj(?root) T>(?hash, ?eq) => xs {
+fn unmarked<T>(xs: List<T in ?root>, ?Hashed<T>) -> Set<T in ?root>(?hash, ?eq) => xs {
     return to_set(xs)
 }
 
-fn unmarked_body<T>(xs: List<proj(?root) T>, ?Hashed<T>) -> Int => xs {
+fn unmarked_body<T>(xs: List<T in ?root>, ?Hashed<T>) -> Int => xs {
     //~ error[generic-canbe-mut:not-declared]
     let s = to_set(xs)
     return size(s)
 }
 
-fn keyed<T !canbe Mut>(xs: List<proj(?root) T>, ?Hashed<T>) -> Set<proj(?root) T>(?hash, ?eq) => xs {
+fn keyed<T !canbe Mut>(xs: List<T in ?root>, ?Hashed<T>) -> Set<T in ?root>(?hash, ?eq) => xs {
     return to_set(xs)
 }
 
@@ -190,7 +190,7 @@ fn by_alias(s: Set<MP>) -> Int => s {
 // the calls in its body again, and a struct with several keyed fields
 // reports its `T` once.
 //~ error[generic-canbe-mut:not-declared]
-fn unmarked<T>(xs: List<proj(?root) T>, ?Hashed<T>) -> Set<proj(?root) T>(?hash, ?eq) => xs {
+fn unmarked<T>(xs: List<T in ?root>, ?Hashed<T>) -> Set<T in ?root>(?hash, ?eq) => xs {
     let s = to_set(xs)
     return s
 }

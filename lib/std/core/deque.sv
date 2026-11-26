@@ -59,7 +59,7 @@
 // println("${d} ${size(d)}")               // [1, 2, 3] 3
 // ```
 // @compilerrules [col-deque, type-canbe-mut, linear-container, platform-value-type, qual-refn-type]
-export iterable platform type Deque<T canbe linear> canbe Mut : Iter<self, DequeIter<T>(self), proj(self) T> {
+export iterable platform type Deque<T canbe linear> canbe Mut : Iter<self, DequeIter<T>(self), T in self> {
     // Growth at either end makes a deque non-empty.
     refn add_last(d: Mut Deque<T>, elem: T) => d: +NonEmpty
     refn add_first(d: Mut Deque<T>, elem: T) => d: +NonEmpty
@@ -197,7 +197,7 @@ export platform fn remove_at<T canbe linear>(d: Mut Deque<T>, index: Int) [] -> 
 // let second = get(d, 1)                   // 20, as an Int?
 // ```
 // @compilerrules [col-locate, proj-handle, fate-poison]
-export platform fn get<T canbe linear>(d: Deque<T>, index: Int) [] -> (proj(d) T)? => d, index
+export platform fn get<T canbe linear>(d: Deque<T>, index: Int) [] -> (T in d)? => d, index
 
 // [get] at an index proven in range: answers the element itself, with no
 // `None` to handle.
@@ -210,12 +210,12 @@ export platform fn get<T canbe linear>(d: Deque<T>, index: Int) [] -> (proj(d) T
 // }
 // ```
 // @compilerrules [col-idx]
-export fn get<T canbe linear>(d: Deque<T>, index: Idx(d) Int) [] -> proj(d) T => d, index {
+export fn get<T canbe linear>(d: Deque<T>, index: Idx(d) Int) [] -> T in d => d, index {
     return get_at(d, index + 0)
 }
 
 // The host's locator; the proven index is in range.
-platform fn get_at<T canbe linear>(d: Deque<T>, index: Int) [] -> proj(d) T => d, index
+platform fn get_at<T canbe linear>(d: Deque<T>, index: Int) [] -> T in d => d, index
 
 // Writes a value at an index proven in range and answers the element it
 // displaced.
@@ -235,12 +235,12 @@ export platform fn replace<T canbe linear>(d: Mut Deque<T>, index: Idx(d) Int, v
 => d: Mut, index, !value
 
 // The front element, or `None` when the deque is empty.
-export fn first<T canbe linear>(d: Deque<T>) [] -> proj(d) T? => d {
+export fn first<T canbe linear>(d: Deque<T>) [] -> (T in d)? => d {
     return get(d, 0)
 }
 
 // The back element, or `None` when the deque is empty.
-export fn last<T canbe linear>(d: Deque<T>) [] -> proj(d) T? => d {
+export fn last<T canbe linear>(d: Deque<T>) [] -> (T in d)? => d {
     return get(d, size(d) - 1)
 }
 
@@ -340,16 +340,16 @@ export fn iter<T>(d: Deque<T>) [] -> Mut DequeIter<T>(d) => d {
 // The iterator [iter] answers over a deque: the deque, borrowed, and a
 // position in it.
 // @compilerrules [iter-protocol]
-export struct DequeIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+export struct DequeIter<T>(l) : Next<self, T in l> canbe Mut {
     // The deque being walked, borrowed.
-    items: proj(l) Deque<T>
+    items: Deque<T> in l
     // The index of the next element to emit.
     at: Int
 }
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once every element has been emitted.
-export fn next<T>(p: Mut DequeIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -373,17 +373,17 @@ export fn reversed<T>(d: Deque<T>) [] -> Mut DequeReversedIter<T>(d) => d {
 
 // The iterator [reversed] answers over a deque: the deque, borrowed, and
 // the index of the next element to emit, counting down.
-export struct DequeReversedIter<T>(l) : Next<self, proj(l) T> canbe Mut {
+export struct DequeReversedIter<T>(l) : Next<self, T in l> canbe Mut {
     // The deque being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj(l) Deque<T>
+    items: Deque<T> in l
     // The index of the next element; `-1` is the end.
     at: Int
 }
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the front element has been emitted.
-export fn next<T>(p: Mut DequeReversedIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+export fn next<T>(p: Mut DequeReversedIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()

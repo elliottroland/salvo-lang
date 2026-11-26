@@ -29,8 +29,11 @@ const DECLARATION_KEYWORDS: &[&str] = &[
 ];
 const OTHER_KEYWORDS: &[&str] = &[
     "as", "with", "canbe", "is", "use",
-    // [obligation-spelling] The obligation keywords.
+    // [obligation-spelling] The obligation keywords; `proj` reserved for
+    // `proj?`/`proj!` (a projection type is written `T in root`).
     "proj", "once", "linear",
+    // [proj-root-const] The constant root, `Str in const`.
+    "const",
     // [proj-handle] Reserved, with no grammar: the checker's internal name
     // for a position (`salvo_syntax::positions::POSITION`), which a program
     // can therefore never write.

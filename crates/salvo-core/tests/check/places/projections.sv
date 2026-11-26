@@ -5,7 +5,7 @@
 //--- writing_through_a_projection
 // [proj-handle] A `get` on a `List<Mut X>` answers a position, which may be
 // written through and passed where a `Mut X` is expected; one on a
-// `List<X>` is read-only [proj-readonly]; a `proj Mut X` with no known
+// `List<X>` is read-only [proj-readonly]; a `Mut X in _` with no known
 // place (a lambda's result, a host reader's) may only be read.
 struct Player canbe Mut { name: Str, hp: Int }
 
@@ -43,19 +43,19 @@ fn refuses_a_host_reader(arr: Array<Mut Player>) -> None {
 
 // A fn value whose result is a writable projection is a locator: what it
 // answers is a position.
-fn writes_a_locator_value(live: List<Mut Player>, pick: (c: List<Mut Player>) -> proj(c) Mut Player?) -> None {
+fn writes_a_locator_value(live: List<Mut Player>, pick: (c: List<Mut Player>) -> (Mut Player in c)?) -> None {
     let q = pick(live) ?: unreachable!()
     q.hp = 3
     heal(q)
 }
 
 //--- a_proj_mut_parameter_is_a_kept_mut_parameter
-// [proj-handle] [proj-type] `p: proj Mut Player` means what a kept
+// [proj-handle] [proj-type] `p: Mut Player in _` means what a kept
 // `p: Mut Player` means: the body writes through it, and it takes a
 // writable projection or an owned `Mut Player`.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn relabel(p: proj(?root) Mut Player) -> None {
+fn relabel(p: Mut Player in ?root) -> None {
     p.name = "x"
 }
 
@@ -87,24 +87,24 @@ fn feed(xs: List<Player>) -> None {
 
 //--- a_projection_result_names_its_roots
 // [proj-root] A result names its roots: a writable one the one container its
-// place is in, a read-only one each it may be in (`proj(a | b)`).
+// place is in, a read-only one each it may be in (`in (a | b)`).
 struct Player canbe Mut { name: Str, hp: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
 
-fn leader(team: Team) -> proj(team) Mut Player? {
+fn leader(team: Team) -> (Mut Player in team)? {
     return get(team.roster, 0)
 }
 
-fn nth(team: Team, i: Int) -> proj(team) Mut Player? {
+fn nth(team: Team, i: Int) -> (Mut Player in team)? {
     return get(team.roster, i)
 }
 
-fn pick(a: List<Str>, b: List<Str>, left: Bool) -> proj(a | b) Str? {
+fn pick(a: List<Str>, b: List<Str>, left: Bool) -> (Str in (a | b))? {
     if left { return get(a, 0) }
     return get(b, 0)
 }
 
-fn either(a: List<Str>, b: List<Str>, left: Bool) -> proj(a | b) Str? {
+fn either(a: List<Str>, b: List<Str>, left: Bool) -> (Str in (a | b))? {
     if left { return get(a, 0) }
     return get(b, 0)
 }
@@ -120,7 +120,7 @@ fn uses(team: Team) -> None {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ error[proj-root:several]
-fn either(a: List<Mut Player>, b: List<Mut Player>) -> proj(a | b) Mut Player? {
+fn either(a: List<Mut Player>, b: List<Mut Player>) -> (Mut Player in (a | b))? {
     return get(a, 0)
 }
 
@@ -128,7 +128,7 @@ fn either(a: List<Mut Player>, b: List<Mut Player>) -> proj(a | b) Mut Player? {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ error[proj-root:several]
-fn both(a: List<Mut Player>, b: List<Mut Player>) -> proj(a | b) Mut Player? {
+fn both(a: List<Mut Player>, b: List<Mut Player>) -> (Mut Player in (a | b))? {
     return get(a, 0)
 }
 
@@ -136,7 +136,7 @@ fn both(a: List<Mut Player>, b: List<Mut Player>) -> proj(a | b) Mut Player? {
 struct Player canbe Mut { name: Str, hp: Int }
 
 //~ error[proj-type:rootless]
-fn nowhere(n: Int) -> proj Mut Player? {
+fn nowhere(n: Int) -> (Mut Player in _)? {
     return None
 }
 
@@ -144,17 +144,17 @@ fn nowhere(n: Int) -> proj Mut Player? {
 // [proj-local] A root written on a local is checked against where the value
 // is; an owned annotation over a projection is refused, naming `copy`.
 fn roots(xs: List<Str>, ys: List<Str>) -> None {
-    let _s: proj(xs) Str = get(xs, 0) ?: unreachable!()
+    let _s: Str in xs = get(xs, 0) ?: unreachable!()
     //~ error[proj-local:root-mismatch]
-    let _t: proj(ys) Str = get(xs, 0) ?: unreachable!()
+    let _t: Str in ys = get(xs, 0) ?: unreachable!()
     //~ error[proj-local:owned-annotation]
     let _u: Str = get(xs, 0) ?: unreachable!()
     let _v: Str = copy(get(xs, 0) ?: unreachable!())
-    let _w: (proj(xs) Str)? = get(xs, 0)
+    let _w: (Str in xs)? = get(xs, 0)
 }
 
 //--- an_owned_value_enters_a_projection_slot_only_through_an_owner
-// [proj-mixed] [proj-local] A slot typed `proj(xs) T` holds only
+// [proj-mixed] [proj-local] A slot typed `T in xs` holds only
 // projections: an owned value enters it only through an owner, a literal (a
 // constant place) or a named value; a computed one is refused with the
 // remedies (bind it, or write the mixed type). A pick or a branch joining a
@@ -173,37 +173,37 @@ fn main() -> None {
     let d = label(2)
     k = d
     let _l = k
-    let _v: proj(xs) Str = "literal"
+    let _v: Str in xs = "literal"
     //~ error[proj-type:owned-value]
-    let _w: proj(xs) Str = label(3)
+    let _w: Str in xs = label(3)
     let e = label(4)
     // A named value is a root of the slot: a written root set names it.
     //~ error[proj-local:root-mismatch]
-    let _x: proj(xs) Str = e
-    let _x2: proj(xs | e) Str = e
-    let _m: proj(xs) Str | Str = label(5)
+    let _x: Str in xs = e
+    let _x2: Str in (xs | e) = e
+    let _m: Str in xs | Str = label(5)
     let _name = get(xs, 1) ?: "anonymous"
-    //~ type[proj(xs) Str]
+    //~ type[Str in xs]
     type?(_name)
     let _other = get(xs, 5) ?: label(size(xs))
-    //~ type[proj(xs) Str | Str]
+    //~ type[Str in xs | Str]
     type?(_other)
     let f = label(6)
     let _named = get(xs, 5) ?: f
-    //~ type[proj(xs) Str | Str]
+    //~ type[Str in xs | Str]
     type?(_named)
     //~ error[proj-type:owned-value]
-    let _y: proj(xs) Str = get(xs, 5) ?: label(7)
+    let _y: Str in xs = get(xs, 5) ?: label(7)
     let text = "hello"
     let _part = substr(text, 1, 3) ?: ""
-    //~ type[proj(text) Str]
+    //~ type[Str in text]
     type?(_part)
     let c = size(xs) > 1
     let _joined = if c { get(xs, 0) ?: unreachable!() } else { label(2) }
-    //~ type[proj(xs) Str | Str]
+    //~ type[Str in xs | Str]
     type?(_joined)
     let _opt = if c { get(xs, 0) } else { "x" }
-    //~ type[(proj(xs) Str)?]
+    //~ type[(Str in xs)?]
     type?(_opt)
     // An owned annotation over a projection is still the silent copy.
     //~ error[proj-local:owned-annotation]
@@ -214,24 +214,24 @@ fn main() -> None {
 // [proj-mixed] [proj-slot-store] [proj-consume] A list of read-only
 // projections, a struct's `proj` field and a union arm in one hold
 // projections, literals and named values; a computed owned value needs the
-// mixed type (`List<proj(xs) Str | Str>`). Storing a projection into a
+// mixed type (`List<Str in xs | Str>`). Storing a projection into a
 // projection slot is not giving it away; an owned field refuses one, naming
 // `copy`, as the generic store does.
-struct Holder(r) { elem: proj(r) Str }
-struct Mixed(r) { elem: proj(r) Str | Str }
+struct Holder(r) { elem: Str in r }
+struct Mixed(r) { elem: Str in r | Str }
 struct Owner { elem: Str }
 
 fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn show_all(vs: List<proj(?root) Str>) -> Int {
+fn show_all(vs: List<Str in ?root>) -> Int {
     return size(vs)
 }
 
 fn main() -> None {
     let xs = List("a", "b")
-    let views: Mut List<proj(xs) Str> = Mut List()
+    let views: Mut List<Str in xs> = Mut List()
     add(views, get(xs, 0) ?: unreachable!())
     add(views, "extra")
     //~ error[proj-type:owned-value]
@@ -241,11 +241,11 @@ fn main() -> None {
     let e = get(xs, 9) ?: label(4)
     //~ error[proj-local:root-mismatch]
     add(views, e)
-    let named: Mut List<proj(xs | e) Str> = Mut List()
+    let named: Mut List<Str in (xs | e)> = Mut List()
     add(named, e)
     add(named, get(xs, 0) ?: unreachable!())
     let _n = show_all(views) + show_all(named)
-    let mixed: Mut List<proj(xs) Str | Str> = Mut List()
+    let mixed: Mut List<Str in xs | Str> = Mut List()
     add(mixed, label(3))
     add(mixed, get(xs, 0) ?: unreachable!())
     add(mixed, get(xs, 9) ?: label(4))
@@ -253,7 +253,7 @@ fn main() -> None {
     let _h = Holder { elem: label(5) }
     let _g = Holder { elem: get(xs, 1) ?: unreachable!() }
     let _i = Mixed { elem: label(5) }
-    let arms: Mut List<proj(xs) Str | Int> = Mut List()
+    let arms: Mut List<Str in xs | Int> = Mut List()
     add(arms, 1)
     add(arms, get(xs, 0) ?: unreachable!())
     //~ error[proj-type:owned-value]
@@ -264,7 +264,7 @@ fn main() -> None {
 
 //--- a_mixed_value_is_tested_arm_by_arm
 // [proj-mixed] [is-union] A mixed union keeps its two arms apart: `is Str`
-// tests the owned arm, `is proj Str` the projection arm, as `when` heads too,
+// tests the owned arm, `is Str in _` the projection arm, as `when` heads too,
 // and an owned value converts into the owned arm.
 fn label(n: Int) -> Str {
     return "#${n}"
@@ -273,22 +273,22 @@ fn label(n: Int) -> Str {
 fn main() -> None {
     let xs = List("a", "b")
     let _size = size(xs)
-    let m: proj(xs) Str | Str = label(1)
+    let m: Str in xs | Str = label(1)
     if m is Str {
         //~ type[Str]
         type?(m)
     }
-    if m is proj Str {
-        //~ type[proj(xs) Str]
+    if m is Str in _ {
+        //~ type[Str in xs]
         type?(m)
     }
     let _n = when m {
-        is proj Str { 1 }
+        is Str in _ { 1 }
         is Str { 2 }
     }
     let _o = when m {
         is Str { 1 }
-        is proj Str { 2 }
+        is Str in _ { 2 }
     }
 }
 
@@ -303,11 +303,11 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn take(v: proj(?root) Str | Str) -> Int {
+fn take(v: Str in ?root | Str) -> Int {
     return 1
 }
 
-struct Holder(r) { elem: proj(r) Str }
+struct Holder(r) { elem: Str in r }
 
 // A view struct's arm may hold a projection though its type spells none,
 // and a tail naming a block's local is linked through it: both poisoned.
@@ -351,7 +351,7 @@ fn main() -> None {
         let _s = p
     }
     let _t = when p {
-        is proj Str {
+        is Str in _ {
             //~ error[fate-poison:shared-root]
             take(p)
         }
@@ -373,7 +373,7 @@ linear struct Handle { fd: Int }
 
 fn close(h: Handle) [] -> None => !h {}
 
-fn peek(h: proj(?root) Handle) [] -> Int {
+fn peek(h: Handle in ?root) [] -> Int {
     return h.fd
 }
 
@@ -381,7 +381,7 @@ fn main() -> None {
     let mine = Handle { fd: 1 }
     let _n = peek(mine)
     //~ error[proj-type:linear-owned]
-    let _p: proj(mine) Handle = Handle { fd: 2 }
+    let _p: Handle in mine = Handle { fd: 2 }
     close(mine)
 }
 
@@ -389,14 +389,14 @@ fn main() -> None {
 // [proj-readonly-return] Only the projection arms of a result union are
 // derived from its root; an owned arm is free, and so is a literal where a
 // read-only projection is answered [proj-mixed].
-fn f(s: Str, n: Int) -> proj(s) Str | Int {
+fn f(s: Str, n: Int) -> Str in s | Int {
     if n > 0 {
         return n
     }
     return s
 }
 
-fn pick(s: Str, n: Int) -> proj(s) Str {
+fn pick(s: Str, n: Int) -> Str in s {
     if n > 5 {
         return "big"
     }
@@ -406,7 +406,7 @@ fn pick(s: Str, n: Int) -> proj(s) Str {
 fn main() -> None {
     let s = "abc"
     let _r = f(s, 3)
-    //~ type[proj(s) Str | Int]
+    //~ type[Str in s | Int]
     type?(_r)
     let _p = pick(s, 9)
 }
@@ -419,30 +419,30 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn f(xs: List<Str>, ys: List<Str>) -> proj(xs | ys) Str {
+fn f(xs: List<Str>, ys: List<Str>) -> Str in (xs | ys) {
     return get(ys, 0) ?: "none"
 }
 
-fn g(xs: List<Str>, n: Int) -> proj(xs) Str {
+fn g(xs: List<Str>, n: Int) -> Str in xs {
     //~ error[proj-type:owned-value]
     return get(xs, 0) ?: label(n)
 }
 
-fn h(xs: List<Str>, n: Int) -> proj(xs) Str | Str {
+fn h(xs: List<Str>, n: Int) -> Str in xs | Str {
     return get(xs, 0) ?: label(n)
 }
 
-fn k(xs: List<Str>, n: Int) -> proj(xs) Str {
+fn k(xs: List<Str>, n: Int) -> Str in xs {
     let v = get(xs, 0) ?: label(n)
     //~ error[proj-type:owned-value]
     return v
 }
 
 // A mixed tail inside a join keeps its owned arm: no fold.
-fn nested(xs: List<Str>, n: Int) -> proj(xs) Str {
+fn nested(xs: List<Str>, n: Int) -> Str in xs {
     let c = size(xs) > 1
     let v = if c { get(xs, 0) ?: label(n) } else { "d" }
-    //~ type[proj(xs) Str | Str]
+    //~ type[Str in xs | Str]
     type?(v)
     //~ error[proj-type:owned-value]
     return v
@@ -452,7 +452,7 @@ fn main() -> None {
     let xs = List("a")
     let _a = f(xs, xs)
     let _b = h(xs, 1)
-    //~ type[proj(xs) Str | Str]
+    //~ type[Str in xs | Str]
     type?(_b)
 }
 
@@ -488,11 +488,11 @@ struct Roster canbe Mut {
     len: Int
 }
 
-fn first(r: Roster) -> proj(r) Mut Player {
+fn first(r: Roster) -> Mut Player in r {
     return r.items[0]
 }
 
-fn newest(r: Roster) -> proj(r) Mut Player {
+fn newest(r: Roster) -> Mut Player in r {
     //~ error[proj-readonly-return:not-derived]
     return Mut Player { name: "x", hp: 0 }
 }
@@ -501,15 +501,15 @@ fn newest(r: Roster) -> proj(r) Mut Player {
 // [proj-readonly-return] A join of borrows is a borrow of every root it
 // joins: each branch answers for itself, so a branch from a root the
 // result does not name is refused there.
-fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs | ys) Str? {
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> (Str in (xs | ys))? {
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
 
-fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs | ys) Str {
+fn pick_named(xs: List<Str>, ys: List<Str>, left: Bool) -> Str in (xs | ys) {
     return if left { get(xs, 0) ?: unreachable!() } elif size(ys) > 1 { get(ys, 1) ?: unreachable!() } else { get(ys, 0) ?: unreachable!() }
 }
 
-fn pick_one(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs) Str? {
+fn pick_one(xs: List<Str>, ys: List<Str>, left: Bool) -> (Str in xs)? {
     //~ error[proj-readonly-return:not-derived]
     return if left { get(xs, 0) } else { get(ys, 0) }
 }
@@ -520,14 +520,14 @@ fn pick_one(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs) Str? {
 // the loop, written root or not. An element of another list is refused at
 // the assignment ([proj-local]: an unannotated local's roots are its
 // initializer's), so the return is not reported again.
-fn last(names: List<Str>) -> proj(names) Str {
+fn last(names: List<Str>) -> Str in names {
     let best = get(names, 0) ?: return ""
     for n in names { best = n }
     return best
 }
 
-fn longest(names: List<Str>) -> proj(names) Str {
-    let best: proj(names) Str = get(names, 0) ?: return ""
+fn longest(names: List<Str>) -> Str in names {
+    let best: Str in names = get(names, 0) ?: return ""
     for n in names {
         let m = n
         if size(m) > size(best) { best = m }
@@ -535,14 +535,14 @@ fn longest(names: List<Str>) -> proj(names) Str {
     return best
 }
 
-fn other(names: List<Str>, others: List<Str>) -> proj(names) Str {
+fn other(names: List<Str>, others: List<Str>) -> Str in names {
     let best = get(names, 0) ?: return ""
     //~ error[var-no-widen:roots]
     for n in others { best = n }
     return best
 }
 
-fn dropped(names: List<Str>, c: Bool) -> proj(names) Str {
+fn dropped(names: List<Str>, c: Bool) -> Str in names {
     let best = get(names, 0) ?: return ""
     if c {
         let tmp = List("q")
@@ -560,7 +560,7 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn into(vs: Mut List<proj(?root) Str>, d: Str) -> None {
+fn into(vs: Mut List<Str in ?root>, d: Str) -> None {
     //~ error[proj-type:named-escapes]
     add(vs, d)
 }
@@ -568,7 +568,7 @@ fn into(vs: Mut List<proj(?root) Str>, d: Str) -> None {
 fn main() -> None {
     let xs = List("a")
     let d = label(1)
-    let views: Mut List<proj(xs | d) Str> = Mut List()
+    let views: Mut List<Str in (xs | d)> = Mut List()
     add(views, d)
     add(views, get(xs, 0) ?: unreachable!())
     let _again = size(d)
@@ -577,13 +577,13 @@ fn main() -> None {
 
 //--- what_a_list_stores_and_a_loop_answers_is_linked
 // [fate-link] [fate-poison] A list holds the roots of what is stored in it,
-// declared with its roots (`Mut List<proj(ys) Str>`) or built by a call (`List(p)`):
+// declared with its roots (`Mut List<Str in ys>`) or built by a call (`List(p)`):
 // a shape change of the root poisons it. A loop's value holds what its
 // `break` values and its tails do.
 fn main() [use] {
     use StdConsole()
     let ys: Mut List<Str> = Mut List("a", "b")
-    let vs: Mut List<proj(ys) Str> = Mut List()
+    let vs: Mut List<Str in ys> = Mut List()
     add(vs, get(ys, 0) ?: "x")
     add(ys, "z")
     //~ error[fate-poison:shared-root]
@@ -608,7 +608,7 @@ fn main() [use] {
     //~ error[fate-poison:shared-root]
     let _w = v
     let ks: Mut List<Str> = Mut List("a", "b")
-    let us: Mut List<proj(ks) Str> = Mut List()
+    let us: Mut List<Str in ks> = Mut List()
     add(us, get(ks, 0) ?: "x")
     println(us)
     let qs: Mut List<Str> = Mut List("a", "b")
@@ -628,22 +628,22 @@ fn main() [use] {
 //--- a_join_of_two_roots_is_one_of_them
 // [proj-type] Arms one but for their roots are one arm whose roots are the
 // join: either branch's value is one of `xs`'s or `ys`'s, and an optional
-// of the join keeps it. `proj(None)` is no projection. A change to either
+// of the join keeps it. `in None` is no projection. A change to either
 // root poisons the join.
 fn main() [use] {
     use StdConsole()
     let xs: Mut List<Str> = Mut List("a", "b")
     let ys: Mut List<Str> = Mut List("c")
     let c = size(xs) > size(ys)
-    let a: proj(xs) Str = get(xs, 0) ?: unreachable!()
-    let b: proj(ys) Str = get(ys, 0) ?: unreachable!()
+    let a: Str in xs = get(xs, 0) ?: unreachable!()
+    let b: Str in ys = get(ys, 0) ?: unreachable!()
     let w = if c { a } else { b }
-    //~ type[proj(xs | ys) Str]
+    //~ type[Str in (xs | ys)]
     type?(w)
     let o = if c { a } elif size(ys) > 0 { b } else { None }
-    //~ type[(proj(xs | ys) Str)?]
+    //~ type[(Str in (xs | ys))?]
     type?(o)
-    let n: proj(None) Str = "x"
+    let n: Str in None = "x"
     //~ type[Str]
     type?(n)
     println("${w} ${o ?: "-"} ${n}")
@@ -659,7 +659,7 @@ fn main() [use] {
 fn through_the_parameter(xs: Mut List<Str>) [Console] -> None => xs: Mut {
     let local = xs
     let p = get(local, 0) ?: return
-    //~ type[proj(xs) Str]
+    //~ type[Str in xs]
     type?(p)
     add(xs, "z")
     //~ error[fate-poison:shared-root]
@@ -677,7 +677,7 @@ fn moved() [Console] -> None {
     let a = Mut List("x")
     let b = a
     let p = get(b, 0) ?: return
-    //~ type[proj(b) Str]
+    //~ type[Str in b]
     type?(p)
     add(b, "y")
     //~ error[fate-poison:shared-root]

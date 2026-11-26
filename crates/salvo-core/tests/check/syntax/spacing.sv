@@ -22,7 +22,7 @@ fn ranged(n: InRange(0, 100) Int) -> None {
     type?(n)
 }
 
-fn borrowed(xs: List<Int>, i: Int) -> proj(xs) Int? => xs {
+fn borrowed(xs: List<Int>, i: Int) -> (Int in xs)? => xs {
     return get(xs, i)
 }
 
@@ -150,11 +150,6 @@ qualifier Tagged<T> for List<T> {
     refn add (list: Mut List<T>, elem: T) => list: +Tagged
 }
 
-//~ error[syntax-space:before-args]
-fn keep_all<It>(it: Mut It) -> Mut List<proj (it) Int> => it: Mut {
-    return Mut List()
-}
-
 //--- a_space_before_a_comptime_form_s_arguments_is_refused
 struct P { a: Int }
 
@@ -187,8 +182,6 @@ fn ranged(n: InRange (0, 100) Int) -> None {
 
 fn spaced(xs: List<Int>, n: Int) -> None {
     //~ error[syntax-space:before-args]
-    let _p: proj (xs) Int? = get(xs, 0)
-    //~ error[syntax-space:before-args]
     let _k = n is InRange (0, 5)
 }
 
@@ -203,11 +196,6 @@ fn tuple(p: Ok(Int, Str)) -> None {
 
 //~ error[syntax-space:qualifier-touching]
 fn once_glued(f: once(() -> Int)) -> None => !f {
-}
-
-//~ error[syntax-space:qualifier-touching]
-fn borrowed(xs: List<Int>, i: Int) -> proj(xs)Int? => xs {
-    return get(xs, i)
 }
 
 //~ error[syntax-space:qualifier-touching]

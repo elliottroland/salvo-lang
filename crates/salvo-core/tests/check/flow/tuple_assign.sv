@@ -4,7 +4,7 @@
 // so a claim about an old value falls, from the values written too.
 
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

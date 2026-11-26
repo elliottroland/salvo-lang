@@ -32,13 +32,13 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     add(ms, label(3))
     let first = remove_first(ms)
     when first {
         is None { println("none") }
-        is proj Str { println("view ${first}") }
+        is Str in _ { println("view ${first}") }
         is Str { println("own ${first}") }
     }
     println(size(ms))
@@ -57,7 +57,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<proj(xs) Str | Str> = Mut List()
+    let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     add(ms, label(3))
     let both = map(ms, (v) -> v)
@@ -70,7 +70,7 @@ fn main() [use] {
 //= own #3
 
 //--- a_copy_of_a_mixed_value_is_one_owned_value
-// [proj-mixed] Each arm of `proj(xs) Str | Str` copies into the one `Str`.
+// [proj-mixed] Each arm of `Str in xs | Str` copies into the one `Str`.
 fn show(xs: List<Str>, w: Str, i: Int) [Console] -> None {
     let m = get(xs, i) ?: w
     let c: Str = copy(m)
@@ -91,7 +91,7 @@ fn main() [use] {
 // [proj-root-slot] `root = squad` binds the slot the arguments bind.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn total<T>(list: List<proj(?root) T>, f: (x: T) -> Int) -> Int {
+fn total<T>(list: List<T in ?root>, f: (x: T) -> Int) -> Int {
     let sum = 0
     for x in list { sum = sum + f(x) }
     return sum
@@ -114,7 +114,7 @@ fn main() [use] {
 // with `get` and tested with `is` are.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn pick<T>(a: proj(?r) T, b: proj(?r) T, first: Bool) -> proj(?r) T {
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
     if first {
         return a
     }
@@ -154,7 +154,7 @@ fn main() [use] {
 // the writes land in both containers.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn zip_heal<T, U>(xs: Mut List<proj(?a) T>, ys: Mut List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+fn zip_heal<T, U>(xs: Mut List<T in ?a>, ys: Mut List<U in ?b>, f: (x: Mut T, y: Mut U) -> None) -> None {
     for i in range(0, size(xs)) {
         let x = get(xs, i) ?: return
         let y = get(ys, i) ?: return
@@ -188,7 +188,7 @@ fn main() [use] {
 // argument lent as it, no root.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn hp_or<T>(a: proj(?r) T?, d: T, f: (x: T) -> Int) -> Int {
+fn hp_or<T>(a: (T in ?r)?, d: T, f: (x: T) -> Int) -> Int {
     if a is None {
         return f(d)
     }
@@ -206,16 +206,15 @@ fn main() [use] {
 //= 5
 
 //--- a_type_written_in_a_body_names_its_roots
-// [proj-body-roots] [proj-root-none] A list written `Mut List<proj(xs)
-// Str>()` holds views of `xs`; a struct literal over Copy scalars or a
+// [proj-body-roots] [proj-root-none] A list written `Mut List<Str in xs>()` holds views of `xs`; a struct literal over Copy scalars or a
 // string literal holds no place, and neither does a spread of one.
-struct Pair<A, B>(a, b) { first: proj(a) A, second: proj(b) B }
-struct Cursor(s) { str: proj(s) Str, pos: Int }
+struct Pair<A, B>(a, b) { first: A in a, second: B in b }
+struct Cursor(s) { str: Str in s, pos: Int }
 
 fn main() [use] {
     use StdConsole()
     let xs = List("ada", "bo")
-    let us = Mut List<proj(xs) Str>()
+    let us = Mut List<Str in xs>()
     add(us, get(xs, 1) ?: unreachable!())
     add(us, get(xs, 0) ?: unreachable!())
     for u in us {

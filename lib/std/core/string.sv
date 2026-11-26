@@ -184,7 +184,7 @@ export fn iter(str: Str) [] -> Mut StrIter(str) => str {
 // @compilerrules [iter-protocol]
 export struct StrIter(s) : Next<self, Char> canbe Mut {
     // The string being walked.
-    text: proj(s) Str
+    text: Str in s
     // The index of the next character to emit.
     at: Int
 }
@@ -316,7 +316,7 @@ export platform fn trim_suffix(str: Str, suffix: Str) [] -> Str => str, suffix
 // let own: Str? = copy(mid)                              // an owned "alv"
 // ```
 // @compilerrules [str-slice]
-export platform fn substr(str: Str, start: Int, end: Int) [] -> proj(str) Str? => str, start, end
+export platform fn substr(str: Str, start: Int, end: Int) [] -> (Str in str)? => str, start, end
 
 // A half-open range of indexes: [start] inclusive, [end] exclusive.
 //
@@ -358,7 +358,7 @@ export qualifier SpanOf(str: Str) for Span {
 // rather than a `Str?`; like the other [substr], it is a view of [str], and
 // `copy` makes an owned one.
 // @compilerrules [col-span, str-slice]
-export fn substr(str: Str, at: SpanOf(str) Span) [] -> proj(str) Str => str, at {
+export fn substr(str: Str, at: SpanOf(str) Span) [] -> Str in str => str, at {
     return substr(str, at.start, at.end) ?: unreachable!()
 }
 

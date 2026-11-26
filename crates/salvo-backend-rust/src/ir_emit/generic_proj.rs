@@ -37,7 +37,7 @@ pub(crate) struct CalleeSig<'a> {
     pub ret: &'a Ty,
     pub slotted: Sig<'a>,
     /// [rs-slot-root] The type variables a struct's handed root sits over
-    /// (`Slotted::handed_vars`): slotted as much as a `proj(?r) T` is.
+    /// (`Slotted::handed_vars`): slotted as much as a `T in ?r` is.
     pub handed: Vec<String>,
 }
 
@@ -361,7 +361,7 @@ fn list_of(t: &Ty, v: &str) -> bool {
     matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && !args[0].is_proj() && super::rooted::is_bare_var(&args[0], v))
 }
 
-/// A list of places of `v` (`List<proj(xs) T>`): over positions, a list of
+/// A list of places of `v` (`List<T in xs>`): over positions, a list of
 /// borrows of them, which the caller copies flat.
 fn list_of_places(t: &Ty, v: &str) -> bool {
     matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.len() == 1 && args[0].is_proj() && !args[0].has_none_arm() && super::rooted::is_bare_var(&args[0], v))
@@ -433,7 +433,7 @@ fn simple_proj(b: &Ty) -> bool {
 }
 
 /// The element a projection binding resolves to: the binding without its
-/// projection qualifiers (`proj(squad) Mut Player` is `Mut Player`).
+/// projection qualifiers (`Mut Player in squad` is `Mut Player`).
 pub(crate) fn elem_of(b: &Ty) -> Ty {
     let Ty::Qualified { quals, base } = b else { return b.clone() };
     let qs: Vec<salvo_core::types::Qual> = quals.iter().filter(|q| !salvo_core::types::is_proj_name(&q.name)).cloned().collect();
@@ -527,7 +527,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-generic-proj] The owned lists of `Mut` elements a call of an
     /// unslotted Salvo fn answers positions in (`filter(squad, keep)`, its
-    /// result `Mut List<proj(squad) Mut Player>` a list of positions): each
+    /// result `Mut List<Mut Player in squad>` a list of positions): each
     /// registered in `pos_args` as a list of its own positions, so the
     /// variable is the position, as over a list of positions. Answers each
     /// list's argument, its place's rendering, the variable and the position

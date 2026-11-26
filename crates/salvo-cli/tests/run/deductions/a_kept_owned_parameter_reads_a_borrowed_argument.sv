@@ -21,12 +21,12 @@ fn add_len(a: Int, s: Str) -> Int {
 }
 
 // A parameter forwarded into a view-element slot.
-fn keep_count(vs: List<proj(?root) Str>, keep: (Str) -> Bool) [] -> Int => vs, keep {
+fn keep_count(vs: List<Str in ?root>, keep: (Str) -> Bool) [] -> Int => vs, keep {
     return count(vs, keep)
 }
 
 // A slot whose parameter is written `proj`.
-fn count_views(vs: List<proj(?root) Str>, keep: (x: proj(?root) Str) -> Bool) [] -> Int => vs, keep {
+fn count_views(vs: List<Str in ?root>, keep: (x: Str in ?root) -> Bool) [] -> Int => vs, keep {
     return reduce(vs, 0, (a, v) -> if keep(v) { a + 1 } else { a })
 }
 
@@ -50,7 +50,7 @@ fn main() [use] -> None {
     // By a parameter, into a written `proj` slot, and through a local.
     println("param ${keep_count(vs, longer)} ${keep_count(vs, long)}")
     println("slot ${count_views(vs, longer)}")
-    let k: (proj(ws) Str) -> Bool = longer
+    let k: (Str in ws) -> Bool = longer
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
     let m = to_map(vs, (v) -> (v, size(v)))

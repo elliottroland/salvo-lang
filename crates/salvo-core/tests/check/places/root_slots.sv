@@ -7,8 +7,8 @@
 // `ys`, and not `log`: a shape change of a root poisons the field that
 // projects it (and every use of the whole pair), one of `log` nothing.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>, log: Mut List<Str>) -> Pair<T, U>(xs, ys) {
@@ -43,8 +43,8 @@ fn main() [use] -> None {
 // literal and of a destructured pair, and leaves the other field (and what
 // was read out of it) readable. A use of the whole pair is poisoned.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
@@ -81,8 +81,8 @@ fn main() [use] -> None {
 // a pair into those very arrays, and the call is not refused for sharing
 // either.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 fn sort_both(xs: Mut Array<Int>, ys: Mut Array<Int>, p: Pair<Int, Int>(xs, ys)) -> None {
@@ -107,25 +107,25 @@ fn main() -> None {
 // assertion are not refused for leaving them out, though a rootless `proj`
 // in `type!` matches no value that has roots [type-assert].
 struct Trio<T>(a, b) {
-    first: proj(a) T,
+    first: T in a,
     //~ error[proj-type:rootless]
-    other: proj T,
-    second: proj(b) T
+    other: T in _,
+    second: T in b
 }
 
 //~ error[proj-type:rootless]
-struct Step<T>(l) : Next<self, proj T> canbe Mut {
-    items: proj(l) List<T>,
+struct Step<T>(l) : Next<self, T in _> canbe Mut {
+    items: List<T> in l,
     at: Int
 }
 
-fn next<T>(p: Mut Step<T>(?l)) -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut Step<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
     let e = get(p.items, p.at) ?: return finished()
     p.at = p.at + 1
     return emitted(e)
 }
 
-struct Holder(h) { elem: proj(h) Str }
+struct Holder(h) { elem: Str in h }
 
 // A result's root slot must be one a parameter's type binds.
 //~ error[proj-root-slot:unbound]
@@ -156,15 +156,15 @@ fn main() -> None {
     // [proj-body-roots] Written in a body without their roots, they are
     // refused as in a signature.
     //~ error[proj-type:rootless]
-    let vs: Mut List<proj Str> = Mut List()
+    let vs: Mut List<Str in _> = Mut List()
     //~ error[proj-type:rootless]
-    let us = Mut List<proj Str>()
-    let ws: Mut List<proj(xs) Str> = Mut List()
+    let us = Mut List<Str in _>()
+    let ws: Mut List<Str in xs> = Mut List()
     add(ws, get(xs, 0) ?: unreachable!())
     let _s = get(xs, 0) ?: unreachable!()
     //~ error[proj-type:rootless]
-    type!(_s: proj Str)
-    type!(_s: proj(xs) Str)
+    type!(_s: Str in _)
+    type!(_s: Str in xs)
     let _n = size(vs) + size(us) + size(ws)
 }
 
@@ -172,8 +172,8 @@ fn main() -> None {
 // [proj-root-slot] On a `let` the roots are inferred, or written and
 // checked against what the value projects into.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys) {
@@ -197,8 +197,8 @@ fn main() -> None {
 // parameter's roots are anchors [proj-anchor], so each names another
 // parameter.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 //~ error[proj-root-slot:arity]
@@ -222,7 +222,7 @@ fn stray<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, zs) {
 // [proj-field] [proj-root-slot] A field's root must be one of the struct's.
 struct One<T>(a) {
     //~ error[proj-field:source-named]
-    item: proj(b) T
+    item: T in b
 }
 
 //--- roots_come_first_and_only_on_structs
@@ -230,7 +230,7 @@ struct One<T>(a) {
 // declares none.
 //~ error[proj-root-slot:after-slot]
 struct Late<T>(?cmp: (T, T) -> Int, a) {
-    item: proj(a) T
+    item: T in a
 }
 
 //~ error[proj-root-slot:not-a-struct]
@@ -259,8 +259,8 @@ fn main() -> None {
 // result are the fn type's lends, as on a fn: `pick(xs, ys)` lends `xs`
 // only, so `ys` may change while the pair lives.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn use_pick(xs: Mut List<Str>, ys: Mut List<Str>, pick: (xs: List<Str>, ys: List<Str>) -> Pair<Str, Str>(xs, xs)) [Console] -> None => xs: Mut, ys: Mut, pick {
@@ -279,17 +279,17 @@ fn use_pick(xs: Mut List<Str>, ys: Mut List<Str>, pick: (xs: List<Str>, ys: List
 // struct's root (`?l`) is one slot, and so is a type variable's (`It(?i)`).
 
 //~ error[proj-root-slot:name-clash]
-fn like_a_param<T>(x: T, y: proj(?x) T) -> None => x, y {}
+fn like_a_param<T>(x: T, y: T in ?x) -> None => x, y {}
 
 fn like_a_binder<T>(xs: Sorted<T>(?cmp) List<T>,
     //~ error[proj-root-slot:name-clash]
-    y: proj(?cmp) T) -> None => xs, y {}
+    y: T in ?cmp) -> None => xs, y {}
 
 //~ error[proj-root-slot:name-clash]
-fn like_a_key_slot<T !canbe Mut>(s: Set<T>(?hash, ?eq), y: proj(?hash) T) -> None => s, y {}
+fn like_a_key_slot<T !canbe Mut>(s: Set<T>(?hash, ?eq), y: T in ?hash) -> None => s, y {}
 
-fn shared<T>(it: Mut ListIter<proj(?root) T>(?l), y: proj(?l) T) -> None => it: Mut, y {}
+fn shared<T>(it: Mut ListIter<T in ?root>(?l), y: T in ?l) -> None => it: Mut, y {}
 
-fn var_slot<It>(it: It(?i), y: proj(?i) Str) -> None => it, y {}
+fn var_slot<It>(it: It(?i), y: Str in ?i) -> None => it, y {}
 
 fn main() -> None {}

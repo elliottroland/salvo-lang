@@ -376,7 +376,7 @@ struct A canbe Mut {
     b: B
 }
 
-fn get(a: A, index: Int) -> (proj(a) Mut Entity)? {
+fn get(a: A, index: Int) -> (Mut Entity in a)? {
     return a.b.c.get(index)
 }
 
@@ -399,7 +399,7 @@ fn main() [use] {
 
 struct Entity canbe Mut { hp: Int, energy: Int }
 
-fn attack(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) -> None {
+fn attack(c: List<Mut Entity>, a: Mut Entity in c, d: Mut Entity in c) -> None {
     a.energy = a.energy - 1
     d.hp = d.hp - 2
     return None
@@ -413,7 +413,7 @@ fn main() [use] {
     let i = 0
     let j = 1
     attack(es, get(es, i) ?: unreachable!(), get(es, j) ?: unreachable!())
-    // …and the aliasing case `proj(c)` exists for: one element, both
+    // …and the aliasing case `in c` exists for: one element, both
     // handles.
     attack(es, get(es, i) ?: unreachable!(), get(es, i) ?: unreachable!())
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 0) ?: unreachable!()).energy} ${(get(es, 1) ?: unreachable!()).hp}")
@@ -429,7 +429,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
     e.hp = e.hp + 10
 }
 
-fn wounded(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+fn wounded(es: List<Mut Entity>) -> (Mut Entity in es)? {
     for e in es {
         if e.hp < 10 {
             return e

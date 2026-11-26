@@ -1,7 +1,7 @@
 // A function over any source [iter-group] [proj-type-var]: Projections.md
 // "Iterating generically". The `It` and `T` an `?Iter` binds come from the
 // instance at the source the call gives (`List<T> : Iter<self,
-// ListIter<T>(self), proj(self) T>`), so the signature writes no roots.
+// ListIter<T>(self), T in self>`), so the signature writes no roots.
 
 //--- a_function_over_any_source
 import std.core.deque.deque_of
@@ -96,7 +96,7 @@ fn main() [use] {
 // and holds a borrow of it rather than positions).
 struct Player canbe Mut { hp: Int }
 
-fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, Mut T in ?e>) -> None => c, f {
     for x in c {
         f(x)
     }

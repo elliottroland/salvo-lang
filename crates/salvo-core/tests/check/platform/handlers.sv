@@ -119,14 +119,14 @@ platform handler LoggedClock [Logger] for Clock
 struct Entity canbe Mut { hp: Int }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>) -> (proj(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es
 }
 
 platform handler HostLender for Lender
 
 effect AnyLender {
     //~ error[platform-proj:generic-root]
-    fn lease<C>(c: C) -> proj(c) Mut Entity => c
+    fn lease<C>(c: C) -> Mut Entity in c => c
 }
 
 platform handler HostAnyLender for AnyLender

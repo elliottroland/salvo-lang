@@ -1,9 +1,9 @@
 // [proj-anchor] Handle parameters anchored at a container parameter —
-// `proj(c)` on each — are accepted, and may be mutated in the body: the
+// `in c` on each — are accepted, and may be mutated in the body: the
 // replacement for the removed `canbe` aliasing clause.
 struct Entity canbe Mut { hp: Int }
 
-fn fine(c: List<Mut Entity>, one: proj(c) Mut Entity, other: proj(c) Mut Entity) -> None {
+fn fine(c: List<Mut Entity>, one: Mut Entity in c, other: Mut Entity in c) -> None {
     one.hp = one.hp - 1
     other.hp = other.hp + 1
     return None
@@ -48,7 +48,7 @@ struct Row { cells: Array<Cell> }
 struct Cell { row: Array<Row> }
 
 // [copy-scalar-free] A call handing back a borrowed **copy scalar** borrows
-// nothing: `proj Int` *is* `Int` on both backends, which `Ty::qualify`
+// nothing: `Int in _` *is* `Int` on both backends, which `Ty::qualify`
 // already erases from the type — so the value travels like any owned scalar.
 // Before this, reading an element out of a `List<Int>` and returning it was
 // refused as "a view of `list`", asking for a `copy` neither backend would

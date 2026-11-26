@@ -105,7 +105,7 @@ fn struct_names(ty: &Type, out: &mut Vec<String>) {
 /// type does.
 pub fn holds_proj(ty: &Type, structs: &HashMap<&str, &StructDecl>) -> bool {
     fn go(ty: &Type, structs: &HashMap<&str, &StructDecl>, seen: &mut HashSet<String>) -> bool {
-        // A `proj` in a type argument (`List<proj T>`) is a borrow the
+        // A `proj` in a type argument (`List<T in _>`) is a borrow the
         // container holds.
         if type_arg_has_proj(ty) {
             return true;
@@ -178,9 +178,9 @@ pub fn kept_params(decl: &FnDecl) -> Vec<usize> {
 }
 
 /// The parameters named as sources by written projection entries about the
-/// *result* — the roots on the return type's nested positions, `-> Mut List<proj(a) T>` (synthesized
-/// as `DeductionTarget::Opaque`) and `=> .items: proj(a)` — if any were
-/// written. (An entry about a *parameter's* field, `v.items: proj(x)`,
+/// *result* — the roots on the return type's nested positions, `-> Mut List<T in a>` (synthesized
+/// as `DeductionTarget::Opaque`) and `=> .items: in a` — if any were
+/// written. (An entry about a *parameter's* field, `v.items: in x`,
 /// re-points that parameter and is not a lend of the result.)
 pub fn declared_lends(decl: &FnDecl) -> Option<Vec<usize>> {
     let list = decl.deductions.as_ref()?;
@@ -209,7 +209,7 @@ pub fn declared_lends(decl: &FnDecl) -> Option<Vec<usize>> {
 }
 
 /// The lent parameters of `decl`, from its signature alone (the pipeline record 4.2,
-/// user decision 2026-10-20): the written nested roots (`List<proj(a) T>`) / `=> .f: proj(…)`
+/// user decision 2026-10-20): the written nested roots (`List<T in a>`) / `=> .f: in …`
 /// entries, else every kept non-Copy parameter, and nothing when the result
 /// cannot hold a borrow at all. A body is never read: it is *validated*
 /// against this (`infer_from_body`, in `check_fn`).
@@ -221,7 +221,7 @@ pub fn lends_of(decl: &FnDecl, env: &mut LendsEnv<'_, '_>) -> Vec<usize> {
     // [proj-infer] A written projection entry decides outright — *before*
     // the written-return gate below, because instantiation can make a
     // result hold borrows the written type does not show (`-> Mut List<T>`
-    // with `T = proj Str`): the author's `-> Mut List<proj(it) T>` names the
+    // with `T = Str in _`): the author's `-> Mut List<T in it>` names the
     // lends exactly, and must win over the every-kept-argument fallback
     // the caller would otherwise apply.
     if let Some(declared) = declared_lends(decl) {

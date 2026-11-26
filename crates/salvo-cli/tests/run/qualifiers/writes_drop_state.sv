@@ -82,7 +82,7 @@ struct S canbe Mut { inner: Healthy Mut P, n: Int }
 
 struct T canbe Mut { inner: Mut P }
 
-struct V(r) { p: proj(r) Mut P }
+struct V(r) { p: Mut P in r }
 
 fn status(p: P) -> Str => p {
     return "unknown (${p.hp})"

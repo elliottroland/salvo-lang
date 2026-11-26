@@ -4,7 +4,7 @@
 struct Cell canbe Mut { v: Int }
 
 struct Window<T>(d) {
-    cells: proj(d) Mut List<T>,
+    cells: Mut List<T> in d,
     from: Int
 }
 
@@ -15,9 +15,9 @@ fn window<T>(cells: Mut List<T>, from: Int) -> Window<T>(cells) {
 fn main() -> None {
     let xs = List("a", "b")
     //~ error[proj-type:rootless]
-    let _us = Mut List<proj Str>()
+    let _us = Mut List<Str in _>()
     //~ error[proj-type:rootless]
-    let _vs: Mut List<proj Str> = Mut List()
+    let _vs: Mut List<Str in _> = Mut List()
     //~ error[proj-type:rootless]
     let _its = Mut List<Mut ListIter<Str>>()
     //~ error[proj-type:rootless]
@@ -26,17 +26,17 @@ fn main() -> None {
     //~ error[proj-type:rootless]
     let _p: Mut ListIter<Str>? = iter(xs)
     //~ error[proj-type:rootless]
-    let _l = List<proj Str>(get(xs, 0) ?: unreachable!())
+    let _l = List<Str in _>(get(xs, 0) ?: unreachable!())
     //~ error[proj-type:rootless]
-    let _f = (s: proj Str) -> size(s)
+    let _f = (s: Str in _) -> size(s)
     //~ error[proj-type:rootless]
-    let _r = () -> proj Str { return get(xs, 0) ?: unreachable!() }
+    let _r = () -> Str in _ { return get(xs, 0) ?: unreachable!() }
     // A fn type's parameter names its roots too.
     //~ error[proj-type:rootless]
-    let _k: (proj Str) -> Bool = longer
+    let _k: (Str in _) -> Bool = longer
     // A type already refused is not refused again.
     //~ error[name-resolve:unknown-type]
-    let _e: Mut List<proj Nope> = Mut List()
+    let _e: Mut List<Nope in _> = Mut List()
 }
 
 fn longer(s: Str) -> Bool {
@@ -47,14 +47,14 @@ fn longer(s: Str) -> Bool {
 fn replied() [spawn] -> Int {
     //~ error[proj-type:rootless]
     //~ error[proj-send:view]
-    let r = waitfor out: Reply<Mut List<proj Str>> { send(out, Mut List()) }
+    let r = waitfor out: Reply<Mut List<Str in _>> { send(out, Mut List()) }
     return size(r)
 }
 
 // A type test asks about a type, not a place: it names no roots.
 fn tested(xs: List<Str>) -> Int => xs {
-    let o: proj(xs) Str | Int = get(xs, 0) ?: 0
-    if o is proj Str {
+    let o: Str in xs | Int = get(xs, 0) ?: 0
+    if o is Str in _ {
         return size(o)
     }
     return 0
@@ -64,13 +64,13 @@ fn tested(xs: List<Str>) -> Int => xs {
 fn rooted() -> None {
     let xs = List("a", "b")
     let ys = List("c")
-    let us = Mut List<proj(xs) Str>()
+    let us = Mut List<Str in xs>()
     add(us, get(xs, 0) ?: unreachable!())
-    //~ type[Mut NonEmpty List<proj(xs) Str>]
+    //~ type[Mut NonEmpty List<Str in xs>]
     type?(us)
     //~ error[proj-type:root-mismatch]
     add(us, get(ys, 0) ?: unreachable!())
-    let both: Mut List<proj(xs | ys) Str> = Mut List()
+    let both: Mut List<Str in (xs | ys)> = Mut List()
     add(both, get(xs, 0) ?: unreachable!())
     add(both, get(ys, 0) ?: unreachable!())
     let its = Mut List<Mut ListIter<Str>(xs)>()
@@ -83,7 +83,7 @@ fn rooted() -> None {
     let _p: Mut ListIter<Str>(xs)? = iter(xs)
     //~ type[Mut ListIter<Str>(xs)?]
     type?(_p)
-    let f = (s: proj(xs) Str) -> size(s)
+    let f = (s: Str in xs) -> size(s)
     let _n = size(both) + size(its) + f(get(xs, 0) ?: unreachable!())
     // A struct literal's own roots are what its fields give.
     let _w = Window { cells: cells, from: 0 }
@@ -97,7 +97,7 @@ fn inferred(ws: List<Str>) -> None => ws {
     // A call given nothing assigned to it holds nothing of its own: it is
     // in the roots the local's type says.
     b = Mut List()
-    //~ type[Mut List<proj(ws) Str>]
+    //~ type[Mut List<Str in ws>]
     type?(b)
     let _n = size(b)
 }
@@ -114,9 +114,9 @@ fn copied(ys: List<Str>, zs: Mut List<Str>) -> None => ys {
 
 // A struct field's default is a body's too.
 struct Scorer(r) {
-    text: proj(r) Str,
+    text: Str in r,
     //~ error[proj-type:rootless]
-    score: (s: proj(r) Str) -> Int = (s: proj Str) -> size(s)
+    score: (s: Str in r) -> Int = (s: Str in _) -> size(s)
 }
 
 // A handler state field's initializer is a body's: its written types name
@@ -129,7 +129,7 @@ effect Counter {
 handler Seen() for Counter {
     state {
         //~ error[proj-type:rootless]
-        seen = Mut List<proj Str>()
+        seen = Mut List<Str in _>()
     }
 
     fn count() -> Int {

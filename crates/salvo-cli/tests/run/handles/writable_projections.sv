@@ -58,18 +58,18 @@ fn main() [use] {
 struct Player canbe Mut { name: Str, hp: Int }
 struct Team canbe Mut { coach: Str, roster: List<Mut Player> }
 
-fn leader(team: Team) -> proj(team) Mut Player? {
+fn leader(team: Team) -> (Mut Player in team)? {
     return get(team.roster, 0)
 }
 
-fn find(team: Team, name: Str) -> proj(team) Mut Player? {
+fn find(team: Team, name: Str) -> (Mut Player in team)? {
     for p in team.roster {
         if p.name == name { return p }
     }
     return None
 }
 
-fn coach(team: Team) -> proj(team) Str {
+fn coach(team: Team) -> Str in team {
     return team.coach
 }
 
@@ -89,15 +89,15 @@ fn main() [use] {
 
 //--- anchored_projection_parameters
 // [proj-anchor] Two projections anchored at one container may be one
-// element; a `proj Mut` parameter takes a projection or an owned value.
+// element; a `Mut … in _` parameter takes a projection or an owned value.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn strike(squad: List<Mut Player>, a: proj(squad) Mut Player, d: proj(squad) Mut Player) -> None {
+fn strike(squad: List<Mut Player>, a: Mut Player in squad, d: Mut Player in squad) -> None {
     a.hp = a.hp - 1
     d.hp = d.hp - 2
 }
 
-fn heal(p: proj(?root) Mut Player) -> None {
+fn heal(p: Mut Player in ?root) -> None {
     p.hp = p.hp + 1
 }
 
@@ -152,7 +152,7 @@ fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>) -> None {
     counter.n = counter.n + 1
 }
 
-fn bump_with(cs: List<Mut Counter>, i: Int, locate: (c: List<Mut Counter>, k: Int) -> proj(c) Mut Counter?) -> None {
+fn bump_with(cs: List<Mut Counter>, i: Int, locate: (c: List<Mut Counter>, k: Int) -> (Mut Counter in c)?) -> None {
     let counter = locate(cs, i) ?: return
     counter.n = counter.n + 10
 }

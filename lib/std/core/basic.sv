@@ -161,7 +161,7 @@ export intrinsic fn to_byte(value: Int) [] -> Byte => value
 export intrinsic fn to_int(value: Byte) [] -> Int => value
 
 // Root slot kept: `copy` strips the projection off its argument (a
-// `proj(r) T` in, a `T` out), which a bare `T` cannot say.
+// `T in r` in, a `T` out), which a bare `T` cannot say.
 
 // Duplicates a value. The argument is left as it was, and the answer is a
 // new, independent value: changing one never changes the other.
@@ -180,7 +180,7 @@ export intrinsic fn to_int(value: Byte) [] -> Int => value
 // println("${a} ${b}")                                 // [1, 2] [1, 2, 3]
 // ```
 // @compilerrules [platform-intrinsic-fn, copy-fn]
-export intrinsic fn copy<T>(value: proj(?root) T) [] -> T => value
+export intrinsic fn copy<T>(value: T in ?root) [] -> T => value
 
 // What linear means, for the declarations that use it: a type declares
 // itself with the `linear struct` modifier, and its obligation (use the

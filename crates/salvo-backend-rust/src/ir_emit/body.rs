@@ -210,12 +210,12 @@ pub(crate) struct FnState {
     /// collapses to the stored position (`Stored`).
     pub placed_stored: bool,
     /// [rs-place] Set for the next `locator`: the caller borrows the place
-    /// (a pick into a `proj T` field, a position held), so a `Placed`
+    /// (a pick into a `T in _` field, a position held), so a `Placed`
     /// locator over a Copy scalar answers its path (`Owned`), not the value.
     pub placed_path: bool,
     /// [rs-path] Handle locals: the container's root and the path.
     pub ref_handles: HashMap<String, super::paths::HandleBinding>,
-    /// [rs-pos-list] Lists of positions (`List<proj(xs) Mut X>`, a
+    /// [rs-pos-list] Lists of positions (`List<Mut X in xs>`, a
     /// `Vec<usize>`): the handle of the root each element resolves against.
     pub pos_lists: HashMap<String, super::paths::Handle>,
     /// [rs-pos-list] Rendering `size(xs)` over a list of positions, the
@@ -918,7 +918,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [copy-scalar-free] [rs-proj-generic] A Copy scalar picked out of a list
     /// (`get(xs, 0) ?: unreachable!()`), as a borrow of the element: what a
-    /// generic `proj T` field (a `&T`) at a scalar holds.
+    /// generic `T in _` field (a `&T`) at a scalar holds.
     fn pick_borrow(&mut self, e: &Expr, indent: usize) -> Option<String> {
         let ExprKind::Branch { arms, otherwise: None, .. } = &e.kind else { return None };
         let [(cond, block)] = arms.as_slice() else { return None };
@@ -2384,7 +2384,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     // ------------------------------------------------------- expressions --
 
     /// [rs-pick-handle] Whether a slot holds read-only projections only
-    /// (`proj(xs) Mut P`, `proj(xs) Mut P?`), rendered `&T`: no handle, no
+    /// (`Mut P in xs`, `(Mut P in xs)?`), rendered `&T`: no handle, no
     /// mutable borrow.
     fn shared_proj_slot(&self, slot: &Ty) -> bool {
         let t = salvo_core::types::spread_union_quals(slot);
@@ -2457,7 +2457,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return if is_mut(slot) { self.borrow_mut(e, indent) } else { self.borrow(e, indent) };
         }
         // [rs-proj-mixed] An owned optional or union named into a field of
-        // borrowed arms (`Maybe { v: f }` for `v: proj(a) Str?`) is lent arm
+        // borrowed arms (`Maybe { v: f }` for `v: (Str in a)?`) is lent arm
         // by arm: the field borrows the name.
         let lent = match &e.kind {
             ExprKind::Rewrap { value, .. } if matches!(value.kind, ExprKind::Read { .. }) => Some(value.as_ref()),
@@ -2660,7 +2660,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.place_mut = saved;
                 let bare = place.steps.is_empty();
                 if is_copy_ty(&e.ty) {
-                    // A scalar stored as a borrow (a `proj T` field at `T = Int`).
+                    // A scalar stored as a borrow (a `T in _` field at `T = Int`).
                     let stored_ref = !bare && self.place_ty_raw(place).is_some_and(|t| is_proj(&t));
                     return if (bare && matches!(kind, Kind::Ref | Kind::RefMut)) || stored_ref { format!("*{text}") } else { text };
                 }
@@ -3109,7 +3109,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut fs = Vec::new();
         for (n, v) in fields {
             let fty = decl.and_then(|d| d.fields.iter().find(|f| f.name == *n)).map(|f| f.ty.clone()).unwrap_or_else(|| v.ty.clone());
-            // [rs-proj-generic] A generic `proj T` field at `T = Str` is a
+            // [rs-proj-generic] A generic `T in _` field at `T = Str` is a
             // `&String`; a projection rendered `&str` (a pick, a narrowed
             // local) cannot become one. An element a `for` binds is a
             // `&String` already.
@@ -3121,7 +3121,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_proj_generic_str_field(n));
                 }
             }
-            // [copy-scalar-free] [rs-proj-generic] A generic `proj T` field (a
+            // [copy-scalar-free] [rs-proj-generic] A generic `T in _` field (a
             // `&T`) at a Copy scalar: a literal is a constant, a place other
             // than a local of the body is borrowed, and a pick out of a list
             // borrows the element. Any other scalar would be a borrow of a
@@ -3368,7 +3368,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         links.reverse(); // base-first
         let mut code = self.value(receiver, indent);
-        // [when-proj-subject] A borrow *of* an optional (`proj (T?)`, an
+        // [when-proj-subject] A borrow *of* an optional (`(T?) in _`, an
         // element of a `List<T?>`) is `&Option<T>`: walked as `Option<&T>`.
         if matches!(&receiver.ty, Ty::Qualified { quals, base } if quals.iter().any(|q| q.name == "proj") && base.has_none_arm())
             && !super::is_borrowed_union(&self.storage_ty(receiver))
@@ -4633,13 +4633,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.value(a, indent);
         }
         // [rs-proj-arm] [fn-kept-borrow] An owned argument at a kept slot the
-        // call instantiates as a borrow (`key: K` at `K = proj Str`, so
+        // call instantiates as a borrow (`key: K` at `K = Str in _`, so
         // `&&String`): the borrow of a borrow of it.
         if p.mode == PassMode::Lent && !is_proj(&p.ty) && !is_copy_ty(&a.ty) && !is_proj(&self.storage_ty(a)) && !matches!(a.kind, ExprKind::BorrowAs { .. }) {
             let inst = super::decls::subst_ty(&p.ty, &self.f.call_subst);
             if is_proj(&inst) && !is_ref(&inst) {
                 let b = self.borrow(a, indent);
-                // [rs-str-borrow] `T = proj Str` is `&str`: a literal is one
+                // [rs-str-borrow] `T = Str in _` is `&str`: a literal is one
                 // already.
                 if super::is_str(&inst) {
                     if let ExprKind::Str(lit) = &a.kind {
@@ -4651,7 +4651,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         // [rs-str-borrow] A string slice at a kept slot the call instantiates
-        // as one (`actual: T` at `T = proj Str`, so `&&str`): a borrow of it.
+        // as one (`actual: T` at `T = Str in _`, so `&&str`): a borrow of it.
         if p.mode == PassMode::Lent && !is_proj(&p.ty) && is_proj(&self.storage_ty(a)) && super::is_str(&a.ty) {
             let inst = super::decls::subst_ty(&p.ty, &self.f.call_subst);
             if is_proj(&inst) && !is_ref(&inst) && super::is_str(&inst) {
@@ -4889,7 +4889,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-opt-borrow] `code` — a reference to a value stored as `from` —
     /// as the union of borrows `to`, arm by arm.
     fn lend_union(&mut self, code: &str, from: &Ty, to: &Ty, mutable: bool) -> String {
-        // [when-proj-subject] [rs-proj] A borrowed union (`proj (A | B)`) is
+        // [when-proj-subject] [rs-proj] A borrowed union (`(A | B) in _`) is
         // `&UnionN<A, B>`: `code` refers to the owned union itself, whose
         // arms are owned, so it lends as one (`as_ref`), not as a union of
         // borrows reborrowed (`&**__v` on an `&A`).
@@ -5717,9 +5717,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// reads it out.
     ///
     /// [rs-proj-flat] And a borrow of a borrow is the borrow: a declared
-    /// `proj T` (rendered `&T`) instantiated at a `T` that is itself a
-    /// borrow (`proj Str`, `&String`) answers `&&String`, where Salvo's type
-    /// is `proj Str` (`proj proj Str` is `proj Str`, [proj-type]); a shared
+    /// `T in _` (rendered `&T`) instantiated at a `T` that is itself a
+    /// borrow (`Str in _`, `&String`) answers `&&String`, where Salvo's type
+    /// is `Str in _` (`Str in _ & _` is `Str in _`, [proj-type]); a shared
     /// reference is `Copy`, so the outer one is copied out (`*`,
     /// `.copied()`, `U1(*__v)`). `subst` is the call's instantiation.
     fn deref_scalar(&mut self, code: String, decl: &Ty, inst: &Ty, subst: &HashMap<String, Ty>) -> String {
@@ -5737,7 +5737,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         // [rs-str-borrow] A borrow of a variable the instantiation made a
         // string: the callee answers `&String` (its `&T`), and Salvo's
-        // `proj Str` is a `&str`.
+        // `Str in _` is a `&str`.
         let strv = |d: &Ty, i: &Ty| {
             let var = match d.strip_quals() {
                 Ty::Var(v) | Ty::RootedVar { name: v, .. } => Some(v),
@@ -6051,7 +6051,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ps[a].mode = PassMode::Lent;
         }
         // The arguments at the call's instantiation, as a reader's are: a
-        // key of a `Map<proj Str, V>` is lent twice.
+        // key of a `Map<Str in _, V>` is lent twice.
         let saved_subst = std::mem::take(&mut self.f.call_subst);
         if type_args.len() == f.type_params.len() {
             self.f.call_subst = f.type_params.iter().map(|t| t.name.clone()).zip(type_args.iter().cloned()).collect();
@@ -6246,8 +6246,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let intrinsic = self.s.ast_fn(id).is_some_and(|af| af.intrinsic);
                     let kept = if send || intrinsic { None } else { self.s.keeps_fn_over_call(&sig, type_args, &self.f.own_proj) };
                     // An owned place joined with a projection at a bare `T`
-                    // (the checker's Q-G1: `same(q, d)` binds `proj(squad |
-                    // d) Player`) would be lent as a borrow of a borrow: not
+                    // (the checker's Q-G1: `same(q, d)` binds `Player in (squad |
+                    // d)`) would be lent as a borrow of a borrow: not
                     // rendered yet.
                     let joined = f.type_params.iter().zip(type_args).filter(|(_, b)| b.is_proj()).find(|(tp, _)| {
                         f.params.iter().zip(args).skip(f.effect_params).any(|(p, a)| matches!(&p.ty, Ty::Var(g) if g == &tp.name) && matches!(&a.kind, ExprKind::Held { lent: true, composite: false, value } if !value.ty.is_proj()))
@@ -6953,7 +6953,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let opt = st.has_none_arm();
                 self.s.union_sizes.insert(arms.len());
                 // [proj-mixed] Arms alike but for a borrow are one arm of the
-                // copy (`copy(proj(xs) Str | Str)` is a `Str`): each lands in
+                // copy (`copy(Str in xs | Str)` is a `Str`): each lands in
                 // the result's arm it is alike to.
                 let res: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                 let collapsed = res.len() < arms.len();
@@ -7121,8 +7121,8 @@ fn lit_code(l: &Lit) -> String {
 /// the call's type arguments, or, for a call the IR states none for (a
 /// `for` loop's `next`, a forwarding closure's call), to what the
 /// arguments' types bind them to, as rustc infers them: `Mut ListIter<T>`
-/// at a `Mut ListIter<proj Str>` binds `T` to `proj Str`, and `proj T` at
-/// a `proj Str` binds it to `Str` (the parameter's own qualifiers are not
+/// at a `Mut ListIter<Str in _>` binds `T` to `Str in _`, and `T in _` at
+/// a `Str in _` binds it to `Str` (the parameter's own qualifiers are not
 /// the variable's).
 fn call_subst_of(f: &salvo_core::ir::FnDecl, type_args: &[Ty], args: &[Expr]) -> HashMap<String, Ty> {
     if !type_args.is_empty() {
@@ -7212,11 +7212,10 @@ fn holds_position(t: &Ty) -> bool {
 }
 
 /// [rs-pos-list] Whether a type is a list of positions: a `List` whose
-/// element is a writable projection held as a position (`List<proj(xs) Mut
-/// X>`), rendered `Vec<usize>`.
+/// element is a writable projection held as a position (`List<Mut
+/// X in xs>`), rendered `Vec<usize>`.
 pub(crate) fn is_pos_list(t: &Ty) -> bool {
-    // A position over a type parameter (a `canbe proj` body's `List<proj(list)
-    // T>`) is a borrow of whatever the list holds: the fn has one shape
+    // A position over a type parameter (a `canbe proj` body's `List<T in list>`) is a borrow of whatever the list holds: the fn has one shape
     // [rs-canbe-proj].
     matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.first().is_some_and(|a| a.is_ref() && !matches!(a.strip_quals(), Ty::Var(_))))
 }

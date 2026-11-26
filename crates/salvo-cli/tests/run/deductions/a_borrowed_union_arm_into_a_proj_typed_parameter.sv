@@ -4,7 +4,7 @@
 
 //--- a_borrowed_union_arm_into_a_proj_parameter
 
-fn show(step: Emitted (proj(?root) Str) | Finished) [Console] -> None {
+fn show(step: Emitted (Str in ?root) | Finished) [Console] -> None {
     when step {
         is Emitted { println(step) }
         is Finished { println("done") }

@@ -10,7 +10,7 @@
 // so these pass only when the join merged.
 
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

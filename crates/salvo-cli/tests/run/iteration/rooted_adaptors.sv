@@ -84,17 +84,17 @@ fn main() [use] {
 
 //--- a_programs_own_adaptor_declaring_its_roots
 // [proj-struct-rooted-field] [rs-slot-root] An adaptor written as std's are:
-// a field typed `It(i)`, fn fields over `proj(e) T`, members taking `(?i,
+// a field typed `It(i)`, fn fields over `T in e`, members taking `(?i,
 // ?e)`. Written through over a list and over a list of positions.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, proj(e) T, [E]> canbe Mut {
+struct Picking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
     src: It(i)
-    step: (s: Mut It(i)) [E] -> Emitted (proj(e) T) | Finished
-    keep: (x: proj(e) T) [E] -> Bool
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    keep: (x: T in e) [E] -> Bool
 }
 
-fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (proj(?e) T) | Finished => t: Mut {
+fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
@@ -109,8 +109,8 @@ fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emit
 
 fn picking<It canbe linear, T, [E]>(
     it: It(?i),
-    keep: (x: proj(?e) T) [E] -> Bool,
-    ?Next<It, proj(?e) T, [E]>
+    keep: (x: T in ?e) [E] -> Bool,
+    ?Next<It, T in ?e, [E]>
 ) [] -> Mut Picking<It, T, [E]>(?i, ?e) => !it, !keep {
     return Mut Picking<It, T, [E]>(i, e) { src: it, step: copy(next), keep: keep }
 }

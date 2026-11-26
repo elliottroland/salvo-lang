@@ -1,7 +1,7 @@
 //! [proj-handle] [ir-types] Which container a `ref` handle is a position in,
 //! kept on the type: every `ref` qualifier in the IR carries the
-//! **container's storage type** as its one argument (`proj(League) Mut
-//! Player`). The checker's types drop the source (a `proj(c)`'s `c` is a fact
+//! **container's storage type** as its one argument (`Mut Player in
+//! league` carries `League`). The checker's types drop the source (an `in c`'s `c` is a fact
 //! about the value, carried by its fate links); the IR states it so a
 //! backend that renders a handle as a path into its container can name the
 //! path's type without chasing the mint. A garbage-collected backend ignores
@@ -10,7 +10,7 @@
 //! The pass runs after the program is built: a handle's container is the
 //! storage type of
 //! - a mint's lent parameter, for a fn's result (`FnDecl::borrows`);
-//! - the named container parameter, for a `proj(c)` parameter
+//! - the named container parameter, for an `in c` parameter
 //!   (`ir::sig::ref_anchors`);
 //! - the lent argument, for a call's result (the container it is a handle
 //!   into, when it is one);
@@ -106,11 +106,11 @@ fn fix_fn_types(ty: &mut Ty) {
 }
 
 /// Every fn's lend, by id: the parameter its result is lent from, and
-/// whether the result is that parameter's own place (`pick`'s `-> proj(?r)
-/// T` beside `a: proj(?r) T`).
+/// whether the result is that parameter's own place (`pick`'s `-> T in ?r`
+/// beside `a: T in ?r`).
 type Lends = HashMap<DeclId, (Option<usize>, bool)>;
 
-/// The slots a type's top projection names (`proj(?r) T`, `proj(?r) T?`).
+/// The slots a type's top projection names (`T in ?r`, `(T in ?r)?`).
 fn top_slots(ty: &Ty) -> Vec<String> {
     match ty {
         Ty::Qualified { quals, .. } => quals

@@ -210,7 +210,7 @@ export fn iter(data: Bytes) [] -> Mut BytesIter(data) => data {
 // @compilerrules [iter-protocol, proj-field]
 export struct BytesIter(d) : Next<self, Byte> canbe Mut {
     // The buffer being walked.
-    data: proj(d) Bytes
+    data: Bytes in d
     // The index of the next byte to emit.
     at: Int
 }

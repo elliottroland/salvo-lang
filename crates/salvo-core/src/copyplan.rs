@@ -141,12 +141,12 @@ fn struct_plan(
 }
 
 /// [proj-copy-view] How a part of a copied value copies: a part that is a
-/// projection (a view's `proj(d) Mut Deque<T>` field, a list of
-/// `proj(d) T` elements) is where the copy looks, not what it owns, so the
+/// projection (a view's `Mut Deque<T> in d` field, a list of
+/// `T in d` elements) is where the copy looks, not what it owns, so the
 /// copy shares it — a copy of a writable view is a second writer of the
 /// view's roots, not a view of a duplicate. The value `copy` is given is
 /// not a part, nor is a union's arm of it (`copy`'s result un-projects the
-/// value's own level): a copy of a `proj Mut Str` is a new buffer.
+/// value's own level): a copy of a `Mut Str in _` is a new buffer.
 fn part_plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<CopyPlan> {
     if ty.is_proj() {
         return Some(CopyPlan::Identity);

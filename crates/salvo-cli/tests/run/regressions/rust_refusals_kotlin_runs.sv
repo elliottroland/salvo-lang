@@ -60,7 +60,7 @@ fn main() [use] -> None {
 // Rust: rs-canbe-proj:elem-written (emit data handles/position_lists.sv).
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn zip_heal<T, U>(xs: List<proj(?a) T>, ys: List<proj(?b) U>, f: (x: Mut T, y: Mut U) -> None) -> None {
+fn zip_heal<T, U>(xs: List<T in ?a>, ys: List<U in ?b>, f: (x: Mut T, y: Mut U) -> None) -> None {
     for i in range(0, size(xs)) {
         let x = get(xs, i)
         let y = get(ys, i)
@@ -93,7 +93,7 @@ fn main() [use] -> None {
 // Rust: rs-slot-root:concrete-element (emit data types/owned_in_projections.sv).
 struct Fighter { name: Str, hp: Int }
 
-fn total_ro(xs: List<proj(?r) Fighter>) -> Int {
+fn total_ro(xs: List<Fighter in ?r>) -> Int {
     let n = 0
     for x in xs { n = n + x.hp }
     return n

@@ -24,7 +24,7 @@ struct Square {
 }
 
 type Shape = Circle | Square {
-    fn to_str(s: proj(?root) Shape) -> Str {
+    fn to_str(s: Shape in ?root) -> Str {
         return when s {
             is Circle { "circle ${s.radius}" }
             is Square { "square ${s.side}" }

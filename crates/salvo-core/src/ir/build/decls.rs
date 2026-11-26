@@ -176,7 +176,7 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
                             .iter()
                             .find(|o| o.group.name.name == salvo_syntax::known::ITER_GROUP)
                             // `Iter<self, It, T>`: the element is the last argument,
-                            // the type under the places it is in (`proj(self) T`).
+                            // the type under the places it is in (`T in self`).
                             .and_then(|o| o.group.args.get(2))
                             .map(|a| ctx.written_ty(file_idx, a).strip_top_proj()),
                         span: t.span,
@@ -599,7 +599,7 @@ fn fn_decl(
         .get(&ctx.checked.key_at(file_idx, f.name.span))
         .map(|ls| ls.iter().map(|i| i + effect_params).collect())
         .unwrap_or_default();
-    // [proj-anywhere] The sources a written `proj(…)` names, in the result
+    // [proj-anywhere] The sources a written `in …` names, in the result
     // type or a result entry of the clause.
     let index_of = |n: &str| params.iter().position(|p| p.local.0 == n);
     let mut sources: Vec<String> = Vec::new();
@@ -692,7 +692,7 @@ fn param_links(ctx: &Ctx, file_idx: usize, f: &ast::FnDecl, fate: &mut FateFacts
 
 pub(crate) fn _unused(_: &HashMap<String, Ty>) {}
 
-/// The names every `proj(…)` in a written type borrows from.
+/// The names every `in …` in a written type borrows from.
 fn proj_from(t: &ast::Type, own: &[salvo_syntax::span::Span], out: &mut Vec<ast::Ident>) {
     let in_ref = |r: &ast::TypeRef, out: &mut Vec<ast::Ident>| {
         if is_proj_name(&r.name.name) && !own.contains(&r.span) {

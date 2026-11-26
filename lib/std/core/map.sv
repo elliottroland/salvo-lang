@@ -225,7 +225,7 @@ export fn to_map<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, 
 // }
 // ```
 // @compilerrules [copy-opt-in, col-locate, proj-handle, fate-poison]
-export platform fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map) V)? => map, key
+export platform fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (V in map)? => map, key
 
 // Stores a value under a key, replacing any value already there.
 //
@@ -311,12 +311,12 @@ export qualifier KeyOf<K !canbe Mut, V>(map: Map<K, V>) for K {
 
 // The locator behind the total [get]: a presence the claim already proved.
 // Private — the claim is the only door.
-platform fn get_present<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> proj(map) V => map, key
+platform fn get_present<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> V in map => map, key
 
 // [get] at a key proven present: answers the value itself, with no `None` to
 // handle.
 // @compilerrules [qual-depend, fn-overload-rank]
-export fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> proj(map) V => map, key {
+export fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> V in map => map, key {
     return get_present(map, key)
 }
 
@@ -394,7 +394,7 @@ export fn eq<K !canbe Mut, V>(a: Map<K, V>(?hash, ?eq), b: Map<K, V>(?hash, ?eq)
     }
     for { key, value } in a {
         // Written out: inferred from the borrowed key, `K` would be bound to
-        // `proj K` (ROADMAP §0bv).
+        // `K in _` (ROADMAP §0bv).
         let theirs = get<K, V>(b, key)
         if theirs is None {
             return false
@@ -478,8 +478,8 @@ export fn next<K>(p: Mut MapKeyIter<K>) [] -> Emitted K | Finished => p: Mut {
 // [value_at] is only asked of a live one.
 // @compilerrules [col-map-entries]
 platform fn slot_count<K !canbe Mut, V>(map: Map<K, V>) [] -> Int => map
-platform fn key_at<K !canbe Mut, V>(map: Map<K, V>, at: Int) [] -> (proj(map) K)? => map, at
-platform fn value_at<K !canbe Mut, V>(map: Map<K, V>, at: Int) [] -> proj(map) V => map, at
+platform fn key_at<K !canbe Mut, V>(map: Map<K, V>, at: Int) [] -> (K in map)? => map, at
+platform fn value_at<K !canbe Mut, V>(map: Map<K, V>, at: Int) [] -> V in map => map, at
 
 // One entry of a map, as a walk over the map emits it: the key and the
 // value, both borrowed from the map.
@@ -499,9 +499,9 @@ platform fn value_at<K !canbe Mut, V>(map: Map<K, V>, at: Int) [] -> proj(map) V
 // @compilerrules [col-map-entries, col-map-iter]
 export struct MapEntry<K, V>(m) {
     // The entry's key, borrowed.
-    key: proj(m) K
+    key: K in m
     // The entry's value, borrowed.
-    value: proj(m) V
+    value: V in m
 }
 
 // A fresh iterator over the map's entries, in insertion order: what `for`
@@ -526,7 +526,7 @@ export fn iter<K !canbe Mut, V>(map: Map<K, V>) [] -> Mut MapEntriesIter<K, V>(m
 export struct MapEntriesIter<K !canbe Mut, V>(l) : Next<self, MapEntry<K, V>(l)> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj(l) Map<K, V>
+    map: Map<K, V> in l
     // The next slot to look at.
     at: Int
 }
@@ -565,10 +565,10 @@ export fn values<K !canbe Mut, V>(map: Map<K, V>) [] -> Mut MapValuesIter<K, V>(
 
 // The iterator [values] answers: the map, borrowed, and the next slot to
 // look at.
-export struct MapValuesIter<K !canbe Mut, V>(l) : Next<self, proj(l) V> canbe Mut {
+export struct MapValuesIter<K !canbe Mut, V>(l) : Next<self, V in l> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj(l) Map<K, V>
+    map: Map<K, V> in l
     // The next slot to look at.
     at: Int
 }
@@ -576,7 +576,7 @@ export struct MapValuesIter<K !canbe Mut, V>(l) : Next<self, proj(l) V> canbe Mu
 // Answers the next value and moves past it, or the end once every value has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K !canbe Mut, V>(p: Mut MapValuesIter<K, V>(?l)) [] -> Emitted (proj(?l) V) | Finished => p: Mut {
+export fn next<K !canbe Mut, V>(p: Mut MapValuesIter<K, V>(?l)) [] -> Emitted (V in ?l) | Finished => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
         let here = p.at.copy()

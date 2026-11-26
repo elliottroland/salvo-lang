@@ -45,13 +45,13 @@ fn main() [use, spawn] {
 
 //--- an_inferred_lend
 
-struct Stepped(r) : Next<self, proj(r) Str> canbe Mut {
-    items: proj(r) List<Str>,
+struct Stepped(r) : Next<self, Str in r> canbe Mut {
+    items: List<Str> in r,
     at: Int,
     step: Int
 }
 
-fn next(p: Mut Stepped(?r)) [] -> Emitted (proj(p) Str) | Finished => p: Mut {
+fn next(p: Mut Stepped(?r)) [] -> Emitted (Str in p) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -65,7 +65,7 @@ fn iter(list: List<Str>, step: Int) [] -> Mut Stepped(list) => list, step {
 }
 
 // No root written on either slot.
-fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int
+fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, T in ?e>) -> Int
 => c, k {
     let n = 0
     for _ in iter(c, k) {
@@ -74,7 +74,7 @@ fn count<C, K, It, T>(c: C, k: K, ?iter: (c: C, k: K) -> Mut It(?i), ?Next<It, p
     return n
 }
 
-fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, proj(?e) T>) -> Int => c {
+fn total<C, It, T>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, T in ?e>) -> Int => c {
     let n = 0
     for _ in iter(c) {
         n = n + 1

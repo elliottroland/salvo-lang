@@ -61,7 +61,7 @@ fn d(h: Mut H) -> None => h.tags: preserve Idx {}
 
 //--- a_canbe_clause_is_a_parse_error
 // [proj-anchor] The `canbe` aliasing clause is gone from the language
-// (replaced by `proj(c)` parameters): `=> a canbe d` is a plain parse error.
+// (replaced by `in c` parameters): `=> a canbe d` is a plain parse error.
 //~ error[syntax-expected:item]
 //~ error[platform-fn:missing-body]
 //~ error[deduce-syntax:bodiless-clause]
@@ -80,24 +80,15 @@ fn f() {
 
 // ===== The opaque projection [proj-infer] =====
 
-//--- holds_is_gone
-// [proj-infer] The postfix `holds proj(…)` is gone: a result names the root
-// on the position that holds the borrow (`-> Mut List<proj(a) Int>`), and
-// the old spelling ends a qualifier chain at `proj(…)`, with no type.
-//~ error[proj-type:missing-type]
-fn view(a: List<Int>) -> Mut List<Int> holds proj(a) => a {
-    return Mut List<Int>()
-}
-
-//--- the_prefix_annotation_is_gone
-// [proj-infer] Both older spellings stopped parsing (plain errors, no
-// shim): the prefix annotation of 2026-09-24…
-//~ error[proj-type:missing-type]
-fn view(a: List<Int>) -> proj(a) in (Mut View) => a {
+//--- the_proj_prefix_is_gone
+// [proj-type] A projection is written after its type, `Int in a`: the
+// prefix `proj(a) Int` stopped parsing (a plain error, no shim).
+//~ error[syntax-expected:identifier]
+fn view(a: List<Int>) -> proj(a) Int => a {
 }
 
 //--- the_clause_entry_is_gone
-// …and the clause entry before it.
+// [proj-infer] The clause entry of 2026-09-24 is gone too.
 //~ error[syntax-expected:identifier]
 fn view(a: List<Int>) -> Mut View => a, proj(a) {
 }

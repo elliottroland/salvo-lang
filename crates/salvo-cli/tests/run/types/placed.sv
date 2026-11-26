@@ -1,5 +1,5 @@
 // [rs-place] A locator answering a place of its own `T` in a list or a
-// deque (`proj(xs) T`) is emitted once over `Placed`, and each call picks how
+// deque (`T in xs`) is emitted once over `Placed`, and each call picks how
 // the place is held: the path into the container for an owned element, the
 // value itself for a Copy scalar, the caller's own marker where a locator
 // forwards a place of its own `T`. Rust emit data `types/placed.sv`.
@@ -11,16 +11,16 @@ import std.heap.push
 
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
 }
 
-fn second_on<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second_on<T>(xs: List<T>) -> (T in xs)? => xs {
     return second(xs)
 }
 
 // A place of its own `T` taken as a handle in its body, then answered.
-fn second_kept<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second_kept<T>(xs: List<T>) -> (T in xs)? => xs {
     let p = second(xs) ?: unreachable!()
     return p
 }
@@ -30,7 +30,7 @@ fn second_then<T>(xs: List<T>, f: (x: T) -> Int) -> Int {
     return f(p)
 }
 
-fn first_where<T>(xs: List<T>, keep: (x: T) -> Bool) -> proj(xs) T? => xs {
+fn first_where<T>(xs: List<T>, keep: (x: T) -> Bool) -> (T in xs)? => xs {
     for x in xs {
         if keep(x) {
             return x

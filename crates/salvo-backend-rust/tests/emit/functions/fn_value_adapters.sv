@@ -147,7 +147,7 @@ fn main() [use] -> None {
 
 //--- kept_fns_over_views
 // [fn-kept-borrow] [rs-proj-arm] A written fn value whose parameter is an
-// owned `Str` it keeps fills a slot whose parameter is `proj Str` (user
+// owned `Str` it keeps fills a slot whose parameter is `Str in _` (user
 // decision 2026-10-14, ROADMAP §7 option (b)). Rust adapts the convention:
 // a named fn's forwarding closure peels the element's extra reference
 // (`let __a0 = *__a0; crate::longer(__a0)`) — into an effect-polymorphic
@@ -174,7 +174,7 @@ fn add_len(a: Int, s: Str) -> Int {
 }
 
 // A parameter forwarded into a view-element slot.
-fn keep_count(vs: List<proj(?root) Str>, keep: (Str) -> Bool) [] -> Int => vs, keep {
+fn keep_count(vs: List<Str in ?root>, keep: (Str) -> Bool) [] -> Int => vs, keep {
     //~ emits: count::<&str, ()>(&(), vs, &mut |mut __fx0_, mut __a0_| -> bool {
     //~|         let __a0_ = *__a0_;
     //~|         keep(__a0_)
@@ -182,7 +182,7 @@ fn keep_count(vs: List<proj(?root) Str>, keep: (Str) -> Bool) [] -> Int => vs, k
 }
 
 // A slot whose parameter is written `proj`.
-fn count_views(vs: List<proj(?root) Str>, keep: (x: proj(?root) Str) -> Bool) [] -> Int => vs, keep {
+fn count_views(vs: List<Str in ?root>, keep: (x: Str in ?root) -> Bool) [] -> Int => vs, keep {
     return reduce(vs, 0, (a, v) -> if keep(v) { a + 1 } else { a })
 }
 
@@ -214,7 +214,7 @@ fn main() [use] -> None {
     //~ emits: crate::count_views(&vs, &mut |__a0_: &str| crate::longer(__a0_))
     println("slot ${count_views(vs, longer)}")
     //~ emits: let mut k = |__a0_: &str| crate::longer(__a0_);
-    let k: (proj(ws) Str) -> Bool = longer
+    let k: (Str in ws) -> Bool = longer
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
     let m = to_map(vs, (v) -> (v, size(v)))

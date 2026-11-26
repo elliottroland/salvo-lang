@@ -5,7 +5,7 @@
 // both backends.
 
 //--- a_slice_reads_like_any_string
-fn first_word(s: Str) [] -> proj(s) Str => s {
+fn first_word(s: Str) [] -> Str in s => s {
     let at = index_of(s, " ") ?: size(s)
     return substr(s, 0, at) ?: unreachable!()
 }
@@ -63,8 +63,8 @@ fn main() [use] {
 //= WÖRLD
 
 //--- slices_in_a_list_and_a_union
-fn words(s: Str) [] -> Mut List<proj(s) Str> => s {
-    let out = Mut List<proj(s) Str>()
+fn words(s: Str) [] -> Mut List<Str in s> => s {
+    let out = Mut List<Str in s>()
     let start = 0
     let i = 0
     for c in s {
@@ -78,7 +78,7 @@ fn words(s: Str) [] -> Mut List<proj(s) Str> => s {
     return out
 }
 
-fn prefix(s: Str, n: Int) [] -> proj(s) Str? => s {
+fn prefix(s: Str, n: Int) [] -> (Str in s)? => s {
     if n < 0 {
         return None
     }

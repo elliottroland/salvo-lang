@@ -9,8 +9,8 @@
 // only; nothing of the list is copied.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -18,7 +18,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -41,8 +41,8 @@ fn main() [use] {
 // positions, at `T := usize`.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -50,7 +50,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -74,8 +74,8 @@ fn main() [use] {
 // writes through it into the root it captures.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -83,7 +83,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -118,8 +118,8 @@ fn main() [use] {
 // `T` is what the walk lends: a borrow.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -127,7 +127,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -160,13 +160,12 @@ fn main() [use] {
 }
 
 //--- an_unslotted_list_of_places_over_positions_is_copied_flat
-// [rs-generic-proj] An unslotted list form answering `Mut List<proj(list)
-// T>` over a list of positions answers borrows of them, copied flat into
+// [rs-generic-proj] An unslotted list form answering `Mut List<T in list>` over a list of positions answers borrows of them, copied flat into
 // the positions the caller holds.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -174,7 +173,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -193,8 +192,8 @@ fn ufilter<It canbe linear, T, [E]>(it: Mut It, keep: (T) [E] -> Bool, ?Next<It,
     return out
 }
 
-fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj(list) T> => list, keep {
-    let out: Mut List<proj(list) T> = Mut List()
+fn ufilter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list> => list, keep {
+    let out: Mut List<T in list> = Mut List()
     for x in list {
         if keep(x) {
             add(out, x)
@@ -219,8 +218,8 @@ fn main() [use] {
 // (std's platform `remove_first` renders the same way over positions).
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -228,7 +227,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -256,8 +255,8 @@ fn main() [use] {
 // the stepped position.
 struct Player canbe Mut { name: Str, hp: Int }
 
-struct UIter<T>(l) : Next<self, proj(l) T> canbe Mut {
-    items: proj(l) List<T>
+struct UIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l
     at: Int
 }
 
@@ -265,7 +264,7 @@ fn uiter<T>(list: List<T>) [] -> Mut UIter<T>(list) => list {
     return Mut UIter<T> { items: list, at: 0 }
 }
 
-fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut {
+fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -274,7 +273,7 @@ fn next<T>(p: Mut UIter<T>(?l)) [] -> Emitted (proj(?l) T) | Finished => p: Mut 
     return emitted(elem)
 }
 
-fn ufirst<T>(list: List<T>) -> proj(list) T? => list {
+fn ufirst<T>(list: List<T>) -> (T in list)? => list {
     return get(list, 0)
 }
 

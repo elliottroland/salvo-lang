@@ -48,7 +48,7 @@ fn lets(m: Map<Str, Int>) [Console] -> Str {
     let out = "${a}${b}${c}${d}${name}${s}${first}${i}${f}${second.0}${j}${inner}${deep}${k}"
     for e in m {
         let { key, value: v } = e
-        //~ type[proj(m) Str]
+        //~ type[Str in m]
         type?(key)
         //~ type[Int]
         type?(v)
@@ -94,7 +94,7 @@ fn fors(m: Map<Str, Int>) [Console] -> None {
         println("${i}${f}${second.0}")
     }
     for { key, value: v } in m {
-        //~ type[proj(m) Str]
+        //~ type[Str in m]
         type?(key)
         //~ type[Int]
         type?(v)
@@ -235,12 +235,12 @@ fn leaks_at_depth() [] -> Str {
     return tag
 }
 
-fn reads_a_borrow(h: proj(?root) Holder) [] -> Str {
+fn reads_a_borrow(h: Holder in ?root) [] -> Str {
     let { slot: { handle, tag }, pos: (x, _) } = h
     return "${tag}${handle.fd}${x}"
 }
 
-fn moves_out_of_a_borrow(h: proj(?root) Holder) [] -> None {
+fn moves_out_of_a_borrow(h: Holder in ?root) [] -> None {
     let { slot: { handle } } = h
     //~ error[fate-derived-readonly:shares-fate]
     close(handle)

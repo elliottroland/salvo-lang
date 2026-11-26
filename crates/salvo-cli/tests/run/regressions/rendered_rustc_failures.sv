@@ -6,7 +6,7 @@
 // parameter: no hidden root beside it.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn count(squad: List<Mut Player>, hurt: Mut List<proj(squad) Mut Player>) -> Int {
+fn count(squad: List<Mut Player>, hurt: Mut List<Mut Player in squad>) -> Int {
     for p in hurt { p.hp = p.hp + 100 }
     let n = 0
     for q in squad { n = n + q.hp }
@@ -48,7 +48,7 @@ fn main() [use] -> None {
 //--- a_view_over_a_writable_parameter_is_read_through_its_field
 // [rs-view] The field looks into the whole parameter, a reference.
 struct P canbe Mut { hp: Int }
-struct V(r) { p: proj(r) Mut P }
+struct V(r) { p: Mut P in r }
 
 fn view(p: Mut P) -> V(p) {
     return V { p: p }
@@ -77,8 +77,8 @@ fn main() [use] {
 //--- an_empty_list_of_borrows_of_a_type_variable
 // `out` is said to hold borrows, so reading its elements beside the
 // variable's own values infers no list of values.
-fn ssort_by<T>(list: List<proj(?root) T>, cmp: (a: T, b: T) -> Int) -> Mut List<proj(list) proj(?root) T> {
-    let out = Mut List<proj(list) proj(root) T>()
+fn ssort_by<T>(list: List<T in ?root>, cmp: (a: T, b: T) -> Int) -> Mut List<T in ?root & list> {
+    let out = Mut List<T in root & list>()
     for x in list {
         let at = 0
         for y in out {
@@ -135,8 +135,8 @@ fn main() [use] -> None {
 //= e
 
 //--- an_optional_slot_beside_a_slot_of_one_root
-// `eq(a, b)` at `b: proj(?r) T?`.
-fn longer<T>(a: proj(?r) T, b: proj(?r) T?, ?eq: (T, T) -> Bool) -> Bool {
+// `eq(a, b)` at `b: (T in ?r)?`.
+fn longer<T>(a: T in ?r, b: (T in ?r)?, ?eq: (T, T) -> Bool) -> Bool {
     return eq(a, b)
 }
 

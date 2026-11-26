@@ -8,8 +8,8 @@
 // to a function, held in a struct, given to a fn value and a lambda, in a
 // list and picked out of it, each writes both arrays.
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 struct Holder<T, U>(a, b) {
@@ -62,8 +62,8 @@ fn main() [use] {
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 
 struct Mixed<T>(d, a) {
-    deque: proj(d) Mut Deque<T>,
-    extra: proj(a) Mut Array<T>
+    deque: Mut Deque<T> in d,
+    extra: Mut Array<T> in a
 }
 
 fn mixed<T>(d: Mut Deque<T>, a: Mut Array<T>) -> Mixed<T>(d, a) {
@@ -100,7 +100,7 @@ struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int }
 struct Outer<T> canbe Mut { inner: Mut Deque<T>, tag: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn inner_window<T>(o: Mut Outer<T>) -> Window<T>(o) {
@@ -155,7 +155,7 @@ struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T>, tag: Int }
 struct Shelf canbe Mut { ds: Mut Array<Mut Deque<Int>>, tag: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn bump_at(o: Mut Outer<Int>, w: Window<Int>(o)) -> None {
@@ -203,7 +203,7 @@ struct Outer<T> canbe Mut { a: Mut Deque<T>, b: Mut Deque<T>, tag: Int }
 struct Shelf canbe Mut { ds: Mut Array<Mut Deque<Int>>, tag: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>
+    deque: Mut Deque<T> in d
 }
 
 fn pick<T>(o: Mut Outer<T>, first: Bool) -> Window<T>(o) {
@@ -262,12 +262,12 @@ fn main() [use] {
 // parameter, `Two(xs | ys)`, and a struct field of that type, whose root is
 // one of its holder's two.
 struct Two(a) {
-    first: proj(a) Str
+    first: Str in a
 }
 
 struct Outer(a, b) {
     inner: Two(a | b)
-    other: proj(b) Str
+    other: Str in b
 }
 
 fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> Two(xs | ys) {
@@ -292,7 +292,7 @@ fn main() [use] {
 
 //--- a_list_filtered_from_a_list_of_projections_outlives_a_change_to_it
 // [fate-link] [proj-root-subst] `filter(hurt, f)` and `remove_first(hurt)`
-// over `hurt: Mut List<proj(squad) Player>` are in `squad`, as their types
+// over `hurt: Mut List<Player in squad>` are in `squad`, as their types
 // say: a change to `hurt` leaves them standing.
 struct Player { name: Str, hp: Int }
 
@@ -337,7 +337,7 @@ fn main() [use] -> None {
 
 //--- a_copy_of_a_writable_view_writes_the_same_root
 // [proj-copy-view] [copy-plan] A copy of a writable view is a second writer
-// of the view's root: what it adds through its `proj(d) Mut` field lands in
+// of the view's root: what it adds through its `Mut … in d` field lands in
 // `q`, on both backends (the copy shares the field, it does not duplicate
 // the deque).
 struct Cell canbe Mut { v: Int }
@@ -345,7 +345,7 @@ struct Cell canbe Mut { v: Int }
 struct Dq<T> canbe Mut { items: Mut List<T>, head: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Dq<T>,
+    deque: Mut Dq<T> in d,
     from: Int
 }
 

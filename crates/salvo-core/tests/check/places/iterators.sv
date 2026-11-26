@@ -84,7 +84,7 @@ struct P canbe Mut {
 fn sorted_dropped() -> None {
     let xs = sort(List(Mut P { hp: 1 }, Mut P { hp: 2 }))
     for p in filtering(iter(xs), (q) -> q.hp < 5) {
-        //~ type[proj(xs) Mut P]
+        //~ type[Mut P in xs]
         type?(p)
         p.hp = 99
         //~ type[List<Mut P>]
@@ -99,7 +99,7 @@ fn every_adaptor() -> None {
     for p in skipping(iter(xs), 1) { p.hp = 9 }
     for p in skipping_while(iter(xs), (q) -> q.hp < 5) { p.hp = 9 }
     for p in taking(filtering(iter(xs), (q) -> q.hp < 5), 1) {
-        //~ type[proj(xs) Mut P]
+        //~ type[Mut P in xs]
         type?(p)
         p.hp = 9
     }
@@ -157,9 +157,9 @@ fn stash<It>(it: It(?i), out: Mut List<It>) -> None => !it, out: Mut {
     add(out, it)
 }
 
-fn last<It, T>(it: It(?i), ?Next<It, proj(?e) T>) -> (proj(?e) T)? => !it {
+fn last<It, T>(it: It(?i), ?Next<It, T in ?e>) -> (T in ?e)? => !it {
     let src = it
-    let out: (proj(e) T)? = None
+    let out: (T in e)? = None
     for x in src { out = x }
     return out
 }
@@ -339,7 +339,7 @@ fn a_callback_reading_the_walked_list_is_refused() -> None {
 
 //--- an_adaptors_owned_elements_are_the_loops_own
 // [iter-yield-proj] [proj-root-slot] `mapping`'s `next` writes `Emitted
-// (proj(?u) U)`: the slot is `U`'s own, so whether an element borrows is the
+// (U in ?u)`: the slot is `U`'s own, so whether an element borrows is the
 // binding of `U`. A lambda answering an owned `Mut P` makes owned elements,
 // which the loop may write and the source does not see.
 struct P canbe Mut { hp: Int }
@@ -364,7 +364,7 @@ fn main() -> None {
     let xs = Mut List(Mut P { hp: 1 }, Mut P { hp: 7 })
     //~ error[fate-poison:loop-source]
     for m in mapping(iter(xs), (q) -> q) {
-        //~ type[proj(xs) Mut P]
+        //~ type[Mut P in xs]
         type?(m)
         add(xs, Mut P { hp: 2 })
         //~ error[fate-poison:shared-root]
@@ -388,15 +388,15 @@ struct P canbe Mut {
 }
 
 struct Walk<T>(l) canbe Mut {
-    items: proj(l) List<T>
+    items: List<T> in l
     at: Int
 }
 
-fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
-    return Mut Walk<proj(root) T> { items: list, at: 0 }
+fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
+    return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
@@ -405,12 +405,12 @@ fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T
     return emitted(elem)
 }
 
-fn skip_one<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn skip_one<T>(p: Mut ListIter<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
     let _ = next(p)
     return next(p)
 }
 
-fn total<It>(it: Mut It(?i), ?Next<It, proj(?i) Mut P>) [] -> Int => it: Mut {
+fn total<It>(it: Mut It(?i), ?Next<It, Mut P in ?i>) [] -> Int => it: Mut {
     let s = 0
     for p in it { s = s + p.hp }
     return s
@@ -422,7 +422,7 @@ fn over_a_walk_of_ones_own() -> None {
     let a = step(w)
     let _b = step(w)
     if a is Emitted {
-        //~ type[proj(xs) Emitted Mut P]
+        //~ type[Emitted Mut P in xs]
         type?(a)
         a.hp = 5
     }
@@ -459,7 +459,7 @@ struct Holder<T> canbe Mut {
     at: Int
 }
 
-fn next<T>(h: Mut Holder<T>) [] -> Emitted (proj(h) T) | Finished => h: Mut {
+fn next<T>(h: Mut Holder<T>) [] -> Emitted (T in h) | Finished => h: Mut {
     let elem = get(h.items, h.at)
     if elem is None {
         return finished()
@@ -479,12 +479,12 @@ fn main() -> None {
 
 //--- an_iter_fns_step_hands_out_places
 // [iter-hands-out] [iter-fn] An `iter fn`'s generated step answers a
-// projection into its pass (`proj(__p_)`), a view of the parameters it
+// projection into its pass (`in __p_`), a view of the parameters it
 // borrows only: what it hands out over writable elements is a place in the
 // list, called directly as in a `for`.
 struct P canbe Mut { hp: Int }
 
-iter fn walk<T>(xs: List<T>) -> Emitted (proj(xs) T) | Finished {
+iter fn walk<T>(xs: List<T>) -> Emitted (T in xs) | Finished {
     state WalkIter {
         at: Int = 0
     }
@@ -507,7 +507,7 @@ fn main() -> None {
 //--- a_function_over_any_source_binds_its_walk_from_the_instance
 // [iter-group] [proj-type-var] A function over any source writes no roots:
 // the `It` and `T` an `?Iter` binds are bound by the instance at the source
-// given for `c` (`List<T> : Iter<self, ListIter<T>(self), proj(self) T>`),
+// given for `c` (`List<T> : Iter<self, ListIter<T>(self), T in self>`),
 // so the elements are places in that source.
 struct Player canbe Mut { hp: Int }
 
@@ -532,7 +532,7 @@ fn main() -> None {
     let hurt = filter(squad, (p) -> p.hp < 5)
     let _a = total(List(1, 2, 3), (n) -> n)
     let _b = total(squad, (p) -> {
-        //~ type[proj(squad) Player]
+        //~ type[Player in squad]
         type?(p)
         return p.hp
     })
@@ -546,7 +546,7 @@ fn main() -> None {
 // root. Without them the call is refused as two arguments sharing it.
 struct Player canbe Mut { hp: Int }
 
-fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+fn each_in<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, Mut T in ?e>) -> None => c, f {
     for x in c {
         f(x)
     }
@@ -574,10 +574,10 @@ fn main() -> None {
 //--- a_source_has_one_type_the_join_of_its_parameters
 // [iter-group] [iter-group-join] A source's type variable has one type in
 // the whole signature, the join of what its parameters bind: a body
-// walking two sources hands out elements in both (`proj(squad | other)`,
+// walking two sources hands out elements in both (`in (squad | other)`,
 // read-only there as any joined projection is); a body walking a copy
 // hands out elements in a place the call made for itself
-// (`proj(total_copy(…))`), which a callback may write, since nothing of
+// (`… in total_copy(…)`), which a callback may write, since nothing of
 // the caller's is.
 struct Player canbe Mut { hp: Int }
 
@@ -590,7 +590,7 @@ fn total_copy<C, It, T>(c: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => c, f 
     return sum
 }
 
-fn each_copy<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, proj(?e) Mut T>) -> None => c, f {
+fn each_copy<C, It, T>(c: C(?s), f: (x: Mut T) -> None, ?Iter<C, It, Mut T in ?e>) -> None => c, f {
     let d = copy(c)
     for x in d {
         f(x)
@@ -611,13 +611,13 @@ fn both<C, It, T>(a: C, b: C, f: (x: T) -> Int, ?Iter<C, It, T>) -> Int => a, b,
 fn main() -> None {
     let squad = Mut List(Mut Player { hp: 1 })
     let other = Mut List(Mut Player { hp: 2 })
-    // `p` is a `proj(total_copy(…)) Player`, a root no program can spell.
+    // `p` is a `Player in total_copy(…)`, a root no program can spell.
     let _a = total_copy(squad, (p) -> {
         return p.hp
     })
     each_copy(squad, (p) -> { p.hp = 10 })
     let _b = both(squad, other, (p) -> {
-        //~ type[proj(squad | other) Player]
+        //~ type[Player in (squad | other)]
         type?(p)
         return p.hp
     })

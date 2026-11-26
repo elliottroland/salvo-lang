@@ -196,7 +196,7 @@ fn main() [use] {
 // once, as the bundle every callback and step is handed.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn both<It, T, [E]>(it: Mut It(?i), f: (x: Mut T) [E] -> None, g: (x: T) [E] -> None, ?Next<It, proj(?e) Mut T, [E]>) [E] -> None => it: Mut {
+fn both<It, T, [E]>(it: Mut It(?i), f: (x: Mut T) [E] -> None, g: (x: T) [E] -> None, ?Next<It, Mut T in ?e, [E]>) [E] -> None => it: Mut {
     for x in it {
         f(x)
         g(x)
@@ -249,7 +249,7 @@ fn main() [use] {
 // source, as `next` does; on Rust a walk it steps is held as positions.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn skip_one<T>(p: Mut ListIter<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn skip_one<T>(p: Mut ListIter<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
     let _ = next(p)
     return next(p)
 }
@@ -278,15 +278,15 @@ fn main() [use] {
 struct Player canbe Mut { name: Str, hp: Int }
 
 struct Walk<T>(l) canbe Mut {
-    items: proj(l) List<T>
+    items: List<T> in l
     at: Int
 }
 
-fn walk<T>(list: List<proj(?root) T>) [] -> Mut Walk<proj(?root) T>(list) => list {
-    return Mut Walk<proj(root) T> { items: list, at: 0 }
+fn walk<T>(list: List<T in ?root>) [] -> Mut Walk<T in ?root>(list) => list {
+    return Mut Walk<T in root> { items: list, at: 0 }
 }
 
-fn step<T>(p: Mut Walk<proj(?root) T>(?l)) [] -> Emitted (proj(?l) proj(?root) T) | Finished => p: Mut {
+fn step<T>(p: Mut Walk<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()

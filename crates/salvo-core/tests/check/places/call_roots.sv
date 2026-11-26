@@ -11,11 +11,11 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "Ann", hp: 3 }, Mut Player { name: "Bo", hp: 9 })
     let p = get(squad, 0) ?: unreachable!()
-    //~ type[proj(squad) Mut Player]
+    //~ type[Mut Player in squad]
     type?(p)
-    type!(p: proj(squad) Mut Player)
+    type!(p: Mut Player in squad)
     //~ error[type-assert:mismatch]
-    type!(p: proj(bench) Mut Player)
+    type!(p: Mut Player in bench)
     p.hp = 4
 }
 
@@ -25,14 +25,14 @@ struct Player canbe Mut { name: Str, hp: Int }
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "Ann", hp: 3 }, Mut Player { name: "Bo", hp: 9 })
     let hurt = filter(squad, (x) -> x.hp < 5)
-    //~ type[Mut List<proj(squad) Mut Player>]
+    //~ type[Mut List<Mut Player in squad>]
     type?(hurt)
     // A projection of a list of projections collapses onto the inner root.
     let first = get(hurt, 0) ?: unreachable!()
-    //~ type[proj(squad) Mut Player]
+    //~ type[Mut Player in squad]
     type?(first)
     let it = iter(hurt)
-    //~ type[Mut ListIter<proj(squad) Mut Player>(hurt)]
+    //~ type[Mut ListIter<Mut Player in squad>(hurt)]
     type?(it)
     let _n = next(it)
     let _k = first.hp
@@ -43,10 +43,10 @@ fn main(c: Bool) -> None {
     let xs = List("a", "b")
     let ys = List("c")
     let g = if c { get(xs, 0) } else { get(ys, 0) }
-    //~ type[proj(xs | ys) Str?]
+    //~ type[(Str in (xs | ys))?]
     type?(g)
     let h = get(xs, 1) ?: get(ys, 0) ?: unreachable!()
-    //~ type[proj(xs | ys) Str]
+    //~ type[Str in (xs | ys)]
     type?(h)
     let _s = size(g ?: "") + size(h)
 }
@@ -58,15 +58,15 @@ fn main() -> None {
     let squad = Mut List(Mut Player { name: "Ann", hp: 3 })
     let hurt = filter(squad, (x) -> x.hp < 5)
     for _e in squad {
-        //~ type[proj(squad) Mut Player]
+        //~ type[Mut Player in squad]
         type?(_e)
     }
     for _e in hurt {
-        //~ type[proj(squad) Mut Player]
+        //~ type[Mut Player in squad]
         type?(_e)
     }
     for _e in iter(hurt) {
-        //~ type[proj(squad) Mut Player]
+        //~ type[Mut Player in squad]
         type?(_e)
     }
 }
@@ -76,18 +76,18 @@ fn main() -> None {
     let xs = List("a", "b")
     let it = iter(xs)
     let _items = it.items
-    //~ type[proj(xs) List<Str>]
+    //~ type[List<Str> in xs]
     type?(_items)
     // An element reached through a projection keeps its root.
     let _s = get(it.items, 0) ?: unreachable!()
-    //~ type[proj(xs) Str]
+    //~ type[Str in xs]
     type?(_s)
 }
 
 //--- a_struct_result_names_the_caller_s_places
 struct Pair<A, B>(l, r) {
-    first: proj(l) A,
-    second: proj(r) B
+    first: A in l,
+    second: B in r
 }
 
 fn zip_heads<T, U>(xs: List<T>, ys: List<U>) -> Pair<T, U>(xs, ys)? {
@@ -103,7 +103,7 @@ fn main() -> None {
     //~ type[Pair<Str, Int>(names, ages)]
     type?(p)
     let _n = p.first
-    //~ type[proj(names) Str]
+    //~ type[Str in names]
     type?(_n)
 }
 
@@ -126,8 +126,8 @@ fn main() [use] -> None {
 }
 
 //--- a_temporary_is_a_root_no_local_is_in
-// [proj-root-temp] A projection into a temporary names it (`proj(names())
-// Str`, which no program can write): a place of its own, so a local in
+// [proj-root-temp] A projection into a temporary names it (`Str in
+// names()`, which no program can write): a place of its own, so a local in
 // another root cannot take it, and a container of views in another root
 // cannot hold it.
 fn names() -> List<Str> {
@@ -142,7 +142,7 @@ fn main() [use] -> None {
     use StdConsole()
     let xs = List("q")
     let keep = get(xs, 0) ?: return
-    let out: Mut List<proj(xs) Str> = Mut List()
+    let out: Mut List<Str in xs> = Mut List()
     when g = get(names(), 0) {
         is Str {
             println(g)
@@ -155,7 +155,7 @@ fn main() [use] -> None {
     }
     // A temporary a pick in a loop borrows is replaced each turn: a local
     // from outside the loop cannot keep it.
-    let saved: proj(xs) Str = get(xs, 0) ?: ""
+    let saved: Str in xs = get(xs, 0) ?: ""
     let i = 0
     while i < 3 {
         let k = substr(label(i), 0, 1) ?: ""
@@ -172,7 +172,7 @@ fn main() [use] -> None {
     k0 = substr(label(1), 0, 1) ?: ""
     // What a re-typed read of a local finds is in the local.
     let ws = List("w")
-    let in_ws: Mut List<proj(ws) Str> = Mut List()
+    let in_ws: Mut List<Str in ws> = Mut List()
     add(in_ws, get((ws: -NonEmpty), 0) ?: unreachable!())
     println(keep)
     println(saved)
@@ -190,11 +190,11 @@ struct Team canbe Mut { roster: Mut List<Mut Player>, coach: Str }
 fn main(league: Mut List<Mut Team>, squad: List<Player>) -> None {
     let team = get(league, 0) ?: return
     let _p = get(team.roster, 0) ?: return
-    //~ type[proj(league) Mut Player]
+    //~ type[Mut Player in league]
     type?(_p)
     let it = iter(squad)
     let _a = next(it)
-    //~ type[proj(squad) Emitted Player | Finished]
+    //~ type[Emitted Player in squad | Finished]
     type?(_a)
     // A struct's roots are checked exactly.
     //~ error[type-assert:mismatch]
@@ -203,7 +203,7 @@ fn main(league: Mut List<Mut Team>, squad: List<Player>) -> None {
 }
 
 //--- a_callee_s_names_never_reach_the_caller
-// `filter` over a pass is typed by the pass's `: Next<self, proj(l) T>`
+// `filter` over a pass is typed by the pass's `: Next<self, T in l>`
 // clause, whose `l` is the struct's root: the caller's locals named like
 // the callee's parameters and roots are other values.
 struct Player canbe Mut { name: Str, hp: Int }
@@ -214,29 +214,29 @@ fn main(squad: List<Player>) -> None {
     let p = List("z")
     let pass = iter(squad)
     let _standing = filter(pass, (q) -> q.hp > 0)
-    //~ type[Mut List<proj(squad) Player>]
+    //~ type[Mut List<Player in squad>]
     type?(_standing)
-    type!(_standing: Mut List<proj(squad) Player>)
+    type!(_standing: Mut List<Player in squad>)
     //~ error[type-assert:mismatch]
-    type!(_standing: Mut List<proj(l) Player>)
+    type!(_standing: Mut List<Player in l>)
     let _u = size(l) + size(list) + size(p)
 }
 
 //--- a_call_through_a_fn_value_names_the_caller_s_places
-fn head(xs: List<Str>) -> proj(xs) Str? {
+fn head(xs: List<Str>) -> (Str in xs)? {
     return get(xs, 0)
 }
 
-fn main(xs: List<Str>, pick: (c: List<Str>) -> proj(c) Str?) -> None {
+fn main(xs: List<Str>, pick: (c: List<Str>) -> (Str in c)?) -> None {
     let _v = pick(xs)
-    //~ type[proj(xs) Str?]
+    //~ type[(Str in xs)?]
     type?(_v)
     // A declared fn as a value: its result's roots name its own
     // parameter, which a fn type cannot say yet, so they are unsaid, and a
     // binding of a call through it takes them from its fate links.
     let f = head
     let _w = f(xs)
-    //~ type[proj(xs) Str?]
+    //~ type[(Str in xs)?]
     type?(_w)
 }
 
@@ -247,7 +247,7 @@ fn main(xs: List<Str>, pick: (c: List<Str>) -> proj(c) Str?) -> None {
 fn main(xs: Mut List<Str>, name: Str?) -> None {
     when v = get(xs, 0) {
         is Str {
-            //~ type[proj(xs) Str]
+            //~ type[Str in xs]
             type?(v)
             add(xs, "c")
             //~ error[fate-poison:shared-root]
@@ -264,9 +264,9 @@ fn main(xs: Mut List<Str>, name: Str?) -> None {
 // [proj-infer] A call through a fn value whose result holds projections in
 // its type arguments is typed in the argument's roots, and shares its fate:
 // a change to the argument poisons the result.
-fn total(d: Mut List<Str>, pick: (c: List<Str>) -> Mut List<proj(c) Str>) -> Int => d: Mut {
+fn total(d: Mut List<Str>, pick: (c: List<Str>) -> Mut List<Str in c>) -> Int => d: Mut {
     let p = pick(d)
-    //~ type[Mut List<proj(d) Str>]
+    //~ type[Mut List<Str in d>]
     type?(p)
     add(d, "x")
     //~ error[fate-poison:shared-root]
@@ -277,10 +277,10 @@ fn total(d: Mut List<Str>, pick: (c: List<Str>) -> Mut List<proj(c) Str>) -> Int
 // `get`'s parameter is `list`: the caller's own `list`, which a type
 // argument brings into the result, is not it.
 fn main(list: List<Str>) -> None {
-    let ws: Mut List<proj(list) Str> = Mut List()
+    let ws: Mut List<Str in list> = Mut List()
     add(ws, get(list, 0) ?: unreachable!())
     let _w = get(ws, 0) ?: unreachable!()
-    //~ type[proj(list) Str]
+    //~ type[Str in list]
     type?(_w)
 }
 
@@ -288,18 +288,18 @@ fn main(list: List<Str>) -> None {
 // A call through a fn-typed field, or through any computed callee, borrows
 // the arguments its result names, as a call through a local fn value does:
 // its result is in their roots.
-struct Holder { pick: (c: List<Str>) -> proj(c) Str? }
+struct Holder { pick: (c: List<Str>) -> (Str in c)? }
 
-fn picker() -> (c: List<Str>) -> proj(c) Str? {
+fn picker() -> (c: List<Str>) -> (Str in c)? {
     return (c) -> get(c, 0)
 }
 
 fn main(d: List<Str>, h: Holder) -> None {
     let _p = h.pick(d)
-    //~ type[proj(d) Str?]
+    //~ type[(Str in d)?]
     type?(_p)
     let _q = picker()(d)
-    //~ type[proj(d) Str?]
+    //~ type[(Str in d)?]
     type?(_q)
 }
 
@@ -309,8 +309,8 @@ fn main(d: List<Str>, h: Holder) -> None {
 // is the spread value's too: `_e`'s one root is in `t` or `s`, `Two(t |
 // s)`, which a comma would make two roots.
 struct Two(a) {
-    first: proj(a) Str
-    second: proj(a) Str
+    first: Str in a
+    second: Str in a
 }
 
 fn main() -> None {
@@ -335,7 +335,7 @@ fn main() -> None {
 // [proj-root-slot] `t | s` stands where a struct's roots do, nothing else's
 // argument.
 struct Two(a) {
-    first: proj(a) Str
+    first: Str in a
 }
 
 fn main() -> None {
@@ -358,7 +358,7 @@ fn keyed(m: Map<Str, Int>, n: Map<Str, Int>, k: Str) -> None {
 // [proj-root-slot] Each of the places is a local or a parameter: no slot,
 // no `None`.
 struct Two(a) {
-    first: proj(a) Str
+    first: Str in a
 }
 
 fn main() -> None {
@@ -372,7 +372,7 @@ fn main() -> None {
 // [proj-type] A projection that may be in one of several places names them
 // with `|`; a comma is refused.
 //~ error[proj-type:roots-comma]
-fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str? {
+fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> (Str in (xs, ys))? {
     if left { return get(xs, 0) }
     return get(ys, 0)
 }
@@ -384,8 +384,8 @@ fn pick(xs: List<Str>, ys: List<Str>, left: Bool) -> proj(xs, ys) Str? {
 // any; the Rust backend refused it, `rs-view:unsupported`, and Kotlin ran a
 // program whose callers believed `p.first` was in `xs`).
 struct Pair<T, U>(a, b) {
-    first: proj(a) Mut Array<T>,
-    second: proj(b) Mut Array<U>
+    first: Mut Array<T> in a,
+    second: Mut Array<U> in b
 }
 
 fn pair_up(xs: Mut Array<Int>, ys: Mut Array<Int>) -> Pair<Int, Int>(xs, ys) {
@@ -410,7 +410,7 @@ fn main() -> None {
 // `Held` declares no roots, so the view in its field is read, and
 // destructured, in `held`; what the view looks into is reached through
 // `held`'s own links, so writing it ends both.
-struct Win(s) { xs: proj(s) List<Int>, pos: Int }
+struct Win(s) { xs: List<Int> in s, pos: Int }
 
 struct Held { cur: Win, n: Int }
 
@@ -421,7 +421,7 @@ fn main() -> None {
     //~ type[Win(held)]
     type?(c)
     let { cur: { xs } } = held
-    //~ type[proj(held) List<Int>]
+    //~ type[List<Int> in held]
     type?(xs)
     add(s, 3)
     //~ error[fate-poison:shared-root]

@@ -1,5 +1,5 @@
 // Views (`proj`) on the Rust backend: re-pointed views, borrowed elements
-// read through a generic `proj T`, and a capture-rooted projection.
+// read through a generic `T in _`, and a capture-rooted projection.
 
 //--- re_pointed_views
 // [rs-repoint] [rs-proj-generic] [fate-link] ROADMAP 0v: a local holding a
@@ -18,7 +18,7 @@
 // elements are copied out at the call.
 //~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
 //~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
-fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, keep {
+fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<Str in ws> => ws, keep {
     let out = filter(ws, (s) -> size(s) > 5)
     count(out)
     // [rs-repoint] A plain re-point in the declaring block shadows; arms
@@ -33,12 +33,12 @@ fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, 
     return out
 }
 
-fn count(xs: List<proj(?root) Str>) [] -> Int {
+fn count(xs: List<Str in ?root>) [] -> Int {
     return size(xs)
 }
 
 // The same over an iterator: the generic `filter` holds the iterator's source.
-fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
+fn yielded(ws: List<Str>) [] -> Mut List<Str in ws> => ws {
     let li = iter(ws)
     let out = filter(li, (s) -> size(s) > 2)
     count(out)
@@ -48,7 +48,7 @@ fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
 }
 
 // Re-pointed in both arms of an `if`, then returned.
-fn either(a: List<Str>, first: Bool) [] -> Mut List<proj(a) Str> => a {
+fn either(a: List<Str>, first: Bool) [] -> Mut List<Str in a> => a {
     let out = filter(a, (s) -> size(s) > 2)
     count(out)
     //~ emits:     let mut out: Vec<&str>;
@@ -63,7 +63,7 @@ fn either(a: List<Str>, first: Bool) [] -> Mut List<proj(a) Str> => a {
 }
 
 // Re-pointed in one arm that returns; the old view is used after.
-fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj(ws) Str> => ws {
+fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<Str in ws> => ws {
     let out = filter(ws, (s) -> size(s) > 2)
     //~ emits:     if quit {
     //~|         let mut __tmp2__ = ();
@@ -100,7 +100,7 @@ fn turns(ws: List<Str>, more: List<Str>) [Console] -> None => ws, more {
 // the first root written after the re-point (Rust: the first borrow must
 // have ended).
 fn across(mine: Mut List<Str>, ws: List<Str>) [Console] -> None => mine: Mut, ws {
-    let s: proj(mine | ws) Str = get(mine, 0) ?: return
+    let s: Str in (mine | ws) = get(mine, 0) ?: return
     println("first ${s}")
     s = get(ws, 0) ?: return
     add(mine, "r")
@@ -109,7 +109,7 @@ fn across(mine: Mut List<Str>, ws: List<Str>) [Console] -> None => mine: Mut, ws
 
 // Owned (an empty list of views) then borrowed, and borrowed then owned.
 fn orders(ws: List<Str>) [Console] -> None => ws {
-    let a: Mut List<proj(ws) Str> = Mut List()
+    let a: Mut List<Str in ws> = Mut List()
     println("a starts ${size(a)}")
     a = filter(ws, (s) -> size(s) > 1)
     println("a then ${size(a)}")
@@ -178,16 +178,16 @@ fn main() [use] -> None {
 
 //--- borrowed_element_reads
 // [rs-proj-flat] [backend-never-wrong] ROADMAP 0z: a std fn whose result is
-// a generic `proj T` (rendered `&T`), called on a list of borrows
-// (`T = &String`), answers `&&String` where Salvo's type is `proj Str`
-// (`proj proj Str` is `proj Str`); the outer reference is copied out — on
+// a generic `T in _` (rendered `&T`), called on a list of borrows
+// (`T = &String`), answers `&&String` where Salvo's type is `Str in _`
+// (`Str in _ & _` is `Str in _`); the outer reference is copied out — on
 // `get`/`last` (`.copied()`), `first` (`*`), and a pass's `next`, in a
 // `for` loop and in every `?Next` adapter (`U1(*__v)`). The call's
 // instantiation is read off its arguments where the IR states no type
 // arguments (a `for` loop's `next`, a forwarding closure's call).
 // `kotlinc_compiles_and_runs_borrowed_element_reads` runs the same program.
 struct Bag(r) {
-    names: List<proj(r) Str>
+    names: List<Str in r>
 }
 
 // A `proj` element list in a struct field.
@@ -246,7 +246,7 @@ fn main() [use] -> None {
     let mv = get(m, "def") ?: unreachable!()
     println("map get ${mv}")
     show(Bag {names: vs})
-    // Nested: a `List<proj List<Str>>`.
+    // Nested: a `List<List<Str> in _>`.
     let ls = List(List("p", "q"), List("r"))
     let big = filter(iter(ls), (x) -> size(x) > 0)
     //~ emits: let mut __pick7_: Option<&Vec<String>> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&big, 0i32) { Some(__l21__) => Some(&big[__l21__]), None => None } };

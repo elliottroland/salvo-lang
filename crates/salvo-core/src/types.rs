@@ -371,7 +371,7 @@ pub enum Ty {
     /// never reads a root instead.
     Named { name: String, roots: Vec<Ty>, args: Vec<Ty> },
     /// [proj-type] A **link**: a set of root references, "one of"
-    /// (`proj(a | b)` is one link of two roots). Its elements are a place
+    /// (`in (a | b)` is one link of two roots). Its elements are a place
     /// ([`Ty::ValueRef`]), a [`Ty::RootSlot`] or a [`Ty::RootParam`]; `None`
     /// is never stored. Only inside a projection qualifier's `links` or a
     /// `Named`'s `roots`.
@@ -835,7 +835,7 @@ impl Ty {
     /// — the container-named projection that may carry `Mut` and be a
     /// mutable element handle. A plain `proj` is a read-only view's borrow
     /// and never a handle; only `ref` is. (The category split that
-    /// [proj-handle] draws: `proj` = read-only borrow, `proj(c)` = handle into
+    /// [proj-handle] draws: `proj` = read-only borrow, `in c` = handle into
     /// `c`.)
     pub fn is_ref(&self) -> bool {
         self.quals().iter().any(|q| q.name == "ref")
@@ -879,7 +879,7 @@ impl Ty {
         // links come first in a merged chain.
         let outer_from = quals.len();
         quals.append(&mut new_quals);
-        // [copy-scalar-free] `proj Int` is `Int`: a borrowed Copy scalar is
+        // [copy-scalar-free] `Int in _` is `Int`: a borrowed Copy scalar is
         // the value itself on both backends, so the qualifier is erased
         // rather than carried, its links with it.
         if is_copy_scalar(&base) {
@@ -908,9 +908,9 @@ impl Ty {
 
     /// [proj-type] [fate-link] Whether this type's **rendering leads with a
     /// `proj`**, which is what a hover has to know before prefixing one of its
-    /// own: `get` answers `(proj(list) T)?`, so the borrow is already on
+    /// own: `get` answers `(T in list)?`, so the borrow is already on
     /// the type line and a second `proj` would be the same claim written twice
-    /// (the `proj proj T?` the heap demo reported).
+    /// (the `((T in _) in _)?` the heap demo reported).
     ///
     /// Display-shaped on purpose, because that is the question: a `proj` leads
     /// when it is a qualifier of this type, or when this is an optional printed
@@ -962,8 +962,8 @@ impl Ty {
                 return;
             }
             // [proj-type] Arms one but for their links are one arm, their
-            // links joined: `proj(a) Str | proj(b) Str` is `proj(a | b) Str`.
-            // A mixed `proj(xs) Str | Str` stays two arms.
+            // links joined: `Str in a | Str in b` is `Str in (a | b)`.
+            // A mixed `Str in xs | Str` stays two arms.
             if let Some(f) = flat.iter_mut().find(|f| same_but_spelling(f, &ty)) {
                 *f = join_links(f, &ty);
                 return;
@@ -1035,7 +1035,7 @@ fn is_none_root(r: &Ty) -> bool {
 /// [proj-root-temp] The first binding id a temporary's root takes: a
 /// temporary is a place of its own, distinct from every local (whose ids
 /// count up from 0 per declaration), and named by its spelling
-/// (`proj(names()) Str`).
+/// (`Str in names()`).
 pub const TEMP_ROOT_BASE: u32 = 1 << 31;
 
 /// [proj-root-temp] The root reference naming the temporary spelled `text`,
@@ -1051,10 +1051,10 @@ pub fn temp_root(text: String, id: u32) -> Ty {
 /// writes it.
 pub const CONST_ROOT_ID: u32 = u32::MAX;
 
-/// [proj-root-const] The constant root, spelled `'static`: no name a
-/// program declares can be spelled so.
+/// [proj-root-const] The constant root, spelled `const`: a keyword, so no
+/// name a program declares can be spelled so.
 pub fn const_root() -> Ty {
-    Ty::ValueRef { path: "'static".to_string(), roots: vec![CONST_ROOT_ID], at: vec![String::new()] }
+    Ty::ValueRef { path: salvo_syntax::roots::CONST_ROOT.to_string(), roots: vec![CONST_ROOT_ID], at: vec![String::new()] }
 }
 
 /// [proj-root-const] Whether a root reference is the constant root.
@@ -1101,7 +1101,7 @@ fn links_blind() -> bool {
 
 /// [proj-type] Whether `a <: b` once links are set aside: [`is_subtype`]
 /// with every link comparison agreeing. What tells a mismatch only in roots
-/// (`proj(xs) Str` where `proj(ys) Str` is expected) from one in the type.
+/// (`Str in xs` where `Str in ys` is expected) from one in the type.
 pub fn is_subtype_but_links(a: &Ty, b: &Ty) -> bool {
     struct Restore(bool);
     impl Drop for Restore {
@@ -1115,7 +1115,7 @@ pub fn is_subtype_but_links(a: &Ty, b: &Ty) -> bool {
 
 /// [proj-type] Whether the link `have` fits where `want` is expected: each
 /// of its roots one of `want`'s ([`same_root`]: places by identity, a slot or
-/// a fn type's parameter by name). `proj(a) X <: proj(a | b) X`, and nothing
+/// a fn type's parameter by name). `X in a <: X in (a | b)`, and nothing
 /// else (design §3.9).
 pub fn link_fits(have: &Ty, want: &Ty) -> bool {
     // [type-unknown-lenient] A root not yet inferred (a struct literal's,
@@ -1137,8 +1137,8 @@ pub fn link_fits(have: &Ty, want: &Ty) -> bool {
 /// nowhere a root is asked (no value's type is rootless: the entry-gate
 /// assertion). Chains of different
 /// lengths, which only a generic body's own slot keeps from collapsing
-/// (`proj(list) proj(root) T` beside `proj(root) T`, or beside a local's
-/// `proj(list) T`), compare on the links they share, lined up at either
+/// (`T in root & list` beside `T in root`, or beside a local's
+/// `T in list`), compare on the links they share, lined up at either
 /// end.
 pub fn chain_fits(have: &[Ty], want: &[Ty]) -> bool {
     if want.is_empty() || links_blind() {
@@ -1167,8 +1167,8 @@ pub(crate) fn struct_roots_fit(have: &[Ty], want: &[Ty]) -> bool {
 
 /// [proj-type] For two types equal but for their links (`==`): whether
 /// `have`'s links fit `want`'s, by design §3.9's variance. A projection's
-/// chain and a struct's roots widen where the type sits covariantly (`proj(a)
-/// X <: proj(a | b) X`, a read-only or a writable projection alike: the value
+/// chain and a struct's roots widen where the type sits covariantly (`X in
+/// a <: X in (a | b)`, a read-only or a writable projection alike: the value
 /// is in one of the roots either way); a type argument, an array's element,
 /// a qualifier's argument and a fn's parameter are invariant, as their
 /// types are (a fn's parameter is invariant in `is_subtype` too,
@@ -1198,8 +1198,8 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => xa.len() == xb.len() && xa.iter().zip(xb).all(|(x, y)| links_fit(x, y)),
         (Ty::Array(x), Ty::Array(y)) => same(x, y),
         // A fn's parameters take what the expected type's are given
-        // (contravariant in their links: a value taking any root, `(w: proj
-        // Str) -> …`, fits where a `proj(words) Str` is passed).
+        // (contravariant in their links: a value taking any root, `(w: Str in
+        // _) -> …`, fits where a `Str in words` is passed).
         (Ty::Fn { params: pa, ret: ra, effects: ea, .. }, Ty::Fn { params: pb, ret: rb, effects: eb, .. }) => {
             let ra = fn_result_as_expected(ra, rb, pb);
             pa.len() == pb.len() && pb.iter().zip(pa).all(|(w, h)| links_fit(w, h)) && links_fit(&ra, rb) && result_roots_known(&ra, rb) && all_same(ea, eb)
@@ -1268,8 +1268,8 @@ fn qual_fits(have: &Qual, want: &Qual) -> bool {
     have == want && (!is_proj_name(&want.name) || chain_fits(&have.links, &want.links))
 }
 
-/// [proj-type] The union of two links' roots (`proj(a) | proj(b)` is
-/// `proj(a | b)`), the first's order kept.
+/// [proj-type] The union of two links' roots (`in a` and `in b` join to
+/// `in (a | b)`), the first's order kept.
 fn union_link(a: &Ty, b: &Ty) -> Ty {
     let mut roots: Vec<Ty> = Vec::new();
     for r in link_roots(a).iter().chain(link_roots(b)) {
@@ -1283,8 +1283,7 @@ fn union_link(a: &Ty, b: &Ty) -> Ty {
 /// [proj-type] A chain of links (outermost first) normalized: `None` roots
 /// and links left empty are dropped, a link's repeated roots are one, and
 /// the chain **collapses** — when a link holds only places (no slot, no fn
-/// type parameter), every link outside it is dropped, so `proj(hurt)
-/// proj(squad) X` is `proj(squad) X`.
+/// type parameter), every link outside it is dropped, so `X in squad & hurt` is `X in squad`.
 pub fn normalize_chain(links: Vec<Ty>) -> Vec<Ty> {
     let mut out: Vec<Ty> = Vec::new();
     for link in links {
@@ -1311,7 +1310,7 @@ pub fn normalize_chain(links: Vec<Ty>) -> Vec<Ty> {
 /// read through a slot that holds a position is a position; its links the
 /// outer ones first, normalized ([`normalize_chain`]); `ref`'s container
 /// argument the inner one's. A projection whose links all normalize away
-/// (`proj(None) T`) is no projection; one merged with a rootless projection
+/// (`T in None`) is no projection; one merged with a rootless projection
 /// is rootless.
 fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
     if quals.iter().filter(|q| is_proj_name(&q.name)).count() < 2 && quals.iter().all(|q| !is_proj_name(&q.name) || q.links.is_empty()) {
@@ -1336,8 +1335,8 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
     let rootless = projs.iter().any(|q| q.links.is_empty());
     let links = if rootless { Vec::new() } else { normalize_chain(outer.iter().chain(&inner).flat_map(|q| q.links.iter().cloned()).collect()) };
     // [proj-handle] A position is in one container: a handle merged with a
-    // projection of several roots (`proj(d) T` at `T := proj(squad |
-    // bench) …`) is a read-only projection of them.
+    // projection of several roots (`T in d` at `T := … in (squad |
+    // bench)`) is a read-only projection of them.
     let name = if name == "ref" && projs.len() > 1 && projs.iter().any(|q| q.name == "proj" && q.links.first().is_some_and(|l| link_roots(l).len() > 1)) { "proj" } else { name };
     if rootless || !links.is_empty() {
         rest.push(Qual { name: name.to_string(), args, links, effect: false });
@@ -1347,7 +1346,7 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
 
 /// [proj-type] Two types one but for their links ([`same_but_spelling`]),
 /// joined: each projection qualifier's chain and each struct root merged link
-/// by link (`proj(a) Str` and `proj(b) Str` are `proj(a | b) Str`). Chains
+/// by link (`Str in a` and `Str in b` are `Str in (a | b)`). Chains
 /// of different lengths line up at their inner end, the longer one's outer
 /// links kept; a rootless projection (a temporary's) joined with any
 /// stays rootless.
@@ -1558,10 +1557,10 @@ impl Ty {
 }
 
 /// [proj-root-slot] The slots of a signature's types (`tys`) written
-/// directly over a type variable, `proj(?r) T`, each with its variable: the
+/// directly over a type variable, `T in ?r`, each with its variable: the
 /// innermost link over the variable, every root of it a slot, and none of
 /// them a struct's root (`DequeIter<T>(?l)` is no slot of `T`'s even where
-/// `Emitted (proj(?l) T)` writes it over `T`). In order of first
+/// `Emitted (T in ?l)` writes it over `T`). In order of first
 /// occurrence.
 pub fn slots_over_vars(tys: &[&Ty]) -> Vec<(String, String)> {
     fn walk(t: &Ty, f: &mut impl FnMut(&Ty)) {
@@ -1755,7 +1754,7 @@ pub fn fn_roots_by_param(t: &Ty, names: &[Option<&str>]) -> Ty {
 
 /// [fn-type-roots] The places a fn type's parameter `p` is a view of: the
 /// roots its outermost projection names, when every one is a place or a
-/// slot (an enclosing signature's, `proj(?r)`), no root by parameter.
+/// slot (an enclosing signature's, `in ?r`), no root by parameter.
 /// `None` otherwise.
 pub fn param_view_places(p: &Ty) -> Option<Vec<Ty>> {
     let mut t = p;
@@ -1951,7 +1950,7 @@ pub fn read_arm_map(from: &Ty, to: &Ty) -> Option<Vec<(Option<Ty>, Ty)>> {
         return None;
     }
     // [proj-mixed] Arms of one key land in order: the projection and the
-    // owned arm of `proj(xs) Str | Str` are two arms, each its own.
+    // owned arm of `Str in xs | Str` are two arms, each its own.
     let mut used: Vec<bool> = vec![false; fv.len()];
     Some(
         tv.iter()
@@ -2094,7 +2093,7 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
 /// The subtype relation. `Unknown` is compatible in both directions so that
 /// unchecked code never produces cascading errors.
 ///
-/// [proj-type] Links count (design §3.9): `proj(a) X <: proj(a | b) X` and
+/// [proj-type] Links count (design §3.9): `X in a <: X in (a | b)` and
 /// nothing else, a writable target invariant in its element, a type
 /// argument invariant ([`links_fit`], [`chain_fits`]); [proj-open] a
 /// rootless projection (an open type's) is fitted by any links and fits
@@ -2140,15 +2139,15 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                     return true;
                 }
                 // [when-proj-subject] A borrow of a union is a borrow of
-                // whichever arm it holds: `proj (A | B) <: (proj A) |
-                // (proj B)`. Never the reverse, and never into a borrowed
+                // whichever arm it holds: `(A | B) in _ <: (A in _) |
+                // (B in _)`. Never the reverse, and never into a borrowed
                 // union (a borrow of a wider union is a different value).
                 if quals.iter().all(|q| q.name == "proj") && is_subtype(&spread_union_quals(a), b) {
                     return true;
                 }
             }
             // [proj-type] The group may drop its qualifiers only if none is a
-            // never-drop one: `proj (A | B)` is a borrow of the union, not
+            // never-drop one: `(A | B) in _` is a borrow of the union, not
             // the union.
             if quals.iter().any(|q| q.drop_block().is_some()) {
                 // …unless the target is the same group minus droppable
@@ -2176,7 +2175,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         }
         // A non-union is a subtype of a union when it fits some arm.
         (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
-        // [proj-type] `X <: proj X`: an owned value fits a projected position
+        // [proj-type] `X <: X in _`: an owned value fits a projected position
         // (the borrow of an owned value is a borrow), never the reverse; in
         // storage only through an owner, which the checker asks for at the
         // store [proj-mixed]. The
@@ -2189,8 +2188,8 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             is_subtype(a, &b.clone().remove_quals(&proj_names()))
         }
         // [proj-type-var] A position over a bare type parameter is a
-        // borrow of it until a call instantiates the parameter: `List<proj(xs)
-        // T>` read as a body's borrows and as a `canbe proj` result's
+        // borrow of it until a call instantiates the parameter: `List<T in
+        // xs>` read as a body's borrows and as a `canbe proj` result's
         // positions is one type.
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb })
             if matches!(**ba, Ty::Var(_))
@@ -2206,7 +2205,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 .collect();
             is_subtype(a, &Ty::Qualified { quals: renamed, base: bb.clone() })
         }
-        // [proj-handle] `proj(c) T <: proj T`: a handle read where a borrow is
+        // [proj-handle] `T in c <: T in _`: a handle read where a borrow is
         // expected forgets which container it is a position in — reading
         // through it is reading a borrow.
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, .. })
@@ -2224,8 +2223,8 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             Ty::Qualified { quals: qa, base: ba },
             Ty::Qualified { quals: qb, base: bb },
         ) => {
-            // [proj-type] A writable projection is invariant: `proj(r) Mut X
-            // <: proj(r) Mut Y` only when `X` is `Y`, since a write through
+            // [proj-type] A writable projection is invariant: `Mut X in r
+            // <: Mut Y in r` only when `X` is `Y`, since a write through
             // the supertype could store a value the place's own type forbids
             // (a provenance qualifier survives a write). A read-only target
             // is covariant, below. The links widen either way
@@ -2297,7 +2296,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         // ([qual-retype]'s single exclusion list: `once`, `Linear`,
         // `proj`). [copy-scalar-free] `proj` on a Copy scalar is the one
         // exception: a borrowed `Int` is the number itself on both
-        // backends, so `proj Int <: Int`.
+        // backends, so `Int in _ <: Int`.
         (Ty::Qualified { quals, base }, _) => {
             quals
                 .iter()
@@ -2336,8 +2335,8 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             },
         ) => {
             // [fn-type-roots] A result rooted in a parameter the expected
-            // type gives a view of named places (`(proj(words) Str) ->
-            // proj(words) Str`) is in those places: every call passes them.
+            // type gives a view of named places (`(Str in words) ->
+            // Str in words`) is in those places: every call passes them.
             let ra = fn_result_as_expected(ra, rb, pb);
             let ra = &*ra;
             pa.len() == pb.len()
@@ -2451,8 +2450,8 @@ fn qual_present(have: &[Qual], want: &Qual) -> bool {
     have.iter().any(|q| {
         q.name == want.name
             && q.effect == want.effect
-            // [proj-type] A projection's links widen (`proj(a) X <: proj(a
-            // | b) X`), design §3.9.
+            // [proj-type] A projection's links widen (`X in a <: X in (a
+            // | b)`), design §3.9.
             && (!is_proj_name(&want.name) || chain_fits(&q.links, &want.links))
             && (want.args.is_empty()
                 || (q.args.len() == want.args.len()
@@ -2611,7 +2610,7 @@ pub fn is_copy_scalar(ty: &Ty) -> bool {
 }
 
 /// [copy-scalar-free] Whether a **value** of this type moves for free: a Copy
-/// scalar under any qualifiers (`InRange(1, 10) Int`, `proj Int`). The
+/// scalar under any qualifiers (`InRange(1, 10) Int`, `Int in _`). The
 /// question a consuming position asks of its argument — of the argument's
 /// own type, not the parameter's, so a generic `T` bound to `Int` is free
 /// too.
@@ -2644,8 +2643,8 @@ pub fn compatible(a: &Ty, b: &Ty) -> bool {
 /// be the wrapper tags its runtime arms are told apart by [type-union-arm-identity].
 ///
 /// [fn-type-roots] Links are contravariant here: a value whose parameter
-/// takes any root (`(w: proj Str) -> …`, a slot taken out) or more roots
-/// fits where the type passes fewer (`(proj(words) Str) -> …`), the types
+/// takes any root (`(w: Str in _) -> …`, a slot taken out) or more roots
+/// fits where the type passes fewer (`(Str in words) -> …`), the types
 /// otherwise as above.
 ///
 /// [proj-open] A parameter the expected type leaves rootless is a callback
@@ -2676,7 +2675,7 @@ pub fn compatible_but_links(a: &Ty, b: &Ty) -> bool {
 
 /// [fn-kept-borrow] Whether a fn **value** whose parameter is the owned
 /// `have` may read the borrow `want` (user decision 2026-10-14, ROADMAP §7
-/// option (b)): `want` is `proj X` at its top level, on a non-union base, and
+/// option (b)): `want` is `X in _` at its top level, on a non-union base, and
 /// `have` is the same `X` but for the `proj` (and, as [fn-erased-variance]
 /// allows, fewer erased qualifiers), with no qualifier on either a backend
 /// renders — no `Mut`, `ref`, `once`, `linear` or effect claim. Only half the
@@ -2701,7 +2700,7 @@ pub fn fn_param_reads_borrow(have: &Ty, want: &Ty) -> bool {
 /// reads through the borrow `want`: `want` without its `proj`, and, for a
 /// place (a writable projection held as a position, `ref`), without the
 /// `Mut` beside it, since a plain parameter is a read-only look at a place
-/// (`cmp(a: Rank, b: Rank)` fills `?cmp: (proj Mut Rank, proj Mut Rank) ->
+/// (`cmp(a: Rank, b: Rank)` fills `?cmp: (Mut Rank in _, Mut Rank in _) ->
 /// Int` over places; the backend resolves each place for it). A `Mut`
 /// borrow stays invariant [fn-erased-variance].
 pub fn read_of_borrow(want: &Ty) -> Ty {
@@ -2789,10 +2788,10 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
         // 3. Qualifier sets by inclusion, together with the bases. The
         // *larger* qualifier set says more, so the sets go in swapped:
         // `set_cmp` ranks the smaller set higher. Except `proj`, which
-        // inverts [proj-type]: `X <: proj X`, so a `proj` position accepts
+        // inverts [proj-type]: `X <: X in _`, so a `proj` position accepts
         // owned values *too* — it accepts more, so it says less, the way a
         // union says less than one of its arms. It is compared as its own
-        // dimension, so `proj Mut Str` vs `Str` (more qualifiers, less
+        // dimension, so `Mut Str in _` vs `Str` (more qualifiers, less
         // ownership) is unrankable rather than a guess.
         (Ty::Qualified { .. }, _) | (_, Ty::Qualified { .. }) => {
             // [fn-overload-rank] Rule 1 first: a type variable says least
@@ -2969,7 +2968,7 @@ pub fn spec_dominates(a: &RankedCandidate, b: &RankedCandidate) -> bool {
 /// [fn-overload-rank] [proj-root-slot] A candidate's parameter patterns as
 /// ranking reads them: no overload ranks on roots, so a pattern's slots are
 /// taken out ([`unslot`]), a variable's own slot with its projection
-/// (`List<proj(?root) T>` ranks as `List<T>`).
+/// (`List<T in ?root>` ranks as `List<T>`).
 pub fn rank_patterns(patterns: &[Ty]) -> Vec<Ty> {
     let over: Vec<String> = slots_over_vars(&patterns.iter().collect::<Vec<_>>()).into_iter().map(|(s, _)| s).collect();
     patterns.iter().map(|p| unslot(p, &over)).collect()
@@ -2993,15 +2992,19 @@ pub fn most_specific(candidates: &[RankedCandidate]) -> Option<usize> {
 
 impl fmt::Display for Qual {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // [proj-type] A projection reads with its chain, a link per `proj`,
-        // outermost first: `proj(squad)`, `proj(a | b)`, `proj(list)
-        // proj(?r)`.
+        // [proj-type] A projection qualifier alone reads as its `in` clause,
+        // the chain innermost first: `in squad`, `in (a | b)`, `in ?r &
+        // list`. (A type prints it after the type it qualifies.)
         if is_proj_name(&self.name) && !self.links.is_empty() && !LINKS_HIDDEN.with(|s| s.get()) {
-            for (i, l) in self.links.iter().enumerate() {
+            write!(f, "in ")?;
+            for (i, l) in self.links.iter().rev().enumerate() {
                 if i > 0 {
-                    write!(f, " ")?;
+                    write!(f, " & ")?;
                 }
-                write!(f, "proj({l})")?;
+                match l {
+                    Ty::Link(roots) if roots.len() > 1 => write!(f, "({l})")?,
+                    _ => write!(f, "{l}")?,
+                }
             }
             return fmt_args(f, &self.args);
         }
@@ -3087,7 +3090,7 @@ impl fmt::Display for Ty {
                     _ => write!(f, "{}", crate::typekey::plain(name))?,
                 }
                 // [proj-type] A struct's roots lead its value block, as
-                // written: `ListIter<proj(squad) Mut Player>(hurt)`.
+                // written: `ListIter<Mut Player in squad>(hurt)`.
                 if roots.is_empty() || LINKS_HIDDEN.with(|s| s.get()) {
                     fmt_args(f, args)
                 } else {
@@ -3108,10 +3111,52 @@ impl fmt::Display for Ty {
                 }
                 write!(f, "{}]", args[0])
             }
+            // [proj-type] A projection reads after its type, as written:
+            // `Mut Player in squad`, its links innermost first (`Player in
+            // squad & list`), a link of several roots bracketed (`Str in (a
+            // | b)`), one with none `_`.
+            Ty::Qualified { quals, base } if !LINKS_HIDDEN.with(|s| s.get()) && quals.iter().any(|q| is_proj_name(&q.name)) => {
+                let rest: Vec<Qual> = quals.iter().filter(|q| !is_proj_name(&q.name)).cloned().collect();
+                let inner = if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } };
+                // Bracketed where `in` would take a part of it: a union's
+                // last arm (an optional reads `T?` and needs none), a fn
+                // type's result.
+                let paren = match &inner {
+                    Ty::Union(arms) => !(arms.len() == 2 && arms.iter().any(Ty::is_none_ty)),
+                    Ty::Fn { .. } => true,
+                    Ty::Qualified { base, .. } => matches!(**base, Ty::Fn { .. }),
+                    _ => false,
+                };
+                if paren {
+                    write!(f, "({inner}) in ")?;
+                } else {
+                    write!(f, "{inner} in ")?;
+                }
+                let projs: Vec<&Qual> = quals.iter().filter(|q| is_proj_name(&q.name)).collect();
+                let links: Vec<&Ty> = projs.iter().flat_map(|q| q.links.iter()).collect();
+                if links.is_empty() {
+                    write!(f, "_")?;
+                }
+                for (i, l) in links.iter().rev().enumerate() {
+                    if i > 0 {
+                        write!(f, " & ")?;
+                    }
+                    match l {
+                        Ty::Link(roots) if roots.len() > 1 => write!(f, "({l})")?,
+                        _ => write!(f, "{l}")?,
+                    }
+                }
+                // A position's container type, which a dump shows: `Mut A in
+                // xs<List<Mut A>>`.
+                for q in projs {
+                    fmt_args(f, &q.args)?;
+                }
+                Ok(())
+            }
             Ty::Qualified { quals, base } => {
                 // [proj-type] [proj-handle] a projection (`proj`/`ref`) reads
-                // first: it says what the value *is* (a borrow / a handle);
-                // the rest say what is known about it.
+                // first in a key: it says what the value *is* (a borrow / a
+                // handle); the rest say what is known about it.
                 for q in quals.iter().filter(|q| is_proj_name(&q.name)) {
                     write!(f, "{q} ")?;
                 }
@@ -3128,6 +3173,10 @@ impl fmt::Display for Ty {
                 // `T | None` prints as `T?`.
                 let value: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
                 if value.len() == 1 && arms.len() == 2 {
+                    // [proj-type] An optional projection is bracketed: `(T in list)?`.
+                    if value[0].is_proj() && !LINKS_HIDDEN.with(|s| s.get()) {
+                        return write!(f, "({})?", value[0]);
+                    }
                     return write!(f, "{}?", value[0]);
                 }
                 for (i, arm) in arms.iter().enumerate() {
@@ -3319,7 +3368,7 @@ mod tests {
 
     /// [proj-type] [fate-link] What a hover asks before adding a `proj` of its
     /// own: does the *rendering* already lead with one? A `get` result
-    /// (`(proj Str)?`) does, through the optional; an unprojected type does
+    /// (`(Str in _)?`) does, through the optional; an unprojected type does
     /// not; and a `proj` buried in a multi-arm union is not in front of
     /// anything, so a prefix there still tells the reader something.
     #[test]
@@ -3333,10 +3382,10 @@ mod tests {
             }])
         };
         let projected = proj(Ty::named("Str"));
-        assert_eq!(projected.to_string(), "proj Str");
+        assert_eq!(projected.to_string(), "Str in _");
         assert!(projected.presents_proj());
         let optional = Ty::union_of(vec![projected.clone(), Ty::none()]);
-        assert_eq!(optional.to_string(), "proj Str?");
+        assert_eq!(optional.to_string(), "(Str in _)?");
         assert!(optional.presents_proj());
         assert!(!Ty::named("Str").presents_proj());
         assert!(!Ty::union_of(vec![Ty::named("Str"), Ty::none()]).presents_proj());
@@ -3420,7 +3469,7 @@ mod tests {
         assert_eq!(spec_cmp(&ne_generic, &list_ty(int.clone())), None);
         // Agreeing criteria compose, though.
         assert_eq!(spec_cmp(&ne_list, &list_ty(var.clone())), Some(Greater));
-        // 5. [proj-type] `proj` inverts: `X <: proj X`, so a `proj`
+        // 5. [proj-type] `proj` inverts: `X <: X in _`, so a `proj`
         // position accepts owned values too — an owned position says more.
         let proj = |ty: Ty| {
             ty.qualify(vec![Qual {
@@ -3432,7 +3481,7 @@ mod tests {
         };
         assert_eq!(spec_cmp(&str_, &proj(str_.clone())), Some(Greater));
         assert_eq!(spec_cmp(&proj(str_.clone()), &str_), Some(Less));
-        // Structurally too: `List<Str>` beats `List<proj Str>`.
+        // Structurally too: `List<Str>` beats `List<Str in _>`.
         assert_eq!(
             spec_cmp(&list_ty(str_.clone()), &list_ty(proj(str_.clone()))),
             Some(Greater)
@@ -3446,7 +3495,7 @@ mod tests {
             links: Vec::new(),
         }]);
         assert_eq!(spec_cmp(&proj_mut_str, &str_), None);
-        // Agreeing dimensions compose: `Mut Str` beats `proj Mut Str`.
+        // Agreeing dimensions compose: `Mut Str` beats `Mut Str in _`.
         let mut_str = str_.clone().qualify(vec![Qual {
             effect: false,
             name: "Mut".into(),
@@ -3753,11 +3802,11 @@ mod tests {
         assert_eq!(projs.len(), 1);
         assert_eq!(projs[0].name, "ref");
         assert_eq!(links_of(&outer), vec![Ty::Link(vec![place("squad")])], "collapsed onto the inner root");
-        assert_eq!(outer.to_string(), "proj(squad) Player");
+        assert_eq!(outer.to_string(), "Player in squad");
         // Over a slot the chain stays two links, outermost first.
         let slotted = Ty::named("T").qualify(vec![Qual { links: vec![Ty::Link(vec![Ty::RootSlot("r".into())])], ..Qual::plain("proj", Vec::new()) }]);
         let chain = proj_over(slotted, "proj", &["list"]);
-        assert_eq!(chain.to_string(), "proj(list) proj(?r) T");
+        assert_eq!(chain.to_string(), "T in ?r & list");
         assert!(chain.one_proj_qual());
         // `None` is no root; a projection of `None` alone is no projection.
         assert_eq!(proj_over(Ty::named("Str"), "proj", &["None"]), Ty::named("Str"));
@@ -3776,15 +3825,15 @@ mod tests {
         let a = proj_over(Ty::named("Str"), "proj", &["a"]);
         let b = proj_over(Ty::named("Str"), "proj", &["b"]);
         let joined = Ty::union_of(vec![a.clone(), b.clone()]);
-        assert_eq!(joined.to_string(), "proj(a | b) Str");
+        assert_eq!(joined.to_string(), "Str in (a | b)");
         let optional = Ty::union_of(vec![a.clone(), Ty::none(), b]);
-        assert_eq!(optional.to_string(), "proj(a | b) Str?");
+        assert_eq!(optional.to_string(), "(Str in (a | b))?");
         let mixed = Ty::union_of(vec![a.clone(), Ty::named("Str")]);
         assert_eq!(mixed.arms().len(), 2);
         // Nested, in a type argument and a struct's roots.
         let la = Ty::named_plain("List", vec![a]);
         let lb = Ty::named_plain("List", vec![proj_over(Ty::named("Str"), "proj", &["c"])]);
-        assert_eq!(Ty::union_of(vec![la, lb]).to_string(), "List<proj(a | c) Str>");
+        assert_eq!(Ty::union_of(vec![la, lb]).to_string(), "List<Str in (a | c)>");
         let we = Ty::Named { name: "Window".into(), roots: vec![Ty::Link(vec![place("e")])], args: vec![Ty::named("Int")] };
         assert_eq!(Ty::union_of(vec![window(Ty::named("Int")), we]).to_string(), "Window<Int>(d | e)");
         // A rootless arm keeps the join rootless.
@@ -3803,14 +3852,14 @@ mod tests {
     }
 
     /// [proj-type] A writable projection is invariant, a read-only one
-    /// covariant; links widen (`proj(a) X <: proj(a | b) X`) and nothing else.
+    /// covariant; links widen (`X in a <: X in (a | b)`) and nothing else.
     #[test]
     fn writable_projections_are_invariant() {
         let ok = |t: Ty| t.qualify(vec![Qual::plain("Ok", Vec::new())]);
         let mutable = |t: Ty| t.qualify(vec![Qual::plain("Mut", Vec::new())]);
         let w_ok = proj_over(mutable(ok(Ty::named("Str"))), "proj", &["b"]);
         let w = proj_over(mutable(Ty::named("Str")), "proj", &["b"]);
-        assert!(!is_subtype(&w_ok, &w), "a write through `proj Mut Str` could store a non-`Ok` value");
+        assert!(!is_subtype(&w_ok, &w), "a write through `Mut Str in _` could store a non-`Ok` value");
         assert!(is_subtype(&w, &w.clone()));
         let r_ok = proj_over(ok(Ty::named("Str")), "proj", &["b"]);
         let r = proj_over(Ty::named("Str"), "proj", &["b"]);

@@ -35,14 +35,14 @@ anything still open moves to ROADMAP.md, and this file is retired.
 Generational keys, `(slot, generation)`, where a stale key answers `None`,
 for a reference that must outlive the flow the compiler sees: struct
 fields, handler or actor state, map keys, messages, graphs.
-`get(arena, key) -> proj(arena) Mut T?` is an ordinary locator. A
+`get(arena, key) -> (Mut T in arena)?` is an ordinary locator. A
 candidate std addition; relates to ROADMAP §15 item 0's slot-map
 follow-up.
 
 ```salvo
 let world = Mut Arena<Player>()
 let ada = insert(world, Mut Player { name: "Ada", hp: 10 })   // ada: Key<Player>
-let p = get(world, ada) ?: return                              // proj(world) Mut Player
+let p = get(world, ada) ?: return                              // Mut Player in world
 p.hp = 5
 remove(world, ada)
 get(world, ada)                                                // None: the key is stale
@@ -82,7 +82,7 @@ It differs in four ways, each deliberate:
    owned where they were declared.
 3. **The selectors are static.** Which root a position belongs to is part
    of the type and costs nothing at run time. Only a "one of" projection
-   (`proj(xs | ys) T` rendered as a position) carries a runtime tag.
+   (`T in (xs | ys)` rendered as a position) carries a runtime tag.
 4. **It is one backend's rendering, not the language.** Kotlin uses object
    references, the Salvo source never mentions arenas or keys, and Rust
    uses plain borrows where they suffice (read-only projections held in one
@@ -111,7 +111,7 @@ positions that survive some shape changes, checked at run time.
   backends' behaviour the same, so it is pure cost there.
 - **How it relates to Idea 1.** A generational position is close to a
   `Key<T>` that is still tied to a root. The two might be one mechanism: an
-  arena whose keys are rooted (typed `proj(world) …`) while the compiler
+  arena whose keys are rooted (typed `… in world`) while the compiler
   can track them, and plain checked keys once they escape.
 
 ## Open questions

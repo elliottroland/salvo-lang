@@ -53,7 +53,7 @@ fn main() [use] -> None {
 
 //--- a_view_struct_at_a_bare_variable
 struct Window<T>(d) {
-    deque: proj(d) Mut List<T>,
+    deque: Mut List<T> in d,
     from: Int
 }
 
@@ -91,7 +91,7 @@ fn keep<T>(xs: List<T>) -> Int => xs {
     return size(xs)
 }
 
-fn pass_on<T>(xs: List<proj(?root) T>) -> Int => xs {
+fn pass_on<T>(xs: List<T in ?root>) -> Int => xs {
     //~ emits: return crate::keep::<T>(xs);
     return keep(xs)
 }
@@ -275,11 +275,11 @@ fn main() -> None {
 struct Player canbe Mut { hp: Int }
 
 struct Gate<T>(e) canbe Mut {
-    items: List<proj(e) T>,
+    items: List<T in e>,
     at: Int
 }
 
-fn gate<T>(items: List<proj(?e) T>) -> Mut Gate<T>(?e) => !items {
+fn gate<T>(items: List<T in ?e>) -> Mut Gate<T>(?e) => !items {
     return Mut Gate<T>(e) { items: items, at: 0 }
 }
 
@@ -292,7 +292,7 @@ fn main() -> None {
 
 //--- an_owned_place_joined_with_a_projection_is_refused
 // [rs-generic-proj] The checker's Q-G1 join of an owned place with a
-// projection at a bare `T` (`proj(squad | d) Player`) would lend the place
+// projection at a bare `T` (`Player in (squad | d)`) would lend the place
 // as a borrow of a borrow: refused for now (Kotlin runs it, run data
 // `types/free_binding.sv`).
 struct Player canbe Mut { hp: Int }

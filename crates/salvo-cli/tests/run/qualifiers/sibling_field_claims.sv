@@ -6,7 +6,7 @@
 
 //--- a_tokenizer_over_a_claimed_cursor
 struct Cursor(r) canbe Mut {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -85,7 +85,7 @@ fn main() [use] -> None {
 
 //--- a_joined_index_reads_totally
 struct Cursor(r) {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -167,7 +167,7 @@ fn main() [use] -> None {
 
 //--- a_claim_nothing_names_is_dropped_at_the_join
 struct Cursor(r) {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -232,7 +232,7 @@ fn main() [use] -> None {
 
 //--- a_claim_not_every_path_holds_is_dropped
 struct Cursor(r) {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -283,7 +283,7 @@ fn main() [use] -> None {
 
 //--- a_written_union_of_two_claims_runs
 struct Cursor(r) {
-    str: proj(r) Str
+    str: Str in r
     pos: Idx(str) Int
 }
 

@@ -5,8 +5,8 @@
 // [proj-root-slot] `pair_up` answers a `Pair<T, U>(xs, ys)`, read through a
 // parameter written with root slots; `log` is not lent, so it may change.
 struct Pair<T, U>(a, b) {
-    first: proj(a) T,
-    second: proj(b) U
+    first: T in a,
+    second: U in b
 }
 
 fn pair_up<T, U>(xs: List<T>, ys: List<U>, log: Mut List<Str>) -> Pair<T, U>(xs, ys) {
@@ -38,10 +38,10 @@ fn main() [use] {
 //= ada 4
 
 //--- a_box_of_a_rooted_projection
-// [proj-type-arg] `Box<proj(xs) Str>` is a declared borrow of `xs`.
+// [proj-type-arg] `Box<Str in xs>` is a declared borrow of `xs`.
 struct Box<T> { value: T }
 
-fn boxed(xs: List<Str>) -> Box<proj(xs) Str> {
+fn boxed(xs: List<Str>) -> Box<Str in xs> {
     return Box { value: get(xs, 1) ?: unreachable!() }
 }
 
@@ -67,7 +67,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -78,7 +78,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
 
 fn size<T>(w: Window<T>(?d)) -> Int { return w.len }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -136,7 +136,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
@@ -145,7 +145,7 @@ fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -206,7 +206,7 @@ struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 
@@ -214,7 +214,7 @@ fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
 
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 
@@ -267,14 +267,14 @@ fn main() [use] -> None {
 struct Cell canbe Mut { v: Int }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int,
     len: Int
 }
 fn window<T>(d: Mut Deque<T>, from: Int, len: Int) -> Window<T>(d) {
     return Window { deque: d, from: from, len: len }
 }
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     let slot = (w.deque.head + w.from + i) % size(w.deque.items)
     return w.deque.items[slot]
 }
@@ -301,10 +301,10 @@ fn main() [use] -> None {
 // through parameters anchored in it: overlapping runs, one run twice and two
 // windows, each written through, the same on both backends.
 struct Cell canbe Mut { v: Int }
-struct Run<T>(a) { items: proj(a) Mut Array<T> }
+struct Run<T>(a) { items: Mut Array<T> in a }
 struct Deque<T> canbe Mut { items: Mut Array<T>, head: Int, len: Int }
 struct Window<T>(d) {
-    deque: proj(d) Mut Deque<T>,
+    deque: Mut Deque<T> in d,
     from: Int
 }
 fn run_of<T>(xs: Mut Array<T>, from: Int, to: Int) -> Run<T>(xs) {
@@ -318,7 +318,7 @@ fn swap_in(xs: Mut Array<Int>, a: Run<Int>(xs), b: Run<Int>(xs)) -> None {
 fn window<T>(d: Mut Deque<T>, from: Int) -> Window<T>(d) {
     return Window { deque: d, from: from }
 }
-fn get<T>(w: Window<T>(?d), i: Int) -> proj(w) T {
+fn get<T>(w: Window<T>(?d), i: Int) -> T in w {
     return w.deque.items[(w.deque.head + w.from + i) % size(w.deque.items)]
 }
 fn bump_both(q: Mut Deque<Mut Cell>, a: Window<Mut Cell>(q), b: Window<Mut Cell>(q)) -> None {
@@ -355,14 +355,14 @@ fn main() [use] {
 
 //--- a_join_of_two_roots
 // [proj-type] A value from either of two lists is one of their elements
-// (`proj(xs | ys) Str`), as is an optional of it, and reads as the element.
+// (`Str in (xs | ys)`), as is an optional of it, and reads as the element.
 fn longer(xs: List<Str>, ys: List<Str>) [use] -> None {
     use StdConsole()
-    let a: proj(xs) Str = get(xs, 0) ?: unreachable!()
-    let b: proj(ys) Str = get(ys, 0) ?: unreachable!()
+    let a: Str in xs = get(xs, 0) ?: unreachable!()
+    let b: Str in ys = get(ys, 0) ?: unreachable!()
     let w = if size(xs) > size(ys) { a } else { b }
     let o = if size(xs) > 5 { a } elif size(ys) > 0 { b } else { None }
-    let n: proj(None) Str = "own"
+    let n: Str in None = "own"
     println("${w} ${o ?: "-"} ${n}")
 }
 

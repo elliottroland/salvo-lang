@@ -607,11 +607,11 @@ fn platform_generate_writes_a_platform_fn_stub_in_the_host_abi() {
         "main.sv",
         r#"
 platform fn heaviest<T>(xs: List<T>, weight: (x: T) -> Int) [] -> T? => xs, weight
-platform fn tally_by<T>(xs: List<proj(?team) T>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn tally_by<T>(xs: List<T in ?team>, weight: (x: T) -> Int) [] -> Int => xs, weight
 platform fn keep<T canbe linear>(x: T) [] -> T => !x
 struct Fighter canbe Mut { hp: Int }
 struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
-platform fn best(t: Team, i: Int) [] -> proj(t) Mut Fighter => t, i
+platform fn best(t: Team, i: Int) [] -> Mut Fighter in t => t, i
 fn main() [use] {
     use StdConsole()
 }
@@ -816,8 +816,8 @@ fn a_threadsafe_platform_handler() {
 ///
 /// Shared with the other backend, byte for byte.
 pub const GENERIC_DRIVE_DEMO: &str = r#"
-struct Slice<T>(r) : Next<self, proj(r) T> canbe Mut {
-    items: proj(r) List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
@@ -825,7 +825,7 @@ fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()

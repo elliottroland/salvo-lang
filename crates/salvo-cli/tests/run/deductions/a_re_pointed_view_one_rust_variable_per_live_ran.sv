@@ -7,19 +7,19 @@
 // A local view re-pointed within its root and returned (ROADMAP 0v). An
 // unannotated local's roots are its initializer's, so the re-points stay in
 // one root ([proj-local]); a list of views takes no annotation that joins two.
-fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj(ws) Str> => ws, keep {
+fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<Str in ws> => ws, keep {
     let out = filter(ws, (s) -> size(s) > 5)
     count(out)
     out = filter(ws, keep)
     return out
 }
 
-fn count(xs: List<proj(?root) Str>) [] -> Int {
+fn count(xs: List<Str in ?root>) [] -> Int {
     return size(xs)
 }
 
 // The same over an iterator: the generic `filter` holds the iterator's source.
-fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
+fn yielded(ws: List<Str>) [] -> Mut List<Str in ws> => ws {
     let li = iter(ws)
     let out = filter(li, (s) -> size(s) > 2)
     count(out)
@@ -29,7 +29,7 @@ fn yielded(ws: List<Str>) [] -> Mut List<proj(ws) Str> => ws {
 }
 
 // Re-pointed in both arms of an `if`, then returned.
-fn either(a: List<Str>, first: Bool) [] -> Mut List<proj(a) Str> => a {
+fn either(a: List<Str>, first: Bool) [] -> Mut List<Str in a> => a {
     let out = filter(a, (s) -> size(s) > 2)
     count(out)
     if first {
@@ -41,7 +41,7 @@ fn either(a: List<Str>, first: Bool) [] -> Mut List<proj(a) Str> => a {
 }
 
 // Re-pointed in one arm that returns; the old view is used after.
-fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj(ws) Str> => ws {
+fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<Str in ws> => ws {
     let out = filter(ws, (s) -> size(s) > 2)
     if quit {
         out = filter(ws, (s) -> size(s) > 1)
@@ -75,7 +75,7 @@ fn turns(ws: List<Str>, more: List<Str>) [Console] -> None => ws, more {
 // the first root written after the re-point (Rust: the first borrow must
 // have ended).
 fn across(mine: Mut List<Str>, ws: List<Str>) [Console] -> None => mine: Mut, ws {
-    let s: proj(mine | ws) Str = get(mine, 0) ?: return
+    let s: Str in (mine | ws) = get(mine, 0) ?: return
     println("first ${s}")
     s = get(ws, 0) ?: return
     add(mine, "r")
@@ -84,7 +84,7 @@ fn across(mine: Mut List<Str>, ws: List<Str>) [Console] -> None => mine: Mut, ws
 
 // Owned (an empty list of views) then borrowed, and borrowed then owned.
 fn orders(ws: List<Str>) [Console] -> None => ws {
-    let a: Mut List<proj(ws) Str> = Mut List()
+    let a: Mut List<Str in ws> = Mut List()
     println("a starts ${size(a)}")
     a = filter(ws, (s) -> size(s) > 1)
     println("a then ${size(a)}")

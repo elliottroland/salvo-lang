@@ -1,7 +1,7 @@
 //! [rs-place] The places of a type variable collapse where a call binds it.
 //!
 //! A locator answering a place of its own `T` in one of its parameters
-//! (`fn second<T>(xs: List<T>) -> proj(xs) T?`) is emitted once, generic
+//! (`fn second<T>(xs: List<T>) -> (T in xs)?`) is emitted once, generic
 //! over how its element is held: it takes the runtime trait
 //! `crate::seq::Placed<__M_>` on `T` and answers `T::Place<usize>`, each
 //! path it computes wrapped `T::place_in(xs, path)`. The marker `__M_` is

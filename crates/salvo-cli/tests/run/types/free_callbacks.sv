@@ -121,7 +121,7 @@ fn main() [use] -> None {
 //--- a_written_top_level_slot_with_a_callback
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn set_hp<T>(a: proj(?r) Mut T, f: (x: Mut T) -> None) -> None {
+fn set_hp<T>(a: Mut T in ?r, f: (x: Mut T) -> None) -> None {
     f(a)
 }
 
@@ -165,7 +165,7 @@ fn main() [use] -> None {
 //--- a_placed_locator_over_positions_answers_a_place_in_the_root
 struct Player canbe Mut { hp: Int }
 
-fn second<T>(xs: List<T>) -> proj(xs) T? => xs {
+fn second<T>(xs: List<T>) -> (T in xs)? => xs {
     return get(xs, 1)
 }
 

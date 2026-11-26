@@ -61,7 +61,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 //~ emits: pub fn wounded(es: &Vec<crate::Entity>) -> Option<usize>
 // The position fn is the only rendering.
 //~ !emits: Option<&mut crate::Entity>
-fn wounded(es: List<Mut Entity>) -> (proj(es) Mut Entity)? {
+fn wounded(es: List<Mut Entity>) -> (Mut Entity in es)? {
     //~ emits: for __li1__ in 0..es.len()
     for e in es {
         if e.hp < 10 {
@@ -98,7 +98,7 @@ struct A canbe Mut {
 }
 
 //~ emits: pub fn get(a: &crate::A, mut index: i32) -> Option<usize>
-fn get(a: A, index: Int) -> (proj(a) Mut Entity)? {
+fn get(a: A, index: Int) -> (Mut Entity in a)? {
     return a.b.c.get(index)
 }
 
@@ -120,14 +120,14 @@ fn main() [use] {
 
 //--- ref_handles_render_as_their_container_and_positions
 // [proj-anchor] [rs-loc] ④b — a callee whose two handle parameters are
-// `proj(c)` of one container parameter takes two element handles that **may
+// `in c` of one container parameter takes two element handles that **may
 // be the same element**: the handles render as the container once plus a
 // position each (two `&mut` into one container cannot coexist), and the
 // same-call rule stands down without any disjointness proof.
 struct Entity canbe Mut { hp: Int, energy: Int }
 
 //~ emits: pub fn attack(c: &mut Vec<crate::Entity>, __c1_: usize, __c2_: usize)
-fn attack(c: List<Mut Entity>, a: proj(c) Mut Entity, d: proj(c) Mut Entity) -> None {
+fn attack(c: List<Mut Entity>, a: Mut Entity in c, d: Mut Entity in c) -> None {
     //~ emits: c[__c1_].energy = i32::wrapping_sub(c[__c1_].energy, 1i32);
     a.energy = a.energy - 1
     d.hp = d.hp - 2
@@ -146,7 +146,7 @@ fn main() [use] {
     //~ emits: let __c2__ = __q1__;
     //~ emits: crate::attack(&mut es, __c2__, __c4__)
     attack(es, get(es, i) ?: unreachable!(), get(es, j) ?: unreachable!())
-    // …and the aliasing case `proj(c)` exists for: one element, both
+    // …and the aliasing case `in c` exists for: one element, both
     // handles.
     attack(es, get(es, i) ?: unreachable!(), get(es, i) ?: unreachable!())
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 0) ?: unreachable!()).energy} ${(get(es, 1) ?: unreachable!()).hp}")
@@ -169,7 +169,7 @@ struct Squad canbe Mut {
 // the container is a parameter the callee already has.
 //~ emits: pub fn trade(members: &mut Vec<crate::Fighter>, __c1_: usize, __c2_: usize)
 //~ !emits: __anchor
-fn trade(members: List<Mut Fighter>, one: proj(members) Mut Fighter, other: proj(members) Mut Fighter) -> None {
+fn trade(members: List<Mut Fighter>, one: Mut Fighter in members, other: Mut Fighter in members) -> None {
     //~ emits: members[__c1_].energy = i32::wrapping_sub(members[__c1_].energy, 1i32);
     one.energy = one.energy - 1
     other.energy = other.energy + 1
@@ -186,7 +186,7 @@ fn main() [use] {
     //~ emits: crate::trade(&mut squad.members, __c2__, __c4__) };
     //~ emits: let __q1__ = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&squad.members, i).expect(
     trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, j) ?: unreachable!())
-    // …and the aliasing case `proj(c)` exists for: one fighter, both roles.
+    // …and the aliasing case `in c` exists for: one fighter, both roles.
     trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, i) ?: unreachable!())
     println("${(get(squad.members, 0) ?: unreachable!()).energy} ${(get(squad.members, 1) ?: unreachable!()).energy}")
 }

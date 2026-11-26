@@ -108,7 +108,7 @@ class HostRawClock(private val offset: Int) : RawClockPlatform {
 struct Entity canbe Mut { hp: Int }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>, i: Int) -> (proj(es) Mut Entity)? => es, i
+    fn lease(es: List<Mut Entity>, i: Int) -> (Mut Entity in es)? => es, i
 }
 
 platform handler HostLender() for Lender

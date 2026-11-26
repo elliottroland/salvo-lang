@@ -167,7 +167,7 @@ fn run(
             break;
         }
     }
-    // [rs-view] The writable views: structs holding a `proj(d) Mut` field,
+    // [rs-view] The writable views: structs holding a `Mut … in d` field,
     // and structs holding a view (a view of the same root).
     loop {
         let mut grew = false;
@@ -752,7 +752,7 @@ impl<'p> Shared<'p> {
     }
 
     /// [rs-host-abi] Whether `t` holds a projection of a concrete type
-    /// below its top level (`List<proj(?r) Player>`, a tuple's element): a
+    /// below its top level (`List<Player in ?r>`, a tuple's element): a
     /// projection over one of `vars` is an opaque element, and a top-level
     /// projection parameter is materialized at the call.
     pub fn concrete_proj_inside(&self, t: &Ty, vars: &[String], inside: bool) -> bool {
@@ -787,10 +787,10 @@ impl<'p> Shared<'p> {
     }
 
     /// [proj-root-slot] `f`'s type parameters its signature writes a slot
-    /// over (`proj(?r) T`, `It(?i)`; `ir::sig::slot_over`), effect
+    /// over (`T in ?r`, `It(?i)`; `ir::sig::slot_over`), effect
     /// variables aside, in declaration order.
     /// [proj-root-slot] [rs-slot-root] Whether a slot of `f`'s is written
-    /// right over its type variable `var`: a `proj(?r) T`, an `It(?i)`, or a
+    /// right over its type variable `var`: a `T in ?r`, an `It(?i)`, or a
     /// struct's handed root over it.
     pub fn slot_over_var(&self, f: &FnDecl, var: &str) -> bool {
         salvo_core::ir::sig::slot_over(self.slotted.of_fn(f), var) || self.slotted.handed_vars(f).iter().any(|v| v == var)
@@ -827,7 +827,7 @@ impl<'p> Shared<'p> {
     }
 
     /// The parameter (an index into the member's own) a lending member's
-    /// result borrows from: the one `proj(…)` names, else the first borrowed.
+    /// result borrows from: the one `in …` names, else the first borrowed.
     pub fn member_lend_param(&self, m: &salvo_core::ir::Member) -> Option<usize> {
         let mut names = Vec::new();
         decls::proj_sources(&m.ret, &mut names);
@@ -901,7 +901,7 @@ pub(crate) fn mentions_var(t: &Ty, v: &str) -> bool {
     }
 }
 
-/// [rs-proj-generic] `proj T`/`ref T` over a type variable, as a
+/// [rs-proj-generic] `T in _`/`ref T` over a type variable, as a
 /// container's element, is `T`: the instantiation carries the borrow —
 /// except over a variable in `held`, which a source parameter of the fn
 /// being rendered holds, so the borrow is the definition's.
