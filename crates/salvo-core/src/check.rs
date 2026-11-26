@@ -4852,6 +4852,10 @@ struct Checker<'p, 'r> {
     /// List<Str in xs>`), by the local's id: a named value lent to it
     /// must be among them.
     written_lends: HashMap<u32, Vec<String>>,
+    /// [proj-local] The locals `place_binding_view` made views of a place,
+    /// by id, with the place as written: what an assignment refused to one
+    /// names in its message.
+    place_bound: HashMap<u32, String>,
     /// [proj-anywhere] Every source of the fn's wholesale `proj` return
     /// (`T in (a | b)`): a returned value may derive from any of them.
     own_derived_sources: Vec<String>,
@@ -5340,6 +5344,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             maybe_owned: HashSet::new(),
             lent_args: HashSet::new(),
             written_lends: HashMap::new(),
+            place_bound: HashMap::new(),
             own_derived_sources: Vec::new(),
             lends_memo: HashMap::new(),
             own_lends: Vec::new(),
@@ -5688,6 +5693,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lambda_place_params.clear();
         self.lambda_params.clear();
         self.annotated_locals.clear();
+        self.place_bound.clear();
         #[cfg(debug_assertions)]
         {
             self.elem_pass_roots.clear();
@@ -11903,6 +11909,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => true,
                 });
                 let shown = (in_scope && !writes_through_several_roots(&widened) && is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened)).then(|| widened.to_string());
+                if let Some(place) = local_id.and_then(|l| self.place_bound.get(&l)).cloned().filter(|_| shown.is_some()) {
+                    self.error(at, messages::proj_local_place_bound(&id.name, &place, value_ty, target_ty, &shown, false));
+                    return;
+                }
                 self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown));
                 return;
             }
@@ -13221,6 +13231,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lambda_place_params.clear();
         self.lambda_params.clear();
         self.annotated_locals.clear();
+        self.place_bound.clear();
         #[cfg(debug_assertions)]
         {
             self.elem_pass_roots.clear();
@@ -17840,6 +17851,52 @@ impl<'p, 'r> Checker<'p, 'r> {
             .iter()
             .rev()
             .find_map(|frame| frame.values().find(|v| v.id == id))
+    }
+
+    /// [proj-local] An unannotated local bound to a place below a root
+    /// (`let who = o.customer`) is a projection of the place's root, `Str
+    /// in o`, where the binding can never take ownership of what it binds
+    /// (`may_take_ownership`: a kept parameter's field, a field of a
+    /// projection, a capture): the flow pass keeps it a borrow, so its
+    /// type says so. A binding that may take ownership (a field of an
+    /// owned local) keeps the field's type, and the flow pass decides
+    /// whether it moves. A `Mut` value is a writable projection (`ref`),
+    /// an optional is viewed in its value arm, and a Copy scalar
+    /// ([copy-scalar-free]), a union of several value arms, a fn value
+    /// and a view (whose type names its roots already) keep their types.
+    fn place_binding_view(&mut self, pattern: &Pattern, value: &Expr, links: &[FateLink], declared: Ty) -> Ty {
+        if !matches!(pattern, Pattern::Ident(_)) || links.is_empty() || declared.presents_proj() {
+            return declared;
+        }
+        // One value arm to view: the type itself, or an optional's arm
+        // (`Str?` is `(Str in o)?`, as `get` answers).
+        let viewable = |t: &Ty| {
+            !t.is_proj()
+                && !crate::types::moves_for_free(t)
+                && matches!(t.strip_quals(), Ty::Named { .. } | Ty::Tuple(_) | Ty::Array(_) | Ty::Var(_))
+                // A view says where it is already (`Cursor(held)`).
+                && !matches!(t.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty())
+        };
+        // An arm that is `Mut`, or holds a field declared `Mut`, stays as it
+        // is: an optional writable view has no rendering yet.
+        let optional = matches!(&declared, Ty::Union(arms) if arms.len() == 2 && declared.has_none_arm() && declared.value_arms().iter().all(|a| viewable(a)))
+            && !self.holds_declared_mut(&declared, &mut Vec::new());
+        if !optional && !viewable(&declared) {
+            return declared;
+        }
+        let Some(place) = self.place_of(value) else { return declared };
+        if place.path.is_empty() || self.may_take_ownership(links) {
+            return declared;
+        }
+        let Some(roots) = self.place_link_roots(&place).filter(|r| !r.is_empty()) else { return declared };
+        let view = |t: &Ty| {
+            let kind = if t.quals().iter().any(|q| q.name == "Mut") { "ref" } else { "proj" };
+            t.clone().qualify(vec![Qual { name: kind.into(), args: Vec::new(), links: vec![Ty::Link(roots.clone())], effect: false }])
+        };
+        match &declared {
+            Ty::Union(arms) if optional => Ty::Union(arms.iter().map(|a| if a.is_none_ty() { a.clone() } else { view(a) }).collect()),
+            _ => view(&declared),
+        }
     }
 
     /// Whether a parameter is *owned* by the current fn: its effective
@@ -31318,9 +31375,26 @@ impl<'p, 'r> Checker<'p, 'r> {
                         });
                     }
                 }
+                let declared = if ty.is_none() { self.place_binding_view(pattern, value, &links, declared) } else { declared };
+                let place_view = ty.is_none() && declared.presents_proj() && !value_ty.presents_proj();
+                if place_view {
+                    // The read is lent to the local: the IR and the backends
+                    // see the place held as the view the local is.
+                    let key = self.key(value.span());
+                    let c = self.out.converts.entry(key).or_insert_with(|| Convert { steps: Vec::new() });
+                    if !c.steps.iter().any(|s| matches!(s, ConvertStep::Held { .. })) {
+                        c.steps.push(ConvertStep::Held { to: declared.clone(), composite: false, lent: true });
+                    }
+                }
                 let saved_let_errors = self.let_errors_at.replace(errors_before);
                 self.declare_pattern(pattern, declared, links);
                 self.let_errors_at = saved_let_errors;
+                if let (true, Pattern::Ident(pid)) = (place_view, pattern) {
+                    if let (Some(v), Some(place)) = (self.lookup(&pid.name), self.place_of(value)) {
+                        let vid = v.id;
+                        self.place_bound.insert(vid, place.to_string());
+                    }
+                }
                 // [proj-mixed] The roots the annotation names, which a named
                 // value lent to the local must be among.
                 if let Pattern::Ident(pid) = pattern {
@@ -31469,7 +31543,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // an owner (a literal, a named value): the variable holds
                     // it from here on. A linear one cannot be held so, since
                     // nothing consumes a projection.
-                    if !self.refuse_linear_into_proj(value.span(), &value_ty, &target_ty) && !self.refuse_ownerless(value, &value_ty, &target_ty) && !self.note_lent(value, &value_ty, &target_ty, self.lookup(&id.name).and_then(|v| self.written_lends.get(&v.id).cloned()), Some(&id.name)) {
+                    // [proj-local] A local bound to a place says which place,
+                    // and that `copy` makes a value of its own.
+                    let place = self.lookup(&id.name).and_then(|v| self.place_bound.get(&v.id)).cloned();
+                    if let Some(place) = place.filter(|_| self.owned_needs_owner(&value_ty, &target_ty) && !self.is_owner(value)) {
+                        let mixed = Some(format!("{target_ty} | {}", owned_part(&value_ty)));
+                        self.error(value.span(), messages::proj_local_place_bound(&id.name, &place, &value_ty, &target_ty, &mixed, true));
+                    } else if !self.refuse_linear_into_proj(value.span(), &value_ty, &target_ty) && !self.refuse_ownerless(value, &value_ty, &target_ty) && !self.note_lent(value, &value_ty, &target_ty, self.lookup(&id.name).and_then(|v| self.written_lends.get(&v.id).cloned()), Some(&id.name)) {
                         self.note_held(value.span(), &value_ty, &target_ty);
                     }
                     self.mark_maybe_owned(&Pattern::Ident(id.clone()), value);
@@ -34620,6 +34700,36 @@ impl<'p, 'r> Checker<'p, 'r> {
             cur = ft;
         }
         false
+    }
+
+    /// [struct-field-canbe-mut] Whether a value of `ty` is `Mut` or holds a
+    /// field declared `Mut` of its own, at any depth (fields, type
+    /// arguments, unions, tuples, arrays): the checker's reading of
+    /// `ir::mut_fields::holds_mut_field`.
+    fn holds_declared_mut(&mut self, ty: &Ty, seen: &mut Vec<String>) -> bool {
+        if Self::carries_mut(ty) && !ty.is_proj() {
+            return true;
+        }
+        match ty.strip_quals() {
+            Ty::Union(arms) | Ty::Tuple(arms) => arms.clone().iter().any(|a| self.holds_declared_mut(a, seen)),
+            Ty::Array(e) => self.holds_declared_mut(&e.clone(), seen),
+            named @ Ty::Named { name, args, .. } => {
+                if args.clone().iter().any(|a| self.holds_declared_mut(a, seen)) {
+                    return true;
+                }
+                if seen.contains(name) {
+                    return false;
+                }
+                seen.push(name.clone());
+                let Some(decl) = self.symbols.structs.get(name.as_str()).copied() else { return false };
+                let named = named.clone();
+                decl.fields.iter().any(|f| match self.declared_field_ty(&named, &f.name.name) {
+                    Some(ft) => !ft.is_proj() && self.holds_declared_mut(&ft, seen),
+                    None => false,
+                })
+            }
+            _ => false,
+        }
     }
 
     /// The declared struct-field type, ignoring qualifier overrides.

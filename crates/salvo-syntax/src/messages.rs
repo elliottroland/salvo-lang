@@ -5876,6 +5876,19 @@ messages! {
     var_no_widen_assign_mismatch = "var-no-widen:assign-mismatch" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display) => format!(
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
     );
+    /// [proj-local] An assignment refused to an unannotated local bound to
+    /// a place (`let name = o.customer`): it is a view of the place.
+    proj_local_place_bound = "proj-local:place-bound" (name: &dyn std::fmt::Display, place: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, wider: &Option<String>, copy: bool) => {
+        let lead = format!(
+            "cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: `{name}` is bound to \
+             the place `{place}`, so it is a view of it: it can hold only a `{target_ty}`"
+        );
+        let own = if copy { format!(". For a value of its own, bind `copy({place})`") } else { String::new() };
+        match wider {
+            Some(wider) => format!("{lead}{own}; to let it hold this too, write its type: `let {name}: {wider} = …`"),
+            None => format!("{lead}{own}"),
+        }
+    };
     /// [proj-local] An assignment to an unannotated local of a projection
     /// in a root its initializer did not name.
     var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>) => {

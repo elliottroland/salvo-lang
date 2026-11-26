@@ -717,8 +717,9 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
     reports the links' roots; it is reached only for slots and unsaid
     struct roots. Not started.
 - **`proj?` below a call's position** (WP-F's slice F3): `proj?(q.name)`
-  over `q = get(squad, 0)` reports `squad live`, and `n = p.name` reports
-  `squad at .name`, where the value sits at `[?].name` (the probe does not
+  over `q = get(squad, 0)` reports `squad live`, and `n = p.name` (`Str
+  in squad` since U2) reports `squad at .name[?]`, where the value sits at
+  `[?].name` (the probe does not
   add the probed place's steps below a call's position); a link would need
   to record where a call's position is in its path.
 - **A written root reached through a fn value's result is not linked**
@@ -754,13 +755,46 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
   `proj-root-slot`'s "its value projects into `q`": the check in
   `check_let` counts the binding's link to `q` itself as a borrow the
   written roots must name.
-- **A field bound to a local is typed as the field** (found by WP-B, still
-  so at 55f2d6fc; decided 2026-11-26, being built (batch U2): `let who =
-  o.customer` is the projection `Str in o`, Rust binds `&o.customer`): `let who = o.customer` over `o: Order` is a `Str`, not
-  the `Str in o` Projections.md's "Reading through a projection" example
-  shows (`// who: Str in o`), and `return who` is refused as a borrow of
-  `o`. Either the page or the checker changes; adding the projection would
-  change the backends' representation.
+- **A field bound by destructuring is still typed as the field** (U2's
+  D11 left it, 2026-11-26; a [backend-never-wrong] defect, as the `let who
+  = o.customer` case was): `fn g(o: O) -> Str in o { let { name } = o;
+  return name }` over a kept `o` is accepted (`name: Str`), and Rust
+  clones the field and returns `&name`, E0515. `place_binding_view` views
+  name patterns only; a struct or tuple pattern would view each binding's
+  field the same way (`declare_pattern`'s field types), with Rust binding
+  each as a borrow of its field.
+- **Found by U2, at 65072d6d too** (not caused by D11):
+  - **A `get` view captured by a kept closure fails rustc's lifetime
+    check**: `fn job(xs: List<Str>) -> Job { let n = get(xs, 0) ?:
+    unreachable!(); return Job { run: () -> size(n) } }` (`struct Job {
+    run: () -> Int }`) renders `let mut n: &str = …` and the closure's
+    `n.clone()` is still a `&str` in an `Arc<dyn Fn>` (`'static`). A field
+    view is spared since U2 (left unannotated when captured, so the clone
+    is the `String`); the same for a `get` result would annotate or
+    `to_owned()` the capture.
+  - **A view returned from a variadic tail is E0515**: `fn first(...names:
+    Array<Str>) -> Str in names { return names[0] }` is accepted, and Rust
+    takes the tail by value, so `&names[…]` is a borrow of a local.
+  - **An internal error over two calls**: a program calling both `fn
+    a(...names: Array<Str>) -> Str in names { return names[0] }` (as
+    `println(a("a", "b"))`) and `fn g<T>(b: Box<T>) -> T in b { return
+    b.v }` (`struct Box<T> { v: T }`, as `println(g(bx))`) reports
+    `proj-entry-gate`'s "this expression's type (Str in _) holds a
+    projection that names no root" at `main`; either call alone is clean.
+    And `g` alone is refused on Rust: "a locator returns something other
+    than a handle of its anchor".
+- **An optional writable view is not made** (U2's agent's call,
+  2026-11-26): `let q = t.maybe` over `maybe: (Mut Player)?`, or over a
+  `Team?` whose `Team` holds a `Mut` field, keeps the field's type, so a
+  write through `q` stays the S1 error; `(Mut Player in t)?` rendered as
+  a clone of the optional on Rust (E0308). Lifting it needs Rust to bind
+  the optional's arm as a handle into `t.maybe`.
+- **A local bound to a union field of several arms is the field's type**
+  (U2's agent's call, 2026-11-26): `let k = o.kind` over `kind: Int |
+  Str` keeps `Int | Str` (an optional is viewed: `(Str in o)?`); the
+  projection would be the mixed `Int | Str in o`, whose Rust rendering
+  (`mixed.rs`) was not tried here. Rust clones, so returning `k` as a
+  view of `o` is refused, not miscompiled.
 - **A projection in other roots given to a `T in a` parameter over a list
   parameter** (found by C2's third part): any `Str in a` (or `Str in (a |
   b)`) parameter over list parameters is a position (`ref`), so such a
@@ -907,12 +941,10 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   (`steps_overlap([], [name])`), where a copy of `n` would be exact. What
   would lift them: the checker knowing that
   `poke` writes `t` (below) would poison `q` at `poke(t)` on both backends
-  (U2's D11 makes `q` a projection of `t`); a fn type cannot say its
-  parameter's `Mut` field is written, so a fn value of a promoted fn has no
-  read-only spelling on Rust. Also left: `let q = t.p; q.hp = 1` (a local
-  bound to a `Mut` field, written) is still the S1 error, which U2's D11
-  makes a projection; effect and handler members are not promoted (U5's D4
-  is next to it).
+  (`q` is a projection of `t` since U2's D11, `Mut Player in t`); a fn type
+  cannot say its parameter's `Mut` field is written, so a fn value of a
+  promoted fn has no read-only spelling on Rust. Also left: effect and
+  handler members are not promoted (U5's D4 is next to it).
 - **Transitional: the write-based promotion runs over the IR, not in the
   checker** (U1's agent's call, 2026-11-26): `ir::mut_fields::promote` (run
   at the end of `build_files_gated`) decides parameter modes, which are a
@@ -1044,6 +1076,36 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
 
 - **A lambda's parameter assigned whole** is refused by the checker since
   WP-X2 ([fn-param-const]); nothing open here from the build.
+
+#### U2's agent's calls
+
+Calls U2 (D11, a local bound to a place is a projection) took that change
+what programs are accepted (2026-11-26), for the user to confirm:
+
+- **The view is made only where the binding can never take ownership**
+  (`may_take_ownership` false: a kept parameter's field, a projection's,
+  a capture's). A field of an owned local, or of a parameter the fn
+  consumes, keeps the field's type, so `let c = o.customer; eat(c)` still
+  moves the field out and `return c` from `-> Str` is still accepted.
+- **Name patterns only, and a place with at least one step**: `let u = t`
+  (a whole parameter) and `let { name } = o` keep their types (the latter
+  is the open defect above).
+- **Kept types**: a Copy scalar, a union of several value arms (an
+  optional is viewed in its arm), a fn value, and a view whose type names
+  its roots (`let c = held.cur` stays `Cursor(held)`, not `Cursor(held) in
+  held`).
+- **A `Mut` field gives a writable projection** (`ref`, `Mut Player in
+  t`), which D1 implies: `let q = t.p; q.hp = 1` was the S1 error and now
+  writes `t.p` on both backends.
+- **A literal or a named value assigned to such a local is accepted**,
+  as for a `get` result (Projections.md "Owned values in a projection's
+  place"). This departs from D11's stated consequence ("`name = "anon"`
+  is refused like a `get` result is"), whose premise does not hold: a
+  `get` result takes a literal. An owned computed value (`name =
+  to_str(3)`) is refused, `proj-local:place-bound`, naming `copy(…)`.
+  Giving the local away (`return who` from `-> Str`, `add(out, n)`) was
+  refused before (S1) and is refused now by its type
+  (`proj-consume:moved`).
 
 #### Transitional items the build left
 

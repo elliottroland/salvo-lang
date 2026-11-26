@@ -967,11 +967,11 @@ pub fn has_command(spec: &crate::std_args::Spec, name: &str) -> bool {
 }
 
 pub fn is_command(found: &crate::std_args::Found, name: &str) -> bool {
-    let mut c = &found.command;
+    let mut c: Option<&str> = (&found.command).as_deref();
     if c.is_none() {
         return false;
     };
-    let mut c__1_ = c.as_ref().unwrap();
+    let mut c__1_ = c.unwrap();
     return (&c__1_[..] == &name[..]);
 }
 

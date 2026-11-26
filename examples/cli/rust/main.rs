@@ -258,11 +258,11 @@ pub fn describe(t: &crate::Tool) -> String {
     let mut c = &t.command;
     return if matches!(c, Some(crate::unions::Union2::U1(_))) {
         let mut c__1_ = match &c { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
-        let mut tls = &c__1_.tls;
+        let mut tls: Option<&crate::Tls> = (&c__1_.tls).as_ref();
         let mut secure: String = if tls.is_none() {
             String::from("plain")
         } else {
-            let mut tls__2_ = tls.as_ref().unwrap();
+            let mut tls__2_ = tls.unwrap();
             format!("tls {}", tls__2_.cert)
         };
         return format!("serve {} on {}:{} as {}, {}, {} worker(s)", crate::std_core_string::join_platform_(&c__1_.files, &String::from(",")), c__1_.net.host, c__1_.port, c__1_.output, secure, if c__1_.net.workers.is_some() {

@@ -49,11 +49,11 @@ fn describe@main(lent t: Tool@main) -> Str {
   value switch#2 read c {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] c~1: Serve@main = c
-      bind#4 let tls: Tls@main? = read c~1.tls
+      bind#4 let tls: (Tls@main in c)? = held(read c~1.tls)
       bind#8 let secure: Str = branch#5 cond#0 check#6 (read tls is none) {
         value "plain"
       } else {
-        narrow#7[after branch#0.cond#0] tls~2: Tls@main = tls
+        narrow#7[after branch#0.cond#0] tls~2: Tls@main in c = tls
         value concat("tls ", read tls~2.cert)
       }
       return concat("serve ", call join@std.core.string(read c~1.files, ","), " on ", read c~1.net.host, ":", call to_str(Int)@std.core.basic(read c~1.port), " as ", read c~1.output, ", ", read secure, ", ", call to_str(Int)@std.core.basic(switch#9 read c~1.net.workers {

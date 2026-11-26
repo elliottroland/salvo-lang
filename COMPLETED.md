@@ -159,6 +159,89 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — A local bound to a field is a projection (U2 of the 2026-11-26 batch; [proj-local] [fate-move-mode] [copy-scalar-free] [rs-borrow-locals] [rs-loc])
+
+**User decision D11 (2026-11-26), verbatim from the batch notes:** "`let
+who = o.customer`: is a projection, `who: Str in o` (Projections.md
+"Reading through a projection" is right); Rust binds `&o.customer` (no
+copy). Fixes the accepted-then-E0515 `fn name_of(o: Order) -> Str in o {
+let who = o.customer; return who }`. Consequence accepted: `let name =
+o.customer` then `name = "anon"` is refused like a `get` result is (write
+`copy(…)` or annotate `Str in (o | const)`)."
+
+What was built:
+
+- **Checker.** `Checker::place_binding_view`, called in the `Let` arm of
+  `check_stmt` for an unannotated name pattern: a value that is a place
+  with at least one step (`Place::of_expr`), bound where the binding can
+  never take ownership (`may_take_ownership` false: a kept parameter's
+  field, a projection's field, a lambda's capture), is qualified as a
+  projection of the place's roots (`place_link_roots`, so a field of `h:
+  Order in os` is `Str in os`, the chain collapsed). An optional field is
+  viewed in its value arm (`(Str in o)?`), unless the arm is `Mut` or
+  holds a field declared `Mut` (`holds_declared_mut`; the review found
+  `(Mut Player in t)?` accepted and failing rustc, and a view of `Team?`
+  written through its `Mut` field refused on Rust where it had run); a
+  `Mut` field gives a writable projection (`ref`, `Mut Player in t`). The field's type stays for a
+  binding that may take ownership (a field of an owned local, which
+  [fate-move-mode] may move), a Copy scalar, a union of several value
+  arms, a fn value and a view whose type names its roots. The read gets a
+  `Held { lent }` convert, so the IR binds `held(read o.customer)` at the
+  local's type and both emitters see the view; the fate links are what
+  they were (the flow pass already treated these bindings as borrows).
+- **Messages.** An assignment refused to such a local (an owned computed
+  value, or a projection of another root) is `proj-local:place-bound`,
+  naming the place and `copy(o.customer)`, and the annotation that would
+  hold it (`Str in o | Str`, `Str in (o | xs)`). A literal or a named
+  value is still accepted, as Projections.md "Owned values in a
+  projection's place" says and a `get` result already was: the
+  consequence in D11 ("`name = "anon"` is refused") does not hold for a
+  literal under the existing rule, so it is accepted; `name = to_str(3)`
+  is the refused case.
+- **Rust.** `let_stmt_plain` binds a held read of a place as a borrow,
+  `&o.customer` (annotated `&str` where the type says so), and a local
+  written into through it (a writable projection, or a view written
+  through a `Mut` field) as the place itself, a handle re-rendered at each
+  use (`bind_element`, index steps included; a reassigned or captured one
+  is refused), so `let q = t.p; q.hp = 3; println(t.p.hp); q.hp = 4`
+  reads `t` between the writes with no borrow held. A view a kept closure
+  captures is left unannotated, so the closure's `.clone()` of the
+  `&String` is the owned value, and `borrow` lends a captured clone of a
+  projection-typed local as `&n` (the review found `Job { run: () ->
+  size(n) }` over `let n = t.name` failing rustc's lifetime check, where
+  it had cloned before). Kotlin is unchanged (a held value is the
+  object). BACKEND_SPEC.rust.md [rs-borrow-locals] has the rendering.
+- **Fell out.** `let q = t.p; q.hp = 1` over a read-only `t` (the S1 error
+  U1 left), and `let h = team[0]; h.hp = 5` over `team: Array<Mut
+  Player>`, now write the place on both backends. Giving such a local
+  away (`return who` from `-> Str`, `add(out, n)`) was refused before (the
+  S1 "cannot move `who`: it was bound from `o`") and is refused now by its
+  type (`proj-consume:moved`), both naming `copy`. No std, example or
+  modules/aws code bound a field of a kept value and then reassigned or
+  gave it away, so nothing was rewritten. Of the examples' generated
+  code only `examples/cli`'s Rust changed: two optional fields bound to
+  locals (`let tls = c.tls` in the example, `let c = found.command` in
+  std's `args`) are now `Option<&T>` views (`(&c__1_.tls).as_ref()`)
+  where they were references to the optional (Rust's `borrow_local`
+  already bound the rest as borrows); the IR golden `ir_cli` shows
+  `held(read c~1.tls)` at `(Tls@main in c)?`.
+- **Tests.** Check data `places/field_locals.sv` (new; types, the owned
+  local, the writable view, the refusals), `places/proj_query.sv`'s
+  `the_roots_are_the_types` (`n = p.name` now reports `squad at
+  .name[?]`, its type's root), `dependent/sibling_fields.sv` and
+  `places/call_roots.sv` unchanged by the view exception; emit data
+  `deductions/modes.sv` (`let mut n: &str = &person.name;`); run data
+  `handles/field_locals.sv` (new, both backends: the fields, an optional
+  field, a chain, a `Mut` field written between reads of its root, an
+  array element written, a view read in a lambda and kept in a closure,
+  reassigned to a named value and a literal, a tuple step, lent to a
+  writer, written in a loop).
+- **Left** (ROADMAP §0ce): destructuring (`let { name } = o; return name`
+  is still accepted and E0515 on Rust), a union field of several arms
+  (refused, not miscompiled), and U1's `rs-mut-field:borrow-live` refusals
+  (`let q = t.p; poke(t); println(q.hp)`). The agent's calls are in §0ce
+  "U2's agent's calls".
+
 ### 2026-11-26 — A `Mut` field is written through a read-only value (U1 of the 2026-11-26 batch; [struct-field-canbe-mut] [fn-param-mode] [rs-mut-field] [rs-mut-arg-hoist] [proj-type])
 
 **User decision D1 (2026-11-26), verbatim:** "Writing a mutable field should

@@ -237,8 +237,8 @@ fn main() -> None {
 // [proj-query] [proj-assert] The roots reported are the ones the value's
 // type names: a parameter's projection is in the root its type writes,
 // which no link reaches here (live: nothing can poison it in this body);
-// a field read off a projection is typed by its field, so it is reported
-// by what it was bound from.
+// a field read off a projection into a local is a projection of the same
+// root [proj-local].
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn param(xs: List<Str>, k: Str in xs) [] -> Int => xs, k {
@@ -253,7 +253,7 @@ fn param(xs: List<Str>, k: Str in xs) [] -> Int => xs, k {
 fn field(squad: Mut List<Mut Player>) [] -> Int {
     let p = get(squad, 0) ?: return 0
     let n = p.name
-    //~ proj[p at .name live, squad at .name live]
+    //~ proj[squad at .name[?] live]
     proj?(n)
     return size(n)
 }

@@ -13507,6 +13507,32 @@ between endpoints and delivers what arrives into the scheduler.
     or declared `Str in xs` local is `proj-type:owned-value`
     [proj-mixed]. The variable owns what it is given; a linear value is the
     exception above.
+    * **A local bound to a place is a projection of its root** (user
+      decision D11, 2026-11-26; Projections.md "Reading through a
+      projection"): an unannotated `let who = o.customer` over a kept
+      parameter `o` is `Str in o`, and `return who` from `-> Str in o` is
+      accepted (it was typed `Str`, accepted, and rustc refused the clone
+      Rust returned a borrow of, E0515). The rule fires where the binding
+      can never take ownership (`may_take_ownership`: a kept parameter's
+      field, a projection's field, collapsed to the projection's roots, a
+      lambda's capture), for a place with at least one field, tuple or
+      index step, bound by a name pattern; an optional field is viewed in
+      its value arm (`(Str in o)?`, as `get` answers) unless the arm is
+      `Mut` or holds a field declared `Mut` (an optional writable view has
+      no rendering yet, so `let q = t.maybe` and a write through it stay
+      the S1 error). A field of an owned local keeps the field's type
+      ([fate-move-mode] may take it), and so do a Copy scalar
+      ([copy-scalar-free]), a union of several value arms, a fn value and
+      a view whose type names its roots. A `Mut` field gives a writable
+      projection (`let q = t.p` is `Mut Player in t`; `q.hp = 1` writes
+      `t.p`, which was the S1 error). The read is lent to the local (a
+      `Held` convert), so the IR binds it at the view type; the backends'
+      specs say how they spell it (Kotlin shares the object). An
+      assignment refused to such a local is `proj-local:place-bound`,
+      which names the place, `copy(…)` where an owned value was given, and
+      the annotation that would hold the value.
+      Implementation: `Checker::place_binding_view` in the `Let` arm of
+      `check_stmt`; `place_bound` for the message.
     * **A root written inside a local's type arguments is a declared lend**
       (2026-11-18): `let views: Mut List<Str in xs> = Mut List()` links
       `views` to `xs` from its declaration (`nested_written_roots`), so a

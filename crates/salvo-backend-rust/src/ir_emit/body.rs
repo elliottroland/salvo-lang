@@ -2184,6 +2184,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 return format!("{pad}let mut {n} = {code};\n");
             }
         }
+        // [rs-borrow-locals] [proj-local] A local bound to a place it can
+        // never own is a view of the place: a borrow of it, or, written
+        // into (a writable view, or a view written through a `Mut` field
+        // it holds), the place itself, rendered at each use [rs-loc], so a
+        // read of the root between two writes borrows nothing.
+        if let ExprKind::Held { value: inner, lent: true, composite: false } = &value.kind {
+            if let ExprKind::Read { place, .. } = &inner.kind {
+                if is_proj(ty) && !is_proj(&inner.ty) && !place.steps.is_empty() {
+                    let l = &local.0;
+                    let written = self.f.writes.contains(l) || self.f.lent_mut.contains(l) || self.f.written_through.contains(l);
+                    if written && (is_mut_borrow(ty) || self.s.holds_mut_field(ty)) {
+                        if self.f.reassigned.contains(l) || self.f.captured.contains(l) {
+                            self.error(messages::rs_path_element_rebound(&n));
+                        } else if let Some(out) = self.bind_element(local, place, indent) {
+                            return out;
+                        }
+                    } else {
+                        let code = self.borrow(inner, indent);
+                        self.f.kinds.insert(local.0.clone(), Kind::Ref);
+                        // A captured one is cloned into a kept closure:
+                        // `&String`'s clone is the owned value.
+                        let annot = if !is_mut_borrow(ty) && !self.f.captured.contains(l) && self.annotatable(ty) && !self.nested_proj(ty) { format!(": {}", self.ty(ty)) } else { String::new() };
+                        return format!("{pad}let mut {n}{annot} = {code};\n");
+                    }
+                }
+            }
+        }
         // [rs-borrow-locals] A borrow-mode binding of a pure place, never
         // reassigned, mutated through, captured or consumed, is a borrow
         // of the place: the checker poisons it before any write the
@@ -2782,6 +2809,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         if is_proj(&e.ty) {
             let v = self.value(e, indent);
+            // A borrowed local a kept closure captured is its clone there
+            // (`Kind::Owned`): lent by reference.
+            if let ExprKind::Read { place, .. } = &e.kind {
+                if place.steps.is_empty() && !is_mut(&e.ty) && self.f.captured.contains(&place.root.0) && self.f.kinds.get(&place.root.0) == Some(&Kind::Owned) && self.f.tys.get(&place.root.0).is_some_and(|t| is_proj(t) && !is_mut(t)) {
+                    return format!("&{v}");
+                }
+            }
             return if is_mut(&e.ty) { format!("&*{v}") } else { v };
         }
         // A branch's value borrowed: each arm's tail borrowed where it stands.

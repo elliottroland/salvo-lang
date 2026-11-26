@@ -642,6 +642,19 @@ references; the Rust backend spells the modes mechanically:
     names, coerced values, union payloads) takes its own value, which is
     sound by restriction: the checker poisons a binding before any write
     the borrow would outlive [fate-poison], so legality aligns with NLL.
+    * **A local bound to a place is a view of it** [proj-local] (U2,
+      2026-11-26): the IR binds `held(read o.customer)` at the view type
+      `Str in o`, and `let_stmt_plain` binds a borrow of the place, `let
+      mut who: &str = &o.customer;`, whether reassigned or not (what is
+      assigned is a projection, a literal, or a named value lent). A view
+      written into (a writable view `Mut Player in t`, or one written
+      through a `Mut` field it holds) is the place itself, a handle
+      re-rendered at each use (`bind_element`, [rs-loc]), so a read of `t`
+      between two writes through `q` borrows nothing; a reassigned or
+      captured such view is refused (`rs_path_element_rebound`). A captured
+      read-only view is left unannotated (`&String`), so a kept closure's
+      `.clone()` of it is the owned value, which `borrow` lends as `&n`
+      inside the closure (`Kind::Owned` over a projection type).
     * **Field-disjoint borrows need nothing extra**
       [fate-field-disjoint]: the checker lets `let n = p.name` stay live
       across a mutation of `p.tags`, and that emits as a real borrow held

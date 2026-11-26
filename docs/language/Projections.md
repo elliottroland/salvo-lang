@@ -184,6 +184,16 @@ fn describe(o: Order) -> Str {
 }
 ```
 
+A local bound so is a projection wherever the function cannot take the
+place for itself: a field of a parameter it keeps (`o` above), of a
+projection (`let n = h.name` over `h: Player in squad` is `Str in squad`),
+or of a value a lambda captures. A field of a value the function owns, a
+local of its own or a parameter it consumes, keeps the field's type
+instead, since the binding may take the field when it is later moved (see
+[Deductions and Ownership](Deductions-and-Ownership.md)). Bound to a `Mut`
+field, the local is a writable projection: `let q = t.p` over `p: Mut
+Player` is `Mut Player in t`, and `q.hp = 1` writes `t.p`.
+
 Element access answers projections too.
 [`get`](../../lib/std/core/list.sv#fn-get) on a list of owned values
 answers `(T in list)?`: a view of the element, or `None`. With an index
@@ -639,7 +649,11 @@ fn last_of(names: List<Str>, others: List<Str>) [Console] -> None {
 }
 ```
 
-The error message shows the annotation to write. A container of
+The error message shows the annotation to write. A local bound to a field
+is held the same way: after `let name = o.customer`, `name = "anon"` is
+fine (a literal is an owner, see [Owned values in a projection's
+place](#owned-values-in-a-projections-place)), and `name = to_str(3)` is
+an error that suggests `copy(o.customer)` for a value of its own. A container of
 projections keeps its elements' roots exactly (`Mut List<Str in names>` is no `Mut List<Str in (names | others)>`), so a local holding one
 cannot be re-pointed at another root's; bind a second local instead.
 

@@ -146,7 +146,7 @@ fn count_long(persons: List<Person>) -> Int => persons {
     // By-reference iteration over the borrowed parameter.
     //~ emits: for mut person in persons.iter() {
     for person in persons {
-        //~ emits: let mut n = &person.name;
+        //~ emits: let mut n: &str = &person.name;
         let n = person.name
         if size(n) > 3 {
             total = total + 1
