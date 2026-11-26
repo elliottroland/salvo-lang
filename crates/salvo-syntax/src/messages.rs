@@ -5889,18 +5889,37 @@ messages! {
             None => format!("{lead}{own}"),
         }
     };
+    /// [var-local-widen] A writable container of views given wider roots
+    /// by a value something else holds.
+    var_local_widen_held_mut = "var-local-widen:held-mut" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, read_only: &Option<String>) => {
+        let lead = format!(
+            "`{value_ty}` does not fit `{target_ty}`: a writable container takes elements in wider \
+             roots only from a fresh value (a call's result or a struct literal, which nothing else \
+             holds), and this one is not fresh: a name may hold it, which would read an element \
+             written through the wider type as in its own roots"
+        );
+        match read_only {
+            Some(t) => format!("{lead}. A read-only type, `{t}`, takes it"),
+            None => lead,
+        }
+    };
     /// [proj-local] An assignment to an unannotated local of a projection
     /// in a root its initializer did not name.
-    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>) => {
+    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>, writable: &Option<String>) => {
         let lead = format!("cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, roots included, is fixed by its initializer");
-        match widened {
-            Some(widened) => format!("{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`"),
-            None => format!(
-                "{lead}, and no annotation written at its `let` takes both (a container's elements \
-                 keep their roots exactly, a writable projection has one root, a root declared \
-                 after the local is not in scope at its `let`, and a temporary, `f(…)` in \
-                 `T in f(…)`, is a root no annotation can name). Bind the new value to a local \
-                 of its own"
+        match (widened, writable) {
+            (Some(widened), Some(writable)) => format!(
+                "{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`, \
+                 or, to write it too, `let {name}: {writable} = …`, which takes only fresh values (a \
+                 call's result, a struct literal), never a value a name holds"
+            ),
+            (Some(widened), None) => format!("{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`"),
+            (None, _) => format!(
+                "{lead}, and no annotation written at its `let` takes both (a writable projection \
+                 has one root, a writable container of views takes wider roots only from a fresh \
+                 value, a root declared after the local is not in scope at its `let`, and a \
+                 temporary, `f(…)` in `T in f(…)`, is a root no annotation can name). Bind the \
+                 new value to a local of its own"
             ),
         }
     };

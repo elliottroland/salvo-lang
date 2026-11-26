@@ -2453,12 +2453,45 @@ Conventions:
   unannotated local's type fixes its roots at its initializer, so `let best
   = get(names, 0) ?: …; for n in others { best = n }` is
   `var-no-widen:roots`, and the message shows the annotation that takes
-  both (`let best: Str in (names | others) = …`) where one does; a
-  container of views (`Mut List<Str in local>`) keeps its elements'
-  roots exactly, so there the message says to bind a local of its own
-  (`Checker::refuse_assign_mismatch`, one assignment and a tuple
-  assignment's leaves alike). Before WP-F an inferred local was not refused
-  for roots alone, and its fate links said where the value was.
+  both (`let best: Str in (names | others) = …`) where one does, a
+  container of views included (`let out: List<Str in (mine | ws)> = …`
+  after `let out = filter(mine, keep)` and `out = filter(ws, keep)`, the
+  read-only container, and beside it the writable `Mut List<…>` where the
+  initializer and the value are both fresh, saying it takes only fresh
+  values, since assignments later in the body are not seen yet,
+  [var-local-widen]; `Checker::widening_annotation`, the initializers in
+  `fresh_inits`); where none does the message says to
+  bind a local of its own (`Checker::refuse_assign_mismatch`, one
+  assignment and a tuple assignment's leaves alike). Before WP-F an
+  inferred local was not refused for roots alone, and its fate links said
+  where the value was.
+* [var-local-widen] **A local's written type widens a container's element
+  roots as a call does** (user, 2026-11-26, D2 (a) and (b); built in U3).
+  At a `let` annotation and at an assignment to a local (no parameter, no
+  handler state, no field), a value fits by the read-only widening a
+  call's kept parameter makes ([proj-root-slot], `arg_fits_param`'s
+  `widens_nested_proj`, the one predicate both use): `Mut List<Str in
+  mine>` fits `List<Str in (mine | ws)>`, from any value, a named local
+  included (`let wide: List<Str in (mine | ws)> = out`). A **writable**
+  container (`Mut` at its top or in its type arguments, `List<Mut
+  List<…>>`, whose elements `get` hands out writable;
+  `Checker::writable_container`) takes it only from a **fresh** value
+  (`Checker::fresh_value`):
+  one the expression computes (a call, a struct literal,
+  `computes_new_value`) that nothing else holds (`is_temporary`, or an
+  owned container whose type names every root it holds,
+  `owns_what_it_names`, as `filter(mine, keep)`'s `Mut List<Str in
+  mine>` is), or a join (an `if` with an `else`, a `when`, a pick, a
+  block) every tail of which is fresh. A named value stays invariant
+  (`var-local-widen:held-mut`, which shows the read-only type that takes
+  it, where dropping the top `Mut` makes one): written through the wider type, it would gain an element its own
+  name reads as in the narrower root. An inferred local keeps
+  [var-no-widen]: its type is its initializer's, though an assignment of a
+  fresh value fits it when its roots already cover the value's. A value
+  that fits so is held at the local's type (`narrowed` is the declared
+  type, not the value's), so a later `add` of an element in another of
+  its roots fits. A tuple assignment's leaves fit the same way, a leaf the
+  right side does not write out only into a read-only container.
 * [var-drop-assign] **An assignment may drop qualifiers** (user decisions
   2026-09-23 and 2026-10-30, ROADMAP §7): a variable declared (or inferred)
   `NonEmpty List<Int>` takes a plain `List<Int>`, and reads without

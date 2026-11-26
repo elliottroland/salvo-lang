@@ -583,7 +583,32 @@ fn calls(xs: List<Str>, ys: List<Str>) -> None {
 ```
 
 A read-only container widens like its elements: a `List<Str in xs>`
-may be passed where a `List<Str in (xs | ys)>` is read. Overloads are not
+may be passed where a `List<Str in (xs | ys)>` is read, and a local whose
+type is written takes it the same way, at its `let` and at an
+assignment. A writable container takes elements in wider roots only from
+a **fresh** value, one the expression computes and nothing else holds (a
+call's result, a struct literal, or an `if`, `when` or pick each of whose
+tails is one): written through the wider type, a list some other name
+holds would gain an element that name reads as being in the narrower
+root.
+
+```salvo
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+
+fn widen(ws: List<Str>, mine: List<Str>, pick: Bool) -> Int {
+    let out: List<Str in (mine | ws)> = filter(mine, keep)  // fine: read-only
+    if pick { out = filter(ws, keep) }                       // fine
+    let more: Mut List<Str in (mine | ws)> = filter(mine, keep)  // fine: fresh
+    add(more, get(ws, 0) ?: "x")                             // fine
+    let narrow = filter(mine, keep)
+    let wide: List<Str in (mine | ws)> = narrow              // fine: read-only
+    let held = filter(ws, keep)
+    more = held                         // error: a name holds it
+    return size(out) + size(more) + size(wide)
+}
+```
+
+Overloads are not
 told apart by roots: two functions that differ only in the roots a
 parameter names are one signature.
 
@@ -653,9 +678,13 @@ The error message shows the annotation to write. A local bound to a field
 is held the same way: after `let name = o.customer`, `name = "anon"` is
 fine (a literal is an owner, see [Owned values in a projection's
 place](#owned-values-in-a-projections-place)), and `name = to_str(3)` is
-an error that suggests `copy(o.customer)` for a value of its own. A container of
-projections keeps its elements' roots exactly (`Mut List<Str in names>` is no `Mut List<Str in (names | others)>`), so a local holding one
-cannot be re-pointed at another root's; bind a second local instead.
+an error that suggests `copy(o.customer)` for a value of its own. A
+local holding a container of projections is fixed the same way, and its
+annotation widens it as above: after `let out = filter(names, keep)`,
+`out = filter(others, keep)` is an error that suggests the read-only `let
+out: List<Str in (names | others)> = …`, and, since both values are
+fresh, the writable `Mut List<Str in (names | others)>` for a local that
+is only ever given fresh values.
 
 A type written in a body names its roots, as one in a signature does: a
 local's annotation, a constructor's type argument and a lambda's parameter

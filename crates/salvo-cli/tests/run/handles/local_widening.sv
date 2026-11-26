@@ -1,0 +1,108 @@
+// [var-local-widen] A local's written type widens a container's element
+// roots as a call's read-only parameter does, and a fresh value fits a
+// wider `Mut` container: Rust holds the views as one `Vec<&str>` borrowing
+// from both roots, Kotlin as one list.
+
+//--- a_container_of_views_widens_at_a_let_and_an_assignment
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+
+fn show(xs: List<Str in ?r>) -> Str {
+    let s = ""
+    for x in xs { s = "${s}${x}," }
+    return s
+}
+
+fn at_let(ws: List<Str>, mine: List<Str>) -> Str {
+    let out: List<Str in (mine | ws)> = filter(mine, keep)
+    return show(out)
+}
+
+fn from_a_named_local(ws: List<Str>, mine: List<Str>, pick: Bool) -> Str {
+    let out = filter(mine, keep)
+    let wide: List<Str in (mine | ws)> = filter(ws, keep)
+    if pick { wide = out }
+    return show(wide)
+}
+
+fn at_an_assignment(ws: List<Str>, mine: List<Str>, pick: Bool) -> Str {
+    let out: List<Str in (mine | ws)> = filter(mine, keep)
+    if pick { out = filter(ws, keep) }
+    return show(out)
+}
+
+fn a_local_root(ws: List<Str>, pick: Bool) -> Str {
+    let mine = List("aa", "b", "cc")
+    let out: List<Str in (mine | ws)> = filter(mine, keep)
+    if pick { out = filter(ws, keep) }
+    return show(out)
+}
+
+fn a_fresh_value_in_a_mut_container(ws: List<Str>, mine: List<Str>, pick: Bool) -> Str {
+    let out: Mut List<Str in (mine | ws)> = filter(mine, keep)
+    if pick { out = filter(ws, keep) }
+    add(out, get(ws, 0) ?: "x")
+    return show(out)
+}
+
+fn a_fresh_join_assigned(ws: List<Str>, mine: List<Str>, pick: Bool) -> Str {
+    let mine2 = List("l1", "l2")
+    let out: Mut List<Str in (mine | ws | mine2)> = Mut List()
+    out = if pick { filter(ws, keep) } else { filter(mine, keep) }
+    add(out, get(mine2, 1) ?: "x")
+    let n = 0
+    (out, n) = (filter(mine2, keep), 1)
+    add(out, get(mine, 0) ?: "x")
+    return "${show(out)}${n}"
+}
+
+fn pair(mine: List<Str>) -> (Mut List<Str in mine>, Int) {
+    return (filter(mine, keep), 2)
+}
+
+fn tuple_assignments(ws: List<Str>, mine: List<Str>) -> Str {
+    let x: List<Str in (mine | ws)> = filter(ws, keep)
+    let n = 0
+    (x, n) = pair(mine)
+    let a = show(x)
+    let named = filter(ws, keep)
+    (x, n) = (named, n + 1)
+    return "${a}${show(x)}${n}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let ws = List("w1", "x", "w2")
+    let mine = List("m1", "y", "m2")
+    println(at_let(ws, mine))
+    println(from_a_named_local(ws, mine, true))
+    println(from_a_named_local(ws, mine, false))
+    println(at_an_assignment(ws, mine, true))
+    println(a_local_root(ws, false))
+    println(a_local_root(ws, true))
+    println(a_fresh_value_in_a_mut_container(ws, mine, true))
+    println(a_fresh_value_in_a_mut_container(ws, mine, false))
+    println(a_fresh_join_assigned(ws, mine, true))
+    println(tuple_assignments(ws, mine))
+}
+//= stdout
+//= m1,m2,
+//= m1,m2,
+//= w1,w2,
+//= w1,w2,
+//= aa,cc,
+//= w1,w2,
+//= w1,w2,w1,
+//= m1,m2,w1,
+//= l1,l2,m1,1
+//= m1,m2,w1,w2,3
+
+//--- a_tuple_element_that_drops_its_mut_is_held_without_it
+fn main() [use] -> None {
+    use StdConsole()
+    let x: List<Str> = List("a")
+    let n = 0
+    (x, n) = (Mut List("b", "c"), 3)
+    println("${size(x) + n}")
+}
+//= stdout
+//= 5

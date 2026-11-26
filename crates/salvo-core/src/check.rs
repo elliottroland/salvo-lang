@@ -4772,6 +4772,10 @@ struct Checker<'p, 'r> {
     /// roots included; an inferred local's is typed on its own and then held
     /// to the local's type ([var-no-widen]).
     annotated_locals: HashSet<u32>,
+    /// [var-no-widen] Unannotated locals whose initializer was fresh
+    /// (`fresh_value`): a refused assignment to one may suggest a writable
+    /// annotation beside the read-only one.
+    fresh_inits: HashSet<u32>,
     /// [proj-entry-gate] Every expression recorded in the body being
     /// checked, for the assertion at its end (debug builds).
     #[cfg(debug_assertions)]
@@ -5322,6 +5326,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             lambda_params: HashSet::new(),
             untyped_lambda_params: Vec::new(),
             annotated_locals: HashSet::new(),
+            fresh_inits: HashSet::new(),
             #[cfg(debug_assertions)]
             body_expr_keys: Vec::new(),
             lambda_over_borrows: false,
@@ -5693,6 +5698,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lambda_place_params.clear();
         self.lambda_params.clear();
         self.annotated_locals.clear();
+        self.fresh_inits.clear();
         self.place_bound.clear();
         #[cfg(debug_assertions)]
         {
@@ -11891,29 +11897,107 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lookup(name).is_some_and(|v| !v.is_param && !v.is_handler_state && !self.annotated_locals.contains(&v.id))
     }
 
+    /// [var-local-widen] Whether `value`, of `value_ty`, fits a local's type
+    /// `target_ty` at its `let` annotation or an assignment by the widening
+    /// a call's read-only parameter makes ([proj-root-slot],
+    /// `arg_fits_param`): a container's element roots widen
+    /// (`Mut List<Str in mine>` in a `List<Str in (mine | ws)>`). A `Mut`
+    /// container takes it only from a fresh value, which nothing else holds
+    /// to read a wider element back through as a narrower one.
+    fn local_widens(&self, value: &Expr, value_ty: &Ty, target_ty: &Ty) -> bool {
+        widens_nested_proj(value_ty, target_ty, false) && (!Self::writable_container(target_ty) || self.fresh_value(value, value_ty))
+    }
+
+    /// [var-local-widen] Whether a container could be written through: `Mut`
+    /// at its top or below it (`List<Mut List<Str in a>>`, whose elements a
+    /// `get` hands out writable).
+    fn writable_container(ty: &Ty) -> bool {
+        Self::carries_mut(ty) || nested_mut(ty.strip_quals())
+    }
+
+    /// [var-local-widen] `local_widens` at an assignment to `target`: a
+    /// local (no parameter, no handler state) given `value` (`None` for a
+    /// tuple's element the right side does not write out, which only a
+    /// read-only container takes so).
+    fn assign_widens(&self, target: &Expr, value: Option<&Expr>, value_ty: &Ty, target_ty: &Ty) -> bool {
+        let local = matches!(target, Expr::Ident(id) if self.lookup(&id.name).is_some_and(|v| !v.is_param && !v.is_handler_state));
+        local
+            && match value {
+                Some(v) => self.local_widens(v, value_ty, target_ty),
+                None => !Self::writable_container(target_ty) && widens_nested_proj(value_ty, target_ty, false),
+            }
+    }
+
+    /// [var-local-widen] Whether `value` is fresh: computed by the
+    /// expression (a call, a struct literal) and held by nothing else (a
+    /// temporary, or an owned container whose type names every root it
+    /// holds, as `filter(mine, keep)`'s `Mut List<Str in mine>`); a join
+    /// (an `if` with an `else`, a `when`, a pick, a block) is fresh when
+    /// every tail is.
+    fn fresh_value(&self, value: &Expr, ty: &Ty) -> bool {
+        if let Some(tails) = join_tails(value) {
+            return !tails.is_empty() && tails.iter().all(|t| self.fresh_value(t, ty));
+        }
+        computes_new_value(value) && !ty.is_proj() && (self.is_temporary(value) || self.owns_what_it_names(ty))
+    }
+
+    /// [var-no-widen] [var-local-widen] The annotation an unannotated local
+    /// would need to take both its initializer's type `target_ty` and
+    /// `value_ty`: their roots joined, as the subtype of both, or as a
+    /// read-only container whose element roots widen. Beside the latter, the
+    /// writable container, which takes both only if every value the local
+    /// is given is fresh (offered where its initializer and `value` are;
+    /// the message says the condition, since later assignments are not
+    /// seen yet).
+    fn widening_annotation(&self, local: u32, value: Option<&Expr>, value_ty: &Ty, target_ty: &Ty) -> Option<(Ty, Option<Ty>)> {
+        let widened = crate::types::join_links(target_ty, value_ty);
+        if is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened) {
+            return Some((widened, None));
+        }
+        let both_widen = |w: &Ty| widens_nested_proj(target_ty, w, false) && widens_nested_proj(value_ty, w, false);
+        let read_only = without_top_mut(&widened);
+        if Self::writable_container(&read_only) || !both_widen(&read_only) {
+            return None;
+        }
+        let writable = (Self::carries_mut(&widened) && self.fresh_inits.contains(&local) && value.is_some_and(|v| self.fresh_value(v, value_ty)) && both_widen(&widened)).then_some(widened);
+        Some((read_only, writable))
+    }
+
     /// [var-no-widen] [proj-local] Refuses an assignment whose value does not
     /// fit the target. An unannotated local whose type differs from the
     /// value's only in roots fixed them at its initializer: the message
     /// shows the annotation that would let it take both.
-    fn refuse_assign_mismatch(&mut self, at: Span, target: &Expr, value_ty: &Ty, target_ty: &Ty) {
+    fn refuse_assign_mismatch(&mut self, at: Span, target: &Expr, value: Option<&Expr>, value_ty: &Ty, target_ty: &Ty) {
+        // [var-local-widen] The roots fit, but the value is held by a name.
+        let local = matches!(target, Expr::Ident(id) if self.lookup(&id.name).is_some_and(|v| !v.is_param && !v.is_handler_state));
+        if local && Self::writable_container(target_ty) && widens_nested_proj(value_ty, target_ty, false) {
+            let read_only = Some(without_top_mut(target_ty)).filter(|t| !Self::writable_container(t)).map(|t| t.to_string());
+            self.error(at, messages::var_local_widen_held_mut(value_ty, target_ty, &read_only));
+            return;
+        }
         if let Expr::Ident(id) = target {
             if self.inferred_local(&id.name) && crate::types::is_subtype_but_links(value_ty, target_ty) {
-                let widened = crate::types::join_links(target_ty, value_ty);
                 // The annotation is shown where it would take both and can
                 // be written: every root it names declared before the local
                 // (one declared later, as in an inner block, is not in scope
                 // at the `let`), and no write through several roots.
                 let local_id = self.lookup(&id.name).map(|v| v.id);
-                let in_scope = widened.roots_of().iter().all(|r| match r {
-                    Ty::ValueRef { roots, .. } => roots.iter().all(|r| local_id.is_some_and(|l| *r < l)),
-                    _ => true,
-                });
-                let shown = (in_scope && !writes_through_several_roots(&widened) && is_subtype(target_ty, &widened) && is_subtype(value_ty, &widened)).then(|| widened.to_string());
+                let writable_ok = |w: &Ty| {
+                    let in_scope = w.roots_of().iter().all(|r| match r {
+                        Ty::ValueRef { roots, .. } => roots.iter().all(|r| local_id.is_some_and(|l| *r < l)),
+                        _ => true,
+                    });
+                    in_scope && !writes_through_several_roots(w)
+                };
+                let (shown, writable) = match local_id.and_then(|l| self.widening_annotation(l, value, value_ty, target_ty)).filter(|(w, _)| writable_ok(w)) {
+                    Some((w, alt)) => (Some(w.to_string()), alt.filter(|a| writable_ok(a)).map(|a| a.to_string())),
+                    None => (None, None),
+                };
                 if let Some(place) = local_id.and_then(|l| self.place_bound.get(&l)).cloned().filter(|_| shown.is_some()) {
                     self.error(at, messages::proj_local_place_bound(&id.name, &place, value_ty, target_ty, &shown, false));
                     return;
                 }
-                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown));
+                self.error(at, messages::var_no_widen_roots(&id.name, value_ty, target_ty, &shown, &writable));
                 return;
             }
         }
@@ -13231,6 +13315,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.lambda_place_params.clear();
         self.lambda_params.clear();
         self.annotated_locals.clear();
+        self.fresh_inits.clear();
         self.place_bound.clear();
         #[cfg(debug_assertions)]
         {
@@ -31243,7 +31328,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // A mismatch only in the annotation's own struct roots
                     // (`Pair<…>(ys, xs)`) is reported after the written
                     // roots' own check below, unless that check reports it.
-                    let fits = is_subtype(&value_ty, ann) || listed_elsewhere;
+                    let fits = is_subtype(&value_ty, ann) || listed_elsewhere || self.local_widens(value, &value_ty, ann);
                     let top_only = is_subtype(&value_ty, &unsay_top_links(ann, true));
                     struct_roots_mismatch = !fits && top_only && !is_subtype(&value_ty, &unsay_top_links(ann, false));
                     if !fits && !top_only {
@@ -31256,6 +31341,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // would be a silent copy: `copy` is the operation.
                         let msg = if value_ty.presents_proj() && is_subtype(&strip_all_proj(&value_ty), ann) {
                             messages::proj_local_owned_annotation(&ann, &value_ty)
+                        } else if Self::writable_container(ann) && widens_nested_proj(&value_ty, ann, false) {
+                            let read_only = Some(without_top_mut(ann)).filter(|t| !Self::writable_container(t)).map(|t| t.to_string());
+                            messages::var_local_widen_held_mut(&value_ty, &ann, &read_only)
                         } else {
                             messages::var_let_infer_annotation_mismatch(&ann, &value_ty, &why)
                         };
@@ -31417,6 +31505,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 self.mark_maybe_owned(pattern, value);
+                if let (None, Pattern::Ident(id)) = (ty, pattern) {
+                    if let Some(vid) = self.lookup(&id.name).map(|v| v.id) {
+                        if self.fresh_value(value, &value_ty) {
+                            self.fresh_inits.insert(vid);
+                        } else {
+                            self.fresh_inits.remove(&vid);
+                        }
+                    }
+                }
                 if ty.is_some() {
                     fn bound<'a>(p: &'a Pattern, out: &mut Vec<&'a Ident>) {
                         match p {
@@ -31534,9 +31631,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(place) = self.place_of(target).filter(|p| !p.is_root() && is_assignable_place(target)) {
                     self.strip_place_claims(&place);
                 }
-                if !drops_fit && (!is_subtype(&value_ty, &target_ty) || claim_missing) {
-                    self.refuse_assign_mismatch(value.span(), target, &value_ty, &target_ty);
+                if !drops_fit && (!is_subtype(&value_ty, &target_ty) || claim_missing) && (claim_missing || !self.assign_widens(target, Some(value), &value_ty, &target_ty)) {
+                    self.refuse_assign_mismatch(value.span(), target, Some(value), &value_ty, &target_ty);
                 } else if let Expr::Ident(id) = target {
+                    // [var-local-widen] A value fitting by widening is held
+                    // at the local's type: its element roots are the local's.
+                    let widened_fit = !drops_fit && !is_subtype(&value_ty, &target_ty);
                     let value_ty = value_ty.clone();
                     // [proj-local] [proj-mixed] A variable of a read-only
                     // projected type may be given an owned value only through
@@ -31604,7 +31704,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.erase_elem_identities(var_id);
                     }
                     if let Some(var) = self.lookup_mut(&id.name) {
-                        var.narrowed = value_ty;
+                        var.narrowed = if widened_fit { target_ty.clone() } else { value_ty };
                         var.links = links;
                         // The old value is gone: every fact about its
                         // parts falls with it [flow-place-invalidate].
@@ -32311,8 +32411,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.record_into_mut(leaf.span(), target_ty);
             }
             let claim_missing = ident.is_none() && Self::ty_has_value_ref(target_ty) && !value_ty.is_unknown() && !Self::dependent_demands_met(target_ty, value_ty);
-            if !drops_fit && (!is_subtype(value_ty, target_ty) || claim_missing) {
-                self.refuse_assign_mismatch(at, leaf, value_ty, target_ty);
+            if !drops_fit && (!is_subtype(value_ty, target_ty) || claim_missing) && (claim_missing || !self.assign_widens(leaf, tuple_elem(value, path), value_ty, target_ty)) {
+                self.refuse_assign_mismatch(at, leaf, tuple_elem(value, path), value_ty, target_ty);
                 continue;
             }
             // [ir-coerce] An element the right side does not write out (a
@@ -32364,7 +32464,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Some(own) => own.clone(),
                 None => path.iter().fold(links.clone(), |l, i| Self::links_into(&l, Step::Index(*i), false)),
             };
-            idents.push((id, value_ty.clone(), own));
+            // [var-drop-assign] A written-out element whose `Mut` the tuple
+            // dropped (checked against the place's type) is stored without
+            // it: the place reads as what it holds.
+            let stored = match tuple_elem(value, path) {
+                // [var-local-widen] Held at the local's type, as for one
+                // assignment.
+                _ if !drops_fit && !is_subtype(value_ty, target_ty) => target_ty.clone(),
+                Some(el) if self.out.converts.get(&self.key(el.span())).is_some_and(|c| matches!(c.steps.first(), Some(ConvertStep::DropMut { .. }))) => self.out.converts[&self.key(el.span())].to_ty().unwrap_or_else(|| value_ty.clone()),
+                _ => value_ty.clone(),
+            };
+            idents.push((id, stored, own));
         }
         // The writes, as one step: every place's old value is gone before
         // any new one is in, so a claim about an old value falls from the
@@ -48139,6 +48249,11 @@ impl NotMut {
             NotMut::Mut | NotMut::Var(_) => messages::generic_canbe_mut_top(),
         }
     }
+}
+
+/// `ty` with the `Mut` at its top taken out, its other qualifiers kept.
+fn without_top_mut(ty: &Ty) -> Ty {
+    ty.clone().remove_quals(&["Mut".to_string()].into_iter().collect())
 }
 
 /// [generic-canbe-mut] `ty` with every `Mut` taken out, at any depth: the

@@ -716,9 +716,15 @@ references; the Rust backend spells the modes mechanically:
   writes), so a missed split leaves the one variable rather than a wrong one.
   Since an unannotated local's type fixes its roots at its initializer
   ([var-no-widen]), a re-point to another root needs a written type that
-  names both (`let s: Str in (mine | ws)`), which only a single
-  projection takes: a container of views keeps its elements' roots, so a
-  list of views is re-pointed within one root only.
+  names both (`let s: Str in (mine | ws)`); a container of views takes one
+  too ([var-local-widen]: `let out: List<Str in (mine | ws)> = filter(mine,
+  keep)`, then `out = filter(ws, keep)`), and is then one `Vec<&str>` whose
+  borrows come from both roots, which rustc unifies to the shorter of their
+  lifetimes (both live parameters, or a local declared before the `let`).
+  A named local bound so (`let wide: List<Str in (mine | ws)> = narrow`)
+  renders as the same binding without the annotation does: a shared-fate
+  binding of a `Vec<&str>`, `narrow.clone()`, which copies the
+  references, not the strings.
   Chosen over an owned copy at the borrowing assignment, which would be a
   hidden clone and cannot be returned as a view, and over typing the variable
   from all its bindings, which cannot shorten the lifetime one variable holds.

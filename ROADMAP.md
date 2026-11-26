@@ -646,11 +646,6 @@ before the build is at the end ("Before the build").
 Each item below was a question for the user, decided 2026-11-26, and is being built (batch U2–U7,
 `notes/batch-2026-11-26.md`); the package that builds it removes its entry.
 
-- **A read-only container of views at a `let`** (WP-F, Q4's consequence;
-  decided 2026-11-26, being built (batch U3)): both widen, a read-only
-  container's elements at a `let` annotation and an assignment as at a
-  call (`let out: List<Str in (mine | ws)> = filter(mine, keep)`), and a
-  fresh value (a call's result) fits a wider `Mut` annotation too.
 - **A bare `(x: T)` callback over places** (Q-G2; decided 2026-11-26, being
   built (batch U4)): the callback gets `T` as it is, a position when `T` is
   a `Mut` place, so `each(hurt, (p) -> { p.hp = 10 })` writes `squad`
@@ -671,6 +666,15 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
 #### Open defects and gaps
 
 **Checker: roots and fate links.**
+
+- **To probe: a call's read-only parameter widens a list of writable
+  lists** (found reviewing U3, 2026-11-26): `arg_fits_param` lets a kept
+  argument fit by `widens_nested_proj` when the parameter has no `Mut` at
+  its top (`carries_mut`), so a `List<Mut List<Str in (a | b)>>`
+  parameter may take a named `List<Mut List<Str in a>>`, whose elements
+  `get` hands out writable. A local's annotation refuses it
+  (`Checker::writable_container`, [var-local-widen]); whether a callee can
+  write a `b` element into the caller's list through it is not probed.
 
 - **A view bound from a call over a pick of two fields is refused as a
   view of a temporary** (found by WP-AW, 2026-11-26; a false refusal;
@@ -1106,6 +1110,28 @@ what programs are accepted (2026-11-26), for the user to confirm:
   Giving the local away (`return who` from `-> Str`, `add(out, n)`) was
   refused before (S1) and is refused now by its type
   (`proj-consume:moved`).
+
+#### U3's agent's calls
+
+Calls U3 (D2, widening at a `let` and an assignment) took that change what
+programs are accepted (2026-11-26), for the user to confirm:
+
+- **Assignment widens only a local**: a parameter, a handler's state
+  field and a field place (`t.items = …`) keep exact subtyping. A field's
+  read-only type could widen soundly too; it was left for a program that
+  needs it.
+- **An inferred local whose roots already cover the value takes a fresh
+  value** (`let out = if pick { filter(mine, keep) } else { filter(ws,
+  keep) }; out = filter(mine, keep)`): the widening is judged against the
+  local's type, written or inferred, so [var-no-widen]'s "roots fixed at
+  the initializer" still holds; a named value is refused there with
+  `var-local-widen:held-mut`, as for an annotated local.
+- **"Fresh" is `computes_new_value` and (`is_temporary` or
+  `owns_what_it_names`)**, or a join of such tails: a struct literal or a
+  call whose result is an owned container naming its roots counts, a
+  call returning a projection or a view struct does not. A tuple's
+  element the right side does not write out (`(xs, n) = pair()`) is not
+  judged fresh, so it widens only a read-only container.
 
 #### Transitional items the build left
 

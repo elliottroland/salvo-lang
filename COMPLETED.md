@@ -159,6 +159,84 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — A container's roots widen at a `let` and an assignment (U3 of the 2026-11-26 batch; [var-local-widen] [var-no-widen] [var-drop-assign] [proj-root-slot])
+
+**User decision D2 (2026-11-26), verbatim from the batch notes:** "**D2
+(Q2) widening at `let`/assignment:** both (a) and (b): (a) a read-only
+container widens its elements' roots at a `let` annotation and at an
+assignment, exactly as at a call (`let out: List<Str in (mine | ws)> =
+filter(mine, keep)`; `let wide: List<Str in (mine | ws)> = out`); (b) a
+fresh value (a call's result, held by nothing else) fits a wider `Mut`
+annotation too (`let out: Mut List<Str in (mine | ws)> = filter(mine,
+keep)`)."
+
+What was built:
+
+- **Checker.** One predicate with the call site: `arg_fits_param`'s
+  read-only widening, `widens_nested_proj`, is what
+  `Checker::local_widens` asks at a `let` annotation (beside
+  `is_subtype`) and `Checker::assign_widens` at an assignment and a tuple
+  assignment's leaves, to a local only (no parameter, handler state or
+  field). A `Mut` target takes it only from a fresh value,
+  `Checker::fresh_value`: `computes_new_value` and (`is_temporary` or
+  `owns_what_it_names`), or a join (`join_tails`) every tail of which is
+  fresh. A value that fits so is held at the local's type (its
+  `narrowed` is the declared type, not the value's), which the run data
+  found: after `out = filter(ws, keep)` an `add(out, <a mine2 element>)`
+  was refused, the local having narrowed to the value's roots.
+- **Messages.** `var-local-widen:held-mut` (new): a named value given to
+  a wider `Mut` container, at a `let` or an assignment, showing the
+  read-only type that takes it. `var-no-widen:roots` now shows an
+  annotation for a container of views too (`Checker::widening_annotation`:
+  the joined type where it is the subtype of both, else the read-only
+  container, and beside it the writable one where the local's initializer
+  (`fresh_inits`) and the value are both fresh, the message saying it
+  takes only fresh values: a later assignment of a named list is not seen
+  yet, which the second review round found when the suggestion was
+  `Mut` alone); its no-annotation text no longer says a container keeps
+  its roots exactly. A Rust test, `place_tests.rs`'s
+  `a_container_refusal_shows_the_widening_annotation`, checks the shown
+  types.
+- **Review.** The gpu-reviewer round found the `Mut`-below-the-top case
+  (`let w: List<Mut List<Str in (mine | ws)>> = outer` over a named
+  `outer`, whose element `get` hands out writable): a container is
+  writable with `Mut` at its top or in its type arguments
+  (`Checker::writable_container`, as `nested_mut`). The call site's
+  `arg_fits_param` still asks only the top (`carries_mut`), which this
+  package left as it was.
+- **Fell out.** A tuple assignment whose written-out element dropped its
+  `Mut` against the place's type (`(x, n) = (Mut List("b"), 3)` over
+  `x: List<Str>`) narrowed `x` to `Mut List`, while the IR's temporary
+  held it as `List`, so Kotlin emitted `val x__2_: MutList<String> = x`
+  and failed kotlinc; the leaf is now stored as the dropped type
+  as the element's convert produces it (`Convert::to_ty`)
+  ([var-drop-assign]). Pre-existing, found by the widening run data.
+- **Backends.** Nothing changed: Rust renders the widened local as one
+  `Vec<&str>` whose borrows come from both roots (two parameters, or a
+  local declared before the `let`), Kotlin as one list; a read-only
+  annotation over a named local is `narrow.clone()` of the `Vec<&str>`.
+- **Tests.** Check data `places/local_widening.sv` (new: read-only at a
+  `let`, from a named local, at an assignment, a local root, a tuple
+  assignment; fresh values into `Mut`, a join of them, an inferred local
+  over both roots; `held-mut` at a `let`, an assignment, a tuple
+  assignment and an inferred local; the unannotated refusals). Run data
+  `handles/local_widening.sv` (new, both backends: the read-only cases, a
+  local root, a fresh value into `Mut` with an `add` of the other root's
+  element, a join of fresh values assigned, then a tuple assignment and
+  a third root, tuple assignments of a call's tuple and a named list into
+  a read-only container, and the dropped-`Mut` tuple element). Check data
+  also has an element a tuple does not write out (read-only: accepted;
+  `Mut`: `held-mut`) and the `List<Mut List<…>>` refusal.
+- **Docs.** Projections.md "Roots" (the widening paragraph and an
+  example) and "A local's root"; LANGUAGE_SPEC [var-local-widen] (new) and
+  [var-no-widen]; BACKEND_SPEC.rust.md's re-pointed-view note.
+- The agent's calls are in ROADMAP §0ce "U3's agent's calls"; the
+  call site's own `Mut`-below-the-top question is a "To probe" item
+  there. No generated code or golden changed. Suite: warm `cargo nextest
+  run`, 818/818 (one more test: `place_tests`' new one), 4m24 wall (237s
+  in nextest) after a `salvo-core` rebuild; `modules/aws/check.sh` green,
+  1m49.
+
 ### 2026-11-26 — A local bound to a field is a projection (U2 of the 2026-11-26 batch; [proj-local] [fate-move-mode] [copy-scalar-free] [rs-borrow-locals] [rs-loc])
 
 **User decision D11 (2026-11-26), verbatim from the batch notes:** "`let
