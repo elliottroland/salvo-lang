@@ -53,6 +53,8 @@ pub struct Parser<'s> {
     tokens: Vec<Token>,
     pos: usize,
     diagnostics: Vec<Diagnostic>,
+    /// [diag-parse-scope] The declarations recovery skipped (`Module::dropped`).
+    dropped: Vec<DroppedItem>,
     /// Own-line `//` comments by the line they sit on [doc-comment],
     /// used to attach the run above a declaration as its docs.
     comments: HashMap<u32, String>,
@@ -300,6 +302,10 @@ pub const MAILBOX_SLOT: &str = "mailbox";
 /// names, types, defaults and diagnostics for free.
 pub const MAILBOX_TYPE: &str = crate::known::MAILBOX_TYPE;
 
+/// [diag-parse-scope] The contextual words a declaration may start with: where
+/// recovery from a broken declaration stops, at the start of a line.
+const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns"];
+
 impl<'s> Parser<'s> {
     pub fn new(source: &'s str, tokens: Vec<Token>, comments: Vec<Comment>) -> Self {
         let mut line_starts = vec![0u32];
@@ -323,6 +329,7 @@ impl<'s> Parser<'s> {
             tokens,
             pos: 0,
             diagnostics: Vec::new(),
+            dropped: Vec::new(),
             comments: own_line,
             all_comments: comments,
             doc_lines: Default::default(),
@@ -818,6 +825,7 @@ impl<'s> Parser<'s> {
         while !self.at_eof() {
             let before = self.pos;
             let mark = self.diagnostics.len();
+            let mut dropped = false;
             // [mod-use] A module-level `use H()`; whether this module may
             // have one is the checker's call.
             if self.at(&TokenKind::KwUse) {
@@ -849,22 +857,109 @@ impl<'s> Parser<'s> {
                 }
                 None => {
                     joined = None;
-                    self.recover_to_item_start();
+                    self.recover_to_item_start_from(before);
+                    dropped = true;
                 }
             }
             if self.pos == before {
                 // Safety net: never loop without progress.
                 self.bump();
             }
+            if dropped {
+                self.note_dropped(before);
+            }
         }
         let trivia = self.trivia();
-        Module { docs, items, uses, namespaces: Vec::new(), node_ranges: Vec::new(), file_tag: crate::span::NO_FILE, trivia, written_sigs: Default::default(), refused_slots: Default::default() }
+        Module { docs, items, uses, namespaces: Vec::new(), node_ranges: Vec::new(), file_tag: crate::span::NO_FILE, trivia, written_sigs: Default::default(), refused_slots: Default::default(), dropped: std::mem::take(&mut self.dropped) }
+    }
+
+    /// [diag-parse-scope] Records the declaration the parser gave up on, from
+    /// `start` (its first token) to where recovery left it, with the names its
+    /// declaration keywords introduce: recovery may skip a following
+    /// declaration too (an unclosed `{`), whose name is then recorded as well.
+    fn note_dropped(&mut self, start: usize) {
+        let end = self.pos.min(self.tokens.len()).max(start + 1).min(self.tokens.len());
+        if start >= end {
+            return;
+        }
+        let import = matches!(self.tokens[start].kind, TokenKind::KwImport);
+        let tokens = &self.tokens[start..end];
+        let span = tokens[0].span.to(tokens[tokens.len() - 1].span);
+        let mut names = Vec::new();
+        for (i, token) in tokens.iter().enumerate() {
+            let declares = match &token.kind {
+                TokenKind::KwFn | TokenKind::KwStruct | TokenKind::KwQualifier | TokenKind::KwEffect | TokenKind::KwHandler | TokenKind::KwType | TokenKind::KwRefn => true,
+                TokenKind::Ident(w) => matches!(w.as_str(), "actor" | "namespace" | "effects"),
+                _ => false,
+            };
+            if !declares {
+                continue;
+            }
+            // The last segment of a dotted name (`fn Json.to_str`) is what a
+            // use names.
+            let mut name = None;
+            let mut j = i + 1;
+            while let Some(TokenKind::Ident(n)) = tokens.get(j).map(|t| &t.kind) {
+                name = Some(n.clone());
+                if !matches!(tokens.get(j + 1).map(|t| &t.kind), Some(TokenKind::Dot)) {
+                    break;
+                }
+                j += 2;
+            }
+            names.extend(name);
+        }
+        self.dropped.push(DroppedItem { span, names, import });
+    }
+
+    /// [diag-parse-scope] [`Self::recover_to_item_start`] for a declaration
+    /// that began at token `start`: the braces it opened and did not close
+    /// are skipped to their end, so a broken struct's or handler's members
+    /// are not read as declarations of their own.
+    fn recover_to_item_start_from(&mut self, start: usize) {
+        let mut open = 0u32;
+        for token in &self.tokens[start.min(self.pos)..self.pos] {
+            match token.kind {
+                TokenKind::LBrace => open += 1,
+                TokenKind::RBrace => open = open.saturating_sub(1),
+                _ => {}
+            }
+        }
+        self.recover_from_depth(open);
     }
 
     /// Skips tokens until something that can plausibly start a top-level item.
     fn recover_to_item_start(&mut self) {
-        let mut depth = 0u32;
+        self.recover_from_depth(0);
+    }
+
+    /// Skips tokens until something that can plausibly start a top-level
+    /// item, inside `open` braces already open.
+    ///
+    /// [diag-parse-scope] With braces open, recovery ends at the `}` that
+    /// closes them (taking it), or before a declaration written at the start
+    /// of a line, which a member never is: a `{` left unclosed then does not
+    /// swallow the declarations after it. Without, it ends before a
+    /// declaration keyword outside braces, or before a declaration's
+    /// contextual modifier (`export`, `comptime`, …) at the start of a line.
+    fn recover_from_depth(&mut self, open: u32) {
+        let mut depth = open;
         while !self.at_eof() {
+            let at_line_start = self.line_starts.binary_search(&self.peek().span.start).is_ok();
+            let declares = matches!(
+                self.kind(),
+                TokenKind::KwFn
+                    | TokenKind::KwStruct
+                    | TokenKind::KwQualifier
+                    | TokenKind::KwEffect
+                    | TokenKind::KwHandler
+                    | TokenKind::KwType
+                    | TokenKind::KwIntrinsic
+                    | TokenKind::KwPlatform
+                    | TokenKind::KwProvenance
+                    | TokenKind::KwRefn
+                    | TokenKind::KwImport
+            );
+            let modifier = matches!(self.kind(), TokenKind::Ident(w) if DECLARATION_WORDS.contains(&w.as_str()) || w.starts_with(|c: char| c.is_uppercase()));
             match self.kind() {
                 TokenKind::LBrace => depth += 1,
                 TokenKind::RBrace => {
@@ -873,22 +968,13 @@ impl<'s> Parser<'s> {
                         return;
                     }
                     depth -= 1;
+                    if depth == 0 && open > 0 {
+                        self.bump();
+                        return;
+                    }
                 }
-                TokenKind::KwFn
-                | TokenKind::KwStruct
-                | TokenKind::KwQualifier
-                | TokenKind::KwEffect
-                | TokenKind::KwHandler
-                | TokenKind::KwType
-                | TokenKind::KwIntrinsic
-                | TokenKind::KwPlatform
-                | TokenKind::KwProvenance
-                | TokenKind::KwRefn
-                | TokenKind::KwImport
-                    if depth == 0 =>
-                {
-                    return;
-                }
+                _ if declares && (depth == 0 || at_line_start) => return,
+                _ if modifier && at_line_start && (depth == 0 || open > 0) => return,
                 _ => {}
             }
             self.bump();
@@ -1048,6 +1134,7 @@ impl<'s> Parser<'s> {
             }
             let before = self.pos;
             let mark = self.diagnostics.len();
+            let mut dropped = false;
             match self.parse_item() {
                 Some(item) => {
                     items.push(item);
@@ -1055,11 +1142,15 @@ impl<'s> Parser<'s> {
                 }
                 None => {
                     joined = None;
-                    self.recover_to_item_start();
+                    self.recover_to_item_start_from(before);
+                    dropped = true;
                 }
             }
             if self.pos == before {
                 self.bump();
+            }
+            if dropped {
+                self.note_dropped(before);
             }
         }
         self.namespace_depth -= 1;

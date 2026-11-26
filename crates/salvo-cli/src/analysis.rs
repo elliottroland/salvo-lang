@@ -40,9 +40,9 @@ pub struct Analysis {
     /// (`salvo_core::diag::std_errors_line`), and fails the analysis.
     pub std_errors: usize,
     /// Checker side tables (for hover etc.). Checking always runs, even
-    /// with parse errors: broken files participate with their recovered
-    /// ASTs but contribute no resolution/checker diagnostics of their own
-    /// (only parse ones). Its `errors` have been drained into
+    /// with parse errors: a file with one takes part with its recovered AST,
+    /// less the diagnostics its parse errors make unreliable
+    /// [diag-parse-scope]. Its `errors` have been drained into
     /// `diagnostics`.
     pub checked: Option<Checked>,
     /// Files that could not be loaded (does not abort the analysis): one
@@ -380,15 +380,15 @@ fn analyze_project_with(
         None => salvo_core::expand::expand_program(&sources.files, &mut modules, per_file_tests),
     };
     drop(t);
+    // [diag-parse-scope] What the parse (with the per-file lowering) and
+    // the program-level expansion found, apart: `ParseShadow` reads them
+    // differently.
+    let parse_errors: Vec<FileDiagnostic> = diagnostics.iter().filter(|d| d.is_error()).cloned().collect();
+    let expansion_broken: std::collections::HashSet<usize> = expansion.diagnostics.iter().filter(|d| d.is_error()).map(|d| d.file).collect();
     diagnostics.extend(expansion.diagnostics);
     let comptime_hovers = expansion.comptime_hovers;
     let comptime_when_arms = expansion.comptime_when_arms;
     diagnostics.sort_by_key(|d| (d.file, d.span.expn, d.span.start));
-    let parse_broken: std::collections::HashSet<usize> = diagnostics
-        .iter()
-        .filter(|d| d.is_error())
-        .map(|d| d.file)
-        .collect();
 
     let program = Program {
         files: sources.files,
@@ -397,12 +397,13 @@ fn analyze_project_with(
         interfaces: expansion.interfaces,
     };
 
-    // Resolve + check always run — a parse error in one file must not
-    // suppress diagnostics for the others [cli-analyze]. Parse-broken
-    // files participate with their recovered ASTs (so what did parse
-    // still resolves for other files), but their own resolution/checker
-    // diagnostics are dropped: recovered ASTs cascade nonsense, and the
-    // parse errors are the actionable signal there.
+    // Resolve + check always run — a parse error must not suppress the
+    // diagnostics of what parsed [cli-analyze]. A file with a parse error
+    // takes part with its recovered AST, and [diag-parse-scope] the
+    // resolution and checker diagnostics a parse error makes unreliable are
+    // dropped (`ir::gate::ParseShadow`): those inside the declaration it
+    // broke, and those naming a declaration that did not parse. The parse
+    // error is the actionable signal there; every other declaration reports.
     let (checked, overloads, completions, type_completions) = {
         let t = salvo_core::timing::phase("resolve");
         let t2 = salvo_core::timing::phase("  resolve: symbols");
@@ -438,7 +439,6 @@ fn analyze_project_with(
             None => salvo_core::check_program(&program, &resolution, &symbols),
         };
         drop(t);
-        checked.errors.retain(|d| !parse_broken.contains(&d.file));
         // [ir-analyze] The IR-level analyses run per declaration: every one
         // whose own checking (and its file's parse) found no error is built
         // and checked, so a type error in one fn does not hide another's
@@ -463,8 +463,16 @@ fn analyze_project_with(
             }
             ir_diags
         };
+        // [diag-parse-scope] After the IR analyses, whose gate reads every
+        // checker error.
+        // An expansion error's file reports nothing past it, from the IR
+        // either.
+        let shadow = salvo_core::ir::gate::ParseShadow::new(&program, &resolution.decls, &parse_errors, expansion_broken.clone());
+        if !shadow.is_clean() {
+            checked.errors.retain(|d| !shadow.hides(&program, &resolution.decls, d));
+        }
         diagnostics.append(&mut checked.errors);
-        diagnostics.extend(ir_diags);
+        diagnostics.extend(ir_diags.into_iter().filter(|d| !expansion_broken.contains(&d.file)));
         // [platform-root] Platform declarations need a platform root.
         let backends = project.as_ref().map(salvo_core::required_backends).unwrap_or_else(|| vec!["rust"]);
         diagnostics.extend(salvo_core::platform_root_required(&program, project.as_ref(), &backends));

@@ -519,7 +519,7 @@ pub struct Decision {
     /// stood so: what such a backend renders as positions.
     pub spared_locals: std::collections::HashMap<DeclId, std::collections::BTreeSet<String>>,
     /// [fate-link] The bindings that may take ownership in a declaration
-    /// the flow pass did not walk (its file does not parse, its body has an
+    /// the flow pass did not walk (it holds a parse error, its body has an
     /// error, or its build failed), by stamp: nothing decided their mode,
     /// so tooling presents none of their links (`ir::analyze`). Filled by
     /// the analyses, never read by the builder.

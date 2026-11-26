@@ -358,8 +358,8 @@ fn every_gate_reports_a_use_after_move() {
 // `salvo analyze` or in a build's error list (which still emits nothing). A
 // fn with a type error of its own reports only that; a fn calling one whose
 // signature broke is skipped; a stamped fn's error (reported at the struct's
-// field) breaks the stamp only, not the struct; a file that does not parse
-// is skipped whole.
+// field) breaks the stamp only, not the struct; a fn holding a parse error
+// is skipped.
 #[test]
 fn ownership_errors_are_reported_beside_type_errors_elsewhere() {
     let dir = src_dir("per_decl_gate");
@@ -403,8 +403,8 @@ fn ownership_errors_are_reported_beside_type_errors_elsewhere() {
     // `Sample`.
     assert!(reports(&stderr, &format!("`p` {}", moved(41)), "--> main.sv:42:10"), "stderr: {stderr}");
     // `both` has a type error of its own, `caller` calls `odd`, whose
-    // signature broke, and `broken.sv` does not parse: none of them reports
-    // its use after a move.
+    // signature broke, and `thrice` holds a parse error: none of them
+    // reports its use after a move.
     assert!(!stderr.contains("main.sv:17:9"), "stderr: {stderr}");
     assert!(!stderr.contains("main.sv:28:9"), "stderr: {stderr}");
     assert!(!stderr.contains("broken.sv:7"), "stderr: {stderr}");
@@ -425,6 +425,135 @@ fn ownership_errors_are_reported_beside_type_errors_elsewhere() {
         assert!(!stderr.contains(&moved(16)), "{backend}: {stderr}");
         assert!(!stderr.contains(&moved(27)), "{backend}: {stderr}");
         assert!(!target.exists() || fs::read_dir(&target).unwrap().next().is_none(), "{backend} emitted code");
+    }
+}
+
+/// The file `a_parse_error_hides_its_declaration_only` analyses: a struct
+/// and a fn that do not parse, a fn with a type error, a fn with a use after
+/// a move, and a fn whose signature names the struct that did not parse.
+const PARSE_SCOPED: &str = "\
+struct Point {
+    x: Int,
+    y: = 3,
+}
+
+struct Bag {
+    items: List<Int>,
+}
+
+fn broken() -> Int {
+    const z = 1
+    return z
+}
+
+fn typed() -> Int {
+    let q: Int = \"nope\"
+    return q
+}
+
+fn moved() -> Int {
+    let items = List<Int>()
+    let bag = Bag { items }
+    let n = items.size()
+    return n
+}
+
+fn uses(p: Point) -> Int {
+    return p.x
+}
+
+fn main() {
+}
+";
+
+// [diag-parse-scope] [cli-analyze] A parse error hides the diagnostics of the
+// declaration it lies in, not of its file: `typed`'s type error and `moved`'s
+// use after a move (with its unused-binding warning) are reported beside the
+// two parse errors. `broken` reports nothing past its parse error (no
+// unresolved `z`, no missing return), and `uses` nothing about `Point`, which
+// did not parse. A build still fails on the parse errors.
+#[test]
+fn a_parse_error_hides_its_declaration_only() {
+    let dir = src_dir("parse_scoped");
+    fs::write(dir.join("main.sv"), PARSE_SCOPED).unwrap();
+    let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "stderr: {stderr}");
+    let reported: Vec<&str> = stderr.lines().filter(|l| l.starts_with("error: ") || l.starts_with("warning: ")).collect();
+    let expected = [
+        ("error: expected identifier, found `=`", "--> main.sv:3:8"),
+        ("error: expected expression, found `const`", "--> main.sv:11:5"),
+        ("error: expected `Int`, found `Str`", "--> main.sv:16:18"),
+        ("warning: `bag` is never used", "--> main.sv:22:9"),
+        ("error: `items` cannot be used here: it was consumed (moved) at line 22", "--> main.sv:23:13"),
+    ];
+    assert_eq!(reported.len(), expected.len(), "stderr: {stderr}");
+    for (what, at) in expected {
+        assert!(reported.iter().any(|l| l.starts_with(what) && l.ends_with(at)), "missing {what} {at}: {stderr}");
+    }
+    assert!(stderr.contains("4 errors, 1 warning"), "stderr: {stderr}");
+
+    for backend in ["rust", "kotlin"] {
+        let target = dir.join(format!("out_{backend}"));
+        let out = salvo(&["compile", "--backend", backend, "--src", dir.to_str().unwrap(), "--target", target.to_str().unwrap()]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{backend}: {stderr}");
+        assert!(stderr.contains("aborting due to 2 parse errors"), "{backend}: {stderr}");
+        assert!(!target.exists() || fs::read_dir(&target).unwrap().next().is_none(), "{backend} emitted code");
+    }
+}
+
+// [diag-parse-scope] What a parse error hides past its own declaration: a
+// broken `import` hides its file (what it named is unknown); a struct or
+// handler that does not parse is skipped to its closing brace, so its
+// members (`get`, `bump`, reading `total`) report nothing of their own, while
+// a misuse of the effect's `bump`, which still parses, is reported; and a
+// program-level expansion error (a refused stamp) hides its file, the IR's
+// findings too. Another file's type error is still reported.
+#[test]
+fn a_parse_error_hides_no_more_than_it_must() {
+    let dir = src_dir("parse_scoped_more");
+    fs::write(dir.join("main.sv"), "fn main() {\n}\n").unwrap();
+    fs::write(
+        dir.join("imports.sv"),
+        "import std.core.\n\nfn typed() -> Int {\n    let q: Int = \"nope\"\n    return q\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("spill.sv"),
+        "struct P {\n    x: = 1,\n\n    fn get(p: P) -> Int {\n        return p.x + nothing\n    }\n}\n\n\
+         effect Count {\n    fn bump(n: Int) -> None\n}\n\n\
+         handler Counter for Count {\n    state {\n        total: = 0\n    }\n\n    \
+         fn bump(n: Int) -> None {\n        total = total + n\n    }\n}\n\n\
+         fn typed() -> Int {\n    let q: Int = \"nope\"\n    return q\n}\n\n\
+         fn misuse() [Count] {\n    bump(1, 2)\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("stamp.sv"),
+        "struct F { f: Int }\n\n\
+         comptime fn never<T is Struct>(v: T) -> Str => v {\n    refuse!(\"never\")\n    return \"x\"\n}\n\n\
+         fn shown(v: F) -> Str by never\n\n\
+         struct Bag {\n    items: List<Int>,\n}\n\n\
+         fn moved() -> Int {\n    let items = List<Int>()\n    let _bag = Bag { items }\n    return items.size()\n}\n\n\
+         fn typed() -> Int {\n    let q: Int = \"nope\"\n    return q\n}\n",
+    )
+    .unwrap();
+    let out = salvo(&["analyze", "--src", dir.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "stderr: {stderr}");
+    let reported: Vec<&str> = stderr.lines().filter(|l| l.starts_with("error: ") || l.starts_with("warning: ")).collect();
+    let expected = [
+        ("error: expected identifier, found `fn`", "--> imports.sv:3:1"),
+        ("error: expected identifier, found `=`", "--> spill.sv:2:8"),
+        ("error: expected identifier, found `=`", "--> spill.sv:15:16"),
+        ("error: expected `Int`, found `Str`", "--> spill.sv:24:18"),
+        ("error: no matching overload for `bump(Int, Int)`", "--> spill.sv:29:5"),
+        ("error: `F` refused: never", "--> stamp.sv:8:23"),
+    ];
+    assert_eq!(reported.len(), expected.len(), "stderr: {stderr}");
+    for (what, at) in expected {
+        assert!(reported.iter().any(|l| l.starts_with(what) && l.ends_with(at)), "missing {what} {at}: {stderr}");
     }
 }
 

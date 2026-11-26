@@ -172,10 +172,9 @@ fn analyze_with(
     parse: &[FileDiagnostic],
     mut cache: Option<(&[usize], &mut IrCache)>,
 ) -> (Vec<FileDiagnostic>, super::Decision) {
-    let mut gate = super::gate::Gate::new(program, &resolution.decls, &checked.errors);
-    for d in parse.iter().filter(|d| d.is_error()) {
-        gate.break_file(d.file);
-    }
+    // [diag-parse-scope] A parse error breaks the declaration it lies in, as
+    // a checker error does, not its whole file.
+    let gate = super::gate::Gate::new(program, &resolution.decls, checked.errors.iter().chain(parse));
     // Analyze only the user's own modules, and std's **on-disk** ones — the
     // files of std being developed [std-shadow], whose analyses are the
     // developer's to see (2026-10-30: a discharger with its `discard` taken

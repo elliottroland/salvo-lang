@@ -18445,9 +18445,13 @@ replaced the working document TESTING.md).
     containing the error breaks: inside a fn's body, or a handler member's
     (or `init`'s), the body; anywhere else in a declaration, its interface (a
     fn's signature; a struct, type, effect, qualifier or `fns`
-    declaration; a handler outside its member bodies). An error in an
-    import, in no declaration (a module-level `use`), or past the file's end,
-    and any parse or expansion error of the file, breaks the whole file.
+    declaration; a handler outside its member bodies). A parse or expansion
+    error is placed the same way [diag-parse-scope]; one in the text of a
+    declaration the parser dropped breaks nothing (nothing of it was built,
+    and what names it breaks by its own error). An error in an import, in
+    no declaration (a module-level `use`), past the file's end, or at an
+    expanded node, and any error in a file with an import that did not
+    parse, breaks the whole file.
   * **The builder** builds a broken declaration's interface only (no body,
     no field default, no state initializer or mailbox) and a broken file not
     at all (`build_program_gated`).
@@ -19099,16 +19103,14 @@ replaced the working document TESTING.md).
   code (std's aside [diag-std-hidden]). Exit code is nonzero iff any diagnostic is an error.
   * Analysis is **unconditionally** backend-neutral: nothing
     backend-specific remains to load, so there is no `--backend` option.
-  * Resolve/check always run, even with parse errors — a broken file
-    must not suppress diagnostics elsewhere. Parse-broken files
-    participate with their recovered ASTs (their parsed declarations
-    still resolve for other files) but contribute only their parse
-    diagnostics; their resolution/checker diagnostics are dropped
-    (recovered ASTs cascade nonsense).
+  * Resolve/check always run, even with parse errors — a parse error
+    must not suppress the diagnostics of what parsed. A file with a parse
+    error takes part with its recovered AST, and only the diagnostics the
+    parse error makes unreliable are dropped [diag-parse-scope].
   * The IR analyses (use after move, linear flow and leaks) run per
-    declaration [ir-analyze]: every declaration with no error of its own, in
-    a file that parses, reports them beside the other declarations' errors,
-    listed after the checker's.
+    declaration [ir-analyze]: every declaration with no error of its own
+    (a parse error included) reports them beside the other declarations'
+    errors, listed after the checker's.
   * `--format json` prints a JSON array of
     `{file, line, col, start, end, severity, message}` objects to
     stdout (line/col 1-based, start/end byte offsets); text mode
@@ -19124,6 +19126,42 @@ replaced the working document TESTING.md).
     (`salvo_core::timing`; 2026-10-20, the pipeline record step 1).
     `tools/lsp-timing.py` drives the language server through a few edits
     and prints the same timings for each edit's analysis.
+* [diag-parse-scope] **A parse error hides the diagnostics of the
+  declaration it lies in, not of its file** (2026-11-26, from the user's
+  demo). The parser recovers per statement and per declaration, so the rest
+  of a file is resolved, checked and analysed; what `salvo analyze` and the
+  language server report beside a parse error (`ir::gate::ParseShadow`,
+  applied in `analysis.rs`):
+  * nothing else from the top-level declaration it lies in: a dropped
+    statement's names, or a missing return at the fn's name, are its
+    consequences;
+  * nothing that names (`` `P` `` in the message) a declaration whose
+    interface a parse error broke, or one the parser dropped
+    (`Module::dropped`: the text recovery skipped, with every name a
+    declaration keyword there introduces) when nothing else in the program
+    declares that name (a declaration, an effect's or a handler's member): "unknown type `P`" follows from `struct P` not
+    parsing, while a dropped overload's name still resolves to the others.
+    A doc example's names hide only in that example;
+  * nothing from the file when a parse error lies in no declaration it can
+    place (a module-level `use`, the file's end), when an `import` of the
+    file did not parse (what it named is unknown), or when the
+    program-level expansion (comptime) reported an error in it, which may
+    leave stamped fns no text declares — the IR analyses' findings
+    included. A diagnostic at an expanded node is hidden when its file
+    holds a parse error;
+  * everything else: the other declarations' resolution, checker and IR
+    diagnostics. The IR analyses take the parse errors into their gate as
+    they take the checker's [ir-analyze].
+  * Recovery from a declaration that did not parse skips the braces it
+    opened to the `}` closing them, so a broken struct's attached fns or a
+    broken handler's members are not read as declarations of their own;
+    with that `}` missing, it stops before the next declaration written at
+    the start of a line (a member never is), so an unclosed `{` does not
+    swallow the rest of the file. Outside braces it stops before a
+    declaration keyword, or before a contextual modifier (`export`,
+    `comptime`, …) at the start of a line.
+  The parse errors themselves still fail `salvo compile`, `build` and
+  `run`, which stop after parsing and report them alone.
 * [diag-std-hidden] **Diagnostics located in the embedded standard library
   are not shown** (user decision 2026-10-14, ROADMAP 0s): std is a fixed
   point the program works around, so a std position is never the program's

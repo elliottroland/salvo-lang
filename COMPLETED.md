@@ -159,6 +159,84 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — A parse error hides its own declaration's diagnostics, not its file's ([diag-parse-scope] [cli-analyze] [ir-analyze])
+
+ROADMAP §0cf, from the user's demo: a `const` line (not yet syntax) left the
+editor and `salvo analyze` showing that parse error alone, though the parser
+recovers per statement and per declaration and the file was checked.
+`analysis.rs` dropped every resolution and checker diagnostic of a file with
+a parse error, and `ir::analyze` broke the whole file in its gate
+(`gate.break_file`, now removed).
+
+- **What is hidden now** (`ir::gate::ParseShadow`, applied in `analysis.rs`
+  after the IR analyses, so their gate still reads every checker error):
+  the checker diagnostics inside the top-level declaration a parse error
+  lies in (the whole declaration, not only its body: a dropped statement
+  can make a missing return, reported at the fn's name); those naming
+  (`` `P` `` in the message) a declaration whose interface a parse error
+  broke, or one the parser dropped when no other declaration of the
+  program has that name, an effect's or a handler's member included (the
+  review's: a dropped `fn Json.to_str` would
+  otherwise hide every other `to_str`'s errors; a doc example's names hide
+  in that example only); and a file's all, as before, when a parse error
+  lies in no declaration (a module-level `use`, the file's end), an
+  `import` of it did not parse (the review found a broken import cascading
+  over its file), or the program-level expansion reported an error there
+  (a failed stamp leaves fns no text declares, whose uses would report) —
+  the IR's findings included, which the review found still shown. A
+  diagnostic at an expanded node is hidden when its file holds a parse
+  error. Agent's call: names match the last segment of a dotted name,
+  anywhere in the program, so a message naming an unrelated `P` beside a
+  broken `struct P` is hidden too (fewer diagnostics, never a cascade).
+- **Dropped declarations are recorded**: `Module::dropped`
+  (`salvo_syntax::ast::DroppedItem`, not in the debug form, so no
+  snapshot moved) holds the text recovery skipped after a declaration
+  `parse_item` could not build, every name a declaration keyword there
+  introduces, and whether it was an `import`. A struct with a broken field
+  is dropped whole, so its uses report `unknown type`; the names are what
+  hide that.
+- **Recovery skips a broken declaration's braces** (the review's):
+  `parse_struct` and `parse_handler` consume the `{` before failing, and
+  `recover_to_item_start` stopped at the next `fn`, so an attached fn
+  after a broken field, or a handler's members after a broken state field,
+  became top-level fns reporting unknown names. `recover_to_item_start_from`
+  counts the braces the declaration opened and skips to the `}` closing
+  them, taking it and stopping there (the second review: scanning on past
+  it ate a namespace's `}` and the next declaration's `export`). With the
+  `}` missing it stops before a declaration keyword or contextual modifier
+  at the start of a line, which no member is (the second review: an
+  unclosed struct swallowed the rest of the file). Outside braces a
+  contextual modifier at a line's start now stops it too, so `export fn`
+  after a broken declaration keeps its `export`.
+- **The IR gate** places parse errors as it places the checker's
+  (`Gate::new` over both); one in a dropped declaration's text breaks
+  nothing, and an expanded node's, one in no declaration, or any in a file
+  with a broken import still breaks the file. Program-level expansion
+  errors, which `analyze_with` cannot tell from parse errors, are placed
+  the same way: safe for the IR, since what uses a failed stamp has its own
+  checker error, and their files' IR findings are not reported.
+- `salvo compile`, `build` and `run` are unchanged: they stop after parsing
+  and report the parse errors alone, failing the build.
+- The demo (`demo/demo.sv`, copied) now reports, beside the line-74 parse
+  error in `to_str(json: Json.Array)`, the two `Mut` errors at the actor's
+  `send fn do_something(t: Mut Person)` (line 11), the `todo!()` and
+  `type?(key)` warnings, and `value`'s use after a move in `next_object`
+  (line 197); nothing else from `to_str`.
+- Tests: `a_parse_error_hides_its_declaration_only` in `analyze_tests.rs`
+  (also: both backends' `compile` still fail on the parse errors) and in
+  `lsp_tests.rs` (the same file: a struct and a fn that do not parse, a
+  type error, a use after a move, and a fn whose signature names the
+  struct); `a_parse_error_hides_no_more_than_it_must` (`analyze_tests.rs`:
+  a broken import, a broken struct with an attached fn and a broken
+  handler beside a misuse of the effect's member, a refused stamp beside a
+  use after a move); `a_dropped_declaration_records_its_names`,
+  `a_dropped_struct_keeps_its_members` and
+  `recovery_from_a_broken_declaration_ends_at_its_own_close` (an unclosed
+  struct, a broken struct last in a namespace, one before `export fn`) in
+  `parser_tests.rs`.
+  `hover_shows_no_undecided_projection` puts its parse error inside the fn
+  it hovers, since another fn's no longer leaves it unwalked.
+
 ### 2026-11-26 — Two LSP defects from the user's demo: a written local's hover, and dot completion over the program's structs ([fate-link] [fate-move-mode] [lsp-completion] [fn-member-call])
 
 The user's JSON demo (`demo/demo.sv`, `next_object`) showed both.
@@ -207,8 +285,9 @@ The user's JSON demo (`demo/demo.sv`, `next_object`) showed both.
   file is still checked, so hover and completion work. But
   `analysis.rs` drops every resolution and checker diagnostic of a file
   with a parse error, and `ir::analyze` gates the whole file
-  (`gate.break_file`), so the editor shows the parse error alone. Scoping
-  both to the item holding the error is ROADMAP §0cf.
+  (`gate.break_file`), so the editor shows the parse error alone. Fixed
+  the same day (the entry above: "A parse error hides its own declaration's
+  diagnostics, not its file's").
 
 ### 2026-11-26 — A struct handing its fns places of several roots takes them as one bundle on Rust (U7 of the 2026-11-26 batch; the model's point 16 ("Design record: roots in types"), [rs-root-bundle] [rs-slot-root])
 
@@ -9512,8 +9591,9 @@ a `:`.
   `col-no-literal:brace-literal` from `messages.rs`. `parse_brace_expr` is
   now a struct literal or a block, nothing else.
 - **What a slip reports now**, one error each, the parser recovering to
-  parse the statements after it (a parse error stops the file's checking,
-  as before): `{1, 2}`, `let s = {1, 2, 3}` and `{f(a), b}` are
+  parse the statements after it (a parse error then stopped the file's
+  checking; since 2026-11-26 it hides its own declaration's only):
+  `{1, 2}`, `let s = {1, 2, 3}` and `{f(a), b}` are
   `syntax-expected:expression` at the `,`; `{"a": 1}` is
   `qual-retype:missing-qualifiers`, since `e: Q` is the re-typing statement
   [qual-retype] and the literal type `1` names no qualifier. `[1, 2]` was
@@ -59375,7 +59455,8 @@ snapshot diffs.
   run `ir::analyze`, on a declaration with no checker error of its own.**
   Gating is per declaration since R8 piece 9 [ir-analyze]: an error in the
   same fn hides its flow diagnostics, and so does one in the signature of a
-  fn it calls or in a type it names, or any parse error in its file. Until
+  fn it calls or in a type it names, or a parse error in the same top-level
+  declaration (any parse error in its file until 2026-11-26). Until
   then an error anywhere in the program did, and several tests were split
   for it.
 

@@ -3758,3 +3758,77 @@ fn one_of_roots_are_separated_by_a_bar() {
         assert!(diagnostics.iter().any(|d| d.id == Some("proj-root-slot:one-of-not-a-place")), "{root}: {diagnostics:?}");
     }
 }
+
+/// [diag-parse-scope] A declaration the parser cannot build is recorded with
+/// the text recovery skipped and the names declared there, the last segment
+/// of a dotted one; the declarations around it parse as usual.
+#[test]
+fn a_dropped_declaration_records_its_names() {
+    let source = "fn before() {\n}\n\nstruct P {\n    y: = 3,\n}\n\nfn Json.to_str(j: Int -> Str {\n}\n\nfn after() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    assert!(diagnostics.iter().any(|d| d.is_error()));
+    let names: Vec<&str> = module.dropped.iter().flat_map(|d| d.names.iter().map(String::as_str)).collect();
+    assert_eq!(names, ["P", "to_str"], "{:?}", module.dropped);
+    let p = &module.dropped[0];
+    assert_eq!(&source[p.span.start as usize..p.span.start as usize + 8], "struct P");
+    let kept: Vec<String> = module
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            salvo_syntax::ast::Item::Fn(f) => Some(f.name.name.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept, ["before", "after"]);
+}
+
+/// [diag-parse-scope] A struct that does not parse is skipped to its closing
+/// brace: an attached fn after the broken field is not read as a top-level
+/// fn, and the brace is no stray item of its own.
+#[test]
+fn a_dropped_struct_keeps_its_members() {
+    let source = "struct P {\n    x: = 1,\n\n    fn get(p: P) -> Int {\n        return p.x\n    }\n}\n\nfn after() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    assert_eq!(diagnostics.iter().filter(|d| d.is_error()).count(), 1, "{diagnostics:?}");
+    assert_eq!(module.items.len(), 1);
+    assert!(matches!(&module.items[0], salvo_syntax::ast::Item::Fn(f) if f.name.name == "after"));
+    assert_eq!(module.dropped.len(), 1);
+    assert_eq!(module.dropped[0].names, ["P", "get"]);
+    assert!(!module.dropped[0].import);
+}
+
+/// [diag-parse-scope] Recovery from a broken declaration ends at the brace
+/// closing it, or, with that brace missing, before the next declaration
+/// written at the start of a line: an unclosed struct does not swallow the
+/// declarations after it, a broken one last in a namespace leaves the
+/// namespace's `}` to it, and the next declaration keeps its modifiers.
+#[test]
+fn recovery_from_a_broken_declaration_ends_at_its_own_close() {
+    let fn_names = |module: &salvo_syntax::ast::Module| -> Vec<String> {
+        module
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                salvo_syntax::ast::Item::Fn(f) => Some(format!("{}{}", if f.exported { "export " } else { "" }, f.name.name)),
+                salvo_syntax::ast::Item::Struct(s) => Some(format!("struct {}", s.name.name)),
+                _ => None,
+            })
+            .collect()
+    };
+    let errors = |d: &[salvo_syntax::Diagnostic]| d.iter().filter(|d| d.is_error()).count();
+    let unclosed = "struct P {\n    x: Int,\n\nstruct Q {\n    y: Int\n}\n\nfn typed() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(unclosed);
+    assert_eq!(errors(&diagnostics), 1, "{diagnostics:?}");
+    assert_eq!(fn_names(&module), ["struct Q", "typed"]);
+    assert_eq!(module.dropped[0].names, ["P"]);
+
+    let modifiers = "struct P {\n    x: = 1,\n}\nexport fn g() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(modifiers);
+    assert_eq!(errors(&diagnostics), 1, "{diagnostics:?}");
+    assert_eq!(fn_names(&module), ["export g"]);
+
+    let nested = "namespace N {\n    fn a() {\n    }\n\n    struct P {\n        x: = 1,\n    }\n}\n\nfn after() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(nested);
+    assert_eq!(errors(&diagnostics), 1, "{diagnostics:?}");
+    assert!(fn_names(&module).contains(&"after".to_string()), "{:?}", fn_names(&module));
+}

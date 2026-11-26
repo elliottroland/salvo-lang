@@ -644,6 +644,60 @@ fn ownership_errors_show_beside_a_type_error() {
     );
 }
 
+/// [diag-parse-scope] [cli-lsp] A parse error hides its own declaration's
+/// diagnostics, not its file's: the editor shows `typed`'s type error and
+/// `moved`'s use after a move beside the parse errors in `broken` and
+/// `Point`, and nothing past them from `broken` or about `Point` (which did
+/// not parse) at `uses`. The same file as `salvo analyze`'s
+/// `a_parse_error_hides_its_declaration_only`.
+#[test]
+fn a_parse_error_hides_its_declaration_only() {
+    let source = "\
+struct Point {
+    x: Int,
+    y: = 3,
+}
+
+struct Bag {
+    items: List<Int>,
+}
+
+fn broken() -> Int {
+    const z = 1
+    return z
+}
+
+fn typed() -> Int {
+    let q: Int = \"nope\"
+    return q
+}
+
+fn moved() -> Int {
+    let items = List<Int>()
+    let bag = Bag { items }
+    let n = items.size()
+    return n
+}
+
+fn uses(p: Point) -> Int {
+    return p.x
+}
+
+fn main() {
+}
+";
+    let (_lsp, _uri, params) = open_main("lsp_parse_scoped", source);
+    let diags = params["diagnostics"].as_array().unwrap();
+    let mut lines: Vec<(u64, u64)> =
+        diags.iter().map(|d| (d["range"]["start"]["line"].as_u64().unwrap(), d["severity"].as_u64().unwrap())).collect();
+    lines.sort();
+    // 0-based: the two parse errors (2, 10), the type error (15), the unused
+    // `bag` (21, a warning) and the use after a move (22).
+    assert_eq!(lines, vec![(2, 1), (10, 1), (15, 1), (21, 2), (22, 1)], "diagnostics: {diags:?}");
+    let moved = diags.iter().find(|d| d["range"]["start"]["line"] == json!(22)).unwrap();
+    assert!(moved["message"].as_str().unwrap().contains("`items` cannot be used here: it was consumed (moved)"), "diagnostics: {diags:?}");
+}
+
 #[test]
 fn code_actions_offer_import_quickfix() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_code_action");
@@ -5212,8 +5266,8 @@ fn param_field(b: Box) -> Int {
     assert_eq!(ty_line(&h), "Str in b", "{h}");
 }
 
-/// [fate-move-mode] Where the flow pass walks no body (a file that does not
-/// parse, a fn with a type error) it decides no binding's mode, so one that
+/// [fate-move-mode] Where the flow pass walks no body (a fn holding a parse
+/// error or a type error) it decides no binding's mode, so one that
 /// may take ownership presents its type alone (it may well own its value),
 /// a written type is shown as written, and one that cannot take ownership
 /// (a kept parameter's field) is still a projection.
@@ -5232,15 +5286,12 @@ fn moved() -> Str {
 ";
     let broken = head.to_string() + "    let other: Str = b.value
     return key
+    const x = 1
 }
 
 fn param_field(b: Box) -> Int {
     let view = b.value
     return view.size()
-}
-
-fn broken() {
-    const x = 1
 }
 ";
     let (mut lsp, uri, params) = open_main("lsp_hover_broken_file", &broken);
@@ -5249,7 +5300,7 @@ fn broken() {
         let h = hover(&mut lsp, id, &uri, line, ch);
         assert_eq!(h.lines().nth(1), Some("Str"), "{line}:{ch}: {h}");
     }
-    let h = hover(&mut lsp, 5, &uri, 14, 8);
+    let h = hover(&mut lsp, 5, &uri, 15, 8);
     assert_eq!(h.lines().nth(1), Some("Str in b"), "{h}");
     let mistyped = head.to_string() + "    let n: Int = \"no\"
     return key

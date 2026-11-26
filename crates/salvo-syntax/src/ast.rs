@@ -61,6 +61,23 @@ pub struct Module {
     /// does not refuse them again [proj-body-roots] (equal whatever it
     /// holds, and not in the debug form).
     pub refused_slots: crate::roots::RefusedSlots,
+    /// [diag-parse-scope] The declarations the parser could not build: the
+    /// text it skipped to the next item, and the names declared there. Not
+    /// in the debug form.
+    pub dropped: Vec<DroppedItem>,
+}
+
+/// [diag-parse-scope] A declaration the parser dropped: from its first token
+/// to where recovery stopped, and every name a declaration keyword in that
+/// text introduces (`struct P`, `fn Json.to_str` gives `to_str`), so what
+/// names a dropped declaration can be told from what is wrong on its own.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct DroppedItem {
+    pub span: Span,
+    pub names: Vec<String>,
+    /// An `import`: what it would have brought into scope is unknown, so
+    /// nothing else of its file is reliable.
+    pub import: bool,
 }
 
 impl Default for Module {
@@ -75,6 +92,7 @@ impl Default for Module {
             trivia: Default::default(),
             written_sigs: Default::default(),
             refused_slots: Default::default(),
+            dropped: Vec::new(),
         }
     }
 }
@@ -82,7 +100,7 @@ impl Default for Module {
 /// The tree, without the numbering (`node_ranges`): what the parser made.
 impl fmt::Debug for Module {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _ } = self;
+        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _, dropped: _ } = self;
         f.debug_struct("Module").field("docs", docs).field("items", items).field("uses", uses).field("namespaces", namespaces).finish()
     }
 }
