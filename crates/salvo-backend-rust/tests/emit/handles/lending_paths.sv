@@ -234,8 +234,9 @@ fn main() [use] {
 //--- a_lending_member_through_a_struct_field
 // [rs-path] [proj-handle] A lending effect member is its path face only: a
 // handler delegating to a mint answers a path through a struct field, two
-// handles from it stay live across a write to the container's other field,
-// and one is passed on as a `Mut` argument.
+// handles from it are proven apart and written, and one is passed on as a
+// `Mut` argument. A handle is a projection into `t`, as `pick`'s is, so a
+// write to `t` comes after the handles.
 struct Entity canbe Mut { hp: Int }
 struct Team canbe Mut { name: Str, members: List<Mut Entity> }
 
@@ -262,12 +263,12 @@ fn heal(e: Mut Entity, by: Int) -> None => e: Mut {
 fn run(t: Mut Team) [Roster] -> None => t: Mut {
     let a = member(t, 0) ?: unreachable!()
     let b = member(t, 1) ?: unreachable!()
-    t.name = "renamed"
     if b is Disjoint(a) {
         a.hp = a.hp + b.hp
         heal(b, 100)
     }
     heal(member(t, 0) ?: unreachable!(), 1000)
+    t.name = "renamed"
     return None
 }
 

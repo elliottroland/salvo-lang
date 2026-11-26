@@ -646,10 +646,6 @@ before the build is at the end ("Before the build").
 Each item below was a question for the user, decided 2026-11-26, and is being built (batch U2–U7,
 `notes/batch-2026-11-26.md`); the package that builds it removes its entry.
 
-- **Places at an effect-member call** (WP-G's call 2b; decided 2026-11-26,
-  being built (batch U5)): a member call whose declared signature hands
-  out places answers places, as a fn call does; Rust refuses with an id
-  where it cannot render through a handler.
 - **The root bundle** (user, 2026-11-21; decided 2026-11-26, being built
   (batch U7)): `It(?i)` given a struct type with several roots
   (`rs-slot-root:two-roots`) gets one parameter per call whose Rust type is
@@ -662,6 +658,16 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
 #### Open defects and gaps
 
 **Checker: roots and fate links.**
+
+- **A locator over a struct's field is ended by a write to a sibling
+  field** (found by U5, 2026-11-26; a false refusal, fns and effect
+  members alike): `let a = pick(t, 0) ?: unreachable!()` over `fn pick(t:
+  Team, i: Int) -> (Mut Entity in t)? => t { return get(t.members, i) }`,
+  then `t.name = "renamed"`, then `a.hp = 1` is `fate-poison:shared-root`:
+  the call views `t` whole (`view_part` finds no part for a struct
+  parameter), so any write to `t` ends it. A member's declaration cannot
+  say which field it answers from; a fn's body could. Not probed: whether
+  the flow pass's paths could keep `name` apart from `members`.
 
 - **To probe: a call's read-only parameter widens a list of writable
   lists** (found reviewing U3, 2026-11-26): `arg_fits_param` lets a kept
@@ -905,6 +911,18 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
 
 **Rust backend** (each refusal below is of a program the checker accepts
 and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
+
+- **A write through what an effect member's step hands out**
+  (U5, 2026-11-26) is `rs-iter-place:unsupported`: the member is called
+  through its handler, which steps a walk holding a borrow of the list,
+  and a member generic in what it walks is not dispatched at all on Rust
+  ("has its own generic parameters"), so no member is handed a walk of
+  positions; reads render. The same holds of a concrete step fn
+  (`own_step(p: Mut ListIter<Mut Player>(?l))`). Rendering it needs a
+  member generic in what it walks, dispatched with the positions' type
+  (or the root bundle, U7, through the handler). Repro:
+  `crates/salvo-cli/tests/run/effects/members_hand_out_places.sv`'s
+  Kotlin-only programs.
 
 - **`Idx` over an array measured by name** (WP-M left; engineering, user
   2026-11-26, batch U6): the Rust backend's `Idx` `qualifies` test over an
@@ -1158,6 +1176,33 @@ what programs are accepted (2026-11-26), for the user to confirm:
   but a named fn whose parameter is `Mut` is refused there
   (`call-resolve:no-overload`); naming the parameters (`(acc: A, x: T)`)
   would grant it.
+
+#### U5's agent's calls
+
+Calls U5 (D4, effect members hand out places like functions) took that
+change what programs are accepted (2026-11-26), for the user to confirm:
+
+- **A member a `platform handler` serves hands out no places**, as a
+  `platform fn` does not (`hands_out_places`): over `platform handler
+  HostStepper() for Stepper`, `b.hp = 20` through `step(it)`'s answer is
+  `proj-handle:no-place-write`. [platform-proj] trusts a host locator
+  (`-> Mut X in c`); a host *step* would be the first host place handed
+  out of a walk, so it is left out until asked for.
+- **A derived-return member's result is linked as a fn's is**: before, a
+  member whose result names a parameter (`fn find(es: List<Mut P>) ->
+  (Mut P in es)? => es`) recorded no borrow, so its handle had no fate
+  link (`add(squad, …)` left it standing) and its type kept the member's
+  parameter name (`(Mut P in es)?`, an internal error unless the caller's
+  local was also called `es`). Now its roots are the argument's and it
+  views it, as `pick(t, i) -> (Mut E in t)?` does. So a write to `t`
+  (`t.name = "renamed"`) after two `member(t, i)` handles ends them, as it
+  ends `pick`'s; `a_lending_member_through_a_struct_field` (run data,
+  regressions, and the Rust emit data `handles/lending_paths.sv`, whose
+  comment said the two handles "stay live across a write to the
+  container's other field") moved its write after the handles. Whether a write to a
+  sibling field (`t.name`) should spare a handle into `t.members` is the
+  open item under "Checker: roots and fate links" above, for fns and
+  members alike.
 
 #### Transitional items the build left
 

@@ -380,6 +380,29 @@ let a = skip_one(it)
 if a is Emitted { a.hp = 50 }           // writes squad's second player
 ```
 
+An effect member is called as a function of its signature is, so a member
+declared that way hands out places too, through whichever handler serves
+it. The handler's body is checked against the declaration as a function's
+body is: it must answer what the view hands out. The exception is an effect
+a `platform handler` serves: its members are host code at every call, and a
+host answers values, never places, as a platform function does, so what
+such a step hands out is read only.
+
+```salvo
+effect Stepper {
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    => p: Mut
+}
+
+let b = step(it)
+if b is Emitted { b.hp = 20 }           // writes squad's element, through the handler
+```
+
+On Rust, a member's step is called through its handler, which steps a walk
+of elements rather than positions in the list: what it hands out can be
+read, and a write through it is refused there for now (the Kotlin backend
+runs it).
+
 A map's `iter` answers a `MapEntriesIter`, whose elements are the map's
 entries. The backends keep their native loop as a fast path for a `for`
 straight over a list, an array or a string: their spelling of

@@ -5757,6 +5757,15 @@ Conventions:
   only flowed in as *expected* types, so `log(true)` on `fn log(message:
   Str)` was accepted; until 2026-10-28 a member checked its own exact arity,
   so `log("hi")` against `fn log(msg: Str, level: Int = 1)` was refused.)
+  **Its result is a fn's** (user decision 2026-11-26, D4): the roots its
+  declared result names by a parameter are the call's arguments' roots
+  [proj-root-subst] (`find(squad)` over `fn find(es: List<Mut P>) -> (Mut
+  P in es)? => es` is `(Mut P in squad)?`), a derived-return result views
+  the argument it derives from, so a change to that argument poisons it
+  [proj-readonly-return], and a member handing out places answers places
+  [iter-hands-out]. (Until 2026-11-26 a member's result roots kept the
+  member's parameter names and a derived-return member's result had no
+  fate link at all, so `add(squad, …)` left its handle standing.)
 * [call-type-args] A generic call's type arguments must be **determined**.
   In order: an explicit list (`Mut List<Int>()`) pins them; otherwise
   the arguments bind them by unification (a variadic tail's included: an
@@ -15345,12 +15354,22 @@ between endpoints and delivers what arrives into the scheduler.
   (`slice(list: Mut List<T>) -> Mut Array<…> in list`). A
   fn called `next` whose result lies elsewhere (`next(h: Mut Holder<T>) ->
   Emitted (T in h) | Finished`, into a holder that owns its list, no
-  view) hands out none. The fact holds of every fn kind's declaration; an
-  effect member's call answers no place, since its result holds its
-  declared lends, no view. `check::hands_out_places` is the one
-  definition: the checker asks it at a call ([iter-yield-proj]), and the IR
-  carries it as `FnDecl::hands_out_places` (the parameter's index) for the
-  backends. Whether a call answers a place still depends on what it is
+  view) hands out none. The fact holds of every fn kind's declaration,
+  and **an effect member is called as a fn of its signature is** (user
+  decision 2026-11-26, D4: "we should treat members like functions"): a
+  member call whose member declaration has the fact answers places exactly
+  as a fn call does (`let b = step(it)` over `effect Stepper { fn step(p:
+  Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+  => p: Mut }` is a place in `squad`, written through), named by its
+  effect too (`step@Stepper(it)`) [effect-member-call]. A handler's
+  member body is checked against the declaration as a fn body is: it must
+  answer what the view hands out ([proj-readonly-return]). A member some
+  `platform handler` serves is host code at every call [platform-proj], and
+  hands out no places, as a `platform fn` does not. A member passed as a fn
+  value is a fn-typed value, as a fn is. `check::hands_out_places`
+  is the one definition: the checker asks it at a call ([iter-yield-proj]),
+  and the IR carries it as `FnDecl::hands_out_places` and
+  `Member::hands_out_places` (the parameter's index) for the backends. Whether a call answers a place still depends on what it is
   called with: a view of its roots only, over writable elements. What stays
   keyed on a name is the `for` protocol, which drives a subject through a
   member named `next` [iter-protocol], and the operator shapes

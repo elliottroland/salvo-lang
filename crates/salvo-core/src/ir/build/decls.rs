@@ -353,6 +353,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
                 implicit_params,
                 ret: m.return_type.as_ref().map(|t| ctx.written_ty(file_idx, t)).unwrap_or_else(Ty::none),
                 send: m.is_send,
+                hands_out_places: crate::check::hands_out_places(m),
                 result_check,
                 factories,
                 span: m.span,

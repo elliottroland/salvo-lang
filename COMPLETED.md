@@ -159,6 +159,81 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — An effect member hands out places as a fn does (U5 of the 2026-11-26 batch; [iter-hands-out] [effect-member-call] [proj-root-subst] [proj-readonly-return] [rs-iter-place])
+
+**User decision D4 (2026-11-26), verbatim:** "Agreed, we should treat
+members like functions." So a member call whose member declaration hands
+out places by its signature (`check::hands_out_places`) answers places
+exactly as a fn call does: `let b = step(it)` over `effect Stepper { fn
+step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) |
+Finished => p: Mut }` is a place in `squad`, and `b.hp = 20` writes it. It
+replaces WP-G's call G2b (2026-11-23: "a member call answers no place").
+
+What was built:
+
+- **Checker.** `finish_member_call` ends as a fn call does: the result's
+  roots that name the member's parameters are marked before the type
+  arguments come in and replaced by the arguments' roots
+  (`substitute_links` over `callee_root_marks` / `call_link_args`, as in
+  `resolve_named_call`); a derived-return member records the call's view
+  of the argument it derives from (`record_derived_view`, factored out of
+  the fn path, after `sync_root_bindings`, before `link_slot_sources`); and
+  `answers_places_in_roots` promotes the result where the member hands out
+  places. `links_for_value`'s "advancing a view of its roots poisons
+  nothing it handed out" read only fn declarations; it reads
+  `called_decl` (a fn's or the member's) now. `m@E(…)` takes the same path.
+  A handler's member body is checked against its declaration as a fn body
+  is (`proj-readonly-return:not-derived` for one answering a fresh value).
+  A member some `platform handler` serves is host code at every call
+  [platform-proj] and hands out no places, as a `platform fn` does not
+  (`hands_out_places` is `None` for one; found in review).
+- **Found building it, fixed (an agent's call, ROADMAP §0ce "U5's agent's
+  calls"):** a derived-return member (`fn find(es: List<Mut P>) -> (Mut P
+  in es)? => es`, a locator) recorded **no borrow**, so its handle had no
+  fate link (`add(squad, …)` after `let f = find(squad)` left `f`
+  standing), and its type kept the member's parameter name, `(Mut P in
+  es)?`, which the debug coverage check reported as an internal error
+  unless the caller's local was also called `es` (every existing test's
+  was). Both are a fn's now. So `t.name = "renamed"` after two `member(t,
+  i)` handles ends them, as it ends `pick(t, i)`'s;
+  `a_lending_member_through_a_struct_field` (run data and Rust emit data,
+  which meant the handles to survive a write to `t.name`) moved its write
+  after the handles (the over-strict view of a struct parameter is a new
+  open item, for fns and members alike).
+- **IR.** `Member::hands_out_places`, filled from the fact by the builder
+  (`ir/build/decls.rs`); the Rust emitter's two synthetic `Member`s carry
+  it or `None`.
+- **Rust.** A member is called through its handler, which steps a walk of
+  elements, never positions (a member generic in what it walks is not
+  dispatched on Rust at all), so a `let` of a member call that hands out
+  places is read through the walk's borrow (`iter_places`, `demote_refs`)
+  as a non-step fn's is, and a write through it is
+  `rs-iter-place:unsupported`, the id a concrete step fn already gets.
+  Before, the binding was typed `&mut` and rustc failed (E0308). Kotlin
+  runs every case.
+- **Actor and servant members.** An `actor effect`'s members are `send
+  fn`s, answering nothing, so they are untouched; a servant's synchronous
+  façade members are ordinary member calls and take the same path.
+- **Tests.** Check data `places/iterators.sv`:
+  `an_effect_members_step_hands_out_places` (a place, `m@E`, advancing
+  spares, a change poisons), `an_effect_members_step_over_read_only_elements_answers_no_place`,
+  `a_handler_member_handing_out_places_must_answer_one`,
+  `a_lending_members_handle_is_rooted_in_what_it_was_given`,
+  `a_platform_handled_members_step_hands_out_no_places`. Run data
+  `effects/members_hand_out_places.sv`: the decision's program (10, 20)
+  and the `step@Stepper` form on Kotlin, a read on both backends, a
+  locator member under another name on both. Emit data (Rust)
+  `effects/member_places.sv`: the refused write and the shared-borrow read.
+- **Docs.** LANGUAGE_SPEC [iter-hands-out] and [effect-member-call];
+  BACKEND_SPEC.rust.md [rs-iter-place]; Iterators.md (a member's step) and
+  Projections.md "Locators in effects". ROADMAP's "decided, being built"
+  entry is gone; the Rust gap is under §0ce's Rust backend list.
+- Two gpu-reviewer rounds (the platform-handler exception came from the
+  first). Suite: warm `cargo nextest run`, 818/818 (data cases only), 2m52
+  wall (170s in nextest) on the final tree, after a first run of 4m17 that
+  found the Rust emit data's copy of the moved regression case;
+  `modules/aws/check.sh` green, 1m42. No generated code or golden changed.
+
 ### 2026-11-26 — A callback is handed its argument as it is (U4 of the 2026-11-26 batch; [fn-callback-as-is] [rs-callback-as-is] [proj-generic-lend] [fate-poison] [rs-generic-proj])
 
 **User decision D3 (2026-11-26), verbatim:** "Since `each` says that what
@@ -56224,7 +56299,7 @@ whose refusal (`largest`) the user decided to render instead (batch U6).
 
 - **G1** "Hands out places" is a function of the written signature (`check::hands_out_places`, stored once as `FnDecl::hands_out_places`), no `Checked` table. (WP-G)
 - **G2** "Rooted in its view's slots": every root of a result arm is a slot the parameter's written type names, or the parameter itself when it is a struct or type variable written with root slots; the parameter written and declared `Mut`; a projection into an unslotted type-variable parameter has none. (WP-G)
-- **G2b** An effect member's declaration gets the fact too, but a member call answers no place (its result holds its declared lends): answering places at a member call is a change to member lends, **left for the user**. (WP-G)
+- **G2b** An effect member's declaration gets the fact too, but a member call answers no place (its result holds its declared lends): answering places at a member call is a change to member lends, **left for the user**. (WP-G) *(Superseded 2026-11-26 by D4, U5: a member call answers places as a fn call does.)*
 - **G3** Rust steps a walk of positions through any generic step shaped `Emitted T | Finished` over its one written parameter (`steps_positions`), not only std's. (WP-G)
 
 **WP-L**
@@ -57852,6 +57927,13 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **The debug root-coverage check passes a root by name when the caller has
+  a local of that name** (2026-11-26, U5): `check_link_coverage` accepts a
+  rootless `ValueRef` whose path names a local in scope, so a result type
+  that kept a *callee's* parameter name (`(Mut P in es)?` from an effect
+  member) passed whenever the test's caller also called its list `es`, and
+  every test did. Name test locals differently from the callee's
+  parameters when probing root substitution.
 - **A `Mut` projection that is no position cannot be annotated**
   (2026-11-26, U4): a written `Mut X in r` over one root lowers to a
   position (`ref`), so `//~ type[Mut Player in squad]` never matches a

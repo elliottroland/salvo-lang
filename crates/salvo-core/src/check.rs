@@ -6242,20 +6242,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [platform-proj] Whether some `platform handler` implements the effect
+    /// keyed `key`, which makes each of its members host code at every call.
+    /// [type-identity] By key: a handler's `for` names the effect as its own
+    /// file resolves it, and two modules may declare an effect of one name.
+    fn platform_handled(&self, key: &str) -> bool {
+        self.symbols.handlers.values().any(|h| h.platform && matches!(h.of.first(), Some(ast::Type::Named { base, .. }) if self.out.written_key(base) == key))
+    }
+
     /// [platform-check] Plans the checks of every value this module's platform
     /// surface receives from the host: a platform fn's result, and for an
     /// effect some platform handler implements, each member's result and
     /// each `Reply<T>` parameter's `T`. Refuses what cannot be checked or
     /// trusted, and warns where a check walks a collection (D10 C3).
     fn check_platform_boundary(&mut self, module: &'p Module) {
-        // [type-identity] By key: a handler's `for` names the effect as its own
-        // file resolves it, and two modules may declare an effect of one name.
-        let platform_handled = |key: &str, symbols: &Symbols<'p>, out: &Checked| {
-            symbols.handlers.values().any(|h| {
-                h.platform
-                    && matches!(h.of.first(), Some(ast::Type::Named { base, .. }) if out.written_key(base) == key)
-            })
-        };
         for item in &module.items {
             match item {
                 Item::Fn(f) if f.platform => {
@@ -6282,7 +6282,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.plan_factories(&ty, t.name.span);
                     }
                 }
-                Item::Effect(e) if platform_handled(self.symbols.key_or(e, &e.name.name), self.symbols, self.out) => {
+                Item::Effect(e) if self.platform_handled(self.symbols.key_or(e, &e.name.name)) => {
                     for f in &e.fns {
                         if let Some(rt) = &f.return_type {
                             let saved = self.enter_generics(&e.generics);
@@ -16734,9 +16734,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // view is a link held apart, so advancing an iterator
                     // poisons nothing it handed out.
                     let advances = self
-                        .out
-                        .call_decl(self.key(*span))
-                        .and_then(|k| self.fn_decl_by_key(k))
+                        .called_decl(self.key(*span))
                         .and_then(|f| f.params.get(idx))
                         .is_some_and(|p| crate::deduce::declared_quals(&p.ty).iter().any(|q| q == "Mut"));
                     let through_roots = borrow.kind == BorrowKind::View
@@ -18206,6 +18204,50 @@ impl<'p, 'r> Checker<'p, 'r> {
         match value {
             Expr::Call { args, .. } if args.len() == 1 => &args[0],
             _ => value,
+        }
+    }
+
+    /// [proj-readonly-return] [iter-hands-out] Records that a derived-return
+    /// call's result views the arguments the first projection of its
+    /// declared result names (a slot's, by the parameter writing it): a fn's
+    /// call, and a member's whose declaration hands out places.
+    fn record_derived_view(&mut self, decl: &'p FnDecl, args: &[&'p Expr], subst: &HashMap<String, Ty>, span: Span) {
+        // Every source of the *first* wholesale `proj` in the return type
+        // (`T in (a | b)`: a projection joined across branches is
+        // of both) [proj-anywhere].
+        // A type variable's own slot is no projection the result answers.
+        let own_slots = salvo_syntax::roots::own_slot_quals(decl);
+        let sources: Vec<usize> = decl
+            .return_type
+            .as_ref()
+            .map(|rt| {
+                proj_refs(rt)
+                    .into_iter()
+                    .find(|r| !r.from.is_empty() && !own_slots.contains(&r.span))
+                    // [proj-root-slot] A projection over slots the call
+                    // bound `None` answers an owned value (`mapping`'s
+                    // `Emitted (U in ?u)` at a lambda answering a
+                    // scalar): it borrows nothing.
+                    .filter(|r| !r.from.iter().all(|f| salvo_syntax::roots::is_slot(f) && subst.get(&slot_key(&f.name[salvo_syntax::roots::SLOT_PREFIX.len()..])).is_some_and(|e| matches!(slot_entry_parts(e), (None, rs) if rs.is_empty()))))
+                    .map(|r| {
+                        slot_params(&r.from, decl.params.iter())
+                            .iter()
+                            .filter_map(|n| decl.params.iter().position(|p| p.name.name == *n))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        if !sources.is_empty() {
+            // Whether a borrowed argument is a *temporary* (a call result
+            // or literal, not a place): a view of one dies with the
+            // statement, so it may be *used* there (`map(iter(List(1,
+            // 2)), f)`) but not bound, returned or stored — those sites
+            // consult the flag. A declaration's parameter index is the
+            // argument's position: implicit parameters come last.
+            let temporary = sources.iter().any(|&i| args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
+            let at = sources.iter().map(|&i| view_part(decl, i)).collect();
+            self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary, at, moved: Vec::new() });
         }
     }
 
@@ -35106,6 +35148,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             .unwrap_or(false)
     }
 
+    /// [effect-member-call] The declaration the call at `key` calls: a fn's,
+    /// or the effect member's it dispatches to.
+    fn called_decl(&self, key: Key) -> Option<&'p FnDecl> {
+        match &self.out.calls.get(&key)?.callee {
+            Callee::Member { effect, index, .. } => self.symbols.effects.get(effect.as_str()).and_then(|e| e.fns.get(*index)),
+            _ => self.fn_decl_by_key(self.out.call_decl(key)?),
+        }
+    }
+
     /// The declaration behind a `DeclId`, through its own file's scope (which
     /// holds every fn the file declares, private ones included).
     fn fn_decl_by_key(&self, key: DeclId) -> Option<&'p FnDecl> {
@@ -46216,43 +46267,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // borrows the annotated argument — the caller links the result
         // to it, and the Rust backend renders the result as a borrow.
         if decl.derived_return.is_some() && !typed_only {
-            // Every source of the *first* wholesale `proj` in the return type
-            // (`T in (a | b)`: a projection joined across branches is
-            // of both) [proj-anywhere].
-            // A type variable's own slot is no projection the result answers.
-            let own_slots = salvo_syntax::roots::own_slot_quals(decl);
-            let sources: Vec<usize> = decl
-                .return_type
-                .as_ref()
-                .map(|rt| {
-                    proj_refs(rt)
-                        .into_iter()
-                        .find(|r| !r.from.is_empty() && !own_slots.contains(&r.span))
-                        // [proj-root-slot] A projection over slots the call
-                        // bound `None` answers an owned value (`mapping`'s
-                        // `Emitted (U in ?u)` at a lambda answering a
-                        // scalar): it borrows nothing.
-                        .filter(|r| !r.from.iter().all(|f| salvo_syntax::roots::is_slot(f) && subst.get(&slot_key(&f.name[salvo_syntax::roots::SLOT_PREFIX.len()..])).is_some_and(|e| matches!(slot_entry_parts(e), (None, rs) if rs.is_empty()))))
-                        .map(|r| {
-                            slot_params(&r.from, decl.params.iter())
-                                .iter()
-                                .filter_map(|n| decl.params.iter().position(|p| p.name.name == *n))
-                                .collect()
-                        })
-                        .unwrap_or_default()
-                })
-                .unwrap_or_default();
-            if !sources.is_empty() {
-                // Whether a borrowed argument is a *temporary* (a call result
-                // or literal, not a place): a view of one dies with the
-                // statement, so it may be *used* there (`map(iter(List(1,
-                // 2)), f)`) but not bound, returned or stored — those sites
-                // consult the flag. A declaration's parameter index is the
-                // argument's position: implicit parameters come last.
-                let temporary = sources.iter().any(|&i| args.get(i).copied().is_some_and(|a| self.is_temporary(a)));
-                let at = sources.iter().map(|&i| view_part(decl, i)).collect();
-                self.out.borrows.insert(self.key(span), Borrow { kind: BorrowKind::View, from: sources, temporary, at, moved: Vec::new() });
-            }
+            self.record_derived_view(decl, args, &subst, span);
         }
         // [deduce-syntax] Re-pointing entries — `v.items: in other`
         // or `v: in other` — say the call makes the argument at `v`
@@ -47458,10 +47473,45 @@ impl<'p, 'r> Checker<'p, 'r> {
         // a fn call; then [fate-link] a result writing a slot borrows the
         // arguments written with it.
         self.sync_root_bindings(span, &mut subst);
+        // [proj-readonly-return] As at a fn call: a derived-return result
+        // views the argument it derives from.
+        if member.derived_return.is_some() && !typed_only {
+            self.record_derived_view(member, args, &subst, span);
+        }
         if !typed_only {
             self.link_slot_sources(member, None, args, named, span, &subst, &generic_set);
         }
-        substitute_vars(&member_ret, &subst, &generic_set)
+        // [proj-root-subst] As at a fn call: the result's roots that name
+        // the member's parameters are the roots of what it was called with
+        // (`lease(squad)` over `lease(es: …) -> (Mut E in es)?` answers a
+        // place in `squad`). Marked before the type arguments come in, so a
+        // root they bring is never taken for a parameter's.
+        let marked = Self::has_links(&member_ret);
+        let ret = if marked { Self::substitute_links(&member_ret, &Self::callee_root_marks(&member.params)) } else { member_ret };
+        let result = substitute_vars(&ret, &subst, &generic_set);
+        let result = if marked {
+            let fixed: Vec<&'p ast::Param> = member.params.iter().filter(|p| !p.variadic && !p.implicit).collect();
+            let given = self.call_link_args(&fixed, args, arg_tys, !typed_only || !stand_in);
+            let lmap: HashMap<String, Option<Vec<Ty>>> = member
+                .params
+                .iter()
+                .map(|p| (Self::callee_root_mark(&p.name.name), given.get(&p.name.name).cloned().flatten()))
+                .collect();
+            Self::substitute_links(&result, &lmap)
+        } else {
+            result
+        };
+        // [iter-hands-out] As at a fn call: a member handing out places by
+        // its signature answers places in the roots of the view it advances.
+        // A member some `platform handler` serves is host code at every call
+        // [platform-proj], and a host step answers host values, never
+        // places, as a `platform fn`'s does.
+        if !typed_only && !self.platform_handled(&effect_key) && self.answers_places_in_roots(member, args, span, &result) {
+            let promoted = promote_proj_to_ref(result);
+            self.out.expr_ty.insert(self.key(span), promoted.clone());
+            return promoted;
+        }
+        result
     }
 
     /// [effect-available] A member call with no instance of its effect in

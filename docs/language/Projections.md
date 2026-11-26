@@ -904,7 +904,13 @@ bump(squad, borrow_via(squad, 1) ?: unreachable!())  // the caller's `get` fills
 ### Locators in effects
 
 An effect member declared `-> Mut T in c` is a locator each handler
-implements, and a projection bound from it behaves like any other. A
+implements, and a projection bound from it behaves like any other: a
+member is called as a function of its signature is, so its result is
+rooted in what the call gave it (`find(squad)` over `fn find(es: List<Mut
+Player>) -> (Mut Player in es)?` is a `(Mut Player in squad)?`), a change to
+`squad` ends it, and a member that steps a view hands out places as a
+function does (see [Iterators](Iterators.md)), unless a `platform handler`
+serves the effect. A
 `platform handler` implements one as any platform function answers a
 projection (see [Platform functions](#platform-functions)), and an `actor
 effect`'s members cannot return a projection at all. See

@@ -1674,6 +1674,12 @@ the blanket rule:
     keeps the borrow. A place answered by any fn handing out places
     whose walk is not held as positions is read through the walk's borrow
     (`iter_places`), a write through it refused, whatever the fn is called.
+    **An effect member's step** (`Member::hands_out_places`, D4,
+    2026-11-26) is called through its handler, which steps a walk of
+    elements: a member is never handed positions (a member generic in what
+    it walks is not dispatched at all on Rust), so what it hands out is
+    read through the walk's borrow and a write through it is
+    `rs-iter-place:unsupported`; the Kotlin backend runs it.
   * **Its walk is read off its maker's signature, not a name** (WP-M,
     2026-11-24; `ModuleEmitter::walk_maker`): a fn of one lent parameter, a
     list of a type parameter's elements (`list: List<T in ?root>`),

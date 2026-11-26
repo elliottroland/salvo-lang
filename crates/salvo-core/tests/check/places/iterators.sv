@@ -697,3 +697,124 @@ fn main() -> None {
     type?(_o)
     type!(_o: (Emitted (Str in names))?)
 }
+
+//--- an_effect_members_step_hands_out_places
+// [iter-hands-out] [effect-member-call] A member is called as a fn of its
+// signature is: `step` advances a list's walk and answers what it walks, so
+// over writable elements what it answers is a place in `squad`, through the
+// handler as through `own_step`. Advancing again poisons nothing it handed
+// out; a change to `squad` does. Named by its effect, it is the same call.
+struct Player canbe Mut { hp: Int }
+
+effect Stepper {
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    => p: Mut
+}
+
+handler NextStepper for Stepper {
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    => p: Mut {
+        return next(p)
+    }
+}
+
+fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
+    let it = iter(squad)
+    let a = step(it)
+    if a is Emitted {
+        //~ type[Emitted (Mut Player in squad)]
+        type?(a)
+        a.hp = 10
+    }
+    let b = step@Stepper(it)
+    if b is Emitted { b.hp = 20 }
+    add(squad, Mut Player { hp: 3 })
+    //~ error[fate-poison:shared-root]
+    if a is Emitted { a.hp = 30 }
+}
+
+//--- an_effect_members_step_over_read_only_elements_answers_no_place
+// [iter-hands-out] Over read-only elements a member's step answers what it
+// walks, read-only, as a fn's does.
+struct Player canbe Mut { hp: Int }
+
+effect Peeker {
+    fn peek(p: Mut ListIter<Player>(?l)) -> Emitted (Player in ?l) | Finished
+    => p: Mut
+}
+
+fn look(team: List<Player>) [Peeker] -> Int => team {
+    let it = iter(team)
+    let c = peek(it)
+    if c is Emitted {
+        //~ type[Emitted (Player in team)]
+        type?(c)
+        return c.hp
+    }
+    return 0
+}
+
+//--- a_handler_member_handing_out_places_must_answer_one
+// [iter-hands-out] [proj-readonly-return] A handler's member is checked
+// against its declaration as a fn body is: one declared to hand out places
+// in its walk's roots must answer what the walk hands out.
+struct Player canbe Mut { hp: Int }
+
+effect Stepper {
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    => p: Mut
+}
+
+handler FreshStepper for Stepper {
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    => p: Mut {
+        let x = Mut Player { hp: 1 }
+        //~ error[proj-readonly-return:not-derived]
+        return emitted(x)
+    }
+}
+
+//--- a_lending_members_handle_is_rooted_in_what_it_was_given
+// [proj-root-subst] [proj-readonly-return] A locator member's result names
+// its parameter (`in es`); the call roots it in its argument, whatever the
+// caller calls it, and a change to the list poisons the handle.
+struct Player canbe Mut { hp: Int }
+
+effect Finder {
+    fn find(es: List<Mut Player>) -> (Mut Player in es)?
+    => es
+}
+
+fn heal(squad: Mut List<Mut Player>) [Finder] -> None => squad: Mut {
+    let f = find(squad)
+    if f is Mut Player {
+        //~ type[Mut Player in squad]
+        type?(f)
+        f.hp = 30
+    }
+    add(squad, Mut Player { hp: 3 })
+    //~ error[fate-poison:shared-root]
+    if f is Mut Player { f.hp = 40 }
+}
+
+//--- a_platform_handled_members_step_hands_out_no_places
+// [iter-hands-out] [platform-proj] A member some `platform handler` serves is
+// host code at every call, and a host step answers host values, never
+// places, as a `platform fn`'s does: what it answers is read only.
+struct Player canbe Mut { hp: Int }
+
+effect Stepper {
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    => p: Mut
+}
+
+platform handler HostStepper() for Stepper
+
+fn heal(squad: Mut List<Mut Player>) [Stepper] -> None => squad: Mut {
+    let it = iter(squad)
+    let b = step(it)
+    if b is Emitted {
+        //~ error[proj-handle:no-place-write]
+        b.hp = 20
+    }
+}

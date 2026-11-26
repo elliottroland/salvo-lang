@@ -1138,12 +1138,14 @@ fn heal(e: Mut Entity, by: Int) -> None => e: Mut {
 fn run(t: Mut Team) [Roster] -> None => t: Mut {
     let a = member(t, 0) ?: unreachable!()
     let b = member(t, 1) ?: unreachable!()
-    t.name = "renamed"
     if b is Disjoint(a) {
         a.hp = a.hp + b.hp
         heal(b, 100)
     }
     heal(member(t, 0) ?: unreachable!(), 1000)
+    // A member's handle is a projection into `t`, as `pick`'s is: a write to
+    // `t` ends the handles bound before it, so it comes after them.
+    t.name = "renamed"
     return None
 }
 

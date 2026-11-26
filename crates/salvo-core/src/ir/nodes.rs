@@ -227,6 +227,10 @@ pub struct Member {
     pub ret: Ty,
     /// [actor-send-fn] a message: asynchronous, answers nothing.
     pub send: bool,
+    /// [iter-hands-out] The index of the written parameter whose view's
+    /// roots the member's result hands out places in, as for a fn
+    /// (`check::hands_out_places`).
+    pub hands_out_places: Option<usize>,
     /// [platform-check] what a platform handler's answer is checked for.
     pub result_check: Option<crate::abi::BoundaryCheck>,
     /// [platform-factory] the factories of the result and of the `Reply<T>`

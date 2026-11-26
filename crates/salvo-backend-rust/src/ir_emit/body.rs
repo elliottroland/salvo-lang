@@ -1768,10 +1768,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         return self.let_stmt(local, &read, value, indent);
                     }
                 }
-                if let ExprKind::Call { target: FnRef::Decl(callee), .. } = &peel_wrappers(value).kind {
-                    let declared_ref = self.s.fn_decl(callee).is_some_and(|f| ref_mut_arm(&f.ret) || f.ret.is_ref());
-                    let hands_out = self.s.fn_decl(callee).is_some_and(|f| f.hands_out_places.is_some());
-                    if hands_out && ref_mut_arm(ty) && !declared_ref {
+                // [rs-iter-place] [iter-hands-out] A place answered by a fn
+                // or an effect member handing out places, whose walk is not
+                // held as positions: read through the walk's borrow. A
+                // member is called through its handler, which steps a walk
+                // of elements, never positions.
+                let handing_out: Option<(&Ty, bool)> = match &peel_wrappers(value).kind {
+                    ExprKind::Call { target: FnRef::Decl(callee), .. } => self.s.fn_decl(callee).map(|f| (&f.ret, f.hands_out_places.is_some())),
+                    ExprKind::MemberCall { member, .. } => self.member_decl(member).map(|m| (&m.ret, m.hands_out_places.is_some())),
+                    _ => None,
+                };
+                if let Some((ret, true)) = handing_out {
+                    let declared_ref = ref_mut_arm(ret) || ret.is_ref();
+                    if ref_mut_arm(ty) && !declared_ref {
                         self.f.iter_places.insert(local.0.clone());
                         let read = demote_refs(ty);
                         return self.let_stmt(local, &read, value, indent);
