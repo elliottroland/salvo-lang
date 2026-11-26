@@ -307,6 +307,9 @@ pub(crate) struct FnState {
     /// the ones written through a projection (`p.n = …`).
     pub reassigned: HashSet<String>,
     pub written_through: HashSet<String>,
+    /// [struct-field-canbe-mut] The fn's locals its body writes into,
+    /// through any path (`FnDecl::writes`, core's).
+    pub writes: HashSet<String>,
     /// A branch expression being rendered as a borrow: its arms' tails are
     /// borrowed (`Some(true)`: mutably) rather than owned.
     pub borrow_tail: Option<bool>,
@@ -504,6 +507,50 @@ pub(crate) fn assigns_outer_proj(body: &Block, tys: &HashMap<String, Ty>) -> boo
     assigned.iter().any(|l| !inner.contains(l) && tys.get(l).is_some_and(|t| is_proj(t) || t.value_arms().iter().any(|a| is_proj(a))))
 }
 
+/// [rs-mut-field] Whether `e` makes a value of its own rather than reading
+/// one a place holds: a call, a construction, a literal, a move out of a
+/// place, or a branch each of whose tails is one.
+fn fresh_value(e: &Expr) -> bool {
+    let tail = |b: &Block| b.value.as_ref().is_none_or(|v| fresh_value(v));
+    match &peel_wrappers(e).kind {
+        ExprKind::Read { consume, .. } => *consume,
+        ExprKind::Branch { arms, otherwise, .. } => arms.iter().all(|(_, b)| tail(b)) && otherwise.as_ref().is_none_or(tail),
+        ExprKind::Switch { arms, .. } => arms.iter().all(|a| tail(&a.body)),
+        _ => true,
+    }
+}
+
+/// [rs-mut-field] The places `e` reads as its value: a read's, or each
+/// tail's of a branch.
+fn read_places(e: &Expr) -> Vec<&Place> {
+    fn tail(b: &Block) -> Vec<&Place> {
+        b.value.as_ref().map(|v| read_places(v)).unwrap_or_default()
+    }
+    match &peel_wrappers(e).kind {
+        ExprKind::Read { place, .. } => vec![place],
+        ExprKind::Branch { arms, otherwise, .. } => arms.iter().flat_map(|(_, b)| tail(b)).chain(otherwise.iter().flat_map(tail)).collect(),
+        ExprKind::Switch { arms, .. } => arms.iter().flat_map(|a| tail(&a.body)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// [rs-mut-field] The locals the places `e` reads as its value are rooted
+/// in.
+fn read_roots(e: &Expr) -> Vec<String> {
+    read_places(e).into_iter().map(|p| p.root.0.clone()).collect()
+}
+
+/// [rs-mut-field] Whether two step paths off one root may reach the same
+/// storage: one leads into the other (different fields are apart; an index
+/// may be any element).
+fn steps_overlap(a: &[Step], b: &[Step]) -> bool {
+    a.iter().zip(b).all(|(x, y)| match (x, y) {
+        (Step::Field(f), Step::Field(g)) => f == g,
+        (Step::Tuple(i), Step::Tuple(j)) => i == j,
+        _ => true,
+    })
+}
+
 /// An expression under the representation changes the checker recorded on it.
 pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
     match &e.kind {
@@ -543,26 +590,71 @@ fn writes_param(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::DeclId
 fn hands_to_writer(body: &Block, name: &str, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> bool {
     let writes = std::cell::Cell::new(false);
     walk_block(body, &mut |_| {}, &mut |e| {
-        let ExprKind::Call { target, args, .. } = &e.kind else { return };
-        let written = |i: usize| match target {
-            FnRef::Decl(id) => matches!(decls.get(id), Some(salvo_core::ir::Decl::Fn(f)) if f.params.get(i).is_some_and(|p| p.mode == PassMode::LentMut)),
-            FnRef::Local(l) => matches!(tys.get(&l.0).map(|t| t.strip_quals()), Some(Ty::Fn { params, .. }) if params.get(i).is_some_and(is_mut)),
-        };
-        for (i, a) in args.iter().enumerate() {
-            if matches!(&a.kind, ExprKind::Read { place, .. } if place.root.0 == name && place.steps.is_empty()) && written(i) {
-                writes.set(true);
-            }
+        if written_args(e, decls, tys).iter().any(|a| matches!(&a.kind, ExprKind::Read { place, .. } if place.root.0 == name && place.steps.is_empty())) {
+            writes.set(true);
         }
     });
     writes.get()
 }
 
+/// The arguments of the call `e` (if it is one) at parameters that write:
+/// a fn's lent mutably, a fn value's `Mut` one.
+fn written_args<'e>(e: &'e Expr, decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> Vec<&'e Expr> {
+    let ExprKind::Call { target, args, .. } = &e.kind else { return Vec::new() };
+    let written = |i: usize| match target {
+        FnRef::Decl(id) => matches!(decls.get(id), Some(salvo_core::ir::Decl::Fn(f)) if f.params.get(i).is_some_and(|p| p.mode == PassMode::LentMut)),
+        FnRef::Local(l) => matches!(tys.get(&l.0).map(|t| t.strip_quals()), Some(Ty::Fn { params, .. }) if params.get(i).is_some_and(is_mut)),
+    };
+    args.iter().enumerate().filter(|(i, _)| written(*i)).map(|(_, a)| a).collect()
+}
+
+/// [rs-mut-field] Whether `s` writes into the place `root.steps`: assigns
+/// at or below it, or hands it, a place below it or one it is below, to a
+/// parameter that writes.
+fn stmt_writes(s: &Stmt, root: &str, steps: &[Step], decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> bool {
+    let hit = std::cell::Cell::new(false);
+    walk_stmt(s, &mut |s| note_assign(s, root, steps, &hit), &mut |e| note_handed(e, root, steps, decls, tys, &hit));
+    hit.get()
+}
+
+/// [rs-mut-field] `stmt_writes`, of an expression.
+fn expr_writes(e: &Expr, root: &str, steps: &[Step], decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>) -> bool {
+    let hit = std::cell::Cell::new(false);
+    walk_expr(e, &mut |s| note_assign(s, root, steps, &hit), &mut |e| note_handed(e, root, steps, decls, tys, &hit));
+    hit.get()
+}
+
+fn note_assign(s: &Stmt, root: &str, steps: &[Step], hit: &std::cell::Cell<bool>) {
+    if matches!(s, Stmt::Assign { place, .. } if !place.steps.is_empty() && place.root.0 == root && steps_overlap(&place.steps, steps)) {
+        hit.set(true);
+    }
+}
+
+fn note_handed(e: &Expr, root: &str, steps: &[Step], decls: &HashMap<salvo_core::ir::DeclId, &salvo_core::ir::Decl>, tys: &HashMap<String, Ty>, hit: &std::cell::Cell<bool>) {
+    if written_args(e, decls, tys).iter().any(|a| matches!(&peel_wrappers(a).kind, ExprKind::Read { place, .. } if place.root.0 == root && steps_overlap(&place.steps, steps))) {
+        hit.set(true);
+    }
+}
+
 /// Every local `b` names: read, captured, called, narrowed or aliased from,
 /// or assigned.
 pub(crate) fn named_locals(b: &Block) -> HashSet<String> {
+    let mut out: HashSet<String> = b.stmts.iter().flat_map(stmt_names).collect();
+    if let Some(v) = &b.value {
+        out.extend(names_in(|mut fs, mut fe| walk_expr(v, &mut fs, &mut fe)));
+    }
+    out
+}
+
+/// Every local `s` names (`named_locals`, for one statement).
+fn stmt_names(s: &Stmt) -> HashSet<String> {
+    names_in(|mut fs, mut fe| walk_stmt(s, &mut fs, &mut fe))
+}
+
+fn names_in<'b>(walk: impl FnOnce(&mut dyn FnMut(&'b Stmt), &mut dyn FnMut(&'b Expr))) -> HashSet<String> {
     let mut out = HashSet::new();
     let mut fs_names: Vec<String> = Vec::new();
-    walk_block(b, &mut |s| match s {
+    walk(&mut |s| match s {
         Stmt::Narrow { from, .. } | Stmt::Alias { place: from, .. } => fs_names.push(from.root.0.clone()),
         Stmt::Assign { place, .. } => fs_names.push(place.root.0.clone()),
         _ => {}
@@ -1425,6 +1517,145 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.with_owners(out, indent)
     }
 
+    /// [struct-field-canbe-mut] Starts a fn body: the locals it writes into
+    /// (`FnDecl::writes`, core's), and the bindings Rust cannot borrow
+    /// beside a write in place, refused before anything is rendered
+    /// (`mut_field_overlaps`).
+    pub(crate) fn begin_writes(&mut self, f: &salvo_core::ir::FnDecl) {
+        self.f.writes = f.writes.iter().cloned().collect();
+        let Some(body) = &f.body else { return };
+        if self.f.writes.is_empty() {
+            return;
+        }
+        let tys: std::cell::RefCell<HashMap<String, Ty>> = std::cell::RefCell::new(f.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect());
+        let blocks: std::cell::RefCell<Vec<&Block>> = std::cell::RefCell::new(vec![body]);
+        walk_block(
+            body,
+            &mut |s| match s {
+                Stmt::Let { local, ty, .. } | Stmt::Narrow { local, ty, .. } | Stmt::Alias { local, ty, .. } => {
+                    tys.borrow_mut().insert(local.0.clone(), ty.clone());
+                }
+                Stmt::ForEach { local, ty, body, .. } => {
+                    tys.borrow_mut().insert(local.0.clone(), ty.clone());
+                    blocks.borrow_mut().push(body);
+                }
+                Stmt::Loop { body, .. } => blocks.borrow_mut().push(body),
+                _ => {}
+            },
+            &mut |e| match &e.kind {
+                ExprKind::Branch { arms, otherwise, .. } => blocks.borrow_mut().extend(arms.iter().map(|(_, b)| b).chain(otherwise.iter())),
+                ExprKind::Switch { arms, .. } => blocks.borrow_mut().extend(arms.iter().map(|a| &a.body)),
+                ExprKind::Lambda { params, body, .. } => {
+                    tys.borrow_mut().extend(params.iter().map(|p| (p.local.0.clone(), p.ty.clone())));
+                    blocks.borrow_mut().push(body);
+                }
+                ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => blocks.borrow_mut().push(body),
+                _ => {}
+            },
+        );
+        let tys = tys.into_inner();
+        for b in blocks.into_inner() {
+            if let Some(err) = self.mut_field_overlaps(&b.stmts, b.value.as_deref(), &tys) {
+                self.error(err);
+                return;
+            }
+        }
+    }
+
+    /// [rs-mut-field] In one block, a binding that reaches a place holding a
+    /// `Mut` field while the place is used past it in a way Rust cannot
+    /// borrow: the binding is the place lent mutably (it is written through)
+    /// and the place is named again before the binding's last use
+    /// (`rs-mut-field:aliased`), or the binding borrows the place read-only
+    /// (it reads it, or its type is a projection of it) and a statement
+    /// writes the place, or a place it overlaps, before the binding's last
+    /// use (`rs-mut-field:borrow-live`). The block's value is its last use
+    /// too.
+    fn mut_field_overlaps(&self, stmts: &[Stmt], value: Option<&Expr>, tys: &HashMap<String, Ty>) -> Option<salvo_syntax::messages::Message> {
+        enum Part<'b> {
+            Stmt(&'b Stmt),
+            Value(&'b Expr),
+        }
+        let parts: Vec<Part> = stmts.iter().map(Part::Stmt).chain(value.map(Part::Value)).collect();
+        // A closure bound here keeps what it captures in use for as long as
+        // it is used itself.
+        let closures: HashMap<&str, Vec<String>> = stmts
+            .iter()
+            .filter_map(|s| match s {
+                Stmt::Let { local, value, .. } => match &peel_wrappers(value).kind {
+                    ExprKind::Lambda { captures, .. } => Some((local.0.as_str(), captures.iter().map(|c| c.local.0.clone()).collect())),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        let named = |p: &Part| match p {
+            Part::Stmt(s) => stmt_names(s),
+            Part::Value(v) => names_in(|mut fs, mut fe| walk_expr(v, &mut fs, &mut fe)),
+        };
+        let names = |p: &Part| {
+            let mut n = named(p);
+            let held: Vec<String> = n.iter().filter_map(|c| closures.get(c.as_str())).flatten().cloned().collect();
+            n.extend(held);
+            n
+        };
+        let writes = |p: &Part, root: &str, steps: &[Step]| match p {
+            Part::Stmt(s) => stmt_writes(s, root, steps, &self.s.decls, tys),
+            Part::Value(v) => expr_writes(v, root, steps, &self.s.decls, tys),
+        };
+        for (i, s) in stmts.iter().enumerate() {
+            let Stmt::Let { local, ty, value, .. } = s else { continue };
+            if is_copy_ty(ty) {
+                continue;
+            }
+            let l = &local.0;
+            let Some(last) = (i + 1..parts.len()).rev().find(|&j| names(&parts[j]).contains(l)) else { continue };
+            let window = &parts[i + 1..=last];
+            let mut places: Vec<(String, Vec<Step>)> = Vec::new();
+            if !fresh_value(value) {
+                places.extend(read_places(value).into_iter().map(|p| (p.root.0.clone(), p.steps.clone())));
+            }
+            if is_proj(ty) {
+                for r in ty.roots_of() {
+                    if let Ty::ValueRef { path, at, .. } = r {
+                        places.push((path, at.into_iter().map(Step::Field).collect()));
+                    }
+                }
+            }
+            // A closure borrows its captures: mutably the ones it writes,
+            // which nothing else may name while it is in use.
+            if let ExprKind::Lambda { captures, .. } = &peel_wrappers(value).kind {
+                for c in captures {
+                    let r = &c.local.0;
+                    if self.f.writes.contains(r) && expr_writes(value, r, &[], &self.s.decls, tys) && window.iter().any(|p| named(p).contains(r)) {
+                        return Some(messages::rs_mut_field_aliased(&rs_local(l), &rs_local(r)));
+                    }
+                    places.push((r.clone(), Vec::new()));
+                }
+            }
+            let alias = self.f.writes.contains(l) && self.s.holds_mut_field(ty);
+            for (r, steps) in places.iter().filter(|(r, _)| r != l) {
+                // A binding of an element (`a[i]`) is a position of its
+                // own, not a borrow.
+                if steps.iter().any(|s| matches!(s, Step::Index(_))) {
+                    continue;
+                }
+                if alias && !is_proj(ty) {
+                    if window.iter().any(|p| names(p).contains(r)) {
+                        return Some(messages::rs_mut_field_aliased(&rs_local(l), &rs_local(r)));
+                    }
+                } else if !alias
+                    && self.f.writes.contains(r)
+                    && tys.get(r).or_else(|| self.f.tys.get(r)).is_some_and(|t| self.s.holds_mut_field(t))
+                    && window.iter().any(|p| writes(p, r, steps))
+                {
+                    return Some(messages::rs_mut_field_borrow_live(&rs_local(l), &rs_local(r)));
+                }
+            }
+        }
+        None
+    }
+
     fn stmts(&mut self, stmts: &[Stmt], indent: usize) -> String {
         let mut out = String::new();
         for (k, s) in stmts.iter().enumerate() {
@@ -1587,6 +1818,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // refused.
                 if place.steps.is_empty() && self.handle_of(&place.root.0).is_some() {
                     self.error(messages::rs_loc_handle_rebound());
+                    return String::new();
+                }
+                // [rs-mut-field] A local assigned whole from a place holding a
+                // `Mut` field is a copy of it, which a write in place through
+                // either would miss.
+                if place.steps.is_empty()
+                    && !fresh_value(value)
+                    && self.s.holds_mut_field(&value.ty)
+                    && (self.f.writes.contains(&place.root.0) || read_roots(value).iter().any(|r| self.f.writes.contains(r)))
+                {
+                    self.error(messages::rs_mut_field_copied_binding(&rs_local(&place.root.0)));
+                    return String::new();
+                }
+                // [rs-mut-field] A write into a `Mut` field through a local
+                // bound as a shared borrow (an element `get` lends read-only,
+                // its struct holding the field): no `&mut` reaches it.
+                if !place.steps.is_empty()
+                    && self.handle_of(&place.root.0).is_none()
+                    && matches!(self.f.kinds.get(&place.root.0), Some(Kind::Ref))
+                    && self.f.tys.get(&place.root.0).is_some_and(|t| self.s.holds_mut_field(t))
+                {
+                    self.error(messages::rs_mut_field_shared_borrow(&rs_local(&place.root.0)));
                     return String::new();
                 }
                 // [rs-view] An element of a list of views written: its root.
@@ -1940,6 +2193,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.kinds.insert(local.0.clone(), k);
             return format!("{pad}let mut {n} = {code};\n");
         }
+        // [rs-mut-field] A binding of a place holding a `Mut` field that
+        // could not be bound as the place would be a copy of it: a write
+        // into the field through either (the binding, the place, or a call
+        // that writes it, which poisons nothing) would miss the other.
+        if self.s.holds_mut_field(ty) && !is_proj(ty) && !fresh_value(value) && (self.f.writes.contains(&local.0) || read_roots(value).iter().any(|r| self.f.writes.contains(r))) {
+            self.error(messages::rs_mut_field_copied_binding(&n));
+        }
         let kind = if is_proj(ty) { if is_mut_borrow(ty) { Kind::RefMut } else { Kind::Ref } } else { Kind::Owned };
         // [rs-loop-temp] A borrow the binding keeps must not be of a
         // temporary: such an argument is bound first.
@@ -2008,6 +2268,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn borrow_local(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> Option<String> {
+        // [rs-mut-field] A `Mut` struct bound as its plain type (`let
+        // frozen: Bag = c`) is the same storage on Rust, so it can be the
+        // place too, which a struct holding a `Mut` field needs.
+        let value = match &value.kind {
+            ExprKind::DropMut { value: inner } if self.s.holds_mut_field(ty) => inner.as_ref(),
+            _ => value,
+        };
         let ExprKind::Read { place, consume, .. } = &value.kind else { return None };
         // A consuming read of a borrowed root cannot move: it borrows too.
         if *consume && !matches!(self.f.kinds.get(&place.root.0), Some(Kind::Ref | Kind::RefMut)) {
@@ -2017,18 +2284,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let l = &local.0;
-        if self.f.assigned.contains(l) || self.f.captured.contains(l) || self.f.consumed.contains(l) || self.f.lent_mut.contains(l) {
+        // [struct-field-canbe-mut] A binding written into through a `Mut`
+        // field it holds (`let u = t` then `u.p.hp = 1`, or `u` handed to a
+        // writer) is the place, lent mutably: a copy would write a value of
+        // its own.
+        let writes_field = self.f.writes.contains(l) && self.s.holds_mut_field(ty);
+        if writes_field {
+            if self.f.reassigned.contains(l) || self.f.captured.contains(l) || self.f.consumed.contains(l) {
+                return None;
+            }
+        } else if self.f.assigned.contains(l) || self.f.captured.contains(l) || self.f.consumed.contains(l) || self.f.lent_mut.contains(l) {
             return None;
         }
         if !place.steps.iter().all(|s| matches!(s, Step::Field(_) | Step::Tuple(_))) || self.f.loc.is_some() {
             return None;
         }
         match self.f.kinds.get(&place.root.0) {
-            Some(Kind::Owned | Kind::Ref | Kind::RefMut | Kind::SelfField) => {}
+            Some(Kind::Owned | Kind::RefMut | Kind::SelfField) => {}
+            Some(Kind::Ref) if !writes_field => {}
             _ => return None,
         }
         if self.f.loc_index.contains_key(&place.root.0) {
             return None;
+        }
+        if writes_field {
+            self.f.mut_alias.insert(l.clone());
         }
         if self.f.mut_alias.contains(l) {
             return Some(self.borrow_mut(value, indent));
@@ -2569,6 +2849,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.value(e, indent);
         }
         if let ExprKind::Read { place, .. } = &e.kind {
+            // [rs-mut-field] A value holding a `Mut` field lent mutably (to a
+            // fn that writes into the field) from a local bound as a shared
+            // borrow: no `&mut` reaches it.
+            if self.handle_of(&place.root.0).is_none() && matches!(self.f.kinds.get(&place.root.0), Some(Kind::Ref)) && self.s.holds_mut_field(&e.ty) {
+                self.error(messages::rs_mut_field_shared_borrow(&rs_local(&place.root.0)));
+            }
             let saved = std::mem::replace(&mut self.f.place_mut, true);
             let (text, kind) = self.place_text(place, indent);
             self.f.place_mut = saved;
@@ -3934,7 +4220,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // would hold the list for the whole loop, so the loop goes by
         // position and the element is the path to it (`squad[__i]`), each
         // use borrowing the list only for itself.
-        if over_list && is_proj(ty) && is_mut(ty) && !matches!(ty.strip_quals(), Ty::Var(_)) {
+        // [struct-field-canbe-mut] So does an element whose `Mut` field the
+        // body writes, or one of a list the body writes in place (hands to
+        // a writer).
+        let list_written = match &iterable.kind {
+            ExprKind::Read { place, .. } => self.s.holds_mut_field(&iterable.ty) && body.stmts.iter().any(|s| stmt_writes(s, &place.root.0, &place.steps, &self.s.decls, &self.f.tys)),
+            _ => false,
+        };
+        let writes_mut_field = is_proj(ty) && !is_mut(ty) && self.s.holds_mut_field(ty) && (self.f.writes.contains(&local.0) || list_written);
+        if over_list && is_proj(ty) && (is_mut(ty) || writes_mut_field) && !matches!(ty.strip_quals(), Ty::Var(_)) {
             if let ExprKind::Read { place, consume: false, .. } = &iterable.kind {
                 let root = place.root.clone();
                 let mut names_root = false;
@@ -3993,6 +4287,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let shown = bare(peel_wrappers(iterable)).map(|l| l.0.clone()).unwrap_or_else(|| "the list".to_string());
                 self.error(messages::rs_canbe_proj_elem_written(&shown));
             }
+        }
+        // [struct-field-canbe-mut] An element holding a `Mut` field the
+        // body writes (`t.p.hp = 1`, or hands on to a writer): the list is
+        // walked mutably, as a list of `Mut` elements is, and is lent
+        // mutably for it (its parameter is, [fn-param-mode]).
+        if writer.is_none() && over_list && is_proj(ty) && !is_mut(ty) && self.s.holds_mut_field(ty) && self.f.writes.contains(&local.0) {
+            let b = self.borrow_mut(iterable, indent);
+            writer = Some((format!("({b}).iter_mut()"), Kind::RefMut));
         }
         let (head, kind) = match &it_ty {
             _ if writer.is_some() => writer.take().unwrap(),
@@ -4373,6 +4675,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             self.f.tmp = saved_tmp;
         }
+        // [rs-mut-arg-hoist] One place lent mutably to two parameters of a
+        // call (`both(t, t)` over two parameters holding a `Mut` field, or
+        // two `List<Mut T>` ones): Rust cannot take two `&mut` of it, and
+        // Kotlin hands one object to both.
+        let lent_places: Vec<(&Place, &Expr)> = params
+            .iter()
+            .zip(args)
+            .filter(|(p, _)| p.mode == PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) && !is_copy_ty(&p.ty))
+            .filter_map(|(_, a)| match &peel_wrappers(a).kind {
+                ExprKind::Read { place, .. } if place.steps.iter().all(|s| matches!(s, salvo_core::ir::Step::Field(_) | salvo_core::ir::Step::Tuple(_))) => Some((place, peel_wrappers(a))),
+                _ => None,
+            })
+            .filter(|(p, _)| self.handle_of(&p.root.0).is_none() && !self.f.views.contains_key(&p.root.0))
+            .collect();
+        'pairs: for (i, (a, e)) in lent_places.iter().enumerate() {
+            for (b, _) in &lent_places[i + 1..] {
+                let n = a.steps.len().min(b.steps.len());
+                let same = |x: &Step, y: &Step| match (x, y) {
+                    (Step::Field(f), Step::Field(g)) => f == g,
+                    (Step::Tuple(i), Step::Tuple(j)) => i == j,
+                    _ => false,
+                };
+                if a.root == b.root && a.steps.iter().zip(&b.steps).take(n).all(|(x, y)| same(x, y)) {
+                    let shown = read_place_text(e).unwrap_or_else(|| a.root.0.clone());
+                    self.error(messages::rs_mut_arg_hoist_lent_mut_twice(&shown));
+                    break 'pairs;
+                }
+            }
+        }
         let mut mut_roots: Vec<String> = params.iter().zip(args).filter(|(p, _)| p.mode == PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. })).filter_map(|(_, a)| read_root(a)).collect();
         mut_roots.extend(extra.iter().cloned());
         // A mutable lend nested in an argument counts too — not one in a
@@ -4411,7 +4742,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for (i, a) in args.iter().enumerate() {
             let p = params.get(i);
             let lent_mut = p.is_some_and(|p| p.mode == PassMode::LentMut);
-            let reads_root = !lent_mut && {
+            // [struct-field-canbe-mut] A fresh value holding a `Mut` field
+            // lent mutably beside its source (`both(t, copy(t))`): a
+            // temporary of its own, bound first.
+            let fresh_mut = lent_mut && !is_proj(&a.ty) && matches!(peel_wrappers(a).kind, ExprKind::Call { .. }) && !self.s.holds_proj(&a.ty) && self.s.holds_mut_field(&a.ty);
+            let reads_root = (!lent_mut || fresh_mut) && {
                 let mut hit = false;
                 walk_expr(a, &mut |_| {}, &mut |e| {
                     match &e.kind {
@@ -4428,7 +4763,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => self.value(a, indent),
             };
             let by_value = p.is_some_and(|p| p.mode == PassMode::Moved || is_copy_ty(&p.ty)) || is_copy_ty(&a.ty);
-            let hoisting = reads_root && (by_value || p.is_some_and(|p| p.mode == PassMode::Lent && !is_proj(&p.ty) && !matches!(p.ty.strip_quals(), Ty::Fn { .. })));
+            let hoisting = reads_root && (fresh_mut || by_value || p.is_some_and(|p| p.mode == PassMode::Lent && !is_proj(&p.ty) && !matches!(p.ty.strip_quals(), Ty::Fn { .. })));
             // An argument hoisted ahead of the call must not overtake an
             // earlier one with effects of its own: those are bound first,
             // in order [deduce-same-call].
@@ -4452,7 +4787,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                 }
             }
-            if reads_root && by_value && p.is_some_and(|q| q.mode == PassMode::Moved && super::is_borrowed_union(&q.ty)) {
+            if reads_root && fresh_mut {
+                let v = self.value(a, indent);
+                let t = self.fresh("arg");
+                lets.push(format!("let mut {t} = {v};"));
+                out.push(format!("&mut {t}"));
+            } else if reads_root && by_value && p.is_some_and(|q| q.mode == PassMode::Moved && super::is_borrowed_union(&q.ty)) {
                 let q = p.unwrap();
                 let (l, u) = self.hoist_lend(a, &q.ty, &code, indent);
                 lets.push(l);
@@ -5370,6 +5710,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mut own: HashSet<String> = params.iter().map(|p| p.local.0.clone()).collect();
             let mut assigned: Vec<String> = Vec::new();
             let mut inner: Vec<String> = Vec::new();
+            let mut read: Vec<String> = Vec::new();
             walk_block(body, &mut |s| match s {
                 Stmt::Assign { place, .. } => assigned.push(place.root.0.clone()),
                 Stmt::Let { local, .. } | Stmt::ForEach { local, .. } | Stmt::Narrow { local, .. } | Stmt::Alias { local, .. } => {
@@ -5380,11 +5721,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let ExprKind::Lambda { params, .. } = &e.kind {
                     inner.extend(params.iter().map(|p| p.local.0.clone()));
                 }
+                if let ExprKind::Read { place, .. } = &e.kind {
+                    read.push(place.root.0.clone());
+                }
             });
             own.extend(inner);
             let written = assigned.into_iter().find(|l| !own.contains(l) && saved_kinds.contains_key(l));
-            if let Some(l) = written {
-                self.error(messages::rs_fn_field_writes_capture(&l));
+            if let Some(l) = &written {
+                self.error(messages::rs_fn_field_writes_capture(l));
+            }
+            // [rs-mut-field] A capture holding a `Mut` field the fn writes
+            // into (in the closure or out of it): the write is in place, so
+            // the checker leaves the capture the caller's, and the closure's
+            // copy and the caller's value would part.
+            let shared = read.into_iter().filter(|_| written.is_none()).find(|l| !own.contains(l) && saved_kinds.contains_key(l) && self.f.writes.contains(l) && self.f.tys.get(l).is_some_and(|t| self.s.holds_mut_field(t)));
+            if let Some(l) = shared {
+                self.error(messages::rs_mut_field_kept_closure(&rs_local(&l)));
             }
         }
         let mut caps: Vec<String> = Vec::new();
@@ -5520,6 +5872,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // Since K3 such a view carries its path (`__root{k}_`), which the fn
         // value's caller reads.
         let carries = self.s.fn_decl(id).and_then(|f| self.s.view_of(&f.ret)).is_some_and(|(n, _)| self.s.view_root_structs.contains(&n));
+        // [rs-mut-field] A fn that writes a `Mut` field of a parameter takes
+        // it `&mut`; a fn type whose parameter is read-only takes `&`.
+        if let (Some(f), Ty::Fn { params: slot_params, .. }) = (self.s.fn_decl(id), self.s.unalias(slot).strip_quals()) {
+            let mismatch = f.params.iter().zip(slot_params).any(|(p, sp)| p.mode == PassMode::LentMut && !is_mut(sp) && !is_mut(&p.ty) && self.s.holds_mut_field(&p.ty));
+            if mismatch {
+                self.error(messages::rs_mut_field_fn_value(&id.name()));
+                return String::new();
+            }
+        }
         // The fn writes the path of its own (parameter, root) pair and the
         // fn value's caller reads that of the slot's: the two must number
         // their shapes alike (a field of a type parameter is no shape of

@@ -27,5 +27,12 @@ slow-timeout = { period = "30s", terminate-after = 12 }
 status-level = "pass"
 final-status-level = "slow"
 
+# `run_data` is the longest test by far (192s fresh alone, 274s inside the
+# suite, 2026-11-26) and it finished last, ~100s after the run began: start
+# it first, so the rest of the suite runs beside it rather than before it.
+[[profile.default.overrides]]
+filter = 'binary(run_data) & test(every_program_runs)'
+priority = 100
+
 [profile.fast]
 slow-timeout = "4s"

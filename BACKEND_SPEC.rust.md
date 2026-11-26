@@ -592,8 +592,9 @@ references; the Rust backend spells the modes mechanically:
     checker guarantees the caller no longer uses the argument, so the move
     is always legal.
   * *lent mutably* (kept, and the type carries `Mut`, or its elements do:
-    `List<Mut T>` lends mutable handles) → **`&mut T`**
-    (`pub fn fill(list: &mut Vec<i32>, mut n: i32)`).
+    `List<Mut T>` lends mutable handles; or it holds a field declared `Mut`
+    that the fn writes into [struct-field-canbe-mut] [rs-mut-field]) →
+    **`&mut T`** (`pub fn fill(list: &mut Vec<i32>, mut n: i32)`).
   * *lent* (kept without `Mut`) → **`&T`** (`pub fn read(list: &Vec<i32>) -> i32`).
     A lent array is `&[T]` and a lent string `&str` (below).
   * **Copy exception:** parameters of Copy scalar types (`Int`, `Long`,
@@ -1141,6 +1142,78 @@ the blanket rule:
     references (the `qualifies` callback's `&T` parameters, unchanged).
   * Kotlin needs none of this — objects alias natively, so the handle is the
     element reference.
+* [rs-mut-field] [struct-field-canbe-mut] **A `Mut` field written through a
+  read-only value** (user decision 2026-11-26) is reached the way a `Mut`
+  element of a read-only list is, by `&mut`:
+  * **A parameter** whose type holds a field declared `Mut` (at any depth,
+    through fields, type arguments, optionals, unions and tuples; not a
+    view's projection field) is lent mutably when the fn writes into it: a
+    field assignment below it or a local bound from it, or it (or a place
+    below it) handed to a parameter lent mutably, to a fixed point over the
+    program's calls (`ir::mut_fields::promote`, core: it is the Salvo fact
+    "the callee changes it in place"). `fn poke(t: Team) { t.p.hp = 7 }` is
+    `pub fn poke(t: &mut crate::Team)`, `fn pass_on(t: Team) { poke(t) }`
+    passes `&mut *t`; a fn that only reads such a parameter keeps `&T`. The
+    write decides, not the type alone: a container a program writes itself
+    (`struct ArrayList<T> { items: Mut Array<T>, … }`) is read through most
+    of its fns, and lending those `&mut` would make every read a mutable
+    borrow.
+  * **A `for` over a list** whose elements hold such a field and are written
+    into (`for t in ts { t.p.hp = 5 }`, or handed to a writer) walks it
+    `iter_mut()`; where the body names the list too (`t.p.hp = size(ts)`),
+    or writes the list in place (`for x in ts { each_team(ts) }`), it walks
+    it by position, the element the path `ts[__li]`, as a loop over `Mut`
+    elements does [rs-path].
+  * **What a body writes into** is core's `FnDecl::writes`: the locals
+    assigned below, or handed (or a place below them) to a parameter that
+    writes (a fn's or an effect member's lent mutably, a fn value's `Mut`
+    one), closed back along the bindings (`let`, `for`, aliases,
+    narrowings), so `let u = l; poke(u.a)` writes `u` and `l`.
+  * **A local bound from a place** and written into through such a field
+    (`let u = t` then `u.p.hp = 12`) is the place, `&mut` ([rs-borrow-locals]
+    with the writes allowed; a `Mut` struct bound at its plain type, `let
+    frozen: Bag = c`, too). A binding of a place holding such a field that
+    cannot be the place (`let u = if c { t } else { s }`; a captured,
+    consumed or reassigned binding; an indexed element; a local assigned
+    whole from it, `u = t`) would be a copy,
+    and is refused (`rs-mut-field:copied-binding`) when it or the place it
+    reads is written in the body: `let v = t` captured by a lambda while
+    `poke(t)` writes `t` would print the old value. A copy nothing writes
+    is left a copy (it cannot be told apart).
+  * **A write through a local bound as a read-only borrow**: an element a
+    lookup found (`let t = get(ts, 0) ?: …` over a `List<Team>`, whose
+    element type has no `Mut` and so is lent read-only) or the arm of an
+    optional parameter narrowed (`if o is Team`), or a handler member's
+    parameter (members are not promoted), or a lambda parameter lent
+    read-only, is refused (`rs-mut-field:shared-borrow`), and so is such a
+    local handed to a parameter that writes (`poke(t)`): nothing `&mut`
+    reaches the field there. Kotlin runs both, sharing the object.
+  * **Two names for one place, or a borrow across a write**, in one
+    block, its value counted as its last statement (`mut_field_overlaps`,
+    run over every block of a fn before its body is rendered,
+    `begin_writes`): a local bound as the place `&mut`
+    (above) while the place is named again before the local's last use
+    (`let u = t; u.p.hp = 1; println(t.p.hp); u.p.hp = 2`, or `both(t, u)`)
+    is refused (`rs-mut-field:aliased`); a read-only borrow of a place
+    (`let q = t.p`, or a binding whose type is a projection of it, `let x =
+    get(ts, 0) ?: …`) still used after a statement that writes the place or a
+    place it overlaps (`poke(t)`; a write of a disjoint field, `t.tags`
+    beside `let n = t.name`, is fine) is refused
+    (`rs-mut-field:borrow-live`). A closure bound in the block borrows its
+    captures for as long as it is used (`let h = () -> t.p.hp; poke(t);
+    h()` is `borrow-live`, and so is `let q = t.p; let h = () -> q.hp`
+    across `poke(t)`), and one that writes a capture is `aliased` where the
+    capture is named while it is in use. Rust would report E0499/E0502;
+    Kotlin runs both, sharing the object.
+  * **A promoted fn as a fn value** whose fn type's parameter is read-only
+    (`apply(t, poke)` with `f: (x: Team) -> None`) is refused
+    (`rs-mut-field:fn-value`): the fn takes `&mut Team`, the type `&Team`.
+  * **A kept closure** (stored, or moved in) capturing a value holding such
+    a field that the fn writes into, in the closure or out of it (`Job {
+    run: () -> { poke(t) } }`; `let j = Job { run: () -> t.p.hp }` then
+    `poke(t)`), is refused (`rs-mut-field:kept-closure`): it owns a clone of
+    the capture, and a write in place would reach one of the two. (An
+    assignment to a capture is `rs-fn-field:writes-capture` already.)
 * [rs-cmp-deref] **A borrowed Copy scalar is copied out where an operator
   takes it**: Rust implements neither `&i32 == i32` nor `&i32 < i32`
   (E0277), and `i32::wrapping_add(&i32, …)` has no impl either, so a lending
@@ -1722,7 +1795,7 @@ the blanket rule:
   `ir_emit/bundle.rs` `hidden_roots`). Slots that lie within one another (a
   chain `T in ?root & ?l`, a struct's root over its type arguments
   `ListIter<T in ?root>(?l)`, a step over a rooted variable `It(?i)`
-  answering `Emitted T in ?e | Finished`) are one group. A group takes a
+  answering `Emitted (T in ?e) | Finished`) are one group. A group takes a
   parameter `__r{k}_: &__R{k}_` (`&mut` when a fn type of the signature
   writes through it) only when values under it reach the body held: as a
   list's elements whose callbacks can be rebound ([rs-canbe-proj], one
@@ -2626,6 +2699,14 @@ the blanket rule:
     `{ let __arg9__ = b.tag.clone(); let __arg10__ = crate::bumped(&mut b); crate::label(&__arg9__, __arg10__) }`.
     A statement-position call whose arguments needed this is the same block
     (`{ let __arg3__ = …; crate::std_core_console::println__Str_(&__handle__2_, &__arg3__) };`).
+  * **A fresh value holding a `Mut` field lent mutably beside its source**
+    (`both(t, copy(t))`, both parameters written into [rs-mut-field]) is
+    bound first into a temporary of its own, lent `&mut __argN_`.
+  * **One place lent mutably to two parameters** of a call (`both(t, t)`,
+    `heal(xs, xs)` over two `List<Mut Player>` parameters: one path a
+    prefix of the other) is refused (`rs-mut-arg-hoist:lent-mut-twice`):
+    Rust cannot take two `&mut` of it, and Kotlin hands one object to both.
+    Disjoint fields of one root (`f(a.x, a.y)`) are two places.
   * **What it will not do**: a read of **mutable data** before a later
     argument mutates it cannot be copied out of the way, because a snapshot
     on Rust against a live handle on Kotlin is exactly the divergence the

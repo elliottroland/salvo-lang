@@ -548,6 +548,11 @@ pub fn fn_stmt_lists_mut(fd: &mut FnDecl, f: &mut impl FnMut(&mut Vec<Stmt>)) {
     }
 }
 
+/// `fn_stmt_lists_mut`, over one block.
+pub fn block_stmt_lists_mut(b: &mut Block, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+    block_lists(b, f);
+}
+
 fn block_lists(b: &mut Block, f: &mut impl FnMut(&mut Vec<Stmt>)) {
     for s in &mut b.stmts {
         stmt_lists(s, f);

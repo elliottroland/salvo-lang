@@ -217,6 +217,35 @@ The rules for such a field:
 * `copy` of the struct copies the field with it, so the copy's list is its
   own.
 
+### A `Mut` field inside a read-only value
+
+A field declared `Mut` stays writable wherever its struct is read-only, the
+same way a `Mut` element stays writable inside a read-only `List<Mut T>`. The
+write changes the caller's value in place:
+
+```salvo
+struct Player canbe Mut { hp: Int }
+struct Team { p: Mut Player, name: Str }
+
+fn poke(t: Team) -> None {
+    t.p.hp = 7                      // writes the caller's `Team`
+}
+
+fn heal_all(ts: List<Team>) -> None {
+    for t in ts {
+        t.p.hp = 10                 // each element's player, in place
+    }
+}
+```
+
+It holds through any read-only value that holds the field: a parameter, a
+path of fields (`league.team.p.hp`), an element of a read-only list, a local
+bound from one (`let u = t` then `u.p.hp = 1`) and a lambda that captures
+one. Only the field's own parts are writable: `t.name = "x"` is still an
+error, and a field written `canbe Mut` is `Mut` only as its struct value is.
+Rust passes such a parameter as `&mut` when the function writes into it;
+Kotlin shares the object.
+
 ### Dropping `Mut`
 
 Dropping a qualifier is ordinarily free: it only forgets a claim, and a

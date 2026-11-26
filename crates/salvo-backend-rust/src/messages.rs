@@ -206,6 +206,61 @@ salvo_syntax::messages! {
          — a copy would be a snapshot on one backend and a live handle on the other, so the program has to \
          choose: `copy({place})` for the snapshot, or give the mutating call its own statement first (at {at})"
     );
+    // [rs-mut-field]
+    /// A write into a `Mut` field through a local bound as a shared borrow.
+    rs_mut_field_shared_borrow = "rs-mut-field:shared-borrow" (local: &dyn std::fmt::Display) => format!(
+        "cannot lower this write on Rust: `{local}` is a read-only borrow (an element a lookup found, the \
+         arm of an optional parameter, or a handler member's parameter), and the `Mut` field written \
+         through it cannot be reached mutably from there; write through what it was bound from (a `for` \
+         over the list, or the place itself)"
+    );
+
+    /// A binding of a place holding a `Mut` field, which would be a copy.
+    rs_mut_field_copied_binding = "rs-mut-field:copied-binding" (local: &dyn std::fmt::Display) => format!(
+        "cannot lower this binding on Rust: `{local}` holds a `Mut` field, and here it cannot be bound as the \
+         place it reads (it is captured, consumed or reassigned, or reads more than one place); a copy would \
+         not see a write into the field through the place, nor the place one through `{local}`. Read the \
+         place itself, or bind `copy(…)` for a value of its own"
+    );
+
+    /// A local bound as the place it reads, lent mutably, while the place is
+    /// used again before the local's last use.
+    rs_mut_field_aliased = "rs-mut-field:aliased" (local: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "cannot lower this on Rust: `{local}` is `{root}` itself, lent mutably because a `Mut` field is written \
+         through it, and `{root}` is used again while `{local}` is still in use; Rust cannot reach one value \
+         through two names at once. Use one name for both, or finish with `{local}` first"
+    );
+
+    /// A read-only borrow of a place still in use while a `Mut` field of the
+    /// place is written.
+    rs_mut_field_borrow_live = "rs-mut-field:borrow-live" (local: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "cannot lower this on Rust: `{local}` borrows from `{root}`, and a `Mut` field of `{root}` is written \
+         while `{local}` is still in use; Rust cannot write a value it has lent. Read what you need from \
+         `{local}` before the write, or bind `copy(…)` for a value of its own"
+    );
+
+    /// A fn that writes a `Mut` field of a parameter, taken as a value of a
+    /// fn type whose parameter is read-only.
+    rs_mut_field_fn_value = "rs-mut-field:fn-value" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower this fn value on Rust: `{name}` writes a `Mut` field of a parameter, so it takes that \
+         parameter mutably, and the fn type it is given as takes it read-only; pass a lambda that calls \
+         `{name}` on a value it can write, or give the fn type's parameter `Mut`"
+    );
+
+    /// A kept closure capturing a value holding a `Mut` field the fn writes
+    /// into.
+    rs_mut_field_kept_closure = "rs-mut-field:kept-closure" (local: &dyn std::fmt::Display) => format!(
+        "cannot lower this closure on Rust: it is kept past this statement, so it holds a copy of `{local}`, \
+         and a `Mut` field of `{local}` is written in place in this fn (in the closure or out of it), which \
+         would change one of the two only. Write the field outside the closure and give the closure what it \
+         reads, or run the closure where it is made"
+    );
+
+    /// One place lent mutably to two parameters of one call.
+    rs_mut_arg_hoist_lent_mut_twice = "rs-mut-arg-hoist:lent-mut-twice" (place: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: `{place}` is given to two parameters that may write it, and Rust \
+         cannot lend one place mutably twice; pass `copy({place})` to one of them, or make two calls"
+    );
 
     // [rs-narrow-mut]
     /// A mutable use whose value is a temporary of its own expression.

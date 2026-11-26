@@ -716,8 +716,8 @@ Conventions:
     explicit parameters where the value drops its implicits; a root naming
     a dropped implicit is unsaid); a slot one of its parameters' types
     names is, elsewhere in the value's type, that parameter's roots
-    (`slots_unsaid`: `next(p: Mut ListIter<T>(?l)) -> Emitted T in ?l`
-    is `(Mut ListIter<T>) -> Emitted T in #0`, WP-F-late's FL5), and at
+    (`slots_unsaid`: `next(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l)`
+    is `(Mut ListIter<T>) -> Emitted (T in #0)`, WP-F-late's FL5), and at
     a fit the result is read off the signature with its slots bound by the
     position's parameters (`slotted_ret`: over `Mut Filtering<…>(xs,
     squad)`, `in ?e` is `in squad`); a `#i` whose expected parameter
@@ -2777,6 +2777,20 @@ Conventions:
   plain struct is immutable all the way down (user decision 2026-10-05,
   ROADMAP §0j step 6b; built 2026-10-05). A field written `Mut T` stays
   mutable inside a plain struct, as before.
+  * **A field written `Mut T` stays writable inside a read-only value**
+    (user decision 2026-11-26), as a `Mut` element of a read-only list
+    does: through a kept parameter (`fn poke(t: Team) { t.p.hp = 7 }` over
+    `struct Team { p: Mut Player }`), a nested path (`l.a.p.hp`), a `for`
+    element of a read-only list, a local bound from such a value (`let u =
+    t` then `u.p.hp = 1`), and a lambda capturing one. The write lands in
+    the caller's value: it is a write in place (`Checker::path_enters_mut_field`),
+    so a binding written so stays borrow-mode (it does not take ownership,
+    nor is it the S1 error [fate-derived-readonly]) and a capture written so
+    is not consumed [fate-lambda]. Only a field *declared* `Mut` counts: a
+    `canbe Mut` field is `Mut` only as its struct value is, and a plain
+    field beside it stays read-only ([struct-mut]). A parameter written into
+    so is lent mutably ([fn-param-mode]; `ir::mut_fields`); Rust spells it
+    `&mut` ([rs-mut-field]), Kotlin shares the object.
   * Spelled after the type, as a declaration writes `canbe Mut` after its
     name (user decision 2026-10-20; was `name: canbe Mut T`). The prefix
     spelling is a plain parse error.
@@ -13149,9 +13163,14 @@ between endpoints and delivers what arrives into the scheduler.
     `List<Mut Player in squad>`, `Int? in s` (a place in `s` holding an
     `Int?`). An unbracketed `in` takes **exactly one root**; several are
     bracketed, `Player in (starting | bench)`, so `Str in strings | Str` is
-    `(Str in strings) | Str`. A qualified value may bracket it (`Emitted (T in
-    e) | Finished`; `Emitted T in e` is the same type, both qualifiers on
-    `T`, and is how a type prints), and an optional projection is
+    `(Str in strings) | Str`. A qualified value brackets it (`Emitted (T in
+    e) | Finished`; `Emitted T in e` parses to the same type, both
+    qualifiers on `T`). A type prints bracketed (user, 2026-11-26): `Mut`
+    inside, as part of what the projection is, every other qualifier before
+    the bracket (`Emitted (Mut Player in squad)`), so what prints parses
+    back to it (`type!` holds of it, a narrowed step result's and a
+    read-only step union's alike; a step union's `Mut` arm is the one
+    exception, ROADMAP §0ce). An optional projection is
     bracketed, `(T in list)?`: a
     `?` right after the roots is refused (`proj-type:optional-unbracketed`),
     since it would read as applying to the root. A chain reads innermost
@@ -15340,6 +15359,13 @@ between endpoints and delivers what arrives into the scheduler.
     them as the implemented member said: a member that left a path without
     answering a `Reply` its effect member moves in (`=> !out`) was not
     reported.
+  * **A parameter written into through a `Mut` field it holds** is lent
+    mutably too (2026-11-26, [struct-field-canbe-mut]): a top-level fn's
+    kept parameter whose type holds a field declared `Mut`, which the body
+    assigns below, or hands (or a place below it) to a parameter lent
+    mutably. Decided over the built IR, to a fixed point over the program's
+    calls (`ir::mut_fields::promote`), after `Checked::param_modes`, which
+    does not carry it; the IR's parameters do.
 * [copy-plan] **What `copy` duplicates is core's call** (built 2026-10-06,
   `salvo_core::copyplan`): a tree per type — share the value when no Salvo
   operation can mutate any part of it (scalars, `Str`, non-`Mut` structs of

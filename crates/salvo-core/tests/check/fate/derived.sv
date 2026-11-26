@@ -170,9 +170,15 @@ fn pick(a: List<Int>, cond: Bool) -> List<Int> => a {
 // very list `add` grew, and both backends see it (Rust re-materializes the
 // place, Kotlin holds the object), which is what the historical `diverged`
 // case needed. What still refuses: mutating through a *derived* variable,
-// which is an error like any mutation of one.
+// which is an error like any mutation of one — except into a field declared
+// `Mut`, which stays writable inside a read-only value
+// [struct-field-canbe-mut].
 struct Holder {
     tags: Mut List<Int>
+}
+
+struct Bag canbe Mut {
+    tags: List<Int> canbe Mut
 }
 
 // `kept` is clean.
@@ -183,7 +189,12 @@ fn kept() -> Int {
     return size(t)
 }
 
-fn mutate_through_derived(other: Holder) -> None => other {
+fn mutate_a_mut_field_through_derived(other: Holder) -> None => other {
+    let h = other
+    add(h.tags, 2)
+}
+
+fn mutate_through_derived(other: Mut Bag) -> None => other {
     let h = other
     //~ error[fate-derived-readonly:shares-fate]
     add(h.tags, 2)

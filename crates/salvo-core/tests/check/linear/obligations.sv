@@ -88,9 +88,24 @@ fn copy_refused() {
     close_file(c)
 }
 
+linear struct Counter canbe Mut {
+    n: Int
+}
+
+fn shut(x: Counter) -> None => !x {}
+
 fn swallow() {
-    let conn = Conn {tags: Mut List(1)}
+    let c = Mut Counter {n: 1}
     //~ error[linear-lambda:captures-linear]
+    let g = () -> { c.n = 2 }
+    run(g)
+    shut(c)
+}
+
+// A write into a `Mut` field of a capture is in place, so the lambda does
+// not take the linear value [struct-field-canbe-mut].
+fn writes_in_place() {
+    let conn = Conn {tags: Mut List(1)}
     let g = () -> { add(conn.tags, 2) }
     run(g)
     close(conn)

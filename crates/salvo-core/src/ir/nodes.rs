@@ -367,6 +367,12 @@ pub struct FnDecl {
     /// [fate-poison] Flow-only facts for `ir::flow`; no emitter reads them
     /// and the dump does not show them.
     pub fate: FateFacts,
+    /// [struct-field-canbe-mut] The locals (parameters included) the body
+    /// writes into: assigns below, or hands (or a place below them) to a
+    /// parameter that writes, and every local one of those was bound from
+    /// (`ir::mut_fields::written_locals`): which bindings a write in place
+    /// reaches, which a backend that copies a binding must keep it on.
+    pub writes: Vec<String>,
 }
 
 /// [fate-poison] What the IR flow pass needs to poison a derived value and

@@ -536,6 +536,15 @@ impl<'p> Shared<'p> {
         self.symbols.key_of_id(*id).unwrap_or(name).to_string()
     }
 
+    /// [struct-field-canbe-mut] Whether a value of this type holds a field
+    /// declared `Mut` (not a view's projection field), at any depth through
+    /// fields, type arguments, optionals, unions, tuples and arrays: what a
+    /// write through a read-only value of it may reach, so it is borrowed
+    /// mutably.
+    pub fn holds_mut_field(&self, t: &Ty) -> bool {
+        salvo_core::ir::mut_fields::holds_mut_field(t, &|n| self.struct_decl(n).map(|s| s.fields.iter().map(|f| f.ty.clone()).collect()))
+    }
+
     /// Whether a value of this type holds a borrow (`proj`/`ref` anywhere
     /// but under a fn type, or a borrowing struct).
     pub fn holds_proj(&self, t: &Ty) -> bool {

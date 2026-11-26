@@ -106,7 +106,7 @@ fn next<It canbe linear, T, [E]>(t: Mut Picking<It, T, [E]>(?i, ?e)) [E] -> Emit
     let step = t.step
     let keep = t.keep
     let x = step(t.src)
-    //~ type[Emitted T in e | Finished]
+    //~ type[Emitted (T in e) | Finished]
     type?(x)
     while x is Emitted {
         if keep(x) {

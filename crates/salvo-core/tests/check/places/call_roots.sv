@@ -194,7 +194,7 @@ fn main(league: Mut List<Mut Team>, squad: List<Player>) -> None {
     type?(_p)
     let it = iter(squad)
     let _a = next(it)
-    //~ type[Emitted Player in squad | Finished]
+    //~ type[Emitted (Player in squad) | Finished]
     type?(_a)
     // A struct's roots are checked exactly.
     //~ error[type-assert:mismatch]

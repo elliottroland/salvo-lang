@@ -1050,6 +1050,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 self.f.kinds.insert(s.name.clone(), super::body::Kind::SelfField);
             }
             self.f.ret = Some(Ty::none());
+            self.begin_writes(init);
             let body = match &init.body {
                 Some(b) => self.fn_body(b, 2),
                 None => String::new(),
@@ -1083,6 +1084,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ps.push(format!(", {}: {t}", rs_ident(&p.local.0)));
             }
             self.f.ret = Some(m.ret.clone());
+            self.begin_writes(m);
             let body = match &m.body {
                 Some(b) => self.fn_body(b, 2),
                 None => String::new(),
@@ -1244,6 +1246,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         self.f.ret = Some(sig_member.ret.clone());
         self.f.ret_lt = self.s.holds_proj(&sig_member.ret);
+        self.begin_writes(f);
         let body = match &f.body {
             Some(b) => self.fn_body(b, 2),
             None => String::new(),
@@ -1579,6 +1582,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let Some(b) = &f.body else { return String::new() };
         let _ = is_main;
+        self.begin_writes(f);
         let mut body = self.fn_body(b, indent + 1);
         // [rs-proj-position] Every local read after a change to one of its
         // roots is held as positions [rs-proj-partial], or the fn is refused.

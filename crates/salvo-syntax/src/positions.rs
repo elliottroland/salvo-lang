@@ -402,6 +402,9 @@ fn position_arm(rt: &mut Type) -> Option<&mut Type> {
         return Some(rt);
     }
     match rt {
+        // A qualified value's projection, bracketed (`Emitted (Mut X in
+        // c)`): the same type as `Emitted Mut X in c`, so the same arm.
+        Type::QualifiedGroup { base, .. } if is_proj_top(base) => Some(base),
         Type::Nullable { inner, .. } if is_proj_top(inner) => Some(inner),
         Type::Union { arms, .. } if arms.iter().filter(|a| !is_none(a)).count() == 1 && arms.iter().any(is_none) => {
             arms.iter_mut().find(|a| !is_none(a)).filter(|a| is_proj_top(a))

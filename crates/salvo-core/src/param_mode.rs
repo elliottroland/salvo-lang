@@ -228,7 +228,8 @@ impl<'a, 'p> Modes<'a, 'p> {
 }
 
 /// A kept parameter: lent mutably when the declared type carries `Mut`,
-/// else lent.
+/// else lent. (One holding a `Mut` field is lent mutably where the fn writes
+/// into it, `ir::mut_fields`.)
 fn kept_mode(ty: &Type) -> PassMode {
     if type_has_mut(ty) || type_has_elem_mut(ty) {
         // A container with `Mut` elements lends mutable

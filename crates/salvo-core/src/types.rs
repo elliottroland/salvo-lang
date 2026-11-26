@@ -3116,6 +3116,18 @@ impl fmt::Display for Ty {
             // squad & list`), a link of several roots bracketed (`Str in (a
             // | b)`), one with none `_`.
             Ty::Qualified { quals, base } if !LINKS_HIDDEN.with(|s| s.get()) && quals.iter().any(|q| is_proj_name(&q.name)) => {
+                // A qualified value's projection is bracketed, as it is
+                // written: `Emitted (Mut Player in squad)`. `Mut` says what
+                // the projection is, so it stays inside; every other
+                // qualifier is about the value, and reads before the bracket.
+                let outer: Vec<&Qual> = quals.iter().filter(|q| !is_proj_name(&q.name) && q.name != "Mut").collect();
+                if !outer.is_empty() {
+                    for q in &outer {
+                        write!(f, "{q} ")?;
+                    }
+                    let inner: Vec<Qual> = quals.iter().filter(|q| is_proj_name(&q.name) || q.name == "Mut").cloned().collect();
+                    return write!(f, "({})", Ty::Qualified { quals: inner, base: base.clone() });
+                }
                 let rest: Vec<Qual> = quals.iter().filter(|q| !is_proj_name(&q.name)).cloned().collect();
                 let inner = if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } };
                 // Bracketed where `in` would take a part of it: a union's
@@ -3839,6 +3851,22 @@ mod tests {
         // A rootless arm keeps the join rootless.
         let rootless = proj_over(Ty::named("Str"), "proj", &[]);
         assert!(links_of(&Ty::union_of(vec![rootless, proj_over(Ty::named("Str"), "proj", &["a"])])).is_empty());
+    }
+
+    /// [proj-type] A qualified value's projection prints bracketed, as it
+    /// is written and parses back: `Emitted (Mut Player in squad)`, `Mut`
+    /// inside the bracket, every other qualifier before it.
+    #[test]
+    fn a_qualified_projection_prints_bracketed() {
+        let mut_player = Ty::named("Player").qualify(vec![Qual::plain("Mut", Vec::new())]);
+        let placed = proj_over(mut_player, "proj", &["squad"]);
+        assert_eq!(placed.to_string(), "Mut Player in squad");
+        let emitted = placed.clone().qualify(vec![Qual::plain("Emitted", Vec::new())]);
+        assert_eq!(emitted.to_string(), "Emitted (Mut Player in squad)");
+        let step = Ty::union_of(vec![emitted, Ty::named("Finished")]);
+        assert_eq!(step.to_string(), "Emitted (Mut Player in squad) | Finished");
+        let plain = proj_over(Ty::named("Str"), "proj", &["e"]).qualify(vec![Qual::plain("Emitted", Vec::new())]);
+        assert_eq!(plain.to_string(), "Emitted (Str in e)");
     }
 
     /// [proj-type] The roots of a type are every root reference in it, once.

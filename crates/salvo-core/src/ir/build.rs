@@ -298,6 +298,9 @@ pub fn build_files_gated<'p>(
     let generated = actors::generate(&ctx, &mut out);
     // [proj-handle] Every `ref` names its container's type.
     refs::annotate(&mut out);
+    // [struct-field-canbe-mut] A parameter written into through a `Mut`
+    // field it holds is lent mutably.
+    super::mut_fields::promote(&mut out, &|s| symbols.key_of_id(s.id).unwrap_or(&s.name).to_string());
     out.names = ctx.names;
     out.names.extend(generated);
     out.decision = ctx.decision;

@@ -11,6 +11,7 @@ pub mod check;
 pub mod dump;
 pub mod flow;
 pub mod gate;
+pub mod mut_fields;
 pub mod nodes;
 pub mod obligations;
 pub mod safe_nav;

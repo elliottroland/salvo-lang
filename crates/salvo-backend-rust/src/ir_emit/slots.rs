@@ -446,7 +446,7 @@ fn handed_slots_over_vars(tys: &[&Ty], handed: &HashMap<String, Handed>) -> Vec<
 /// [rs-slot-root] A group of a signature's root slots: slots lying within
 /// one another (a chain `T in ?b & ?a`, a struct's root over its
 /// type arguments `S<T in ?b>(?a)`, a step over a rooted variable
-/// `It(?i)` answering `Emitted T in ?e | Finished`) are one group, and
+/// `It(?i)` answering `Emitted (T in ?e) | Finished`) are one group, and
 /// `vars` are the type variables a slot of the group sits over.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotGroup {

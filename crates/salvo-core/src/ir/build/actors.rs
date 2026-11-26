@@ -131,6 +131,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                         body: Some(Block { stmts: vec![Stmt::Expr(send)], value: None, span: x.span }),
                         span: x.span,
                         fate: FateFacts::default(),
+                        writes: Vec::new(),
                     }
                 })
                 .collect();
@@ -260,6 +261,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                             body: Some(body),
                             span: receive.span,
                             fate: receive.fate.clone(),
+                            writes: Vec::new(),
                         });
                     }
                 }
@@ -400,6 +402,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                         body: Some(Block { stmts: vec![Stmt::Expr(switch)], value: None, span: h.span }),
                         span: h.span,
                         fate: FateFacts::default(),
+                        writes: Vec::new(),
                     },
                 ));
                 names.push((fid.clone(), fname));

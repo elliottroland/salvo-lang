@@ -8740,8 +8740,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// slot: [fn-type-roots] a slot a parameter's type names is, everywhere
     /// else in the type, that parameter's roots by index (`#i`: what the
     /// slot binds at a call is in what that argument's type names, so
-    /// `next(p: Mut ListIter<T>(?l)) -> Emitted T in ?l` is `(Mut
-    /// ListIter<T>) -> Emitted T in #0`); in the parameter itself it is
+    /// `next(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l)` is `(Mut
+    /// ListIter<T>) -> Emitted (T in #0)`); in the parameter itself it is
     /// taken out (`types::unslot`), which leaves it an open position, and so
     /// is a type variable's own slot with its projection. Answers the
     /// result; `params` are rewritten in place.
@@ -23727,7 +23727,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .lookup(name)
                 .map(|v| v.narrowed.clone())
                 .is_some_and(|t| handle_ty(&t));
-            if handle_mut {
+            // [struct-field-canbe-mut] A write that lands inside a field
+            // declared `Mut` (`t.p.hp = 1` over a `Team` holding `p: Mut
+            // Player`) writes the root in place, as a write through a `Mut`
+            // element's position does: a `Mut` field stays writable inside
+            // a read-only value.
+            let through_mut_field = !handle_mut
+                && self.lookup(name).map(|v| v.narrowed.clone()).is_some_and(|t| self.path_enters_mut_field(&t, event_path));
+            if handle_mut || through_mut_field {
                 // [proj-type-arg] The sibling rule: a handle that is an
                 // element of a value holding projections into a root (a
                 // `Mut List<Mut Player in squad>`) writes that root, and
@@ -23806,9 +23813,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // Mutating a variable captured from outside an enclosing lambda:
-        // the closure takes ownership at creation [fate-lambda].
+        // the closure takes ownership at creation [fate-lambda] — unless
+        // the write lands inside a `Mut` field, which is the caller's
+        // value written in place, as an element through a `Mut` element's
+        // position is [struct-field-canbe-mut].
         if !self.lambda_ctx.is_empty() {
-            if let Some(frame) = self.frame_of_id(id) {
+            let in_place = self.lookup(name).map(|v| v.narrowed.clone()).is_some_and(|t| self.path_enters_mut_field(&t, event_path));
+            if let Some(frame) = self.frame_of_id(id).filter(|_| !in_place) {
                 self.mark_capture_mutated(frame, id);
             }
         }
@@ -34591,6 +34602,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Some(self.lower_type_subst(&field_ty, &subst, 0));
         }
         None
+    }
+
+    /// [struct-field-canbe-mut] Whether the field steps leading `path` off
+    /// a value of `base_ty` pass through a field whose declared type is
+    /// `Mut` and owned (not a view's projection field). A `canbe Mut` field
+    /// is `Mut` only as its struct value is, so it is read off the plain
+    /// struct and does not count.
+    fn path_enters_mut_field(&mut self, base_ty: &Ty, path: Option<&[Step]>) -> bool {
+        let mut cur = base_ty.clone();
+        for st in path.unwrap_or(&[]) {
+            let Step::Field(f) = st else { return false };
+            let Some(ft) = self.declared_field_ty(cur.strip_quals(), f) else { return false };
+            if !ft.is_proj() && Self::carries_mut(&ft) {
+                return true;
+            }
+            cur = ft;
+        }
+        false
     }
 
     /// The declared struct-field type, ignoring qualifier overrides.

@@ -3157,10 +3157,10 @@ resolves its position once, where it is used (`&squad[__h1__]`).
 Two shapes follow naturally from "a view of a place" and are planned, not
 built:
 
-- **Field sets**: a projection onto several fields of a struct (sketched
-  as `proj(p) Mut { str, pos }` before projections were written `T in
-  root`; its spelling is not chosen), so a function may be handed part of a value
-  while the caller keeps working on the rest.
+- **Field sets**: a projection onto several fields of a struct, spelled
+  `Mut { str, pos } in p` (the fields `str` and `pos` of `p`, writable), so
+  a function may be handed part of a value while the caller keeps working
+  on the rest.
 - **Arenas**: for a reference that must outlive the flow the compiler can
   see (a struct field, actor state, a message), a standard-library
   `Arena<T>` with `Key<T>` values that answer `None` once stale, checked at

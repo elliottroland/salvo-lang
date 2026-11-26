@@ -422,7 +422,7 @@ fn over_a_walk_of_ones_own() -> None {
     let a = step(w)
     let _b = step(w)
     if a is Emitted {
-        //~ type[Emitted Mut P in xs]
+        //~ type[Emitted (Mut P in xs)]
         type?(a)
         a.hp = 5
     }
@@ -670,4 +670,28 @@ fn main() -> None {
     //~ error[proj-independent:shared]
     //~ error[proj-independent:shared]
     both_w(squad, other, (p) -> { p.hp = 10 })
+}
+
+//--- a_step_result_prints_its_projection_bracketed
+// [proj-type] A qualified value's projection prints bracketed, as it parses
+// back: `Emitted (Mut Player in squad)`, `Emitted (Str in names) | Finished`.
+struct Player canbe Mut { hp: Int }
+
+fn main() -> None {
+    let squad = Mut List(Mut Player { hp: 1 })
+    let e = next(iter(squad))
+    if e is Emitted {
+        //~ type[Emitted (Mut Player in squad)]
+        type?(e)
+        type!(e: Emitted (Mut Player in squad))
+    }
+    let names = List("a")
+    let n = next(iter(names))
+    //~ type[Emitted (Str in names) | Finished]
+    type?(n)
+    type!(n: Emitted (Str in names) | Finished)
+    let _o: (Emitted (Str in names))? = if n is Emitted { n } else { None }
+    //~ type[(Emitted (Str in names))?]
+    type?(_o)
+    type!(_o: (Emitted (Str in names))?)
 }

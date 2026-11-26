@@ -675,6 +675,7 @@ fn fn_decl(
         body,
         span: f.span,
         fate,
+        writes: Vec::new(),
     }
 }
 
