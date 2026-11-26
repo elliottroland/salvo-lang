@@ -159,6 +159,113 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — A block's value and a pick of fields are walked and bound, and a re-pointed position runs on Rust (U6 of the 2026-11-26 batch; [proj-anywhere] [proj-root-temp] [proj-root-subst] [rs-loc] [col-slice])
+
+**User decision D10 (2026-11-26), verbatim from the batch notes:** "`for m
+in { let c = Box { … }; c.all } { … }` is accepted (the block's value is
+moved out of a dying local: an owned temporary), as `let xs = { … }; for m
+in xs` already is. Also fix `let it = iter(b.items ?: b.all)` (refused as
+`proj-anywhere:temporary`, should be a view in `b`)."
+
+**User decision D12 (2026-11-26), verbatim from the batch notes:**
+"`largest` on Rust: a Rust-backend gap, fix it: a local holding a
+read-only position that is re-pointed (`best = x`) renders as a
+re-pointable `&T` (retire `rs-loc:handle-rebound` where it no longer
+fires)."
+
+**D6 (engineering, user 2026-11-26):** the Rust emitter's name-keyed `i is
+Idx(arr)` test is replaced by a declaration-based one, no behaviour change.
+
+What was built:
+
+- **D10, checker.** `Checker::is_temporary` reads a join (a pick, an `if`
+  with an `else`, a `when`, a block; `join_tails`) as a temporary where one
+  of its tails is, so the binding check agrees with `arg_link_roots`: `let
+  it = iter(b.items ?: b.all)` binds `Mut ListIter<Int>(b)`, and so do an
+  `if` and a `when` over fields. A tail read off a local its own block
+  declares and binds to a temporary (`Checker::tail_of_dying_local`, over
+  `block_local_value` and `join_blocks`) is the join's own temporary: `arg_link_roots` gives it
+  the join's temporary root (`fresh_temp_root`, split out of
+  `temp_root_of`), its type's links where it has them, so `for m in { let
+  c = Box { … }; c.all }` walks a pass in that temporary instead of failing
+  `proj-anchor:not-a-handle` (the local was out of scope when the call's
+  links were rooted), and `is_temporary` calls it a temporary, so binding a
+  view of it is refused. **A mixed join keeps the rule it had**: `let it =
+  iter(b.items ?: List<Int>())` (a pass in `b | List<Int>()`) is still
+  `proj-anywhere:temporary` when bound and walks when used in its
+  statement. A block local bound to a place (`{ let c = b; c.all }`) is
+  linked to it, and its links end with the block, so a tail read off it
+  is not known (refused when bound, as before; found in review, which
+  caught the first cut treating it as a dying local and so anchoring a walk
+  of `b.all` in a fresh temporary); a tail whose type says its root (`{ let
+  xs = b.all; xs }`, `List<Int> in b`) walks in that root. A tail off a
+  local a nested block or a destructuring declared (out of scope once the
+  join is checked, `Checker::reads_dead_local`) is a temporary of no known
+  root likewise (found in round two). Both backends
+  run every form; no emitter change was needed.
+- **D12, Rust.** A position local a locator bound (`let best = get(list,
+  0) ?: return None`) and assigned whole later is bound `let mut __h3__`,
+  and `best = x` with `x` another position in the same sequence (a walk's
+  element, `loc_index`, or a handle over the same path) re-points it:
+  `__h3__ = __li4__;` (`ModuleEmitter::repoint_position`). **An agent's
+  call (ROADMAP §0ce "U6's agent's calls"):** the index moves rather than
+  the local becoming a `&T`, since `largest` answers a position
+  (`T::place_in(list, __h3__)`) that a `&T` would have to be turned back
+  into; and a writable position re-points the same way, so `strongest(ps:
+  Mut List<Mut P>)` runs too. `rs-loc:handle-rebound` stays for a position
+  assigned what is no other position in its sequence (`best = get(list, 1)
+  ?: return None`), a captured one, or one a `let` gave a second name
+  (`let first = best`: both names are the one index, so re-pointing either
+  would move both; `ModuleEmitter::repoint_position` re-points only a
+  local in `FnState::repointable`, the index its own `let mut` bound, and
+  a second name takes it out; found in review, the first cut gave rustc's
+  E0384 there); its message says so. A narrowing of the local (`best~2`)
+  is the same handle and follows it, as the narrowing it is.
+- **D6, Rust.** `is_array_idx_test` (keyed on `Idx`, `std.core.index` and
+  `std.core.array`'s `size`) is gone (no change for std's `Idx`; a
+  bound-shaped claim of a program's own over an array, measured by any
+  declared fn, now renders too, where the generic path failed rustc): a `qualifies` call at an array type
+  argument whose declaration is `index >= 0 && index < measure(c)`
+  (`body.rs` `is_bound_test`, reading the qualifier's AST body) renders as
+  that body over the run with the measure handed in called directly, `{
+  let __ix_: i32 = i; __ix_ >= 0 && __ix_ < (xs.len() as i32) }`. No
+  checked-in generated file held the old form (nothing in `lib/platform`
+  or `examples/` tests `Idx` over an array), so no golden changed. The two
+  `Disjoint` tests beside it are keyed on `salvo_syntax::known::DISJOINT_QUALIFIER`,
+  a compiler-known declaration (tagged `@compilerknown`), which is the
+  sanctioned kind; they stay.
+- **Found, not fixed** (ROADMAP §0ce Rust backend): a locator writing
+  through its own handle (`best.n = …` inside `firstp(ps: Mut List<Mut P>)
+  -> (Mut P in ps)?`) is accepted and fails rustc (E0596), with or without
+  re-pointing.
+- **Tests.** Check data `places/call_roots.sv`:
+  `a_pass_minted_from_a_pick_of_two_fields_is_a_view_in_the_holder`,
+  `a_pass_bound_from_a_join_with_a_temporary_tail_is_refused` (the mixed
+  join, a bound block, a block over a local viewing `b`, and walked
+  blocks). Run data
+  `iteration/walking_a_join.sv`: `a_block_s_value_moved_out_of_its_own_local`,
+  `a_pass_bound_from_a_pick_of_two_fields` (pick, `if`, `when`);
+  `handles/user_locators.sv`: `a_local_holding_a_position_assigned_whole`
+  (moved from `regressions/rust_refusals_kotlin_runs.sv`, now on both
+  backends, with a writable one); `qualifiers/qualifiers.sv`:
+  `an_index_claim_tested_over_an_array`. Emit data (Rust)
+  `handles/user_locators.sv`: `a_local_holding_a_position_assigned_whole_is_re_pointed`,
+  `a_local_holding_a_position_assigned_a_call_s_answer_is_refused`,
+  `a_position_given_a_second_name_is_not_re_pointed`.
+- **Docs.** LANGUAGE_SPEC [proj-anywhere] (a join's temporariness) and
+  [proj-root-subst] (a dying local's tail); BACKEND_SPEC.rust.md [rs-loc]
+  (re-pointing) and [col-slice] (the bound test); Projections.md "A view
+  of a temporary". ROADMAP's false-refusal entry, the `largest` item and
+  the `Idx` engineering item are gone.
+- Two gpu-reviewer rounds (round one found a second name sharing a
+  re-pointed index and a view local read as dying; round two the nested
+  join and the destructured local). Suite: warm `cargo nextest run`,
+  818/818 (data cases only), 3m25 wall (184s in nextest), after a first
+  run of 4m38 whose one failure was a Kotlin gap the new run case hit
+  (`largest(List<Int>())`, kotlinc infers `Int?`; recorded in ROADMAP
+  §0ce Kotlin backend, the case dropped); `modules/aws/check.sh` green,
+  1m45. No generated code or golden changed.
+
 ### 2026-11-26 — An effect member hands out places as a fn does (U5 of the 2026-11-26 batch; [iter-hands-out] [effect-member-call] [proj-root-subst] [proj-readonly-return] [rs-iter-place])
 
 **User decision D4 (2026-11-26), verbatim:** "Agreed, we should treat

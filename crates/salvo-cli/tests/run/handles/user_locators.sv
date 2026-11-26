@@ -315,3 +315,41 @@ fn main() [use] {
 //= 7
 //= 105 10
 //= 3
+
+//--- a_local_holding_a_position_assigned_whole
+// [rs-loc] `best` holds the position `get` answers, and `best = x`
+// re-points it at the walk's element; on Rust the index moves. So does a
+// writable one's.
+struct P canbe Mut { n: Int }
+
+fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list {
+    let best = get(list, 0) ?: return None
+    for x in list {
+        if cmp(x, best) > 0 { best = x }
+    }
+    return best
+}
+
+fn strongest(ps: Mut List<Mut P>) -> (Mut P in ps)? => ps {
+    let best = get(ps, 0) ?: return None
+    for x in ps {
+        if x.n > best.n { best = x }
+    }
+    return best
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(largest(List(3, 9, 1)) ?: 0)
+    println(largest(List("b", "c", "a")) ?: "none")
+    let ps = Mut List(Mut P { n: 1 }, Mut P { n: 5 }, Mut P { n: 3 })
+    let s = strongest(ps) ?: unreachable!()
+    s.n = s.n + 1
+    for p in ps { println(p.n) }
+}
+//= stdout
+//= 9
+//= c
+//= 1
+//= 6
+//= 3

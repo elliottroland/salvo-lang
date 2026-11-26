@@ -18562,6 +18562,23 @@ impl<'p, 'r> Checker<'p, 'r> {
         if matches!(arg, Expr::Lambda { .. }) {
             return false;
         }
+        // [proj-root-temp] A join is a temporary where one of its tails is:
+        // a pick of two fields (`b.items ?: b.all`) is a view in `b`, and a
+        // tail moved out of a local its block declares is the block's own.
+        if let Some(tails) = join_tails(arg) {
+            return tails.into_iter().any(|t| {
+                let ty = self.out.expr_ty.get(&self.key(t.span()));
+                if ty.is_some_and(|ty| crate::types::moves_for_free(ty) || matches!(ty, Ty::Never)) {
+                    return false;
+                }
+                // A tail read off a local the join declares is the join's:
+                // moved out of it, or (a local viewing an outer place, whose
+                // links end with the block) not known to be anything else;
+                // so is one off a local a nested block or a destructuring
+                // declared, out of scope here [var-no-shadow].
+                block_local_value(arg, t).is_some() || self.reads_dead_local(t) || self.is_temporary(t)
+            });
+        }
         let mut sources = Vec::new();
         Self::provenance(arg, &mut sources);
         if !sources.is_empty() {
@@ -18580,6 +18597,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         let forwards_view = matches!(inner, Expr::Call { .. } | Expr::StructLit { .. })
             && !self.links_for_value(inner, inner.span()).is_empty();
         !forwards_view
+    }
+
+    /// [proj-root-temp] Whether `e` reads a local no longer in scope: one a
+    /// join's block declared, read off by its tail once the join is checked
+    /// (no name is shadowed, so an unresolved one is the join's own).
+    fn reads_dead_local(&self, e: &Expr) -> bool {
+        let mut sources = Vec::new();
+        Self::provenance(e, &mut sources);
+        sources.first().is_some_and(|r| self.lookup(&r.name).is_none())
+    }
+
+    /// [proj-root-temp] Whether `tail`, one of the join `value`'s tails
+    /// ([`join_tails`]), is read off a local its own block declares and
+    /// binds to a temporary (`{ let c = Box { … }; c.all }`): the local owns
+    /// its value and dies at the block's end, so the value is moved out of
+    /// it, a temporary of the join's. A local viewing an outer place (`let c
+    /// = b`) is linked to it [fate-link], so its tail is not one.
+    fn tail_of_dying_local(&self, value: &Expr, tail: &Expr) -> bool {
+        block_local_value(value, tail).is_some_and(|v| self.is_temporary(v))
     }
 
     /// [fn-uniform] A call's arguments as the checker positions them: a dot
@@ -43737,7 +43773,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if crate::types::moves_for_free(&tail_ty) || matches!(tail_ty, Ty::Never) {
                     continue;
                 }
-                for r in self.arg_link_roots(tail, Some(&tail_ty), places, writes)? {
+                // A tail moved out of a local its block declares (`{ let c =
+                // Box { … }; c.all }`) is the join's own temporary: the local
+                // dies with the block.
+                // A tail read off a local the block binds to a place (`{ let
+                // c = b; c.all }`) is not known: the local is out of scope
+                // here, and its links with it.
+                let tail_roots = if self.tail_of_dying_local(read, tail) {
+                    let own = Self::own_link_roots(&tail_ty);
+                    if !own.is_empty() {
+                        own
+                    } else if self.has_unsaid_roots(&tail_ty) {
+                        return None;
+                    } else {
+                        vec![self.fresh_temp_root(a)]
+                    }
+                } else if block_local_value(read, tail).is_some() || self.reads_dead_local(tail) {
+                    return None;
+                } else {
+                    self.arg_link_roots(tail, Some(&tail_ty), places, writes)?
+                };
+                for r in tail_roots {
                     if !out.iter().any(|x| crate::types::same_root(x, &r)) {
                         out.push(r);
                     }
@@ -43802,12 +43858,19 @@ impl<'p, 'r> Checker<'p, 'r> {
         if crate::types::moves_for_free(ty) || matches!(ty, Ty::Unknown | Ty::Never) || ty.is_none_ty() || self.has_unsaid_roots(ty) || !computes_new_value(arg) || !(self.is_temporary(arg) || self.owns_what_it_names(ty)) {
             return None;
         }
+        Some(self.fresh_temp_root(arg))
+    }
+
+    /// [proj-root-temp] The root naming the temporary `arg` is, its own
+    /// place, the same each time `arg` is checked ([`Self::temp_root_of`]
+    /// says when a value is one).
+    fn fresh_temp_root(&self, arg: &Expr) -> Ty {
         let key = self.key(arg.span());
         let made = self.call_temp_roots.borrow().len();
         let mut ids = self.temp_roots.borrow_mut();
         let next = crate::types::TEMP_ROOT_BASE + (made + ids.len()) as u32;
         let id = *ids.entry(key).or_insert(next);
-        Some(crate::types::temp_root(temp_spelling(arg), id))
+        crate::types::temp_root(temp_spelling(arg), id)
     }
 
     /// [proj-root-temp] The root naming the place a call made for itself
@@ -49046,6 +49109,38 @@ fn join_tails(value: &Expr) -> Option<Vec<&Expr>> {
         ),
         _ => None,
     }
+}
+
+/// [proj-root-temp] The blocks whose last expressions are a join's tails
+/// ([`join_tails`]).
+fn join_blocks(value: &Expr) -> Vec<&Block> {
+    match value {
+        Expr::If { branches, else_block: Some(else_block), .. } => branches.iter().map(|(_, b)| b).chain(std::iter::once(else_block)).collect(),
+        Expr::Block { body, .. } => vec![body],
+        Expr::When { branches, .. } => branches.iter().map(|b| &b.body).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// [proj-root-temp] The value of the local `tail` (one of the join `value`'s
+/// tails) is read off, when its own block declares it (`{ let c = Box { … };
+/// c.all }` gives the literal): out of scope where the join's links are
+/// rooted.
+fn block_local_value<'e>(value: &'e Expr, tail: &Expr) -> Option<&'e Expr> {
+    let mut sources = Vec::new();
+    Checker::provenance(tail, &mut sources);
+    let root = sources.first()?;
+    join_blocks(value).into_iter().find_map(|b| {
+        if !matches!(b.stmts.last(), Some(Stmt::Expr(e)) if std::ptr::eq(e, tail)) {
+            return None;
+        }
+        // A destructured local's value is a part of the `let`'s, so only a
+        // name bound whole is followed.
+        b.stmts.iter().find_map(|s| match s {
+            Stmt::Let { pattern: ast::Pattern::Ident(id), value, .. } if id.name == root.name => Some(value),
+            _ => None,
+        })
+    })
 }
 
 /// [proj-mixed] The owned value arms of a type, for a message: `Str` of

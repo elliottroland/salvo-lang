@@ -79,3 +79,30 @@ fn main() [use] {
 //= tick 2
 //= tick 1
 //= inner ok: yes
+
+//--- an_index_claim_tested_over_an_array
+// [col-slice] `i is Idx(xs)` over an array, a parameter (a borrowed run on
+// Rust) and a local: the claim's own bound test, its measure the array's
+// `size`.
+fn probe(xs: Array<Int>, i: Int) [Console] -> None {
+    if i is Idx(xs) {
+        println("in ${xs[i]}")
+    } else {
+        println("out ${i}")
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = array_by(3, (i) -> i * 10)
+    probe(xs, 1)
+    probe(xs, 3)
+    probe(xs, -1)
+    let j = 2
+    if j is Idx(xs) { println("local ${xs[j]}") }
+}
+//= stdout
+//= in 10
+//= out 3
+//= out -1
+//= local 20

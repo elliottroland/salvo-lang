@@ -678,19 +678,14 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
   (`Checker::writable_container`, [var-local-widen]); whether a callee can
   write a `b` element into the caller's list through it is not probed.
 
-- **A view bound from a call over a pick of two fields is refused as a
-  view of a temporary** (found by WP-AW, 2026-11-26; a false refusal;
-  decided 2026-11-26, being built (batch U6): both forms are accepted, the
-  pick a view in `b`, the block's value an owned temporary moved out of a
-  dying local):
-  `let it = iter(b.items ?: b.all)` over `b: Box { items: List<Int>?, all:
-  List<Int> }` is `proj-anywhere:temporary`, though neither tail is a
-  temporary (the binding check's `is_temporary` reads a join as one;
-  `call_link_args` roots the pass in `b`). `for m in b.items ?: b.all`
-  is accepted and runs. Likewise a `for` over a block whose tail is a
-  field of the block's own local (`for m in { let c = Box { … }` / `c.all
-  }`) is still refused as `proj-anchor:not-a-handle`: the local is out of
-  scope when the call's links are rooted, so the tail's root is unknown.
+- **A view bound from a block over a local viewing a place is refused**
+  (found by U6, 2026-11-26; a false refusal, as before U6): `let it =
+  iter({ let c = b; c.all })` is `proj-anywhere:temporary`. The block's
+  local `c` is linked to `b`, but it is out of scope where the call's
+  links are rooted, so `arg_link_roots` knows no root for the tail and
+  `links_for_value` no link (following the local's value gave the type `b`
+  and a fate-link coverage internal error). `{ let xs = b.all; xs }`, whose
+  type says `in b`, is accepted.
 
 - **Left by WP-F-late (FL6, not built; recorded 2026-11-25)**, each as it
   stands at 2a8518ad:
@@ -912,6 +907,14 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
 **Rust backend** (each refusal below is of a program the checker accepts
 and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
 
+- **A locator writing through its own handle fails rustc** (found by U6,
+  2026-11-26; accepted, then rustc's E0596, a [backend-never-wrong] gap):
+  `fn firstp(ps: Mut List<Mut P>) -> (Mut P in ps)? => ps: Mut { let best =
+  get(ps, 0) ?: return None; best.n = best.n + 100; return best }` renders
+  `ps: &mut Vec<P>` but its body writes `ps[__h3__].n` through the `&`
+  the locator's internal `get` lends. Kotlin runs it (102). Not probed:
+  whether the plain `=> ps` deduction should be refused instead.
+
 - **A write through what an effect member's step hands out**
   (U5, 2026-11-26) is `rs-iter-place:unsupported`: the member is called
   through its handler, which steps a walk holding a borrow of the list,
@@ -924,11 +927,6 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   `crates/salvo-cli/tests/run/effects/members_hand_out_places.sv`'s
   Kotlin-only programs.
 
-- **`Idx` over an array measured by name** (WP-M left; engineering, user
-  2026-11-26, batch U6): the Rust backend's `Idx` `qualifies` test over an
-  array (`body.rs` `is_array_idx_test`, [col-slice]) is keyed on
-  `std.core.array`'s `size`, the one name-keyed walk rule left; replace it
-  with a test read off the declarations, with no change in behaviour.
 - **`slots::read_slots` still unslots every type of the IR, once**
   (WP-J2's call 1): the plan wanted each reader a J slice rewrote to read
   the slot types itself, so `read_slots` shrinks. J3–J7 read the slots
@@ -1073,9 +1071,10 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   `rs-slot-root:concrete-element` (an owned list at `List<Fighter in
   ?r>`), `rs-canbe-proj:elem-written` widened to an element a handle took
   out of a read-only list parameter (`zip_heal`), `rs-loc:handle-rebound`
-  (a local holding a position assigned whole, `largest`; needs a
-  rebindable handle binding; decided 2026-11-26, being built (batch U6): a
-  re-pointed read-only position renders as a re-pointable `&T`), `rs-fn-field:recursive-callback` (a closure
+  (narrowed by U6, 2026-11-26: a local holding a position assigned what is
+  no other position in its sequence, `best = get(list, 1) ?: return None`,
+  a captured one, or one a `let` gave a second name; a re-pointed position
+  runs), `rs-fn-field:recursive-callback` (a closure
   handed round a call cycle of kept callbacks; `Arc<dyn Fn>` would render
   it) and `rs-slot-root:element` widened to a union of a slot and its bare
   variable (`-> T in ?s | T`, `h4(a, copy)`). No remover.
@@ -1091,6 +1090,17 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   needs a root bundle for a walk minted inside.
 
 **Kotlin backend.**
+
+- **Kotlin: an empty list handed to a generic with a comparator infers
+  `T` nullable** (found by U6, 2026-11-26; accepted, then kotlinc fails, a
+  [backend-never-wrong] gap): `println(largest(List<Int>()) ?: -1)` over
+  `fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in
+  list)?` emits `largest(salvo.std.core.list.List(), { a, b ->
+  a.compareTo(b) })` with no type argument, so kotlinc infers `Int?` from
+  the `Int?` binding ("only safe (?.) … calls are allowed on a nullable
+  receiver"). Rust runs it (-1). The fix is likely a type argument on the
+  empty `List()` (or on the call) where the element type is not inferable
+  from the arguments.
 
 - **A lambda's parameter assigned whole** is refused by the checker since
   WP-X2 ([fn-param-const]); nothing open here from the build.
@@ -1176,6 +1186,23 @@ what programs are accepted (2026-11-26), for the user to confirm:
   but a named fn whose parameter is `Mut` is refused there
   (`call-resolve:no-overload`); naming the parameters (`(acc: A, x: T)`)
   would grant it.
+
+#### U6's agent's calls
+
+Calls U6 (D10, D12, D6) took that change what programs are accepted or how
+they run (2026-11-26), for the user to confirm:
+
+- **A re-pointed position moves its index** rather than becoming a `&T`:
+  `largest` returns a position (`T::place_in(list, i)`), so `best = x`
+  renders `__h3__ = __li4__;` and the local stays the position, reads and
+  the return unchanged. The same holds of a **writable** position
+  (`strongest(ps: Mut List<Mut P>)` with `best = x` over `for x in ps`),
+  which now runs on Rust too. `rs-loc:handle-rebound` is left for a
+  position assigned what is no other position in its sequence.
+- **A join is a temporary where one of its tails is** (D10's rule, applied
+  to `if`/`when` as to a pick): `let it = iter(if x { b.all } else {
+  b.items ?: b.all })` binds a view in `b`; a join with a temporary tail
+  (`b.items ?: List<Int>()`) is still refused when bound, as before.
 
 #### U5's agent's calls
 

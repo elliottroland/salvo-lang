@@ -452,6 +452,98 @@ fn show(b: Box, x: Bool) -> Int {
     return n
 }
 
+//--- a_pass_minted_from_a_pick_of_two_fields_is_a_view_in_the_holder
+// [proj-root-temp] [proj-anywhere] Neither tail of `b.items ?: b.all` is a
+// temporary, so the pass bound from it is a view in `b`; so is one bound
+// from an `if` or a `when` over fields.
+struct Box { items: List<Int>?, all: List<Int> }
+
+fn walk(b: Box, x: Bool) -> Int {
+    let it = iter(b.items ?: b.all)
+    //~ type[Mut ListIter<Int>(b)]
+    type?(it)
+    let other = iter(if x { b.all } else { b.items ?: b.all })
+    let third = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })
+    let n = 0
+    while next(it) is Emitted m { n = n + m }
+    while next(other) is Emitted m { n = n + m }
+    while next(third) is Emitted m { n = n + m }
+    return n
+}
+
+//--- a_pass_bound_from_a_join_with_a_temporary_tail_is_refused
+// [proj-root-temp] [proj-anywhere] A join is a temporary where one of its
+// tails is: the pass minted from `b.items ?: List<Int>()` is in `b |
+// List<Int>()`, and the temporary dies with the statement. A block's value
+// moved out of a local the block declares is the block's own temporary.
+struct Box { items: List<Int>?, all: List<Int> }
+
+fn mixed(b: Box) -> None {
+    //~ error[proj-anywhere:temporary]
+    let it = iter(b.items ?: List<Int>())
+    let _s = next(it)
+}
+
+fn block(n: Int) -> None {
+    //~ error[proj-anywhere:temporary]
+    let it = iter({
+        let c = Box { items: None, all: List<Int>(n) }
+        c.all
+    })
+    let _s = next(it)
+}
+
+// A block local viewing an outer place (`let c = b`) is linked to it, and
+// those links end with the block: a view bound from a field read off it is
+// refused as before. A tail whose type says its root (`xs: List<Int> in b`)
+// is walked in that root.
+fn viewed(b: Box) -> None {
+    //~ error[proj-anywhere:temporary]
+    let _it = iter({
+        let c = b
+        c.all
+    })
+}
+
+// So is a nested join's or a destructured local's.
+fn nested(n: Int) -> None {
+    //~ error[proj-anywhere:temporary]
+    let _it = iter({
+        let c = Box { items: None, all: List<Int>(n) }
+        c.items ?: c.all
+    })
+}
+
+fn destructured(x: Bool) -> None {
+    //~ error[proj-anywhere:temporary]
+    let _it = iter({
+        let (p, q) = (List<Int>(1), List<Int>(2))
+        if x { p } else { q }
+    })
+}
+
+fn viewed_walk(b: Box) -> Int {
+    let total = 0
+    for m in {
+        let xs = b.all
+        xs
+    } {
+        total = total + m
+    }
+    return total
+}
+
+fn walked(n: Int) -> Int {
+    let total = 0
+    for m in {
+        let c = Box { items: None, all: List<Int>(n, n + 1) }
+        c.all
+    } {
+        total = total + m
+    }
+    return total
+}
+
 //--- a_join_with_a_temporary_tail_is_not_only_in_the_field_s_root
 // [proj-root-subst] [proj-root-temp] The pass minted from `b.items ?:
 // List<Int>()` is in `b` and in the temporary, so it is no pass in `b`

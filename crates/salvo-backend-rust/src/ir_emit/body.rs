@@ -194,6 +194,9 @@ pub(crate) struct FnState {
     /// [rs-loc] Loop locals bound to a position of the anchor: the handle
     /// the element is.
     pub loc_index: HashMap<String, super::paths::Handle>,
+    /// [rs-loc] Position locals bound `let mut` because they are re-pointed
+    /// later: the local, and the index variable it owns.
+    pub repointable: HashMap<String, String>,
     /// [rs-loc] In a locator, the walks of a place of the anchor (a
     /// `for`'s pass over it): the handle of the place walked, and its type.
     pub loc_walks: HashMap<String, (super::paths::Handle, Ty)>,
@@ -1849,6 +1852,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // Its position is bound once, by a `let`, so rebinding it is
                 // refused.
                 if place.steps.is_empty() && self.handle_of(&place.root.0).is_some() {
+                    if let Some(code) = self.repoint_position(&place.root.0, value, indent) {
+                        return code;
+                    }
                     self.error(messages::rs_loc_handle_rebound());
                     return String::new();
                 }
@@ -2149,9 +2155,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // Refused where the call was rendered.
                 return format!("{pad}let {n} = {code};\n");
             }
-            // [rs-path] Another name for a handle: the same binding.
+            // [rs-path] Another name for a handle: the same binding. A
+            // position so shared is re-pointed by neither name: both would
+            // move ([`Self::repoint_position`]).
             if let Some(r) = bare(value) {
                 if let Some(b) = self.handle_of(&r.0) {
+                    self.f.repointable.remove(&r.0);
                     self.bind_handle(&local.0, b);
                     return String::new();
                 }
@@ -2164,7 +2173,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     out.push_str(&format!("{pad}let {p}: Option<{pt_text}> = {};\n", m.code));
                     self.bind_handle(&local.0, super::paths::HandleBinding::Optional { var: p, prefix: m.prefix, pt: m.pt });
                 } else {
-                    out.push_str(&format!("{pad}let {p}: {pt_text} = {};\n", m.code));
+                    // [rs-loc] A position assigned whole later, read-only or
+                    // writable, is re-pointed: its index moves
+                    // ([`Self::repoint_position`]).
+                    let repointed = self.f.reassigned.contains(&local.0) && !self.f.captured.contains(&local.0);
+                    let m_ = if repointed { "mut " } else { "" };
+                    out.push_str(&format!("{pad}let {m_}{p}: {pt_text} = {};\n", m.code));
+                    if repointed {
+                        self.f.repointable.insert(local.0.clone(), p.clone());
+                    }
                     let mut steps = m.prefix.steps.clone();
                     steps.extend(self.steps_of_value(&m.pt, &p));
                     self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: m.prefix.root, steps }));
@@ -2288,6 +2305,37 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let empty_var_list = empty_list_of(&|e: &Ty| matches!(salvo_core::ir::build::refs::storage(e), Ty::Var(_)));
         let annot = if self.annotatable(ty) && (!self.nested_proj(ty) || (split && self.concrete(ty)) || empty_str_list || empty_var_list) { format!(": {}", self.ty(ty)) } else { String::new() };
         format!("{pad}let mut {n}{annot} = {code};\n")
+    }
+
+    /// [rs-loc] `local = value` where `local` holds a position a locator
+    /// bound and owns alone (`let best = get(list, 0) ?: return None`,
+    /// `repointable`), read-only or writable, and `value` is another
+    /// position in the same sequence (a walk's element, `for x in list`, or
+    /// a handle): the local is re-pointed, its index taking the other's
+    /// (`__h3__ = __li4__;`); a narrowing of it (`best~2`, the same
+    /// handle) follows, as the narrowing it is. `None` for any other shape
+    /// (a captured local, one a `let` gave another name, a value of no
+    /// known position), which is refused.
+    fn repoint_position(&mut self, local: &str, value: &Expr, indent: usize) -> Option<String> {
+        use super::paths::{HandleBinding, PStep, SStep};
+        if !self.f.reassigned.contains(local) || self.f.captured.contains(local) {
+            return None;
+        }
+        let Some(HandleBinding::Total(to)) = self.handle_of(local) else { return None };
+        let (Some(SStep::Dyn(PStep::Index, var)), prefix) = (to.steps.last().cloned(), &to.steps[..to.steps.len().saturating_sub(1)]) else { return None };
+        if self.f.repointable.get(local) != Some(&var) {
+            return None;
+        }
+        let src = bare(peel_wrappers(value))?;
+        let from = match (self.f.loc_index.get(&src.0).cloned(), self.handle_of(&src.0)) {
+            (Some(h), _) | (None, Some(HandleBinding::Total(h))) => h,
+            _ => return None,
+        };
+        let (Some(SStep::Dyn(PStep::Index, at)), from_prefix) = (from.steps.last().cloned(), &from.steps[..from.steps.len().saturating_sub(1)]) else { return None };
+        if from.root != to.root || self.render_path(&from.root, from_prefix, false) != self.render_path(&to.root, prefix, false) {
+            return None;
+        }
+        Some(format!("{}{var} = {at};\n", Self::pad(indent)))
     }
 
     /// [place] [rs-elem-mut] Binds `local` as the position of an element
@@ -6552,19 +6600,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let a = self.borrow_shared(&args[1], indent);
                 return format!("crate::index::salvo_disjoint({a}, {b})");
             }
-            // [col-slice] `i is Idx(xs)` over an array measured by its own
-            // `size` tests the run directly: the generic `qualifies` would
-            // take a borrowed array (`&[T]`) as a `&Vec`.
-            let is_array_idx_test = id.name() == "qualifies"
-                && id.path().first().is_some_and(|q| q == "Idx" || q.starts_with("Idx("))
-                && id.module().to_string() == "std.core.index"
-                && args.len() == 3
-                && type_args.first().is_some_and(|t| matches!(salvo_core::ir::build::refs::storage(t), Ty::Array(_)))
-                && matches!(&args[2].kind, ExprKind::FnValue(FnRef::Decl(s)) if s.name() == "size" && s.module().to_string() == "std.core.array");
-            if is_array_idx_test {
-                let i = self.value(&args[0], indent);
-                let c = self.borrow_shared(&args[1], indent);
-                return format!("{{ let __ix_: i32 = {i}; __ix_ >= 0 && (__ix_ as usize) < ({c}).len() }}");
+            // [col-slice] A bound test over an array (`i is Idx(xs)`): the
+            // qualifier's `qualifies` declares `index >= 0 && index <
+            // measure(c)` ([`is_bound_test`]), so the test is that body over
+            // the run, the measure handed in called directly: the generic
+            // `qualifies` would take a borrowed array (`&[T]`) as a `&Vec`.
+            if id.name() == "qualifies" && args.len() == 3 && type_args.first().is_some_and(|t| matches!(salvo_core::ir::build::refs::storage(t), Ty::Array(_))) {
+                if let ExprKind::FnValue(m @ FnRef::Decl(_)) = &args[2].kind {
+                    if self.s.ast_fn(id).is_some_and(is_bound_test) {
+                        let ret = match args[2].ty.strip_quals() {
+                            Ty::Fn { ret, .. } => ret.as_ref().clone(),
+                            _ => Ty::Unknown,
+                        };
+                        let measure = Expr { ty: ret, span: e.span, kind: ExprKind::Call { target: m.clone(), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![args[1].clone()], moved: false } };
+                        let i = self.value(&args[0], indent);
+                        let n = self.call(&measure, m, &[], &[args[1].clone()], indent);
+                        return format!("{{ let __ix_: i32 = {i}; __ix_ >= 0 && __ix_ < {n} }}");
+                    }
+                }
             }
             // [rs-view] `b is Disjoint(a)` over views calls the views' own
             // test directly, so each view's root comes alongside.
@@ -7827,4 +7880,22 @@ fn pos_list_root_param(f: &salvo_syntax::ast::FnDecl) -> Option<String> {
     };
     let root = quals.iter().find(|q| salvo_syntax::positions::is_projection(&q.name.name))?.from.first()?;
     Some(root.name.clone())
+}
+
+/// [col-slice] Whether a qualifier's `qualifies` is a bound test by its
+/// declaration: `(index, c, ?measure)` whose body is `return index >= 0 &&
+/// index < measure(c)`, the shape `Idx` declares.
+fn is_bound_test(f: &salvo_syntax::ast::FnDecl) -> bool {
+    use salvo_syntax::ast::{BinaryOp, Expr as A, Stmt as S};
+    let [i, c, m] = f.params.as_slice() else { return false };
+    if i.implicit || c.implicit || !m.implicit {
+        return false;
+    }
+    let Some([S::Expr(A::Return { value: Some(v), .. })]) = f.body.as_ref().map(|b| b.stmts.as_slice()) else { return false };
+    let named = |e: &A, p: &salvo_syntax::ast::Param| matches!(e, A::Ident(x) if x.name == p.name.name);
+    let A::Binary { op: BinaryOp::And, lhs, rhs, .. } = v.as_ref() else { return false };
+    let lower = matches!(lhs.as_ref(), A::Binary { op: BinaryOp::GtEq, lhs, rhs, .. } if named(lhs, i) && matches!(rhs.as_ref(), A::Int { value: 0, long: false, .. }));
+    let upper = matches!(rhs.as_ref(), A::Binary { op: BinaryOp::Lt, lhs, rhs, .. } if named(lhs, i)
+        && matches!(rhs.as_ref(), A::Call { callee, args, named: n, type_args, .. } if named(callee, m) && n.is_empty() && type_args.is_empty() && matches!(args.as_slice(), [a] if named(a, c))));
+    lower && upper
 }

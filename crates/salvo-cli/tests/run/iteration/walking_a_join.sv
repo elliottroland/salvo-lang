@@ -61,3 +61,87 @@ fn main() [use] {
 //= three 1
 //= three 2
 //= three 4
+
+//--- a_block_s_value_moved_out_of_its_own_local
+// [proj-root-temp] The block's value is moved out of a local that dies at
+// its end: an owned temporary, walked as `List<Int>(1, 2)` is; so is an
+// `if` whose branch is such a block.
+struct Box { items: List<Int>?, all: List<Int> }
+
+fn walk(n: Int) [Console] -> None {
+    for m in {
+        let c = Box { items: None, all: List<Int>(n, n + 1) }
+        c.all
+    } {
+        println("${m}")
+    }
+}
+
+fn walk_if(n: Int) [Console] -> None {
+    for m in if n > 0 {
+        let c = Box { items: None, all: List<Int>(n, n + 1) }
+        c.all
+    } else {
+        List<Int>()
+    } {
+        println("if ${m}")
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    walk(1)
+    walk_if(3)
+    walk_if(0)
+}
+//= stdout
+//= 1
+//= 2
+//= if 3
+//= if 4
+
+//--- a_pass_bound_from_a_pick_of_two_fields
+// [proj-root-temp] Neither tail of `b.items ?: b.all` is a temporary, so
+// the pass bound from it is a view in `b`; likewise from an `if` and a
+// `when` over the fields.
+struct Box { items: List<Int>?, all: List<Int> }
+
+fn walk(b: Box) [Console] -> None {
+    let it = iter(b.items ?: b.all)
+    while next(it) is Emitted m {
+        println("pick ${m}")
+    }
+}
+
+fn walk_if(b: Box, first: Bool) [Console] -> None {
+    let it = iter(if first { b.all } else { b.items ?: b.all })
+    while next(it) is Emitted m {
+        println("if ${m}")
+    }
+}
+
+fn walk_when(b: Box) [Console] -> None {
+    let it = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })
+    while next(it) is Emitted m {
+        println("when ${m}")
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    walk(Box { items: None, all: List<Int>(5, 6) })
+    walk(Box { items: List<Int>(7), all: List<Int>(5, 6) })
+    walk_if(Box { items: List<Int>(7), all: List<Int>(5, 6) }, false)
+    walk_if(Box { items: List<Int>(7), all: List<Int>(5, 6) }, true)
+    walk_when(Box { items: None, all: List<Int>(8) })
+    walk_when(Box { items: List<Int>(9), all: List<Int>(8) })
+}
+//= stdout
+//= pick 5
+//= pick 6
+//= pick 7
+//= if 7
+//= if 5
+//= if 6
+//= when 8
+//= when 9

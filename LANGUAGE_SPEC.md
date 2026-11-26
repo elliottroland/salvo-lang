@@ -782,7 +782,11 @@ Conventions:
     block): what each of its tails stands for, gathered (`arg_link_roots`
     over `join_tails`; a Copy scalar's or an escaping tail's nothing), so
     `for m in b.items ?: List<Int>()` walks a pass in `b | List<Int>()`;
-    none when a tail's is not known.
+    a tail read off a local the join's own block binds to a temporary (`{
+    let c = Box { … }; c.all }`) stands for the join's own temporary root
+    (its type's links where it has them; 2026-11-26, D10), one off a local
+    it binds to a place for nothing known; none when a tail's is not
+    known.
 * [proj-root-temp] **A temporary is a root of its own** (user, 2026-11-21,
   Q-F1, the roots-in-types record; WP-F's slice F2c): what a call finds
   in a temporary argument is in that temporary, `get(names(), 0)` is
@@ -13750,6 +13754,17 @@ between endpoints and delivers what arrives into the scheduler.
     bind a view of a temporary"). Rust exposed it (E0716); the rule keeps
     the backends in agreement. A possible later automation (hoisting the
     temporary) is recorded in ROADMAP.
+    A **join** (a pick, an `if` with an `else`, a `when`, a block) is a
+    temporary where one of its tails is (2026-11-26, D10,
+    `Checker::is_temporary` over `join_tails`): `let it = iter(b.items ?:
+    b.all)` binds a view in `b`, while `let it = iter(b.items ?:
+    List<Int>())`, whose pass is in `b | List<Int>()`, is still refused. A
+    tail read off a local its own block declares (`{ let c = Box { … };
+    c.all }`) is the block's temporary: the local dies with the block
+    (`Checker::tail_of_dying_local`), so a `for` walks it as it walks
+    `List<Int>(1, 2)`, and binding a view of it is refused. A tail read off
+    a block local bound to a place (`{ let c = b; c.all }`) is not known
+    (its links end with the block): binding a view of it is refused too.
 * [proj-readonly] A projection **may be written through exactly when its
   element type carries `Mut` and it is a position** [proj-handle] (user
   decision 2026-09-11; option C of the scopes-and-projections design record (COMPLETED.md), 2026-11-15): `X in c` is read-only, and a write through it (`a.hp = 1`) is

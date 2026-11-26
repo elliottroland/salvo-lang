@@ -229,15 +229,16 @@ fn best(s: Stack<Mut Entry>) -> (Mut Entry in s)? {
     return None
 }
 
-//--- a_local_holding_a_position_assigned_whole_is_refused
-// [rs-loc] [backend-never-wrong] `best` holds `get`'s position, and `best =
-// x` rebinds it: on Rust the local is the position, bound once, so the
-// assignment is refused (it rendered as a write into the list, E0308).
-// Kotlin runs it (run data `regressions/rust_refusals_kotlin_runs.sv`).
+//--- a_local_holding_a_position_assigned_whole_is_re_pointed
+// [rs-loc] `best` holds `get`'s position, and `best = x` rebinds it to the
+// walk's element, another position in `list`: the local is re-pointed, its
+// index taking the element's (before, it rendered as a write into the
+// list, E0308, then was refused).
 fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list {
+    //~ emits:     let mut __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return None; } };
     let best = get(list, 0) ?: return None
     for x in list {
-        //~ refused[rs-loc:handle-rebound]
+        //~ emits:             __h3__ = __li4__;
         if cmp(x, best) > 0 { best = x }
     }
     return best
@@ -245,6 +246,39 @@ fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list 
 
 fn main() -> None {
     let _b = largest(List(3, 9, 1)) ?: 0
+}
+
+//--- a_local_holding_a_position_assigned_a_call_s_answer_is_refused
+// [rs-loc] [backend-never-wrong] A position assigned what is no known
+// position in its sequence (here a locator's answer, picked) is refused:
+// the local is the position, and only another position re-points it.
+fn second<T>(list: List<T>) -> (T in list)? => list {
+    let best = get(list, 0) ?: return None
+    //~ refused[rs-loc:handle-rebound]
+    best = get(list, 1) ?: return None
+    return best
+}
+
+fn main() -> None {
+    let _b = second(List(3, 9, 1)) ?: 0
+}
+
+//--- a_position_given_a_second_name_is_not_re_pointed
+// [rs-loc] [backend-never-wrong] `first` is another name for `best`'s
+// position, the same index: re-pointing either would move both, so
+// assigning one is refused (before, rustc's E0384 on the shared index).
+fn second_name<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list {
+    let best = get(list, 0) ?: return None
+    let first = best
+    for x in list {
+        //~ refused[rs-loc:handle-rebound]
+        if cmp(x, first) > 0 { first = x }
+    }
+    return first
+}
+
+fn main() -> None {
+    let _b = second_name(List(3, 9, 1)) ?: 0
 }
 
 //--- a_search_over_a_place_indexed_in_place_is_refused

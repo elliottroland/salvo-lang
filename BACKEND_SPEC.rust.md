@@ -2357,7 +2357,15 @@ the blanket rule:
     `decls::unsized_ty`), so a whole `Vec` and a run of one pass alike, and
     an owned copy of one is `.to_vec()`. `b is Disjoint(a)` over arrays
     calls `crate::index::salvo_disjoint` on both, borrowed shared, rather
-    than the generic `qualifies`, which would take each as a `&Vec`.
+    than the generic `qualifies`, which would take each as a `&Vec`. So
+    does a bound test over an array (`i is Idx(xs)`): a `qualifies` whose
+    declaration is `index >= 0 && index < measure(c)` (`body.rs`
+    `is_bound_test`, read off the qualifier's declaration, not its name;
+    2026-11-26, D6) renders as that body over the run, the measure handed
+    in called directly: `{ let __ix_: i32 = i; __ix_ >= 0 && __ix_ <
+    (xs.len() as i32) }`. (`Disjoint` is compiler-known,
+    `salvo_syntax::known::DISJOINT_QUALIFIER`, so its two tests stay keyed
+    on it.)
   * **several ways** (an accessor that may answer from different fields): a
     generated `#[derive(Clone, Copy, PartialEq)] enum __Proj_<C>__<E>`, one
     variant per way holding its positions, declared in the container's
@@ -2548,12 +2556,19 @@ the blanket rule:
     indexed in place (`t.lists[i]`), or a name bound to the element and
     assigned again or captured, is no position: answering it is refused
     (`rs-loc:returns-non-anchor-handle`).
-  * **A local holding a position assigned whole is refused**
-    (`rs-loc:handle-rebound`, WP-X2): the local is the position, bound once
-    by its `let`, and assigning it rebinds the local in Salvo, never writes
-    through it; before, the assignment rendered as a write into the
-    container (`list[__h3__] = x`, rustc's E0308 in `largest`). The Kotlin
-    backend runs it.
+  * **A local holding a position assigned whole is re-pointed**
+    (2026-11-26, D12; `rs-loc:handle-rebound` before, WP-X2): the local
+    is the position, and `best = x` with `x` another position in the same
+    sequence (a walk's element, `for x in list`, or a handle bound over the
+    same path) moves its index (`let mut __h3__: usize = …;` then `__h3__ =
+    __li4__;`; `ModuleEmitter::repoint_position`), read-only or writable, since
+    nothing borrows through it between uses. `largest` runs on both
+    backends. A position assigned anything else (a value of no known
+    position in that sequence, `best = get(list, 1) ?: return None`, or a
+    captured local, or one a `let` gave a second name, `let first =
+    best`, the same index) is still refused, `rs-loc:handle-rebound`: before
+    WP-X2 it rendered as a write into the container (`list[__h3__] = x`,
+    E0308).
   * **Anchored handle parameters** ([proj-anchor], 2026-10-08, replacing
     `canbe`'s covered positions): a parameter `a: Mut T in c` renders as a
     **`usize` position in its container parameter**, which the callee

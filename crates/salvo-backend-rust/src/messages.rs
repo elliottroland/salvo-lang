@@ -174,8 +174,10 @@ salvo_syntax::messages! {
     /// A local holding a position assigned whole.
     rs_loc_handle_rebound = "rs-loc:handle-rebound" () =>
         "a local holding a position in its container (a `get`, a locator's answer) is \
-         assigned whole: on Rust such a local is the position, bound once, so it cannot take \
-         another value; bind a new name, or keep the index and `get` the element at the end";
+         assigned whole: on Rust it is re-pointed only when it is the one name for its position, \
+         is not captured, and the new value is another position in the same container (a \
+         walk's element, a handle); bind a new name, or keep the index and `get` the element \
+         at the end";
 
     // [rs-place]
     /// A locator the calls render over `Placed` whose declaration cannot

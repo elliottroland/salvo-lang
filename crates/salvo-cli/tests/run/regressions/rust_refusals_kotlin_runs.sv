@@ -110,27 +110,6 @@ fn main() [use] {
 //= 7
 //= 4
 
-//--- a_local_holding_a_position_assigned_whole
-// BACKENDS: kotlin
-// Rust: rs-loc:handle-rebound (emit data handles/user_locators.sv). The
-// handle `get` answers and the walk's element join as a borrow of `list`.
-fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) -> Int) -> (T in list)? => list {
-    let best = get(list, 0) ?: return None
-    for x in list {
-        if cmp(x, best) > 0 { best = x }
-    }
-    return best
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    println(largest(List(3, 9, 1)) ?: 0)
-    println(largest(List("b", "c", "a")) ?: "none")
-}
-//= stdout
-//= 9
-//= c
-
 //--- a_named_fn_at_a_mixed_fn_type_result
 // BACKENDS: kotlin
 // Rust: rs-slot-root:element (emit data types/free_callbacks.sv). `copy`

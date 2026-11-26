@@ -2146,6 +2146,30 @@ statement (the diagnostic says to `let` the list first). *Using* one within
 the statement is fine (`map(iter(List(1, 2)), f)`, `for x in iter(List(1, 2))`):
 the temporary lives that long on both backends.
 
+A pick, a branch or a block is a temporary only where one of the values it
+can give is. So `let it = iter(b.items ?: b.all)` binds a view of `b`, since
+both values are fields of `b`. `let it = iter(b.items ?: List<Int>())` is
+refused, because the view may be of the empty list. A block whose value is
+read off a local the block declares gives a temporary, since the local dies
+when the block ends:
+
+```salvo
+struct Box { items: List<Int>?, all: List<Int> }
+
+fn total(n: Int) -> Int {
+    let sum = 0
+    for m in {
+        let c = Box { items: None, all: List<Int>(n, n + 1) }
+        c.all
+    } {
+        sum = sum + m
+    }
+    return sum
+}
+```
+
+The `for` walks the block's list as it would walk `List<Int>(n, n + 1)`.
+
 ### A capturing lambda is a view
 
 A lambda's body can hand out projections rooted in a *capture*:
