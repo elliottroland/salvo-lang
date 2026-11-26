@@ -206,7 +206,7 @@ export fn push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) -> None
     // The index where the value currently is
     let i = size(heap) - 1
     while i > 0 {
-        // `val` is `(T in _)?` — a borrow of the element, so reading it is free
+        // `val` is `(T in heap)?` — a borrow of the element, so reading it is free
         // and moving it is refused.
         assert!(i is Idx(heap))
         let val = heap.get(i)

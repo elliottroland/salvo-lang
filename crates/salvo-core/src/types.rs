@@ -2189,7 +2189,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         }
         // [proj-type-var] A position over a bare type parameter is a
         // borrow of it until a call instantiates the parameter: `List<T in
-        // xs>` read as a body's borrows and as a `canbe proj` result's
+        // xs>` read as a body's borrows and as a generic fn's result's
         // positions is one type.
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb })
             if matches!(**ba, Ty::Var(_))
@@ -2651,8 +2651,8 @@ pub fn compatible(a: &Ty, b: &Ty) -> bool {
 /// position whose roots the call binds after choosing its callee (a slot
 /// or a source the scoring does not bind as the lead did): the value's
 /// parameter, typed by the lead that knew them, stands there, every
-/// position both name roots compared ([`links_same`]) (ROOTS_BUILD_PLAN
-/// §6, transitional).
+/// position both name roots compared ([`links_same`]) (transitional;
+/// ROADMAP §0ce).
 pub fn fn_param_fits(have: &Ty, want: &Ty) -> bool {
     compatible(have, want)
         || (is_subtype(want, have) && compatible(&strip_erased_quals(want), &strip_erased_quals(have)))

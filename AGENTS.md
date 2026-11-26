@@ -498,8 +498,9 @@ lowercased). No rule labels in these pages.
    update/add the spec rules for any feature-level change.
 ## Large changes: plan, review, then build
 
-User decision (2026-11-21), from the roots-in-types build; ROOTS_BUILD_PLAN.md
-is the worked example. For a change that spans several packages of work
+User decision (2026-11-21), from the roots-in-types build; its plan
+(retired: COMPLETED.md "Design record: the roots-in-types build") is the
+worked example. For a change that spans several packages of work
 (a type-representation change, a cross-cutting refactor, anything run
 unattended over many commits):
 

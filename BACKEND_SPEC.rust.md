@@ -326,10 +326,12 @@ Conventions:
   A call *through* a local (a fn value, an implicit) is the bare name.
 * [rs-seq] std's sequence functions [seq-iterator]: the `List` fast paths
   are std functions (2026-10-04, [platform-value-type]): `map` and `reduce`
-  are Salvo loops (`crate::std_core_seq::map__List_Fn_::<i32, i32, (), (), _>(&(), &xs, …, &())`), and
+  are Salvo loops (`crate::std_core_seq::map__List_Fn_::<i32, i32, ()>(&(), &xs, …)`), and
   so is `filter` since 2026-11-17 (Q3b-1), answering a borrow of each kept element
-  (`Vec<&'a T>`, [rs-proj-generic]); all three are `canbe proj` fns emitted
-  in one shape [rs-canbe-proj]. Their fn-typed
+  (`Vec<&'a T>`, [rs-proj-generic]); since WP-S2 none of the three writes a
+  root slot, so a list of projections binds their `T` to the projection,
+  with callbacks built at the call [rs-generic-proj] (before, they were
+  slotted fns emitted in one shape, [rs-canbe-proj]). Their fn-typed
   parameters render as `&mut dyn FnMut(&T) -> U` [rs-fn-param-convention],
   which is what gives a lambda argument its parameter types: the lambda is
   written untyped (`&mut |mut n| -> i32 { i32::wrapping_mul(*n, 2i32) }`)
@@ -1425,7 +1427,7 @@ the blanket rule:
     `pub fn heal_all(ps: &mut Vec<usize>, __pr0_: &mut Vec<crate::main::Player>)`,
     `for p in ps { p.hp = 10 }` is `__pr0_[ps[__pi1__]].hp = 10i32`, and
     the call is `crate::main::heal_all(&mut hurt, &mut *squad)`. Given to a
-    `canbe proj` fn over `List<T>`, the list passes as its positions and its
+    fn over a slotted `List<T in ?root>`, the list passes as its positions and its
     root [rs-canbe-proj]. A list answered by such a call over a list of
     positions (`filter(hurt, keep)`) is rooted where the argument's
     positions are (`pos_list_let`). A list of positions read anywhere else,
@@ -1868,7 +1870,7 @@ the blanket rule:
 * [rs-generic-proj] **A type variable no slot is written over, bound to a
   projection, a value holding one or a type with roots, is rendered, and
   refused where the callee may keep a fn value over it past the call**
-  (`rs-generic-proj:shape`, which absorbed `kept-callback` in WP-Q; WP-C3 of ROOTS_BUILD_PLAN.md
+  (`rs-generic-proj:shape`, which absorbed `kept-callback` in WP-Q; WP-C3 of the roots-in-types build
   2026-11-21, [proj-type-var]; narrowed by WP-J5a and J5b, the Rust
   rendering record §2.1, §3, §7; `ir_emit/generic_proj.rs`). The
   predicates read the IR only: the callee's type parameters with no slot
@@ -2044,7 +2046,7 @@ the blanket rule:
 * [rs-mixed-arg] **A slot bound arm by arm over a mixed union whose
   variable occurs only at top-level lent parameters is passed as a borrow
   of each arm's value, the variable rendered as the borrowed element**
-  (WP-J6 of ROOTS_BUILD_PLAN.md, the Rust rendering record §6; [proj-root-slot]
+  (WP-J6 of the roots-in-types build, the Rust rendering record §6; [proj-root-slot]
   [proj-mixed]; `ir_emit/mixed.rs`, read at the call in `body.rs`'s
   `top_slots` loop). A mixed union is `Str in xs | Str`, arms alike but
   for a projection, `Union2<&str, String>` on Rust.
@@ -2106,7 +2108,7 @@ the blanket rule:
 * [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
   its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
   the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
-  explicit-roots run) the source writes a root slot, `xs: List<T in ?root>`, where it wrote `T canbe proj`; the IR's signature says which type
+  explicit-roots run) the source writes a root slot, `xs: List<T in ?root>`, where it once wrote `T canbe proj`; the IR's signature says which type
   parameters are written with a slot (`salvo_core::ir::sig::slot_over`,
   read off its types since WP-J1: `It(?i)` counts; read through
   `slots::Slotted`, the signatures as they were before this backend read
@@ -2119,8 +2121,8 @@ the blanket rule:
   `held_roots`), so this rendering maps each slot
   onto the hidden root below (`None` is the root `()`, `impl<E> Proj<(),
   E> for E`), the root of the slot's group [rs-slot-root] (one group per
-  list variable). Below, "a `canbe
-  proj` type parameter" is one written with a slot. Each `canbe proj` type parameter
+  list variable). Below, "a slotted type parameter" is one written under
+  a slot. Each slotted type parameter
   that a list parameter holds as its element (`xs: List<T>`) is **rooted**:
   the fn takes type parameters `__R{k}_: ?Sized, __E{k}_: ?Sized`, the
   bound `T: crate::seq::Proj<__R{k}_, __E{k}_>` (`ProjMut` when a callback
@@ -2366,10 +2368,14 @@ the blanket rule:
     intrinsic without a locator form, or a return shape beyond the plain and
     optional element lend, is a reported error, never a silent read lowering
     [backend-never-wrong].
-  * **Search loops**: inside a locator, a `for` directly over a list
-    lowers to an *indexed* loop whose element binding is a borrow of the
-    indexed place, so `return e` answers the found **position**:
-    `for __li1__ in 0..squad.len() { let f = &squad[__li1__]; if (f.hp < 10i32) { return Some(__li1__); }; }`.
+  * **Search loops**: inside a locator, a `for` goes through the walk's
+    own maker and step, read off their signatures (WP-M2; no native
+    indexed loop), and the position `return e` answers is recovered from
+    the borrow the step handed out (`crate::seq::index_in`, from the
+    element's address in the sequence the path type ends in): one shape of
+    path type whose only index is its last step; any other is
+    `rs-loc:returns-non-anchor-handle`. The subject is evaluated once; a
+    subject indexed in place (`for e in t.lists[i]`) is not searched.
   * **Fn values**: a fn type whose return is a writable projection
     renders as a **locator closure** —
     `get: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>`,

@@ -637,11 +637,11 @@ Conventions:
     claims included, in any order (`types::same_type`; union arms in any
     order too); no subtyping, so `NonEmpty List<Int>` is not `List<Int>`.
     **Exact on roots too** (user, 2026-11-21; from WP-B of
-    ROOTS_BUILD_PLAN.md): every projection's chain link by link and every
+    the roots-in-types build): every projection's chain link by link and every
     struct's roots, a link compared as the set of places it names
     (`Ty::links_agree`), so `type!(x: Str in squad)` fails for a
     `Str in (squad | d)` value. **A rootless `proj` is refused there**
-    (user, 2026-11-21; built in WP-C2 of ROOTS_BUILD_PLAN.md):
+    (user, 2026-11-21; built in WP-C2 of the roots-in-types build):
     `type!(s: Str in _)` is `proj-type:rootless` (`salvo_syntax::roots`,
     which then leaves the assertion with no type, so nothing else is
     reported for it). A checker data `//~ type[T]` is judged the same way
@@ -666,8 +666,8 @@ Conventions:
   * There is no trailing-assertion form and no `has`/`lacks` form: a type
     assertion states the exact type (user decision 2026-11-11, D).
 * [fn-type-roots] **A fn type names its result's roots by its own
-  parameters, by index** (ROOTS_IN_TYPES.md §3.5, WP-E of
-  ROOTS_BUILD_PLAN.md): inside a `Ty::Fn`, a root naming one of the fn
+  parameters, by index** (the roots-in-types record §3.5, WP-E of
+  the roots-in-types build): inside a `Ty::Fn`, a root naming one of the fn
   type's parameters is `Ty::RootParam(i)`, so `(xs: Mut Array<Int>, ys:
   Mut Array<Int>) -> Pair<Int, Int>(xs, ys)` is rooted in `#0` and `#1`
   (`types::fn_roots_by_param`, run where a written fn type is lowered).
@@ -749,8 +749,8 @@ Conventions:
     fn value answering a view over two roots, and so does Rust since WP-J7
     (a root per root slot of the view, [rs-view]).
 * [proj-root-subst] **A call's parameter and result types name the
-  caller's places** (ROOTS_IN_TYPES.md §3.4–3.6, WP-B of
-  ROOTS_BUILD_PLAN.md): a link root naming one of the callee's parameters
+  caller's places** (the roots-in-types record §3.4–3.6, WP-B of
+  the roots-in-types build): a link root naming one of the callee's parameters
   is replaced, before the arguments are checked against the parameters
   and in the result (`substitute_links`, beside the claims'
   `substitute_value_refs`), by what the argument is (`call_link_args`):
@@ -779,7 +779,7 @@ Conventions:
     so has its roots unsaid (a root written or bound `None` stays `None`,
     [proj-root-none]).
 * [proj-root-temp] **A temporary is a root of its own** (user, 2026-11-21,
-  ROOTS_BUILD_PLAN.md §8 item 7, Q-F1; WP-F's slice F2c): what a call finds
+  Q-F1, the roots-in-types record; WP-F's slice F2c): what a call finds
   in a temporary argument is in that temporary, `get(names(), 0)` is
   `Str in names()`. The root is a place (`Ty::ValueRef`) whose binding id
   is the temporary's own, from `types::TEMP_ROOT_BASE` up
@@ -994,7 +994,7 @@ Conventions:
   is learned from a later write.)*
 * [proj-query] **`proj?(place)` reports, per root of the place's value,
   where the value sits in it and whether it is live or poisoned there**
-  (user decisions 2026-11-20, ROOTS_IN_TYPES.md §3.10): a compiler form
+  (user decisions 2026-11-20, the roots-in-types record §3.10): a compiler form
   spelled like `type?` [type-query] — `proj` is a keyword, so the parser
   reads `proj` `?` `(` where an expression starts (`Expr::ProjQuery`). The
   argument is a place as `type?`'s is (`place_type_unread`: not a read, a
@@ -12436,7 +12436,7 @@ between endpoints and delivers what arrives into the scheduler.
     in a parameter are [proj-anchor]'s, which a write through a sibling
     spares; these are not anchored. Implementation: `check_fn`, after the
     anchored parameters.
-  * **A held borrow's root is the type's** (ROOTS_IN_TYPES.md §3.6, WP-F's
+  * **A held borrow's root is the type's** (the roots-in-types record §3.6, WP-F's
     slice F2d; `Checker::cut_links_to_type`): where every value a binding's
     type holds is a Copy scalar or in a root the type names
     (`fully_rooted`: a projection with links, a view with its roots whose
@@ -13168,7 +13168,7 @@ between endpoints and delivers what arrives into the scheduler.
     (`print::split_in`), `Type`'s and `Ty`'s `Display` write it back after
     the type. `proj` stays a keyword for `proj?(x)` and `proj!(x: roots)`;
     `proj(…)` in a type is a plain parse error.
-  * **Representation** (roots in the type, ROOTS_IN_TYPES.md §3.1–3.5): a
+  * **Representation** (roots in the type, the roots-in-types record §3.1–3.5): a
     projection qualifier (`proj`/`ref`) has room for its chain of
     **links**, outermost first (`Qual.links`, apart from `args`, which
     carry `ref`'s container type), each a `Ty::Link` of root references
@@ -13252,7 +13252,7 @@ between endpoints and delivers what arrives into the scheduler.
     literal's while its fields are checked) passes [type-unknown-lenient].
     A fn's parameters are contravariant in their links (`links_fit`,
     `fn_param_fits`): a value taking any root, `(w: Str in _) -> Str in w`, fits where a `Str in words` is passed; and, transitional
-    (ROOTS_BUILD_PLAN §6), a callback parameter the position leaves
+    (ROADMAP §0ce "Transitional items the build left"), a callback parameter the position leaves
     rootless (a slot or source the scoring binds after the lead) takes the
     value's, which the lead typed knowing them. Chains of different lengths
     (only a generic body's own slot keeps one from collapsing) compare on
@@ -13588,8 +13588,8 @@ between endpoints and delivers what arrives into the scheduler.
     elements is a write to `c`, which poisons every other projection of `c`
     that might overlap (a separate `get`, another such list). A nested
     `T in c` over a type parameter, with `c` a parameter holding `T` as
-    its element (`list: List<T>`, any type parameter since WP-S2; once a
-    `canbe proj` one), is a position too
+    its element (`list: List<T>`, any type parameter since WP-S2; once only
+    a slotted one), is a position too
     (2026-11-17, Q3b-1; user option (2) of §0cd: the one `filter`), in the
     result and in a body local's annotation (`positions::mark_generic_held`):
     at `T = Mut X` each element is a place in `c`, at a read-only `T` a
@@ -13790,7 +13790,7 @@ between endpoints and delivers what arrives into the scheduler.
   2026-11-15, Projections.md "Naming the root", the scopes-and-projections design record (COMPLETED.md)):
   every written projection names its root since 2026-11-18 ([proj-root-slot]'s
   signature slots; a rootless one is `proj-type:rootless`), and **a result
-  names its roots or it has none** (design ROOTS_IN_TYPES.md §3.7, built in
+  names its roots or it has none** (the roots-in-types record §3.7, built in
   WP-F's third slice, 2026-11-21): `salvo_syntax::positions` no longer fills
   a result's unwritten roots from its parameters (the read-only "every kept
   non-scalar parameter" and the writable "the one candidate" defaults, and
@@ -14045,7 +14045,7 @@ between endpoints and delivers what arrives into the scheduler.
     (WP-S5, the user's S2.B (b), 2026-11-24, retiring WP-S2's lend): a
     kept bare `elem: T` given a projection in roots apart from the ones a
     read-only container bound `T` to (`List<T>` given `List<Mut Player in squad>`, `d: T` given `Mut Player in bench`) joins them by
-    ROOTS_IN_TYPES.md §3.9's read-only covariance, so `T` means one thing
+    the roots-in-types record §3.9's read-only covariance, so `T` means one thing
     in the whole signature: `contains(hurt, b)` binds `T := Mut Player in (squad | bench)`, the list's elements fit it, and `either<T>(list:
     List<T>, d: T) -> T in d` called `either(hurt, b)` answers
     `Mut Player in (squad | bench)`. A position is in one container, so
@@ -14079,7 +14079,7 @@ between endpoints and delivers what arrives into the scheduler.
     T, b: Mut T)` given a `Mut Player` and a plain `Player` stays
     `call-resolve:no-overload`).
 * [proj-type-var] **A function's type variable binds any type** (user,
-  2026-11-21, ROOTS_IN_TYPES.md §5, reversing 2026-11-18's point 7; built by
+  2026-11-21, the roots-in-types record §5, reversing 2026-11-18's point 7; built by
   WP-C3; Projections.md "Projections and generics", "Type variables and
   roots"): a projection (`Mut Player in squad`), a view struct
   (`ListIter<Int>(xs)`, a `Pair<Str, Str>(words)`), a type with roots, or an
@@ -14111,7 +14111,7 @@ between endpoints and delivers what arrives into the scheduler.
   a type variable that binds a view (`It(?i)`) binds the view's own roots.
   A slot is never inferred: the written signature is what callers are
   checked against. Held and handed
-  roots (ROOTS_IN_TYPES.md §5.4): a slot or a struct's declared root is
+  roots (the roots-in-types record §5.4): a slot or a struct's declared root is
   handed per call; a fn value holds what it captures ([fate-lambda-view])
   and, by its type, the roots its type names ([fate-held]: an undeclared
   adaptor of a program's own keeping a callback over a walk is a view of
@@ -14125,7 +14125,7 @@ between endpoints and delivers what arrives into the scheduler.
   binds `T` owned ([proj-generic-lend], Q-G1). The rules below read "a type variable written with a slot"
   (`salvo_syntax::roots::slotted_vars`: `V(?i)`, or `V in ?r` with the
   slot `V`'s own) where they once read "`canbe proj`"; the tree keeps the
-  slots as written (no lowering since WP-D of ROOTS_BUILD_PLAN.md).
+  slots as written (no lowering since WP-D of the roots-in-types build).
   * **What was refused and is not**: a bare type variable bound to a type
     with roots (`sum_rootless(iter(xs))`, once `proj-type-var:rooted`), a
     projection or a view at a `T` the callee holds (`List<T>`, `T?`, the
@@ -14201,7 +14201,7 @@ between endpoints and delivers what arrives into the scheduler.
     [proj-write-claims], the `for` element's position and the handle-write
     test.
 * [proj-handler] **A handler's type arguments never reach a place** (user,
-  2026-11-21, Q-G5 option (a); ROOTS_IN_TYPES.md §5.5; Effects-and-Handlers.md): a type
+  2026-11-21, Q-G5 option (a); the roots-in-types record §5.5; Effects-and-Handlers.md): a type
   argument of a handler, written (`use Keep<Str in xs>()`) or inferred
   from a constructor argument (`use Seeded(get(xs, 0) ?: …)`), that names a
   root of the caller or is (or holds) a projection is
@@ -14272,7 +14272,7 @@ between endpoints and delivers what arrives into the scheduler.
     `types::fn_param_reads_borrow` for the callback fit.
 * [col-key-place] **A writable place is no key** (explicit-roots run, P6,
   2026-11-20): a keyed container never holds a key a write could change.
-  Since WP-K of ROOTS_BUILD_PLAN.md this is [generic-canbe-mut] on std's
+  Since WP-K of the roots-in-types build this is [generic-canbe-mut] on std's
   keyed containers' key parameters (`Set<T !canbe Mut>`, `Map<K !canbe
   Mut, V>`, `SortedSet<T !canbe Mut>`, `SortedMap<K !canbe Mut, V>`),
   which replaced the hard-coded `col-key-place:writable` check (retired) of
@@ -14542,7 +14542,7 @@ between endpoints and delivers what arrives into the scheduler.
     rustc refused it (E0502) and Kotlin printed the old element.
 * [proj-struct-rooted-field] **A struct may declare the roots of what it
   keeps fn values over, and is handed them per call** (WP-S3 of
-  ROOTS_BUILD_PLAN.md, 2026-11-24; ROOTS_IN_TYPES.md §5.4 rule 1, the
+  the roots-in-types build, 2026-11-24; the roots-in-types record §5.4 rule 1, the
   user's Q-G4 and Q-G7). A field typed `It(i)`, `i` one of the struct's
   declared roots and `It` one of its type parameters, holds a value whose
   own roots are `i` (`qual-depend:no-value-args` when `i` is no declared
@@ -14718,7 +14718,7 @@ between endpoints and delivers what arrives into the scheduler.
     `proj-type:rootless`; a slot written outside a signature (a local's
     type) is `proj-root-slot:outside-signature`. **A slot is named like
     nothing else in its signature** (user, 2026-11-21; built in WP-C2 of
-    ROOTS_BUILD_PLAN.md): a slot spelled like one of the fn's parameters
+    the roots-in-types build): a slot spelled like one of the fn's parameters
     (`fn f(x: T, y: T in ?x)`) or like an identity slot of the
     signature (a qualifier's or a keyed type's, `T in ?cmp` beside
     `Sorted<T>(?cmp)`) is `proj-root-slot:name-clash`, reported at the
@@ -14742,7 +14742,7 @@ between endpoints and delivers what arrives into the scheduler.
     qualifier or keyed type, `Sorted<T>(?cmp)`, lowers as before.) std's tuple `eq` and `cmp` (pairs to six-tuples) and `to_str`
     (pairs and triples) write `?ra`, `?rb`, …
     (they were `?a`, `?b` beside parameters `a`, `b`).
-    **Slots are in the checker's types** (WP-C2 of ROOTS_BUILD_PLAN.md,
+    **Slots are in the checker's types** (WP-C2 of the roots-in-types build,
     2026-11-21): `T in ?r` lowers to a projection whose link is a
     `Ty::RootSlot`, `It(?i)` to a `Ty::RootedVar`, and `unify` binds the
     type variable to the **element** (`T := Mut Player` under `T in ?r`, never `Mut Player in xs`) and the slot, in a key space of its
@@ -14815,7 +14815,7 @@ between endpoints and delivers what arrives into the scheduler.
     local's type is a declared lend ([proj-local]), so a list declared
     before it is filled holds borrows of the roots it names from its
     declaration on.
-  * **No lowering** (since WP-D of ROOTS_BUILD_PLAN.md): the tree keeps a
+  * **No lowering** (since WP-D of the roots-in-types build): the tree keeps a
     signature's slots as written, and its readers read them.
     `salvo_syntax::roots` (run by `desugar::lower_module` before
     `positions::lower`) refuses rootless projections and slots outside
@@ -14839,7 +14839,7 @@ between endpoints and delivers what arrives into the scheduler.
     with its projection: `List<T in ?root>` reads `List<T>`). `copy<T>(value:
     T in ?root) -> T` is read as written.
   * **Slot occurrences and call root bindings are recorded** (WP-C1 of
-    ROOTS_BUILD_PLAN.md, 2026-11-21; a compiler fact, no surface change):
+    the roots-in-types build, 2026-11-21; a compiler fact, no surface change):
     `salvo_syntax::roots` keeps every fn's signature as written beside the
     tree (`Module::written_sigs`, keyed by the fn's name and its
     place; not for a stamped declaration nor an `iter fn`, whose expansion
@@ -15076,7 +15076,7 @@ between endpoints and delivers what arrives into the scheduler.
     parameter (a local lambda `(x: Mut P) -> bump(x)` called `f(p)`) drops
     nothing, from a variable or a field, and one whose parameter has `Mut`
     type arguments is not judged by a field's element types (ROADMAP §0ce,
-    "WP-L3 left"); the hint is given at calls only.
+    "Open defects and gaps"); the hint is given at calls only.
 * [fate-lambda-view] **A capturing lambda is a view** (user decision
   2026-09-12): the closure holds a borrow of every non-Copy capture its
   body only reads, exactly as a struct holds its `proj` fields
@@ -15097,12 +15097,12 @@ between endpoints and delivers what arrives into the scheduler.
   * Rust: a capture-rooted projection in a lambda tail stays the borrow
     (`|i| all.get((*i) as usize).unwrap()` returning `&str` into a
     `Vec<&str>`) — no clone [copy-opt-in].
-  * **Extended to the fn value's type** (WP-Q of ROOTS_BUILD_PLAN.md,
-    ROOTS_IN_TYPES.md §5.4, user Q-G6 2026-11-21): a fn value holds every
+  * **Extended to the fn value's type** (WP-Q of the roots-in-types build,
+    the roots-in-types record §5.4, user Q-G6 2026-11-21): a fn value holds every
     place its type names, as it holds its captures — [fate-held].
 * [fate-held] **A fn value holds the places its type names, and a holder
-  holds what a fn value stored in it holds** (WP-Q of ROOTS_BUILD_PLAN.md,
-  2026-11-24; ROOTS_IN_TYPES.md §5.4–§5.5). A root is **handed** where it
+  holds what a fn value stored in it holds** (WP-Q of the roots-in-types build,
+  2026-11-24; the roots-in-types record §5.4–§5.5). A root is **handed** where it
   is a slot of a signature (`T in ?e`, `It(?i)`) or a struct's declared
   root (`keep: (x: T in e)` in `Filtering(i, e)`): the holder takes it
   per call, and nothing is held between calls. Every other place a value
@@ -16680,7 +16680,7 @@ replaced the working document TESTING.md).
     and matches none. The exactness rule holds: every `type` diagnostic
     must be annotated, like a warning, and only the loop's last walk
     reports.
-  * **`//~ proj[R]`** (ROOTS_BUILD_PLAN.md WP-H) asserts the `proj`
+  * **`//~ proj[R]`** (WP-H of the roots-in-types build) asserts the `proj`
     diagnostic a `proj?(place)` reports [proj-query] on the next line: `R`
     is the report, the text after `` proj of `place`: ``, compared with its
     whitespace collapsed (brackets balance, for `[?]`). Exact, like the

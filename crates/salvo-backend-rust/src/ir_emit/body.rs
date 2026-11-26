@@ -6344,7 +6344,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let saved_at = std::mem::replace(&mut self.f.split_at, Some(here));
                 // [rs-canbe-proj] [rs-pos-list] A list of positions may be
                 // passed where its root comes alongside: to a list-of-places
-                // parameter, or as a rooted `canbe proj` fn's list.
+                // parameter, or as the list of a fn rooted over a slotted type
+                // parameter.
                 let rooted = self.rooted_vars(f);
                 // [rs-pos-list] `i is Idx(hurt)` measures the list alone
                 // (through its `size`, the list's length), so it takes the
@@ -7191,7 +7192,7 @@ fn holds_position(t: &Ty) -> bool {
 /// element is a writable projection held as a position (`List<Mut
 /// X in xs>`), rendered `Vec<usize>`.
 pub(crate) fn is_pos_list(t: &Ty) -> bool {
-    // A position over a type parameter (a `canbe proj` body's `List<T in list>`) is a borrow of whatever the list holds: the fn has one shape
+    // A position over a type parameter (a generic body's `List<T in list>`) is a borrow of whatever the list holds: the fn has one shape
     // [rs-canbe-proj].
     matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "List" && args.first().is_some_and(|a| a.is_ref() && !matches!(a.strip_quals(), Ty::Var(_))))
 }

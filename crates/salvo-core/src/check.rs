@@ -4320,7 +4320,8 @@ struct FnSig {
     lends: Vec<String>,
     proj_arms: Vec<String>,
     linear_generics: HashSet<String>,
-    /// [proj-type-var] Type parameters written `T canbe proj`.
+    /// [proj-type-var] Type parameters written under a root slot
+    /// (`List<T in ?root>`, `roots::slotted_vars`).
     proj_generics: HashSet<String>,
     /// [generic-canbe-mut] Type parameters written `T !canbe Mut`.
     not_mut_generics: HashSet<String>,
@@ -17417,7 +17418,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else if consumed.get(j).copied().unwrap_or(false) {
                 // A projection consumed is stored, not given away
                 // [proj-consume]: its root stays where it is. So is a value
-                // of a `canbe proj` parameter of this fn, which may be one.
+                // of a slotted type parameter of this fn, which may be one.
                 // [proj-mixed] A named value lent to a projection slot stays.
                 let stored_view = self.lent_args.contains(&a.span()) || self.out.ty_of(self.file_idx, a.span()).is_some_and(|t| holds_top_borrow(t) || self.is_own_proj_generic(t));
                 for l in roots[j].iter().filter(|l| !l.borrowed && !stored_view) {
@@ -18911,10 +18912,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.ty_own_linear_guarded(ty, 0)
     }
 
-    /// [proj-type-var] [proj-type-arg] Whether a projection's element is
-    /// a `canbe proj` type parameter of the current fn: walking a list of
-    /// them hands out positions in the list, as for `Mut` elements, since a
-    /// call may instantiate it at one.
+    /// [proj-type-var] [proj-type-arg] Whether a projection's element is a
+    /// slotted type parameter of the current fn (one written under a root
+    /// slot): walking a list of them hands out positions in the list, as
+    /// for `Mut` elements, since a call may instantiate it at one.
     fn is_own_proj_generic(&self, ty: &Ty) -> bool {
         match ty.strip_quals() {
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => self.own_proj_generics.contains(v),
@@ -19103,11 +19104,11 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [proj-type-var] Whether a type argument is, or holds, a
     /// projection — a `proj` (or position) qualifier anywhere in it, or a
-    /// type parameter of the current fn written `canbe proj`, which may be
-    /// one. `writable` asks only for positions (`Mut X in c`).
+    /// type parameter of the current fn written under a root slot, which
+    /// may be one. `writable` asks only for positions (`Mut X in c`).
     fn ty_is_or_holds_projection(&self, ty: &Ty, writable: bool) -> bool {
         match ty {
-            // A `canbe proj` parameter of the current fn may be a
+            // A slotted type parameter of the current fn may be a
             // projection; whether it may be a place is its own callers'
             // question, so it is not counted writable here.
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => !writable && self.own_proj_generics.contains(v),
@@ -23704,8 +23705,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             // for the emitter (P-9: mode is inferred per binding).
             // An optional handle is one too: what mutates is its present
             // arm, handed to a `Mut T?` position [proj-opt-slot].
-            // [proj-type-var] A `canbe proj` body's element is a
-            // position over `T`, which it may hand to an `x: Mut T` callback.
+            // [proj-type-var] An element of a list over a slotted type
+            // parameter is a position over `T`, which the body may hand to an
+            // `x: Mut T` callback.
             let own_proj = self.own_proj_generics.clone();
             let handle_ty = |t: &Ty| {
                 let generic = |t: &Ty| match t.strip_quals() {
@@ -43200,7 +43202,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// them. An owned **place** given at a slot's top-level occurrence
     /// stands for its place (`d` in `pick(get(squad, 0), d, c)`, so `?r :=
     /// {squad, d}`) where another occurrence bound the slot to a projection,
-    /// as a bare `T`'s occurrences join (ROOTS_IN_TYPES.md §5.2); two owned
+    /// as a bare `T`'s occurrences join (the roots-in-types record §5.2); two owned
     /// places bind nothing, as today. A slot an invariant occurrence fixed
     /// takes no place.
     fn sync_root_bindings(&mut self, span: Span, subst: &mut HashMap<String, Ty>) {

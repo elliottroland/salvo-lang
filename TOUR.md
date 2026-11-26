@@ -200,6 +200,18 @@ protocol hashes), `deadlock.rs` (actor cycle check), `route.rs`. Effect aliases 
 prerequisites are expanded by the checker where an effect list is lowered
 (`expand_effect_refs` in `check.rs`).
 
+**Where roots live** (the roots-in-types build, COMPLETED.md "Design
+record: the roots-in-types build"; grep the names, line numbers drift):
+
+| piece | where |
+|---|---|
+| a projection's roots | `types.rs`: `Qual.links` on the one `proj`/`ref` qual (outermost link first), `Ty::Link` (one of), `Ty::Named.roots` (a struct's roots), `Ty::RootSlot` (`?r`, signatures), `Ty::RootParam` (a fn type's own parameter, `#i`), `Ty::RootedVar` (`It(?i)`); `roots_of`, `normalize_chain` (collapse), `links_fit`/`chain_fits`, `TEMP_ROOT_BASE` (a temporary's root); `==`/`Hash` link-blind, `same_with_links` exact, `same_repr` and `key_display` for representation and keys |
+| slots in the syntax | `salvo-syntax`: `roots.rs` (slot occurrences, `own_slot_quals`, `root_params`, `without_own_slots`; no lowering since WP-D), `positions.rs` (`ref`, a projection rendered as a position) |
+| binding slots | `check.rs`: `unify` (root substitution beside the type one), `record_root_bindings` (`Checked::root_bindings`), `substitute_links` |
+| flow precision | `check.rs`: `FateLink`, `links_for_value` (the link-level collapse), `cut_links_to_type`, `check_link_coverage` (`proj-root-subst:uncovered`), `refuse_rootless_written` ([proj-body-roots]); `ir/flow.rs` poisoning and `proj?`'s `probe` |
+| facts read off signatures | `check::hands_out_places`, `ir/sig.rs` (`slot_over`, `field_root_slots`) |
+| Rust | `ir_emit/slots.rs` (`read_slots`, `Slotted`), `rooted.rs` ([rs-canbe-proj]), `generic_proj.rs`, `placed.rs` ([rs-place]), `mixed.rs` ([rs-mixed-arg]), `views.rs`, `bundle.rs`; Kotlin erases links |
+
 ## 4. The `Checked` tables: the checker's output
 
 `Checked` is a struct of maps and sets, almost all keyed by

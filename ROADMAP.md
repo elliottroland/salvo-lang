@@ -51,7 +51,9 @@ struct or the arms of any union).
 Twelve worked examples in `examples/` carry the checked-in generated code for both
 targets and the output they print; the first dependency, `modules/aws/`, keeps
 its four (`profile`, `sqs`, `s3`, `ddb`) and its own checks (`modules/aws/check.sh`)
-outside the compiler's tests. 778 tests green (nextest, 2026-11-17); std's own Salvo tests run inside one of them.
+outside the compiler's tests. Projections' roots are part of the checker's types (the
+roots-in-types build, 2026-11-25; what it left is §0ce). 816 tests green
+(nextest, `55f2d6fc`, 2026-11-25); std's own Salvo tests run inside one of them.
 
 ## The sequence
 
@@ -626,7 +628,893 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0ce — What the 2026-11-17 batch left (Q1a onward)
+### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)
+
+The roots-in-types build put a projection's roots into the checker's
+types, let type variables bind projections, and rendered both on Rust.
+Its record is COMPLETED.md "Design record: roots in types" (the model, the
+user's decisions, the options rejected) and "Design record: the
+roots-in-types build" (the packages and their commits); each package's
+decision-log entry has the detail. This section is what the build left:
+the questions for the user, the open defects and gaps by area, the
+transitional items still standing, and the agent's calls the user has not
+confirmed. What the explicit-roots run and the 2026-11-17 batch left
+before the build is at the end ("Before the build").
+
+#### Questions for the user
+
+- **Writing a `Mut` field through a read-only parameter** (found by WP-K3;
+  a [backend-never-wrong] gap): it fails rustc E0594 with no Salvo
+  diagnostic, though the checker accepts it and Kotlin runs it:
+  ```salvo
+  struct Player canbe Mut { hp: Int }
+  struct Team { p: Mut Player }
+  fn poke(t: Team) -> None { t.p.hp = 7 }
+  ```
+  (Rust renders `t: &crate::Team`.) Either the checker refuses the write
+  (a plain value's `Mut` field is read-only behind a borrow) or Rust
+  renders such a parameter `&mut`: whether a `Mut` field stays writable
+  inside a read-only value.
+- **A read-only container of views at a `let`** (WP-F, Q4's consequence):
+  a container of views keeps its elements' roots exactly, so a local `out
+  = filter(local, keep)` cannot be re-pointed at `filter(ws, keep)` with
+  any annotation: `Mut List<Str in local>` fits neither `Mut List<Str in
+  (local | ws)>` (invariant) nor `List<Str in (local | ws)>`; at a `let`
+  annotation even a read-only `List<Str in mine>` is refused for
+  `List<Str in (mine | ws)>`, though Projections.md says a read-only
+  container widens like its elements (it does at a call). The message says
+  to bind a second local. Should a read-only container widen at a `let`
+  and an assignment as at a call, or a fresh value (a call's result) fit a
+  wider local?
+- **A bare `(x: T)` callback over places** (Q-G2, 2026-11-21: "keep
+  read-only now and revisit once WP-J renders call-site callbacks"): WP-J
+  renders them (J5a), so the revisit is due. Today a bare `(x: T)` callback
+  is lent read-only even where `T` binds a place (K5 (a)); the alternative
+  lets it write the place's root (`each(hurt, (p) -> p.hp = 1)` writes
+  `squad`, the lambda holding `squad` writably).
+- **Places at an effect-member call** (WP-G's call 2b): a member
+  declaration gets the "hands out places" fact, but a member call answers
+  no place (its result holds its declared lends, never a view). Answering
+  places there is a change to member lends.
+- **A slot in a user struct's type argument** (WP-D's call 8): `-> Box<Str
+  in ?r>` (a slot alone over a concrete element) is
+  `proj-infer:struct-type-arg`; should it bind? It would need
+  `root_bindings` through struct type arguments.
+- **`Idx` over an array measured by name** (WP-M left): the Rust
+  backend's `Idx` `qualifies` test over an array (body.rs, [col-slice])
+  is keyed on `std.core.array`'s `size`, the one name-keyed walk rule
+  left; put it under the declaration rule of 2026-11-21 or not.
+- **The root bundle, to revisit** (user, 2026-11-21): `It(?i)` given a
+  struct type with several roots is refused on Rust
+  (`rs-slot-root:two-roots`): a generic fn cannot take one hidden root per
+  root of a struct it does not know at its declaration. The bundle (one
+  parameter `i` whose Rust type is the tuple of the struct's roots, chosen
+  per call, unpacked for the struct's own members) is the motivating
+  example.
+- **Field sets' spelling** (flagged by WP-IN): Projections.md "What a
+  projection is not, yet" sketches a projection onto several fields of a
+  struct as `proj(p) Mut { str, pos }`, a spelling from before `T in
+  root`; the page says the spelling is not chosen. A language-surface
+  choice for when field sets are designed.
+- *(Answered: `Map` gets no `Iter` instance for now, user 2026-11-24;
+  added when a program needs one. Two temporaries are two roots, user
+  2026-11-21: rebinding an inferred local to another temporary's
+  projection stays refused.)*
+
+#### Open defects and gaps
+
+**Checker: roots and fate links.**
+
+- **A `for` over a pick of a narrowed union's field with a temporary
+  default is refused** (found by WP-P's `modules/aws/check.sh` at
+  `55f2d6fc`; a false refusal, so `check.sh glue` fails for `sqs_live` on
+  both backends): in `modules/aws/demo/sqs_live/salvo/main.sv`,
+  ```salvo
+  when got {
+      is Ok {
+          for m in got.messages ?: List<Message>() {
+              println("received: ${m.body ?: ""}")
+          }
+      }
+      …
+  }
+  ```
+  is "`for` over `List<Message>` is `next(iter(List<Message>))`: this
+  argument must be a projection into the container passed for its `in …`
+  parameter" (`proj-anchor:not-a-handle`). When it started was not
+  bisected (the build's packages ran `check.sh examples`, not `glue`).
+- **Left by WP-F-late (FL6, not built; recorded 2026-11-25)**, each as it
+  stands at 2a8518ad:
+  - **Collapse read off the types** (the 24 call sites of WP-F's slice
+    F2d): the link-level collapse in `links_for_value` (a list link kept
+    `apart`, the hand-written rule) still decides where a binding's fate
+    links collapse; reading it off the types disagreed at 24 sites in F2d
+    (views, parameter aliases). Not re-measured; the cause was not looked
+    for. The next step is F2d's experiment again (replace the rule by the
+    type's chain collapse, `types::normalize_chain`, and list the sites
+    whose links change), now that no expression type is rootless.
+  - **`[proj-infer]`'s result-root inference where a type is not fully
+    rooted** (`fully_rooted`, `cut_links_to_type`): a type with an owned
+    part, a fn type or unsaid struct roots keeps links its type does not
+    account for. Unsaid struct roots remain where the entry gate does not
+    look (it checks projection quals only; an unwritten lambda parameter
+    typed by such a position may still be one, not re-probed), so the
+    exemption cannot go yet.
+  - **The `let`/`return` exemptions** (C2's third part): a mismatch only
+    in a value's own projection links at a `let` annotation or a `return`
+    is left to the flow pass (`unsay_top_links` in `check_let`'s
+    annotation check and at a `return`); making it a type error moves
+    `proj-local:root-mismatch` / `proj-readonly-return` from the flow pass
+    to the checker, a diagnostic sweep of its own (every checker-data
+    `//~ error[proj-local:root-mismatch]` and `//~
+    error[proj-readonly-return:…]` site would report from the checker,
+    and the flow pass's copies would be deleted). Not started.
+  - **The `proj?` fallback to fate links** (`ProjProbe::roots`): where the
+    place's type names a slot (a parameter's `in ?r`), `proj?` still
+    reports the links' roots; it is reached only for slots and unsaid
+    struct roots. Not started.
+- **`proj?` below a call's position** (WP-F's slice F3): `proj?(q.name)`
+  over `q = get(squad, 0)` reports `squad live`, and `n = p.name` reports
+  `squad at .name`, where the value sits at `[?].name` (the probe does not
+  add the probed place's steps below a call's position); a link would need
+  to record where a call's position is in its path.
+- **A written root reached through a fn value's result is not linked**
+  (found by WP-F-late's FL4g; at 8b13dd15 too): a call whose result is
+  bound, through a type variable, from a fn value's result rooted in a
+  *written* root does not link to that root, so a change there does not
+  poison it:
+  ```salvo
+  fn pick_or<T>(xs: Mut List<T>, f: () -> T) -> T => xs, f {
+      return remove_first(xs) ?: f()
+  }
+  fn found() -> None {
+      let ys = Mut List("a")
+      let os: Mut List<Str in ys> = Mut List()
+      let r = pick_or(os, () -> get(ys, 0) ?: unreachable!())
+      add(ys, "b")
+      let _q = r          // accepted; `r` is a `Str in ys`
+  }
+  ```
+  The consistency check does not see it (a written root is the program's
+  claim). The general fix: a viewing call's result links to every argument
+  reaching a root its type names, whether or not the call records a `View`
+  borrow (`add_joined_root_links`' gate).
+- **A struct literal whose only view is held deeper than a field's own
+  projection** (found by WP-F-late's fifth slice): FL4b links it where its
+  type names the root (`Bag { ws: List(window(q, 0), …) }`), but a literal
+  whose deeper root it cannot read (a value whose held links do not reach
+  it) still holds nothing, so a shape change of `q` does not reach it.
+- **A local whose type writes its struct roots, bound from another local of
+  that type, is refused** (found by WP-F-late's third slice; at the
+  baseline too): `let q = Pair { first: get(xs, 0) ?: …, second: get(ys,
+  0) ?: … }` then `let _w: Pair<Str, Str>(xs, ys) = q` is
+  `proj-root-slot`'s "its value projects into `q`": the check in
+  `check_let` counts the binding's link to `q` itself as a borrow the
+  written roots must name.
+- **A field bound to a local is typed as the field** (found by WP-B, still
+  so at 55f2d6fc): `let who = o.customer` over `o: Order` is a `Str`, not
+  the `Str in o` Projections.md's "Reading through a projection" example
+  shows (`// who: Str in o`), and `return who` is refused as a borrow of
+  `o`. Either the page or the checker changes; adding the projection would
+  change the backends' representation.
+- **A projection in other roots given to a `T in a` parameter over a list
+  parameter** (found by C2's third part): any `Str in a` (or `Str in (a |
+  b)`) parameter over list parameters is a position (`ref`), so such a
+  projection is refused as `proj-anchor:not-a-handle` (the anchor's
+  wording: "must be a projection into the container passed for its `in …`
+  parameter"), and `proj-type:root-mismatch` shows only for a borrow
+  parameter, a view or a container of projections (`slots/relations.sv`).
+  Whether a read-only `T in a` over a list stays a position is the `ref`
+  spelling's question: on Rust a parameter is a borrow whatever it is
+  given.
+- **`add(only, y)` blames the list** (C2's third part; message polish):
+  with `only: Mut List<Str in xs>` and `y` in `ys` it says `` `only` … is
+  in roots `add` does not take for `list` ``, as design §3.4 reads it,
+  rather than the element.
+- **`proj-type:root-mismatch` suggests `copy(…)`** (found by WP-RB) for a
+  place's view stored in an inferred `const` container, not the annotation
+  that takes both roots.
+- **`type!` of a fn type with a writable projection result never holds**
+  (found by WP-E, narrowed by WP-C4): `type!(mk: (a: Mut List<Int>) -> Mut
+  List<Int> in a)` reports a mismatch printing alike; `type!(b: (a: Mut
+  List<Int>) -> Int)` of `fn bump(a: Mut List<Int>) -> Int` fails the same
+  way: the value's fn type carries the declaration's contract (a kept
+  `Mut` parameter), the annotation's none. Owner: whoever makes a written
+  fn type's contract the default one.
+- **`type!` of an iterator's step result** (WP-C4 left): `type!(e: Emitted
+  Mut Player in squad | Finished)` over `next(iter(squad))` fails ("their
+  claims are about other values"): the value's arm is a position, the
+  annotation's union arm a borrow (positions.rs marks only a result's or
+  an optional's arm). And `type!` judging `Mut Mapping<Mut ListIter<Mut
+  Player>(squad), Mut Player, Mut Player in squad, []>(squad, squad)`
+  against the reported type of the same spelling fails (WP-S3 left; not
+  chased).
+- **A `when` over a mixed fn-type result at `Mut` elements** (WP-C4 left):
+  `h4(a, copy)` over `let squad = Mut List(Mut Player {…})` refuses `is Mut
+  Player in _` ("matches no remaining union arm") and reports the arm `Mut
+  Player in squad` unhandled; `is Mut Player in squad` is the spelling
+  that works.
+- **A place of a mixed union does not narrow arm by arm** (WP-J6 left):
+  `let s = second(ms)` (`((Str in xs | Str) in ms)?`) then `when s { is
+  Str in _ {…} is Str {…} }` is "this `when` branch matches no remaining
+  union arm" on both arms.
+- **A lambda checked before the argument that binds its slot is not checked
+  at all** (WP-C4 left): `h3b((p) -> p.zzz, a)` with `h3b<T>(f: (y: T in
+  ?s) -> T in ?s, x: T in ?s)` is accepted (the lambda is typed `(Unknown)
+  -> Unknown`, [type-unknown-lenient]). Owner: the call's argument order
+  (check a lambda after the arguments that bind its expected type).
+- **A lambda gives away a kept parameter inside a tuple** ([proj-consume];
+  found by WP-S2's review): `map(hurt, (pl: Mut Player) -> (pl, 1))` is
+  accepted, and so is `map(squad, (pl: Mut Player) -> (pl, 1))` over an
+  owned list: the tuple holds `pl` under an owned type (on Kotlin an alias
+  of `squad`'s element). The materialized element (`lmap(hurt, (p) -> (p,
+  1))`) is refused by the lambda's kept-parameter rule; the written-type
+  and owned-list forms are not.
+- **An adaptor over `mapping`'s owned results of a non-Copy type fails to
+  resolve its `?Next`** (found by WP-S3; at the baseline too):
+  `filtering(mapping(iter(words), (w) -> "${w}!"), (w) -> w != "b!")` and
+  `taking(mapping(…), 2)` are `implicit-resolve:no-fit`, the probe asking
+  `Mapping`'s `next` for a projection where it answers an owned `Str`; over
+  `Int` results it resolves.
+- **A fill for an implicit records no bindings** (WP-J6's call 1): the
+  checker's fill (`same`'s `?eq` filled with std's `eq`) carries no
+  bindings and no type arguments (`ir/build/body/exprs.rs`
+  `implicit_list`), so the Rust backend reads a mixed union's arms off the
+  arguments at a top-level slot instead. Recording them would be the
+  cleaner source and would let a fill whose callee has a variable that is
+  not a top-level slot render. Not needed by any program yet.
+- **A join falls back to the declared type** (WP-L left) where a state
+  matches no declared arm by subtyping or by shape (`join_types_on_paths`'
+  `return whole`), and for a qualified union (`Q (A | B)`): the fallback
+  could restore a dropped element qualifier. Not reproduced with a write.
+  And WP-L's hint reads a call's positional arguments against its
+  candidates' non-implicit parameters in order.
+- **A call through a fn value keeping its `Mut` parameter drops nothing**
+  (WP-L3 left): `let f = (x: Mut P) -> bump(x)` then `f(p)` leaves `p:
+  Healthy Mut P` typed `Healthy`, and `f(s.inner)` is not refused; nor is a
+  fn value whose parameter has `Mut` type arguments (`g: (xs: Mut List<Mut
+  P>) -> None`, `g(s.ps)`) judged by the field's declared element types.
+- **One mistake, two reports** (WP-N left): `each_in(fixed, (p) -> { p.hp
+  = 10 })` over read-only elements reports `implicit-resolve:no-fit` and
+  then `proj-independent:shared`, as `each_mut(iter(fixed), …)` already
+  did (check data
+  `places/iterators.sv#a_generic_for_writes_through_a_source_it_was_handed`).
+- **An internal error beside the expected independence error** (the Rust
+  rendering record §9.3 defect 3): `judge(hurt2, squad, (q) -> (get(q, 0)
+  ?: unreachable!()).hp < 2)`, with `judge<T>(x: T, ys: Mut List<Mut
+  Player>, keep: (x: T) -> Bool) => !x`, reports "internal error: the type
+  of `__pick1_` ((Mut Player in squad)?) names the root `squad`, which its
+  fate links do not reach" (`proj-root-subst:uncovered`, debug builds) next
+  to the independence error. Owner: the `?:` picks/joins lowering.
+- **`ImplicitParam::borrowed_arms` is dead** (check.rs; built in
+  `collect_implicits` and for a group's members, read nowhere; found by
+  WP-D's review): delete it, or give it a reader that skips own slots
+  (`roots::without_own_slots`). Owner: whoever next touches implicits.
+- **`fns` groups take no `!canbe Mut`** (WP-K2's call 1): a group member
+  keying by the group's parameter is not checked at all (`fns G<T> { fn
+  all() -> Set<T> }` is accepted).
+
+**Tooling.**
+
+- **`salvo dump --phase resolve` prints a root slot binder as an
+  unresolved name**: `fn count<T>(w: W<T>(?l))` dumps `W@main<T>(?l#{???})`;
+  a binder declares the slot and refers to nothing, so it should print
+  bare. The `resolve_iteration` golden shows it (`next(__p_: Mut
+  BagIter@main(?bag#{???}))`). Unowned (`names/dump.rs`).
+- **LSP hover and the wiki's signature of a qualifier** print its generics
+  without `!canbe Mut` (`qualifier_signature` uses `generic_list`; WP-K2
+  left).
+
+**Rust backend** (each refusal below is of a program the checker accepts
+and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
+
+- **`slots::read_slots` still unslots every type of the IR, once**
+  (WP-J2's call 1): the plan wanted each reader a J slice rewrote to read
+  the slot types itself, so `read_slots` shrinks. J3–J7 read the slots
+  through the kept slotted signatures (`Slotted`) instead, so it is
+  unchanged, and so is `Slotted` for Rust. When J2 measured it, dropping
+  the unslotting changed 208 generated files, over ~540 type reads.
+- **A struct holding positions, and a lambda parameter of a list-of-positions
+  type** (`rs-pos-list:unsupported`): a struct field holding a list of
+  positions (`items: Mut List<Mut Player in e>`) *holds* its root, so
+  WP-S3's struct root group (for a struct *handing* its roots) does not
+  cover it; a lambda parameter of that type given a list is refused at the
+  call. Run data `types/written_positions.sv` (Kotlin only).
+- **The refusals WP-J added**: `rs-slot-root:element` and `:position` (a
+  bare `T` beside a top-level slot bound to positions; a written top-level
+  slot whose argument is no handle), `:two-roots` and `:shared` (one
+  group's positions in two roots; two groups handed one root, one
+  writable), `rs-root-bundle:unsupported` (a call of a fn with several
+  groups that take a root), `rs-generic-proj:two-reps` (a borrow beside
+  positions; the read-only shape has a known conversion, a list of borrows
+  at the cost of a copy), `rs-generic-proj:shape`'s cases, and
+  `rs-mixed-arg:arms` (a bare lent `T` beside a slot bound arm by arm,
+  `hp_or(u, w, f)`; a mixed value at a `(T in ?r)?` while `T` is the
+  union, `longer(u, w)`, whose body `eq(a, b)` renders
+  `eq__TOpt_TOpt_::<&T>(&Some(a.clone()), b, …)`, E0308). No remover.
+- **Kept closures over the caller's places** (`rs-generic-proj:shape`,
+  WP-Q's second commit): `keeper(hurt, …)`, `shower(hurt)`,
+  `later(get(xs, 0) ?: …)`, `stash(…)` and a rootless adaptor of the
+  program's own over `iter(xs)` (WP-S3 left): a kept closure is `'static`,
+  so rendering them needs a kept fn value with the caller's lifetime
+  (`impl Fn + 'a`, `Arc<dyn Fn + 'a>`) through returns and struct fields.
+- **An owned place joined with a projection at a bare `T`** (WP-S left;
+  `same(q, d)` binds `Player in (squad | d)`) is `rs-generic-proj:shape`:
+  the place would be lent as `&&d`, which the call site does not build
+  yet (run data `types/free_binding.sv`). So are `contains(hurt, b)` and
+  `either(hurt, b)` across roots (WP-S5 left; `either`'s body is
+  `rs-loc:returns-non-anchor-handle`, as at the baseline).
+- **Walks the S2r rendering refuses** (WP-S2r left; emit data
+  `iteration/unslotted.sv`): a consumer's writing callback over a walk of a
+  list it owns (design §5.4 rule 2's sharing, permanent while `each_mut`
+  keeps its slot); a single position answered over positions through a
+  walk (`first(iter(hurt))`); a walk of positions through a temporary. And
+  `ufirst(uiter(hurt))` reports both `rs-generic-proj:shape` and
+  `rs-canbe-proj:unsupported` (the inner walk is rendered before the outer
+  call's plan is known; WP-S2 left).
+- **`mapping` answering other places** (WP-S5 left): one answering places
+  in a root apart from its elements' (`mapping(iter(squad), (q) -> b0)`,
+  `b0` in `bench`) is `rs-root-bundle:unsupported`, and one answering
+  another place in the elements' root (`(q) -> if c { q } else { q }`) is
+  `rs-iter-place:call`.
+- **A writable top-level slot with one `Mut` parameter** (WP-J3 left):
+  `first_of<T>(a: Mut T in ?r) -> Mut T in ?r` called `first_of(q)` with
+  `q` taken by `get` and `is` is refused `rs-slot-root:position` and also
+  `rs-iter-place:unsupported` (the handle is not found for a `LentMut`
+  argument, and the call is read as handing out places).
+- **A lambda answering a view that carries its path** (WP-J7 left;
+  `rs-view:unsupported`), over one root or several (`via(o, (x, f) ->
+  pick(x, f))` with `pick`'s returns over `o.a` and `o.b`): a lambda's
+  result must look into its parameters whole, since `ret_root_paths` is a
+  declared fn's. Rendering it would write the inner call's `__root{k}_`
+  through, as `check_view_return` does for a declared fn.
+- **No "one of" position**: a write through a projection with several
+  roots stays the checker's refusal on every backend
+  (`proj-handle:several-roots`, user 2026-11-21); a "one of" position
+  needs a tag per value and a root per alternative for one slot. Revisit if
+  the Rust backend ever renders one.
+- **Hosts** (WP-I left): `rs-host-abi:concrete-element` (a host signature
+  holding projections of a concrete type inside a parameter's type, `xs:
+  List<Player in ?r>`; the generic rendering `T: Proj<R, Player>` is
+  missing for Salvo fns too, `rs-slot-root:concrete-element`), std's
+  runtime half of `rs-host-abi:static` (its `T` crosses threads; reachable
+  from std only), and a platform-handler member given a list of positions
+  (`rs-pos-list:unsupported`).
+- **`filter` over an owned list collects its positions** (WP-M2): std's
+  list fns over an owned list still hand their generic body the list's
+  positions as a collected `Vec<usize>` (`&(0..squad.len()).collect::<Vec<usize>>()`,
+  [rs-canbe-proj]): not a walk, and O(n) where `filter` is O(n) anyway,
+  but a copy a `Proj` over the list itself would remove.
+- **A cycle of kept callbacks through a member** (WP-X2's call 6b):
+  `refuse_recursive_callback` sees only top-level fns' bodies and
+  `FnRef::Decl` calls, so one through a handler or actor member
+  (`MemberCall`, `HandlerCall`) would still reach rustc's recursion limit
+  with no Salvo id. Not reproduced.
+- **WP-X's and WP-X2's refusals**: `rs-fn-field:writes-capture` (a kept
+  lambda assigning a capture; needs shared mutable captures),
+  `rs-handle:generic-use` (a `use` of a handler at the enclosing fn's type
+  variable; a `'static` handler cannot hold a borrow),
+  `rs-slot-root:concrete-element` (an owned list at `List<Fighter in
+  ?r>`), `rs-canbe-proj:elem-written` widened to an element a handle took
+  out of a read-only list parameter (`zip_heal`), `rs-loc:handle-rebound`
+  (a local holding a position assigned whole, `largest`; needs a
+  rebindable handle binding), `rs-fn-field:recursive-callback` (a closure
+  handed round a call cycle of kept callbacks; `Arc<dyn Fn>` would render
+  it) and `rs-slot-root:element` widened to a union of a slot and its bare
+  variable (`-> T in ?s | T`, `h4(a, copy)`). No remover.
+- **The generic `for`** (WP-N left): a list of positions as a generic
+  source (`total(hurt, …)`, `rs-generic-proj:shape`; run data
+  `iteration/iterating_generically.sv#over_a_list_of_places`, Kotlin; emit
+  data `iteration/sequences.sv#a_function_over_a_list_of_positions_is_refused`)
+  needs the body's walk to step the positions and resolve them in the
+  root; a generic body writing the elements of a source it mints its walk
+  from (`each_in(c: C(?s), f: (x: Mut T), ?Iter<C, It, Mut T in ?e>)`,
+  `rs-iter-place:unsupported`; emit data
+  `iteration/sequences.sv#a_generic_for_writing_a_source_is_refused`)
+  needs a root bundle for a walk minted inside.
+
+**Kotlin backend.**
+
+- **A lambda's parameter assigned whole** is refused by the checker since
+  WP-X2 ([fn-param-const]); nothing open here from the build.
+
+#### Transitional items the build left
+
+From the build plan's transitional list (§6), the rows still open at its retirement, each
+with its remover. The closed rows are in the closing package's
+COMPLETED.md entry.
+
+| Item | Introduced | Remover |
+|---|---|---|
+| Rust reads the slots itself in the old opt-in's shape (`slots::read_slots`, `types::unslot`, `Shared::slot_reps`) and keeps the slotted signatures (`slots::Slotted`) | WP-J2 | no planned remover (Rust backend; "Rust backend" above) |
+| `rs-mixed-arg:arms` | WP-J6 | no planned remover |
+| `rs-slot-root:element` and `:position` | WP-J3 | no planned remover |
+| A struct field holding a list of positions, and a lambda parameter of that type given a list: `rs-pos-list:unsupported` | WP-C4 | no planned remover |
+| A write through a projection with several roots refused (`proj-handle:several-roots`) | WP-C2 | stays (no "one of" position) |
+| `rs-generic-proj:shape`'s cases (the position rendering's limits, a value holding writable projections without being one, kept closures over the caller's places, an owned place joined with a projection, two containers, a walk of positions through a temporary or with an unknown root) | WP-J5b, WP-S2r, WP-Q, WP-S1, WP-S2 | no planned remover |
+| `rs-generic-proj:two-reps` (a borrow beside positions) | WP-J5a | no planned remover (the read-only shape has a known conversion) |
+| A mapping answering places of another root: `rs-root-bundle:unsupported`; another answer in the elements' root: `rs-iter-place:call` | WP-S5 | no planned remover |
+| `Placed`'s third marker `Lent` not built (an owned element's place as a borrow has no marker); a read-only projection binding spells `Owned`; locators over other anchors answer their path | WP-J4 | no planned remover |
+| `rs-host-abi:concrete-element`; std's runtime half of `rs-host-abi:static` | WP-I | the generic rendering, after the build; the runtime half stays |
+| `rs-slot-root:two-roots` and `:shared` | WP-J3 | no planned remover |
+| `rs-root-bundle:unsupported` at a call of a fn with several slot groups that take a root | WP-J3 | no planned remover |
+| A lambda answering a view that carries its path (`rs-view:unsupported`) | WP-J7 | no planned remover |
+| The WP-X and WP-X2 Rust refusals ("Rust backend" above) | WP-X, WP-X2 | no planned remover |
+| A list of positions as a generic source; a generic body writing a source it mints from | WP-N | no planned remover |
+| A mismatch only in a value's own links at a `return` or a `let` annotation left to the flow pass (`unsay_top_links`) | WP-C2 | not scheduled (FL6 above) |
+| Representation decisions link-blind (`types::same_repr`, `Ty::key_display`) | WP-A2 | stays (reviewed by WP-J2: none chooses a representation by which root a link names) |
+| A type variable or slot bound out of a fn value's type at `unify` binds its roots by parameter unsaid where the pattern's parameter names a slot, another `#j` or no root | WP-E | no planned remover (narrowed by FL1, FL4f) |
+| A struct literal's deeper root read off the value's type only where its held fate links reach it (`literal_roots`, `binder_roots_at`) | WP-F-late (FL4b) | not scheduled |
+| A callback parameter the position leaves rootless takes the value's parameter (`types::fn_param_fits`, [proj-open]) | WP-F-late (FL5) | not scheduled |
+| A group obligation's candidate whose result is in a view parameter is taken to be in that view's roots (true of iterators, not of a struct holding owned data) | WP-F-late (FL5) | not scheduled |
+| A fn value's type names a slot by the parameters whose types name it (`#i`, `slots_unsaid`); only a fit reads the slots precisely (`slotted_ret`) | WP-F-late (FL5) | not scheduled (slots in fn types) |
+| A `?Iter` source the body uses otherwise than by minting or copying gives the join of its argument's roots and the call's temporary root (`source_places`): read-only and linked | WP-F-late (FL4g) | not scheduled |
+| The consistency check (`check_link_coverage`) skips parameters, lambda parameters and temporaries' roots, covers a `for` element by its pass's roots, and runs at `declare_var` only | WP-B | stays (each exemption reviewed in F2d) |
+| A binding's links are fully its type's only where `fully_rooted`; the link-level collapse is hand-written | WP-F (F2d) | not scheduled (FL6 above) |
+| IR links renamed to IR local names only where `Lower::ty_of` reads a type and in a call's `type_args` and `root_bindings` (`local_links`); written types and declaration tables keep the source spelling | WP-B | stays |
+| `root_bindings` read positionally from the written signature and the argument types; none for stamped declarations, `iter fn` expansions, or a call naming a defaulted parameter that writes a slot | WP-C1 | narrowed by WP-C2; the positional reading stays |
+| `proj?` reports the links' roots where the type names a slot or unsaid roots | WP-H | not scheduled (FL6 above) |
+| IR erasure drops a temporary's root (`ir::build::erased::erase`) | WP-F (F2c) | stays (a borrow of a temporary needs no root) |
+| A lambda at a `(x: T in ?e)` adaptor callback typed from the group's `next` (`lent_callback_params`) | WP-S2 | kept by S3; another answer in the elements' root is `rs-iter-place:call` (row above) |
+
+#### Agent's calls of the roots-in-types build, for the user to confirm
+
+Calls the package agents (and, where marked, the orchestrator) made under
+decided rules, not yet confirmed by the user. Each points to the
+COMPLETED.md entry that records it (named by its package). Calls since
+confirmed or made moot by a later package are left out; the paragraph
+after the list names them. A tag is the package and the call's number in
+its old list (`C2c-3`: WP-C2's third part, call 3; `FL12`: WP-F-late's
+call 12), so a call can be confirmed or overruled by its tag.
+
+**WP-H**
+
+- **H1** `proj?`'s wording: per root `squad` / `squad at [?]` / `in .1`, then `live`, `poisoned by …` (call, write through a handle, move/reassign), `poisoned on its projection arms`, or `out of scope`; roots in name order. (WP-H entry)
+- **H2** A gone value (moved, taken, moved out of) reports how and no roots, and `proj!` on it is refused (`proj-assert:gone`), `proj!(x: None)` included. (WP-H)
+- **H3** In a loop, live means live on every turn (may-poison joins). (WP-H)
+- **H4** Commas between `proj!` roots are their own id, `proj-assert:comma`. (WP-H)
+- **H5** `//~ proj[R]` compares the report's text, whitespace collapsed. (WP-H)
+- **H6** `proj!` names are checked as locals in scope (`proj-assert:unknown-root`), `None` beside roots and a message refused; compared by written name, not references (no rename/hover). (WP-H)
+- **H7** The probe reads the place as stored, never through a narrowing alias. (WP-H)
+- **H8** `salvo compile` shows `proj?` reports with the warnings; a `proj!` in a declaration whose checking failed is not judged. (WP-H)
+- **H9** A probe reaching a backend is refused with its unsupported-node error. (WP-H)
+
+**WP-A1**
+
+- **A1-1** Substitutions and maps carry `Named.roots`/`Qual.links` through (`Ty::map_named`, `Qual::map_tys`); claim-erasing and qualifier-stripping maps leave links alone; collectors and predicates read `args` only. (WP-A1)
+- **A1-2** Rust's representation-only maps over type arguments keep a struct's roots (`Ty::map_args`). (WP-A1)
+- **A1-3** `Ty::RootedVar` goes with `Ty::Var` in single-type matches and type-variable walkers; with the fallback in effect-list matches. (WP-A1)
+- **A1-4** A fallback with a long body names the new variants in the fallback arm. (WP-A1)
+- **A1-5** Root references are never rendered; Kotlin refuses one as `kt-ir:unrenderable-type`, as Rust does. (WP-A1)
+- **A1-6** The checker's walker tests live in `check.rs` (`root_walker_tests`). (WP-A1)
+
+**WP-A2**
+
+- **A2-1** `==`/`Hash` on `Ty`/`Qual` are link-blind themselves (hand-written impls); `Ty::same_with_links` is the exact comparison, `types::same_repr` names representation decisions. (WP-A2)
+- **A2-4** `ref` merged with `proj` keeps the inner `ref`'s container argument. (WP-A2)
+- **A2-5** §3.9's writable invariance built in `is_subtype`'s qualified/qualified arm. (WP-A2)
+- **A2-6** The round trip, the LSP fate-link hover and the Rust path keys spell types without roots (`Ty::key_display`). (WP-A2)
+- **A2-8** `lambda_place_params`/`lent_ro_params` cleared where variable ids reset (a defect fixed; one test's diagnostic changed). (WP-A2)
+
+**WP-B**
+
+- **B1** A link root is the argument's variable rooted by its binding; a written annotation's roots are names, one root with a binding of the same name; the link substitution is its own `substitute_links`. (WP-B)
+- **B2** A projection or view argument stands for the roots it lives in (`get(team.roster, 0)` is in `league`). (WP-B)
+- **B6** A `when` binding has its subject's fate links. (WP-B)
+- **B7** A call through a fn value whose result holds projections in its type arguments holds a borrow of its kept arguments (`pick(d)`); a computed callee records none (since FL4f it does, `record_fn_value_borrows`). (WP-B)
+- **B8** A callee's names are marked in its declared result before type arguments are substituted. (WP-B)
+- **B9** The consistency check's scope (roots outside fn types, not parameters or lambda parameters, a `let` after its statement, a `for` element by its pass); a miss is the debug-only `proj-root-subst:uncovered`. (WP-B)
+- **B10** `type!` and `//~ type[…]` compare roots by spelling, as sets per link (`Ty::links_agree`). (WP-B)
+- **B11** IR links are renamed in `Lower::ty_of` (a narrowing alias to its storage); other IR type sources keep the source spelling. (WP-B)
+
+**WP-C1**
+
+- **C1-1** The written signature lives on the module (`Module::written_sigs`), not kept for stamped declarations nor `iter fn`s, whose calls have no `root_bindings`. (WP-C1)
+- **C1-2** The slot occurrence map is part of the written signature (`WrittenSig::slots`); the checker records only per-call bindings. (WP-C1)
+- **C1-5** Which IR calls carry `root_bindings`: a declared fn's, an effect member's, a `for`'s driving call; builder-made and backend-rebuilt calls carry none; the IR dump does not print them. (WP-C1)
+
+**WP-C2**
+
+- **C2a-2** The name-clash refusal reads the written signature (stamped and `iter fn` declarations unchecked); an identity slot is a binder value argument outside a struct's root positions; reported at the type the slot is first written in. (WP-C2)
+- **C2a-4** std's tuple fns' slots renamed `?ra` … `?rf` (they clashed with parameters `a`, `b`). (WP-C2)
+- **C2-1** An occurrence inside a struct's type arguments given owned elements fixes the slot to `None` (`SLOT_NESTED`), whatever the top-level occurrences join: `contains(owned, borrowed)` keeps lending, `add(owned, proj)` stays `proj-consume:moved`. (WP-C2, first commit)
+- **C2-4** A chain longer than the pattern binds the outermost link and keeps the rest as the slot's tail (`^r~tail`). (WP-C2)
+- **C2-5** A slot pattern under outer links (`get`'s `T in ?root & list`) over a mixed union substitutes as the outer projection over the union of arms, so arm identity stays the union's. (WP-C2)
+- **C2-6** The expected type binds only a slot no argument bound (`slot_unbound`); an argument's `None` is kept. (WP-C2)
+- **C2-7** A local or `type!` annotation `Mut X in (a | b)` over several roots is a borrow, not a position. (WP-C2)
+- **C2-8** `RootBinding.arms` carries a per-arm binding, which the Rust backend spells as the variable's type argument (`Shared::slot_reps`). (WP-C2)
+- **C2c-1** A mismatch only in a value's own projection links at a `return` or a `let` annotation is left to the flow pass's root diagnostics (`proj-readonly-return:not-derived`, `proj-local:root-mismatch`), not also refused by the type relation (the assignment case was answered by the user, Q4). Moving them to the checker is "Left by WP-F-late (FL6)". (WP-C2, third part)
+- **C2c-2** Overloads do not rank on links: two overloads differing only in a parameter's roots are a duplicate (`fn-overload-return:duplicate-fn`). (WP-C2, third part)
+- **C2c-3** `proj-type:root-mismatch` is a new id for an argument refused by its roots (`proj-anchor:not-a-handle` where the parameter is anchored). (WP-C2, third part)
+- **C2c-4** Chains of different lengths compare on the links they share, lined up at either end (`chain_fits`). (WP-C2, third part)
+- **C2c-5** A loop's fixpoint (`settled`) stays link-blind; the joins name every path's roots. (WP-C2, third part)
+- **C2c-6** The `root = x` override is checked by subtyping (an owned temporary agrees); effect members take it. (WP-C2, third part)
+- **C2c-8** A struct literal names its roots from the fields projecting them (`literal_roots`). (WP-C2, third part)
+- **C2b-2** The several-roots refusal is reported only at a field write through the projection; passing one to a `Mut` parameter is the existing `plain-projection-mutated`. (WP-C2, second part)
+- **C2b-3** New ids rather than new wording under old ones: `proj-handle:several-roots`, `:foreign-place`, `:owned-in-positions`, the override's two `proj-root-slot:` ids. (WP-C2, second part)
+- **C2b-4** `copy` of a mixed union merges alike arms of `copy`'s type argument only; another generic's `T` keeps the run-time arms. (WP-C2, second part)
+
+**WP-C3**
+
+- **C3-1** A generic reply is a send: a call binding a variable a parameter's `Reply<…>` mentions to a projection is `proj-send:view` (`type_replies_with`). (WP-C3)
+- **C3-2** The closure link is per argument, not per root (`carried_by_signature`). (WP-C3)
+- **C3-3** The closure link to a writable argument is a container link, only for an argument that is a local name. (WP-C3)
+- **C3-4** A handler's type argument "reaches a place" when it names a root other than the enclosing fn's own slots, or holds a projection naming none (`handler_arg_reaches_places`); checked for `use`, `with` and `spawn`. (WP-C3)
+- **C3-6** `declares_roots` deleted from check.rs; the Rust predicate reads `Named.roots` and `Field.root_slots`. (WP-C3)
+
+**WP-D**
+
+- **D1** A type variable's own slot is no projection the fn answers, for every reader asking which projections a signature answers (`roots::own_slot_quals`); deduction is the one reader that counts it (`pick`). (WP-D)
+- **D2** Any other slot's roots are every parameter writing it (`roots::root_params`); the derived-return summary still takes the first parameter (positions.rs). (WP-D)
+- **D3** positions.rs stays a syntax pass, made slot-aware. (WP-D)
+- **D5** `It(?i)` is accepted by `validate_type`. (WP-D)
+- **D6** The ABI stamp changes (signatures hashed as written keep their slots), nothing else in `lib/platform`. (WP-D)
+- **D7** An unbound slot in a result over a concrete type is `proj-infer:return-no-source`; over a type variable it is the variable's own slot. (WP-D)
+- **D8** A slot alone over a concrete element of a user struct's type argument stays `proj-infer:struct-type-arg`, now in results too; **for the user**: whether such a slot should bind (it would need `root_bindings` through struct type arguments). (WP-D)
+
+**WP-K**
+
+- **K-2** The written-type check: a keyed container over `T` written in a signature, a field, an alias or a qualifier's value slot needs `T !canbe Mut` (97 std declarations); types written in a body are not checked, the constructor call they type is. (WP-K)
+- **K-3** One mistake, one diagnostic: a call taking a keyed container over the variable is not checked again; a refused type parameter is not reported again at its body's calls. (WP-K)
+- **K-4** Shape: a separate `generic_not_canbe` list, `!canbe` only before `Mut` (`generic-canbe-mut:not-mut`); ids `:binds-mut`, `:not-declared`; heaps and `Sorted` stay unmarked. (WP-K)
+
+**WP-E**
+
+- **E1** A nested fn type naming an outer fn type's parameter is refused (`fn-type-roots:outer-param`); a root naming a field path below a parameter (`T in xs.items`) is the parameter. (WP-E)
+- **E1a** A value whose result holds a rootless projection does not fit a fn type naming its result's roots by parameter (`result_roots_known`); at a fn-typed parameter (invariant) both ways, stricter than sound. (WP-E)
+- **E2** A result whose every root is a parameter's borrows exactly those arguments (`roots_by_param_only`). (WP-E)
+- **E3** A type variable or slot bound out of a fn type's result binds its roots by parameter unsaid; narrowed by FL1 and FL4f, the rest is the open item "Roots bound out of a fn type's result". (WP-E)
+- **E5** A fn type naming a root by parameter prints every parameter's name (`(a: X, b: Y) -> Z in a`), `#i` where its contract keeps none. (WP-E)
+- **E6** `FnParamContract`'s `==`/`Hash` skip the parameter's name (overloads differing only there are duplicates), except where a claim names a parameter (`fn_contracts_same`). (WP-E)
+
+**WP-F**
+
+- **F1** A pass struct's roots are named like the parameters they hold (`struct Pairs(xs, ys)`), only borrowed ones are roots; the step's parameter writes a slot per root. (WP-F)
+- **F4** A writable view's write is found in its fields' written types (`proj-root:several-view`); a field holding another view writing through `d` is not looked into. (WP-F)
+- **F5** The Q-F2 sweep gives each view parameter fresh slots named after the struct's roots (`?r`, `?r2`, …); a result names the first kept non-scalar parameter. (WP-F)
+- **F6** Re-pointing a view local across roots is gone with Q4: `rs-repoint`'s programs re-point within one root; `rewrite` was deleted. (WP-F)
+- **F7** A whole-variable alias of a parameter is a place in the parameter (`let local = a; View { items: local }` is `View(a)`; `place_link_roots`). (WP-F)
+- **F8** A temporary's root is a `Ty::ValueRef` with an id from `types::TEMP_ROOT_BASE`, not a new root kind; spelled as written, elided past 24 characters. (WP-F, F2c)
+- **F9** Only a call's or a struct literal's value, or a field of one, is a temporary (`computes_new_value`); a branch, a block or a re-typed read may be a local. (WP-F, F2c)
+- **F10** The binding forms stay: a pick of a temporary's projection bound by `let` keeps the temporary's root (Rust hoists it); the consistency check skips temporaries' roots. (WP-F, F2c)
+- **F11** Fate links take their roots from types only where `fully_rooted` (`cut_links_to_type`); the link-level collapse stays hand-written (24 call sites differ). Open: "Left by WP-F-late (FL6)". (WP-F, F2d)
+- **F12** F2d's lost-roots list (33 bindings, results of `filter`/`map`/… over lists of projections) reviewed: none is a place in the lost root. (WP-F, F2d)
+- **F13** `proj?` reports the type's roots with a position from the link (` at [?]` for a projection a call handed back), the links' roots where the type names none; its known gap is in "Open defects". (WP-F, F3)
+
+**WP-R**
+
+- **R1** A one-of struct root names places only (`Two(t | s)`): a slot or `None` among them is `proj-root-slot:one-of-not-a-place`. (WP-R)
+- **R2** A one-of root stands only where a struct's roots do; as a qualifier's or fn slot's argument it is `proj-root-slot:one-of-not-a-root`. (WP-R)
+- **R3** A deduction's `in …` entry follows the qualifier's spelling (`=> .second: in (a | b)`). (WP-R)
+
+**WP-K2**
+
+- **K2-1** `fns` groups take no `!canbe Mut` (nor `canbe`); a group member keying by the group's parameter is not checked at all (`fns G<T> { fn all() -> Set<T> }` accepted). (WP-K2)
+- **K2-2** An effect written with arguments is checked wherever it is named; a handler's construction checks the handler's marks; an effect-member call is not checked for the effect's parameters. (WP-K2)
+- **K2-3** A handler's own written types are checked against its marks. (WP-K2)
+- **K2-4** One diagnostic per missing mark; a call is exempt only through a required, non-variadic parameter keyed by the variable (`s: Set<T>`); a written `Mut` type is a mistake per place it is written. (WP-K2)
+
+**WP-G**
+
+- **G1** "Hands out places" is a function of the written signature (`check::hands_out_places`, stored once as `FnDecl::hands_out_places`), no `Checked` table. (WP-G)
+- **G2** "Rooted in its view's slots": every root of a result arm is a slot the parameter's written type names, or the parameter itself when it is a struct or type variable written with root slots; the parameter written and declared `Mut`; a projection into an unslotted type-variable parameter has none. (WP-G)
+- **G2b** An effect member's declaration gets the fact too, but a member call answers no place (its result holds its declared lends): answering places at a member call is a change to member lends, **left for the user**. (WP-G)
+- **G3** Rust steps a walk of positions through any generic step shaped `Emitted T | Finished` over its one written parameter (`steps_positions`), not only std's. (WP-G)
+
+**WP-L**
+
+- **L1** A write drops the set a call taking the value `Mut` drops (all but `Mut`, provenance, `proj`/`ref`, `Disjoint`, `once`, `Linear`), with no field dependency; dependent claims about others are not its state. (WP-L)
+- **L2** An element write drops the state of every writable element type the root holds, at any depth (element links carry no element step), from every live value projecting into the root too. (WP-L)
+- **L3** An element replaced whole keeps the element type's qualifiers; a part of an element drops them. (WP-L)
+- **L4** A callee whose parameter's elements are `Mut` drops the argument's element qualifiers at the call. (WP-L)
+- **L5** The hint is given only at a refused call (`call-resolve:no-overload-why`), not at a `let` annotation or a `return`. (WP-L)
+
+**WP-J1**
+
+- **J1-1** `FnDecl.borrows` stays a field: the IR's types do not say every result's lends (`fn_lends`' default for a result naming no root is a checker inference). (WP-J1)
+- **J1-3** `StructDecl.roots` (declared roots by name, not dumped) is what `ir::sig::field_root_slots` indexes. (WP-J1)
+- **J1-4** `field_root_slots` reads through optionals and not other unions (`v: Str in r | Int` names no root). (WP-J1)
+- **J1-5** A handler member's slotted variables are its own (`Shared::slotted_vars`). (WP-J1)
+- **J1-6** Every call's `type_args` go through `local_links`; a handler construction's type arguments stay as they were. (WP-J1)
+- **J1-7** The acceptance greps read as meant (`\bcanbe_proj\b` and `RootBinding`'s `.shown` empty; the `rs-canbe-proj:*` message fns and `ProjProbe.shown` are other things). (WP-J1)
+
+**WP-J2**
+
+- **J2-1** The Rust backend reads every type through `types::unslot` once (`slots::read_slots`) and keeps the slotted signatures (`slots::Slotted`); per-site reading changed 208 generated files, so it was not done; `read_slots` is left open ("Open defects and gaps", Rust backend). (WP-J2)
+- **J2-2** `fn_roots_named` applied by neither backend, deleted. (WP-J2)
+- **J2-3** `Shared::slot_reps` is applied where a call's type arguments are read (`call`, before `loc_call`), so it also spells calls the pass never walked. (WP-J2)
+- **J2-4** The `same_repr`/`key_display` review: every site stays link-blind, none chooses a representation by which root a link names. (WP-J2)
+
+**WP-J3**
+
+- **J3-1** A signature writing one binder twice (`binder_written_twice`) is lowered as written, so `sorted.next`'s parameter and result share `?m`; a binder written once stays an identity binder; `Ctx::written_ty` answers `Unknown` rather than approximate. (WP-J3)
+- **J3-2** Grouping reads the slotted signature (`Slotted::of_fn`), not the emitted types. (WP-J3)
+- **J3-3** "Takes a parameter" is `rooted_vars` and `bundled_fn`; one group keeps the bundle's rule, renamed `__R0_`/`__r0_`; caller-written closures keep `__b_`. (WP-J3)
+- **J3-4** `rs-slot-root:shared` and `:two-roots` are reachable (`zip_heal` failed E0499; `heal_both` silently wrote the wrong player); both refused, both run on Kotlin. (WP-J3)
+- **J3-5** A call of a several-group fn is `rs-root-bundle:unsupported`, a several-group body's call of another bundled fn too. (WP-J3)
+- **J3-6** A top-level slot is read off the slotted signature (`top_slots`); a consumed one keeps its rendering; the representation is chosen per call (`top_rep`). (WP-J3)
+- **J3-7** A projection argument is lent one deeper; an owned one is not. (WP-J3)
+- **J3-8** The position needs handles (one index step, one container, the call bound by `let` where it answers the slot); otherwise `rs-slot-root:position`. (WP-J3)
+- **J3-9** `ModuleEmitter::type_arg` spells only the top-level slot's position (`pick::<usize>`). (WP-J3)
+- **J3-10** A call result's `ref` container comes from its lent handle argument's container when the callee answers that place (`answers_own_place`), not from the result's link. (WP-J3)
+- **J3-11** A position is one list index after fields; any other dynamic step is `rs-slot-root:position`. (WP-J3)
+
+**WP-J4**
+
+- **J4-1** Which locators take `Placed` (`placed_var`): a Salvo-bodied top-level locator over a `List<T>`/`Deque<T>` parameter answering a place of that bare unslotted `T` (std's five); any other answers its path, the `Owned` reading. (WP-J4)
+- **J4-2** A read-only projection binding spells `Owned`, not `Stored` (`Stored` would answer `&String` where the caller binds `&str`). (WP-J4)
+- **J4-3** The caller's own `__M_` only at an unchanged forward (`forwards_own_place`); otherwise `Owned` and the composed path. (WP-J4)
+- **J4-4** The marker is one type parameter `__M_`, last; a call spells `_` for each type argument; a fn value of a `Placed` locator spells `Owned`. (WP-J4)
+- **J4-5** A `Stored` call is a value (no handle, no materialization). (WP-J4)
+- **J4-6** A deque's `resolve_split` makes the deque contiguous first; nothing calls it yet. (WP-J4)
+
+**WP-J5a**
+
+- **J5a-1** What J5a renders of the old `rs-generic-proj:unsupported` calls: a Salvo-bodied fn, each variable bound to a plain projection of a named non-scalar type at a `List<T>` or lent bare `T`, with a `List<T>` result at most; the position where an argument holds positions, else the borrow as the caller holds it. (WP-J5a)
+- **J5a-2** A handle at a read-only bare `T` beside no positions stays refused (the materialized borrow is not built). (WP-J5a)
+- **J5a-3** A lambda's parameter over a position is always a copy bound as a handle (`let q: usize = *q`, no longer `mut` since X2-7, assigning it whole being refused); a lambda answering a position must answer one of its own parameters. (WP-J5a)
+- **J5a-4** What a callback captures is over-approximated: every callback over a position captures its root, writably where a parameter is `Mut T` or it writes the root; two callbacks over one root, one writing, are refused. (WP-J5a)
+- **J5a-5** With a callback over a position, every other non-trivial argument is hoisted, in order; a place with a computed index is hoisted whole. (WP-J5a)
+- **J5a-6** A wrapped fn value is the fn value rendered over the element, called inside the wrapper; a computed one is bound in its place. (WP-J5a)
+- **J5a-7** `Stored` only for a list of positions at a `Placed` locator whose variable only its anchor mentions; a locator with a callback over the variable stays `rs-pos-list:unsupported`. (WP-J5a)
+- **J5a-8** A read-only lambda answering a borrow (`lmap(hurt, (p) -> p.name)`) renders as the owned `String`; no block of its own. (WP-J5a)
+
+**WP-J5b**
+
+- **J5b-1** Clauses 1 and 2 read every variable no slot touches bound to a projection, a value holding one, or a type with roots (`keeps_fn_over_call`); a refused call renders `()` so no second refusal follows. (WP-J5b)
+- **J5b-2** An implicit is a fn value whatever its type; a struct's fn binder counts as a fn value over the struct's other type arguments. (WP-J5b)
+- **J5b-3** Clause 3 over a variable rendered as the caller holds it (`borrow_captures`): the arguments borrow every root the binding names; a lambda writing such a root beside them is refused (`walk(iter(squad), () -> { h.hp = 3 })`); a local fn value used inside a lambda of the call is refused beside such a binding. Its second half stays defensive (unreachable). (WP-J5b)
+- **J5b-4** `rs-generic-proj:shape` is one id with the shape named in the text, for the position rendering's limits. (WP-J5b)
+- **J5b-5** `first_of` renders as the borrow (`first_of::<&str>(&long)`), not the design's `first_of::<usize>`. (WP-J5b)
+- **J5b-7** `h3`'s read-only form given a handle is the position (`h3::<usize>`), given a borrow the borrow. (WP-J5b)
+
+**WP-J6**
+
+- **J6-1** A mixed union's arms are read off the arguments where the binding records none (a direct `eq(u, w)`, an implicit's fill) at a callee whose variables are top-level slots only. (WP-J6)
+- **J6-2** A fill's parameters lose the arms' projections, so the arm view borrows each arm in a form that takes either (`&__a_[..]`, a deref coercion). (WP-J6)
+- **J6-3** Rule 1's written parameter types on a fn value over the union were not needed (closures take their types from the callee's turbofish). (WP-J6)
+- **J6-4** `held`'s per-arm lending is not folded into `mixed_view` (it would move goldens). (WP-J6)
+- **J6-5** `second(ms)` needed nothing (the checker answers a place of the union; J4 materialized it). (WP-J6)
+- **J6-6** Rule 2 is narrower than "every occurrence top-level": a lambda or fill typed over the arms and a result over `T` keep the union; `rs-mixed-arg:arms` refuses what neither renders. (WP-J6)
+
+**WP-J7**
+
+- **J7-1** A slot over a view parameter stays refused for a fn value over several roots (`fn_ty_view_result_params`). (WP-J7)
+- **J7-2** A slot's argument is anchored as the one-root case anchors it (`anchor_handle`). (WP-J7)
+- **J7-3** The array fix is made where closures' parameters are spelled (`closure_params_at`): a lent array is `&mut [i32]`/`&[i32]`. (WP-J7)
+
+**WP-C4**
+
+- **C4-1** A lambda's answer at a read-only result is judged only where the call bound the result's root to one of the caller's places; a writable result is judged whatever names its root. (WP-C4)
+- **C4-2** The answer refusal has its own text under `proj-type:owned-value`. (WP-C4)
+- **C4-3** A block lambda's `return copy(p)` at a writable bound result reports only the answer refusal (the reader error is skipped). (WP-C4)
+- **C4-4** Rule 2 marks held writable projections in a local's annotation, a lambda parameter's, a struct field's and a fn type's parameters and result, not their top level; one over several roots stays a borrow. (WP-C4)
+- **C4-5** The Rust backend refuses a struct holding a list of positions, and a fn value given one through a fn type's parameter (`rs-pos-list:unsupported`); Kotlin runs them. (WP-C4)
+- **C4-6** A named fn given at a bound place result is judged by its written result (`refuse_owned_fn_answers`); only named calls, not implicit fn values. (WP-C4)
+
+**WP-E1**
+
+- **E1-1** A pick whose right side escapes is a locator (`get(squad, 0) ?: return 0` binds a handle), only where the found arm is the narrowed element itself. (WP-E1)
+- **E1-2** A place handed to a read-only projection's slot is borrowed shared (`value_into`). (WP-E1)
+- **E1-3** A one-statement escape stays on the binding's line. (WP-E1)
+- **E1-4** Only a pick keeping every present arm is a handle (defensive guard). (WP-E1)
+- **E1-5** A nested locator is evaluated once (`with_bound_anchor`; `idx` printed twice on Rust before). (WP-E1)
+
+**WP-L3**
+
+- **L3-1** What a declaration fixes is its written type, generics as variables (`declared_field_shape`); any write inside a field place drops the state of the variable's writable type arguments, all of them (`drop_mut_elems_state`). (WP-L3)
+- **L3-2** A collection field's own state qualifiers count (`items: Sorted Mut List<P>`: an element write is refused). (WP-L3)
+- **L3-3** Through a link, the linked place's writable elements count unless the write lands in the place itself; a view linking several fields: a write through one is refused for any linked field whose declaration fixes a qualifier. (WP-L3)
+- **L3-4** A call is judged as it is applied to a variable (`call_removal`); a call keeping the parameter (`=> p`) writes nothing; a `+Q` with arguments gives nothing back to a field. (WP-L3)
+- **L3-5** A call that may write the elements of a non-identifier argument is checked against the field's declared element type. (WP-L3)
+- **L3-6** One refusal per write, at the field nearest the written place whose declaration fixes a qualifier. (WP-L3)
+
+**WP-M**
+
+- **M1** A walk maker is read off its signature (`ModuleEmitter::walk_maker`: one lent `List<T in ?root>` parameter answering a one-root struct viewing it read-only); any other struct is no maker; deques, sets and arrays are not covered. (WP-M)
+- **M2** The position a detached step answers is recovered from the borrow it answered (`crate::seq::index_in`, from addresses); over a zero-sized element type it is 0, which no program can tell. (WP-M)
+- **M3** A walk of a list of positions is held as positions even when only read; an `Enumerated` pair over positions passed whole to a call is `rs-canbe-proj:unsupported`. (WP-M)
+- **M3b** The list a walk is over is found once (every index on the way bound where the walk is made). (WP-M)
+- **M4** One element shape: a position by value (`usize`). (WP-M)
+
+**WP-S**
+
+- **S0-1** An implicit group binds a callback's bare `T` only where nothing else can (`group_only`). (WP-S, S0)
+- **S0-3** A body's bare struct root naming one of the fn's slots is the slot (`Gate<T>(e)`); a returned value's link to a consumed parameter holding only places in result slots is no borrow (`holds_only_result_slots`). (WP-S, S0)
+- **S0-4** A field projecting a root written as the fn's slot holds a projection whose links are exactly that slot, else `proj-type:root-mismatch` (conservatively, a projection derived from a slot parameter too). (WP-S, S0)
+- **S1-5** Q-G1's join with an owned place, or at a kept bare `x: T`, binds a read-only borrow (`ref_as_proj`): `pick(get(squad, 0), d, c)` binds `Player in (squad | d)` (the design wrote `Mut Player`). (WP-S, S1)
+- **S1-6** What counts as a temporary at a bare occurrence: a value with no place, a Copy scalar, an unknown type; a borrowed union keeps being lent its element. (WP-S, S1)
+- **S1-7** The joined place is lent through the IR's `Held { lent: true, composite: false }`, its deduction kept (`KeepAll`). (WP-S, S1)
+- **S1-8** An effect member's call keeps the lend (no Q-G1 join for a member); a kept bare `x: T` beside a consumed one reads every projection it joins as a borrow (`read_vars`). (WP-S, S1)
+
+**WP-S2r**
+
+- **S2r-1** A `?Next` fill gives its consumer's `T` the walk's representation (`fill_walk`); a walk of positions whose root is unknown at the call is refused. (WP-S2r)
+- **S2r-2** Over a walk of a list it owns, a consumer's writing callback stays refused on Rust (design §5.4 rule 2's sharing; `each_mut` keeps its slots). (WP-S2r)
+- **S2r-3** A result `List<T in xs>` over positions is copied flat (O(k)). (WP-S2r)
+- **S2r-4** A type argument holding writable projections beside a free position is spelled `_`. (WP-S2r)
+- **S2r-5** A callback's rootless answer variable takes the root of the position it is answered from (`free_ret_root`). (WP-S2r)
+
+**WP-S2**
+
+- **S2-1** A lambda's written parameter type does not bind a bare `T` an argument binds to a projection of it (`map(hurt, (pl: Mut Player) -> …)` takes the projection, lent; `lambda_lent_written`). (orchestrator, WP-S2)
+- **S2-2** `update` stays unslotted (positions do not borrow their root); design §5.4 rule 2's sentence withdrawn; `each_mut` keeps its slots. (orchestrator, WP-S2)
+- **S2-3** A read-only `(x: T)` beside `List<T in ?root>` is given the materialized element, `(x: Mut T)` the place. (orchestrator, WP-S2)
+- **S2-4** A lent element is not answered (`lent_elem_params`, `proj-consume:moved` with the `copy(…)` hint); giving it away inside the body falls to the kept-parameter rule. (orchestrator, WP-S2)
+- **S2-7** A walk of positions made where nothing copies each position out is refused on Rust (`FreeRefusal::Held`, `rs-canbe-proj:unsupported`). (WP-S2)
+
+**WP-S3**
+
+- **S3-1** A slot an implicit group writes is bound by the group before an unbound slot is taken for `None` (`group_slots`). (WP-S3)
+- **S3-2** A value in root slots the result names only is answered as derived (`in_slots_only`); body slots set aside while a field type lowers (`struct_field_ty`). (WP-S3)
+- **S3-3** A signature is lowered as written when a parameter the result does not name writes binders at the roots of a struct handing a root (`binder_at_struct_root`, `hands_a_root`); structs holding their roots keep the old reading. (WP-S3)
+- **S3-5** Rust: which structs take a hidden root is read off their declared roots (`slots::handed_roots`); a rootless struct keeping a step takes none, its call over the caller's places `rs-generic-proj:shape`. (WP-S3)
+- **S3-6** Rust: a type variable under a struct's handed root is slotted (`Slotted::handed_vars`); the emitted std code is the baseline's with `__B_`/`__b_` renamed. (WP-S3)
+
+**WP-S4**
+
+- **S4-2** The docs say where the build is short of design §5.4: LANGUAGE_SPEC [proj-type-var] says an unslotted `each_mut` of a program's own checks (Rust refuses it, Kotlin runs it). (WP-S4)
+- **S4-3** `heal_all(ps: List<Mut Player in ?root>)` stays slotted in Projections.md: over a concrete element type a slot is what lets one function take owned players and places alike. (WP-S4)
+
+**WP-I**
+
+- **I3** A host over a concrete element type stays refused on Rust (`rs-host-abi:concrete-element`) until the generic rendering exists for Salvo fns and hosts together. (WP-I)
+- **I4** A slotted `List<Mut T in ?r>` group beside a writing callback takes no root, for a host as for a Salvo fn: a list of positions given to it is `rs-pos-list:unsupported`. (WP-I)
+
+**WP-F-late**
+
+- **FL1** A group member's result is read off its signature as written (`slotted_fit`), slots bound against the position's argument types. (WP-F-late, FL1)
+- **FL2** A `RootParam(i)` read back is the roots argument `i`'s type names (a view's roots, a projection's outermost link); a place argument leaves it unsaid. (FL1)
+- **FL3** A lambda over a view with several roots is lent "one of" them (a write through it is refused); only a view holding nothing but places in its roots lends them, over `Mapping` the lambda stays rootless. (FL1)
+- **FL4** A writable lambda parameter has no written spelling for `type?`'s annotation, so the test asserts the read-only and `map` cases only. (FL1)
+- **FL5** A parameter naming another parameter as a root is linked to it (held, unknown path), not anchored. (FL2)
+- **FL6** A literal's field given a re-typed read leaves the root unsaid; only a computed value or a literal is an owned temporary, `None`. (FL3)
+- **FL7** A literal's root given by an unwritten field is the spread's value's, or `None` where a default gives it; a root a field names deeper than its own projection is not read off the values. (FL3)
+- **FL8** A struct all of whose roots a substitution dropped stays unsaid, not `None`; a root written or bound `None` stays `None`. (FL3)
+- **FL9** `None` touching a type's `(` is a root (`Pair<Int, Int>(None, None)`). (FL3)
+- **FL12** A binder written once at a view's root is a slot (`binder_at_view_root`), outside fn types and only for a parameter the result does not name; a callee's unbound slot of the same name is not the body's. (FL4b)
+- **FL13** A copy of a view parameter keeps its slot (`the_cursor_reassigned` writes its two cursors with one slot). (FL4b)
+- **FL14** A walk lends its callback the root its `Next` claim projects (`element_roots`) only for `X in r` with `r` a declared root; the claim is found by the group's name `Next`, not resolved. (FL4b)
+- **FL15** A field read off a value that is no place is where the nearest projecting base is (`field_base_roots`), at a call's argument only; the field's own roots win. (FL4b)
+- **FL16** A computed owned container whose elements are all in roots its type names is a temporary root (`owns_what_it_names`). (FL4b)
+- **FL17** A literal's deeper root is read off the value's type only where its held fate links reach it. (FL4b)
+- **FL18** A `waitfor` reply type left rootless is not rooted (it is `proj-send:view` already); the entry-gate assertion skips a body with errors. (FL4b)
+- **FL19** The constant root is spelled so no name can take it: `'static`, then `const` (user, 2026-11-24); a join keeps it (`Str in (xs | const)`). (FL4c, WP-IN)
+- **FL20** A view of a literal bound directly stays refused (`let a = substr("hello", 1, 3)`, "a view of a temporary"); a pick of it is bound. (FL4c)
+- **FL21** A fn type's result is not checked for unsaid view roots (the user's answer 3 is about its parameters). (FL4c)
+- **FL22** A copy's link is the view's link to each local root its type names (`copied_view_roots`), none to the view itself. (FL4c)
+- **FL23** A local rooted only in the constant root widens at an assignment (`widen_const_rooted`); a local whose type the program wrote does not; the fn-type view parameter's message shows the struct's own slot names. (FL4c; the first-write parts retired by WP-RB)
+- **FL24** A copy shares every part typed as a projection below the copied value (`part_plan`), not only a view's own fields; only the field case is in the test data. (FL4e)
+- **FL25** A fn type's root binder is bound by any parameter's type outside fn types' results, and by an implicit group's arguments; one written in fn types' results alone is refused. (FL4e)
+- **FL26** A field destructured out of a `None` root is a place in the value's own place links' ultimate roots. (FL4e)
+- **FL27** A call through any computed callee borrows as a local fn value's call does (`record_fn_value_borrows`): `h.pick(d)` is `(Str in d)?`. (FL4f)
+- **FL28** A value's result rooted in `#i` fits a fn type whose parameter `i` views named places, read as those places (`fn_result_as_expected`); where the expected result names a parameter the value's must name the same one. (FL4f)
+- **FL29** A field whose declared type leaves a view's roots unsaid is in the place it is a field of (`held.cur` is `Cursor(held)`). (FL4f)
+- **FL32** An argument-less call assigned to an inferred local takes the local's roots where its type leaves them unsaid (`b = Mut List()`); its gates are defensive, untested. (FL4f)
+- **FL33** A source the body names only as `copy(c)`'s argument gives the call's own temporary root; one used otherwise gives the join of its argument's roots and that root (`source_places`); what was bound before the sources were typed is learned again (`relearn_from_sources`). (FL4g)
+- **FL38** A rootless projection is open, not a wildcard: any links fit it, it fits none where a root is asked, in an invariant position it takes the roots it meets. (FL5)
+- **FL39** A fn's parameters are contravariant in their links (`links_fit`, `fn_param_fits`); types stay invariant there. (FL5)
+- **FL40** Transitional: a callback parameter the position leaves rootless takes the value's (`fn_param_fits`). (FL5)
+- **FL41** A fn value's type names a slot by the parameters whose types name it (`pick(a: Str in ?r, b: Str in ?r)` is `-> Str in (#0 | #1)`, `slots_unsaid`); a fit reads the slots precisely (`slotted_ret`). (FL5)
+- **FL42** An obligation's candidate whose result is in its view parameter is in that view's roots (true of iterators). (FL5)
+- **FL43** A root not yet inferred passes (`link_fits` over `Ty::Unknown`); an obligation's candidate root renamed to `#i` is not checked to be that parameter's; the entry gate does not look at `Unknown` roots nor report the expression's span. (FL5)
+- **FL44** The block-lambda branch for a rootless `return` is deleted. (FL5)
+
+**WP-Q**
+
+- **Q2** A callback's type holds what it names whether or not its body uses its parameter (Q-G6 read literally): `each_with(hurt, (p) -> { let _n = 1 }, first)` is `proj-independent:shared`. (WP-Q)
+- **Q3** One place handed to two unslotted parameters, one a writing callback, is refused (rule 2: `with_mut<T>(x: Mut T, f: (y: Mut T))`). (WP-Q)
+- **Q4** Positions borrow nothing (`positions_only`): a fn value writing a root beside a list of positions in it shares nothing. (WP-Q)
+- **Q5** A kept `List<Mut T>` parameter writes its argument's roots only against what a fn value reaches by name. (WP-Q)
+- **Q6** A `use` also holds what a call handed its instance consumed, when the effect has a member that consumes a parameter (`link_use_holders`, `effect_may_keep`). (WP-Q)
+- **Q7** A new id `fate-poison:handler` (the `use`'s instance is compiler-named). (WP-Q)
+- **Q8** What a lambda writes is the mutations recorded while its body is checked plus what the fn values it calls or captures write (`FateLink::writes`); a fn parameter writes what its type names writably. (WP-Q)
+- **Q9** A holder gains a stored value's links at the call, not from its binding; a store inside a lambda body lands where the lambda is made. (WP-Q)
+- **Q10** A struct literal storing a fn value holds its captures; a returned one does not. (WP-Q)
+- **Q11** `rs-generic-proj:kept-callback` retired into `rs-generic-proj:shape`, not into a checker refusal: kept closures over the caller's places are accepted and run on Kotlin, refused on Rust. (WP-Q)
+- **Q12** A fn whose `return` mentions one of its fn parameters takes all its fn parameters owned (`returns_a_fn_param`). (WP-Q)
+
+**WP-N**
+
+- **N1** Instance binding is read off the `iter` fill, not the obligation clause; `List` and `Deque` declare `: Iter<self, XIter<T>(self), T in self>`, read by nothing yet. (WP-N)
+- **N2** Only an owned source the body alone mints from binds (`only_minted_from`, `source_places`); anything else leaves read-only elements. (WP-N)
+- **N3** `Set`, `SortedSet`, `Str`, `Bytes` and the buffers keep rootless instances; `Map` gets none (the DECISION in "Questions"). (WP-N)
+- **N4** A `?Iter<C, It, T in ?e>` binds its slot as `?Next<It, T in ?e>` does (`next_spread_pairs`). (WP-N)
+- **N5** Rust: a read-only walk of an owned source renders as borrows; a list of positions as a source and a writing walk over a source are refusals with ids. (WP-N)
+
+**WP-S5**
+
+- **S5-1** A struct root holding no place is `None` as far as `Mapping` needed it (`Mapping<…>(squad, squad, None)`); a struct whose roots are all `None` stays rootless, and a written `Pair<Int, Int>(None, None)` is still rootless; no other site swept. (WP-S5)
+- **S5-2** A position is in one container: handles joined across roots are a read-only projection, `Mut` kept (`handle_as_proj`), so `pk(p, q).hp = 4` is now `proj-handle:several-roots`. (WP-S5)
+- **S5-3** The joined result is linked to every argument that put a root in the join (`add_joined_root_links`). (WP-S5)
+- **S5-4** Rust renders only the identity lambda over the elements' root; another callback answering a place there is `rs-iter-place:call`, one answering another root's places `rs-root-bundle:unsupported`. (WP-S5)
+- **S5-5** A `for` over a pass whose `next` projects only over struct roots held as `None` owns its element (`answers_over_none_roots`). (WP-S5)
+- **S5-6** The `None` struct root is an empty link at four sites (`unify`, `subst_vars_in`, `substitute_links`, `fill_roots_in`). (WP-S5)
+
+**WP-M2**
+
+- **M2-1** The position a locator's walk hands out is recovered from the borrow (`index_in`); a path type of another shape binds no position and answering the element is `rs-loc:returns-non-anchor-handle`. (WP-M2)
+- **M2-2** A locator's walk maker and step are read off their signatures; no name, module or body looked at (`reversed(xs)` is searched too). (WP-M2)
+- **M2-3** The subject is evaluated once; a subject indexed in place (`t.lists[i]`) is not searched, nor a name bound to the element and assigned again or captured. (WP-M2)
+- **M2-4** A locator over a list of positions answers the stored position by signature (`paths::answers_own_element`); a slotted anchor or a callback over `T` stays `rs-pos-list:unsupported`. (WP-M2)
+
+**WP-I2**
+
+- **I2-1** A map's key is a place of its own step, `PStep::Key`, only where no place in the value has the element's type; otherwise a key-place locator is `rs-path:key-place`. (WP-I2)
+- **I2-2** A `Placed` locator over a Copy scalar answers its path where the caller borrows the place (`index_locator`, `placed_path`). (WP-I2)
+- **I2-3** `erase`/`unerase` left the run data's program host (a program's `canbe linear` `T` is not `'static`). (WP-I2)
+- **I2-4** `GET_FN`, `GET_AT_FN`, `GET_PRESENT_FN` left `salvo_syntax::known` (std's line numbers shifted). (WP-I2)
+- **I2-5** The runtime case of `rs-host-abi:static` has no test (reachable only from std). (WP-I2)
+
+**WP-X**
+
+- **X1** Rendered where the rendering was local, refused otherwise: `rs-fn-field:writes-capture`, `rs-handle:generic-use`, `rs-canbe-proj:elem-written` widened, `rs-slot-root:concrete-element`. (WP-X)
+- **X2** What hands a fn parameter on (`hands_on_a_fn_param`), a whole-program fixpoint, over-approximate. (WP-X)
+- **X3** An unused bound adaptor is dropped after its `let` only for a struct the bundle names (`names_bundled`). (WP-X)
+- **X4** A string literal is passed as `"…"` only where the result's roots name the parameter. (WP-X)
+- **X6** One commit for X1, X2 and X4 (they share `body.rs` and `messages.rs`). (WP-X)
+
+**WP-K3**
+
+- **K3-1** A struct declaring a field `Mut` is no key, at any depth and under type arguments; a `canbe Mut` field is not counted; the message names the field. (WP-K3)
+- **K3-2** Not looked into: a fn type's parameters and result, a qualifier's arguments, a struct's roots; a recursive struct's fields are walked once. (WP-K3)
+- **K3-3** A caller's type parameter anywhere in the binding (`Set<List<T>>`) is `not-declared` unless it says `!canbe Mut`. (WP-K3)
+- **K3-4** One id `binds-mut`, the reason an argument (top, nested, a field); it suggests the key type. (WP-K3)
+
+**WP-RB**
+
+- **RB1** One id, the signature's: a body's rootless type is `proj-type:rootless` (a body message); in a signature a view's unsaid roots stay `proj-root-slot:unsaid`. (WP-RB)
+- **RB2** Refused once the body is checked (`refuse_rootless_written`), over the lowered types, so the message shows the value's roots; the sites listed in the entry; a handler whose state initializer was refused spares its members the entry gate. (WP-RB)
+- **RB3** A struct literal's head names no roots (`Cursor { … }`); only its type arguments are asked. (WP-RB)
+- **RB4** Fn types inside a written type are asked (`let k: (Str in _) -> Bool` refused); WP-IN relies on no rootless projection type being writable. (WP-RB)
+- **RB5** A shown type names only writable roots: no temporary, no slot; `const` since WP-IN (`roots_writable`). (WP-RB)
+- **RB6** The constant root's open container retired: an inferred `Mut List(substr("a", 0, 1) ?: "")` is in `const` alone, a place's view stored later is `proj-type:root-mismatch`; `widen_const_rooted` for locals stays. (WP-RB)
+- **RB7** A refused annotation still takes its initializer's unsaid roots for the rest of the body (one diagnostic). (WP-RB)
+- **RB8** A slot the syntax refused in a body is not refused again (`Module::refused_slots`). (WP-RB)
+- **RB9** A `copy` of a value whose type a body wrote with a root is linked to the local of that name (`copied_view_roots`). (WP-RB)
+- **RB10** Messages: `var-no-widen:roots` lost its first-write form; `proj-local:root-mismatch` and `proj-root-slot:mismatch` say to leave the annotation off; no message suggests a rootless `proj` type. (WP-RB)
+
+**WP-IN**
+
+- **IN1** `_` parses as a root anywhere, "any root": in an `is` test the projection arm in any root; elsewhere refused by `proj-type:rootless`. (WP-IN)
+- **IN2** `T in xs?` is refused (`proj-type:optional-unbracketed`, showing `(T in xs)?`) and read as the optional projection. (WP-IN)
+- **IN3** `proj(…)` in a type is a plain parse error, no transitional message. (WP-IN)
+- **IN4** `is Str in xs` compares roots by identity, link by link: it does not match an arm in `(xs | ys)`; an unknown name is `proj-mixed:unknown-root`; `is Str in None` is `is Str`. (WP-IN)
+- **IN5** `const` names no parameter in a signature (`-> Str in const` is `proj-infer:not-a-param`); bodies may write it. (WP-IN)
+- **IN6** A dump prints a position's container type after its roots (`Mut A in xs<List<Mut A>>`); `Ty::key_display` keeps the internal `proj X`. (WP-IN)
+- **IN7** A deduction's projection entry takes one link (`=> .items: in (a | b)`), no `&` chain. (WP-IN)
+- **IN8** `(T in a) in b` is refused (`proj-type:nested-in`, read as `T in a & b`). (WP-IN)
+
+**WP-X2**
+
+- **X2-1** An untyped lambda parameter at a call waits for the call: refused only if the call resolves with no new diagnostic; a bare type parameter is no fn type. (WP-X2)
+- **X2-2** `largest` is refused on Rust (`rs-loc:handle-rebound`), not rendered: any whole assignment to a handle local is refused. (WP-X2)
+- **X2-3** A handle and a borrow of one source join as the borrow (`join_narrowed`, `handle_as_proj`). (WP-X2)
+- **X2-4** `h4` is refused on Rust (`rs-slot-root:element`): a union of a slot over `T` and bare `T` counts as a top-level slot occurrence. (WP-X2)
+- **X2-5** The `next = step` gap was a premature binding: a read-back binding mentioning `?` is no longer taken (`learn_from_implicits_with`). (WP-X2)
+- **X2-6** The recursion limit is refused, not rendered (`rs-fn-field:recursive-callback`); `Arc<dyn Fn + Send + Sync>` is the alternative left. (WP-X2)
+- **X2-7** The Rust lambda-parameter rebinding is gone with [fn-param-const]. (WP-X2)
+
+*Left out as confirmed, answered or moot* (the old lists' numbering):
+WP-A2's calls 2, 3, 7; WP-B's 3, 4, 5 and its last (`root_bindings` left
+to C1); WP-C1's 3, 4, 6; WP-C2's first slice 1 (answered, the callback
+slot) and 3, its second run's sub-calls (std's slots since reduced by
+WP-S), its third and fourth runs' 2 (accepted as transitional by the user,
+retired by WP-S2) and 3 (Q-G1); C2's second part 1, 5; its third part 7;
+WP-R's 4 (decided); WP-G's 4 (retired by WP-M and WP-M2) and 5 (fixed by
+WP-X2); WP-F's 2, 3; WP-E's 4; WP-K's 1 and 5 (decided by the
+user); WP-J1's 2, 8; WP-J5b's 6 (renders since WP-Q); WP-Q's 1 (WP-S5);
+WP-F-late's 10, 11, 30, 31, 34–37 and the first-write parts of 23
+(retired by WP-RB); WP-S's S0 call 2 (rooted by FL1); WP-S2's 5, 6 and
+WP-S3's 4 (WP-S5); WP-S4's 1 (done by WP-P); WP-I's 1, 2 (answered
+2026-11-24); WP-D's 4, 9, 10; WP-C3's 5 (fixed by WP-J1); WP-X's 5
+(answered); WP-L2's (moot with WP-L3); the orchestrator's calls after
+FL4d (confirmed by the user after FL4f). P1's calls of the explicit-roots
+run are superseded by the build: the lowering and rootless locals are
+gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
+FL6's open item above.
+
+#### Before the build: the explicit-roots run and the 2026-11-17 batch
 
 From the 2026-11-17 projections follow-up batch (WIP.md, retired at the
 batch's end; COMPLETED.md's "Design record: the projections follow-up
@@ -641,3312 +1529,12 @@ left"); the two DECISIONs R5 raised (a fn type's result roots by parameter,
 overlapping runs in two root slots of one view) are under "R5's agent's
 calls".
 
-**Agreed (user and orchestrator, 2026-11-18): explicit roots across
-function boundaries.** Written into docs/language/Projections.md as target
-text; not built. The model:
-
-1. **Every projection type names its roots**, read-only ones too: no
-   anonymous `T in _` (parameters, fields, element types, written local
-   types). `T in None` is `T`: a projection into nothing is the value
-   itself, and an owned argument binds a root slot to `None`.
-2. **`T in (a | b)` is "one of"** (from joins), poisoned by a change to
-   either. **Nesting is a chain**: `T in root & list` is a view of a
-   slot of `list` holding a projection into `root`; a change to any link
-   poisons it; writes land in the innermost link that is not `None`;
-   `T in None & a` is `T in a`. **A chain whose inner root is
-   known to be real collapses** to the inner projection (copying a
-   projection is free), so chains stay only in generic bodies.
-3. **Materializing**: a projection passed to a plain parameter is lent for
-   the call; binding or storing at a type with fewer outer links reads them
-   off, free when what is read is a projection; dropping the last link at a
-   `let` or store is `copy(...)`. No `deref` function for now (in generic
-   code it would be a hidden value copy; Kotlin would need a `?copy`).
-4. **A plain parameter borrows a materialized value for the call; a
-   `in r` parameter holds the projection** relative to `r`.
-5. **Roots**: an explicit root parameter when the body uses the root as a
-   value (`fn bump(squad: List<Mut Player>, p: Mut Player in squad)`);
-   an implicit root slot `?root` in a projection type when it only passes
-   it on (`fn total<T>(list: List<T in ?root>, f: (x: T) -> Int)`),
-   written `?root` at every occurrence in the signature and `root` in the
-   body. Slots are bound by unification from argument types (as
-   `Sorted<T>(?cmp)`), not looked up by name: one name per signature
-   (nested fn types included) is one slot, another name is another slot,
-   no aliases. A written override `root = squad`.
-6. **Fn types follow the same rules**: `(x: T)` receives a materialized
-   read-only value, `(x: Mut T)` a writable one (only at writable
-   elements), `(x: T in ?root)` the projection (the body checks it only
-   gives projections into that root). A lambda cannot capture a root its
-   call lends (independence applied to captures).
-7. *(Reversed by the user 2026-11-21, ROOTS_IN_TYPES.md §5: a type
-   variable binds any type; built by WP-C3, COMPLETED.md.)* **A function's
-   type variable never binds a projection type**: projection-ness is
-   written. Type constructors (`List`, `Map`, a user's
-   struct) may be instantiated at projection types. `canbe proj` goes;
-   `canbe linear` stays (`T canbe linear | proj` becomes `T canbe
-   linear`): a body over `List<T in ?root>` never consumes an element,
-   so `None`-rooted linear elements stay where they are.
-8. **Parameters are independent unless anchored**; the root at a call must
-   be the root the types name (identity); a temporary is no root.
-9. **Writing through an element needs `Mut` on the element type only.** A
-   callee able to write through a `Mut X in r` counts at the call as
-   writing into `r`'s elements. A write poisons other projections that
-   might name the same element, and counts as a content change of every
-   link of its chain: value claims (`Sorted`) not preserved are dropped,
-   shape claims (`NonEmpty`, `Idx`) stand.
-10. **Element reads**: `get<T>(list: List<T in ?root>, index: Idx(list)
-    Int) -> T in ?root & list`, collapsing at the caller.
-11. **Mixed values and the owner rule stay** (`Str in xs | Str`; a
-    literal, a `let` name, a container, or a mixed type).
-12. **Platform functions: the host never resolves a projection.** Plain
-    parameters are materialized; `in ?root` elements are opaque to the
-    host (store, move, clone, return, drop) and no root is passed to it;
-    callbacks are wrapped by the compiler (Rust: `cmp(&squad[*a],
-    &squad[*b])`); a host answers projections only into values of its own
-    platform types (locators; a chain through opaque elements is fine); a
-    projection with a concrete element type cannot be given to a host
-    (refused at the signature); host authors must not use an element's own
-    equality, hashing or printing. R6's capability test and chain rule
-    retire. Platform-handler members follow the same rules.
-13. **Collapsing** (agreed after the rewrite): a chain whose inner root is
-    known to be real collapses to the inner projection, so outside generic
-    bodies `get(hurt, 0)` is `Mut Player in squad`; no `deref` function.
-    A root names a value; a projection is a place at or below it; reaching
-    into a projection extends its path (same root), and a chain appears
-    only where the value *stored* at a place is itself a projection.
-14. **Type variables and roots** (option (a), user 2026-11-18): a type's
-    roots are every root named anywhere in it. A type variable binds only
-    types with no roots unless written with a slot, `It(?i)`, which binds
-    the set of the type's roots (`None` if none). A bare type variable
-    parameter lends; one with a slot holds. This retracts the rewrite's
-    "a type variable may stand for a view struct type, roots included"
-    (Projections.md's generics section still says it; replace it).
-15. **Iterators**: a struct declares a root per value it views, and element
-    roots travel in type arguments: `struct ListIter<E>(l) : Next<self,
-    E in l> { items: List<E> in l, at: Int }`, `fn iter<T>(list:
-    List<T in ?r>) -> Mut ListIter<T in ?r>(list)`. Elements live in
-    the source, not the iterator, so advancing poisons nothing it handed
-    out. Iterators may hand out writable places (Projections.md's "an
-    iterator's element may only be read" goes). `Next` is unchanged;
-    consumers instantiate it with their own slots, each slot written once
-    in a signature: `fn map<It, T, U>(it: Mut It(?i), f: (x: T) -> U,
-    ?Next<It, T in ?e>)`. That `e` lies within `i` (or is `None`)
-    follows from `next` having one parameter, so a write through an
-    element is a write through the iterator's own roots and readers and
-    writers look alike.
-16. **Rust: one root bundle per generic call** (user: "try this out for a
-    while"): every generic function takes one hidden bundle of the roots
-    its slots bind, a tuple of references (`()` when none), as it takes
-    the effect bundle; the caller puts each distinct root in it once, so
-    overlapping slots share an entry and no root is passed twice; each
-    slot gets a zero-sized selector type parameter (`Select<B>`, `get` /
-    `get_mut`, the latter only for `&mut` entries) picking its entry, so
-    values are never rewritten (a position stays a `Pos` into its own
-    root); nested calls pass the bundle down and map their slots onto its
-    entries; the caller fills `?Next` with a wrapper that knows the layout
-    (`|it, b| next(it, b.0)`). A "one of" projection rendered as a
-    position carries a runtime tag, as today. `ListIter` keeps its root
-    outside (positions plus the bundle). Positions become a newtype `Pos`
-    so an owned element's `Proj` impl does not overlap a position's.
-    Record in docs/compiler/Projection-Rendering.md when built.
-
-17. **A container's `Iter` instance** names its own type parameter, which
-    may be a projection type: `List<E> : Iter<self, ListIter<E>(self),
-    E in self>`; a consumer writes `fn total<C, It, T>(c: C(?s),
-    ?Iter<C, It, T in ?e>)`, and the checker collapses the chain before
-    binding slots (`hurt` gives `e := squad`).
-18. **Claims and writes** (user, replacing point 9's value/shape split): no
-    hard-coded classification. A write through a projection is a mutation
-    of every link of its chain under the existing qualifier rules: every
-    state qualifier the link carries is dropped (provenance stays), and a
-    dependent claim another value holds about the link is stripped unless a
-    `preserve` says otherwise, as for any mutation. A `preserve` rule for
-    the qualifiers a write keeps comes later, once more cases are seen.
-19. **The rewrite's choices** (user: agreed): plain parameters beat
-    `in r` ones in overloading; `copy` takes a plain parameter; one root
-    per writable link; one slot name twice is one shared root; the `root =
-    squad` override; captures follow independence; struct roots positional
-    and possibly `None`; two root slots of one view over one root checked at
-    the writing call; a temporary's projection lent within its statement;
-    `is Str in _` without roots; a callee keeps only the claims its
-    signature preserves. Reversed: "an iterator's element may only be
-    read" (point 15).
-
-Not in the build: the convenience for unwritten slots, `deref`, ARENAs.md.
-
-**Built 2026-11-18 (P1, COMPLETED.md):** points 1 (signatures), 5 (slots
-bound by unification, as the old opt-in), 7 (`canbe proj` gone, as a
-lowering onto the old opt-in), 10 (`get`'s chain), 13 (collapse of a
-`get` over a list of places), the std sweep.
-
-P1's agent's calls (explicit-roots run), to confirm:
-
-- **Slots are lowered onto the old opt-in, not given to the checker**
-  (`salvo_syntax::roots`): the checker has no roots in `Ty`, so a type
-  variable slotted anywhere in a signature is opted in whole, and a bare
-  `T` beside `List<T in ?root>` still stands for the projection where
-  the model has it materialized. Conservative: it accepts and runs what
-  `canbe proj` did. P2 (and P5 for `It(?i)`) move the slots into the
-  checker.
-- **A slot over a concrete type is the rootless parameter projection**
-  (`p: Mut Player in ?root` is today's `p: Mut Player in _`, a position
-  the caller materializes); in a result it is rooted at the first
-  parameter whose type names it.
-- **A written local type may still be rootless, and so may a struct
-  field** (WIP.md "Transitional"): naming a local's roots changes the
-  links it carries (R2/R3's declared lends), and the std iterator structs
-  are P5's.
-- **`copy` keeps a slot**, `copy<T>(value: T in ?root) -> T`, since a
-  kept bare `T` does not lend a union of projections: `copy(get(xs, 0))`
-  would bind `T = (Str in _)?` and answer a projection. The model's plain
-  `copy<T>(value: T)` needs [proj-generic-lend] over union arms (and the
-  Rust emitter to materialize an `Option<&T>` there).
-- **Collapse only where the argument's every type argument is a
-  projection and its roots are known** (`links_for_value`); a mixed element
-  (`Str in xs | Str`), a parameter or a generic body keeps the link to
-  the list. The collapsed value keeps its link to the list *apart*
-  (poisoning nothing), so a write through it still spares the list.
-- **`proj-infer:struct-type-arg` stays**, reached only through the
-  lowering's own rootless projections; its test cases now expect
-  `proj-type:rootless`. (`proj-root:ambiguous` is gone since WP-F: a result
-  names its roots.)
-
-P1 left:
-
-- **The `root = x` override** (point 5) is not built (P2).
-- *(Rust: `remove_first(hurt)` over a list of places renders since WP-I,
-  COMPLETED.md; run data
-  `handles/canbe_proj.sv#a_collapsed_element_survives_a_change_to_its_list`
-  stays Kotlin-only for another reason, `rs-proj-position:unsupported`.)*
-- **A slot's set of roots** (point 14, `in (a | b)` "one of" bound to a
-  slot) is not checked: the lowering forgets which slot a root went to.
-- *(Rootless local types and struct fields: refused since P2a,
-  `proj-type:rootless`; COMPLETED.md 2026-11-21.)* The `canbe proj`
-  wording in compiler comments and in [proj-type-var]'s bullets (P7).
-
-**The user's answers of 2026-11-20** (after the explicit-roots run stopped):
-
-- **Roots in the checker's types: option (b)**, roots become part of `Ty`
-  and the P1 lowering retires; the representation is designed with the
-  user before it is built (DECISION below, now decided in direction). The
-  design note is ROOTS_IN_TYPES.md (2026-11-20). User, 2026-11-21: a slot
-  only a callback's result could bind moves onto the callback's result
-  (`f: (x: T) -> U in ?u`); ROOTS_BUILD_PLAN.md §8 item 5. The build is planned in
-  ROOTS_BUILD_PLAN.md (reviewed, approved 2026-11-21) and runs from there.
-  User, 2026-11-21 (later): **generics bind projections** —
-  ROOTS_IN_TYPES.md §5, every recommendation of its §5.8 (Q-G1–Q-G8)
-  taken; ROOTS_BUILD_PLAN.md revision 9 re-scopes C2 and adds C3, S, Q.
-- **Mutating state drops state qualifiers**, for dependent claims and for
-  the written value's own qualifiers alike: P3's DECISION is option (a), and
-  P3 left's "a field write keeps the written value's own state qualifiers"
-  became a rule (`s.hp = -1` drops `Healthy` on `s`, on an element handle
-  and on the root's element type; built by WP-L, [proj-write-own-state]). Keeping a qualifier
-  across a write needs a proof that the write misses what it depends on
-  (shape vs contents, one field vs another), which state qualifiers cannot
-  state yet: to grow iteratively.
-- **Rust: one hidden root parameter per slot, for every function** (user:
-  "get something working with root parameters and move to the bundle in
-  the future"). One rule for every kind of function: P4b's iterator-only
-  bundle goes back to per-slot roots, with the rule that a slot lying
-  within another gets no parameter of its own. The full bundle (host
-  context passing, a GAT bundle family, selectors, `Pos` by value) is
-  recorded as the later step; point 16 is superseded for now.
-- **Platform functions are emitted like any other function** and the host
-  is trusted to handle the data (user: "guardrails over time if need
-  be"): the host gets the same Rust ABI a Salvo function of that
-  signature gets (hidden roots, positions, `Proj`/`ProjMut`), so point
-  12's "the host never resolves a projection", P6's callback wrapping
-  (`wrap_host_callbacks`), `platform-proj:salvo-root` and
-  `platform-proj:concrete-element` retire. Kotlin: element references, as
-  ever.
-- **Writable places as keys: `T !canbe Mut`** (agreed as proposed): a type
-  parameter written `T !canbe Mut` may not be instantiated at a type
-  carrying `Mut` (an owned `Mut X` or a place `Mut X in r`); std's keyed
-  containers declare it (`Set<T !canbe Mut>`, `Map<K !canbe Mut, V>`, the
-  sorted ones), replacing the hard-coded `col-key-place:writable`; it
-  propagates like `canbe linear` (a generic fn building a `Set<T>`
-  declares it), which closes P6's unseen chain to a keyed container.
-  (Built by WP-K, COMPLETED.md.)
-- **`copy` keeps its slot** (user): `copy<T>(value: T in ?root) -> T`
-  says exactly what it does, one level of `proj` stripped; point 19's
-  "`copy` takes a plain parameter" is withdrawn.
-- **Still to fix**: only `next` answering places (keyed on the name; read
-  it off the signature once roots are in `Ty`); a written walk copying its
-  positions (O(n)) on Rust (`next` answers a position from `at`). The
-  loop-source refusal is accepted.
-
-WP-H's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
-WP-H entry):
-
-- **The report's wording**: per root, `squad` (the whole root), `squad at
-  [?]` / `at .name` (where the value sits in it), ` in .1` (where the root
-  sits in the value), then `live`, `poisoned by `add(squad, …)` at line N`
-  (a mutating call, arguments after the first as `…`), `poisoned by writing
-  through `a`` (a write through a handle), `poisoned by moving / reassigning
-  `squad``, `poisoned on its projection arms by …` (a mixed value), or `out
-  of scope` (a link to an earlier binding of the name). Roots in name order.
-- **A value that is gone** (moved, taken by a move-mode binding, a place
-  moved out of it) reports `moved at line N` / ``taken by `b` at line N`` /
-  ``` `t.0` moved out at line N ``` and no roots, and **`proj!` on it is
-  refused** (`proj-assert:gone`), `proj!(x: None)` included: an assertion
-  should not pass of a value that can no longer be used (the reviewer's
-  recommendation; the alternative is to let `None` hold of it).
-- **In a loop, live means live on every turn**: the flow state's joins are
-  may-poison, so at a loop's top a value poisoned later in the body reads
-  poisoned, as a use there would be refused.
-- **Roots separated by commas** are refused with their own id
-  (`proj-assert:comma`), not as a message.
-- **Where the value sits is the fate link's path**, so `get(squad, 0)`
-  reports `squad live`, not the design's `squad at [?] live`: the link
-  records the whole root. Types carry the position after WP-F.
-- **`//~ proj[R]` compares the report's text** (whitespace collapsed), the
-  one annotation that asserts text rather than an id, as `//~ type[T]`
-  asserts a type.
-- **`proj!` names are checked by the checker** to be locals in scope
-  (`proj-assert:unknown-root`); `None` beside roots
-  (`proj-assert:none-with-roots`) and a message (`proj-assert:message`) are
-  refused. Compared by written name: a rebinding (`x~2`) is `x`. The names
-  are not references (no rename, hover or hygiene renaming reaches them).
-- **The probe reads the place as stored**, never through a narrowing alias:
-  its links are the binding's storage's (an `is`/`when` binding's own).
-- **`salvo compile` shows `proj?` reports** with the checker's warnings
-  (the driver chains the IR analyses' non-errors, which only probes are);
-  a `proj!` in a declaration whose checking failed is not judged, as no
-  flow diagnostic is there.
-- **A probe reaching a backend is refused** with its unsupported-node error
-  (`build_program` strips them all; the arm only exists for the match).
-
-WP-A1's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
-WP-A1 entry):
-
-- **What walks the new fields.** Every substitution and map over a type
-  carries `Named.roots` and `Qual.links` through with the same function
-  (`Ty::map_named`, `Qual::map_tys`), wherever it walked `Named.args` /
-  `Qual.args`. The ones that rewrite places or type variables also map
-  `Ty::Link`'s elements (`substitute_known`/`_vars`/`_value_refs`/
-  `_value_consts`, `fill_value_ref_roots`, `map_rooted_value_refs`,
-  `declare_bindings`' rooting, `strip_spread`, ir `subst_vars`/actors
-  `subst_ty`, Rust `subst_ty`, Kotlin `subst_ty_raw`); the claim-erasing
-  and qualifier-stripping maps (`erase_claims`, `drop_claims_about`,
-  `strip_all_proj`, `erase`, `collapse_ty`, Rust `strip_all`) leave a link
-  as it is, since a link holds only places. Collectors and predicates
-  (`rooted_value_refs`, `has_droppable_claim`, `mentions_unknown`,
-  `collect_binders`, …) still read `args` only: whether a link's places
-  count for them is decided by the package that fills links (A2/B); one
-  to look at there is `respell_claims`, which collects the spellings it
-  knows with `rooted_value_refs` (args only) and respells with
-  `map_rooted_value_refs`, which now reaches links.
-  `ty_has_value_ref`, the gate in front of the value-ref substitutions,
-  looks into links and roots, so they are reached once filled.
-- **Representation-only maps over type arguments** (Rust
-  `infer_nested_borrows`, `strip_nested_var_proj_in`, `strip_plain_proj`)
-  keep a struct's roots as they are (`Ty::map_args`).
-- **`Ty::RootedVar` goes with `Ty::Var`** in every single-type `match`
-  with a `Ty::Var` arm about type variables and in the type-variable
-  walkers (`mentions_var`, `ty_mentions_var`, the substitutions, `wire`,
-  `linear`, `flow::holds_proj`, `could_hold_fn`); in matches over effect
-  lists it goes with the fallback (an effect variable is never rooted).
-  The `matches!(…, Ty::Var(_))` / `if let Ty::Var(..)` tests and the
-  tuple matches of `unify`, `spec_cmp` and `tys_match_renamed` are left to
-  WP-C2, which first produces one (ROOTS_BUILD_PLAN.md §6).
-- **A fallback with a long body** (five checker sites, one IR site) names
-  the new variants in the fallback arm itself (`Ty::Link(_) | … | _ =>`)
-  instead of repeating the body.
-- **Root references are never rendered**: Rust's `ty` reports them as an
-  unrenderable type, as it does `FnName`/`Any`, and Kotlin's `ty` likewise
-  (`kt-ir:unrenderable-type`, new), so the two backends refuse the same
-  defect. `Display` reads `Link` as `a, ?r`, a slot
-  as `?r`, a fn type's parameter as `#0`, a rooted variable as `It(?i)`;
-  no printed type reaches them before A2.
-- **The field-by-field comparers** (`same_claim`, `same_but_spelling`,
-  `same_type`, `tys_match_renamed`) are left comparing what they compared:
-  they are A2's audit.
-- **The checker's walker tests live in `check.rs`** (`root_walker_tests`):
-  the walkers are private to the checker; the type-level ones are in
-  `types.rs`.
-
-WP-A2's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
-WP-A2 entry):
-
-- **Link-blind `==` and `Hash` themselves**, rather than a named helper at
-  each of the ~270 comparisons: `Qual`'s ignore `links`, `Ty::Named`'s
-  ignore `roots` (hand-written impls), so no comparison, map or set can
-  start reading links unnoticed; `Ty::same_with_links` is the exact one,
-  and `types::same_repr` names the representation decisions (IR builder,
-  Rust and Kotlin arm maps) for WP-J. The plan read the derive as
-  link-aware with a helper per site; the audit list is the same either way.
-- **A slot or `None` among a written projection's roots** (`in (a | ?r)`,
-  a struct root `?l` or `None`) gives no link: the projection (or the
-  struct) is left rootless, which matches any links, rather than claiming
-  only the real roots.
-- **A union arm joined with a rootless one stays rootless, and so does a
-  projection merged with a rootless one** (a lowered slot's, which
-  matches any links); chains of
-  different lengths join lined up at their inner end, the longer chain's
-  outer links kept; struct roots join position by position.
-- **`ref` merged with `proj` keeps the inner `ref`'s container argument.**
-- **§3.9's writable invariance is built now** (in `is_subtype`'s
-  qualified/qualified arm, comparing what is under `proj`/`ref` and `Mut`
-  by `compatible`); no test changed with it.
-- **The round trip, the LSP fate-link hover and the Rust path keys spell
-  types without roots** (`Ty::key_display`): a link names the callee's
-  parameter until WP-B, so a written-out `ListIter<…>(list)` would name
-  nothing in scope; hover keeps naming the fate links' roots.
-- **IR links name places by their written path**, root ids erased; naming
-  them by the IR's unique `Local` names (the plan's wording) needs the
-  call substitution of WP-B, which decides what a link names.
-- **A defect the merge exposed, fixed**: `lambda_place_params` and
-  `lent_ro_params` are keyed by per-declaration variable ids and were
-  never cleared, so a lambda parameter of one function inherited "is a
-  place" (or "lent read-only") from another's with the same id. Cleared
-  where the ids reset. `places/iterators.sv`
-  `a_lambda_beside_no_walk_has_no_places` now reports the checker's
-  `proj-handle:no-place-write` in the lambda, which the same function
-  alone always reported, instead of the flow's `projection-use`.
-
-WP-B's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
-WP-B entry):
-
-- **A link root is the argument's variable, rooted by its binding**
-  (`ValueRef { path, roots: [id] }`), not a claim's identity; a written
-  annotation's roots stay named only, and the two are one root when they
-  name the same local (`same_root` by name when one side is unrooted).
-  The claims' walkers (`substitute_value_refs`, `fill_value_ref_roots`,
-  `substitute_value_consts`, `map_rooted_value_refs`) no longer reach
-  links, which A1 had them do; the link substitution is its own
-  `substitute_links`.
-- **A projection or view argument stands for the roots it lives in**: a
-  place whose variable is a projection with roots, or a view holding only
-  projections into its roots (an iterator), substitutes those roots, not
-  the variable (`get(team.roster, 0)` is in `league`; `next(it)` at `it =
-  iter(squad)` in `squad`), as the fate links already record.
-- **A temporary's projection is rootless**, not dropped: `get(names(), 0)`
-  is `T in _`, since `T in None` would be `T`, an owned value, and the
-  backends represent the two differently (gate). Transitional (§6).
-- **A declared fn taken as a value, and an effect member as a fn type,
-  leave their result's roots naming their own parameters unsaid**
-  (rootless) instead of naming a parameter no caller has; a call through a
-  fn value substitutes the parameters its contract names, and leaves a
-  root naming nothing in scope unsaid. WP-E names them by index.
-- **The bridge fills at bindings**: a binding's projection with no link
-  or a view with unsaid roots (at any depth) takes the ultimate roots of
-  its fate links; an expression's type is not filled (the IR's `let` types
-  are the value's, so a lowered slot's rootless projection still shows
-  there). A named root that names no local in scope is not filled but
-  refused by the consistency check, so a callee's name a substitution
-  missed is found, not hidden; at a call every callee parameter not given
-  a place (an implicit, the variadic) stands for none.
-- **A `when` binding now has its subject's fate links** (it had none, so
-  `__pick` of `get(xs, 0) ?: …` was typed `in xs` with no link to
-  `xs`); no test, golden or generated file changed with it.
-- **A call through a fn value whose result holds projections in its type
-  arguments holds a borrow of its kept arguments** (`pick(d)` with `pick:
-  (c: List<Str>) -> Mut List<Str in c>` was independent of `d`, so a
-  change to `d` left `p` readable): the type now says `in d`, and by
-  the plan's rule the fate links follow it: a borrow of the kept non-Copy
-  arguments, temporary when one of them is. Pinned by a negative test. A
-  call through a computed callee (a fn-typed field) records no borrow, so
-  its result's parameter roots are left unsaid rather than named.
-- **A callee's names are marked in its declared result** before the type
-  arguments are substituted, so the caller's own roots that a type
-  argument brings (an annotation's `in list`, beside `get`'s `list`)
-  are never taken for the callee's.
-- **The consistency check's scope**: roots outside fn types; rooted roots
-  (a written root is
-  the program's claim, checked by [proj-local]/[proj-mixed], and an owned
-  value may stand in a written `in xs` slot); not parameters or lambda
-  parameters; a `let` after its statement and only when it reported
-  nothing; a `for` element (and what derives from one) also covered by
-  the loop's pass roots. A miss is a debug-only internal error,
-  `proj-root-subst:uncovered`, so every test run checks it.
-- **`type!` and `//~ type[…]` compare roots by spelling, as sets per
-  link** (`Ty::links_agree`, after `same_type`): a written type's roots
-  are names, a value's rooted by binding; nine annotations that wrote a
-  rootless `proj` were rewritten to the roots the checker now shows, and
-  a rootless `type!(_s: Str in _)` was a mismatch then; WP-C2 refuses it (`proj-type:rootless`).
-- **IR links are renamed in `Lower::ty_of`** (each place resolved in the
-  builder's scope there, a narrowing alias to the storage it aliases, so
-  `r` and its narrowed `r~2` are one root); other IR type sources (written
-  types, decl tables) keep the source spelling, which is the IR name
-  outside comptime copies.
-- **`root_bindings` is left to WP-C1**: no call node field is added here.
-- **Found, not changed**: a field bound to a local (`let who = o.customer`)
-  is typed as the field is (`Str`), not `Str in o` as Projections.md's
-  example says; adding the projection would change the backends'
-  representation. Recorded for WP-F/WP-J. And `type!(x: Mut
-  P in xs)` fails for a writable iterator element or pass element that prints
-  the same: the value is a `ref` (a position), which prints as `proj` and
-  is another qualifier to `same_type` (pre-existing; seen with `next(it)`
-  over `Mut` elements, whose `//~ type[…]` fails too).
-
-WP-C1's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
-WP-C1 entry):
-
-- **The written signature lives on the module**, `Module::written_sigs`
-  (as `trivia` does: equal whatever it holds, left out of the debug form,
-  so the std parser snapshots do not move), one entry per fn keyed by its
-  name and the name's place (offsets and expansion; the checker indexes it
-  by the file's tag too). Not kept for a stamped declaration nor for an
-  `iter fn`, whose expansion copies its name onto declarations of other
-  signatures: a call of one has no `root_bindings`.
-- **The slot occurrence map is part of the written signature**
-  (`WrittenSig::slots`, computed by roots.rs from the written types), not
-  a checker table: it is a fact of the text. The checker records the
-  per-call bindings only (`Checked::root_bindings`, routed like `calls`).
-- **A slot is what roots.rs lowers as one**: a slot root of an `in …`,
-  a binder root on one of the fn's own type variables (`It(?i)`), and a
-  binder root on a struct type that some `in …` of the signature names
-  (`ListIter<..>(?l)`). Any other binder root (`Set<T>(?hash, ?eq)`,
-  `StrIter(?s)`) is left as it is lowered today, not a slot.
-- **How a binding is read** (C2 replaces it by the `^name` entries): at a
-  parameter's top, a place argument is the place `call_link_args` reads;
-  deeper, the argument type's own link at the slot's position (through
-  type arguments, tuple elements, an array's element, a `T?`'s value arm);
-  a chain's inner slot the matching link; `It(?i)` the `roots_of` the
-  argument's type; a struct root the type's root, else (at the top) the
-  place. Not read through fn types, union arms or a qualifier's type
-  arguments (a callback, one arm): those occurrences give no roots but
-  count their argument. A Copy scalar binds `None`, as an owned value
-  does; a slot no parameter writes (the result's `?u`, an implicit
-  group's `?e`) is `None` from no argument. Argument indices are
-  positions in the call's positional arguments; each element argument of
-  a variadic is read at the array's element (a spread at the array). A
-  call naming a defaulted parameter that writes a slot records no
-  bindings; a `for` walked natively drops its `iter`/`next` rows with
-  their calls.
-- **Which IR calls carry them**: a declared fn's call, an effect member's
-  call and a `for`'s driving call, from the checker's row at the call's
-  key; other calls the builder makes up (message sends, interpolated
-  parts, a union arm's fill, predicate checks, generated glue) and calls a
-  backend rebuilds carry none (the Rust emitter's argument-hoisting copy keeps them). The IR's
-  type walkers do not visit them; the IR dump does not print them.
-- **The presentation pass** was retired by WP-J2: Kotlin reads the IR as
-  built, and the Rust backend reads the slots itself
-  (`salvo-backend-rust` `ir_emit/slots.rs`: `read_slots`, run right after
-  `build_program`, and `Shared::slot_reps` at a call).
-
-WP-C2's agent's calls (roots-in-types build), to confirm (COMPLETED.md's
-WP-C2 entry, "C2's first slice"):
-
-- **The package stopped on a language question** (§5 step 5a of
-  ROOTS_BUILD_PLAN.md), raised for the user:
-  **DECISION: a callback's result the fn stores.** `map(it, f: (T) [E] ->
-  U) -> Mut List<U in ?u>` (seq.sv ~72, ~141; `mapping` ~328 and its
-  `Mapping`'s `next` ~299, `detach` ~337; map.sv `to_map` ~182) writes its
-  slot in the result only. Once slots are in the types no argument binds
-  it, so it is always `None`, `U` binds `f`'s result type, and a lambda
-  answering a projection makes `U` a rooted type, which a bare variable
-  refuses; today's opt-in lets `map` collect projections. Options: (a) the
-  slot moves onto the callback's result, `f: (T) [E] -> U in ?u` (a
-  slot shared by a callback, bound from the lambda's result), which keeps
-  today's behaviour (agent's lean); (b) the slot is dropped, `map`'s
-  results are owned and a callback answering a projection is refused
-  (`copy` it). The bare-`T` sweep's rule covers bare variables outside
-  callbacks only, so this is not the sweep's to decide.
-  The switch itself (slots lowered into the types, slot binding in
-  `unify`, slot substitution) is built as far as std's bodies on the local
-  branch `wip/WP-C2`, not green; what it does and what is left is in
-  notes/WP-C2.md. A body names its fn's slot without `?`
-  (Projections.md: "`?root` in the signature … and `root` (no `?`) in the
-  body"), so `filter`'s accumulator is `Mut List<T in root & it>`:
-  engineering, not a question.
-- **What landed first** (item 4's decided refusals, ahead of the switch):
-  the name-clash refusal reads the written signature (`written_sig`), so a
-  fn with no written signature (stamped, `iter fn`) is not checked; an
-  identity slot is a binder value argument outside a struct's root positions (a
-  qualifier's, `Sorted<T>(?cmp)`, or a keyed type's identity slot,
-  `Set<T>(?hash, ?eq)`), read with `split_roots`; a type variable's slot
-  (`It(?i)`) is no binder. Implicit groups' member names (`?Hashed<K>`'s
-  `hash`, `eq`) are not counted (they are no written binder). Reported at
-  the type the slot is first written in (the written copy holds no
-  numbered node, and a diagnostic there is lost).
-- **`type!`'s rootless refusal** is `proj-type:rootless` (the same id as a
-  local's), reported by `salvo_syntax::roots`, which then drops the
-  assertion's type (`ty: None`, as for a refused `-Q`) so no mismatch
-  follows. A body cannot write its fn's slot in a `type!` yet (C2 lowers
-  `in root` in a body to the slot), so the corpus's `type!(s: Str in _
-  | None)` over a slotted parameter now names a parameter root instead.
-- **std's tuple fns** (`eq` and `cmp` over pairs to six-tuples, `to_str`
-  over pairs and triples, basic.sv) wrote `?a`, `?b` beside parameters `a`, `b`: their
-  slots are renamed `?ra` … `?rf`.
-- **Second run (switch built further, not green; local branch
-  `wip/WP-C2b`, notes/WP-C2.md)**, calls to confirm:
-  - §8 item 5 applied beyond the four named sites to every slot only a
-    callback's result could bind: `map_by`, `mut_map_by` (`init: (Int) ->
-    (K in ?k, V in ?v)`), `set_by`, `mut_set_by`.
-  - The sets' and maps' snapshot iterators (`iter(set)`, `keys`,
-    `key_list`, `to_list(set)`, `snapshot_at`) keep the slot
-    (`SetIter<T in ?root>`): today's opt-in gave them the set's
-    element roots, and an owned set binds `None`, so nothing changes for
-    owned elements.
-  - `filter` and `to_list` over an iterator write their group's element
-    with the result's slot (`?Next<It, T in ?root>`): the slot was
-    written in the result only.
-  - A fn taken as a value, and a group member's fn type, keep the lowered
-    signature's shape (a slot's projection folded into its variable)
-    until fn types carry slots (WP-E).
-  - Fate links read a projection rooted only in the enclosing fn's slots
-    as no borrow of a local (`strip_slot_proj`), as the bare variable was,
-    until WP-F.
-  - A projection with no roots (a rootless argument) binds a slot to
-    "roots still to learn", substituted as a rootless projection.
-  - New refusal `proj-root-slot:writable-element`: an owned writable
-    container where the call's slot joined a projection into its element
-    type (`add(owned, get(ws, 0)!)` now blames the list, per design §3.4).
-    *Retired in the fourth run*: no program reaches it any more (the
-    nested occurrence fixes the slot `None`, call (1) below, so `add(owned,
-    w)` is `proj-consume:moved` as before slots), so the id and its message
-    are gone.
-- **Third and fourth runs (C2's first commit)**, calls to confirm:
-  1. An occurrence inside a struct's type arguments given owned elements
-     fixes the slot to `None` (`SLOT_NESTED`, an exact entry), whatever the
-     top-level occurrences join: `contains(owned, borrowed)` and
-     `remove(m, key)` keep lending, and `add(owned, proj)` stays
-     `proj-consume:moved`.
-  2. A lambda at a bare-`T` callback position beside a slot over `T` is
-     typed as the **lent projection** where the arguments bound the slot
-     to one (as before slots), not as the element (the plan's "expected
-     churn" not taken: typed as the element, `map(hurt, (p) -> p)`
-     collected owned copies Kotlin does not make). Where only an implicit
-     group's slot is over `T` (`reduce(iter(s), …)`, `each_mut`), the
-     lambda gets the projection the call's other bindings hold `T`'s
-     binding under (`It := ListIter<Mut P in _>`, read in sorted order and
-     only where they agree), else a rootless borrow over a view (a struct
-     declaring roots, `ListIter<Str>(words)`), else the element (a
-     snapshot, `SetIter<Str>`) (`held_projection_of`); a fit still lends a
-     rootless borrow there.
-     **User, 2026-11-21: accepted as transitional only.** In the end, a
-     callback parameter written `T` beside a list declared `List<T in ?root>` is given the **materialized** element (the type written in `f`'s
-     parameter does not match the list's element declaration, so it is not
-     the projection); and std will not write `map` that way: the list's
-     elements and `f`'s argument are written the same (`map<T, U>(list:
-     List<T>, f: (x: T) -> U)`, WP-S), so a projection reaches `f` because
-     `T` binds it. The call retires with WP-S, which also stops reading such
-     a signature as handing `f` a projection (ROOTS_BUILD_PLAN.md §6).
-     Over a slot bound arm by arm, the lambda is lent each arm as it is.
-  3. An owned place at a top-level slot stands for its own place only
-     beside a projection (`pick(p, d, c)` joins `{squad, d}`).
-  4. A chain longer than the pattern binds the outermost link and keeps
-     the rest as the slot's tail (`^r~tail`).
-  5. A slot pattern under outer links (`get`'s `T in ?root & list`) over a mixed union substitutes as the outer projection over the
-     union of arms (`(Str in xs | Str) in views`, today's shape), so
-     arm identity stays the union's.
-  6. The expected type binds only a slot no argument bound (no `^r` entry
-     before it, `slot_unbound`); an argument's `None` is kept.
-  7. A local or `type!` annotation `Mut X in (a | b)` over several roots
-     is a borrow, not a position (positions.rs): a position is in one
-     container.
-  8. `RootBinding.arms` carries a per-arm binding, which the Rust backend
-     spells as the variable's type argument (`Shared::slot_reps` since
-     WP-J2; `remove_first` over a list of mixed values on Rust).
-- **Left by C2's first commit** (owned by C2's second part unless said;
-  struck items were built by C2's second part, COMPLETED.md's entry):
-  - ~~The written override `root = x`~~ (built for declared fns; effect
-    members by C2's third part, which also checks it by subtyping).
-  - ~~The link ignore of WP-A2~~ (ended by C2's third part: the relations
-    read links; COMPLETED.md's entry).
-  - ~~`pick`'s natural body is refused~~ (built by WP-D: deduction reads
-    a slot's roots as the parameters writing it; checker data
-    `slots/bind.sv#a_pick_with_its_natural_body_answers_its_arguments_places`,
-    run data `types/root_slots.sv`; on Rust it renders since J3, and
-    `h3`'s fn-value form since J5b).
-  - ~~A write through a projection with several roots~~ (decided by the
-    user 2026-11-21, built: `proj-handle:several-roots`; reads, and a read
-    of one root between two reads, stay valid). WP-J built no "one of"
-    position (it needs a root per alternative for one slot), so this
-    stays; revisit if the Rust backend ever renders one.
-  - ~~`add(hurt, o)` misleading message~~ (`proj-handle:foreign-place`).
-  - ~~`copy` of a mixed `Str in xs | Str` answers `Str | Str`~~ (now
-    `Str`, both backends).
-  - ~~Regression on Rust: `map(hurt, (p) -> p)` failed rustc~~ (refused
-    again, `rs-pos-list:unsupported`; run data
-    `types/root_slots.sv#a_map_collects_projections` stays Kotlin-only).
-    The real rendering is WP-S's (moved from WP-J: once std's `map` is
-    unslotted the call is a call-site callback, as the user-written
-    `lmap(hurt, (p) -> p)` is since WP-J5a).
-  - ~~`root_bindings` for effect-member calls read positionally~~ (from the
-    `^` entries, with the result's fate links).
-  - ~~col-key-place reading the instantiated slot pattern~~ (verified:
-    `check_proj_instantiation` reads `slot_instantiations`; a bare `T :=
-    Mut Unit` is no projection, so only the instantiated pattern refuses;
-    explicit case `slots/bind.sv#a_set_of_writable_places_is_refused_through_the_slot`).
-  - ~~Acceptance: `List<Linear X in ?r>` with `?r := None`; an IR
-    snapshot of a pick of two positions in one container~~ (written). The
-    snapshot shows the pick's `ref` container as `Player@main` (the lent
-    argument's storage, ir/build/refs.rs), not `List<Mut Player@main>`:
-    the IR builder takes a call result's container from its first lent
-    argument, which is itself a position here. *Fixed by WP-J3*: a lent
-    argument that is a handle lends its container (the snapshot shows
-    `List<Mut Player@main>`).
-  - ~~`add(hurt, d)` owned-value message~~ (`proj-handle:owned-in-positions`).
-  - ~~**Found by C2's second part: a Salvo generic answering its lent bare
-    `T` under a slot, given projections, failed rustc**~~ (a regression of
-    C2's first part: `pick(a, b, c)` over two elements of a `List<Player>`
-    rendered `pick::<&Player>(a, b, c)` against `a: &T`, E0308/E0277;
-    before slots it was typed at the owned element and rendered a copy).
-    *Rendered by WP-J3* (a top-level slot, [rs-slot-root]); the id was
-    narrowed to a call also given a fn value over `T`, and retired by
-    WP-J5b, which renders that call too.
-  - The docs' example `total(List(), (q) -> q.hp, root = squad)`
-    (Projections.md, before this part) never type-checked: `List()` has no
-    element type to infer (`call-type-args`), so the page now shows the
-    override on `hurt`. Not a slot question.
-- **C2 part 3's agent's calls** (roots-in-types build), to confirm:
-  1. **A mismatch only in a value's own projection links at a `return` or
-     a `let` annotation, and only in roots at an assignment to an inferred
-     local, is left to the flow pass** (fate links) until WP-F, rather than
-     also refused by the type relation: the first two already have their
-     root diagnostics (`proj-readonly-return:not-derived`,
-     `proj-local:root-mismatch`), so the relation would report one mistake
-     twice; a `let`'s struct roots are the written-roots check's
-     (`proj-root-slot:mismatch`), then the relation's where every root is
-     named at another position (review round 2), and a result whose written roots the
-     signature or the lend check refused (`proj-infer:*`,
-     `proj-root:several`) is not checked against the returns again (the
-     ROADMAP 0ar rule); an inferred local bound from one root may be given
-     a value of another (`let best = get(names, 0) ?: …; for n in others {
-     best = n }` checks, as it does today; Rust's lifetimes join too).
-     Nested roots of an annotation or a result, and a written local's or a
-     parameter's roots at an assignment, are the relation's (review round
-     1). Raised as a question below. ROOTS_BUILD_PLAN.md §6 row.
-  2. **Overloads do not rank on links**: `spec_cmp`/`arms_cmp` stay on `==`,
-     so two overloads differing only in a parameter's roots are a duplicate
-     (`fn-overload-return:duplicate-fn`), as before.
-  3. **A new id for an argument refused by its roots**,
-     `proj-type:root-mismatch` (`ProjBlock::Roots`), or the existing
-     `proj-anchor:not-a-handle` where the parameter is anchored: a position
-     (any `T in a` over a list parameter is one) or a view whose struct
-     names its roots (four checker-data annotations keep that id). A call whose arguments fit
-     only through the "kept parameter reads its projection" leniency no
-     longer fits when the argument's own roots disagree with a projection
-     parameter's (`top_roots_disagree`): before, any projection fitted any
-     kept projection parameter at selection, and only the anchor check
-     (single root) caught a wrong one.
-  4. **Chains of different lengths compare on the links they share, lined
-     up at either end** (`chain_fits`): only a generic body's own slot
-     keeps a chain from collapsing (`T in root & list` beside a
-     local's `T in list` or an element's `T in root`); a rootless
-     chain still fits any (§6 row, until WP-D).
-  5. **A loop's fixpoint (`settled`) stays link-blind**: a loop body's
-     local is bound afresh on each walk, so links naming it never settle
-     (tried: `flow-join:loop-unsettled` on `deductions/views.sv`). The
-     joins themselves (`join_narrowed`, `join_types_on_paths`,
-     `fold_shapes`) name every path's roots.
-  6. **The override is checked by subtyping** (§3.9): an owned temporary
-     at the slot now agrees (`X <: X in x`) and leaves the binding owned;
-     an owned place standing for itself and a container of owned elements
-     (an exact `None` entry) still disagree, so every checker-data case of
-     part 2 keeps its annotation. Effect members take the override
-     (`finish_member_call`).
-  7. *(A lambda's result roots naming its own parameters: by index since
-     WP-E, [fn-type-roots].)*
-  8. **A struct literal names its roots from the fields projecting them**
-     (`literal_roots`) where its type leaves them unsaid, rather than
-     leaving them to the bridge (`fill_unsaid_from`), which fills every
-     root with every root its fate links reach (`Pair { first: xs[..],
-     second: ys[..] }` was `Pair(xs, ys, xs, ys)`, read as two links of
-     both; a link-aware argument fit then refused `sort_both(xs, ys, p)`).
-     Left unsaid when a root has no field projecting it at the top.
-- **User's answers after WP-F's second slice** (2026-11-21;
-  ROOTS_BUILD_PLAN.md §8 item 7): Q-F1 a temporary's projection gets a
-  root kind naming the temporary; Q-F2 a view struct's roots are written in
-  signatures (refused without), inferred in bodies; Q-F3 "one of" roots
-  are spelled `in (t | s)` and `Two(t | s)` (WP-R); the question below:
-  (a), fixed at the initializer, with guidance in the message; WP-K's call
-  5: effects and handlers take `!canbe Mut` (WP-K2).
-- **Found by C2's third part** (not fixed):
-  - Any `Str in a` (or `Str in (a | b)`) parameter over list
-    parameters is a position (`ref`), so a projection in other roots given
-    to one is refused as `proj-anchor:not-a-handle` (the anchor's wording:
-    "must be a projection into the container passed for its `in …`
-    parameter"), and `proj-type:root-mismatch` shows only for a borrow
-    parameter, a view or a container of projections
-    (`slots/relations.sv`). Before this part, a projection with two roots
-    given to a one-root position passed the anchor check (it tested one
-    link). Whether a read-only `T in a` over a list stays a position is
-    the `ref` spelling's question, not WP-J's: on Rust a parameter is a
-    borrow whatever it is given (the Rust rendering record §8). Open,
-    after the roots-in-types build.
-  - `add(only, y)` with `only: Mut List<Str in xs>` and `y` in `ys`
-    blames the list (`` `only` … is in roots `add` does not take for
-    `list` ``), as design §3.4's text reads it, rather than the element.
-    Unowned (message polish).
-- **C2 part 2's agent's calls** (roots-in-types build), to confirm (call 1
-  superseded by C2 part 3's call 6):
-  1. The override's agreement check is **equality, not subtyping**: every
-     root the arguments bound must be the written root (an owned named
-     value stands for its own place, so `first_or(hurt, d, root = squad)`
-     disagrees, and so does a mixed value, whose owned arm is in it), an
-     argument that bound the slot to an owned value refuses any override
-     (`proj-root-slot:override-disagrees`), and an override that agrees
-     leaves the binding as the arguments made it. Design §3.4 says "checked
-     against what the arguments bind" and §3.9 would allow `X in a <:
-     X in (a | b)` and `X <: X in _`; taken narrower because the backends
-     hold an owned argument owned (a `List<Player>` presented as
-     `Vec<&Player>` fails rustc) and relations are not link-aware yet. The
-     override value must be a bare local or parameter name (a field path
-     is `proj-root-slot:override-not-a-root`).
-  2. The several-roots refusal is reported only at a **field write**
-     through the projection (`write_through_no_place`), as
-     `no-place-write` is; passing such a projection to a `Mut` parameter
-     is refused by the existing `plain-projection-mutated` path, unchanged.
-  3. New ids rather than new wording under old ids: `proj-handle:
-     several-roots`, `proj-handle:foreign-place`, `proj-handle:
-     owned-in-positions` (each its own refusal), the override's two
-     `proj-root-slot:` ids, and Rust's `rs-canbe-proj:answers-projection`
-     (retired by WP-J5b).
-     `proj-type:owned-value` keeps its text for read-only slots.
-  4. `copy` of a mixed union merges alike arms of `copy`'s type argument
-     only (`Ty::union_of`, after the call's bindings): another generic's `T`
-     keeps the arms the value has at run time; the backends map each source
-     arm to the result arm it is alike to.
-  5. The Rust refusal of `map(hurt, (p) -> p)` fires for any rooted fn
-     given a list of positions and a fn-typed argument whose result holds
-     a borrow (`holds_proj`), not only `map`.
-- **Defects recorded with C2** (found by reviews 9.1–9.4,
-  notes/roots-plan-reviews.md; none caused by C2):
-  - ~~A mixed union bound to a bare `T` fails rustc E0282: `same(u, w)`
-    and `contains(ms, u)`~~: fixed by WP-J6 (COMPLETED.md).
-  - ~~A lambda added to a `Mut List<() -> Str>` fails rustc E0308~~:
-    fixed by WP-Q (a fn value at a bare `T` is the `Arc` [rs-fn-field]).
-  - ~~A closure kept past the call capturing a lent fn parameter (`stash`) fails rustc E0277~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-  - ~~Two more kept-fn-value shapes fail rustc~~ (WP-X, COMPLETED.md's WP-X entry): a kept lambda assigning a capture is `rs-fn-field:writes-capture`; `caller(g)` → `keeper(g)` and `let g = f; return g` render; `let h = (x) -> f(x); return h` is `fn-lambda:untyped-param` (WP-X2).
-  - ~~A `use` of a generic handler inside a generic body fails rustc~~: refused (WP-X, COMPLETED.md's WP-X entry) (`rs-handle:generic-use`).
-  - ~~A handler's constructor arguments are not held by its `use`~~:
-    closed by WP-Q ([fate-held], `fate-poison:handler`). ~~A generic
-    handler's state holding a projection is the same gap.~~ (Closed by
-    WP-C3: a handler's type arguments never reach a place,
-    `proj-handler:type-arg`.)
-  - ~~A returned closure over a consumed projection (`later`, `stash` in
-    review 9.2) fails rustc~~: refused since WP-J5b (clause 2, now
-    `rs-generic-proj:shape`). ~~Its non-generic form fails rustc E0277~~:
-    fixed by WP-Q (a fn returning a fn value takes its callbacks owned).
-  - ~~A capturing lambda stored in a container is not held by it~~:
-    closed by WP-Q (the container gains the links where `add` runs,
-    whichever of the two was bound first).
-  - The parked handed-capture extension is in "Recorded, not scheduled".
-
-- **WP-R's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-R entry):
-  1. **A one-of struct root names places only** (`Two(t | s)`, locals and
-     parameters): a slot or `None` among them is refused
-     (`proj-root-slot:one-of-not-a-place`), since slot occurrences and the
-     `None` root are not built for it. A projection takes a slot beside a
-     place (`in (?r | squad)`) as before.
-  2. **It stands only where a struct's roots do**: as a qualifier's or a
-     fn slot's argument it is refused (`proj-root-slot:one-of-not-a-root`);
-     on a parameter's struct it is refused as every non-anchor root is
-     (`proj-root-slot:param`). Results, locals, `type!`, fields and type
-     arguments take it.
-  3. **A deduction's `in …` entry follows the qualifier's spelling**
-     (`=> .second: in (a | b)`): it is parsed by the same code.
-  4. ~~A writable view whose struct root is one of several places~~ —
-     decided (orchestrator, under the user's 2026-11-21 rule that writes
-     through several roots are refused) and built in WP-F:
-     `proj-root:several-view` at the signature.
-
-- **WP-F's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-F entries):
-  1. **A pass struct's roots are named like the parameters they hold**
-     (`struct Pairs(xs, ys)`), and only the borrowed ones are roots; the
-     step's parameter writes a slot per root of the same name
-     (`__p_: Mut Pairs(?xs, ?ys)`). The minter gets the opaque lends entry a
-     written signature's rooted result gets from the parser, so the printed
-     expansion reads back as the same tree.
-  2. **No presentation-pass change and no `It(?i)` sweep**: the rooted pass
-     struct reaches both backends with every emitted file byte-identical
-     (Rust renders a view only for a writable projection field, which a pass
-     struct never has), so nothing needed hiding and no bare `It` meets a
-     Rust view through one.
-  3. **A signature's fn types are not checked for unsaid view roots**
-     (Q-F2, WP-F's third slice, F2b): `proj-root-slot:unsaid` reads a result's and
-     a parameter's written type outside fn types (`f: (c: Cursor) -> Int`
-     is accepted, its `c` rootless as before); test data writes such fn
-     types 13 times. A fn type's parameter may take a slot (`(c: Cursor(?r))`)
-     whenever the user wants it refused too.
-  4. **A writable view's write is found in its fields' written types**
-     (`proj-root:several-view`): a field `Mut … in d` at any depth of its
-     written type; a field holding another view that writes through `d`
-     (`inner: Inner(d)`) is not looked into.
-  5. **The Q-F2 sweep gives each view parameter fresh slots** named after
-     the struct's declared roots (`?r`, then `?r2`, … where the name is
-     taken by a parameter or another slot of the signature), so parameters
-     stay independent as they were; a result names the first kept
-     non-scalar parameter (what the default lend chose). A struct with a
-     root beside fn slots takes the root slot first where the use writes
-     every binder (`Lookup<K, V>(?m, ?hash, ?eq)`, `split_roots`).
-  6. **Re-pointing a view local across roots is gone with Q4**: `rs-repoint`'s
-     test programs (Rust emit data `deductions/views.sv` and run data
-     `deductions/a_re_pointed_view_one_rust_variable_per_live_ran.sv`) now
-     re-point within one root; `rewrite` (a re-point, then a write to the
-     first source) needs two roots and was deleted. Raised for the user
-     below.
-  7. **A whole-variable alias of a parameter is a place in the parameter**
-     wherever a place argument's roots are read (`let local = a; View {
-     items: local }` is `View(a)`, `get(local, 0)` is `in a`;
-     `place_link_roots`): needed once a result names its roots
-     (widening/proj.sv's `mk_local`). A moved local is no alias.
-  8. **A temporary's root is a place with a binding id of its own**
-     (Q-F1, WP-F's slice F2c): `Ty::ValueRef` with one id from
-     `types::TEMP_ROOT_BASE` up, not a new root kind on `Ty` (373 sites
-     match the root kinds exhaustively; a place already is what every
-     relation needs: distinct from every local, one per temporary). Spelled
-     as written, past 24 characters with a call's arguments elided
-     (`List(…)`), a literal's fields elided (`Box2 { … }`), a field read
-     keeping its field, else `…`.
-  9. **A temporary whose type holds unsaid roots gets no root** (a
-     callback's results, `get(map(p, (w) -> w), 0)`): what it holds may live
-     in a local, so its projection stays rootless (WP-F-late, with the
-     sources WP-S roots), rather than claiming it dies with the statement.
-     Nor does a value that may be a local (a branch, a block, a re-typed
-     read `(xs: -NonEmpty)`): only a call's or a struct literal's value, or
-     a field of one, is a temporary (`computes_new_value`).
-  10. **The binding forms stay as they were**: a pick of a temporary's
-     projection bound by `let` (`let k = substr(label(i), 0, 1) ?: ""`) is
-     accepted and keeps the temporary's root (the Rust backend hoists the
-     temporary); the consistency check skips temporaries' roots.
-  11. **Fate links take their roots from types only where the type can
-     say them** (WP-F's slice F2d, `cut_links_to_type`): a held link whose
-     root the type does not account for is dropped where the type is
-     `fully_rooted` and holds no fn type; everything else keeps its links.
-     The plan's "link-level collapse retires" is not built: read off the
-     types, it would also put a view's or a parameter alias's link apart
-     (`get(left, 0)` over a `Window(d)`, `get(local, 0)` over `local = xs`),
-     which must stay live; measured over the test data, 24 call sites
-     differ. Left for WP-F-late with the bridge.
-  12. **The lost-roots list** (F2d's gate): 33 bindings over checker data,
-     the corpus and the goldens lose a held link, every one a result of
-     `filter`/`map`/`to_set`/`to_map`/`to_list`/`keyed`/`remove_first`/
-     `first_of`/`sort`/`keep_all` over a list of projections (`hurt`,
-     `long`, `vs`, `indices`, `low`) or a `for` over `iter` of one, whose
-     type names the elements' root; plus three in programs already refused
-     at their annotation (`_l`, `_q`, `_r` in slots/relations.sv and
-     places/root_slots.sv). Reviewed: none of them is a place in the lost
-     root. Measured before the review's tightening (a view's type
-     arguments checked, collections listed by name, the cut taken only
-     where what is kept still links every named root), which only keeps
-     more links.
-  13. **`proj?` reports the type's roots, with a position from the link**
-     (WP-F's slice F3): ` at [?]` below the link's path where the link is a
-     projection a call handed back (`borrowed`, `crosses`, not `held`); the
-     fate links' roots where the type names none (an owned field read off a
-     projection is typed by its field) or names unsaid roots or a slot,
-     with the links' paths as they compose and no `[?]`. Known gap there:
-     `proj?(q.name)` over `q = get(squad, 0)` reports `squad live`, and
-     `n = p.name` reports `squad at .name`, where the value sits at
-     `[?].name` (the probe does not add the probed place's steps below a
-     call's position); a link would need to record where a call's position
-     is in its path.
-- **WP-N's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-N entry; point 17 is built):
-  1. **Instance binding is read off the `iter` fill, not off the
-     obligation clause.** The obligation stays a promise checked at the
-     declaration ([group-obligation]); what binds `It` and `T` at a call is
-     the fill's own result root (`iter(list) -> Mut ListIter<T>(list)`),
-     mapped to the place the call gives for `c`. `List` and `Deque` now
-     *declare* `: Iter<self, XIter<T>(self), T in self>`, which the
-     checker accepts and matches modulo `proj`; nothing reads the roots
-     there yet (the IR's `iter_elem` and Kotlin's skeleton strip the
-     `proj`).
-  2. **Only an owned source the body alone mints from binds.** The
-     variable qualifies only for an `?Iter` spread's `C` and its `iter`,
-     occurring as one kept explicit parameter's whole type and implicits'
-     parameters, with the body naming that parameter only as a `for`
-     subject or `iter(c)` (`only_minted_from`), the argument a place whose
-     type names no roots of its own (`Checker::source_places`,
-     `names_own_roots`). A source made on the spot, `copy(c)`, two
-     sources, or a `C` met anywhere else (an implicit's result, an effect,
-     a `List<C>`, a fn type) leaves the roots unsaid, as before: read-only
-     elements. A body that hands `c` to another generic over sources
-     (`total(c)` inside) binds nothing either, conservatively.
-  3. **`Set`, `SortedSet`, `Str`, `Bytes` and the buffers keep their
-     rootless instances** (`SetIter` walks a copy; the others answer
-     scalars). **`Map` gets none**: what a map's source walks (entries,
-     keys) is a language-surface choice not taken here (DECISION, below).
-  4. **A `?Iter<C, It, T in ?e>` binds its slot as `?Next<It, T in ?e>` does** (`next_spread_pairs` covers `Iter`'s `(It, T)`), so the
-     slotted writer `each_in` checks; unslotted, a writing callback beside
-     the source is `proj-independent:shared`, by design (§5.4 rule 2).
-  5. **Rust**: a read-only walk of an owned source renders as borrows
-     (`free_plan`, `itv_source`); a list of positions as a source and a
-     writing walk over a source are refusals with ids (ROOTS_BUILD_PLAN.md
-     §6).
-- **WP-N left**:
-  - **DECISION: `Map`'s `Iter` instance**, if any: `for e in m` walks
-    `MapEntry`s through `iter(map)`'s own rule today; a `?Iter<C, It, T>`
-    over a map binds whatever its `iter` answers. Options: (a) no instance
-    (today); (b) `Map<K, V> : Iter<self, MapIter<K, V>, MapEntry<K, V>>`,
-    entries owned. Recommendation (a) until a program needs (b).
-  - **Rust**: `total(hurt, …)` (a list of positions as a generic source)
-    and the slotted writer over a source are refused (§6 rows). The first
-    needs the generic body's walk to step positions and resolve them in
-    the root; the second a root bundle for a walk minted inside.
-  - **One mistake, two reports**: `each_in(fixed, (p) -> { p.hp = 10 })`
-    over read-only elements reports `implicit-resolve:no-fit` and then
-    `proj-independent:shared`, as `each_mut(iter(fixed), …)` already did
-    (check data `places/iterators.sv#a_generic_for_writes_through_a_source_it_was_handed`).
-- **WP-Q's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-Q entries):
-  1. **The identity mapping writing its places is refused**
-    (`for p in mapping(iter(squad), (q) -> q) { p.hp = 2 }`,
-    `fate-poison:loop-source`): `Mapping`'s `f: (x: T in e) [E] -> U`
-    answers an unslotted `U` bound to `squad`'s places, so by design §5.4
-    the adaptor holds `squad`. S3 had it accepted (Kotlin ran it, Rust
-    refused it). Letting it run needs `U` slotted in std's `Mapping` (an
-    API change, the user's), not built.
-  2. **A callback's type holds what it names whether or not its body uses
-    its parameter** (Q-G6 read literally): `each_with(hurt, (p) -> { let
-    _n = 1 }, first)` is `proj-independent:shared` (N8 rendered it on
-    Rust).
-  3. **One place handed to two unslotted parameters, one a writing
-    callback, is refused** (rule 2): `with_mut<T>(x: Mut T, f: (y: Mut T))`
-    given an element of `xs` (checker data `places/iterators.sv`).
-  4. **Positions borrow nothing** (`positions_only`): a fn value writing a
-    root beside a list of positions in it, or a walk of one, shares
-    nothing; an iterator advanced beside a callback reading its elements
-    shares them (the view-held take is skipped for a read held by type).
-  5. **A kept `List<Mut T>` parameter writes its argument's roots only
-    against what a fn value reaches by name** (S4's `each_mut(squad, (p)
-    -> { p.hp = size(squad) })`), not against the elements its type is
-    handed.
-  6. **A `use` also holds what a call handed its instance consumed**
-    (`link_use_holders`), when the effect has a member that consumes a
-    parameter (`effect_may_keep`): the callee may keep it through such a
-    member, so any consumed argument holding borrows counts. An effect
-    whose members consume nothing (Console) holds nothing.
-  7. **A new id, `fate-poison:handler`**: the `use`'s instance and handles
-    are compiler-named, so `shared-root`'s message had no name to give.
-  8. **What a lambda writes** is the mutations the checker records while
-    its body is checked on roots bound outside it, and the writes of a fn
-    value it calls or captures; they mark its links (`FateLink::writes`),
-    which travel through bindings, aliases and struct fields. A fn value
-    given as a parameter writes what its type names writably, nothing
-    more (a parameter's body is not known at the call).
-  9. **A holder gains a stored value's links at the call, not from its
-    binding** (`link_container` no longer records them at the holder's
-    declaration): a write before the store ends nothing it holds. A store
-    made inside a lambda body lands where the lambda is made (the
-    conservative point: earlier than any call of it).
-  10. **A struct literal storing a fn value holds its captures**, and a
-    returned one does not (`links_for_value_moved_out`): moved out, the
-    closure owns what it captured, as a returned bare lambda does.
-  11. **`rs-generic-proj:kept-callback` retired into
-    `rs-generic-proj:shape`**, not into a run: its clauses 1–2 over the
-    caller's places (`keeper`, `shower`, `later`, `stash`, a rootless
-    adaptor over `iter(xs)`) are programs the checker accepts and Kotlin
-    runs, and Rust renders every kept closure `'static`; refusing them in
-    the checker would narrow the language. They keep their reasons under
-    `:shape` (an existing precise id: a shape the Rust rendering does not
-    cover). Clause 3 is the checker's, but for a lent Copy scalar read
-    through the root beside a writing callback, now copied out first.
-  12. **A fn whose `return` mentions one of its fn parameters takes all
-    its fn parameters owned** (`stores_callbacks`,
-    `returns_a_fn_param`), as one returning a struct with fn fields does
-    (a fn returning a fn value over none of them keeps them lent):
-    `keeper(xs, f)` and `later(P {…})` over owned values ran into rustc
-    (E0599, E0277) before.
-
-- **WP-F-late's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-F-late entries). *(WP-RB retired what calls 10, 11,
-  30, 31 and 34–37 decided, and call 23's first-write and open-container
-  parts: a type written in a body names its roots [proj-body-roots], so
-  no local is open and none is re-typed by a later write; call 23's
-  assignment widening of an inferred `'static` local stands.)*
-  1. **FL1: a group member's result is read off its signature as
-     written** (`slotted_fit`): the fn's slots bound against the
-     position's argument types; a slot no argument binds is unsaid, as
-     before. Only for a declared fn filling a group without passing its
-     own implicits; an effect member's read-back is as before.
-  2. **FL1: a `RootParam(i)` read back is the roots argument `i`'s type
-     names** (a view's roots, a projection's outermost link), the
-     ultimate roots, as the bridge filled them; a place argument (whose
-     place a type does not name) leaves it unsaid.
-  3. **FL1: a lambda over a view with several roots is lent "one of"
-     them** (`held_projection_of`), a write through which is refused as
-     any several-roots write is; no view in the test data has a lambda
-     lent across two roots. Only a view holding nothing but places in its
-     roots (`views_only_its_roots`) lends its roots; over an adaptor
-     holding its walk (`Mapping`), the lambda stays rootless (the
-     element may be owned), and so does a `RootParam` read back over
-     such a struct (`arg_type_roots`).
-  4. **FL1: a writable lambda parameter has no written spelling** for
-     `type?`'s annotation (`Mut Player in squad` lent, not a handle;
-     a written `Mut X in …` lowers to a handle), so the test asserts
-     the read-only and `map` cases only.
-  5. **FL2: a parameter naming another parameter as a root is linked to
-     it** (held, unknown path, at the position its type names it), not
-     anchored: [proj-anchor]'s sibling sparing stays for views and
-     handles. *(Found while building it: after a write into such a
-     parameter, a change to `squad` no longer poisoned `hurt` itself.
-     It does not reproduce at 8b13dd15 or after; FL6 pins it with
-     `places/root_changes.sv#a_list_of_a_parameters_positions_is_poisoned_by_a_change_to_it`,
-     COMPLETED.md.)*
-  6. **FL3: a literal's field given a re-typed read
-     leaves the root unsaid** (it may yield a local, [proj-root-temp]; a
-     branch or a block gives each tail's, FL4e);
-     only a computed value or a literal is an owned temporary, `None`.
-  7. **FL3: a literal's root given by an unwritten field** is the spread's
-     value's there, or `None` where a default gives it (a default is a
-     constant built for the literal); a root a field names deeper than its
-     own projection (`List<Str in r>`) is not read off the values and
-     leaves the struct's roots unsaid, as before.
-  8. **FL3: a struct all of whose roots a substitution dropped** (an
-     argument with no known root) stays unsaid, not `None`
-     (`substitute_links`); a root written or bound `None` stays `None`.
-  9. **FL3: `None` touching a type's `(` is a root**
-     (`Pair<Int, Int>(None, None)` parses, and names no value at a `let`
-     or a result).
-  10. **FL3: a first write is learned at a writable parameter of a call
-     whose arguments are its explicit parameters in order**
-     (`first_write_roots`), from what the call's other arguments bind
-     there; the refusal of a later write is `var-no-widen:roots` worded
-     "fixed by its first write", showing the local's declared type with
-     the call's roots. `proj-type:rootless` no longer fires on a local's
-     annotation, a call's type arguments or a struct literal's written
-     type; it still does on struct fields, obligations, handler state and
-     type assertions. Only a local whose `let` writes such a type (its
-     annotation, its initializer's type arguments or literal type) is
-     open; an inferred local whose initializer left roots unsaid is not.
-     A call's written type argument left rootless whose result no `let`
-     binds (`f<Str in _>(x)`) is accepted and rooted by nothing (FL4's
-     assertion meets it).
-     A local never written keeps its type as written until FL4 (§6 of
-     ROOTS_BUILD_PLAN.md).
-  11. **FL4: an annotation's initializer is its first write**: an
-     annotation leaving roots unsaid takes those its initializer says
-     (only the unsaid ones; a union's arm by its shape, a struct by its
-     name and arity, `same_arm`), and a
-     later assignment into another root is `var-no-widen:roots` in its
-     first-write wording.
-  12. **FL4b: a binder written once at a view's root is a slot**
-     (`binder_at_view_root`), outside fn types and only for a parameter the
-     result does not name: a result naming the parameter (`-> Window<T>(w)`)
-     reads its fields through it, as before; a binder in a fn type
-     (`?iter: (c: List<T>) -> Mut ListIter<T>(?l)`) stays as it was (made a
-     slot, nothing binds it and the implicit no longer fits `iter`). The
-     body names the slot (`body_slots`), but a callee's unbound slot of the
-     same name (std's `?d`, `?r`) is not kept as the body's
-     (`enclosing_slot` reads the signature's projection slots only;
-     review).
-  13. **FL4b: a copy of a view parameter keeps its slot**: `copy`'s rule is
-     unchanged (it keeps what its argument's type says; the question below
-     stands), but its argument now says the slot, so `the_cursor_reassigned`
-     (checker data `dependent/sibling_fields.sv`) writes its two cursors
-     with one slot: with two, `cursor = copy(b)` is `var-no-widen:roots`, as
-     for locals. An answer (b) to the `copy` question would make both
-     copies `Cursor(None)` again.
-  14. **FL4b: a walk lends its callback the root its `Next` claim projects**
-     (`element_roots`) only where the claim's element is `X in r` with
-     `r` a declared root and `X` a type parameter of the callback's
-     element's shape; anything else still lends a borrow of no known root.
-     The claim is found by its group's name, `Next`, as written on the
-     struct (not resolved: a program's own group named `Next` would be
-     read the same way).
-  15. **FL4b: a field read off a value that is no place is where the nearest
-     base that is a projection, or a view holding only places in its
-     roots, is** (`field_base_roots`), at a call's argument only; under a
-     view holding a value of its own it is in no known root; the field's
-     own type, when it names roots, wins. A re-typed read is its place at
-     a call's argument and in `provenance` (links, moves, writes), not yet
-     as a literal's field (call 6).
-  16. **FL4b: a computed owned container whose elements are all in roots
-     its type names is a temporary root** (`owns_what_it_names`: no view,
-     no projection at its top, no fn, `fully_rooted`), though its fate links
-     reach those roots.
-  17. **FL4b: a literal's deeper root is read off the value's type only
-     where the value's held fate links reach it**; a literal whose type
-     names a root (no fn field) holds what its fields hold, as one with
-     `proj` fields does.
-  18. **FL4b: a `waitfor` reply type left rootless is not rooted**: a
-     `Reply` of a projection is `proj-send:view` already, so the one site
-     (checker data `places/canbe_proj.sv`'s `a_view_sent_to_an_actor`) is a
-     refused program; the entry-gate assertion should skip a body with
-     errors.
-  19. **FL4c: the constant root is spelled so no name can take it**
-     ([proj-root-const]): `'static` until WP-IN, then the keyword `const`
-     (user, 2026-11-24). A join keeps it
-     (`Str in (xs | const)`), though it adds nothing to what fits: the
-     type says where the value may be.
-  20. **FL4c: a view of a literal bound directly stays refused**: `let a =
-     substr("hello", 1, 3)` is still `proj-anywhere`'s "a view of a
-     temporary" (the shape rule is unchanged), since the Rust backend
-     makes the literal a temporary `String`; a pick of it (`?: ""`) is
-     bound as before.
-  21. **FL4c: a fn type's result is not checked for unsaid view roots**:
-     the user's answer 3 is about a fn type's parameters; a fn type's
-     result written without its roots (`-> (c: X) -> Cursor`) keeps the
-     rule a fn type's result had (roots by its own parameters, or unsaid).
-  22. **FL4c: a copy's link is the view's link to each local root its type
-     names** (`copied_view_roots`): a copy of a view holds no link to the
-     view itself (reassigning `c` leaves `copy(c)` standing), and the
-     poisoning message still suggests `copy(...)` for a copy that a write
-     to its root ended (it names the shared root, which is what to act
-     on).
-  23. **FL4c: a local rooted only in the constant root widens** (found by
-     review: the constant root first refused programs the rootless
-     wildcard accepted, `k = substr(xs, 0, 1) ?: ""` after `let k =
-     substr("hello", 0, 1) ?: ""`, and a `Mut List<Str in _>()` first
-     written with a literal's view then with `xs`'s): an inferred or
-     first-write local whose every root is `'static` is re-typed to the
-     join at an assignment (`widen_const_rooted`), and a first write of
-     only literals' views leaves the roots open, as does an inferred
-     container rooted only in `'static` at its `let` (`Mut List(k)`, found
-     by the second review round: a call's write cannot widen it, since
-     the overload is chosen first); so those stay on the probe's open-local
-     list. A local annotated by the
-     program with a written type does not widen (since WP-IN it may name
-     the constant root, `Str in const`). The
-     refusal's message for a fn type's view parameter shows the struct's
-     own slot names (`Cursor(?r)`), not the enclosing signature's slot of
-     that struct where there is one (review's suggestion, not built).
-  24. **FL4e: a copy shares every part typed as a projection** below the
-     copied value ([copy-plan]'s `part_plan`: a struct's `Mut … in d`
-     field, a list's or deque's `T in d` elements, a map's projected
-     values), not only a view struct's own fields; the value `copy` is given
-     still copies, arm by arm for a union (a `Mut Str in _` is a new
-     buffer; `copy`'s result un-projects the value's own level). Only the
-     field case is in the test data.
-  25. **FL4e: a fn type's root binder is bound by any parameter's type
-     outside fn types' results**, a fn-typed parameter's own parameters
-     included (the fn type's own parameters likewise outside nested fn
-     types' results) (`keep: (x: T in ?e)` binds `?e` for another fn type's
-     result), and by an implicit group's arguments; only a binder written
-     in fn types' results alone is refused.
-  26. **FL4e: a field destructured out of a `None` root is a place in the
-     value's own place links' ultimate roots** (the links not held and not
-     apart; the bridge took every link not apart; out of a projection `g` of `cs`, in
-     `cs`, as `g.str` is);
-     with none (a value reached through what it holds), the root is left
-     to the fate links as before. A struct root that is unsaid (not `None`)
-     is not touched.
-  27. **FL4f: a call through any computed callee borrows as a local fn
-     value's call does**: a fn-typed field (`h.pick(d)`) or a call's result
-     (`picker()(d)`) records the borrow of the arguments its result names
-     (`record_fn_value_borrows`, factored out of the local path) and its
-     result names their places (`fn_value_result` lost its `places` flag).
-     `h.pick(d)` was `(Str in _)?`, now `(Str in d)?`; a lambda answering
-     `bx.f(b)` where `in a` is expected is now `proj-type:root-mismatch`
-     (it was `call-resolve:no-overload` through the unknown roots).
-  28. **FL4f: a value's result rooted in its parameter `#i` fits a fn type
-     whose parameter `i` is a view of named places**, read as those places
-     (`types::fn_result_as_expected`: `is_subtype`'s, `links_fit`'s and
-     `fn_value_fits`'s fn arms read the value's result `#i` as the places
-     the expected parameter `i` views, only where the expected result names
-     no parameter; `unify` binds a result variable the same way): `map(p, keep)` is `Mut
-     List<Str in words>`. Only a parameter whose own outermost
-     projection names places counts (`types::param_view_places`); a slot or
-     `#j` there leaves `#i` unsaid (`slotted(words, keep)` with `f: (a:
-     Str in ?l) -> U` binds `U := Str in _`, as before), and where the
-     expected result names a parameter the value's must name the same one
-     (`second` where `(a: Str in xs, b: Str in xs) -> Str in a` is
-     expected stays refused, though both view `xs`: the Rust backend spells
-     the two parameters' lifetimes apart). The block-lambda rule for a
-     rootless `return` (`check_lambda`) lost its test with the computed
-     callee's rootless result; FL5 deletes it with the wildcard if nothing
-     else reaches it.
-  29. **FL4f: a field whose declared type leaves a view's roots unsaid is in
-     the place it is a field of**: `held.cur` (`struct Held { cur: Cursor
-     }`) is `Cursor(held)` (the base's `place_link_roots`), and a
-     destructured `cur` / `str` likewise (the destructured value's live
-     place links' ultimate roots, as call 26).
-  30. **FL4f: an open local has one type**: at its first write, what was
-     recorded of it before (the binding, the initializer, every read, the
-     write's own target) is typed again in the roots the write fixes
-     (`open_reads`), rather than the orchestrator's "reads before the
-     write are `None`": a `None` read type collapses `T in None` to `T`,
-     an owned element, while the local, its initializer's call and its
-     instantiation stay borrowed, so the IR and the Rust backend would see
-     two element types for one local. Re-rooting does reach the IR (erasure
-     keeps a projection's links and a struct's roots; the Rust backend
-     branches on whether a link is empty): what makes it safe is that each
-     re-typed record is then what the local's type says, as every record
-     after the write already was; goldens, run data and examples are
-     byte-identical.
-  31. **FL4f: what a call finds in an open local before its first write is
-     in that local** (`let _f = remove_first(os)` is `(Str in os)?`, the
-     type the bridge gave; the write that follows ends it), only for a
-     callee with no implicit parameters, given no named argument, every
-     other argument saying its roots and none a fn value (`pick_or(os, ()
-     -> get(ys, 0) ?: …)` stays `Str in _`, unsaid: a residue site of
-     question 2's kind).
-  32. **FL4f: an argument-less call assigned to an inferred local, which
-     records no borrow and no fate link, takes the local's roots where its
-     type leaves them unsaid** (`b = Mut List()` over a `Mut List<Str in ws>` is that type, no longer `Mut List<Str in _>`): it holds nothing
-     of its own. The value is still typed on its own first
-     ([var-no-widen]), so a dot call (`b = c.copy()`, whose receiver is
-     an argument) is held to `b`'s roots as before. The borrow and link
-     gates are defensive: no program found reaches them with unsaid roots
-     (`b = os.copy()` over an open `os` is `in os` by call 31 and
-     refused by roots), so no test exercises them.
-  33. **FL4g: a source the body names only as `copy(c)`'s argument gives
-     the call's own temporary root alone; one it uses otherwise (a
-     capture, a call handing it on, no clause keeping it) gives the join
-     of its argument's roots and the call's own root** (review: the walk
-     may be of the argument, so its elements must stay linked to it and
-     read-only; `handon(squad, (p) -> { p.hp = 10 })` is
-     `proj-independent:shared`, was `proj-handle:no-place-write`). A
-     temporary argument (`total(List(1, 2), …)`) gives its own temporary
-     root ([proj-root-temp]); one forwarding a view, the roots its type
-     names. An argument not yet typed when the
-     lead's implicits are inferred binds nothing; what was bound then with
-     roots unsaid is learned again once the sources are typed
-     (`relearn_from_sources`), so `both(squad, other, f)`'s lambda is typed
-     against the join.
-  34. **FL4g: what a call bound from an open local's unsaid roots is bound
-     again in the roots that call's first write fixes** (`pick_or(os, () ->
-     get(ys, 0) ?: …)` is a `Str in ys`, not `Str in _`), and the
-     result links to the arguments reaching them (`add_joined_root_links`
-     at a `first_write_rooted` call), so a change to `ys` poisons it.
-     Before, the result was rootless and nothing reached `ys`.
-  35. **FL4g: an open local something writes without fixing its roots (a
-     removal, a write form the first-write rule does not learn) is not
-     refused** (the answer is about a local nothing writes); its reads keep
-     the written type (plan §6). Nor is one read inside a diagnostic's span.
-  36. **FL4g: an inferred local opened for its constant root that nothing
-     writes keeps its constant-rooted type** (its recorded reads typed
-     again in it at the body's end), not refused: the user's answer 2
-     is about a type the program wrote without roots, and this one had
-     its roots ('static).
-  37. **FL4g: a keyed container's identity arguments do not block a first
-     write** (`fill_roots_from_as` takes a `FnName` against a `FnName`,
-     the callee's unbound `?hash` included): `put(m, w, 1)` over `let m =
-     Mut Map<Peek<Cell>, Int>()` fixes `m` to `Map<Peek<Cell>(q), Int>`;
-     before, the identity made the fill fail and `m` stayed open.
-  38. **FL5: a rootless projection is open, not a wildcard**: any links fit
-     it and it fits none where a root is asked; in an invariant position
-     it takes the roots it meets, position by position (`links_same`,
-     `named_args_fit`; review caught a first cut that skipped a whole type
-     when any part was open), since the only rootless types left are a
-     body's written types before their first write, the reads of an open
-     local written without its roots fixed, and `is` tests' types (the
-     entry gate checks the rest). *(Since WP-RB a body's written type
-     names its roots, refused once the body is checked: the open types
-     left are `is` tests', struct literals' before their roots are known
-     and callback parameters a position leaves rootless.)*
-     Taken instead of failing an invariant position against an open
-     local, which would refuse programs that check today
-     (`send(out, copy(long))` over `waitfor out: Reply<Mut List<Str in _>>`
-     keeps its `proj-send:view` refusal).
-  39. **FL5: a fn's parameters are contravariant in their links**
-     (`links_fit`, `fn_param_fits`): sound, and what a fn value whose
-     parameter takes any root needs (`keep(w: Str in ?r)` passed where
-     `(Str in words) -> …` is expected). Types stay invariant there
-     ([fn-erased-variance]).
-  40. **FL5, transitional: a callback parameter the position leaves
-     rootless takes the value's** (`fn_param_fits`): the scoring of a call
-     binds a slot or a source after the lead typed the lambda knowing them
-     (`each_mut(iter(squad), (p) -> …)`'s `Mut T in ?e`), and the lambda's
-     parameter was typed by the same rules; plan §6 names the remover.
-  41. **FL5: a fn value's type names a slot by the parameters whose types
-     name it** (`#i`, every one: `pick(a: Str in ?r, b: Str in ?r)`
-     is `-> Str in (#0 | #1)`; `slots_unsaid`) rather than dropping it, and a fit
-     reads the result off the signature with the slots the position's
-     parameters bind (`slotted_ret`). A multi-root view's slots all read
-     `#i` outside a fit (plan §6).
-  42. **FL5: an obligation's candidate whose result is in its view
-     parameter is in that view's roots** (`in p` over `p: Mut
-     ListIter<T>(?r)` meets `: Next<self, T in r>`): what the wildcard
-     accepted; true of iterators (plan §6).
-  43. **FL5: a root not yet inferred passes** (`link_fits` over
-     `Ty::Unknown`, [type-unknown-lenient]): a struct literal's root while
-     its fields are checked (`Bag { ws: List(window(q, 0)) }`).
-  43a. **FL5: an obligation's candidate root renamed to a parameter `#i`
-     is not checked to be that parameter's** (`links_match_renamed`'s
-     `ValueRef`↔`RootParam` arms; the rename is one for one, so a conflict
-     still fails); and the entry gate does not look at `Ty::Unknown`
-     roots (call 43's leniency), nor report the offending expression's
-     span (it reports the fn's name).
-  44. **FL5: the block-lambda branch for a rootless `return`
-     (`LambdaCtx::rootless_return`) is deleted**; its only test had gone
-     with FL4, and the entry gate would report what it guarded.
-- *(Questions from WP-F-late's FL4f: answered by the user after FL4f
-  (below, "User's answers after FL4f"), built by FL4g, COMPLETED.md. The
-  `waitfor` reply of a rootless projection type and the fn type's unsaid
-  view parameter stay refused programs: the FL5 assertion skips a body
-  with errors.)*
-- *(FL4d's question, a concrete view's root binder written only in a fn
-  type's result: the orchestrator's call (2) below, built by FL4e,
-  COMPLETED.md.)*
-- **Found by WP-F-late's FL4g (not fixed; at 8b13dd15 too)**: a call
-  whose result is bound, through a type variable, from a fn value's result
-  rooted in a *written* root does not link to that root, so a change there
-  does not poison it:
-  ```salvo
-  fn pick_or<T>(xs: Mut List<T>, f: () -> T) -> T => xs, f {
-      return remove_first(xs) ?: f()
-  }
-  fn found() -> None {
-      let ys = Mut List("a")
-      let os: Mut List<Str in ys> = Mut List()
-      let r = pick_or(os, () -> get(ys, 0) ?: unreachable!())
-      add(ys, "b")
-      let _q = r          // accepted; `r` is a `Str in ys`
-  }
-  ```
-  The consistency check does not see it (a written root is the program's
-  claim). The same call over an open `os` links (FL4g's call 34). The
-  general fix: a viewing call's result links to every argument reaching
-  a root its type names, whether or not the call records a `View` borrow
-  (`add_joined_root_links`' gate).
-- **Found by WP-F-late's FL4c (not fixed; before FL4c too)**:
-  - *(a copy of a writable view: the orchestrator's call (1) below, built
-    by FL4e, COMPLETED.md.)*
-  - ~~a pick over a literal's view in a pick's default fails rustc E0716~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-- **Found by WP-F-late's fifth slice (not fixed)**: a struct literal whose
-  only view is held deeper than a field's own projection held nothing
-  before FL4b (`Bag { ws: List(window(q, 0), …) }` was linked to no root:
-  a shape change of `q` did not reach `b`); FL4b links it where its type
-  names the root, but a literal whose deeper root it cannot read (a value
-  whose held links do not reach it) still holds nothing.
-- **Found by WP-F-late's third slice (not fixed; at the baseline too)**: a
-  local whose type writes its struct roots, bound from another local of
-  that type, is refused as projecting into that local (`let q = Pair {
-  first: get(xs, 0) ?: …, second: get(ys, 0) ?: … }` then `let _w:
-  Pair<Str, Str>(xs, ys) = q` is `proj-root-slot`'s "its value projects
-  into `q`"): the check in `check_let` counts the binding's link to `q`
-  itself as a borrow the written roots must name.
-- **Left by WP-F-late's first slice** (the probe after FL1: 109 bridge
-  fills, 52 rootless expression types; after FL4b 36 and 50; after FL4c
-  (`copy` of a view, the constant root, fn types' view parameters) 27 and
-  42; measured after FL4e's first commit 26 and 46, after its second 24
-  and 46, after FL4f's first commit 21 and 39, after its second (measured
-  on final types) no bridge fill and 13 (the questions above); what is left,
-  by source, after FL3 rooted struct literals, spreads and destructurings,
-  FL4a a local's annotation by its initializer, and FL4b view parameters'
-  slots, lists of views, adaptor walks' callbacks, picks' fields, re-typed
-  reads, `zip` temporaries and literals' deeper roots):
-  - *(a local written without roots and never written, and a lambda over
-    a generic source the callee does not mint from one parameter: the
-    user's answers after FL4f, built by FL4g; the entry gate (FL5) finds
-    no rootless expression type left over the suite)*;
-  - *(a callback's result through a fn value, `map(p, keep)`, `bx.f(b)`,
-    `h.pick(d)`, and a nested destructuring through a field whose view
-    roots are unsaid: built by FL4f's first commit, COMPLETED.md; a literal
-    field given a re-typed read no longer shows on the probe)*;
-  - a `waitfor` reply type (call 18: a refused program).
-- **Left by WP-F-late (FL6, not built; recorded 2026-11-25)**: WP-F-late
-  ends with FL5's retirements and FL6's closing of FL2's defect; F's
-  leftovers below are open, each as it stands at 2a8518ad:
-  - **Collapse read off the types** (the 24 call sites of WP-F's slice
-    F2d): the link-level collapse in `links_for_value` (a list link kept
-    `apart`, the hand-written rule) still decides where a binding's fate
-    links collapse; reading it off the types disagreed at 24 sites in F2d
-    (views, parameter aliases). Not re-measured; the cause was not looked
-    for. The next step is F2d's experiment again (replace the rule by the
-    type's chain collapse, `types::normalize_chain`, and list the sites
-    whose links change), now that no expression type is rootless at all
-    (WP-RB retired the open-read exemption: a body's written type names
-    its roots, so the entry gate has no exemption left).
-  - **`[proj-infer]`'s result-root inference where a type is not fully
-    rooted** (`fully_rooted`, `cut_links_to_type`): a type with an owned
-    part, a fn type or unsaid struct roots keeps links its type does not
-    account for. Unsaid struct roots remain where the entry gate does not
-    look (it checks projection quals only; a lambda parameter `v: Cursor`
-    over a view whose roots are unsaid was the one probe site, and since
-    WP-RB a written `v: Cursor` is refused, `proj-type:rootless`; an
-    unwritten lambda parameter typed by such a position may still be one,
-    not re-probed), so the exemption cannot go yet.
-  - **C2 part 3's `let`/`return` exemptions** (plan §6): a mismatch only in
-    a value's own projection links at a `let` annotation or a `return` is
-    left to the flow pass (`unsay_top_links` in `check_let`'s annotation
-    check and at a `return`); making it a type error moves
-    `proj-local:root-mismatch` / `proj-readonly-return` from the flow pass
-    to the checker, a diagnostic sweep of its own (every checker-data
-    `//~ error[proj-local:root-mismatch]` and
-    `//~ error[proj-readonly-return:…]` site would report from the checker,
-    and the flow pass's copies would be deleted). Not started.
-  - *(The group-obligation comparison of view roots: built by FL5,
-    COMPLETED.md.)*
-  - **The `proj?` fallback to fate links** (`ProjProbe::roots`, WP-H's
-    row in plan §6): where the place's type names a slot (a parameter's
-    `in ?r`), `proj?` still reports the links' roots; with no rootless
-    type left (WP-RB retired the open-read exemption), the fallback is
-    reached only for slots and unsaid struct roots. Not started.
-  - *(FL2's found defect: does not reproduce; pinned by FL6's test.)*
-- *(The F2d defect, a list of projections that is a parameter linked to
-  nothing: fixed by WP-F-late's second slice; COMPLETED.md 2026-11-24.)*
-- **Question from WP-F (Q4's consequence), for the user**: a container of
-  views keeps its elements' roots exactly, so a local `out = filter(local,
-  keep)` cannot be re-pointed at `filter(ws, keep)` with any annotation:
-  `Mut List<Str in local>` fits neither `Mut List<Str in (local | ws)>`
-  (invariant) nor `List<Str in (local | ws)>`: at a `let` annotation even
-  a read-only `List<Str in mine>` is refused for `List<Str in (mine | ws)>` (`expected …, found …`), though Projections.md says a read-only
-  container widens like its elements (it does at a call). The message says
-  to bind a second local. Should a read-only container widen at a `let`
-  and an assignment as at a call, or a fresh value (a call's result) fit a
-  wider local?
-- **Question from WP-F (Q-F1's consequence), for the user**: two
-  temporaries are two roots, so a local bound from one cannot be given
-  another (`let k = substr(label(0), 0, 1) ?: ""` then `k = substr(label(1),
-  0, 1) ?: ""` is `var-no-widen:roots`), and no annotation can name a
-  temporary; the message says to bind a local of its own. Accepted before
-  F2c (the rootless wildcard). Should such a local be written rootless
-  (refused today, `proj-type:rootless`), take a `copy(…)`, or stay refused?
-- **Left by WP-F's first slice** (the census of rootless projections, from
-  a probe over checker data, the corpus and the goldens):
-  - **The plan's entry gate for WP-F cannot hold before WP-S**: a lambda at
-    a bare-`T` callback beside a slot is lent a rootless borrow over a view
-    (`filtering(iter(xs), (q) -> …)` types `q` as `P in _`,
-    `held_projection_of`; §6 row owned by WP-S), and a callback's result
-    bound out of a fn type is unsaid (`map(p, (w) -> w)` is `Mut List<proj
-    Str>`, WP-E's call 3, owner WP-S); so the rootless-matches-any wildcard
-    stays for them. Raised for the orchestrator. *Both rooted by
-    WP-F-late's first slice* where a view or a group's `next` says the
-    root (the lambda's parameter, `Mut Player in squad`; a group
-    member's result read off its signature); what is left is "Left by
-    WP-F-late's first slice" above.
-  - Rootless still from WP-F's own sources: ~~a temporary's projection
-    (`get(names(), 0)`)~~ (in the temporary's own root since WP-F's slice
-    F2c, [proj-root-temp]; still rootless where the temporary's type holds
-    unsaid roots, a callback's results), a struct literal a field of which
-    is given a value whose roots are unsaid (bindings filled by the
-    bridge; an owned place names itself since slice F2a), a view struct
-    written without its roots in a local's annotation or a type argument
-    (`Mut List<Mut ListIter<Mut P>>()`; in a parameter or a result it is
-    refused since WP-F's third slice), `copy(c)` of one, a literal with a
-    spread or a defaulted field projecting a root, an adaptor's element type
-    argument (`Taking<Mut ListIter<Mut P>(xs), Mut P in _, []>`), a map's or
-    set's `for { key, value }` bindings (`K in _`), and a field of a
-    temporary projection (`get((get(lib.albums, 0) ?: …).tracks, 0)` is
-    `Mut Track in _`, where `in lib` is meant).
-  - **`salvo dump --phase resolve` prints a root slot binder as an
-    unresolved name** (an existing defect): `fn count<T>(w: W<T>(?l))`
-    dumps `W@main<T>(?l#{???})`, the spelling of a name nothing answers;
-    a binder declares the slot and refers to nothing, so it should print
-    bare. The pass structs' steps now show it in the checked-in
-    `resolve_iteration` golden (`next(__p_: Mut BagIter@main(?bag#{???}))`).
-    Unowned (dump polish, `names/dump.rs`).
-- **WP-E's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-E entry):
-  1. **A nested fn type naming an outer fn type's parameter is refused**
-     (`(xs: X) -> (y: Y) -> Z in xs`, new id
-     `fn-type-roots:outer-param`): `Ty::RootParam(i)` counts the innermost
-     fn type's parameters only, so the inner type cannot say "the outer
-     one's `xs`", and leaving it a name let the enclosing signature's `xs`
-     take it (found by review). A depth on `RootParam` would express it; a
-     surface call if anyone needs it. A root naming a field path below a
-     parameter (`T in xs.items`) is the parameter.
-  1a. **A value whose result holds a rootless projection does not fit a fn
-     type naming its result's roots by parameter** (`types::result_roots_known`,
-     found by review): the call borrows only the named arguments (call 2),
-     so a lambda answering a computed callee's rootless result (`(a, b) ->
-     bx.f(b)`, or `{ return bx.f(b) }`, or at a `(X in a)?` result) is
-     refused where `(a, b) -> X in a` is expected, even `bx.f(a)`; an
-     owned result fits. At a fn-typed *parameter* (invariant) the rule
-     holds both ways, so `(f: (x: L) -> L in _) -> Int` does not fit `(f:
-     (x: L) -> L in x) -> Int`, which would be sound; stricter, kept
-     simple. The rootless wildcard stays elsewhere (WP-F).
-  2. **A result whose every root is a parameter's borrows exactly those
-     arguments** (`roots_by_param_only`), at a call through a local or an
-     implicit fn value; before, a read-only result borrowed every kept
-     non-Copy argument. A result with a rootless part keeps the old,
-     conservative sources.
-  3. **Bound out of a fn type, the roots are unsaid**: a type variable or a
-     slot bound from a fn type's result (`map`'s `U` from `(x) ->
-     get(x.items, 0)`) binds `… in #0` as a rootless `… in _`, as the
-     value's result was before WP-E; the bridge fills it from fate links.
-     Design §5.6 wants it bound to the element's root (owner WP-S, with
-     the callbacks' results).
-  4. **A group obligation is matched with the roots by parameter unsaid**
-     on both sides: a candidate `next`'s `T in p` over its view
-     parameter cannot equal the obligation's `T in r` over the struct's
-     root by index (the view parameter's roots are `r`). Owner WP-F (view
-     roots from types).
-  5. **Printing**: a fn type naming a root by parameter prints every
-     parameter's name (`(a: X, b: Y) -> Z in a`), `#i` where its
-     contract keeps none (a lambda's, a group member's, which have no
-     contract unless one is written); a fn type naming none prints as
-     before.
-  6. **`FnParamContract`'s `==`/`Hash` skip the parameter's name**: the
-     design's "fn types compare by index" at the type's equality, so two
-     overloads differing only in a fn parameter's parameter names are
-     duplicates; except where a claim in either type names a parameter by
-     name (`Idx(xs)`), where the names must agree (`fn_contracts_same`;
-     claims are not indexed, found by review).
-  7. **`type!` of a fn type with a writable projection result never holds**
-     (found, not fixed): a signature's written `Mut X in a` result is a
-     position (`ref`, positions.rs) and an annotation's stays `proj`, so
-     `type!(mk: (a: Mut List<Int>) -> Mut List<Int> in a)` reports a
-     mismatch printing alike ("a fn type's contract"). It predates WP-E
-     (before, the annotation's `a` named no local). *(WP-C4: not the
-     `ref` spelling — renaming the annotation's result to a position
-     leaves it failing, and `type!(b: (a: Mut List<Int>) -> Int)` of `fn
-     bump(a: Mut List<Int>) -> Int` fails the same way: the value's fn
-     type carries the declaration's contract (a kept `Mut` parameter), the
-     annotation's none. Owner: whoever makes a written fn type's contract
-     the default one.)*
-
-- **WP-K's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-K entry):
-  1. ~~What "carries `Mut`" means: not `Mut` inside a named type's
-     arguments~~ — superseded by the user (2026-11-24, option (a)): `Mut`
-     anywhere is refused, built by WP-K3 (COMPLETED.md; its calls below).
-  2. **The written-type check**: a `Set<T>` (or a map's `K`, a sorted
-     container's key) written in a fn's value parameters or result, an
-     effect member's, a struct field, a type alias body or a qualifier's
-     value slot needs `T !canbe Mut` on its declaration, as the user's
-     "a generic fn building a `Set<T>` declares it" asked; so every std fn
-     over a keyed container says it (97 declarations in `set.sv`,
-     `map.sv`, `sorted.sv` and their tests: the four types, the three
-     map/sorted iterator structs, `KeyOf` and the fns).
-     Types written in a body (a `let` annotation) are not checked; the
-     constructor call they type is.
-  3. **One mistake, one diagnostic**: a call taking a keyed container over
-     the variable (`size(s)`, `put(m, k, v)`, `tally_set(xs, seen)`) is not
-     checked, since its container was checked where it was made (another
-     argument binding the variable to places does not fit the call:
-     `call-resolve:no-overload`). A type parameter a fn's signature was
-     refused for is not reported again at its body's calls, and a struct
-     reports each type parameter once.
-  4. **Shape**: a separate `generic_not_canbe` list on the AST (fn, struct,
-     type, qualifier), `!canbe` only before `Mut`
-     (`generic-canbe-mut:not-mut`), refused where `canbe` is (effects,
-     handlers, `fns` groups); a qualifier's member fns see its marks. Ids
-     `generic-canbe-mut:binds-mut` and `generic-canbe-mut:not-declared`.
-     Heap and `Sorted` are claims, not keys, and stay unmarked.
-  5. ~~An effect's or a handler's type parameters take no `!canbe Mut`~~
-     — decided by the user (2026-11-21, plan §8 item 7, Q5): they take it,
-     and built by WP-K2 (COMPLETED.md).
-- **WP-K2's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-K2 entry):
-  1. **`fns` groups still take no `!canbe Mut`** (nor `canbe`): the
-     decision named effects and handlers, and a group's instantiation is a
-     spread, a separate path. Left open: a group member keying by the
-     group's parameter is not checked at all (`fns G<T> { fn all() ->
-     Set<T> }` is accepted), the gap effects had before WP-K2.
-  2. **Where an effect's marks are checked**: an effect written with
-     arguments is a written type wherever it is named (a fn's effect list,
-     a fn type's effect row, an effect alias, a handler's dependencies and
-     faces, an effect's prerequisites, `eff[…]`); a handler's construction
-     (`use` and `spawn`) checks the handler's own marks
-     against its type arguments. An effect-member call is not checked for
-     the effect's parameters: the binding it calls through was checked
-     where its effect was written.
-  3. **A handler's own written types** (constructor parameters, state
-     fields, dependencies, faces) are checked against its marks, and its
-     state initializers and parameter defaults see them, as its members
-     do.
-  4. **One diagnostic per missing mark**: an effect or a handler reports a
-     type parameter once, however many members key by it (and its state
-     initializers do not report it again, in either pass); a construction
-     whose type argument `proj-handler:type-arg` already refused is not
-     checked again; a member's effect list, refused whole, is not checked.
-     A call is exempt from the check (its container was checked where it
-     was made) only through a required, non-variadic parameter whose type
-     is itself keyed by the variable (`s: Set<T>`); WP-K's exemption
-     through any parameter mentioning it let `use H<Mut Player>()` (a
-     defaulted `items: Set<T> = …`), `maybe<Mut Player>(None)` (`Set<T>?`)
-     and `sizes(List<Set<Mut Player>>())` through.
-     A written `Mut` type is a mistake per place it is written: `handler W
-     for Registry<Mut Player>` reports `binds-mut` at its face and again at
-     a member's `Set<Mut Player>`.
-  5. **Left**: LSP hover and the wiki's signature of a *qualifier* still
-     print its generics without `!canbe Mut` (`qualifier_signature` uses
-     `generic_list`; WP-K's gap, not this package's surface).
-  6. **For the user**: docs/language/Generics-and-Aliases.md still shows
-     `canbe proj`, which WP-C3 retired (`proj-type-var:canbe-proj`); left
-     for the docs sweep, not rewritten here. So does
-     docs/language/Iteration.md's "A list of views passes on" paragraph
-     (std's sequence fns "say `canbe proj`"), which needs rewording, not a
-     spelling change (WP-F's first slice rewrote the `total` examples).
-- **WP-K3's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-K3 entry):
-  1. **A struct declaring a field `Mut` is no key**: a field written `Mut
-     X` is writable through a plain (read-only) value of its struct
-     (Qualifiers.md, "Fields that follow the struct's `Mut`"; checked:
-     `fn poke(t: Team) { t.p.hp = 7 }` is accepted and Kotlin writes), so
-     `Set<Team>` with `struct Team { captain: Mut Player }` is a hole of
-     the same kind and is refused, at any depth of the fields (`League {
-     top: Team }`), under the struct's type arguments (`Box<T> { v: T }`
-     at `Mut Player`). A field written `canbe Mut` follows the struct's
-     `Mut` and is not counted. The message names the field and suggests
-     `canbe Mut`.
-  2. **What is not looked into**: a fn type's parameters and result (a fn
-     value holds no value of them), a qualifier's arguments (claims, not
-     contents), a struct's roots. A recursive struct's fields are walked
-     once.
-  3. **A caller's type parameter anywhere in the binding** (`Set<List<T>>`,
-     `Set<(Int, T)>`) is `not-declared` unless it says `!canbe Mut`, as at
-     the top: the parameter could be bound to `Mut P`.
-  4. **The message** keeps one id (`binds-mut`) and takes the reason as an
-     argument [diag-id]: at the top (`copy(…)` or an index, as before),
-     nested (the type with every `Mut` taken out, `List<Person>`), or a
-     field (which struct, which field: declare it `canbe Mut` where the
-     field is `Mut` at its top, or the field type without `Mut` where it
-     holds `Mut` inside, `players: List<Player>`). It suggests
-     the key type, not the whole container (`Set<List<Person>>`), since the
-     check sees the binding.
-- **WP-K3 found** (not fixed; a [backend-never-wrong] gap): writing a field
-  declared `Mut X` through a read-only parameter fails rustc E0594 with no
-  Salvo diagnostic, though the checker accepts it and Kotlin runs it:
-  ```salvo
-  struct Player canbe Mut { hp: Int }
-  struct Team { p: Mut Player }
-  fn poke(t: Team) -> None { t.p.hp = 7 }
-  ```
-  (Rust renders `t: &crate::Team`.) Either the checker refuses the write
-  (a plain value's `Mut` field is read-only behind a borrow) or Rust
-  renders such a parameter `&mut`; a language question for the user
-  (whether a `Mut` field stays writable inside a read-only value).
-- **WP-RB's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-RB entry):
-  1. **One id, the signature's**: a body's rootless type is
-     `proj-type:rootless`, with a body message; a view struct whose roots
-     a body leaves unsaid is the same id (in a signature it is
-     `proj-root-slot:unsaid`, whose message is about slots and results).
-  2. **Refused once the body is checked** (`refuse_rootless_written`, after
-     `check_block_value` in `check_fn_body`), over the types as lowered,
-     so the message can show the roots the value has: the initializer's at
-     a `let`, a constructor's result or its arguments joined for its one
-     type argument, the literal's, the lambda's checked parameter. The
-     sites: `let` annotations, call and safe-call type arguments, struct
-     literals' type arguments, lambda parameter and result types,
-     `waitfor` reply types, in a fn body, a handler state field's
-     initializer and a struct field's default. A handler whose state
-     initializer was refused has its members' bodies spared the entry-gate
-     assertion (their reads of the field are of the refused type).
-  3. **A struct literal's head names no roots** (`Cursor { … }`): its roots
-     are what its fields give [proj-root-none]; only its type arguments
-     are asked.
-  4. **Fn types inside a written type are asked** (`let k: (Str in _) ->
-     Bool = longer` is refused; write the place, `(Str in ws) -> Bool`),
-     beyond `has_unsaid_roots`, which a value's type may leave open there:
-     WP-IN relies on no rootless projection type being writable.
-  5. **A shown type names only writable roots**: no temporary, no slot;
-     the constant root is shown since WP-IN made it writable (`Str in
-     const`, `roots_writable`).
-  6. **The constant root's open container retired with the rest**: an
-     inferred `Mut List(substr("a", 0, 1) ?: "")` is in `const` alone, a
-     place's view stored in it later is `proj-type:root-mismatch` (assigned,
-     `var-no-widen:roots`); written `Mut List<Str in xs>(…)` it takes
-     both. The assignment widening of an inferred local rooted only in
-     `const` (`widen_const_rooted`, `k = substr(xs, 0, 1) ?: ""`) stays:
-     it re-types no container and no written type.
-  7. **A refused annotation still takes its initializer's unsaid roots**
-     (`fill_unsaid_from`) for the rest of the body: one diagnostic.
-  8. **A slot the syntax refused in a body is not refused again**:
-     `roots::lower` records the projections it left rootless
-     (`Module::refused_slots`, a side table like `written_sigs`).
-  9. **A `copy` of a value whose type a body wrote with a root** (`let o:
-     Cursor(xs)? = c`, then `copy(o)`) is linked to the local of that name
-     (`copied_view_roots`): a written root is named, not rooted, and the
-     copy lost its poison link without it.
-  10. **Messages**: `var-no-widen:roots` lost its first-write form;
-     `proj-local:root-mismatch` and `proj-root-slot:mismatch` say to leave
-     the annotation off (not the roots), `proj-root-slot:arity` no longer
-     says a body may leave them off, and `proj-local:owned-annotation` and
-     `iter-yield-proj:undeclared-borrow` no longer suggest a rootless
-     `proj` type (the value's type, roots included; `T in r`).
-- **WP-RB found**: the refusal of a place's view stored in an inferred
-  `'static` container (WP-RB's call 6) is `proj-type:root-mismatch`, whose
-  message suggests `copy(…)`, not the annotation that takes both. (Its
-  other half, `let c: Cursor(None) = Cursor { … }` refused, was fixed by
-  WP-X2, COMPLETED.md.)
-- **WP-J1's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J1 entry):
-  1. **`FnDecl.borrows` stays a field** (the Rust rendering record §1.4's
-     fallback): the IR's types do not say every result's lends. std's
-     `sorted.next` (`p: Mut SortedMapEntriesIter<K, V>(?m)) -> Emitted
-     MapEntry<K, V>(?m) | Finished`) reaches the IR without its struct
-     roots, so only `Checked::fn_lends` says it lends `p` (defect below);
-     and `fn_lends`' default, every kept non-Copy parameter for a result
-     holding a projection it names no root of, is a checker inference no
-     type spells. No `sig::borrows` was added.
-  2. **The backends read the facts off the signatures as the builder gave
-     them**: the presentation pass unslotted every fn type, so it answered
-     the slotted signatures (`present::Slotted`) and both backends read
-     `ir::sig` through it. Since J2 Kotlin reads `Sig::of(f)`; the Rust
-     backend's `slots::Slotted` keeps them (WP-J2's call 1).
-  3. **`StructDecl.roots`** (the declared roots by name, not dumped) is
-     what `ir::sig::field_root_slots` indexes; the IR had no other record
-     of them.
-  4. **`field_root_slots` reads through optionals and not other unions**,
-     as the field did (`v: Str in r | Int` names no root of its
-     struct): kept for the byte-identical gate.
-  5. **A handler member's slotted variables are its own**
-     (`Shared::slotted_vars`): the handler's type parameters were never
-     `canbe_proj`.
-  6. **Every call's `type_args` go through `local_links`** (fn calls,
-     effect members, `send`, a qualifier's predicate check); a handler
-     construction's type arguments are no call's and stay as they were.
-     No golden changed.
-  7. **The acceptance greps, read as meant**: `rg -n canbe_proj crates`
-     still finds the `rs-canbe-proj:*` message fns (that rule is J3/J5/J8's)
-     and the parser's `proj-type-var:canbe-proj` message; `rg -n
-     '\.shown\b' crates` finds `ProjProbe.shown`, the flow pass's
-     `Probe.shown` and two fields of salvo-test/salvo-testkit, unrelated
-     (renaming the testkit's would have forced a fresh run). The checks run
-     were `\bcanbe_proj\b` and `RootBinding`'s `.shown`: both empty.
-  8. **The equality half of the `sig` tests** ran over std and the 538
-     run-data programs that check before the fields went (all agreed once
-     the optional rule of call 4 was in); it went with the fields.
-- **WP-J1 left**: the struct root written as a binder twice and named by
-  no projection (std's `sorted.next`) was fixed by WP-J3 (COMPLETED.md's
-  WP-J3 entry).
-- **WP-J2's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J2 entry):
-  1. **The Rust backend still reads every type in a fn through
-     `types::unslot`, once, as its own step** (`ir_emit/slots.rs`
-     `read_slots`, run where the pass ran), and keeps the slotted
-     signatures for `ir::sig` (`slots::Slotted`, J1's stopgap moved into
-     the Rust crate). Reading `RootSlot`/`RootedVar` at each site instead
-     was measured: with no unslotting, 208 checked-in generated files
-     change (4135+/4425−; `Vec<&T>` for `List<T in ?r>`, `&elem` for a
-     slotted element, lifetimes, the rooted `__R0_` bounds gone), over
-     ~540 type reads in 14.8k lines of emitter. That is not a
-     byte-identical slice, and J3 rewrites those readers for slot groups
-     anyway, so the per-site reading moves to J3 onward: each reader a J
-     slice rewrites reads the slot types, and `read_slots` shrinks with
-     them; WP-J does not close with it left (the Rust rendering record §10's J3
-     row, ROOTS_BUILD_PLAN.md §6). *As built it did: J3–J7 read the slots
-     through `Slotted` instead, and `read_slots` is unchanged ("WP-J
-     left").* Kotlin needed nothing: with no pass its
-     output is byte-identical everywhere.
-  2. **`fn_roots_named` is not applied by either backend**: dropping it
-     changed no golden, checked-in tree or run-data program on either
-     backend, so a fn type's roots by index (`Ty::RootParam`) reach both
-     as built. `types::fn_roots_named` had no other reader and is deleted
-     (with its unit-test lines).
-  3. **`Shared::slot_reps` is applied where a call's type arguments are
-     read**: at the top of `call` and before `loc_call` (the locator path
-     in `paths.rs`), from the callee's slots (`Slotted::over`), the
-     binding's `held_roots`/`kind`/`arms`, and the calling fn's own slots
-     (`FnState.own_slots`, set where `own_proj` is and for a private send
-     member); effect-member calls were never presented and still are not.
-     Being in `call`, it also spells calls the pass never walked (a
-     handler state field's default, a module static's initializer), with
-     no own slots; no output changed, and it is the same spelling a fn
-     body's call gets.
-  4. **The `same_repr`/`key_display` review** (the Rust rendering record §8):
-     every site stays link-blind, none reads which root a link names.
-     IR builder: `narrowed_local` (declared vs logical type, to decide a
-     retype), `retype_stmt` ×2 (a view's own type vs the bound one),
-     exprs.rs ×3 (a declared vs inferred local type; an optional result's
-     `let`; a default's `key_display` in a message's text), `erased` (two erased arms colliding), `actors` ×3 (a generic
-     actor instance by type arguments), `refs` (a storage walk's fixpoint):
-     each chooses storage, never a root. Rust `body.rs` ×5 (union arm
-     identity for a conversion, landing and fill) and `paths.rs` (path
-     keys and generated names `key_display` ×5, the container-element match
-     `same_repr` ×2):
-     they read the backend's unslotted types and pick a representation
-     that is a function of the qualifier and `Mut`, not the link. Kotlin
-     `mod.rs` ×4 (union arm identity, each with its `erase_eq` fallback):
-     over the slotted IR now, and a slot's link, like any link, is not
-     compared; byte-identical output confirms it.
-- **WP-J3's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J3 entries):
-  1. **J1's finding was not `approx_keyed`**: the whole suite lowers no
-     type writing roots through it (measured). std's `sorted.next` lost its
-     `(?m)` because the syntax pass counts a struct's binder root as a slot
-     only where a projection names it, and the checker lowers a signature
-     "as written" (`sig_node_index`) only when it has a slot. A signature
-     that writes one binder twice (`binder_written_twice`, any written
-     type's value argument; a qualifier's or keyed type's identity binder,
-     `Sorted<T>(?cmp)`, lowers as it did) is now lowered as written too, so `next`'s
-     parameter and result share `?m`; a binder written once (`next(p: Mut
-     StrIter(?s)) -> Char`, `fn f(c: Cursor(?r))`) stays an identity binder,
-     as the checker's tests over `Cursor(?r)` bodies need (lowering every
-     signature as written changed `cursor.str` from `Str in cursor` to
-     `Str in ?r` in four check-data programs; counting binders in the
-     syntax pass broke `Set<T>(?hash, ?eq)`, whose binders are fn slots).
-     And `Ctx::written_ty` answers `Unknown` rather than approximate a type
-     that writes roots, so a fact can no longer be silently empty there.
-  2. **Grouping reads the slotted signature** (`Slotted::of_fn`), not the
-     emitted types, so `read_slots` is unchanged by J3a.
-  3. **The "takes a parameter" rule is today's two predicates**:
-     `rooted_vars` (a list group per variable, `__R{k}_` already) and
-     `bundled_fn` (iterator groups); a bundled fn has several groups only
-     when two groups' variables are mentioned by steps. With one, the root
-     keeps the bundle's fn-type rule exactly (all variables), renamed
-     `__R0_`/`__r0_` in the declaration; the closures a caller writes keep
-     naming it `__b_` (a closure's own parameter, which must not shadow a
-     list-rooted caller's `__r0_`).
-  4. **`rs-slot-root:shared` and `:two-roots` are reachable**, not
-     defensive: `zip_heal(hurt, fine, f)` with both lists filtered from
-     `squad` failed rustc E0499 at HEAD, and `heal_both(hurt, tired, g)`
-     (two lists of one rooted variable, filtered from `squad` and `team`)
-     resolved `team`'s positions in `squad` at HEAD, silently writing the
-     wrong player; both check and run on Kotlin, and both are refused now
-     (every list of a rooted variable hands its root, not only the first).
-  5. **A call of a several-group fn** (other than a refused walk) is
-     `rs-root-bundle:unsupported`, a walk of places beside a walk of values
-     included (the closure-building at a call hands one root), and so is a
-     several-group body's call of another bundled fn; message reworded
-     from "as one bundle" to "as hidden parameters".
-  6. **(J3b) A top-level slot is read off the slotted signature**
-     (`top_slots`): every occurrence of the slot outside fn types is a
-     *lent* parameter's or the result's top; a consumed one (std's
-     `emitted(value: T in ?root) => !value`) keeps today's rendering
-     (it hands the value on). The representation is chosen per call
-     (`top_rep`), and only where the binding holds a projection.
-  7. **A projection argument is lent one deeper; an owned one is not**:
-     the existing argument rendering already lends an owned bare `T`
-     argument (`Mut Player { … }`) as the representation (`&&X`) under the
-     borrow type argument, and a projection one as the element's borrow,
-     so only the latter is wrapped.
-  8. **The position needs handles**: each argument at the written slot
-     must be a handle local (one index step into a list, all in one
-     container); the call must be bound by `let` when it answers the slot;
-     a fn value over `T` is J5's. Otherwise `rs-slot-root:position` (new,
-     beside the design's ids). An element taken with `?:` and an escape
-     is a handle since WP-E1 (the run-data `pick` takes its elements so
-     again); `set_hp(h,
-     (x) -> { x.hp = 66 })`, which failed rustc E0308 at HEAD (the Rust rendering record
-     R2-N2), was refused until J5a, which builds its callbacks at the call.
-  9. **`ModuleEmitter::type_arg` spells only the top-level slot's
-     position** (`pick::<usize>`): applied to every turbofish it changed
-     std's `emitted::<&T>` (a `ref` type argument) to `usize`.
-  10. **The `ref` container of a call's result** comes from its lent
-     argument's own container when that argument is a handle and the
-     callee answers the argument's own place (`refs.rs`
-     `answers_own_place`: both a projection in one slot at their top), not
-     from the result type's link: the link names the root local (`view`
-     for `get(view.members, i)`), whose storage is not always the container
-     (`examples/cluster` changed when tried), and a mint answering a place
-     inside its argument (`leader(t) -> (Mut Player in team)?`) keeps the
-     argument's storage (review).
-  11. **A position is one list index after fields**: a handle with any
-     other dynamic step (a nested list, a map slot) is
-     `rs-slot-root:position`, so the turbofish is always `usize`.
-- **WP-J3 left**:
-  - **§5.2's struct root groups are not built** (the Rust rendering record §5.2,
-    the `Gate<T, __R0_>` emit-only case): a user struct with a fn field
-    over a declared root still renders as a borrowing struct
-    (`Gate<'s_, T>`), which is right for every value the checker lets one
-    hold today (checker defect 4 keeps positions out). Owner: WP-S, which
-    runs it end to end (WP-J closed without it).
-  - **`slots::read_slots` is unchanged**: J3 reads the slot types through
-    the kept slotted signatures (`Slotted::of_fn`) instead. WP-J closed
-    with it left ("WP-J left" below).
-  - **A writable top-level slot with one `Mut` parameter**, `first_of<T>(a:
-    Mut T in ?r) -> Mut T in ?r` called `first_of(q)` with `q` taken by
-    `get` and `is`, is refused `rs-slot-root:position` and also
-    `rs-iter-place:unsupported` (the handle is not found for a `LentMut`
-    argument, and the call is read as handing out places); Kotlin runs it.
-  - ~~A list-rooted fn writing elements through a callback over a read-only list parameter (`zip_heal`) fails rustc E0596~~: refused (WP-X, COMPLETED.md's WP-X entry) (`rs-canbe-proj:elem-written`).
-- **WP-J4's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J4 entry):
-  1. **Which locators take `Placed`** (`placed::placed_var`): a top-level
-     fn with a Salvo body, a locator over a `List<T>` or `Deque<T>`
-     parameter (qualified too: `Heap List<T>`) answering a place of that
-     bare, unslotted `T`, with no effect variable, `once` parameter, path
-     type parameter (a type-variable container) or erasure, any of which
-     would stop a call from spelling `_` for every type argument. That is
-     exactly std's five (the Rust rendering record §4.3) and user locators of the
-     same shape. Any other locator answers its path as before, which is
-     the `Owned` reading of the same place, so nothing it renders changes
-     meaning. Platform locators (a list's `get`) stay primitives; a `Placed`
-     body wraps their paths.
-  2. **A projection binding spells `Owned`, not `Stored`** (§4.3 says
-     `Stored`): with `Stored`, `second(long)` over `long: List<Str in names>` answers `Option<&String>` where the caller binds the collapsed
-     type's representation, `Option<&str>` (E0308); the caller-side
-     representation is J5's (§2.1). With `Owned` it renders exactly as
-     before J4 (the place in `long`, materialized `&long[i]`, which reads
-     the string in `names`) and runs; a list of positions is refused
-     before the call (`rs-pos-list:unsupported`). So `Stored` is spelled
-     for a Copy scalar only (`is_copy_ty`, the same predicate
-     `materialize` uses to read a scalar out).
-  3. **The caller's own `__M_` only at an unchanged forward**: a `Placed`
-     locator passes its own marker where it answers the callee's place of
-     its own `T` in its anchor as it is (`return second(xs)`,
-     `forwards_own_place`); any other call of a `Placed` locator in its body
-     (a place used as a handle, a path composed through another step)
-     passes `Owned` and wraps the composed path, since there the body needs
-     the path.
-  4. **The marker is one type parameter `__M_`, last** (after the type
-     parameters; a `Placed` fn has no path type parameters), and a call
-     spells `_` for each type argument, which the anchor argument fills; a
-     fn value of a `Placed` locator spells `Owned` (it answers a path, as a
-     lending fn value does).
-  5. **A `Stored` call is a value**: `lends_loc` is false for it and `call`
-     renders the locator call directly (no handle, no materialization).
-  6. **A deque's `resolve_split`** makes the deque contiguous first
-     (`make_contiguous`: storage moves, the logical order does not), then
-     splits as a list does. Nothing calls it yet.
-- **WP-J5a's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J5a entry):
-  1. **What J5a renders of `rs-generic-proj:unsupported`'s calls**: a
-     Salvo fn with a body (not a locator, not keeping callbacks, no root
-     group), each flagged variable bound to a plain projection of a named
-     non-scalar type, at a `List<T>` or bare lent `T` parameter, with a
-     `List<T>` result at most. The position where an argument holds
-     positions, the signature writes the variable, or the result is a list
-     of positions; otherwise the borrow as the caller holds it (so
-     `count_owned(long)` renders, `count_owned::<&str>(&long)`, a
-     projection argument at a bare `T` lent one deeper). Everything else
-     keeps `unsupported` for J5b.
-  2. **A handle at a read-only bare `T` beside no positions stays refused**
-     (`unsupported`): the materialized borrow (`&&squad[h]`, §2.1 rule 1)
-     is not built in J5a.
-  3. **A lambda's parameter over a position is always a copy** (`let mut
-     x: usize = *x;`), bound as a handle into the container: N7's
-     rebinding falls out (`x = h` is `x = __h1__;`), and a whole-value
-     assignment of anything but a handle in the same container is
-     `unsupported`. A lambda answering a position must answer one of its
-     own parameters, as its body's value (no `return`).
-  4. **What a callback captures is over-approximated**: every callback
-     over a position captures its root, writably when a parameter is `Mut
-     T` or a lambda's by-name capture written is the root or a handle into
-     it (`(q) -> { h.hp = 3; … }`); an argument reaches the root when it is
-     a place in it or read through a handle into it (`first.hp`), a
-     projection whose links name it (or name no local), or a lambda
-     mentioning or capturing it, and a writing lambda's capture of such a
-     borrow reaches it too; two callbacks over one root one of which
-     writes, and a local fn value as a callback beside a write (its
-     captures are not read; defensive, the checker refused every such
-     program tried), are refused. N8's finer reading is J5b's.
-  5. **B2's hoisting**: with a callback over a position, every other
-     argument that is not a literal, a lambda, a fn value or a place indexed
-     by locals or literals is bound first, in order (a list of positions
-     made by a call too: `keep_n(filter(squad, …), …, grow(squad))`); a
-     place with a
-     computed index is hoisted whole (its borrow evaluated in order) rather
-     than step by step (R2-N4); one that borrows the root is clause 3's
-     refusal.
-  6. **A wrapped fn value is the fn value rendered over the element,
-     called inside the wrapper** (`&mut |__x0_| (&mut |__a0_: &X|
-     crate::label(__a0_))(&squad[*__x0_])`); a computed one is bound in its
-     place (`let __arg1__ = &mut { … crate::below(2i32) … };`).
-  7. **`Stored` only for a list of positions** at a `Placed` locator
-     whose variable nothing but its anchor mentions
-     (`ModuleEmitter::locator`): the caller's handle is into the
-     positions' root; a locator with a callback over the variable
-     (`second_if(hurt, keep)`) stays `rs-pos-list:unsupported`. A read-only projection binding keeps `Owned` (J4's
-     call 2 still holds: `Stored` would answer `&String` where the caller
-     binds `&str`).
-  8. **A read-only lambda answering a borrow** (`lmap(hurt, (p) ->
-     p.name)`) needed no block of its own (R2-N1): the backend renders a
-     read-only `Str in squad` binding as the owned `String`
-     (`lmap::<usize, String>`, `squad[p].name.clone()`), which is how it
-     renders such a binding elsewhere.
-- **WP-J5a left** (J5b built the rest: §7's `kept-callback`, N8, N10,
-  the `types/generic_proj.sv` rewrite, `types/free_binding.sv`'s flips,
-  `h3`):
-  - ~~A lambda's parameter assigned whole fails kotlinc~~: refused since WP-X2 ([fn-param-const] extends to lambdas; WP-X had rendered it).
-- **WP-J5b's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J5b entry):
-  1. **Clauses 1 and 2 read every variable no slot touches** bound to a
-     projection, a value holding one, or a type with roots, held or bare
-     (`Shared::keeps_fn_over_call`), not only the variables
-     `generic_proj_vars` flags: `later<T>(x: T, ?to_str) -> () -> Str =>
-     !x` never holds its `T` but keeps a closure over it, and reached
-     rustc before. A refused call renders nothing more (`()`), so no
-     second refusal follows it.
-  2. **An implicit is a fn value whatever its type** (a fn type, a group):
-     consumed or written (`=> !to_str`) and mentioning the variable in its
-     own fn type, it is clause 1. A struct's fn binder (a `Ty::FnName`
-     type argument) counts as a fn value over every other type argument
-     of the struct.
-  3. **Clause 3 over a variable rendered as the caller holds it** (a
-     borrow, a view, a type with roots; `borrow_captures`): the arguments
-     at its parameters borrow every root its binding names (links and a
-     struct's roots), `&mut` only at a `Mut` parameter or consumed while
-     the binding holds a writable projection; a lambda of the call writing
-     such a root (assigning through a capture of it or of a handle into
-     it, lending one to a writer, calling it) beside them, or capturing
-     one they take writably, is refused (`walk(iter(squad), () -> { h.hp =
-     3 })`, which failed rustc E0502 once views rendered; found by the
-     review). The IR marks a handle's capture `mut` even where the lambda
-     only reads it, so the body is read, through every local bound from
-     the capture (a `for` over it, an alias, a `let`, a narrowing, an
-     unpacking). A fn value a `let` of this fn bound, passed or used inside
-     a lambda of the call (a call of a local is no IR capture), is refused
-     beside such a binding (its captures are not read); a parameter's is
-     not. Over
-     positions (`free_callbacks`) N8's lambda
-     reading counts a use of the parameter as any `Read`, an assignment,
-     an alias, a narrowing or an unpacking of it.
-  4. **The ids for what is not rendered yet** (§7's "an id that says so"):
-     `rs-generic-proj:shape` (one id, the shape named in the text) for the
-     position rendering's limits, a union holding a projection (J6's) and
-     a value holding writable projections without being one (a list of
-     positions bound to `T`, say: no position stands for it);
-     `rs-generic-proj:host` for a platform fn or an intrinsic (retired by
-     WP-I, [rs-host-abi]). A read-only holder, a scalar's projection,
-     a view or a type with roots, and the enclosing fn's slotted variable
-     render as the caller holds them, at any parameter or result shape
-     (`first_of::<&str>(&long)` answering `T?`).
-  5. **`first_of` renders as the borrow** (`first_of::<&str>(&long)`), not
-     §10's `first_of::<usize>`: the emit-data program's `long` is a list of
-     read-only borrows, as `count_owned`'s is (J5a's call 1).
-  6. **`each_with(hurt, (p) -> { p.hp = 1 }, first.hp)` stays refused**
-     (clause 3): `first.hp` is a place in `squad` lent as `&squad[h].hp`;
-     hoisting a Copy scalar's value ahead of the closures would render it,
-     and is left for when a program needs it.
-  7. **`h3`'s read-only form given a handle is the position**
-     (`h3::<usize>(&__h1__, …)`), as `pick`'s handle arguments are; given a
-     borrow (a `Player in ?r` parameter) it is the design's
-     `h3::<&crate::Player>(&x, …)` (run data covers both).
-- **WP-J5b left**:
-  - `rs-generic-proj:shape`'s cases have no remover yet (the union case
-    was removed by J6); `rs-generic-proj:host` was retired by WP-I.
-  - §7's clause 3 second half stays defensive (case (ii), unreachable).
-  - ~~A writable slice handed to a generic (`walk(slice(squad), …)`) fails rustc E0308~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-- **WP-J6's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J6 entry):
-  1. **The arms are read off the arguments where the binding records
-     none.** A direct `eq(u, w)` binds `T := Str` and `?root` to the
-     projection arm's roots with no `arms` (the checker records arms for
-     a container occurrence), and the fill a call makes for an implicit
-     (`same`'s `?eq` filled with std's `eq`) carries no bindings and no
-     type arguments at all (`ir/build/body/exprs.rs` `implicit_list`). So
-     at a callee whose variable is a top-level slot only (`top_slots`), an
-     argument at the slot that is a mixed union gives the arms; a fill is
-     rendered so only when every variable of its callee is such a slot.
-     Recording a fill's bindings in the checker would be the cleaner
-     source; not done (no program needs more than std's `eq`).
-  2. **A fill's parameters lose the arms' projections** (`Str | Str`: the
-     call's type arguments are erased before the fill is built), so the
-     arm view there borrows each arm in a form that takes either
-     (`&__a_[..]` for a string, a deref coercion `{ let __r_: &crate::P =
-     __a_; __r_ }` otherwise) rather than the design's per-arm `*s` /
-     `&s[..]`, which is what it writes where the arms are known.
-  3. **Rule 1's written parameter types on a fn value over the union were
-     not needed**: once the inner call is typed (`eq__TOpt_TOpt_::<&str>`)
-     every closure of the J6 programs takes its types from the callee's
-     turbofish, so `lambda`'s `annotate` is unchanged (the E0282 was the
-     inner closure's, whose `T` nothing named). Not built.
-  4. **`held`'s per-arm lending is not folded into `mixed_view`**
-     (the Rust rendering record §6.2's one helper): its text differs for a Copy
-     arm and folding it would move goldens; the two stay side by side.
-  5. **`second(ms)` needed nothing**: the checker answers `((Str in xs | Str) in ms)?` (a place of the union, not joined arm by arm
-     as §4.3's N6 paragraph expected), which J4 already materialized as
-     `&ms[i]`, a `&Union2<&str, String>`; run data asserts it.
-  6. **Rule 2 is narrower than "every occurrence top-level"** (review):
-     a lambda or a fill the checker typed over the arms (`twin(u, w)`'s
-     `?to_str`, `both(u, w, (x, y) -> …)`) and a result over `T` (`pick(u,
-     w)`) keep the union, which renders them (`&&u` lent as `&Union2`).
-     **`rs-mixed-arg:arms` refuses what neither renders** at a top-level
-     slot: a bare lent `T` beside it (`hp_or(u, w, (p) -> size(p))`,
-     which failed rustc E0308 at e26f3863), a mixed value at an optional
-     occurrence while `T` is the union (`longer(u, w)` with `longer<T>(a:
-     T in ?r, b: (T in ?r)?, ?eq: (T, T) -> Bool)`, whose arm
-     conversion failed rustc at e26f3863), a type argument that is not
-     the union, and (defensive: the checker refuses writing through a
-     `Mut` element of a mixed union) a writable occurrence given a single
-     arm. Rendering the first two is left (below).
-- **WP-J6 left**:
-  - ~~Kotlin compares a mixed union's wrappers; the same call over a struct
-    fails kotlinc~~ — fixed by WP-KT (COMPLETED.md, [kt-mixed-arg]).
-  - ~~A `Set` of mixed values fails rustc~~: refused at 343ac166 (`rs-generic-proj:shape`; emit data `types/mixed_args.sv`, WP-X).
-  - **Refused by `rs-mixed-arg:arms`, Kotlin runs them**: a bare lent
-    `T` beside a slot bound arm by arm (`hp_or(u, w, f)`), and a mixed
-    value at a `(T in ?r)?` while `T` is the union (`longer(u, w)`). The
-    second's callee no longer fails rustc on its own (over one arm it runs
-    at 343ac166, run data `regressions/rendered_rustc_failures.sv`, WP-X); `longer`'s
-    body `eq(a, b)` renders `eq__TOpt_TOpt_::<&T>(&Some(a.clone()), b, …)`
-    (E0308, at e26f3863 too). Unowned.
-  - **A place of a mixed union does not narrow arm by arm**: `let s =
-    second(ms)` (`((Str in xs | Str) in ms)?`) then `when s { is
-    Str in _ {…} is Str {…} }` is "this `when` branch matches no remaining
-    union arm" on both arms. Checker; unowned.
-  - **A fill for an implicit records no bindings** (WP-J6's call 1): the
-    checker's fill (`same`'s `?eq` filled with std's `eq`) carries no
-    bindings and no type arguments (`ir/build/body/exprs.rs`
-    `implicit_list`), so the Rust backend reads a mixed union's arms off
-    the arguments at a top-level slot instead. Recording the fill's
-    bindings in the checker would be the cleaner source, and would let a
-    fill whose callee has a variable that is not a top-level slot render.
-    Not needed by any program yet. Checker; unowned.
-- **WP-J7's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-J7 entry):
-  1. **A slot over a view parameter stays refused** for a fn value over
-     several roots (`fn_ty_view_result_params` asks each slot's parameter
-     to be borrowed and no view): a view of a view over several roots is
-     refused anyway (`one_view_root`), and no program needs it.
-  2. **A slot's argument is anchored as the one-root case anchors it**
-     (`anchor_handle`), not through `slot_arg_root` as a declared fn's:
-     the two differ only for a view argument, which (1) excludes.
-  3. **The array fix is made where closures' parameters are spelled**
-     (`closure_params_at`), so it reaches a declared fn's forwarding
-     closure and a lambda annotated at a concrete slot alike (`let f: (xs:
-     Mut Array<Int>) -> None = (ys) -> …` renders `|mut ys: &mut [i32]|`): a lent array
-     is `&mut [i32]` / `&[i32]` as `fn_ty` spells it (run data
-     `functions/declared_callees_and_calls_through_fn_values.sv#a_declared_fn_lending_an_array_passed_as_a_fn_value`,
-     both).
-- **WP-J7 left**:
-  - **A lambda answering a view that carries its path is refused**, over
-    one root or several (`via(o, (x, f) -> pick(x, f))` with `pick`'s
-    returns over `o.a` and `o.b`: "a view returned that does not look
-    into the places its result's roots name"): a lambda's result must
-    look into its parameters whole, since `ret_root_paths` is a declared
-    fn's. Kotlin runs it. Rendering it would write the inner call's
-    `__root{k}_` through, as `check_view_return` does for a declared fn.
-    Rust backend; unowned.
-- **WP-J left** (the roots-in-types build's Rust rendering, J1–J8;
-  RUST_RENDERING.md retired by J8 into COMPLETED.md's "Design record: Rust
-  rendering of roots in types", its rules into BACKEND_SPEC.rust.md). The
-  slices' own "left" entries above have the detail and the repros; the
-  E0596, E0499 and `__pick{N}_` items were rerun at `1c89c890` by J8.
-  - **`slots::read_slots` still unslots every type of the IR, once**
-    (WP-J2's call 1): the plan wanted each reader a J slice rewrote to read
-    the slot types itself, so that `read_slots` shrinks and WP-J does not
-    close with it left. J3–J7 read the slots through the kept slotted
-    signatures (`Slotted`) instead, so it is unchanged, and so is
-    `Slotted` for Rust. Open, after the roots-in-types build: when J2
-    measured it, dropping the unslotting changed 208 generated files, over
-    ~540 type reads in the emitter.
-  - **§5.2's struct root groups are not built** (a user struct with a fn
-    field over a declared root renders as a borrowing struct, and a struct
-    field holding a list of positions is `rs-pos-list:unsupported`).
-    Owner: WP-S (its plan entry renders std's adaptors with per-slot
-    roots, and its checker piece lets a body spell a struct root as its
-    own slot). A lambda parameter of a list-of-positions type, given a
-    list, is `rs-pos-list:unsupported` at the call too ("WP-C4's agent's
-    calls", call 5): open, after the roots-in-types build.
-  - **The Rust-only refusals J added, with no remover**:
-    `rs-slot-root:element` and `:position` (a bare `T` beside a top-level
-    slot bound to positions; a written top-level slot whose argument is
-    no handle), `:two-roots` and `:shared` (one group's positions in two
-    roots; two groups handed one root, one writable),
-    `rs-root-bundle:unsupported` at a call of a fn with several groups
-    that take a root, `rs-generic-proj:two-reps` (a borrow beside
-    positions; the read-only shape has a known conversion, a list of
-    borrows at the cost of a copy), `rs-generic-proj:shape`'s cases
-    (`:host` retired by WP-I), and `rs-mixed-arg:arms`. Kotlin runs every
-    program they refuse. Open, after the roots-in-types build. WP-Q
-    retired `rs-generic-proj:kept-callback` into `:shape`: clause 3 is the
-    checker's (a lent scalar beside a writing callback renders), and
-    clauses 1–2 over the caller's places (`keeper(hurt, …)`,
-    `shower(hurt)`, `later(get(xs, 0) ?: …)`, `stash(…)`, a rootless
-    adaptor over `iter(xs)`) stay Rust refusals: a kept closure is
-    `'static`, so rendering them needs a kept fn value with the caller's
-    lifetime (`impl Fn + 'a`, `Arc<dyn Fn + 'a>`) through returns and
-    struct fields.
-  - **No "one of" position**: a write through a projection with several
-    roots stays the checker's refusal on every backend
-    (`proj-handle:several-roots`); a "one of" position needs a tag per
-    value and a root per alternative for one slot. Open, not scheduled.
-  - ~~**A writable slice handed to a generic**~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-  - **A lambda answering a view that carries its path** is refused
-    (`rs-view:unsupported`; "WP-J7 left"). Open, after the roots-in-types
-    build.
-  - ~~`zip_heal` over read-only lists (E0596) and `count(squad, hurt)`
-    (E0499)~~: refused and rendered (WP-X, COMPLETED.md's WP-X entry).
-  - **An internal error beside the expected independence error**
-    (checker defect 3 of the Rust rendering record §9.3): `judge(hurt2,
-    squad, (q) -> (get(q, 0) ?: unreachable!()).hp < 2)`, with
-    `judge<T>(x: T, ys: Mut List<Mut Player>, keep: (x: T) -> Bool) => !x`,
-    reports "internal error: the type of `__pick1_` ((Mut
-    Player in squad)?) names the root `squad`, which its fate links do not reach"
-    (`proj-root-subst:uncovered`, the debug-build consistency check, on
-    the `__pick{N}_` temporary of the `?:` desugaring) next to the
-    independence error. One mistake should be one diagnostic. Owner: the
-    `?:` picks/joins lowering, not this build (WP-F-late reworks the
-    consistency check; whichever lands first reruns the repro).
-- **WP-C4's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-C4 entry):
-  1. **A lambda's answer at a read-only result is judged only where the
-     call has bound the result's root to one of the caller's places**: an
-     expected read-only result whose projection links name only the
-     lambda's own parameters (`(y: T) -> U in y`) or nothing yet
-     (`map`'s `U in ?u`, unbound when the lambda is checked) is not
-     judged. [proj-mixed] would refuse an owned non-literal answer there
-     too; leaving it keeps every std callback checking, and nothing at HEAD
-     writes one. A writable result is judged whatever names its root
-     (review).
-  2. **The refusal has a text of its own under the same id**
-     (`proj_type_owned_value`'s `answer` form, `proj-type:owned-value`;
-     one message fn per id): the slot's
-     remedies ("bind it with `let`", "give the result an owned arm") do not
-     apply to an answer, where a name is no owner and the result type is
-     the callee's.
-  3. **A block-bodied lambda's `return copy(p)`** at a writable bound
-     result reported `proj-handle:from-reader` beside the new refusal; the
-     reader error is skipped once the answer is refused (one mistake, one
-     diagnostic).
-  4. **Rule 2 marks held writable projections in a local's annotation, a
-     lambda parameter's, a struct field's and a fn type's parameters and
-     result** (in a signature too: `f: (h: Mut List<Mut
-     Player in squad>) -> Int`, which no program could call before, its parameter
-     `proj` against the argument's position), not their top level (a lambda
-     parameter `(p: Mut X in _)` stays as it was): only the element
-     comparison was in scope. One written over several roots stays
-     a borrow, as a local's top level does (WP-C1's call 7).
-  5. **The Rust backend refuses a struct holding a list of positions**
-     (`rs-pos-list:unsupported` at the struct): once its field is a
-     position list it rendered `Vec<usize>` under an unused `'s_` (rustc
-     E0392). The struct and the lambda-parameter cases therefore run on
-     Kotlin only (`run/types/written_positions.sv`); the `let` forms run on
-     both. Rendering the struct is WP-S's (a struct root group, the Rust
-     rendering record §5.2, not built by WP-J); a lambda parameter taking
-     the root is open, after the roots-in-types build. The refusal looks through the
-     field's type (an optional, a type argument, a tuple, a fn type), and a
-     fn value given a list of positions through a fn type's parameter
-     (`apply`'s `f(hurt)`) is refused at the call, as a lambda's is.
-  6. **A named fn given at a bound place result is judged by its written
-     result** (`refuse_owned_fn_answers`): matched as a value, `copy`'s
-     `T` binds the whole projection (`(value) -> Mut Player in squad`),
-     so its type looks like a place; a fn answering bare a type variable
-     it writes under a slot (`answers_slotted_var_bare`) answers the
-     element, owned. Only named calls are judged so (`resolve_named_call`);
-     an implicit fn value is not.
-- **WP-C4 left**:
-  - ~~A named fn at a mixed fn-type result fails kotlinc~~ (`h4(a, copy)`:
-    runs on Kotlin, `rs-slot-root:element` on Rust; WP-X2, COMPLETED.md).
-    Still open: a `when` over the result at `Mut` elements (`let squad =
-    Mut List(Mut Player {…})`) refuses `is Mut Player in _` ("matches no
-    remaining union arm") and reports the arm `Mut Player in squad`
-    unhandled; `is Mut Player in squad` is the spelling that works.
-  - **A lambda checked before the argument that binds its slot is not
-    checked at all**: `h3b((p) -> p.zzz, a)` with `h3b<T>(f: (y: T in ?s) -> T in ?s, x: T in ?s)` is accepted (the lambda is typed
-    `(Unknown) -> Unknown`, [type-unknown-lenient]), so `h3b((p) ->
-    copy(p), a)` is too. Pre-existing; owner: the call's argument order
-    (check a lambda after the arguments that bind its expected type).
-  - ~~A declared list-of-places parameter beside its root (`count(squad, hurt)`) fails rustc E0499~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-  - WP-A2's `type!` note is narrowed: `type!(p: Mut Player in squad)`
-    over a `for` element and `type!(hurt: Mut List<Mut
-    Player in squad>)` hold; `type!(e: Emitted Mut Player in squad | Finished)`
-    over `next(iter(squad))` still fails ("their claims are about other
-    values"): the value's arm is a position, the annotation's union arm a
-    borrow (positions.rs marks only a result's or an optional's arm).
-- **WP-G's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-G entry):
-  1. **The fact is a function of the written signature, not a checker
-     table**: `check::hands_out_places` reads only the declaration, so the
-     checker asks it at each call and the IR builder stores it once per
-     declaration (`FnDecl::hands_out_places`); no `Checked` table, no
-     partition or cache change. When the root lowering's last readers move
-     to `Ty` (design §3.7), it reads the lowered signature instead.
-  2. **What "rooted in its view's slots" means**: every root of a result
-     arm (its outermost `in …`, or a struct arm's written roots) is a
-     slot the parameter's written type names, its own slots included (an
-     adaptor's `T in ?root`), or the parameter itself when its type is a
-     struct or type variable written with root slots (a projection into a
-     view lies in its roots; needed for an `iter fn`'s step, `in __p_`,
-     which the old name rule answered places for). The parameter is written
-     and declared `Mut`. A projection into a list parameter (`slice`), or
-     into a parameter of a type with no root slots (`next(h: Mut
-     Holder<T>) -> Emitted (T in h)`), has none. An optional arm counts
-     (`-> (T in ?l)?`). A projection into an *unslotted* type-variable
-     parameter (`it: Mut It`, `-> X in it`), which the old rule could
-     answer places for at a call over a list's walk, has none: no such fn
-     exists in the repository.
-  2b. **Effect members**: the fact is filled for an effect member's
-     declaration too, but a member call answers no place (its result holds
-     its declared lends, `BorrowKind::Held`, never a view), as before WP-G.
-     Answering places at a member call is a change to member lends, left
-     for the user.
-  3. **Rust steps a walk of positions through any generic step**: the
-     `std.core.list`/`std.core.seq` restriction on a positioned walk's step
-     is gone; the step must hand out places through its one written
-     parameter, shaped `Emitted T | Finished`, of a type generic in what it
-     walks, past an effect pack not mentioning it (`steps_positions`), so
-     the program's own `skip_one` over `iter(squad)` writes on Rust. A step
-     at one element type, or a fn handing out places that is no step
-     (`(T in ?l)?`), keeps the borrow (refused, as every step of the
-     program's own was).
-  4. *(Retired by WP-M and WP-M2, 2026-11-24: `list_walk_call`'s `iter`/
-     `reversed`, `enumerate_positions`' `enumerate`/`enumerate_rev`, `size`
-     over positions and `search_loop` are gone, walk makers and steps read
-     off their signature.)*
-  5. ~~**Defect found, not fixed**~~ (fixed by WP-X2, COMPLETED.md; run
-     data `iteration/iterators_hand_out_places.sv#a_step_of_the_program_s_own_filled_by_name`):
-     a `?Next` filled by
-     name with a step of the program's own at a callee whose callbacks are
-     element-generic failed on both backends:
-     ```salvo
-     fn step<T>(p: Mut ListIter<T in ?root>(?l)) [] -> Emitted (T in ?root & ?l) | Finished => p: Mut {
-         return next(p)
-     }
-     // with `both` from run data iterators_hand_out_places.sv's two_slots_over_one_root_share_one_bundle_entry
-     both(iter(squad), (p) -> { p.hp = p.hp * 2 }, (p) -> println("saw ${p.name}"), next = step)   // IR: no `to_str` for `?`
-     each_mut(iter(squad), (p) -> { p.hp = p.hp + 1 }, next = step)                                 // kotlinc fails
-     ```
-     The same calls with `next = next` or no fill run.
-- **WP-L's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-L entry):
-  1. **Which qualifiers a write drops**: the set a call taking the value
-     `Mut` drops (everything but `Mut`, provenance, `proj`/`ref`,
-     `Disjoint`; `once` and `Linear` added to the exemptions, never
-     droppable anyway), with no field dependency: `s.name = "x"` drops a
-     `Healthy` reading only `hp`. Dependent claims a value holds about
-     *others* (`i: Idx(xs)` on `s`'s field write) are not its state and are
-     left to [proj-write-claims]/[qual-depend-field].
-  2. **An element write drops the state of every writable element type the
-     root holds**, at any depth, not the one the path names: element links
-     carry no element step (`get(squad, 0)`'s link path is `[]`), so which
-     type argument is "the element" is not known; the `Mut` element types
-     are what a write can reach. A shape-only write through a view's field
-     (`w.deque.head = 1`) drops them too. They go from every live value
-     holding projections into the root as well (a list of places `hurt`
-     over `squad`, a view), whose element types say the same elements; a
-     place lent to a locator (`window(s.deque, 0, 1)`) is not written by
-     the lend.
-  3. **An element replaced whole keeps the element type's qualifiers**
-     (`xs[0] = c` with `c: Live Mut Cell`): the assigned value has the
-     element type. A part of an element (`xs[0].v = 1`) drops them.
-  4. **A callee whose parameter's elements are `Mut` drops the argument's
-     element qualifiers at the call** (the P3 callee rule extended): so
-     `needs_all(squad: List<Healthy Mut P>)` called twice refuses the second
-     call. Conservative, as `poke(xs)` dropping `Sorted` is.
-  5. **The hint** is given only at a refused call (`call-resolve:no-overload`
-     becomes `call-resolve:no-overload-why` with the write named), not at a
-     `let` annotation or a `return`.
-- **User's answers of 2026-11-21 (after WP-J)**:
-  1. Two temporaries are two roots: rebinding an inferred local to a
-     projection of another temporary stays refused (`var-no-widen:roots`);
-     the fix is to bind the values as non-temporaries, as with a local that
-     needs a wider root.
-  2. *(Superseded by the L3 rule, user 2026-11-21: a write that would drop
-     a qualifier a field's declaration fixes is refused,
-     `proj-write-own-state:declared-field`. Built by WP-L3, COMPLETED.md's
-     WP-L3 entry; the answer it replaced, that `s.inner.hp = -1` drops the
-     field's state and `s` is not used whole until it is re-established,
-     was built by WP-L2 and is gone.)*
-  3. No special case keyed on a std function's name in the Rust backend's
-     walks (`list_walk_call`'s `iter`/`reversed`, `enumerate_positions`'
-     `enumerate`/`enumerate_rev`, `size` over positions, a program's `iter`
-     answering std's): render them from declarations, as `iterable
-     platform type` does for `for x in xs`: first delete each special case
-     and let the ordinary rendering handle it; where a native loop is still
-     needed, key it on a declaration, bringing the user the options if that
-     needs a new declaration form (user, agreed). Owner: WP-M (widened).
-  4. Kotlin's mixed-union comparison (J6's finding) is fixed soon: owner
-     WP-KT (ROOTS_BUILD_PLAN.md). Done (COMPLETED.md's WP-KT entry).
-- ~~`total_ro(xs: List<Fighter in ?r>)` given an owned list fails rustc E0308~~: refused (WP-X, COMPLETED.md's WP-X entry) (`rs-slot-root:concrete-element`).
-- **The root bundle, to revisit (user, 2026-11-21)**: `It(?i)` given a
-  struct type with several roots is refused on Rust
-  (`rs-slot-root:two-roots`): a generic fn cannot take one hidden root per
-  root of a struct it does not know at its declaration. The bundle (one
-  parameter `i` whose Rust type is the tuple of the struct's roots, chosen
-  per call, unpacked for the struct's own members) is the motivating
-  example; ROOTS_BUILD_PLAN.md WP-I's checkpoint answers.
-- **Orchestrator's calls after WP-S's first two slices (2026-11-21)**:
-  S2 is preceded by WP-S2r (Rust renders what unslotted std signatures
-  need; ROOTS_BUILD_PLAN.md), so std is unslotted in one piece; `emitted`'s
-  slot goes in S2 (no rule of design §5.4 applies: it re-wraps its
-  argument, and a bare `T` binds the projection).
-- **User's answers after WP-N (2026-11-24)**: (1) a struct root that holds
-  no place is an explicit "none" root, `Pair<Int, Int>(None, None)`
-  (F-late's question 1, option (a)); (2) a type written in a body without
-  roots gets them from its first write, like Q4 fixes a local at its
-  initializer (F-late's question 2, option (a); "we might need to revisit
-  this later"); (1) and (2) built by WP-F-late's third slice, FL3
-  ([proj-root-none]; (2) reversed after WP-X, answer (3) below, and
-  retired by WP-RB, [proj-body-roots]); (4) `Map`'s `Iter` instance: added later, none for now;
-  (6) `wip/point17` deleted. Then, after examples: (3) `search_loop`:
-  option (c), no native loop — a locator's `for` renders through the walk's
-  own `iter`/`next` (WP-M2, built); "we can always optimize later". (5.i) std's
-  runtime hosts keep `Send + 'static`; a program's `canbe linear` host `T`
-  gets what a Salvo fn's `T canbe linear` gets (no `Clone`, no `Send +
-  'static`: linearity is erased in Rust; the orchestrator's reading of the
-  user's question, WP-I2). (5.ii) option (b): std's own host locators
-  (`key_at`, `value_at`, …) answer positions as the emitter does, as
-  program hosts do (WP-I2). S2.A option (b): `Mapping` takes a third root
-  for its result, `Mapping<It, T, U, [E]>(i, e, u)` with `f: (x: T in e)
-  -> U in u`, so an identity `mapping` hands its places per step like
-  `filtering` (WP-S5; std's API may change). S2.B option (b): a type
-  variable bound by a read-only container and a bare argument in other
-  roots joins them (`T := Mut Player in (squad | bench)`), so `T` means
-  the same in both positions and `either(hurt, b)` answers `Mut Player in (squad | bench)` (WP-S5).
-- **User's answers after FL4b (2026-11-24)**: (1) `copy` of a view keeps
-  the view's roots and is linked to them (`d = copy(c)` is `Cursor(xs)`;
-  a write to `xs` ends `d`); (2) a view into a string literal has a
-  constant root that fits wherever a root is asked (it lives for the whole
-  program, like `'static`); (3) a view written without roots as a fn
-  type's parameter is refused as for declared fns: the fn type writes the
-  root (`f: (v: Window<Mut Cell>(?d)) -> None`, the enclosing slot). All
-  three built by WP-F-late's FL4c (COMPLETED.md).
-- **To confirm with the user: the orchestrator's calls after FL4d**
-  (2026-11-24, built by WP-F-late's FL4e, COMPLETED.md): (1) `copy` of a writable view (`copy(w)`, `w: Window<Mut
-  Cell>(q)`) is a second writer of `q`, by the user's answer that a copy of
-  a view keeps the view's roots: Kotlin's copy, which duplicates the deque,
-  diverges and is fixed to copy the view; Rust renders it or refuses with
-  an id (the independence rules apply to the two writers). (2) A root
-  binder written only in a fn type's result (`?iter: (c: List<T>) -> Mut
-  ListIter<T>(?l)`), which nothing can bind, is refused
-  (`proj-root-slot:unbound`, the existing rule); a type variable's slot
-  there (`It(?i)`) is unaffected.
-- **User's answers after FL4f (2026-11-24)**: the two orchestrator's calls
-  after FL4d confirmed. (1) One general rule for every type variable,
-  implicit groups' included: a type variable has one type in the whole
-  signature, the **join** of what its occurrences bind, by `X in x <:
-  X in (x | y)` (read-only positions covariant, writable invariant), as
-  S1 (bare occurrences) and S5 (a read-only container beside a bare
-  argument) already join: `both(squad, other, f)` over `?Iter<C, It, T>`
-  binds `It := ListIter<Mut Player>(squad | other)` and `T := Mut Player in (squad | other)`. Where the body walks something no argument's root
-  holds (`each_copy` walks `copy(c)`), the instance's root is the call's
-  temporary (the orchestrator's reading of the same rule: `T`'s one type
-  is in a place the callee made). (2) A local written without roots that
-  nothing ever writes is refused (option (c)), with a message saying to
-  write the roots or use an owned element type.
-- **User's answers after WP-X (2026-11-24)**: (1) a lambda parameter with
-  no written type and no expected type is refused ("`x` has no type: write
-  one, or give the lambda an expected type"); (2) [fn-param-const] extends
-  to lambda parameters ("treat lambdas like functions as far as
-  possible"): assigning one is an error with the same remedies; WP-X's
-  Kotlin `var` copy (`kt-lambda-param-var`) retires ((1) and (2) built by
-  WP-X2, COMPLETED.md). (3) **Roots are
-  required in bodies too** (reversing Q-F2's "inferred in bodies"; "wait
-  for a genuine use case for not requiring them before adding them"): a
-  body's rootless projection type is refused as in signatures, with a
-  message showing the root to write; open locals, first-write re-typing and
-  the never-written refusal retire. *(Built by WP-RB, COMPLETED.md; its
-  calls are "WP-RB's agent's calls" above.)*
-- *(The `in` respelling (user, 2026-11-24): built by WP-IN, COMPLETED.md,
-  which records the decision verbatim.)*
-- **WP-IN's agent's calls (roots-in-types build)**, to confirm:
-  1. **`_` parses as a root anywhere** and means "any root": in an `is`
-     test that is the projection arm in any root; anywhere else it is a
-     rootless projection, refused by the existing `proj-type:rootless` (no
-     new id).
-  2. **`T in xs?` is refused** (`proj-type:optional-unbracketed`, showing
-     `(T in xs)?`) and read as the optional projection, so one mistake
-     gives one diagnostic.
-  3. **`proj(…)` in a type is a plain parse error**
-     (`syntax-expected:identifier`), no transitional message.
-  4. **`is Str in xs` compares roots by identity**: the written roots are
-     rooted where the test is, as an annotation's are, and the arm's links
-     must be exactly those, link by link (`same_root`), so `is Str in xs`
-     does not match an arm in `(xs | ys)`, nor `is Str in xs & ys` one; a name that is no local is
-     `proj-mixed:unknown-root`; `is Str in None` is `is Str`.
-  5. **`const` names no parameter in a signature**: `-> Str in const` is
-     `proj-infer:not-a-param`, as before WP-IN (when it could not be
-     written); bodies may write it.
-  6. **A dump prints a position's container type after its roots** (`Mut
-     A in xs<List<Mut A>>`, was `proj(xs)<List<Mut A>> Mut A`); a key
-     (`Ty::key_display`) keeps the rootless internal `proj X`.
-  7. **A deduction's projection entry takes one link** (`=> .items: in
-     (a | b)`), no `&` chain.
-  8. **`(T in a) in b` is refused** (`proj-type:nested-in`, read as the
-     chain `T in a & b`): the spelling gives `&` for a chain and says
-     nothing of an `in` over a bracketed projection.
-- ~~**Found by WP-IN, not fixed: a local annotated with a chain is checked
-  against its outermost root.**~~ (Fixed by WP-X2: `local_written_roots`
-  names every link's roots; check data `syntax/in_spelling.sv`.) `let y: Str in xs & ys = get(ys, 0) ?:
-  unreachable!()` over `ys: Mut List<Str in xs>` is
-  `proj-local:root-mismatch` ("the annotation says this projects `ys`"),
-  though the value is `Str in xs` and the annotation collapses to it
-  (the `let` annotation's [proj-local] check in `check_stmt`, which
-  reports `proj_local_root_mismatch`, reads the written outermost link).
-  The old spelling `proj(ys) proj(xs) Str` was the same AST. Repro: check data `syntax/in_spelling.sv`,
-  `a_projection_of_a_projection_is_a_chain`.
-- **WP-L left**:
-  - *(A struct field declared with a state qualifier: decided by the user
-    2026-11-21, first as option (a) (built by WP-L2), then replaced by the
-    L3 rule, "User's answers of 2026-11-21 (after WP-J)", 2; built by WP-L3,
-    COMPLETED.md.)*
-  - A join still falls back to the declared type where a state matches no
-    declared arm by subtyping or by shape (`join_types_on_paths`' `return
-    whole`), and for a qualified union (`Q (A | B)`): the fallback says
-    what the declaration says, so it could restore a dropped element
-    qualifier. Not reproduced with a write (a union-element list's arm
-    cannot be written through, `proj-handle:narrowed-union-write`; an
-    optional list now meets arm by arm).
-  - The hint reads a call's positional arguments against its candidates'
-    non-implicit parameters in order.
-- **WP-L2's agent's calls**: *(moot: WP-L3 refuses the writes they were
-  about, and the "lost field" tracking they shaped is gone; call 4's
-  question, a fn writing a qualified field of an element of a list
-  parameter, is now a refusal at the write.)*
-- **WP-L2 left**: *(the `throw` and lambda-`return` exits, a link through
-  a field place whose type has roots of its own, and a view over several
-  fields of one root are moot with WP-L3's refusal, which needs no exit
-  check and walks a link's path whatever its types hold; still open:)*
-  - ~~A view over a `Mut` parameter, read through its writable field, fails rustc E0596~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-- **WP-E1's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-E1 entry):
-  1. **A pick whose right side escapes is a locator** (`locator` in
-     `ir_emit/paths.rs`): `get(squad, 0) ?: return 0` (or `continue`,
-     `break`, `throw`, any diverging block) answers the path or runs the
-     escape, so every user of a locator takes it as it takes `get` and
-     `is`: a `let` binds a handle, a read-only lend borrows shared, a
-     nested locator anchors on it. Only where the found arm is the
-     narrowed element itself; a pick into a union keeps its block.
-  2. **A place handed to a read-only projection's slot is borrowed
-     shared** (`value_into`): a union arm `Mut P in _` (`?: d`) and an
-     optional with another element as default (`get(squad, i) ?:
-     get(squad, 0) ?: …`, which the checker lets only be read) take `&`,
-     never a `&mut` that coerced. Rendered, not refused; no program
-     writes through either (the checker refuses it).
-  3. **A one-statement escape stays on the binding's line**
-     (`None => { return 0i32; } };`); a longer one keeps its lines.
-  4. **Only a pick keeping every present arm is a handle**: the found
-     arm's narrowing must keep as many value arms as the subject has, or
-     the pick keeps its block (the trap form included). No program the
-     checker accepts reaches the other case today (`x is A` over a
-     `((Mut A | Mut B) in _)?` is "can never succeed"); the guard is
-     defensive.
-  5. **A nested locator is evaluated once** (found building WP-E1, also
-     true of `?: unreachable!()`): `get((get(teams, idx()) ?:
-     unreachable!()).members, 1)` printed `idx` twice on Rust, once on
-     Kotlin, as the outer call re-rendered its container argument beside
-     the path `anchor_handle` bound. The bound path is now the argument
-     for the length of that call's render (`with_bound_anchor`, in each
-     locator arm; `FnState::bound_anchors`, read by `arg`, `borrow` and
-     `raw`), so a probe that drops its `pre` leaves nothing behind.
-- **WP-L3's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-L3 entry):
-  1. **What a declaration fixes is its written type, generics as
-     variables** (`declared_field_shape`): a qualifier a type argument gives
-     a field (`v: T` in `b: Mut Box<Healthy Mut P>`) is the variable's
-     type's, so the write is accepted and drops it there. To keep that
-     sound without WP-L2's field losses, any write inside a field place
-     (`b.v.hp = -1`, a place path of two steps or more) and any call
-     writing a field place drops the state of the variable's writable type
-     arguments (`drop_mut_elems_state`), as a write into an element already
-     did: all of them, not only the written field's (conservative).
-  2. **A collection field's own state qualifiers count**: with `items:
-     Sorted Mut List<P>`, an element replaced whole (`s.items[0] = c`) or
-     written in part, or a call whose deductions drop `Sorted` from
-     `s.items`, is refused, as a write inside a field is. Nothing in std,
-     the examples, modules/aws or the tests does it.
-  3. **Through a link, the linked place's writable elements count unless
-     the write is known to land in the place itself**: a handle of the
-     place's type (a view's field over `s.inner`) and a path under it with
-     no element step; anything else (a handle that is an element, a call
-     through a view's field, a list of places lent `Mut`) counts them. A
-     view whose fields link several fields of one root: a write through one
-     is refused for any linked field whose declaration fixes a qualifier
-     (a link does not say which view field it backs; as broad as claim
-     stripping).
-  4. **A call is judged as it is applied to a variable**
-     (`call_removal`): its deductions' removal set and a refinement's
-     removals, less what a refinement, a `+Q` or a reported gain gives back
-     (`add`, `swap` and `append` keep a `NonEmpty` list field); a call
-     keeping the parameter (`=> p`, which the callee may not change,
-     [deduce-default]) writes nothing, neither the place nor the places
-     above it, nor through a handle (`peek(p)`). WP-L's own rule still
-     drops a variable's own state at such a call (unchanged). A `+Q`
-     with arguments (`heapify`'s `+Heap<T>(?cmp)`) gives nothing back to a
-     field, since it may establish a claim other than the declared one.
-  5. **A call that may write the elements of a non-identifier argument**
-     (a parameter with `Mut` type arguments or a `Mut` callback,
-     `hurt_each(t.xs, …)`) is checked against the field's declared element
-     type, and drops the state of the variable's writable type arguments;
-     before, such an argument recorded no write at all.
-  6. **One refusal per write**, at the field nearest the written place
-     whose declaration fixes a qualifier: the place written is judged
-     before the links it goes through.
-- **WP-L3 left**:
-  - A call through a fn value whose type keeps its `Mut` parameter (the
-    default for a fn type) drops nothing: `let f = (x: Mut P) -> bump(x)`
-    then `f(p)` leaves a local `p: Healthy Mut P` typed `Healthy`, and
-    `f(s.inner)` is not refused (found by WP-L3): the lambda's body writes
-    through a parameter its type says it keeps. Nor is a fn value whose
-    parameter has `Mut` type arguments (`g: (xs: Mut List<Mut P>) -> None`,
-    `g(s.ps)`) judged by the field's declared element types.
-- **WP-M's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-M entry):
-  1. **A walk maker is read off its signature**
-     (`ModuleEmitter::walk_maker`): one parameter `List<T in ?root>` over
-     a type parameter, lent read-only, answering a struct of one root, that
-     parameter, over the same type parameter, whose fields view the list
-     read-only (`List<T> in l`, a borrow on Rust) or are Copy scalars
-     mentioning no type parameter, and rooted over its list's elements
-     ([rs-canbe-proj]'s `rooted_vars`, so its call is `(&list, &())`).
-     Generic in `T`, such a fn walks positions as it walks elements, so it
-     is instantiated at positions (a list of positions) or detached (an
-     owned list) whatever it is called. A struct with a field of any other
-     kind (a callback, a `T`, a second list) is no maker: its walk keeps
-     its borrow, and a write through it stays refused. Deques, sets and
-     arrays are not covered (their walks were never positioned).
-  2. **The position a detached step answers is recovered from the borrow
-     the step answered** (`crate::seq::index_in`, from the two addresses,
-     no element read), not computed from `at`: the step is the program's
-     or std's own and how it moves `at` is its business. Over a list of a
-     zero-sized element type every borrow has one address and
-     `index_in` answers 0; a write through such an element writes nothing,
-     so no program can tell.
-  3. **A walk of a list of positions is held as positions even when only
-     read** (`positioned_walks`' `over_positions`): a borrow of that list
-     reads positions, so the read-only `for p in iter(hurt) { println(p.name) }`,
-     refused before, renders, and `for e in enumerate(hurt)` is std's walk
-     and step over the positions (no loop by index). An `Enumerated` pair
-     over positions bound to another name is the same view (rendered, the
-     refusal `an_enumerate_pair_over_positions_used_whole_is_refused`
-     retired); passed whole to a call the walk is not positioned and the
-     call is refused as a list of positions held inside a value
-     (`rs-canbe-proj:unsupported`).
-  3b. **The list a walk is over is found once**: every index on the way
-     to it (`iter(rows[r])`) is bound where the walk is made, since each
-     step and each element finds the list again; a write of `r` inside the
-     loop moved them on Rust (the elements already under P4).
-  4. **One element shape: a position by value** (`usize`): over a list of
-     positions each step copies its position out (`*__e_`), so a wrapper
-     resolves `Path::resolve(&*__x0_, …)` and a handle is `squad[e]`,
-     where before WP-M a step over positions answered `&usize`.
-- **WP-M left**: ~~`search_loop`~~ (the user chose option (c), built by
-  WP-M2: no native loop, a locator's `for` goes through the walk's own
-  steps) and ~~`locator`'s `get`/`first`/`last` over positions~~ (by
-  signature since WP-M2). Still keyed on a std fn's name, not a walk:
-  body.rs's `Idx` `qualifies` test over an array measured by
-  `std.core.array`'s `size` ([col-slice]), for the user to put under the
-  same rule or not.
-- **WP-M2's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-M2 entry):
-  1. **The position a locator's walk hands out is recovered from the
-     borrow** (`crate::seq::index_in` into the sequence the path type of
-     (subject, element) ends in), as WP-M's detached step recovers it: the
-     locator's parameters are lent read-only, so the walk is the ordinary
-     borrowing one (`crate::iter(&bucket)`, `next(&mut pass)`) and nothing
-     is detached. Only a path type of one shape whose only index is its
-     last step is recovered; another shape (two lists of the element type)
-     binds no position and answering the element is refused
-     (`rs-loc:returns-non-anchor-handle`), as an unrecognized walk was.
-  2. **The maker and the step are read off their signatures**: a maker is
-     any fn of one parameter (no effects or implicits) answering a rooted
-     struct whose one root is that parameter and whose walked type is no
-     projection; a step is any fn with `hands_out_places` whose walk
-     argument is a noted pass. No name, module or body is looked at, so
-     `for e in reversed(xs)` in a locator is searched too (it was refused).
-  3. **The subject is evaluated once**: a name, or a field path off one,
-     stands for its handle; a locator's call is bound first (the statements
-     `anchor_handle` answers) and the pass made over a synthetic handle
-     local, as `let bucket = …` would be. A subject indexed in place
-     (`for e in t.lists[i]`) is not searched (each step would evaluate the
-     index again) and answering its element is refused; so is a name bound
-     to the element and assigned again or captured (it would answer the
-     place it was bound to).
-  4. **A locator over a list of positions answers the stored position by
-     signature** (`paths::answers_own_element`): `first`, `last` and the
-     proven `get` are `Placed` locators (`Stored`); std's platform `get`, or
-     any locator over an unslotted `List<T>` answering a place of that `T`
-     with no other parameter mentioning `T`, answers its index mapped
-     through the positions (`get_platform_(&hurt, i).map(|__k_| hurt[__k_])`).
-     A slotted anchor (`List<T in ?root>`) or a callback over `T` stays
-     refused (`rs-pos-list:unsupported`).
-  - `filter` (and the other list fns) over an owned list on Rust still
-    hands its generic body the list's positions as a collected
-    `Vec<usize>` (`&(0..squad.len()).collect::<Vec<usize>>()`, [rs-canbe-proj]):
-    not a walk, and O(n) where `filter` is O(n) anyway, but a copy WP-M's
-    rule would also remove (a `Proj` over the list itself).
-- **WP-I2's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-I2 entry):
-  1. **A map's key is a place of its own step, `PStep::Key`**, read
-     `(*map.slot_key(slot))` (an inherent method on std's `Map` and
-     `SortedMap` hosts), taken only where no place in the value has the
-     element's type: so `Map<Int, Int>`'s `Int` place stays the value's
-     single `usize` way (no path enum for every map whose key and value
-     share a type). A locator declared to answer a key's place, called
-     where the instantiated value holds a place of the key's type, is
-     refused at the call (`rs-path:key-place`, `key_place_shifted`, at a
-     locator call and where a named locator fills a fn-typed slot; found in
-     review), rather than read as the value's place. A
-     program's platform type has no steps, so a host locator into one is
-     still `rs-path:no-storage-holds`; only std's two map types are known.
-  2. **A `Placed` locator over a Copy scalar answers its path where the
-     caller borrows the place** (`ModuleEmitter::index_locator`,
-     `FnState::placed_path`: a pick into a generic `T in _` field, a mixed
-     value held as positions): std's `get` became `Placed`, and its
-     `Stored` call answers the element itself, which those callers cannot
-     borrow. The same applies to a Salvo `Placed` locator, which was
-     refused there before (`rs-proj-generic:scalar-field`).
-  3. **`erase`/`unerase` left the run data's program host**
-     (`platform/boundary.sv#generic_platform_types_and_fns`): with no
-     `Send + 'static` on a program's `canbe linear` `T`, a host cannot
-     erase it into `Box<dyn Any>` (which needs `'static`); only std's
-     runtime may. The case now hands a borrow through `same<T canbe
-     linear>` instead.
-  4. **`GET_FN`, `GET_AT_FN`, `GET_PRESENT_FN` left `salvo_syntax::known`**
-     with their `@compilerknown` tags: no compiler code names them now.
-     The removed lines shift std's line numbers, which is the whole of the
-     Kotlin golden and example diff (`unreachable at std.core.list:…`) and
-     the `std.core.list` parser snapshot's spans.
-  5. **The runtime case of `rs-host-abi:static` has no test**: it is
-     reachable only from std (`std.runtime` is std's own,
-     [mod-std-internal]) and no std code binds a borrow there; the check
-     stays in `ModuleEmitter::call`.
-- **WP-S's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-S entries):
-  1. **S0: an implicit group binds a callback's bare `T` only where nothing
-     else can** (`group_only` in `select_among`'s scoring loop): `T` occurs
-     at a callback's parameter, at no other value parameter, with no slot
-     over it, unbound by the arguments, and the group binds it to a
-     projection. Everywhere else the fit is as before, so std's slotted
-     consumers bind as they did.
-  2. **S0: the group's binding is the rootless projection**
-     (`cw(iter(squad), …)` binds `T := Mut Player in _`, as the lead's
-     expected type already was); the call's IR binding names `squad`
-     (`Mut Player in squad`, read off the arguments). Rooting the group's
-     read-back is the bridge's (WP-F-late). *Rooted by WP-F-late's first
-     slice*: `T := Mut Player in squad` (`slotted_fit`).
-  3. **S0: a body's bare struct root naming one of the fn's slots is the
-     slot** (`Gate<T>(e)` for `?e`), as `in e` already was, and a
-     returned value's link to a **consumed** (`!p`) parameter holding only
-     places in slots the result names is no borrow of that parameter
-     (`holds_only_result_slots`).
-  4. **S0: a field projecting a root written as the fn's slot holds a
-     projection whose links are exactly that slot** (`literal_roots`;
-     `proj-type:root-mismatch` otherwise): `Holder<T in e>(e) { xs: items
-     }` with `xs: List<T> in e` is refused, and so, conservatively, is a
-     projection derived from a slot parameter (`rest: slice(xs, 1)` with `xs:
-     List<T> in ?e`, whose links are `xs`).
-  5. **S1 (Q-G1): a join with an owned place, or at a kept bare `x: T`,
-     binds a read-only borrow** (`ref_as_proj`): `pick(get(squad, 0), d,
-     c)` binds `Player in (squad | d)` (design §5.2 wrote `Mut Player in (squad | d)`; read-only either way, a write through several roots being
-     refused), and a handle at a kept `x: T` with nothing else binding `T`
-     binds `Player in squad`, so std's implicits over the element fill it
-     (`eq(a: Player, …)`) and Rust renders it as `&Player`. A consumed bare
-     `x: T` given only projections binds them as given (a handle stays one:
-     `pick(p, q)` answers a writable place).
-  6. **S1: what counts as a temporary** at a bare occurrence: a value with
-     no place (a call's result, a literal), a Copy scalar (a place of one
-     stands for nothing), or a value of unknown type; and a borrowed union
-     (a mixed value's place) keeps being lent its element, since Rust
-     renders the mixed union at a bare `T` only through the lend today.
-  7. **S1: the joined place is lent through the IR's `Held { lent: true,
-     composite: false }`** (as [proj-mixed]'s lent value is, there with
-     `composite: true`), its deduction read as kept with `KeepAll`, so it
-     is neither moved nor stripped of `Mut`.
-  8. **S1: an effect member's call keeps the lend** (no join for a
-     `CallCand::Member`): its contract is applied in `finish_member_call`,
-     which takes no joined place yet, so a generic member's bare `x: T`
-     given a projection is lent as before Q-G1. A kept bare `x: T` beside a
-     consumed one of the same `T` reads every projection it joins as a
-     borrow, in either order (`read_vars`).
-- **WP-S2r's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-S2r entry):
-  1. **A `?Next` fill gives its consumer's `T` the representation of the
-     walk it steps** (`fill_walk`): a walk maker's call over a list of
-     positions, or a bound walk of one held as positions, makes `T` the
-     position, the fill rebuilt at the call to copy each stepped position
-     out; a walk of a list of its own elements makes `T` the borrow. A
-     walk of positions whose root is not known at the call (a temporary
-     the IR makes for `ufirst(uiter(hurt)) ?: …`) is refused rather than
-     guessed; any other walk (an adaptor, a walk the callee makes) is
-     decided by the binding, as before.
-  2. **Over a walk of a list it owns, a consumer's callback writing the
-     elements stays refused** (`rs-generic-proj:shape` beside the walk's
-     `rs-iter-place:unsupported`): the fill and the callback would both
-     capture the list, one `&mut`, which is design §5.4 rule 2's sharing;
-     no closure pair renders it without a hidden root (or `unsafe`, not
-     considered). std's `each_mut` keeps its slots, so nothing regresses.
-  3. **A result `List<T in xs>` over positions is copied flat**
-     (`Vec<&usize>` → `Vec<usize>`, O(k) in the result, as std's slotted
-     `filter` already does), rather than threading `Placed` through a
-     non-locator body; no walk path copies.
-  4. **A type argument holding the writable projections beside a free
-     position (`UIter<Mut Player in squad>(hurt)`) is spelled `_`** in
-     the turbofish, rustc inferring it from the walk.
-  5. **A callback's rootless answer variable takes the root of the position
-     it is answered from** (`map(hurt, (p) -> p)`'s `U := Player in _`,
-     the checker's binding naming no root): `free_plan`'s linked step, and
-     `free_ret_root` for the `let` binding the list.
-- **WP-S2r left** (what S2 must know; emit data `iteration/unslotted.sv`):
-  - **Rust still refuses** (ids): a consumer's writing callback over a walk
-    of a list it owns (above, call 2; `each_mut` keeps its slot); a single
-    position answered over positions through a walk, `T`/`T?`
-    (`first(iter(hurt))`; `remove_first(hurt)` renders since WP-I),
-    `rs-generic-proj:shape`; a walk of
-    positions through a temporary, `rs-generic-proj:shape`.
-  - ~~Checker: an unslotted `Mut List<T in list>` result over an owned
-    list answers borrows, not places~~ — fixed by S2 (positions.rs
-    `elem_roots` takes any type parameter at `list: List<T>`).
-  - ~~A generic body's `insert_at` into an empty `Mut List<T in list>` beside a read of it fails rustc E0308 (`ssort_by`)~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-- **WP-S left**:
-  - **Rust: an owned place joined with a projection at a bare `T`** (S1,
-    Q-G1: `same(q, d)` binds `Player in (squad | d)`) is
-    `rs-generic-proj:shape`: the place would be lent as a borrow of a
-    borrow (`&&d`), which the call site does not build yet. Kotlin runs it
-    (run data `types/free_binding.sv`).
-  - ~~A closure over a kept implicit (`later("b")`) fails rustc~~: runs at 343ac166 (run data `functions/kept_fn_values.sv`, WP-X).
-- **WP-S2's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-S2 entry). Calls 1–4 are the orchestrator's
-  (2026-11-24), on the first S2 run's stop points:
-  1. **A lambda's written parameter type does not bind a bare `T` an
-     argument (or a group's element) binds to a projection of it**
-     (orchestrator): `map(hurt, (pl: Mut Player) -> …)`, `map(iter(squad),
-     (pl: Mut Player) -> …)`, `filter(iter(squad), (pl: Player) -> …)` and
-     `reduce(iter(squad), 0, (acc: Int, pl: Player) -> …)` check and run on
-     both backends; the lambda takes the projection, lent
-     (`lambda_lent_written`). Rust: a lambda written `Mut X` lent a
-     read-only borrow reads it (`let pl = *pl`, it rendered `&mut **pl`,
-     E0596, at the baseline too).
-  2. **`update` stays unslotted** (orchestrator): positions do not borrow
-     their root, so `f` capturing `squad` beside a position in `hurt` shares
-     nothing; ROOTS_IN_TYPES.md §5.4 rule 2's sentence withdrawn. `each_mut`
-     keeps its slots.
-  3. **Retiring C2's call 2 spares writing callbacks** (orchestrator): a
-     read-only `(x: T)` beside `List<T in ?root>` is given the
-     materialized element, `(x: Mut T)` the place.
-  4. **A lent element is not answered** (orchestrator): the materialized
-     element, or a projection at a written owned parameter type, is marked
-     lent (`lent_elem_params`); answering it is `proj-consume:moved` with
-     the `copy(…)` hint. An answer is the lambda's expression, a
-     `return`'s value or a block body's tail, through `if`/`when` branches
-     and block tails; giving it away otherwise inside the body (`(p) -> (p,
-     1)`, `List(p)`) falls to the lambda's kept-parameter rule, as before.
-  5. *(Closed by WP-S5: `Mapping`'s result has its own root, the identity
-     mapping writes through on both backends; COMPLETED.md's WP-S5 entry.)*
-     **The adaptors' callbacks written `(x: T in ?e)` are typed from the
-     group's `next`** (agent): a parameter over its own slot, unbound until
-     the group's fill is found, is lent what the group's binding holds, as
-     a bare `T` with a slot elsewhere is (`lent_callback_params`). Its
-     consequence: `mapping(iter(xs), (q) -> q)` hands out `Mut P in xs`,
-     the source's places, where the baseline handed out a read-only `P in xs`; a write through them checks, runs on Kotlin and is
-     `rs-iter-place:unsupported` on Rust. S3 roots the adaptors and decides
-     it for good.
-  6. *(Retired by WP-S5, the user's S2.B (b): the element joins the
-     list's roots, `T := Mut Player in (squad | bench)`.)* **An element in
-     another root beside a list of places is lent** (agent; `foreign_lend`): `contains(hurt, b)` with `b` in `bench` was
-     accepted slotted and was newly refused unslotted
-     (`proj-type:root-mismatch`, the join of both roots not fitting the
-     list); a kept bare `elem: T` given a projection in roots apart from
-     the ones a non-bare occurrence bound `T` to is now lent and leaves `T`
-     the list's, unless the result names that parameter (`either<T>(list:
-     List<T>, d: T) -> T in d` stays `proj-type:root-mismatch`). Rust:
-     `rs-generic-proj:shape` (was `rs-canbe-proj`).
-  7. **A walk of positions made where nothing copies each position out is
-     refused on Rust** (agent; `FreeRefusal::Held`, `rs-canbe-proj:unsupported`):
-     unslotted `enumerate(hurt)`/`iter(hurt)` held as a value, its pair
-     passed whole, or walked inside a wrapped callback, reached rustc
-     (E0308/E0277); the slotted form refused them, and so does this. A walk
-     a `?Next` fill steps (`ueach(uiter(hurt), …)`) is copied out, as a
-     walk call's argument is.
-- **WP-S2 left**:
-  - ~~S3: the adaptors (rule 1) and P4b's bundle; the `mapping` identity's
-    places (call 5)~~ — S3 done (COMPLETED.md's WP-S3 entry; its calls and
-    leftovers below).
-  - S4: Projections.md "Projections and generics"/"Type variables and
-    roots" and std doc comments mentioning slots.
-  - **Open defect, [proj-consume] (found by S2's review, not S2's): a
-    lambda gives away a kept parameter inside a tuple.** `map(hurt, (pl:
-    Mut Player) -> (pl, 1))` is accepted, and so is `map(squad, (pl: Mut
-    Player) -> (pl, 1))` over an owned list, at b45672a6 too: the tuple
-    holds `pl` under an owned type (on Kotlin an alias of `squad`'s
-    element). The materialized element (`lmap(hurt, (p) -> (p, 1))`) is
-    refused by the lambda's kept-parameter rule ("cannot consume `p`"); the
-    written-type and owned-list forms are not.
-  - Rust: an element in another root beside a list of positions
-    (`contains(hurt, b)`, call 6) is `rs-generic-proj:shape`; and
-    `ufirst(uiter(hurt))` reports both `rs-generic-proj:shape` and
-    `rs-canbe-proj:unsupported` (the inner walk is rendered before the
-    outer call's plan is known).
-- **WP-S3's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-S3 entry):
-  1. **A slot an implicit group writes is bound by the group before an
-     unbound slot is taken for `None`** (`resolve_named_call`,
-     `group_slots`): `skipping(iter(hurt), 1)`, with no callback to type,
-     bound `?e := None` first and then `T` to the whole projection
-     (rootless over `hurt`, which the baseline refused at the loop); now
-     `Skipping<…>(hurt, squad)`, `T := Mut Player`.
-  2. **A value whose type puts it in root slots the result names only is
-     answered as derived** (`in_slots_only`): `next`'s `return emitted(x)`
-     with `x: T in ?e` from `step(t.src)`, where `?e` is `t`'s struct
-     root; only a parameter writing the slot can have handed it. Found by
-     S3's review: a field's type read in a body took the body's own slot of
-     the same name for its struct's root (`b.step` off `b: Picking<…>(?j,
-     ?f)` read `T in ?e` in a fn with an `?e`), so the body slots are set
-     aside while a field type lowers (`struct_field_ty`).
-  3. **A signature is lowered as written when a parameter the result does
-     not name writes binders at the roots of a struct handing a root** (one
-     only fn-typed fields name; `binder_at_struct_root`, `hands_a_root`):
-     `next(m: Mut Mapping<It, T, U>(?i, ?e))` read `m.step` as `T in m`
-     before. Structs holding their roots (`Cursor(?r)`, `Stepped(?r)`,
-     `Pair(?a, ?b)`, `Window(?d)`) keep the old reading, so a binder written
-     once there is still the parameter (check data `flow/identity.sv`,
-     `dependent/sibling_fields.sv`).
-  4. *(Closed by WP-S5, the user's S2.A (b): `Mapping<It, T, U, [E]>(i, e,
-     u)`.)* **`Mapping`'s `f` answers a plain `U`** (Q-G3, as S2 did for `map`),
-     and its `next` `Emitted U`: the identity mapping then binds `U` to the
-     source's places (`Mut Player in squad`), which Kotlin writes
-     through (the checker now refuses that, WP-Q's call 1). A
-     third root `u` was not added: it would be a new language-surface
-     choice for std's API.
-  5. **Rust: which structs take a hidden root is read off their declared
-     roots** (`slots::handed_roots`: roots no field holds as data), not off
-     their shape (`bundled_struct` no longer matches a step field alone):
-     a struct declaring no roots that keeps a step over its type
-     parameters takes none, and its call over the caller's places is
-     `rs-generic-proj:shape` (was `kept-callback`), as at the baseline
-     (`rs-generic-proj` refused it there too, through the iterator binding
-     declaring roots). One group per struct (its roots lie within one
-     another through the step), so `__R0_` only.
-  6. **Rust: a type variable under a struct's handed root is slotted**
-     (`Slotted::handed_vars`, `ModuleEmitter::slot_over_var`,
-     `CalleeSig.handed`), a member's result projecting only into handed
-     roots borrows no parameter (`FnDecl::borrows` cleared in
-     `read_fn_slots`), and a struct type whose handed root is bound to
-     places spells its type argument as that projection
-     (`with_handed_args`; a rootless instance as a rootless projection):
-     the emitted std code is the baseline's with `__B_`/`__b_` renamed.
-- **WP-S5's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-S5 entry):
-  1. **F-late's question 1 (a struct root holding no place is `None`) is
-     built as far as `Mapping` needed it**: a slot bound `None` keeps its
-     struct root as an empty link, shown and written `None` beside roots
-     that hold places (`Mapping<…>(squad, squad, None)`); a struct whose
-     roots are all `None` stays rootless; a written `Pair<Int, Int>(None,
-     None)` is still rootless, and no other site was swept for it.
-  2. **A position is in one container**: handles joined across roots
-     (`either(hurt, b)`, `pk(p, q)` over `squad` and `bench`) are a read-only
-     projection of them, `Mut` kept (`handle_as_proj`); so a write through
-     a consumed bare `T`'s join of two handles (`pk(p, q).hp = 4`, accepted
-     at the baseline) is now `proj-handle:several-roots`, as one through
-     `pick`'s `in ?r` slot already was.
-  3. **The joined result is linked to every argument that put a root in
-     the join** (`add_joined_root_links`), not only the one its type names
-     (`T in d`); conservative: a change to the list's root ends it.
-  4. **Rust renders only the identity lambda over the elements' root**
-     (`(q) -> q`: the closure answers the position it is handed); any other
-     callback answering a place there, and a root reached through a path,
-     is `rs-iter-place:call`. A mapping answering places of another root is
-     `rs-root-bundle:unsupported` (two bundles), where the baseline's
-     `rs-generic-proj` refusal no longer fires once `U` is slotted.
-  5. **A `for` over a pass whose `next` projects only over struct roots
-     the pass holds as `None` owns its element** (`answers_over_none_roots`),
-     so `mapping(…, (q) -> copy(q))` hands out values the loop may write.
-  6. **The `None` struct root is an empty link at four sites**
-     (`unify`, `subst_vars_in`, `substitute_links`, `fill_roots_in`): a
-     struct some of whose roots are `None` keeps its roots; one with all
-     unsaid is filled as before. No producer of a partly unsaid struct was
-     found, but none is asserted against.
-- **WP-S5 left**:
-  - **Rust: `mapping` answering places in a root apart from its
-    elements'** (`mapping(iter(squad), (q) -> b0)`, `b0` in `bench`) is
-    `rs-root-bundle:unsupported`, and one answering another place in the
-    elements' root (`(q) -> if c { q } else { q }`) is
-    `rs-iter-place:call`; Kotlin runs both.
-  - **`contains(hurt, b)` / `either(hurt, b)` across roots stay Rust
-    refusals** (`rs-generic-proj:shape`; `either`'s body is
-    `rs-loc:returns-non-anchor-handle`, as at the baseline).
-- **WP-S3 left**:
-  - ~~**Rust: the identity mapping writing its places**~~ (checked and
-    rendered on both backends since WP-S5: `Mapping`'s result has a root
-    of its own; COMPLETED.md's WP-S5 entry. Before, refused by the checker
-    since WP-Q, `fate-poison:loop-source`; WP-Q's agent's call 1)
-    (`mapping(iter(squad), (q) -> q)` then `p.hp = …`) was
-    `rs-generic-proj:kept-callback` (S2's call 5 settled so): rendering `U`
-    as the position needs `U`'s representation read off the handed root
-    and the loop handed the root (an attempt exempting `U` reached rustc,
-    E0277/E0308). Closed: the checker refuses it.
-  - **Rust: a rootless adaptor of the program's own** (fields keeping fn
-    values over `It`/`T`, no declared roots) is `rs-generic-proj:shape` for reads
-    too (an iterator binding declaring roots), as at the baseline; ~~the
-    checker accepts a write through its elements (WP-Q)~~ (refused since
-    WP-Q, `fate-poison:loop-source`).
-  - ~~An adaptor bound to a local and left unused, then a write to its source, fails rustc E0502~~: rendered (WP-X, COMPLETED.md's WP-X entry).
-  - **Found (not S3's; at the baseline too): an adaptor over `mapping`'s
-    owned results of a non-Copy type fails to resolve its `?Next`**
-    (`filtering(mapping(iter(words), (w) -> "${w}!"), (w) -> w != "b!")`,
-    `taking(mapping(…), 2)`: `implicit-resolve:no-fit`, the probe asking
-    `Mapping`'s `next` for a projection where it answers an owned `Str`);
-    over `Int` results it resolves (`seq.test.sv`).
-  - **Checker data**: `type!` judging `Mut Mapping<Mut ListIter<Mut
-    Player>(squad), Mut Player, Mut Player in squad, []>(squad, squad)`
-    against the reported type of the same spelling fails (a `type?`
-    annotation of it is "held by no annotation"); not chased (the case
-    asserts the loop element's type instead).
-- **WP-S4's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-S4 entry):
-  1. **The compiler comments that still say `canbe proj`** (check.rs,
-     types.rs, parser.rs, messages.rs, the Rust emitter's body.rs,
-     decls.rs, rooted.rs) are left to WP-P: each names what a site does for
-     "a slotted type variable" or "any type parameter" now, and rewording
-     one needs that site's reading checked, which a docs slice does not do.
-  2. **The docs say where the build is short of design §5.4**, rather than
-     describing the end state: Projections.md "Held and handed roots" says
-     a fn value's *type* does not hold its roots yet (WP-Q; rewritten as
-     built by WP-Q), and
-     LANGUAGE_SPEC [proj-type-var] says an unslotted `each_mut` of a
-     program's own checks (rule 2's refusal at the call is not built; Rust
-     refuses it, Kotlin runs it).
-  3. **`heal_all(ps: List<Mut Player in ?root>)`** stays slotted in
-     Projections.md "In a list": over a concrete element type there is no
-     type variable to bind the projection, so a slot is what lets one
-     function take owned players and places alike.
-- **WP-S4 found** (repros in tmp/ were deleted; the programs are quoted):
-  - ~~**A generic body reassigning an unannotated pick local in a loop fails
-    on both backends**~~ (WP-X2, COMPLETED.md: Kotlin runs it, Rust refuses
-    it `rs-loc:handle-rebound`; the annotated form stays
-    `rs-loc:returns-non-anchor-handle`): `fn largest<T>(list: List<T>, ?cmp: (a: T, b: T) ->
-    Int) -> (T in list)? => list { let best = get(list, 0) ?: return
-    None; for x in list { if cmp(x, best) > 0 { best = x } }; return best }`
-    over `List(3, 9, 1)`: kotlinc "'else' entry must be the last one in a
-    'when' expression" (the call `cmp(x, best)` emitted as a `when` with
-    two `else` arms, one for the narrowed `best`), rustc E0308 (`list[…] =
-    x.clone()`, the reassignment rendered as a write into the list).
-    Annotated `let best: T in list = …`, Kotlin runs it and Rust refuses
-    it ("a locator returns something other than a handle of its anchor").
-    A [backend-never-wrong] defect (the checker accepts both).
-  - ~~**A callback writing the elements of a list it also captures is
-    accepted**~~ (closed by WP-Q: a kept `List<Mut T>` parameter writes
-    what its argument reaches beside a fn value reaching it by name,
-    `proj-independent:shared`): `fn each_mut<T>(list: List<Mut T>, f: (x: Mut T) -> None)
-    -> None => list, f { for x in list { f(x) } }` called `each_mut(squad,
-    (p) -> { p.hp = size(squad) })` checks (slotted, `List<Mut T in ?root>`, too); Kotlin runs it, rustc fails (E0502, `&mut squad` beside
-    the closure's `&squad`). Projections.md "Function types and callbacks"
-    says it is refused ("a lambda cannot capture a root its call lends");
-    [proj-independent] sees only a parameter receiving the root `Mut`, not
-    a read-only list whose `Mut` elements a callback writes.
-- **WP-I's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-I entry):
-  1. *(Answered 2026-11-24, 5.i: std's runtime keeps `Send + 'static`; a
-     program's `canbe linear` host `T` is bound as a Salvo fn's. Built by
-     WP-I2.)*
-  2. *(Answered 2026-11-24, 5.ii (b): std's host locators answer
-     positions as program hosts do. Built by WP-I2.)*
-  3. **A host over a concrete element type stays refused on Rust**
-     (`rs-host-abi:concrete-element`, at the declaration, for a platform fn
-     and a platform-served effect member; Kotlin runs it): the user's
-     answer allowed rendering it generically (`T: Proj<R, Fighter>`) after
-     WP-S, but the same rendering is missing for Salvo fns (the
-     `total_ro` defect above), so it is left for both together.
-  4. **A slotted `List<Mut T in ?r>` group beside a writing callback
-     takes no root**, for a host as for a Salvo fn: a list of positions
-     given to it is `rs-pos-list:unsupported`.
-- **WP-I left**: `rs-host-abi:concrete-element` and std's runtime half of
-  `rs-host-abi:static` (ROOTS_BUILD_PLAN.md §6); a platform-handler member given a list of
-  positions is still `rs-pos-list:unsupported` (a generic member is refused
-  for every handler on Rust, so no member signature changed).
-- **WP-D's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-D entry):
-  1. **A type variable's own slot is no projection the fn answers**, for
-     every reader that asks which projections a signature answers or how
-     its overloads differ (`roots::own_slot_quals`: the innermost
-     `in …` over a slotted variable, written with slots only, none a
-     struct parameter's root): the result-root checks, the lend default,
-     the derived-return summary, the IR's `borrows`, `iter-yield-proj`'s
-     borrowness (read off the member's fn type), a `for` loop's `next`
-     borrowness (`fn_ret_emits_borrow`: without it an adaptor's owned
-     elements, `mapping`'s `Emitted (U in ?u)` at an owned `U`, read as
-     the source's), overload suffixes and
-     overload identity, ranking (`types::rank_patterns`), positions.rs.
-     That is what the lowering made of it, so nothing a program does
-     changed; WP-S, which reduces std's slots, is where it is revisited.
-     The one reader that counts it is deduction: returning `a: T in ?r`
-     as `-> T in ?r` answers `a`'s place (`pick`).
-  2. **Any other slot's roots are every parameter writing it**
-     (`roots::root_params`, `slot_params`; a parameter's answered slots,
-     `roots::answered_slots`, read in `in …` and in the position a
-     writable one became), where the lowering rooted a
-     result's slot at the *first* such parameter: the derived sources, a
-     derived-return call's view borrow, the IR's `borrows`,
-     `root_positions` (each lent argument's position, not only the first's)
-     and a locator's place. No golden, example or std output changed. The
-     derived-return summary (`FnDecl::derived_return`, one name) still
-     takes the first parameter writing the slot (positions.rs).
-  3. **positions.rs stays a syntax pass**, made slot-aware rather than
-     moved to types (WP-F keeps its marking): a slot counts as one root and
-     is never an anchor, and a variable's own slot is hidden from its rules
-     while it runs.
-  4. **`copy` and every fn value read their type with the slots taken
-     out** (`types::unslot`, `Checker::slots_unsaid`), the shape the
-     lowering gave, until fn types carry slots (WP-E).
-  5. **`It(?i)` is accepted by `validate_type`** (a type variable whose
-     value arguments are all binders), which the lowering used to clear.
-  6. **The ABI stamp changes, nothing else in `lib/platform`**: `salvo-abi`
-     hashes the platform signatures as written, which now keep their slots
-     (`T in ?root` where the lowered tree said `T`). Every host file's
-     stamp line changes; no declaration does.
-  7. **An unbound slot in a result over a concrete type** (`-> X in ?r`
-     with no parameter writing `?r`) is `proj-infer:return-no-source`, as
-     the lowering's rootless result was; over a type variable (`List<T>()
-     -> List<T in ?root>`) it is a variable's own slot and says nothing.
-  8. **A slot alone over a concrete element of a user struct's type
-     argument stays `proj-infer:struct-type-arg`** (`struct_arg_rooted`),
-     in a parameter as the lowering's rootless projection was, and now in a
-     result too, where the lowering had rooted it at the first parameter
-     (`-> Box<Str in ?r>`; no program had one). A type variable's own
-     slot there (`Box<T in ?r>`) is no projection, as before. Checker
-     data `places/nested_roots.sv#a_slot_alone_in_a_struct_type_argument_stays_refused`.
-     For the user: whether a slot in a user struct's type argument should
-     bind (it would need `root_bindings` through struct type arguments).
-  9. *(Rooting `iter fn` pass structs, deferred here to WP-F: built by
-     WP-F's first slice, COMPLETED.md.)*
-  10. **For the user: the plan's acceptance "the 'no links matches any'
-     wildcard gone" is not met**: the wildcard stays for the rootless
-     projections that remain (a temporary's, an unsaid struct root's, a
-     slot taken out of a fn value's type); WP-F and WP-E retire them (a
-     pass struct's field is rooted since WP-F's first slice).
-- **Left by WP-D** (owners named):
-  - *(`iter fn` pass structs rooted, the print and round-trip tests no
-    longer skipping `proj-type:rootless`: built by WP-F's first slice,
-    COMPLETED.md; a rooted pass struct is no Rust view, so neither the
-    presentation pass nor the `It(?i)` sweep was needed.)*
-  - **The rootless-matches-any leniency** (`types::chain_fits`,
-    `links_match_renamed`) stays: rootless projections no longer come from
-    a lowered slot, but still from a temporary, an unsaid struct root and
-    a slot taken out of a fn value's type, and (since WP-E) a fn type's
-    root by parameter bound out of it or dropped with an implicit. Owner
-    WP-F (§6; WP-E retired only the declared fn's and the lambda's unsaid
-    results).
-  - **`ImplicitParam::borrowed_arms` is dead** (check.rs; built in
-    `collect_implicits` and for a group's members, read nowhere; its doc
-    speaks of the lowered `Ty`). Found by WP-D's review; delete it, or give
-    it a reader that skips own slots (`roots::without_own_slots`). Owner:
-    whoever next touches implicits.
-  - **Gotcha for later packages**: every reader of a *written* signature
-    asking whether a result borrows must strip own slots
-    (`roots::without_own_slots`) and accept the position spelling
-    (`positions::is_projection`), or an owned binding reads as a borrow.
-- **WP-C3's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-C3 entry):
-  1. **A generic reply is a send**: once type variables bind projections,
-     `answer<T>(out: Reply<T>, x: T) { send(out, x) }` given a projection
-     reached an actor (the retired `held` rule had refused it). A call
-     binding a type variable that a parameter's `Reply<…>` mentions to a
-     projection is now `proj-send:view`, as std's `send` is
-     (`type_replies_with`), rather than refusing at the `waitfor` that
-     mints the reply. Checker data
-     `slots/free_binding.sv#a_generic_reply_refuses_a_projection`.
-  2. **The closure link is per argument, not per root**: a consumed
-     argument whose parameter shares a slot with the result (or the
-     writable argument), or which the target names as a root, gains no
-     link at all (`carried_by_signature`), even where only some of its
-     roots flow through the slot. Every std adaptor case keeps today's
-     links (they are linked by the moved-view path already).
-  3. **The closure link to a writable argument** is a container link
-     (`link_container`, as a list a call stores projections into), from the
-     argument's declaration on, and only for an argument that is a local
-     name (a field path, `h.thunks`, gains none). A writable argument's
-     link counts consumed arguments only (lent bare `x: T` from WP-S, review
-     9.3 B11).
-  4. **A handler's type argument "reaches a place"** when it names a root
-     other than the enclosing fn's own slots, or is (or holds) a
-     projection that names no root (`handler_arg_reaches_places`): a type
-     variable of the enclosing generic body, and `T in root` over the
-     body's own slot, are accepted (the `use` ends inside the call and the
-     body cannot change the slot's root), while a projection into one of
-     the body's own parameters is refused (the body may change it while the
-     `use` lives). Checked in `check_handler_construction`, so `use`,
-     `with` items and `spawn` constructions all take it.
-  5. **The Rust predicate over effect members** counts every member
-     parameter as a value parameter (`ir::Member` records no implicit
-     count): an implicit over a member's own type variable makes it held
-     where the checker read it as lent. No program reaches it (no std or
-     test effect member has its own type parameter bound to a projection).
-     ~~§6 row, until WP-J~~: fixed by WP-J1 (`ir::Member.implicit_params`).
-  6. **`declares_roots`** (the retired rule's only reader) is deleted from
-     check.rs; the Rust predicate has its own, reading `Named.roots` and the
-     structs' `Field.root_slots`.
-
-- **Found by WP-C3's review** (not fixed; each also reachable before C3
-  through a slotted signature or a direct call, so an existing class that
-  free binding reaches by one more route):
-  - ~~**A fn value given to an effect member is not held by its handler**~~
-    (closed by WP-Q: a member consuming its argument, or a call handed the
-    `use`'s instance consuming one, makes the `use` hold it;
-    `fate-poison:handler`; checker data `places/held_roots.sv`):
-    `keep(() -> to_str(copy(get(squad, 0) ?: unreachable!())))` into a
-    handler whose `keep(t: () -> Str) => !t` stores `t` in its state, then
-    `remove_first(squad)` and a member reading the thunks, is accepted
-    (Kotlin reads the removed element). The same through a generic
-    `note<T>(xs: List<T>, ?to_str) [Log] => !xs { keep(() -> to_str(get(xs,
-    0) ?: return "none")) }` given `filter(squad, …)` (before C3 refused by
-    `proj-type-var:held` for the unslotted form, accepted for
-    `xs: List<T in ?r>`); on Rust the checker refuses moving a
-    projection there, and a lent `xs` meets the unowned defect of a fn
-    value added to a `Mut List<() -> Str>` (E0308) in the handler; Kotlin
-    runs it. Owner: WP-Q (a `use`
-    holds what its handler keeps: the held rule's handler case, as for its
-    constructor arguments).
-  - ~~**A closure stored through a field path gains no link**~~ (closed by
-    WP-Q: `link_closure_targets` follows the field path to its local):
-    `stash(get(ys, 0) ?: …, holder.thunks)` links nothing to `holder`
-    (`link_closure_targets` links a plain local only); calling the thunks
-    after `remove_first(ys)` is accepted (Kotlin reads the removed
-    element). Not refused before C3 either (`stash`'s `T` was not held).
-    Owner: WP-Q.
-  - ~~**The generic-reply refusal reads the written `Reply<…>`**~~ (closed
-    by WP-D: `Checker::replies_with` reads struct fields and aliases;
-    checker data
-    `slots/free_binding.sv#a_generic_reply_in_a_struct_or_alias_refuses_a_projection`).
-
-- **WP-X's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-X entry):
-  1. **Rendered where the rendering was local, refused otherwise**:
-     refused on Rust, Kotlin running them, are a kept lambda assigning a
-     capture (`rs-fn-field:writes-capture`: rendering it needs shared
-     mutable captures, `Arc<Mutex<…>>`), a `use` of a handler at the
-     enclosing fn's type variable (`rs-handle:generic-use`: a `'static`
-     handler cannot hold a borrow), an element of a read-only list
-     parameter lent `&mut` (`rs-canbe-proj:elem-written`, as the `for` form
-     already was) and an owned list at a concrete list of projections
-     (`rs-slot-root:concrete-element`: the generic rendering is the user's
-     answer for hosts, not built).
-  2. **What hands a fn parameter on** (`hands_on_a_fn_param`): an argument
-     at a callee that keeps its callbacks, at a consumed parameter not typed
-     as a fn (a bare `T`), or a `return` of a fn-typed result, through
-     lambdas capturing or calling it and the `let`s binding either; a
-     fixpoint over every fn of the program, so a call cycle answers as its
-     longest chain does. Over-approximate: a parameter so handed is owned
-     for every caller, as one returned is.
-  3. **An unused bound adaptor is dropped after its `let`** only for a
-     struct the bundle names (`names_bundled`, the predicate the `for`
-     pass's drop uses), so no other value is dropped early.
-  4. **A string literal is passed as `"…"` only where the result's roots
-     name the parameter** (`substr`, `get` over a string), which leaves
-     every other `&String::from(…)` (and every golden) as it was.
-  5. *(Answered 2026-11-24: [fn-param-const] extends to lambdas, and
-     `kt-lambda-param-var` retired; built by WP-X2, COMPLETED.md.)*
-  6. **One commit for X1, X2 and X4**: the slices share `body.rs` and
-     `messages.rs`, and the repository stages whole files.
-- **WP-X left**: all five closed by WP-X2 (COMPLETED.md's WP-X2 entry):
-  an untyped lambda parameter with nothing expected is refused
-  (`fn-lambda:untyped-param`); `h4(a, copy)` runs on Kotlin and is
-  `rs-slot-root:element` on Rust; `next = step` runs on both;
-  `largest` runs on Kotlin and is `rs-loc:handle-rebound` on Rust; the
-  call cycle is `rs-fn-field:recursive-callback` on Rust.
-- **WP-X2's agent's calls** (roots-in-types build), to confirm
-  (COMPLETED.md's WP-X2 entry):
-  1. **An untyped lambda parameter at a call waits for the call**: the
-     refusal is pending while `select_among` types the arguments and is
-     reported only if the call resolves with no new diagnostic, so a
-     failed call (`call-resolve:no-overload`) or overloads disagreeing on
-     the lambda (`fn-overload-rank:lambda-untyped`) stays one diagnostic.
-     A bare type parameter (`ident((x) -> x)`) is no fn type: refused.
-  2. **`largest` is refused on Rust, not rendered**
-     (`rs-loc:handle-rebound`): a local holding a position assigned whole
-     is the position, bound once by a `let` (`let __h3__: usize`), and
-     rebinding it would need the binding `mut` at every site that binds a
-     handle and the value's position (a locator's walk element,
-     `loc_index`). Before, it rendered as a write through the position.
-     Any whole assignment to a handle local is refused (none ran before:
-     each wrote into the container).
-  3. **A handle and a borrow of one source join as the borrow**
-     (`join_narrowed`, `handle_as_proj`): `get`'s `ref` on one path and a
-     `for` element's `proj` on another dropped both qualifiers (`T`), which
-     made `best` `T | T in list` in the loop and the IR's two `else` arms.
-  4. **`h4` is refused on Rust** (`rs-slot-root:element`, the existing
-     id): a union of a slot over `T` and bare `T` (`-> T in ?s | T`, in the
-     result or a fn type's) now counts as a top-level slot occurrence, so
-     `top_rep` judges the call and refuses the bare arm, as it does a
-     consumed bare `T`. Rendering it needs the owned arm's representation
-     apart from `T`'s.
-  5. **The `next = step` gap was a premature binding**: the fill, one
-     generic candidate, was read back before the walk argument was typed
-     and bound `It := ListIter<Mut ?>`; a read-back binding mentioning
-     `?` is no longer taken (`learn_from_implicits_with`), so the
-     argument binds `It` and the fill then teaches `T`.
-  6. **The recursion limit is refused, not rendered**
-     (`rs-fn-field:recursive-callback`): any fn value that is not a local
-     (a lambda, or a named fn, which Rust passes as a closure too) at a
-     fn-typed parameter of a callee keeping its callbacks that reaches the
-     caller back, from a caller generic over its callbacks or types.
-     Rendering such callbacks as `Arc<dyn Fn + Send + Sync>` is the
-     alternative left.
-  6b. **Left**: `refuse_recursive_callback` sees only top-level fns'
-     bodies and `FnRef::Decl` calls: a cycle of kept callbacks through a
-     handler or actor member (`MemberCall`, `HandlerCall`; member bodies
-     keep `FnState::fn_id` `None`) still reaches rustc's recursion limit
-     with no Salvo id. Not reproduced.
-  7. **The Rust lambda-parameter rebinding is gone with [fn-param-const]**
-     (`free_params`, `pos_rebind`): a call-site callback's position copy is
-     `let q: usize = *q`, no longer `mut`.
-
-**DECISION (raised by the orchestrator in the explicit-roots run, to
-design with the user): roots in the checker's types.** P1 built root slots
-as a syntax-level lowering onto the old `canbe proj` machinery
-(`salvo_syntax::roots`), because the checker's `Ty` carries no roots (a
-`proj` qualifier has none; roots live in fate links and the AST). That
-runs everything P1 needed, but the checker then reasons in the old model:
-a slot's identity is lost after lowering, so the `root = x` override, a
-slot bound to a set of roots, one slot shared by a fn type and its
-enclosing signature, and fn types naming their result's roots by
-parameter (the decided option (a) of R5's DECISION) have nothing to hang
-on. Options: (a) keep the lowering as the implementation and carry slot
-identity beside it (a side table from slot to the lowered opt-in and to
-the parameters naming it, consulted by overrides and call checks), with
-`Ty::Fn` gaining result root indices as its own small change; (b) make
-roots part of `Ty` (a `proj` qualifier carries a root set, slots are type
-variables over roots, `Ty::Fn` names its result's roots), retiring the
-lowering and most of the fate-link root inference. Agent's lean: (b) is
-the model the user asked for and makes the remaining pieces direct; it is
-a change to the type representation, so it is designed with the user
-first (standing rule). The explicit-roots run continues with the pieces
-that do not need it and leaves the override, slot root sets and fn-type
-result roots unbuilt.
+The explicit-roots run (P1–P6, 2026-11-18 to 2026-11-21) built the
+model of 2026-11-18 (COMPLETED.md "Design record: roots in types", "The
+model of 2026-11-18") as a lowering onto the old opt-in, then stopped for
+roots in the checker's types. What its packages left, and the R-batch's
+items, follow as they were recorded; where the roots-in-types build closed
+one, its entry says so.
 
 **Built 2026-11-18 (P3, COMPLETED.md, [proj-write-claims]):** point 18
 (a write through a projection mutates every real link of its chain; the
@@ -7750,8 +5338,8 @@ nor hides this.
 
 ## Recorded, not scheduled
 
-- **A by-name capture handed too** (user likes it, later; ROOTS_IN_TYPES.md
-  §5.4 "Parked"): a by-name capture whose root is also handed through a
+- **A by-name capture handed too** (user likes it, later; the roots-in-types
+  record §5.4 "Parked", COMPLETED.md): a by-name capture whose root is also handed through a
   parameter slot could be handed too (`(q) -> q.hp < squad[0].hp`
   against `x: T in ?l` with `?l := squad`), rather than held.
 

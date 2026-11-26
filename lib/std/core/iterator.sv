@@ -103,9 +103,9 @@ export fn finished() [] -> Finished {
 // tells a combinator what the iterator yields.
 //
 // **Borrowed or owned elements.** An iterator that walks existing data,
-// such as a list's, emits borrows of it: it declares `: Next<self, T in _>`,
-// so nothing is copied as it is read, and whoever stores an element copies
-// it. One that computes its elements, such as a range, declares
+// such as a list's, emits borrows of it: `ListIter<T>(l)` declares `: Next<self,
+// T in l>`, so nothing is copied as it is read, and whoever stores an element
+// copies it. One that computes its elements, such as a range, declares
 // `: Next<self, T>` and hands them over. A function asking for
 // `?Next<It, T>` accepts either.
 //

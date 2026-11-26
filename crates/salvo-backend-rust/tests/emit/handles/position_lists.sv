@@ -44,7 +44,7 @@ fn heal_first(squad: Mut List<Mut Player>) -> None {
 }
 
 //--- a_canbe_proj_fn_takes_its_root_alongside
-// [rs-canbe-proj] A `canbe proj` fn over `List<T>` is emitted once, with a
+// [rs-canbe-proj] A fn over a slotted `List<T in ?root>` is emitted once, with a
 // hidden root and `T` read through `Proj`; a list of positions passes its
 // root, a list of owned values `()`.
 struct Player canbe Mut { name: Str, hp: Int }

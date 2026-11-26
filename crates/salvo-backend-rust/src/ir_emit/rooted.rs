@@ -1,4 +1,5 @@
-//! [rs-canbe-proj] One shape for a `canbe proj` fn: it is emitted once,
+//! [rs-canbe-proj] One shape for a fn over a slotted type parameter (one
+//! written under a root slot, `List<T in ?root>`): it is emitted once,
 //! generic over how its list's elements are held. Each type parameter that
 //! a list parameter holds as its element (`xs: List<T>`) takes a hidden
 //! root alongside (`__r0_: &__R0_`) and the bound `T: Proj<__R0_, __E0_>`:
@@ -63,10 +64,11 @@ pub(crate) fn list_elem(t: &Ty) -> Option<&Ty> {
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-canbe-proj] The type parameters of `f` that take a root
-    /// alongside. A parameter qualifies when it says `canbe proj`, a list
-    /// parameter holds it as its element, and every callback over it can be
-    /// rebound: it takes the element bare (`(x: T)`, `(x: Mut T)`, lent),
-    /// answers no `T`, and is an ordinary lent callback. Locators render as
+    /// alongside. A parameter qualifies when it is written under a root slot
+    /// (`Shared::slotted_vars`), a list parameter holds it as its element,
+    /// and every callback over it can be rebound: it takes the element bare
+    /// (`(x: T)`, `(x: Mut T)`, lent), answers no `T`, and is an ordinary
+    /// lent callback. Locators render as
     /// their path, and a fn keeping its callbacks takes them `impl Fn`, so
     /// neither is rooted. A writing callback must be the only one over `T`.
     pub fn rooted_vars(&self, f: &FnDecl) -> Vec<Rooted> {

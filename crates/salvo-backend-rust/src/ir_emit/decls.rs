@@ -1354,7 +1354,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let is_main = f.name == "main" && recv.is_none() && f.id.kind() != salvo_core::DeclKind::QualifierFn;
         let mutated = super::body::assigned_roots(f.body.as_ref());
         let mut params = self.s.unalias_params(&f.params);
-        // [rs-canbe-proj] A `canbe proj` parameter a list holds takes its
+        // [rs-canbe-proj] A slotted type parameter a list holds takes its
         // root alongside, and its callbacks take the element.
         let orig_params = params.clone();
         if !rooted.is_empty() {

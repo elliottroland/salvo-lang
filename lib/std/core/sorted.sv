@@ -388,7 +388,7 @@ export fn eq<K !canbe Mut, V>(a: SortedMap<K, V>(?cmp), b: SortedMap<K, V>(?cmp)
     }
     for { key, value } in a {
         // Written out: inferred from the borrowed key, `K` would be bound to
-        // `K in _` (ROADMAP §0bv).
+        // the projection `K in a` (ROADMAP §0bv).
         let theirs = get<K, V>(b, key)
         if theirs is None {
             return false

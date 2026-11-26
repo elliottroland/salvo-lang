@@ -513,7 +513,7 @@ Conventions:
     sound because the checker proved exhaustiveness).
 * [kt-mixed-arg] [proj-mixed] [proj-mixed-eq] **A mixed value given where the
   call binds its type variable to the element is passed as its arm's
-  value** (WP-KT of ROOTS_BUILD_PLAN.md; `ModuleEmitter::mixed_elem_args`,
+  value** (WP-KT of the roots-in-types build; `ModuleEmitter::mixed_elem_args`,
   `mixed_elem`, `mixed_value` in `ir_emit/mod.rs`, from `call`). A mixed
   union (`Str in xs | Str`, arms alike but for a projection, which
   Kotlin renders alike: `Union2<String, String>`) keeps its two wrappers,

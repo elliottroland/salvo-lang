@@ -2897,17 +2897,24 @@ held: an owned element, a borrow and a position are all a Rust `T`, and the
 function takes one hidden root for each group of slots whose values its
 body holds. Slots that lie within one another, as an iterator's `?e` lies
 within its `?i`, are one group. The caller passes the root the positions
-are in, or `()` when the values hold none, so the same function serves
-`map(names, …)` and `map(hurt, …)`:
+are in, or `()` when the values hold none, so the same function serves a
+list of owned values and a list of places. For `fn names<T>(xs: List<T in
+?root>, ?to_str: (T) -> Str) -> Str`:
 
 ```rust
-// abridged from the generated std: `e_` is the effects, `__r0_` the root
-pub fn map__List_Fn_<T: Proj<__R0_, __E0_>, U, E, __R0_: ?Sized, __E0_: ?Sized>(
-    e_: &E, list: &Vec<T>, f: &mut dyn FnMut(&E, &__E0_) -> U, __r0_: &__R0_) -> Vec<U>
+// `__r0_` is the hidden root
+pub fn names<T: Clone + Proj<__R0_, __E0_>, __R0_: ?Sized, __E0_: ?Sized>(
+    xs: &Vec<T>, to_str: &mut dyn FnMut(&__E0_) -> String, __r0_: &__R0_) -> String
 
-// map(hurt, (p) -> copy(p.name)), abridged: `hurt` holds positions, its root is `squad`
-map__List_Fn_::<usize, String, (), Vec<Player>, Player>(&(), &hurt, &mut |_, p| p.name.clone(), &squad)
+// names(hurt, to_str = (p) -> p.name), abridged: `hurt` holds positions, its root is `squad`
+names::<usize, Vec<Player>, Player>(&hurt, &mut |p| p.name.clone(), &squad)
+// names(words): owned strings, the root `()`
+names::<String, (), _>(&words, …, &())
 ```
+
+std's sequence functions (`map`, `filter`) write no slot, so a list of
+places reaches them as a type variable bound to the places, with callbacks
+built at the call instead.
 
 A function over a list rebinds each callback on entry, so the callback
 sees the element and the rest of the body is ordinary generic code. An
