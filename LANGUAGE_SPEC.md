@@ -12572,7 +12572,13 @@ between endpoints and delivers what arrives into the scheduler.
     detail. A binding that took ownership presents none: the language
     server drops the links such a binding made, by the IR's decision
     (`ir::analyze::drop_owned_fate_reads`, on a program the checker
-    accepts) [fate-move-mode]. Presentation-only today; `proj` is not part of the type
+    accepts) [fate-move-mode]; in a declaration the flow pass does not walk
+    (its file does not parse, its body has an error, its build failed) it
+    drops those of every binding that may take ownership
+    (`ir::Decision::undecided`), so the hover is the type `type?` reports
+    rather than a guess. A local whose type is written
+    (`let key: Str = b.value`) presents that type and no links (2026-11-26,
+    from the user's demo). Presentation-only today; `proj` is not part of the type
     system and cannot be written in source. Parameterized compiler
     qualifiers as *checked* signature vocabulary are the leading design
     for L7 (see COMPLETED.md, and ROADMAP.md for what is left of it).
@@ -19455,6 +19461,14 @@ replaced the working document TESTING.md).
     (`close_open_header`). Without it the parse error dropped the whole fn,
     so the receiver had no type and only the type-parameter fns were
     offered.
+  * **A receiver of the program's own struct, and a call already written**
+    (2026-11-26, the user's demo) [fn-member-call]: the receiver's type is
+    a key (`Parsing§main`) and a first parameter's the written name, so
+    they are compared by the written name (`typekey::plain`); before, only
+    std's types matched and the program's own fns were never offered after
+    a dot. With the cursor right after the dot of `parsing.skip()`, the
+    probe drops the call's argument list with the name: `parsing()` was a
+    call of the receiver, which then had no type.
   * **A namespace's members after its path** (2026-11-13, the demo's TODO)
     [mod-namespace] [name-dot]: after a dot that follows a capitalized path
     (`Json.`, `Outer.Inner.`), completion offers the next segment of every

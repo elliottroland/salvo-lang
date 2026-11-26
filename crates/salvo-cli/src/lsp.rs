@@ -2374,6 +2374,15 @@ impl Server<'_> {
         while patch_end < bytes.len() && (bytes[patch_end].is_ascii_alphanumeric() || bytes[patch_end] == b'_') {
             patch_end += 1;
         }
+        // [lsp-completion] [fn-member-call] A dot call already written
+        // (`parsing.|skip_whitespace()`): its argument list goes with the
+        // name, or the probe would read `parsing()`, a call of the receiver,
+        // and the receiver have no type. An unclosed list stays.
+        if dot && bytes.get(patch_end) == Some(&b'(') {
+            if let Some(close) = closing_paren(bytes, patch_end) {
+                patch_end = close + 1;
+            }
+        }
         // [lsp-completion] [when-exhaustive] A line that can only be an arm
         // head — blank, or a partial `is …` with no `{` yet — may be inside a
         // `when`'s braces. A partial head is cut whole from the probe buffer:
@@ -2626,7 +2635,7 @@ impl Server<'_> {
             }
             let rank = if dot {
                 match (&receiver, &f.receiver) {
-                    (Some(r), Some(p)) if r == p => "1",
+                    (Some(r), Some(p)) if salvo_core::typekey::plain(r) == p => "1",
                     (_, _) if f.generic_receiver => "2",
                     _ => continue,
                 }
@@ -3608,8 +3617,81 @@ fn close_open_header(mut probe: String, line_start: usize) -> String {
     probe
 }
 
-/// [lsp-completion] The type name a receiver of type [ty] matches a first
-/// parameter by: the base, without qualifiers or a module key.
+/// [lsp-completion] The offset of the `)` closing the `(` at [open], past
+/// nested parentheses and braces, string and character literals and `//`
+/// comments; `None` when it is not closed before the enclosing block is, or
+/// a literal is left open (as the lexer reads it, at the end of its line).
+fn closing_paren(bytes: &[u8], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut braces = 0usize;
+    let mut i = open;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' => braces += 1,
+            // The enclosing block closes first: the list is not closed.
+            b'}' if braces == 0 => return None,
+            b'}' => braces -= 1,
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'"' | b'\'' => i = literal_end(bytes, i)?,
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// [lsp-completion] The offset of the quote closing the string or character
+/// literal opened at [open], past escapes and a string's `${…}`
+/// interpolations; `None` when the line ends first.
+fn literal_end(bytes: &[u8], open: usize) -> Option<usize> {
+    let quote = bytes[open];
+    let mut i = open + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\n' => return None,
+            b'\\' => i += 1,
+            b'$' if quote == b'"' && bytes.get(i + 1) == Some(&b'{') => {
+                let mut depth = 0usize;
+                i += 1;
+                while i < bytes.len() {
+                    match bytes[i] {
+                        b'{' => depth += 1,
+                        b'}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        b'"' | b'\'' => i = literal_end(bytes, i)?,
+                        b'\n' => return None,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            q if q == quote => return Some(i),
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// [lsp-completion] The type a receiver of type [ty] matches a first
+/// parameter by: the base, without qualifiers, as its key (`struct_fields`
+/// reads the module in it; a first parameter is matched by
+/// `typekey::plain`, the name it is written as).
 fn receiver_name(ty: &Ty) -> Option<String> {
     match ty {
         Ty::Named { name, .. } => Some(name.clone()),
@@ -5102,6 +5184,30 @@ pub fn position_to_offset(text: &str, position: Position) -> u32 {
         units += c.len_utf16() as u32;
     }
     text.len() as u32
+}
+
+#[cfg(test)]
+mod closing_paren_tests {
+    use super::closing_paren;
+
+    // [lsp-completion] The argument list a dot-call probe cuts.
+    #[test]
+    fn the_list_ends_where_the_lexer_says() {
+        fn at(text: &str) -> Option<&str> {
+            closing_paren(text.as_bytes(), text.find('(').unwrap()).map(|i| &text[..=i])
+        }
+        assert_eq!(at("skip()"), Some("skip()"));
+        assert_eq!(at("skip(f(1), 2) + 1"), Some("skip(f(1), 2)"));
+        assert_eq!(at("skip(\")(\", ')') x"), Some("skip(\")(\", ')')"));
+        assert_eq!(at("skip(\"a ${g(\"b)\")} c\") x"), Some("skip(\"a ${g(\"b)\")} c\")"));
+        assert_eq!(at("skip(1, // don't (\n 2) x"), Some("skip(1, // don't (\n 2)"));
+        assert_eq!(at("skip({ 1 }) x"), Some("skip({ 1 })"));
+        // Not closed: before the block closes, at the end of the text, or
+        // with a literal left open on its line.
+        assert_eq!(at("skip(\n}\nfn f(x) {}"), None);
+        assert_eq!(at("skip(1, 2"), None);
+        assert_eq!(at("skip(\"ab\nlet x = \")\""), None);
+    }
 }
 
 #[cfg(test)]

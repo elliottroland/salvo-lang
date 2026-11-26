@@ -159,6 +159,57 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — Two LSP defects from the user's demo: a written local's hover, and dot completion over the program's structs ([fate-link] [fate-move-mode] [lsp-completion] [fn-member-call])
+
+The user's JSON demo (`demo/demo.sv`, `next_object`) showed both.
+
+- **Hover said `Str in next_key` over `let key: Str = next_key.value`**,
+  where `type?(key)` says `Str`. Cause: the hover renders a local with
+  fate links (`Checked::fate_reads`) as a projection of its roots, and the
+  only pruning was the IR's: `drop_owned_fate_reads` removes the links of
+  a binding the flow pass decided takes ownership. The user's file held a
+  `const` line, a parse error, and a parse-broken file's bodies are not
+  built (`ir::analyze` gates the whole file), so nothing was decided and
+  every link stood; in a parsing file `key` (later moved into `put`)
+  hovered `Str`, and the same annotated binding left unmoved hovered `Str
+  in b` there too. Fixes: a local whose type is written records no
+  presentation links, at its declaration or at its reads
+  (`annotated_locals`, in the `Let` arm and `check_ident`), so it hovers
+  as its written type; and in a declaration the flow pass did not walk (a
+  parse-broken file, a body with a checker error, a failed build — the
+  review found the second) the links of every binding that may take
+  ownership are dropped (`ir::Decision::undecided`, filled in
+  `analyze_with` from the gate and read by `drop_owned_fate_reads`), so an
+  undecided binding hovers as the type `type?` reports. An unwritten binding that cannot take
+  ownership (a kept parameter's field) still hovers `Str in b`. The "else
+  branch" the user saw it in: every identifier of the two lines was
+  hovered; only `key` (at its declaration and at its reads) said `Str in
+  next_key`. `_` in `?: return _` hovers as the error arms and `next_key`
+  as `Ok Json.Str`, before and after.
+- **No `skip_whitespace` after `parsing.`.** Two causes. The receiver's
+  type is a key (`ParsingJson§main`) and the completion index holds a
+  first parameter's written name, compared with `==`: only std's types
+  (whose keys are plain) ever matched, so the program's own fns were
+  never offered after a dot on its own structs. Compared by
+  `typekey::plain` now. And with the cursor right after the dot of an
+  already-written call (`parsing.|skip_whitespace()`), the probe buffer
+  dropped the name and kept `()`, so it read `parsing()`, a call of the
+  receiver, which then had no type (no fields either): the argument list
+  is cut with the name now (`closing_paren`).
+- Tests: `hover_shows_a_locals_written_type`,
+  `hover_shows_no_undecided_projection`,
+  `completion_offers_uniform_calls_over_the_programs_structs`
+  (`lsp_tests.rs`); `closing_paren_tests` in `lsp.rs` (comments, literals
+  and interpolations, a list left open).
+- **Found, not fixed — one parse error hides a file's other diagnostics.**
+  The parser recovers at statement level (`parse_stmt_list` skips a bad
+  statement to the next line, `recover_to_item_start` a bad item), and the
+  file is still checked, so hover and completion work. But
+  `analysis.rs` drops every resolution and checker diagnostic of a file
+  with a parse error, and `ir::analyze` gates the whole file
+  (`gate.break_file`), so the editor shows the parse error alone. Scoping
+  both to the item holding the error is ROADMAP §0cf.
+
 ### 2026-11-26 — A struct handing its fns places of several roots takes them as one bundle on Rust (U7 of the 2026-11-26 batch; the model's point 16 ("Design record: roots in types"), [rs-root-bundle] [rs-slot-root])
 
 **User decision D7 (2026-11-21, decided 2026-11-26), as ROADMAP §0ce had

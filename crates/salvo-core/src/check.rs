@@ -15303,8 +15303,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.out.narrowed_reads.insert(self.key(id.span), NarrowedRead { stored: declared, by: NarrowBy::Flow });
             }
             // Expose the fate links of derived-variable reads for
-            // tooling (`proj` presentation) [fate-link].
-            if !links.is_empty() {
+            // tooling (`proj` presentation) [fate-link]; a local whose
+            // type is written presents that type.
+            if !links.is_empty() && !self.annotated_locals.contains(&var_id) {
                 let reads: Vec<FateRead> = links
                     .iter()
                     .map(|l| FateRead {
@@ -31670,6 +31671,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if let Some(v) = self.lookup(&id.name) {
                             self.annotated_locals.insert(v.id);
                         }
+                        // [fate-link] The written type is what the local
+                        // presents: tooling shows no `proj` of its links.
+                        let at = self.key(id.span);
+                        self.out.fate_reads.remove(&at);
                     }
                 }
                 // [proj-root-subst] The consistency check of a `let`'s

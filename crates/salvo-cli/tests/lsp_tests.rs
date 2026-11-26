@@ -5146,3 +5146,168 @@ fn main() [use] {
     let h = hover(&mut lsp, 2, &uri, 10, 12);
     assert!(h.starts_with("```salvo\nPair<Str, Int>(xs, ys)\n```"), "{h}");
 }
+
+/// Opens `source` as `main.sv` of a fresh project under the test's scratch
+/// directory `dir`; returns the server, the document's URI and its first
+/// diagnostics.
+fn open_main(dir: &str, source: &str) -> (Lsp, String, Value) {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(dir);
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("main.sv"), source).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    (lsp, uri, params)
+}
+
+/// [fate-link] [doc-hover-narrowed] A local whose type is written hovers as
+/// that type, as `type?` reports it, whatever it was bound from: the
+/// annotation, not the fate links, is what it presents. An unwritten one
+/// bound from a kept parameter's field is a projection of it.
+#[test]
+fn hover_shows_a_locals_written_type() {
+    let source = "\
+struct Box { value: Str }
+
+fn make() -> Box? {
+    return Box { value: \"x\" }
+}
+
+fn kept() -> Int {
+    let b = make() ?: return 0
+    let key: Str = b.value
+    return key.size()
+}
+
+fn moved() -> Str {
+    let b = make() ?: return \"\"
+    let key: Str = b.value
+    return key
+}
+
+fn param_field(b: Box) -> Int {
+    let key: Str = b.value
+    let view = b.value
+    return key.size() + view.size()
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_written_type", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    let ty_line = |h: &str| h.lines().nth(1).unwrap_or("").to_string();
+    // `key` at its declaration and at its read, in each fn.
+    for (id, line, ch) in [(2, 8, 8), (3, 9, 11), (4, 14, 8), (5, 15, 11), (6, 19, 8)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(ty_line(&h), "Str", "{line}:{ch}: {h}");
+        assert!(!h.contains("shares fate"), "{line}:{ch}: {h}");
+    }
+    let h = hover(&mut lsp, 7, &uri, 20, 8);
+    assert_eq!(ty_line(&h), "Str in b", "{h}");
+}
+
+/// [fate-move-mode] Where the flow pass walks no body (a file that does not
+/// parse, a fn with a type error) it decides no binding's mode, so one that
+/// may take ownership presents its type alone (it may well own its value),
+/// a written type is shown as written, and one that cannot take ownership
+/// (a kept parameter's field) is still a projection.
+#[test]
+fn hover_shows_no_undecided_projection() {
+    let head = "\
+struct Box { value: Str }
+
+fn make() -> Box? {
+    return Box { value: \"x\" }
+}
+
+fn moved() -> Str {
+    let b = make() ?: return \"\"
+    let key = b.value
+";
+    let broken = head.to_string() + "    let other: Str = b.value
+    return key
+}
+
+fn param_field(b: Box) -> Int {
+    let view = b.value
+    return view.size()
+}
+
+fn broken() {
+    const x = 1
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_broken_file", &broken);
+    assert!(!params["diagnostics"].as_array().unwrap().is_empty(), "the parse error: {params}");
+    for (id, line, ch) in [(2, 8, 8), (3, 9, 8), (4, 10, 11)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(h.lines().nth(1), Some("Str"), "{line}:{ch}: {h}");
+    }
+    let h = hover(&mut lsp, 5, &uri, 14, 8);
+    assert_eq!(h.lines().nth(1), Some("Str in b"), "{h}");
+    let mistyped = head.to_string() + "    let n: Int = \"no\"
+    return key
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_mistyped_fn", &mistyped);
+    assert!(!params["diagnostics"].as_array().unwrap().is_empty(), "the type error: {params}");
+    for (id, line, ch) in [(2, 8, 8), (3, 10, 11)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(h.lines().nth(1), Some("Str"), "{line}:{ch}: {h}");
+    }
+}
+
+/// [lsp-completion] [fn-member-call] After the dot of a value of the
+/// program's own struct, its fields and the program's fns taking it first
+/// are offered — a struct with roots (`Parsing(?s)`) and a `Mut` receiver
+/// included, a fn declared further down too — and with a call already
+/// written after the dot (`parsing.|skip()`), the same list. A field's own
+/// type's fns follow its dot.
+#[test]
+fn completion_offers_uniform_calls_over_the_programs_structs() {
+    let source = "\
+struct Parsing(s) canbe Mut {
+    str: Str in s
+    pos: Int
+}
+
+fn go(parsing: Mut Parsing(?s)) -> Int {
+    parsing.skip()
+    return parsing.str.size()
+}
+
+fn skip(parsing: Mut Parsing(?s)) -> Int {
+    return parsing.pos
+}
+
+fn peek(parsing: Parsing(?s)) -> Int {
+    return parsing.pos
+}
+
+fn twice(n: Int) -> Int {
+    return n + n
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_completion_uniform", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    // Right after the dot of `parsing.skip()`, and inside `skip`.
+    for (id, ch) in [(2, 12), (3, 14)] {
+        let labels = completion_labels(&mut lsp, id, &uri, 6, ch);
+        for want in ["str", "pos", "skip", "peek", "go"] {
+            assert!(labels.iter().any(|l| l == want), "{want} at 7:{ch}: {labels:?}");
+        }
+        assert!(!labels.iter().any(|l| l == "twice"), "{labels:?}");
+    }
+    // After `parsing.str.`: Str's fns.
+    let labels = completion_labels(&mut lsp, 4, &uri, 7, 23);
+    for want in ["size", "char_at"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    assert!(!labels.iter().any(|l| l == "skip"), "{labels:?}");
+}

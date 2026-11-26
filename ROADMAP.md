@@ -628,6 +628,33 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
+### 0cf — One parse error hides a file's other diagnostics (found 2026-11-26, the user's demo)
+
+A `const` line (not yet syntax) in `demo/demo.sv` left the editor showing
+that parse error alone. The parser already recovers at statement level
+(`parse_stmt_list` skips a bad statement to the next line;
+`recover_to_item_start` a bad item), and the file is resolved and checked,
+so hover and completion work. What hides the rest: `analysis.rs` drops
+every resolution and checker diagnostic of a file with a parse error
+(`checked.errors.retain(|d| !parse_broken.contains(&d.file))`), and
+`ir::analyze::analyze_with` gates the whole file (`gate.break_file`), so
+no ownership finding either. The plan: scope both to the item (top-level
+declaration) whose span holds the error — the dropped statement's names
+cascade inside that item only — by handing the parse errors to
+`Gate::new` as the checker's are (it already breaks the item an error
+lies in) instead of `break_file`, and the hover's undecided-links drop
+(`Decision::undecided`) follows the gate by itself. A small change (the
+filter, the gate call, an LSP test, a CLI `analyze` test); the risk is a
+recovered item spilling into the next (an unclosed `{`), which
+`recover_to_item_start` already bounds.
+
+Left beside it (the same fix, 2026-11-26): dot completion matches a
+receiver to a fn's first parameter by the name the parameter is written
+as (`typekey::plain` of the receiver's key), so a struct named like a
+type of another module is offered that type's fns too. Storing the first
+parameter's resolved key in `completion_index` and comparing keys closes
+it.
+
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)
 
 The roots-in-types build put a projection's roots into the checker's
