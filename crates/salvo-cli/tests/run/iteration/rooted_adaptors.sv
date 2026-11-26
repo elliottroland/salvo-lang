@@ -211,6 +211,142 @@ fn main() [use] {
 //= x
 //= y
 
+//--- a_mapping_answering_places_of_another_list
+// [rs-root-bundle] A mapping whose answers are in another list than its
+// elements hands its fns two roots: on Rust, one bundle per call, the tuple
+// of the two, unpacked by the closures the caller writes, handed on by the
+// generic fns it passes through (a program's own `walk`, std's `count`,
+// `filtering`, `taking`), and widened to three under a second mapping.
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn walk<It, T, [E]>(it: Mut It(?i), f: (x: T) [E] -> None, ?Next<It, T in ?e, [E]>) [E] -> None => it: Mut {
+    for x in it {
+        f(x)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 }, Player { name: "b", hp: 0 })
+    let bench = List(Player { name: "z", hp: 9 }, Player { name: "y", hp: 8 })
+    let team = List(Player { name: "t", hp: 4 })
+    let b0 = get(bench, 0) ?: return
+    let t0 = get(team, 0) ?: return
+    for p in mapping(iter(squad), (q) -> b0) {
+        println(p.name)
+    }
+    for p in mapping(iter(squad), (q) -> get(bench, q.hp) ?: q) {
+        println(p.name)
+    }
+    println("${count(mapping(iter(squad), (q) -> b0))}")
+    for p in filtering(mapping(iter(squad), (q) -> b0), (p) -> p.hp > 3) {
+        println("${p.name} ${p.hp}")
+    }
+    for p in mapping(mapping(iter(squad), (q) -> b0), (p) -> t0) {
+        println(p.name)
+    }
+    walk(mapping(iter(squad), (q) -> b0), (p) -> { println("walked ${p.name}") })
+    walk(taking(mapping(iter(squad), (q) -> b0), 1), (p) -> { println("took ${p.name}") })
+}
+//= stdout
+//= z
+//= z
+//= y
+//= z
+//= 2
+//= z 9
+//= z 9
+//= t
+//= t
+//= walked z
+//= walked z
+//= took z
+
+//--- a_programs_own_adaptor_answering_places_of_another_list
+// [rs-root-bundle] The same with a struct of the program's own declaring
+// three roots, its answers in a root of their own: walked by `for` and by a
+// generic fn of the program's.
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Swapping<It, T, U, [E]>(i, e, u) : Next<self, U in u, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    swap: (x: T in e) [E] -> U in u
+}
+
+fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> Emitted (U in ?u) | Finished => s: Mut {
+    let step = s.step
+    let x = step(s.src)
+    if x is Finished {
+        return finished()
+    }
+    let swap = s.swap
+    return emitted(swap(x))
+}
+
+fn swapping<It, T, U, [E]>(it: It(?i), swap: (x: T in ?e) [E] -> U in ?u, ?Next<It, T in ?e, [E]>) [] -> Mut Swapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !swap {
+    return Mut Swapping<It, T, U, [E]>(i, e, u) { src: it, step: copy(next), swap: swap }
+}
+
+fn names<It, T, [E]>(it: Mut It(?i), f: (x: T) [E] -> Str, ?Next<It, T in ?e, [E]>) [E] -> Str => it: Mut {
+    let out = ""
+    for x in it {
+        out = "${out}${f(x)}"
+    }
+    return out
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 }, Player { name: "b", hp: 0 })
+    let bench = List(Player { name: "z", hp: 9 }, Player { name: "y", hp: 8 })
+    for p in swapping(iter(squad), (q) -> get(bench, q.hp) ?: q) {
+        println(p.name)
+    }
+    println(names(swapping(iter(squad), (q) -> get(bench, q.hp) ?: q), (p) -> p.name))
+}
+//= stdout
+//= y
+//= z
+//= yz
+
+//--- a_bundle_of_several_roots_beside_other_captures
+// [rs-root-bundle] Beside the bundle's roots, a callback reads a place of
+// a list outside it (`t0` in `team`, captured as before), a closure a
+// struct keeps reads the place a mapping's bundle holds as a position
+// (`b0`, a copy of it), and a mapping's answers lie in a struct's field
+// (`club.members`, the root `club`).
+struct Player canbe Mut { name: Str, hp: Int }
+struct Club { members: List<Player> }
+struct Counter { f: (n: Int) -> Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 }, Player { name: "b", hp: 0 })
+    let bench = List(Player { name: "z", hp: 9 })
+    let team = List(Player { name: "t", hp: 4 })
+    let club = Club { members: List(Player { name: "c", hp: 2 }) }
+    let b0 = get(bench, 0) ?: return
+    let t0 = get(team, 0) ?: return
+    let c = Counter { f: (n) -> b0.hp + n }
+    for p in filtering(mapping(iter(squad), (q) -> b0), (p) -> p.hp > t0.hp) {
+        println(p.name)
+    }
+    println("${t0.name} ${size(team)}")
+    let f = c.f
+    println("${f(1)} ${size(bench)} ${b0.name}")
+    for p in mapping(iter(squad), (q) -> get(club.members, q.hp) ?: q) {
+        println(p.name)
+    }
+}
+//= stdout
+//= z
+//= z
+//= t 1
+//= 10 1 z
+//= a
+//= c
+
 //--- a_programs_own_rootless_adaptor_reads_on_kotlin
 // [rs-generic-proj] An adaptor declaring no roots, its fields keeping fn
 // values over the source: read through on Kotlin.

@@ -90,6 +90,18 @@ exists, and Kotlin never needs a path.
   takes no root: `T` is the borrow `&X` where every occurrence is read
   only, and the position where one is written (`pick::<usize>(&h1, &h2,
   …)`).
+- **A struct handing its fns places of several roots** (`[rs-root-bundle]`,
+  U7; the model's point 16): `mapping(iter(squad), (q) -> b0)` with `b0` in
+  `bench` hands its `f` places of `bench` and its step places of `squad`.
+  The bundle a call passes is then the tuple of the roots, chosen per call
+  (sorted by name, so every call over the struct's type makes the same
+  one): `&(&bench, &squad)`, of type `(&Vec<Player>, &Vec<Player>)`. The
+  generic fns and the struct's own members hand it on unread, as any
+  bundle; the closures the caller writes unpack it (`let bench =
+  __b_.0;`), and a read-only place they capture is held as its position in
+  its root, so no kept closure holds a borrow. The roots are shared
+  borrows only: the checker refuses a writable place of another root
+  there (a producer's callback capturing `Mut` data).
 - **A type variable no slot touches, bound to a projection**
   (`[rs-generic-proj]`, WP-J5), is what the caller holds: the borrow for a
   read-only projection (`count_owned::<&str>(&long)`), the position where

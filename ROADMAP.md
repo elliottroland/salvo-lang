@@ -646,10 +646,6 @@ before the build is at the end ("Before the build").
 Each item below was a question for the user, decided 2026-11-26, and is being built (batch U2–U7,
 `notes/batch-2026-11-26.md`); the package that builds it removes its entry.
 
-- **The root bundle** (user, 2026-11-21; decided 2026-11-26, being built
-  (batch U7)): `It(?i)` given a struct type with several roots
-  (`rs-slot-root:two-roots`) gets one parameter per call whose Rust type is
-  the tuple of the struct's roots, unpacked for the struct's own members.
 - *(Answered: `Map` gets no `Iter` instance for now, user 2026-11-24;
   added when a program needs one. Two temporaries are two roots, user
   2026-11-21: rebinding an inferred local to another temporary's
@@ -658,6 +654,31 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
 #### Open defects and gaps
 
 **Checker: roots and fate links.**
+
+- **A `let` of a mapping answering places of another list is an internal
+  error** (found by U7, 2026-11-26; both backends): `let b0 = get(bench, 0)
+  ?: return` then `let m = mapping(iter(squad), (q) -> b0)` reports
+  "internal error: the type of `m` (Mut Mapping<…>(squad, squad, bench))
+  names the root `bench`, which its fate links do not reach" (so does
+  `(q) -> get(bench, q.hp) ?: q`). The same mapping walked where it is made
+  (`for p in mapping(…)`, `walk(mapping(…), f)`) runs on both. The binding's
+  fate links miss the root the lambda's capture brings in. The Rust side
+  is ready for it (`tuple_made` checks a local is stepped over the bundle
+  it was made with).
+- **A program naming a compiler-generated implicit panics the checker**
+  (found by U7, 2026-11-26): a fn taking two `?Next<…>` implicits whose body
+  writes `copy(next__1)` (the second one's generated name) panics in
+  check.rs, "[name-table] `next__1` … resolution bound it to None, the
+  checker's scopes to Some(…)", instead of reporting an unknown name. Two
+  `?Next` implicits cannot be told apart in a body today.
+- **A lambda passed as an iterator's step does not fix the element type**
+  (found by U7, 2026-11-26): `fn chaining<I, J, T, [E]>(a: I(?i), b: J(?j),
+  sa: (s: Mut I(?i)) [E] -> Emitted (T in ?e) | Finished, sb: …)` called
+  `chaining(iter(squad), iter(team), (s) -> next(s), (s) -> next(s))`
+  leaves `T` unknown (`Emitted ?`), and both backends fail (kotlinc's
+  return type mismatch, Rust's "a value of type `?` reached rust code
+  generation") instead of the checker inferring `T` from the lambdas'
+  answers or asking for it.
 
 - **A locator over a struct's field is ended by a write to a sibling
   field** (found by U5, 2026-11-26; a false refusal, fns and effect
@@ -907,6 +928,22 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
 **Rust backend** (each refusal below is of a program the checker accepts
 and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
 
+- **A fn-typed parameter stored twice fails rustc** (found by U7,
+  2026-11-26; accepted, then rustc's E0382, a [backend-never-wrong] gap):
+  a struct literal `Mut Chaining<…>(i, j, e) { …, step_a: copy(next),
+  step_b: copy(next) }` in a fn taking `?Next<It, T in ?e, [E]>` renders
+  both fields as `std::sync::Arc::new(next)` over the one `impl Fn`
+  parameter, moved twice. `copy` of a fn value kept twice needs the
+  parameter bound into an `Arc` once and cloned.
+- **A fn over a struct handing its roots, not over `It(?i)`, is
+  `rs-generic-proj:shape`** (found by U7, 2026-11-26; one root or several):
+  `fn first_name<It, T, [E]>(m: Mut Mapping<It, T, Player, [E]>(?i, ?e,
+  ?u)) [E] -> Str` called `first_name(mapping(iter(squad), (q) -> q))` is
+  refused, "`It` is bound to `Mut ListIter<Player>(squad)`, which reaches
+  the caller's places, and the callee may keep a fn value over it": `It`
+  has no slot of its own there, so the predicates of [rs-generic-proj]
+  count it as a free variable bound to a type with roots.
+
 - **A locator writing through its own handle fails rustc** (found by U6,
   2026-11-26; accepted, then rustc's E0596, a [backend-never-wrong] gap):
   `fn firstp(ps: Mut List<Mut P>) -> (Mut P in ps)? => ps: Mut { let best =
@@ -922,8 +959,13 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   ("has its own generic parameters"), so no member is handed a walk of
   positions; reads render. The same holds of a concrete step fn
   (`own_step(p: Mut ListIter<Mut Player>(?l))`). Rendering it needs a
-  member generic in what it walks, dispatched with the positions' type
-  (or the root bundle, U7, through the handler). Repro:
+  member generic in what it walks, dispatched with the positions' type.
+  (U7 found such a member cannot be written yet on either backend: `fn
+  walk<It, T>(it: Mut It(?i), f: (x: T) -> None, ?Next<It, T in ?e>) =>
+  it: Mut, f` in an effect, called `walk(iter(squad), (p) -> { … })`, is
+  refused by the checker, "no `next` fits `?next: (Mut
+  ListIter<Player>(squad)) -> Emitted ? | Finished`": the member's
+  implicit does not bind `T`.) Repro:
   `crates/salvo-cli/tests/run/effects/members_hand_out_places.sv`'s
   Kotlin-only programs.
 
@@ -1026,11 +1068,43 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   `ufirst(uiter(hurt))` reports both `rs-generic-proj:shape` and
   `rs-canbe-proj:unsupported` (the inner walk is rendered before the outer
   call's plan is known; WP-S2 left).
-- **`mapping` answering other places** (WP-S5 left): one answering places
-  in a root apart from its elements' (`mapping(iter(squad), (q) -> b0)`,
-  `b0` in `bench`) is `rs-root-bundle:unsupported`, and one answering
-  another place in the elements' root (`(q) -> if c { q } else { q }`) is
-  `rs-iter-place:call`.
+- **`mapping` answering another place in its elements' root** (WP-S5
+  left; `(q) -> if c { q } else { q }`) is `rs-iter-place:call`. (One
+  answering places of another root renders since U7, the bundle of
+  several roots, [rs-root-bundle].)
+- **What the bundle of several roots leaves** (U7, 2026-11-26;
+  [rs-root-bundle] "Several roots in it"): it renders read-only roots that
+  are locals of the calling fn. Still `rs-root-bundle:unsupported`: such a
+  struct made inside a generic fn over its own slots or inside a callback
+  handed a bundle (`filtering(iter(squad), (q) -> count(mapping(iter(team),
+  (t) -> b0)) > q.hp)`, emit data
+  `iteration/rooted_adaptors.sv#a_bundle_of_two_roots_inside_a_callback_handed_one_is_refused`:
+  the callback is a kept closure and cannot hold the roots; rendering it
+  would hand the outer call's bundle the inner roots too), one in a kept
+  closure handed no bundle (`Counter { f: (n) -> count(mapping(iter(team),
+  (t) -> b0)) + n }`), and one over the parameters of a fn or handler
+  member whose signature names roots (`swapped(squad, bench) -> Mut
+  Mapping<…>(squad, squad, bench | squad)`: the struct crosses the
+  signature, where the caller's names would order the tuple). Emit data
+  for the four is in
+  `iteration/rooted_adaptors.sv`. Refused but unreachable today: such a
+  struct beside a walk of positions or written through (the checker
+  refuses a writable place of another root in a producer's callback), and
+  a local made over other roots stepped under a wider bundle (a `let` of
+  such a struct is the checker's internal error above). The
+  neighbouring refusals the bundle was meant for stay, each needing more
+  than the tuple: `rs-slot-root:two-roots` (`heal_both`: one variable's
+  positions in two lists, so a position would need a tag saying which
+  root, the "one of" position), `rs-slot-root:shared` (`zip_heal`: a
+  list-rooted fn takes one root per slot group at its declaration; sharing
+  one `&mut` root needs list-rooted fns to take the per-call bundle
+  instead, a change of their ABI), `rs-root-bundle:unsupported` at a call
+  of a fn with several slot groups (`two(iter(xs), iter(ys), f)`: the
+  caller would build each group's closures over its own root, or the
+  groups would merge into one tuple at the declaration), U4's
+  `rs-callback-as-is:owned-element` (no root involved: a generic fn walks
+  an owned list `&`), and U5's write through an effect member's step
+  (below; a member generic in what it walks is not dispatched on Rust).
 - **A writable top-level slot with one `Mut` parameter** (WP-J3 left):
   `first_of<T>(a: Mut T in ?r) -> Mut T in ?r` called `first_of(q)` with
   `q` taken by `get` and `is` is refused `rs-slot-root:position` and also
@@ -1246,7 +1320,7 @@ COMPLETED.md entry.
 | A write through a projection with several roots refused (`proj-handle:several-roots`) | WP-C2 | stays (no "one of" position) |
 | `rs-generic-proj:shape`'s cases (the position rendering's limits, a value holding writable projections without being one, kept closures over the caller's places, an owned place joined with a projection, two containers, a walk of positions through a temporary or with an unknown root) | WP-J5b, WP-S2r, WP-Q, WP-S1, WP-S2 | no planned remover |
 | `rs-generic-proj:two-reps` (a borrow beside positions) | WP-J5a | no planned remover (the read-only shape has a known conversion) |
-| A mapping answering places of another root: `rs-root-bundle:unsupported`; another answer in the elements' root: `rs-iter-place:call` | WP-S5 | no planned remover |
+| A mapping answering another place in the elements' root: `rs-iter-place:call` (places of another root: rendered by U7) | WP-S5 | no planned remover |
 | `Placed`'s third marker `Lent` not built (an owned element's place as a borrow has no marker); a read-only projection binding spells `Owned`; locators over other anchors answer their path | WP-J4 | no planned remover |
 | `rs-host-abi:concrete-element`; std's runtime half of `rs-host-abi:static` | WP-I | the generic rendering, after the build; the runtime half stays |
 | `rs-slot-root:two-roots` and `:shared` | WP-J3 | no planned remover |

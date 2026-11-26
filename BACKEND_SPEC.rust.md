@@ -1867,8 +1867,8 @@ the blanket rule:
   &usize, __b_| *__x0_`), the lambda reading and doing nothing; another
   answer in that root, or a root reached through a path, is
   `rs-iter-place:call`; a call putting the handed roots in different
-  places (a mapping answering places of another list) would need two
-  bundles and is `rs-root-bundle:unsupported`. A struct with
+  places (a mapping answering places of another list) hands them as one
+  bundle of several roots ([rs-root-bundle], "Several roots in it"). A struct with
   a fn-typed field over a declared root that it also holds as data renders
   as a borrowing struct (`Gate<'s_, T>`). In a fn with
   one group that takes a parameter, every fn type mentioning a type
@@ -1974,9 +1974,46 @@ the blanket rule:
     generic body hands it on without reading it. Positions stay `usize`
     (no `Pos` newtype): no generic body resolves through `Proj` over the
     bundle, so a position's impls and an owned element's never meet.
+  * **Several roots in it** (U7, 2026-11-26; the user's decision D7;
+    `ir_emit/bundle.rs` `TupleBundle`, `call_tuple_bundle`): a struct
+    handing its fns places of different roots (`mapping(iter(squad), (q)
+    -> b0)` with `b0` in `bench` is a `Mapping<…>(squad, squad, bench)`, a
+    struct of the program's own declaring roots alike) is given a bundle
+    that is the tuple of those roots, chosen per call: sorted by name, so
+    every call over the struct's type makes the same one, each root lent
+    `&` (`__R0_ = (&Vec<Player>, &Vec<Player>)`, passed `&(&bench,
+    &squad)`). The declarations are unchanged: a generic fn and the
+    struct's own members take `__R0_` and hand it on as any bundle; the
+    closures the caller writes for the struct's fns unpack it, each root
+    they read (itself, or through a position) rebound from it (`let bench
+    = __b_.0;`), so no closure captures a root; a read-only projection
+    they capture (`b0`) is held as its position in its root, here and in
+    the closure alike (`&bench[__h3__]`). A call among the arguments of
+    one making it, or inside a closure handed it, takes the same bundle
+    when its own roots are among it (a mapping over a mapping widens it to
+    three roots); a call of a fn that takes no bundle (`count`) spells
+    the struct's type with it, its fills capturing the roots by
+    reference. The closures' annotations leave the bundle to inference
+    (`__b_: &_`, a struct type holding it as `_`): an annotation's elided
+    lifetimes would be the closure's own. The roots are only read: a
+    writable place in another root is the checker's refusal (a producer's
+    callback capturing `Mut` data, a write through "one of" two roots), so
+    the tuple holds shared borrows.
   * Refused (`rs-root-bundle:unsupported`): a callback or bundled fn that
     writes through the elements, called where the bundle in scope is held
-    read-only.
+    read-only; a struct handing places of several roots made where
+    another bundle is in scope (inside a generic fn, or inside a callback
+    handed a bundle, which as a kept closure could not hold the roots), in
+    a kept closure handed no bundle, over a parameter of a fn or handler
+    member whose signature names roots (the struct may cross it, where the
+    caller's names would order the tuple), beside a walk of positions, writing
+    through its places, or passed as a local made over other roots; all
+    reported once per fn. A struct whose roots are not all locals of the
+    calling fn (a fn's own slots) takes the bundle in scope, and is refused
+    as before where its handed roots differ. A read-only place a closure
+    captures from a list outside the tuple is captured as before (a
+    copy), and so is a place held as a position for the tuple when a
+    closure handed none captures it (`(&bench[__h3__]).clone()`).
 * [rs-generic-proj] **A type variable no slot is written over, bound to a
   projection, a value holding one or a type with roots, is rendered, and
   refused where the callee may keep a fn value over it past the call**

@@ -1085,6 +1085,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ps.push(format!(", {}: {t}", rs_ident(&p.local.0)));
             }
             self.f.ret = Some(m.ret.clone());
+            self.f.sig_roots |= !m.ret.roots_of().is_empty();
             self.begin_writes(m);
             let body = match &m.body {
                 Some(b) => self.fn_body(b, 2),
@@ -1247,6 +1248,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.f.ret = Some(sig_member.ret.clone());
+        self.f.sig_roots |= !sig_member.ret.roots_of().is_empty();
         self.f.ret_lt = self.s.holds_proj(&sig_member.ret);
         self.begin_writes(f);
         let body = match &f.body {
@@ -1566,6 +1568,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.throws = if loc { None } else { f.throws.clone() };
         self.f.lt = None;
         self.f.ret = Some(f.ret.clone());
+        self.f.sig_roots |= !f.ret.roots_of().is_empty();
         self.f.ret_lt = self.s.holds_proj(&f.ret);
         let name = if recv.is_some() { rs_ident(&f.name) } else { self.fn_rust_name(&f.id) };
         let g = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };

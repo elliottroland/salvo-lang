@@ -146,6 +146,31 @@ pub(crate) struct FnState {
     /// [rs-root-bundle] While a bundled callee's arguments render: its type
     /// parameters (whose fn types take the bundle) and the call's bundle type.
     pub callee_bundle: Option<(Vec<String>, String)>,
+    /// [rs-root-bundle] While a call whose bundled structs hand their fns
+    /// places of several roots renders (its arguments and its type
+    /// arguments): the bundle it makes of them.
+    pub call_tuple: Option<super::bundle::TupleBundle>,
+    /// [rs-root-bundle] Inside a closure handed such a bundle: its roots,
+    /// each rebound from `__b_` where the closure reads it.
+    pub tuple_scope: Option<super::bundle::TupleBundle>,
+    /// [rs-root-bundle] The read-only projections a closure handed such a
+    /// bundle captures: held as positions in their root, so the closure
+    /// resolves them in the bundle.
+    pub bundle_pos: HashMap<String, Vec<String>>,
+    /// The fn's own parameters.
+    pub param_names: HashSet<String>,
+    /// [rs-root-bundle] Whether a type of the fn's signature names roots
+    /// (set as its parameters are bound and its result is read).
+    pub sig_roots: bool,
+    /// [rs-root-bundle] The locals bound to a struct made over a bundle of
+    /// several roots, with those roots.
+    pub tuple_made: HashMap<String, Vec<String>>,
+    /// [rs-root-bundle] Inside a kept closure handed no bundle of several
+    /// roots: one made there would move the roots into it.
+    pub kept_closure: bool,
+    /// [rs-root-bundle] A call over a bundle of several roots was refused:
+    /// the calls rendered under it report nothing more.
+    pub tuple_refused: bool,
     /// [rs-proj-partial] The locals whose reads the flow pass let stand
     /// after a change to one of their roots (`Decision::spared_locals`):
     /// each is held as positions, or the fn is refused.
@@ -397,6 +422,10 @@ impl FnState {
         };
         self.kinds.insert(name.to_string(), k);
         self.tys.insert(name.to_string(), p.ty.clone());
+        self.param_names.insert(name.to_string());
+        // [rs-root-bundle] A struct made over the fn's parameters may cross
+        // its signature where a type in it names roots.
+        self.sig_roots |= !p.ty.roots_of().is_empty();
         k
     }
 }
@@ -1457,6 +1486,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Call { .. } | ExprKind::MemberCall { .. } => calls.push(e.clone()),
             _ => {}
         });
+        // [rs-root-bundle] A read-only projection a closure captures at a
+        // call whose bundle is of several roots is held as its position.
+        for c in &calls {
+            let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &c.kind else { continue };
+            let Some(f) = self.s.fn_decl(id) else { continue };
+            if !self.bundled_fn(f) {
+                continue;
+            }
+            let mut roots = Vec::new();
+            let all = args.iter().map(|a| &a.ty).chain(std::iter::once(&c.ty)).all(|t| self.handed_places_in(t, &mut roots, false));
+            if !all || roots.len() < 2 {
+                continue;
+            }
+            for a in args {
+                if let ExprKind::Lambda { captures, .. } = &peel_wrappers(a).kind {
+                    for c in captures.iter().filter(|c| !c.mutable && !c.consumed) {
+                        self.f.bundle_pos.entry(c.local.0.clone()).or_default().extend(roots.iter().cloned());
+                    }
+                }
+            }
+        }
         for c in &calls {
             let (params, args): (Vec<Param>, &Vec<Expr>) = match &c.kind {
                 ExprKind::Call { target: FnRef::Decl(id), args, .. } => (self.s.fn_decl(id).map(|f| self.s.unalias_params(&f.params)).unwrap_or_default(), args),
@@ -2029,6 +2079,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn let_stmt(&mut self, local: &Local, ty: &Ty, value: &Expr, indent: usize) -> String {
+        // [rs-root-bundle] A struct made over a bundle of several roots is
+        // stepped over that bundle only.
+        let mut made = Vec::new();
+        if self.handed_places_in(ty, &mut made, false) && made.len() > 1 {
+            made.sort();
+            self.f.tuple_made.insert(local.0.clone(), made);
+        } else {
+            self.f.tuple_made.remove(&local.0);
+        }
         // [rs-path] A new binding of the name ends any handle it was.
         self.f.ref_handles.remove(&local.0);
         self.f.pos_lists.remove(&local.0);
@@ -2135,6 +2194,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 format!("{pad}let {n} = std::sync::Arc::new({code});\n")
             };
+        }
+        // [rs-root-bundle] A read-only projection a closure handed a bundle
+        // of several roots captures: its position, resolved in its root
+        // there and here alike.
+        let in_bundle = self.f.bundle_pos.get(&local.0).is_some_and(|rs| {
+            let own = ty.roots_of();
+            !own.is_empty() && own.iter().all(|r| matches!(r, Ty::ValueRef { path, at, .. } if rs.contains(path) && at.iter().all(|a| a.is_empty())))
+        });
+        if in_bundle && is_proj(ty) && !is_mut(ty) && !salvo_core::ir::build::refs::has_ref(ty) && !self.f.reassigned.contains(&local.0) {
+            if let Some(m) = self.locator(value, indent).filter(|m| !m.opt) {
+                let p = self.fresh("h");
+                let pt_text = self.path_rust(&m.pt);
+                let mut out: String = m.pre.iter().map(|l| format!("{pad}{l}\n")).collect();
+                out.push_str(&format!("{pad}let {p}: {pt_text} = {};\n", m.code));
+                let mut steps = m.prefix.steps.clone();
+                steps.extend(self.steps_of_value(&m.pt, &p));
+                self.bind_handle(&local.0, super::paths::HandleBinding::Total(super::paths::Handle { root: m.prefix.root, steps }));
+                return out;
+            }
         }
         // [rs-elem-mut] A mutable handle on an element is its position, the
         // element re-rendered at every use [rs-loc].
@@ -5551,7 +5629,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let mut typed: Vec<String> = ps.iter().map(|(n, t)| format!("{n}: {t}")).collect();
                         // [rs-root-bundle]
                         if let Some((vars, bt)) = self.f.callee_bundle.clone().filter(|(vars, _)| self.fn_ty_takes_bundle(slot, vars)) {
-                            typed.push(format!("__b_: {}", Self::bundle_param_ty(&bt, self.fn_ty_bundle_mut(slot, &vars))));
+                            typed.push(format!("__b_: {}", self.closure_bundle_ty(&bt, self.fn_ty_bundle_mut(slot, &vars))));
                             names.push("__b_".to_string());
                         }
                         format!("&mut |{}| ({text})({})", typed.join(", "), names.join(", "))
@@ -5664,7 +5742,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         if let Some((bt, m)) = &slot_b {
-            params.push(if concrete && (always || retagged) { format!("__b_: {}", Self::bundle_param_ty(bt, *m)) } else { "__b_".to_string() });
+            params.push(if concrete && (always || retagged) { format!("__b_: {}", self.closure_bundle_ty(bt, *m)) } else { "__b_".to_string() });
         }
         if own_b {
             // The closure's own root when the slot hands it one, else the
@@ -5826,7 +5904,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.kinds.insert(p.local.0.clone(), k);
             self.f.tys.insert(p.local.0.clone(), p.ty.clone());
             match cps.get(i) {
-                Some((_, t)) if annotate && !foreign_var(&p.ty, &self.f.generics) => ps.push(format!("mut {n}: {t}")),
+                Some((_, t)) if annotate && !foreign_var(&p.ty, &self.f.generics) => ps.push(format!("mut {n}: {}", self.unspell_tuple(t))),
                 _ => ps.push(format!("mut {n}")),
             }
         }
@@ -5853,12 +5931,60 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved_cb = self.f.callee_bundle.take();
         let takes_bundle = saved_cb.as_ref().filter(|(vars, _)| !walk_elem && self.fn_ty_takes_bundle(slot, vars)).map(|(vars, b)| (b.clone(), self.fn_ty_bundle_mut(slot, vars)));
         let saved_bundle = (self.f.bundle.clone(), self.f.bundle_mut, self.f.bundle_val.clone());
+        // [rs-root-bundle] A bundle of several roots: the closure's view of
+        // them. A closure handed none sees none.
+        let saved_tuple = (self.f.call_tuple.take(), self.f.tuple_scope.take());
+        let saved_kept = self.f.kept_closure;
+        if matches!(pos, FnPos::Owned | FnPos::Stored) {
+            self.f.kept_closure = true;
+        }
         if let Some((bt, m)) = &takes_bundle {
-            ps.push(if annotate { format!("__b_: {}", Self::bundle_param_ty(bt, *m)) } else { "__b_".to_string() });
+            self.f.tuple_scope = saved_tuple.0.clone().or_else(|| saved_tuple.1.clone()).filter(|t| &t.ty == bt);
+            ps.push(if annotate { format!("__b_: {}", self.closure_bundle_ty(bt, *m)) } else { "__b_".to_string() });
             self.f.bundle = Some(bt.clone());
             self.f.bundle_mut = *m;
             self.f.bundle_val = "__b_".to_string();
             self.f.kinds.insert("__b_".to_string(), if *m { Kind::RefMut } else { Kind::Ref });
+            if self.f.tuple_scope.is_some() {
+                self.f.kept_closure = false;
+            }
+        }
+        // [rs-root-bundle] Each root of the bundle the closure reads, itself
+        // or through a position held in it, is rebound from the bundle;
+        // neither it nor the position's name is captured.
+        let mut unpack = String::new();
+        let mut from_bundle: HashSet<String> = HashSet::new();
+        if let Some(t) = self.f.tuple_scope.clone() {
+            let mut reads: Vec<String> = Vec::new();
+            walk_block(body, &mut |_| {}, &mut |e| {
+                if let ExprKind::Read { place, .. } = &e.kind {
+                    reads.push(place.root.0.clone());
+                }
+            });
+            let own: HashSet<String> = params.iter().map(|p| p.local.0.clone()).collect();
+            let mut used: Vec<usize> = Vec::new();
+            for r in reads.iter().filter(|r| !own.contains(*r)) {
+                let handle = matches!(self.handle_of(r), Some(super::paths::HandleBinding::Total(_)));
+                let root = match self.handle_of(r) {
+                    Some(super::paths::HandleBinding::Total(h)) => h.root,
+                    _ => r.clone(),
+                };
+                if let Some(k) = t.roots.iter().position(|x| rs_local(x) == root || *x == root) {
+                    if handle {
+                        from_bundle.insert(r.clone());
+                    }
+                    from_bundle.insert(t.roots[k].clone());
+                    if !used.contains(&k) {
+                        used.push(k);
+                    }
+                }
+            }
+            used.sort();
+            for k in used {
+                let n = rs_local(&t.roots[k]);
+                unpack.push_str(&format!("{}let {n} = __b_.{k};\n", Self::pad(indent + 1)));
+                self.f.kinds.insert(t.roots[k].clone(), Kind::Ref);
+            }
         }
         // A kept closure owns clones of what it captures, so inside it a
         // capture of a borrowed local is an owned value: passed on as `&x`,
@@ -5900,6 +6026,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         let mut caps: Vec<String> = Vec::new();
+        let mut handle_caps: HashMap<String, String> = HashMap::new();
         if !mv.is_empty() {
             walk_block(body, &mut |_| {}, &mut |e| {
                 if let ExprKind::Read { place, .. } = &e.kind {
@@ -5909,9 +6036,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             caps.sort();
             caps.dedup();
             let own: HashSet<String> = params.iter().map(|p| p.local.0.clone()).collect();
-            caps.retain(|c| !own.contains(c) && saved_kinds.contains_key(c));
+            caps.retain(|c| !own.contains(c) && saved_kinds.contains_key(c) && !from_bundle.contains(c));
             for c in &caps {
                 if saved_kinds[c] == Kind::Ref {
+                    self.f.kinds.insert(c.clone(), Kind::Owned);
+                }
+                // [rs-root-bundle] A projection held as its position for a
+                // bundle of several roots, captured by a closure handed none:
+                // a copy of what it is, as a borrowed capture is.
+                if let (true, Some(super::paths::HandleBinding::Total(h))) = (self.f.bundle_pos.contains_key(c), self.handle_of(c)) {
+                    let place = self.render_path(&h.root, &h.steps, false);
+                    handle_caps.insert(c.clone(), format!("(&{place}).clone()"));
+                    self.f.ref_handles.remove(c);
                     self.f.kinds.insert(c.clone(), Kind::Owned);
                 }
             }
@@ -5970,7 +6106,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else if lambda_throws.is_some() && ret.is_none_ty() {
             b.push_str(&format!("{}std::ops::ControlFlow::Continue(())\n", Self::pad(indent + 1)));
         }
-        let b = format!("{peel}{}", self.with_owners(b, indent + 1));
+        let b = format!("{unpack}{peel}{}", self.with_owners(b, indent + 1));
         self.f.loc = saved_loc;
         self.f.placed = saved_placed;
         (self.f.loc_index, self.f.loc_walks, self.f.loc_steps) = saved_li;
@@ -5985,6 +6121,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.kinds = saved_kinds;
         self.f.callee_bundle = saved_cb;
         (self.f.bundle, self.f.bundle_mut, self.f.bundle_val) = saved_bundle;
+        (self.f.call_tuple, self.f.tuple_scope) = saved_tuple;
+        self.f.kept_closure = saved_kept;
         self.f.walk_args = saved_wa;
         self.f.ret = saved_ret;
         self.f.ret_lt = saved_lt;
@@ -6012,6 +6150,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for c in caps {
             let k = self.f.kinds[&c];
             let n = rs_local(&c);
+            if let Some(v) = handle_caps.get(&c) {
+                pre.push_str(&format!("let mut {n} = {v}; "));
+                continue;
+            }
             match k {
                 Kind::SelfField => pre.push_str(&format!("let mut {n} = self.{n}.clone(); ")),
                 _ => pre.push_str(&format!("let mut {n} = {n}.clone(); ")),
@@ -6164,7 +6306,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.bundle_mut = *m;
             self.f.bundle_val = "__b_".to_string();
             self.f.kinds.insert("__b_".to_string(), if *m { Kind::RefMut } else { Kind::Ref });
-            roots.push(("__b_".to_string(), Self::bundle_param_ty(bt, *m)));
+            roots.push(("__b_".to_string(), self.closure_bundle_ty(bt, *m)));
         }
         let body = if self.s.fn_ty_lends_mut(slot) {
             // [rs-loc] The callee's locator.
@@ -7006,11 +7148,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // whose elements a callback writes (or one the caller holds
                 // as positions): the walk is over positions, its root the
                 // call's bundle, the callbacks over the elements wrapped.
-                // [rs-root-bundle] A struct handing its fns one bundle of roots
-                // (`Mapping`'s `e` and `u`) is rendered over one root: a call
-                // putting its handed roots in different places (a mapping
-                // answering places of another list) is refused.
-                if let Ty::Named { name, roots, .. } = e.ty.strip_quals() {
+                // [rs-root-bundle] A struct handing its fns places of several
+                // roots (`Mapping`'s `e` and `u` apart, a mapping answering
+                // places of another list): the call's bundle is the tuple of
+                // the roots. A call among the arguments of one making it
+                // takes the same; another bundle in scope, or a walk of
+                // positions beside it, is refused.
+                let tuple = self.call_tuple_bundle(f, args, &e.ty);
+                let tuple = match tuple {
+                    Ok(t) => t,
+                    Err(why) => {
+                        if !std::mem::replace(&mut self.f.tuple_refused, true) {
+                            self.error(messages::rs_root_bundle_unsupported(&format!("`{}` is handed a struct whose fns take places of several roots, and {why}", f.name)));
+                        }
+                        return "()".to_string();
+                    }
+                };
+                if let (false, Ty::Named { name, roots, .. }) = (tuple.is_some(), e.ty.strip_quals()) {
                     let held: Vec<Vec<Ty>> = self.s.slotted.handed_over(name).iter().filter_map(|(ri, _)| match roots.get(*ri) {
                         Some(Ty::Link(rs)) if !rs.is_empty() => Some(rs.clone()),
                         _ => None,
@@ -7073,10 +7227,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if self.s.errors.len() == errors_before && bundle_vars.is_some() && !self.f.extra_roots.is_empty() {
                     self.error(messages::rs_root_bundle_unsupported("a fn whose steps walk two iterators calls another fn over iterators"));
                 }
-                let call_bundle_ty = match &walk {
-                    Some(w) => format!("Vec<{}>", self.ty(&w.elem)),
-                    None => self.f.bundle.clone().unwrap_or_else(|| "()".to_string()),
+                if tuple.is_some() && (walk.is_some() || !free.walks.is_empty()) && !std::mem::replace(&mut self.f.tuple_refused, true) {
+                    self.error(messages::rs_root_bundle_unsupported(&format!("`{}` is handed a struct whose fns take places of several roots beside a walk of positions", f.name)));
+                }
+                let call_bundle_ty = match (&walk, &tuple) {
+                    (Some(w), _) => format!("Vec<{}>", self.ty(&w.elem)),
+                    (None, Some(t)) => t.ty.clone(),
+                    (None, None) => self.f.bundle.clone().unwrap_or_else(|| "()".to_string()),
                 };
+                let saved_tuple = std::mem::replace(&mut self.f.call_tuple, tuple.clone());
                 let saved_cb = std::mem::replace(&mut self.f.callee_bundle, bundle_vars.clone().map(|v| (v, call_bundle_ty.clone())));
                 // [rs-mixed-arg] An argument at a slot lent as the element
                 // is first lent as the union (a single arm wrapped into it),
@@ -7296,6 +7455,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     group_roots.push(vec![(key, w.mutable)]);
                     let r = self.root_arg(&w.root, w.mutable);
                     a.push(r);
+                } else if let (Some(t), Some(_)) = (&tuple, &bundle_vars) {
+                    if self.bundled_fn_mut(f) && !std::mem::replace(&mut self.f.tuple_refused, true) {
+                        self.error(messages::rs_root_bundle_unsupported(&format!("`{}` writes through places of several roots", f.name)));
+                    }
+                    let b = self.tuple_bundle_arg(t);
+                    a.push(b);
                 } else if bundle_vars.is_some() {
                     match self.bundle_arg_here(self.bundled_fn_mut(f)) {
                         Some(b) => a.push(b),
@@ -7374,6 +7539,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     String::new()
                 };
+                self.f.call_tuple = saved_tuple;
                 // [rs-place] A `Placed` callee always spells its marker.
                 let ta = match self.s.placed_var(f) {
                     Some(var) => {

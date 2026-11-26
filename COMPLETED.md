@@ -159,6 +159,91 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-26 — A struct handing its fns places of several roots takes them as one bundle on Rust (U7 of the 2026-11-26 batch; the model's point 16 ("Design record: roots in types"), [rs-root-bundle] [rs-slot-root])
+
+**User decision D7 (2026-11-21, decided 2026-11-26), as ROADMAP §0ce had
+it:** "`It(?i)` given a struct type with several roots gets one parameter
+per call whose Rust type is the tuple of the struct's roots, unpacked for
+the struct's own members."
+
+**What reaches it.** Since std's adaptors declared their roots (WP-S3) the
+shape is a struct handing its fns places of different roots: `mapping(iter(squad),
+(q) -> b0)` with `b0` in `bench` is a `Mapping<…>(squad, squad, bench)`,
+and a program's own struct declaring `(i, e, u)` alike. It was refused
+`rs-root-bundle:unsupported` ("two roots where its fns are handed one");
+with the refusal lifted, rustc failed, the kept closure cloning the
+captured borrow `b0`. Only read-only roots reach it: the checker refuses a
+writable place of another root there (a producer's callback capturing
+`Mut` data, a write through "one of" two roots), and a read-only struct
+of two sources whose elements are borrows (`Chaining(i, j, e)`) already
+ran, its bundle `()`.
+
+What was built (`ir_emit/bundle.rs` `TupleBundle`, `tuple_bundle`,
+`call_tuple_bundle`; `body.rs`'s call path and `lambda`):
+
+- **The bundle is the tuple of the roots, per call.** A call (of a bundled
+  fn or not) whose arguments' and result's types name a struct handing
+  places of two or more locals makes the bundle `(&R0, &R1, …)` of them,
+  sorted by name so every call over the struct's type makes the same one:
+  passed as `&(&bench, &squad)` where the callee takes a bundle, and
+  spelled as the struct's `__R0_` in every type the call names (`count`
+  takes no bundle; its fill hands the tuple to `next__Mapping_` from the
+  caller's scope). A call among the arguments of one making it, or inside
+  a closure handed it, takes the same when its roots are among it, so a
+  mapping over a mapping widens it to three roots. Declarations are
+  unchanged: std's and examples' emitted Rust did not move.
+- **The closures the caller writes unpack it.** Each root a closure handed
+  the tuple reads, itself or through a position, is rebound from it (`let
+  bench = __b_.0;`) and not captured; a read-only projection such a
+  closure captures whose roots are in the tuple (`b0`) is bound as its
+  position (`__h3__`, through the locator a `get … ?: return` already
+  answers), read as `&bench[__h3__]` in the closure and out. A capture of
+  a list outside the tuple is copied in as before, and so is such a
+  position by a kept closure handed no tuple (`(&bench[__h3__]).clone()`). The closures' bundle
+  annotations are `&_` and a type holding the tuple spells it `_`: an
+  annotation's elided lifetimes would be the closure's own (rustc's
+  "lifetime may not live long enough" under `&mut` invariance).
+- **Refused, once per fn** (`rs-root-bundle:unsupported`): made where
+  another bundle is in scope (a generic body, a callback handed one), in
+  a kept closure handed none, over a parameter of a fn or handler member
+  whose signature names roots (the struct may cross it), beside a walk of
+  positions, written through,
+  or a local made over other roots stepped under another bundle.
+
+**The neighbouring refusals stay**, each needing more than a tuple
+(ROADMAP §0ce "What the bundle of several roots leaves"):
+`rs-slot-root:two-roots` (a tag per position), `:shared` and the
+several-group `rs-root-bundle:unsupported` (list-rooted and several-group
+fns take their roots per group at the declaration), U4's
+`rs-callback-as-is:owned-element` (no root involved) and U5's write
+through an effect member's step (a member generic in what it walks is not
+dispatched on Rust, nor checkable on either backend today). **Kinds:**
+free fns, std's generic fns and adaptors, a program's own adaptor, and the
+closures a caller writes take the bundle alike; an effect or handler
+member over `It(?i)` is refused by the checker on both backends before
+the bundle is reached (recorded), and a lambda is never generic.
+
+Found and recorded (ROADMAP §0ce): a `let` of such a mapping is a checker
+internal error (fate links miss the captured root), naming
+`next__1` panics the checker, a lambda step does not fix `T`, a fn-typed
+parameter stored twice is rustc's E0382, and a fn over `Mapping<It,…>`
+not over `It(?i)` is `rs-generic-proj:shape`.
+
+Tests: run data `iteration/rooted_adaptors.sv`
+`a_mapping_answering_places_of_another_list` (`for`, `count`,
+`filtering`, `taking`, a nested mapping over three roots, a program's own
+generic `walk`), `a_programs_own_adaptor_answering_places_of_another_list`
+and `a_bundle_of_several_roots_beside_other_captures`, both backends; Rust
+emit data `iteration/rooted_adaptors.sv`: the refusal case became
+`a_mapping_answering_places_of_another_list_takes_both_roots`, and four
+refusals. Reviewed twice by gpu-reviewer (a capture outside the tuple dropped
+from the closure's captures, a bundle over the parameters of a fn or
+member whose signature names roots, a kept closure capturing a position
+held for the tuple, untested refusals: fixed). docs/compiler/Projection-Rendering.md records
+point 16 as built. 818 tests (the new cases are
+data); warm `cargo nextest run --no-fail-fast`: 818 green, 3m26 wall
+(`run_data` 104s); `bash modules/aws/check.sh` green, 1m42.
+
 ### 2026-11-26 — A block's value and a pick of fields are walked and bound, and a re-pointed position runs on Rust (U6 of the 2026-11-26 batch; [proj-anywhere] [proj-root-temp] [proj-root-subst] [rs-loc] [col-slice])
 
 **User decision D10 (2026-11-26), verbatim from the batch notes:** "`for m

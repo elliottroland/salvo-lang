@@ -130,6 +130,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some((_, b)) = &self.f.callee_bundle {
             return b.clone();
         }
+        if let Some(t) = &self.f.call_tuple {
+            return t.ty.clone();
+        }
         self.f.bundle.clone().unwrap_or_else(|| "()".to_string())
     }
 
@@ -143,6 +146,26 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             (Some(_), m) => Some(self.bundle_reborrow(m)),
             (None, true) => Some("&mut ()".to_string()),
             (None, false) => Some("&()".to_string()),
+        }
+    }
+
+    /// [rs-root-bundle] A closure's bundle parameter's annotation: a bundle
+    /// of several roots is inferred from the callee's signature, since an
+    /// annotation's elided lifetimes would be the closure's own.
+    pub fn closure_bundle_ty(&self, bt: &str, mutable: bool) -> String {
+        if self.f.call_tuple.as_ref().or(self.f.tuple_scope.as_ref()).is_some_and(|t| t.ty == bt) {
+            return if mutable { "&mut _".to_string() } else { "&_".to_string() };
+        }
+        Self::bundle_param_ty(bt, mutable)
+    }
+
+    /// [rs-root-bundle] A closure parameter's annotation with the bundle of
+    /// several roots in force left to inference (see
+    /// [`Self::closure_bundle_ty`]).
+    pub fn unspell_tuple(&self, t: &str) -> String {
+        match self.f.call_tuple.as_ref().or(self.f.tuple_scope.as_ref()) {
+            Some(b) => t.replace(&b.ty, "_"),
+            None => t.to_string(),
         }
     }
 
@@ -218,5 +241,145 @@ pub fn is_step(t: &Ty) -> bool {
         Ty::Union(arms) => arms.iter().any(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if name == "Finished")),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
+    }
+}
+
+/// [rs-root-bundle] The bundle of a call whose bundled structs hand their
+/// fns places in several roots (`Mapping<…>(squad, squad, bench)`, a
+/// mapping answering places of another list): the roots, sorted by name so
+/// that every call over the struct's type makes the same one, each lent
+/// `&`. Its Rust type is the tuple of the roots' borrows (`(&Vec<Player>,
+/// &Vec<Player>)`), and its value the tuple of the roots (`&(&squad,
+/// &bench)`); the closures the caller writes for the struct's fns unpack
+/// it (`let bench = __b_.1;`), and the generic fns it passes through hand
+/// it on as any bundle.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TupleBundle {
+    pub roots: Vec<String>,
+    pub ty: String,
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-root-bundle] The places the bundled structs `t` names hand their
+    /// fns, added to `out`; `false` when one is not a local of this body
+    /// (a fn's own slot, a path, a parameter of a fn type).
+    pub fn handed_places(&self, t: &Ty, out: &mut Vec<String>) -> bool {
+        self.handed_places_in(t, out, true)
+    }
+
+    /// [`Self::handed_places`], the places' locals checked to be in scope
+    /// when `in_scope` (a body's pre-scan, before its locals are typed,
+    /// does not).
+    pub fn handed_places_in(&self, t: &Ty, out: &mut Vec<String>, in_scope: bool) -> bool {
+        match t {
+            Ty::Named { name, roots, args } => {
+                if self.bundled_struct(name) {
+                    for (ri, _) in self.s.slotted.handed_over(name) {
+                        let Some(Ty::Link(rs)) = roots.get(*ri) else { continue };
+                        for r in rs {
+                            match r {
+                                Ty::ValueRef { path, at, .. } if !path.contains('.') && at.iter().all(|a| a.is_empty()) && (!in_scope || self.f.tys.contains_key(path)) => {
+                                    if !out.contains(path) {
+                                        out.push(path.clone());
+                                    }
+                                }
+                                _ => return false,
+                            }
+                        }
+                    }
+                }
+                args.iter().all(|a| self.handed_places_in(a, out, in_scope))
+            }
+            Ty::Qualified { base, .. } => self.handed_places_in(base, out, in_scope),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(|a| self.handed_places_in(a, out, in_scope)),
+            Ty::Array(e) => self.handed_places_in(e, out, in_scope),
+            _ => true,
+        }
+    }
+
+    /// [rs-root-bundle] The bundle of several roots the types `tys` need
+    /// (`None` when their bundled structs hand their fns one root or none),
+    /// or why it cannot be made here.
+    pub fn tuple_bundle(&mut self, tys: &[&Ty]) -> Option<Result<TupleBundle, &'static str>> {
+        let mut roots = Vec::new();
+        let mut local = true;
+        for t in tys {
+            local &= self.handed_places(t, &mut roots);
+        }
+        // A struct handed a fn's own slot: the body holds its roots as its
+        // own bundle.
+        if !local {
+            return None;
+        }
+        // A struct over the parameters of a fn whose signature names roots
+        // may cross it (answered, or held by what it answers), where the
+        // caller's names would order the bundle.
+        if roots.len() > 1 && self.f.sig_roots && roots.iter().any(|r| self.f.param_names.contains(r)) {
+            return Some(Err("one of its roots is a parameter of the calling fn"));
+        }
+        if roots.len() < 2 {
+            return None;
+        }
+        roots.sort();
+        let mut parts = Vec::new();
+        for r in &roots {
+            let t = self.f.tys.get(r).cloned().unwrap_or(Ty::Unknown);
+            let t = salvo_core::ir::build::refs::storage(&t);
+            if t.is_unknown() || self.s.holds_proj(&t) {
+                return Some(Err("a root is not a value of its own"));
+            }
+            parts.push(format!("&{}", self.ty(&t)));
+        }
+        Some(Ok(TupleBundle { ty: format!("({})", parts.join(", ")), roots }))
+    }
+
+    /// [rs-root-bundle] A bundle of several roots as the value a call hands
+    /// on: the tuple of the roots, each lent `&` (`&(&squad, &bench)`), or
+    /// the bundle in scope when it is that one.
+    pub fn tuple_bundle_arg(&mut self, b: &TupleBundle) -> String {
+        if self.f.tuple_scope.as_ref() == Some(b) {
+            return self.bundle_reborrow(false);
+        }
+        let parts: Vec<String> = b.roots.iter().map(|r| self.proj_root(&super::body::rs_local(r), false)).collect();
+        format!("&({})", parts.join(", "))
+    }
+}
+
+impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-root-bundle] The bundle of several roots a call of the bundled
+    /// fn `f` makes or hands on: its own (over its arguments' and result's
+    /// types), or the one of the call whose arguments it is among, which it
+    /// must fit. An argument read from a local is checked against it: the
+    /// local's closures were made for its own.
+    pub fn call_tuple_bundle(&mut self, f: &FnDecl, args: &[salvo_core::ir::Expr], ret: &Ty) -> Result<Option<TupleBundle>, &'static str> {
+        let tys: Vec<&Ty> = args.iter().map(|a| &a.ty).chain(std::iter::once(ret)).collect();
+        let own = match self.tuple_bundle(&tys) {
+            Some(Ok(b)) => Some(b),
+            Some(Err(why)) => return Err(why),
+            None => None,
+        };
+        let b = match (self.f.call_tuple.clone().or_else(|| self.f.tuple_scope.clone()), own) {
+            (Some(outer), Some(b)) if b.roots.iter().all(|r| outer.roots.contains(r)) => Some(outer),
+            (Some(_), Some(_)) => return Err("it is among the arguments of a call over other roots"),
+            (Some(outer), None) => Some(outer),
+            (None, b) => b,
+        };
+        let Some(b) = b else { return Ok(None) };
+        if self.bundled_fn(f) && self.f.tuple_scope.as_ref() != Some(&b) {
+            if self.f.bundle.is_some() {
+                return Err("it is called where another bundle is in scope (a generic fn's, or a callback's of a call over iterators)");
+            }
+            if self.f.kept_closure {
+                return Err("the call is in a kept closure, which would hold the roots");
+            }
+        }
+        for a in args {
+            if let salvo_core::ir::ExprKind::Read { place, .. } = &super::body::peel_wrappers(a).kind {
+                if self.f.tuple_made.get(&place.root.0).is_some_and(|made| *made != b.roots) {
+                    return Err("an argument was made over other roots");
+                }
+            }
+        }
+        Ok(Some(b))
     }
 }

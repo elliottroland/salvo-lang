@@ -166,18 +166,109 @@ fn main() [use] {
     println(e.name)
 }
 
-//--- a_mapping_answering_places_of_another_list_is_refused
+//--- a_mapping_answering_places_of_another_list_takes_both_roots
 // [rs-root-bundle] A mapping whose answers are in another root than its
-// elements would need two hidden roots; refused rather than left to rustc.
+// elements: its bundle is the tuple of the two roots, sorted by name, which
+// its closures unpack; the place it captures is held as its position.
 struct Player canbe Mut { name: Str, hp: Int }
 
 fn main() [use] {
     use StdConsole()
     let squad = Mut List(Mut Player { name: "a", hp: 1 })
     let bench = List(Player { name: "z", hp: 9 })
+    //~ emits:     let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return; } };
+    let b0 = get(bench, 0) ?: return
+    //~ emits:     let mut __pass__4_ = crate::std_core_seq::mapping(crate::std_core_list::iter::<crate::Player>(&squad), move |mut __leff0_: &(), mut q: &&crate::Player, __b_: &_| -> &crate::Player {
+    //~|         let bench = __b_.0;
+    //~|         let q = *q;
+    //~|         &bench[__h3__]
+    //~ emits:     }, &(&bench, &squad));
+    //~ emits: crate::std_core_seq::next__Mapping_(&__tmp4__, &mut __pass__4_, &(&bench, &squad));
+    for p in mapping(iter(squad), (q) -> b0) {
+        println(p.name)
+    }
+}
+
+//--- a_bundle_of_two_roots_inside_a_callback_handed_one_is_refused
+// [rs-root-bundle] A mapping answering places of another list, made inside
+// a callback that is itself handed a bundle (`filtering`'s `keep`, kept in
+// the adaptor): the callback would have to hold the two roots, which a kept
+// closure cannot; refused once (Kotlin runs it).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 }, Player { name: "b", hp: 0 })
+    let team = List(Player { name: "t", hp: 4 })
+    let bench = List(Player { name: "z", hp: 9 })
     let b0 = get(bench, 0) ?: return
     //~ refused[rs-root-bundle:unsupported]
-    for p in mapping(iter(squad), (q) -> b0) {
+    for p in filtering(iter(squad), (q) -> count(mapping(iter(team), (t) -> b0)) > q.hp) {
+        println(p.name)
+    }
+}
+
+//--- a_bundle_of_two_roots_over_a_fns_parameters_it_answers_is_refused
+// [rs-root-bundle] A fn answering a mapping over two of its parameters:
+// the struct crosses its signature, where its caller's names would order
+// the tuple, so the bundle it would make inside is refused (Kotlin runs
+// it).
+struct Player canbe Mut { name: Str, hp: Int }
+
+fn swapped(squad: List<Player>, bench: List<Player>) -> Mut Mapping<Mut ListIter<Player>(squad), Player, Player, []>(squad, squad, bench | squad) => squad, bench {
+    //~ refused[rs-root-bundle:unsupported]
+    return mapping(iter(squad), (q) -> get(bench, 0) ?: q)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let aa = List(Player { name: "a", hp: 1 })
+    let zz = List(Player { name: "z", hp: 9 })
+    for p in swapped(zz, aa) {
+        println(p.name)
+    }
+}
+
+//--- a_bundle_of_two_roots_in_a_kept_closure_is_refused
+// [rs-root-bundle] The same mapping made inside a closure a struct keeps:
+// the closure is `'static`, so it cannot hold the two roots it would hand
+// the mapping (Kotlin runs it).
+struct Player canbe Mut { name: Str, hp: Int }
+struct Counter { f: (n: Int) -> Int }
+
+fn main() [use] {
+    use StdConsole()
+    let team = List(Player { name: "t", hp: 4 })
+    let bench = List(Player { name: "z", hp: 9 })
+    let b0 = get(bench, 0) ?: return
+    //~ refused[rs-root-bundle:unsupported]
+    let c = Counter { f: (n) -> count(mapping(iter(team), (t) -> b0)) + n }
+    let f = c.f
+    println("${f(1)}")
+}
+
+//--- a_bundle_of_two_roots_over_a_handler_members_parameters_is_refused
+// [rs-root-bundle] The same over a handler member's parameters: refused as
+// for a fn whose signature names roots (Kotlin runs it).
+struct Player canbe Mut { name: Str, hp: Int }
+
+effect Pairer {
+    fn pair(squad: List<Player>, bench: List<Player>) -> Mut Mapping<Mut ListIter<Player>(squad), Player, Player, []>(squad, squad, bench | squad) => squad, bench
+}
+
+handler Plain for Pairer {
+    fn pair(squad: List<Player>, bench: List<Player>) -> Mut Mapping<Mut ListIter<Player>(squad), Player, Player, []>(squad, squad, bench | squad) => squad, bench {
+        //~ refused[rs-root-bundle:unsupported]
+        return mapping(iter(squad), (q) -> get(bench, 0) ?: q)
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    use Plain()
+    let aa = List(Player { name: "a", hp: 1 })
+    let zz = List(Player { name: "z", hp: 9 })
+    for p in pair(zz, aa) {
         println(p.name)
     }
 }
