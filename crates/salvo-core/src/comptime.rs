@@ -1806,7 +1806,7 @@ fn stamp_test<'w>(
             named: Vec::new(),
             span: site,
         };
-        lets.push(Stmt::Let { pattern: Pattern::Ident(p.name.clone()), ty: Some(p.ty.clone()), value: call, span: site });
+        lets.push(Stmt::Let { constant: false, pattern: Pattern::Ident(p.name.clone()), ty: Some(p.ty.clone()), value: call, span: site });
     }
     if !errs.is_empty() {
         return Err(errs);

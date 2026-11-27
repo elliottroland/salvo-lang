@@ -320,6 +320,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Struct {
                                     fields: [
                                         StructPatternField {
@@ -707,6 +708,7 @@ Module {
                                 },
                             ),
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "_shown",

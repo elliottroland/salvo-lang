@@ -2137,8 +2137,10 @@ pub struct Block {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stmt {
-    /// `let pattern (: Type)? = expr`
+    /// `let pattern (: Type)? = expr`, or [let-const] `const pattern (: Type)? =
+    /// expr` when `constant`: a binding whose names cannot be reassigned.
     Let {
+        constant: bool,
         pattern: Pattern,
         ty: Option<Type>,
         value: Expr,

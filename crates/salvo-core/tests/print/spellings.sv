@@ -72,3 +72,13 @@ comptime fn grouped<T is Struct>(t: T) -> Str {
     }
     return "b"
 }
+
+// [let-const] A constant binding prints as written, beside the constant root.
+fn constants(t: (Int, Str), p: Point) -> Str {
+    const s = Mut Str("[")
+    const n: Int = 1
+    const (a, b) = t
+    const { x } = p
+    let c: Str in const = "c"
+    return s
+}

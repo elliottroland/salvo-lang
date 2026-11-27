@@ -313,6 +313,7 @@ pub fn walk_stmt<V: Visitor>(v: &mut V, s: &Stmt) {
             ty,
             value,
             span,
+            ..
         } => {
             v.visit_span(span);
             walk_pattern(v, pattern);

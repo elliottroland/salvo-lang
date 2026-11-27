@@ -1171,6 +1171,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "num",
@@ -1344,6 +1345,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "p",
@@ -1599,6 +1601,7 @@ Module {
                                 },
                             ),
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "nested",
@@ -1747,6 +1750,7 @@ Module {
                                 span: 1197..1259,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "pair",

@@ -442,7 +442,7 @@ struct Bag {
 }
 
 fn broken() -> Int {
-    const z = 1
+    else z = 1
     return z
 }
 
@@ -482,7 +482,7 @@ fn a_parse_error_hides_its_declaration_only() {
     let reported: Vec<&str> = stderr.lines().filter(|l| l.starts_with("error: ") || l.starts_with("warning: ")).collect();
     let expected = [
         ("error: expected identifier, found `=`", "--> main.sv:3:8"),
-        ("error: expected expression, found `const`", "--> main.sv:11:5"),
+        ("error: expected expression, found `else`", "--> main.sv:11:5"),
         ("error: expected `Int`, found `Str`", "--> main.sv:16:18"),
         ("warning: `bag` is never used", "--> main.sv:22:9"),
         ("error: `items` cannot be used here: it was consumed (moved) at line 22", "--> main.sv:23:13"),

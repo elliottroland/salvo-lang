@@ -203,7 +203,7 @@ Conventions:
     values written too: after `(xs, i) = (ys, 0 as! Idx(xs))`, `i` is an
     `Int` (`check_tuple_assign`).
   * **Per place, a single assignment's rules**: [op-assign] (a non-place
-    element), [fn-param-const], [struct-mut], [expr-tuple-index],
+    element), [fn-param-const], [let-const], [struct-mut], [expr-tuple-index],
     [var-drop-assign] (a variable may drop qualifiers; `IntoMut` per
     element), [proj-local], [ir-narrow] (a narrowed local is written as
     `o = v` writes it), [effect-state-store] (a state field's value is
@@ -2544,6 +2544,32 @@ Conventions:
   as the declared type.
   * A narrowed union value is physically re-wrapped to its own logical
     type at the `let` boundary (coercion recorded by the checker).
+* [let-const] **`const` declares a constant binding** (user decision
+  2026-11-27, E4: "We should support a `const` binding, which allows
+  mutability in the value but doesn't support re-assignment, like the
+  Kotlin `val`"): `const x = …` is a `let` — annotation, tuple or struct
+  pattern, scope and [var-no-shadow] alike — whose every name cannot be
+  reassigned: `x = …`, `x++`/`++x`, `x += …` (lowered to `x = x + …`) and a
+  tuple assignment naming it are `let-const:assigned`, as a parameter's
+  are [fn-param-const] (one check, `reject_param_assignment`, by binding
+  id; a lambda assigning a captured `const` is refused the same way). The
+  value's own `Mut` is untouched: `const s = Mut Str("["); s.append("x")`
+  and `const p = Mut P {…}; p.hp = 1` are accepted. `let` stays
+  reassignable.
+  * **Syntax**: `const` is the reserved word the constant root already is
+    (`Str in const` [proj-root-const]); at the start of a statement it
+    declares a binding (`parse_let`), after `in` it names the root.
+    `Stmt::Let::constant` carries it; the printer writes it back.
+  * **Nothing downstream changes**: a binding nothing reassigns is what
+    the IR and both backends already see (Kotlin's `val` where nothing
+    assigns, Rust's `let` as today), and narrowing, joins and loop
+    re-walks need no case, since a write they would undo cannot occur.
+    Hover shows the name as `const x: T` (`Checked::const_names`).
+  * **What is not a reassignment**: re-typing (`p := -Mut` [qual-retype])
+    writes nothing and is accepted, as on a parameter; a step in a
+    condition (`while ++x < 3`) is refused like a statement. An assignment
+    of the wrong type reports the mismatch only (`var-no-widen`), the
+    mismatch being checked first.
 * [iter-for-elem-write] **A `for` body may write a field of its element** (user
   decision 2026-10-04): `for a in xs { a.dead = true }` over a `Mut List<Mut
   T>` changes the list's elements. The element of an in-place walk over a
@@ -14526,6 +14552,7 @@ between endpoints and delivers what arrives into the scheduler.
   parameter is one too** (user decision 2026-11-24, "treat lambdas like
   functions as far as possible"): `(x) -> { x = h }` is refused, where
   before Kotlin shadowed it with a `var` copy and Rust rebound it.
+  A `const` local is a constant binding in the same sense [let-const].
   * Closed a defect rather than added a restriction: the construct was
     accepted and then refused by the target compilers — Kotlin because
     parameters are `val`, Rust for any borrowed one — so it was a

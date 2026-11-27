@@ -1875,7 +1875,7 @@ fn pick_root(target: &Expr) -> Option<&Expr> {
 fn pick_bind(pick: Expr) -> (Stmt, Ident) {
     let at = pick.span();
     let name = Ident { name: crate::generated_name(&format!("__place{}x{}f{}", at.start, at.end, at.file)), span: at };
-    (Stmt::Let { pattern: Pattern::Ident(name.clone()), ty: None, value: pick, span: at }, name)
+    (Stmt::Let { constant: false, pattern: Pattern::Ident(name.clone()), ty: None, value: pick, span: at }, name)
 }
 
 /// Replaces the pick at the root of `target`'s place path by a name,
@@ -2025,7 +2025,7 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
     let var = |sp: Span| Expr::Ident(Ident { name: name.clone(), span: sp });
     let block = |stmts: Vec<Stmt>| Block { stmts, span, terminal: false };
     if trap {
-        let bind = Stmt::Let { pattern: Pattern::Ident(Ident { name: name.clone(), span: decl_at }), ty: None, value: lhs, span };
+        let bind = Stmt::Let { constant: false, pattern: Pattern::Ident(Ident { name: name.clone(), span: decl_at }), ty: None, value: lhs, span };
         let head = check_span(&check).unwrap_or(mark);
         let test = Expr::Is { subject: Box::new(var(test_at)), check, binding: None, head, span };
         let assertion = Stmt::Expr(Expr::Assert { cond: Box::new(test), message: None, span });

@@ -5442,8 +5442,9 @@ several are "revisit only if a customer appears".
   parity-safe by construction and is what the filesystem uses.
 - **Intersection types (DECISION)** — whether `Eff<A & B>`-style types join the
   language; recorded 2026-09-17 when the tuple form shipped instead.
-- **`const` bindings** — announced (user intent 2026-09-19), not designed. Its
-  first customer is recorded: the shareable-handler taxonomy's rung 1 keys on "no
+- **`const` struct fields** — announced (user intent 2026-09-19), not designed;
+  `const` *locals* landed 2026-11-27 ([let-const], COMPLETED.md). Its first
+  customer is recorded: the shareable-handler taxonomy's rung 1 keys on "no
   mutable state", which today means "no fields, no `Mut` constructor parameters";
   `const` immutable fields would join the allowance.
 - **Locators through opaque anchors, branded tokens, and the bounds-check

@@ -5733,7 +5733,7 @@ impl<'s> Parser<'s> {
 
     fn parse_stmt_inner(&mut self) -> Option<Stmt> {
         match self.kind() {
-            TokenKind::KwLet => self.parse_let(),
+            TokenKind::KwLet | TokenKind::KwConst => self.parse_let(),
             // [comptime-inline] `[for …]` / `[if …]` / `[when …]`: a bracketed
             // head is a compile-time construct (user decision 2026-09-29,
             // replacing the `inline` word) — brackets appear exactly where the
@@ -6540,8 +6540,11 @@ impl<'s> Parser<'s> {
         })
     }
 
+    /// `let …`, or [let-const] `const …`: the same statement, the second
+    /// with names that cannot be reassigned.
     fn parse_let(&mut self) -> Option<Stmt> {
-        let start = self.expect(&TokenKind::KwLet)?.span;
+        let constant = self.at(&TokenKind::KwConst);
+        let start = if constant { self.bump().span } else { self.expect(&TokenKind::KwLet)?.span };
         let pattern = self.parse_pattern()?;
         let ty = if self.eat(&TokenKind::Colon).is_some() {
             Some(self.parse_type()?)
@@ -6553,6 +6556,7 @@ impl<'s> Parser<'s> {
         let value = self.sub_expr(|p| p.parse_expr())?;
         let span = start.to(value.span());
         Some(Stmt::Let {
+            constant,
             pattern,
             ty,
             value,

@@ -159,6 +159,60 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — `const` bindings (V2 of the 2026-11-27 batch; [let-const] [fn-param-const] [var-let-destructure] [assign-tuple] [cli-lang] [ast-print])
+
+User decision (E4, 2026-11-27), agreeing to the proposal for the demo's
+line 71 ("We should support a `const` binding, which allows mutability in
+the value but doesn't support re-assignment, like the Kotlin `val`. We
+already support this kind of behavior for function parameters, I just
+want to make it specifiable in a binding like this."): "Agreed": `const x
+= …` is a `let` whose name cannot be reassigned (`x = …`, `x++`, `x += …`,
+tuple assignment `(x, y) = …` all refused); the value's own `Mut` is
+untouched (`const str = Mut Str("["); str.append("x")` works). Also for
+destructuring (`const { a, b } = …`, `const (a, b) = …`). `const` is
+already a keyword (WP-IN). `let` stays reassignable.
+
+- **Syntax**: `Stmt::Let` gained `constant`; `parse_let` takes `const` at
+  the start of a statement, where nothing else could start (the word was
+  reserved for the constant root, `Str in const`, which still parses after
+  `in`). The printer writes `const` back; `salvo lang tm-grammar` now
+  files `const` with the declaration keywords.
+- **The refusal is the parameter's check**: `reject_param_assignment`,
+  which every assignment, tuple assignment and step already calls (and a
+  compound assignment, lowered to an assignment), refuses a name in the
+  new `const_locals` set (by binding id, cleared per body) with
+  `let-const:assigned` before its parameter test, so each rebinding form is
+  covered by construction, a lambda assigning a captured `const` included.
+  A new id rather than `fn-param-const:assigned`: that message says "a
+  parameter is a constant binding" and suggests assigning a field.
+- **Nothing downstream**: the IR and both backends see a binding nobody
+  reassigns, which they already emit as Kotlin's `val` and Rust's `let`
+  (`let mut` stays as today); narrowing, joins, loop re-walks and the flow
+  pass need no case, since the write they would have to undo cannot occur.
+- **Hover** shows `const str: Mut Str` at the declaration and every read
+  (`Checked::const_names`, a presentation table routed in `partition.rs`
+  as `expr_ty` is); the comptime-body text hovers read a `const` line as
+  they read a `let`.
+- **Docs**: Qualifiers.md "Constant bindings: `const`" (beside `Mut`: the
+  name against the value; Kotlin `val`, JS `const`, Rust's non-`mut`
+  `let`), a pointer from Deductions-and-Ownership.md's "A parameter cannot
+  be assigned". ROADMAP's parked "`const` bindings" is now "`const` struct
+  fields". No existing `let` was converted.
+- **Tests**: `salvo-core/tests/check/syntax/const_bindings.sv` (every
+  rebinding form, destructured names, a `Mut` value written, `let` still
+  reassignable and shadowing refused as for `let`, a lambda's capture,
+  narrowing inside a loop, `Str in const` beside it); `print/spellings.sv`'s
+  `constants`; run data `control/const_bindings.sv` (the demo's
+  `to_str(json: Json.Array)` shape, both backends);
+  `lsp_tests::hover_shows_a_const_local_as_const`; the review added
+  re-typing a `const` (accepted), a step in a `while` condition, a
+  mistyped assignment (the mismatch only) and a `const` in a handler
+  member and an `iter fn` body. The parse-error-scope tests
+  (`analyze_tests`/`lsp_tests::a_parse_error_hides_its_declaration_only`)
+  used a stray `const z = 1` as their parse error; it now parses, so they
+  use `else z = 1`. The demo's line 74 now analyzes clean. Suite: 832
+  green (warm nextest 2m48, load average ~70–125).
+
 ### 2026-11-27 — Completion offers every function in scope, matched by key (V1 of the 2026-11-27 batch; [lsp-completion] [type-identity] [fn-uniform] [fn-member-call] [effect-member-completion])
 
 User decision (E2, 2026-11-27), on the 2026-11-26 dot-completion fix: "it
@@ -57031,7 +57085,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 831 under `cargo nextest` on 2026-11-27, after V1 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 832 under `cargo nextest` on 2026-11-27, after V2 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

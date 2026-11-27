@@ -2978,8 +2978,8 @@ impl<'n> Printer<'n> {
         }
         let s = self.at();
         match st {
-            Stmt::Let { pattern, ty, value, span } => {
-                self.push("let ");
+            Stmt::Let { constant, pattern, ty, value, span } => {
+                self.push(if *constant { "const " } else { "let " });
                 self.pattern(pattern);
                 if let Some(t) = ty {
                     self.push(": ");

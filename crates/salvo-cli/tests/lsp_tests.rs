@@ -663,7 +663,7 @@ struct Bag {
 }
 
 fn broken() -> Int {
-    const z = 1
+    else z = 1
     return z
 }
 
@@ -5250,6 +5250,30 @@ fn param_field(b: Box) -> Int {
     }
     let h = hover(&mut lsp, 7, &uri, 20, 8);
     assert_eq!(ty_line(&h), "Str in b", "{h}");
+}
+
+/// [let-const] A `const` local hovers as its declaration reads, `const
+/// name: T`, at the declaration and at a read; a `let` beside it shows its
+/// type alone.
+#[test]
+fn hover_shows_a_const_local_as_const() {
+    let source = "\
+fn render(n: Int) -> Str {
+    const str = Mut Str(\"[\")
+    let k = n
+    str.append(\"${k}\")
+    return str
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_const_local", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    let ty_line = |h: &str| h.lines().nth(1).unwrap_or("").to_string();
+    for (id, line, ch) in [(2, 1, 11), (3, 3, 4)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(ty_line(&h), "const str: Mut Str", "{line}:{ch}: {h}");
+    }
+    let h = hover(&mut lsp, 4, &uri, 2, 8);
+    assert_eq!(ty_line(&h), "Int", "{h}");
 }
 
 /// [fate-move-mode] Where the flow pass walks no body (a fn holding a parse

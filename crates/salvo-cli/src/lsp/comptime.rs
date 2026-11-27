@@ -118,7 +118,7 @@ pub(super) fn local_type(content: &str, f: &FnDecl, cursor: usize, name: &str) -
     let mut found = None;
     for line in content[start..end].lines() {
         let t = line.trim();
-        let Some(rest) = t.strip_prefix("let ") else { continue };
+        let Some(rest) = t.strip_prefix("let ").or_else(|| t.strip_prefix("const ")) else { continue };
         let rest = rest.strip_prefix("mut ").unwrap_or(rest);
         let ident: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
         if ident != name {

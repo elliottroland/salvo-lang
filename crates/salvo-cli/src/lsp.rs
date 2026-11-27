@@ -1205,6 +1205,17 @@ impl Server<'_> {
             return self.comptime_body_hover(analysis, view, offset, &link);
         };
         let span = at.span;
+        // [let-const] A `const` local reads as its declaration would:
+        // `const str: Mut Str`.
+        let const_name = checked
+            .const_names
+            .contains_key(&at)
+            .then(|| view.content.get(span.start as usize..span.end as usize))
+            .flatten();
+        let shown_as = |line: String| match const_name {
+            Some(name) => format!("const {name}: {line}"),
+            None => line,
+        };
         // A fate-linked (derived) variable presents its compiler
         // qualifier: the type line carries a bare `proj`, and the
         // qualifier's parameters (roots, binding sites) follow as
@@ -1276,7 +1287,7 @@ impl Server<'_> {
                 format!("{shown} {rooted}")
             };
             return Some(markdown_hover(
-                docs::hover_markdown(&line, &[Some(detail)]),
+                docs::hover_markdown(&shown_as(line), &[Some(detail)]),
                 view.range(span),
             ));
         }
@@ -1293,7 +1304,7 @@ impl Server<'_> {
                 )
             });
         Some(markdown_hover(
-            docs::hover_markdown(&ty.to_string(), &[declared]),
+            docs::hover_markdown(&shown_as(ty.to_string()), &[declared]),
             view.range(span),
         ))
     }
@@ -1911,7 +1922,7 @@ impl Server<'_> {
         let mut found: Option<&str> = None;
         for line in before.lines() {
             let t = line.trim();
-            let Some(rest) = t.strip_prefix("let ") else { continue };
+            let Some(rest) = t.strip_prefix("let ").or_else(|| t.strip_prefix("const ")) else { continue };
             let rest = rest.strip_prefix("mut ").unwrap_or(rest);
             let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
             if name == word {

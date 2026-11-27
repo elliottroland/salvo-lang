@@ -260,6 +260,53 @@ returns, annotations, struct fields, union arms, interpolation and operators.
 Nothing in the source changes, and a `Mut Str` behaves like the `Str` it is
 being used as.
 
+### Constant bindings: `const`
+
+`Mut` is about the *value*: whether its contents may change. Whether a
+*name* may be pointed at another value is a separate question, and a local
+declared with `let` may be: `x = 2`, `x++` and `x += 1` all reassign it. A
+local declared with `const` may not. It is a `let` in every other way (an
+annotation, a tuple or struct pattern, the same scoping and the same rule
+against shadowing), but assigning any name it binds is an error: `x = …`,
+`x++` or `++x`, `x += …`, and a tuple assignment such as `(x, y) = …` that
+names it.
+
+```salvo
+fn render(xs: List<Int>) -> Str {
+    const str = Mut Str("[")
+    for x in xs {
+        str.append("${x}")     // fine: the value is `Mut`
+    }
+    str.append("]")
+    return str
+}
+
+fn refused() -> Int {
+    const n = 1
+    n += 1                     // error: a `const` binding cannot be reassigned
+    const (a, b) = (1, 2)
+    (a, b) = (b, a)            // error, for `a` and for `b`
+    return n + a + b
+}
+```
+
+So a `const` holding a `Mut` value is still changed in place, through its
+fields (`p.hp = 1`) or a call that takes it `Mut` (`str.append(…)`); what
+cannot change is which value the name holds. A function's parameters are
+constant bindings in the same sense
+([A parameter cannot be assigned](Deductions-and-Ownership.md#a-parameter-cannot-be-assigned)),
+and `const` lets a local say the same thing.
+
+This is Kotlin's `val` (against `var`), JavaScript's and TypeScript's `const`
+(against `let`), and Rust's plain `let` (against `let mut`), with one
+difference from Rust: there a non-`mut` binding also forbids changing the
+value, where in Salvo that is the value's type's business, so `const s = Mut
+Str("")` is a fixed name for a changeable string.
+
+The word is also the constant root in a type, `Str in const`
+([Projections](Projections.md#the-root-at-a-call)); a `const` that starts a
+statement declares a binding, and one after `in` names the root.
+
 ## How a qualifier is established
 
 A qualifier arrives on a value in one of two ways:

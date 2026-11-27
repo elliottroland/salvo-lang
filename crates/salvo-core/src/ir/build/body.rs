@@ -410,7 +410,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     pub(crate) fn stmt(&mut self, s: &AStmt) -> Vec<Stmt> {
         match s {
             AStmt::Retype { target, retype, .. } => self.retype_stmt(target, retype),
-            AStmt::Let { pattern, ty, value, span } => self.let_stmt(pattern, ty.as_ref(), value, *span),
+            AStmt::Let { pattern, ty, value, span, .. } => self.let_stmt(pattern, ty.as_ref(), value, *span),
             AStmt::Assign { target: target @ AExpr::Tuple { .. }, value, span } => self.tuple_assign(target, value, *span),
             AStmt::Assign { target, value, span } => {
                 let mut v = self.expr(value);

@@ -401,7 +401,9 @@ change what the caller holds, assign a *field* of the parameter
 (`h.tags = …`), which is what
 [Which field a call mutates](#which-field-a-call-mutates) describes. A
 lambda's parameters are constant bindings too: `(x) -> { x = other }` is
-the same error.
+the same error. A local says the same thing of itself by being declared
+with `const` rather than `let`
+([Constant bindings](Qualifiers.md#constant-bindings-const)).
 
 ## Projections: borrowing without copying
 

@@ -1591,6 +1591,9 @@ pub struct Checked {
     /// enclosing fn, declared before it) as completions. Presentation-only,
     /// like `fate_reads`.
     pub local_decls: HashMap<usize, Vec<LocalDecl>>,
+    /// [let-const] The declaration and every read of a `const` local, by
+    /// the name's key: hover shows the name as `const`. Presentation-only.
+    pub const_names: KeyMap<()>,
     /// [type-identity] [name-table] The key every written type reference
     /// resolves to, where it is not the written name (a clash or an alias):
     /// what an emitter rendering a written type reads. By the reference's
@@ -4754,6 +4757,8 @@ struct Checker<'p, 'r> {
     /// [fn-param-const] Every lambda parameter, by binding id: a constant
     /// binding, as a declared fn's parameter is.
     lambda_params: HashSet<u32>,
+    /// [let-const] Every name a `const` binding declares, by binding id.
+    const_locals: HashSet<u32>,
     /// [fn-callback-as-is] The lambda parameters (by binding id) a lambda
     /// body writes through: a mutation event rooted at one.
     lambda_param_writes: HashSet<u32>,
@@ -5324,6 +5329,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             lent_elem_params: HashSet::new(),
             lambda_place_params: HashSet::new(),
             lambda_params: HashSet::new(),
+            const_locals: HashSet::new(),
             lambda_param_writes: HashSet::new(),
             lambda_writes: HashMap::new(),
             bare_cb_pending: None,
@@ -5700,6 +5706,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.lambda_params.clear();
+        self.const_locals.clear();
         self.annotated_locals.clear();
         self.fresh_inits.clear();
         self.place_bound.clear();
@@ -13307,6 +13314,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.call_temp_roots.borrow_mut().clear();
         self.lambda_place_params.clear();
         self.lambda_params.clear();
+        self.const_locals.clear();
         self.annotated_locals.clear();
         self.fresh_inits.clear();
         self.place_bound.clear();
@@ -13705,9 +13713,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// borrowed one — a checker/emitter disagreement rather than a feature
     /// (ROADMAP's defect, filed 2026-09-25).
     fn reject_param_assignment(&mut self, name: &str, span: Span, how: &str) -> bool {
-        let is_param = self
-            .lookup(name)
-            .is_some_and(|v| (v.is_param && !v.is_handler_state && !v.lambda_kept) || self.lambda_params.contains(&v.id));
+        let Some(v) = self.lookup(name) else { return false };
+        // [let-const] A `const` local is a constant binding too.
+        if self.const_locals.contains(&v.id) {
+            self.error(span, messages::let_const_assigned(&how, &name));
+            return true;
+        }
+        let is_param = (v.is_param && !v.is_handler_state && !v.lambda_kept) || self.lambda_params.contains(&v.id);
         if !is_param {
             return false;
         }
@@ -15262,6 +15274,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         #[cfg(debug_assertions)]
         if self.lookup(&id.name).is_none() {
             self.check_value_members(id);
+        }
+        // [let-const] Tooling shows a read of a `const` local as one.
+        if self.lookup(&id.name).is_some_and(|v| self.const_locals.contains(&v.id)) {
+            let at = self.key(id.span);
+            self.out.const_names.insert(at, ());
         }
         if let Some(var) = self.lookup(&id.name) {
             let mut narrowed = var.narrowed.clone();
@@ -31421,6 +31438,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::none()
             }
             Stmt::Let {
+                constant,
                 pattern,
                 ty,
                 value,
@@ -31621,6 +31639,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let saved_let_errors = self.let_errors_at.replace(errors_before);
                 self.declare_pattern(pattern, declared, links);
                 self.let_errors_at = saved_let_errors;
+                // [let-const] Every name the pattern binds is constant.
+                if *constant {
+                    for id in pattern_idents(pattern) {
+                        if let Some(vid) = self.lookup(&id.name).map(|v| v.id) {
+                            self.const_locals.insert(vid);
+                            let at = self.key(id.span);
+                            self.out.const_names.insert(at, ());
+                        }
+                    }
+                }
                 if let (true, Pattern::Ident(pid)) = (place_view, pattern) {
                     if let (Some(v), Some(place)) = (self.lookup(&pid.name), self.place_of(value)) {
                         let vid = v.id;
@@ -31659,16 +31687,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 if ty.is_some() {
-                    fn bound<'a>(p: &'a Pattern, out: &mut Vec<&'a Ident>) {
-                        match p {
-                            Pattern::Ident(id) => out.push(id),
-                            Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| bound(e, out)),
-                            Pattern::Struct { fields, .. } => fields.iter().for_each(|f| bound(&f.binding, out)),
-                        }
-                    }
-                    let mut ids = Vec::new();
-                    bound(pattern, &mut ids);
-                    for id in ids {
+                    for id in pattern_idents(pattern) {
                         if let Some(v) = self.lookup(&id.name) {
                             self.annotated_locals.insert(v.id);
                         }
@@ -31683,16 +31702,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // its diagnostic already.
                 #[cfg(debug_assertions)]
                 if self.out.errors.len() == errors_before {
-                    fn names<'a>(p: &'a Pattern, out: &mut Vec<&'a Ident>) {
-                        match p {
-                            Pattern::Ident(id) => out.push(id),
-                            Pattern::Tuple { elems, .. } => elems.iter().for_each(|e| names(e, out)),
-                            Pattern::Struct { fields, .. } => fields.iter().for_each(|f| names(&f.binding, out)),
-                        }
-                    }
-                    let mut bound = Vec::new();
-                    names(pattern, &mut bound);
-                    for id in bound {
+                    for id in pattern_idents(pattern) {
                         if let Some(v) = self.lookup(&id.name) {
                             let (ty, links) = (v.declared.clone(), v.links.clone());
                             self.check_link_coverage(id, &ty, &links, &[]);
@@ -49872,6 +49882,15 @@ fn locates_in(decl: &ast::FnDecl, param: &str) -> bool {
     let param = &names_param;
     // [proj-root-slot] A view of `param` (`-> Window<T>(d)`) lends it too.
     decl.return_type.as_ref().is_some_and(|t| names(t, param) || salvo_syntax::parser::struct_root_names(t).iter().any(|r| r.name == param_name))
+}
+
+/// Every name a binding pattern declares, in order.
+fn pattern_idents(p: &Pattern) -> Vec<&Ident> {
+    match p {
+        Pattern::Ident(id) => vec![id],
+        Pattern::Tuple { elems, .. } => elems.iter().flat_map(pattern_idents).collect(),
+        Pattern::Struct { fields, .. } => fields.iter().flat_map(|f| pattern_idents(&f.binding)).collect(),
+    }
 }
 
 #[cfg(test)]

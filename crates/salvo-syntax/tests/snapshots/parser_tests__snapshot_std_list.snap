@@ -1707,6 +1707,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "list",
@@ -2554,6 +2555,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "out",
@@ -2594,6 +2596,7 @@ Module {
                                 span: 11328..11351,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "i",
@@ -6953,6 +6956,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "m",
@@ -9219,6 +9223,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "at",
@@ -9679,6 +9684,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "n",
@@ -10171,6 +10177,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "at",
@@ -13061,6 +13068,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "i",
@@ -13754,6 +13762,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "i",
@@ -14156,6 +14165,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "n",
@@ -14172,6 +14182,7 @@ Module {
                                 span: 34697..34706,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "i",
@@ -14738,6 +14749,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "yes",
@@ -14778,6 +14790,7 @@ Module {
                                 span: 35410..35433,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "no",
@@ -14818,6 +14831,7 @@ Module {
                                 span: 35438..35460,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "i",
@@ -14867,6 +14881,7 @@ Module {
                                     body: Block {
                                         stmts: [
                                             Let {
+                                                constant: false,
                                                 pattern: Ident(
                                                     Ident {
                                                         name: "x",
@@ -15282,6 +15297,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "i",
@@ -15298,6 +15314,7 @@ Module {
                                 span: 36112..36121,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "j",
@@ -16271,6 +16288,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "elem",
@@ -17256,6 +17274,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "elem",
@@ -18755,6 +18774,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "elem",
@@ -18868,6 +18888,7 @@ Module {
                                 },
                             ),
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "index",
@@ -19247,6 +19268,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "out",
@@ -19279,6 +19301,7 @@ Module {
                                 span: 42724..42746,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "i",
@@ -21799,6 +21822,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "found",
@@ -22319,6 +22343,7 @@ Module {
                                     body: Block {
                                         stmts: [
                                             Let {
+                                                constant: false,
                                                 pattern: Ident(
                                                     Ident {
                                                         name: "j",
@@ -22815,6 +22840,7 @@ Module {
                                     body: Block {
                                         stmts: [
                                             Let {
+                                                constant: false,
                                                 pattern: Ident(
                                                     Ident {
                                                         name: "j",
@@ -22890,6 +22916,7 @@ Module {
                                                             Block {
                                                                 stmts: [
                                                                     Let {
+                                                                        constant: false,
                                                                         pattern: Ident(
                                                                             Ident {
                                                                                 name: "c",

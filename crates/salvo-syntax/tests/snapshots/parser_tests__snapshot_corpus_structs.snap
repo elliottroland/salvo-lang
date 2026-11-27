@@ -298,6 +298,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "person",
@@ -383,6 +384,7 @@ Module {
                                 span: 161..214,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "person2",
@@ -461,6 +463,7 @@ Module {
                                 span: 219..280,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "mutable_person",
@@ -521,6 +524,7 @@ Module {
                                 span: 285..328,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "person3",
@@ -588,6 +592,7 @@ Module {
                                 span: 333..380,
                             },
                             Let {
+                                constant: false,
                                 pattern: Struct {
                                     fields: [
                                         StructPatternField {
@@ -629,6 +634,7 @@ Module {
                                 span: 385..420,
                             },
                             Let {
+                                constant: false,
                                 pattern: Struct {
                                     fields: [
                                         StructPatternField {
@@ -706,6 +712,7 @@ Module {
                                 span: 425..481,
                             },
                             Let {
+                                constant: false,
                                 pattern: Tuple {
                                     elems: [
                                         Ident(
@@ -761,6 +768,7 @@ Module {
                                 span: 486..522,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "pair",
@@ -802,6 +810,7 @@ Module {
                                 span: 527..553,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "one",
@@ -822,6 +831,7 @@ Module {
                                 span: 558..574,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "two",
@@ -846,6 +856,7 @@ Module {
                                 span: 579..597,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "surname",

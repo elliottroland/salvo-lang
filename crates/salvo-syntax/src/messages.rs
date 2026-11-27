@@ -4403,6 +4403,13 @@ messages! {
          must say so: `: {obligation}<self, T in r>`, for the struct's root `r` it is in"
     );
 
+    // [let-const]
+    /// An assignment to a `const` local.
+    let_const_assigned = "let-const:assigned" (how: &dyn std::fmt::Display, name: &dyn std::fmt::Display) => format!(
+        "cannot {how} `{name}`: a `const` binding cannot be reassigned. Declare it with `let` \
+         to reassign it, or bind a new local (`let next = …`)"
+    );
+
     // [linear-composite]
     /// A linear type in a component that cannot hold it.
     linear_composite_position = "linear-composite:position" (linear: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
