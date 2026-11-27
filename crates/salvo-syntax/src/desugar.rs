@@ -1475,8 +1475,8 @@ fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
     fn in_ref(r: &mut TypeRef, old: &str, new: &str) {
         if r.name.name == "proj" || r.name.name == "ref" {
             for from in &mut r.from {
-                if from.name == old {
-                    from.name = new.to_string();
+                if crate::roots::root_head(&from.name) == old {
+                    from.name = format!("{new}{}", &from.name[old.len()..]);
                 }
             }
         }
@@ -2564,19 +2564,15 @@ impl crate::visit_mut::MutVisitor for AliasSubst {
             base.name.name = format!("{path}{}", &name[head.len()..]);
             self.uses[i] += 1;
         }
-        // A root is a variable's name: an alias's place lives in the
-        // variable it is reached from (`Str in s`, `s` naming `p.str`, is
-        // `Str in p`).
+        // [proj-root-path] A root names the alias's place itself: `Str in
+        // s`, `s` naming `p.str`, is `Str in p.str`.
         for f in &mut ty.from {
-            let Some(i) = self.find(&f.name) else { continue };
-            let mut root = &self.bound[i].place;
-            while let Expr::Field { base, .. } | Expr::TupleIndex { base, .. } = root {
-                root = base;
-            }
-            if let Expr::Ident(id) = root {
-                f.name = id.name.clone();
-                self.uses[i] += 1;
-            }
+            let name = f.name.clone();
+            let head = name.split('.').next().unwrap_or(&name);
+            let Some(i) = self.find(head) else { continue };
+            let Some(path) = place_path(&self.bound[i].place) else { continue };
+            f.name = format!("{path}{}", &name[head.len()..]);
+            self.uses[i] += 1;
         }
     }
 }

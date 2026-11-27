@@ -4137,6 +4137,15 @@ impl FateLink {
     /// this one's.
     fn merge_reach_of(&mut self, other: &FateLink) {
         (self.at, self.apart) = merge_reach((self.at.clone(), self.apart), (other.at.clone(), other.apart));
+        // [proj-root-path] The joined value may come from either path, so
+        // it lies in their common prefix: an event below either reaches it.
+        self.path = match (self.path.take(), other.path.as_deref()) {
+            (Some(mine), Some(theirs)) => {
+                let n = mine.iter().zip(theirs).take_while(|(a, b)| a == b).count();
+                Some(mine[..n].to_vec())
+            }
+            _ => None,
+        };
     }
 
     /// [fate-field-disjoint] Whether an event on `event_path` reaches this
@@ -12096,7 +12105,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         fn writes_into(ty: &ast::Type, root: &str, mut_vars: &[&str]) -> bool {
-            let projects = |qualifiers: &[TypeRef]| qualifiers.iter().any(|q| salvo_syntax::positions::is_projection(&q.name.name) && q.from.iter().any(|f| f.name == root));
+            let projects = |qualifiers: &[TypeRef]| qualifiers.iter().any(|q| salvo_syntax::positions::is_projection(&q.name.name) && q.from.iter().any(|f| root_head(f) == root));
             match ty {
                 ast::Type::Named { qualifiers, base } => (projects(qualifiers) && has_mut(ty, mut_vars)) || base.args.iter().any(|a| writes_into(a, root, mut_vars)),
                 ast::Type::QualifiedGroup { qualifiers, base, .. } => (projects(qualifiers) && has_mut(ty, mut_vars)) || writes_into(base, root, mut_vars),
@@ -12754,6 +12763,72 @@ impl<'p, 'r> Checker<'p, 'r> {
         SigFacts { implicits, effects, can_use, can_spawn }
     }
 
+    /// [proj-root-path] Each root of `f`'s signature written as a path below
+    /// a parameter (`in t.members`, `Window<T>(t.cells)`) must name a place
+    /// of that parameter's type: every step a field it has, or a position
+    /// of a tuple ([struct-field-resolve], [expr-tuple-index]). A platform
+    /// fn's roots name whole parameters: its host answers a place in one.
+    fn check_signature_root_paths(&mut self, f: &'p FnDecl, extra_params: &'p [Param]) -> Vec<String> {
+        let mut refused = Vec::new();
+        let mut paths: Vec<&'p Ident> = Vec::new();
+        for t in f.params.iter().chain(extra_params).map(|p| &p.ty).chain(f.return_type.as_ref()) {
+            for r in all_type_refs(t) {
+                if crate::types::is_proj_name(&r.name.name) {
+                    paths.extend(r.from.iter().filter(|i| i.name.contains('.') && !salvo_syntax::roots::is_slot(i)));
+                }
+                let (roots, _) = self.split_roots(r);
+                paths.extend(roots.iter().flat_map(root_bases).filter(|b| !b.binder && b.name.name.contains('.')).map(|b| &b.name));
+            }
+        }
+        for from in paths {
+            let Some(p) = f.params.iter().chain(extra_params).find(|p| p.name.name == root_head(from)) else { continue };
+            if f.platform || f.intrinsic {
+                self.error(from.span, messages::proj_root_path_platform(&from.name));
+                refused.push(from.name.clone());
+                continue;
+            }
+            let head = self.lower_type(&p.ty);
+            if !self.check_root_path(from, head) {
+                refused.push(from.name.clone());
+            }
+        }
+        refused
+    }
+
+    /// [proj-root-path] Walks the static steps of the written root `from`
+    /// below its variable, of type `head`, reporting a step the type does
+    /// not have.
+    fn check_root_path(&mut self, from: &Ident, head: Ty) -> bool {
+        let mut ty = head;
+        for step in salvo_syntax::roots::root_steps(&from.name) {
+            ty = match step.parse::<usize>() {
+                Ok(i) => self.tuple_elem_ty_or_error(&ty, i, from.span),
+                Err(_) => self.field_ty_or_error(&ty, &Ident { name: step.to_string(), span: from.span }),
+            };
+            if ty.is_unknown() {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// [proj-root-path] Each root of a type written in a body as a path
+    /// below a local in scope must name a place of that local's type.
+    fn check_body_root_paths(&mut self, t: &ast::Type) {
+        let mut paths: Vec<Ident> = Vec::new();
+        for r in all_type_refs(t) {
+            if crate::types::is_proj_name(&r.name.name) {
+                paths.extend(r.from.iter().filter(|i| i.name.contains('.') && !salvo_syntax::roots::is_slot(i)).cloned());
+            }
+            let (roots, _) = self.split_roots(r);
+            paths.extend(roots.iter().flat_map(root_bases).filter(|b| !b.binder && b.name.name.contains('.')).map(|b| b.name.clone()));
+        }
+        for from in paths {
+            let Some(head) = self.lookup(root_head(&from)).map(|v| v.narrowed.clone()) else { continue };
+            let _ = self.check_root_path(&from, head);
+        }
+    }
+
     /// [decl-interface-pass] The signature half of `check_fn`: every check of the
     /// fn's header, with the fn's generics in scope. Reads the fn's text and
     /// other declarations' interfaces, never a body.
@@ -12973,8 +13048,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         continue;
                     }
-                    let is_param = f.params.iter().any(|p| p.name.name == from.name)
-                        || extra_params.iter().any(|p| p.name.name == from.name);
+                    let is_param = f.params.iter().any(|p| p.name.name == root_head(from))
+                        || extra_params.iter().any(|p| p.name.name == root_head(from));
                     if !is_param {
                         self.error(
                             from.span,
@@ -12984,6 +13059,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // [type-unknown-lenient] A path refused as written stands for its
+        // variable when the body's returns are checked: one diagnostic.
+        let refused_paths = self.check_signature_root_paths(f, extra_params);
+        let derived_sources: Vec<String> = derived_sources
+            .into_iter()
+            .map(|s| if refused_paths.contains(&s) { salvo_syntax::roots::root_head(&s).to_string() } else { s })
+            .collect();
         // [proj-root-slot] The roots a result's struct names are the fn's
         // parameters (a parameter's are an anchor or slots, below).
         if let Some(rt) = &f.return_type {
@@ -13004,7 +13086,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         }
                         continue;
                     }
-                    let is_param = f.params.iter().any(|p| p.name.name == b.name.name) || extra_params.iter().any(|p| p.name.name == b.name.name);
+                    let is_param = f.params.iter().any(|p| p.name.name == root_head(&b.name)) || extra_params.iter().any(|p| p.name.name == root_head(&b.name));
                     // [proj-root-none] `None` is the root holding no place.
                     if !is_param && b.name.name != "None" {
                         self.error(b.span, messages::proj_root_slot_not_a_value(&b.name.name, &r.name.name));
@@ -13057,7 +13139,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     continue;
                 }
                 let anchors = Some(r.span) == top
-                    && roots.iter().all(|w| matches!(w, ast::Type::Named { base: b, .. } if b.name.name != p.name.name && f.params.iter().any(|q| q.name.name == b.name.name)));
+                    && roots.iter().all(|w| matches!(w, ast::Type::Named { base: b, .. } if root_head(&b.name) != p.name.name && f.params.iter().any(|q| q.name.name == root_head(&b.name))));
                 if !anchors {
                     self.error(r.span, messages::proj_root_slot_param(&r.name.name));
                 }
@@ -13074,9 +13156,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             for r in quals.iter().filter(|q| q.name.name == "ref") {
                 // A slot (`Mut X in ?r`) is the caller's root, no anchor.
                 for from in r.from.iter().filter(|f| !salvo_syntax::roots::is_slot(f)) {
-                    let ok = from.name != p.name.name
-                        && (f.params.iter().any(|q| q.name.name == from.name)
-                            || extra_params.iter().any(|q| q.name.name == from.name));
+                    let ok = root_head(from) != p.name.name
+                        && (f.params.iter().any(|q| q.name.name == root_head(from))
+                            || extra_params.iter().any(|q| q.name.name == root_head(from)));
                     if !ok {
                         self.error(from.span, messages::proj_anchor_not_a_param(&from.name));
                     }
@@ -13527,19 +13609,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         // nothing to prove), and chained through an anchor that is itself
         // anchored.
         self.anchored_params.clear();
-        let anchored: Vec<(&Ident, Vec<String>)> = f
+        let anchored: Vec<(&Param, &Ident, Vec<String>)> = f
             .params
             .iter()
-            .map(|p| (&p.name, self.param_anchors(p, &f.params)))
-            .filter(|(_, cs)| !cs.is_empty())
+            .map(|p| (p, &p.name, self.param_anchors(p, &f.params)))
+            .filter(|(_, _, cs)| !cs.is_empty())
             .collect();
-        for (name, cs) in &anchored {
+        for (param, name, cs) in &anchored {
             let mut chain = cs.clone();
+            // The variables reached through another anchor, a direct one
+            // included: through it the parameter may be anywhere in them.
+            let mut via_anchor: Vec<String> = Vec::new();
             let mut i = 0;
             while i < chain.len() {
                 let cur = chain[i].clone();
-                if let Some((_, next)) = anchored.iter().find(|(n, _)| n.name == cur) {
+                if let Some((_, _, next)) = anchored.iter().find(|(_, n, _)| n.name == cur) {
                     for c in next {
+                        if !via_anchor.contains(c) {
+                            via_anchor.push(c.clone());
+                        }
                         if !chain.contains(c) {
                             chain.push(c.clone());
                         }
@@ -13549,13 +13637,17 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let links: Vec<FateLink> = chain
                 .iter()
-                .filter_map(|r| {
+                .enumerate()
+                .filter_map(|(i, r)| {
                     let v = self.lookup(r)?;
+                    // [proj-root-path] A direct anchor is at the written
+                    // path; one reached through another anchor is the whole.
+                    let path = if i < cs.len() && !via_anchor.contains(r) { self.param_anchor_path(param, &f.params, r) } else { Vec::new() };
                     Some(FateLink {
                         root_id: v.id,
                         root_name: r.clone(),
                         bind_span: name.span,
-                        path: Some(Vec::new()),
+                        path: Some(path),
                         borrowed: true,
                         held: true,
                         crosses: true,
@@ -13590,7 +13682,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // value holds what it captures, not what its signature mentions).
         let mut direct: Vec<(String, Vec<String>)> = Vec::new();
         for p in &f.params {
-            if anchored.iter().any(|(n, _)| n.name == p.name.name) {
+            if anchored.iter().any(|(_, n, _)| n.name == p.name.name) {
                 continue;
             }
             let Some(v) = self.lookup(&p.name.name) else { continue };
@@ -15503,6 +15595,21 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// … in c`, or the roots written on `p`'s own struct (`w: Window<T>(d)`)
     /// that name another parameter.
     fn param_anchors(&self, p: &Param, params: &[Param]) -> Vec<String> {
+        // [proj-root-path] Anchored in a path below a parameter is anchored
+        // in the parameter.
+        let mut out: Vec<String> = Vec::new();
+        for w in self.param_anchor_roots(p, params) {
+            let head = salvo_syntax::roots::root_head(&w).to_string();
+            if !out.contains(&head) {
+                out.push(head);
+            }
+        }
+        out
+    }
+
+    /// [proj-anchor] [proj-root-path] The roots `p` is anchored in, as
+    /// written: a parameter, or a static path below one (`t.members`).
+    fn param_anchor_roots(&self, p: &Param, params: &[Param]) -> Vec<String> {
         if let Some(c) = ref_anchor_of(&p.ty) {
             return vec![c.name.clone()];
         }
@@ -15511,10 +15618,31 @@ impl<'p, 'r> Checker<'p, 'r> {
             .0
             .iter()
             .filter_map(|w| match w {
-                ast::Type::Named { base: b, .. } if b.name.name != p.name.name && params.iter().any(|q| q.name.name == b.name.name) => Some(b.name.name.clone()),
+                ast::Type::Named { base: b, .. } if root_head(&b.name) != p.name.name && params.iter().any(|q| q.name.name == root_head(&b.name)) => Some(b.name.name.clone()),
                 _ => None,
             })
             .collect()
+    }
+
+    /// [proj-root-path] Where in the parameter `head` the parameter `p` is
+    /// anchored: the common prefix of the static paths `p`'s type writes
+    /// below it (`[.members]` for `p: Mut Player in t.members`), so a write
+    /// to another field of `head` spares `p`.
+    fn param_anchor_path(&self, p: &Param, params: &[Param], head: &str) -> Vec<Step> {
+        self.param_anchor_roots(p, params)
+            .iter()
+            .filter(|w| salvo_syntax::roots::root_head(w) == head)
+            .map(|w| {
+                salvo_syntax::roots::root_steps(w)
+                    .into_iter()
+                    .map(|s| s.parse::<usize>().map(Step::Index).unwrap_or_else(|_| Step::Field(s.to_string())))
+                    .collect::<Vec<Step>>()
+            })
+            .reduce(|a, b| {
+                let n = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+                a[..n].to_vec()
+            })
+            .unwrap_or_default()
     }
 
     /// [fate-position] Where in a value of the written type `ty` the borrows
@@ -15535,7 +15663,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mentions = |t: &ast::Type| {
             type_mentions_root(t, root) || slots.iter().any(|s| type_mentions_root(t, s) || s.strip_prefix(salvo_syntax::roots::SLOT_PREFIX).is_some_and(|b| type_mentions_root(t, b)))
         };
-        let names = |r: &TypeRef| (r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| f.name == root || slots.contains(&f.name));
+        let names = |r: &TypeRef| (r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| root_head(f) == root || slots.contains(&f.name));
         match ty {
             ast::Type::Named { qualifiers, base } => {
                 if qualifiers.iter().any(names) || names(base) {
@@ -16402,7 +16530,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .roots_of()
             .iter()
             .filter_map(|r| match r {
-                Ty::ValueRef { path, .. } => self.lookup(path).map(|v| v.id),
+                Ty::ValueRef { path, .. } => self.lookup(salvo_syntax::roots::root_head(path)).map(|v| v.id),
                 _ => None,
             })
             .filter(|id| !links.iter().any(|l| l.root_id == *id))
@@ -16471,7 +16599,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let ids: Vec<u32> = roots_outside_fn_types(ty)
             .iter()
             .filter_map(|r| match r {
-                Ty::ValueRef { path, roots, .. } if roots.is_empty() => self.lookup(path).map(|v| vec![v.id]),
+                Ty::ValueRef { path, roots, .. } if roots.is_empty() => self.lookup(salvo_syntax::roots::root_head(path)).map(|v| vec![v.id]),
                 Ty::ValueRef { roots, .. } => Some(roots.clone()),
                 _ => None,
             })
@@ -16735,6 +16863,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 for (k, idx) in borrow.from.iter().copied().enumerate() {
                     let Some(arg) = call_args.get(idx).copied() else { continue };
                     let part = borrow.at.get(k).cloned().flatten();
+                    let below = self.called_decl(self.key(*span)).and_then(|d| path_below_param(d, idx));
                     // The argument's own variables: a held borrow of one of
                     // them sits where the result names the parameter; what
                     // the argument holds of other roots may sit anywhere the
@@ -16799,6 +16928,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                             l.apart = true;
                         }
                         l.borrowed = true;
+                        // [proj-root-path] A result in a path below the
+                        // argument (`-> Mut Player in t.members`, `->
+                        // Window<T>(h.cells)`) came from that part of the
+                        // argument's own variable: a write to another field
+                        // of it spares the result.
+                        if own.contains(&l.root_id) {
+                            if let (Some(path), Some(below)) = (l.path.as_mut(), below.as_ref()) {
+                                path.extend(below.iter().cloned());
+                            }
+                        }
                         // [fate-position] A held borrow sits where the result
                         // type names the argument's root (the argument's own
                         // positions are inside it); a view is the part of the
@@ -18255,10 +18394,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // scalar): it borrows nothing.
                     .filter(|r| !r.from.iter().all(|f| salvo_syntax::roots::is_slot(f) && subst.get(&slot_key(&f.name[salvo_syntax::roots::SLOT_PREFIX.len()..])).is_some_and(|e| matches!(slot_entry_parts(e), (None, rs) if rs.is_empty()))))
                     .map(|r| {
-                        slot_params(&r.from, decl.params.iter())
-                            .iter()
-                            .filter_map(|n| decl.params.iter().position(|p| p.name.name == *n))
-                            .collect()
+                        let mut at: Vec<usize> = Vec::new();
+                        for n in slot_params(&r.from, decl.params.iter()) {
+                            if let Some(i) = decl.params.iter().position(|p| p.name.name == salvo_syntax::roots::root_head(&n)) {
+                                if !at.contains(&i) {
+                                    at.push(i);
+                                }
+                            }
+                        }
+                        at
                     })
                     .unwrap_or_default()
             })
@@ -18763,7 +18907,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let source_ids: Vec<u32> = sources
             .iter()
-            .filter_map(|n| self.lookup(n).map(|v| v.id))
+            .filter_map(|n| self.lookup(salvo_syntax::roots::root_head(n)).map(|v| v.id))
             .collect();
         if source_ids.is_empty() {
             return;
@@ -18820,12 +18964,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.fate_move(value, "return", value.span());
             return;
         }
+        // [proj-root-path] A source written as a path takes what lies in it
+        // (`-> T in t.members` returns a place of `t.members`, not of
+        // `t.bench`).
+        let in_source = |l: &FateLink| source_ids.contains(&l.root_id) && sources.iter().any(|w| link_within(l, w));
         let ok = !links.is_empty()
             && links.iter().all(|l| {
-                source_ids.contains(&l.root_id)
+                in_source(l)
                     || self
                         .var_by_id(l.root_id)
-                        .is_some_and(|v| v.links.iter().any(|x| source_ids.contains(&x.root_id)))
+                        .is_some_and(|v| v.links.iter().any(|x| in_source(x)))
             });
         if !ok {
             let shown = sources.join(", ");
@@ -25337,8 +25485,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let not_a_place = if roots.is_some() { messages::proj_assert_not_a_place() } else { messages::proj_query_not_a_place() };
         self.place_type_unread(place, not_a_place);
         for r in roots.flatten().unwrap_or_default() {
-            if self.lookup(&r.name).is_none() {
-                self.error(r.span, messages::proj_assert_unknown_root(&r.name));
+            match self.lookup(root_head(r)).map(|v| v.narrowed.clone()) {
+                None => self.error(r.span, messages::proj_assert_unknown_root(&r.name)),
+                Some(head) if r.name.contains('.') => {
+                    let _ = self.check_root_path(r, head);
+                }
+                Some(_) => {}
             }
         }
         Ty::none()
@@ -31512,6 +31664,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let saved = std::mem::replace(&mut self.let_pattern, true);
                     self.validate_type(t);
                     self.let_pattern = saved;
+                    self.check_body_root_paths(t);
                 }
                 let annotated = ty.as_ref().map(|t| self.lower_type(t));
                 // [qual-depend] An annotation's claim about a place names a
@@ -31575,7 +31728,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(ann) = annotated.as_ref().filter(|_| !ann_refused) {
                     // [proj-mixed] An owned value enters a read-only
                     // projection local only through an owner.
-                    if !self.refuse_linear_into_proj(value.span(), &value_ty, ann) && !self.refuse_ownerless(value, &value_ty, ann) && !self.note_lent(value, &value_ty, ann, ty.as_ref().and_then(local_written_roots).map(|(w, _)| w), None) {
+                    if !self.refuse_linear_into_proj(value.span(), &value_ty, ann) && !self.refuse_ownerless(value, &value_ty, ann) && !self.note_lent(value, &value_ty, ann, ty.as_ref().and_then(local_written_roots).map(|(w, _)| heads_of(&w)), None) {
                         self.note_held(value.span(), &value_ty, ann);
                     }
                 }
@@ -31603,11 +31756,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let links = self.links_for_value(value, *span);
                 // [proj-local] A written root is checked: every borrow the
                 // value carries must be rooted in one of the names written.
+                // [proj-root-path] A written path is checked as far as the
+                // link's path says: a borrow of `t.members` is in `t` and in
+                // `t.members`, never in `t.bench`.
                 if let Some((written, at)) = ty.as_ref().filter(|_| !ann_refused).and_then(local_written_roots) {
-                    let roots: Vec<&str> = links.iter().filter(|l| l.borrowed && !l.held).map(|l| l.root_name.as_str()).collect();
-                    let stray = roots.iter().find(|r| !written.iter().any(|w| w == *r));
+                    let stray = links.iter().filter(|l| l.borrowed && !l.held).find(|l| !written.iter().any(|w| link_within(l, w)));
                     let shown = written.join(", ");
-                    if let Some(r) = stray {
+                    if let Some(l) = stray {
+                        let r = link_spelling(l);
                         self.error(at, messages::proj_local_root_mismatch(&shown, &format!("a projection of `{r}`")));
                     }
                 }
@@ -31621,7 +31777,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         let names: Vec<(String, Span)> = written.iter().flat_map(root_bases).filter(|b| b.name.name != "None").map(|b| (b.name.name.clone(), b.span)).collect();
                         let mut unknown = false;
                         for (n, at) in &names {
-                            if self.lookup(n).is_none() {
+                            if self.lookup(salvo_syntax::roots::root_head(n)).is_none() {
                                 unknown = true;
                                 self.error(*at, messages::proj_root_slot_not_a_value(n, &base.name.name));
                             }
@@ -31631,7 +31787,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // does not hold (`Cursor { at: get(xs, 0) ?: … }` is
                         // `Cursor(None)`, a Copy scalar holding no place).
                         let typed_so = shown_ann.as_ref().is_some_and(|a| !ty_mentions_unknown(&value_ty) && is_subtype(&value_ty, a));
-                        let stray = if unknown || typed_so { None } else { links.iter().map(|l| l.root_name.clone()).find(|r| !names.iter().any(|(n, _)| n == r)) };
+                        // [proj-root-path] A root written as a path holds what
+                        // lies in it.
+                        let stray = if unknown || typed_so { None } else { links.iter().find(|l| !names.iter().any(|(n, _)| link_within(l, n))).map(link_spelling) };
                         if unknown || stray.is_some() {
                             struct_roots_mismatch = false;
                         }
@@ -31721,7 +31879,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let mut written = Vec::new();
                     if let Some(ann_ast) = ty.as_ref().filter(|_| !ann_refused) {
                         written = nested_written_roots(ann_ast);
-                        for r in local_written_roots(ann_ast).map(|(w, _)| w).unwrap_or_default() {
+                        for r in local_written_roots(ann_ast).map(|(w, _)| heads_of(&w)).unwrap_or_default() {
                             if !written.contains(&r) {
                                 written.push(r);
                             }
@@ -32336,7 +32494,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let ty = self.out.ty_of(self.file_idx, e.span()).cloned().unwrap_or(Ty::Unknown);
             let quals = ty.quals();
             if quals.iter().any(|q| q.name == "proj") && quals.iter().any(|q| q.name == "Mut") {
-                let several = quals.iter().filter(|q| q.name == "proj").any(|q| q.links.first().is_some_and(|l| crate::types::link_roots(l).len() >= 2));
+                let several = quals.iter().filter(|q| q.name == "proj").any(|q| q.links.first().is_some_and(|l| crate::types::link_variables(l) >= 2));
                 return Some((ty, if several { NoPlace::SeveralRoots } else { NoPlace::Borrow }));
             }
             match e {
@@ -32924,7 +33082,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // Inside a fn that *itself* returns a borrow of that root,
                     // returning the view is the declared contract — the
                     // derived-return validation covers it.
-                    if action == "return" && self.own_derived_sources.iter().any(|s| s == &root) {
+                    if action == "return" && self.own_derived_sources.iter().any(|s| salvo_syntax::roots::root_head(s) == root) {
                         return;
                     }
                     // [proj-consume] Giving a projection away (a move, a
@@ -34647,7 +34805,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if (drives_pass || drives_in_place) && ty_mentions_proj(&elem) {
                     for r in elem.roots_of() {
                         let Ty::ValueRef { path, .. } = &r else { continue };
-                        let Some(v) = self.lookup(path) else { continue };
+                        let Some(v) = self.lookup(salvo_syntax::roots::root_head(path)) else { continue };
                         if links.iter().any(|l| l.root_id == v.id) {
                             continue;
                         }
@@ -38120,6 +38278,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     one.push(crate::types::const_root());
                     continue;
                 }
+                if f.name.contains('.') {
+                    if let Some(head) = self.lookup(root_head(f)).map(|v| v.narrowed.clone()) {
+                        let _ = self.check_root_path(f, head);
+                    }
+                }
                 let rooted = self.root_annotation(&Ty::ValueRef { path: f.name.clone(), roots: Vec::new(), at: Vec::new() });
                 match rooted {
                     Ty::ValueRef { roots: ref ids, .. } if !ids.is_empty() => one.push(rooted),
@@ -40070,7 +40233,8 @@ fn bind_slot(subst: &mut HashMap<String, Ty>, slot: &str, kind: Option<&str>, ro
                 have.push(r.clone());
             }
         }
-        let single = |rs: &[Ty]| rs.len() == 1;
+        // [proj-root-path] Paths below one variable are in one container.
+        let single = |rs: &[Ty]| crate::types::link_variables(&Ty::Link(rs.to_vec())) == 1;
         have_kind = Some(match have_kind.as_deref() {
             None if k == "ref" && single(roots) => "ref".to_string(),
             Some("ref") if k == "ref" && single(&have) => "ref".to_string(),
@@ -40502,7 +40666,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         // handles in different roots join as a read-only
                         // projection of both.
                         let ok = is_subtype(&bound, &joined) && is_subtype(arg, &joined);
-                        let joined = if joined.quals().iter().any(|q| q.name == "ref" && q.links.first().is_some_and(|l| crate::types::link_roots(l).len() > 1)) { handle_as_proj(&joined) } else { joined };
+                        let joined = if joined.quals().iter().any(|q| q.name == "ref" && q.links.first().is_some_and(|l| crate::types::link_variables(l) > 1)) { handle_as_proj(&joined) } else { joined };
                         if ok {
                             subst.insert(g.clone(), joined);
                         }
@@ -41141,7 +41305,7 @@ fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -
     // A position is in one container: a slot bound as one names a position
     // only where the substituted link is that one root (`T in (a | ?r)` at
     // `?r := ref(x)` is a borrow of both).
-    let one_root = matches!(links.as_slice(), [l] if crate::types::link_roots(l).len() == 1);
+    let one_root = matches!(links.as_slice(), [l] if crate::types::link_variables(l) == 1);
     (links, slot_ref && one_root, rootless)
 }
 
@@ -41584,7 +41748,7 @@ fn writes_through_several_roots(ty: &Ty) -> bool {
     match ty {
         Ty::Qualified { quals, base } => {
             let mutable = quals.iter().any(|q| q.name == "Mut");
-            quals.iter().any(|q| mutable && crate::types::is_proj_name(&q.name) && q.links.first().is_some_and(|l| crate::types::link_roots(l).len() > 1))
+            quals.iter().any(|q| mutable && crate::types::is_proj_name(&q.name) && q.links.first().is_some_and(|l| crate::types::link_variables(l) > 1))
                 || writes_through_several_roots(base)
         }
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(writes_through_several_roots),
@@ -43179,13 +43343,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         // local = a`, a kept parameter lent by name) is a place in the
         // parameter, wherever a place argument's roots are read (a struct
         // literal's, a call's result). A moved local is no alias.
+        // [proj-root-path] A place below the variable by static steps is
+        // a root of its own, below the variable's: `get(t.members, 0)` is
+        // in `t.members`. A subscript ends the path there.
+        let steps = static_steps(place);
         if !var.links.is_empty() && var.links.iter().all(|l| l.root_id != var.id && l.path.as_ref().is_some_and(|p| p.is_empty()) && !l.crosses && !l.held && !l.borrowed && l.root_id == var.links[0].root_id) {
             let l = &var.links[0];
             if self.lookup(&l.root_name).is_some_and(|r| r.id == l.root_id && r.is_param && r.narrowed.strip_quals() == var.narrowed.strip_quals()) {
-                return Some(vec![Self::local_root(&l.root_name, l.root_id)]);
+                return Some(vec![crate::types::root_below(&Self::local_root(&l.root_name, l.root_id), &steps)]);
             }
         }
-        Some(vec![Self::local_root(&place.root, var.id)])
+        Some(vec![crate::types::root_below(&Self::local_root(&place.root, var.id), &steps)])
     }
 
     /// [iter-group] **Instance binding**: the places a call gives for each
@@ -43830,6 +43998,43 @@ impl<'p, 'r> Checker<'p, 'r> {
         out
     }
 
+    /// [proj-root-path] Adds to `lmap` what each path below a parameter
+    /// that `ty` names as a root (`t.members`, spelled under `key`) stands
+    /// for at this call: below a place argument, that place's own root
+    /// below it ([`Self::place_link_roots`]: `pick(team, 0)` over `-> Mut
+    /// Player in t.members` is in `team.members`, and in `league` where
+    /// `team` is itself a projection into `league`). A path whose argument
+    /// is no place is left to stand for what its parameter does.
+    fn add_path_link_args(&self, ty: &Ty, fixed: &[&'p ast::Param], args: &[&'p Expr], places: bool, key: &dyn Fn(&str) -> String, lmap: &mut HashMap<String, Option<Vec<Ty>>>) {
+        if !places {
+            return;
+        }
+        let mut paths = Vec::new();
+        template_root_paths(ty, &mut paths);
+        for path in paths {
+            if lmap.contains_key(&path) {
+                continue;
+            }
+            let head = salvo_syntax::roots::root_head(&path);
+            let Some(i) = fixed.iter().position(|p| key(&p.name.name) == head) else { continue };
+            let Some(arg) = args.get(i) else { continue };
+            let mut read: &Expr = arg;
+            while let Expr::Retype { subject, .. } = read {
+                read = subject;
+            }
+            let Some(mut place) = self.place_of(read) else { continue };
+            for step in salvo_syntax::roots::root_steps(&path) {
+                place.path.push(match step.parse::<usize>() {
+                    Ok(i) => crate::place::Step::Index(i),
+                    Err(_) => crate::place::Step::Field(step.to_string()),
+                });
+            }
+            if let Some(rs) = self.place_link_roots(&place) {
+                lmap.insert(path, Some(rs));
+            }
+        }
+    }
+
     /// [proj-root-subst] What stands for one argument `a` of type `ty` in a
     /// callee's links ([`Self::call_link_args`]). [proj-root-temp] A join (a
     /// pick, a branch, a block) that is no place stands for what each of its
@@ -43989,8 +44194,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Ty::Link(roots) = l else { return l.clone() };
             let mut out: Vec<Ty> = Vec::new();
             for r in roots {
+                // [proj-root-path] A path below a parameter (`t.members`)
+                // stands for what the call gave for it, where it gave that
+                // (a place argument's own place below it), else for what
+                // stands for its parameter: a template follows the path
+                // below it, anything else is the whole of what it names.
                 let named = match r {
-                    Ty::ValueRef { path, roots, .. } if roots.is_empty() => map.get(path.split('.').next().unwrap_or(path)),
+                    Ty::ValueRef { path, roots, .. } if roots.is_empty() => match map.get(path.as_str()) {
+                        Some(found) => Some(found.clone()),
+                        None => map.get(salvo_syntax::roots::root_head(path)).map(|found| {
+                            let steps: Vec<String> = salvo_syntax::roots::root_steps(path).into_iter().map(str::to_string).collect();
+                            found.as_ref().map(|rs| rs.iter().map(|x| if matches!(x, Ty::ValueRef { roots, .. } if roots.is_empty()) { crate::types::root_below(x, &steps) } else { x.clone() }).collect())
+                        }),
+                    },
                     _ => None,
                 };
                 match named {
@@ -44841,7 +45057,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // places, as the result's do (selection reads them
                 // link-blind, so a `for`'s stand-in argument is read as a
                 // place here too).
-                let lmap = self.call_link_args(&fixed, args, &arg_tys, true);
+                let mut lmap = self.call_link_args(&fixed, args, &arg_tys, true);
+                for p in patterns.iter() {
+                    self.add_path_link_args(p, &fixed, args, true, &|n| n.to_string(), &mut lmap);
+                }
                 for p in patterns.iter_mut() {
                     *p = Self::substitute_links(&Self::substitute_value_consts(&Self::substitute_value_refs(p, &vmap), &cmap), &lmap);
                 }
@@ -46655,11 +46874,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             let given = self.call_link_args(&fixed, args, &arg_tys, !typed_only || !stand_in);
             // No other parameter of the callee is a place of the caller's:
             // a root naming one (an implicit, the variadic) is unsaid.
-            let lmap: HashMap<String, Option<Vec<Ty>>> = decl
+            let mut lmap: HashMap<String, Option<Vec<Ty>>> = decl
                 .params
                 .iter()
                 .map(|p| (Self::callee_root_mark(&p.name.name), given.get(&p.name.name).cloned().flatten()))
                 .collect();
+            self.add_path_link_args(&result, &fixed, args, !typed_only || !stand_in, &Self::callee_root_mark, &mut lmap);
             Self::substitute_links(&result, &lmap)
         } else {
             result
@@ -47643,11 +47863,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let result = if marked {
             let fixed: Vec<&'p ast::Param> = member.params.iter().filter(|p| !p.variadic && !p.implicit).collect();
             let given = self.call_link_args(&fixed, args, arg_tys, !typed_only || !stand_in);
-            let lmap: HashMap<String, Option<Vec<Ty>>> = member
+            let mut lmap: HashMap<String, Option<Vec<Ty>>> = member
                 .params
                 .iter()
                 .map(|p| (Self::callee_root_mark(&p.name.name), given.get(&p.name.name).cloned().flatten()))
                 .collect();
+            self.add_path_link_args(&result, &fixed, args, !typed_only || !stand_in, &Self::callee_root_mark, &mut lmap);
             Self::substitute_links(&result, &lmap)
         } else {
             result
@@ -48103,8 +48324,8 @@ fn nested_written_roots(ty: &ast::Type) -> Vec<String> {
             if nested {
                 for q in qs.iter().filter(|q| crate::types::is_proj_name(&q.name.name)) {
                     for f in &q.from {
-                        if !out.contains(&f.name) {
-                            out.push(f.name.clone());
+                        if !out.iter().any(|o| o == root_head(f)) {
+                            out.push(root_head(f).to_string());
                         }
                     }
                 }
@@ -48349,9 +48570,144 @@ fn struct_arg_rooted(ty: &ast::Type, generic: &dyn Fn(&str) -> bool) -> bool {
     }
 }
 
-/// [proj-root-slot] The parameters a signature's written roots name: a
-/// root as written, and for a slot every parameter whose type writes it
-/// (what the slot may be bound to at a call).
+/// [proj-root-path] Every root reference in `t`'s links (a projection's,
+/// a struct's roots, inside fn types too) that is a written path below a
+/// variable (`t.members`), unrooted: the ones a call substitutes.
+fn template_root_paths(t: &Ty, out: &mut Vec<String>) {
+    let link = |l: &Ty, out: &mut Vec<String>| {
+        for r in crate::types::link_roots(l) {
+            if let Ty::ValueRef { path, roots, .. } = r {
+                if roots.is_empty() && path.contains('.') && !out.contains(path) {
+                    out.push(path.clone());
+                }
+            }
+        }
+    };
+    match t {
+        Ty::Qualified { quals, base } => {
+            for q in quals {
+                q.links.iter().for_each(|l| link(l, out));
+                q.args.iter().for_each(|a| template_root_paths(a, out));
+            }
+            template_root_paths(base, out);
+        }
+        Ty::Named { roots, args, .. } => {
+            roots.iter().for_each(|l| link(l, out));
+            args.iter().for_each(|a| template_root_paths(a, out));
+        }
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| template_root_paths(x, out)),
+        Ty::Array(x) => template_root_paths(x, out),
+        Ty::Fn { params, ret, .. } => {
+            params.iter().for_each(|p| template_root_paths(p, out));
+            template_root_paths(ret, out);
+        }
+        Ty::Link(_) => link(t, out),
+        _ => {}
+    }
+}
+
+/// [proj-root-path] Each written root's variable, once (`t` for
+/// `t.members` and `t.bench`).
+fn heads_of(written: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in written {
+        let h = salvo_syntax::roots::root_head(w);
+        if !out.iter().any(|o| o == h) {
+            out.push(h.to_string());
+        }
+    }
+    out
+}
+
+/// [proj-root-path] Whether the fate link `l` lies in the written root `w`:
+/// its root is `w`'s variable and, where `w` is a path, the link's path
+/// runs through it (an unknown path is in the whole variable only).
+fn link_within(l: &FateLink, w: &str) -> bool {
+    if l.root_name != salvo_syntax::roots::root_head(w) {
+        return false;
+    }
+    let steps = salvo_syntax::roots::root_steps(w);
+    steps.is_empty() || l.path.as_ref().is_some_and(|p| p.len() >= steps.len() && p.iter().zip(&steps).all(|(s, w)| step_is(s, w)))
+}
+
+/// [proj-root-path] Whether the place step `s` is the written step `w`.
+fn step_is(s: &Step, w: &str) -> bool {
+    match s {
+        Step::Field(f) => f == w,
+        Step::Index(i) => i.to_string() == w,
+        Step::Element => false,
+    }
+}
+
+/// [proj-root-path] The link's root spelled with the static part of its
+/// path (`t.members`), as a diagnostic names it.
+fn link_spelling(l: &FateLink) -> String {
+    let mut out = l.root_name.clone();
+    for s in l.path.iter().flatten() {
+        match s {
+            Step::Field(f) => out = format!("{out}.{f}"),
+            Step::Index(i) => out = format!("{out}.{i}"),
+            Step::Element => break,
+        }
+    }
+    out
+}
+
+/// [proj-root-path] The part of `decl`'s parameter `i` its result is in,
+/// where every root its result type names in that parameter is a path below
+/// it: their shared steps (`[.members]` for `-> (Mut Player in t.members)?`;
+/// `[]` for `in (t.members | t.bench)`). `None` where a root names the
+/// whole parameter, or none does.
+fn path_below_param(decl: &FnDecl, i: usize) -> Option<Vec<Step>> {
+    let name = decl.params.get(i)?.name.name.as_str();
+    let rt = decl.return_type.as_ref()?;
+    let mut paths: Vec<Vec<String>> = Vec::new();
+    for r in all_type_refs(rt) {
+        let mut add = |n: &str| {
+            if salvo_syntax::roots::root_head(n) == name {
+                paths.push(salvo_syntax::roots::root_steps(n).into_iter().map(str::to_string).collect());
+            }
+        };
+        if crate::types::is_proj_name(&r.name.name) {
+            r.from.iter().filter(|f| !salvo_syntax::roots::is_slot(f)).for_each(|f| add(&f.name));
+        }
+        for a in &r.value_args {
+            match a {
+                ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder => add(&base.name.name),
+                other => other.one_of_roots().unwrap_or_default().iter().for_each(|b| add(&b.name.name)),
+            }
+        }
+    }
+    let mut common = paths.first()?.clone();
+    for p in &paths[1..] {
+        let n = common.iter().zip(p).take_while(|(a, b)| a == b).count();
+        common.truncate(n);
+    }
+    (!common.is_empty()).then(|| common.iter().map(|s| s.parse::<usize>().map(Step::Index).unwrap_or_else(|_| Step::Field(s.clone()))).collect())
+}
+
+/// [proj-root-path] The static steps of `place` below its variable, up to
+/// its first subscript: `["members"]` for `t.members[i].hp`.
+fn static_steps(place: &crate::place::Place) -> Vec<String> {
+    let mut out = Vec::new();
+    for s in &place.path {
+        match s {
+            crate::place::Step::Field(f) => out.push(f.clone()),
+            crate::place::Step::Index(i) => out.push(i.to_string()),
+            crate::place::Step::Element => break,
+        }
+    }
+    out
+}
+
+/// [proj-root-path] The variable a written root is in (`t` for `t.members`).
+fn root_head(r: &Ident) -> &str {
+    salvo_syntax::roots::root_head(&r.name)
+}
+
+/// [proj-root-slot] The parameters `roots` name: a root as written (a path
+/// below a parameter kept as written, `t.members`), and for a slot every
+/// parameter whose type writes it, in order, without repeats.
 fn slot_params<'a>(roots: &[Ident], params: impl Iterator<Item = &'a ast::Param> + Clone) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for r in roots {
@@ -49383,7 +49739,7 @@ fn written_with_slots(t: &ast::Type) -> bool {
 /// Qualifiers other than a projection (`Emitted`) are looked through.
 fn result_arm_roots(t: &ast::Type, out: &mut Vec<Vec<String>>) {
     let proj_roots = |qs: &[ast::TypeRef]| -> Option<Vec<String>> {
-        qs.iter().find(|q| salvo_syntax::positions::is_projection(&q.name.name)).map(|q| q.from.iter().map(|r| r.name.clone()).collect())
+        qs.iter().find(|q| salvo_syntax::positions::is_projection(&q.name.name)).map(|q| q.from.iter().map(|r| root_head(r).to_string()).collect())
     };
     match t {
         ast::Type::Union { arms, .. } => arms.iter().for_each(|a| result_arm_roots(a, out)),
@@ -49814,7 +50170,7 @@ fn ast_holds_projection(t: &ast::Type, writable: bool) -> bool {
 /// slot, a nested view's).
 fn type_mentions_root(ty: &ast::Type, root: &str) -> bool {
     let in_ref = |r: &TypeRef| {
-        ((r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| f.name == root))
+        ((r.name.name == "proj" || r.name.name == "ref") && r.from.iter().any(|f| root_head(f) == root))
             || r.value_args.iter().any(|a| matches!(a, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == root) || a.one_of_roots().is_some_and(|ps| ps.iter().any(|p| p.name.name == root)) || type_mentions_root(a, root))
             || r.args.iter().any(|a| type_mentions_root(a, root))
     };

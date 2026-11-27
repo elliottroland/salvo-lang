@@ -212,19 +212,35 @@ pub fn erase(ty: &Ty) -> Ty {
         // backend is per binding. [proj-root-temp] A temporary's root goes:
         // the IR and the backends see a borrow of a temporary as a
         // projection of no known root.
-        Ty::Link(roots) => Ty::Link(
+        Ty::Link(roots) => Ty::Link(dedup_roots(
             roots
                 .iter()
                 .filter(|r| !crate::types::is_temp_root(r))
                 .map(|r| match r {
-                    Ty::ValueRef { path, .. } => Ty::ValueRef { path: path.clone(), roots: Vec::new(), at: Vec::new() },
+                    // [proj-root-path] A backend's root is a variable: a
+                    // path below one (`t.members`) is in the variable, the
+                    // checker and the flow pass having spared what the path
+                    // spares.
+                    Ty::ValueRef { path, .. } => Ty::ValueRef { path: salvo_syntax::roots::root_head(path).to_string(), roots: Vec::new(), at: Vec::new() },
                     other => other.clone(),
                 })
                 .collect(),
-        ),
+        )),
         other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
+}
+
+/// [proj-root-path] A link's roots once each, as the variables they are in
+/// (two paths below `t` are `t`).
+fn dedup_roots(roots: Vec<Ty>) -> Vec<Ty> {
+    let mut out: Vec<Ty> = Vec::new();
+    for r in roots {
+        if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+            out.push(r);
+        }
+    }
+    out
 }
 
 /// [ir-types] [proj-root-subst] `ty` with each place a link names spelled
@@ -233,15 +249,22 @@ pub fn erase(ty: &Ty) -> Ty {
 pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
     let link = |l: &Ty| -> Ty {
         match l {
-            Ty::Link(roots) => Ty::Link(
+            Ty::Link(roots) => Ty::Link(dedup_roots(
                 roots
                     .iter()
                     .map(|r| match r {
-                        Ty::ValueRef { path, roots, at } => Ty::ValueRef { path: local(path).unwrap_or_else(|| path.clone()), roots: roots.clone(), at: at.clone() },
+                        // [proj-root-path] A path below a variable is in the
+                        // variable, for the IR and the backends: the whole
+                        // of it (`""` per root), since the path's own
+                        // projection is gone with the path.
+                        Ty::ValueRef { path, roots, at } => {
+                            let head = salvo_syntax::roots::root_head(path);
+                            Ty::ValueRef { path: local(head).unwrap_or_else(|| head.to_string()), roots: roots.clone(), at: if head.len() < path.len() { vec![String::new(); at.len()] } else { at.clone() } }
+                        }
                         other => other.clone(),
                     })
                     .collect(),
-            ),
+            )),
             other => other.clone(),
         }
     };

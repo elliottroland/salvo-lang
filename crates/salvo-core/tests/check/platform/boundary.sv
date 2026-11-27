@@ -27,6 +27,10 @@ platform fn best(t: Team, i: Int) [] -> Mut Unit in t => t, i
 platform fn peek(b: Box) [] -> Str in b => b
 platform fn pick(units: List<Mut Unit>, i: Int) [] -> (Mut Unit in units)? => units, i
 platform fn first_of<T>(xs: List<T>) [] -> (T in xs)? => xs
+// [proj-root-path] A platform fn's roots name whole parameters: its host
+// answers a place in one, not in a path below it.
+//~ error[proj-root-path:platform]
+platform fn benched(t: Team, i: Int) [] -> Mut Unit in t.bench => t, i
 platform fn into<C>(
 //~ error[platform-proj:generic-root]
     c: C, unit: Mut Unit in c

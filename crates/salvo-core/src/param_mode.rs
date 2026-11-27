@@ -159,7 +159,7 @@ impl<'a, 'p> Modes<'a, 'p> {
             let mints_from = decl.derived_return.as_ref().is_some_and(|d| d.name == param.name.name)
                 && decl.return_type.as_ref().is_some_and(crate::mut_lends::fn_type_lends_mut);
             let anchors = decl.params.iter().any(|p| {
-                crate::check::ref_anchor_of(&p.ty).is_some_and(|c| c.name == param.name.name)
+                crate::check::ref_anchor_of(&p.ty).is_some_and(|c| salvo_syntax::roots::root_head(&c.name) == param.name.name)
                     && type_has_mut(&p.ty)
             });
             // A container written through a handle minted in the body (a

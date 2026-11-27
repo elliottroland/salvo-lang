@@ -1262,6 +1262,17 @@ messages! {
          parameter it is in (`T in list`), several bracketed (`T in (a | b)`), a slot \
          (`T in ?root`) or the constant root (`Str in const`)"
     );
+    /// [proj-root-path] A subscript in a root's path (`T in t.members[0]`).
+    proj_root_path_dynamic_step = "proj-root-path:dynamic-step" (path: &str) => format!(
+        "a root's path names fields and tuple positions only (`T in {path}`): a subscript \
+         is a different place at each use, so the root is the place it subscripts"
+    );
+    /// [proj-root-path] A path root on a platform or intrinsic fn.
+    proj_root_path_platform = "proj-root-path:platform" (path: &str) => format!(
+        "a platform fn's projection names a whole parameter: its host answers a place in \
+         it, so write the parameter `{}` rather than `{path}`",
+        path.split('.').next().unwrap_or(path)
+    );
     /// [proj-mixed] An `is` test naming a root that is no local in scope.
     proj_mixed_unknown_root = "proj-mixed:unknown-root" (name: &str) => format!(
         "`{name}` names no local here, so it cannot be a root: `is T in {name}` tests \

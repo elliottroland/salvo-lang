@@ -178,8 +178,17 @@ fn set_own_slots(f: &mut FnDecl, own: &[crate::span::Span], to: &str) {
 
 /// How many roots a projection names for the rules below: its named roots,
 /// or one for slots alone (bound at each call to the caller's roots).
+/// [proj-root-path] Paths below one variable (`t.members | t.bench`) are
+/// places in that one root.
 fn root_count(q: &TypeRef) -> usize {
-    match q.from.iter().filter(|r| !crate::roots::is_slot(r)).count() {
+    let mut heads: Vec<&str> = Vec::new();
+    for r in q.from.iter().filter(|r| !crate::roots::is_slot(r)) {
+        let h = crate::roots::root_head(&r.name);
+        if !heads.contains(&h) {
+            heads.push(h);
+        }
+    }
+    match heads.len() {
         0 if !q.from.is_empty() => 1,
         n => n,
     }
@@ -275,7 +284,7 @@ fn lower_result(rt: &mut Type, generics: &[String], host: bool, diags: &mut Vec<
                 diags.push(Diagnostic::error(messages::proj_root_several(), q.span));
             }
             q.name.name = POSITION.to_string();
-            filled = q.from.iter().find(|r| !crate::roots::is_slot(r)).cloned();
+            filled = q.from.iter().find(|r| !crate::roots::is_slot(r)).map(|r| Ident { name: crate::roots::root_head(&r.name).to_string(), span: r.span });
         }
     }
     // [proj-type-arg] A writable projection held in a list (`-> Mut
@@ -303,7 +312,7 @@ fn mark_held_positions(ty: &mut Type, inside_arg: bool, diags: &mut Vec<Diagnost
 /// container.
 fn mark_held_places(ty: &mut Type) {
     mark_held(ty, false, &mut |q| {
-        if q.from.len() <= 1 {
+        if root_count(q) <= 1 {
             q.name.name = POSITION.to_string();
         }
     });
@@ -513,7 +522,7 @@ fn lower_local_annotation(t: &mut Type) {
                 // [proj-root-slot] A position is in one container: a
                 // projection written over several roots (`Mut Player in
                 // (squad | other)`, what a slot's join answers) is a borrow.
-                if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj" && q.from.len() <= 1) {
+                if let Some(q) = quals.iter_mut().find(|q| q.name.name == "proj" && root_count(q) <= 1) {
                     q.name.name = POSITION.to_string();
                 }
             }

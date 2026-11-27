@@ -1081,6 +1081,65 @@ pub fn same_root(a: &Ty, b: &Ty) -> bool {
     }
 }
 
+/// [proj-root-path] Whether the root reference `have` is `want` or a place
+/// below it: `t.members` is within `t` (a narrower root fits where a wider
+/// one is asked, design §3.9), never the reverse, and `t.members` is not
+/// within `t.bench`. Two rooted places compare by identity, each (root,
+/// projection) pair of `have` lying at or below one of `want`'s; a place
+/// written in an annotation (rooted by name only) by its spelling.
+pub fn root_within(have: &Ty, want: &Ty) -> bool {
+    match (have, want) {
+        (Ty::ValueRef { roots: ra, at: aa, .. }, Ty::ValueRef { roots: rb, at: ab, .. }) if !ra.is_empty() && !rb.is_empty() => {
+            let at = |a: &[String], i: usize| a.get(i).cloned().unwrap_or_else(|| "?".to_string());
+            ra.iter().enumerate().all(|(i, r)| rb.iter().enumerate().any(|(j, w)| r == w && path_within(&at(aa, i), &at(ab, j))))
+        }
+        (Ty::ValueRef { path: pa, .. }, Ty::ValueRef { path: pb, .. }) => path_within(pa, pb),
+        _ => same_root(have, want),
+    }
+}
+
+/// [proj-root-path] Whether the dotted path `have` is `want` or extends it
+/// by whole steps (`a.b` within `a` and within `""`, not `a.bc` within
+/// `a.b`). An unknown step (`?`) is within nothing but a path ending before it.
+pub fn path_within(have: &str, want: &str) -> bool {
+    want.is_empty() || have == want || (have.len() > want.len() && have.starts_with(want) && have.as_bytes()[want.len()] == b'.')
+}
+
+/// [proj-root-path] The root reference `r` extended by the static steps
+/// `steps` (`["members"]`): a place spelled `t` becomes `t.members`, its
+/// identity's projection with it. Anything but a place is itself.
+pub fn root_below(r: &Ty, steps: &[String]) -> Ty {
+    if steps.is_empty() {
+        return r.clone();
+    }
+    match r {
+        Ty::ValueRef { path, roots, at } => {
+            let tail = steps.join(".");
+            let below = |p: &str| if p.is_empty() { tail.clone() } else { format!("{p}.{tail}") };
+            Ty::ValueRef { path: format!("{path}.{tail}"), roots: roots.clone(), at: at.iter().map(|a| if a == "?" || a.ends_with(".?") { a.clone() } else { below(a) }).collect() }
+        }
+        other => other.clone(),
+    }
+}
+
+/// [proj-root-path] How many variables a link's roots are in: paths below
+/// one variable (`t.members | t.bench`) count once, a place of a single
+/// container.
+pub fn link_variables(link: &Ty) -> usize {
+    let mut seen: Vec<String> = Vec::new();
+    for r in link_roots(link) {
+        let key = match r {
+            Ty::ValueRef { roots, .. } if !roots.is_empty() => format!("{roots:?}"),
+            Ty::ValueRef { path, .. } => salvo_syntax::roots::root_head(path).to_string(),
+            other => other.to_string(),
+        };
+        if !seen.contains(&key) {
+            seen.push(key);
+        }
+    }
+    seen.len()
+}
+
 /// [proj-type] The roots of a link, "one of".
 pub(crate) fn link_roots(link: &Ty) -> &[Ty] {
     match link {
@@ -1125,7 +1184,7 @@ pub fn link_fits(have: &Ty, want: &Ty) -> bool {
     }
     // [proj-root-const] The constant root lives as long as any root, so a
     // view into it fits wherever a root is asked.
-    link_roots(have).iter().all(|r| is_const_root(r) || link_roots(want).iter().any(|w| same_root(r, w)))
+    link_roots(have).iter().all(|r| is_const_root(r) || link_roots(want).iter().any(|w| root_within(r, w)))
 }
 
 /// [proj-type] Whether a projection's chain of links `have` (outermost
@@ -1337,7 +1396,7 @@ fn merge_proj_quals(quals: Vec<Qual>, outer_from: usize) -> Vec<Qual> {
     // [proj-handle] A position is in one container: a handle merged with a
     // projection of several roots (`T in d` at `T := … in (squad |
     // bench)`) is a read-only projection of them.
-    let name = if name == "ref" && projs.len() > 1 && projs.iter().any(|q| q.name == "proj" && q.links.first().is_some_and(|l| link_roots(l).len() > 1)) { "proj" } else { name };
+    let name = if name == "ref" && projs.len() > 1 && projs.iter().any(|q| q.name == "proj" && q.links.first().is_some_and(|l| link_variables(l) > 1)) { "proj" } else { name };
     if rootless || !links.is_empty() {
         rest.push(Qual { name: name.to_string(), args, links, effect: false });
     }

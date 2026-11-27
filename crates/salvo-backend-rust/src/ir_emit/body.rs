@@ -589,6 +589,14 @@ fn read_places(e: &Expr) -> Vec<&Place> {
     }
 }
 
+/// [rs-path] The places `e` reads as its value, through a `held(…)` of one.
+fn held_read_places(e: &Expr) -> Vec<&Place> {
+    match &peel_wrappers(e).kind {
+        ExprKind::Held { value, .. } => held_read_places(value),
+        _ => read_places(e),
+    }
+}
+
 /// [rs-mut-field] The locals the places `e` reads as its value are rooted
 /// in.
 fn read_roots(e: &Expr) -> Vec<String> {
@@ -1691,9 +1699,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             if !fresh_value(value) {
                 places.extend(read_places(value).into_iter().map(|p| (p.root.0.clone(), p.steps.clone())));
             }
+            // [rs-path] A handle a locator answered is a position, resolved
+            // in its root at each use: it lends nothing of a root the value
+            // does not read itself (a field it is bound to is a borrow of it).
             if is_proj(ty) {
+                let read: Vec<String> = held_read_places(value).iter().map(|p| p.root.0.clone()).collect();
                 for r in ty.roots_of() {
                     if let Ty::ValueRef { path, at, .. } = r {
+                        if is_ref(ty) && !read.contains(&path) {
+                            continue;
+                        }
                         places.push((path, at.into_iter().map(Step::Field).collect()));
                     }
                 }

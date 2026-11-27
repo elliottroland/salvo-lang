@@ -4251,12 +4251,67 @@ impl<'s> Parser<'s> {
                 self.bump();
                 Some(Vec::new())
             }
-            TokenKind::Ident(n) if n == "None" || n.starts_with(|c: char| c.is_lowercase()) => Some(vec![self.ident()?]),
+            TokenKind::Ident(n) if n == "None" => Some(vec![self.ident()?]),
+            TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()) => {
+                let root = self.ident()?;
+                Some(vec![self.parse_root_path(root)])
+            }
             other => {
                 self.error(messages::proj_type_expected_root(&other.describe()), span);
                 None
             }
         }
+    }
+
+    /// [proj-root-path] How many tokens the root at the cursor spans: its
+    /// name and each `.step` after it.
+    fn root_path_len(&self) -> usize {
+        let mut k = 1;
+        while matches!(self.peek_at(k).kind, TokenKind::Dot)
+            && (matches!(&self.peek_at(k + 1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase() || c == '_'))
+                || matches!(self.peek_at(k + 1).kind, TokenKind::Int { long: false, .. }))
+        {
+            k += 2;
+        }
+        k
+    }
+
+    /// [proj-root-path] The static path after a root's name, `t.members` or
+    /// `p.0.items`: fields and tuple positions, carried as one name spelled
+    /// with its dots (as a dependent claim's place is, [qual-depend]). A
+    /// subscript (`t.members[0]`) is refused: a root is a place every use of
+    /// the type names alike.
+    fn parse_root_path(&mut self, mut root: Ident) -> Ident {
+        while self.at(&TokenKind::Dot) && self.same_line() {
+            let step = match self.peek_at(1).kind.clone() {
+                TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase() || c == '_') => n,
+                TokenKind::Int { value, long: false } if value >= 0 => value.to_string(),
+                _ => break,
+            };
+            self.bump();
+            let end = self.bump().span;
+            root.name = format!("{}.{step}", root.name);
+            root.span = root.span.to(end);
+        }
+        if self.at(&TokenKind::LBracket) && self.same_line() {
+            let open = self.peek().span;
+            self.error(messages::proj_root_path_dynamic_step(&root.name), root.span.to(open));
+            // Skip the subscript so one mistake is one diagnostic.
+            let mut depth = 0usize;
+            loop {
+                match self.kind() {
+                    TokenKind::LBracket => depth += 1,
+                    TokenKind::RBracket => depth -= 1,
+                    TokenKind::Eof => break,
+                    _ => {}
+                }
+                self.bump();
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+        root
     }
 
     /// [type-literal] A literal in type position: a plain string (no
@@ -5251,12 +5306,16 @@ impl<'s> Parser<'s> {
                 // refuses it anywhere but a struct's roots). Places only: a
                 // slot or `None` is no place to be one of.
                 if matches!(&self.peek().kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
-                    && matches!(self.peek_at(1).kind, TokenKind::Pipe)
+                    && matches!(self.peek_at(self.root_path_len()).kind, TokenKind::Pipe)
                 {
                     let mut arms = Vec::new();
                     loop {
                         let place = match &self.peek().kind {
-                            TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()) => self.ident()?,
+                            // [proj-root-path] A place may be a path below a variable.
+                            TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()) => {
+                                let root = self.ident()?;
+                                self.parse_root_path(root)
+                            }
                             _ => {
                                 let span = self.peek().span;
                                 self.error(messages::proj_root_slot_one_of_not_a_place(), span);
@@ -6763,9 +6822,12 @@ impl<'s> Parser<'s> {
     fn parse_proj_assert(&mut self, start: Span, saved_depth: u32) -> Option<Expr> {
         let place = self.parse_binary(0).and_then(|e| self.newline_postfix(e))?;
         self.expect(&TokenKind::Colon)?;
-        let mut names = vec![self.ident()?];
+        // [proj-root-path] A root may be a path below a variable.
+        let first = self.ident()?;
+        let mut names = vec![self.parse_root_path(first)];
         while self.at_ident() {
-            names.push(self.ident()?);
+            let next = self.ident()?;
+            names.push(self.parse_root_path(next));
         }
         let roots = match names.iter().position(|n| n.name == "None") {
             Some(_) if names.len() == 1 => Some(Vec::new()),
@@ -9833,8 +9895,9 @@ pub fn first_proj_source(ty: &Type) -> Option<Ident> {
     // lend, so type arguments are not descended into.
     fn in_ref(r: &TypeRef) -> Option<Ident> {
         if r.name.name == "proj" || r.name.name == "ref" {
+            // [proj-root-path] The parameter a path below one is in.
             if let Some(from) = r.from.first() {
-                return Some(from.clone());
+                return Some(Ident { name: crate::roots::root_head(&from.name).to_string(), span: from.span });
             }
         }
         None

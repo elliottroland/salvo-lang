@@ -454,13 +454,13 @@ fn show(b: Box, x: Bool) -> Int {
 
 //--- a_pass_minted_from_a_pick_of_two_fields_is_a_view_in_the_holder
 // [proj-root-temp] [proj-anywhere] Neither tail of `b.items ?: b.all` is a
-// temporary, so the pass bound from it is a view in `b`; so is one bound
-// from an `if` or a `when` over fields.
+// temporary, so the pass bound from it is a view in `b.items` and `b.all`
+// [proj-root-path]; so is one bound from an `if` or a `when` over fields.
 struct Box { items: List<Int>?, all: List<Int> }
 
 fn walk(b: Box, x: Bool) -> Int {
     let it = iter(b.items ?: b.all)
-    //~ type[Mut ListIter<Int>(b)]
+    //~ type[Mut ListIter<Int>(b.items | b.all)]
     type?(it)
     let other = iter(if x { b.all } else { b.items ?: b.all })
     let third = iter(when xs = b.items { is None { b.all } is List<Int> { xs } })

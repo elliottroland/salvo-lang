@@ -755,7 +755,8 @@ Conventions:
   and in the result (`substitute_links`, beside the claims'
   `substitute_value_refs`), by what the argument is (`call_link_args`):
   * a **place**: its variable, named and rooted by its binding
-    (`local_root`); or, when that variable is itself a projection with
+    (`local_root`), with the place's static path below it
+    [proj-root-path]; or, when that variable is itself a projection with
     known roots or a view holding nothing but projections into its roots
     (an iterator), the roots it lives in (`place_link_roots`: reaching into
     a projection keeps its root, so `get(team.roster, 0)` with `team:
@@ -787,6 +788,60 @@ Conventions:
     (its type's links where it has them; 2026-11-26, D10), one off a local
     it binds to a place for nothing known; none when a tail's is not
     known.
+* [proj-root-path] **A root may be a static path below a variable** (user,
+  2026-11-27, E1 option (b); V4): wherever a root is written — a fn's
+  result or a parameter's type (`-> (Mut Player in t.members)?`, `xs:
+  List<Str in o.names>`), a local's annotation, a struct's roots
+  (`Window<T>(t.cells)`), a deduction entry, an `is` test, `proj!(x:
+  t.members)`, several roots (`in (t.members | t.bench)`), a chain, and an
+  `alias` name (which stands for its place's path) — a root may name a
+  place below a parameter or local by **static steps**: fields and
+  constant tuple positions (`t.members`, `p.0.items`). A subscript is
+  `proj-root-path:dynamic-step`. The path must resolve on the variable's
+  type ([struct-field-resolve]; checked in a signature,
+  `check_signature_root_paths`, and at a local annotation, an `is` test
+  and a `proj!`); a root's type is asked nothing more of than a whole
+  variable's is. A platform or intrinsic fn's roots name whole
+  parameters (`proj-root-path:platform`): its host answers a place in one.
+  * **Representation**: the syntax keeps the dotted name as one `Ident`
+    (as a dependent claim's place is, [qual-depend]; `roots::root_head`,
+    `root_steps`); a link root is a `ValueRef` spelled with the path, its
+    rooted identity's projection the steps (`at: ["members"]`). A
+    parameter, an anchor and a derived return name the variable
+    (`root_head`).
+  * **Subsumption**: a place below a root is in it, `T in t.members <: T
+    in t` (`types::root_within`, `path_within`), never the reverse nor a
+    sibling (`t.members` is not in `t.bench`); the join rule holds as
+    before. Paths below one variable are places in one container
+    (`types::link_variables`): `Mut Player in (t.members | t.bench)` is
+    writable, a slot's join of the two is a position, and only distinct
+    variables make a projection of several roots.
+  * **At a call**: a place argument's root is its own static path below
+    its variable (`place_link_roots`, `static_steps`), so `get(t.members,
+    0)` is `Mut Player in t.members` and a local bound to `o.customer` is
+    `Str in o.customer`; a projection's place stays in the projection's
+    roots (`team.roster` with `team: Mut Team in league` is in `league`).
+    A callee's path below a parameter is the argument's place below it
+    (`add_path_link_args`): `pick(team, 0)` over `-> Mut Player in
+    t.members` is in `team.members`; where the argument is no place, what
+    stands for its parameter.
+  * **Fate**: a call's view of a path below an argument is that part of it
+    (`Borrow::at`, the common prefix of the paths naming the parameter):
+    the binding's link to the argument's variable runs through the path,
+    so a write to a sibling field spares it and a write to the path, below
+    it, or the whole variable ends it, as the same `get(t.members, 0)`
+    written directly always did. A written path at a local's annotation or
+    a derived return is checked against the links' paths (`link_within`).
+    A value that may come from several paths of one variable (a result
+    `in (t.members | t.bench)`, a slot joining two arguments, one variable
+    passed for two parameters) is linked at their common prefix
+    (`FateLink::merge_reach_of`), so a write below either path ends it. A
+    parameter anchored in a path (`p: Mut Player in t.members`,
+    [proj-anchor]) links to the variable at that path
+    (`param_anchor_path`).
+  * **IR and backends**: a root is a variable there (`erased::erase`,
+    `rename_links` keep the path's variable): a place in `t.members` is a
+    place in `t`, which is what both backends render.
 * [proj-root-temp] **A temporary is a root of its own** (user, 2026-11-21,
   Q-F1, the roots-in-types record; WP-F's slice F2c): what a call finds
   in a temporary argument is in that temporary, `get(names(), 0)` is
@@ -13285,7 +13340,8 @@ between endpoints and delivers what arrives into the scheduler.
     precedence, since an unbracketed link is one root). An `in` over a
     bracketed projection is refused (`proj-type:nested-in`) and read as the
     chain. A root is a local
-    or parameter, a slot `?r`, `None`, the constant root `const`
+    or parameter (or a static path below one, `t.members`,
+    [proj-root-path]), a slot `?r`, `None`, the constant root `const`
     [proj-root-const], or, in an `is` test only, `_` (any root, [proj-mixed]:
     `is Str in _`; written elsewhere it is a rootless projection,
     `proj-type:rootless`); anything else after `in` is

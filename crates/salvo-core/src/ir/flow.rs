@@ -182,6 +182,9 @@ pub struct Probe {
 pub struct ProbeRoot {
     pub root: String,
     pub place: String,
+    /// [proj-root-path] The link's path out of the root, where known: what
+    /// a `proj!` root written as a path (`t.members`) is matched against.
+    pub steps: Option<Vec<crate::place::Step>>,
     pub event: Option<ProbeEvent>,
     pub out_of_scope: bool,
 }
@@ -270,6 +273,17 @@ impl Probe {
         want.dedup();
         let live = self.live();
         if live == want {
+            return None;
+        }
+        // [proj-root-path] A root written as a path holds of a live root in
+        // that variable whose path runs through it, and covers it.
+        let within = |r: &ProbeRoot, w: &str| {
+            let steps = salvo_syntax::roots::root_steps(w);
+            r.root == salvo_syntax::roots::root_head(w)
+                && r.steps.as_ref().is_some_and(|p| p.len() >= steps.len() && p.iter().zip(&steps).all(|(s, w)| matches!(s, crate::place::Step::Field(f) if f == w) || matches!(s, crate::place::Step::Index(i) if i.to_string() == *w)))
+        };
+        let live_roots: Vec<&ProbeRoot> = if self.gone.is_some() { Vec::new() } else { self.roots.iter().filter(|r| r.live()).collect() };
+        if want.iter().any(|w| w.contains('.')) && want.iter().all(|w| live_roots.iter().any(|r| within(r, w))) && live_roots.iter().all(|r| want.iter().any(|w| within(r, w))) {
             return None;
         }
         let list = |xs: &[String]| if xs.is_empty() { "None".to_string() } else { xs.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(" ") };
@@ -1152,14 +1166,14 @@ impl<'f> Walker<'f> {
             let event = events.and_then(|es| {
                 es.iter().find(|(q, e)| *q == at && e.root == l.root).or_else(|| es.iter().find(|(q, e)| e.root == l.root && overlaps(q, &at))).map(|(_, e)| e.clone())
             });
-            let root = ProbeRoot { root: written_name(&l.root).to_string(), place: format!("{place}{inside}"), event, out_of_scope: l.root.ends_with(GONE) };
+            let root = ProbeRoot { root: written_name(&l.root).to_string(), place: format!("{place}{inside}"), steps: l.path.clone(), event, out_of_scope: l.root.ends_with(GONE) };
             if !out.roots.iter().any(|r| r.root == root.root && r.place == root.place) {
                 out.roots.push(root);
             }
         }
         for n in p.roots.iter().flatten() {
             if !links.iter().any(|l| written_name(&l.root) == written_name(n)) {
-                out.roots.push(ProbeRoot { root: written_name(n).to_string(), place: String::new(), event: None, out_of_scope: false });
+                out.roots.push(ProbeRoot { root: written_name(n).to_string(), place: String::new(), steps: Some(Vec::new()), event: None, out_of_scope: false });
             }
         }
         out.roots.sort_by(|a, b| (&a.root, &a.place).cmp(&(&b.root, &b.place)));

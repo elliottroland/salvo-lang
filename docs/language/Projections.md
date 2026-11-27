@@ -178,7 +178,7 @@ element gives a projection, and using it reads the place:
 struct Order { id: Int, customer: Str, lines: List<Str> }
 
 fn describe(o: Order) -> Str {
-    let who = o.customer              // who: Str in o
+    let who = o.customer              // who: Str in o.customer
     let n = size(o.lines)
     return "${who}: ${n} lines"       // reads o.customer, copies nothing
 }
@@ -192,7 +192,7 @@ local of its own or a parameter it consumes, keeps the field's type
 instead, since the binding may take the field when it is later moved (see
 [Deductions and Ownership](Deductions-and-Ownership.md)). Bound to a `Mut`
 field, the local is a writable projection: `let q = t.p` over `p: Mut
-Player` is `Mut Player in t`, and `q.hp = 1` writes `t.p`.
+Player` is `Mut Player in t.p`, and `q.hp = 1` writes `t.p`.
 
 Element access answers projections too.
 [`get`](../../lib/std/core/list.sv#fn-get) on a list of owned values
@@ -538,6 +538,40 @@ What a root may name depends on where the type is written:
   the value itself;
 - anywhere, `const`, the **constant root** a string literal's text is in
   (see [The root at a call](#the-root-at-a-call)); `const` is a keyword.
+
+Wherever a root may be written, it may also be a **path** below the
+parameter or local it names: fields and tuple positions, `t.members`,
+`p.0.items`. A projection into a path is in that part of the value and
+nowhere else, so a change to another part leaves it standing:
+
+```salvo
+struct Player canbe Mut { hp: Int }
+struct Team canbe Mut { name: Str, members: Mut List<Mut Player> }
+
+fn pick(t: Mut Team, i: Int) -> (Mut Player in t.members)? => t {
+    return get(t.members, i)
+}
+
+fn relabel(t: Mut Team) -> None {
+    let a = pick(t, 0) ?: return
+    t.name = "renamed"      // fine: `name` is another field
+    a.hp = 1                // writes t.members[0]
+}
+```
+
+Written `-> (Mut Player in t)?`, the result would be a place anywhere in
+`t`, and `t.name = "renamed"` would end it. A write to `t.members`, to
+anything below it (`add(t.members, …)`), or to `t` as a whole ends it
+either way. The compiler infers paths too: `get(t.members, 0)` is a `Mut
+Player in t.members`, and `let who = o.customer` over a parameter `o` is a
+`Str in o.customer`. A place below a root is in the root, so a `Mut Player
+in t.members` fits where a `Mut Player in t` is asked, but not where a
+`Mut Player in t.bench` is. Two paths below one variable are places in one
+value, so `Mut Player in (t.members | t.bench)` may be written through;
+such a value is treated as a place anywhere in `t`, so a write to `t.name`
+ends it too. A
+path names static steps only: `t.members[0]` is an error, since a
+subscript is a different place at each use.
 
 The root serves two purposes. The first is **fate**. While the projection
 lives, its root may not be rearranged or destroyed, so the caller has to

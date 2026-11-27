@@ -680,16 +680,6 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
   generation") instead of the checker inferring `T` from the lambdas'
   answers or asking for it.
 
-- **A locator over a struct's field is ended by a write to a sibling
-  field** (found by U5, 2026-11-26; a false refusal, fns and effect
-  members alike): `let a = pick(t, 0) ?: unreachable!()` over `fn pick(t:
-  Team, i: Int) -> (Mut Entity in t)? => t { return get(t.members, i) }`,
-  then `t.name = "renamed"`, then `a.hp = 1` is `fate-poison:shared-root`:
-  the call views `t` whole (`view_part` finds no part for a struct
-  parameter), so any write to `t` ends it. A member's declaration cannot
-  say which field it answers from; a fn's body could. Not probed: whether
-  the flow pass's paths could keep `name` apart from `members`.
-
 - **To probe: a call's read-only parameter widens a list of writable
   lists** (found reviewing U3, 2026-11-26): `arg_fits_param` lets a kept
   argument fit by `widens_nested_proj` when the parameter has no `Mut` at
@@ -1300,10 +1290,9 @@ change what programs are accepted (2026-11-26), for the user to confirm:
   ends `pick`'s; `a_lending_member_through_a_struct_field` (run data,
   regressions, and the Rust emit data `handles/lending_paths.sv`, whose
   comment said the two handles "stay live across a write to the
-  container's other field") moved its write after the handles. Whether a write to a
-  sibling field (`t.name`) should spare a handle into `t.members` is the
-  open item under "Checker: roots and fate links" above, for fns and
-  members alike.
+  container's other field") moved its write after the handles. A
+  declaration may now say which field it answers from (`-> (Mut E in
+  t.members)?`, V4, [proj-root-path]); `in t` still means the whole of `t`.
 
 #### What `alias` left (V3, 2026-11-27)
 
@@ -1323,9 +1312,6 @@ change what programs are accepted (2026-11-26), for the user to confirm:
 - **The alias hover reads fn bodies only** (`alias_hover` walks
   `Item::Fn`): an alias in a handler member, a test or an effect's default
   body hovers as the field.
-- **An alias name in a type's roots** (`let t: Str in s = s`, `s` naming
-  `p.str`) is the place's root variable, `Str in p`; with field paths as
-  roots (V4, E1) it should be the path, `Str in p.str`.
 
 #### V3's agent's calls
 
@@ -1342,8 +1328,78 @@ change what programs are accepted (2026-11-26), for the user to confirm:
   (`alias:member-call`): `x.f(a)` is `f(x, a)` of a function `f`, where a
   `let f` holding a fn would be called; writing the place in was the other
   option, refused as a second meaning for `.f(…)`.
-- **An alias name in a type's roots is the place's root variable** (`Str in
-  s` is `Str in p`), rather than an error.
+- **An alias name in a type's roots is the place's path** (`Str in s` is
+  `Str in p.str`, since V4 [proj-root-path]), rather than an error.
+
+#### What field paths as roots left (V4, 2026-11-27)
+
+[proj-root-path] (E1, COMPLETED.md's entry of that day).
+
+- **Several paths below one parameter view their shared part**: a call
+  of `fn either(t: Team, …) -> (Player in (t.members | t.bench))?` is
+  linked to `t` at the paths' common prefix (here the whole of `t`,
+  `path_below_param`), so `t.name = …` ends its result although neither
+  path is touched; a fate link has one path. The same holds for a value
+  joined from two paths at a call (`pick2(get(t.members, 0),
+  get(t.bench, 0), …)` through a slot, or `two(t, t, …)`): the links
+  merge to the common prefix (`merge_reach_of`). Precise: a link per
+  path. A parameter whose type names a path anchors at it (`p: Mut Player
+  in t.members` is spared by `t.name = …`), but a parameter whose
+  *element* type names one (`xs: List<Str in t.tags>`,
+  [proj-root-subst]) still links to the whole of `t`.
+- **A locator answering an `if` expression is refused on Rust**
+  (`rs-loc:returns-non-anchor-handle`, before V4 too, with `in t`):
+  `return if c { get(t.members, i) } else { get(t.bench, i) }` from a
+  writable `(Mut Player in (t.members | t.bench))?`; two `return`s run.
+- **Rust: a read-only view from a call is a borrow of the whole
+  argument**: `let n = first_name(t) ?: return` over `-> (Str in
+  t.names)?`, then `t.members = …`, then `n` is refused on Rust
+  (`rs-mut-field:borrow-live`), which rustc would refuse too (the call
+  borrows `*t`); Kotlin runs it. The same read written directly
+  (`get(t.names, 0)`) is refused the same way, as before V4, though
+  rustc would split the field borrows. Writable projections are
+  positions and run on both.
+- **A list of positions does not widen from a path to its variable**: an
+  argument `Mut List<Mut Player in t.members>` at a parameter `List<Mut
+  Player in t>` is `proj-type:root-mismatch` (a list of positions is in
+  one container, and the IR's container for `t` would be `t`'s type).
+- **A body's written root path is checked at a `let` annotation, an
+  `is` test and a `proj!`** (`check_body_root_paths`); a path in a
+  constructor's type argument or a lambda parameter's type is not
+  resolved, so a misspelled field there is a root nothing fits.
+- **Found by V4, at 6c2b4e5a too** (not caused by paths):
+  - **`filter` over a field's writable list is E0308 on Rust**: `let both
+    = filter(t.members, (q) -> q.hp > 0)` over a local `t: Mut Team`
+    (`members: Mut List<Mut Player>`) renders `let both: Vec<usize> =
+    filter…(&t.members, …)`, which answers `Vec<&Player>`.
+  - **A generic view's `get` of its writable field is E0596 on Rust**:
+    `fn first<T>(w: Window<T>(?d)) -> (T in w)? { return get(w.items,
+    w.from) }` over `struct Window<T>(d) { items: Mut List<T> in d, from:
+    Int }` takes the hidden root `&Vec<T>` and borrows it `&mut`.
+
+#### V4's agent's calls
+
+Calls that change what programs are accepted (2026-11-27), for the user
+to confirm:
+
+- **A place argument's root is its static path** (`get(t.members, 0)` is
+  `Mut Player in t.members`, `let who = o.customer` is `Str in
+  o.customer`), so an inferred container of such projections holds that
+  path only: `let held = Mut List(get(t.members, 0) ?: …)` then
+  `add(held, get(t.bench, 0) ?: …)` is refused where it was accepted (the
+  annotation `Mut List<Mut Player in t>` takes both). This is what "a
+  parameter slot binds a path argument's root" gives.
+- **Paths below one variable are one container**: `Mut Player in
+  (t.members | t.bench)` is writable (`proj-root:several` and
+  `proj-handle:several-roots` count variables), and a slot joining the
+  two is a position, as `in t` was.
+- **A platform or intrinsic fn's roots name whole parameters**
+  (`proj-root-path:platform`): a host answering a place in a path is not
+  built.
+- **Nothing infers a path in a signature**: a result's roots are
+  written, and the lends [proj-infer] reads off a signature name
+  parameters, so a body answering `get(t.members, i)` from `-> (Mut
+  Player in t)?` stays a place anywhere in `t` for its callers.
 
 #### Transitional items the build left
 

@@ -5251,7 +5251,7 @@ fn param_field(b: Box) -> Int {
         assert!(!h.contains("shares fate"), "{line}:{ch}: {h}");
     }
     let h = hover(&mut lsp, 7, &uri, 20, 8);
-    assert_eq!(ty_line(&h), "Str in b", "{h}");
+    assert_eq!(ty_line(&h), "Str in b.value", "{h}");
 }
 
 /// [let-const] A `const` local hovers as its declaration reads, `const
@@ -5313,7 +5313,7 @@ fn param_field(b: Box) -> Int {
         assert_eq!(h.lines().nth(1), Some("Str"), "{line}:{ch}: {h}");
     }
     let h = hover(&mut lsp, 5, &uri, 15, 8);
-    assert_eq!(h.lines().nth(1), Some("Str in b"), "{h}");
+    assert_eq!(h.lines().nth(1), Some("Str in b.value"), "{h}");
     let mistyped = head.to_string() + "    let n: Int = \"no\"
     return key
 }

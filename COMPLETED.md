@@ -159,6 +159,90 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — A root may name a field path (V4 of the 2026-11-27 batch; [proj-root-path] [proj-type] [proj-root-subst] [proj-anchor] [fate-field-disjoint] [rs-mut-field])
+
+User decision (E1, 2026-11-27, option (b)): a signature (and, for
+consistency, anywhere a root is written) may name a static field path as
+a root: `fn pick(t: Mut Team, i: Int) -> (Mut Player in t.members)? => t
+{ return get(t.members, i) }`. Then in
+
+```salvo
+fn relabel(t: Mut Team) -> None {
+    let a = pick(t, 0) ?: return
+    t.name = "renamed"     // spares `a`: another field
+    a.hp = 1               // accepted (refused today: "`t` was mutated … after the binding")
+}
+```
+
+a write to a sibling field (`t.name`) leaves the handle alive; a write to
+`t.members` (or under it, or `t` whole) ends it, as `get(t.members, 0)`
+written directly already behaves. Static steps only (fields, constant
+tuple indices); no index/key steps in a root.
+
+- **Syntax**: a root is an `Ident` whose name is the dotted path, as a
+  dependent claim's place is (`Parser::parse_root_path`; `t.members`,
+  `p.0.items`, `p.0.1`); a subscript is `proj-root-path:dynamic-step`.
+  `salvo_syntax::roots::{root_head, root_steps}` read it. An `alias` name
+  in a root becomes the place's full path (`desugar.rs`), superseding V3's
+  "`Str in s` becomes `Str in p`".
+- **Types**: a link's `ValueRef.path` is the spelling (`t.members`) and a
+  rooted identity's `at` its projection. `types::{root_within,
+  path_within, root_below}` give subsumption by prefix (`T in t.members`
+  fits `T in t`, not `T in t.bench`); `link_variables` counts variables,
+  so two paths below one variable are one container.
+- **Checker**: a call substitutes a path root by the argument's place
+  (`place_link_roots` over `static_steps`, `add_path_link_args`,
+  `substitute_links`, `path_below_param`); the derived-return and
+  annotation checks are path-aware (`link_within`); a written path is
+  resolved against its variable's type (`check_signature_root_paths`,
+  `check_body_root_paths`; unknown field is `struct-field-resolve`); a
+  platform or intrinsic fn refuses one (`proj-root-path:platform`). The
+  fate link of a call result carries the path's steps
+  (`record_derived_view`, `links_for_value`), so [fate-field-disjoint]
+  spares it across a sibling write. A parameter anchored in a path
+  (`p: Mut Player in t.members`) links at that path (`param_anchor_path`);
+  a variable it also reaches through another anchor is linked whole (the
+  second review's finding).
+- **Found by the review**: joining two links to one root kept the first
+  link's path (`FateLink::merge_reach_of` merged `at`/`apart` only), so
+  `pick2(get(t.members, 0), get(t.bench, 0), false)` (through a slot), or
+  `two(t, t, false)` naming `a.members` and `b.bench`, was spared by a
+  write to `t.bench` — on Rust a position re-resolved in the new list. The
+  merge now takes the paths' common prefix (the slot case predates V4,
+  paths made it reachable from signatures).
+- **IR and backends**: the IR erases a path root to its variable
+  (`ir/build/erased.rs`: `rename_links`, deduplicated), so the backends see
+  `in t`; the flow pass's `proj!` probe keeps the steps (`ProbeRoot.steps`).
+  Rust: writable projections are positions, so a path-rooted call holds no
+  `&mut t` and `mut_field_overlaps` skips a writable projection's type
+  roots; `held_read_places` keeps a read-only answer a borrow of the whole
+  argument, so a sibling write while it is live stays
+  `rs-mut-field:borrow-live` (rustc would refuse the borrow of `*t`).
+  Kotlin needed nothing.
+- **Agent's calls** (ROADMAP §0ce "V4's agent's calls"): a place argument's
+  root is its static path (`let who = o.customer` is `Str in o.customer`;
+  hover shows `Str in b.value`); two paths below one variable are one
+  container (writable `in (t.members | t.bench)`); a platform fn's roots
+  name whole parameters; nothing infers a path in a signature.
+- **Ids**: added `proj-root-path:dynamic-step`, `proj-root-path:platform`;
+  none retired.
+- **Docs**: LANGUAGE_SPEC `[proj-root-path]` (new), `[proj-type]` and
+  `[proj-root-subst]` amended; Projections.md "Naming the root" (a root
+  may be a path).
+- **Tests**: check data `places/path_roots.sv` (sparing, overlap by path,
+  below it and whole, writes through calls and aliases, subsumption,
+  wrong field, unknown field, dynamic step, tuples, slots and their
+  joins, two arguments naming one variable, an anchored parameter and
+  one reached through another anchor, a path through a tuple position),
+  `platform/boundary.sv` (`proj-root-path:platform`), `call_roots.sv` and
+  `field_locals.sv` re-annotated (types now name paths); run data
+  `handles/path_roots.sv` (relabel, an anchored parameter, a view over a
+  holder's field, a writable handle into one of two fields; both
+  backends); Rust emit data `handles/path_roots.sv` (the borrow-live
+  refusal); `lsp_tests` hover expectations. Suite: 832 green (warm
+  nextest 4m46, load average ~290); `modules/aws/check.sh` passes. What
+  is left: ROADMAP §0ce "What field paths as roots left (V4)".
+
 ### 2026-11-27 — `alias` replaces `scope` (V3 of the 2026-11-27 batch; [alias] [var-no-shadow] [fn-uniform] [expr-wrap] [ast-print] [cli-lang])
 
 User decision (E5, 2026-11-27), from the demo's TODO in `next_object`
@@ -183,7 +267,8 @@ pending the user's answer.
   and both backends see `parsing.pos` and nothing new; no emitter changed.
   Reads, writes, steps, `is` narrowing, call arguments, a struct literal's
   shorthand, a qualifier's value argument (`Idx(str)`) and a type's root
-  (`Str in s` becomes `Str in p`, the variable the place is reached from)
+  (`Str in s` became `Str in p`, the variable the place is reached from;
+  since V4 it is the place's full path, `Str in p.str`)
   are all uses; a binder `?cmp`, a selected fn and a member name are not.
 - **The statement stays** as `Stmt::Alias` (like `Stmt::Rename`), its
   `bound` holding each name's place and the spans of its uses. The checker

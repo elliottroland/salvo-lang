@@ -47,6 +47,18 @@ pub fn in_roots_text(names: &[&str]) -> String {
     }
 }
 
+/// [proj-root-path] The variable a written root is in: `t` for the path
+/// `t.members`, the name itself for a whole variable.
+pub fn root_head(name: &str) -> &str {
+    name.split('.').next().unwrap_or(name)
+}
+
+/// [proj-root-path] The static steps of a written root below its variable
+/// (`["members"]` for `t.members`, `["0", "items"]` for `p.0.items`).
+pub fn root_steps(name: &str) -> Vec<&str> {
+    name.split('.').skip(1).collect()
+}
+
 /// Whether a written root is a slot.
 pub fn is_slot(root: &Ident) -> bool {
     root.name.starts_with(SLOT_PREFIX)
@@ -362,8 +374,8 @@ pub fn root_params(f: &FnDecl, roots: &[Ident]) -> Vec<String> {
                     out.push(p.name.name.clone());
                 }
             }
-        } else if !is_none_root(r) && !out.contains(&r.name) {
-            out.push(r.name.clone());
+        } else if !is_none_root(r) && !out.iter().any(|o| o == root_head(&r.name)) {
+            out.push(root_head(&r.name).to_string());
         }
     }
     out
@@ -392,8 +404,8 @@ pub fn names_root(t: &Type, name: &str) -> bool {
     struct Find<'a>(&'a str, bool);
     impl crate::visit::Visitor for Find<'_> {
         fn visit_type_ref(&mut self, r: &TypeRef) {
-            self.1 |= r.from.iter().any(|f| f.name == self.0)
-                || r.value_args.iter().any(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.name.name == self.0));
+            self.1 |= r.from.iter().any(|f| root_head(&f.name) == self.0)
+                || r.value_args.iter().any(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && root_head(&base.name.name) == self.0));
         }
     }
     let mut find = Find(name, false);
