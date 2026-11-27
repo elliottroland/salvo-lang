@@ -190,6 +190,7 @@ projection (`let n = h.name` over `h: Player in squad` is `Str in squad`),
 or of a value a lambda captures. A field of a value the function owns, a
 local of its own or a parameter it consumes, keeps the field's type
 instead, since the binding may take the field when it is later moved (see
+[When a binding is a projection](#when-a-binding-is-a-projection) and
 [Deductions and Ownership](Deductions-and-Ownership.md)). Bound to a `Mut`
 field, the local is a writable projection: `let q = t.p` over `p: Mut
 Player` is `Mut Player in t.p`, and `q.hp = 1` writes `t.p`.
@@ -619,12 +620,17 @@ fn calls(xs: List<Str>, ys: List<Str>) -> None {
 A read-only container widens like its elements: a `List<Str in xs>`
 may be passed where a `List<Str in (xs | ys)>` is read, and a local whose
 type is written takes it the same way, at its `let` and at an
-assignment. A writable container takes elements in wider roots only from
-a **fresh** value, one the expression computes and nothing else holds (a
+assignment. A writable container takes elements in wider roots from a
+**fresh** value, one the expression computes and nothing else holds (a
 call's result, a struct literal, or an `if`, `when` or pick each of whose
-tails is one): written through the wider type, a list some other name
-holds would gain an element that name reads as being in the narrower
-root.
+tails is one), or from a **named place**, which it then takes over:
+written through the wider type, the binding moves the place ([When a
+binding is a projection](#when-a-binding-is-a-projection)), so no name is
+left that reads an element as being in the narrower root. Any other value
+(an element of a list, a value a call shares out) is refused, and so is a
+named place for a container whose elements are themselves writable
+(`List<Mut List<Str in a>>`), since a `get` hands those out writable even
+through a read-only name.
 
 ```salvo
 fn keep(s: Str) -> Bool { return size(s) > 1 }
@@ -637,8 +643,9 @@ fn widen(ws: List<Str>, mine: List<Str>, pick: Bool) -> Int {
     let narrow = filter(mine, keep)
     let wide: List<Str in (mine | ws)> = narrow              // fine: read-only
     let held = filter(ws, keep)
-    more = held                         // error: a name holds it
-    return size(out) + size(more) + size(wide)
+    more = held                         // fine: `more` takes `held` over
+    add(more, get(mine, 0) ?: "x")      // so writing it moves `held`
+    return size(out) + size(more) + size(wide) + size(held)  // error: `held` was moved
 }
 ```
 
@@ -675,7 +682,9 @@ for each of its arms, so `return get(ys, 0) ?: "none"` from a
 ### A local's root
 
 A local bound to a projection has its root inferred, and the editor shows
-it on hover. You may also write it, and then it is checked:
+it on hover. You may also write it, in a full type or alone (`let s: in xs
+= …`, see [When a binding is a projection](#when-a-binding-is-a-projection)),
+and then it is checked:
 
 ```salvo
 let s: Str in xs = get(xs, 0) ?: unreachable!()    // fine
@@ -718,7 +727,7 @@ annotation widens it as above: after `let out = filter(names, keep)`,
 `out = filter(others, keep)` is an error that suggests the read-only `let
 out: List<Str in (names | others)> = …`, and, since both values are
 fresh, the writable `Mut List<Str in (names | others)>` for a local that
-is only ever given fresh values.
+is only ever given fresh values and named places.
 
 A type written in a body names its roots, as one in a signature does: a
 local's annotation, a constructor's type argument and a lambda's parameter
@@ -741,6 +750,104 @@ Only an unannotated local takes its roots from somewhere else, its
 initializer. A container that holds no projection needs no roots
 (`Mut List<Str>()`), and neither does a struct literal, whose roots are
 what its fields give.
+
+### When a binding is a projection
+
+Whether a `let` makes a projection depends on what it is given, never on
+how it is written. There are three cases:
+
+- **A fresh value** (a call's owned result, one that computes a new
+  value such as `filter`'s list, a struct literal, a literal) is the
+  local's own. A call that answers a projection (`get(xs, 0)`) gives a
+  view of what it is in. `let out = filter(mine, keep)` owns its list, a `Mut
+  List<Str in mine>`: the list is the local's, and its elements are views
+  into `mine`.
+- **A place the function cannot take** (a field of a parameter it keeps,
+  of a projection, of a lambda's capture, or the projection itself) gives
+  a view. `let who = o.customer` over a kept `o` is `Str in o.customer`.
+- **A place the function owns** (a local, a parameter it consumes, or a
+  field of either) is decided by what happens next. If the new name is
+  written through or moved, the binding moves the value and the old name
+  is gone. Otherwise the new name is a read-only alias, and both names stay
+  usable.
+
+An assignment `w = out` follows the same rules as `let w = out`.
+
+A container of views is still owned by its local. Binding it moves it
+like any other owned value, and the views travel with it:
+
+```salvo
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+
+fn rebind(mine: List<Str>) -> Int {
+    let out = filter(mine, keep)     // Mut List<Str in mine>, owned by `out`
+    let w = out
+    add(w, get(mine, 0) ?: "")       // fine: `w` takes the list over
+    return size(out)                 // error: `out` was moved into `w`
+}
+
+fn alias(mine: List<Str>) -> Int {
+    let out = filter(mine, keep)
+    let w = out                      // only read: an alias
+    return size(w) + size(out)       // fine
+}
+```
+
+Moving `w` on into a call is refused, as moving `out` there would be: the
+views it holds must stay where `mine` is.
+
+**Writing only the roots.** An annotation may name just the roots, `let
+who: in o = …` or `const who: in o = …`, and leave the rest of the type
+to be inferred. The type is the one the local would have without the
+annotation, with its root position renamed to the written roots. That
+position may be the value itself, the value inside an optional, the one
+projection arm of a union, a container's elements, or a view's root:
+
+```salvo
+struct Order { customer: Str, note: Str }
+
+fn pick(o: Order, note: Bool) -> Str in o {
+    let who: in o = o.customer           // Str in o, not Str in o.customer
+    if note { who = o.note }             // fine: another field of `o`
+    return who
+}
+
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+
+fn lists(xs: List<Str>, ys: List<Str>, mine: List<Str>, ws: List<Str>) -> Int {
+    let first: in (xs | ys) = get(xs, 0)                // (Str in (xs | ys))?
+    let out: in (mine | ws) = filter(mine, keep)        // Mut List<Str in (mine | ws)>
+    add(out, get(ws, 0) ?: "x")                         // fine
+    let it: in (xs | ys) = iter(xs)                     // Mut ListIter<Str>(xs | ys)
+    let n = if first is Str { size(first) } else { 0 }
+    for _s in it { n++ }
+    return n + size(out)
+}
+```
+
+The annotation names one set of roots, `in a` or `in (a | b)`, for a value
+with one root position. A value with several (a struct holding a view of
+`xs` and one of `ys`) or with none (an `Int`, or a field of an owned
+local, which the local may take) is an error, and so is a chain (`in a &
+b`) or a destructuring pattern (`let (a, b): in xs`). Write the full type
+there. The qualifiers are always inferred: there is no `Mut in o`.
+
+**A written root is checked like a supertype.** A wider root accepts every
+value a narrower one does, never the reverse. A value in `o.customer` is
+also in `o`, and in `(o | p)`, so `in o.customer`, `in o` and `in (o | p)`
+all accept it. `in o.note` and `in p` name places the value is not in, and
+are errors that name where it is. A narrower root than the value's (`in
+o.customer` for a value in `o`) is an error too. The same holds for a full
+type, `let w: Str in o = o.customer`.
+
+```salvo
+fn check(o: Order, p: Order) -> None {
+    let a: in o = o.customer             // fine: o.customer is in o
+    let b: Str in (o | p) = o.customer   // fine
+    let c: in o.note = o.customer        // error: the value is in o.customer
+    let d: Str in p = o.customer         // error: write `in o` or `in o.customer`
+}
+```
 
 ## Locators: functions that answer a projection
 

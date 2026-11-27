@@ -5577,12 +5577,39 @@ messages! {
          written root is checked, not assumed. Name the value it is in, or leave the \
          annotation off to have the type inferred"
     );
+    /// [proj-local] A written root that does not contain where the value is
+    /// (the value's type says it), with the annotations that would.
+    proj_local_root_outside = "proj-local:root-outside" (written: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, actual: &dyn std::fmt::Display, fits: &dyn std::fmt::Display) => format!(
+        "the annotation says this is in `{written}`, and the value, `{value_ty}`, is in `{actual}`: a \
+         written root may name a wider place than the value's (a field's owner), never another \
+         one. Write {fits}, or leave the annotation off to have the type inferred"
+    );
     /// An owned annotation over a projection.
     proj_local_owned_annotation = "proj-local:owned-annotation" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
         "the annotation is an owned `{ann}`, and the value is a projection (`{value_ty}`): a \
          projection never silently becomes an owned value. Write `copy(…)` for a value of \
          your own, or annotate it with its roots, `{value_ty}`"
     );
+
+    // [let-in-roots]
+    /// `let x: in r` over a value with several root positions, or a chain.
+    let_in_roots_several = "let-in-roots:several" (value_ty: &dyn std::fmt::Display, what: &str) => format!(
+        "an annotation naming only roots re-roots the value's one root position, and `{value_ty}` \
+         has {what}: write its full type with the roots you mean"
+    );
+    /// `let x: in r` over a value that holds no place.
+    let_in_roots_none = "let-in-roots:none" (value_ty: &dyn std::fmt::Display) => format!(
+        "`{value_ty}` holds no place, so there is no root to re-root: the local owns its value. \
+         Leave the annotation off, or write its type"
+    );
+    /// `let x: in a & b`: a chain written where one link is re-rooted.
+    let_in_roots_chain = "let-in-roots:chain" () =>
+        "an annotation naming only roots names one link (`in a` or `in (a | b)`): a chain \
+         (`in a & b`) needs the full type, `T in a & b`";
+    /// `let (a, b): in r` or `let { a }: in r`.
+    let_in_roots_pattern = "let-in-roots:pattern" () =>
+        "an annotation naming only roots is for a `let` or `const` of one name: re-rooting a \
+         destructured value would re-root every name it binds. Write the full type";
 
     // [runtime-layers]
     /// The runtime's core importing one of its services.
@@ -5885,14 +5912,24 @@ messages! {
         }
     };
     /// [var-local-widen] A writable container of views given wider roots
-    /// by a value something else holds.
-    var_local_widen_held_mut = "var-local-widen:held-mut" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, read_only: &Option<String>) => {
-        let lead = format!(
-            "`{value_ty}` does not fit `{target_ty}`: a writable container takes elements in wider \
-             roots only from a fresh value (a call's result or a struct literal, which nothing else \
-             holds), and this one is not fresh: a name may hold it, which would read an element \
-             written through the wider type as in its own roots"
-        );
+    /// by a value something else may hold: neither fresh nor a named place,
+    /// or (`named`) a named place whose elements are handed out writable.
+    var_local_widen_held_mut = "var-local-widen:held-mut" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, read_only: &Option<String>, named: bool) => {
+        let lead = if named {
+            format!(
+                "`{value_ty}` does not fit `{target_ty}`: its elements are handed out writable, so an \
+                 element written through one of them in the wider roots would be read through this \
+                 name as in its own; a container of writable elements takes wider roots only from a \
+                 fresh value (a call's result or a struct literal, which nothing else holds)"
+            )
+        } else {
+            format!(
+                "`{value_ty}` does not fit `{target_ty}`: a writable container takes elements in wider \
+                 roots only from a fresh value (a call's result or a struct literal, which nothing else \
+                 holds) or from a named place, and this value is neither: something else may hold it, \
+                 which would read an element written through the wider type as in its own roots"
+            )
+        };
         match read_only {
             Some(t) => format!("{lead}. A read-only type, `{t}`, takes it"),
             None => lead,
@@ -5906,7 +5943,7 @@ messages! {
             (Some(widened), Some(writable)) => format!(
                 "{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`, \
                  or, to write it too, `let {name}: {writable} = …`, which takes only fresh values (a \
-                 call's result, a struct literal), never a value a name holds"
+                 call's result, a struct literal) and named places, which it then takes over"
             ),
             (Some(widened), None) => format!("{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`"),
             (None, _) => format!(

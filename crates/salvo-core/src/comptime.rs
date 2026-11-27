@@ -5922,7 +5922,11 @@ impl MutVisitor for Expander<'_> {
     fn visit_stmt(&mut self, stmt: &mut Stmt) {
         // [comptime-call] `let x: [index.type] = t.[index]`: the local's type,
         // as this copy expands it, for a comptime call passed `x`.
+        // [let-in-roots] One naming only roots writes no type to stamp at.
         if let Stmt::Let { pattern: Pattern::Ident(id), ty: Some(ty), .. } = stmt {
+            if salvo_syntax::roots::is_roots_only(ty) {
+                return;
+            }
             let name = id.name.clone();
             let mut expanded = ty.clone();
             visit_mut::walk_type(self, &mut expanded);

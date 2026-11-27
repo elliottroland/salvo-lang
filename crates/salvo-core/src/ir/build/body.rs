@@ -250,6 +250,10 @@ impl<'a, 'p> Lower<'a, 'p> {
             } else {
                 self.fate.binds.insert(id.0, links);
             }
+            let held = self.ctx.bind_held_kept(self.file_idx, name.span);
+            if !held.is_empty() {
+                self.fate.binds.insert(id.0, held);
+            }
         }
     }
 
@@ -445,6 +449,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                             self.fate.assigns.insert(at, links);
                         }
                     }
+                    let held = self.ctx.bind_held_kept(self.file_idx, id.span);
+                    if !held.is_empty() {
+                        self.fate.assigns.insert(at, held);
+                    }
                 }
                 if let Some(events) = self.ctx.checked.fate_mutations.get(&self.key(*span)) {
                     self.fate.assign_mutations.insert(at, events.clone());
@@ -549,6 +557,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                         self.fate.assigns.insert(at, links);
                     }
                     _ => {}
+                }
+                let held = self.ctx.bind_held_kept(self.file_idx, id.span);
+                if !held.is_empty() {
+                    self.fate.assigns.insert(at, held);
                 }
             }
             match self.assign_place_of(leaf) {

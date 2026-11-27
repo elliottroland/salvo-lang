@@ -715,15 +715,17 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
     look (it checks projection quals only; an unwritten lambda parameter
     typed by such a position may still be one, not re-probed), so the
     exemption cannot go yet.
-  - **The `let`/`return` exemptions** (C2's third part): a mismatch only
-    in a value's own projection links at a `let` annotation or a `return`
-    is left to the flow pass (`unsay_top_links` in `check_let`'s
-    annotation check and at a `return`); making it a type error moves
-    `proj-local:root-mismatch` / `proj-readonly-return` from the flow pass
-    to the checker, a diagnostic sweep of its own (every checker-data
-    `//~ error[proj-local:root-mismatch]` and `//~
-    error[proj-readonly-return:…]` site would report from the checker,
-    and the flow pass's copies would be deleted). Not started.
+  - **The `let`/`return` exemptions** (C2's third part): at a `let`,
+    a value whose type says where it is (top projections, or a place
+    read's inferred view) is now checked against the written roots like
+    a supertype in the checker (W1, F2: `Checker::refuse_root_outside`);
+    what is left is a value whose type does not say it precisely (a
+    slot, a temporary, no top projection), still left to the fate links
+    through `unsay_top_links`, and the `return`, still checked by links
+    (`proj-readonly-return`, which refuses a sibling field and another
+    root already). Moving those to the checker is the diagnostic sweep
+    this item described (every `//~ error[proj-readonly-return:…]` site
+    would report from the checker). Not started.
   - **The `proj?` fallback to fate links** (`ProjProbe::roots`): where the
     place's type names a slot (a parameter's `in ?r`), `proj?` still
     reports the links' roots; it is reached only for slots and unsaid
@@ -1212,8 +1214,8 @@ programs are accepted (2026-11-26), for the user to confirm:
   value** (`let out = if pick { filter(mine, keep) } else { filter(ws,
   keep) }; out = filter(mine, keep)`): the widening is judged against the
   local's type, written or inferred, so [var-no-widen]'s "roots fixed at
-  the initializer" still holds; a named value is refused there with
-  `var-local-widen:held-mut`, as for an annotated local.
+  the initializer" still holds; a named place fits there too since W1
+  (F3), as for an annotated local.
 - **"Fresh" is `computes_new_value` and (`is_temporary` or
   `owns_what_it_names`)**, or a join of such tails: a struct literal or a
   call whose result is an owned container naming its roots counts, a
@@ -1401,6 +1403,49 @@ to confirm:
   parameters, so a body answering `get(t.members, i)` from `-> (Mut
   Player in t)?` stays a place anywhere in `t` for its callers.
 
+#### W1's agent's calls
+
+Calls W1 (F1–F4, 2026-11-27) took that change what programs are
+accepted, for the user to confirm:
+
+- **`: in r` over a field of an owned local is refused**
+  (`let-in-roots:none`): `let n: in t = t.name` with `t` a local of the
+  body has no root position, since the binding may take the field; write
+  the full type for a view (`Str in t`).
+- **A written root's supertype check reads the value's type**: where the
+  type does not say where the value is (a slot, a temporary, a field of
+  an owned local, which keeps the field's type), the written root is
+  checked by the fate links as before, so `let n: Str in t.note =
+  t.name` over an owned local `t` is still accepted.
+- **The `return` half of F2 is unchanged**: a projected result is
+  checked by its links (`proj-readonly-return`), which already refuses a
+  sibling field (`-> Str in o.note` returning `o.customer`) and another
+  root.
+- **A named place into a container of writable elements stays
+  invariant** (`List<Mut List<Str in a>>` from a name is
+  `var-local-widen:held-mut`): a `get` through a read-only alias hands
+  out the place's element writable.
+- **A holder's binding moves, but the holder still cannot be moved into a
+  call** ([proj-local-holder]): `let w = out; add(w, x)` moves `out`;
+  `take(w)` (a consumed `List<Str in ?r>`) stays the S1 error, as
+  `take(out)` was.
+- **A view struct or pass bound from its local moves too**: the same rule
+  covers every holder, so `let it2 = iter(xs)`'s copy `let it3 = it2`
+  advanced (`for _s in it3`, a write) takes `it2` over, where a write
+  through `it3` was `proj-readonly:projection-use`.
+
+#### Found by W1, not fixed
+
+- **A tuple literal holding a container of views is an internal error**:
+  `let pr = (filter(mine, keep), 1)` in `fn a(mine: List<Str>)` reports
+  "internal error: the type of `pr` ((Mut List<Str in mine>, Int)) names
+  the root `mine`, which its fate links do not reach" (the tuple's link
+  per element, [proj-local], misses a held link below an element).
+- **A written root naming nothing in scope over an owned value is not
+  reported**: `let n: Int in o = 3` (and `let s: Str in o = "x"`) with no
+  `o` in scope checks clean; the root is checked only against the value's
+  links, of which an owned value has none.
+
 #### Transitional items the build left
 
 From the build plan's transitional list (§6), the rows still open at its retirement, each
@@ -1424,7 +1469,7 @@ COMPLETED.md entry.
 | A lambda answering a view that carries its path (`rs-view:unsupported`) | WP-J7 | no planned remover |
 | The WP-X and WP-X2 Rust refusals ("Rust backend" above) | WP-X, WP-X2 | no planned remover |
 | A list of positions as a generic source; a generic body writing a source it mints from | WP-N | no planned remover |
-| A mismatch only in a value's own links at a `return` or a `let` annotation left to the flow pass (`unsay_top_links`) | WP-C2 | not scheduled (FL6 above) |
+| A mismatch only in a value's own links at a `return`, or at a `let` annotation over a value whose type does not say where it is, left to the flow pass (`unsay_top_links`) | WP-C2 (narrowed by W1) | not scheduled (FL6 above) |
 | Representation decisions link-blind (`types::same_repr`, `Ty::key_display`) | WP-A2 | stays (reviewed by WP-J2: none chooses a representation by which root a link names) |
 | A type variable or slot bound out of a fn value's type at `unify` binds its roots by parameter unsaid where the pattern's parameter names a slot, another `#j` or no root | WP-E | no planned remover (narrowed by FL1, FL4f) |
 | A struct literal's deeper root read off the value's type only where its held fate links reach it (`literal_roots`, `binder_roots_at`) | WP-F-late (FL4b) | not scheduled |

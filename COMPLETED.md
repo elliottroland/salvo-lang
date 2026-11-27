@@ -159,6 +159,128 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — Roots-only `let` annotations, written roots checked like supertypes, and a container of views owned by its local (W1 of the 2026-11-27 batch; [let-in-roots] [proj-local] [proj-local-holder] [var-local-widen] [var-no-widen])
+
+User decisions (batch 3, 2026-11-27), verbatim from the batch notes:
+
+- **F1 `: in r` annotations (option (b)), let/const only:** `let who: in
+  o = o.customer` (inferred `Str in o.customer` re-rooted to `Str in
+  o`). `: in r` replaces the roots of the value's ONE root position
+  wherever it sits: a projection (also inside an optional → `(Str in
+  o)?`, or a union's one projection arm), a container's elements (`let
+  out: in (mine | ws) = filter(mine, keep)` → `Mut List<Str in (mine |
+  ws)>`), a view struct's single root (`let it: in xs = iter(xs)`).
+  Several root positions (`Pair<Str, Str>(a, b)`) or a chain (`T in
+  squad & list`) are refused with a message asking for the full type.
+  Only `let`/`const` annotations (not parameters, results, fields,
+  destructuring patterns); qualifiers stay inferred (no `Mut in o`). Like
+  the deduction form `=> .items: in list`.
+- **F2 a written root is checked like a supertype:** user: "A higher-root
+  is like a super-type, and a more specific/lower root is like a
+  sub-type: the former can accept all the latter but not vice versa." A
+  `let`/`const` annotation (full or `: in r`) is refused when its roots
+  do not contain where the value is: for a value in `o.customer`, `in o`
+  / `in (o | p)` / `in o.customer` are accepted; `in o.note`, `in p` are
+  refused (today accepted: the FL6 "C2 part 3 `let`/`return` exemption",
+  `unsay_top_links` in `check_let`; the flow pass stays sound but
+  hover/`type?` show a false root). Narrower is refused (as today).
+  Message names the value's actual root.
+- **F3 widening a named `Mut` container:** U3's
+  `var-local-widen:held-mut` at a `let`/`const`/assignment from a name is
+  dropped. Reason (agreed): a `let w = out` / `w = out` of an owned local
+  moves when `w` is later written or moved (then `out` is dead) and is a
+  read-only alias otherwise (read-only widening is fine); from a kept
+  parameter/projection it is always a read-only alias, and writing
+  through it is already refused. The ownership pass already refuses the
+  unsound uses.
+- **F4 docs:** a new Projections.md section covering when an initializer
+  is a projection or not (fresh value → owns; kept parameter /
+  projection / field of either → a view; owned local or field of one →
+  use-decided move or read-only alias; assignment the same), with
+  examples, plus `: in r` and the supertype rule.
+
+And the orchestrator's addition: F3's premise did not hold for a
+container of views. `let w = out` over `let out = filter(mine, keep)` was
+always a read-only view of `out` (`add(w, …)` refused with "it is a
+projection (`proj`) of `out`"), while the same over `Mut List<Int>(1, 2)`
+moved. No decision recorded it; it was an artifact, fixed here so F3's
+`let wide: Mut List<Str in (mine | ws)> = out` moves `out`.
+
+- **F1** (`Parser::parse_let` writes `: in r` as the projection over the
+  base `roots::ROOTS_ONLY`, `<in>`, no identifier; `print.rs` writes `in
+  r` alone; checker `let_roots_link`, `reroot_let`, `root_positions_of`,
+  `reroot_one`): the local is checked as unannotated (the arm shadows its
+  `ty` with `NO_LET_TYPE`), so a place read gets its [proj-local] view,
+  then the one root position is re-rooted; a position below the top makes
+  the written roots a declared lend. Ids `let-in-roots:several`, `:none`,
+  `:chain`, `:pattern`.
+- **F2** (`Checker::refuse_root_outside`, free `root_outside` over
+  `types::root_within`): each root of where the value is lies within a
+  written root, or `proj-local:root-outside` (new; it names the value's
+  root and the annotations that fit, `fitting_roots_text`); a place read
+  is also in the place it reads (`let w: (A in v) | … = v` over a
+  projection `v`, which the suite's run data writes). Where the value's type does not say
+  where it is, the fate links still decide (`unsay_top_links` narrowed,
+  not gone). The `return` half is unchanged: `proj-readonly-return`
+  already refuses a sibling field and another root by links.
+- **F3** (`Checker::widen_source`, `named_source`): a writable container
+  takes wider element roots from a fresh value or a named place (no
+  element step), except a container of writable elements (`List<Mut
+  List<…>>`), where a `get` through a read-only alias would write the
+  place's element, so that case keeps `var-local-widen:held-mut` (the
+  first run's finding: there only the independent-params check refused
+  the write, by accident). The [var-no-widen] refusal offers the writable
+  annotation for named initializers too.
+- **The container-of-views fix** ([proj-local-holder]): a link that is
+  held and borrowed (`FlowLink::holds_borrow`) is a borrow the value
+  holds. `may_take_ownership` and the flow pass's `chain` ignore it, so
+  the binding of a holder may take it; `Ctx::bind_links` leaves it out of
+  what a move-mode binding took and `bind_held_kept` keeps it as a
+  borrow-mode link (so `add(src, …)` still poisons `w`); the source link
+  of a whole read of a holder is not `borrowed` (a part, `s.left` of a
+  split, stays). `derived_uses` refuses a move while such a link stands,
+  as before (`take(out)` and now `take(w)`), and a write is no use of the
+  roots. Two first attempts failed instructively: ignoring every held
+  link made `stash(it, out)` (a view moved into a parameter that keeps
+  it) accepted, and following held links in `chain` decided `out`'s own
+  binding, which dropped `w`'s inherited link to `src`. The review found
+  the same drop one level down: `Ctx::bind_links` skipped every link
+  stamped by a decided ancestor, so after `let w: Mut List<Str in (mine
+  | ws)> = out` (a declared lend to `ws`, stamped `w`) and `let v = w`, a
+  change to `ws` no longer poisoned `v` (rustc E0502 on Rust); a held
+  borrow is now kept through a decided ancestor. `let_roots_link` lowers
+  its stand-in type without recording it (`written_types` is keyed by
+  the node's address), and comptime's `typed_locals` skips a roots-only
+  annotation.
+- **Agent's calls**: ROADMAP §0ce "W1's agent's calls". **Found, not
+  fixed**: ROADMAP §0ce "Found by W1, not fixed" (a tuple literal holding
+  a container of views is an internal error; a written root naming
+  nothing over an owned value is not reported).
+- **Ids**: added `let-in-roots:several`, `let-in-roots:none`,
+  `let-in-roots:chain`, `let-in-roots:pattern`, `proj-local:root-outside`;
+  none retired
+  (`var-local-widen:held-mut` stays for the cases above).
+- **Docs**: LANGUAGE_SPEC `[let-in-roots]`, `[proj-local-holder]` (new),
+  `[proj-local]` and `[var-local-widen]` amended; Projections.md "When a
+  binding is a projection" (new), linked from "Reading through a
+  projection" and "A local's root", and the widening paragraph of
+  "Naming the root" rewritten.
+- **Tests**: check data `places/let_roots.sv` (re-rooting at every
+  position kind, the four refusals, the supertype rule for full and
+  roots-only annotations), `places/local_widening.sv` (a named place
+  taken over and gone after a write, an alias while read; held elsewhere
+  stays invariant; `an_owned_container_of_views_binds_by_use`: moved
+  when written, an alias when read, still linked to what its views are
+  in, bound again (full and roots-only), in a loop, at an assignment and
+  a tuple assignment, the holder not movable into a call, a kept
+  parameter's and a lambda capture's source refused);
+  `place_tests::a_container_refusal_shows_the_widening_annotation`
+  re-expected; run data `handles/let_roots.sv` and a
+  `local_widening.sv` case (the `wide` move, a rebound holder; both
+  backends); corpus `let_roots.sv` (snapshot, round trip); LSP
+  `hover_shows_a_roots_only_annotation_re_rooted`. Suite: 833 green (warm
+  nextest 3m59, load average ~190); `modules/aws/check.sh` passes.
+
 ### 2026-11-27 — A root may name a field path (V4 of the 2026-11-27 batch; [proj-root-path] [proj-type] [proj-root-subst] [proj-anchor] [fate-field-disjoint] [rs-mut-field])
 
 User decision (E1, 2026-11-27, option (b)): a signature (and, for

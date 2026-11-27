@@ -5254,6 +5254,28 @@ fn param_field(b: Box) -> Int {
     assert_eq!(ty_line(&h), "Str in b.value", "{h}");
 }
 
+/// [let-in-roots] A local whose annotation names only roots hovers at the
+/// inferred type re-rooted, at its declaration and at a read.
+#[test]
+fn hover_shows_a_roots_only_annotation_re_rooted() {
+    let source = "\
+struct Box { value: Str, label: Str }
+
+fn pick(b: Box, label: Bool) -> Str in b {
+    let shown: in b = b.value
+    if label { shown = b.label }
+    return shown
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_roots_only", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    let ty_line = |h: &str| h.lines().nth(1).unwrap_or("").to_string();
+    for (id, line, ch) in [(2, 3, 8), (3, 5, 11)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(ty_line(&h), "Str in b", "{line}:{ch}: {h}");
+    }
+}
+
 /// [let-const] A `const` local hovers as its declaration reads, `const
 /// name: T`, at the declaration and at a read; a `let` beside it shows its
 /// type alone.

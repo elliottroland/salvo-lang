@@ -1292,7 +1292,9 @@ impl<'f> Walker<'f> {
             if !seen.insert(v.clone()) {
                 continue;
             }
-            for l in moved.links.get(&v).into_iter().flatten() {
+            // [proj-local-holder] A held borrow's root is no binding the
+            // value could take ownership through.
+            for l in moved.links.get(&v).into_iter().flatten().filter(|l| !l.holds_borrow()) {
                 if !out.contains(&l.stamp) {
                     out.push(l.stamp);
                 }
@@ -1338,8 +1340,15 @@ impl<'f> Walker<'f> {
         for u in uses {
             let Some(fate) = self.fate else { continue };
             let eligible = |s: &crate::check::Key| fate.eligible.contains(s);
-            let links = self.use_links(&u.local, moved);
-            if links.is_empty() {
+            // [proj-local-holder] A link holding a borrow is one the local's
+            // value holds: no binding behind it takes ownership, and a write
+            // to the local is no use of the root (the checker records none
+            // for a local all of whose links hold). Moving the local carries
+            // the borrow away, which stays the S1 error.
+            let standing = self.use_links(&u.local, moved);
+            let holds = standing.iter().any(FlowLink::holds_borrow);
+            let links: Vec<FlowLink> = standing.iter().filter(|l| !l.holds_borrow()).cloned().collect();
+            if links.is_empty() && !(holds && u.action == "move" && !self.deciding) {
                 continue;
             }
             let mut own: Vec<crate::check::Key> = Vec::new();
@@ -1365,14 +1374,14 @@ impl<'f> Walker<'f> {
             }
             // Its own binding took ownership when one of them may: every
             // binding behind a use that may, does.
-            if own.iter().any(eligible) {
+            if own.iter().any(eligible) && !(holds && u.action == "move") {
                 continue;
             }
             refused.push(u.local.clone());
             self.refused.insert(span);
             if self.reported.insert(u.at) {
                 let local = written_name(&u.local).to_string();
-                let message = derived_message(&u.action, &local, &links);
+                let message = derived_message(&u.action, &local, &standing);
                 self.out.push(FlowDiagnostic { readonly: true, ..FlowDiagnostic::new(u.at, message, local, u.at) });
             }
         }

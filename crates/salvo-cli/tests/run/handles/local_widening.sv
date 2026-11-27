@@ -106,3 +106,40 @@ fn main() [use] -> None {
 }
 //= stdout
 //= 5
+
+//--- a_named_container_of_views_moves_into_a_wider_mut_one
+// [var-local-widen] [proj-local-holder] A named list of views widens into a
+// writable container, which takes it over: written through, the binding
+// moves the list, and the views travel with it.
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+
+fn show(xs: List<Str in ?r>) -> Str {
+    let s = ""
+    for x in xs { s = "${s}${x}," }
+    return s
+}
+
+fn wide(ws: List<Str>, mine: List<Str>) -> Str {
+    let out = filter(mine, keep)
+    let wide: Mut List<Str in (mine | ws)> = out
+    add(wide, get(ws, 0) ?: "x")
+    return show(wide)
+}
+
+fn rebound(mine: List<Str>) -> Str {
+    let out = filter(mine, keep)
+    let w = out
+    add(w, get(mine, 1) ?: "x")
+    return show(w)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let ws = List("w1", "x", "w2")
+    let mine = List("m1", "y", "m2")
+    println(wide(ws, mine))
+    println(rebound(mine))
+}
+//= stdout
+//= m1,m2,w1,
+//= m1,m2,y,

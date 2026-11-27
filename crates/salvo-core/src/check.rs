@@ -2099,6 +2099,15 @@ pub struct FlowLink {
     pub fn_held: bool,
 }
 
+impl FlowLink {
+    /// [proj-local-holder] A borrow the value holds (a list of views, a
+    /// pass): the value is an owned one of its own, so the link is no
+    /// ancestor a binding takes ownership through.
+    pub fn holds_borrow(&self) -> bool {
+        self.held && self.borrowed
+    }
+}
+
 /// [fate-move-mode] One link-carrying binding (`Checked::bind_facts`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BindFact {
@@ -4794,9 +4803,10 @@ struct Checker<'p, 'r> {
     /// roots included; an inferred local's is typed on its own and then held
     /// to the local's type ([var-no-widen]).
     annotated_locals: HashSet<u32>,
-    /// [var-no-widen] Unannotated locals whose initializer was fresh
-    /// (`fresh_value`): a refused assignment to one may suggest a writable
-    /// annotation beside the read-only one.
+    /// [var-no-widen] Unannotated locals whose initializer a writable
+    /// container may widen (`widen_source`: fresh, or a named place): a
+    /// refused assignment to one may suggest a writable annotation beside
+    /// the read-only one.
     fresh_inits: HashSet<u32>,
     /// [proj-entry-gate] Every expression recorded in the body being
     /// checked, for the assertion at its end (debug builds).
@@ -11925,9 +11935,30 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `arg_fits_param`): a container's element roots widen
     /// (`Mut List<Str in mine>` in a `List<Str in (mine | ws)>`). A `Mut`
     /// container takes it only from a fresh value, which nothing else holds
-    /// to read a wider element back through as a narrower one.
+    /// to read a wider element back through as a narrower one, or from a
+    /// named place ([`Self::named_source`]).
     fn local_widens(&self, value: &Expr, value_ty: &Ty, target_ty: &Ty) -> bool {
-        widens_nested_proj(value_ty, target_ty, false) && (!Self::writable_container(target_ty) || self.fresh_value(value, value_ty))
+        widens_nested_proj(value_ty, target_ty, false) && (!Self::writable_container(target_ty) || self.widen_source(value, value_ty, target_ty))
+    }
+
+    /// [var-local-widen] Whether a writable container `target_ty` may take
+    /// `value` in wider element roots: a fresh value, or a named place
+    /// unless the container hands its elements out writable.
+    fn widen_source(&self, value: &Expr, value_ty: &Ty, target_ty: &Ty) -> bool {
+        self.fresh_value(value, value_ty) || (Self::named_source(value) && !nested_mut(target_ty.strip_quals()))
+    }
+
+    /// [var-local-widen] Whether `value` names a place by static steps
+    /// (`out`, `t.items`, `pair.0`). The binding is decided by its use
+    /// [proj-local-holder]: of an owned local (or a field of one) it moves
+    /// once written through, so no name is left to read an element in the
+    /// wider roots as in the narrower ones; of a kept parameter or a
+    /// projection it is a view, and a write through it is refused
+    /// (`proj-readonly:projection-use`). A container whose elements are
+    /// handed out writable (`List<Mut List<…>>`) stays invariant: a `get`
+    /// through a read-only alias would write the named place's element.
+    fn named_source(value: &Expr) -> bool {
+        Place::of_expr(value).is_some_and(|p| !p.path.iter().any(|s| matches!(s, Step::Element)))
     }
 
     /// [var-local-widen] Whether a container could be written through: `Mut`
@@ -11981,7 +12012,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if Self::writable_container(&read_only) || !both_widen(&read_only) {
             return None;
         }
-        let writable = (Self::carries_mut(&widened) && self.fresh_inits.contains(&local) && value.is_some_and(|v| self.fresh_value(v, value_ty)) && both_widen(&widened)).then_some(widened);
+        let writable = (Self::carries_mut(&widened) && self.fresh_inits.contains(&local) && value.is_some_and(|v| self.widen_source(v, value_ty, &widened)) && both_widen(&widened)).then_some(widened);
         Some((read_only, writable))
     }
 
@@ -11994,7 +12025,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let local = matches!(target, Expr::Ident(id) if self.lookup(&id.name).is_some_and(|v| !v.is_param && !v.is_handler_state));
         if local && Self::writable_container(target_ty) && widens_nested_proj(value_ty, target_ty, false) {
             let read_only = Some(without_top_mut(target_ty)).filter(|t| !Self::writable_container(t)).map(|t| t.to_string());
-            self.error(at, messages::var_local_widen_held_mut(value_ty, target_ty, &read_only));
+            self.error(at, messages::var_local_widen_held_mut(value_ty, target_ty, &read_only, value.is_some_and(Self::named_source)));
             return;
         }
         if let Expr::Ident(id) = target {
@@ -17092,8 +17123,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             };
             // A source that is itself physically borrowed propagates the
-            // flag to its direct link [proj-readonly-return].
-            let src_borrowed = var.links.iter().any(|l| l.borrowed);
+            // flag to its direct link [proj-readonly-return]. A source that
+            // only holds borrows (a container of views, a pass) is an owned
+            // value of its own, read whole [proj-local-holder]; a part of it
+            // may be one of the borrows it holds (`s.left` of a split).
+            let whole = extra.as_deref().is_some_and(|p| p.is_empty());
+            let src_borrowed = var.links.iter().any(|l| l.borrowed && (!l.held || !whole));
             push(
                 FateLink {
                     root_id: var.id,
@@ -18104,6 +18139,132 @@ impl<'p, 'r> Checker<'p, 'r> {
             .find_map(|frame| frame.values().find(|v| v.id == id))
     }
 
+    /// [let-in-roots] The link a `let`/`const` annotation naming only roots
+    /// writes (`in o`, `in (mine | ws)`), resolved where the local is; `None`
+    /// (reported) for a destructuring pattern, a chain, or a root that is no
+    /// place here.
+    fn let_roots_link(&mut self, written: &ast::Type, pattern: &Pattern) -> Option<Ty> {
+        if !matches!(pattern, Pattern::Ident(_)) {
+            self.error(written.span(), messages::let_in_roots_pattern());
+            return None;
+        }
+        let ast::Type::Named { qualifiers, base } = written else { return None };
+        if qualifiers.iter().filter(|q| crate::types::is_proj_name(&q.name.name)).count() > 1 {
+            self.error(written.span(), messages::let_in_roots_chain());
+            return None;
+        }
+        // The roots are checked as they would be over a type: `Str in o`.
+        let mut stand_in = base.clone();
+        stand_in.name.name = "Str".to_string();
+        let stand_in = ast::Type::Named { qualifiers: qualifiers.clone(), base: stand_in };
+        let errors_before = self.out.errors.len();
+        let saved = std::mem::replace(&mut self.let_pattern, true);
+        self.validate_type(&stand_in);
+        self.let_pattern = saved;
+        self.check_body_root_paths(&stand_in);
+        // Lowered without recording: the stand-in is no node of the tree.
+        let lowered = self.lower_type_subst(&stand_in, &HashMap::new(), 0);
+        let lowered = if Self::ty_has_value_ref(&lowered) { self.root_annotation(&lowered) } else { lowered };
+        if self.out.errors.len() > errors_before {
+            return None;
+        }
+        lowered.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).and_then(|q| q.links.first().cloned())
+    }
+
+    /// [let-in-roots] `declared`, the type the local would be inferred, with
+    /// its one root position re-rooted at `link`, once the written roots
+    /// contain where the value is ([`Self::refuse_root_outside`]'s rule). A
+    /// position below the top (a container's elements, a view's root) makes
+    /// the written roots a declared lend, as a written type argument does.
+    /// Refused (`declared` kept): several positions, a chain, or none.
+    fn reroot_let(&mut self, written: &ast::Type, link: &Ty, declared: Ty, links: &mut Vec<FateLink>, span: Span) -> Ty {
+        let mut pos = RootPositions::default();
+        root_positions_of(&declared, false, &mut pos);
+        if pos.chain || pos.found.len() > 1 {
+            let what = if pos.chain { "a chain of links (`T in a & b`)" } else { "several root positions" };
+            self.error(written.span(), messages::let_in_roots_several(&declared, what));
+            return declared;
+        }
+        let Some((nested, have)) = pos.found.pop() else {
+            self.error(written.span(), messages::let_in_roots_none(&declared));
+            return declared;
+        };
+        if let Some(outside) = root_outside(&have, link) {
+            self.error(written.span(), messages::proj_local_root_outside(&roots_spelling(link), &declared, &root_text(&outside), &fitting_roots_text(&have)));
+            return declared;
+        }
+        if nested {
+            for r in crate::types::link_roots(link) {
+                let Ty::ValueRef { path, .. } = r else { continue };
+                let head = salvo_syntax::roots::root_head(path).to_string();
+                let Some(v) = self.lookup(&head) else { continue };
+                if links.iter().any(|l| l.root_id == v.id) {
+                    continue;
+                }
+                links.push(FateLink {
+                    root_id: v.id,
+                    root_name: head,
+                    bind_span: span,
+                    path: Some(Vec::new()),
+                    claim: None,
+                    borrowed: true,
+                    held: true,
+                    elem_idx: None,
+                    at: None,
+                    apart: false,
+                    fn_held: false,
+                    writes: false,
+                    views: Vec::new(),
+                    crosses: true,
+                });
+            }
+        }
+        reroot_one(&declared, link)
+    }
+
+    /// [proj-local] A `let` annotation's written top roots are checked like
+    /// a supertype: each root of where the value is (`at_value`'s top
+    /// projections, `Str in o.customer`) lies at or below one of them (`in
+    /// o`, `in (o | p)`, `in o.customer`); `in o.note` or `in p` is
+    /// `proj-local:root-outside`. A value whose type does not say
+    /// precisely where it is (no projection at its top, a slot, a
+    /// temporary) is left to its fate links.
+    fn refuse_root_outside(&mut self, value: &Expr, ann: &Ty, at_value: &Ty) {
+        let at = value.span();
+        let (Some(have), Some(want)) = (precise_top_links(at_value), precise_top_links(ann)) else { return };
+        let want = Ty::Link(want.iter().flat_map(|l| crate::types::link_roots(l).to_vec()).collect());
+        // A place read is in the place it reads: `let w: (A in v) | … = v`
+        // over a projection `v` is in `v`, whatever `v` is in.
+        if let Some(place) = self.place_of(value).filter(|p| !p.path.iter().any(|s| matches!(s, Step::Element))) {
+            let spelled = std::iter::once(place.root.clone())
+                .chain(place.path.iter().map(|s| match s {
+                    Step::Field(f) => f.clone(),
+                    Step::Index(i) => i.to_string(),
+                    Step::Element => String::new(),
+                }))
+                .collect::<Vec<_>>()
+                .join(".");
+            let id = self.lookup(&place.root).map(|v| v.id);
+            let within = crate::types::link_roots(&want).iter().any(|w| match w {
+                Ty::ValueRef { path, roots, .. } => {
+                    salvo_syntax::roots::root_head(path) == place.root
+                        && (roots.is_empty() || id.is_some_and(|i| roots.contains(&i)))
+                        && crate::types::path_within(&spelled, path)
+                }
+                _ => false,
+            });
+            if within {
+                return;
+            }
+        }
+        for l in &have {
+            if let Some(outside) = root_outside(l, &want) {
+                self.error(at, messages::proj_local_root_outside(&roots_spelling(&want), at_value, &root_text(&outside), &fitting_roots_text(l)));
+                return;
+            }
+        }
+    }
+
     /// [proj-local] An unannotated local bound to a place below a root
     /// (`let who = o.customer`) is a projection of the place's root, `Str
     /// in o`, where the binding can never take ownership of what it binds
@@ -18166,12 +18327,17 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `copy` remedy), every live ancestor owned by the fn (a local, or a
     /// parameter its contract moves; a dead root has nothing left to consume
     /// and does not block), and no ancestor outside an enclosing lambda (a
-    /// lambda cannot consume a capture [fate-lambda]).
+    /// lambda cannot consume a capture [fate-lambda]). A held link (a borrow
+    /// the value holds: `out` of `let out = filter(mine, keep)` holds views
+    /// into `mine`, and so does `w` of `let w = out`) is no ancestor it
+    /// takes: the value is an owned one of its own, and the borrows it holds
+    /// travel with it [proj-local-holder].
     fn may_take_ownership(&self, links: &[FateLink]) -> bool {
+        let links: Vec<&FateLink> = links.iter().filter(|l| !(l.held && l.borrowed)).collect();
         if links.iter().any(|l| l.borrowed) {
             return false;
         }
-        for l in links {
+        for l in &links {
             let Some(var) = self.var_by_id(l.root_id) else {
                 continue;
             };
@@ -18179,7 +18345,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return false;
             }
         }
-        for l in links {
+        for l in &links {
             let Some(frame) = self.frame_of_id(l.root_id) else {
                 continue;
             };
@@ -31660,6 +31826,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // that refusal: the value is not also reported as not fitting
                 // it (ROADMAP 0ar).
                 let errors_before = self.out.errors.len();
+                // [let-in-roots] `let who: in o = …` writes only roots: the
+                // local is checked as unannotated, and its inferred type
+                // re-rooted once it is known.
+                let roots_only = ty.as_ref().filter(|t| salvo_syntax::roots::is_roots_only(t));
+                let roots_link = roots_only.and_then(|t| self.let_roots_link(t, pattern));
+                let ty: &Option<ast::Type> = if roots_only.is_some() { &NO_LET_TYPE } else { ty };
                 if let Some(t) = ty {
                     let saved = std::mem::replace(&mut self.let_pattern, true);
                     self.validate_type(t);
@@ -31718,7 +31890,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             messages::proj_local_owned_annotation(&ann, &value_ty)
                         } else if Self::writable_container(ann) && widens_nested_proj(&value_ty, ann, false) {
                             let read_only = Some(without_top_mut(ann)).filter(|t| !Self::writable_container(t)).map(|t| t.to_string());
-                            messages::var_local_widen_held_mut(&value_ty, &ann, &read_only)
+                            messages::var_local_widen_held_mut(&value_ty, &ann, &read_only, Self::named_source(value))
                         } else {
                             messages::var_let_infer_annotation_mismatch(&ann, &value_ty, &why)
                         };
@@ -31801,7 +31973,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [proj-type] Every root named, but at another position
                 // (`Pair<…>(ys, xs)` for a pair in `xs`, `ys`): the type does
                 // not fit.
-                if let Some(ann) = shown_ann.filter(|_| struct_roots_mismatch) {
+                if let Some(ann) = shown_ann.clone().filter(|_| struct_roots_mismatch) {
                     self.error(value.span(), messages::var_let_infer_annotation_mismatch(&ann, &value_ty, &""));
                 }
                 // [proj-handle] Remember a local bound from a reader's
@@ -31844,6 +32016,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 let declared = if ty.is_none() { self.place_binding_view(pattern, value, &links, declared) } else { declared };
+                let declared = match (roots_only, &roots_link) {
+                    (Some(written), Some(link)) => self.reroot_let(written, link, declared, &mut links, *span),
+                    _ => declared,
+                };
+                // [proj-local] A written root is checked like a supertype:
+                // it contains where the value is, or the local would show a
+                // root it is not in.
+                if let Some(ann) = shown_ann.as_ref().filter(|_| !ann_refused && !not_ref && self.out.errors.len() == errors_before) {
+                    let at_value = if precise_top_links(&value_ty).is_some() { value_ty.clone() } else { self.place_binding_view(pattern, value, &links, value_ty.clone()) };
+                    self.refuse_root_outside(value, ann, &at_value);
+                }
                 let place_view = ty.is_none() && declared.presents_proj() && !value_ty.presents_proj();
                 if place_view {
                     // The read is lent to the local: the IR and the backends
@@ -31877,7 +32060,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // value lent to the local must be among.
                 if let Pattern::Ident(pid) = pattern {
                     let mut written = Vec::new();
-                    if let Some(ann_ast) = ty.as_ref().filter(|_| !ann_refused) {
+                    if let Some(ann_ast) = ty.as_ref().or(roots_only).filter(|_| !ann_refused) {
                         written = nested_written_roots(ann_ast);
                         for r in local_written_roots(ann_ast).map(|(w, _)| heads_of(&w)).unwrap_or_default() {
                             if !written.contains(&r) {
@@ -31897,14 +32080,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.mark_maybe_owned(pattern, value);
                 if let (None, Pattern::Ident(id)) = (ty, pattern) {
                     if let Some(vid) = self.lookup(&id.name).map(|v| v.id) {
-                        if self.fresh_value(value, &value_ty) {
+                        if self.widen_source(value, &value_ty, &value_ty) {
                             self.fresh_inits.insert(vid);
                         } else {
                             self.fresh_inits.remove(&vid);
                         }
                     }
                 }
-                if ty.is_some() {
+                if ty.is_some() || roots_only.is_some() {
                     for id in pattern_idents(pattern) {
                         if let Some(v) = self.lookup(&id.name) {
                             self.annotated_locals.insert(v.id);
@@ -41755,6 +41938,154 @@ fn writes_through_several_roots(ty: &Ty) -> bool {
         Ty::Array(e) => writes_through_several_roots(e),
         _ => false,
     }
+}
+
+/// [let-in-roots] The type a roots-only annotation leaves the arm with: none,
+/// the local being checked as unannotated.
+static NO_LET_TYPE: Option<ast::Type> = None;
+
+/// [let-in-roots] Where a value's roots sit, as `let x: in r` reads them.
+#[derive(Debug, Default)]
+struct RootPositions {
+    /// Projection qualifiers (and struct roots) found: whether each is
+    /// below the value's top (inside a container's arguments, a tuple, a
+    /// struct's roots), and its link.
+    found: Vec<(bool, Ty)>,
+    /// A projection qualifier with several links (`T in a & b`).
+    chain: bool,
+}
+
+fn root_positions_of(ty: &Ty, nested: bool, out: &mut RootPositions) {
+    match ty {
+        Ty::Qualified { quals, base } => {
+            for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
+                if q.links.len() > 1 {
+                    out.chain = true;
+                }
+                if let Some(l) = q.links.first() {
+                    out.found.push((nested, l.clone()));
+                }
+            }
+            root_positions_of(base, nested, out);
+        }
+        Ty::Named { roots, args, .. } => {
+            for r in roots.iter().filter(|r| !crate::types::link_roots(r).is_empty()) {
+                out.found.push((true, r.clone()));
+            }
+            args.iter().for_each(|a| root_positions_of(a, true, out));
+        }
+        Ty::Union(arms) => arms.iter().for_each(|a| root_positions_of(a, nested, out)),
+        Ty::Tuple(elems) => elems.iter().for_each(|e| root_positions_of(e, true, out)),
+        Ty::Array(e) => root_positions_of(e, true, out),
+        _ => {}
+    }
+}
+
+/// [let-in-roots] `ty` with its one root position's link replaced by
+/// `link` (see [`root_positions_of`]).
+fn reroot_one(ty: &Ty, link: &Ty) -> Ty {
+    match ty {
+        Ty::Qualified { quals, base } => Ty::Qualified {
+            quals: quals.iter().map(|q| if crate::types::is_proj_name(&q.name) { Qual { links: vec![link.clone()], ..q.clone() } } else { q.clone() }).collect(),
+            base: Box::new(reroot_one(base, link)),
+        },
+        Ty::Named { name, roots, args } => Ty::Named {
+            name: name.clone(),
+            roots: roots.iter().map(|r| if crate::types::link_roots(r).is_empty() { r.clone() } else { link.clone() }).collect(),
+            args: args.iter().map(|a| reroot_one(a, link)).collect(),
+        },
+        Ty::Union(arms) => Ty::Union(arms.iter().map(|a| reroot_one(a, link)).collect()),
+        Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| reroot_one(e, link)).collect()),
+        Ty::Array(e) => Ty::Array(Box::new(reroot_one(e, link))),
+        other => other.clone(),
+    }
+}
+
+/// [proj-local] The links of the projections at `ty`'s top (on each union
+/// arm), where every root they name is a place of the body: what a written
+/// root at a `let` is judged against by type. `None` where the type does not
+/// say precisely (no projection at the top, a slot, a temporary).
+fn precise_top_links(ty: &Ty) -> Option<Vec<Ty>> {
+    fn walk(t: &Ty, out: &mut Vec<Ty>) -> bool {
+        match t {
+            Ty::Qualified { quals, .. } => {
+                let mut any = false;
+                for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
+                    for l in &q.links {
+                        let roots = crate::types::link_roots(l);
+                        if roots.is_empty() || !roots.iter().all(|r| matches!(r, Ty::ValueRef { .. }) && !crate::types::is_temp_root(r) && !crate::types::is_const_root(r)) {
+                            return false;
+                        }
+                        out.push(l.clone());
+                        any = true;
+                    }
+                }
+                any
+            }
+            Ty::Union(arms) => {
+                let mut any = false;
+                for a in arms.iter().filter(|a| !a.is_none_ty()) {
+                    if a.presents_proj() || matches!(a, Ty::Qualified { quals, .. } if quals.iter().any(|q| crate::types::is_proj_name(&q.name))) {
+                        if !walk(a, out) {
+                            return false;
+                        }
+                        any = true;
+                    }
+                }
+                any
+            }
+            _ => false,
+        }
+    }
+    let mut out = Vec::new();
+    walk(ty, &mut out).then_some(out)
+}
+
+/// [proj-local] The first root of `have` that lies within no root of
+/// `want` (both links; a temporary's, the constant's and a slot are
+/// within anything written).
+fn root_outside(have: &Ty, want: &Ty) -> Option<Ty> {
+    let want = crate::types::link_roots(want);
+    crate::types::link_roots(have)
+        .iter()
+        .filter(|r| matches!(r, Ty::ValueRef { .. }) && !crate::types::is_temp_root(r) && !crate::types::is_const_root(r))
+        .find(|r| !want.iter().any(|w| crate::types::root_within(r, w)))
+        .cloned()
+}
+
+/// A link's roots as a diagnostic spells them after `in`: `o`, `(o | p)`.
+fn roots_spelling(link: &Ty) -> String {
+    let names: Vec<String> = crate::types::link_roots(link).iter().map(root_text).collect();
+    salvo_syntax::roots::in_roots_text(&names.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// A root as a diagnostic spells it: a place by its path.
+fn root_text(r: &Ty) -> String {
+    match r {
+        Ty::ValueRef { path, .. } => path.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// [proj-local] The written roots that would contain a value in `link`:
+/// each root's path and its owners (`o.customer`, `o`), as `in …` text.
+fn fitting_roots_text(link: &Ty) -> String {
+    let roots = crate::types::link_roots(link);
+    if roots.len() == 1 {
+        let path = root_text(&roots[0]);
+        let parts: Vec<&str> = path.split('.').collect();
+        let mut options: Vec<String> = (1..=parts.len()).map(|n| format!("`in {}`", parts[..n].join("."))).collect();
+        options.dedup();
+        return match options.len() {
+            1 => options.remove(0),
+            _ => {
+                let last = options.pop().unwrap_or_default();
+                format!("{} or {last}", options.join(", "))
+            }
+        };
+    }
+    let names: Vec<String> = roots.iter().map(root_text).collect();
+    format!("`in ({})` or roots containing them", names.join(" | "))
 }
 
 /// [proj-type] `ty` with its own projection's links unsaid (and, with

@@ -2668,18 +2668,26 @@ impl<'n> Printer<'n> {
         // [proj-type] A projection is written after its type: `Mut Player
         // in squad`, its links innermost first.
         if let Some((links, rest)) = split_in(t) {
-            let paren = in_inner_needs_parens(&rest);
+            // [let-in-roots] `let who: in o = …` writes no type before it.
+            let roots_only = crate::roots::is_roots_only(&rest);
+            let paren = !roots_only && in_inner_needs_parens(&rest);
             if paren {
                 self.push("(");
             }
             self.group += u32::from(paren);
-            self.ty(&rest);
+            if !roots_only {
+                self.ty(&rest);
+            }
             self.group -= u32::from(paren);
             if paren {
                 self.push(")");
             }
             for (i, l) in links.iter().rev().enumerate() {
-                self.push(if i == 0 { " in " } else { " & " });
+                self.push(match (i, roots_only) {
+                    (0, true) => "in ",
+                    (0, false) => " in ",
+                    _ => " & ",
+                });
                 self.in_link(l);
             }
             let e = self.at();

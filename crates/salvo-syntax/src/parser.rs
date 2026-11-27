@@ -6583,7 +6583,26 @@ impl<'s> Parser<'s> {
         let start = if constant { self.bump().span } else { self.expect(&TokenKind::KwLet)?.span };
         let pattern = self.parse_pattern()?;
         let ty = if self.eat(&TokenKind::Colon).is_some() {
-            Some(self.parse_type()?)
+            // [let-in-roots] `let who: in o = …`: only the roots are
+            // written; the type is the initializer's, re-rooted.
+            if self.at(&TokenKind::KwIn) {
+                let at = self.peek().span;
+                let links = self.parse_in_links(false)?;
+                let base = TypeRef {
+                    name: Ident { name: crate::roots::ROOTS_ONLY.to_string(), span: at },
+                    args: Vec::new(),
+                    value_args: Vec::new(),
+                    from: Vec::new(),
+                    at: None,
+                    binder: false,
+                    established: false,
+                    alias: None,
+                    span: at,
+                };
+                Some(wrap_in(Type::Named { qualifiers: Vec::new(), base }, links))
+            } else {
+                Some(self.parse_type()?)
+            }
         } else {
             None
         };

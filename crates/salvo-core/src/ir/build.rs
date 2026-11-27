@@ -64,14 +64,35 @@ impl<'p> Ctx<'p> {
     /// whether it took ownership: the checker's facts (`bind_facts`), less
     /// the copies of links an ancestor binding that took ownership made
     /// (its descendant links to the owner, not to what the owner took),
-    /// one per root.
+    /// one per root. A binding that took ownership took it through its
+    /// links but the held ones, borrows the value holds
+    /// ([`Self::bind_held_kept`]).
     pub fn bind_links(&self, file_idx: usize, at: Span) -> Option<(bool, Vec<crate::check::FlowLink>)> {
+        let (decided, links) = self.bind_links_all(file_idx, at)?;
+        let links = if decided { links.into_iter().filter(|l| !l.holds_borrow()).collect() } else { links };
+        Some((decided, links))
+    }
+
+    /// [proj-local-holder] The held links of a binding that took ownership
+    /// (`let w = out` over a list of views into `mine`): the borrows the
+    /// value holds, which stay borrow-mode links. Empty for a borrow-mode
+    /// binding, whose links say it all.
+    pub fn bind_held_kept(&self, file_idx: usize, at: Span) -> Vec<crate::check::FlowLink> {
+        match self.bind_links_all(file_idx, at) {
+            Some((true, links)) => links.into_iter().filter(crate::check::FlowLink::holds_borrow).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn bind_links_all(&self, file_idx: usize, at: Span) -> Option<(bool, Vec<crate::check::FlowLink>)> {
         let hint = std::cell::Cell::new(0);
         let fact = self.checked.bind_facts.get(&self.checked.decls.key(file_idx, at, &hint))?;
         let decided = |s: crate::check::Key| self.decision.decided.contains(&s);
         let mut links: Vec<crate::check::FlowLink> = Vec::new();
         for l in &fact.links {
-            if l.stamp != fact.stamp && decided(l.stamp) {
+            // [proj-local-holder] A borrow an ancestor held is held still:
+            // the ancestor took no ownership through it.
+            if l.stamp != fact.stamp && decided(l.stamp) && !l.holds_borrow() {
                 continue;
             }
             if !links.iter().any(|e| e.root == l.root) {

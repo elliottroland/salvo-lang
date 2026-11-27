@@ -345,8 +345,8 @@ fn a_body_type_without_roots_shows_the_roots_to_write() {
 /// [var-no-widen] [var-local-widen] The annotation a refused assignment to
 /// an unannotated container of views shows: the read-only widened type,
 /// and beside it the writable one where the initializer and the value are
-/// both fresh; a refused named value into a writable container shows the
-/// read-only type that takes it.
+/// each fresh or a named place; a refused value held elsewhere into a
+/// writable container shows the read-only type that takes it.
 #[test]
 fn a_container_refusal_shows_the_widening_annotation() {
     let src = "fn keep(s: Str) -> Bool { return size(s) > 1 }\n\
@@ -359,15 +359,16 @@ fn a_container_refusal_shows_the_widening_annotation() {
                let out = held\n    \
                if pick { out = filter(ws, keep) }\n    \
                return size(out)\n}\n\
+               fn pair(mine: List<Str>) -> (Mut List<Str in mine>, Int) {\n    \
+               return (filter(mine, keep), 2)\n}\n\
                fn invariant(ws: List<Str>, mine: List<Str>) -> Int {\n    \
-               let narrow = filter(mine, keep)\n    \
-               let out: Mut List<Str in (mine | ws)> = narrow\n    \
+               let out: Mut List<Str in (mine | ws)> = pair(mine).0\n    \
                return size(out)\n}\n\nfn main() {}\n";
     let out = salvo_testkit::front::check_main(src);
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();
     assert_eq!(shown.len(), 3, "{shown:#?}");
     assert!(shown[0].contains("`let out: List<Str in (mine | ws)> = …`, or, to write it too, `let out: Mut List<Str in (mine | ws)> = …`"), "{shown:#?}");
-    assert!(shown[1].contains("`let out: List<Str in (mine | ws)> = …`") && !shown[1].contains("Mut List<Str in (mine | ws)>"), "{shown:#?}");
+    assert!(shown[1].contains("`let out: List<Str in (mine | ws)> = …`, or, to write it too, `let out: Mut List<Str in (mine | ws)> = …`"), "{shown:#?}");
     assert!(shown[2].contains("A read-only type, `List<Str in (mine | ws)>`, takes it"), "{shown:#?}");
 }

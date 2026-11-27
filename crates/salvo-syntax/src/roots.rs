@@ -38,6 +38,17 @@ pub const SLOT_PREFIX: &str = "?";
 /// into a string literal's text. A keyword, so no local can be named so.
 pub const CONST_ROOT: &str = "const";
 
+/// [let-in-roots] The base a `let`/`const` annotation naming only roots
+/// (`let who: in o = o.customer`) is parsed with: its type is the
+/// initializer's, re-rooted. Not an identifier, so no program can write it.
+pub const ROOTS_ONLY: &str = "<in>";
+
+/// [let-in-roots] Whether `ty` is an annotation naming only roots: the
+/// projection links over the [`ROOTS_ONLY`] base.
+pub fn is_roots_only(ty: &Type) -> bool {
+    matches!(ty, Type::Named { base, .. } if base.name.name == ROOTS_ONLY)
+}
+
 /// [proj-type] The roots after an `in` as written: one bare, several
 /// bracketed, `a` or `(a | b)`.
 pub fn in_roots_text(names: &[&str]) -> String {

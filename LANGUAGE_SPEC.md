@@ -2523,6 +2523,48 @@ Conventions:
   assignment and a tuple assignment's leaves alike). Before WP-F an
   inferred local was not refused for roots alone, and its fate links said
   where the value was.
+* [let-in-roots] **A `let` or `const` annotation may write only roots**
+  (user decision F1, option (b), 2026-11-27; built in W1; Projections.md
+  "When a binding is a projection"): `let who: in o = o.customer`, `const
+  out: in (mine | ws) = filter(mine, keep)`. The local is checked as
+  unannotated, and its inferred type (the [proj-local] view of a place
+  included) has its **one root position** re-rooted at the written link:
+  the value's projection, inside an optional (`(Str in o)?`), a union's
+  one projection arm, a container's elements (`Mut List<Str in (mine |
+  ws)>`), or a view struct's single root (`Mut ListIter<Str>(xs | ys)`).
+  The written roots are checked like a supertype ([proj-local]) against
+  the position's roots, and a position below the top makes them a
+  declared lend, as a written type argument does. Refused: several root
+  positions or a chain in the value (`let-in-roots:several`), none
+  (`let-in-roots:none`: an owned value, or a field of an owned local,
+  which the binding may take), a written chain `in a & b`
+  (`let-in-roots:chain`) and a destructuring pattern
+  (`let-in-roots:pattern`). Only at `let`/`const` (not parameters,
+  results, fields, patterns); qualifiers stay inferred (no `Mut in o`).
+  The parser spells the annotation as the projection over the base
+  `roots::ROOTS_ONLY` (`<in>`, no identifier), which the printer writes as
+  `in r` alone. Implementation: `Checker::let_roots_link`, `reroot_let`,
+  `root_positions_of`, `reroot_one`.
+* [proj-local-holder] **A value holding borrows is owned by its local**
+  (W1, 2026-11-27, the orchestrator's finding under F3/F4): a link that is
+  held and borrowed (`FlowLink::holds_borrow`: a list of views, a pass, a
+  declared lend) is a borrow the value holds, never an ancestor a binding
+  takes ownership through. So `let w = out` over `let out =
+  filter(mine, keep)` follows the owned-local rule: written through or
+  moved, the binding moves `out` (`fate-move-mode:bound-away` at a later
+  read of `out`); only read, it is an alias. Its type keeps the element
+  roots (`Mut List<Str in mine>`), and the held links stay borrow-mode
+  links of the new binding (`Ctx::bind_held_kept`), so a change to `mine`
+  still poisons it. A whole read of a holder is not physically borrowed
+  (the direct link's `borrowed`); a part of one may be one of its borrows
+  (`s.left` of a split) and stays borrowed. Moving a local while such a
+  link stands is still the S1 error (`take(w)`, as `take(out)`), and a
+  write to it is no use of its roots. Before, every binding from a holder
+  was borrow-mode and a write through it was `proj-readonly:projection-use`
+  (an artifact: `may_take_ownership` read the held link's `borrowed`).
+  Implementation: `Checker::may_take_ownership`, the source link in
+  `links_for_value_base_with`; `flow.rs` `derived_uses`, `chain`;
+  `Ctx::bind_links`.
 * [var-local-widen] **A local's written type widens a container's element
   roots as a call does** (user, 2026-11-26, D2 (a) and (b); built in U3).
   At a `let` annotation and at an assignment to a local (no parameter, no
@@ -2540,10 +2582,22 @@ Conventions:
   owned container whose type names every root it holds,
   `owns_what_it_names`, as `filter(mine, keep)`'s `Mut List<Str in
   mine>` is), or a join (an `if` with an `else`, a `when`, a pick, a
-  block) every tail of which is fresh. A named value stays invariant
-  (`var-local-widen:held-mut`, which shows the read-only type that takes
-  it, where dropping the top `Mut` makes one): written through the wider type, it would gain an element its own
-  name reads as in the narrower root. An inferred local keeps
+  block) every tail of which is fresh; or from a **named place** (W1,
+  F3, 2026-11-27: `Place::of_expr` with no element step,
+  `Checker::named_source`; `widen_source` is the predicate): the binding
+  is decided by its use [proj-local-holder], so of an owned local it
+  moves once written through (no name is left reading an element in the
+  wider roots as in the narrower one), and of a kept parameter or a
+  projection it is a view, a write through which is refused
+  (`proj-readonly:projection-use`). Any other value, and a named place
+  into a container whose elements are handed out writable (`List<Mut
+  List<…>>`: a `get` through a read-only alias writes the place's
+  element), stays invariant (`var-local-widen:held-mut`, which shows the
+  read-only type that takes it, where dropping the top `Mut` makes one):
+  written through the wider type, it would gain an element its own name
+  reads as in the narrower root. The refusal of [var-no-widen] offers the
+  writable annotation where the initializer and the value are each fresh
+  or a named place (`fresh_inits`). An inferred local keeps
   [var-no-widen]: its type is its initializer's, though an assignment of a
   fresh value fits it when its roots already cover the value's. A value
   that fits so is held at the local's type (`narrowed` is the declared
@@ -13452,7 +13506,9 @@ between endpoints and delivers what arrives into the scheduler.
     `return` and at a `let` annotation, a mismatch only in the value's
     *own* projection links (`unsay_top_links`) is not a type error there,
     since fate links check them once ([proj-readonly-return],
-    `proj-local:root-mismatch`; an annotation that is a chain, `Str in xs
+    `proj-local:root-mismatch`; at a `let`, a value whose type says where
+    it is is also checked against the written roots like a supertype
+    since W1, [proj-local]; an annotation that is a chain, `Str in xs
     & ys`, names every link's roots, since the value may borrow from any,
     WP-X2); a `let`'s struct roots are checked by the
     written-roots check (`proj-root-slot:mismatch`, `:not-a-value`; a value
@@ -13704,6 +13760,22 @@ between endpoints and delivers what arrives into the scheduler.
       2026-11-15; Projections.md "Checking a local's root"): `let s: Str in xs = get(xs, 0) ?: unreachable!()` is accepted, and every borrowed
       link of the value must be rooted in a written name;
       `let t: Str in ys = get(xs, 0) …` is `proj-local:root-mismatch`.
+      **A written root is checked like a supertype** (user decision F2,
+      2026-11-27; Projections.md "When a binding is a projection"): at a
+      `let`/`const` annotation, full or roots-only [let-in-roots], each
+      root of where the value is (its type's top projections, or for a
+      place read the view the local would be inferred, `Str in
+      o.customer`) lies at or below a written root (`types::root_within`):
+      `in o`, `in (o | p)`, `in o.customer` are accepted, `in o.note`,
+      `in p` and a narrower `in o.customer` for a value in `o` are
+      `proj-local:root-outside`, naming the value's root and the roots
+      that would fit (`Checker::refuse_root_outside`). A place read is
+      also in the place it reads, so `let w: (A in v) | (B in v) = v`
+      over a projection `v` of `l` is accepted. A value whose type
+      does not say where it is (no top projection, a slot, a temporary)
+      is still left to its fate links. A `return` keeps the link check
+      [proj-readonly-return], which already refuses a sibling field and
+      another root (W1's call).
       An owned value under a written root is fine (it is no projection of
       another value). An owned annotation over a
       projection (`let u: Str = get(xs, 0) …`) is
