@@ -5205,21 +5205,7 @@ fn main() [use] {
 /// directory `dir`; returns the server, the document's URI and its first
 /// diagnostics.
 fn open_main(dir: &str, source: &str) -> (Lsp, String, Value) {
-    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(dir);
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("main.sv"), source).unwrap();
-    let mut lsp = start(&root);
-    let uri = format!("file://{}", root.join("main.sv").display());
-    send(
-        &mut lsp.stdin,
-        json!({
-            "jsonrpc": "2.0", "method": "textDocument/didOpen",
-            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
-        }),
-    );
-    let params = expect_diagnostics(&lsp.rx);
-    (lsp, uri, params)
+    open_project(dir, &[("main.sv", source)], "main.sv")
 }
 
 /// [fate-link] [doc-hover-narrowed] A local whose type is written hovers as
@@ -5361,4 +5347,242 @@ fn twice(n: Int) -> Int {
         assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
     }
     assert!(!labels.iter().any(|l| l == "skip"), "{labels:?}");
+}
+
+/// Writes `files` (path, text) into a fresh project directory `dir` under the
+/// test's scratch directory and opens `open`, one of them; returns the
+/// server, the document's URI and its first diagnostics.
+fn open_project(dir: &str, files: &[(&str, &str)], open: &str) -> (Lsp, String, Value) {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(dir);
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    for (name, text) in files {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let source = files.iter().find(|(n, _)| *n == open).map(|(_, t)| *t).expect("the opened file");
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join(open).display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    (lsp, uri, params)
+}
+
+/// [lsp-completion] [fn-uniform] [mod-import-module] [type-identity]
+/// Completion offers every function in scope where it is asked: one another
+/// module of the project exports, reached by a whole-module import or a
+/// named one (under its alias too) — a fn over a struct of yet another
+/// module, the struct imported under an alias there, included — one a std
+/// module imported whole exports, and one a dependency exports; and not one
+/// a module keeps private, nor one taking another module's struct of the
+/// same name.
+#[test]
+fn completion_offers_every_function_in_scope() {
+    let manifest = "\
+[project]
+name = \"app\"
+version = \"0.1.0\"
+
+[build]
+src = \"salvo\"
+modules = \"salvo_modules\"
+
+[dependencies]
+geo = \"0.1.0\"
+";
+    let geo_manifest = "[project]\nname = \"geo\"\nversion = \"0.1.0\"\n\n[build]\nsrc = \"salvo\"\n";
+    let geo = "\
+export struct Point {
+    x: Int
+}
+
+export fn norm(p: Point) -> Int {
+    return p.x
+}
+";
+    let shapes = "\
+export struct Square {
+    side: Int
+}
+
+export fn area(s: Square) -> Int {
+    return s.side * s.side
+}
+
+export fn corner(s: Square) -> Int {
+    return s.side
+}
+
+fn secret(s: Square) -> Int {
+    return s.side
+}
+";
+    let helpers = "\
+import shapes.Square as Sq
+
+export fn half(s: Sq) -> Int {
+    return s.side / 2
+}
+";
+    let other = "\
+export struct Square {
+    edge: Int
+}
+
+export fn perimeter(s: Square) -> Int {
+    return 4 * s.edge
+}
+";
+    // Line numbers matter below; keep this source in sync with them.
+    let main = "\
+import shapes
+import shapes.corner as tip
+import other.perimeter
+import helpers.half
+import std.time
+import geo
+
+fn main() -> None {
+    let s = Square { side: 3 }
+    let _a = s.area()
+    let _b = ar
+    let d = millis(5L)
+    let _c = d.to_millis()
+    let pt = Point { x: 1 }
+    let _e = pt.norm()
+}
+";
+    let (mut lsp, uri, params) = open_project(
+        "lsp_completion_every_fn",
+        &[
+            ("salvo.toml", manifest),
+            ("salvo_modules/geo/salvo.toml", geo_manifest),
+            ("salvo_modules/geo/salvo/geo.sv", geo),
+            ("salvo/shapes.sv", shapes),
+            ("salvo/helpers.sv", helpers),
+            ("salvo/other.sv", other),
+            ("salvo/main.sv", main),
+        ],
+        "salvo/main.sv",
+    );
+    let diags = params["diagnostics"].as_array().unwrap();
+    assert!(diags.iter().all(|d| d["message"].as_str().unwrap().contains("`ar`")), "{params}");
+    // After `s.`: the whole-module import's `area` and `corner`, the aliased
+    // `tip`, and `half` over the struct's alias; not the private `secret`,
+    // nor `perimeter` over `other.Square`.
+    let labels = completion_labels(&mut lsp, 2, &uri, 9, 15);
+    for want in ["side", "area", "corner", "tip", "half"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    for unwanted in ["secret", "perimeter", "to_millis", "norm"] {
+        assert!(!labels.iter().any(|l| l == unwanted), "{unwanted}: {labels:?}");
+    }
+    // A bare name: every fn in scope, the imported ones included.
+    let labels = completion_labels(&mut lsp, 3, &uri, 10, 15);
+    for want in ["area", "tip", "perimeter", "half", "millis", "to_millis", "norm"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    assert!(!labels.iter().any(|l| l == "secret"), "{labels:?}");
+    // After `d.`: a std module's fns, imported whole.
+    let labels = completion_labels(&mut lsp, 4, &uri, 12, 15);
+    for want in ["to_millis", "to_seconds", "times"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    assert!(!labels.iter().any(|l| l == "area"), "{labels:?}");
+    // After `pt.`: a dependency's.
+    let labels = completion_labels(&mut lsp, 5, &uri, 14, 16);
+    assert!(labels.iter().any(|l| l == "norm"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "area"), "{labels:?}");
+}
+
+/// [effect-member-completion] [type-identity] An effect member is offered
+/// where its own effect is available, not where another module's effect of
+/// the same name is.
+#[test]
+fn completion_tells_same_named_effects_apart() {
+    let logs = "\
+export effect Log {
+    fn note(n: Int) -> None
+}
+";
+    let audit = "\
+export effect Log {
+    fn record(n: Int) -> None
+}
+";
+    // Line numbers matter below; keep this source in sync with them.
+    let main = "\
+import logs.Log
+
+fn work() [Log] -> None {
+    note(1)
+    let _x = re
+}
+";
+    let (mut lsp, uri, params) = open_project(
+        "lsp_completion_same_named_effects",
+        &[("logs.sv", logs), ("audit.sv", audit), ("main.sv", main)],
+        "main.sv",
+    );
+    let diags = params["diagnostics"].as_array().unwrap();
+    assert!(diags.iter().all(|d| d["message"].as_str().unwrap().contains("`re`")), "{params}");
+    let labels = completion_labels(&mut lsp, 2, &uri, 4, 15);
+    assert!(labels.iter().any(|l| l == "note"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "record"), "{labels:?}");
+}
+
+/// [fn-member-call] [actor-send-fn] [lsp-signature-help] After the dot of an
+/// `eff[E]`, `E`'s send members are offered first, though `E` is not an
+/// effect the fn takes: the message goes to the receiver. Another actor
+/// effect's members are not, though the fn takes that one. Signature help
+/// on the send highlights the member's own first parameter.
+#[test]
+fn completion_offers_an_addrs_send_members() {
+    let clinic = "\
+export actor effect Clinic {
+    send fn admit(n: Int)
+}
+
+export actor effect Kitchen {
+    send fn cook(n: Int)
+}
+";
+    // Line numbers matter below; keep this source in sync with them.
+    let main = "\
+import clinic.Clinic
+import clinic.Kitchen
+
+fn visit(c: eff[Clinic]) [Kitchen] -> None => c {
+    c.admit(1)
+}
+";
+    let (mut lsp, uri, params) = open_project(
+        "lsp_completion_addr_members",
+        &[("clinic.sv", clinic), ("main.sv", main)],
+        "main.sv",
+    );
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 4, "character": 6}}
+        }),
+    );
+    let items = expect_response(&lsp.rx, 2)["result"].as_array().cloned().unwrap_or_default();
+    let sort = |label: &str| items.iter().find(|i| i["label"] == label).map(|i| i["sortText"].as_str().unwrap_or("").to_string());
+    let admit = sort("admit").unwrap_or_else(|| panic!("{items:?}"));
+    assert!(sort("cook").is_none(), "{items:?}");
+    // Ranked with the fns the receiver fits, ahead of the generic ones.
+    let generic = sort("copy").unwrap_or_else(|| panic!("{items:?}"));
+    assert!(admit < generic, "{admit} {generic}");
+    let help = signature_help(&mut lsp, 3, &uri, 4, 12);
+    assert_eq!(help["signatures"][0]["activeParameter"], json!(0), "{help}");
 }

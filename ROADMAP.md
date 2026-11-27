@@ -628,14 +628,6 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0cg — Dot completion matches a receiver by its plain name (found 2026-11-26, the user's demo)
-
-Dot completion matches a receiver to a fn's first parameter by the name
-the parameter is written as (`typekey::plain` of the receiver's key), so a struct named like a
-type of another module is offered that type's fns too. Storing the first
-parameter's resolved key in `completion_index` and comparing keys closes
-it.
-
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)
 
 The roots-in-types build put a projection's roots into the checker's

@@ -159,6 +159,51 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — Completion offers every function in scope, matched by key (V1 of the 2026-11-27 batch; [lsp-completion] [type-identity] [fn-uniform] [fn-member-call] [effect-member-completion])
+
+User decision (E2, 2026-11-27), on the 2026-11-26 dot-completion fix: "it
+should show all functions in scope, not just the ones in std and the
+current file."
+
+- **What was already offered, and what was not**: the completion list is
+  built from the resolver's scope of the file (`completion_index`,
+  `analysis.rs`), which holds every fn a whole-module or named import
+  brings (aliases under their alias), from the project, std or a
+  dependency, and no non-exported one. Probing a project of five modules
+  and a dependency found two gaps, both in how a receiver was matched to a
+  first parameter (`lsp.rs`, the completion handler): by the written name
+  (`typekey::plain` of the receiver's key), so `perimeter(s: Square)` of
+  `other` was offered after a `shapes.Square` (ROADMAP §0cg, now closed),
+  and a parameter written under an import alias (`fn half(s: Sq)` beside
+  `import shapes.Square as Sq`) was never offered.
+- **The fix**: `CompletionFn::receiver_key`, the key the first parameter's
+  type resolves to in the scope of the file declaring the fn
+  (`resolve::key_in`; an effect member's in its effect's file), is compared
+  with the receiver's key. A receiver that is a written name, not a key
+  (a comptime body's, read from its text), and a first parameter that
+  resolves to nothing, are still compared by the written name.
+- **Effects by key too** (the review's): an effect member's owner is now
+  its key (`CompletionFn::effect`), and so are the available effects, so a
+  member of another module's same-named effect is not offered. Signature
+  help's "is the receiver that effect" now reads the `E` of an `eff[E]`
+  receiver (`addr_effect_key`) and compares keys: it compared the
+  receiver's name, `Eff`, so `c.admit(1|)` highlighted the parameter after
+  `n` (since 71cf6bae). Both handlers find the receiver with one helper,
+  `dot_receiver`.
+- **An addr's send members** (the review's, the remaining "in scope but not
+  offered" case): after the dot of an `eff[E]`, `E`'s `send fn` members
+  are offered first ([fn-member-call]; `CompletionFn::send`), whether or
+  not the enclosing fn takes `E`. Before, they were offered only where `E`
+  was available, and then unranked by the receiver.
+- **Tests**: `lsp_tests::completion_offers_every_function_in_scope` — a
+  whole-module import, a named import under an alias, a fn over another
+  module's struct imported under an alias, a std module imported whole, a
+  dependency; a private fn not offered, a same-named struct of another
+  module not matched; with and without a dot.
+  `completion_tells_same_named_effects_apart`,
+  `completion_offers_an_addrs_send_members`. `open_main` is now
+  `open_project` over one file.
+
 ### 2026-11-27 — A send fn may take a consumed `Mut` parameter (V1 of the 2026-11-27 batch; [actor-effect-kind] [actor-sendable] [actor-free-send-fn] [actor-mixed-handler] [actor-private-send] [rs-actor])
 
 User decision (E3, 2026-11-27), from the demo's
@@ -56986,7 +57031,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 816 under `cargo nextest` at `55f2d6fc`, 2026-11-25; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 831 under `cargo nextest` on 2026-11-27, after V1 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

@@ -2433,9 +2433,10 @@ impl Server<'_> {
         let fns = analysis.completions.get(view.file)?;
         // [effect-member-completion] The effects available at the cursor: the
         // expanded effect set of the innermost fn/handler-member body that
-        // contains the cursor (smallest such span wins). Names are the bare
-        // effect names, module key stripped, to match an owning effect. Empty
-        // when the cursor is in no effectful body — then no member is offered.
+        // contains the cursor (smallest such span wins). Names are the
+        // effects' keys, to match an owning effect's key [type-identity].
+        // Empty when the cursor is in no effectful body — then no member is
+        // offered.
         let available_effects: HashSet<String> = {
             let cursor_off = word as u32;
             // The fns with a body reaching the cursor, each with the handler
@@ -2466,26 +2467,23 @@ impl Server<'_> {
                     tys.extend(deps.into_iter().flatten().map(|(t, _)| t.clone()));
                 }
             }
+            // [type-identity] By key: another module's effect of the same
+            // name is not available here.
             tys.iter()
                 .filter_map(|ty| match ty {
-                    Ty::Named { name, .. } => Some(salvo_core::typekey::plain(name).to_string()),
+                    Ty::Named { name, .. } => Some(name.clone()),
                     Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 })
                 .collect()
         };
         // The receiver: the smallest typed expression ending at the dot.
-        let receiver: Option<String> = if dot {
-            let end = (word - 1) as u32;
-            checked
-                .expr_ty
-                .iter()
-                .filter(|(k, ty)| k.file() == view.file && k.span.is_written() && k.span.end == end && !matches!(ty, Ty::Unknown))
-                .min_by_key(|(k, _)| (k.span.len(), k.span.node))
-                .and_then(|(_, ty)| receiver_name(ty))
-        } else {
-            None
-        };
+        let receiver_ty = if dot { dot_receiver(checked, view.file, (word - 1) as u32) } else { None };
+        let receiver: Option<String> = receiver_ty.and_then(receiver_name);
+        let receiver_effect = receiver_ty.and_then(addr_effect_key);
+        // Whether `receiver` is a key (the checker's type) rather than a
+        // written name (a comptime body's text).
+        let receiver_is_key = receiver.is_some();
         // [lsp-comptime-help] A comptime body has no types: a local's comes
         // from the text of its `let`.
         let receiver = receiver.or_else(|| if dot { self.comptime_receiver(&text, word) } else { None });
@@ -2628,14 +2626,27 @@ impl Server<'_> {
         for f in fns {
             // [effect-member-completion] An effect member is offered only
             // where its owning effect is available at the cursor.
+            // [fn-member-call] After the dot of an `eff[E]`, `E`'s send
+            // members first, whether or not `E` is available here: the
+            // message goes to the receiver.
+            let own_member = dot && f.send && f.effect.is_some() && f.effect == receiver_effect;
             if let Some(eff) = &f.effect {
-                if !available_effects.contains(eff) {
+                if !own_member && !available_effects.contains(eff) {
                     continue;
                 }
             }
-            let rank = if dot {
+            let rank = if own_member {
+                "1"
+            } else if dot {
+                // [type-identity] A key is compared with the key the first
+                // parameter's type resolves to where the fn is declared, so
+                // another module's struct of the same name does not fit.
+                let fits = |r: &str, p: &str| match (&f.receiver_key, receiver_is_key) {
+                    (Some(k), true) => r == k,
+                    _ => salvo_core::typekey::plain(r) == p,
+                };
                 match (&receiver, &f.receiver) {
-                    (Some(r), Some(p)) if salvo_core::typekey::plain(r) == p => "1",
+                    (Some(r), Some(p)) if fits(r, p) => "1",
                     (_, _) if f.generic_receiver => "2",
                     _ => continue,
                 }
@@ -2724,21 +2735,19 @@ impl Server<'_> {
         let fns = analysis.completions.get(view.file)?;
         // The receiver's type, as completion finds it: the smallest typed
         // expression ending at the dot (`?.` included).
-        let receiver: Option<String> = dot
+        let receiver_ty = dot
             .then(|| {
                 let end = if start >= 2 && bytes[start - 2] == b'?' { start - 2 } else { start - 1 } as u32;
-                checked
-                    .expr_ty
-                    .iter()
-                    .filter(|(k, ty)| k.file() == view.file && k.span.is_written() && k.span.end == end && !matches!(ty, Ty::Unknown))
-                    .min_by_key(|(k, _)| (k.span.len(), k.span.node))
-                    .and_then(|(_, ty)| receiver_name(ty))
+                dot_receiver(checked, view.file, end)
             })
             .flatten();
+        // [fn-member-call] [type-identity] The effect whose member is
+        // called on the receiver, by key: an `eff[E]`'s `E`.
+        let receiver_effect = receiver_ty.and_then(addr_effect_key);
         let mut signatures: Vec<SignatureInformation> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
         for f in fns.iter().filter(|f| f.name == name) {
-            let member = f.effect.is_some() && receiver.as_deref().map(salvo_core::typekey::plain) == f.effect.as_deref();
+            let member = f.effect.is_some() && receiver_effect.is_some() && receiver_effect == f.effect;
             let active = written + usize::from(dot && !member);
             let label = match (f.key, &f.detail) {
                 (Some(key), _) => match fn_signature(&analysis.program, checked, key) {
@@ -3688,10 +3697,36 @@ fn literal_end(bytes: &[u8], open: usize) -> Option<usize> {
     None
 }
 
+/// [lsp-completion] The type of the receiver a dot ending at [end] follows:
+/// the smallest typed expression of [file] ending there.
+fn dot_receiver(checked: &salvo_core::Checked, file: usize, end: u32) -> Option<&Ty> {
+    checked
+        .expr_ty
+        .iter()
+        .filter(|(k, ty)| k.file() == file && k.span.is_written() && k.span.end == end && !matches!(ty, Ty::Unknown))
+        .min_by_key(|(k, _)| (k.span.len(), k.span.node))
+        .map(|(_, ty)| ty)
+}
+
+/// [fn-member-call] [type-identity] The key of the effect an `eff[E]` of
+/// type [ty] is sent the members of; `None` for any other type (a
+/// multi-face `eff[A, B]` is a tuple of addrs, which no dot sends to).
+fn addr_effect_key(ty: &Ty) -> Option<String> {
+    match ty.strip_quals() {
+        Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1 => match args[0].strip_quals() {
+            Ty::Named { name, .. } => Some(name.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// [lsp-completion] The type a receiver of type [ty] matches a first
 /// parameter by: the base, without qualifiers, as its key (`struct_fields`
-/// reads the module in it; a first parameter is matched by
-/// `typekey::plain`, the name it is written as).
+/// reads the module in it). A first parameter is matched by the key it
+/// resolves to where it is declared (`CompletionFn::receiver_key`), and by
+/// `typekey::plain`, the name it is written as, only when either side is
+/// not a key.
 fn receiver_name(ty: &Ty) -> Option<String> {
     match ty {
         Ty::Named { name, .. } => Some(name.clone()),

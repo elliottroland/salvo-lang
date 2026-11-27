@@ -19512,12 +19512,30 @@ replaced the working document TESTING.md).
     offered.
   * **A receiver of the program's own struct, and a call already written**
     (2026-11-26, the user's demo) [fn-member-call]: the receiver's type is
-    a key (`Parsing§main`) and a first parameter's the written name, so
-    they are compared by the written name (`typekey::plain`); before, only
-    std's types matched and the program's own fns were never offered after
-    a dot. With the cursor right after the dot of `parsing.skip()`, the
-    probe drops the call's argument list with the name: `parsing()` was a
-    call of the receiver, which then had no type.
+    a key (`Parsing§main`), and so is a first parameter's: the name it is
+    written as, resolved where the fn is declared (through an import alias,
+    `fn half(s: Sq)` beside `import shapes.Square as Sq`) — since
+    2026-11-27 [type-identity]; before, they were compared by the written
+    name (`typekey::plain`), so another module's struct of the same name
+    was offered this one's fns, and a parameter written under an alias was
+    not offered at all. A receiver read from a comptime body's text, or a
+    first parameter that resolves to no declaration, is still compared by
+    the written name. An effect member's owner is compared by key too, both
+    where completion asks whether the effect is available and where
+    signature help asks whether the receiver is an addr of that effect
+    (`c.admit(1)` on an `eff[Clinic]` highlights `admit`'s first
+    parameter). With the cursor right after the dot of `parsing.skip()`,
+    the probe drops the call's argument list with the name: `parsing()` was
+    a call of the receiver, which then had no type.
+  * **Every function in scope** (user decision 2026-11-27: "it should show
+    all functions in scope, not just the ones in std and the current
+    file"): the list is the file's scope as the resolver builds it, so a
+    fn another module of the project exports, a std module's and a
+    dependency's, reached by a whole-module import or a named one (under
+    its alias), is offered with and without a dot; a fn its module keeps
+    private is not. After the dot of an `eff[E]`, `E`'s `send fn` members
+    are offered first [fn-member-call], whether or not `E` is an effect the
+    enclosing fn takes: the message goes to the receiver.
   * **A namespace's members after its path** (2026-11-13, the demo's TODO)
     [mod-namespace] [name-dot]: after a dot that follows a capitalized path
     (`Json.`, `Outer.Inner.`), completion offers the next segment of every
