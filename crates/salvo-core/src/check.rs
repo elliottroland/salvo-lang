@@ -5875,7 +5875,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // an actor handler's private ones — carries the free
                 // send fn's obligations, because no effect
                 // declaration mirrors it: a written, all-consumed
-                // clause, no `Mut`, no generics, sendable payloads.
+                // clause (a `Mut` parameter consumed too), no generics,
+                // sendable payloads.
                 // [actor-sent] `sent` is no private member: it takes faces'
                 // messages, and the IR replaces it with their members.
                 let private = f.is_send
@@ -7580,8 +7581,11 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [actor-effect-kind] [actor-sendable] One member of an `actor effect`,
     /// against the refusal list. The diagnostics name the *law* rather than the
-    /// symptom ("a `Mut` parameter in an `actor effect`"), because the remedy
+    /// symptom ("a kept parameter in an `actor effect`"), because the remedy
     /// is a design decision — send a copy, or make the protocol synchronous.
+    /// A `Mut` parameter is not on the list (user decision 2026-11-27): every
+    /// payload is consumed, so a `Mut` one moves to the actor, which then
+    /// owns it alone.
     fn check_actor_member(&mut self, e: &'p EffectDecl, f: &'p FnDecl) {
         let inner = self.enter_generics(&f.generics);
         // A kept parameter is a borrow that outlives the call, which a
@@ -7609,15 +7613,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
         }
         for p in f.params.iter().filter(|p| !p.implicit) {
-            // A `Mut` parameter is an exclusive borrow of the caller's value.
-            if let ast::Type::Named { qualifiers, .. } = &p.ty {
-                if let Some(q) = qualifiers.iter().find(|q| q.name.name == "Mut") {
-                    self.error(
-                        q.span,
-                        messages::actor_sendable_mut_payload(&f.name.name, &e.name.name),
-                    );
-                }
-            }
             // [actor-sendable] C-4(a)'s structural rule, at the declaration.
             let ty = self.lower_type(&p.ty);
             if let Some(why) = self.unsendable_reason(&ty) {
@@ -7673,7 +7668,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `Arc<dyn Fn + Send + Sync>` on Rust). What stays refused
     /// is a `proj` view — a borrow of a value the scope still owns.
     fn unshareable_reason(&self, ty: &Ty) -> Option<&'static str> {
-        if self.ty_holds_proj(ty) {
+        if self.ty_or_args_hold_proj(ty, 0) {
             return Some("it holds a `proj` view, which borrows the sender's value");
         }
         None
@@ -7892,8 +7887,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Every rule here is inherited rather than invented — it is
     /// [actor-effect-kind]'s refusal list, applied to a declaration that has
     /// no effect to belong to: no return type, no kept parameter (the payload
-    /// crosses a thread boundary, so it is always consumed), no `Mut`
-    /// parameter, no `proj` return, and every parameter sendable
+    /// crosses a thread boundary, so it is always consumed — a `Mut` one
+    /// too, which moves rather than shares), no `proj` return, and every
+    /// parameter sendable
     /// [actor-sendable]. The diagnostics name the law, because the remedy is a
     /// design decision.
     ///
@@ -7934,11 +7930,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(d.span, messages::actor_free_send_fn_kept_param(&f.name.name, &name.name));
         }
         for p in f.params.iter().filter(|p| !p.implicit) {
-            if let ast::Type::Named { qualifiers, .. } = &p.ty {
-                if let Some(q) = qualifiers.iter().find(|q| q.name.name == "Mut") {
-                    self.error(q.span, messages::actor_free_send_fn_mut_param(&f.name.name));
-                }
-            }
             let ty = self.lower_type(&p.ty);
             if let Some(why) = self.unsendable_reason(&ty) {
                 self.error(
@@ -18399,6 +18390,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             .collect()
     }
 
+    /// [actor-sendable] [`Self::ty_holds_proj`], and through type arguments
+    /// too: a `List<Window(?r)>` holds views, so it cannot cross a seam.
+    fn ty_or_args_hold_proj(&self, ty: &Ty, depth: usize) -> bool {
+        if depth > 8 {
+            return false;
+        }
+        if self.ty_holds_proj(ty) {
+            return true;
+        }
+        match ty {
+            Ty::Named { args, .. } => args.iter().any(|a| self.ty_or_args_hold_proj(a, depth + 1)),
+            Ty::Qualified { base, .. } => self.ty_or_args_hold_proj(base, depth + 1),
+            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.ty_or_args_hold_proj(a, depth + 1)),
+            Ty::Array(elem) => self.ty_or_args_hold_proj(elem, depth + 1),
+            _ => false,
+        }
+    }
+
     /// [proj-infer] Whether a value of this (lowered) type can hold a
     /// borrow: it is, or contains, a struct with a `proj` field, directly or
     /// through an owned field whose type does.
@@ -22449,8 +22458,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [actor-mixed-handler] [actor-free-send-fn] A handler-local `send fn` carries the
     /// free send fn's obligations, because no effect declaration mirrors it:
     /// an explicit all-consumed deduction clause (a scheduled body outlives
-    /// the frame that enqueued it, so what it is given is always consumed),
-    /// no `Mut` parameter, no generics, and every parameter sendable
+    /// the frame that enqueued it, so what it is given is always consumed,
+    /// a `Mut` parameter included), no generics, and every parameter sendable
     /// [actor-sendable]. And one restriction of its own: no overloading —
     /// the servant's message dispatch is by member name.
     fn check_local_send_member(&mut self, h: &'p ast::HandlerDecl, f: &'p FnDecl) {
@@ -22496,14 +22505,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         for p in &f.params {
             if p.implicit {
                 continue;
-            }
-            if let ast::Type::Named { qualifiers, .. } = &p.ty {
-                if let Some(q) = qualifiers.iter().find(|q| q.name.name == "Mut") {
-                    self.error(
-                        q.span,
-                        messages::actor_mixed_handler_mut_param(&f.name.name, &p.name.name),
-                    );
-                }
             }
             let ty = self.lower_type(&p.ty);
             if let Some(why) = self.unsendable_reason(&ty) {

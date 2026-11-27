@@ -356,11 +356,13 @@ impl crate::std_runtime_streams::__Stateful_StreamTable_ for Streams {
         return self.next;
     }
     fn put_in(&mut self, handle: i64, e: crate::std_runtime_streams::InEntry) {
+        let mut e = e;
         crate::std_runtime_streams::unbusy(&mut self.busy, &mut self.waiting, handle);
         crate::std_core_list::add_platform_::<i64>(&mut self.in_keys, handle);
         crate::std_core_list::add_platform_::<crate::std_runtime_streams::InEntry>(&mut self.ins, e);
     }
     fn put_out(&mut self, handle: i64, e: crate::std_runtime_streams::OutEntry) {
+        let mut e = e;
         crate::std_runtime_streams::unbusy(&mut self.busy, &mut self.waiting, handle);
         crate::std_core_list::add_platform_::<i64>(&mut self.out_keys, handle);
         crate::std_core_list::add_platform_::<crate::std_runtime_streams::OutEntry>(&mut self.outs, e);

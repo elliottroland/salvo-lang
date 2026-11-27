@@ -2528,11 +2528,6 @@ messages! {
          that minted it, so what it is given is always consumed — write `=> !{param}`, \
          or make `{fn_name}` an ordinary `fn`"
     );
-    /// A free `send fn` with a `Mut` parameter.
-    actor_free_send_fn_mut_param = "actor-free-send-fn:mut-param" (fn_name: &dyn std::fmt::Display) => format!(
-        "`send fn {fn_name}` cannot take a `Mut` parameter: mutating a value from a \
-         scheduled body would share what the minting frame still owns"
-    );
     /// A free `send fn` taking a type that cannot cross.
     actor_free_send_fn_unsendable_param = "actor-free-send-fn:unsendable-param" (fn_name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
         "`send fn {fn_name}` cannot take `{ty}`: {why}, and everything a scheduled body \
@@ -2626,11 +2621,6 @@ messages! {
     actor_mixed_handler_generic_send = "actor-mixed-handler:generic-send" (fn_name: &dyn std::fmt::Display, generic: &dyn std::fmt::Display) => format!(
         "`send fn {fn_name}` cannot be generic: a message carries payloads and no type \
          arguments, so `{generic}` would have nothing to be chosen by"
-    );
-    /// A servant `send fn` with a `Mut` parameter.
-    actor_mixed_handler_mut_param = "actor-mixed-handler:mut-param" (fn_name: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
-        "`send fn {fn_name}` cannot take `Mut` parameter `{param}`: mutating a value \
-         across a seam would share what the servant owns alone"
     );
     /// A servant `send fn` carrying a type that cannot cross.
     actor_mixed_handler_unsendable_param = "actor-mixed-handler:unsendable-param" (fn_name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
@@ -2839,12 +2829,6 @@ messages! {
         "member `{member}` of `actor effect {effect}` cannot keep `{param}`: a message \
          payload crosses to another actor, so it is always consumed — write `=> \
          !{param}`, or make `{effect}` a plain effect"
-    );
-    /// An actor effect member with a `Mut` parameter.
-    actor_sendable_mut_payload = "actor-sendable:mut-payload" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
-        "member `{member}` of `actor effect {effect}` cannot take a `Mut` parameter: \
-         mutating a value across a actor boundary would share it, and an actor owns its \
-         state alone"
     );
     /// An actor effect member carrying a type that cannot cross.
     actor_sendable_unsendable_payload = "actor-sendable:unsendable-payload" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(

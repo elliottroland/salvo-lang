@@ -159,6 +159,54 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — A send fn may take a consumed `Mut` parameter (V1 of the 2026-11-27 batch; [actor-effect-kind] [actor-sendable] [actor-free-send-fn] [actor-mixed-handler] [actor-private-send] [rs-actor])
+
+User decision (E3, 2026-11-27), from the demo's
+`actor effect MyActor { send fn do_something(t: Mut Person) => !t }`:
+"Yes, allow Mut params for a send fn when it is consumed. A send fn has to
+consume all params anyway (and does so by default), so this isn't unique to
+Mut params."
+
+- **What "consumed" already meant**: every `send fn` parameter was consumed
+  before this change. A kept one (`=> p`, `=> p: Mut`, a projection) is
+  refused at all three declaration sites (`actor-sendable:kept-payload`,
+  `actor-free-send-fn:kept-param`, `actor-mixed-handler:kept-param`); an
+  actor effect's member writes its clause (a bodiless member), a free
+  `send fn` without one infers the move (a read after `replyto grow(bob, out)`
+  reports `flow-use-after-move:consumed`), and a servant's or private member
+  must write it. So the `Mut` refusal simply went, at all three
+  (`check_actor_member`, `check_free_send_fn`, `check_local_send_member`),
+  with its three ids: **retired** `actor-sendable:mut-payload`,
+  `actor-free-send-fn:mut-param`, `actor-mixed-handler:mut-param`. A mixed
+  handler's `Mut` *constructor* parameter stays refused
+  (`actor-mixed-handler:mut-ctor-param`): that one is copied into the
+  façade and would be shared, not moved.
+- **Rust**: the value moves into the message (`__Msg_E_::Birthday(p, out)`
+  already owned it). Two signatures bound it immutably and the write failed
+  in rustc: a face member's impl takes the trait's signature, so its body
+  now opens `let mut p = p;` for a consumed `Mut` parameter
+  (`member_fn_mode`, the existing rebind of a renamed parameter); a private
+  or servant member renders `mut p: T` (`decls.rs`, the `private_sends`
+  loop). The rebind also fixes a plain effect's member that consumes a `Mut`
+  parameter, which had the same shape. Kotlin needed nothing: the object
+  moves by reference and the sender cannot read it again.
+- **Views still cannot cross, and now through type arguments too**: probing
+  `Mut List<Window(?r)>` showed `List<Window(?r)>` was never refused, though
+  the rule said "through type arguments" (`ty_holds_proj` looks at the
+  named types and union/tuple arms, not at a `Named`'s arguments, and it
+  serves the borrow inference, so it was left alone).
+  `unshareable_reason` now goes through `ty_or_args_hold_proj`, which also
+  looks inside type arguments; it serves every send-site check and a
+  handler's constructor parameters and state fields.
+- **Tests**: run data `actors/mut_payloads.sv` (an actor writing a
+  `Mut Person` and a `Mut List<Int>` it was sent, spawned and bound by
+  `use`; a task given both by `replyto`; a servant's own send member), on
+  both backends. Checker data: `actors/effect_kind.sv` (accepted `Mut`
+  members, a kept `Mut` refused, `Mut List<Window(?r)>` refused, and a
+  program of its own for the read after the send), `actors/tasks.sv` (free
+  send fn: accepted, kept refused, view list refused), `mixed/mixed.sv`
+  (servant member accepted, kept refused).
+
 ### 2026-11-26 — A parse error hides its own declaration's diagnostics, not its file's ([diag-parse-scope] [cli-analyze] [ir-analyze])
 
 ROADMAP §0cf, from the user's demo: a `const` line (not yet syntax) left the

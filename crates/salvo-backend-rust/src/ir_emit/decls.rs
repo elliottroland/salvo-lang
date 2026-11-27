@@ -1082,7 +1082,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let p = &Param { mode: PassMode::Moved, ..p.clone() };
                 self.f.bind_param(&p.local.0, p);
                 let t = self.param_ty(p, FnPos::DynParam);
-                ps.push(format!(", {}: {t}", rs_ident(&p.local.0)));
+                // A consumed `Mut` payload is written in place.
+                let m = if is_mut(&p.ty) && !is_copy_ty(&p.ty) { "mut " } else { "" };
+                ps.push(format!(", {m}{}: {t}", rs_ident(&p.local.0)));
             }
             self.f.ret = Some(m.ret.clone());
             self.f.sig_roots |= !m.ret.roots_of().is_empty();
@@ -1238,8 +1240,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // [rs-loc] The locator reads its anchor.
             tparams[a].mode = PassMode::Lent;
         }
+        let mut owned: std::collections::HashSet<String> = std::collections::HashSet::new();
         for (p, tp) in own.iter().zip(&tparams) {
-            self.f.bind_param(&p.local.0, tp);
+            if self.f.bind_param(&p.local.0, tp) == super::body::Kind::Owned && super::is_mut(&tp.ty) && !is_copy_ty(&tp.ty) {
+                owned.insert(p.local.0.clone());
+            }
         }
         if let Some(a) = anchor {
             if let Some(p) = own.get(a) {
@@ -1255,11 +1260,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(b) => self.fn_body(b, 2),
             None => String::new(),
         };
-        // A body parameter named differently from the trait's is rebound.
+        // A body parameter named differently from the trait's is rebound,
+        // and a consumed `Mut` one is rebound `mut`: the trait's signature
+        // binds it immutably, and the body writes it in place.
         let mut rebind = String::new();
         for (p, tp) in own.iter().zip(&sig_member.params) {
-            if p.local.0 != tp.local.0 {
-                rebind.push_str(&format!("        let {} = {};\n", rs_ident(&p.local.0), rs_ident(&tp.local.0)));
+            let m = if owned.contains(&p.local.0) { "mut " } else { "" };
+            if p.local.0 != tp.local.0 || !m.is_empty() {
+                rebind.push_str(&format!("        let {m}{} = {};\n", rs_ident(&p.local.0), rs_ident(&tp.local.0)));
             }
         }
         format!("    {sig} {{\n{rebind}{body}    }}\n")

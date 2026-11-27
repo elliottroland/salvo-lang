@@ -9823,11 +9823,18 @@ docs/language/ remains the source of truth for everything that does.
     exists to prevent.
   * Inside an `actor effect`, a member may **not**: keep a parameter (a send
     payload always crosses, so it is always consumed — the clause must say
-    `=> !p`), take a **`Mut`** parameter (mutating across a boundary would
-    share what an actor owns alone), return a **`proj` view** (a borrow of
-    state the actor keeps mutating), or carry a **non-sendable** payload
-    [actor-sendable]. Each is checked at the declaration and names the law
-    rather than the symptom.
+    `=> !p`), return a **`proj` view** (a borrow of state the actor keeps
+    mutating), or carry a **non-sendable** payload [actor-sendable]. Each is
+    checked at the declaration and names the law rather than the symptom.
+  * **A `Mut` parameter is allowed** (user decision 2026-11-27: "allow Mut
+    params for a send fn when it is consumed. A send fn has to consume all
+    params anyway"): since every payload is consumed, a `Mut` value *moves*
+    to the receiver, which owns it alone and may write it — nothing is
+    shared, and the sender cannot read it afterwards. The same holds for a
+    free `send fn` [actor-free-send-fn] and a handler's own send members
+    [actor-mixed-handler] [actor-private-send]. Keeping it (`=> p: Mut`) is
+    refused as any kept payload is, and a `Mut` value holding a view is
+    refused as any view is [actor-sendable].
   * A handler of an actor effect is still **bindable both ways** — `use H()`
     runs its member bodies inline, `spawn H(…)` runs them as activations. That
     is Example 6's binding swap, and the reason the kind sits on the *effect*
@@ -9954,8 +9961,9 @@ docs/language/ remains the source of truth for everything that does.
     observable divergence refused rather than emitted [backend-never-wrong].
   * **A servant `send fn` carries the free send fn's obligations**
     [actor-free-send-fn], because no effect declaration mirrors it: an explicit
-    all-consumed clause when it has parameters, no `Mut`/unsendable/generic
-    parameters — and no overloading (dispatch is by member name).
+    all-consumed clause when it has parameters, no unsendable/generic
+    parameters (a `Mut` one is consumed like any other [actor-effect-kind])
+    — and no overloading (dispatch is by member name).
   * **A servant parks like an actor** [linear-defer] [actor-replyto]:
     `replyto k(captures)` inside a `send fn` member targets another of the
     handler's own send members, parks the continuation in the servant's
@@ -10011,8 +10019,9 @@ docs/language/ remains the source of truth for everything that does.
   * a **function value** — a callback is shared rather than owned, and the
     Rust backend holds one in an `Rc`, which is not `Send` [rs-fn-field];
   * a **`proj` view** — a borrow of a value the sender still owns.
-  Checked structurally, through struct fields, type arguments, arrays, tuples
-  and unions, with a depth guard. The check's *site* is the actor effect's
+  Checked structurally, through struct fields, type arguments (a
+  `List<Window(?r)>` holds views, since 2026-11-27), arrays, tuples and
+  unions, with a depth guard. The check's *site* is the actor effect's
   declaration for member payloads — where the author is choosing — and the
   crossing site for `replyto` captures and spawn arguments.
   * `Arc`-where-sent inference is the recorded growth point (C-4(c)), for when
@@ -10064,7 +10073,8 @@ docs/language/ remains the source of truth for everything that does.
   are still answered from another node, since a reply travels by slot.
   * **It carries the free send fn's obligations** [actor-free-send-fn], because no
     effect declaration mirrors it: a written, all-consumed deduction clause
-    (`=> !label, !out, !total`), no `Mut` parameter, no generics, sendable
+    (`=> !label, !out, !total`; a `Mut` parameter is consumed like any
+    other), no generics, sendable
     payloads — the same rule a mixed handler's servant members have always
     had [actor-mixed-handler], which are this rule's oldest case. Its own clause is
     its linear-discharge context [linear-group].
@@ -10392,7 +10402,8 @@ docs/language/ remains the source of truth for everything that does.
     invented**: no return type (it answers nothing — a reply travels as a
     `Reply<T>` parameter), no **kept** parameter (a scheduled body outlives
     the frame that minted it, so what it is given is always consumed: the
-    clause says `=> !p`), no **`Mut`** parameter, no `proj` return, and every
+    clause says `=> !p`; a `Mut` parameter is consumed too, so it moves),
+    no `proj` return, and every
     parameter **sendable** [actor-sendable]. Checked at the declaration, where
     the author is deciding.
   * **Not a value and not callable**: a call would run it in the caller's

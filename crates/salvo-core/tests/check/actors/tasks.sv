@@ -53,9 +53,26 @@ send fn finish_keeping(label: Str, out: Reply<Int>, total: Int) => label, !out {
     out.send(total)
 }
 
-// Mutating across the boundary would share.
-//~ error[actor-free-send-fn:mut-param]
+// A `Mut` parameter is consumed like any other (user decision 2026-11-27):
+// the scheduled body owns it alone and may write it.
 send fn finish_mutating(xs: Mut List<Int>, out: Reply<Int>, total: Int) => !xs, !out {
+    xs.add(total)
+    out.send(total)
+}
+
+// Keeping it is what stays refused.
+//~ error[actor-free-send-fn:kept-param]
+send fn finish_keeping_mut(xs: Mut List<Int>, out: Reply<Int>, total: Int) => xs: Mut, !out {
+    out.send(total)
+}
+
+// A `Mut` value holding a view cannot cross, as a view cannot.
+struct Lens(r) {
+    over: List<Int> in r
+}
+
+//~ error[actor-free-send-fn:unsendable-param]
+send fn finish_viewing(ls: Mut List<Lens(?r)>, out: Reply<Int>, total: Int) => !ls, !out {
     out.send(total)
 }
 

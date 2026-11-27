@@ -3604,7 +3604,11 @@ effects" keeps the history).
   since a control frame's payload arrives as the handler's own private member.
 * [rs-actor] [actor-private-send] A private send member is an **inherent
   method** on the handler struct (`impl H { fn k(…) }`) with owned
-  parameters (its written clause is all-consumed). `__Priv_H_` is the
+  parameters (its written clause is all-consumed); a `Mut` one is bound
+  `mut t: T`, since the body writes the value it now owns
+  [actor-effect-kind]. A face member's impl takes the trait's signature,
+  which binds a consumed `Mut` parameter immutably, so its body opens with
+  `let mut p = p;`. `__Priv_H_` is the
   handler-keyed enum of its private messages; `__Actor_H_::handle` tries it
   after the faces' enums, `__dispatch_priv_H_` calls the method, `resume`
   rebuilds a `__Priv_H_` for a continuation variant of `__Cont_H_` that names
