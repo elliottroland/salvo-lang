@@ -206,12 +206,11 @@ fn it_cannot_be_given_away() -> Int {
     return eat(n)
 }
 
-fn a_writable_field_is_viewed_read_only() -> Int {
+fn a_writable_field_is_viewed_writable() -> Int {
     let t = Mut Cells { cells: Mut List<Int>(1), tag: "x" }
     let k: in t = t.cells
-    //~ type[List<Int> in t]
+    //~ type[Mut List<Int> in t]
     type?(k)
-    //~ error[call-resolve:no-overload]
     add(k, 2)
     return size(t.cells)
 }

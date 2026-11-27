@@ -1460,6 +1460,13 @@ pub struct Checked {
     /// the flow pass takes the root's move from it, and whether the value is
     /// linear (`Move`).
     pub moves: KeyMap<Move>,
+    /// [fate-partial-move] A place of immutable data handed to a consuming
+    /// position, which takes a copy of it and leaves the place
+    /// (`projection_move`), at the read: the place as written, and the
+    /// written copy that would keep a view of it (`eat(copy(t.name))`). The
+    /// flow pass refuses a later read of a view of the place: the move
+    /// would silently be a copy.
+    pub copied_moves: KeyMap<(String, String)>,
     /// [fate-poison] Every mutation event on a root (a `Mut` call
     /// argument, an assignment through a projection, a mutation through a
     /// handle), keyed by the span the checker gave it — the call, the
@@ -2162,15 +2169,14 @@ pub struct DerivedUse {
 /// [fate-poison] One mutation event on a root, for the IR flow pass: what
 /// the checker's `record_mutation` was told. The pass poisons every
 /// value linked to `root` at an overlapping path [fate-field-disjoint],
-/// except the acting handle (`exempt` [proj-handle]), a handle to the
-/// mutated thing itself under a contents mutation (`contents_only`
-/// [deduce-field]), and the handles a live `Disjoint` claim proves apart
-/// (`spared` [fate-elem-distinct], a typing fact the checker settles).
+/// except the acting handle (`exempt` [proj-handle]) and the handles a
+/// live `Disjoint` claim proves apart (`spared` [fate-elem-distinct], a
+/// typing fact the checker settles). A contents mutation through the owner
+/// ends a view of the mutated thing as any write does [deduce-field].
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlowMutation {
     pub root: String,
     pub path: Option<Vec<Step>>,
-    pub contents_only: bool,
     pub exempt: Option<String>,
     pub spared: Vec<String>,
     /// [deduce-field] The event of a call whose callee declared which
@@ -4891,7 +4897,7 @@ struct Checker<'p, 'r> {
     /// List<Str in xs>`), by the local's id: a named value lent to it
     /// must be among them.
     written_lends: HashMap<u32, Vec<String>>,
-    /// [proj-local] The locals `place_binding_view` made views of a place,
+    /// [proj-local] The locals `field_view` made views of a place,
     /// by id, with the place as written: what an assignment refused to one
     /// names in its message.
     place_bound: HashMap<u32, String>,
@@ -17959,9 +17965,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// handle's identity [fate-elem-distinct]: a sibling link into the same root
     /// **at the same path** whose identity is proven apart names disjoint
     /// storage; anything short of the full proof poisons). A **contents**
-    /// mutation (`contents_only` [deduce-field]) spares a handle to the
-    /// mutated thing itself, which the IR flow pass may then render as a
-    /// virtual place.
+    /// mutation (`contents_only` [deduce-field]) through the owner ends a
+    /// view of the mutated thing itself as any write does; only the acting
+    /// view is spared.
     #[allow(clippy::too_many_arguments)]
     fn record_mutation(
         &mut self,
@@ -17972,7 +17978,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         exempt: u32,
         acting_elem: Option<u32>,
         acting_views: Vec<u32>,
-        contents_only: bool,
     ) {
         if self.lambda_params.contains(&root_id) {
             self.lambda_param_writes.insert(root_id);
@@ -18012,23 +18017,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let hit = var.links.iter().any(|l| {
                     if l.root_id != root_id || !l.overlaps_event(event_path) {
                         return false;
-                    }
-                    // [deduce-field] Rung ⑤ v2's spare: a **contents**
-                    // mutation leaves the mutated thing's own storage in
-                    // place, so a derivation that *is* that thing — an
-                    // inline handle at exactly the event's path — survives,
-                    // and both backends observe the same object. A
-                    // derivation reaching *through* its contents does not
-                    // (`crosses`), nor does anything deeper, nor a
-                    // replacement.
-                    // (Each is a candidate for the virtual-place rendering,
-                    // the IR flow pass's to say: `flow::virtual_candidates`.)
-                    if contents_only && !l.crosses {
-                        if let (Some(link), Some(ev)) = (l.path.as_deref(), event_path) {
-                            if !link.is_empty() && link == ev {
-                                return false;
-                            }
-                        }
                     }
                     // [fate-elem-distinct] The spare: same container place,
                     // both element identities present, proven apart.
@@ -18072,7 +18060,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let fact = FlowMutation {
             root: root_name.to_string(),
             path: event_path.map(|p| p.to_vec()),
-            contents_only,
             exempt: exempt_name,
             spared: elem_spared,
             fields: false,
@@ -18195,28 +18182,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         lowered.quals().iter().find(|q| crate::types::is_proj_name(&q.name)).and_then(|q| q.links.first().cloned())
     }
 
-    /// [let-in-roots] `declared`, the type the local would be inferred, with
-    /// its one root position re-rooted at `link`, once the written roots
+    /// [let-in-roots] `declared`, the type the local would be inferred (a
+    /// field of a root already its view, `field_view`), with its one root
+    /// position re-rooted at `link`, once the written roots
     /// contain where the value is ([`Self::refuse_root_outside`]'s rule). A
     /// position below the top (a container's elements, a view's root) makes
     /// the written roots a declared lend, as a written type argument does.
     /// Refused (`declared` kept): several positions, a chain, or none.
-    fn reroot_let(&mut self, written: &ast::Type, link: &Ty, declared: Ty, value: &Expr, links: &mut Vec<FateLink>, span: Span) -> Ty {
+    fn reroot_let(&mut self, written: &ast::Type, link: &Ty, declared: Ty, links: &mut Vec<FateLink>, span: Span) -> Ty {
         let mut pos = RootPositions::default();
         root_positions_of(&declared, false, &mut pos);
-        // A root written over a field of an owned local makes the binding a
-        // view of the field, as the full type does (`Str in t`).
-        let declared = if pos.found.is_empty() && !pos.chain {
-            match self.view_of_place(value, &declared, true) {
-                Some(view) => {
-                    root_positions_of(&view, false, &mut pos);
-                    view
-                }
-                None => declared,
-            }
-        } else {
-            declared
-        };
         if pos.chain || pos.found.len() > 1 {
             let what = if pos.chain { "a chain of links (`T in a & b`)" } else { "several root positions" };
             self.error(written.span(), messages::let_in_roots_several(&declared, what));
@@ -18302,22 +18277,45 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [proj-local] An unannotated local bound to a place below a root
-    /// (`let who = o.customer`) is a projection of the place's root, `Str
-    /// in o`, where the binding can never take ownership of what it binds
-    /// (`may_take_ownership`: a kept parameter's field, a field of a
-    /// projection, a capture): the flow pass keeps it a borrow, so its
-    /// type says so. A binding that may take ownership (a field of an
-    /// owned local) keeps the field's type, and the flow pass decides
-    /// whether it moves. A `Mut` value is a writable projection (`ref`),
-    /// an optional is viewed in its value arm, and a Copy scalar
-    /// ([copy-scalar-free]), a union of several value arms, a fn value
-    /// and a view (whose type names its roots already) keep their types.
-    fn place_binding_view(&mut self, pattern: &Pattern, value: &Expr, links: &[FateLink], declared: Ty) -> Ty {
-        if !matches!(pattern, Pattern::Ident(_)) || links.is_empty() || declared.presents_proj() || self.may_take_ownership(links) {
-            return declared;
+    /// [proj-local] [let-in-roots] The one path a binding of a field
+    /// becomes a view by, for a parameter's field and an owned local's
+    /// alike: `declared` projected into the place's roots (`let who =
+    /// o.customer` is `Str in o.customer`, `let k = t.cells` over `cells:
+    /// Mut List<Int>` is `Mut List<Int> in t.cells`, writable). `written`
+    /// says the binding's annotation writes a root (`: in t`, `: Str in t`,
+    /// `: Mut List<Int> in t`), which makes it a view wherever it is; an
+    /// unannotated binding is one only where it can never take ownership of
+    /// what it binds (`may_take_ownership`: a kept parameter's field, a field
+    /// of a projection, a capture), and a binding that may take ownership (a
+    /// field of an owned local, or of a parameter the fn consumes) keeps the
+    /// field's type, the flow pass deciding whether it moves. `None` where
+    /// the binding is no view (see `view_of_place`).
+    fn field_view(&mut self, pattern: &Pattern, value: &Expr, links: &[FateLink], declared: &Ty, written: bool) -> Option<Ty> {
+        if !matches!(pattern, Pattern::Ident(_)) || declared.presents_proj() {
+            return None;
         }
-        self.view_of_place(value, &declared, false).unwrap_or(declared)
+        if !written && (links.is_empty() || self.may_take_ownership(links)) {
+            return None;
+        }
+        self.view_of_place(value, declared)
+    }
+
+    /// [proj-local-holder] Whether `arg` names a place that declares a lend
+    /// of every one of `roots` (by id and name): a parameter, or a local
+    /// linked to each, whose type names it (`h: Mut List<List<Str in
+    /// mine>>`), so what is stored there is a view of `mine` as far as
+    /// anyone reading `h` knows. Where in the type the root is named is the
+    /// call's typing to settle: the holder fits the parameter only where the
+    /// store's element type takes its views (a `Mut Map<Str in mine,
+    /// List<Str>>` refuses it as a value, `call-resolve:no-overload`).
+    fn declares_lend_of(&self, arg: Option<&Expr>, roots: &[(u32, String)]) -> bool {
+        let Some(Expr::Ident(id)) = arg else { return false };
+        let Some(v) = self.lookup(&id.name) else { return false };
+        let named = v.declared.roots_of();
+        roots.iter().all(|(rid, rname)| {
+            named.iter().any(|r| matches!(r, Ty::ValueRef { path, .. } if salvo_syntax::roots::root_head(path) == rname))
+                && (v.is_param || v.links.iter().any(|l| l.root_id == *rid))
+        })
     }
 
     /// [proj-local-holder] Whether a callee may write through a parameter
@@ -18334,14 +18332,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             })
     }
 
-    /// [proj-local] [let-in-roots] The view a binding of `value`, a place
-    /// below a root, would be: `declared` projected into the place's roots
-    /// (`Str in o.customer`), as `place_binding_view` makes it; `None`
-    /// where the value is no such place or `declared` is no viewable value.
-    /// With `read_only`, a `Mut` value is viewed read-only (`List<Int> in
-    /// t`): a root written over a field of an owned local makes the binding
-    /// a view of the field, and a write through it would take the field.
-    fn view_of_place(&mut self, value: &Expr, declared: &Ty, read_only: bool) -> Option<Ty> {
+    /// [proj-local] The view a binding of `value`, a place below a root,
+    /// is (`field_view` decides whether it is one): `declared` projected
+    /// into the place's roots (`Str in o.customer`), a `Mut` value a
+    /// writable projection (`ref`), an optional viewed in its value arm;
+    /// `None` where the value is no such place, or `declared` a Copy scalar
+    /// ([copy-scalar-free]), a union of several value arms, a fn value or a
+    /// view (whose type names its roots already).
+    fn view_of_place(&mut self, value: &Expr, declared: &Ty) -> Option<Ty> {
         if declared.presents_proj() {
             return None;
         }
@@ -18367,7 +18365,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let roots = self.place_link_roots(&place).filter(|r| !r.is_empty())?;
         let view = |t: &Ty| {
-            let t = if read_only { without_top_mut(t) } else { t.clone() };
+            let t = t.clone();
             let kind = if t.quals().iter().any(|q| q.name == "Mut") { "ref" } else { "proj" };
             t.qualify(vec![Qual { name: kind.into(), args: Vec::new(), links: vec![Ty::Link(roots.clone())], effect: false }])
         };
@@ -19342,7 +19340,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.write_call = saved_call;
                     self.refuse_call_declared_drop(arg, Some(&call), false, span, "a call through a function value");
                 } else if !kept {
-                    self.projection_move(arg, span);
+                    self.projection_move(arg, span, None);
                     // Data moved out of the projection: nothing narrowed
                     // about it survives [flow-place-invalidate].
                     if let Some(place) = self.place_of(arg) {
@@ -19437,8 +19435,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// call argument, a literal store, spread, `return`/`break`/`yield`,
     /// or a `use` constructor argument — moves data out of its
     /// provenance roots. Only projections of *transitively mutable* data
-    /// are tracked: for immutable data the backends' clone-vs-alias
-    /// difference is unobservable (backend-parity principle). Owned
+    /// are moved: for immutable data the backends' clone-vs-alias
+    /// difference is unobservable (backend-parity principle), so the place
+    /// is copied and stays, and only a view of it read afterwards is
+    /// refused (`Checked::copied_moves`, [fate-partial-move]; `callee`
+    /// names the call taking it, and whether it is the call's one argument,
+    /// for the message's remedy). Owned
     /// roots give up the value — they are consumed here, and the
     /// projection is recorded for the emitter (a real partial move); a
     /// written-kept parameter root is an error (moving out of a borrow),
@@ -19446,7 +19448,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// taken wholly is recorded as `takes_root` at the projection, for the
     /// IR flow pass [flow-use-after-move] (which also reports a later
     /// argument of the same call reading it [deduce-same-call]).
-    fn projection_move(&mut self, expr: &Expr, span: Span) {
+    fn projection_move(&mut self, expr: &Expr, span: Span, callee: Option<(&str, bool)>) {
         let mut sources = Vec::new();
         Self::provenance(expr, &mut sources);
         if sources.is_empty() {
@@ -19465,6 +19467,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         // move is also what lets decomposition settle a container (`return
         // box.item` in its discharger).
         if !self.ty_transitively_mut(&ty, &mut visited) && !self.ty_own_linear(&ty) {
+            // [fate-partial-move] The copy is free only while nothing views
+            // the place: the flow pass refuses a later read of a view of it.
+            if !crate::types::moves_for_free(&ty) {
+                if let Some(place) = self.place_of(expr).filter(|p| !p.path.is_empty() && p.path.iter().all(|s| !matches!(s, Step::Element))) {
+                    let key = self.key(expr.span());
+                    let place = place.to_string();
+                    let remedy = match callee {
+                        Some((c, true)) => format!("`{c}(copy({place}))`"),
+                        Some((c, false)) => format!("`copy({place})` as `{c}`'s argument"),
+                        None => format!("`copy({place})`"),
+                    };
+                    self.out.copied_moves.insert(key, (place, remedy));
+                }
+            }
             return;
         }
         let links = self.links_for_value(expr, span);
@@ -24297,7 +24313,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if !chain.contains(&id) {
                             chain.push(id);
                         }
-                        self.record_mutation(l.root_id, &l.root_name, span, l.path.as_deref(), id, None, chain.clone(), false);
+                        self.record_mutation(l.root_id, &l.root_name, span, l.path.as_deref(), id, None, chain.clone());
                         self.spare_anchored_siblings(span, &l.root_name, &chain);
                         // [proj-write-own-state] Below the view's field, the
                         // write is in the place the field projects: outside
@@ -24327,7 +24343,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     id,
                     None,
                     Vec::new(),
-                    contents_only,
                 );
                 return;
             }
@@ -24400,7 +24415,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                         id,
                         l.elem_idx,
                         l.views.clone(),
-                        false,
                     );
                     self.keep_shape(span, &l.root_name);
                     self.spare_anchored_siblings(span, &l.root_name, &l.views);
@@ -24443,7 +24457,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                     id,
                     None,
                     Vec::new(),
-                    contents_only,
                 );
                 return;
             }
@@ -24470,7 +24483,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             id,
             None,
             Vec::new(),
-            contents_only,
         );
     }
 
@@ -25167,7 +25179,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.drop_mut_elems_state(root);
         self.strip_dependent_claims(name, &with_identity(&[]));
         self.record_param_mutation(name);
-        self.record_mutation(root, name, span, Some(&[]), root, None, Vec::new(), true);
+        self.record_mutation(root, name, span, Some(&[]), root, None, Vec::new());
         self.keep_shape(span, name);
         let key = self.key(span);
         if let Some(facts) = self.out.fate_mutations.get_mut(&key) {
@@ -31914,6 +31926,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let ann_refused = self.out.errors.len() > errors_before;
                 let mut struct_roots_mismatch = false;
                 let value_ty = self.check_expr(value, annotated.as_ref());
+                // [proj-local] An annotation writing a projection over a field
+                // (`let j: Mut List<Int> in t = t.cells`) makes the binding a
+                // view of the field, by the path an unannotated or a
+                // roots-only binding takes (`field_view`), whether the field
+                // is a parameter's or an owned local's.
+                let written_view = annotated
+                    .as_ref()
+                    .filter(|a| !ann_refused && a.presents_proj())
+                    .and_then(|_| self.field_view(pattern, value, &[], &value_ty, true));
+                let value_ty = written_view.clone().unwrap_or(value_ty);
                 // [proj-handle] An annotation only checks: a `ref` one over a
                 // value that is no handle (`let pos: ref Int = p.pos`) would
                 // bind a copy, and a write to it would leave the field alone.
@@ -32081,25 +32103,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                         });
                     }
                 }
-                let declared = if ty.is_none() { self.place_binding_view(pattern, value, &links, declared) } else { declared };
+                // [proj-local] [let-in-roots] A field bound unannotated, or
+                // under a roots-only annotation, becomes a view by the same
+                // path a written projection takes (`field_view`): the written
+                // roots make it one wherever the field is.
+                let declared = if ty.is_none() { self.field_view(pattern, value, &links, &declared, roots_only.is_some()).unwrap_or(declared) } else { declared };
                 let declared = match (roots_only, &roots_link) {
-                    (Some(written), Some(link)) => self.reroot_let(written, link, declared, value, &mut links, *span),
+                    (Some(written), Some(link)) => self.reroot_let(written, link, declared, &mut links, *span),
                     _ => declared,
                 };
                 // [proj-local] A written root is checked like a supertype:
                 // it contains where the value is, or the local would show a
                 // root it is not in.
                 if let Some(ann) = shown_ann.as_ref().filter(|_| !ann_refused && !not_ref && self.out.errors.len() == errors_before) {
-                    let at_value = if precise_top_links(&value_ty).is_some() { value_ty.clone() } else { self.place_binding_view(pattern, value, &links, value_ty.clone()) };
-                    // A field of an owned local is where it is too: a written
-                    // root over it makes the binding a view of the field.
-                    let at_value = match precise_top_links(&at_value) {
-                        Some(_) => at_value,
-                        None => self.view_of_place(value, &at_value, true).unwrap_or(at_value),
-                    };
-                    self.refuse_root_outside(value, ann, &at_value);
+                    self.refuse_root_outside(value, ann, &value_ty);
                 }
-                let place_view = ty.is_none() && declared.presents_proj() && !value_ty.presents_proj();
+                let place_view = (ty.is_none() || written_view.is_some()) && declared.presents_proj() && !self.out.ty_of(self.file_idx, value.span()).is_some_and(|t| t.presents_proj());
                 if place_view {
                     // The read is lent to the local: the IR and the backends
                     // see the place held as the view the local is.
@@ -33360,7 +33379,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // A projection in a moved position moves data out of its
             // provenance roots [fate-move-mode].
-            self.projection_move(inner, span);
+            self.projection_move(inner, span, None);
             return;
         };
         let Some(var) = self.lookup(&id.name) else {
@@ -46754,7 +46773,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // out of its provenance roots [fate-move-mode];
                         // narrowings of that storage fall
                         // [flow-place-invalidate].
-                        self.projection_move(arg, span);
+                        self.projection_move(arg, span, Some((&decl.name.name, args.len() == 1)));
                         if let Some(place) = self.place_of(arg) {
                             self.invalidate_place_narrows(&place);
                         }
@@ -46820,7 +46839,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // them nowhere else: a result reached through the
                         // callee's type variables (`moves_only_into_result`)
                         // carries a holder's own links, not a binding's.
-                        let carries = links.iter().any(|l| l.held && l.borrowed) && moves_nowhere_but_result(decl, param, |t| self.may_write_through(t));
+                        // [proj-local-holder] So does a store whose type
+                        // names every root the holder's views are in (`add(h,
+                        // out)` into a `Mut List<List<Str in mine>>`): the
+                        // receiving container is a declared lend of them.
+                        let typed_store = links.iter().all(|l| l.held && l.borrowed) && {
+                            let roots: Vec<(u32, String)> = links.iter().map(|l| (l.root_id, l.root_name.clone())).collect();
+                            moves_into_declared_stores(decl, param, |t| self.may_write_through(t), |j| self.declares_lend_of(args.get(j).copied(), &roots))
+                        };
+                        let carries = links.iter().any(|l| l.held && l.borrowed) && (typed_store || moves_nowhere_but_result(decl, param, |t| self.may_write_through(t)));
                         if !into_result && !self.note_derived_use_as(id.span, "move", &name, carries) {
                             continue;
                         }
@@ -49372,43 +49399,78 @@ fn moves_only_into_result(decl: &FnDecl, param: &ast::Param) -> bool {
     })
 }
 
-/// [proj-local-holder] Whether a value given to `param` can end up nowhere
-/// but in the call's result or dropped by the callee: its type names type
-/// variables or root slots (`take(xs: List<Str in ?r>)`), and no other
-/// parameter the callee may write, and no fn parameter, names any of them
-/// (`stash(xs: List<Str in ?r>, out: Mut List<List<Str in ?r>>)` could keep
-/// it in `out`, which nothing would link). `may_write` says whether the
-/// callee may write through a parameter's type at any depth
-/// (`Checker::may_write_through`).
-fn moves_nowhere_but_result(decl: &FnDecl, param: &ast::Param, may_write: impl Fn(&ast::Type) -> bool) -> bool {
-    let vars: Vec<&str> = decl.generics.iter().map(|g| g.name.as_str()).filter(|g| type_mentions_generic(&param.ty, g)).collect();
-    let mut slots = salvo_syntax::roots::slots_in(&param.ty);
-    for r in all_type_refs(&param.ty) {
-        for a in &r.value_args {
-            if let ast::Type::Named { qualifiers, base } = a {
-                if qualifiers.is_empty() && base.binder {
-                    slots.push(format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, base.name.name));
+/// [proj-local-holder] What a value given to `param` is reached by in the
+/// callee: the type variables and root slots its type names (a view's
+/// binder slot included), when it names any and the result cannot hold it
+/// unlinked (a result naming none of them holds no fn value and no type
+/// variable: a closure over the parameter would).
+struct MovedReach<'d> {
+    vars: Vec<&'d str>,
+    slots: Vec<String>,
+}
+
+impl<'d> MovedReach<'d> {
+    fn of(decl: &'d FnDecl, param: &ast::Param) -> Option<Self> {
+        let vars: Vec<&str> = decl.generics.iter().map(|g| g.name.as_str()).filter(|g| type_mentions_generic(&param.ty, g)).collect();
+        let mut slots = salvo_syntax::roots::slots_in(&param.ty);
+        for r in all_type_refs(&param.ty) {
+            for a in &r.value_args {
+                if let ast::Type::Named { qualifiers, base } = a {
+                    if qualifiers.is_empty() && base.binder {
+                        slots.push(format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, base.name.name));
+                    }
                 }
             }
         }
+        if vars.is_empty() && slots.is_empty() {
+            return None;
+        }
+        let reach = MovedReach { vars, slots };
+        if let Some(rt) = decl.return_type.as_ref().filter(|rt| !reach.names(rt)) {
+            if !fn_types_in(rt).is_empty() || decl.generics.iter().any(|g| type_mentions_generic(rt, &g.name)) {
+                return None;
+            }
+        }
+        Some(reach)
     }
-    if vars.is_empty() && slots.is_empty() {
-        return false;
+
+    fn names(&self, t: &ast::Type) -> bool {
+        self.vars.iter().any(|g| type_mentions_generic(t, g)) || self.slots.iter().any(|s| salvo_syntax::roots::names_slot(t, s))
     }
-    // A result that does not name them may still hold them where it holds
-    // a fn value or another type variable (a closure over the parameter).
-    let names_them = |t: &ast::Type| vars.iter().any(|g| type_mentions_generic(t, g)) || slots.iter().any(|s| salvo_syntax::roots::names_slot(t, s));
-    if let Some(rt) = decl.return_type.as_ref().filter(|rt| !names_them(rt)) {
-        if !fn_types_in(rt).is_empty() || decl.generics.iter().any(|g| type_mentions_generic(rt, &g.name)) {
+
+    /// The other parameters the callee may write that name what the value
+    /// is reached by, by index (`may_write`: `Checker::may_write_through`).
+    fn writers<'a>(&'a self, decl: &'a FnDecl, param: &'a ast::Param, may_write: impl Fn(&ast::Type) -> bool + 'a) -> impl Iterator<Item = (usize, &'a ast::Param)> + 'a {
+        decl.params.iter().enumerate().filter(move |(_, q)| !std::ptr::eq(*q, param) && !q.implicit && self.names(&q.ty) && may_write(&q.ty))
+    }
+}
+
+/// [proj-local-holder] Whether a value given to `param` can end up nowhere
+/// but in the call's result or dropped by the callee (`MovedReach`), with
+/// no other parameter the callee may write, and no fn parameter, naming
+/// what it is reached by (`stash(xs: List<Str in ?r>, out: Mut
+/// List<List<Str in ?r>>)` could keep it in `out`).
+fn moves_nowhere_but_result(decl: &FnDecl, param: &ast::Param, may_write: impl Fn(&ast::Type) -> bool) -> bool {
+    MovedReach::of(decl, param).is_some_and(|r| r.writers(decl, param, may_write).next().is_none())
+}
+
+/// [proj-local-holder] Whether a holder moved into `param` can land only
+/// in a store that declares its roots: `moves_nowhere_but_result`'s rule,
+/// except that a parameter the callee may write that names the same type
+/// variables or slots is allowed where its argument declares the holder's
+/// roots (`declares(j)`, for the parameter at `j`): `add(h, out)` into a
+/// `Mut List<List<Str in mine>>`. A fn-typed parameter could keep it in a
+/// closure, so it never counts as such a store.
+fn moves_into_declared_stores(decl: &FnDecl, param: &ast::Param, may_write: impl Fn(&ast::Type) -> bool, declares: impl Fn(usize) -> bool) -> bool {
+    let Some(reach) = MovedReach::of(decl, param) else { return false };
+    let mut stores = 0;
+    for (j, q) in reach.writers(decl, param, may_write) {
+        if !fn_types_in(&q.ty).is_empty() || !declares(j) {
             return false;
         }
+        stores += 1;
     }
-    !decl.params.iter().any(|q| {
-        !std::ptr::eq(q, param)
-            && !q.implicit
-            && names_them(&q.ty)
-            && may_write(&q.ty)
-    })
+    stores > 0
 }
 
 /// [iter-yield-proj] Whether a written type mentions a generic parameter by name.

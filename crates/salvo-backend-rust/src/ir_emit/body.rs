@@ -1696,17 +1696,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let Some(last) = (i + 1..parts.len()).rev().find(|&j| names(&parts[j]).contains(l)) else { continue };
             let window = &parts[i + 1..=last];
             let mut places: Vec<(String, Vec<Step>)> = Vec::new();
-            if !fresh_value(value) {
-                places.extend(read_places(value).into_iter().map(|p| (p.root.0.clone(), p.steps.clone())));
+            // A place held as a view (`held(read t.cells)`) is lent as the
+            // place it reads.
+            let read = match &peel_wrappers(value).kind {
+                ExprKind::Held { value, .. } => value,
+                _ => value,
+            };
+            if !fresh_value(read) {
+                places.extend(held_read_places(value).into_iter().map(|p| (p.root.0.clone(), p.steps.clone())));
             }
             // [rs-path] A handle a locator answered is a position, resolved
             // in its root at each use: it lends nothing of a root the value
             // does not read itself (a field it is bound to is a borrow of it).
+            // A view bound to a place it reads (`let k: in t = t.cells`) is
+            // a borrow of that place, which `places` holds already: the
+            // type's wider root (`in t`) lends no more of it.
             if is_proj(ty) {
                 let read: Vec<String> = held_read_places(value).iter().map(|p| p.root.0.clone()).collect();
                 for r in ty.roots_of() {
                     if let Ty::ValueRef { path, at, .. } = r {
                         if is_ref(ty) && !read.contains(&path) {
+                            continue;
+                        }
+                        if places.iter().any(|(root, _)| *root == path) {
                             continue;
                         }
                         places.push((path, at.into_iter().map(Step::Field).collect()));

@@ -773,7 +773,7 @@ Each item below was a question for the user, decided 2026-11-26, and is being bu
   D11 left it, 2026-11-26; a [backend-never-wrong] defect, as the `let who
   = o.customer` case was): `fn g(o: O) -> Str in o { let { name } = o;
   return name }` over a kept `o` is accepted (`name: Str`), and Rust
-  clones the field and returns `&name`, E0515. `place_binding_view` views
+  clones the field and returns `&name`, E0515. `Checker::field_view` views
   name patterns only; a struct or tuple pattern would view each binding's
   field the same way (`declare_pattern`'s field types), with Rust binding
   each as a borrow of its field.
@@ -1426,39 +1426,83 @@ accepted, for the user to confirm:
 Calls W2 (G1–G4, 2026-11-27) took that change what programs are
 accepted, for the user to confirm:
 
-- **A roots-only annotation over a `Mut` field of an owned local is a
-  read-only view**: `let k: in t = t.cells` over `cells: Mut List<Int>`
-  is `List<Int> in t`, so `add(k, 2)` is refused (a writable view would
-  write `t.cells` in place; G1 said a write that would take the field is
-  refused as through a read-only view).
 - **A holder moves into a consuming call only where the parameter can keep
   it nowhere but in the result**: its type names a type variable or a
   root slot that no other parameter it may write names (a `Mut` at any
   depth, a struct declaring a `Mut` field, a fn type;
   `moves_nowhere_but_result`), and whose result names them too or holds
   no fn value and no type variable (a closure over the parameter could
-  hold them unlinked). A store stays refused ("Found by W2" below).
+  hold them unlinked). W3 (H2) added a store whose type names the roots.
 
 #### Found by W2, not fixed
 
-- **Storing a container of views into a container that declares its
-  roots is refused**: `let h = Mut List<List<Str in mine>>(); add(h,
-  filter(mine, keep))` through a local `out` is "cannot move `out`: it
-  was bound from `mine` and shares its fate"; `h`'s type is a declared
-  lend to `mine`, so taking it would be sound.
 - **`moves_only_into_result` reads only a parameter's top `Mut`**: a pass
   moved into an adaptor beside a parameter typed `List<Mut List<It>>`, or
   a struct declaring a `Mut` field, naming the same type variable is
   treated as kept nowhere else. W2's `moves_nowhere_but_result` reads every
   depth (`Checker::may_write_through`); the older predicate was left as it
   was.
-- **Moving a field of an owned local out while a view or alias of it is
-  read is accepted, as a copy**: `let n: in t = t.name` (or `let n =
-  t.name`, or `let n: Str in t = t.name`), then `eat(t.name)` (a
-  consuming `Str`) and `size(n)` check clean; Rust emits
-  `eat(t.name.clone())`, Kotlin shares the string, so both print the same.
-  It predates W2 (the unannotated form); whether such a move should end
-  the view (as moving `t` whole does) is open.
+
+#### W3's agent's calls
+
+Calls W3 (H1–H4, 2026-11-27) took that change what programs are
+accepted, for the user to confirm:
+
+- **An unannotated alias of an owned local's field ends at a contents
+  write too**: retiring [deduce-field] v2's contents spare (H4) ends every
+  binding of the field, not only a view: `let t = h.tags; add(h.tags, 2);
+  size(t)` over an owned `h` is `fate-poison:shared-root`, where v2 ran it
+  on both backends (a virtual place on Rust). One rule for a parameter's
+  field (a view since U2, which Rust refused at lowering) and an owned
+  local's. `examples/borrowing` section 5 reads `camp.banners` again after
+  `hoist`, and the run case `handles/mutable_element_handles.sv#
+  a_contents_mutation_handle` was deleted.
+- **A store declares the views' roots only through a parameter or a
+  linked local** (H2): the argument at every writable parameter naming the
+  slot must be a parameter, or a local linked to each root, whose type
+  names them (`Checker::declares_lend_of`). So `stash(out, keepers)`
+  over `let keepers = Mut List<List<Str in mine>>()` is accepted (W2
+  refused it), `stash_elem(out, h)` over `let h = List(Mut
+  List<List<Str in mine>>())` stays refused (`h` is not linked to `mine`:
+  the root is written in an argument's type, not `h`'s), and a view
+  struct put into a map typed with its
+  root (`views.sv#a_view_cannot_outlive_its_root_or_be_a_key`, `put(m,
+  w, 1)`) stays `fate-derived-readonly:shares-fate`: `w` is a view, not a
+  container of views.
+- **The copy refusal reaches only views at or below the place** (H3):
+  `let n = t.name; eat(t.name); size(n)` is
+  `fate-partial-move:viewed-copy`; `eat(t.name); size(t.name)` stays a
+  free copy, and so does a binding of a wider place (`let u = t; eat(t.name);
+  size(u.name)`) and a `for` element whose field is handed over
+  (`for r in rs { eat(r.name) }`, then `r` read).
+- **The copy refusal holds at every consuming position, not only a call**
+  (H3 named a consuming call): a struct literal's field (`Holder { s:
+  t.name }`), a store (`add(out, t.name)`), a `return`/`break`/`yield`
+  value, a spread and a `use` argument copy the place the same way, so a
+  view of it read afterwards is `fate-partial-move:viewed-copy` there too,
+  the remedy naming `copy(t.name)` (as `add`'s argument where the call
+  has several). A `for` over the place itself handing it away inside is
+  refused at the loop (its pass reads it).
+- **A full projection annotation over a parameter's field is a view**
+  (H1): `let j: Mut List<Int> in t = t.cells` over `t: Mut Grid` was
+  `proj-handle:annotation-not-ref` (the same refusal the owned local
+  had); it is now the writable view the roots-only annotation gives.
+
+#### Found by W3, not fixed
+
+- **A map of views does not render on Rust**: `put(m, 1, v)` into a `Mut
+  Map<Int, Str in mine>` (or `List<Str in mine>` values) is
+  `rs-generic-proj` ("`put`'s `V` is bound to `Str in mine` … the callee
+  may keep a closure"), before W3 too; Kotlin runs it.
+- **A view struct into a map typed with its root** stays refused (see the
+  call above); whether a `Peek<Cell>(q)` key moved into `Mut
+  Map<Peek<Cell>(q), Int>` should be a store that declares its root is
+  open.
+- **Rust still clones a field of immutable data handed to a consuming
+  call** (`eat(t.name.clone())`): it is the copy Salvo means where no view
+  reads the place (`eat(t.name); size(t.name)`, a kept parameter's field),
+  so it stays; H3 only removed the case where a live view made it a silent
+  copy.
 
 #### Transitional items the build left
 

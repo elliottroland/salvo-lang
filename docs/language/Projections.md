@@ -772,8 +772,33 @@ root. There are three cases:
   is gone. Otherwise the new name is a read-only alias, and both names stay
   usable. A root written in the annotation of a binding to a field
   (`let n: in t = t.name`, or `let n: Str in t = t.name`) makes it a view
-  of the field instead, as for a kept parameter: `t` stays whole, and the
-  view can be read but not written or given away.
+  of the field instead, the same view a kept parameter's field gives: `t`
+  stays whole, a `Mut` field gives a writable view, and the view cannot be
+  given away.
+
+A view of a field ends when the field is written through its owner: a
+call that changes the field's contents (`add(t.cells, 3)`), an assignment
+to the field, or a move of the owner. A write through the view itself, or
+to another field, leaves it. Handing a field of immutable data to a call
+that consumes it gives the call a copy, so a view of the field still read
+afterwards is an error that asks for the copy to be written out:
+
+```salvo
+struct Grid canbe Mut { name: Str, cells: Mut List<Int> }
+
+fn eat(s: Str) -> Int => !s { return size(s) }
+
+fn views(t: Mut Grid) -> Int {
+    let k: in t = t.cells            // Mut List<Int> in t
+    add(k, 2)                        // fine: writes t.cells
+    t.name = "renamed"               // fine: another field
+    let n = size(k)
+    add(t.cells, 3)                  // ends `k`
+    let s: in t = t.name
+    let x = eat(copy(t.name))        // `eat(t.name)` would end `s`
+    return n + x + size(s)
+}
+```
 
 An assignment `w = out` follows the same rules as `let w = out`.
 
@@ -813,9 +838,12 @@ fn give(mine: List<Str>) -> Int {
 }
 ```
 
-A call that could store the views somewhere else, such as a `Mut` list
-parameter typed with the same slot, is refused: the views must stay where
-`mine` is.
+A call may also store the list where the store's type names the views'
+root: `add(h, out)` into a `Mut List<List<Str in mine>>`, or a `put` into
+a map whose values are typed so. The list is moved, and the store holds
+views of `mine` as its type says. A call that could keep the views
+somewhere its type does not say, such as a closure or a fn-typed
+parameter, is refused: the views must stay where `mine` is.
 
 **Writing only the roots.** An annotation may name just the roots, `let
 who: in o = …` or `const who: in o = …`, and leave the rest of the type
@@ -852,9 +880,9 @@ with one root position. A value with several (a struct holding a view of
 error, and so is a chain (`in a & b`) or a destructuring pattern (`let (a,
 b): in xs`). Write the full type there. The qualifiers are always
 inferred: there is no `Mut in o`. A field of an owned local becomes a
-read-only view of it (`let n: in t = t.name` is `Str in t`), even when
-the field is `Mut`. Every root written names a local or parameter in
-scope.
+view of it as a parameter's field does (`let n: in t = t.name` is `Str in
+t`, and over a `Mut` field the view is writable). Every root written
+names a local or parameter in scope.
 
 **A written root is checked like a supertype.** A wider root accepts every
 value a narrower one does, never the reverse. A value in `o.customer` is

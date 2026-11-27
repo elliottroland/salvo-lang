@@ -170,10 +170,9 @@ fn spend(camp: Mut Camp, n: Int) -> None => camp.supplies: Mut, n {
     return None
 }
 
-// A **contents** mutation of the other field: the list grows, but it is still
-// the same list, so a handle to it keeps working and sees the change. The
-// other half of the distinction is `=> !camp.banners`, which says the field is
-// *replaced* — storage identity destroyed, every handle to it gone.
+// A **contents** mutation of the other field: the list grows in place. A
+// handle to the field taken before the call ends at it, as at any write
+// through the owner; the field is read again afterwards.
 fn hoist(camp: Mut Camp, banner: Str) -> None => camp.banners: Mut, !banner {
     add(camp.banners, banner)
     return None
@@ -313,9 +312,9 @@ fn main() [use] {
     // and the handle survives because the field it names was untouched.
     let banners = camp.banners
     spend(camp, 3)
-
-    // …and it is still the same list, so a contents mutation through the
-    // struct is visible through the handle.
-    hoist(camp, "blue")
     println("5. supplies ${camp.supplies}, banners ${to_str(banners)}")
+
+    // …while a call writing that field ends the handle: read the field again.
+    hoist(camp, "blue")
+    println("5. banners ${to_str(camp.banners)}")
 }

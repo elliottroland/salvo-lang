@@ -55,16 +55,14 @@ fn an_assignment_to_a_disjoint_field_does_not_poison() -> None {
 }
 
 // [fate-field-disjoint] [deduce-field] A **contents** mutation of the same
-// field leaves a *handle to that field* standing (rung ⑤ v2, 2026-09-25):
-// the list object is still the one `t` names, and both backends observe the
-// addition through it — Rust because the binding re-materializes the place,
-// Kotlin because it holds that object. What the rule refuses is a derivation
-// reaching *into* the contents, and a **replacement** of the field; those
-// are the cases below.
-fn a_contents_mutation_spares_a_handle_to_the_same_field() -> None {
+// field through its owner ends a binding of that field, as a derivation
+// reaching *into* the contents and a **replacement** of the field (the cases
+// below) end theirs: a write through the owner ends what views the place.
+fn a_contents_mutation_ends_a_binding_of_the_same_field() -> None {
     let p = Person { name: "a", tags: Mut List() }
     let t = p.tags
     add_tag(p.tags, "y")
+    //~ error[fate-poison:shared-root]
     let _k = tally(t)
 }
 

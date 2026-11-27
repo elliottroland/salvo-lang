@@ -129,6 +129,7 @@ fun hoist(camp: Camp, banner: String) {
     return
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 fun main() {
     val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
     val __handle__2_: salvo.std.core.console.Console = __use__1_
@@ -141,7 +142,7 @@ fun main() {
                 __pick2__3_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:193:39")
+                throw AssertionError("salvo: unreachable at main:192:39")
             }
         }
     }
@@ -160,7 +161,7 @@ fun main() {
                     __pick3__4_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:207:50")
+                    throw AssertionError("salvo: unreachable at main:206:50")
                 }
             }
         }
@@ -184,7 +185,7 @@ fun main() {
                     __pick4__6_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:224:65")
+                    throw AssertionError("salvo: unreachable at main:223:65")
                 }
             }
         }
@@ -199,7 +200,7 @@ fun main() {
                 __pick5__8_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:236:33")
+                throw AssertionError("salvo: unreachable at main:235:33")
             }
         }
     }
@@ -215,7 +216,7 @@ fun main() {
                     __pick6__9_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:240:37")
+                    throw AssertionError("salvo: unreachable at main:239:37")
                 }
             }
         }
@@ -229,7 +230,7 @@ fun main() {
                     __pick7__11_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:240:82")
+                    throw AssertionError("salvo: unreachable at main:239:82")
                 }
             }
         }
@@ -243,7 +244,7 @@ fun main() {
                 __pick8__13_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:243:28")
+                throw AssertionError("salvo: unreachable at main:242:28")
             }
         }
     })
@@ -257,7 +258,7 @@ fun main() {
                     __pick9__14_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:248:57")
+                    throw AssertionError("salvo: unreachable at main:247:57")
                 }
             }
         }
@@ -271,7 +272,7 @@ fun main() {
                     __pick10__16_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:248:97")
+                    throw AssertionError("salvo: unreachable at main:247:97")
                 }
             }
         }
@@ -287,7 +288,7 @@ fun main() {
                 __pick11__18_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:264:30")
+                throw AssertionError("salvo: unreachable at main:263:30")
             }
         }
     }
@@ -299,14 +300,14 @@ fun main() {
                 __pick12__19_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:265:30")
+                throw AssertionError("salvo: unreachable at main:264:30")
             }
         }
     }
     if (salvo.std.core.ref.Disjoint_qualifies_(d, a, { __a0_, __a1_ -> (__a0_ !== __a1_) })) {
         a.hp = (a.hp + 1)
         d.hp = (d.hp + 1)
-        run { val __ap0_ = a; val __ap1_ = d; salvo.salvoApart(__ap0_, __ap1_, "main:269:9"); salvo.main.duel(__ap0_, __ap1_) }
+        run { val __ap0_ = a; val __ap1_ = d; salvo.salvoApart(__ap0_, __ap1_, "main:268:9"); salvo.main.duel(__ap0_, __ap1_) }
         a.energy = (a.energy + 100)
         d.energy = (d.energy + 200)
     }
@@ -332,7 +333,7 @@ fun main() {
                 __pick13__22_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:289:36")
+                throw AssertionError("salvo: unreachable at main:288:36")
             }
         }
     }, kotlin.run {
@@ -343,7 +344,7 @@ fun main() {
                 __pick14__23_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:289:69")
+                throw AssertionError("salvo: unreachable at main:288:69")
             }
         }
     })
@@ -355,7 +356,7 @@ fun main() {
                 __pick15__24_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:292:36")
+                throw AssertionError("salvo: unreachable at main:291:36")
             }
         }
     }, kotlin.run {
@@ -366,7 +367,7 @@ fun main() {
                 __pick16__25_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:292:69")
+                throw AssertionError("salvo: unreachable at main:291:69")
             }
         }
     })
@@ -379,7 +380,7 @@ fun main() {
                     __pick17__26_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:293:37")
+                    throw AssertionError("salvo: unreachable at main:292:37")
                 }
             }
         }
@@ -393,7 +394,7 @@ fun main() {
                     __pick18__28_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:293:82")
+                    throw AssertionError("salvo: unreachable at main:292:82")
                 }
             }
         }
@@ -408,7 +409,7 @@ fun main() {
                 __pick19__30_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:301:50")
+                throw AssertionError("salvo: unreachable at main:300:50")
             }
         }
     }, kotlin.run {
@@ -419,7 +420,7 @@ fun main() {
                 __pick20__31_
             }
             else -> {
-                throw AssertionError("salvo: unreachable at main:301:90")
+                throw AssertionError("salvo: unreachable at main:300:90")
             }
         }
     })
@@ -432,7 +433,7 @@ fun main() {
                     __pick21__32_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:302:60")
+                    throw AssertionError("salvo: unreachable at main:301:60")
                 }
             }
         }
@@ -446,7 +447,7 @@ fun main() {
                     __pick22__34_
                 }
                 else -> {
-                    throw AssertionError("salvo: unreachable at main:302:111")
+                    throw AssertionError("salvo: unreachable at main:301:111")
                 }
             }
         }
@@ -455,7 +456,8 @@ fun main() {
     val camp: Camp = Camp(supplies = 10, banners = salvo.std.core.list.Mut_List("red", mutableListOf<String>()))
     val banners: salvo.platform.std.core.list.MutList<String> = camp.banners
     salvo.main.spend(camp, 3)
-    salvo.main.hoist(camp, "blue")
     salvo.std.core.console.println__Str_(__handle__2_, "5. supplies ${camp.supplies}, banners ${salvo.std.core.list.toStr(banners, { __a0_ -> __a0_ })}")
+    salvo.main.hoist(camp, "blue")
+    salvo.std.core.console.println__Str_(__handle__2_, "5. banners ${salvo.std.core.list.toStr((camp.banners as salvo.platform.std.core.list.MutList<String>), { __a0_ -> __a0_ })}")
 }
 

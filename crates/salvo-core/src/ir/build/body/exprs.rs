@@ -862,6 +862,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         if consume && projected {
             self.fate.projection_moves.insert(span, place.root.0.clone());
         }
+        if let Some(copied) = self.ctx.checked.copied_moves.get(&key) {
+            self.fate.copied_moves.insert(span, copied.clone());
+        }
         let narrowed = self.ctx.checked.narrowed_reads.get(&key).map(|n| (self.ctx.ir_ty(&n.stored), n.by));
         // [qual-field-override] A field a qualifier of the subject refines
         // is read through a narrowing binding justified by the claim.

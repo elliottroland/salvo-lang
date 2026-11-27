@@ -8,4 +8,5 @@
 3. 105 209 (total reads: `Idx` survived)
 4. 31 hp / 103 energy after striking itself
 4. Red: 1 8
-5. supplies 7, banners [red, blue]
+5. supplies 7, banners [red]
+5. banners [red, blue]

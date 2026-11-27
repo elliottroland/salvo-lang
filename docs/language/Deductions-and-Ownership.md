@@ -725,14 +725,16 @@ println("${size(rings)}")          // fine: the call touched `.hp`, not `.rings`
 |---|---|---|
 | `=> e: Mut` | mutated somewhere in `e` | falls, as does everything derived from `e` |
 | `=> e.hp: Mut` | the mutation lands on that field alone | a value derived from a *different* field survives |
-| `=> e.rings: Mut` | the field's *contents* change | a handle to that list **survives**; an element read out of it falls |
+| `=> e.rings: Mut` | the field's *contents* change | falls, the list and an element read out of it alike |
 | `=> !e.rings` | the field itself is **replaced** | falls |
 
-The difference between the last two is storage identity, and it decides what
-survives. After a call that only changes the *contents* of `e.rings`, a handle
-to that list is still a handle to that list (`let rings = e.rings` keeps
-working, and sees the change), while a value read *out* of it, an element,
-does not, because an element may be gone.
+Both of the last two end what was derived from `e.rings`: a call that writes a
+field through its owner ends every view of that field, whether it changes the
+list in place or replaces it, as `add(e.rings, r)` written in the caller does.
+What the entry buys is the other fields: a view of another field of `e`
+survives either call. The difference between the two is what the
+callee may do (change the list, or put another in its place), which the body
+is checked against.
 
 A written field entry is checked against the body, since every caller's
 precision rests on it: a function claiming `=> e.hp: Mut` that also assigns

@@ -112,7 +112,7 @@ fn main@main() -> None {
         value !read __pick2~3
       }
       arm#1 (else) {
-        value unreachable() at main:193:39
+        value unreachable() at main:192:39
       }
     }
   }
@@ -131,7 +131,7 @@ fn main@main() -> None {
           value !read __pick3~4
         }
         arm#1 (else) {
-          value unreachable() at main:207:50
+          value unreachable() at main:206:50
         }
       }
     }
@@ -155,7 +155,7 @@ fn main@main() -> None {
           value !read __pick4~6
         }
         arm#1 (else) {
-          value unreachable() at main:224:65
+          value unreachable() at main:223:65
         }
       }
     }
@@ -170,7 +170,7 @@ fn main@main() -> None {
         value !read __pick5~8
       }
       arm#1 (else) {
-        value unreachable() at main:236:33
+        value unreachable() at main:235:33
       }
     }
   }
@@ -186,7 +186,7 @@ fn main@main() -> None {
           value !read __pick6~9
         }
         arm#1 (else) {
-          value unreachable() at main:240:37
+          value unreachable() at main:239:37
         }
       }
     }
@@ -200,7 +200,7 @@ fn main@main() -> None {
           value !read __pick7~11
         }
         arm#1 (else) {
-          value unreachable() at main:240:82
+          value unreachable() at main:239:82
         }
       }
     }
@@ -214,7 +214,7 @@ fn main@main() -> None {
         value !read __pick8~13
       }
       arm#1 (else) {
-        value unreachable() at main:243:28
+        value unreachable() at main:242:28
       }
     }
   }))
@@ -228,7 +228,7 @@ fn main@main() -> None {
           value !read __pick9~14
         }
         arm#1 (else) {
-          value unreachable() at main:248:57
+          value unreachable() at main:247:57
         }
       }
     }
@@ -242,7 +242,7 @@ fn main@main() -> None {
           value !read __pick10~16
         }
         arm#1 (else) {
-          value unreachable() at main:248:97
+          value unreachable() at main:247:97
         }
       }
     }
@@ -258,7 +258,7 @@ fn main@main() -> None {
         value !read __pick11~18
       }
       arm#1 (else) {
-        value unreachable() at main:264:30
+        value unreachable() at main:263:30
       }
     }
   }
@@ -270,7 +270,7 @@ fn main@main() -> None {
         value !read __pick12~19
       }
       arm#1 (else) {
-        value unreachable() at main:265:30
+        value unreachable() at main:264:30
       }
     }
   }
@@ -303,7 +303,7 @@ fn main@main() -> None {
         value !read __pick13~22
       }
       arm#1 (else) {
-        value unreachable() at main:289:36
+        value unreachable() at main:288:36
       }
     }
   }, branch#87 cond#0 true {
@@ -314,7 +314,7 @@ fn main@main() -> None {
         value !read __pick14~23
       }
       arm#1 (else) {
-        value unreachable() at main:289:69
+        value unreachable() at main:288:69
       }
     }
   })
@@ -326,7 +326,7 @@ fn main@main() -> None {
         value !read __pick15~24
       }
       arm#1 (else) {
-        value unreachable() at main:292:36
+        value unreachable() at main:291:36
       }
     }
   }, branch#95 cond#0 true {
@@ -337,7 +337,7 @@ fn main@main() -> None {
         value !read __pick16~25
       }
       arm#1 (else) {
-        value unreachable() at main:292:69
+        value unreachable() at main:291:69
       }
     }
   })
@@ -350,7 +350,7 @@ fn main@main() -> None {
           value !read __pick17~26
         }
         arm#1 (else) {
-          value unreachable() at main:293:37
+          value unreachable() at main:292:37
         }
       }
     }
@@ -364,7 +364,7 @@ fn main@main() -> None {
           value !read __pick18~28
         }
         arm#1 (else) {
-          value unreachable() at main:293:82
+          value unreachable() at main:292:82
         }
       }
     }
@@ -379,7 +379,7 @@ fn main@main() -> None {
         value !read __pick19~30
       }
       arm#1 (else) {
-        value unreachable() at main:301:50
+        value unreachable() at main:300:50
       }
     }
   }, branch#116 cond#0 true {
@@ -390,7 +390,7 @@ fn main@main() -> None {
         value !read __pick20~31
       }
       arm#1 (else) {
-        value unreachable() at main:301:90
+        value unreachable() at main:300:90
       }
     }
   })
@@ -403,7 +403,7 @@ fn main@main() -> None {
           value !read __pick21~32
         }
         arm#1 (else) {
-          value unreachable() at main:302:60
+          value unreachable() at main:301:60
         }
       }
     }
@@ -417,7 +417,7 @@ fn main@main() -> None {
           value !read __pick22~34
         }
         arm#1 (else) {
-          value unreachable() at main:302:111
+          value unreachable() at main:301:111
         }
       }
     }
@@ -426,6 +426,7 @@ fn main@main() -> None {
   bind#129 let camp: Mut Camp@main = construct Mut Camp@main { supplies: 10, banners: call Mut_List(T, Array<T>)@std.core.list<Str>("red", array[Array<Str>]()) }
   alias#130 banners: Mut List<Str> = camp.banners
   call spend@main(read camp, 3)
-  call hoist@main(read camp, "blue")
   call println(Str)@std.core.console(read __handle~2, concat("5. supplies ", call to_str(Int)@std.core.basic(read camp.supplies), ", banners ", call to_str@std.core.list<Str>(drop_mut(read banners), fn to_str@std.core.string)))
+  call hoist@main(read camp, "blue")
+  call println(Str)@std.core.console(read __handle~2, concat("5. banners ", call to_str@std.core.list<Str>(drop_mut(read camp.banners), fn to_str@std.core.string)))
 }

@@ -614,6 +614,68 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [rs-proj-lends] The parameters whose types name another parameter as
+    /// a read-only projection's root (`h: Mut List<Str in mine>`; a writable
+    /// one is a position, [rs-path]), grouped with it:
+    /// each group's members share one lifetime, named by the group's first
+    /// index. A handle parameter (`anchors`), one a `p.f: in q` entry ties
+    /// (`holds`), and one the result's lifetime already names (`borrowed`)
+    /// keep theirs, and so does its group.
+    fn params_rooted_in(&self, params: &[Param], anchors: &std::collections::HashMap<usize, usize>, holds: &[(usize, usize)], borrowed: &[String]) -> Vec<Option<usize>> {
+        fn proj_roots(t: &Ty, out: &mut Vec<String>) {
+            match t {
+                // A writable projection is a position, which borrows nothing.
+                Ty::Qualified { quals, base } => {
+                    let writable = quals.iter().any(|q| q.name == "Mut");
+                    for q in quals.iter().filter(|q| !writable && salvo_core::types::is_proj_name(&q.name)) {
+                        for r in q.links.iter().flat_map(|l| l.roots_of()) {
+                            if let Ty::ValueRef { path, .. } = r {
+                                out.push(salvo_syntax::roots::root_head(&path).to_string());
+                            }
+                        }
+                    }
+                    proj_roots(base, out);
+                }
+                Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| proj_roots(a, out)),
+                Ty::Array(e) => proj_roots(e, out),
+                _ => {}
+            }
+        }
+        let mut group: Vec<usize> = (0..params.len()).collect();
+        fn find(g: &mut [usize], i: usize) -> usize {
+            let mut r = i;
+            while g[r] != r {
+                r = g[r];
+            }
+            g[i] = r;
+            r
+        }
+        let mut tied = vec![false; params.len()];
+        for (i, p) in params.iter().enumerate() {
+            if anchors.contains_key(&i) {
+                continue;
+            }
+            let mut roots = Vec::new();
+            proj_roots(&p.ty, &mut roots);
+            for head in roots {
+                let Some(k) = params.iter().position(|q| q.local.0 == head).filter(|&k| k != i) else { continue };
+                let (a, b) = (find(&mut group, i), find(&mut group, k));
+                group[a.max(b)] = a.min(b);
+                tied[i] = true;
+                tied[k] = true;
+            }
+        }
+        let keeps = |i: usize| anchors.contains_key(&i) || holds.iter().any(|(a, b)| *a == i || *b == i) || borrowed.contains(&params[i].local.0);
+        let mut out: Vec<Option<usize>> = (0..params.len()).map(|i| tied[i].then(|| find(&mut group, i))).collect();
+        let kept: Vec<usize> = (0..params.len()).filter(|&i| tied[i] && keeps(i)).filter_map(|i| out[i]).collect();
+        for o in out.iter_mut() {
+            if o.is_some_and(|g| kept.contains(&g)) {
+                *o = None;
+            }
+        }
+        out
+    }
+
     /// The lifetime a signature names when its result borrows, and the
     /// parameters it ties: `None` when elision says it (one reference in).
     fn ret_lifetime(&self, params: &[Param], ret: &Ty, borrows: &[usize], receiver: bool) -> Option<(String, Vec<String>)> {
@@ -1442,6 +1504,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // two handles may coincide.
         let anchors: std::collections::HashMap<usize, usize> =
             if loc { std::collections::HashMap::new() } else { salvo_core::ir::sig::ref_anchors(self.s.slotted.of_fn(f)).into_iter().collect() };
+        let rooted_in = if loc { vec![None; params.len()] } else { self.params_rooted_in(&params, &anchors, &f.holds, lt.as_ref().map(|(_, b)| b.as_slice()).unwrap_or(&[])) };
         for (i, p) in params.iter().enumerate() {
             let n = rs_ident(&p.local.0);
             if let Some(&k) = anchors.get(&i) {
@@ -1485,6 +1548,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     }
                     self.f.lt = Some(l);
                 }
+            }
+            // [rs-proj-lends] So does a parameter whose type names another as
+            // a root (`h: Mut List<Str in mine>`), one lifetime per group.
+            if let Some(g) = rooted_in[i] {
+                let l = format!("'r{g}_");
+                if !tps.contains(&l) {
+                    tps.insert(0, l.clone());
+                }
+                self.f.lt = Some(l);
             }
             let pos = if stores { FnPos::Owned } else if implicit || recv.is_some() { FnPos::DynParam } else { FnPos::Param };
             let mut t = self.param_ty(p, pos);

@@ -2551,13 +2551,12 @@ Conventions:
   use [fate-move-mode]. The binding is a view of the field, never a move:
   `t` stays usable, a write to `t.name` (or `t`) ends it, a sibling's
   spares it, and it cannot be given away (`proj-consume:moved`). A `Mut`
-  value is viewed read-only (`let k: in t = t.cells` over a `Mut
-  List<Int>` field is `List<Int> in t`; W2's call), so a write through it,
-  which would take the field, is refused as through any read-only view.
-  The same for a nested path (`o.inner.name`) and a tuple position
-  (`p.1`, `Str in p`), and at `const`. Implementation:
-  `Checker::view_of_place` (shared with `place_binding_view`, `read_only`
-  set), called from `reroot_let` where the value has no root position.
+  field is viewed writable, as over a parameter (H1, W3: `let k: in t =
+  t.cells` over a `Mut List<Int>` field is `Mut List<Int> in t`, and
+  `add(k, 2)` writes `t.cells`; W2 had made it read-only). The same for a
+  nested path (`o.inner.name`) and a tuple position (`p.1`, `Str in p`),
+  and at `const`. Implementation: `Checker::field_view` (the one path
+  [proj-local] states), whose view `reroot_let` re-roots.
   **A written root names a local** (G4, W2): a root of a `let`/`const`
   annotation, full or roots-only, that names no local or parameter in
   scope (nor a slot of the enclosing signature, which the body names
@@ -2591,8 +2590,17 @@ Conventions:
   through `w`), and a result that holds the views (`pass(xs: List<Str in
   ?r>) -> List<Str in ?r>`) is in their roots, so a change to them
   poisons it. A view struct moves the same way (`count_it(it)` with `it:
-  It(?i)`). A call that could keep it elsewhere (`stash(xs, out: Mut
-  List<List<Str in ?r>>)`) and a store (`add(h, out)`) stay the S1 error.
+  It(?i)`). **Stored where the store's type names the views' roots**
+  (user decision H2, 2026-11-27; built in W3) it moves too: `add(h, out)`
+  with `h: Mut List<List<Str in mine>>`, `stash(out, keepers)` and a
+  map's `put` into a value type naming `mine`. Every other parameter the
+  callee may write that names the same type variables or slots must be
+  given a parameter, or a local linked to each root, whose type names
+  them (`moves_into_declared_stores`, `Checker::declares_lend_of`); a fn
+  parameter never counts, and the result guard above holds. A struct
+  literal's field typed so (`Shelf(mine) { names: out }`) took it already.
+  A call that could keep it elsewhere (`apply(out, g)`, a writable element
+  of a read-only list) stays the S1 error.
   The checker records the move of a local bound from a holder with
   `DerivedUse::carries`, which the flow pass reads as a move that takes
   the borrows along (`derived_uses`). **In a tuple** (G4, W2), an
@@ -13072,6 +13080,24 @@ between endpoints and delivers what arrives into the scheduler.
     accepted by borrowck [rs-borrows]. Not through an index: `eatl(xs[0].tags)`
     of an owned `xs: Array<Rec>` emits a move out of an index, E0507 (an open
     defect, ROADMAP 0q).
+  * **Immutable data is copied, and a copy while a view reads the place is
+    refused** (user decision H3, 2026-11-27: "it should be refused with the
+    fix being an explicit copy()"; built in W3). A consuming position given
+    a field of immutable data (`eat(t.name)`, `t` an owned local or any
+    parameter) takes a copy and leaves the place (the free clone-vs-share
+    latitude: `eat(t.name)` then `size(t.name)` stays legal). A view or
+    alias of that place, or of a place inside it, read after the copy is
+    `fate-partial-move:viewed-copy`, naming the written copy
+    (`eat(copy(t.name))`): `let n: in t = t.name` (or `let n = t.name`),
+    `eat(t.name)`, `size(n)`. The owner and bindings of a wider place stand
+    (`let u = t` stays readable), as does a sibling's view. The checker
+    records the copy (`Checked::copied_moves`, from `projection_move`), and
+    the flow pass poisons what is linked at or below the place
+    (`Walker::below_only`, event "copied"). A whole owned local moved while
+    an alias reads it was already refused (`fate-poison:shared-root`), and
+    a `Mut` field moved is a real partial move, which poisons its views.
+    Rust still clones the field at such a call (the copy is what Salvo
+    means there); only the silent copy under a live view is gone.
 * [fate-lambda] Lambdas are ordinary values under shared fate (decision
   L4a, 2026-09-02): a lambda's relationship to the variables it
   captures is classified from its body, and the contract binds at
@@ -13789,8 +13815,24 @@ between endpoints and delivers what arrives into the scheduler.
       assignment refused to such a local is `proj-local:place-bound`,
       which names the place, `copy(…)` where an owned value was given, and
       the annotation that would hold the value.
-      Implementation: `Checker::place_binding_view` in the `Let` arm of
-      `check_stmt`; `place_bound` for the message.
+      **One path for a parameter's field and an owned local's** (user
+      decision H1, 2026-11-27: "the behavior for parameters and local
+      should re-use the same machinery as much as possible in order to
+      avoid divergences like this"; built in W3): `Checker::field_view`
+      decides a field view's type, qualifiers and roots wherever the field
+      is, for an unannotated binding, a roots-only annotation
+      [let-in-roots] and a full annotation writing a projection alike. The
+      one input that differs is whether an *unannotated* binding may take
+      ownership (`may_take_ownership`): over an owned local's field it is
+      use-decided and keeps the field's type; a written root makes any
+      binding a view. So `let j: Mut List<Int> in t = t.cells` is a
+      writable view over a parameter and an owned local both (before W3 it
+      was `proj-handle:annotation-not-ref` over either, and the roots-only
+      `let k: in t = t.cells` over an owned local was read-only), and the
+      supertype check below reads the same view. The check data pairs every
+      case (`places/field_views.sv`, a parameter's and an owned local's
+      twin). Implementation: `Checker::field_view` and `view_of_place` in
+      the `Let` arm of `check_stmt`; `place_bound` for the message.
     * **A root written inside a local's type arguments is a declared lend**
       (2026-11-18): `let views: Mut List<Str in xs> = Mut List()` links
       `views` to `xs` from its declaration (`nested_written_roots`), so a
@@ -13813,7 +13855,8 @@ between endpoints and delivers what arrives into the scheduler.
       also in the place it reads, so `let w: (A in v) | (B in v) = v`
       over a projection `v` of `l` is accepted; a field of an owned local
       is where it is too (G2, W2: `let m: Str in t.note = t.name` is
-      refused, naming `t.name`; `Checker::view_of_place`). A value whose
+      refused, naming `t.name`; the value is the view `field_view` makes,
+      the one the binding gets). A value whose
       type does not say where it is (a slot, a temporary) is still left
       to its fate links. A `return` keeps the link check
       [proj-readonly-return], which already refuses a sibling field and
@@ -14753,14 +14796,25 @@ between endpoints and delivers what arrives into the scheduler.
     virtual_binds`): at each event it takes the candidates from the links
     standing on that path (`flow::virtual_candidates` — at a call whose
     callee declared its fields, `FlowMutation::fields`, every binding
-    linked to the root at a field path; and the contents spares below),
+    linked to the root at a field path; the contents spares below did too
+    until H4 retired them),
     and keeps the ones still live after the event and whose binding has
     not taken ownership on that path [fate-move-mode]. (The checker
     recorded the candidates until the pipeline record D3.5(b), and the walk's
     consumption marking said which survived until R8 piece 8.) (The first attempt at
     this rung relaxed poison for *any* field path and broke that parity;
     COMPLETED.md's log (rung ⑤) keeps the probe.)
-  * **v2 (built 2026-09-25): contents versus replacement.** A **contents**
+  * **The contents spare is retired** (user decision H4, 2026-11-27; built
+    in W3): a write to a `Mut` field's contents through its owner
+    (`add(t.cells, 3)`, a call declaring `=> t.cells: Mut`) ends a live
+    view or alias of the field (`k` of `let k = t.cells`), for a
+    parameter's field and an owned local's alike, as a replacement does. A
+    write through the view itself (`add(k, 3)`) spares it (the acting
+    handle), and a write to a sibling field spares it. Rust refused the
+    view's case at lowering (`rs-mut-field:borrow-live`) while Kotlin
+    shared the list; the refusal is now the checker's
+    (`fate-poison:shared-root`). The bullet below is the record of v2.
+  * **v2 (built 2026-09-25, retired by H4): contents versus replacement.** A **contents**
     mutation (`=> h.tags: Mut`, and any call mutating through the place)
     leaves the mutated thing's own storage in place, so a derivation that
     *is* that thing — an inline handle at exactly the event's path —

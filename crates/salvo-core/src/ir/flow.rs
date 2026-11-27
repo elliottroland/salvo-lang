@@ -317,6 +317,18 @@ pub fn event_text(source: &str) -> String {
     out
 }
 
+/// [fate-partial-move] What still reads a place copied away
+/// (`PoisonUse::Copied`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CopiedSubject {
+    /// The local reporting it.
+    Local,
+    /// A `for`'s pass over the place.
+    Loop,
+    /// A handler a `use` bound over it.
+    Handler,
+}
+
 /// [fate-poison] Why a read of a value that is not moved itself is a use of
 /// a value that is gone.
 #[derive(Clone, Debug, PartialEq)]
@@ -333,6 +345,11 @@ pub enum PoisonUse {
     /// [fate-held] A call through a handler a `use` bound, after `root`,
     /// which the handler holds, was `event`.
     Handler { root: String, event: &'static str },
+    /// [fate-partial-move] The value views `place`, whose immutable data
+    /// was then handed to a consuming position as a copy; `remedy` is the
+    /// copy written out. `subject` says what still reads it: a local, a
+    /// loop's pass, a handler.
+    Copied { subject: CopiedSubject, place: String, remedy: String },
 }
 
 /// [fate-partial-move] What a use of a partially moved value read, and
@@ -397,6 +414,14 @@ fn poison_message(x: &str, p: &PoisonUse, at: &str) -> Message {
         PoisonUse::Shared { root, event } => messages::fate_poison_shared_root(&x, root, event, &at),
         PoisonUse::LoopSource { root, event } => messages::fate_poison_loop_source(&written_name(root), event, &at),
         PoisonUse::Handler { root, event } => messages::fate_poison_handler(&written_name(root), event, &at),
+        PoisonUse::Copied { subject, place, remedy } => {
+            let subject = match subject {
+                CopiedSubject::Local => format!("`{x}` cannot be used here: it views"),
+                CopiedSubject::Loop => "this loop cannot take its next step: its pass views".to_string(),
+                CopiedSubject::Handler => "this call cannot reach its handler: the handler holds a view of".to_string(),
+            };
+            messages::fate_partial_move_viewed_copy(&subject, place, &at, remedy)
+        }
     }
 }
 
@@ -780,6 +805,10 @@ struct Walker<'f> {
     /// [proj-query] [proj-assert] Each probe, by its span, as the latest walk
     /// to reach it found it.
     probes: HashMap<Span, Probe>,
+    /// [fate-partial-move] Poisoning for a copy of immutable data handed to
+    /// a consuming position: only what views the place itself, or a place
+    /// inside it, is ended (the place and its owner stay readable).
+    below_only: bool,
 }
 
 impl<'f> Walker<'f> {
@@ -833,7 +862,7 @@ impl<'f> Walker<'f> {
             if !self.reported.insert(span) {
                 return true;
             }
-            let poison = PoisonUse::Handler { root, event };
+            let poison = self.copied_poison(CopiedSubject::Handler, event, gone.span).unwrap_or(PoisonUse::Handler { root, event });
             let message = poison_message(&written, &poison, "");
             self.out.push(FlowDiagnostic { poison: Some(poison), ..FlowDiagnostic::new(span, message, written, gone.span) });
             return true;
@@ -848,7 +877,7 @@ impl<'f> Walker<'f> {
         // move-mode binding took: the checker's two-site messages.
         let poison = match gone.why {
             Why::Moved => None,
-            Why::Poisoned { root, event } => Some(PoisonUse::Shared { root, event }),
+            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
             Why::BoundAway { binding } => Some(PoisonUse::BoundAway { binding }),
         };
         let message = match &poison {
@@ -980,11 +1009,10 @@ impl<'f> Walker<'f> {
     /// [fate-poison] An event on `root` at `path`: every other local linked
     /// to it at an overlapping path [fate-field-disjoint] is poisoned. A
     /// mutation (the checker's `record_mutation`) names what it spares: the
-    /// acting handle, a handle to the mutated thing itself under a contents
-    /// mutation [deduce-field], and the handles proven apart
-    /// [fate-elem-distinct].
+    /// acting handle and the handles proven apart [fate-elem-distinct]. A
+    /// contents mutation through the owner ends a view of the mutated thing
+    /// itself, as any write does [deduce-field].
     fn poison(&self, root: &str, path: Option<&[crate::place::Step]>, event: &'static str, span: Span, m: Option<&FlowMutation>, moved: &mut Moved) {
-        let contents_only = m.is_some_and(|m| m.contents_only);
         // Each victim with the links the event reaches.
         let victims: Vec<(String, Vec<FlowLink>)> = moved
             .links
@@ -1001,6 +1029,9 @@ impl<'f> Walker<'f> {
                         if l.root != root || !overlaps_opt(l.path.as_deref(), path) {
                             return false;
                         }
+                        if self.below_only && !matches!((path, l.path.as_deref()), (Some(ev), Some(link)) if is_prefix(ev, link)) {
+                            return false;
+                        }
                         if l.fn_held {
                             return true;
                         }
@@ -1013,15 +1044,6 @@ impl<'f> Walker<'f> {
                         if v.starts_with(PASS) && m.is_some_and(|m| m.shape_kept) {
                             if let (Some(link), Some(ev)) = (l.path.as_deref(), path) {
                                 if is_prefix(link, ev) {
-                                    return false;
-                                }
-                            }
-                        }
-                        // A contents mutation spares an inline handle at
-                        // exactly the mutated place.
-                        if contents_only && !l.crosses {
-                            if let (Some(link), Some(ev)) = (l.path.as_deref(), path) {
-                                if !link.is_empty() && link == ev {
                                     return false;
                                 }
                             }
@@ -1219,7 +1241,7 @@ impl<'f> Walker<'f> {
             return true;
         }
         let poison = match gone.why {
-            Why::Poisoned { root, event } => Some(PoisonUse::Shared { root, event }),
+            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
             _ => None,
         };
         let message = match &poison {
@@ -1256,7 +1278,7 @@ impl<'f> Walker<'f> {
             return true;
         }
         let poison = match gone.why {
-            Why::Poisoned { root, event } => Some(PoisonUse::Shared { root, event }),
+            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
             _ => None,
         };
         let message = match &poison {
@@ -1265,6 +1287,20 @@ impl<'f> Walker<'f> {
         };
         self.out.push(FlowDiagnostic { poison, ..FlowDiagnostic::new(span, message, written, gone.span) });
         true
+    }
+
+    /// [fate-poison] [fate-partial-move] What a poisoned read reports: the
+    /// root's event, or a copy of immutable data the read's view was handed
+    /// over as (`event` "copied", at `at`).
+    fn shared_poison(&self, root: String, event: &'static str, at: Span) -> PoisonUse {
+        self.copied_poison(CopiedSubject::Local, event, at).unwrap_or(PoisonUse::Shared { root, event })
+    }
+
+    /// [fate-partial-move] A poisoned read whose event is a copy of
+    /// immutable data (`event` "copied", at `at`), as `subject` reads it.
+    fn copied_poison(&self, subject: CopiedSubject, event: &'static str, at: Span) -> Option<PoisonUse> {
+        let (place, remedy) = self.fate.and_then(|f| f.copied_moves.get(&at)).filter(|_| event == "copied")?;
+        Some(PoisonUse::Copied { subject, place: place.clone(), remedy: remedy.clone() })
     }
 
     /// [fate-poison] The mutation events the checker placed at `span`.
@@ -1431,12 +1467,10 @@ impl<'f> Walker<'f> {
 
     /// [deduce-field] The bindings the mutation events at `span` may leave
     /// as virtual places, by stamp, with the place and — a fields-declaring
-    /// call's survivor — the local that must still be live: a link the
-    /// contents rule spares (an inline handle at exactly a contents
-    /// mutation's path), and, at a call that declared which fields it
-    /// mutates, every link to its root at a field path. In Rust neither can
-    /// be a live borrow across the event (the place is named, or the whole
-    /// value lent `&mut`), and re-reading an unreplaced field yields the
+    /// call's survivor — the local that must still be live: at a call that
+    /// declared which fields it mutates, every link to its root at a field
+    /// path. In Rust it cannot be a live borrow across the event (the whole
+    /// value is lent `&mut`), and re-reading an unreplaced field yields the
     /// object Kotlin's binding holds [backend-parity].
     fn virtual_candidates(&self, span: Span, moved: &Moved) -> Vec<(crate::check::Key, String, Option<String>)> {
         let mut out: Vec<(crate::check::Key, String, Option<String>)> = Vec::new();
@@ -1454,13 +1488,6 @@ impl<'f> Walker<'f> {
                         }
                         place
                     };
-                    let spared = ev.contents_only && !l.crosses && !path.is_empty() && ev.path.as_deref() == Some(path);
-                    if spared {
-                        let c = (l.stamp, place(), None);
-                        if !out.contains(&c) {
-                            out.push(c);
-                        }
-                    }
                     if ev.fields && !path.is_empty() && path.iter().all(|s| matches!(s, crate::place::Step::Field(_))) {
                         let c = (l.stamp, place(), Some(v.clone()));
                         if !out.contains(&c) {
@@ -1931,7 +1958,8 @@ impl<'f> Walker<'f> {
         if !self.reported.insert(span) {
             return;
         }
-        let poison = PoisonUse::LoopSource { root: written.clone(), event };
+        let event = *event;
+        let poison = self.copied_poison(CopiedSubject::Loop, event, gone.span).unwrap_or(PoisonUse::LoopSource { root: written.clone(), event });
         let message = poison_message(&written, &poison, "");
         self.out.push(FlowDiagnostic { poison: Some(poison), ..FlowDiagnostic::new(span, message, written, gone.span) });
     }
@@ -1999,6 +2027,15 @@ impl<'f> Walker<'f> {
                     // [fate-partial-move] A projection moved out of its root:
                     // the checker records the place, not the variable.
                     self.mark_part_moved(&place.root.0, &place.steps, e.span, moved);
+                } else if self.fate.is_some_and(|f| f.copied_moves.contains_key(&e.span)) {
+                    // [fate-partial-move] A copy of immutable data handed to a
+                    // consuming position ends what views the place: a later
+                    // read of such a view is refused, naming `copy(…)`.
+                    self.below_only = true;
+                    for (r, p) in self.event_roots(&place.root.0, &place.steps, moved) {
+                        self.poison(&r, p.as_deref(), "copied", e.span, None, moved);
+                    }
+                    self.below_only = false;
                 }
                 Flow::FallsThrough
             }

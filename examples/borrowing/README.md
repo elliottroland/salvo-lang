@@ -72,10 +72,10 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
    handles **beside the container they came from**.
 5. **Which field a call touches.** `spend`'s clause says `=> camp.supplies: Mut`
    — the mutation lands on that field alone, so `let banners = camp.banners`
-   survives the call. `hoist` then mutates the *contents* of `banners`
-   (`=> camp.banners: Mut`), which leaves that list's storage identity intact,
-   so the handle sees the new banner. The other half of the distinction is
-   `=> !camp.banners`: the field is **replaced**, and every handle to it falls.
+   survives the call. `hoist` then writes the *contents* of `banners`
+   (`=> camp.banners: Mut`), which ends the handle, as any write through the
+   owner ends what views the place it writes; the program reads
+   `camp.banners` again to see the new banner.
    Where nothing is written, the field set is inferred from the body — the
    precision is the default, not a reward for annotating.
 
@@ -194,9 +194,10 @@ Rust refuses is *using* either result alongside the container, which is §2.
   `filter::<ListIter<Fighter>, &Fighter>(&mut pass, …)` — the element type
   *is* `&Fighter`, so no element was copied to build the result.
 - **The surviving field handle disappeared.** `let banners = camp.banners` has
-  no binding in the Rust at all: its one use reads `camp.banners` where it
-  stands — a *virtual place* — which is exactly the object the Kotlin binding
-  holds. That equality is why the rule is allowed to spare the handle.
+  no binding in the Rust at all: its one use, after `spend`, reads
+  `camp.banners` where it stands — a *virtual place* — which is exactly the
+  object the Kotlin binding holds. That equality is why the rule is allowed
+  to spare the handle across a call that wrote another field.
 - **Kotlin needed none of it.** `kotlin/main.kt` has no positions and no
   locators, keeps `val banners = camp.banners` as an ordinary binding, and the
   one `copy` in the source vanished (`names.add(ada.name)` — duplicating a

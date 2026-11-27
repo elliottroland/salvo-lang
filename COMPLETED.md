@@ -159,6 +159,128 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — One view path for fields of parameters and locals; lists of views stored, hidden copies refused, owner writes end views (W3 of the 2026-11-27 batch; [proj-local] [let-in-roots] [proj-local-holder] [fate-partial-move] [deduce-field] [rs-mut-field] [rs-proj-lends])
+
+User decisions (batch 5, 2026-11-27), verbatim from the batch notes:
+
+- **H1** a view of a field of an owned local keeps the field's qualifiers,
+  exactly as for a parameter (user: "I thought the suggested fix is
+  already the intended behavior defined for function parameters").
+  Verified today: `fn param(t: Mut Grid) { let j: in t = t.cells }` →
+  `Mut List<Int> in t`, `add(j, 2)` accepted; but `let t = Mut Grid {…};
+  let k: in t = t.cells` → `List<Int> in t` (Mut dropped) and `let j: Mut
+  List<Int> in t = t.cells` refused ("the value has no place to write
+  through … this binding would be a copy"). After: the local case equals
+  the parameter case (`Mut List<Int> in t`, writable, `add(k, 2)`
+  accepted; the full annotation accepted). Find why the paths differ and
+  make them one. **User, 2026-11-27: "the behavior for parameters and
+  local should re-use the same machinery as much as possible in order to
+  avoid divergences like this. In doing this fix, we should also merge the
+  machinery they use."** So H1 is a merge: one code path decides a field
+  view's type, qualifiers and roots for a parameter's field and an owned
+  local's field alike; the only thing that may differ is whether an
+  UNANNOTATED binding of an owned local's field is use-decided (may take
+  ownership) — that decision feeds the same path, it does not fork it.
+  Audit the neighbouring places where parameters and owned locals take
+  separate paths for the same question (view typing, written-root checks,
+  supertype check, fate links of field views, `Mut`-field writes) and
+  merge what answers the same question; list what you merged and what
+  stays separate with the reason.
+- **H2** storing a container of views is accepted where the store's type
+  names the views' root: `add(h, out)` with `h: Mut List<List<Str in
+  mine>>` (or similar) and `out = filter(mine, keep)` (W2 found it
+  refused) — the store-side counterpart of W2's G3.
+- **H3** a move that would silently be a copy is refused: `eat(t.name)`
+  (a consuming call) while a view or alias of `t.name` is still read
+  afterwards is accepted today and Rust emits `.clone()`. User: "it
+  should be refused with the fix being an explicit copy()" — the message
+  suggests `eat(copy(t.name))`.
+- **H4** a write to a `Mut` field's contents through its owner
+  (`add(t.cells, 3)`) ends a live whole-field view (`k` viewing
+  `t.cells`), for owned locals and parameters alike (W2 found it does
+  not; Rust refuses at lowering, Kotlin shares the list).
+
+What was built:
+
+- **H1, the merge.** `Checker::field_view(pattern, value, links,
+  declared, written)` is the one path a field binding becomes a view by;
+  `view_of_place` lost its `read_only` flag, `place_binding_view` is gone,
+  and `reroot_let` no longer makes a view of its own. The three `let`
+  forms call it: unannotated (`written` false: a view only where the
+  binding cannot take ownership), roots-only and a full annotation that
+  presents a projection (`written` true, before the `ref`-annotation
+  check, so `let j: Mut List<Int> in t = t.cells` is the writable view
+  over a parameter and an owned local alike — it was refused over both).
+  The binding is lent the place (`Held` convert) on the same condition
+  for all three. **Merged**: view typing (one function, `Mut` kept);
+  the written-root supertype check (`refuse_root_outside` reads the view
+  the binding gets, where parameters went through `place_binding_view`
+  and locals through `view_of_place(read_only)`); the full annotation's
+  `ref` check (both see the view); contents writes through the owner (one
+  poison rule, H4); the copy refusal (H3, whatever owns the field).
+  **Already one, left so**: the fate links of a field view
+  (`links_for_value`), the holder rules ([proj-local-holder] through
+  `may_take_ownership`'s held-link filter). **Separate, with reason**:
+  `may_take_ownership` (the allowed difference: an unannotated binding of
+  an owned local's field is use-decided); `projection_move`'s kept-
+  parameter refusal of a `Mut` field moved out (`fate-move-mode`'s
+  kept-mutable error: the caller keeps a parameter, an owned local's field
+  really moves — ownership, not view typing); the Rust spelling of a kept
+  parameter (`&T`) versus a local (backend layer).
+- **H2.** At the consume site a holder (every link held and borrowed)
+  moves where `moves_into_declared_stores` (sharing `MovedReach` — the
+  type variables and slots a parameter is reached by, and the result
+  guard — with `moves_nowhere_but_result`) says every writable parameter
+  naming the same slot or type variable is given a parameter, or a local
+  linked to each root, whose type names them
+  (`Checker::declares_lend_of`); the result guard of
+  `moves_nowhere_but_result` holds, and a fn parameter never counts. The
+  move is a `carries` derived use, as G3's. A struct literal's field typed
+  with the root took it already.
+- **H3.** `projection_move`'s immutable branch records the copy
+  (`Checked::copied_moves`: the place and the written copy, `eat(copy(t.name))`
+  for a one-argument call, "`copy(t.name)` as `add`'s argument" for
+  several, `copy(t.name)` elsewhere); the builder puts it on
+  `FateFacts::copied_moves`; the flow pass poisons, with event "copied"
+  and `Walker::below_only`, only what is linked at or below the place,
+  and reports `fate-partial-move:viewed-copy` (new; `PoisonUse::Copied`,
+  whose `CopiedSubject` says whether a local, a loop's pass or a handler
+  still reads it). The clone Rust emits stays for the free copy.
+- **H4.** The contents spare is removed from `record_mutation`,
+  `flow::poison` and `flow::virtual_candidates`. Rust's
+  `mut_field_overlaps` reads a held place read as the place it borrows
+  and skips the wider type root, so a sibling write beside `let k: in t =
+  t.cells` renders.
+- **Rust, found on the way**: parameters whose types name one another as
+  a projection's root (`h: Mut List<List<Str in mine>>`) share a lifetime,
+  one per group (`params_rooted_in` in `decls.rs`, `'r<g>_`); it was E0106.
+- **Spec fix**: Deductions-and-Ownership.md's field-entry table said a
+  handle to a field survives a `=> e.rings: Mut` call; it ends now (H4),
+  and the page says so.
+- **Agent's calls / found, not fixed**: ROADMAP §0ce "W3's agent's calls"
+  and "Found by W3, not fixed". W2's call on the read-only owned-field
+  view and W2's two found items (the store, the field copy) are removed.
+- **Ids**: added `fate-partial-move:viewed-copy`; none retired.
+- **Examples**: `examples/borrowing` section 5 rewritten (the handle no
+  longer survives `hoist`; `expected.txt` has two lines for it).
+- **Docs**: LANGUAGE_SPEC `[proj-local]` (the one path), `[let-in-roots]`,
+  `[proj-local-holder]` (the store), `[fate-partial-move]` (the copy),
+  `[deduce-field]` (the spare retired); BACKEND_SPEC.rust `[rs-mut-field]`,
+  `[rs-proj-lends]`; Projections.md "When a binding is a projection".
+- **Tests**: check data `places/field_views.sv` (new: every case a
+  parameter/owned-local pair, the guard against the two drifting),
+  `places/let_roots.sv` (the writable owned-field view),
+  `places/local_widening.sv` (`stash` accepted), `deduce/fields.sv`,
+  `deduce/field_entries.sv`, `fate/derived.sv` (the spare's cases now
+  refused); `flow_tests.rs` (`poison_contents_ends`); run data
+  `handles/field_views.sv` (new, both backends),
+  `handles/mutable_element_handles.sv` (the spare's case deleted);
+  Rust emit data `handles/position_lists.sv` pins that a list of
+  positions takes no lifetime. Suite: 833 tests, warm nextest 833 green
+  in 3m32 (204s of tests; a first run found the IR golden of
+  `examples/borrowing` and a lifetime the grouping gave a list of
+  positions, both fixed); `modules/aws/check.sh` passes (1m41).
+
 ### 2026-11-27 — A written root over an owned local's field makes a view, and a container of views moves into a call (W2 of the 2026-11-27 batch; [let-in-roots] [proj-local] [proj-local-holder] [fate-position])
 
 User decisions (batch 4, 2026-11-27), verbatim from the batch notes:
@@ -57467,7 +57589,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 832 under `cargo nextest` on 2026-11-27, after V3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 833 under `cargo nextest` on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -58778,6 +58900,17 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **Rust's `peel_wrappers` does not peel `Held`** (2026-11-27, W3): a
+  view bound to a place reads `held(read t.cells)`, which `fresh_value`
+  takes for a fresh value, so `mut_field_overlaps` saw no borrow of the
+  place and fell back on the type's wider root (`in t`), refusing a
+  sibling write. Look through `Held` (`held_read_places`) wherever a
+  binding's borrowed place matters.
+- **A writable projection borrows nothing on Rust** (2026-11-27, W3): it
+  is a position (an index), so a lifetime tying a parameter of type
+  `Mut List<Mut Player in squad>` to `squad` is noise in a pinned
+  signature; only read-only projections are borrows (Projection-Rendering).
 
 - **A checker-only local is found by every by-name lookup** (2026-11-27,
   V3): declaring an alias's name as an ordinary `LocalVar` (for the

@@ -1025,7 +1025,15 @@ the blanket rule:
   The enclosing fn must keep the parameter (a consumed one has nothing a
   view could outlive — reported). Re-pointing entries
   (`v.items: in other`) tie a lifetime on the target struct and the
-  source parameters, and the assignment renders as a borrow.
+  source parameters, and the assignment renders as a borrow. Parameters
+  whose types name one another as a read-only projection's root (a
+  writable one is a position [rs-path]) share a lifetime,
+  one per group they form (`params_rooted_in`, named `'r<first index>_`):
+  `fn into(mine: List<Str>, h: Mut List<List<Str in mine>>)` is `pub fn
+  into<'r0_>(mine: &'r0_ Vec<String>, h: &mut Vec<Vec<&'r0_ str>>)` (W3;
+  it was E0106). A group holding a handle parameter, a re-pointing
+  entry's parameter or one the result borrows keeps the lifetime those
+  give it; a claim (`i: Idx(xs) Int`) ties nothing.
 * [rs-proj-arm] A union with a `proj` arm is an ordinary instantiation of
   the shared enum with a reference arm (`Union2<&'s T, Finished>`). At a
   call filling `?Next<It, T>` from a borrowing `next`, the element generic
@@ -1230,7 +1238,12 @@ the blanket rule:
     get(ts, 0) ?: …`) still used after a statement that writes the place or a
     place it overlaps (`poke(t)`; a write of a disjoint field, `t.tags`
     beside `let n = t.name`, is fine) is refused
-    (`rs-mut-field:borrow-live`). A closure bound in the block borrows its
+    (`rs-mut-field:borrow-live`). A view bound to the place it reads
+    (`held(read t.cells)`, `let k: in t = t.cells`) borrows that place, not
+    the wider root its type names, so a write of a sibling field (`t.name
+    = …`) while `k` is live renders (W3); a write of the field itself
+    through `t` ends `k` in the checker ([deduce-field], H4), so it never
+    reaches this check. A closure bound in the block borrows its
     captures for as long as it is used (`let h = () -> t.p.hp; poke(t);
     h()` is `borrow-live`, and so is `let q = t.p; let h = () -> q.hp`
     across `poke(t)`), and one that writes a capture is `aliased` where the

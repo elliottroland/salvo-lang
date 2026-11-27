@@ -296,8 +296,9 @@ fn in_a_lambda(mine: List<Str>) -> Int {
 
 //--- a_container_of_views_moves_into_a_call
 // [proj-local-holder] A list of views owned by its local moves into a
-// consuming parameter that can keep it nowhere but in the call's result:
-// the views go with it, and a result holding them is in what they are in.
+// consuming parameter that can keep it nowhere but in the call's result, or
+// in a store whose type names the views' roots: the views go with it, and a
+// result holding them is in what they are in.
 fn keep(s: Str) -> Bool { return size(s) > 1 }
 fn take(xs: List<Str in ?r>) -> Int => !xs { return size(xs) }
 fn pass(xs: List<Str in ?r>) -> List<Str in ?r> => !xs { return xs }
@@ -341,11 +342,12 @@ fn rebound_the_result_holds_the_views() -> Int {
     return size(r)
 }
 
-fn a_call_that_could_keep_it_elsewhere_is_refused(mine: List<Str>) -> Int {
+// A store whose type names the views' root takes them (`keepers` holds
+// lists of views of `mine`, and is linked to it).
+fn a_store_declaring_the_roots_takes_it(mine: List<Str>) -> Int {
     let keepers = Mut List<List<Str in mine>>()
     let out = filter(mine, keep)
-    //~ error[fate-derived-readonly:shares-fate]
-    return stash(out, keepers)
+    return stash(out, keepers) + size(keepers)
 }
 
 fn a_view_moves_into_a_consuming_call(xs: List<Str>) -> Int {

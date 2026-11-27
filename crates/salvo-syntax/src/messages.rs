@@ -6071,6 +6071,11 @@ messages! {
         "`{place}` cannot be used here: `{moved}` was moved out of `{root}`{at}, and this reads the same data; \
          `copy` at the site that moved it to keep this readable"
     );
+    /// A use of a view of a place whose immutable data was handed to a consuming position, which only a copy can take while the view lives; `at` names the move (" at line 3"), or is empty.
+    fate_partial_move_viewed_copy = "fate-partial-move:viewed-copy" (subject: &dyn std::fmt::Display, place: &dyn std::fmt::Display, at: &dyn std::fmt::Display, remedy: &dyn std::fmt::Display) => format!(
+        "{subject} `{place}`, which was moved{at} while it is still read, so the move would silently be a copy; \
+         write the copy out ({remedy}) to keep reading it"
+    );
     /// A use as a whole of a value something was moved out of; `at` names the move (" at line 3"), or is empty.
     fate_partial_move_whole_use = "fate-partial-move:whole-use" (root: &dyn std::fmt::Display, moved: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
         "`{root}` cannot be used as a whole here: `{moved}` was moved out of it{at}, so part of the value is gone; \

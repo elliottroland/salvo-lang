@@ -59,29 +59,6 @@ fn main() [use] {
 //= lt
 //= 21
 
-//--- a_contents_mutation_handle
-
-struct Ring { power: Int }
-struct Entity canbe Mut {
-    hp: Int,
-    rings: Mut List<Ring>
-}
-
-fn add_ring(e: Mut Entity) -> None => e.rings: Mut {
-    add(e.rings, Ring { power: 7 })
-}
-
-fn main() [use] {
-    use StdConsole()
-    let e = Mut Entity { hp: 20, rings: Mut List(Ring { power: 3 }) }
-    let rings = e.rings
-    add_ring(e)
-    // The handle names the very list that grew: 2 on both backends.
-    println("${size(rings)} ${size(e.rings)}")
-}
-//= stdout
-//= 2 2
-
 //--- a_copy_of_a_pick_over_a_temporary
 
 struct Box {

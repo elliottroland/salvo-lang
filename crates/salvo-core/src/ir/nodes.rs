@@ -471,6 +471,10 @@ pub struct FateFacts {
     /// [fate-move-mode] The reads that move data out of a projection, by
     /// span, each with the root local of the place it projects.
     pub projection_moves: std::collections::HashMap<Span, String>,
+    /// [fate-partial-move] The reads handing a copy of immutable data to a
+    /// consuming position (`Checked::copied_moves`), by span: the place as
+    /// written and the written copy the message names.
+    pub copied_moves: std::collections::HashMap<Span, (String, String)>,
     /// [fate-move-mode] An `is` or `when` binding's own links (the
     /// checker's), by the statement binding it: its `Narrow`, or the `Let`
     /// dropping the narrowed value's `Mut`. The binding is the subject's
