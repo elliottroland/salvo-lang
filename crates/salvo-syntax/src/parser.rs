@@ -122,10 +122,6 @@ pub struct Parser<'s> {
     /// [stmt-line] Where the statement being parsed by `parse_block_stmt`
     /// begins: the start of a terminal `...` head's text.
     stmt_start: u32,
-    /// [expr-scope] How many `scope` bodies enclose the parser: inside one a
-    /// leading-dot `.name` is the scoped subject's member, and a
-    /// newline-leading `.` at the statement's own column begins a statement.
-    scope_depth: u32,
     /// [elvis-wrap] Suppresses the forward `?:`'s line-wrap: set while parsing
     /// a nested right side (a `return`/escape value) so a next-line `?:` is
     /// left for the *enclosing* elvis chain to pick up, bracketing everything
@@ -287,9 +283,9 @@ pub const BY_WORD: &str = "by";
 /// the bang and parens of `assert!`/`unreachable!` [assert-fn].
 pub const REFUSE_FORM: &str = "refuse";
 
-/// [expr-scope] `scope x { … }`: a keyword only at a statement's start, with
-/// its subject after it on the line.
-pub const SCOPE_WORD: &str = "scope";
+/// [alias] `alias { str, pos } = parsing`: a keyword only at a statement's
+/// start, before what it names.
+pub const ALIAS_WORD: &str = "alias";
 
 /// [actor-mailbox] The contextual name of an actor handler's settings slot:
 /// `mailbox { capacity: 16 }` (user decision 2026-09-16). Contextual like every
@@ -347,7 +343,6 @@ impl<'s> Parser<'s> {
             in_stmt_expr: false,
             pending_terminal_lambda: None,
             stmt_start: 0,
-            scope_depth: 0,
             elvis_no_wrap: false,
             field_tuples: Vec::new(),
         }
@@ -5101,10 +5096,6 @@ impl<'s> Parser<'s> {
                 && matches!(self.peek_at(2).kind, TokenKind::Int { .. })
                 && matches!(self.peek_at(3).kind, TokenKind::Comma | TokenKind::RParen));
         let value_first = matches!(self.peek_at(1).kind, TokenKind::Question)
-            // [expr-scope] `Idx(.str)` inside a `scope`.
-            || (self.scope_depth > 0
-                && matches!(self.peek_at(1).kind, TokenKind::Dot)
-                && matches!(&self.peek_at(2).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase())))
             || (matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
                 && matches!(
                     self.peek_at(2).kind,
@@ -5304,20 +5295,12 @@ impl<'s> Parser<'s> {
                 // possibly a field chain. Parsed here because
                 // `parse_type` reads a dot after a lowercase name as
                 // nothing (types are uppercase [name-casing]).
-                // [expr-scope] Inside a `scope`, `.str` is a place off the
-                // scoped subject (`Idx(.str)`), kept with its dot for the
-                // expansion to write the subject in.
-                let scoped_dot = self.scope_depth > 0
-                    && matches!(self.peek().kind, TokenKind::Dot)
-                    && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()));
-                if scoped_dot
-                    || matches!(&self.peek().kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
-                        && matches!(self.peek_at(1).kind, TokenKind::Dot)
+                if matches!(&self.peek().kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()))
+                    && matches!(self.peek_at(1).kind, TokenKind::Dot)
                 {
-                    let dot = scoped_dot.then(|| self.bump().span);
                     let head = self.ident()?;
-                    let mut path = if dot.is_some() { format!(".{}", head.name) } else { head.name.clone() };
-                    let start_span = dot.unwrap_or(head.span);
+                    let mut path = head.name.clone();
+                    let start_span = head.span;
                     let mut end_span = head.span;
                     while self.eat(&TokenKind::Dot).is_some() {
                         let part = self.ident()?;
@@ -5546,12 +5529,6 @@ impl<'s> Parser<'s> {
         self.allow_terminal = true;
         self.in_stmt_expr = true;
         let start = self.peek().span.start;
-        // [expr-scope] A leading `.` continues the line before it, so a
-        // statement never begins with one; inside a scope the one that
-        // could (the block's first) is refused, naming the remedy.
-        if self.scope_depth > 0 && self.at(&TokenKind::Dot) {
-            self.error(messages::expr_scope_leading_dot(), self.peek().span);
-        }
         let saved_start = std::mem::replace(&mut self.stmt_start, start);
         let mut stmt = self.parse_stmt();
         self.allow_terminal = false;
@@ -5768,10 +5745,10 @@ impl<'s> Parser<'s> {
             }
             // [fn-rename] In force from here to the end of the block.
             TokenKind::KwRename => self.parse_rename().map(Stmt::Rename),
-            // [expr-scope] `scope x { … }`: a contextual keyword, read only at
-            // a statement's start with its subject on its line, so `scope`
-            // stays an ordinary name everywhere else.
-            TokenKind::Ident(w) if w == SCOPE_WORD && self.scope_follows() => self.parse_scope(),
+            // [alias] `alias { str, pos } = parsing` / `alias str = parsing.str`:
+            // a contextual keyword, read only at a statement's start before
+            // what it names, so `alias` stays an ordinary name everywhere else.
+            TokenKind::Ident(w) if w == ALIAS_WORD && self.alias_follows() => self.parse_alias(),
             // [loop-do] A statement only, so it is read here and nowhere in
             // `parse_primary`.
             TokenKind::KwDo => self.parse_do().map(Stmt::Expr),
@@ -7965,8 +7942,7 @@ impl<'s> Parser<'s> {
     /// the same rule the elvis operator follows [elvis-wrap]. So
     /// `a ?: b\n    .m()` is `(a ?: b).m()`, and a wrapped method chain
     /// `x\n    .a()\n    .b()` is `((x).a()).b()`. Nothing in Salvo starts a
-    /// statement with `.`, inside a `scope` or not [expr-scope], so a leading
-    /// dot is unambiguous. Applied once the full expression is parsed.
+    /// statement with `.`, so a leading dot is unambiguous. Applied once the full expression is parsed.
     fn newline_postfix(&mut self, mut expr: Expr) -> Option<Expr> {
         // Each pass takes one continuation line: a newline-leading `.` or a
         // newline-leading `replyto` outside any brackets. Its own same-line
@@ -8417,20 +8393,6 @@ impl<'s> Parser<'s> {
             // reads the `.S`/`.S.T` name); a `{` after it is a struct literal,
             // a `(` a type-fn call, otherwise the bare type value. The checker
             // resolves the `.`-prefixed name against the expected type.
-            // [expr-scope] `.name` inside a `scope`: the scoped subject's
-            // member, the subject left unwritten. Outside one it names
-            // nothing.
-            TokenKind::Dot
-                if matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if !n.starts_with(|c: char| c.is_uppercase())) =>
-            {
-                let dot = self.bump().span;
-                if self.scope_depth == 0 {
-                    self.error(messages::expr_scope_dot_outside(), dot);
-                }
-                let name = self.ident()?;
-                let span = dot.to(name.span);
-                Some(Expr::Sugar(Box::new(Sugar::ScopeDot { name, span })))
-            }
             TokenKind::Dot
                 if matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase())) =>
             {
@@ -9050,40 +9012,49 @@ impl<'s> Parser<'s> {
         Some(Expr::Block { body, comptime: false, span })
     }
 
-    /// [expr-scope] Whether the `scope` here begins a scope statement: its
-    /// subject, a name (or, inside a scope, a `.name` set apart from the
-    /// word), follows on its line.
-    fn scope_follows(&self) -> bool {
+    /// [alias] Whether the `alias` here begins an alias statement: on its
+    /// line, a name and `=` (`alias str = parsing.str`) or a brace holding a
+    /// name (`alias { str, pos } = parsing`).
+    fn alias_follows(&self) -> bool {
         let next = self.peek_at(1);
         if next.newline_before {
             return false;
         }
         match &next.kind {
-            TokenKind::Ident(_) => true,
-            TokenKind::Dot => {
-                self.scope_depth > 0
-                    && next.span.start > self.peek().span.end
-                    && matches!(self.peek_at(2).kind, TokenKind::Ident(_))
+            TokenKind::Ident(_) => matches!(self.peek_at(2).kind, TokenKind::Eq),
+            TokenKind::LBrace => {
+                matches!(self.peek_at(2).kind, TokenKind::Ident(_))
+                    && matches!(self.peek_at(3).kind, TokenKind::Comma | TokenKind::RBrace | TokenKind::Colon)
             }
             _ => false,
         }
     }
 
-    /// [expr-scope] `scope x { … }` or `scope x ...`, `x` a place or a
-    /// namespace path: kept as written (`Sugar::Scope`), lowered by
-    /// `desugar::lower_scopes`.
-    fn parse_scope(&mut self) -> Option<Stmt> {
+    /// [alias] `alias { str, pos } = parsing`, `alias { str: root } = parsing`
+    /// or `alias str = parsing.str`, kept as written (`Stmt::Alias`); the
+    /// expansion checks the subject and writes the places in
+    /// (`desugar::lower_aliases`).
+    fn parse_alias(&mut self) -> Option<Stmt> {
         let start = self.bump().span;
-        let subject = self.parse_condition()?;
-        if !is_scope_subject(&subject) {
-            self.error(messages::expr_scope_not_a_place(), subject.span());
-        }
-        self.scope_depth += 1;
-        let body = self.parse_body("the scope");
-        self.scope_depth -= 1;
-        let (body, _) = body?;
-        let span = start.to(body.span);
-        Some(Stmt::Expr(Expr::Sugar(Box::new(Sugar::Scope { subject, body, span }))))
+        let (fields, name) = if self.eat(&TokenKind::LBrace).is_some() {
+            let mut fields = Vec::new();
+            while !self.at(&TokenKind::RBrace) {
+                let field = self.ident_value("aliased field")?;
+                let name = if self.eat(&TokenKind::Colon).is_some() { self.ident_value("alias")? } else { field.clone() };
+                fields.push(AliasField { field, name });
+                if self.eat(&TokenKind::Comma).is_none() {
+                    break;
+                }
+            }
+            self.expect(&TokenKind::RBrace)?;
+            (Some(fields), None)
+        } else {
+            (None, Some(self.ident_value("alias")?))
+        };
+        self.expect(&TokenKind::Eq)?;
+        let subject = self.sub_expr(|p| p.parse_expr())?;
+        let span = start.to(subject.span());
+        Some(Stmt::Alias(AliasDecl { subject, fields, name, bound: Vec::new(), span }))
     }
 
     fn parse_condition(&mut self) -> Option<Expr> {
@@ -9693,7 +9664,7 @@ impl<'s> Parser<'s> {
             .map(|part| match part {
                 StrPart::Text { text, spelling } => StrExprPart::Text { text, spelling },
                 StrPart::Interp { source, offset } => {
-                    let (expr, diags) = parse_interpolated_expr(&source, offset, self.in_compfn, self.scope_depth);
+                    let (expr, diags) = parse_interpolated_expr(&source, offset, self.in_compfn);
                     self.diagnostics.extend(diags);
                     StrExprPart::Interp(Box::new(expr))
                 }
@@ -9726,7 +9697,7 @@ fn short_base_ok(e: &Expr) -> bool {
 
 /// Parses a `${...}` fragment as an expression, shifting all spans by
 /// `offset` so they point back into the original file.
-fn parse_interpolated_expr(source: &str, offset: u32, in_compfn: bool, scope_depth: u32) -> (Expr, Vec<Diagnostic>) {
+fn parse_interpolated_expr(source: &str, offset: u32, in_compfn: bool) -> (Expr, Vec<Diagnostic>) {
     let lexed = lexer::lex(source);
     let mut diagnostics = lexed.diagnostics;
     let tokens: Vec<Token> = lexed
@@ -9747,8 +9718,6 @@ fn parse_interpolated_expr(source: &str, offset: u32, in_compfn: bool, scope_dep
     // [comptime-inline] An interpolation inside a compfn body may read
     // `value.[field]` or `field.name` like the body around it.
     parser.in_compfn = in_compfn;
-    // [expr-scope] And `.pos` inside a `scope`.
-    parser.scope_depth = scope_depth;
     let expr = parser.parse_expr().unwrap_or(Expr::Error {
         span: Span::new(offset, offset + source.len() as u32),
     });
@@ -10044,14 +10013,3 @@ fn fill_terminal_lambda(stmt: &mut Stmt, body: Block) {
     visit_mut::walk_stmt(&mut fill, stmt);
 }
 
-/// [expr-scope] Whether `e` may be scoped: a place (a name, or a field path
-/// off one, a `.name` of the enclosing scope included) or a namespace path
-/// (`Json`, `Outer.Inner`), which is a name too.
-pub fn is_scope_subject(e: &Expr) -> bool {
-    match e {
-        Expr::Ident(_) => true,
-        Expr::Sugar(s) => matches!(**s, Sugar::ScopeDot { .. }),
-        Expr::Field { base, grouped: false, .. } => is_scope_subject(base),
-        _ => false,
-    }
-}

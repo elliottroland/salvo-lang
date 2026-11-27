@@ -459,7 +459,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             }
             AStmt::Use { handler, with_items, span, .. } => self.use_stmt(handler, with_items, *span),
-            AStmt::Rename(_) | AStmt::Comp(_) => Vec::new(),
+            // [alias] Its uses hold their places: the statement does nothing.
+            AStmt::Rename(_) | AStmt::Comp(_) | AStmt::Alias(_) => Vec::new(),
             // [syntax-lowered] Lowered before resolution; the checker
             // refused one that was not.
             AStmt::CompoundAssign { .. } => Vec::new(),

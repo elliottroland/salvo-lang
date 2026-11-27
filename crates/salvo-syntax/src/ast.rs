@@ -2191,6 +2191,59 @@ pub enum Stmt {
         value: Expr,
         span: Span,
     },
+    /// [alias] `alias { str, pos } = parsing` / `alias str = parsing.str`:
+    /// names for places, in force to the end of the enclosing block. The
+    /// per-file expansion writes the place in for every use of a name
+    /// (`desugar::lower_aliases`); the statement stays, holding the places,
+    /// so the checker can type them where they are named and keep the names
+    /// out of the block's other bindings.
+    Alias(AliasDecl),
+}
+
+/// [alias] An `alias` statement.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AliasDecl {
+    /// What follows `=`: a place of static steps (a name, fields, constant
+    /// tuple indices), which the expansion checks.
+    pub subject: Expr,
+    /// The braced form's entries, `{ str, pos }` / `{ str: root }`; `None`
+    /// for the single form `alias name = place`.
+    pub fields: Option<Vec<AliasField>>,
+    /// The single form's name.
+    pub name: Option<Ident>,
+    /// Each name with the place it stands for, filled by the expansion (and
+    /// empty before it, or when the subject was refused).
+    pub bound: Vec<AliasBound>,
+    pub span: Span,
+}
+
+/// [alias] `str` or `str: root` in `alias { … } = subject`: the subject's
+/// field `field`, named `name` (the field's own name in the short form,
+/// where the two are one identifier, `name.span == field.span`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AliasField {
+    pub field: Ident,
+    pub name: Ident,
+}
+
+/// [alias] A name an `alias` binds and the place it stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AliasBound {
+    pub name: Ident,
+    /// The place, or an `Expr::Error` where the subject was refused.
+    pub place: Expr,
+    /// Where the expansion wrote the place in: each use's span.
+    pub uses: Vec<Span>,
+}
+
+impl AliasDecl {
+    /// The names the statement declares, in order.
+    pub fn names(&self) -> Vec<&Ident> {
+        match &self.fields {
+            Some(fields) => fields.iter().map(|f| &f.name).collect(),
+            None => self.name.iter().collect(),
+        }
+    }
 }
 
 /// [qual-retype] The qualifier list a re-typing writes after `:` or `:=`:
@@ -2229,6 +2282,7 @@ impl Stmt {
             | Stmt::CompoundAssign { span, .. }
             | Stmt::Use { span, .. } => *span,
             Stmt::Rename(decl) => decl.span,
+            Stmt::Alias(decl) => decl.span,
             Stmt::Expr(e) => e.span(),
             Stmt::Comp(c) => c.span(),
         }
@@ -2838,25 +2892,6 @@ pub enum Expr {
     Error { span: Span },
 }
 
-/// [expr-scope] What follows a leading-dot type name (`.Thing`) written inside
-/// a `scope`, as the expansion marks it: the scoped namespace's path (empty
-/// inside a place scope, which leaves the expected-type rule [mod-namespace]
-/// alone and hides an outer namespace). A character no name can spell, so the
-/// mark travels with the node through every copy.
-pub const SCOPED_DOT_MARK: char = '\u{a6}';
-
-/// [expr-scope] A leading-dot type name split into what was written and the
-/// namespace of the `scope` it was written in, if the expansion marked one:
-/// `(".Thing", Some("Json"))`, or `(".Thing", None)` unmarked or in a place
-/// scope.
-pub fn scoped_dot_parts(name: &str) -> (&str, Option<&str>) {
-    match name.split_once(SCOPED_DOT_MARK) {
-        Some((written, "")) => (written, None),
-        Some((written, ns)) => (written, Some(ns)),
-        None => (name, None),
-    }
-}
-
 /// [syntax-lowered] The surface sugar an [`Expr::Sugar`] holds: each as
 /// written, lowered before resolution to the code it stands for
 /// (`desugar::lower_sugar`).
@@ -2892,27 +2927,18 @@ pub enum Sugar {
     /// (or an element of a tuple there) may be one, which the parser checks;
     /// `span` runs from the base to the `)`.
     Fields { base: Expr, fields: Vec<Ident>, span: Span },
-    /// [expr-scope] `scope parsing { … }` / `scope Json { … }`, a statement:
-    /// inside `body`, a leading-dot `.name` is `subject.name`. `subject` is a
-    /// place (a local or parameter, or a field path off one) or a namespace
-    /// path, which the parser checks; a terminal `scope x ...` has a
-    /// `Block::terminal` body. `span` runs from the word `scope`.
-    Scope { subject: Expr, body: Block, span: Span },
-    /// [expr-scope] `.name` inside a `scope`, the scoped subject left
-    /// unwritten. `span` runs from the `.` to the name.
-    ScopeDot { name: Ident, span: Span },
 }
 
 impl Sugar {
     pub fn span(&self) -> Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } | Sugar::Scope { span, .. } | Sugar::ScopeDot { span, .. } => *span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => *span,
         }
     }
 
     fn span_mut(&mut self) -> &mut Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } | Sugar::Scope { span, .. } | Sugar::ScopeDot { span, .. } => span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => span,
         }
     }
 }

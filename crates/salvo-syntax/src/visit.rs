@@ -354,6 +354,23 @@ pub fn walk_stmt<V: Visitor>(v: &mut V, s: &Stmt) {
                 walk_expr(v, w);
             }
         }
+        Stmt::Alias(a) => {
+            v.visit_span(&a.span);
+            if let Some(fields) = &a.fields {
+                for f in fields {
+                    v.visit_ident(&f.field);
+                    v.visit_ident(&f.name);
+                }
+            }
+            if let Some(name) = &a.name {
+                v.visit_ident(name);
+            }
+            walk_expr(v, &a.subject);
+            for b in &a.bound {
+                v.visit_ident(&b.name);
+                walk_expr(v, &b.place);
+            }
+        }
         Stmt::Rename(r) => {
             v.visit_span(&r.span);
             v.visit_ident(&r.name);
@@ -1023,15 +1040,6 @@ pub fn walk_sugar<V: Visitor>(v: &mut V, sugar: &Sugar) {
             for f in fields {
                 v.visit_ident(f);
             }
-        }
-        Sugar::Scope { subject, body, span } => {
-            v.visit_span(span);
-            walk_expr(v, subject);
-            walk_block(v, body);
-        }
-        Sugar::ScopeDot { name, span } => {
-            v.visit_span(span);
-            v.visit_ident(name);
         }
     }
 }

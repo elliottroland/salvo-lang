@@ -159,6 +159,92 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — `alias` replaces `scope` (V3 of the 2026-11-27 batch; [alias] [var-no-shadow] [fn-uniform] [expr-wrap] [ast-print] [cli-lang])
+
+User decision (E5, 2026-11-27), from the demo's TODO in `next_object`
+("Should rather write: `alias { str, pos } = parsing`. Where
+const/let-like behavior matches non-Mut/Mut. Also, you can rename like
+normal: `alias { str: root, pos } = parsing`. This would allow the same
+behavior as below without the `scope`, and without the dot-prefixed
+variable references, and would avoid ambiguity with these dot-prefixed
+variables beginning statements."): `alias { str, pos } = parsing` names
+the places `parsing.str` and `parsing.pos`: writing `pos += 1` writes
+`parsing.pos`; assignability follows the place's (a field reachable only
+read-only cannot be assigned; a `Mut` place can); renaming `alias { str:
+root, pos } = parsing`; a single place `alias str = parsing.str`. It
+REPLACES `scope parsing ...` entirely (the `scope` statement and the
+dot-prefixed names `.pos` are retired; no compatibility). Static steps
+only for now (fields, constant tuple indices); `alias p = a.b[i]` is
+pending the user's answer.
+
+- **A rewrite, as `scope` was**: `desugar::lower_aliases` (replacing
+  `lower_scopes`, same slot in `lower_module`) writes a copy of the place
+  for every use of a name to the end of the block, so the checker, the IR
+  and both backends see `parsing.pos` and nothing new; no emitter changed.
+  Reads, writes, steps, `is` narrowing, call arguments, a struct literal's
+  shorthand, a qualifier's value argument (`Idx(str)`) and a type's root
+  (`Str in s` becomes `Str in p`, the variable the place is reached from)
+  are all uses; a binder `?cmp`, a selected fn and a member name are not.
+- **The statement stays** as `Stmt::Alias` (like `Stmt::Rename`), its
+  `bound` holding each name's place and the spans of its uses. The checker
+  (`check_alias`) types each place where it is named without the read
+  counting (`place_type_unread`, the `type?` path), reserves the names
+  under a key no written name spells (`alias_key`, `¦pos`) so
+  [var-no-shadow] refuses a clash either way while no lookup of a written
+  name finds the reservation, and silences errors at the uses of a place
+  that did not type (`alias_silenced_uses`): one mistake, one diagnostic.
+  The IR lowers it to nothing.
+- **Ids**: added `alias:not-a-place`, `alias:dynamic-step`,
+  `alias:names-itself`, `alias:member-call`, `alias:unused` (warning);
+  retired every `expr-scope:*` id (`not-a-place`, `unknown-namespace`,
+  `unused`, `leading-dot`, `dot-outside`), `Sugar::Scope`/`ScopeDot`,
+  `SCOPED_DOT_MARK`/`scoped_dot_parts`, `Checker::namespace_exists`,
+  `Parser::scope_depth`, `SCOPE_WORD` (now `ALIAS_WORD`). A lowercase
+  leading-dot `.name` is a plain parse error; the expected-type `.Thing`
+  shorthand is untouched.
+- **Namespace scopes**: every `scope Json { .Thing }` use was in tests
+  (deleted with `places/scope.sv` and `scope_blocks.sv`, or rewritten to
+  `Token.End {}` / the expected-type `.Number` in run data) and in
+  Control-Flow.md's and Modules.md's prose (removed); nothing needed
+  listing.
+- **Found building it (two reviews)**: the first version declared the
+  alias as an ordinary local, which a uniform call `3.f()` then resolved
+  to (`Callee::Local` of a local the IR never has); hence the reserved
+  key, and `alias:member-call` for a member call named after an alias of a
+  fn-typed place (a `let f` would be called there; the place is not
+  written in). A suppression keyed on the place's own spans hid the
+  statement's error on a loop body's re-walk; the silencing is now by the
+  uses' spans only. A refused subject binds its names to an error
+  placeholder, so its uses add nothing.
+- **Agent's calls** (ROADMAP §0ce "V3's agent's calls"): diagnostics at the
+  use (the copy's outermost node and last field take the written name's
+  span); `alias:names-itself`; an alias of an alias names the place under
+  it; `alias:member-call`; a root naming an alias is the place's root.
+- **LSP**: hover on a name, declared or used, shows `parsing.pos: Int`
+  (`alias_hover`, replacing `scoped_dot_hover`); completion offers the
+  names as locals. Rename of an alias is not built (ROADMAP §0ce "What
+  `alias` left").
+- **Docs**: Control-Flow.md "Aliases" (replacing "The `scope` block": the
+  problem, the forms, Rust's `let Cursor { str, pos } = &mut cursor`, C++
+  references, Kotlin's `with`); Data-and-Types.md, Projections.md and
+  Modules.md follow. `salvo lang tm-grammar` highlights `alias` before a
+  brace or a name and `=` (vscode grammar regenerated; the `.vsix` was not
+  rebuilt).
+- **Tests**: check data `places/alias.sv` (every form, writes through,
+  narrowing, renaming, alias of an alias, tuple steps, roots, a read-only
+  write refused at the use, not-a-place, dynamic step, unknown field and
+  root reported once incl. a loop re-walk, unused, every binding form
+  refused, member call); print canonical `aliases.in/out.sv`; run data
+  `control/aliases.sv` (the cursor tokenizer, the demo's JSON object scanner
+  with `skip_whitespace`/`next_object`, nested blocks and handles, a
+  lambda, an `iter fn`; both backends); `lsp_tests::hover_reaches_fields_and_members`
+  (hover at a use and at the declaration); parser corpus `control_flow.sv`.
+  A copy of the demo with its `scope parsing ...` lines rewritten to
+  `alias { str, pos } = parsing` analyzes with no alias-related
+  diagnostic (left: the `Person canbe Mut` error, a `todo!()` and its
+  `type?` report). Suite: 832 green (warm nextest 4m19 of tests, load
+  average ~250–410); `modules/aws/check.sh` passes.
+
 ### 2026-11-27 — `const` bindings (V2 of the 2026-11-27 batch; [let-const] [fn-param-const] [var-let-destructure] [assign-tuple] [cli-lang] [ast-print])
 
 User decision (E4, 2026-11-27), agreeing to the proposal for the demo's
@@ -57085,7 +57171,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 832 under `cargo nextest` on 2026-11-27, after V2 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 832 under `cargo nextest` on 2026-11-27, after V3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -58396,6 +58482,18 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **A checker-only local is found by every by-name lookup** (2026-11-27,
+  V3): declaring an alias's name as an ordinary `LocalVar` (for the
+  shadowing rule) let a uniform call `3.f()` resolve to it as a local
+  callee the IR never declares. A name the checker keeps for its own rules
+  goes under a key no written name spells (`alias_key`), and every lookup
+  that must see it asks for that key.
+- **A suppression keyed on the reporting statement's own spans hides it on
+  a re-walk** (2026-11-27, V3): a loop body is checked again and only the
+  last walk's diagnostics are kept, so "skip this error, it was reported"
+  must be keyed on what is *not* the original (the uses' spans), never on
+  a set the original's first walk filled.
 
 - **The debug root-coverage check passes a root by name when the caller has
   a local of that name** (2026-11-26, U5): `check_link_coverage` accepts a

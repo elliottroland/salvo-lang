@@ -4548,6 +4548,12 @@ struct Checker<'p, 'r> {
     /// Fresh-id counter for local bindings [fate-link], per declaration
     /// [node-id].
     next_var_id: u32,
+    /// [alias] The uses of aliases whose place did not type, by the file and
+    /// the use's span: the statement reported the mistake, and nothing is
+    /// reported at a use again (each is a copy of the place, its outermost
+    /// node and last field at the use; the nodes inside it keep the
+    /// statement's spans, whose repeats `diag::drop_repeated` drops).
+    alias_silenced_uses: HashSet<(usize, u32, u32)>,
     /// [proj-root-temp] The id each temporary argument's root was given in
     /// the current declaration, by the temporary's key: from
     /// `types::TEMP_ROOT_BASE` up, so a call checked again names the same
@@ -5280,6 +5286,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             write_what: None,
             write_call: None,
             next_var_id: 0,
+            alias_silenced_uses: HashSet::new(),
             temp_roots: std::cell::RefCell::new(HashMap::new()),
             call_temp_roots: std::cell::RefCell::new(HashMap::new()),
             key_hint: std::cell::Cell::new(0),
@@ -5436,6 +5443,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// (an operator's or a `for`'s wording, a `?.` link's, a copy's origin),
     /// the id is the message's.
     fn error(&mut self, span: Span, msg: impl IntoMessage) {
+        if self.alias_silenced(span) {
+            return;
+        }
         let (id, msg) = msg.into_message();
         if resolution_refusal(id) {
             self.refusals.push(span);
@@ -5537,6 +5547,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the one funnel every unresolved-name diagnostic goes through, which is
     /// why the note is attached here and not at each site.
     fn error_unresolved(&mut self, span: Span, msg: impl IntoMessage, name: &str) {
+        if self.alias_silenced(span) {
+            return;
+        }
         let imports = self.resolution.import_candidates(name);
         // [diag-id] The notes below add to the text; the id is the message's.
         let (id, mut msg) = msg.into_message();
@@ -15890,7 +15903,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // rule nor any later lookup, though its value is held as a named
         // local's is (the fate facts below).
         let discard = name.name == DISCARD;
-        if !discard && self.lookup(&name.name).is_some() {
+        // [alias] A binding of an alias's name is refused, and counts as
+        // used: every later use of the name holds the alias's place.
+        let alias_clash = !discard && self.lookup(&alias_key(&name.name)).is_some();
+        if !discard && (self.lookup(&name.name).is_some() || alias_clash) {
             self.error(
                 name.span,
                 messages::var_no_shadow_already_declared(&name.name),
@@ -15951,7 +15967,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 is_handler_state: false,
                 widened: None,
                 place_narrows: Vec::new(),
-                used: false,
+                used: alias_clash,
             },
         );
     }
@@ -25063,6 +25079,73 @@ impl<'p, 'r> Checker<'p, 'r> {
         opt_str
     }
 
+    /// [alias] Whether `span` is a use of an alias whose place did not type.
+    fn alias_silenced(&self, span: Span) -> bool {
+        !self.alias_silenced_uses.is_empty() && self.alias_silenced_uses.contains(&(self.file_idx, span.start, span.end))
+    }
+
+    /// [alias] An `alias` statement, whose uses the expansion already wrote
+    /// as their places: each place is typed where it is named, without the
+    /// read counting (an unknown field is reported on the name the statement
+    /// wrote), and each name is declared, so no later binding takes it and a
+    /// name already bound is refused [var-no-shadow]. Nothing reads the
+    /// declared name: it is marked used, and `alias:unused` is the
+    /// expansion's.
+    fn check_alias(&mut self, decl: &'p ast::AliasDecl) {
+        for b in &decl.bound {
+            // A subject the expansion refused stands for nothing: reported
+            // there.
+            let ty = if matches!(b.place, Expr::Error { .. }) {
+                Ty::Unknown
+            } else {
+                self.place_type_unread(&b.place, messages::alias_not_a_place())
+                    .map(|(_, ty)| ty)
+                    .unwrap_or(Ty::Unknown)
+            };
+            // One mistake, one diagnostic: what the place lacks was reported
+            // here, and each use, a copy of the place, is not reported again.
+            if ty.is_unknown() {
+                for u in &b.uses {
+                    self.alias_silenced_uses.insert((self.file_idx, u.start, u.end));
+                }
+            }
+            self.out.expr_ty.entry(self.key(b.name.span)).or_insert_with(|| ty.clone());
+            // [lsp-completion] Offered as a local is.
+            self.record_local_decl(&b.name, ty.clone());
+            if self.lookup(&b.name.name).is_some() || self.lookup(&alias_key(&b.name.name)).is_some() {
+                self.error(b.name.span, messages::var_no_shadow_already_declared(&b.name.name));
+                // Every later use holds the place: the local it hides is
+                // not also reported unused.
+                if let Some(var) = self.lookup_mut(&b.name.name) {
+                    var.used = true;
+                }
+            }
+            // The name is reserved, under a key no written name can spell:
+            // no lookup of a written name finds it (every use already holds
+            // its place; a uniform call's `f` must not resolve to it), and
+            // the shadowing rule does.
+            let id = self.next_var_id;
+            self.next_var_id += 1;
+            self.locals.last_mut().expect("scope stack").insert(
+                alias_key(&b.name.name),
+                LocalVar {
+                    declared: Ty::Unknown,
+                    narrowed: Ty::Unknown,
+                    id,
+                    links: Vec::new(),
+                    is_param: false,
+                    for_origin: None,
+                    decl_span: b.name.span,
+                    lambda_kept: false,
+                    is_handler_state: false,
+                    widened: None,
+                    place_narrows: Vec::new(),
+                    used: true,
+                },
+            );
+        }
+    }
+
     // ================= type queries [type-query] [type-assert] =================
 
     /// [type-query] [type-assert] The current type of `place`, as reading it
@@ -27686,20 +27769,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             || self.scope.effects.contains_key(name)
     }
 
-    /// [expr-scope] Whether some visible declaration is named under `ns.`:
-    /// what makes `ns` a namespace, which leaves no other trace once its
-    /// members are flattened into dotted names [mod-namespace].
-    fn namespace_exists(&self, ns: &str) -> bool {
-        let prefix = format!("{ns}.");
-        let under = |k: &&str| k.starts_with(&prefix);
-        self.scope.structs.keys().any(under)
-            || self.scope.opaque_types.keys().any(under)
-            || self.scope.type_aliases.keys().any(under)
-            || self.scope.effects.keys().any(under)
-            || self.scope.fns.keys().any(under)
-            || self.scope.qualifiers.keys().any(under)
-    }
-
     /// Whether `name` is usable as a written *qualifier* name
     /// [name-resolve]: a declared qualifier, or one of the compiler's
     /// intrinsic ones (which have no declaration to find — their
@@ -27727,25 +27796,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// * a **single namespaced type** `Foo.Bar` exposes `Foo` — a sibling
     ///   lookup, `.Baz` → `Foo.Baz`, last segment replaced (D4a).
     fn resolve_dot_ref(&self, written: &str, expected: Option<&Ty>) -> Result<(String, Option<Ty>), Message> {
-        // [expr-scope] Inside `scope Json`, `.Thing` is `Json.Thing` when
-        // that names a type or qualifier; otherwise the expected type's
-        // rule below, as outside every scope.
-        let (written, scoped) = salvo_syntax::ast::scoped_dot_parts(written);
-        if let Some(ns) = scoped {
-            // A scope over a name that is no namespace would fall back
-            // silently, maybe onto another namespace's member.
-            if !self.namespace_exists(ns) {
-                return Err(messages::expr_scope_unknown_namespace(&ns));
-            }
-            let full = format!("{ns}.{}", written.trim_start_matches('.'));
-            if self.type_name_exists(&full) || self.qual_name_exists(&full) {
-                let arm = match expected.map(Ty::strip_quals) {
-                    Some(Ty::Union(arms)) => arms.iter().find(|a| matches!(a.strip_quals(), Ty::Named { name, .. } if self.base_name(name) == full)).cloned(),
-                    _ => None,
-                };
-                return Ok((full, arm));
-            }
-        }
         // `written` is a leading-dot *suffix* of a namespaced name: `.Thing`,
         // `.C.Thing`, `.B.C.Thing` … The suffix is everything after the
         // leading dot. A candidate full name matches when it equals the suffix
@@ -30436,6 +30486,12 @@ fn collect_assigned(block: &Block, out: &mut HashSet<String>) {
     }
 }
 
+/// [alias] The key an alias's name is reserved under in a scope: one no
+/// written name can spell (`¦pos`).
+fn alias_key(name: &str) -> String {
+    format!("\u{a6}{name}")
+}
+
 /// Collects the names assigned anywhere inside `expr` [is-narrow-assign-reset].
 ///
 /// Exhaustive over `Expr` **on purpose**: a wildcard arm here loses
@@ -30596,7 +30652,7 @@ fn collect_binder_arg_sites<'p>(
                 }
                 Stmt::Use { handler, .. } => expr(handler, name, out),
                 Stmt::Expr(e) => expr(e, name, out),
-                Stmt::Rename(_) | Stmt::Retype { .. } => {}
+                Stmt::Rename(_) | Stmt::Retype { .. } | Stmt::Alias(_) => {}
                 // [comptime-inline] Gone before this runs.
                 Stmt::Comp(_) => {}
                 // [syntax-lowered] Lowered before resolution.
@@ -31422,6 +31478,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [fn-rename] In force from here to the end of the block.
             Stmt::Rename(decl) => {
                 self.declare_rename(decl, true);
+                Ty::none()
+            }
+            Stmt::Alias(decl) => {
+                self.check_alias(decl);
                 Ty::none()
             }
             // [comptime-inline] A comptime statement outside a `compfn` is a
@@ -42239,6 +42299,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         expected: Option<&Ty>,
         span: Span,
     ) -> Option<Ty> {
+        // [alias] `x.f(a)` names `f` as a member, which the expansion leaves
+        // alone: a local `f` holding a fn would be called, an alias's place
+        // is not written in, so the call would mean something else.
+        if recv.is_some() {
+            if let Some(decl) = self.lookup(&alias_key(&id.name)).map(|v| v.decl_span) {
+                let key = self.key(decl);
+                if self.out.expr_ty.get(&key).is_some_and(|t| matches!(t.strip_quals(), Ty::Fn { .. })) {
+                    self.error(id.span, messages::alias_member_call(&id.name));
+                    return Some(Ty::Unknown);
+                }
+            }
+        }
         let all: Vec<&'p Expr> = recv.into_iter().chain(args.iter()).collect();
         // [implicit-same-name] Two implicits of this name: the one the
         // call goes through is the local recorded for the emitters.

@@ -1178,9 +1178,9 @@ impl Server<'_> {
             }
         }
 
-        // [expr-scope] `.pos` inside a `scope`: the place it reads, and
-        // its type, before the field's own hover.
-        if let Some(hover) = scoped_dot_hover(analysis, checked, view, offset) {
+        // [alias] An alias's name, declared or used: the place it names,
+        // and its type, before the field's own hover.
+        if let Some(hover) = alias_hover(analysis, checked, view, offset) {
             return Some(hover);
         }
 
@@ -4163,12 +4163,13 @@ fn decl_name_span_at(items: &[Item], hit: &dyn Fn(Span) -> bool) -> Option<Span>
     })
 }
 
-/// [expr-scope] The hover on a `.name` a `scope` wrote its subject in front
-/// of: `parsing.pos: Int`. The expansion gave the subject's copy the span of
-/// the `.` alone, which is how such a read is told from a written
-/// `parsing.pos`, whose base ends where its dot begins.
-fn scoped_dot_hover(analysis: &Analysis, checked: &Checked, view: &DocView<'_>, offset: u32) -> Option<Hover> {
-    use salvo_syntax::ast::Expr;
+/// [alias] The hover on an alias's name: `parsing.pos: Int`, at the
+/// statement that names it and at every use. The expansion wrote each use as
+/// a copy of the place, its outermost node at the written name and the
+/// nodes inside it at the statement's spans, before the use: which is how a
+/// use is told from a written place, whose parts lie inside it.
+fn alias_hover(analysis: &Analysis, checked: &Checked, view: &DocView<'_>, offset: u32) -> Option<Hover> {
+    use salvo_syntax::ast::{Expr, Stmt};
     use salvo_syntax::visit::{walk_fn, Visitor};
     struct Finder<'s> {
         offset: u32,
@@ -4179,17 +4180,34 @@ fn scoped_dot_hover(analysis: &Analysis, checked: &Checked, view: &DocView<'_>, 
         match e {
             Expr::Ident(id) => Some(id.name.clone()),
             Expr::Field { base, field, .. } => Some(format!("{}.{}", path(base)?, field.name)),
+            Expr::TupleIndex { base, index, .. } => Some(format!("{}.{index}", path(base)?)),
             _ => None,
         }
     }
     impl Visitor for Finder<'_> {
+        fn visit_stmt(&mut self, stmt: &Stmt) {
+            let Stmt::Alias(decl) = stmt else { return };
+            for b in &decl.bound {
+                if b.name.span.is_written() && b.name.span.holds(self.offset) {
+                    if let Some(text) = path(&b.place) {
+                        self.best = Some((b.name.span, text));
+                    }
+                }
+            }
+        }
         fn visit_expr(&mut self, expr: &Expr) {
-            let Expr::Field { base, field, span, .. } = expr else { return };
-            let b = base.span();
-            let dot = b.start == span.start && b.end == b.start + 1 && b.end == field.span.start;
-            if dot && span.is_written() && span.holds(self.offset) && self.source.get(b.start as usize..b.end as usize) == Some(".") {
+            let span = expr.span();
+            if !span.is_written() || !span.holds(self.offset) {
+                return;
+            }
+            let copied = match expr {
+                Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => base.span().end <= span.start,
+                Expr::Ident(id) => self.source.get(span.start as usize..span.end as usize).is_some_and(|t| t != id.name),
+                _ => false,
+            };
+            if copied {
                 if let Some(text) = path(expr) {
-                    self.best = Some((*span, text));
+                    self.best = Some((span, text));
                 }
             }
         }

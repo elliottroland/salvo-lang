@@ -1135,8 +1135,7 @@ Conventions:
   * **[expr-wrap] A postfix `.member`/`.method(…)` on a continuation line
     brackets the whole expression so far on its left** (user decision
     2026-10-12), the same bracket-left rule as [elvis-wrap] and unambiguous
-    for the same reason (nothing starts a statement with `.`, inside a
-    `scope` or not [expr-scope]). So the pick's
+    for the same reason (nothing starts a statement with `.` [alias]). So the pick's
     *result* can be used on the next line: `read()\n    ?: return done()\n
     .emit()` is `(read() ?: return done()).emit()` — the `.emit()` applies to
     the elvis, not to the escape's `done()`, because an escape right side
@@ -4485,79 +4484,66 @@ Conventions:
     `[expr-terminal-scope]`) and rewrites the placeholder to an ordinary
     `LambdaBody::Block` — so the checker, IR and both emitters never see it.
 
-* [expr-scope] **`scope x { … }` names a subject once** (user decisions
-  2026-11-15, Q4 and Q5 of the scopes-and-projections design record (COMPLETED.md)): inside the body a leading-dot
-  `.name` is `x.name`, so `while ++.pos is Idx(.str)` is `while
-  ++parsing.pos is Idx(parsing.str)`, and inside `scope Json { … }`,
-  `return .UnexpectedValue { … }` is `Json.UnexpectedValue`'s literal.
+* [alias] **`alias` names places** (user decision 2026-11-27, E5, replacing
+  `scope x { … }` and its leading-dot `.name`): after `alias { str, pos } =
+  parsing`, every use of `pos` to the end of the enclosing block is
+  `parsing.pos`; `alias { str: root } = parsing` renames (`root` is
+  `parsing.str`), and `alias str = parsing.str` names one place.
   * **A rewrite, not a binding**: the per-file expansion
-    (`desugar::lower_scopes`, after the namespaces and before the other
-    sugar [syntax-lowered]) writes the subject in front of every `.name`, so
-    no phase after it meets a scope: `++.pos` is checked, narrowed and
-    emitted as `++parsing.pos`. There is no lifetime to check and nothing
-    the subject cannot do while the scope is open. A braced scope becomes the
-    block it holds (its declarations do not escape [var-block-scope]); a
-    terminal one, the statements it holds.
-  * **What may be scoped**: a place [place] (a local or a parameter, or a
-    field path off one, a `.name` of an enclosing scope included: `scope
-    .cursor { … }`) or a namespace path (`Json`, `Outer.Inner`), told apart
-    by casing [name-casing]. Anything else is `expr-scope:not-a-place`,
-    naming `let` as the remedy, since a hidden binding is what `let` is for.
-  * **The subject must resolve** ("Salvo assumes it can see everything"):
-    it reaches the checker only through the copies the uses hold, so a
-    scope whose body writes no `.name` of its subject is the warning
-    `expr-scope:unused` (in a place scope a `.Thing` is no use of the
-    place), and a `.Thing` in a scope over a name under which nothing
-    visible is declared is `expr-scope:unknown-namespace` rather than a
-    silent fall back to the expected type (`Checker::namespace_exists`). A
-    misspelt place with uses is the unresolved name it holds
-    (`name-ident-resolve:unknown`).
-  * **Which `.name`**: the innermost scope's subject's, and no other's; an
-    inner scope hides the outer rather than merging with it. The expansion
-    lowers the innermost scope first and the outer one then rewrites what is
-    left, which is the inner subject wherever the inner copied it. A `.name`
-    outside every scope is `expr-scope:dot-outside`.
-  * **What `.name` may be**: a field read, a write or a step's place
-    (`x = .pos`, `++.pos`; an assignment to a member begins a statement, so
-    it names the subject, below), a call (`.f(a)` is `x.f(a)`, so
-    `f(x, a)` [fn-member-call]; in a namespace scope `Json.f(a)`), the head
-    of a path (`.inner.n`), and a qualifier's value argument (`Idx(.str)`).
-    Patterns are untouched: a `let` or `for` pattern never holds `.name`.
-  * **The leading-dot type shorthand** (Q4, option (a)): inside a scope over
-    a namespace, `.Thing` (a struct literal, an `is` test, a `when` arm)
-    names the namespace's member first, and when the namespace has none of
-    that name, the expected type's as [mod-namespace] says. The expansion
-    marks the name with the namespace (`ast::SCOPED_DOT_MARK`), which
-    `resolve_dot_ref` reads. Inside a scope over a place, `.Thing` keeps the
-    expected-type rule (agent's call, 2026-11-15: a place has no type
-    members) and hides an enclosing namespace scope. Outside every scope
-    nothing changes.
-  * **A contextual keyword** at a statement's start, recognised when its
-    subject follows on its line (a name, or inside a scope a `.name` set
-    apart from the word), as `namespace` is at item position: `scope` stays
-    an ordinary name everywhere else (`let scope = 3`, a field `scope`).
-  * **The terminal form** `scope x ...` scopes the rest of the enclosing
-    block, as the other [expr-terminal-scope] forms do.
-  * **A leading `.` always continues an expression** (user decision
-    2026-11-17, replacing the agent's call of 2026-11-15 that a `.` at the
-    statement's own column began a statement, which made `Parser::column_of`
-    the one layout decision resting on indentation): a newline-leading `.`
-    is a postfix member on the line before [expr-wrap], inside a scope or
-    not, as a line-leading `|>` or `?.` is. So no statement begins with
-    `.`: the one place one could, a block's first statement inside a
-    scope, is `expr-scope:leading-dot` (the parser, `parse_block_stmt`),
-    naming the remedies, writing the subject out (`parsing.pos += 4`) or a
-    form that does not start with the dot (`++.pos`). A continuation
-    `.name` that fails to resolve on the line above gets no note naming
-    that remedy yet (ROADMAP §0ce): a diagnostic has no notes, and the
-    checker does not know which field reads were line continuations.
-  * **Spans**: each copy of the subject is a node of its own, its outermost
-    node at the span of the `.` it stands for (the nodes inside keep the
-    head's spans, as `p.(a, b)`'s copies of `p` do); the field takes the
-    written name's span, so a diagnostic about `.missing` lands on it and a
-    field rename rewrites it. The language server hovers `.pos` as
-    `parsing.pos: Int`, telling such a read by its base spanning exactly the
-    `.`. The printer writes the scope back as written [ast-print].
+    (`desugar::lower_aliases`, after the roots and before the other sugar
+    [syntax-lowered]) writes a copy of the place for every use of a name —
+    a read, a write, a step, an `is` test, a call argument, a struct
+    literal's shorthand, a qualifier's value argument (`Idx(str)` is
+    `Idx(parsing.str)`; not a binder `?cmp` or a selected fn `cmp@P`), and a
+    type's root, which is the variable the place is reached from (`Str in
+    s`, `s` naming `p.str`, is `Str in p`) — so no phase after it meets a use: `++pos` is
+    checked, narrowed and emitted as `++parsing.pos`. What may be written
+    through a name is what may be written through its place (the user's
+    "const/let-like behaviour matches non-Mut/Mut"), refused with the
+    place's own diagnostic. No lifetime to check, nothing held between uses.
+  * **The statement stays** (`Stmt::Alias`, its `bound` filled by the
+    expansion with each name's place): the checker types each place where it
+    is named without the read counting (`place_type_unread`), so an unknown
+    field, root or tuple index is reported at the statement, once (nothing
+    is reported at the uses of a place that did not type,
+    `alias_silenced_uses`, the expansion having recorded each use's span on
+    the statement); it reserves each name in the scope under a key no written name
+    spells (`alias_key`), so [var-no-shadow] refuses a name already bound
+    and a later binding of it (the clashing local counts as used: one
+    mistake, one diagnostic) while no lookup of a written name finds it;
+    completion and hover see the name with its place's type. The IR lowers
+    the statement to nothing.
+  * **A member call does not reach an alias**: `x.f(a)` is the uniform call
+    `f(x, a)` [fn-uniform], whose `f` names a function; a local `f` holding a
+    fn would be called there, an alias's place is not written in, so a
+    member call named after an alias of a fn-typed place is
+    `alias:member-call`, naming `f(x, a)`.
+  * **What may be named**: a place [place] of static steps — a lowercase
+    local or parameter, then fields (not a parenthesized `(x.f)`) and
+    constant tuple indices. An index or key step is `alias:dynamic-step`
+    (built as option (c) of the open question: evaluating `i` once, or at
+    every use, is the user's call); anything else `alias:not-a-place`. A
+    refused subject still binds its names, to an error placeholder, so their
+    uses report nothing more. A name that is its own subject's root (`alias { p } = p`) is
+    `alias:names-itself`; one name twice in a statement
+    `var-no-shadow:already-declared`. A name nothing
+    after the statement uses is the warning `alias:unused`.
+  * **Scope**: from the statement to the end of its block, nested blocks and
+    lambdas included; outer statements are lowered first, so an alias of an
+    alias (`alias { inner } = p` then `alias { n } = inner`) names the place
+    under it.
+  * **Spans**: a use's copy has its outermost node, and its last field, at
+    the written name, so a diagnostic about the use (a write the place does
+    not allow) lands on it; the nodes inside keep the statement's spans, as
+    `p.(a, b)`'s copies of `p` do. The language server hovers a name, used
+    or declared, as `parsing.pos: Int` (`alias_hover`), telling a use by its
+    base lying before it.
+  * **A contextual keyword** at a statement's start, followed on its line by
+    a brace holding a name or by a name and `=`: `alias` stays an ordinary
+    name everywhere else. The printer writes the statement as written
+    [ast-print].
+  * **No statement begins with `.`**: a newline-leading `.` is a postfix
+    member on the line before [expr-wrap].
 
 * [is-narrowing] `is` checks flow-narrow their subject *place*
   [flow-place]: matched type in the then-branch, remaining arms in the
@@ -5014,9 +5000,8 @@ Conventions:
     `namespace X { … }` an `Item::Namespace`, and `flatten_namespaces`, the
     lowering's first step, makes its members dotted top-level declarations
     (`Module::namespaces` records the paths).
-  * `scope x { … }` and `.name` [expr-scope] (`Sugar::Scope`,
-    `Sugar::ScopeDot`): `x.name` for every `.name` of the body, by
-    `lower_scopes`, the lowering's second step.
+  * An `alias` statement's uses [alias]: each a copy of its place, by
+    `lower_aliases`, after the roots; the statement stays for the checker.
   * Not lowered, since the tree keeps the spelling: the struct-literal
     shorthand `{ x }` [struct-lit-shorthand] (as a struct pattern's `{ x }`
     is), a plural `with` subject `a|b with h` [implicit-with] (one entry per
@@ -16503,8 +16488,7 @@ between endpoints and delivers what arrives into the scheduler.
     anywhere an expected type is in view — an `is`/`when` arm, a typed value,
     a call argument, and a **value or struct-literal in return position**
     (`fn s(v: Str) -> AttributeValue => !v { return .S { value: v } }`, user
-    refinement 2026-10-17). Inside `scope X { … }` over a namespace, `X`'s own member of
-    that name comes first [expr-scope]. A fieldless literal may take its
+    refinement 2026-10-17). A fieldless literal may take its
     braces, `.End {}`, where a struct literal may stand (2026-11-15: the
     `{}` used to read as a block, so `return .End {}` was two statements);
     in a condition the `{}` is the body (`if s is .End {}`). A leading-dot

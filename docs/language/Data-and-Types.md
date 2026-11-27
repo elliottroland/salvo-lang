@@ -763,9 +763,9 @@ map's key), and an `Int` age.
 
 A destructured field is a value read out of the struct: writing to the local
 afterwards changes the local, not the struct. To work on the fields
-themselves without spelling the struct at every use, write a `scope`:
-inside `scope cursor { … }`, `++.pos` steps `cursor.pos`
-([Control flow](Control-Flow.md#the-scope-block)).
+themselves without spelling the struct at every use, name them with an
+`alias`: after `alias { pos } = cursor`, `++pos` steps `cursor.pos`
+([Control flow](Control-Flow.md#aliases)).
 
 A struct can be built from another with the spread operator `...`, which
 re-uses the other's values and overrides the ones written after it:

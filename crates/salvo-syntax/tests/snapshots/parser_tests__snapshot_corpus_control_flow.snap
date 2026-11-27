@@ -3036,9 +3036,9 @@ Module {
         Fn(
             FnDecl {
                 docs: [
-                    "[expr-scope] `.name` inside a scope is its subject's; the terminal form",
-                    "scopes the rest of the block, and a namespace scope's `.Thing` is its own.",
-                    "No statement begins with `.` (a leading `.` continues the line before).",
+                    "[alias] An alias names a place to the end of its block: `pos` is",
+                    "`cursor.pos`, read, stepped and tested alike; `{ count: total }` renames,",
+                    "and `alias n = cursor.count` names one place.",
                 ],
                 exported: false,
                 intrinsic: false,
@@ -3049,7 +3049,7 @@ Module {
                 is_send: false,
                 name: Ident {
                     name: "scan",
-                    span: 3322..3326,
+                    span: 3288..3292,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -3066,14 +3066,14 @@ Module {
                         annotations: [],
                         name: Ident {
                             name: "cursor",
-                            span: 3327..3333,
+                            span: 3293..3299,
                         },
                         ty: Named {
                             qualifiers: [
                                 TypeRef {
                                     name: Ident {
                                         name: "Mut",
-                                        span: 3335..3338,
+                                        span: 3301..3304,
                                     },
                                     args: [],
                                     value_args: [],
@@ -3082,13 +3082,13 @@ Module {
                                     binder: false,
                                     established: false,
                                     alias: None,
-                                    span: 3335..3338,
+                                    span: 3301..3304,
                                 },
                             ],
                             base: TypeRef {
                                 name: Ident {
                                     name: "Cursor",
-                                    span: 3339..3345,
+                                    span: 3305..3311,
                                 },
                                 args: [],
                                 value_args: [],
@@ -3097,13 +3097,13 @@ Module {
                                 binder: false,
                                 established: false,
                                 alias: None,
-                                span: 3339..3345,
+                                span: 3305..3311,
                             },
                         },
                         variadic: false,
                         implicit: false,
                         default: None,
-                        span: 3327..3345,
+                        span: 3293..3311,
                     },
                 ],
                 implicit_groups: [],
@@ -3115,7 +3115,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Int",
-                                span: 3350..3353,
+                                span: 3316..3319,
                             },
                             args: [],
                             value_args: [],
@@ -3124,7 +3124,7 @@ Module {
                             binder: false,
                             established: false,
                             alias: None,
-                            span: 3350..3353,
+                            span: 3316..3319,
                         },
                     },
                 ),
@@ -3133,297 +3133,252 @@ Module {
                 body: Some(
                     Block {
                         stmts: [
-                            Expr(
-                                Sugar(
-                                    Scope {
-                                        subject: Ident(
-                                            Ident {
-                                                name: "cursor",
-                                                span: 3366..3372,
-                                            },
-                                        ),
-                                        body: Block {
-                                            stmts: [
-                                                Expr(
-                                                    While {
-                                                        cond: Is {
-                                                            subject: IncDec {
-                                                                operand: Sugar(
-                                                                    ScopeDot {
-                                                                        name: Ident {
-                                                                            name: "pos",
-                                                                            span: 3392..3395,
-                                                                        },
-                                                                        span: 3391..3395,
-                                                                    },
-                                                                ),
-                                                                down: false,
-                                                                prefix: true,
-                                                                span: 3389..3395,
-                                                            },
-                                                            check: [
-                                                                TypeRef {
-                                                                    name: Ident {
-                                                                        name: "Idx",
-                                                                        span: 3399..3402,
-                                                                    },
-                                                                    args: [],
-                                                                    value_args: [
-                                                                        Named {
-                                                                            qualifiers: [],
-                                                                            base: TypeRef {
-                                                                                name: Ident {
-                                                                                    name: ".str",
-                                                                                    span: 3403..3407,
-                                                                                },
-                                                                                args: [],
-                                                                                value_args: [],
-                                                                                from: [],
-                                                                                at: None,
-                                                                                binder: false,
-                                                                                established: false,
-                                                                                alias: None,
-                                                                                span: 3403..3407,
-                                                                            },
-                                                                        },
-                                                                    ],
-                                                                    from: [],
-                                                                    at: None,
-                                                                    binder: false,
-                                                                    established: false,
-                                                                    alias: None,
-                                                                    span: 3399..3408,
-                                                                },
-                                                            ],
-                                                            binding: None,
-                                                            head: 3399..3408,
-                                                            span: 3389..3408,
-                                                        },
-                                                        body: Block {
-                                                            stmts: [
-                                                                CompoundAssign {
-                                                                    target: Field {
-                                                                        base: Ident(
-                                                                            Ident {
-                                                                                name: "cursor",
-                                                                                span: 3423..3429,
-                                                                            },
-                                                                        ),
-                                                                        field: Ident {
-                                                                            name: "count",
-                                                                            span: 3430..3435,
-                                                                        },
-                                                                        span: 3423..3435,
-                                                                        grouped: false,
-                                                                    },
-                                                                    op: Add,
-                                                                    op_span: 3436..3438,
-                                                                    value: Sugar(
-                                                                        ScopeDot {
-                                                                            name: Ident {
-                                                                                name: "step",
-                                                                                span: 3440..3444,
-                                                                            },
-                                                                            span: 3439..3444,
-                                                                        },
-                                                                    ),
-                                                                    span: 3423..3444,
-                                                                },
-                                                            ],
-                                                            span: 3409..3454,
-                                                            terminal: false,
-                                                        },
-                                                        else_block: None,
-                                                        span: 3383..3454,
-                                                    },
-                                                ),
-                                                Expr(
-                                                    Call {
-                                                        callee: Field {
-                                                            base: Ident(
-                                                                Ident {
-                                                                    name: "cursor",
-                                                                    span: 3463..3469,
-                                                                },
-                                                            ),
-                                                            field: Ident {
-                                                                name: "reset",
-                                                                span: 3470..3475,
-                                                            },
-                                                            span: 3463..3475,
-                                                            grouped: false,
-                                                        },
-                                                        type_args: [],
-                                                        args: [
-                                                            Int {
-                                                                value: 0,
-                                                                long: false,
-                                                                spelling: None,
-                                                                span: 3476..3477,
-                                                            },
-                                                        ],
-                                                        named: [],
-                                                        span: 3463..3478,
-                                                    },
-                                                ),
-                                            ],
-                                            span: 3373..3484,
-                                            terminal: false,
+                            Alias(
+                                AliasDecl {
+                                    subject: Ident(
+                                        Ident {
+                                            name: "cursor",
+                                            span: 3353..3359,
                                         },
-                                        span: 3360..3484,
-                                    },
-                                ),
+                                    ),
+                                    fields: Some(
+                                        [
+                                            AliasField {
+                                                field: Ident {
+                                                    name: "str",
+                                                    span: 3334..3337,
+                                                },
+                                                name: Ident {
+                                                    name: "str",
+                                                    span: 3334..3337,
+                                                },
+                                            },
+                                            AliasField {
+                                                field: Ident {
+                                                    name: "pos",
+                                                    span: 3339..3342,
+                                                },
+                                                name: Ident {
+                                                    name: "pos",
+                                                    span: 3339..3342,
+                                                },
+                                            },
+                                            AliasField {
+                                                field: Ident {
+                                                    name: "step",
+                                                    span: 3344..3348,
+                                                },
+                                                name: Ident {
+                                                    name: "step",
+                                                    span: 3344..3348,
+                                                },
+                                            },
+                                        ],
+                                    ),
+                                    name: None,
+                                    bound: [],
+                                    span: 3326..3359,
+                                },
                             ),
                             Expr(
-                                Sugar(
-                                    Scope {
-                                        subject: Ident(
+                                While {
+                                    cond: Is {
+                                        subject: IncDec {
+                                            operand: Ident(
+                                                Ident {
+                                                    name: "pos",
+                                                    span: 3372..3375,
+                                                },
+                                            ),
+                                            down: false,
+                                            prefix: true,
+                                            span: 3370..3375,
+                                        },
+                                        check: [
+                                            TypeRef {
+                                                name: Ident {
+                                                    name: "Idx",
+                                                    span: 3379..3382,
+                                                },
+                                                args: [],
+                                                value_args: [
+                                                    Named {
+                                                        qualifiers: [],
+                                                        base: TypeRef {
+                                                            name: Ident {
+                                                                name: "str",
+                                                                span: 3383..3386,
+                                                            },
+                                                            args: [],
+                                                            value_args: [],
+                                                            from: [],
+                                                            at: None,
+                                                            binder: false,
+                                                            established: false,
+                                                            alias: None,
+                                                            span: 3383..3386,
+                                                        },
+                                                    },
+                                                ],
+                                                from: [],
+                                                at: None,
+                                                binder: false,
+                                                established: false,
+                                                alias: None,
+                                                span: 3379..3387,
+                                            },
+                                        ],
+                                        binding: None,
+                                        head: 3379..3387,
+                                        span: 3370..3387,
+                                    },
+                                    body: Block {
+                                        stmts: [
+                                            CompoundAssign {
+                                                target: Field {
+                                                    base: Ident(
+                                                        Ident {
+                                                            name: "cursor",
+                                                            span: 3398..3404,
+                                                        },
+                                                    ),
+                                                    field: Ident {
+                                                        name: "count",
+                                                        span: 3405..3410,
+                                                    },
+                                                    span: 3398..3410,
+                                                    grouped: false,
+                                                },
+                                                op: Add,
+                                                op_span: 3411..3413,
+                                                value: Ident(
+                                                    Ident {
+                                                        name: "step",
+                                                        span: 3414..3418,
+                                                    },
+                                                ),
+                                                span: 3398..3418,
+                                            },
+                                        ],
+                                        span: 3388..3424,
+                                        terminal: false,
+                                    },
+                                    else_block: None,
+                                    span: 3364..3424,
+                                },
+                            ),
+                            Expr(
+                                Call {
+                                    callee: Field {
+                                        base: Ident(
+                                            Ident {
+                                                name: "cursor",
+                                                span: 3429..3435,
+                                            },
+                                        ),
+                                        field: Ident {
+                                            name: "reset",
+                                            span: 3436..3441,
+                                        },
+                                        span: 3429..3441,
+                                        grouped: false,
+                                    },
+                                    type_args: [],
+                                    args: [
+                                        Int {
+                                            value: 0,
+                                            long: false,
+                                            spelling: None,
+                                            span: 3442..3443,
+                                        },
+                                    ],
+                                    named: [],
+                                    span: 3429..3444,
+                                },
+                            ),
+                            Alias(
+                                AliasDecl {
+                                    subject: Ident(
+                                        Ident {
+                                            name: "cursor",
+                                            span: 3474..3480,
+                                        },
+                                    ),
+                                    fields: Some(
+                                        [
+                                            AliasField {
+                                                field: Ident {
+                                                    name: "count",
+                                                    span: 3457..3462,
+                                                },
+                                                name: Ident {
+                                                    name: "total",
+                                                    span: 3464..3469,
+                                                },
+                                            },
+                                        ],
+                                    ),
+                                    name: None,
+                                    bound: [],
+                                    span: 3449..3480,
+                                },
+                            ),
+                            Alias(
+                                AliasDecl {
+                                    subject: Field {
+                                        base: Ident(
                                             Ident {
                                                 name: "cursor",
                                                 span: 3495..3501,
                                             },
                                         ),
-                                        body: Block {
-                                            stmts: [
-                                                Expr(
-                                                    Return {
-                                                        value: Some(
-                                                            Sugar(
-                                                                ScopeDot {
-                                                                    name: Ident {
-                                                                        name: "count",
-                                                                        span: 3518..3523,
-                                                                    },
-                                                                    span: 3517..3523,
-                                                                },
-                                                            ),
-                                                        ),
-                                                        span: 3510..3523,
-                                                    },
-                                                ),
-                                            ],
-                                            span: 3510..3525,
-                                            terminal: true,
+                                        field: Ident {
+                                            name: "count",
+                                            span: 3502..3507,
                                         },
-                                        span: 3489..3525,
+                                        span: 3495..3507,
+                                        grouped: false,
                                     },
-                                ),
+                                    fields: None,
+                                    name: Some(
+                                        Ident {
+                                            name: "n",
+                                            span: 3491..3492,
+                                        },
+                                    ),
+                                    bound: [],
+                                    span: 3485..3507,
+                                },
                             ),
-                        ],
-                        span: 3354..3525,
-                        terminal: false,
-                    },
-                ),
-                span: 3319..3525,
-            },
-        ),
-        Fn(
-            FnDecl {
-                docs: [],
-                exported: false,
-                intrinsic: false,
-                platform: false,
-                is_iter: false,
-                iter_state: [],
-                iter_state_name: None,
-                is_send: false,
-                name: Ident {
-                    name: "token",
-                    span: 3530..3535,
-                },
-                type_name: None,
-                scoped_to: None,
-                compfn: None,
-                by: None,
-                stamped: None,
-                generics: [],
-                generic_canbe: [],
-                generic_not_canbe: [],
-                effect_generics: [],
-                derived_return: None,
-                params: [],
-                implicit_groups: [],
-                effects: None,
-                deductions: None,
-                return_type: Some(
-                    Named {
-                        qualifiers: [],
-                        base: TypeRef {
-                            name: Ident {
-                                name: "Token",
-                                span: 3541..3546,
-                            },
-                            args: [],
-                            value_args: [],
-                            from: [],
-                            at: None,
-                            binder: false,
-                            established: false,
-                            alias: None,
-                            span: 3541..3546,
-                        },
-                    },
-                ),
-                response: None,
-                constructs: None,
-                body: Some(
-                    Block {
-                        stmts: [
                             Expr(
-                                Sugar(
-                                    Scope {
-                                        subject: Ident(
-                                            Ident {
-                                                name: "Token",
-                                                span: 3559..3564,
-                                            },
-                                        ),
-                                        body: Block {
-                                            stmts: [
-                                                Expr(
-                                                    Return {
-                                                        value: Some(
-                                                            StructLit {
-                                                                ty: Some(
-                                                                    Named {
-                                                                        qualifiers: [],
-                                                                        base: TypeRef {
-                                                                            name: Ident {
-                                                                                name: ".End",
-                                                                                span: 3582..3586,
-                                                                            },
-                                                                            args: [],
-                                                                            value_args: [],
-                                                                            from: [],
-                                                                            at: None,
-                                                                            binder: false,
-                                                                            established: false,
-                                                                            alias: None,
-                                                                            span: 3582..3586,
-                                                                        },
-                                                                    },
-                                                                ),
-                                                                fields: [],
-                                                                span: 3582..3589,
-                                                            },
-                                                        ),
-                                                        span: 3575..3589,
-                                                    },
-                                                ),
-                                            ],
-                                            span: 3565..3595,
-                                            terminal: false,
+                                Return {
+                                    value: Some(
+                                        Binary {
+                                            op: Add,
+                                            lhs: Ident(
+                                                Ident {
+                                                    name: "total",
+                                                    span: 3519..3524,
+                                                },
+                                            ),
+                                            rhs: Ident(
+                                                Ident {
+                                                    name: "n",
+                                                    span: 3527..3528,
+                                                },
+                                            ),
+                                            span: 3519..3528,
                                         },
-                                        span: 3553..3595,
-                                    },
-                                ),
+                                    ),
+                                    span: 3512..3528,
+                                },
                             ),
                         ],
-                        span: 3547..3597,
+                        span: 3320..3530,
                         terminal: false,
                     },
                 ),
-                span: 3527..3597,
+                span: 3285..3530,
             },
         ),
         Fn(
@@ -3437,8 +3392,8 @@ Module {
                 iter_state_name: None,
                 is_send: false,
                 name: Ident {
-                    name: "scope_is_a_name",
-                    span: 3602..3617,
+                    name: "alias_is_a_name",
+                    span: 3535..3550,
                 },
                 type_name: None,
                 scoped_to: None,
@@ -3460,7 +3415,7 @@ Module {
                         base: TypeRef {
                             name: Ident {
                                 name: "Int",
-                                span: 3623..3626,
+                                span: 3556..3559,
                             },
                             args: [],
                             value_args: [],
@@ -3469,7 +3424,7 @@ Module {
                             binder: false,
                             established: false,
                             alias: None,
-                            span: 3623..3626,
+                            span: 3556..3559,
                         },
                     },
                 ),
@@ -3482,8 +3437,8 @@ Module {
                                 constant: false,
                                 pattern: Ident(
                                     Ident {
-                                        name: "scope",
-                                        span: 3637..3642,
+                                        name: "alias",
+                                        span: 3570..3575,
                                     },
                                 ),
                                 ty: None,
@@ -3491,29 +3446,29 @@ Module {
                                     value: 1,
                                     long: false,
                                     spelling: None,
-                                    span: 3645..3646,
+                                    span: 3578..3579,
                                 },
-                                span: 3633..3646,
+                                span: 3566..3579,
                             },
                             Expr(
                                 Return {
                                     value: Some(
                                         Ident(
                                             Ident {
-                                                name: "scope",
-                                                span: 3658..3663,
+                                                name: "alias",
+                                                span: 3591..3596,
                                             },
                                         ),
                                     ),
-                                    span: 3651..3663,
+                                    span: 3584..3596,
                                 },
                             ),
                         ],
-                        span: 3627..3665,
+                        span: 3560..3598,
                         terminal: false,
                     },
                 ),
-                span: 3599..3665,
+                span: 3532..3598,
             },
         ),
     ],

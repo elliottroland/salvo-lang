@@ -1211,9 +1211,8 @@ fn f(p: Person) [Log] {
 }
 
 fn g(p: Person) -> Int {
-    scope p {
-        return .age
-    }
+    alias { age } = p
+    return age
 }
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
@@ -1297,9 +1296,12 @@ fn g(p: Person) -> Int {
     assert_eq!(location["range"]["start"]["line"], json!(4));
     assert_eq!(location["range"]["start"]["character"], json!(4));
 
-    // [expr-scope] `.age` inside `scope p`: the place it reads, and its type.
-    let scoped = hover(&mut lsp, 38, &uri, 33, 16);
-    assert!(scoped.starts_with("```salvo\np.age: Int\n```"), "unexpected scope hover: {scoped}");
+    // [alias] An alias's name, used and declared: the place it names, and
+    // its type.
+    let used = hover(&mut lsp, 38, &uri, 33, 12);
+    assert!(used.starts_with("```salvo\np.age: Int\n```"), "unexpected alias hover: {used}");
+    let declared = hover(&mut lsp, 39, &uri, 32, 13);
+    assert!(declared.starts_with("```salvo\np.age: Int\n```"), "unexpected alias hover: {declared}");
 
     send(
         &mut lsp.stdin,

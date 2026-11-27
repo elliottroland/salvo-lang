@@ -40,9 +40,9 @@ A few things work differently from the languages you may know:
 * **One statement per line.** There is no `;`: a statement ends at the end
   of its line, and the next one starts on a new line
   ([Statements and lines](#statements-and-lines)).
-* **`scope x { … }` names a subject once.** Inside it `.pos` is `x.pos`, so a
-  function that works on one struct's fields need not spell it at every use
-  ([The `scope` block](#the-scope-block)).
+* **`alias` names a place.** After `alias { str, pos } = parsing`, `pos`
+  is `parsing.pos`, so a function that works on one struct's fields need not
+  spell the struct at every use ([Aliases](#aliases)).
 * **A bare `{ … }` is a block.** It runs its statements in a scope of its
   own and has the value of its last line, so a value that takes several
   steps is computed without its working names staying in scope
@@ -551,11 +551,11 @@ condition on the `do` line, after the `...`, as a terminal `if` writes its
 `else`: `do ... while i < n`, then the body on the lines below. A `when` does
 not take `...`: it has several arms, and the rest of the block is one body.
 
-## The `scope` block
+## Aliases
 
 A function that works on one value's fields writes that value at every use:
-`parsing.pos`, `parsing.str`, `parsing.pos` again. A `scope` names the
-subject once. Inside its body a leading-dot `.name` is the subject's member:
+`parsing.pos`, `parsing.str`, `parsing.pos` again. An `alias` gives those
+places short names, from the statement to the end of its block:
 
 ```salvo
 struct Cursor(r) canbe Mut {
@@ -564,95 +564,64 @@ struct Cursor(r) canbe Mut {
 }
 
 fn skip_spaces(cursor: Mut Cursor(?r)) -> None {
-    scope cursor {
-        while .pos is Idx(.str) && .str.char_at(.pos) == ' ' {
-            ++.pos                          // steps `cursor.pos`
-        }
+    alias { str, pos } = cursor
+    while pos is Idx(str) && str.char_at(pos) == ' ' {
+        ++pos                               // steps `cursor.pos`
     }
 }
 ```
 
-`.pos` is `cursor.pos`, written in by the compiler before anything checks
-it, so a scope binds nothing: `++.pos` writes the field, an `is` test on
-`.pos` narrows the field, and the subject stays usable in full around and
-inside the scope. This is the job JavaScript's and Pascal's `with` does,
-with the dot kept: a bare `pos` is always a local, and `.pos` always the
-subject's. Kotlin's `with(cursor) { … }` and `apply` take a lambda and leave
-the receiver implicit; Rust has no form for it.
+`pos` is `cursor.pos`, written in by the compiler at every use before
+anything checks it, so an alias binds nothing and copies nothing: `++pos`
+writes the field, an `is` test on `pos` narrows the field, `Idx(str)` is
+`Idx(cursor.str)`, and `cursor` stays usable in full beside its aliases.
+What may be done through a name is what may be done through its place: when
+`cursor` is a plain `Cursor`, `pos` can be read, and writing it is the same
+error writing `cursor.pos` is; when it is `Mut`, both may be written.
 
-A scope's subject is a **place**: a local or a parameter, or a field path off
-one (`scope parsing.cursor`). `scope parse(s) { … }` is an error, since a
-call's result has no place; bind it first with `let`.
-
-Over a **namespace** a scope reaches the namespace's members, so a function
-that builds or tests many of a union's arms need not repeat its name:
+Beside the braced form above, an entry may rename its field, and a single
+place may be named by its path:
 
 ```salvo
-namespace Shape {
-    struct Circle {
-        r: Int
-    }
-    struct Square {
-        side: Int
-    }
-}
-
-type Shape = Shape.Circle | Shape.Square
-
-fn area(s: Shape) -> Int {
-    scope Shape {
-        when s {
-            is .Circle { return 3 * s.r * s.r }
-            is .Square { return s.side * s.side }
-        }
-    }
+fn forms(parsing: Mut Parsing) -> Int {
+    alias { str: text, pos: at } = parsing  // `text` is `parsing.str`, `at` is `parsing.pos`
+    alias n = parsing.inner.n               // one place, by its path
+    at = text.size()
+    return at + n
 }
 ```
 
-Inside `scope Shape`, `.Circle` is `Shape.Circle` when the namespace has a
-member of that name, and otherwise means what the leading-dot shorthand
-means everywhere: a name the expected type resolves
-([Modules](Modules.md#the-leading-dot-shorthand)). `.make(a)` calls the
-namespace's `Shape.make(a)`.
+The braces read like a struct pattern's (`let { name, age: years } = p`),
+but bind places, not values. Rust's `let Cursor { str, pos } = &mut cursor;`
+is the nearest equivalent there, with borrows that last as long as the
+bindings do; a C++ reference `int& pos = cursor.pos;` is one place by name;
+Kotlin's `with(cursor) { … }` leaves the receiver implicit inside a lambda.
+An alias has no lifetime of its own: each use is the place itself, so
+nothing about `cursor` is held between them.
 
 The details:
 
-* **`.f(a)` is a member call**: in `scope cursor`, `.advance(1)` is
-  `cursor.advance(1)`, which is `advance(cursor, 1)`.
-* **The innermost scope decides.** In nested scopes `.name` is the innermost
-  subject's, and an inner scope hides the outer one. An inner subject may be
-  a member of the outer: `scope parsing { scope .cursor { ++.pos } }` steps
-  `parsing.cursor.pos`.
-* **`.name` works where a place or a value does**: a read, a step
-  (`++.pos`), a call, the head of a longer path (`.inner.n`), a qualifier's
-  argument (`Idx(.str)`). An assignment to a member begins its statement, so
-  it names the subject (below). A pattern never holds one, and `.name` outside every scope is an
-  error.
-* **A statement cannot start with `.`**, inside a scope or not. A line that
-  begins with `.` continues the line before it, as a wrapped method chain
-  does and as a line-leading `|>` or `?:` does, whatever its indentation.
-  So inside a scope a write of a member that would begin its line is spelt
-  with the subject (`cursor.pos += 4`), or in a form that does not start
-  with the dot (`++.pos`); a statement written `.pos += 4` is an error that
-  says so.
-
-  ```salvo
-  fn advance(cursor: Mut Cursor(?r), by: Int) -> None {
-      scope cursor {
-          cursor.pos += by          // not `.pos += by`: that would continue a line
-          let rest = .str
-              .size()               // `cursor.str.size()`
-          if .pos > rest { cursor.pos = rest }
-      }
-  }
-  ```
-* **The terminal form** `scope x ...` makes the rest of the enclosing block
-  the scope, as the other [terminal `...` scopes](#terminal--scopes) do.
-* **`scope` is a word only there**: at the start of a statement, followed by
-  its subject. A variable or a field named `scope` is still fine.
-* **A scope must be used.** One whose body reads no `.name` of its subject
-  is a warning, and over a namespace, a name under which nothing is
-  declared is an error rather than a silent fall back to the expected type.
+* **The subject is a place of static steps**: a local or a parameter, then
+  fields and constant tuple indices (`alias { x } = p.inner`, `alias first =
+  q.pair.0`). Anything else is an error: `alias { pos } = parse(s)` has no
+  place (bind it first with `let`), and `alias e = p.items[i]` steps by an
+  index whose value would have to be fixed somewhere (bind the element with
+  `let`, or keep its locator in a local).
+* **The fields must exist**: an unknown field is reported where the alias
+  names it, once.
+* **Names follow `let`'s rule.** An alias may not reuse a name already bound
+  in scope, a later binding may not reuse an alias's name, and a name
+  cannot be a path off itself (`alias { p } = p`).
+* **The scope is the block's.** An alias in an `if` body ends with it; one
+  at the top of a function lasts to its end, lambdas inside included.
+* **An alias must be used.** A name nothing after it reads or writes is a
+  warning.
+* **A member call is not a use.** `x.f(a)` is the call `f(x, a)` of a
+  function named `f`; when `f` is an alias of a function-typed place, that
+  call is an error naming `f(x, a)`, which calls the place.
+* **`alias` is a word only there**: at the start of a statement, followed by
+  a brace or by a name and `=`. A variable or a field named `alias` is
+  still fine.
 
 ## Terminal lambda arguments
 

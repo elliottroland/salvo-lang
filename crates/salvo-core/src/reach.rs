@@ -557,6 +557,11 @@ fn block_names<'p>(block: &'p Block, used: &mut HashSet<&'p str>) {
                 }
             }
             Stmt::Use { handler, .. } => expr_names(handler, used),
+            Stmt::Alias(a) => {
+                for b in &a.bound {
+                    expr_names(&b.place, used);
+                }
+            }
             Stmt::Expr(e) => expr_names(e, used),
             // [comptime-inline] Gone before this runs.
             Stmt::Comp(_) => {}

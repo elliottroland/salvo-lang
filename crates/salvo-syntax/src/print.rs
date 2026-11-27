@@ -2847,9 +2847,6 @@ impl<'n> Printer<'n> {
             match type_splice_text(&r.name.name) {
                 // [comptime-inline] `[field.type]`, a ref named `field.type`.
                 Some(splice) => self.ident_as(&r.name, &splice),
-                // [expr-scope] A leading-dot name a `scope` marked prints as
-                // it was written.
-                None if r.name.name.contains(SCOPED_DOT_MARK) => self.ident_as(&r.name, scoped_dot_parts(&r.name.name).0),
                 // [proj-type] A position is written `proj`.
                 None if r.name.name == crate::positions::POSITION => self.ident_as(&r.name, "proj"),
                 None => self.ident(&r.name),
@@ -3005,6 +3002,32 @@ impl<'n> Printer<'n> {
                 self.record(*span, s, e, s, e);
             }
             Stmt::Rename(r) => self.rename(r),
+            // [alias] As written: `alias { str, pos: at } = parsing`.
+            Stmt::Alias(a) => {
+                self.push("alias ");
+                match &a.fields {
+                    Some(fields) => {
+                        self.push("{ ");
+                        self.list(fields, ", ", |p, f| {
+                            p.ident(&f.field);
+                            if f.name.name != f.field.name {
+                                p.push(": ");
+                                p.ident(&f.name);
+                            }
+                        });
+                        self.push(" }");
+                    }
+                    None => {
+                        if let Some(name) = &a.name {
+                            self.ident(name);
+                        }
+                    }
+                }
+                self.push(" = ");
+                self.root_expr(&a.subject);
+                let e = self.at();
+                self.record(a.span, s, e, s, e);
+            }
             Stmt::Expr(e) => self.root_expr(e),
             Stmt::Comp(c) => {
                 let s = self.at();
@@ -3191,8 +3214,6 @@ impl<'n> Printer<'n> {
                 // As a spawn or a mint: its clauses read greedily.
                 Sugar::UseOn { .. } | Sugar::TrailingReply { .. } => 1,
                 Sugar::Fields { .. } => POSTFIX,
-                Sugar::ScopeDot { .. } => PRIMARY,
-                Sugar::Scope { .. } => POWER,
             },
             Expr::Elvis { .. } => ELVIS,
             Expr::When { origin: Some(WhenOrigin::Pick), .. } if self.reading == Reading::Source => ELVIS,
@@ -3868,18 +3889,6 @@ impl<'n> Printer<'n> {
                 self.push(".(");
                 self.list(fields, ", ", |p, f| p.ident(f));
                 self.push(")");
-            }
-            // [expr-scope] As written; a terminal body prints `...` here and
-            // its statements after the statement.
-            Sugar::Scope { subject, body, .. } => {
-                self.push("scope ");
-                self.condition(subject);
-                self.push(" ");
-                self.block(body);
-            }
-            Sugar::ScopeDot { name, .. } => {
-                self.push(".");
-                self.ident(name);
             }
             Sugar::TrailingReply { base, reply, .. } => {
                 // A mint in the base would take the `replyto` as its own.

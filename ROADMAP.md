@@ -1305,6 +1305,46 @@ change what programs are accepted (2026-11-26), for the user to confirm:
   open item under "Checker: roots and fate links" above, for fns and
   members alike.
 
+#### What `alias` left (V3, 2026-11-27)
+
+`alias` replaced `scope` (E5; [alias], COMPLETED.md's entry of that day).
+
+- **Open, the user's**: `alias p = a.b[i]` (a dynamic step): (a) evaluate
+  `i` once at the alias (a position), (b) re-evaluate at every use, (c)
+  refuse. Built as (c), `alias:dynamic-step`, until answered.
+- **LSP rename of an alias** is not built: renaming the name at its
+  statement or a use does not reach the other uses (each use is a copy of
+  the place, whose field takes the use's span). Renaming a *field* an alias
+  names short (`alias { pos } = p`, field `pos` → `cursor`) rewrites the
+  statement's entry and every use to `cursor`, which is right; for a
+  renamed entry (`{ pos: at }`) it rewrites the uses `at` too, which is
+  wrong. Both need the rename to know an alias's uses (the expansion could
+  record them on the statement).
+- **The alias hover reads fn bodies only** (`alias_hover` walks
+  `Item::Fn`): an alias in a handler member, a test or an effect's default
+  body hovers as the field.
+- **An alias name in a type's roots** (`let t: Str in s = s`, `s` naming
+  `p.str`) is the place's root variable, `Str in p`; with field paths as
+  roots (V4, E1) it should be the path, `Str in p.str`.
+
+#### V3's agent's calls
+
+- **A use's diagnostics land on the use**: the copy's outermost node and
+  last field take the written name's span, so a write the place does not
+  allow is reported at `pos`, not at the statement; an unknown field is
+  reported at the statement only (the checker skips the uses' copies).
+- **An alias may not name its own root** (`alias { p } = p`,
+  `alias:names-itself`): the alias would hide the variable its place is
+  reached from.
+- **An alias of an alias names the place under it** (`alias { inner } = p`
+  then `alias { n } = inner` names `p.inner.n`).
+- **A member call named after an alias of a fn-typed place is refused**
+  (`alias:member-call`): `x.f(a)` is `f(x, a)` of a function `f`, where a
+  `let f` holding a fn would be called; writing the place in was the other
+  option, refused as a second meaning for `.f(…)`.
+- **An alias name in a type's roots is the place's root variable** (`Str in
+  s` is `Str in p`), rather than an error.
+
 #### Transitional items the build left
 
 From the build plan's transitional list (§6), the rows still open at its retirement, each
@@ -1819,29 +1859,6 @@ Q1a's agent's calls, to confirm (COMPLETED.md's three Q1a entries):
   claim held (one mistake, one diagnostic).
 - **A scalar is refused before any `disjoint` is looked up**, so a user
   `fn disjoint(a: Int, b: Int)` does not make `n is Disjoint(m)` legal.
-- **`expr-scope:leading-dot` refuses every statement that begins with `.`
-  inside a scope**, the block's first included and one on the line of its
-  `{` (`if c { .pos }` as a value block, `{ .pos = 0 }`): with a leading
-  `.` continuing the line before, the first statement is the only one that
-  could begin with a dot, and accepting it there alone would make the rule
-  depend on position. Outside every scope nothing changed (`.name` there
-  is `expr-scope:dot-outside`, `.Thing` the expected-type shorthand).
-
-Not built:
-
-- **A note on a continuation `.name` inside a scope that fails on the line
-  above** (Q1a item 5, "if it is cheap"): `p.tag = n\n.shift(1)` is
-  `p.tag = n.shift(1)`, and `let n = 1\n.pos = 2` is the parse error
-  "expected expression, found `=`", neither naming the remedy (write the
-  subject out). Not cheap: a diagnostic has no notes (`diag::Diagnostic`
-  is one span and one message), and the checker cannot tell a
-  continuation field read from a same-line one (the parser does not mark
-  it). It needs a note list on `Diagnostic` (rendered by the CLI and the
-  LSP, and a test-data annotation for it) and a parser mark on
-  `Expr::Field` for a newline continuation inside a scope, which the
-  field-resolution errors and the parser's own "expected expression"
-  after a continuation would consult.
-
 Q1b's agent's calls, to confirm (COMPLETED.md's Q1b entries):
 
 - *(An owned value free in a read-only result, and a place joined into a
@@ -2814,50 +2831,15 @@ that day, piece P2a).
   `disjoint` may replace std's test, option (a); a scalar `Disjoint` is
   refused, `proj-disjoint:scalar`. COMPLETED.md's entry of that day.)*
 
-### 0bx — What `scope` blocks left (2026-11-15, scopes-and-projections run)
+### 0bx — The leading-dot shorthand's call form (2026-11-15)
 
-From the scopes-and-projections run (2026-11-15/17; COMPLETED.md's
-"Design record: scopes and projections"). Its agent's calls and
-DECISIONs below remain the user's to confirm or decide.
-
-Built 2026-11-15 ([expr-scope]; COMPLETED.md's entry of that day). It voids
-the old §0bw (the place aliases it retired).
-
-- **Agent's calls, to confirm**:
-  1. *(Answered by the user 2026-11-17 and built: a leading `.` always
-     continues, [expr-scope]; COMPLETED.md's entry of that day.)*
-  2. Inside a scope over a *place*, `.Thing` keeps the expected-type rule
-     and hides an enclosing namespace scope's members.
-  3. `.name` in a namespace scope that is not called (`.x` with `x` a fn)
-     is written `Json.x` and means whatever that path means; nothing refuses
-     it.
-  4. A scope whose body uses none of its subject's members is a warning
-     (`expr-scope:unused`), not an error, as an unused local is; it is what
-     makes a misspelt, unused subject visible at all.
-  5. A scope's subject may be a `.name` of the enclosing scope (`scope
-     .cursor { … }`): a field path off the outer subject, so a place.
-     The design (COMPLETED.md's scopes-and-projections record) did not say
-     either way.
-- **LSP completion after a lone `.` inside a scope** is not built. Today
-  the leading-dot completion offers namespaced type names there (the
-  `.Thing` shorthand's). What it needs: find the innermost enclosing `scope`
-  in the text before the cursor (brace-matched, skipping strings and
-  comments), patch the probe with the subject in the dot's place, and offer
-  the subject's fields (the receiver branch) or, over a namespace, its
-  members (`namespace_member_items`).
 - **A leading-dot type-named call `.S(…)` resolves nowhere** (found
   2026-11-15, not new): `return .Circle(2)` with a `fn Circle` in `namespace
   Shape` and an expected `Shape.Circle` is `name-resolve:unknown-type`
-  ("unknown qualifier `.Circle`"), in a scope or not. The parser writes the
-  callee as an `Ident` named by `type_fn_key`, which neither the
-  expected-type rule nor a scope's namespace mark reaches.
-- **The `.pos` hover** reads fn bodies only (`scoped_dot_hover` walks
-  `Item::Fn`): a scope in a handler member or an effect's default body
-  hovers as the field.
-- **A scope's subject is copied per use with the head's inner spans**: for
-  `scope p.inner { … }` every `.n` holds a `p.inner` whose inner nodes share
-  the head's spans, so a rename of field `inner` may see the head once per
-  use. Not seen to matter yet.
+  ("unknown qualifier `.Circle`"). The parser writes the callee as an
+  `Ident` named by `type_fn_key`, which the expected-type rule does not
+  reach. (The `scope` blocks this section also tracked were replaced by
+  `alias`, 2026-11-27: §0ce "What `alias` left".)
 
 ### 0bv — What maps iterating their entries left (2026-11-14)
 
@@ -5167,25 +5149,12 @@ nor hides this.
   parameter slot could be handed too (`(q) -> q.hp < squad[0].hp`
   against `x: T in ?l` with `?l := squad`), rather than held.
 
-- **Local aliases as their own feature** (user, 2026-11-17, "maybe it
-  would be better to bring back local aliases as their own thing, but we
-  can do that later"). W7 (`4c8b8637`, retired by `scope` in `77a7e6cb`)
-  built them as `let pos = ref p.pos` / `let { ref pos } = p`, a by-name
-  substitution of the place at every use (`desugar::lower_aliases`); the
-  substitution was sound and both backends agreed, but it borrowed the
-  projection vocabulary (`ref`/`proj`), which made a third kind of "value
-  over there". What a fresh design should settle: a spelling that is not a
-  projection word; which places qualify (W7: field paths off a local or
-  parameter, no index); whether the base may move or be reassigned while
-  the alias lives (W7: no); how it relates to `scope` (a scope names a
-  subject, an alias names one place) and to a statement-leading `.` (an
-  alias is a plain name, so it can start a line).
 - **Parked by the scopes-and-projections run** (2026-11-15/17; the
   reasoning is COMPLETED.md's "Design record: scopes and projections"):
   - **Field-set projections**: a projection onto several fields of one
     struct, spelled `fn advance(c: Mut { str, pos } in p)` (user,
     2026-11-26), the cross-function
-    form of `scope parsing` (Matsakis's view types; fields are disjoint by
+    form of `alias { str, pos } = parsing` (Matsakis's view types; fields are disjoint by
     name). Design the path type so a step may select several positions.
     Key-range views over a sorted map (`subMap`, `BTreeMap::range`) are the
     next case after it. Projections.md "What a projection is not, yet".

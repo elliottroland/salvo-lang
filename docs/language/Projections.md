@@ -438,9 +438,9 @@ A projection with `Mut` may be written through, but the projection *itself*
 is still a view: you cannot assign a new value to `b` as a whole, and you
 cannot move it out of the list. Replacing an element is the container's
 operation ([`replace`](../../lib/std/core/list.sv#fn-replace)). To write a
-projection's fields many times without spelling it each time, scope it:
-`scope b { ++.hp }` steps `b.hp` (see
-[Control flow](Control-Flow.md#the-scope-block)).
+projection's fields many times without spelling it each time, name them:
+after `alias { hp } = b`, `++hp` steps `b.hp` (see
+[Control flow](Control-Flow.md#aliases)).
 
 ### What writing through a projection means for the root
 

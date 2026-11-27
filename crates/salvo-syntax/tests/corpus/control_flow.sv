@@ -123,27 +123,21 @@ fn digits(text: Str) -> Int {
     n--
 }
 
-// [expr-scope] `.name` inside a scope is its subject's; the terminal form
-// scopes the rest of the block, and a namespace scope's `.Thing` is its own.
-// No statement begins with `.` (a leading `.` continues the line before).
+// [alias] An alias names a place to the end of its block: `pos` is
+// `cursor.pos`, read, stepped and tested alike; `{ count: total }` renames,
+// and `alias n = cursor.count` names one place.
 fn scan(cursor: Mut Cursor) -> Int {
-    scope cursor {
-        while ++.pos is Idx(.str) {
-            cursor.count += .step
-        }
-        cursor.reset(0)
+    alias { str, pos, step } = cursor
+    while ++pos is Idx(str) {
+        cursor.count += step
     }
-    scope cursor ...
-    return .count
+    cursor.reset(0)
+    alias { count: total } = cursor
+    alias n = cursor.count
+    return total + n
 }
 
-fn token() -> Token {
-    scope Token {
-        return .End {}
-    }
-}
-
-fn scope_is_a_name() -> Int {
-    let scope = 1
-    return scope
+fn alias_is_a_name() -> Int {
+    let alias = 1
+    return alias
 }

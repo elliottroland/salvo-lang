@@ -1077,6 +1077,13 @@ impl HoverRecorder<'_> {
             Stmt::Retype { target, .. } => self.expr(target),
             Stmt::Use { handler, .. } => self.expr(handler),
             Stmt::Rename(_) => {}
+            // [alias] Its places are reads where the uses are.
+            Stmt::Alias(a) => {
+                self.expr(&a.subject);
+                for b in &a.bound {
+                    self.expr(&b.place);
+                }
+            }
             Stmt::Expr(e) => self.expr(e),
             // [syntax-lowered] Lowered before the stamping.
             Stmt::CompoundAssign { .. } => {}

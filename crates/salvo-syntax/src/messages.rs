@@ -776,32 +776,32 @@ messages! {
         "only one `(…) -> ...` terminal lambda per statement: the rest of the block \
          cannot be two bodies — write `{ … }` on all but one";
 
-    // [expr-scope]
-    /// A `scope` over something that is neither a place nor a namespace.
-    expr_scope_not_a_place = "expr-scope:not-a-place" () =>
-        "a `scope` names a place (a local, a parameter, or a field path off one) or a \
-         namespace, and this is neither: bind the value first with `let`, then scope \
-         the name";
-    /// A namespace scope over a name that is no namespace.
-    expr_scope_unknown_namespace = "expr-scope:unknown-namespace" (ns: &dyn std::fmt::Display) => format!(
-        "`scope {ns}` names no namespace visible here, so its `.Thing` names cannot be \
-         looked up in it: check the spelling, or import the namespace"
+    // [alias]
+    /// An `alias` of something that is not a place.
+    alias_not_a_place = "alias:not-a-place" () =>
+        "an `alias` names a place (a local, a parameter, or a field path off one), and \
+         this is not one: bind the value first with `let`, then name its fields";
+    /// An `alias` of a place reached by an index or a key.
+    alias_dynamic_step = "alias:dynamic-step" () =>
+        "an `alias` names a place by static steps only (fields and constant tuple \
+         indices): this one is reached by an index or a key, whose value would have to \
+         be fixed somewhere. Bind the element with `let`, or keep its locator in a \
+         local and index with it";
+    /// An `alias` naming a place by one of its own names.
+    alias_names_itself = "alias:names-itself" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` names a place reached through `{name}` itself: the alias would hide \
+         the variable it is a path off. Choose another name (`{{ field: other }}`)"
     );
-    /// A `scope` whose body writes no `.name`.
-    expr_scope_unused = "expr-scope:unused" (subject: &dyn std::fmt::Display) => format!(
-        "this `scope {subject}` is never used: its body writes no `.name`, so the scope \
-         does nothing. Remove it, or read the subject's members as `.name`"
+    /// `x.f(a)` where `f` is an alias of a fn-typed place.
+    alias_member_call = "alias:member-call" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` is an alias of a function-typed place here, and `x.{name}(…)` is the \
+         call `{name}(x, …)` of a function named `{name}`, not of the place: write \
+         `{name}(x, …)` to call the place"
     );
-    /// A statement inside a `scope` that begins with `.`.
-    expr_scope_leading_dot = "expr-scope:leading-dot" () =>
-        "a statement cannot begin with `.`: a `.` that leads a line continues the line \
-         before it, inside a `scope` as anywhere. Write the subject out (`x.pos += 4`), \
-         or a form that does not start with the dot (`++.pos`)";
-    /// A leading-dot `.name` outside every `scope`.
-    expr_scope_dot_outside = "expr-scope:dot-outside" () =>
-        "`.name` reads a member of the subject of an enclosing `scope`, and no `scope` \
-         encloses it here: write the value before the dot, or put the code inside \
-         `scope x { … }`";
+    /// An alias name nothing reads or writes.
+    alias_unused = "alias:unused" (name: &dyn std::fmt::Display) => format!(
+        "the alias `{name}` is never used: nothing after it names `{name}`. Remove it"
+    );
 
     // [expr-terminal-scope]
     /// A terminal `...` body where a value or nested expression is required.

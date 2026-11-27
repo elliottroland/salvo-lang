@@ -689,6 +689,14 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             // [fn-rename] A callable's new name, not a binding.
             Stmt::Rename(_) => {}
+            // [alias] Its places, which the checker types where they are
+            // named; the names themselves are read nowhere (every use holds
+            // its place).
+            Stmt::Alias(a) => {
+                for b in &a.bound {
+                    self.expr(&b.place);
+                }
+            }
             Stmt::Expr(e) => self.expr(e),
             // Expanded before resolution.
             Stmt::Comp(_) => {}
