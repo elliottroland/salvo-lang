@@ -1344,11 +1344,16 @@ impl<'f> Walker<'f> {
             // value holds: no binding behind it takes ownership, and a write
             // to the local is no use of the root (the checker records none
             // for a local all of whose links hold). Moving the local carries
-            // the borrow away, which stays the S1 error.
+            // the borrow away, which stays the S1 error, unless the move
+            // takes it into a call that keeps it nowhere but its result
+            // (`DerivedUseAt::carries`).
             let standing = self.use_links(&u.local, moved);
             let holds = standing.iter().any(FlowLink::holds_borrow);
+            // A move that carries the borrows away (into a call that keeps
+            // them nowhere but its result) takes them along.
+            let keeps_holds = holds && u.action == "move" && !u.carries;
             let links: Vec<FlowLink> = standing.iter().filter(|l| !l.holds_borrow()).cloned().collect();
-            if links.is_empty() && !(holds && u.action == "move" && !self.deciding) {
+            if links.is_empty() && !(keeps_holds && !self.deciding) {
                 continue;
             }
             let mut own: Vec<crate::check::Key> = Vec::new();
@@ -1374,7 +1379,7 @@ impl<'f> Walker<'f> {
             }
             // Its own binding took ownership when one of them may: every
             // binding behind a use that may, does.
-            if own.iter().any(eligible) && !(holds && u.action == "move") {
+            if own.iter().any(eligible) && !keeps_holds {
                 continue;
             }
             refused.push(u.local.clone());

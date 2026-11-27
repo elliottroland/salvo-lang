@@ -203,12 +203,13 @@ fn the_views_stay_linked() -> Int {
     return size(w)
 }
 
-fn moving_it_away_is_refused(mine: List<Str>) -> Int {
+fn moved_into_a_consuming_call_it_takes_the_holder(mine: List<Str>) -> Int {
     let out = filter(mine, keep)
     let w = out
     add(w, "x")
-    //~ error[fate-derived-readonly:shares-fate]
-    return take(w)
+    let n = take(w)
+    //~ error[fate-move-mode:bound-away]
+    return n + size(out)
 }
 
 fn take(xs: List<Str in ?r>) -> Int => !xs { return size(xs) }
@@ -268,10 +269,11 @@ fn at_a_tuple_assignment(mine: List<Str>) -> Int {
     return size(out) + n
 }
 
-fn the_holder_itself_cannot_be_moved_away(mine: List<Str>) -> Int {
+fn the_holder_moves_into_a_consuming_call(mine: List<Str>) -> Int {
     let out = filter(mine, keep)
-    //~ error[fate-derived-readonly:shares-fate]
-    return take(out)
+    let n = take(out)
+    //~ error[flow-use-after-move:consumed]
+    return n + size(out)
 }
 
 fn from_a_kept_parameter(ws: List<Str>, mine: Mut List<Str in ws>) -> Int {
@@ -290,4 +292,181 @@ fn in_a_lambda(mine: List<Str>) -> Int {
         return size(out)
     }
     return f()
+}
+
+//--- a_container_of_views_moves_into_a_call
+// [proj-local-holder] A list of views owned by its local moves into a
+// consuming parameter that can keep it nowhere but in the call's result:
+// the views go with it, and a result holding them is in what they are in.
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+fn take(xs: List<Str in ?r>) -> Int => !xs { return size(xs) }
+fn pass(xs: List<Str in ?r>) -> List<Str in ?r> => !xs { return xs }
+fn stash(xs: List<Str in ?r>, out: Mut List<List<Str in ?r>>) -> Int => !xs, out: Mut {
+    add(out, xs)
+    return 0
+}
+fn count_it<It, T>(it: It(?i), ?Next<It, T in ?e>) -> Int => !it {
+    let n = 0
+    for _s in it { n++ }
+    return n
+}
+
+fn moved(mine: List<Str>) -> Int {
+    let out = filter(mine, keep)
+    return take(out)
+}
+
+fn rebound_then_moved(mine: List<Str>) -> Int {
+    let out = filter(mine, keep)
+    let w = out
+    return take(w)
+}
+
+fn the_result_holds_the_views() -> Int {
+    let src = Mut List<Str>("ab", "cd")
+    let out = filter(src, keep)
+    let r = pass(out)
+    add(src, "z")
+    //~ error[fate-poison:shared-root]
+    return size(r)
+}
+
+fn rebound_the_result_holds_the_views() -> Int {
+    let src = Mut List<Str>("ab", "cd")
+    let out = filter(src, keep)
+    let w = out
+    let r = pass(w)
+    add(src, "z")
+    //~ error[fate-poison:shared-root]
+    return size(r)
+}
+
+fn a_call_that_could_keep_it_elsewhere_is_refused(mine: List<Str>) -> Int {
+    let keepers = Mut List<List<Str in mine>>()
+    let out = filter(mine, keep)
+    //~ error[fate-derived-readonly:shares-fate]
+    return stash(out, keepers)
+}
+
+fn a_view_moves_into_a_consuming_call(xs: List<Str>) -> Int {
+    let it = iter(xs)
+    let it2 = it
+    let n = count_it(it2)
+    //~ error[fate-move-mode:bound-away]
+    for _s in it { n++ }
+    return n
+}
+
+fn dropped_by_the_callee_it_ends_nothing() -> Int {
+    let src = Mut List<Str>("a")
+    let it = iter(src)
+    let n = count_it(it)
+    add(src, "b")
+    return n + size(src)
+}
+
+fn stash_unslotted(xs: List<Str in ?r>, out: Mut List<List<Str>>) -> Int => !xs, out: Mut {
+    //~ error[call-resolve:no-overload]
+    add(out, xs)
+    return 0
+}
+
+fn apply(xs: List<Str in ?r>, g: (v: List<Str in ?r>) -> None) -> None => !xs {
+    g(xs)
+}
+
+fn a_fn_parameter_could_keep_it(mine: List<Str>) -> None {
+    let out = filter(mine, keep)
+    //~ error[fate-derived-readonly:shares-fate]
+    apply(out, (v) -> { let _n = size(v) })
+}
+
+fn hide(xs: List<Str in ?r>) -> once () -> Int => !xs {
+    return () -> take(xs)
+}
+
+fn a_result_holding_a_closure_could_keep_it() -> Int {
+    let src = Mut List<Str>("ab")
+    let out = filter(src, keep)
+    //~ error[fate-derived-readonly:shares-fate]
+    let g = hide(out)
+    return g()
+}
+
+fn stash_elem(xs: List<Str in ?r>, out: List<Mut List<List<Str in ?r>>>) -> Int => !xs {
+    for o in out {
+        add(o, xs)
+        return 0
+    }
+    return 0
+}
+
+fn a_writable_element_could_keep_it(mine: List<Str>) -> Int {
+    let h = List(Mut List<List<Str in mine>>())
+    let out = filter(mine, keep)
+    //~ error[fate-derived-readonly:shares-fate]
+    let n = stash_elem(out, h)
+    return n + size(h)
+}
+
+fn pair(xs: List<Str in ?r>) -> (List<Str in ?r>, once () -> Int) => !xs {
+    return (List<Str in r>(), () -> take(xs))
+}
+
+fn a_result_naming_the_slot_beside_a_closure_holds_them() -> Int {
+    let src = Mut List<Str>("ab")
+    let out = filter(src, keep)
+    let p = pair(out)
+    add(src, "x")
+    //~ error[fate-poison:shared-root]
+    return p.1()
+}
+
+fn sink_into<T>(xs: List<T>, ?sink: (v: List<T>) -> None) -> None => !xs {
+    sink(xs)
+}
+
+fn an_implicit_cannot_keep_it(mine: List<Str>) -> Int {
+    let keepers = Mut List<List<Str in mine>>()
+    let out = filter(mine, keep)
+    //~ error[fn-contract:consume-kept]
+    sink_into(out, sink = (v) -> add(keepers, v))
+    return size(keepers)
+}
+
+fn returned_it_still_names_its_roots(mine: List<Str>) -> List<Str in mine> {
+    let out = filter(mine, keep)
+    let w = out
+    return w
+}
+
+//--- a_tuple_holds_a_container_of_views
+// [proj-local-holder] [fate-position] A tuple element holding views below
+// its top holds what they are in, at that element.
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+
+fn the_element_is_the_list(mine: List<Str>) -> Int {
+    let pr = (filter(mine, keep), 1)
+    //~ type[(Mut List<Str in mine>, Int)]
+    type?(pr)
+    let l = pr.0
+    add(l, "x")
+    return size(l) + pr.1
+}
+
+fn a_change_to_the_root_reaches_it() -> Int {
+    let src = Mut List<Str>("ab")
+    let pr = (filter(src, keep), 1)
+    add(src, "x")
+    //~ error[fate-poison:shared-root]
+    return size(pr.0)
+}
+
+fn a_holder_moved_into_the_tuple() -> Int {
+    let src = Mut List<Str>("ab")
+    let out = filter(src, keep)
+    let pr = (out, 1)
+    add(src, "x")
+    //~ error[fate-poison:shared-root]
+    return size(pr.0)
 }

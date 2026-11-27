@@ -496,6 +496,9 @@ pub struct DerivedUseAt {
     pub action: String,
     /// Where the checker placed the use: where the S1 error points.
     pub at: Span,
+    /// [proj-local-holder] The move carries the borrows the local holds
+    /// away with it (`DerivedUse::carries`).
+    pub carries: bool,
 }
 
 /// [fate-move-mode] What the IR flow pass decided over a program's first

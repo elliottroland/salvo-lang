@@ -2154,6 +2154,9 @@ pub struct DerivedUse {
     /// What the use does (`move`, `mutate`, `return`, …): what the S1 error
     /// says, should the flow pass report one.
     pub action: String,
+    /// [proj-local-holder] A move that carries the borrows the local holds
+    /// away with it, into a call that keeps them nowhere but its result.
+    pub carries: bool,
 }
 
 /// [fate-poison] One mutation event on a root, for the IR flow pass: what
@@ -12849,6 +12852,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut paths: Vec<Ident> = Vec::new();
         for r in all_type_refs(t) {
             if crate::types::is_proj_name(&r.name.name) {
+                // [proj-local] A written root names a place in scope.
+                for from in r.from.iter().filter(|i| !salvo_syntax::roots::is_slot(i) && !matches!(i.name.as_str(), "None" | "_" | salvo_syntax::roots::CONST_ROOT)) {
+                    if self.lookup(root_head(from)).is_none() && !self.body_slots.contains(root_head(from)) {
+                        self.error(from.span, messages::proj_local_unknown_root(&from.name));
+                    }
+                }
                 paths.extend(r.from.iter().filter(|i| i.name.contains('.') && !salvo_syntax::roots::is_slot(i)).cloned());
             }
             let (roots, _) = self.split_roots(r);
@@ -16789,13 +16798,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Some(Ty::Tuple(ts)) => ts,
                 _ => Vec::new(),
             };
-            if elem_tys.len() == elems.len() && elem_tys.iter().any(|t| self.ty_holds_proj(t) || holds_top_borrow(t)) {
+            // [proj-local-holder] An element holding views below its top (a
+            // list of them, `filter(mine, keep)`) holds what they are in,
+            // as the element does on its own.
+            let views_below = |t: &Ty| ty_mentions_proj(&strip_slot_proj(t));
+            if elem_tys.len() == elems.len() && elem_tys.iter().any(|t| self.ty_holds_proj(t) || holds_top_borrow(t) || views_below(t)) {
                 let mut links: Vec<FateLink> = Vec::new();
                 for (i, (e, t)) in elems.iter().zip(&elem_tys).enumerate() {
-                    if !(self.ty_holds_proj(t) || holds_top_borrow(t)) {
+                    let holds = self.ty_holds_proj(t) || holds_top_borrow(t);
+                    if !holds && !views_below(t) {
                         continue;
                     }
                     for mut l in self.links_for_value(e, bind_span) {
+                        if !holds && !(l.held && l.borrowed) {
+                            continue;
+                        }
                         l.borrowed = true;
                         if !l.apart {
                             l.at = Some(vec![Step::Index(i)]);
@@ -18087,6 +18104,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// goes on as the move of an owned value (answers `true`), except for a
     /// Copy scalar, whose move is a copy (answers `false`).
     fn note_derived_use(&mut self, span: Span, action: &str, name: &str) -> bool {
+        self.note_derived_use_as(span, action, name, false)
+    }
+
+    /// [proj-local-holder] `note_derived_use`, saying whether a move
+    /// `carries` the borrows the local holds away with it (into a call that
+    /// can keep them nowhere but its result).
+    fn note_derived_use_as(&mut self, span: Span, action: &str, name: &str, carries: bool) -> bool {
         // [copy-scalar-free] Moving a derived *Copy scalar* is a read: an
         // `Int` taken out of a borrow is the value itself on both backends,
         // so nothing can observe the difference and no `copy` is owed.
@@ -18103,7 +18127,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if scalar {
             return false;
         }
-        let use_ = DerivedUse { name: name.to_string(), action: action.to_string() };
+        let use_ = DerivedUse { name: name.to_string(), action: action.to_string(), carries };
         let at = self.out.derived_uses.entry(self.key(span)).or_default();
         if !at.contains(&use_) {
             at.push(use_);
@@ -18177,9 +18201,22 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// position below the top (a container's elements, a view's root) makes
     /// the written roots a declared lend, as a written type argument does.
     /// Refused (`declared` kept): several positions, a chain, or none.
-    fn reroot_let(&mut self, written: &ast::Type, link: &Ty, declared: Ty, links: &mut Vec<FateLink>, span: Span) -> Ty {
+    fn reroot_let(&mut self, written: &ast::Type, link: &Ty, declared: Ty, value: &Expr, links: &mut Vec<FateLink>, span: Span) -> Ty {
         let mut pos = RootPositions::default();
         root_positions_of(&declared, false, &mut pos);
+        // A root written over a field of an owned local makes the binding a
+        // view of the field, as the full type does (`Str in t`).
+        let declared = if pos.found.is_empty() && !pos.chain {
+            match self.view_of_place(value, &declared, true) {
+                Some(view) => {
+                    root_positions_of(&view, false, &mut pos);
+                    view
+                }
+                None => declared,
+            }
+        } else {
+            declared
+        };
         if pos.chain || pos.found.len() > 1 {
             let what = if pos.chain { "a chain of links (`T in a & b`)" } else { "several root positions" };
             self.error(written.span(), messages::let_in_roots_several(&declared, what));
@@ -18277,8 +18314,36 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// ([copy-scalar-free]), a union of several value arms, a fn value
     /// and a view (whose type names its roots already) keep their types.
     fn place_binding_view(&mut self, pattern: &Pattern, value: &Expr, links: &[FateLink], declared: Ty) -> Ty {
-        if !matches!(pattern, Pattern::Ident(_)) || links.is_empty() || declared.presents_proj() {
+        if !matches!(pattern, Pattern::Ident(_)) || links.is_empty() || declared.presents_proj() || self.may_take_ownership(links) {
             return declared;
+        }
+        self.view_of_place(value, &declared, false).unwrap_or(declared)
+    }
+
+    /// [proj-local-holder] Whether a callee may write through a parameter
+    /// written `t`, at any depth: a `Mut` anywhere in it (`List<Mut List<…>>`
+    /// hands out its elements writable), a struct declaring a `Mut` field
+    /// (written through a read-only value, [struct-field-canbe-mut]), or a fn
+    /// type (a callback could keep what it is given).
+    fn may_write_through(&self, t: &ast::Type) -> bool {
+        let mut_in = |t: &ast::Type| all_type_refs(t).iter().any(|r| r.name.name == "Mut");
+        !fn_types_in(t).is_empty()
+            || all_type_refs(t).iter().any(|r| {
+                r.name.name == "Mut"
+                    || self.symbols.structs.get(r.name.name.as_str()).is_some_and(|d| d.fields.iter().any(|f| f.ty.as_ref().is_some_and(|ft| mut_in(ft) || !fn_types_in(ft).is_empty())))
+            })
+    }
+
+    /// [proj-local] [let-in-roots] The view a binding of `value`, a place
+    /// below a root, would be: `declared` projected into the place's roots
+    /// (`Str in o.customer`), as `place_binding_view` makes it; `None`
+    /// where the value is no such place or `declared` is no viewable value.
+    /// With `read_only`, a `Mut` value is viewed read-only (`List<Int> in
+    /// t`): a root written over a field of an owned local makes the binding
+    /// a view of the field, and a write through it would take the field.
+    fn view_of_place(&mut self, value: &Expr, declared: &Ty, read_only: bool) -> Option<Ty> {
+        if declared.presents_proj() {
+            return None;
         }
         // One value arm to view: the type itself, or an optional's arm
         // (`Str?` is `(Str in o)?`, as `get` answers).
@@ -18291,24 +18356,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         // An arm that is `Mut`, or holds a field declared `Mut`, stays as it
         // is: an optional writable view has no rendering yet.
-        let optional = matches!(&declared, Ty::Union(arms) if arms.len() == 2 && declared.has_none_arm() && declared.value_arms().iter().all(|a| viewable(a)))
-            && !self.holds_declared_mut(&declared, &mut Vec::new());
-        if !optional && !viewable(&declared) {
-            return declared;
+        let optional = matches!(declared, Ty::Union(arms) if arms.len() == 2 && declared.has_none_arm() && declared.value_arms().iter().all(|a| viewable(a)))
+            && !self.holds_declared_mut(declared, &mut Vec::new());
+        if !optional && !viewable(declared) {
+            return None;
         }
-        let Some(place) = self.place_of(value) else { return declared };
-        if place.path.is_empty() || self.may_take_ownership(links) {
-            return declared;
+        let place = self.place_of(value)?;
+        if place.path.is_empty() {
+            return None;
         }
-        let Some(roots) = self.place_link_roots(&place).filter(|r| !r.is_empty()) else { return declared };
+        let roots = self.place_link_roots(&place).filter(|r| !r.is_empty())?;
         let view = |t: &Ty| {
+            let t = if read_only { without_top_mut(t) } else { t.clone() };
             let kind = if t.quals().iter().any(|q| q.name == "Mut") { "ref" } else { "proj" };
-            t.clone().qualify(vec![Qual { name: kind.into(), args: Vec::new(), links: vec![Ty::Link(roots.clone())], effect: false }])
+            t.qualify(vec![Qual { name: kind.into(), args: Vec::new(), links: vec![Ty::Link(roots.clone())], effect: false }])
         };
-        match &declared {
+        Some(match declared {
             Ty::Union(arms) if optional => Ty::Union(arms.iter().map(|a| if a.is_none_ty() { a.clone() } else { view(a) }).collect()),
-            _ => view(&declared),
-        }
+            _ => view(declared),
+        })
     }
 
     /// Whether a parameter is *owned* by the current fn: its effective
@@ -32017,7 +32083,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 let declared = if ty.is_none() { self.place_binding_view(pattern, value, &links, declared) } else { declared };
                 let declared = match (roots_only, &roots_link) {
-                    (Some(written), Some(link)) => self.reroot_let(written, link, declared, &mut links, *span),
+                    (Some(written), Some(link)) => self.reroot_let(written, link, declared, value, &mut links, *span),
                     _ => declared,
                 };
                 // [proj-local] A written root is checked like a supertype:
@@ -32025,6 +32091,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // root it is not in.
                 if let Some(ann) = shown_ann.as_ref().filter(|_| !ann_refused && !not_ref && self.out.errors.len() == errors_before) {
                     let at_value = if precise_top_links(&value_ty).is_some() { value_ty.clone() } else { self.place_binding_view(pattern, value, &links, value_ty.clone()) };
+                    // A field of an owned local is where it is too: a written
+                    // root over it makes the binding a view of the field.
+                    let at_value = match precise_top_links(&at_value) {
+                        Some(_) => at_value,
+                        None => self.view_of_place(value, &at_value, true).unwrap_or(at_value),
+                    };
                     self.refuse_root_outside(value, ann, &at_value);
                 }
                 let place_view = ty.is_none() && declared.presents_proj() && !value_ty.presents_proj();
@@ -46740,8 +46812,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // a result that holds it (an adaptor, `detach`)
                         // travels as an owned object: the result carries
                         // its links (`Borrow::moved`).
-                        let into_result = links.iter().all(|l| l.held) && moves_only_into_result(decl, param);
-                        if !into_result && !self.note_derived_use(id.span, "move", &name) {
+                        let into_result = links.iter().all(|l| l.held) && (moves_only_into_result(decl, param) || moves_nowhere_but_result(decl, param, |t| self.may_write_through(t)));
+                        // [proj-local-holder] A local bound from a holder
+                        // (`let w = out`) moved there takes the holder over,
+                        // and carries the borrows it holds into the call.
+                        // Only where the parameter itself says the call keeps
+                        // them nowhere else: a result reached through the
+                        // callee's type variables (`moves_only_into_result`)
+                        // carries a holder's own links, not a binding's.
+                        let carries = links.iter().any(|l| l.held && l.borrowed) && moves_nowhere_but_result(decl, param, |t| self.may_write_through(t));
+                        if !into_result && !self.note_derived_use_as(id.span, "move", &name, carries) {
                             continue;
                         }
                     }
@@ -49289,6 +49369,45 @@ fn moves_only_into_result(decl: &FnDecl, param: &ast::Param) -> bool {
             && !q.implicit
             && vars.iter().any(|g| type_mentions_generic(&q.ty, g))
             && (crate::deduce::declared_quals(&q.ty).iter().any(|x| x == "Mut") || matches!(q.ty, ast::Type::Fn { .. }))
+    })
+}
+
+/// [proj-local-holder] Whether a value given to `param` can end up nowhere
+/// but in the call's result or dropped by the callee: its type names type
+/// variables or root slots (`take(xs: List<Str in ?r>)`), and no other
+/// parameter the callee may write, and no fn parameter, names any of them
+/// (`stash(xs: List<Str in ?r>, out: Mut List<List<Str in ?r>>)` could keep
+/// it in `out`, which nothing would link). `may_write` says whether the
+/// callee may write through a parameter's type at any depth
+/// (`Checker::may_write_through`).
+fn moves_nowhere_but_result(decl: &FnDecl, param: &ast::Param, may_write: impl Fn(&ast::Type) -> bool) -> bool {
+    let vars: Vec<&str> = decl.generics.iter().map(|g| g.name.as_str()).filter(|g| type_mentions_generic(&param.ty, g)).collect();
+    let mut slots = salvo_syntax::roots::slots_in(&param.ty);
+    for r in all_type_refs(&param.ty) {
+        for a in &r.value_args {
+            if let ast::Type::Named { qualifiers, base } = a {
+                if qualifiers.is_empty() && base.binder {
+                    slots.push(format!("{}{}", salvo_syntax::roots::SLOT_PREFIX, base.name.name));
+                }
+            }
+        }
+    }
+    if vars.is_empty() && slots.is_empty() {
+        return false;
+    }
+    // A result that does not name them may still hold them where it holds
+    // a fn value or another type variable (a closure over the parameter).
+    let names_them = |t: &ast::Type| vars.iter().any(|g| type_mentions_generic(t, g)) || slots.iter().any(|s| salvo_syntax::roots::names_slot(t, s));
+    if let Some(rt) = decl.return_type.as_ref().filter(|rt| !names_them(rt)) {
+        if !fn_types_in(rt).is_empty() || decl.generics.iter().any(|g| type_mentions_generic(rt, &g.name)) {
+            return false;
+        }
+    }
+    !decl.params.iter().any(|q| {
+        !std::ptr::eq(q, param)
+            && !q.implicit
+            && names_them(&q.ty)
+            && may_write(&q.ty)
     })
 }
 

@@ -28,3 +28,29 @@ fn main() [use] -> None {
 //= ann
 //= fragile
 //= 2
+
+//--- a_written_root_over_an_owned_local_is_a_view
+// [let-in-roots] [proj-local] A root written over a field of an owned local
+// makes a view of the field: the local stays whole.
+struct Order canbe Mut { id: Int, name: Str, note: Str }
+struct Inner { name: Str }
+struct Outer { inner: Inner, tag: Str }
+
+fn main() [use] -> None {
+    use StdConsole()
+    let t = Mut Order { id: 1, name: "name", note: "x" }
+    let n: in t = t.name
+    const k: Str in t.name = t.name
+    println("${n} ${k} ${t.name}")
+    t.note = "y"
+    println("${n} ${t.note}")
+    let o = Outer { inner: Inner { name: "in" }, tag: "t" }
+    let m: in o.inner = o.inner.name
+    let p = ("a", "bb")
+    let q: in p = p.1
+    println("${m} ${o.tag} ${q} ${p.0}")
+}
+//= stdout
+//= name name name
+//= name y
+//= in t bb a

@@ -159,6 +159,95 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-27 — A written root over an owned local's field makes a view, and a container of views moves into a call (W2 of the 2026-11-27 batch; [let-in-roots] [proj-local] [proj-local-holder] [fate-position])
+
+User decisions (batch 4, 2026-11-27), verbatim from the batch notes:
+
+- **G1** a root written on a binding over a field of an owned local makes
+  the binding a view (not a use-decided move): `let t = Order {…}; let n:
+  in t = t.name` → `n: Str in t` (today refused `let-in-roots:none`);
+  `let n: Str in t = t.name` already a view. "Written wins."
+- **G2** then the supertype check applies: `let m: Str in t.note =
+  t.name` (owned local `t`) is refused like the parameter case (today
+  accepted; `type?(m)` says `Str in t.note`, false).
+- **G3** an owned container of views can be moved into a consuming call:
+  `fn take(xs: List<Str in ?r>) -> Int => !xs`, `let out = filter(mine,
+  keep); take(out)` accepted (today: "cannot move `out`: it was bound
+  from `mine` and shares its fate, so it can only be read") — the
+  call-side counterpart of W1's [proj-local-holder].
+- **G4** defects: `let pr = (filter(mine, keep), 1)` internal error ("the
+  type of `pr` … names the root `mine`, which its fate links do not
+  reach"); `let n: Int in o = 3` / `let s: Str in o = "x"` with no `o` in
+  scope reports nothing (must be an unresolved-root error).
+
+What was built:
+
+- **G1** (`Checker::view_of_place`, split out of `place_binding_view`
+  with a `read_only` flag; `reroot_let` calls it where the value has no
+  root position): the view `place_binding_view` makes of a kept place,
+  made of an owned local's field. It is read-only even over a `Mut`
+  field (the agent's call below), so `let k: in t = t.cells` is
+  `List<Int> in t`. The binding behaves as the full `Str in t` one
+  already did: a sibling write spares it, a write to the field ends it
+  (`fate-poison:shared-root`), giving it away is `proj-consume:moved`,
+  moving `t` ends it. Also a nested path (`o.inner.name`), a tuple
+  position (`p.1`) and `const`; both backends run it. W1's
+  `let-in-roots:none` now covers owned values only.
+- **G2** (the F2 site in the `Let` arm): where the value's type does not
+  place it, a field of an owned local is placed by `view_of_place`, so
+  `refuse_root_outside` judges `let m: Str in t.note = t.name` against
+  `t.name` (`proj-local:root-outside`, naming `t.name`). W1's call that a
+  field of an owned local is "checked by the fate links" is gone; what
+  is still left to links is a slot and a temporary, which say nothing
+  false (a temporary is refused at the binding, `proj-anywhere`).
+- **G3** (`moves_nowhere_but_result`; the call-argument consume site;
+  `DerivedUse::carries` / `DerivedUseAt::carries`; `flow.rs`
+  `derived_uses`, `Checker::may_write_through`): a holder moved into a
+  consuming parameter that names type variables or root slots no other
+  parameter the callee may write names (a `Mut` at any depth, a struct
+  declaring a `Mut` field, a fn type), and whose result names them too or
+  holds no fn value and no type variable (a closure over the parameter),
+  travels, as a pass moved into an adaptor already did
+  (`moves_only_into_result`, which needs the result to hold it). Its
+  links all held (`take(out)`), the move needs no derived use; through a
+  binding (`let w = out; take(w)`), the derived use is marked `carries`,
+  and the flow pass decides `w`'s binding (so `out` is gone,
+  `fate-move-mode:bound-away`) without the S1 refusal a held borrow
+  otherwise makes. A result holding the views (`pass(xs) -> List<Str in
+  ?r>`) is in `mine` through the slot. Still refused: a call with a
+  writable parameter typed with the same slot (`stash`), and a store
+  (`add(h, out)`, found below).
+- **G4** (the tuple branch of `links_for_value_base_with`;
+  `check_body_root_paths`): an element holding views below its top contributes its
+  held borrowed links at its index, so `pr.0` is the list of views (bound
+  again and written, it takes the element over); a root in a
+  `let`/`const` annotation naming no local, parameter or signature slot
+  (a body names `?e` as `e`, which the first run reported in
+  `iterators.sv`) is `proj-local:unknown-root` (new). In a parameter it
+  was already `proj-anchor:not-a-param`.
+- **Agent's calls**: ROADMAP §0ce "W2's agent's calls". **Found, not
+  fixed**: ROADMAP §0ce "Found by W2, not fixed" (storing a container of
+  views into a container whose type declares its roots stays refused).
+  W1's calls on `: in r` over an owned field, the field case of the
+  supertype check and the holder not movable into a call are removed, and
+  so is "Found by W1, not fixed".
+- **Ids**: added `proj-local:unknown-root`; none retired.
+- **Docs**: LANGUAGE_SPEC `[let-in-roots]` (the owned-field view, the
+  unknown root), `[proj-local-holder]` (moved into a call, in a tuple),
+  `[proj-local]` (the supertype check over an owned field);
+  Projections.md "When a binding is a projection" (the owned-place row,
+  moving into a call, the roots-only and supertype paragraphs).
+- **Tests**: check data `places/let_roots.sv`
+  (`a_written_root_over_an_owned_local_is_a_view`,
+  `a_written_root_names_a_local`), `places/local_widening.sv` (the two
+  W1 refusals of `take(w)` / `take(out)` now accepted with the source
+  gone after; `a_container_of_views_moves_into_a_call`,
+  `a_tuple_holds_a_container_of_views`); run data
+  `handles/let_roots.sv` and `handles/local_widening.sv` (one case each,
+  both backends). Suite: 833 tests, warm nextest 832 green in 4m20 (226s
+  of tests; the one failure was the wiki, stale after a Projections.md edit
+  and green once `salvo docs` ran); `modules/aws/check.sh` passes (1m52).
+
 ### 2026-11-27 — Roots-only `let` annotations, written roots checked like supertypes, and a container of views owned by its local (W1 of the 2026-11-27 batch; [let-in-roots] [proj-local] [proj-local-holder] [var-local-widen] [var-no-widen])
 
 User decisions (batch 3, 2026-11-27), verbatim from the batch notes:
@@ -255,7 +344,7 @@ moved. No decision recorded it; it was an artifact, fixed here so F3's
 - **Agent's calls**: ROADMAP §0ce "W1's agent's calls". **Found, not
   fixed**: ROADMAP §0ce "Found by W1, not fixed" (a tuple literal holding
   a container of views is an internal error; a written root naming
-  nothing over an owned value is not reported).
+  nothing over an owned value is not reported; both fixed by W2).
 - **Ids**: added `let-in-roots:several`, `let-in-roots:none`,
   `let-in-roots:chain`, `let-in-roots:pattern`, `proj-local:root-outside`;
   none retired

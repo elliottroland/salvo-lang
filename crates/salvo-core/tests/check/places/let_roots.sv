@@ -133,3 +133,119 @@ fn a_place_read_is_in_the_place(xs: List<Str>) -> Int {
     }
     return n
 }
+
+//--- a_written_root_over_an_owned_local_is_a_view
+// [let-in-roots] [proj-local] A root written on a binding over a field of an
+// owned local makes the binding a view of the field, never a move: the
+// local stays usable, a write to the field ends the view, and the written
+// root contains the field.
+struct Note canbe Mut { id: Int, name: Str, note: Str }
+struct Inner { name: Str }
+struct Outer { inner: Inner, tag: Str }
+struct Cells canbe Mut { cells: Mut List<Int>, tag: Str }
+
+fn eat(s: Str) -> Int => !s { return size(s) }
+
+fn roots_only_is_a_view() -> Int {
+    let t = Note { id: 1, name: "n", note: "x" }
+    let n: in t = t.name
+    //~ type[Str in t]
+    type?(n)
+    let k: Str in t = t.name
+    const c: in t.name = t.name
+    let ok: Str in t.name = t.name
+    return size(n) + size(k) + size(c) + size(ok) + size(t.name)
+}
+
+fn another_field_is_refused() -> Int {
+    let t = Note { id: 1, name: "n", note: "x" }
+    //~ error[proj-local:root-outside]
+    let m: Str in t.note = t.name
+    //~ error[proj-local:root-outside]
+    let r: in t.note = t.name
+    return size(m) + size(r)
+}
+
+fn a_sibling_write_spares_it() -> Int {
+    let t = Mut Note { id: 1, name: "n", note: "x" }
+    let n: in t = t.name
+    t.note = "y"
+    return size(n)
+}
+
+fn a_write_to_the_field_ends_it() -> Int {
+    let t = Mut Note { id: 1, name: "n", note: "x" }
+    let n: in t = t.name
+    t.name = "z"
+    //~ error[fate-poison:shared-root]
+    return size(n)
+}
+
+fn keep_note(o: Note) -> Int => !o { return o.id }
+
+fn moving_the_local_ends_it() -> Int {
+    let t = Note { id: 1, name: "n", note: "x" }
+    let n: in t = t.name
+    let x = keep_note(t)
+    //~ error[fate-poison:shared-root]
+    return size(n) + x
+}
+
+fn reassigning_the_local_ends_it() -> Int {
+    let t = Mut Note { id: 1, name: "n", note: "x" }
+    let n: in t = t.name
+    t = Mut Note { id: 2, name: "m", note: "y" }
+    //~ error[fate-poison:shared-root]
+    return size(n)
+}
+
+fn it_cannot_be_given_away() -> Int {
+    let t = Note { id: 1, name: "n", note: "x" }
+    let n: in t = t.name
+    //~ error[proj-consume:moved]
+    return eat(n)
+}
+
+fn a_writable_field_is_viewed_read_only() -> Int {
+    let t = Mut Cells { cells: Mut List<Int>(1), tag: "x" }
+    let k: in t = t.cells
+    //~ type[List<Int> in t]
+    type?(k)
+    //~ error[call-resolve:no-overload]
+    add(k, 2)
+    return size(t.cells)
+}
+
+fn a_nested_path() -> Int {
+    let o = Outer { inner: Inner { name: "a" }, tag: "t" }
+    let n: in o.inner = o.inner.name
+    //~ error[proj-local:root-outside]
+    let bad: in o.tag = o.inner.name
+    return size(n) + size(bad) + size(o.tag)
+}
+
+fn a_tuple_position() -> Int {
+    let p = ("a", "bb")
+    let n: in p = p.1
+    //~ type[Str in p]
+    type?(n)
+    //~ error[proj-local:root-outside]
+    let bad: Str in p.0 = p.1
+    return size(n) + size(bad) + size(p.0)
+}
+
+//--- a_written_root_names_a_local
+// [proj-local] A root written in a local's annotation names a local or
+// parameter in scope, whatever the value is.
+fn nothing_named() -> Int {
+    //~ error[proj-local:unknown-root]
+    let n: Int in o = 3
+    //~ error[proj-local:unknown-root]
+    let s: Str in o = "x"
+    //~ error[proj-local:unknown-root]
+    let r: in o = "x"
+    return n + size(s) + size(r)
+}
+
+//~ error[proj-anchor:not-a-param]
+fn in_a_parameter(x: Str in o) -> Int { return size(x) }

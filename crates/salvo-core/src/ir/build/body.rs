@@ -295,7 +295,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 .iter()
                 .filter_map(|u| {
                     let local = self.lookup(&u.name)?.local.0.clone();
-                    Some(DerivedUseAt { local, action: u.action.clone(), at: span })
+                    Some(DerivedUseAt { local, action: u.action.clone(), at: span, carries: u.carries })
                 })
                 .collect();
             let table = if assign { &mut self.fate.assign_uses } else { &mut self.fate.uses };

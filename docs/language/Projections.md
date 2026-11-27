@@ -753,8 +753,9 @@ what its fields give.
 
 ### When a binding is a projection
 
-Whether a `let` makes a projection depends on what it is given, never on
-how it is written. There are three cases:
+Whether a `let` makes a projection depends on what it is given, and, for
+a field of a value the function owns, on whether its annotation writes a
+root. There are three cases:
 
 - **A fresh value** (a call's owned result, one that computes a new
   value such as `filter`'s list, a struct literal, a literal) is the
@@ -769,7 +770,10 @@ how it is written. There are three cases:
   field of either) is decided by what happens next. If the new name is
   written through or moved, the binding moves the value and the old name
   is gone. Otherwise the new name is a read-only alias, and both names stay
-  usable.
+  usable. A root written in the annotation of a binding to a field
+  (`let n: in t = t.name`, or `let n: Str in t = t.name`) makes it a view
+  of the field instead, as for a kept parameter: `t` stays whole, and the
+  view can be read but not written or given away.
 
 An assignment `w = out` follows the same rules as `let w = out`.
 
@@ -793,8 +797,25 @@ fn alias(mine: List<Str>) -> Int {
 }
 ```
 
-Moving `w` on into a call is refused, as moving `out` there would be: the
-views it holds must stay where `mine` is.
+Moving `w` or `out` on into a call that consumes it is fine where the call
+can keep the views nowhere but in its result: its parameter names a root
+slot or a type variable (`List<Str in ?r>`) that no other parameter it may
+write names. The list is moved, and a result that holds the views is in
+`mine`, as they are:
+
+```salvo
+fn take(xs: List<Str in ?r>) -> Int => !xs { return size(xs) }
+
+fn give(mine: List<Str>) -> Int {
+    let out = filter(mine, keep)
+    let n = take(out)                // fine: the list is moved into `take`
+    return n + size(out)             // error: `out` was moved
+}
+```
+
+A call that could store the views somewhere else, such as a `Mut` list
+parameter typed with the same slot, is refused: the views must stay where
+`mine` is.
 
 **Writing only the roots.** An annotation may name just the roots, `let
 who: in o = …` or `const who: in o = …`, and leave the rest of the type
@@ -827,10 +848,13 @@ fn lists(xs: List<Str>, ys: List<Str>, mine: List<Str>, ws: List<Str>) -> Int {
 
 The annotation names one set of roots, `in a` or `in (a | b)`, for a value
 with one root position. A value with several (a struct holding a view of
-`xs` and one of `ys`) or with none (an `Int`, or a field of an owned
-local, which the local may take) is an error, and so is a chain (`in a &
-b`) or a destructuring pattern (`let (a, b): in xs`). Write the full type
-there. The qualifiers are always inferred: there is no `Mut in o`.
+`xs` and one of `ys`) or with none (an `Int`, or an owned value) is an
+error, and so is a chain (`in a & b`) or a destructuring pattern (`let (a,
+b): in xs`). Write the full type there. The qualifiers are always
+inferred: there is no `Mut in o`. A field of an owned local becomes a
+read-only view of it (`let n: in t = t.name` is `Str in t`), even when
+the field is `Mut`. Every root written names a local or parameter in
+scope.
 
 **A written root is checked like a supertype.** A wider root accepts every
 value a narrower one does, never the reverse. A value in `o.customer` is
@@ -838,7 +862,8 @@ also in `o`, and in `(o | p)`, so `in o.customer`, `in o` and `in (o | p)`
 all accept it. `in o.note` and `in p` name places the value is not in, and
 are errors that name where it is. A narrower root than the value's (`in
 o.customer` for a value in `o`) is an error too. The same holds for a full
-type, `let w: Str in o = o.customer`.
+type, `let w: Str in o = o.customer`, and for a field of an owned local
+(`let m: Str in t.note = t.name` is an error that names `t.name`).
 
 ```salvo
 fn check(o: Order, p: Order) -> None {

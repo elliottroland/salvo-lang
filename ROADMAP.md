@@ -1408,15 +1408,6 @@ to confirm:
 Calls W1 (F1–F4, 2026-11-27) took that change what programs are
 accepted, for the user to confirm:
 
-- **`: in r` over a field of an owned local is refused**
-  (`let-in-roots:none`): `let n: in t = t.name` with `t` a local of the
-  body has no root position, since the binding may take the field; write
-  the full type for a view (`Str in t`).
-- **A written root's supertype check reads the value's type**: where the
-  type does not say where the value is (a slot, a temporary, a field of
-  an owned local, which keeps the field's type), the written root is
-  checked by the fate links as before, so `let n: Str in t.note =
-  t.name` over an owned local `t` is still accepted.
 - **The `return` half of F2 is unchanged**: a projected result is
   checked by its links (`proj-readonly-return`), which already refuses a
   sibling field (`-> Str in o.note` returning `o.customer`) and another
@@ -1425,26 +1416,49 @@ accepted, for the user to confirm:
   invariant** (`List<Mut List<Str in a>>` from a name is
   `var-local-widen:held-mut`): a `get` through a read-only alias hands
   out the place's element writable.
-- **A holder's binding moves, but the holder still cannot be moved into a
-  call** ([proj-local-holder]): `let w = out; add(w, x)` moves `out`;
-  `take(w)` (a consumed `List<Str in ?r>`) stays the S1 error, as
-  `take(out)` was.
 - **A view struct or pass bound from its local moves too**: the same rule
   covers every holder, so `let it2 = iter(xs)`'s copy `let it3 = it2`
   advanced (`for _s in it3`, a write) takes `it2` over, where a write
   through `it3` was `proj-readonly:projection-use`.
 
-#### Found by W1, not fixed
+#### W2's agent's calls
 
-- **A tuple literal holding a container of views is an internal error**:
-  `let pr = (filter(mine, keep), 1)` in `fn a(mine: List<Str>)` reports
-  "internal error: the type of `pr` ((Mut List<Str in mine>, Int)) names
-  the root `mine`, which its fate links do not reach" (the tuple's link
-  per element, [proj-local], misses a held link below an element).
-- **A written root naming nothing in scope over an owned value is not
-  reported**: `let n: Int in o = 3` (and `let s: Str in o = "x"`) with no
-  `o` in scope checks clean; the root is checked only against the value's
-  links, of which an owned value has none.
+Calls W2 (G1–G4, 2026-11-27) took that change what programs are
+accepted, for the user to confirm:
+
+- **A roots-only annotation over a `Mut` field of an owned local is a
+  read-only view**: `let k: in t = t.cells` over `cells: Mut List<Int>`
+  is `List<Int> in t`, so `add(k, 2)` is refused (a writable view would
+  write `t.cells` in place; G1 said a write that would take the field is
+  refused as through a read-only view).
+- **A holder moves into a consuming call only where the parameter can keep
+  it nowhere but in the result**: its type names a type variable or a
+  root slot that no other parameter it may write names (a `Mut` at any
+  depth, a struct declaring a `Mut` field, a fn type;
+  `moves_nowhere_but_result`), and whose result names them too or holds
+  no fn value and no type variable (a closure over the parameter could
+  hold them unlinked). A store stays refused ("Found by W2" below).
+
+#### Found by W2, not fixed
+
+- **Storing a container of views into a container that declares its
+  roots is refused**: `let h = Mut List<List<Str in mine>>(); add(h,
+  filter(mine, keep))` through a local `out` is "cannot move `out`: it
+  was bound from `mine` and shares its fate"; `h`'s type is a declared
+  lend to `mine`, so taking it would be sound.
+- **`moves_only_into_result` reads only a parameter's top `Mut`**: a pass
+  moved into an adaptor beside a parameter typed `List<Mut List<It>>`, or
+  a struct declaring a `Mut` field, naming the same type variable is
+  treated as kept nowhere else. W2's `moves_nowhere_but_result` reads every
+  depth (`Checker::may_write_through`); the older predicate was left as it
+  was.
+- **Moving a field of an owned local out while a view or alias of it is
+  read is accepted, as a copy**: `let n: in t = t.name` (or `let n =
+  t.name`, or `let n: Str in t = t.name`), then `eat(t.name)` (a
+  consuming `Str`) and `size(n)` check clean; Rust emits
+  `eat(t.name.clone())`, Kotlin shares the string, so both print the same.
+  It predates W2 (the unannotated form); whether such a move should end
+  the view (as moving `t` whole does) is open.
 
 #### Transitional items the build left
 

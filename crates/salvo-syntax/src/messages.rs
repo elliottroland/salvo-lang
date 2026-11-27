@@ -5571,6 +5571,12 @@ messages! {
     );
 
     // [proj-local]
+    /// A root written in a local's annotation that names no local or
+    /// parameter in scope (`let s: Str in o = …` with no `o`).
+    proj_local_unknown_root = "proj-local:unknown-root" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` names no local or parameter here, so it cannot be a root: a written root \
+         names the place the value is in"
+    );
     /// A local whose written root is not where its value is.
     proj_local_root_mismatch = "proj-local:root-mismatch" (written: &dyn std::fmt::Display, actual: &dyn std::fmt::Display) => format!(
         "the annotation says this projects `{written}`, and the value is {actual}: a \

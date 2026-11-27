@@ -2536,8 +2536,7 @@ Conventions:
   the position's roots, and a position below the top makes them a
   declared lend, as a written type argument does. Refused: several root
   positions or a chain in the value (`let-in-roots:several`), none
-  (`let-in-roots:none`: an owned value, or a field of an owned local,
-  which the binding may take), a written chain `in a & b`
+  (`let-in-roots:none`: an owned value), a written chain `in a & b`
   (`let-in-roots:chain`) and a destructuring pattern
   (`let-in-roots:pattern`). Only at `let`/`const` (not parameters,
   results, fields, patterns); qualifiers stay inferred (no `Mut in o`).
@@ -2545,6 +2544,27 @@ Conventions:
   `roots::ROOTS_ONLY` (`<in>`, no identifier), which the printer writes as
   `in r` alone. Implementation: `Checker::let_roots_link`, `reroot_let`,
   `root_positions_of`, `reroot_one`.
+  **Over a field of an owned local, a written root makes a view** (user
+  decision G1, 2026-11-27; built in W2): `let n: in t = t.name` with `t`
+  a local of the body is `Str in t`, as the full `let k: Str in t =
+  t.name` already was, where the unannotated binding is decided by its
+  use [fate-move-mode]. The binding is a view of the field, never a move:
+  `t` stays usable, a write to `t.name` (or `t`) ends it, a sibling's
+  spares it, and it cannot be given away (`proj-consume:moved`). A `Mut`
+  value is viewed read-only (`let k: in t = t.cells` over a `Mut
+  List<Int>` field is `List<Int> in t`; W2's call), so a write through it,
+  which would take the field, is refused as through any read-only view.
+  The same for a nested path (`o.inner.name`) and a tuple position
+  (`p.1`, `Str in p`), and at `const`. Implementation:
+  `Checker::view_of_place` (shared with `place_binding_view`, `read_only`
+  set), called from `reroot_let` where the value has no root position.
+  **A written root names a local** (G4, W2): a root of a `let`/`const`
+  annotation, full or roots-only, that names no local or parameter in
+  scope (nor a slot of the enclosing signature, which the body names
+  without its `?`) is `proj-local:unknown-root`, whatever the value
+  (`let n: Int in o = 3` was accepted, `let s: Str in o = "x"` an
+  internal error); in a parameter it is `proj-anchor:not-a-param`.
+  Implementation: `Checker::check_body_root_paths`.
 * [proj-local-holder] **A value holding borrows is owned by its local**
   (W1, 2026-11-27, the orchestrator's finding under F3/F4): a link that is
   held and borrowed (`FlowLink::holds_borrow`: a list of views, a pass, a
@@ -2557,9 +2577,29 @@ Conventions:
   links of the new binding (`Ctx::bind_held_kept`), so a change to `mine`
   still poisons it. A whole read of a holder is not physically borrowed
   (the direct link's `borrowed`); a part of one may be one of its borrows
-  (`s.left` of a split) and stays borrowed. Moving a local while such a
-  link stands is still the S1 error (`take(w)`, as `take(out)`), and a
-  write to it is no use of its roots. Before, every binding from a holder
+  (`s.left` of a split) and stays borrowed. A write to it is no use of
+  its roots. **Moved into a consuming call** (user decision G3,
+  2026-11-27; built in W2), the holder goes with the borrows it holds
+  where the parameter can keep them nowhere but in the call's result: its
+  type names type variables or root slots (`take(xs: List<Str in ?r>) =>
+  !xs`), no other parameter the callee may write (a `Mut` at any depth,
+  a struct declaring a `Mut` field) nor a fn parameter names any of them,
+  and the result names them too or holds no fn value and no type variable
+  (`moves_nowhere_but_result`, `Checker::may_write_through`). So
+  `take(out)` and, after `let w = out`, `take(w)` are accepted, `out` is
+  moved (`flow-use-after-move:consumed`, or `fate-move-mode:bound-away`
+  through `w`), and a result that holds the views (`pass(xs: List<Str in
+  ?r>) -> List<Str in ?r>`) is in their roots, so a change to them
+  poisons it. A view struct moves the same way (`count_it(it)` with `it:
+  It(?i)`). A call that could keep it elsewhere (`stash(xs, out: Mut
+  List<List<Str in ?r>>)`) and a store (`add(h, out)`) stay the S1 error.
+  The checker records the move of a local bound from a holder with
+  `DerivedUse::carries`, which the flow pass reads as a move that takes
+  the borrows along (`derived_uses`). **In a tuple** (G4, W2), an
+  element holding views below its top (`(filter(mine, keep), 1)`) holds
+  what they are in at that element, as a projection element does
+  ([fate-position]; the tuple branch of `links_for_value_base_with`),
+  which before was the internal error `proj-root-subst:uncovered`. Before, every binding from a holder
   was borrow-mode and a write through it was `proj-readonly:projection-use`
   (an artifact: `may_take_ownership` read the held link's `borrowed`).
   Implementation: `Checker::may_take_ownership`, the source link in
@@ -13771,9 +13811,11 @@ between endpoints and delivers what arrives into the scheduler.
       `proj-local:root-outside`, naming the value's root and the roots
       that would fit (`Checker::refuse_root_outside`). A place read is
       also in the place it reads, so `let w: (A in v) | (B in v) = v`
-      over a projection `v` of `l` is accepted. A value whose type
-      does not say where it is (no top projection, a slot, a temporary)
-      is still left to its fate links. A `return` keeps the link check
+      over a projection `v` of `l` is accepted; a field of an owned local
+      is where it is too (G2, W2: `let m: Str in t.note = t.name` is
+      refused, naming `t.name`; `Checker::view_of_place`). A value whose
+      type does not say where it is (a slot, a temporary) is still left
+      to its fate links. A `return` keeps the link check
       [proj-readonly-return], which already refuses a sibling field and
       another root (W1's call).
       An owned value under a written root is fine (it is no projection of

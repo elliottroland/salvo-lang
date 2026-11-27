@@ -143,3 +143,54 @@ fn main() [use] -> None {
 //= stdout
 //= m1,m2,w1,
 //= m1,m2,y,
+
+//--- a_container_of_views_moves_into_a_call
+// [proj-local-holder] A list of views (and a view) owned by its local moves
+// into a consuming call; a result that holds the views is in their roots.
+fn keep(s: Str) -> Bool { return size(s) > 1 }
+fn take(xs: List<Str in ?r>) -> Int => !xs { return size(xs) }
+fn pass(xs: List<Str in ?r>) -> List<Str in ?r> => !xs { return xs }
+fn count_it<It, T>(it: It(?i), ?Next<It, T in ?e>) -> Int => !it {
+    let n = 0
+    for _s in it { n++ }
+    return n
+}
+
+fn moved(mine: List<Str>) -> Int {
+    let out = filter(mine, keep)
+    return take(out)
+}
+
+fn rebound(mine: List<Str>) -> Int {
+    let out = filter(mine, keep)
+    let w = out
+    add(w, "zz")
+    return take(w)
+}
+
+fn passed(mine: List<Str>) -> Str {
+    let out = filter(mine, keep)
+    let r = pass(out)
+    return copy(get(r, 1) ?: "-")
+}
+
+fn a_view(xs: List<Str>) -> Int {
+    let it = iter(xs)
+    let it2 = it
+    return count_it(it2)
+}
+
+fn in_a_tuple(mine: List<Str>) -> Int {
+    let pr = (filter(mine, keep), 1)
+    let l = pr.0
+    add(l, "x")
+    return size(l) + pr.1
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let mine = List("ab", "c", "de")
+    println("${moved(mine)} ${rebound(mine)} ${passed(mine)} ${a_view(mine)} ${in_a_tuple(mine)}")
+}
+//= stdout
+//= 2 3 de 3 4
