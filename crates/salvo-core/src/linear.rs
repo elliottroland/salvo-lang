@@ -23,7 +23,7 @@ pub fn has_auto_linear(symbols: &Symbols, name: &str) -> bool {
 /// value, settled by moving its linear fields out, and needs no discharger.
 pub fn message_arm_linear(symbols: &Symbols, name: &str) -> bool {
     symbols.structs.get(name).is_some_and(|s| s.message_arm.is_some())
-        && !linear_fields(symbols, &HashSet::new(), &Ty::Named { name: name.to_string(), args: Vec::new() }).is_empty()
+        && !linear_fields(symbols, &HashSet::new(), &Ty::named_plain(name.to_string(), Vec::new())).is_empty()
 }
 
 /// [linear-group] The opaque half: `linear intrinsic type Reply<T>`.
@@ -71,7 +71,7 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
         return false;
     }
     match ty.strip_quals() {
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             if has_auto_linear(symbols, name) {
                 return true;
             }
@@ -92,7 +92,8 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
         // decision 2026-10-30): it is one value, ended whole, by
         // destructuring, or by moving its linear components out.
         Ty::Tuple(elems) => elems.iter().any(|e| ty_own_linear_guarded(symbols, own, e, depth + 1)),
-        Ty::Var(name) => own.contains(name),
+        Ty::Var(name) | Ty::RootedVar { name, .. } => own.contains(name),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
@@ -114,7 +115,7 @@ pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<
     let linear: Vec<usize> = value_arms
         .iter()
         .enumerate()
-        // [proj-type] [ref-handle] A borrowed arm (`ref`/`proj`) owes nothing.
+        // [proj-type] [proj-handle] A borrowed arm (`ref`/`proj`) owes nothing.
         .filter(|(_, a)| !a.is_proj() && ty_own_linear(symbols, own, a))
         .map(|(i, _)| i)
         .collect();
@@ -154,7 +155,7 @@ pub fn linear_fields(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Vec<S
             .map(|(i, _)| i.to_string())
             .collect();
     }
-    let Ty::Named { name, args } = ty.strip_quals() else { return Vec::new() };
+    let Ty::Named { name, args, .. } = ty.strip_quals() else { return Vec::new() };
     let Some(s) = symbols.structs.get(name.as_str()) else { return Vec::new() };
     let generic_names: HashSet<&str> = s.generics.iter().map(|g| g.name.as_str()).collect();
     let subst: std::collections::HashMap<String, Ty> = s.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
@@ -298,8 +299,10 @@ pub fn discharge_hint(
         Ty::Named { name, .. } => Some(name.clone()),
         Ty::Union(arms) => arms.iter().find_map(|a| match a.strip_quals() {
             Ty::Named { name, .. } if has_auto_linear(symbols, name) => Some(name.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     };
     let set = name.as_deref().map(|n| discharge_set(symbols, resolution, scope, deductions, n)).unwrap_or_default();
@@ -359,8 +362,10 @@ pub fn linear_type_name(symbols: &Symbols, _own: &HashSet<String>, ty: &Ty) -> O
         Ty::Named { name, .. } if names_linear(name) => Some(name.clone()),
         Ty::Union(arms) => arms.iter().find_map(|a| match a.strip_quals() {
             Ty::Named { name, .. } if names_linear(name) => Some(name.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         }),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }

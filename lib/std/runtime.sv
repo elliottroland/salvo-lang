@@ -881,7 +881,7 @@ handler Scheduler for SchedTable {
             drop_dyn(msg)
             return Dead {}
         }
-        let a = at(actors, addr) ?: unreachable!()
+        let a = get(actors, addr) ?: unreachable!()
         if a.dead {
             drop_dyn(msg)
             return Dead {}
@@ -909,7 +909,7 @@ handler Scheduler for SchedTable {
             drop_dyn(msg)
             return false
         }
-        let a = at(actors, addr) ?: unreachable!()
+        let a = get(actors, addr) ?: unreachable!()
         if a.dead {
             drop_dyn(msg)
             return false
@@ -926,7 +926,7 @@ handler Scheduler for SchedTable {
     }
 
     fn kill(addr: Int, reason: Str) -> None => !addr, !reason {
-        let a = at(actors, addr) ?: unreachable!()
+        let a = get(actors, addr) ?: unreachable!()
         if a.dead {
             return
         }
@@ -948,7 +948,7 @@ handler Scheduler for SchedTable {
     fn mint_actor(addr: Int, gated: Bool) -> Token => !addr, !gated {
         next_slot = next_slot + 1
         let slot = copy(next_slot)
-        let a = at(actors, addr) ?: unreachable!()
+        let a = get(actors, addr) ?: unreachable!()
         if gated {
             a.gate = copy(slot)
         }
@@ -958,13 +958,13 @@ handler Scheduler for SchedTable {
 
     fn mint_task(pool: Int, body: Body) -> Token => !pool, !body {
         next_slot = next_slot + 1
-        let p = at(pools, pool) ?: unreachable!()
+        let p = get(pools, pool) ?: unreachable!()
         p.owed = p.owed + 1
         return Token { target: ToTask { pool: pool, body: body }, slot: copy(next_slot), tracked: true }
     }
 
     fn mint_waiter(pool: Int) -> WaiterMint => !pool {
-        let p = at(pools, pool) ?: unreachable!()
+        let p = get(pools, pool) ?: unreachable!()
         p.owed = p.owed + 1
         next_slot = next_slot + 1
         let wid = reuse_waiter(waiters, free_waiters, copy(pool), copy(next_slot))
@@ -978,7 +978,7 @@ handler Scheduler for SchedTable {
 
     fn watch_actor(addr: Int, t: Token) -> None => !addr, !t {
         let watch = untrack(actors, waiters, pools, t)
-        let a = at(actors, addr) ?: unreachable!()
+        let a = get(actors, addr) ?: unreachable!()
         if a.dead {
             let reason = copy(a.exit_reason)
             deliver_to(actors, waiters, pools, watch, erase(Exit { reason: reason }))
@@ -1011,7 +1011,7 @@ handler Scheduler for SchedTable {
             active = active + 1
             return rt
         }
-        let p = at(pools, pool) ?: unreachable!()
+        let p = get(pools, pool) ?: unreachable!()
         add(p.idle, idle)
         // [waitfor-pump] [actor-on-idle] Every frame still running is
         // parked in a wait: the scheduler may have settled, idle or
@@ -1032,7 +1032,7 @@ handler Scheduler for SchedTable {
 
     fn wait_step(wid: Int, pool: Int, own: Int, frame: Int, me: Parker) -> WaitStep
     => !wid, !pool, !own, !frame, !me {
-        let w = at(waiters, wid) ?: unreachable!()
+        let w = get(waiters, wid) ?: unreachable!()
         // [waitfor-pump] Booked once, on the first step: an activation or a
         // task counts out of the frames that can still proceed; main's own
         // thread records that it is inside a wait at all.
@@ -1091,16 +1091,16 @@ handler Scheduler for SchedTable {
         if virtual_mode || (active == parked_frames && main_waits > 0 && q) {
             return Stuck { report: deadlock_report(actors, waiters, own) }
         }
-        let parked = at(waiters, wid) ?: unreachable!()
+        let parked = get(waiters, wid) ?: unreachable!()
         parked.parker = copy(me)
-        let p = at(pools, pool) ?: unreachable!()
+        let p = get(pools, pool) ?: unreachable!()
         add(p.idle, me)
         return Sleep {}
     }
 
     fn finish(addr: Int, body: Body, fault: Str?) -> None => !addr, !body, !fault {
         active = active - 1
-        let a = at(actors, addr) ?: unreachable!()
+        let a = get(actors, addr) ?: unreachable!()
         a.running = false
         if fault is None {
             slot_put(a.body, body)
@@ -1157,7 +1157,7 @@ handler Scheduler for SchedTable {
     }
 
     fn set_proxy(addr: Int) -> None => !addr {
-        let a = at(actors, addr) ?: unreachable!()
+        let a = get(actors, addr) ?: unreachable!()
         a.proxy = true
     }
 
@@ -1282,7 +1282,7 @@ fn reset_all(
 => actors: Mut, pools: Mut, idle_hooks: Mut, clock_hooks: Mut {
     let k = 0
     while k < size(actors) {
-        let a = at(actors, k) ?: unreachable!()
+        let a = get(actors, k) ?: unreachable!()
         k = k + 1
         a.dead = true
         a.running = false
@@ -1306,7 +1306,7 @@ fn reset_all(
     }
     let i = 0
     while i < size(pools) {
-        let p = at(pools, i) ?: unreachable!()
+        let p = get(pools, i) ?: unreachable!()
         while remove_first(p.tasks) is TaskRun t {
             drop_task_run(t)
         }
@@ -1394,18 +1394,18 @@ fn release(
 ) [] -> None
 => actors: Mut, waiters: Mut, pools: Mut, target {
     if target is ToActor to {
-        let a = at(actors, to.addr) ?: unreachable!()
+        let a = get(actors, to.addr) ?: unreachable!()
         if a.owed > 0 {
             a.owed = a.owed - 1
         }
     } elif target is ToWaiter tw {
         let pool = copy((get(waiters, tw.wid) ?: unreachable!()).pool)
-        let p = at(pools, pool) ?: unreachable!()
+        let p = get(pools, pool) ?: unreachable!()
         if p.owed > 0 {
             p.owed = p.owed - 1
         }
     } else {
-        let p = at(pools, target.pool) ?: unreachable!()
+        let p = get(pools, target.pool) ?: unreachable!()
         if p.owed > 0 {
             p.owed = p.owed - 1
         }
@@ -1418,7 +1418,7 @@ fn release(
 fn reuse_waiter(waiters: Mut List<Mut WaiterRec>, free: Mut List<Int>, pool: Int, slot: Long) [] -> Int
 => waiters: Mut, free: Mut, !pool, !slot {
     if remove_first(free) is Int wid {
-        let w = at(waiters, wid) ?: unreachable!()
+        let w = get(waiters, wid) ?: unreachable!()
         w.pool = pool
         w.filled = false
         w.parker = None
@@ -1453,7 +1453,7 @@ fn deliver_to(
         release(actors, waiters, pools, target)
     }
     if target is ToActor to {
-        let a = at(actors, to.addr) ?: unreachable!()
+        let a = get(actors, to.addr) ?: unreachable!()
         if a.dead {
             drop_dyn(value)
             return
@@ -1466,7 +1466,7 @@ fn deliver_to(
             wake_pool(pools, pool)
         }
     } elif target is ToWaiter tw {
-        let w = at(waiters, tw.wid) ?: unreachable!()
+        let w = get(waiters, tw.wid) ?: unreachable!()
         if w.slot != slot || w.filled {
             drop_dyn(value)
             return
@@ -1478,7 +1478,7 @@ fn deliver_to(
         }
     } else {
         let { pool, body } = target
-        let p = at(pools, pool) ?: unreachable!()
+        let p = get(pools, pool) ?: unreachable!()
         add_last(p.tasks, TaskRun { body: body, value: value })
         wake_pool(pools, copy(pool))
     }
@@ -1492,7 +1492,7 @@ fn report_fault(actors: Mut List<Mut ActorRec>, pools: Mut List<Mut PoolRec>, po
 => actors: Mut, pools: Mut, !pool, !reason {
     let sink = copy((get(pools, pool) ?: unreachable!()).sink)
     if sink >= 0 {
-        let s = at(actors, sink) ?: unreachable!()
+        let s = get(actors, sink) ?: unreachable!()
         if !s.dead {
             let e: Entry = Reported { reason: reason }
             add_last(s.queue, e)
@@ -1613,14 +1613,14 @@ fn deadlock_report(actors: Mut List<Mut ActorRec>, waiters: Mut List<Mut WaiterR
 // @compilerrules [waitfor-pump]
 fn take_work(actors: Mut List<Mut ActorRec>, pools: Mut List<Mut PoolRec>, pool: Int, exclude: Int) [] -> Work?
 => actors: Mut, pools: Mut, !pool, !exclude {
-    let p = at(pools, pool) ?: unreachable!()
+    let p = get(pools, pool) ?: unreachable!()
     let task = remove_first(p.tasks)
     if task is TaskRun t {
         let { body, value } = t
         return RunTask { pool: pool, body: body, value: value }
     }
     while remove_first(p.ready) is Int i {
-        let a = at(actors, i) ?: unreachable!()
+        let a = get(actors, i) ?: unreachable!()
         a.ready = false
         if i != exclude && !a.running && !a.dead {
             let at = deliverable(a.slots, a.gate)
@@ -1648,7 +1648,7 @@ fn mark_ready(a: Mut ActorRec, pools: Mut List<Mut PoolRec>, addr: Int) [] -> Bo
         return false
     }
     a.ready = true
-    let p = at(pools, copy(a.pool)) ?: unreachable!()
+    let p = get(pools, copy(a.pool)) ?: unreachable!()
     add_last(p.ready, addr)
     return true
 }
@@ -1710,7 +1710,7 @@ fn deliverable(slots: Deque<Long>, gate: Long?) [] -> Int? => slots, gate {
 // a woken waiting frame that leaves with its answer instead passes the wake
 // on, so work is never left with every thread asleep.
 fn wake_pool(pools: Mut List<Mut PoolRec>, pool: Int) [] -> None => pools: Mut, !pool {
-    let p = at(pools, pool) ?: unreachable!()
+    let p = get(pools, pool) ?: unreachable!()
     if remove_first(p.idle) is Parker w {
         unpark(w)
     }
@@ -1718,7 +1718,7 @@ fn wake_pool(pools: Mut List<Mut PoolRec>, pool: Int) [] -> None => pools: Mut, 
 
 // Wakes every idle thread of [pool].
 fn wake_every(pools: Mut List<Mut PoolRec>, pool: Int) [] -> None => pools: Mut, !pool {
-    let p = at(pools, pool) ?: unreachable!()
+    let p = get(pools, pool) ?: unreachable!()
     while remove_first(p.idle) is Parker w {
         unpark(w)
     }
@@ -1742,7 +1742,7 @@ fn wake_waiters(waiters: Mut List<Mut WaiterRec>) [] -> None => waiters: Mut {
 // @compilerrules [actor-pool-retire]
 fn retire_if_done(actors: Mut List<Mut ActorRec>, pools: Mut List<Mut PoolRec>, pool: Int) [] -> None
 => actors, pools: Mut, !pool {
-    let p = at(pools, pool) ?: unreachable!()
+    let p = get(pools, pool) ?: unreachable!()
     if !p.dedicated || p.retired || size(p.tasks) > 0 || p.owed > 0 {
         return
     }

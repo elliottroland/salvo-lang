@@ -4,18 +4,16 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.time
 
-import salvo.*
-
 data class Instant(
     val nanos: Long,
 )
 
-object __Codec_Instant : salvo.WireCodec<Instant> {
+object __Codec_Instant_ : salvo.WireCodec<Instant> {
     override fun enc(v: Instant, out: salvo.WireOut) {
         salvo.LongCodec.enc(v.nanos, out)
     }
     override fun dec(inp: salvo.WireIn): Instant = Instant(salvo.LongCodec.dec(inp))
 }
 
-fun epochNanosPlatform(): Long = salvo.platform.std.time.epochNanos()
+fun epochNanosPlatform_(): Long = salvo.platform.std.time.epochNanos()
 

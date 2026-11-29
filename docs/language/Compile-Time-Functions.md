@@ -386,6 +386,41 @@ arms, and the rest of the block is one body.
 is: what a `[for …]` copy, an `[if …]` branch or a `[when …]` arm declares is
 gone after it, and it may not reuse a name that is visible there.
 
+### A head as a value
+
+An `[if …]` or a `[when …]` can stand where a value goes. Each copy keeps one
+of its bodies, and the expression's value is that body's, read as a
+[block](Control-Flow.md#blocks): its statements run, and its last line is the
+value. So a value that depends on the field's kind needs no variable assigned
+in every arm:
+
+```salvo
+comptime fn to_json<T is Struct>(t: T) -> Json {
+    let value = Mut Map<Str, Json>()
+    [for field in T.fields] {
+        let json_value = [when field.type.kind] {
+            is Struct { to_json@[site](t.[field]) }
+            is Union { to_json@[site](t.[field]) }
+            is Tuple { [to_json(t.[field])] }
+            is Opaque { to_json@[site](t.[field]) }
+            is FnType { refuse!("Cannot encode a function as JSON") }
+        }
+        value.put@map(field.name, json_value)
+    }
+    return Json.Object { value }
+}
+```
+
+and `[if field.last] { "" } else { ", " }` is a separator. In each copy the
+value has the type of the one body kept, so `json_value` is a `Json` in every
+copy; where the template is declared its body is not type-checked (see
+[Errors in a template](#errors-in-a-template-and-errors-at-a-stamp)), so the
+arms need not agree there, though a `[when]` must still cover every kind. An
+arm that refuses is the refusal: the stamp reports it, and nothing else. An
+`[if]` with no `else` whose condition does not hold keeps nothing to be the
+value, which is an error at the stamp that asks for the `else`. A `[for …]`
+or a `[let …]` keeps no single body, so neither is a value.
+
 ### Splices: brackets
 
 **Brackets mark a splice.** A bracket is where expansion puts a comptime

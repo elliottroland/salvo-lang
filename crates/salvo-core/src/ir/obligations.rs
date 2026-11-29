@@ -45,7 +45,7 @@ fn annotate_fn(f: &mut FnDecl, symbols: &Symbols) {
     let own: HashSet<String> = f.type_params.iter().filter(|p| p.canbe_linear).map(|p| p.name.clone()).collect();
     let discharges = f.fate.discharges.clone();
     let Some(body) = &mut f.body else { return };
-    // [ref-handle] Parameters not moved in (lent/kept) are borrows: a narrow
+    // [proj-handle] Parameters not moved in (lent/kept) are borrows: a narrow
     // of one carries no obligation, however linear its type.
     // [fn-variadic] A kept variadic tail is passed as an owned array but is
     // the caller's: a borrow too.
@@ -99,7 +99,7 @@ struct Annotator<'a, 'p> {
 
 impl Annotator<'_, '_> {
     fn is_linear(&self, ty: &Ty) -> bool {
-        // [proj-type] [ref-handle] A borrow carries no obligation — neither a
+        // [proj-type] [proj-handle] A borrow carries no obligation — neither a
         // whole `ref`/`proj` value nor a union all of whose linear arms are
         // borrows (`ref X?` = `ref X | None`).
         if ty.is_proj() {
@@ -379,7 +379,7 @@ fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value }
+        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -423,7 +423,7 @@ fn walk_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
                 walk_expr(j, f);
             }
         }
-        ExprKind::UnionToStr { value, .. } | ExprKind::AddrInstance { addr: value } | ExprKind::Handle { instance: value } => walk_expr(value, f),
+        ExprKind::AddrInstance { addr: value } | ExprKind::Handle { instance: value } => walk_expr(value, f),
         // A branch's conditions and a switch's subject are evaluated on the
         // *current* path (before the fork), so their consuming reads release
         // here. Arm bodies are separate paths, handled by `block` recursion —

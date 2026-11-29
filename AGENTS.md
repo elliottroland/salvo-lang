@@ -56,6 +56,7 @@ which rules are in play and where they live in the code*.
 | `ROADMAP.md` | What is left, as one sequence: steps, open defects, decisions, and the parked tail | Always |
 | `COMPLETED.md` | The record: decision log, milestone history, abandoned options, closed defects, test inventory, gotchas | Always |
 | `docs/compiler/Phases.md` | What each compiler phase is for, and the criteria for which phase a piece of work belongs in (the checker owns facts, the flow pass owns paths; the builder lowers, it does not decide) | Before adding a fact, an analysis or a diagnostic whose phase is not obvious |
+| `docs/compiler/Projection-Rendering.md` | Why read-only held projections are borrows and writable ones are positions on Rust, why every shape change (`add` included) poisons a projection, and why a type's own `disjoint` is safe | Before changing how `proj` renders, proposing that an operation preserve projections, or adding `preserve proj` |
 | `TOUR.md` | A guided tour of the compiler with snippets: the pipeline, a map of `salvo-core`, the `Checked` tables, both emitters, and what the IR work would change | When you need to find where a decision is made, or before design work on ownership and lowering |
 | `AGENTS.md` | This file — how to work on the repo | Always |
 | `examples/README.md` | The worked examples: layout, how to regenerate them, and the conventions they must keep | When adding or touching an example, or when a language change invalidates one |
@@ -232,6 +233,12 @@ run after a relink.)
   use `env!("CARGO_TARGET_TMPDIR")` (via `salvo_testkit::scratch`), and the
   stamp cache lives in `target/tmp/salvo-e2e-cache` — delete that directory
   to reset it.
+- **Empty `tmp/` after every commit** (user rule, 2026-11-14): each time an
+  item is finished with a commit, delete everything in `tmp/` except
+  `tmp/timelog.txt` (the time log below), then `git worktree prune` if a
+  worktree lived there. Scratch builds and worktrees left behind filled the
+  disk once (54 GiB). Build in `target/`, never in a `tmp/` target
+  directory of your own, unless the task needs a second tree.
 - **When runs drift slow, check the debris as part of the test stage:**
   `find target/debug/deps -name '*.rcgu.o' | wc -l`. macOS keeps a `.o`
   per codegen unit as every binary's debug info and cargo never collects
@@ -489,3 +496,55 @@ lowercased). No rule labels in these pages.
 7. Update COMPLETED.md (a decision-log entry, new gotchas, test counts) and
    ROADMAP.md (remove what you finished, add what you found);
    update/add the spec rules for any feature-level change.
+## Large changes: plan, review, then build
+
+User decision (2026-11-21), from the roots-in-types build; its plan
+(retired: COMPLETED.md "Design record: the roots-in-types build") is the
+worked example. For a change that spans several packages of work
+(a type-representation change, a cross-cutting refactor, anything run
+unattended over many commits):
+
+1. **Plan before code.** Write a plan document at the repository root:
+   - the starting state and any preconditions (uncommitted work moved
+     aside on a local `wip/<name>` branch, never stashed or reverted);
+   - a **code map verified by grep** (file:line; line numbers drift, so
+     name the functions too);
+   - a **traceability table** from every decision the change builds to the
+     package that builds it (or "already built", or "out of scope");
+   - **work packages**, each with an entry gate, the code it changes, grep
+     checks, **acceptance tests named in advance**, and an exit gate (a
+     byte-identical gate on goldens and generated code where the package is
+     meant to change no output);
+   - a dependency graph and which packages may run in parallel;
+   - a **transitional list**: every temporary workaround with the package
+     that introduces it and the package that removes it;
+   - risks; a status table; how the plan retires.
+2. **Review the plan with a reviewer agent until it agrees**: each round
+   checks the previous findings, verifies code claims against the code, and
+   looks for packages that could not end green, ways a wrong program could
+   be accepted or emitted, and broken repository rules. Then the user
+   approves it. Any language-surface question goes to the user before code,
+   never decided inside a package.
+3. **One sub-agent per package**, its prompt carrying the package's
+   section verbatim, the design sections it builds, the standing rules
+   (explicit-path staging, never push, untouched paths, tmp/ hygiene,
+   worktree rules), the code map and the transitional list. The agent keeps
+   resumable notes in `notes/<package>.md` (gitignored; outside tmp/,
+   which is emptied after every commit) and commits only green states.
+4. **Review each package's diff** with a reviewer agent before its full
+   test run; fix before running.
+5. **If a package cannot go green**: no commit; the notes say where it
+   stands; the tree is kept, or committed on a local `wip/<package>`
+   branch.
+6. **A language question found mid-package**: stop, write the notes, keep
+   the tree, ask the user.
+7. **Parallel lanes** only where the packages touch different code. A
+   lane's worktree lives under `target/` (`git worktree add
+   target/wt-<lane>`, its own `CARGO_TARGET_DIR`), logs to the main
+   `tmp/timelog.txt`, rebases onto main between packages, never merges
+   generated files (regenerate after the rebase), and is removed with `git
+   worktree remove` + `git worktree prune` when it lands. Never `cargo
+   clean` while a lane is live. Stagger full test runs across lanes.
+8. **The orchestrator** keeps the plan's status table, merges lanes,
+   empties tmp/, prunes worktrees, records measured timings, stops at the
+   plan's checkpoints with the user, and reports per package.

@@ -235,8 +235,12 @@ works on a hand-written iterator works here.
   [Deductions and ownership](Deductions-and-Ownership.md)), so nothing is
   copied at the mint, a parameter cannot be moved or mutated while an
   iterator over it lives, and writing through one is the same error as
-  writing through any immutable value. Every parameter is held, whether the
-  body reads it or not, so the struct's shape follows from the
+  writing through any immutable value. The iterator's roots are the
+  parameters it borrows, by their names: an `iter fn pairs(xs: List<Int>,
+  ys: List<Int>, n: Int)` whose state is `Pairs` mints a `Mut Pairs(xs,
+  ys)`, a view of `xs` and `ys` (`n`, a scalar, is stored). Every
+  parameter is held, whether the body reads it or not, so the struct's
+  shape follows from the
   declaration's first line. An iterator that wants a snapshot writes one:
   `state Rows { rows: List<Int> = copy(c.rows) }`. A Copy scalar is simply
   stored.
@@ -251,7 +255,7 @@ What an `iter fn` may be:
 
 - It may have any name and any number of parameters (named types; no
   variadics, no implicits yet), and must return `Emitted T | Finished`, or
-  `Emitted (proj(xs) T) | Finished` when it emits borrowed elements of its
+  `Emitted (T in xs) | Finished` when it emits borrowed elements of its
   parameter `xs`.
 - An `iter fn` whose `state` would hold a linear value is refused: the
   struct would have to be linear and have a discharger, and the compiler
@@ -303,6 +307,26 @@ fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
 
 `total(bag)` learns `It` from the `iter` that fills the pair (`BagIter`) and
 `total(bag, iter = other, next = other_next)` from the one written there.
+The iterator is a view of `c`, and `It` binds it with its root, the place
+`c` is given.
+
+std's containers state that in their instance: `List<T> : Iter<self,
+ListIter<T>(self), T in self>`, and the same for `Deque`. The iterator
+`iter` mints views the list it was given (`ListIter<T>(self)`), and its
+elements are places in that list (`T in self`). What the call reads is
+the `iter` that fills the pair (the instance is checked against it at the
+type, up to its roots and `proj`). A function over any source writes no
+roots for it: at `total(squad, …)` the call binds `It` to `ListIter<Mut
+Player>(squad)` and `T` to `Mut Player in squad`, when the body mints
+its walks from `c` alone (it names `c` only in `for x in c` or `iter(c)`,
+and keeps it). A body that walks a copy of `c`, or takes two sources, binds
+no places, and its elements are read as values. Writing those places is
+[each_mut](../../lib/std/core/seq.sv#fn-each_mut)'s case, and needs its
+slots ([Iterating generically](Projections.md#iterating-generically)).
+`Set`, `SortedSet`, `Str` and `Bytes` walk a copy or answer scalars, so
+their instances name an iterator with no root and owned elements (`Set<T> :
+Iter<self, SetIter<T>, T>`).
+
 Over an iterator rather than a source, the spread is `?Next<It, T>` with the
 iterator as a parameter: `fn first<It>(it: Mut It, ?Next<It, Int>)`.
 [Iteration](Iteration.md#iterating-anything-next) has more on writing
@@ -316,12 +340,74 @@ next(it)` drives it, and `for x in iter(it)` mints an iterator from it.
 ## std's iterators
 
 std's containers are sources through their `iter` (`fn iter<T>(list:
-List<T>) -> Mut ListIter<T>`, and the same for arrays, `Str`, `Set`, `Map`);
-each answers a named struct with an ordinary `next`, so nothing about
-container iteration is special-cased. The backends keep their native loop as
-a fast path for a `for` straight over a list, an array or a string: their
-spelling of `next(iter(xs))` when those are std's own `iter` and `next`. An
-enclosing `?iter` or `?next` that takes the list is called instead.
+List<T>) -> Mut ListIter<T>(list)`, and the same for
+arrays, `Str`, `Set`, `Map`); each answers a named struct with an ordinary
+`next`, so nothing about container iteration is special-cased. An iterator
+that walks data declares the value it views as its root and answers
+projections into it, not into itself:
+
+```salvo
+struct ListIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: List<T> in l,
+    at: Int
+}
+
+fn next<T>(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut
+```
+
+So advancing an iterator poisons nothing it has handed out, and over a list
+of writable elements a walk hands out places
+([Projections](Projections.md#iterators-borrow)):
+
+```salvo
+for p in iter(squad) { p.hp = 10 }      // writes squad's players
+```
+
+What a step answers outside a loop is a place too, and the signature is
+what says so, not the name `next`: a function that advances (`Mut`) a view
+and answers something in the roots that view's type names hands out
+places, whatever it is called. A function called `next` whose result lies
+anywhere else hands out none.
+
+```salvo
+fn skip_one<T>(p: Mut ListIter<T>(?l)) -> Emitted (T in ?l) | Finished => p: Mut {
+    let _ = next(p)
+    return next(p)
+}
+
+let it = iter(squad)
+let a = skip_one(it)
+if a is Emitted { a.hp = 50 }           // writes squad's second player
+```
+
+An effect member is called as a function of its signature is, so a member
+declared that way hands out places too, through whichever handler serves
+it. The handler's body is checked against the declaration as a function's
+body is: it must answer what the view hands out. The exception is an effect
+a `platform handler` serves: its members are host code at every call, and a
+host answers values, never places, as a platform function does, so what
+such a step hands out is read only.
+
+```salvo
+effect Stepper {
+    fn step(p: Mut ListIter<Mut Player>(?l)) -> Emitted (Mut Player in ?l) | Finished
+    => p: Mut
+}
+
+let b = step(it)
+if b is Emitted { b.hp = 20 }           // writes squad's element, through the handler
+```
+
+On Rust, a member's step is called through its handler, which steps a walk
+of elements rather than positions in the list: what it hands out can be
+read, and a write through it is refused there for now (the Kotlin backend
+runs it).
+
+A map's `iter` answers a `MapEntriesIter`, whose elements are the map's
+entries. The backends keep their native loop as a fast path for a `for`
+straight over a list, an array or a string: their spelling of
+`next(iter(xs))` when those are std's own `iter` and `next`. An enclosing
+`?iter` or `?next` that takes the list is called instead.
 
 std's [`range(start, end, step)`](../../lib/std/core/range.sv#fn-range)
 mints a [`RangeIter`](../../lib/std/core/range.sv#struct-rangeiter), a

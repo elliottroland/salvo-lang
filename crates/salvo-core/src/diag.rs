@@ -118,6 +118,12 @@ impl FileDiagnostic {
         Self::of(file, span, Severity::Type, message)
     }
 
+    /// [proj-query] What a `proj?(place)` reports: the roots of the place's
+    /// value, a diagnostic of its own kind that never fails a build.
+    pub fn proj_report(file: usize, span: Span, message: impl IntoMessage) -> Self {
+        Self::of(file, span, Severity::Proj, message)
+    }
+
     fn of(file: usize, span: Span, severity: Severity, message: impl IntoMessage) -> Self {
         let (id, message) = message.into_message();
         FileDiagnostic {
@@ -262,6 +268,7 @@ mod tests {
             is_shadow,
             is_test: false,
             dependency: None,
+            is_harness: false,
             doc_example: None,
         }
     }

@@ -3,13 +3,13 @@
 //--- effects_lower_to_traits_and_mut_dyn_params
 // [rs-effects] Effects are traits, deps are `&mut dyn` params, `use`
 // locals thread as `&mut local`.
-//~ emits: pub trait __Stateless_Random<T>: Send + Sync {
+//~ emits: pub trait __Stateless_Random_<T>: Send + Sync {
 //~ emits: fn next_random(&self) -> T;
 effect Random<T> {
     fn next_random() -> T
 }
 
-//~ emits: impl<T: Clone + Send + Sync + 'static> crate::__Stateful_Random<T> for CyclicRandom<T>
+//~ emits: impl<T: Clone + Send + Sync + 'static> crate::__Stateful_Random_<T> for CyclicRandom<T>
 handler CyclicRandom<T>(values: List<T>, ?copy: (v: T) -> T) for Random<T> {
     state {
         i: Int = 0
@@ -24,12 +24,12 @@ handler CyclicRandom<T>(values: List<T>, ?copy: (v: T) -> T) for Random<T> {
 
 // [rs-handle] Effect deps as leading `&E` handle parameters, named for
 // the effect (a second instance of one effect numbered).
-//~ emits: pub fn draw(random: &crate::Random<i32>, random__1: &crate::Random<String>, console: &crate::std_core_console::Console)
+//~ emits: pub fn draw(random_: &crate::Random<i32>, random_1_: &crate::Random<String>, console_: &crate::std_core_console::Console)
 fn draw() [Random<Int>, Random<Str>, Console] {
     // Threading and expected-type disambiguation.
-    //~ emits: let mut n: i32 = random.next_random();
+    //~ emits: let mut n: i32 = random_.next_random();
     let n: Int = next_random()
-    //~ emits: let mut s: String = random__1.next_random();
+    //~ emits: let mut s: String = random_1_.next_random();
     let s: Str = next_random()
     println("${s}: ${n}")
 }
@@ -41,15 +41,15 @@ fn lucky_number() [Random<Int>] -> Int {
 fn main() [use] {
     // `use` instantiates handlers into locals holding the handle: a stateless
     // one `shared`, a stateful one `locked` [rs-handle].
-    //~ emits: let __handle_2 = crate::std_core_console::Console::shared(__use_1);
+    //~ emits: let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
     use StdConsole
     // [effect-handler-generics] The handler is constructed *at* a type: the
     // local's annotation says which.
-    //~ emits: let mut __use_3: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray::<i32>(10i32, vec![20i32, 30i32]), move |__a0: &i32| *__a0);
-    //~ emits: let __handle_4 = crate::Random::locked(__use_3);
+    //~ emits: let mut __use__3_: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray_::<i32>(10i32, vec![20i32, 30i32]), move |__a0_: &i32| *__a0_);
+    //~ emits: let __handle__4_ = crate::Random::locked(__use__3_);
     use CyclicRandom(List(10, 20, 30))
     use CyclicRandom(List("a", "b"))
-    //~ emits: crate::draw(&__handle_4, &__handle_6, &__handle_2);
+    //~ emits: crate::draw(&__handle__4_, &__handle__6_, &__handle__2_);
     draw()
     draw()
     println("lucky: ${next_random<Int>()}")
@@ -127,6 +127,6 @@ fn roll() [Random<Count>] -> Count {
 fn main() [use] -> None {
     use StdConsole
     use CyclicRandom(List(7, 8))
-    //~ emits: crate::roll(&__handle_4), crate::roll(&__handle_4)
+    //~ emits: crate::roll(&__handle__4_), crate::roll(&__handle__4_)
     println("${roll()} ${roll()}")
 }

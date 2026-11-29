@@ -1,6 +1,6 @@
 ---
 source: crates/salvo-syntax/tests/parser_tests.rs
-expression: "parse_clean(&corpus(\"qualifiers.sv\"))"
+expression: "parse_clean(&corpus(&format!(\"{name}.sv\")))"
 ---
 Module {
     docs: [],
@@ -17,6 +17,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -56,6 +57,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -100,6 +102,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -144,6 +147,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -192,6 +196,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -271,6 +276,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -345,6 +351,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -433,6 +440,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 auto_qualifiers: [],
                 alias: Some(
@@ -524,6 +532,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -565,6 +574,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: None,
                         params: [
@@ -673,6 +683,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -714,6 +725,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: None,
                         params: [
@@ -822,6 +834,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -894,6 +907,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: None,
                         params: [
@@ -1021,6 +1035,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -1072,6 +1087,7 @@ Module {
                 stamped: None,
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [],
@@ -1155,6 +1171,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "num",
@@ -1267,6 +1284,7 @@ Module {
                 stamped: None,
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -1327,6 +1345,7 @@ Module {
                     Block {
                         stmts: [
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "p",
@@ -1582,6 +1601,7 @@ Module {
                                 },
                             ),
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "nested",
@@ -1730,6 +1750,7 @@ Module {
                                 span: 1197..1259,
                             },
                             Let {
+                                constant: false,
                                 pattern: Ident(
                                     Ident {
                                         name: "pair",
@@ -1801,6 +1822,7 @@ Module {
                 stamped: None,
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -2288,6 +2310,7 @@ Module {
                 stamped: None,
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -2536,6 +2559,7 @@ Module {
                     },
                 ],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 value_slots: [],
                 of: Named {
@@ -2595,6 +2619,7 @@ Module {
                         stamped: None,
                         generics: [],
                         generic_canbe: [],
+                        generic_not_canbe: [],
                         effect_generics: [],
                         derived_return: None,
                         params: [

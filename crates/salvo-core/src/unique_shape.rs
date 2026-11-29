@@ -190,7 +190,7 @@ impl Ctx<'_, '_> {
             }
             Type::Tuple { .. } => at(self.homes.basic, "tuples"),
             Type::Fn { .. } => at(self.homes.basic, "fn types"),
-            Type::Array { .. } => at(self.homes.array, "arrays (`T[]`)"),
+            Type::Array { .. } => at(self.homes.array, "arrays (`Array<T>`)"),
             Type::Union { .. } | Type::Nullable { .. } => at(self.homes.basic, "anonymous unions"),
             Type::Spread { .. } => Home::Unknown,
         }

@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.core.actor
 
-import salvo.*
-
 fun eq(a: Int, b: Int): Boolean {
     return salvo.std.runtime.routing.sameActor((a), (b))
 }
@@ -14,7 +12,7 @@ data class Mailbox(
     val capacity: Int,
 )
 
-object __Codec_Mailbox : salvo.WireCodec<Mailbox> {
+object __Codec_Mailbox_ : salvo.WireCodec<Mailbox> {
     override fun enc(v: Mailbox, out: salvo.WireOut) {
         salvo.IntCodec.enc(v.capacity, out)
     }
@@ -31,7 +29,7 @@ data class Fault(
     val reason: String,
 )
 
-object __Codec_Fault : salvo.WireCodec<Fault> {
+object __Codec_Fault_ : salvo.WireCodec<Fault> {
     override fun enc(v: Fault, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.reason, out)
     }
@@ -45,14 +43,14 @@ interface Faults {
     )
 }
 
-object __Codec_Faults_Faulted : salvo.WireCodec<Faults.Faulted> {
+object __Codec_Faults_Faulted_ : salvo.WireCodec<Faults.Faulted> {
     override fun enc(v: Faults.Faulted, out: salvo.WireOut) {
-        __Codec_Fault.enc(v.fault, out)
+        __Codec_Fault_.enc(v.fault, out)
     }
-    override fun dec(inp: salvo.WireIn): Faults.Faulted = Faults.Faulted(__Codec_Fault.dec(inp))
+    override fun dec(inp: salvo.WireIn): Faults.Faulted = Faults.Faulted(__Codec_Fault_.dec(inp))
 }
 
-class __Mon_Faults(
+class __Mon_Faults_(
     private val inner: Faults,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Faults {
@@ -67,7 +65,7 @@ data class Exit(
     val reason: String,
 )
 
-object __Codec_Exit : salvo.WireCodec<Exit> {
+object __Codec_Exit_ : salvo.WireCodec<Exit> {
     override fun enc(v: Exit, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.reason, out)
     }
@@ -75,9 +73,9 @@ object __Codec_Exit : salvo.WireCodec<Exit> {
 }
 
 fun watch(target: Int, onExit: salvo.SalvoReply) {
-    val __subject_1: salvo.std.runtime.Token? = (onExit).takeLocal()
-    if ((__subject_1 != null)) {
-        val t: salvo.std.runtime.Token = __subject_1!!
+    val __subject__1_: salvo.std.runtime.Token? = (onExit).takeLocal()
+    if ((__subject__1_ != null)) {
+        val t: salvo.std.runtime.Token = __subject__1_!!
         salvo.std.runtime.watch((target), t)
     }
 }
@@ -87,7 +85,7 @@ data class Idle(
     val parkedTokens: Int,
 )
 
-object __Codec_Idle : salvo.WireCodec<Idle> {
+object __Codec_Idle_ : salvo.WireCodec<Idle> {
     override fun enc(v: Idle, out: salvo.WireOut) {
         salvo.IntCodec.enc(v.parkedGates, out)
         salvo.IntCodec.enc(v.parkedTokens, out)
@@ -96,35 +94,35 @@ object __Codec_Idle : salvo.WireCodec<Idle> {
 }
 
 fun onIdle(p: Int, notify: salvo.SalvoReply) {
-    val __subject_1: salvo.std.runtime.Token? = (notify).takeLocal()
-    if ((__subject_1 != null)) {
-        val t: salvo.std.runtime.Token = __subject_1!!
+    val __subject__1_: salvo.std.runtime.Token? = (notify).takeLocal()
+    if ((__subject__1_ != null)) {
+        val t: salvo.std.runtime.Token = __subject__1_!!
         salvo.std.runtime.onIdle((p), t)
     }
 }
 
 
-sealed class __Msg_Faults {
-    class Faulted(val fault: Fault) : __Msg_Faults()
+sealed class __Msg_Faults_ {
+    class Faulted(val fault: Fault) : __Msg_Faults_()
 }
 
-object __Codec___Msg_Faults : salvo.WireCodec<__Msg_Faults> {
-    override fun enc(v: __Msg_Faults, out: salvo.WireOut) {
+object __Codec___Msg_Faults__ : salvo.WireCodec<__Msg_Faults_> {
+    override fun enc(v: __Msg_Faults_, out: salvo.WireOut) {
         when (v) {
-            is __Msg_Faults.Faulted -> { out.u8(0); __Codec_Fault.enc(v.fault, out) }
+            is __Msg_Faults_.Faulted -> { out.u8(0); __Codec_Fault_.enc(v.fault, out) }
         }
     }
-    override fun dec(inp: salvo.WireIn): __Msg_Faults = when (inp.u8()) {
-            0 -> __Msg_Faults.Faulted(__Codec_Fault.dec(inp))
+    override fun dec(inp: salvo.WireIn): __Msg_Faults_ = when (inp.u8()) {
+            0 -> __Msg_Faults_.Faulted(__Codec_Fault_.dec(inp))
         else -> throw salvo.WireError()
     }
 }
 
-const val __PROTO_Faults: String = "b2ab28f759af3855"
+const val __PROTO_Faults_: String = "b2ab28f759af3855"
 
-class __Stub_Faults(private val addr: Int) : Faults {
+class __Stub_Faults_(private val addr_: Int) : Faults {
     override fun faulted(fault: Fault) {
-        salvo.SalvoSched.sendWire(addr, __Msg_Faults.Faulted(fault), __PROTO_Faults, __Codec___Msg_Faults)
+        salvo.SalvoSched.sendWire(addr_, __Msg_Faults_.Faulted(fault), __PROTO_Faults_, __Codec___Msg_Faults__)
     }
 }
 

@@ -75,21 +75,21 @@ import std.fs
 import std.fs.path
 // The host seams are their own modules [mod-used-only]: a program that
 // never opens a file links none of them.
-//~ emits(std/fs/host.rs): pub trait __Stateful_RawFs: Send {
+//~ emits(std/fs/host.rs): pub trait __Stateful_RawFs_: Send {
 //~ emits(std/fs/host.rs): pub struct DefaultFs
 // The platform handler's struct is the host's.
 //~ !emits(std/fs/host.rs): pub struct HostRawFs
 // std ships the host files, and they travel into the output.
 //~ emits(platform/std/fs/host.rs): pub struct HostRawFs {}
 import std.fs.host
-//~ emits(std/stream.rs): pub trait __Stateful_Streams: Send {
+//~ emits(std/stream.rs): pub trait __Stateful_Streams_: Send {
 // The token is consumed: by value, not `&InStream`.
-//~ emits(std/stream.rs): fn close__InStream(&mut self, s: crate::std_stream::InStream)
+//~ emits(std/stream.rs): fn close__InStream_(&mut self, s: crate::std_stream::InStream)
 // …and kept members borrow it.
 //~ emits(std/stream.rs): fn read_line(&mut self, s: &crate::std_stream::InStream) -> Option<String>
 // [effect-available] One overload set: the pass's discharger is a
 // *fn* named `close`, beside the two members of that name.
-//~ emits(std/stream.rs): pub fn close__Lines(streams: &crate::std_stream::Streams, mut p: crate::std_stream::Lines)
+//~ emits(std/stream.rs): pub fn close__Lines_(streams_: &crate::std_stream::Streams, mut p: crate::std_stream::Lines)
 import std.stream
 // [stream-table] `HostRawStreams` is Salvo over the runtime's table.
 //~ emits(std/stream/host.rs): fn raw_close_read(&self, handle: i64)
@@ -367,4 +367,49 @@ fn main() [use] -> None {
         is Ok { println("removed") }
         is Err { println("removed: ${describe(detach(gone_dir))}") }
     }
+}
+
+//--- std_locators_are_answered_by_their_hosts
+// [rs-host-abi] [rs-loc] [rs-place] std's locators are platform fns like a
+// program's: the wrapper hands the host's answer on (a list's `Placed`
+// place, a map's slot), and a map walk reads its key's place through
+// `slot_key`.
+fn main() [use] -> None {
+    use StdConsole()
+    //~ emits(std/core/list.rs): pub fn get_platform_<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
+    //~|     crate::platform_std_core_list::get(list, index)
+    let xs = List(1, 2)
+    //~ emits(std/core/map.rs): crate::platform_std_core_map::get(map, key, hash, eq)
+    //~ emits(std/core/map.rs): key: &(*p.map.slot_key(__h3__)), value: &p.map[__h2__]
+    let m = Map("a": 1)
+    for e in m {
+        println("${e.key} ${e.value} ${get(xs, 1) ?: 0}")
+    }
+}
+
+//--- a_host_key_place_where_the_value_holds_the_type_is_refused
+// [rs-path] [rs-host-abi] A host locator answering a map key's place is the
+// key's slot; where the map's values hold a place of the key's type too,
+// the caller's path to it is the value's, so the call is refused rather
+// than read as the value. A map whose values hold none renders (run data
+// `platform/boundary.sv#a_host_locator_answers_a_map_keys_place`).
+//~ refused[platform-tree:missing-host-file]
+platform fn first_key<K !canbe Mut, V>(m: Map<K, V>) [] -> (K in m)? => m
+struct Named { name: Str }
+
+fn main() [use] {
+    use StdConsole()
+    let b = Map(1: 2)
+    //~ refused[rs-path:key-place]
+    println("${first_key(b) ?: 0}")
+    let c = Map("k": Named { name: "v" })
+    //~ refused[rs-path:key-place]
+    println(first_key(c) ?: "-")
+    // Passed by name where a fn value's type answers a place at `Map<Int, Int>`.
+    //~ refused[rs-path:key-place]
+    println("${via(b, first_key)}")
+}
+
+fn via(m: Map<Int, Int>, f: (m: Map<Int, Int>) -> (Int in m)?) -> Int {
+    return f(m) ?: 0
 }

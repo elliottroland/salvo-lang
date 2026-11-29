@@ -1,6 +1,10 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "seq.rs"]
+pub mod seq;
+#[path = "index.rs"]
+pub mod index;
 #[path = "hosttime.rs"]
 pub mod hosttime;
 #[path = "wire.rs"]
@@ -30,22 +34,22 @@ pub mod platform_std_core_list;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
-use crate::std_core_list::List__T_TArray;
-use crate::std_core_list::add_platform;
-use crate::std_core_list::get_platform;
-use crate::std_core_console::println__Str;
-use crate::std_core_list::size_platform;
+use crate::std_core_list::List__T_TArray_;
+use crate::std_core_list::add_platform_;
+use crate::std_core_list::get_platform_;
+use crate::std_core_console::println__Str_;
+use crate::std_core_list::size_platform_;
 
 
-pub fn NonEmpty__List_qualifies<T: Clone>(list: &Vec<T>) -> bool {
-    return (crate::std_core_list::size_platform::<T>(list) > 0i32);
+pub fn NonEmpty__List_qualifies_<T: Clone>(list: &Vec<T>) -> bool {
+    return (crate::std_core_list::size_platform_::<T>(list) > 0i32);
 }
 
 pub fn head(list: &Vec<i32>) -> i32 {
-    let mut first: Option<i32> = crate::std_core_list::get_platform::<i32>(list, 0i32).copied();
+    let mut first: Option<i32> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(list, 0i32);
     return if first.is_some() {
-        let mut first_1 = first.unwrap();
-        first_1
+        let mut first__1_ = first.unwrap();
+        first__1_
     } else {
         panic!("salvo: unreachable at main:30:21")
     };
@@ -55,11 +59,11 @@ pub fn celsius(mut degrees: i32) -> i32 {
     return degrees;
 }
 
-pub fn describe__Int(mut temp: i32) -> String {
+pub fn describe__Int_(mut temp: i32) -> String {
     return format!("{} (no unit)", temp);
 }
 
-pub fn describe__CelsiusInt(mut temp: i32) -> String {
+pub fn describe__CelsiusInt_(mut temp: i32) -> String {
     return format!("{}°C", temp);
 }
 
@@ -80,15 +84,15 @@ pub struct Request {
     pub touches: i32,
 }
 
-impl crate::wire::__Wire for Request {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.path, out);
-        crate::wire::__Wire::__enc(&self.touches, out);
+impl crate::wire::__Wire_ for Request {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.path, out);
+        crate::wire::__Wire_::__enc_(&self.touches, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            path: crate::wire::__Wire::__dec(r)?,
-            touches: crate::wire::__Wire::__dec(r)?,
+            path: crate::wire::__Wire_::__dec_(r)?,
+            touches: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -105,40 +109,40 @@ pub fn touch(request: &mut crate::Request) {
     request.touches = i32::wrapping_add(request.touches, 1i32);
 }
 
-pub fn handle__Request(request: &crate::Request) -> String {
+pub fn handle__Request_(request: &crate::Request) -> String {
     return format!("plain {}", request.path);
 }
 
-pub fn handle__AuthenticatedRequest(request: &crate::Request) -> String {
+pub fn handle__AuthenticatedRequest_(request: &crate::Request) -> String {
     return format!("authenticated {}", request.path);
 }
 
-pub fn handle__FreshRequest(request: &crate::Request) -> String {
+pub fn handle__FreshRequest_(request: &crate::Request) -> String {
     return format!("fresh {}", request.path);
 }
 
 pub fn main() {
-    let mut __use_1: crate::std_core_console::__Platform_StdConsole = crate::std_core_console::__Platform_StdConsole::new();
-    let __handle_2 = crate::std_core_console::Console::shared(__use_1);
+    let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
+    let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
     let mut xs: Vec<i32> = vec![];
-    crate::std_core_list::add_platform::<i32>(&mut xs, 3i32);
-    crate::std_core_console::println__Str(&__handle_2, &format!("1. head after add: {}", crate::head(&xs)));
-    let mut maybe_empty: Vec<i32> = crate::std_core_list::List__T_TArray::<i32>(7i32, vec![8i32]);
-    if crate::NonEmpty__List_qualifies::<i32>(&maybe_empty) {
-        crate::std_core_console::println__Str(&__handle_2, &format!("2. checked at run time, head is {}", crate::head(&maybe_empty)));
+    crate::std_core_list::add_platform_::<i32>(&mut xs, 3i32);
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. head after add: {}", crate::head(&xs)));
+    let mut maybe_empty: Vec<i32> = crate::std_core_list::List__T_TArray_::<i32>(7i32, vec![8i32]);
+    if crate::NonEmpty__List_qualifies_::<i32>(&maybe_empty) {
+        crate::std_core_console::println__Str_(&__handle__2_, &format!("2. checked at run time, head is {}", crate::head(&maybe_empty)));
     };
     let mut plain: i32 = 21i32;
     let mut warm: i32 = crate::celsius(21i32);
-    crate::std_core_console::println__Str(&__handle_2, &format!("2. {} vs {}", crate::describe__Int(plain), crate::describe__CelsiusInt(warm)));
-    crate::std_core_console::println__Str(&__handle_2, &format!("2. dropped: {}", crate::describe__Int(warm)));
-    crate::std_core_console::println__Str(&__handle_2, &format!("3. sum {}, head still {}", crate::sum(&xs), crate::head(&xs)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("2. {} vs {}", crate::describe__Int_(plain), crate::describe__CelsiusInt_(warm)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("2. dropped: {}", crate::describe__Int_(warm)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("3. sum {}, head still {}", crate::sum(&xs), crate::head(&xs)));
     crate::compact(&mut xs);
-    crate::std_core_list::add_platform::<i32>(&mut xs, 9i32);
-    crate::std_core_console::println__Str(&__handle_2, &format!("3. after compact and add, head is {}", crate::head(&xs)));
+    crate::std_core_list::add_platform_::<i32>(&mut xs, 9i32);
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("3. after compact and add, head is {}", crate::head(&xs)));
     let mut session: crate::Request = crate::authenticate(crate::Request { path: String::from("/orders"), touches: 0i32 });
     let mut fresh: crate::Request = crate::freshen(crate::Request { path: String::from("/health"), touches: 0i32 });
-    crate::std_core_console::println__Str(&__handle_2, &format!("4. before: {} / {}", crate::handle__AuthenticatedRequest(&session), crate::handle__FreshRequest(&fresh)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("4. before: {} / {}", crate::handle__AuthenticatedRequest_(&session), crate::handle__FreshRequest_(&fresh)));
     crate::touch(&mut session);
     crate::touch(&mut fresh);
-    crate::std_core_console::println__Str(&__handle_2, &format!("4. after:  {} / {}", crate::handle__AuthenticatedRequest(&session), crate::handle__Request(&fresh)));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("4. after:  {} / {}", crate::handle__AuthenticatedRequest_(&session), crate::handle__Request_(&fresh)));
 }

@@ -102,7 +102,7 @@ fn indexing_a_non_array(p: Person) -> Int => p {
 
 // [col-index-resolve] Arrays still work, of course.
 fn indexing_an_array(p: Person) -> Int => p {
-    let xs: Int[] = array_of(1, 2)
+    let xs: Array<Int> = array_of(1, 2)
     let _x = xs[0]
     return 1
 }
@@ -122,7 +122,7 @@ fn iterating_a_non_iterable(p: Person) -> Int => p {
 
 // [iter-resolve] Arrays iterate.
 fn iterating_an_array(p: Person) -> Int => p {
-    let xs: Int[] = array_of(1, 2)
+    let xs: Array<Int> = array_of(1, 2)
     for x in xs {
         let _y = x
     }

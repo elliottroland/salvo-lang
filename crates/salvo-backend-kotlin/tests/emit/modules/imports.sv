@@ -11,7 +11,7 @@ fn main() [use] -> None {
     use StdConsole
     // [kt-ir] A foreign reference is fully qualified, so a module imports
     // only the root runtime package.
-    //~ emits(main.kt): salvo.std.core.console.println__Str(
+    //~ emits(main.kt): salvo.std.core.console.println__Str_(
     //~ emits(main.kt): salvo.geometry.area(
     println("area: ${area(3, 4)}")
 }
@@ -53,10 +53,10 @@ fn main() [use] -> None {
     use StdConsole
     // [kt-ir] [fn-emit-name] The aliased calls name the mangled overloads
     // of the declaring module, fully qualified.
-    //~ emits(main.kt): salvo.lib.shout__Str("hi")
+    //~ emits(main.kt): salvo.lib.shout__Str_("hi")
     println(holler("hi"))
     let l = loud("hey")
-    //~ emits(main.kt): salvo.lib.shout__LoudStr(l)
+    //~ emits(main.kt): salvo.lib.shout__LoudStr_(l)
     println(holler(l))
 }
 // FILE: lib.sv

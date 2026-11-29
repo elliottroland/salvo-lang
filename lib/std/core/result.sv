@@ -35,10 +35,10 @@
 // time the tags are erased: the union's own representation records which arm
 // a value is in.
 //
-// **Passing a failure on.** `?:` keeps a union's first arm and runs its right
-// side otherwise, with `_` standing for the arms it left behind, so a
-// function can unwrap the success and hand the failure to its own caller in
-// one line:
+// **Passing a failure on.** `?:` keeps every arm of a union but the last and
+// runs its right side otherwise, with `_` standing for the last arm, so with
+// the failure written last a function can unwrap the success and hand the
+// failure to its own caller in one line:
 //
 // ```
 // fn parse_port(s: Str) [] -> Ok Int | Err Str => s {

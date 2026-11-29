@@ -34,8 +34,8 @@ fn describe(n: Int) [Console] -> None {
     // The widened value peeled into a local, by reference; the nested `when`
     // then tests the peeled (inner) value.
     //~ emits(main.rs):     if matches!(nested, crate::unions::Union2::U1(_)) {
-    //~|         let mut nested_1 = match &nested { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-    //~|         if matches!(nested_1, crate::unions::Union2::U1(_)) {
+    //~|         let mut nested__1_ = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+    //~|         if matches!(nested__1_, crate::unions::Union2::U1(_)) {
     when nested {
         is Ok {
             nested := -Ok

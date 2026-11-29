@@ -43,6 +43,123 @@ macro_rules! messages {
     };
 }
 
+/// [op-safe-nav] [call-union-arms] What a refusal to resolve a `?.` link
+/// adds when the link was applied to several kept arms, as one value and
+/// on each arm, and resolved neither way; the refusal keeps its own id
+/// [diag-id].
+pub fn op_safe_nav_several_arms(kept: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) -> String {
+    format!(
+        "`?.` applies its link to every arm it keeps, here `{kept}`, all of `{base_ty}` \
+         but its last arm: as one value when one function takes `{kept}`, otherwise to \
+         each arm on its own, and the link resolves neither way. Declare a function \
+         taking `{kept}`, or one for each arm (a field on each struct), or write a `when`"
+    )
+}
+
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// carrying `Mut` at its top, or holding a writable place.
+pub fn generic_canbe_mut_top() -> String {
+    "which carries `Mut`: such a parameter is kept where a write must not reach it, as a \
+     keyed container's key, whose value it hashes or orders. Use `copy(…)` of the value, or \
+     an index"
+        .to_string()
+}
+
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// holding `Mut` inside it (`List<Mut Person>`), with the type to write.
+pub fn generic_canbe_mut_nested(ty: &dyn std::fmt::Display, without: &dyn std::fmt::Display) -> String {
+    format!(
+        "which holds `Mut` values: such a parameter is kept where a write must not reach it, \
+         as a keyed container's key, whose value it hashes or orders, and a read-only `{ty}` \
+         still hands out its `Mut` parts to be written. Write `{without}` instead"
+    )
+}
+
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// holding a struct whose field holds `Mut` inside its type (`players:
+/// List<Mut Player>`), with the field type to write.
+pub fn generic_canbe_mut_field_nested(strukt: &dyn std::fmt::Display, field: &dyn std::fmt::Display, fty: &dyn std::fmt::Display, without: &dyn std::fmt::Display) -> String {
+    format!(
+        "and `{strukt}`'s field `{field}` is `{fty}`, which holds `Mut` values, writable in \
+         every `{strukt}`: such a parameter is kept where a write must not reach it, as a keyed \
+         container's key, whose value it hashes or orders. Declare the field `{without}`, or \
+         key by another type"
+    )
+}
+
+/// [generic-canbe-mut] What `generic-canbe-mut:binds-mut` says of a type
+/// holding a struct that declares a field `Mut` (`p: Mut Player`), writable
+/// in any value of the struct.
+pub fn generic_canbe_mut_field(strukt: &dyn std::fmt::Display, field: &dyn std::fmt::Display, fty: &dyn std::fmt::Display) -> String {
+    format!(
+        "and `{strukt}`'s field `{field}` is `{fty}`, writable in every `{strukt}`: such a \
+         parameter is kept where a write must not reach it, as a keyed container's key, whose \
+         value it hashes or orders. Declare the field `canbe Mut` in place of `Mut`, so that it \
+         is writable only in a `Mut {strukt}`, or key by another type"
+    )
+}
+
+/// [op-optional-operand] What an operator's refused call adds when an
+/// operand can be `None` (`none` when an operand *is* `None`), in place of
+/// the remedy that names a missing function; the refusal keeps its own id
+/// [diag-id].
+pub fn op_optional_operand_hint(none: bool) -> String {
+    if none {
+        " — an operand is `None`: test for it with `is None`".to_string()
+    } else {
+        " — an operand may be `None`: narrow it first (`is` / `when`), or default it \
+         with `?:`"
+            .to_string()
+    }
+}
+
+/// [proj-write-own-state] The reason a call refuses an argument a write left
+/// without a state qualifier the parameter needs: `what` says which write;
+/// `predicate` whether an `is` test can give it back. The refusal keeps the
+/// call's id (`call-resolve:no-overload-why`) [diag-id].
+pub fn proj_write_own_state_hint(name: &dyn std::fmt::Display, q: &dyn std::fmt::Display, what: &dyn std::fmt::Display, predicate: bool) -> String {
+    let again = if predicate {
+        format!("test it again (`if {name} is {q} {{ … }}`) to use it here")
+    } else {
+        format!("only a function answering `{q}` can give it back")
+    };
+    format!("`{name}` lost `{q}` at {what}: a change to a value drops its state qualifiers; {again}")
+}
+
+/// [call-union-arms] The text of a field read on a union some of whose
+/// struct arms declare the field and these do not: the refusal keeps the
+/// field's own id (`struct-field-resolve:no-field`) [diag-id].
+pub fn call_union_arms_no_field(field: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, several: bool, union: &dyn std::fmt::Display) -> String {
+    let has = if several { "have" } else { "has" };
+    format!(
+        "`{field}` is read on each arm of `{union}`, since `{union}` is no struct, but \
+         {arms} {has} no field `{field}`: declare it there, or write a `when`"
+    )
+}
+
+/// [call-union-arms] What a refused call adds when its union operand is
+/// not dispatched over because of where it stands: the dispatch evaluates
+/// it before the operands written ahead of it, which it may only do when
+/// those are names or literals. The refusal keeps its own id [diag-id].
+pub fn call_union_arms_order(position: usize) -> String {
+    format!(
+        " — operand {position} is a union, but a call is dispatched over its arms only when \
+         it is the first operand, or a variable (or a field of one) after variables, fields \
+         and number, `Bool` or `Char` literals: bind it, and the operands before it, to \
+         names first"
+    )
+}
+
+/// [call-union-arms] What a refused call adds when several of its operands
+/// are unions: it is dispatched over one operand's arms at most, so which
+/// one has to be said. The refusal keeps its own id [diag-id].
+pub fn call_union_arms_several(count: usize) -> String {
+    format!(
+        " — {count} of its operands are unions, and a call is dispatched over the arms of \
+         one of them at most: narrow the others first (`is` / `when`)"
+    )
+}
+
 /// [doc-example] The text of a diagnostic an example in a doc comment
 /// reported, as it is shown at the comment: the diagnostic keeps its own id.
 pub fn in_doc_example(text: &str) -> String {
@@ -178,6 +295,31 @@ messages! {
         "`waitfor` takes a binder and a block that sends the token somewhere: `waitfor \
          out { p.total(out) }`, or `waitfor out: Reply<Int> { … }` to write the type out";
 
+    // [assign-tuple]
+    /// A short form `p.(a, b)` anywhere but an assignment's left side.
+    assign_tuple_short_not_target = "assign-tuple:short-not-target" () =>
+        "`p.(a, b)` is a tuple of places, so it can only be written to: it stands on the \
+         left of `=` (or inside a tuple there). To read the fields, write `(p.a, p.b)`";
+    /// A path inside a short form.
+    assign_tuple_short_path = "assign-tuple:short-path" (field: &str) => format!(
+        "the short form names fields of its base, not paths below them: write the long \
+         form, `(p.{field}…, …) = …`"
+    );
+    /// A short form naming a single field.
+    assign_tuple_short_one = "assign-tuple:short-one" (field: &str) => format!(
+        "`.({field})` names one field: write `.{field}`"
+    );
+    /// A short form whose base is not a place, or has a subscript that is not a name
+    /// or a literal.
+    assign_tuple_short_base = "assign-tuple:short-base" () =>
+        "the base of `….(a, b)` is written once per field, so it must be a place whose \
+         subscripts are names or literals: bind the index (or the value) to a name first, \
+         or write the long form";
+    /// A compound assignment to a tuple of places.
+    assign_tuple_compound = "assign-tuple:compound" () =>
+        "a compound assignment (`+=`, `-=`, …) writes one place: write each place's own \
+         `+=`, or `(a, b) = (a + x, b + y)`";
+
     // [assert-op]
     /// A postfix `!`.
     assert_op_postfix_bang = "assert-op:postfix-bang" () =>
@@ -205,13 +347,6 @@ messages! {
         "a function slot must have a function type, but `{ty}` is not one: write \
          `?{name}: (T, T) -> Int`"
     );
-
-    // [col-no-literal]
-    /// A `{…}` that is neither a struct literal nor a lambda.
-    col_no_literal_brace_literal = "col-no-literal:brace-literal" () =>
-        "a `{...}` here is neither a struct literal nor a lambda. Collection literals are \
-         retired: build a collection with its constructor — `List(1, 2, 3)`, `Set(\"a\", \
-         \"b\")`, `Map(\"k\": v)` (or the `Mut`, `Sorted…` variants)";
 
     // [col-pairs]
     /// A `k: v` pair argument after positional or named ones.
@@ -514,11 +649,11 @@ messages! {
     // [deduce-field]
     /// A result path entry that states something other than a projection.
     deduce_field_result_path_not_projection = "deduce-field:result-path-not-projection" () =>
-        "a result path (`.field`) can only state a projection: `.field: proj(p)`";
+        "a result path (`.field`) can only state a projection: `.field: in p`";
     /// A parameter field path entry of a shape it cannot take.
     deduce_field_param_path_shape = "deduce-field:param-path-shape" () =>
         "a parameter's field path can state a projection (`v.field: \
-         proj(p)`), a field-granular mutation (`v.field: Mut`) or a \
+         in p`), a field-granular mutation (`v.field: Mut`) or a \
          replacement (`!v.field`)";
 
     // [deduce-syntax]
@@ -529,9 +664,9 @@ messages! {
     deduce_syntax_bracketed_deductions = "deduce-syntax:bracketed-deductions" () =>
         "deductions are written after the return type, behind `=>` (`-> Int => list: \
          Mut`), not in brackets after `->`";
-    /// A `proj(…)` deduction entry with no sources.
+    /// A projection deduction entry with no sources (`=> .items: in`).
     deduce_syntax_projection_without_sources = "deduce-syntax:projection-without-sources" () =>
-        "a projection entry needs its sources: `proj(c)`";
+        "a projection entry needs its sources: `=> .items: in c`";
     /// A `:` in a deduction entry with no qualifiers after it.
     deduce_syntax_missing_qualifiers = "deduce-syntax:missing-qualifiers" () =>
         "expected qualifiers after `:` — `None` to strip every qualifier, `Never` to \
@@ -640,6 +775,33 @@ messages! {
     expr_terminal_lambda_two_per_statement = "expr-terminal-lambda:two-per-statement" () =>
         "only one `(…) -> ...` terminal lambda per statement: the rest of the block \
          cannot be two bodies — write `{ … }` on all but one";
+
+    // [alias]
+    /// An `alias` of something that is not a place.
+    alias_not_a_place = "alias:not-a-place" () =>
+        "an `alias` names a place (a local, a parameter, or a field path off one), and \
+         this is not one: bind the value first with `let`, then name its fields";
+    /// An `alias` of a place reached by an index or a key.
+    alias_dynamic_step = "alias:dynamic-step" () =>
+        "an `alias` names a place by static steps only (fields and constant tuple \
+         indices): this one is reached by an index or a key, whose value would have to \
+         be fixed somewhere. Bind the element with `let`, or keep its locator in a \
+         local and index with it";
+    /// An `alias` naming a place by one of its own names.
+    alias_names_itself = "alias:names-itself" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` names a place reached through `{name}` itself: the alias would hide \
+         the variable it is a path off. Choose another name (`{{ field: other }}`)"
+    );
+    /// `x.f(a)` where `f` is an alias of a fn-typed place.
+    alias_member_call = "alias:member-call" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` is an alias of a function-typed place here, and `x.{name}(…)` is the \
+         call `{name}(x, …)` of a function named `{name}`, not of the place: write \
+         `{name}(x, …)` to call the place"
+    );
+    /// An alias name nothing reads or writes.
+    alias_unused = "alias:unused" (name: &dyn std::fmt::Display) => format!(
+        "the alias `{name}` is never used: nothing after it names `{name}`. Remove it"
+    );
 
     // [expr-terminal-scope]
     /// A terminal `...` body where a value or nested expression is required.
@@ -845,6 +1007,12 @@ messages! {
     linear_generics_canbe_type_param_unsupported = "linear-generics:canbe-type-param-unsupported" () =>
         "`canbe` on a type parameter is only supported on functions, structs and qualifiers";
 
+    // [generic-canbe-mut]
+    /// `!canbe` followed by something other than `Mut`.
+    generic_canbe_mut_not_mut = "generic-canbe-mut:not-mut" (name: &str) => format!(
+        "only `Mut` may follow `!canbe` on a type parameter, found `{name}`"
+    );
+
     // [linear-opaque]
     /// `linear intrinsic` not followed by `type`.
     linear_opaque_linear_intrinsic_not_type = "linear-opaque:linear-intrinsic-not-type" (found: &str) => format!(
@@ -885,6 +1053,17 @@ messages! {
     name_casing_value_name_uppercase = "name-casing:value-name-uppercase" (what: &str) => format!(
         "{what} names must not start with an uppercase letter"
     );
+
+    // [name-reserved]
+    /// An identifier written in source that ends in `_` (and is not `_`).
+    name_reserved_trailing_underscore = "name-reserved:trailing-underscore" (name: &str) => {
+        let trimmed = name.trim_end_matches('_');
+        let fix = if trimmed.is_empty() { "the placeholder `_`".to_string() } else { format!("`{trimmed}`") };
+        format!(
+            "`{name}` ends in `_`, which Salvo reserves for the names the compiler makes; \
+             drop the trailing `_` (write {fix}) or choose another name"
+        )
+    };
 
     // [net-noremote]
     /// `noremote` before a declaration that is not a type.
@@ -940,11 +1119,6 @@ messages! {
         "`platform type {name}` cannot be an alias: a platform type is an opaque handle \
          to the host class of the same name"
     );
-
-    // [proj-infer]
-    /// A `holds` with no sources.
-    proj_infer_holds_without_sources = "proj-infer:holds-without-sources" () =>
-        "`holds` needs the sources the result borrows: `T holds proj(a)`";
 
     // [qual-const]
     /// A qualifier constant that interpolates.
@@ -1076,6 +1250,112 @@ messages! {
         "`type!(x: T)` is checked when compiling and never fails at run time, so it \
          takes no message";
 
+    // [proj-type]
+    /// A comma between a projection's roots (`T in (t, s)`): a projection
+    /// that may be in one of several places names them with `|`.
+    proj_type_roots_comma = "proj-type:roots-comma" () =>
+        "a projection that may be in one of several places names them with `|`: \
+         `T in (t | s)`";
+    /// Something other than a root after a projection's `in`.
+    proj_type_expected_root = "proj-type:expected-root" (found: &str) => format!(
+        "expected a root after `in`, found {found}: a projection names the local or \
+         parameter it is in (`T in list`), several bracketed (`T in (a | b)`), a slot \
+         (`T in ?root`) or the constant root (`Str in const`)"
+    );
+    /// [proj-root-path] A subscript in a root's path (`T in t.members[0]`).
+    proj_root_path_dynamic_step = "proj-root-path:dynamic-step" (path: &str) => format!(
+        "a root's path names fields and tuple positions only (`T in {path}`): a subscript \
+         is a different place at each use, so the root is the place it subscripts"
+    );
+    /// [proj-root-path] A path root on a platform or intrinsic fn.
+    proj_root_path_platform = "proj-root-path:platform" (path: &str) => format!(
+        "a platform fn's projection names a whole parameter: its host answers a place in \
+         it, so write the parameter `{}` rather than `{path}`",
+        path.split('.').next().unwrap_or(path)
+    );
+    /// [proj-mixed] An `is` test naming a root that is no local in scope.
+    proj_mixed_unknown_root = "proj-mixed:unknown-root" (name: &str) => format!(
+        "`{name}` names no local here, so it cannot be a root: `is T in {name}` tests \
+         for a projection into a local or parameter in scope (`is T in _` for any root)"
+    );
+    /// A projection written over a projection (`(T in a) in b`).
+    proj_type_nested_in = "proj-type:nested-in" () =>
+        "a projection of a projection is a chain, its links joined by `&` innermost \
+         first: write `T in a & b`";
+    /// A `?` right after a projection's roots (`T in list?`).
+    proj_type_optional_unbracketed = "proj-type:optional-unbracketed" (ty: &str) => format!(
+        "an optional projection is bracketed: `({ty})?`; a `?` after a root reads as \
+         if it applied to the root"
+    );
+
+    // [proj-root-slot]
+    /// A struct root written as one of several places (`Two(t | s)`) with
+    /// something other than a place among them (`?r`, `None`, a type).
+    proj_root_slot_one_of_not_a_place = "proj-root-slot:one-of-not-a-place" () =>
+        "a struct root that may be one of several places names each by a local or \
+         parameter: `Two(t | s)`";
+    /// Places written one-of (`t | s`) where no struct root stands: a
+    /// qualifier's or a fn slot's value argument.
+    proj_root_slot_one_of_not_a_root = "proj-root-slot:one-of-not-a-root" () =>
+        "`t | s` says a struct root may be one of several places, so it is written only \
+         where a struct's roots are, first in its round brackets: `Two(t | s)`";
+
+    // [proj-query]
+    /// The `proj` diagnostic a `proj?(place)` reports: each root of the
+    /// value, where it sits and whether it is live or poisoned (`roots`), or
+    /// `None`.
+    proj_query_roots = "proj-query:roots" (place: &dyn std::fmt::Display, roots: &dyn std::fmt::Display) => format!(
+        "proj of `{place}`: {roots}"
+    );
+    /// A `proj?` whose argument is not a place.
+    proj_query_not_a_place = "proj-query:not-a-place" () =>
+        "`proj?` reports the roots of a place — a local, a field path such as \
+         `parsing.pos`, or a destructured binding: bind this value to a local first";
+
+    // [proj-root-subst]
+    /// An internal error, checked in debug builds only: a root a binding's
+    /// type names is not among the roots its fate links reach.
+    proj_root_subst_uncovered = "proj-root-subst:uncovered" (name: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "internal error: the type of `{name}` ({ty}) names the root `{root}`, which its \
+         fate links do not reach"
+    );
+    /// [proj-entry-gate] An expression typed with a projection that names no
+    /// root, in a body that checked (debug builds).
+    proj_root_subst_rootless = "proj-root-subst:rootless" (ty: &dyn std::fmt::Display) => format!(
+        "internal error: this expression's type ({ty}) holds a projection that names no \
+         root: a type says where its values are"
+    );
+
+    // [proj-assert]
+    /// A root assertion whose roots are not the value's live roots.
+    proj_assert_mismatch = "proj-assert:mismatch" (place: &dyn std::fmt::Display, actual: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, report: &dyn std::fmt::Display) => format!(
+        "the live roots of `{place}` are {actual}, not {expected} ({report})"
+    );
+    /// A root assertion on something that is not a place.
+    proj_assert_not_a_place = "proj-assert:not-a-place" () =>
+        "`proj!(x: roots)` checks the roots of a place — a local, a field path such as \
+         `parsing.pos`, or a destructured binding: bind this value to a local first";
+    /// A root assertion naming a root that is no local in scope.
+    proj_assert_unknown_root = "proj-assert:unknown-root" (name: &str) => format!(
+        "`{name}` names no local here, so it cannot be a root: `proj!(x: roots)` lists \
+         the locals the value is a projection of"
+    );
+    /// A root assertion listing `None` beside roots.
+    proj_assert_none_with_roots = "proj-assert:none-with-roots" () =>
+        "`None` says the value has no live roots, so it stands alone: `proj!(x: None)`";
+    /// A root assertion on a value that is gone (moved, taken, moved out of).
+    proj_assert_gone = "proj-assert:gone" (place: &dyn std::fmt::Display, report: &dyn std::fmt::Display) => format!(
+        "`{place}` is gone here ({report}), so it has no roots to assert: `proj?({place})` shows \
+         what happened to it"
+    );
+    /// A root assertion whose roots are separated by commas.
+    proj_assert_comma = "proj-assert:comma" () =>
+        "the roots in `proj!(x: roots)` are separated by spaces, as qualifiers are: `proj!(x: a b)`";
+    /// A root assertion with a message.
+    proj_assert_message = "proj-assert:message" () =>
+        "`proj!(x: roots)` is checked when compiling and never fails at run time, so it \
+         takes no message";
+
     // [struct-field-canbe-mut]
     /// `canbe` on a field type followed by something other than `Mut`.
     struct_field_canbe_mut_not_mut = "struct-field-canbe-mut:not-mut" (name: &str) => format!(
@@ -1126,6 +1406,30 @@ messages! {
     stmt_line_semicolon = "stmt-line:semicolon" () =>
         "Salvo has no `;`: a statement ends at the end of its line, so put the next one on a new \
          line";
+    // [flow-join]
+    /// A loop body whose walks did not settle within the cap (a compiler bug).
+    flow_join_loop_unsettled = "flow-join:loop-unsettled" (cap: usize) => format!(
+        "internal: what this loop's body knows at its head was still changing after {cap} \
+         walks, so the checker cannot tell what the body may assume on every turn: please \
+         report this program"
+    );
+    // [loop-do]
+    /// A `do` whose body is not followed, on its line, by `while cond`.
+    loop_do_missing_while = "loop-do:missing-while" () =>
+        "a `do` loop is written `do { … } while cond` or `do ... while cond`: its `while` and \
+         condition follow the body's `}` (or the `...`) on the same line";
+    /// An `else` after a `do` loop.
+    loop_do_else = "loop-do:else" () =>
+        "a `do` loop has no `else`: its body always runs at least once";
+    /// A `do` loop where a value is expected.
+    loop_do_value = "loop-do:value" () =>
+        "a `do` loop is a statement and has no value: write it on a line of its own, and \
+         compute the value in a variable it assigns";
+    /// An `is` binding in a `do` loop's condition.
+    loop_do_binding = "loop-do:binding" () =>
+        "a `do` loop's condition is tested after its body, so a name it binds would be read by \
+         nothing: drop the name (`x is T`), or test with a `while` whose body reads it";
+
     /// A terminal `...` body's first statement written on its head's line:
     /// the head ends that line's statement. `fix` is the statement with its
     /// body in braces, where it can be shown.
@@ -1177,8 +1481,8 @@ messages! {
     );
     /// A qualifier written against what it qualifies: a `(` touching its
     /// name that holds a type rather than its arguments (`Mut(Str)`), or the
-    /// type touching its arguments' `)` (`proj(c)T`): then `qual` is the fix,
-    /// `proj(c) T`.
+    /// type touching its arguments' `)` (`InRange(0, 9)Int`): then `qual` is
+    /// the fix, `InRange(0, 9) Int`.
     syntax_space_qualifier_touching = "syntax-space:qualifier-touching" (qual: &str, paren: bool) => if paren {
         format!(
             "`{qual}(` reads as `{qual}`'s arguments, but a type follows: a space separates a \
@@ -1293,6 +1597,16 @@ messages! {
     /// A float literal used as a type.
     type_literal_float = "type-literal:float" () =>
         "a float cannot be a literal type: equality on floats does not name a value";
+
+    // [type-array]
+    /// `Array` written with other than one type argument.
+    type_array_arity = "type-array:arity" () =>
+        "an array type takes exactly one type argument, its element type: `Array<T>`";
+    /// A declaration named `Array`.
+    type_array_reserved_name = "type-array:reserved-name" (what: &str) => format!(
+        "a {what} cannot be named `Array`: the name is the array type's, `Array<T>`, \
+         wherever a type is written"
+    );
 
     // [waitfor-effect]
     /// `waitfor` in an effect list.
@@ -1671,6 +1985,15 @@ messages! {
     /// A `refuse` reached at a stamp: its text, after what refused it (if anything).
     comptime_refuse_refused = "comptime-refuse:refused" (at: &str, text: &str) =>
         if at.is_empty() { text.to_string() } else { format!("`{at}` refused: {text}") };
+
+    // [comptime-value]
+    /// A comptime `[if …]` without an `else`, used as a value, whose condition
+    /// does not hold at this stamp: no body is kept, so there is no value.
+    comptime_value_no_branch = "comptime-value:no-branch" (at: &str) => format!(
+        "{}this `[if …]` is used as a value, but its condition does not hold and it has no \
+         `else`, so it keeps nothing to be the value: add an `else {{ … }}`",
+        if at.is_empty() { String::new() } else { format!("at `{at}`, ") }
+    );
 
     // [fn-by]
     /// A `fn … by` with no parameter to stamp at.
@@ -2216,11 +2539,6 @@ messages! {
          that minted it, so what it is given is always consumed — write `=> !{param}`, \
          or make `{fn_name}` an ordinary `fn`"
     );
-    /// A free `send fn` with a `Mut` parameter.
-    actor_free_send_fn_mut_param = "actor-free-send-fn:mut-param" (fn_name: &dyn std::fmt::Display) => format!(
-        "`send fn {fn_name}` cannot take a `Mut` parameter: mutating a value from a \
-         scheduled body would share what the minting frame still owns"
-    );
     /// A free `send fn` taking a type that cannot cross.
     actor_free_send_fn_unsendable_param = "actor-free-send-fn:unsendable-param" (fn_name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
         "`send fn {fn_name}` cannot take `{ty}`: {why}, and everything a scheduled body \
@@ -2314,11 +2632,6 @@ messages! {
     actor_mixed_handler_generic_send = "actor-mixed-handler:generic-send" (fn_name: &dyn std::fmt::Display, generic: &dyn std::fmt::Display) => format!(
         "`send fn {fn_name}` cannot be generic: a message carries payloads and no type \
          arguments, so `{generic}` would have nothing to be chosen by"
-    );
-    /// A servant `send fn` with a `Mut` parameter.
-    actor_mixed_handler_mut_param = "actor-mixed-handler:mut-param" (fn_name: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
-        "`send fn {fn_name}` cannot take `Mut` parameter `{param}`: mutating a value \
-         across a seam would share what the servant owns alone"
     );
     /// A servant `send fn` carrying a type that cannot cross.
     actor_mixed_handler_unsendable_param = "actor-mixed-handler:unsendable-param" (fn_name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
@@ -2528,12 +2841,6 @@ messages! {
          payload crosses to another actor, so it is always consumed — write `=> \
          !{param}`, or make `{effect}` a plain effect"
     );
-    /// An actor effect member with a `Mut` parameter.
-    actor_sendable_mut_payload = "actor-sendable:mut-payload" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
-        "member `{member}` of `actor effect {effect}` cannot take a `Mut` parameter: \
-         mutating a value across a actor boundary would share it, and an actor owns its \
-         state alone"
-    );
     /// An actor effect member carrying a type that cannot cross.
     actor_sendable_unsendable_payload = "actor-sendable:unsendable-payload" (member: &dyn std::fmt::Display, effect: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
         "member `{member}` of `actor effect {effect}` cannot carry `{ty}`: {why}, and \
@@ -2712,6 +3019,15 @@ messages! {
     call_resolve_no_overload_why = "call-resolve:no-overload-why" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, hint: &dyn std::fmt::Display) => format!(
         "no matching overload for `{name}({args})`: {hint}"
     );
+    /// [proj-write-own-state] A write (or a call) that would drop a state
+    /// qualifier the declaration of a struct field fixes: `place` the
+    /// place that would lose it (`` `s.inner` ``, `` an element of `s.xs` ``),
+    /// `field` the field's declaration (`S.inner: Healthy Mut P`),
+    /// `whole` the field's place, which an assignment may change whole.
+    proj_write_own_state_declared_field = "proj-write-own-state:declared-field" (what: &dyn std::fmt::Display, q: &dyn std::fmt::Display, place: &dyn std::fmt::Display, field: &dyn std::fmt::Display, whole: &dyn std::fmt::Display) => format!(
+        "{what} would drop `{q}` from {place}, which the declaration `{field}` fixes; \
+         declare the field without `{q}`, or assign {whole} whole with a value that has it"
+    );
     /// A call no overload fits.
     call_resolve_no_overload = "call-resolve:no-overload" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, hint: &dyn std::fmt::Display) => format!(
         "no matching overload for `{name}({args})`{hint}"
@@ -2800,26 +3116,11 @@ messages! {
         "`{other}` cannot be indexed with `[]`: only arrays can, and other collections \
          expose element access as functions (e.g. `get(collection, index)`)"
     );
-
-    // [col-key-eligible]
-    /// A set or map keyed by something not hashable.
-    col_key_eligible_key = "col-key-eligible:key" (ty: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
-        "`{ty}` cannot be a key: {reason}. A `Set` element and a `Map` key have to be \
-         hashable"
-    );
-
-    // [col-sorted]
-    /// A sorted collection keyed by something not orderable.
-    col_sorted_key = "col-sorted:key" (ty: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
-        "`{ty}` cannot be a sorted collection's key: {reason}. A `SortedSet` element and \
-         a `SortedMap` key have to be orderable"
-    );
-
-    // [col-sorted-list]
-    /// A `Sorted List` of elements that are not orderable.
-    col_sorted_list_element = "col-sorted-list:element" (elem: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
-        "`{elem}` cannot be the element of a `Sorted List`: {reason}. Sorting compares \
-         the elements, so they have to be orderable"
+    // [type-array]
+    /// `arr[i] = v` on an array that is not `Mut`.
+    type_array_immutable_write = "type-array:immutable-write" (base_ty: &dyn std::fmt::Display) => format!(
+        "cannot replace an element of `{base_ty}`: only a `Mut Array` may have its \
+         elements replaced; declare it `Mut Array<…>`, or `copy` it into one"
     );
 
     // [comptime-fields]
@@ -3393,14 +3694,14 @@ messages! {
     // [expr-placeholder]
     /// `_` read outside a pick or a pipe.
     expr_placeholder_outside_pick = "expr-placeholder:outside-pick" () =>
-        "`_` is the arms a pick left behind, so it reads only in the right-hand side of a \
+        "`_` is the arm a pick elides, so it reads only in the right-hand side of a \
          pick (`r ?: f(_)`) or a pipe (`x |> f(_)`)";
 
     // [expr-safe-pipe]
     /// `?>` on a value with one arm.
     expr_safe_pipe_single_arm = "expr-safe-pipe:single-arm" (lhs_ty: &dyn std::fmt::Display) => format!(
-        "`?>` pipes the first arm of a union, but this value is `{lhs_ty}` — it has only \
-         one arm, so write a plain `|>`"
+        "`?>` pipes every arm of a union but the last, but this value is `{lhs_ty}` — it \
+         has only one arm, so write a plain `|>`"
     );
     /// [when-lowered] A `?>` that reached the checker unlowered.
     expr_safe_pipe_not_lowered = "expr-safe-pipe:not-lowered" () =>
@@ -3430,15 +3731,24 @@ messages! {
     fate_derived_readonly_view_moved = "fate-derived-readonly:view-moved" (action: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
         "cannot {action} this value: it is a view of `{root}` (it borrows from it), so it \
          can only be read here; use `copy` to make an independent value, or declare the \
-         borrow on this function's return (`proj({root})`)"
+         borrow on this function's return (`… in {root}`)"
     );
 
     // [fate-elem-distinct]
     /// Two mutable handles into one container in one call.
+    proj_disjoint_scalar = "proj-disjoint:scalar" (ty: &dyn std::fmt::Display) => format!(
+        "`Disjoint` cannot be tested on `{ty}`: a scalar has no storage of its own, so two \
+         values of it cannot overlap or be told apart"
+    );
+    proj_disjoint_no_test = "proj-disjoint:no-test" (ty: &dyn std::fmt::Display) => format!(
+        "no `disjoint` tests `Disjoint` on `{ty}`: std's tests answer for two writable \
+         projections of elements and for two array slices; a type whose values can \
+         overlap otherwise declares its own `fn disjoint(a: {ty}, b: {ty}) -> Bool`"
+    );
     fate_elem_distinct_two_handles = "fate-elem-distinct:two-handles" (root: &dyn std::fmt::Display) => format!(
-        "a mutable element handle of `{root}` cannot be passed here: an earlier argument \
-         of this call is already a mutable handle into `{root}`, and the two may be the \
-         same element; bind both and prove them apart first (`b is NotSame(a)`), or \
+        "a writable projection of `{root}` cannot be passed here: an earlier argument \
+         of this call is already a writable projection into `{root}`, and the two may be the \
+         same element; bind both and prove them apart first (`b is Disjoint(a)`), or \
          mutate through one handle at a time"
     );
 
@@ -3484,6 +3794,13 @@ messages! {
     fn_contract_not_a_param = "fn-contract:not-a-param" (name: &dyn std::fmt::Display) => format!(
         "`{name}` names no parameter of this function type (name the parameter in the \
          type: `({name}: ...) -> ...`)"
+    );
+
+    // [fn-lambda]
+    /// A lambda parameter with no written type where no fn type is expected.
+    fn_lambda_untyped_param = "fn-lambda:untyped-param" (name: &dyn std::fmt::Display) => format!(
+        "lambda parameter `{name}` has no type: no function type is expected where the \
+         lambda is written, so nothing says what it is. Write its type: `({name}: T) -> …`"
     );
 
     // [fn-lambda-sig]
@@ -3914,6 +4231,17 @@ messages! {
         "no `{implicit}` fits `?{implicit}: {want}` for `{callee}`: {reason}"
     );
 
+    // [type-slot-resolve]
+    /// A written type's unwritten slot, with no function of its name.
+    type_slot_resolve_none = "type-slot-resolve:none" (slot: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, want: &dyn std::fmt::Display) => format!(
+        "no `{slot}` for `{ty}`: it needs `?{slot}: {want}` — declare a matching `fn {slot}`, \
+         or name one in the type"
+    );
+    /// A written type's unwritten slot, with functions of its name none of which fits.
+    type_slot_resolve_no_fit = "type-slot-resolve:no-fit" (slot: &dyn std::fmt::Display, want: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, reason: &dyn std::fmt::Display) => format!(
+        "no `{slot}` fits `?{slot}: {want}` for `{ty}`: {reason}"
+    );
+
     // [implicit-same-name]
     /// An override by name of an implicit two positions share.
     implicit_same_name_override = "implicit-same-name:override" (callee: &dyn std::fmt::Display, name: &dyn std::fmt::Display) => format!(
@@ -3965,14 +4293,6 @@ messages! {
     interp_to_str_no_text = "interp-to-str:no-text" (ty: &dyn std::fmt::Display, remedy: &dyn std::fmt::Display) => format!(
         "`{ty}` has no text form, so it cannot be interpolated: declare `fn to_str({ty}) \
          -> Str` (or one that accepts it) and it will be used here{remedy}"
-    );
-
-    // [interp-union]
-    /// A union with an arm that has no text form.
-    interp_union_arm_no_text = "interp-union:arm-no-text" (ty: &dyn std::fmt::Display, arm: &dyn std::fmt::Display) => format!(
-        "`{ty}` cannot be interpolated: its arm `{arm}` has no text form. Declare `fn \
-         to_str({arm}) -> Str` (or one that accepts it); a union is rendered by the \
-         `to_str` of the arm it holds"
     );
 
     // [is-bind-once]
@@ -4084,14 +4404,21 @@ messages! {
     // [iter-yield-proj]
     /// A `proj` obligation whose member returns an owned element.
     iter_yield_proj_owned_element = "iter-yield-proj:owned-element" (name: &dyn std::fmt::Display, obligation: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
-        "`{name}` declares `: {obligation}<self, proj …>`, but its `{member}` returns an \
-         owned element: write `Emitted (proj(p) T) | Finished`, or drop the `proj` from \
-         the obligation"
+        "`{name}` declares `: {obligation}<self, T in …>`, but its `{member}` returns an \
+         owned element: write `Emitted (T in p) | Finished`, or name an owned element \
+         in the obligation (`<self, T>`)"
     );
     /// A member returning a borrow its obligation does not declare.
     iter_yield_proj_undeclared_borrow = "iter-yield-proj:undeclared-borrow" (name: &dyn std::fmt::Display, member: &dyn std::fmt::Display, obligation: &dyn std::fmt::Display) => format!(
         "`{name}`'s `{member}` returns a borrowed element (`proj`), so its obligation \
-         must say so: `: {obligation}<self, proj T>`"
+         must say so: `: {obligation}<self, T in r>`, for the struct's root `r` it is in"
+    );
+
+    // [let-const]
+    /// An assignment to a `const` local.
+    let_const_assigned = "let-const:assigned" (how: &dyn std::fmt::Display, name: &dyn std::fmt::Display) => format!(
+        "cannot {how} `{name}`: a `const` binding cannot be reassigned. Declare it with `let` \
+         to reassign it, or bind a new local (`let next = …`)"
     );
 
     // [linear-composite]
@@ -4131,8 +4458,7 @@ messages! {
     );
     /// A type-parameter `with` clause naming something other than `linear`.
     linear_generics_with_clause = "linear-generics:with-clause" (qualifier: &dyn std::fmt::Display) => format!(
-        "only `linear` is supported in a type-parameter `with` clause (found \
-         `{qualifier}`)"
+        "a type parameter's `canbe` takes `linear` or `proj` (found `{qualifier}`)"
     );
     /// `copy` of a linear value.
     linear_generics_copy_linear = "linear-generics:copy-linear" (ty: &dyn std::fmt::Display) => format!(
@@ -4144,6 +4470,68 @@ messages! {
         "cannot instantiate generic parameter `{var_name}` of `{name}` with linear type \
          `{ty}`: `{name}` does not declare `<{var_name} canbe linear>`, so it does not \
          honor the use obligation"
+    );
+    // [proj-handler]
+    /// A handler's type argument bound to a projection or a view.
+    proj_handler_type_arg = "proj-handler:type-arg" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "handler `{name}`'s `{var_name}` would bind `{ty}`, which reaches the caller's places, and a \
+         handler's type arguments never do: its state is its own for the whole `use`, so it \
+         cannot keep a view of a value the caller may change; pass `copy(…)`"
+    );
+    // [proj-type-var]
+    /// `T canbe proj`, which is no longer an opt-in.
+    proj_type_var_canbe_proj = "proj-type-var:canbe-proj" (var_name: &str) => format!(
+        "`canbe proj` is not an opt-in: a type variable binds any type, a projection \
+         included; where the signature shares `{var_name}`'s place between parameters or \
+         keeps it past the call, write `{var_name} in ?root` (a root slot, bound at each call)"
+    );
+    // [proj-root-slot]
+    /// A projection type that names no root.
+    proj_type_rootless = "proj-type:rootless" (place: &str) =>
+        format!("a projection type names its root: {place}");
+    /// A root slot written outside a signature.
+    proj_root_slot_outside_signature = "proj-root-slot:outside-signature" (slot: &str) => format!(
+        "the root slot `?{slot}` is written only in a function's signature; in its body, \
+         name the root `{slot}`"
+    );
+    /// A root slot named like a parameter or an identity slot of its signature
+    /// (user, 2026-11-21).
+    proj_root_slot_name_clash = "proj-root-slot:name-clash" (slot: &str, other: &str) => format!(
+        "the root slot `?{slot}` is named like {other} of the same signature: in one \
+         signature a name is one thing, so rename one of them"
+    );
+    // [proj-generic-lend]
+    proj_generic_lend_not_writable = "proj-generic-lend:not-writable" (var_name: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{callee}` hands its `{var_name}` elements to a callback that may write them (`(x: Mut \
+         {var_name})`), but here `{var_name}` is `{ty}`, whose values are not writable in place: \
+         the `Mut` on a container is the right to change its shape, not its elements. Declare \
+         the elements `Mut {ty}` if they are meant to change, or call a function whose \
+         callback only reads"
+    );
+    // [generic-canbe-mut]
+    /// A `!canbe Mut` type variable bound to a type carrying `Mut`.
+    /// `why` says where the `Mut` is and what to write instead
+    /// ([`generic_canbe_mut_top`], [`generic_canbe_mut_nested`],
+    /// [`generic_canbe_mut_field`], [`generic_canbe_mut_field_nested`]).
+    generic_canbe_mut_binds_mut = "generic-canbe-mut:binds-mut" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
+        "`{name}` declares `<{var_name} !canbe Mut>`, but here `{var_name}` is `{ty}`, {why}"
+    );
+    /// A type variable without `!canbe Mut` passed where one is required.
+    generic_canbe_mut_not_declared = "generic-canbe-mut:not-declared" (var_name: &dyn std::fmt::Display, name: &dyn std::fmt::Display, outer: &dyn std::fmt::Display) => format!(
+        "`{name}` declares `<{var_name} !canbe Mut>`, and `{var_name}` is bound here to the type \
+         parameter `{outer}`, which may be a type carrying `Mut`: declare `<{outer} !canbe Mut>`"
+    );
+    /// [platform-proj] A writable projection in host code rooted in a generic type.
+    platform_proj_generic_root = "platform-proj:generic-root" (what: &dyn std::fmt::Display, root: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "{what} answers a projection into `{root}`, whose type `{ty}` is a type parameter: \
+         host code answers projections only into values of its own platform types, and \
+         cannot build a position into a type it does not know. Give `{root}` a platform \
+         type, or write the function in Salvo"
+    );
+    /// [proj-send] A projection, or a value holding one, sent to an actor.
+    proj_send_view = "proj-send:view" (ty: &dyn std::fmt::Display) => format!(
+        "a value holding a projection (`{ty}`) cannot be sent to an actor: it is a view of \
+         the sender's value, which stays here. Send `copy(…)` of what it shows"
     );
     /// A linear value in a kept variadic position.
     linear_generics_variadic = "linear-generics:variadic" () =>
@@ -4341,6 +4729,24 @@ messages! {
 
     // [op-arith]
 
+    // [assign-tuple]
+    /// A tuple of places whose right side is not a tuple of as many values.
+    assign_tuple_arity = "assign-tuple:arity" (count: &dyn std::fmt::Display, what: &dyn std::fmt::Display) => format!(
+        "this assignment writes a tuple of {count} places, but {what}"
+    );
+    /// Two places of one tuple assignment that are, or contain, the same storage.
+    assign_tuple_overlap = "assign-tuple:overlap" (a: &dyn std::fmt::Display, b: &dyn std::fmt::Display) => format!(
+        "`{a}` and `{b}` are written by the same assignment, and one is (or holds) the \
+         other: which value it ends up with would depend on the order of the writes"
+    );
+    /// A subscript of one place reading a place another place of the
+    /// assignment writes, or a part of one.
+    assign_tuple_index_written = "assign-tuple:index-written" (place: &dyn std::fmt::Display, written: &dyn std::fmt::Display) => format!(
+        "the subscript of `{place}` reads `{written}` (or a part of it), which this \
+         assignment also writes: bind the index to a name first, so it is plain which \
+         value it means"
+    );
+
     // [op-assign]
     /// An assignment to something that is not a place.
     op_assign_not_a_place = "op-assign:not-a-place" () =>
@@ -4369,19 +4775,8 @@ messages! {
     /// `?:` on a value with one arm.
     op_elvis_single_arm = "op-elvis:single-arm" (subj_ty: &dyn std::fmt::Display) => format!(
         "`?:` on `{subj_ty}` keeps its only arm and leaves nothing for the right-hand \
-         side: `?:` picks the first arm of a union with more than one (the same dead \
+         side: `?:` keeps every arm of a union but the last (the same dead \
          scaffolding a throw-free `try` is refused for)"
-    );
-
-    // [op-no-none]
-    /// `None` as an operand.
-    op_no_none_none_operand = "op-no-none:none-operand" (symbol: &dyn std::fmt::Display) => format!(
-        "`None` is not a valid operand of `{symbol}`"
-    );
-    /// An operand that may be `None`.
-    op_no_none_optional_operand = "op-no-none:optional-operand" (symbol: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "operand of `{symbol}` may be `None` (its type is `{ty}`): narrow it first (`is` \
-         / `when`), or default it with `?:`"
     );
 
     // [op-order]
@@ -4401,19 +4796,22 @@ messages! {
     // [op-safe-nav]
     /// `?.` on a receiver with one arm.
     op_safe_nav_single_arm = "op-safe-nav:single-arm" (base_ty: &dyn std::fmt::Display) => format!(
-        "`?.` guards the first arm of a union, but this receiver is `{base_ty}` — it has \
-         only one arm, so write a plain `.`"
+        "`?.` applies its link to every arm of a union but the last, but this receiver \
+         is `{base_ty}` — it has only one arm, so write a plain `.`"
+    );
+    /// [call-union-arms] A call no one function takes a union operand for,
+    /// dispatched over the operand's arms, which some arm resolves on its
+    /// own but not these.
+    call_union_arms_unresolved = "call-union-arms:unresolved" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, union: &dyn std::fmt::Display) => format!(
+        "no one `{name}` takes `{union}`, so `{name}` is called on each of its arms, but no \
+         `{name}` takes {arms}: declare one for each arm, one taking `{union}`, or write a \
+         `when`"
     );
     /// [when-lowered] A `?.` that reached the checker unlowered.
     op_safe_nav_not_lowered = "op-safe-nav:not-lowered" () =>
         "internal: this `?.` was not lowered to the `when` it is before checking";
 
     // [platform-check]
-    /// A `platform fn` returning a `proj` borrow.
-    platform_check_borrowed_return = "platform-check:borrowed-return" (fn_name: &dyn std::fmt::Display) => format!(
-        "`platform fn {fn_name}` returns a borrow (`proj`), which host code cannot hand \
-         back: return an owned value"
-    );
     /// A host value checked element by element (a warning).
     platform_check_element_cost = "platform-check:element-cost" (what: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
         "{what} is checked element by element when the host returns it, a cost that grows \
@@ -4539,9 +4937,60 @@ messages! {
 
     // [proj-field]
     /// A `proj` field that names a source.
-    proj_field_source_named = "proj-field:source-named" (owner: &dyn std::fmt::Display, field: &dyn std::fmt::Display) => format!(
-        "field `{owner}.{field}`: a `proj` field names no source — the value stored in it \
-         at each literal decides what it projects; write `proj` alone"
+    proj_field_source_named = "proj-field:source-named" (owner: &dyn std::fmt::Display, field: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "field `{owner}.{field}`: `{root}` is not one of `{owner}`'s roots — write `proj` alone, \
+         and the value stored in it at each literal decides what it projects, or declare the \
+         root in the struct's parentheses (`struct {owner}<…>({root})`)"
+    );
+
+    // [proj-root-slot]
+    /// A root declared after a fn slot.
+    proj_root_slot_after_slot = "proj-root-slot:after-slot" (name: &dyn std::fmt::Display) => format!(
+        "the root `{name}` comes after a fn slot: a struct's roots come first in its parentheses \
+         (`struct Lookup<K, V>(m, ?hash: (K) -> Long)`), so a use names them first"
+    );
+    /// A root declared by something other than a struct.
+    proj_root_slot_not_a_struct = "proj-root-slot:not-a-struct" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` declares a root, which only a struct has (`struct Pair<T, U>(a, b)`): a type or \
+         qualifier's parentheses hold fn slots (`?name: (T) -> R`) and value slots (`name: T`)"
+    );
+    /// A use naming the wrong number of roots.
+    proj_root_slot_arity = "proj-root-slot:arity" (ty: &dyn std::fmt::Display, want: &usize, got: &usize) => format!(
+        "`{ty}` declares {want} root(s), and this names {got}: name every root, in order"
+    );
+    /// A view struct in a signature written without its roots.
+    proj_root_slot_unsaid = "proj-root-slot:unsaid" (ty: &dyn std::fmt::Display, slots: &dyn std::fmt::Display, named: &Option<Option<String>>) => match named {
+        Some(Some(named)) => format!(
+            "`{ty}` is a view (it declares roots), so a result names them: write the parameters \
+             it views in its parentheses (`{ty}({named})`), or slots a parameter binds (`{ty}({slots})`)"
+        ),
+        Some(None) => format!(
+            "`{ty}` is a view (it declares roots), so a result names them: write the parameters \
+             it views in its parentheses, or slots a parameter binds (`{ty}({slots})`)"
+        ),
+        None => format!(
+            "`{ty}` is a view (it declares roots), so a parameter names them: write \
+             `{ty}({slots})`, root slots bound to the caller's places at each call"
+        ),
+    };
+    /// A root written on a parameter's type.
+    proj_root_slot_param = "proj-root-slot:param" (ty: &dyn std::fmt::Display) => format!(
+        "a parameter's `{ty}` names another parameter it is anchored in, or root slots bound \
+         to the caller's places at each call (`{ty}(?r)`), never another value"
+    );
+    /// A use's root that names no parameter (on a result) or local (on a `let`).
+    /// A result's root slot that no parameter's type binds.
+    proj_root_slot_unbound = "proj-root-slot:unbound" (name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`?{name}` is a root of `{ty}` in this result, but no parameter's type names `?{name}`, so no call binds it: name a parameter, or write the slot on the parameter the result projects into"
+    );
+    proj_root_slot_not_a_value = "proj-root-slot:not-a-value" (name: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "`{name}` is a root of `{ty}` here, so it must name a parameter of this fn (on a result) or \
+         a value in scope (on a `let`)"
+    );
+    /// A local's written roots that its value does not project into.
+    proj_root_slot_mismatch = "proj-root-slot:mismatch" (name: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "`{name}`'s type names its roots, and its value projects into `{root}`, which they do not \
+         name: add the root, or leave the annotation off to have the type inferred"
     );
 
     // [proj-infer]
@@ -4550,21 +4999,30 @@ messages! {
         "`{param}` cannot be both consumed (`!{param}`) and projected by the result: a \
          borrow needs the caller to keep the value"
     );
-    /// A `proj` element naming no source.
-    proj_infer_element_no_source = "proj-infer:element-no-source" () =>
-        "a `proj` element names no source: the container holds the borrow, and which \
-         parameter it is of is inferred from the body — or written after the type, `T \
-         holds proj(p)`";
     /// A `proj` return type naming no source.
     proj_infer_return_no_source = "proj-infer:return-no-source" () =>
-        "`proj` in a return type must name its source: `proj(param)`";
-    /// A `proj(…)` or `ref(…)` naming no parameter.
-    proj_infer_not_a_param = "proj-infer:not-a-param" (kind: &dyn std::fmt::Display, source: &dyn std::fmt::Display) => format!(
-        "`{kind}({source})` names no parameter of this function"
+        "this projection has no root: the function keeps no parameter it could borrow \
+         from (a Copy scalar is copied in, and a consumed parameter is gone). Name the \
+         root, `in param`, or answer an owned value";
+
+    // [proj-root]
+    /// A writable view whose struct root is one of several places.
+    proj_root_several_view = "proj-root:several-view" (ty: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "`{ty}` writes through its root `{root}`, so that root is one place: a write through \
+         one of several places (`a | b`) is refused. Name the one container, or answer a view \
+         that only reads"
     );
-    /// A `proj(p)` return whose source is moved.
+    /// A writable result naming several roots.
+    proj_root_several = "proj-root:several" () =>
+        "a writable projection has one root: `in (a | b)` may only be read. Name the \
+         one container the place is in, or drop the `Mut` for a read-only result";
+    /// A result's `in …` naming no parameter.
+    proj_infer_not_a_param = "proj-infer:not-a-param" (source: &dyn std::fmt::Display) => format!(
+        "`in {source}` names no parameter of this function"
+    );
+    /// An `in p` return whose source is moved.
     proj_infer_moved_source = "proj-infer:moved-source" (source: &dyn std::fmt::Display) => format!(
-        "`proj({source})` requires `{source}` to be kept: a moved parameter is owned by \
+        "`in {source}` requires `{source}` to be kept: a moved parameter is owned by \
          this function, so its data is returned by ordinary moves"
     );
     /// Written `proj` entries that disagree with the body.
@@ -4581,8 +5039,7 @@ messages! {
     /// A returned value holding a borrow the signature does not lend.
     proj_infer_unlent_borrow = "proj-infer:unlent-borrow" (root: &dyn std::fmt::Display) => format!(
         "cannot return this value: it holds a borrow of `{root}`, which this function's \
-         signature does not lend; declare it with `[{root}: proj]`, or keep `{root}` so \
-         the borrow can be inferred"
+         signature does not lend; name it as a root of the result (`… in {root}`)"
     );
     /// `proj` as a type argument of a struct.
     proj_infer_struct_type_arg = "proj-infer:struct-type-arg" (name: &dyn std::fmt::Display) => format!(
@@ -4591,46 +5048,76 @@ messages! {
          intrinsic containers — `List`, arrays — may be views)"
     );
 
-    // [proj-infer-fn-type]
-    /// A `holds proj(…)` the fn type already infers (a warning).
-    proj_infer_fn_type_redundant_holds = "proj-infer-fn-type:redundant-holds" (names: &dyn std::fmt::Display) => format!(
-        "`holds proj({names})` here says what the signature already infers: a fn type \
-         whose return is a bare type parameter lends its named kept positions, because \
-         the result's real type is the caller's to choose and only a lend makes the \
-         borrow it may hold nameable. Drop the clause — it is still needed where the \
-         return is a concrete type"
+    // [proj-type]
+    /// [proj-mixed] A computed owned value given to a read-only projection
+    /// slot or result: it has no owner.
+    proj_type_owned_value = "proj-type:owned-value" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, result: bool, answer: bool) => if answer {
+        // An owned value answered where the type says a place is: a result
+        // typed by a type variable's own slot, or a fn value's result the
+        // call has bound to a root.
+        format!(
+            "an owned `{value_ty}` cannot be answered as a `{slot}`: the result is a place in what \
+             the caller passed, and an owned value (a copy, a computed or a named value) is in \
+             none of it. Answer the projection itself, or give the result an owned type"
+        )
+    } else {
+        format!(
+            "an owned `{value_ty}` cannot be held as a `{slot}`: a projection slot holds only \
+             projections, and this value is neither a literal nor a named value. {}",
+            if result {
+                format!("Give the result an owned arm: `{slot} | {value_ty}`")
+            } else {
+                format!("Bind it with `let` and give the name, or write the type with an owned arm: `{slot} | {value_ty}`")
+            }
+        )
+    };
+    /// A named value given to a read-only projection slot that outlives it.
+    proj_type_named_escapes = "proj-type:named-escapes" (name: &dyn std::fmt::Display, slot: &dyn std::fmt::Display) => format!(
+        "`{name}` cannot be held as a `{slot}` here: a slot holding projections only borrows a \
+         named value, and this one outlives `{name}` (a parameter's list, a value this function \
+         does not hold, or a local declared outside the block that declares `{name}`). Store \
+         `copy({name})` in a slot with an owned arm (`{slot} | …`), or declare the holder where \
+         `{name}` is"
     );
-
-    // [proj-local]
-    /// An owned value assigned to a variable that holds a borrow.
-    proj_local_owned_into_borrow = "proj-local:owned-into-borrow" (name: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
-        "`{name}` holds a borrow (`{target_ty}`), and this is an owned `{value_ty}`: a \
-         variable is a borrow or an owner for its whole life. Make it the owner where it \
-         is declared, `let {name} = copy(…)`"
-    );
-
-    // [proj-readonly]
-    /// A parameter written `proj Mut`.
-    proj_readonly_proj_mut_param = "proj-readonly:proj-mut-param" (param: &dyn std::fmt::Display) => format!(
-        "parameter `{param}` cannot be written `proj Mut`: a `proj` value can only be \
-         read, whatever its `Mut` says, so no projection could ever be passed here and \
-         the body could never mutate it. Drop the `Mut` (a `proj` position accepts `proj \
-         Mut` arguments), or drop the `proj` to mutate an owned value in place"
+    /// An owned linear value stored into a read-only projection slot.
+    proj_type_linear_owned = "proj-type:linear-owned" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "an owned `{value_ty}` cannot be held as a `{slot}`: `{value_ty}` is linear, so it \
+         must be used, and nothing may consume a projection. Keep it in a variable of its \
+         own type, or pass it to a function that keeps it"
     );
 
     // [proj-readonly-return]
     /// A returned value not derived from the projected source.
     proj_readonly_return_not_derived = "proj-readonly-return:not-derived" (shown: &dyn std::fmt::Display) => format!(
-        "this function returns `proj({shown})`, so every returned value must be derived \
+        "this function returns a projection `in {shown}`, so every returned value must be derived \
          from `{shown}` (a projection, element, or alias) or be `None`"
     );
 
+    // [fn-type-roots]
+    /// A root naming an enclosing fn type's parameter inside a nested fn type.
+    fn_type_roots_outer_param = "fn-type-roots:outer-param" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` is a parameter of an enclosing function type: a function type's roots name only its own \
+         parameters, so a nested one cannot name `{name}`. Name a root of the nested type's own, or take \
+         the place as a parameter of the nested type"
+    );
+
+    // [proj-consume]
+    /// A projection given away: moved, returned as an owned value, stored by
+    /// move, or passed where the callee consumes.
+    proj_consume_moved = "proj-consume:moved" (what: &dyn std::fmt::Display) => format!(
+        "{what}: a projection is a view of a place that stays where it is, so it cannot \
+         be given away. Use `copy(…)` for a value of your own"
+    );
+
     // [proj-type]
-    /// A projection passed where the callee consumes.
-    proj_type_projection_consumed = "proj-type:projection-consumed" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
-        "{what} is a projection (`{arg_shown}`), and `{callee}` consumes `{pname}`: a \
-         borrowed value cannot be given away. Pass `copy(...)`, or keep the parameter \
-         (`=> {pname}`)"
+    /// A projection passed where its roots do not fit the parameter's: only
+    /// the roots stand in the way.
+    proj_type_root_mismatch = "proj-type:root-mismatch" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display, param_shown: &dyn std::fmt::Display) => format!(
+        "{what} (`{arg_shown}`) is in roots `{callee}` does not take for `{pname}` \
+         (`{param_shown}`): a projection's roots are part of its type, and it fits only \
+         where every root it names is named too (`T in a` fits `T in (a | b)`, never \
+         the reverse), the same roots exactly inside a container that is written. Pass \
+         a value in the roots the parameter names, or `copy(…)` it"
     );
     /// A borrowed value passed where the callee expects an owned one.
     proj_type_nested_borrow = "proj-type:nested-borrow" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
@@ -4736,6 +5223,12 @@ messages! {
         "field `{field}` claims something about field `{sibling}`, so `{sibling}` cannot be \
          mutable in place (`Mut` or `canbe Mut`): a change to it would leave the stored \
          claim false"
+    );
+    /// A struct literal storing a value its field's sibling claim is not proven of.
+    qual_depend_field_unproven_claim = "qual-depend-field:unproven-claim" (field: &dyn std::fmt::Display, claim: &dyn std::fmt::Display, value: &dyn std::fmt::Display) => format!(
+        "field `{field}` claims `{claim}` about the value it holds, and nothing here proves \
+         it of this value: bind the value to a local if it is not one, and prove it before \
+         building the struct, as in `assert!({value} is {claim})`"
     );
     /// Assigning a field another field's stored claim is about.
     qual_depend_field_assign_depended = "qual-depend-field:assign-depended" (sibling: &dyn std::fmt::Display, field: &dyn std::fmt::Display, owner: &dyn std::fmt::Display) => format!(
@@ -4951,52 +5444,178 @@ messages! {
         "`{qualifier}.{member}` expects `{want}`, found `{got}`"
     );
 
-    // [ref-anchor]
-    /// A `ref(…)` naming no other parameter.
-    ref_anchor_not_a_param = "ref-anchor:not-a-param" (source: &dyn std::fmt::Display) => format!(
-        "`ref({source})` names no other parameter of this function: a handle parameter \
-         names the container parameter it is a position in"
+    // [proj-anchor]
+    /// An `in …` parameter naming no other parameter.
+    proj_anchor_not_a_param = "proj-anchor:not-a-param" (source: &dyn std::fmt::Display) => format!(
+        "`in {source}` names no other parameter of this function: a projection \
+         parameter names the container parameter it is a place in"
     );
-    /// An argument for a `ref(…)` parameter that is not a handle into its container.
-    ref_anchor_not_a_handle = "ref-anchor:not-a-handle" () =>
-        "this argument must be a handle into the container passed for its `ref(…)` \
-         parameter — the callee reads and writes it at a position of that container; \
-         mint it from that container with `at(…)`";
+    /// An argument for an anchored `in …` parameter that is not a projection into its container.
+    // [proj-independent]
+    /// An argument rooted in a value another parameter of the same call
+    /// takes mutably, or consumes, where no anchor says they may share it.
+    proj_independent_shared = "proj-independent:shared" (root: &dyn std::fmt::Display, param: &dyn std::fmt::Display, how: &dyn std::fmt::Display) => format!(
+        "this argument is rooted in `{root}`, which `{param}` {how} in the same call: \
+         the callee's parameters are independent, so it may change `{param}` and then read \
+         this one. Pass `copy(...)`, compute it in a statement of its own, or anchor the \
+         parameter in `{param}` (`… in {param}`) if the callee means to share it"
+    );
 
-    // [ref-handle]
-    /// A platform handler of a member returning a `ref` handle.
-    ref_handle_platform_handler = "ref-handle:platform-handler" (handler: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
-        "`platform handler {handler}` cannot implement `{member}`, whose result is a \
-         `ref` handle: a handle is a path into the caller's container, which host code \
-         does not answer — return the element's value, or handle the effect in Salvo"
+    proj_independent_two_views = "proj-independent:two-views" (root: &dyn std::fmt::Display, param: &dyn std::fmt::Display) => format!(
+        "this argument is a view of `{root}`, and so is the one `{param}` takes in the same \
+         call, and one of them can write `{root}`: two views of one root meet in one call only \
+         through parameters anchored in that root, so the callee knows they may overlap. Anchor \
+         both parameters in a parameter taking `{root}` (`fn f(c: Mut C, a: View(c), b: View(c))`), \
+         or pass them to separate calls (where `Disjoint` proves them apart)"
     );
-    /// A plain projection where a function value mutates.
-    ref_handle_plain_projection = "ref-handle:plain-projection" (t: &dyn std::fmt::Display) => format!(
-        "this argument is a plain projection (`{t}`), and the function value mutates it: \
-         a mutable element handle is written `ref(c)`, not a bare `proj` — `proj Mut` is \
-         read-only. Mint a handle with `at(...)` instead of projecting, or pass \
-         `copy(...)` for a value of your own"
+
+    proj_anchor_not_a_handle = "proj-anchor:not-a-handle" () =>
+        "this argument must be a projection into the container passed for its `in …` \
+         parameter: the callee reads and writes it at a place in that container. Get it \
+         from that container with its locator (`get(…)`)";
+
+    // [proj-handle]
+    /// A projection that is not a position where a function value writes through it.
+    proj_handle_plain_projection = "proj-handle:plain-projection" (t: &dyn std::fmt::Display) => format!(
+        "this argument is a projection with no known place (`{t}`), and the function value \
+         writes through it: only a place, or a locator's result (a function declared \
+         `-> Mut … in c` whose body answers a place), may be written through. Get it \
+         with the container's locator (`get(…)`), or pass `copy(...)` for a value of your own"
     );
-    /// A `ref` result from a function that answers a borrow.
-    ref_handle_from_reader = "ref-handle:from-reader" (name: &dyn std::fmt::Display) => format!(
-        "a `ref` result cannot come from a reader: `{name}` answers a borrow, not a \
-         position, and a handle is never recovered from a borrow. Declare `{name}` to \
-         return `ref(…)` (a position preserved), or return a place — a field path, a \
-         search loop's element, or a mint's result"
+    /// A writable result built from a function that answers a borrow.
+    proj_handle_from_reader = "proj-handle:from-reader" (name: &dyn std::fmt::Display) => format!(
+        "a writable projection cannot come from a reader: `{name}` answers a borrow with \
+         no known place, and a place is never recovered from a borrow. Declare `{name}` to \
+         return a writable projection `-> Mut … in c` (a locator), or return a place — a field path, a \
+         search loop's element, or a locator's result"
     );
     /// A read-only projection passed where the callee mutates.
-    ref_handle_read_only_projection = "ref-handle:read-only-projection" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
+    proj_handle_read_only_projection = "proj-handle:read-only-projection" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
         "{what} is a read-only projection (`{arg_shown}`), and `{callee}` mutates \
-         `{pname}` — a mutable handle needs a `Mut` element type (`List<Mut T>`). Use \
+         `{pname}` — a writable projection needs a `Mut` element type (`List<Mut T>`). Use \
          `copy(...)` for a value of your own"
     );
-    /// A plain projection passed where the callee mutates.
-    ref_handle_plain_projection_mutated = "ref-handle:plain-projection-mutated" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
-        "{what} is a plain projection (`{arg_shown}`), and `{callee}` mutates `{pname}`: \
-         a mutable element handle is written `ref(c)`, not a bare `proj` — `proj Mut` is \
-         read-only. Mint a handle with `at(...)` instead of projecting, or pass \
-         `copy(...)` for a value of your own"
+    /// A projection that is not a position passed where the callee mutates.
+    proj_handle_plain_projection_mutated = "proj-handle:plain-projection-mutated" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, pname: &dyn std::fmt::Display) => format!(
+        "{what} is a projection with no known place (`{arg_shown}`), and `{callee}` \
+         mutates `{pname}`: only a place, or a locator's result (a function declared \
+         `-> Mut … in c` whose body answers a place), may be written through. Get it \
+         with the container's locator (`get(…)`), or pass `copy(...)` for a value of your own"
     );
+    /// [proj-root-slot] A `root = x` override whose value is not a local or
+    /// a parameter.
+    proj_root_slot_override_not_a_root = "proj-root-slot:override-not-a-root" (slot: &dyn std::fmt::Display) => format!(
+        "`{slot} = …` names the root the slot `?{slot}` is bound to, so its value must be a \
+         local or a parameter, the value the projections are in: name it, or leave the \
+         override off to have the slot bound from the arguments"
+    );
+    /// [proj-root-slot] A `root = x` override that misses a root the
+    /// arguments bound.
+    proj_root_slot_override_disagrees = "proj-root-slot:override-disagrees" (slot: &dyn std::fmt::Display, written: &dyn std::fmt::Display, stray: &dyn std::fmt::Display) => format!(
+        "`{slot} = {written}` binds the slot `?{slot}` to `{written}`, but an argument here is \
+         {stray}: a written root is checked against the arguments, not assumed. Name \
+         the root the arguments are in, or leave the override off"
+    );
+    /// [proj-root-slot] A value stored into a list of positions that is not
+    /// a place in the list's container (the owner rule).
+    proj_handle_foreign_place = "proj-handle:foreign-place" (what: &dyn std::fmt::Display, arg_shown: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, own: &dyn std::fmt::Display, theirs: &dyn std::fmt::Display) => format!(
+        "{what} (`{arg_shown}`) holds places in {own} only, and `{callee}` would store a \
+         place in {theirs} into it: a list of positions keeps positions in its own \
+         container. Store an element of {own}, or `copy(…)` the values into a list of \
+         your own"
+    );
+    /// [proj-root-slot] An owned value stored into a list of positions.
+    proj_handle_owned_in_positions = "proj-handle:owned-in-positions" (slot: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "an owned `{value_ty}` cannot be stored as a `{slot}`: a list of positions \
+         holds places in its container, and this value is in none (binding it with \
+         `let` does not put it there). Add it to the container itself, or `copy(…)` the \
+         values into a list with an owned element type"
+    );
+    /// A writable-projection annotation over a value that has no place.
+    proj_handle_annotation_not_ref = "proj-handle:annotation-not-ref" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "the annotation is `{ann}`, and the value has no place to write through \
+         (`{value_ty}`): an annotation only checks what the value is, so this binding would \
+         be a copy. Get a writable projection from the container's locator (`get(…)`), or \
+         annotate the value's own type"
+    );
+    /// A field written through a projection that is read-only.
+    proj_readonly_field_write = "proj-readonly:field-write" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot assign to field `{field}` through `{ty}`: this projection is read-only. If \
+         the container's elements are meant to change in place, declare its element type \
+         `Mut` (`List<Mut T>`); for a value of your own, `copy(…)` it"
+    );
+    /// [proj-handle] A field written through a projection that may be
+    /// in any of several containers.
+    proj_handle_several_roots = "proj-handle:several-roots" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot assign to field `{field}` through `{ty}`: this value may live in any of \
+         these containers, so the write would need to hold all of them for as long as the \
+         value lives, and a mere read of one would have to end it. Write through an \
+         element of one container (`get(…)` on it), or `copy(…)` the value for one of \
+         your own"
+    );
+    /// A field written through a `Mut … in _` that has no known place.
+    proj_handle_no_place_write = "proj-handle:no-place-write" (field: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot assign to field `{field}` through `{ty}`: this projection has no known \
+         place (it came from an iterator, a lambda, or a host reader), so it can only be \
+         read, whatever its `Mut` says. Get the element from its container's locator \
+         (`get(…)`, or a function declared `-> Mut … in c` whose body answers a place), \
+         or `copy(…)` it for a value of your own"
+    );
+
+    /// A field written through a position over a union element, narrowed.
+    proj_handle_narrowed_union_write = "proj-handle:narrowed-union-write" (what: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot write through {what} here: the value is a projection of a union \
+         element (`{ty}`) narrowed to one arm, and writing through a narrowed union \
+         projection is not supported yet. Replace the element (`replace`), or copy it, \
+         change the copy and put it back"
+    );
+
+    // [proj-local]
+    /// A root written in a local's annotation that names no local or
+    /// parameter in scope (`let s: Str in o = …` with no `o`).
+    proj_local_unknown_root = "proj-local:unknown-root" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` names no local or parameter here, so it cannot be a root: a written root \
+         names the place the value is in"
+    );
+    /// A local whose written root is not where its value is.
+    proj_local_root_mismatch = "proj-local:root-mismatch" (written: &dyn std::fmt::Display, actual: &dyn std::fmt::Display) => format!(
+        "the annotation says this projects `{written}`, and the value is {actual}: a \
+         written root is checked, not assumed. Name the value it is in, or leave the \
+         annotation off to have the type inferred"
+    );
+    /// [proj-local] A written root that does not contain where the value is
+    /// (the value's type says it), with the annotations that would.
+    proj_local_root_outside = "proj-local:root-outside" (written: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, actual: &dyn std::fmt::Display, fits: &dyn std::fmt::Display) => format!(
+        "the annotation says this is in `{written}`, and the value, `{value_ty}`, is in `{actual}`: a \
+         written root may name a wider place than the value's (a field's owner), never another \
+         one. Write {fits}, or leave the annotation off to have the type inferred"
+    );
+    /// An owned annotation over a projection.
+    proj_local_owned_annotation = "proj-local:owned-annotation" (ann: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display) => format!(
+        "the annotation is an owned `{ann}`, and the value is a projection (`{value_ty}`): a \
+         projection never silently becomes an owned value. Write `copy(…)` for a value of \
+         your own, or annotate it with its roots, `{value_ty}`"
+    );
+
+    // [let-in-roots]
+    /// `let x: in r` over a value with several root positions, or a chain.
+    let_in_roots_several = "let-in-roots:several" (value_ty: &dyn std::fmt::Display, what: &str) => format!(
+        "an annotation naming only roots re-roots the value's one root position, and `{value_ty}` \
+         has {what}: write its full type with the roots you mean"
+    );
+    /// `let x: in r` over a value that holds no place.
+    let_in_roots_none = "let-in-roots:none" (value_ty: &dyn std::fmt::Display) => format!(
+        "`{value_ty}` holds no place, so there is no root to re-root: the local owns its value. \
+         Leave the annotation off, or write its type"
+    );
+    /// `let x: in a & b`: a chain written where one link is re-rooted.
+    let_in_roots_chain = "let-in-roots:chain" () =>
+        "an annotation naming only roots names one link (`in a` or `in (a | b)`): a chain \
+         (`in a & b`) needs the full type, `T in a & b`";
+    /// `let (a, b): in r` or `let { a }: in r`.
+    let_in_roots_pattern = "let-in-roots:pattern" () =>
+        "an annotation naming only roots is for a `let` or `const` of one name: re-rooting a \
+         destructured value would re-root every name it binds. Write the full type";
 
     // [runtime-layers]
     /// The runtime's core importing one of its services.
@@ -5275,11 +5894,73 @@ messages! {
         "`{name}` is already declared (shadowing is not allowed)"
     );
 
+    // [var-discard]
+    /// A deduction clause naming `_`, which binds no parameter.
+    var_discard_deduction = "var-discard:deduction" () =>
+        "a deduction cannot name `_`: a `_` parameter binds no name, and is always kept";
+
     // [var-no-widen]
     /// An assignment of a value that does not fit the variable's type.
     var_no_widen_assign_mismatch = "var-no-widen:assign-mismatch" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display) => format!(
         "cannot assign `{value_ty}` to `{target_ty}` (a variable's type can never widen)"
     );
+    /// [proj-local] An assignment refused to an unannotated local bound to
+    /// a place (`let name = o.customer`): it is a view of the place.
+    proj_local_place_bound = "proj-local:place-bound" (name: &dyn std::fmt::Display, place: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, wider: &Option<String>, copy: bool) => {
+        let lead = format!(
+            "cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: `{name}` is bound to \
+             the place `{place}`, so it is a view of it: it can hold only a `{target_ty}`"
+        );
+        let own = if copy { format!(". For a value of its own, bind `copy({place})`") } else { String::new() };
+        match wider {
+            Some(wider) => format!("{lead}{own}; to let it hold this too, write its type: `let {name}: {wider} = …`"),
+            None => format!("{lead}{own}"),
+        }
+    };
+    /// [var-local-widen] A writable container of views given wider roots
+    /// by a value something else may hold: neither fresh nor a named place,
+    /// or (`named`) a named place whose elements are handed out writable.
+    var_local_widen_held_mut = "var-local-widen:held-mut" (value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, read_only: &Option<String>, named: bool) => {
+        let lead = if named {
+            format!(
+                "`{value_ty}` does not fit `{target_ty}`: its elements are handed out writable, so an \
+                 element written through one of them in the wider roots would be read through this \
+                 name as in its own; a container of writable elements takes wider roots only from a \
+                 fresh value (a call's result or a struct literal, which nothing else holds)"
+            )
+        } else {
+            format!(
+                "`{value_ty}` does not fit `{target_ty}`: a writable container takes elements in wider \
+                 roots only from a fresh value (a call's result or a struct literal, which nothing else \
+                 holds) or from a named place, and this value is neither: something else may hold it, \
+                 which would read an element written through the wider type as in its own roots"
+            )
+        };
+        match read_only {
+            Some(t) => format!("{lead}. A read-only type, `{t}`, takes it"),
+            None => lead,
+        }
+    };
+    /// [proj-local] An assignment to an unannotated local of a projection
+    /// in a root its initializer did not name.
+    var_no_widen_roots = "var-no-widen:roots" (name: &dyn std::fmt::Display, value_ty: &dyn std::fmt::Display, target_ty: &dyn std::fmt::Display, widened: &Option<String>, writable: &Option<String>) => {
+        let lead = format!("cannot assign `{value_ty}` to `{name}`, which is `{target_ty}`: a local's type, roots included, is fixed by its initializer");
+        match (widened, writable) {
+            (Some(widened), Some(writable)) => format!(
+                "{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`, \
+                 or, to write it too, `let {name}: {writable} = …`, which takes only fresh values (a \
+                 call's result, a struct literal) and named places, which it then takes over"
+            ),
+            (Some(widened), None) => format!("{lead}. To let it take both, write its type with its roots: `let {name}: {widened} = …`"),
+            (None, _) => format!(
+                "{lead}, and no annotation written at its `let` takes both (a writable projection \
+                 has one root, a writable container of views takes wider roots only from a fresh \
+                 value, a root declared after the local is not in scope at its `let`, and a \
+                 temporary, `f(…)` in `T in f(…)`, is a root no annotation can name). Bind the \
+                 new value to a local of its own"
+            ),
+        }
+    };
 
     // [var-unused]
     /// A local that is never used (a warning).
@@ -5330,7 +6011,7 @@ messages! {
     /// A `when` subject that is a handle to a union, or a borrow carrying `Mut`.
     when_proj_subject_mutable = "when-proj-subject:mutable" (subj_ty: &dyn std::fmt::Display, base: &dyn std::fmt::Display) => format!(
         "`when` cannot match `{subj_ty}` arm by arm: a borrowed union is matched only \
-         when it is a read-only borrow (`proj ({base})`), and narrowing a handle, or a \
+         when it is a read-only borrow (`({base}) in _`), and narrowing a handle, or a \
          borrow that carries `Mut`, to its arms is not supported yet"
     );
     /// A `when` subject that is not a union.
@@ -5390,10 +6071,29 @@ messages! {
         "`{place}` cannot be used here: `{moved}` was moved out of `{root}`{at}, and this reads the same data; \
          `copy` at the site that moved it to keep this readable"
     );
+    /// A use of a view of a place whose immutable data was handed to a consuming position, which only a copy can take while the view lives; `at` names the move (" at line 3"), or is empty.
+    fate_partial_move_viewed_copy = "fate-partial-move:viewed-copy" (subject: &dyn std::fmt::Display, place: &dyn std::fmt::Display, at: &dyn std::fmt::Display, remedy: &dyn std::fmt::Display) => format!(
+        "{subject} `{place}`, which was moved{at} while it is still read, so the move would silently be a copy; \
+         write the copy out ({remedy}) to keep reading it"
+    );
     /// A use as a whole of a value something was moved out of; `at` names the move (" at line 3"), or is empty.
     fate_partial_move_whole_use = "fate-partial-move:whole-use" (root: &dyn std::fmt::Display, moved: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
         "`{root}` cannot be used as a whole here: `{moved}` was moved out of it{at}, so part of the value is gone; \
          move the remaining parts individually, or `copy` at the site that moved `{moved}`"
+    );
+
+    // [fate-poison]
+    /// A `for` whose next step would walk a place changed inside the loop; `at` names the change (" at line 3"), or is empty.
+    fate_poison_loop_source = "fate-poison:loop-source" (root: &dyn std::fmt::Display, event: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
+        "this loop walks `{root}`, and `{root}` was {event}{at} inside it: the loop's next step would read `{root}` through a pass that \
+         change ended; make the change after the loop, `break` right after it, or walk a `copy(...)`"
+    );
+
+    // [fate-held]
+    /// A call through a handler a `use` bound, after a write to a place the handler holds; `at` names the event (" at line 3"), or is empty.
+    fate_poison_handler = "fate-poison:handler" (root: &dyn std::fmt::Display, event: &dyn std::fmt::Display, at: &dyn std::fmt::Display) => format!(
+        "this call reaches a handler that holds `{root}` (a value its `use` was built over, or one a member kept, reaches `{root}`), \
+         and `{root}` was {event}{at} since; make the change after the handler's last call, or give the handler a `copy(...)`"
     );
 
     // [fate-poison]
@@ -5438,16 +6138,6 @@ messages! {
     /// The IR builder found no text form for an interpolated value.
     interp_to_str_lower_no_to_str = "interp-to-str:lower-no-to-str" (ty: &dyn std::fmt::Display) => format!(
         "no `to_str` for `{ty}` in an interpolation"
-    );
-
-    // [interp-union]
-    /// The IR builder found no text form for an arm of an interpolated union.
-    interp_union_lower_arm_no_to_str = "interp-union:lower-arm-no-to-str" (ty: &dyn std::fmt::Display) => format!(
-        "no `to_str` for `{ty}` in an interpolation"
-    );
-    /// The IR builder found an interpolated union's arms unlike the text forms the checker recorded.
-    interp_union_lower_arm_mismatch = "interp-union:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
-        "the arms of `{ty}` do not match the text forms the checker found"
     );
 
     // [ir-build]
@@ -5498,6 +6188,15 @@ messages! {
          the obligations an actor holds must survive between activations"
     );
 
+    // [call-union-arms]
+    /// The IR builder found a dispatched fill's union unlike the arms the checker filled.
+    call_union_arms_lower_arm_mismatch = "call-union-arms:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
+        "the arms of `{ty}` do not match the ones the checker dispatched over"
+    );
+    /// The IR builder met a dispatched node whose `when` could not be built.
+    call_union_arms_lower_unbuilt = "call-union-arms:lower-unbuilt" () =>
+        "internal: this node was dispatched over an operand's arms, but its `when` could not be built";
+
     // [op-arith]
     /// The IR builder found no function for an arithmetic operator.
     op_arith_lower_no_member = "op-arith:lower-no-member" (op: &dyn std::fmt::Debug, member: &dyn std::fmt::Display) => format!(
@@ -5520,8 +6219,8 @@ messages! {
     proj_readonly_projection_use = "proj-readonly:projection-use" (action: &str, name: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => {
         let why = if action == "mutate" {
             " — a read-only projection never satisfies a `Mut` position \
-             (a mutable handle is minted with `at(...)` from a container of `Mut` \
-             elements, `List<Mut T>`)"
+             (a writable one comes from a container of `Mut` elements, \
+             `List<Mut T>`, through its locator)"
         } else {
             ""
         };
@@ -5666,6 +6365,17 @@ messages! {
         "two emitted files claim `{path}` ({n} of them): a module's path and a \
          runtime file collide, so one would silently overwrite the other — \
          rename the runtime file"
+    );
+
+    // [backend-derived-names]
+    /// A module emitted at the path of a runtime file.
+    backend_derived_names_runtime_file = "backend-derived-names:runtime-file" (module: &dyn std::fmt::Display, path: &dyn std::fmt::Display) => format!(
+        "module `{module}` would be emitted as `{path}`, a file the backend's runtime ships, and one would \
+         overwrite the other: rename the module"
+    );
+    /// The note at the declaration a backend derived a name from.
+    backend_derived_names_declared_here = "backend-derived-names:declared-here" (what: &dyn std::fmt::Display, name: &dyn std::fmt::Display) => format!(
+        "{what} `{name}` is declared here"
     );
 
     // [backend-host-tool]

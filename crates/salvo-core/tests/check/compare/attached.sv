@@ -283,7 +283,7 @@ type Mark = Dot | Line {
         return cmp(weight(a), weight(b))
     }
 
-    fn weight(m: proj Mark) [] -> Int {
+    fn weight(m: Mark in ?root) [] -> Int {
         return when m {
             is Dot { 1 }
             is Line { m.to - m.from }
@@ -322,7 +322,7 @@ export struct Line {
 }
 
 export type Mark = Dot | Line {
-    fn weight(m: proj Mark) [] -> Int {
+    fn weight(m: Mark in ?root) [] -> Int {
         return when m {
             is Dot { 1 }
             is Line { m.to - m.from }
@@ -335,7 +335,7 @@ export struct Tick {}
 export struct Tock {}
 
 type Beat = Tick | Tock {
-    fn length(b: proj Beat) [] -> Int {
+    fn length(b: Beat in ?root) [] -> Int {
         return 1
     }
 }

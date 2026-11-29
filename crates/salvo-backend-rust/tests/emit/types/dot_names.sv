@@ -39,7 +39,7 @@ fn label(t: Str) -> Str {
     return "plain ${t}"
 }
 
-//~ emits(main.rs): pub fn label__EnvironmentTagStr(
+//~ emits(main.rs): pub fn label__EnvironmentTagStr_(
 fn label(t: Environment.Tag Str) -> Str {
     return "tagged ${t}"
 }

@@ -96,12 +96,9 @@ export fn filter<It canbe linear, T, [E]>(
     it: Mut It,
     keep: (T) [E] -> Bool,
     ?Next<It, T, [E]>
-) -> Mut List<proj T> holds proj(it)
+) -> Mut List<T>
 => it: Mut, keep {
-    // `holds proj(it)` is the written lend: a generic body cannot show the
-    // analysis that an element of an opaque iterator is stored, so the
-    // signature says it.
-    let out: Mut List<proj T> = Mut List()
+    let out: Mut List<T> = Mut List()
     for x in it {
         if keep(x) {
             add(out, x)
@@ -149,10 +146,42 @@ export fn map<T, U, [E]>(list: List<T>, f: (T) [E] -> U) -> Mut List<U> => list,
     return out
 }
 
-// [filter] over a list itself: `filter(xs, keep)` is `filter(iter(xs),
-// keep)`, and its answer borrows from `xs`.
-export platform fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<proj T> holds proj(list)
-=> list, keep
+// [filter] over a list itself: the elements of `list` that `keep`
+// accepts, in order, as projections of `list`'s own elements.
+//
+// The answer is a **view** of `list`: it holds the elements themselves, not
+// copies, so a change to `list`'s shape poisons it, as it would a single
+// projection. Over a list of `Mut` elements each kept element is a writable
+// projection, a place in `list`: a write through one writes `list`, and
+// leaves the others standing. Over a list that already holds projections
+// (another `filter`'s answer, say), the kept elements are those same
+// projections, in the same root.
+//
+// ```
+// struct Player canbe Mut { name: Str, hp: Int }
+//
+// fn heal_the_hurt(squad: Mut List<Mut Player>) -> None {
+//     let hurt = filter(squad, (p) -> p.hp < 5)    // Mut List<Mut Player in squad>
+//     for p in hurt {
+//         p.hp = 10                                  // writes squad's element
+//     }
+// }
+// ```
+//
+// @param list  the list; nothing of it is copied
+// @param keep  answers `true` for an element to keep
+// @returns     the kept elements, borrowed from `list`
+// @compilerrules [proj-type-arg, proj-handle, proj-type-var]
+export fn filter<T, [E]>(list: List<T>, keep: (T) [E] -> Bool) -> Mut List<T in list>
+=> list, keep {
+    let out: Mut List<T in list> = Mut List()
+    for x in list {
+        if keep(x) {
+            add(out, x)
+        }
+    }
+    return out
+}
 
 // [reduce] over a list itself: `reduce(xs, init, f)` is
 // `reduce(iter(xs), init, f)`.
@@ -245,6 +274,11 @@ export fn drop<T>(value: T) [] -> None => !value {
     // the instantiation ban, which is exactly the protection.
 }
 
+// Roots declared on every adaptor below: each keeps a fn value over its
+// source (`step`, and the callback where it has one) past the call, so the
+// struct declares the source's roots, the iterator's own (`i`) apart from
+// its elements' (`e`), and its members are handed them per call.
+
 // ===== lazy adaptors =====
 //
 // Each adaptor is a struct holding the source iterator and the source's
@@ -256,22 +290,27 @@ export fn drop<T>(value: T) [] -> None => !value {
 
 // The iterator [mapping] answers: the elements of its source, each passed
 // through a function as it is reached.
-// @compilerrules [seq-lazy]
-export struct Mapping<It canbe linear, T, U, [E]> : Next<self, U, [E]> canbe Mut {
-    src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
-    f: (x: T) [E] -> U
+//
+// Its roots are the source iterator's own (`i`), its elements' (`e`) and
+// its results' (`u`): a function answering the element itself hands out
+// the source's places, so `u` is the elements' root; one answering a
+// scalar or a value of its own leaves `u` as `None`.
+// @compilerrules [seq-lazy, proj-struct-rooted-field]
+export struct Mapping<It canbe linear, T, U, [E]>(i, e, u) : Next<self, U in u, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    f: (x: T in e) [E] -> U in u
 }
 
 // Pulls the next element from the source and answers it mapped.
-export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It, T, U, [E]>) [E] -> Emitted U | Finished => m: Mut {
+export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> Emitted (U in ?u) | Finished => m: Mut {
     let step = m.step
     let x = step(m.src)
     if x is Finished {
         return finished()
     }
     let f = m.f
-    let y: U = f(x)
+    let y = f(x)
     return emitted(y)
 }
 
@@ -286,15 +325,30 @@ export fn next<It canbe linear, T, U, [E]>(m: Mut Mapping<It, T, U, [E]>) [E] ->
 // }
 // ```
 //
+// A function answering the element it is given hands out the source's own
+// places, which a loop may write through:
+//
+// ```
+// struct Player canbe Mut { name: Str, hp: Int }
+//
+// fn heal(squad: Mut List<Mut Player>) -> None {
+//     for p in mapping(iter(squad), (q) -> q) {
+//         p.hp = 2                                     // writes squad's element
+//     }
+// }
+// ```
+//
 // @param it  the source, which the adaptor takes over (see [detach])
-// @param f   the function applied to each element
-// @compilerrules [seq-lazy]
+// @param f   the function applied to each element; what it answers is in
+//            the adaptor's third root, the elements' when it answers the
+//            element, `None` when it answers a value of its own
+// @compilerrules [seq-lazy, proj-struct-rooted-field]
 export fn mapping<It canbe linear, T, U, [E]>(
-    it: It,
-    f: (x: T) [E] -> U,
-    ?Next<It, T, [E]>
-) [] -> Mut Mapping<It, T, U, [E]> => !it, !f {
-    return Mut Mapping<It, T, U, [E]> { src: it, step: copy(next), f: f }
+    it: It(?i),
+    f: (x: T in ?e) [E] -> U in ?u,
+    ?Next<It, T in ?e, [E]>
+) [] -> Mut Mapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !f {
+    return Mut Mapping<It, T, U, [E]>(i, e, u) { src: it, step: copy(next), f: f }
 }
 
 // Ends a [Mapping] and answers its source, at the position it reached.
@@ -302,22 +356,22 @@ export fn mapping<It canbe linear, T, U, [E]>(
 // This is how a caller reads on past an adaptor, and how an adaptor over a
 // source that must be closed is ended: `close(detach(m))`.
 // @compilerrules [seq-lazy, linear-container]
-export fn detach<It canbe linear, T, U, [E]>(it: Mapping<It, T, U, [E]>) [] -> It => !it {
+export fn detach<It canbe linear, T, U, [E]>(it: Mapping<It, T, U, [E]>(?i, ?e, ?u)) [] -> It(?i) => !it {
     return it.src
 }
 
 // The iterator [filtering] answers: the elements of its source that a
 // predicate accepts.
 // @compilerrules [seq-lazy]
-export struct Filtering<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
-    src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
-    keep: (x: T) [E] -> Bool
+export struct Filtering<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    keep: (x: T in e) [E] -> Bool
 }
 
 // Pulls elements from the source until the predicate accepts one, and
 // answers it.
-export fn next<It canbe linear, T, [E]>(t: Mut Filtering<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut Filtering<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     let step = t.step
     let keep = t.keep
     while true {
@@ -346,11 +400,11 @@ export fn next<It canbe linear, T, [E]>(t: Mut Filtering<It, T, [E]>) [E] -> Emi
 // @param keep  answers `true` for an element to emit
 // @compilerrules [seq-lazy]
 export fn filtering<It canbe linear, T, [E]>(
-    it: It,
-    keep: (x: T) [E] -> Bool,
-    ?Next<It, T, [E]>
-) [] -> Mut Filtering<It, T, [E]> => !it, !keep {
-    return Mut Filtering<It, T, [E]> { src: it, step: copy(next), keep: keep }
+    it: It(?i),
+    keep: (x: T in ?e) [E] -> Bool,
+    ?Next<It, T in ?e, [E]>
+) [] -> Mut Filtering<It, T, [E]>(?i, ?e) => !it, !keep {
+    return Mut Filtering<It, T, [E]>(i, e) { src: it, step: copy(next), keep: keep }
 }
 
 // Ends a [Filtering] and answers its source, at the position it reached.
@@ -358,21 +412,21 @@ export fn filtering<It canbe linear, T, [E]>(
 // This is how a caller reads on past an adaptor, and how an adaptor over a
 // source that must be closed is ended: `close(detach(f))`.
 // @compilerrules [seq-lazy, linear-container]
-export fn detach<It canbe linear, T, [E]>(it: Filtering<It, T, [E]>) [] -> It => !it {
+export fn detach<It canbe linear, T, [E]>(it: Filtering<It, T, [E]>(?i, ?e)) [] -> It(?i) => !it {
     return it.src
 }
 
 // The iterator [taking] answers: the first few elements of its source.
 // @compilerrules [seq-lazy]
-export struct Taking<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
-    src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
+export struct Taking<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
     left: Int
 }
 
 // Answers the source's next element, or the end once enough have been
 // taken. The source is not touched after that.
-export fn next<It canbe linear, T, [E]>(t: Mut Taking<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut Taking<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     if t.left <= 0 {
         return finished()
     }
@@ -395,8 +449,8 @@ export fn next<It canbe linear, T, [E]>(t: Mut Taking<It, T, [E]>) [E] -> Emitte
 // @param it  the source, which the adaptor takes over (see [detach])
 // @param n   how many elements to emit at most; none if it is 0 or less
 // @compilerrules [seq-lazy]
-export fn taking<It canbe linear, T, [E]>(it: It, n: Int, ?Next<It, T, [E]>) [] -> Mut Taking<It, T, [E]> => !it, !n {
-    return Mut Taking<It, T, [E]> { src: it, step: copy(next), left: n }
+export fn taking<It canbe linear, T, [E]>(it: It(?i), n: Int, ?Next<It, T in ?e, [E]>) [] -> Mut Taking<It, T, [E]>(?i, ?e) => !it, !n {
+    return Mut Taking<It, T, [E]>(i, e) { src: it, step: copy(next), left: n }
 }
 
 // Ends a [Taking] and answers its source, at the position it reached.
@@ -404,23 +458,23 @@ export fn taking<It canbe linear, T, [E]>(it: It, n: Int, ?Next<It, T, [E]>) [] 
 // This is how a caller reads on past an adaptor, and how an adaptor over a
 // source that must be closed is ended: `close(detach(t))`.
 // @compilerrules [seq-lazy, linear-container]
-export fn detach<It canbe linear, T, [E]>(it: Taking<It, T, [E]>) [] -> It => !it {
+export fn detach<It canbe linear, T, [E]>(it: Taking<It, T, [E]>(?i, ?e)) [] -> It(?i) => !it {
     return it.src
 }
 
 // The iterator [taking_while] answers: the elements of its source for as
 // long as a predicate accepts them.
 // @compilerrules [seq-lazy]
-export struct TakingWhile<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
-    src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
-    keep: (x: T) [E] -> Bool
+export struct TakingWhile<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    keep: (x: T in e) [E] -> Bool
     done: Bool
 }
 
 // Answers the source's next element if the predicate accepts it, and the
 // end from the first one it refuses.
-export fn next<It canbe linear, T, [E]>(t: Mut TakingWhile<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut TakingWhile<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     if t.done {
         return finished()
     }
@@ -453,12 +507,12 @@ export fn next<It canbe linear, T, [E]>(t: Mut TakingWhile<It, T, [E]>) [E] -> E
 // @param keep  answers `true` while elements should be emitted
 // @compilerrules [seq-lazy]
 export fn taking_while<It canbe linear, T, [E]>(
-    it: It,
-    keep: (x: T) [E] -> Bool,
-    ?Next<It, T, [E]>
-) [] -> Mut TakingWhile<It, T, [E]>
+    it: It(?i),
+    keep: (x: T in ?e) [E] -> Bool,
+    ?Next<It, T in ?e, [E]>
+) [] -> Mut TakingWhile<It, T, [E]>(?i, ?e)
 => !it, !keep {
-    return Mut TakingWhile<It, T, [E]> { src: it, step: copy(next), keep: keep, done: false }
+    return Mut TakingWhile<It, T, [E]>(i, e) { src: it, step: copy(next), keep: keep, done: false }
 }
 
 // Ends a [TakingWhile] and answers its source, at the position it reached.
@@ -466,22 +520,22 @@ export fn taking_while<It canbe linear, T, [E]>(
 // This is how a caller reads on past an adaptor, and how an adaptor over a
 // source that must be closed is ended: `close(detach(t))`.
 // @compilerrules [seq-lazy, linear-container]
-export fn detach<It canbe linear, T, [E]>(it: TakingWhile<It, T, [E]>) [] -> It => !it {
+export fn detach<It canbe linear, T, [E]>(it: TakingWhile<It, T, [E]>(?i, ?e)) [] -> It(?i) => !it {
     return it.src
 }
 
 // The iterator [skipping] answers: the elements of its source after the
 // first few.
 // @compilerrules [seq-lazy]
-export struct Skipping<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
-    src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
+export struct Skipping<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
     left: Int
 }
 
 // Discards the elements still to be skipped, if any, and answers the
 // source's next element.
-export fn next<It canbe linear, T, [E]>(t: Mut Skipping<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut Skipping<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     let step = t.step
     while t.left > 0 {
         t.left = t.left - 1
@@ -508,11 +562,11 @@ export fn next<It canbe linear, T, [E]>(t: Mut Skipping<It, T, [E]>) [E] -> Emit
 // @param n   how many elements to skip; none if it is 0 or less
 // @compilerrules [seq-lazy]
 export fn skipping<It canbe linear, T, [E]>(
-    it: It,
+    it: It(?i),
     n: Int,
-    ?Next<It, T, [E]>
-) [] -> Mut Skipping<It, T, [E]> => !it, !n {
-    return Mut Skipping<It, T, [E]> { src: it, step: copy(next), left: n }
+    ?Next<It, T in ?e, [E]>
+) [] -> Mut Skipping<It, T, [E]>(?i, ?e) => !it, !n {
+    return Mut Skipping<It, T, [E]>(i, e) { src: it, step: copy(next), left: n }
 }
 
 // Ends a [Skipping] and answers its source, at the position it reached.
@@ -520,24 +574,24 @@ export fn skipping<It canbe linear, T, [E]>(
 // This is how a caller reads on past an adaptor, and how an adaptor over a
 // source that must be closed is ended: `close(detach(s))`.
 // @compilerrules [seq-lazy, linear-container]
-export fn detach<It canbe linear, T, [E]>(it: Skipping<It, T, [E]>) [] -> It => !it {
+export fn detach<It canbe linear, T, [E]>(it: Skipping<It, T, [E]>(?i, ?e)) [] -> It(?i) => !it {
     return it.src
 }
 
 // The iterator [skipping_while] answers: the elements of its source from
 // the first one a predicate refuses.
 // @compilerrules [seq-lazy]
-export struct SkippingWhile<It canbe linear, T, [E]> : Next<self, T, [E]> canbe Mut {
-    src: It
-    step: (s: Mut It) [E] -> Emitted T | Finished
-    skip: (x: T) [E] -> Bool
+export struct SkippingWhile<It canbe linear, T, [E]>(i, e) : Next<self, T in e, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    skip: (x: T in e) [E] -> Bool
     started: Bool
 }
 
 // On the first call, discards elements until the predicate refuses one
 // and answers that one; after that, answers the source's elements as they
 // come.
-export fn next<It canbe linear, T, [E]>(t: Mut SkippingWhile<It, T, [E]>) [E] -> Emitted T | Finished => t: Mut {
+export fn next<It canbe linear, T, [E]>(t: Mut SkippingWhile<It, T, [E]>(?i, ?e)) [E] -> Emitted (T in ?e) | Finished => t: Mut {
     let step = t.step
     if t.started {
         return step(t.src)
@@ -571,12 +625,12 @@ export fn next<It canbe linear, T, [E]>(t: Mut SkippingWhile<It, T, [E]>) [E] ->
 // @param skip  answers `true` for a leading element to discard
 // @compilerrules [seq-lazy]
 export fn skipping_while<It canbe linear, T, [E]>(
-    it: It,
-    skip: (x: T) [E] -> Bool,
-    ?Next<It, T, [E]>
-) [] -> Mut SkippingWhile<It, T, [E]>
+    it: It(?i),
+    skip: (x: T in ?e) [E] -> Bool,
+    ?Next<It, T in ?e, [E]>
+) [] -> Mut SkippingWhile<It, T, [E]>(?i, ?e)
 => !it, !skip {
-    return Mut SkippingWhile<It, T, [E]> { src: it, step: copy(next), skip: skip, started: false }
+    return Mut SkippingWhile<It, T, [E]>(i, e) { src: it, step: copy(next), skip: skip, started: false }
 }
 
 // Ends a [SkippingWhile] and answers its source, at the position it
@@ -585,7 +639,7 @@ export fn skipping_while<It canbe linear, T, [E]>(
 // This is how a caller reads on past an adaptor, and how an adaptor over a
 // source that must be closed is ended: `close(detach(s))`.
 // @compilerrules [seq-lazy, linear-container]
-export fn detach<It canbe linear, T, [E]>(it: SkippingWhile<It, T, [E]>) [] -> It => !it {
+export fn detach<It canbe linear, T, [E]>(it: SkippingWhile<It, T, [E]>(?i, ?e)) [] -> It(?i) => !it {
     return it.src
 }
 
@@ -604,8 +658,8 @@ export fn detach<It canbe linear, T, [E]>(it: SkippingWhile<It, T, [E]>) [] -> I
 export fn to_list<It canbe linear, T, [E]>(
     it: Mut It,
     ?Next<It, T, [E]>
-) -> Mut List<proj T> holds proj(it) => it: Mut {
-    let out: Mut List<proj T> = Mut List()
+) -> Mut List<T> => it: Mut {
+    let out: Mut List<T> = Mut List()
     for x in it {
         add(out, x)
     }
@@ -625,4 +679,38 @@ export fn count<It canbe linear, T, [E]>(it: Mut It, ?Next<It, T, [E]>) -> Int =
         n = n + 1
     }
     return n
+}
+
+// Root slots kept: `it` and `f` reach the same elements and `f` writes
+// them, so the signature hands the elements' root `?e` to both (a write
+// through `f` while `?Next` reads the walk would otherwise be two uses of
+// one root, one writing).
+
+// Drives an iterator to its end, handing each element to `f` to change in
+// place.
+//
+// The elements are places in what the iterator walks, so a write by `f`
+// lands in the source: over `iter(squad)` it changes `squad`'s own
+// elements, and over an adaptor (`taking`, `filtering`) only the elements
+// the adaptor lets through. The iterator must hand out writable elements
+// (a `Mut List<Mut Player>` walked, say); `f` runs once per element, in the
+// iterator's order.
+//
+// ```
+// struct Hero canbe Mut { name: Str, hp: Int }
+//
+// fn heal_all(squad: Mut List<Mut Hero>) -> None {
+//     each_mut(iter(squad), (h) -> { h.hp = h.hp + 10 })
+// }
+// ```
+// @param f called with each element, which it may write through
+// @compilerrules [seq-lazy, iter-yield-proj]
+export fn each_mut<It canbe linear, T, [E]>(
+    it: Mut It(?i),
+    f: (x: Mut T) [E] -> None,
+    ?Next<It, Mut T in ?e, [E]>
+) [E] -> None => it: Mut, f {
+    for x in it {
+        f(x)
+    }
 }

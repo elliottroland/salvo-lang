@@ -36,7 +36,7 @@ fn drained() [Console] -> None {
         println("n ${n}")
     }
     // Plain: the program's module declares one `close` [fn-emit-name].
-    //~ emits(main.rs): close(console, lines);
+    //~ emits(main.rs): close(console_, lines);
     close(lines)
     println("after drain")
 }

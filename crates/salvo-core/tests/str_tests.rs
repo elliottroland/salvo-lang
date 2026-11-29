@@ -193,7 +193,7 @@ fn str_opts_into_mut() {
 /// *std* file (only std may write `intrinsic`). Module `std.core.prelude`:
 /// `std.core.*` is implicitly imported, so the test source sees these names.
 const STD_PRELUDE: &str = concat!(
-    "export intrinsic type Int\nexport intrinsic type Bool\nexport intrinsic type Char\nexport intrinsic type Str canbe Mut\nexport intrinsic type List<T> canbe Mut\nexport intrinsic fn mut_str(...parts: Str[]) [] -> Mut Str => parts\nexport intrinsic fn size(str: Str) [] -> Int => str\nexport intrinsic fn append(str: Mut Str, text: Str) [] -> None => str: Mut, text\n",
+    "export intrinsic type Int\nexport intrinsic type Bool\nexport intrinsic type Char\nexport intrinsic type Str canbe Mut\nexport intrinsic type List<T> canbe Mut\nexport intrinsic fn mut_str(...parts: Array<Str>) [] -> Mut Str => parts\nexport intrinsic fn size(str: Str) [] -> Int => str\nexport intrinsic fn append(str: Mut Str, text: Str) [] -> None => str: Mut, text\n",
     // [op-equality] [op-order] What the comparison operators call.
     "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
     "export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b\n",

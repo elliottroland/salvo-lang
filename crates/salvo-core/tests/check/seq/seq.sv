@@ -58,7 +58,7 @@ struct Bag {
     items: List<Int>
 }
 
-fn iter(bag: Bag) -> Mut ListIter<Int> => bag {
+fn iter(bag: Bag) -> Mut ListIter<Int>(bag) => bag {
     return iter(bag.items)
 }
 
@@ -136,16 +136,16 @@ fn not_mut<It, T>(it: Mut It, ?next: (It) -> Emitted T | Finished) [] -> Int => 
 // would shadow std's for the cases above.)
 // The shape is std's own (`std.core.list`): the pass borrows its list, and
 // `next` emits projections of it.
-struct ListIter<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct ListIter<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn mine<T>(items: List<T>) [] -> Mut ListIter<T> => items {
+fn mine<T>(items: List<T>) [] -> Mut ListIter<T>(items) => items {
     return Mut ListIter<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut ListIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut ListIter<T>(?r)) [] -> Emitted (T in p) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()

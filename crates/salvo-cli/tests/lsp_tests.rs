@@ -420,7 +420,7 @@ fn diagnostics_hover_and_shutdown() {
         .as_str()
         .unwrap_or_else(|| panic!("hover contents not markdown: {response}"));
     assert!(
-        value.starts_with("```salvo\nproj Str\n```"),
+        value.starts_with("```salvo\nStr in xs\n```"),
         "unexpected hover type line: {value}"
     );
     assert!(
@@ -489,9 +489,9 @@ fn diagnostics_hover_and_shutdown() {
     );
 
     // [proj-type] A value whose *declared* type already leads with a `proj`
-    // gets **one**, not two: `get` answers `(proj(list) T)?`, and the
+    // gets **one**, not two: `get` answers `(T in list)?`, and the
     // fate link says the same thing the type says. Reported by
-    // `demo/heap.sv` as `proj proj T?` (the heap plan's item 3, fixed
+    // `demo/heap.sv` as `((T in _) in _)?` (the heap plan's item 3, fixed
     // 2026-09-22) — a hover-only defect, since the checker's own type was
     // right all along.
     send(
@@ -523,10 +523,10 @@ fn diagnostics_hover_and_shutdown() {
         .as_str()
         .unwrap_or_else(|| panic!("hover contents not markdown: {response}"));
     assert!(
-        value.starts_with("```salvo\nproj Str?\n```"),
-        "the borrow should be stated once: {value}"
+        value.starts_with("```salvo\n(Str in xs)?\n```"),
+        "the borrow should be stated once, with its root: {value}"
     );
-    // …and the link is still named, which is the part the type does not carry.
+    // …and the link's binding site is still named.
     assert!(
         value.contains("shares fate with `xs`"),
         "hover should still carry the fate link: {value}"
@@ -642,6 +642,60 @@ fn ownership_errors_show_beside_a_type_error() {
         moved["message"].as_str().unwrap().contains("`s` cannot be used here: it was consumed (moved) at line 10"),
         "diagnostics: {diags:?}"
     );
+}
+
+/// [diag-parse-scope] [cli-lsp] A parse error hides its own declaration's
+/// diagnostics, not its file's: the editor shows `typed`'s type error and
+/// `moved`'s use after a move beside the parse errors in `broken` and
+/// `Point`, and nothing past them from `broken` or about `Point` (which did
+/// not parse) at `uses`. The same file as `salvo analyze`'s
+/// `a_parse_error_hides_its_declaration_only`.
+#[test]
+fn a_parse_error_hides_its_declaration_only() {
+    let source = "\
+struct Point {
+    x: Int,
+    y: = 3,
+}
+
+struct Bag {
+    items: List<Int>,
+}
+
+fn broken() -> Int {
+    else z = 1
+    return z
+}
+
+fn typed() -> Int {
+    let q: Int = \"nope\"
+    return q
+}
+
+fn moved() -> Int {
+    let items = List<Int>()
+    let bag = Bag { items }
+    let n = items.size()
+    return n
+}
+
+fn uses(p: Point) -> Int {
+    return p.x
+}
+
+fn main() {
+}
+";
+    let (_lsp, _uri, params) = open_main("lsp_parse_scoped", source);
+    let diags = params["diagnostics"].as_array().unwrap();
+    let mut lines: Vec<(u64, u64)> =
+        diags.iter().map(|d| (d["range"]["start"]["line"].as_u64().unwrap(), d["severity"].as_u64().unwrap())).collect();
+    lines.sort();
+    // 0-based: the two parse errors (2, 10), the type error (15), the unused
+    // `bag` (21, a warning) and the use after a move (22).
+    assert_eq!(lines, vec![(2, 1), (10, 1), (15, 1), (21, 2), (22, 1)], "diagnostics: {diags:?}");
+    let moved = diags.iter().find(|d| d["range"]["start"]["line"] == json!(22)).unwrap();
+    assert!(moved["message"].as_str().unwrap().contains("`items` cannot be used here: it was consumed (moved)"), "diagnostics: {diags:?}");
 }
 
 #[test]
@@ -1155,6 +1209,11 @@ handler StdLog for Log {
 fn f(p: Person) [Log] {
     write(p.name)
 }
+
+fn g(p: Person) -> Int {
+    alias { age } = p
+    return age
+}
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
     let mut lsp = start(&root);
@@ -1236,6 +1295,13 @@ fn f(p: Person) [Log] {
     let location = definition(&mut lsp, 37, &uri, 28, 12);
     assert_eq!(location["range"]["start"]["line"], json!(4));
     assert_eq!(location["range"]["start"]["character"], json!(4));
+
+    // [alias] An alias's name, used and declared: the place it names, and
+    // its type.
+    let used = hover(&mut lsp, 38, &uri, 33, 12);
+    assert!(used.starts_with("```salvo\np.age: Int\n```"), "unexpected alias hover: {used}");
+    let declared = hover(&mut lsp, 39, &uri, 32, 13);
+    assert!(declared.starts_with("```salvo\np.age: Int\n```"), "unexpected alias hover: {declared}");
 
     send(
         &mut lsp.stdin,
@@ -1690,7 +1756,8 @@ fn main() [use] -> None {
         "expected the linear modifier at a use, and no `export`: {value}"
     );
 
-    // [lsp-hover-linear] A generic that may be handed an obligation says so.
+    // [lsp-hover-linear] A generic that may be handed an obligation says
+    // so.
     let value = hover(&mut lsp, 42, &uri, 10, 4);
     assert!(
         value.contains("fn hold<T canbe linear>"),
@@ -1941,10 +2008,10 @@ fn hover_works_in_a_std_shadowing_file() {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
-/// [proj-infer] [lsp-hover] The opaque lends render where they are written —
-/// on the return type, `-> Mut View<T> holds proj(xs)` — and not as a clause
-/// entry (the pre-2026-09-24 `=> proj(xs)` spelling is gone). The same holds
-/// inside a fn *type*, whose Display carries its own `… holds proj(c)`.
+/// [proj-infer] [lsp-hover] A root on a nested position of the result
+/// renders where it is written — on the return type, `-> Mut List<T in
+/// xs>` — and not again as a clause entry. The same holds inside a fn
+/// *type*, whose Display carries its own return type.
 #[test]
 fn hover_renders_the_opaque_projection_on_the_return_type() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_opaque_proj");
@@ -1952,20 +2019,20 @@ fn hover_renders_the_opaque_projection_on_the_return_type() {
     std::fs::create_dir_all(&root).unwrap();
     // Line numbers matter below; keep this source in sync with them.
     let source = "\
-struct View<T> canbe Mut {
-    items: proj List<T>,
+struct View<T>(r) canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn borrowed<T>(xs: List<T>) -> Mut View<T> holds proj(xs) => xs {
-    return Mut View<T> { items: xs, at: 0 }
+fn borrowed<T>(xs: List<T>, keep: (T) -> Bool) -> Mut List<T in xs> => xs, keep {
+    return filter(xs, keep)
 }
 
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> Int => c {
+fn total(c: List<Str>, ?pick: (c: List<Str>) -> Mut List<Str in c>) -> Int => c {
     let sum = 0
-    let p = iter(c)
-    for n in p {
-        sum = sum + n
+    let p = pick(c)
+    for s in p {
+        sum = sum + size(s)
     }
     return sum
 }
@@ -1973,8 +2040,8 @@ fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> 
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2)
-    let v = borrowed(xs)
-    println(\"${v.at}\")
+    let v = borrowed(xs, (x) -> x > 1)
+    println(\"${size(v)}\")
 }
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
@@ -1989,38 +2056,26 @@ fn main() [use] {
             }}
         }),
     );
-    // [proj-infer-fn-type] One diagnostic, and it is expected: `total`'s slot
-    // returns a bare type parameter, so its lend is inferred and the written
-    // one is spare (2026-09-26). The fixture keeps it deliberately — a written
-    // fn-type lend is the thing whose *rendering* is under test here, and hover
-    // shows what the author wrote rather than what the compiler would infer.
     let params = expect_diagnostics(&lsp.rx);
     let diags = params["diagnostics"].as_array().unwrap();
-    assert_eq!(diags.len(), 1, "diagnostics: {params}");
-    assert!(
-        diags[0]["message"]
-            .as_str()
-            .unwrap()
-            .contains("says what the signature already infers"),
-        "the only diagnostic is the spare-lend warning: {params}"
-    );
+    assert!(diags.is_empty(), "diagnostics: {params}");
 
-    // The fn declaration: annotation on the return, no `proj` clause entry.
+    // The fn declaration: the root on the return, no `in` clause entry.
     let value = hover(&mut lsp, 30, &uri, 5, 4);
     assert!(
-        value.contains("-> Mut View<T> holds proj(xs)"),
-        "expected the opaque annotation on the return type: {value}"
+        value.contains("-> Mut List<T in xs>"),
+        "expected the root on the return type: {value}"
     );
     assert!(
-        !value.contains("=> proj") && !value.contains(", proj(xs)"),
+        !value.contains("=> in") && !value.contains(", in xs"),
         "the lends must not repeat as a clause entry: {value}"
     );
 
-    // The fn type: its Display carries the annotation on its own return.
+    // The fn type: its Display carries the root on its own return.
     let value = hover(&mut lsp, 31, &uri, 9, 4);
     assert!(
-        value.contains("-> Mut It holds proj(c)"),
-        "expected the fn type's own annotation: {value}"
+        value.contains("-> Mut List<Str in c>"),
+        "expected the fn type's own root: {value}"
     );
 
     send(
@@ -3116,6 +3171,67 @@ fn go(line: Str) -> Str {
     lsp.child.wait().expect("failed to wait for salvo lsp");
 }
 
+/// [lsp-comment-end] Enter on a line that is only `//` ends the comment
+/// block: the `//` line goes and the cursor's line takes the code's
+/// indentation, whether the client left indentation (the extension's rule)
+/// or a static `// ` (an older one). A Shift+Enter line (`    // `, the
+/// extension's blank comment line) ends the block the same way, a comment
+/// line typed after it continues as usual, and text after the cursor keeps
+/// the comment going.
+#[test]
+fn on_type_formatting_ends_a_comment_block_after_an_empty_line() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_on_type_format_comment_end");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let enter = |lsp: &mut Lsp, id: i64, line: u32, character: u32| -> Value {
+        send(
+            &mut lsp.stdin,
+            json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/onTypeFormatting",
+                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character},
+                              "ch": "\n", "options": {"tabSize": 4, "insertSpaces": true}}}),
+        );
+        expect_response(&lsp.rx, id)["result"].clone()
+    };
+    let ended = "fn go() -> None {\n    // A note.\n    \n}\n";
+    // (version, text right after Enter, the cursor's line and column, case)
+    for (version, text, line, character, at) in [
+        (1, "fn go() -> None {\n    // A note.\n    //\n    \n}\n", 3, 4, "the extension's indentation"),
+        (2, "fn go() -> None {\n    // A note.\n    //\n    // \n}\n", 3, 7, "an older client's `// `"),
+        (3, "fn go() -> None {\n    // A note.\n    // \n    \n}\n", 3, 4, "a Shift+Enter line"),
+    ] {
+        set_text(&mut lsp, &uri, version, text);
+        let result = enter(&mut lsp, 10 + version, line, character);
+        let edits = result.as_array().unwrap_or_else(|| panic!("{at}: an edit: {result}"));
+        assert_eq!(edits.len(), 1, "{at}: {edits:?}");
+        assert_eq!(edits[0]["range"], json!({"start": {"line": 2, "character": 0}, "end": {"line": line, "character": character}}), "{at}");
+        assert_eq!(apply_edits(text, edits), ended, "{at}");
+    }
+    // At the top of a body, the indentation is the body's.
+    let text = "fn go() -> None {\n//\n\n}\n";
+    set_text(&mut lsp, &uri, 4, text);
+    let edits = enter(&mut lsp, 20, 2, 0);
+    assert_eq!(apply_edits(text, edits.as_array().unwrap()), "fn go() -> None {\n    \n}\n", "a comment at column 0 in a body");
+    // A comment line after a Shift+Enter blank continues as ever.
+    let text = "fn go() -> None {\n    // A note.\n    //\n    // more\n    // \n}\n";
+    set_text(&mut lsp, &uri, 5, text);
+    assert_eq!(enter(&mut lsp, 21, 4, 7), json!(null), "after text following a blank comment line");
+    // Enter between `//` and its text: the comment goes on.
+    let text = "fn go() -> None {\n    //\n    //  more\n}\n";
+    set_text(&mut lsp, &uri, 6, text);
+    assert_eq!(enter(&mut lsp, 22, 2, 7), json!(null), "text after the cursor");
+    // An empty line inside a block ends it there too: the block splits.
+    let text = "fn go() -> None {\n    // One.\n    //\n    \n    // Two.\n}\n";
+    set_text(&mut lsp, &uri, 7, text);
+    let edits = enter(&mut lsp, 23, 3, 4);
+    assert_eq!(apply_edits(text, edits.as_array().unwrap()), "fn go() -> None {\n    // One.\n    \n    // Two.\n}\n", "inside a block");
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "id": 99, "method": "shutdown", "params": null}));
+    expect_response(&lsp.rx, 99);
+    send(&mut lsp.stdin, json!({"jsonrpc": "2.0", "method": "exit", "params": null}));
+    lsp.child.wait().expect("failed to wait for salvo lsp");
+}
+
 /// [lsp-completion] Overloads of one name collapse to a single bare-prefix
 /// entry; a `//` comment offers no code completion, except inside a `[…]`
 /// reference where it offers code symbols; and the assertion builtins appear
@@ -3666,6 +3782,8 @@ fn hovering_a_type_named_constructor_shows_the_readable_name() {
         hover.contains("fn Mut Map<"),
         "constructor hover should read `fn Mut Map<…>`, got: {hover}"
     );
+    // [generic-canbe-mut] The key's `!canbe Mut` is part of the signature.
+    assert!(hover.contains("K !canbe Mut"), "expected the key's `!canbe Mut`: {hover}");
     assert!(
         !hover.contains("Mut_Map"),
         "constructor hover must not leak the canonical key `Mut_Map`: {hover}"
@@ -4191,6 +4309,30 @@ fn references_and_highlights_find_every_use() {
     assert_eq!(highlights.len(), 3, "the import and the two calls in this file: {highlights:?}");
 }
 
+// [call-union-arms] [lsp-references] A `?.` link dispatched over the kept
+// arms is checked as one copy per arm, but its text is one site: a struct
+// named in its arguments is found there once.
+#[test]
+fn references_count_a_per_arm_link_once() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_references_nav_arms");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "struct A { x: Int }\nstruct B { x: Int }\nstruct K { v: Int }\n\nfn f(a: A, k: K) -> Int {\n    return a.x\n}\n\nfn f(b: B, k: K) -> Int {\n    return b.x\n}\n\nfn g(ab: A | B | None) -> Int? {\n    return ab?.f(K { v: 1 })\n}\n";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    send(
+        &mut lsp.stdin,
+        json!({"jsonrpc": "2.0", "id": 2, "method": "textDocument/references",
+               "params": {"textDocument": {"uri": uri}, "position": {"line": 2, "character": 7},
+                          "context": {"includeDeclaration": true}}}),
+    );
+    let refs = expect_response(&lsp.rx, 2)["result"].as_array().cloned().unwrap_or_default();
+    assert_eq!(refs.len(), 4, "the declaration, the two parameters and the literal in the link: {refs:?}");
+    assert_eq!(refs.iter().filter(|l| l["range"]["start"]["line"] == json!(13)).count(), 1, "{refs:?}");
+}
+
 // [lsp-organize-imports] Duplicates and unused imports go, the rest sort; an
 // import the program needs stays.
 #[test]
@@ -4316,6 +4458,29 @@ fn renaming_a_send_member_renames_its_message_arm() {
     assert!(renamed.contains("is Inventory.Restock {"), "{renamed}");
     let diags = set_text(&mut lsp, &uri, 2, &renamed);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "the renamed program checks: {diags:?}\n{renamed}");
+}
+
+// [assign-tuple] [lsp-rename] A field named in the short form `p.(a, b)` is
+// a reference to the field: renaming from it renames the declaration and
+// every use, and renaming the declaration rewrites the short form.
+#[test]
+fn renaming_through_a_short_tuple_of_places() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_rename_field_tuple");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    let text = "struct P canbe Mut {\n    a: Int\n    b: Int\n}\n\nfn main() {\n    let p = Mut P { a: 1, b: 2 }\n    p.(a, b) = (p.b, p.a)\n}\n";
+    set_text(&mut lsp, &uri, 1, text);
+    let result = rename_at(&mut lsp, 2, &uri, 7, 7, "first");
+    let edits = result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{result}"));
+    let renamed = apply_edits(text, edits);
+    assert!(renamed.contains("    first: Int\n") && renamed.contains("    p.(first, b) = (p.b, p.first)\n"), "{renamed}");
+    set_text(&mut lsp, &uri, 2, &renamed);
+    let result = rename_at(&mut lsp, 3, &uri, 2, 4, "second");
+    let edits = result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{result}"));
+    let renamed = apply_edits(&renamed, edits);
+    assert!(renamed.contains("    p.(first, second) = (p.second, p.first)\n"), "{renamed}");
 }
 
 // [lsp-rename-more] The item name in an `import` is the declaration: rename
@@ -4615,8 +4780,8 @@ fn completion_labels(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u3
 /// proven for it, with an optional and a total read ranked by the claim.
 /// Lines 0–13 of the sources that use it.
 const SIBLING_CURSOR: &str = "\
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -4649,7 +4814,20 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 /// - `union body` [type-union-body] [fn-attached]: a fn in a named union's
 ///   body is reached as a struct body's is: go-to-definition from a call and
 ///   from the `name@Union` selector lands on it, hover shows it, and a rename
-///   moves the declaration, the calls and the selector together.
+///   moves the declaration, the calls and the selector together;
+/// - `dot call` [lsp-signature-help] [fn-uniform]: in a dot call the receiver
+///   is the first parameter, so the active parameter counts it: inside a
+///   nested dot call (the demo's `"true".eq_not_none(str.substr(pos, pos +
+///   4))` highlighted `start` at `pos + 4`), after `?.`, in a chain, through
+///   a `name@module` selector, and not in the plain call; a fn type's `->`
+///   in a parameter does not end the parameter list;
+/// - `namespace path` [lsp-completion] [mod-namespace]: after `Json.`
+///   wherever a type is written — a field type inside the namespace, a type
+///   argument, a parameter and a return type, a struct literal's name, an
+///   `is` test and a `when` arm's head — the namespace's members (a nested namespace as a module,
+///   then its own members); after the leading dot of an alias's arm inside
+///   the namespace, its siblings first (the demo's `type ParseError =
+///   .EmptyString | …`).
 #[test]
 fn the_editor_reads_type_queries_field_claims_and_union_bodies() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_reading_session");
@@ -4686,7 +4864,7 @@ fn main() {
 
     let source = format!(
         "{SIBLING_CURSOR}
-fn count(cursor: Mut Cursor) [] -> Int => cursor {{
+fn count(cursor: Mut Cursor(?r)) [] -> Int => cursor {{
     let {{ str, pos }} = cursor
     let n = 0
     while pos < size(str) - 1 {{
@@ -4713,7 +4891,7 @@ fn count(cursor: Mut Cursor) [] -> Int => cursor {{
 
     let source = format!(
         "{SIBLING_CURSOR}
-fn walk(cursor: Mut Cursor) [] -> None => cursor {{
+fn walk(cursor: Mut Cursor(?r)) [] -> None => cursor {{
     let {{ str, pos }} = cursor
     while pos < size(str) - 1 && cursor.str.re
 }}
@@ -4733,7 +4911,7 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
     // 1 struct Line { len: Int }
     // 2
     // 3 type Mark = Dot | Line {
-    // 4     fn weight(m: proj Mark) -> Int {
+    // 4     fn weight(m: Mark in ?root) -> Int {
     // 5         return 1
     // 6     }
     // 7 }
@@ -4741,7 +4919,7 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
     // 9 fn total(m: Mark) -> Int => m {
     // 10     return weight(m) + m.weight() + weight@Mark(m)
     // 11 }
-    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: proj Mark) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
+    let text = "struct Dot {}\nstruct Line { len: Int }\n\ntype Mark = Dot | Line {\n    fn weight(m: Mark in ?root) -> Int {\n        return 1\n    }\n}\n\nfn total(m: Mark) -> Int => m {\n    return weight(m) + m.weight() + weight@Mark(m)\n}\n";
     let diags = set_text(&mut lsp, &uri, 4, text);
     assert!(diags.is_empty(), "[union body] {diags:?}");
     let loc = definition(&mut lsp, 10, &uri, 10, 12);
@@ -4749,13 +4927,139 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
     let loc = definition(&mut lsp, 11, &uri, 10, 39);
     assert_eq!(loc["range"]["start"], json!({"line": 4, "character": 7}), "[union body] the selector: {loc}");
     let value = hover(&mut lsp, 12, &uri, 10, 12);
-    assert!(value.contains("fn weight(m: proj Mark) -> Int"), "[union body] {value}");
+    assert!(value.contains("fn weight(m: Mark in ?root)"), "[union body] {value}");
     let result = rename_at(&mut lsp, 13, &uri, 4, 8, "heft");
     let renamed = apply_edits(text, result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("[union body] {result}")));
-    assert!(renamed.contains("    fn heft(m: proj Mark) -> Int {"), "[union body] {renamed}");
+    assert!(renamed.contains("    fn heft(m: Mark in ?root) -> Int {"), "[union body] {renamed}");
     assert!(renamed.contains("return heft(m) + m.heft() + heft@Mark(m)"), "[union body] {renamed}");
     let diags = set_text(&mut lsp, &uri, 5, &renamed);
     assert!(diags.is_empty(), "[union body] the renamed program checks: {diags:?}\n{renamed}");
+
+    // Lines (0-based):
+    // 0 fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {
+    // 1     return b is Str && eq(a, b)
+    // 2 }
+    // 3
+    // 4 fn main() {
+    // 5     let s = "abcdef"
+    // 6     let _x = "abcd".same(s.substr(0, 0 + 4))
+    // 7     let _y = same("abcd", substr(s, 0, 4))
+    // 8     let o: Str? = s
+    // 9     let _z = o?.substr(1, 2)
+    // 10    let _w = s.substr(0, 4)?.substr(1, 2)
+    // 11    let _v = substr@string(s, 0, 4)
+    // 12 }
+    let text = "fn same(a: Str, b: Str?, ?eq: (Str, Str) -> Bool) -> Bool {\n    return b is Str && eq(a, b)\n}\n\nfn main() {\n    let s = \"abcdef\"\n    let _x = \"abcd\".same(s.substr(0, 0 + 4))\n    let _y = same(\"abcd\", substr(s, 0, 4))\n    let o: Str? = s\n    let _z = o?.substr(1, 2)\n    let _w = s.substr(0, 4)?.substr(1, 2)\n    let _v = substr@string(s, 0, 4)\n}\n";
+    let diags = set_text(&mut lsp, &uri, 6, text);
+    // Only the selector's `fn-overload-at:not-needed` warning.
+    assert!(diags.iter().all(|d| d["severity"] == json!(2)), "[dot call] {diags:?}");
+    for (id, line, character, name, want, at) in [
+        (20, 6, 39, "substr", 2, "the nested dot call's third argument"),
+        (21, 6, 34, "substr", 1, "the nested dot call's second argument"),
+        (22, 6, 29, "same", 1, "the outer dot call's argument"),
+        (23, 7, 40, "substr", 2, "the plain call's third argument"),
+        (24, 9, 26, "substr", 2, "a `?.` call"),
+        (25, 10, 37, "substr", 1, "a chained `?.` call"),
+        (26, 10, 23, "substr", 1, "the chain's first call"),
+        (27, 11, 34, "substr", 2, "a selected call"),
+    ] {
+        let help = signature_help(&mut lsp, id, &uri, line, character);
+        let label = help["signatures"][0]["label"].as_str().unwrap_or_else(|| panic!("[dot call] {at}: {help}"));
+        assert!(label.contains(&format!("fn {name}(")), "[dot call] {at}: {help}");
+        assert_eq!(help["activeParameter"], json!(want), "[dot call] {at}: {help}");
+    }
+    let help = signature_help(&mut lsp, 28, &uri, 6, 29);
+    let label = help["signatures"][0]["label"].as_str().unwrap_or_default().to_string();
+    let params: Vec<String> = help["signatures"][0]["parameters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| label[p["label"][0].as_u64().unwrap() as usize..p["label"][1].as_u64().unwrap() as usize].to_string())
+        .collect();
+    assert_eq!(params, ["a: Str", "b: Str?", "eq: (Str, Str) -> Bool"], "[dot call] a fn-typed parameter: {help}");
+
+    let text = "\
+namespace Json {
+    struct Object { value: Map<Str, Json> }
+    struct Array { value: List<Json.Object> }
+    struct Str { value: Str }
+    struct Null {}
+
+    type ParseError = .EmptyString | .UnexpectedEnd
+    struct EmptyString {}
+    struct UnexpectedEnd {}
+
+    namespace Deep {
+        struct Leaf {}
+    }
+}
+
+type Json = Json.Object | Json.Array | Json.Str | Json.Null
+
+fn wrap(items: List<Json.Array>, leaf: Json.Deep.Leaf, s: Str) -> Json.Str {
+    let j: Json = Json.Str { value: s.copy() }
+    if j is Json.Object {
+        return Json.Str { value: \"o\" }
+    }
+    return Json.Str { value: s.copy() }
+}
+
+fn kind(j: Json) -> Int {
+    return when j {
+        is Json.Object { 1 }
+        is Json.Array | Json.Str | Json.Null { 2 }
+    }
+}
+";
+    let diags = set_text(&mut lsp, &uri, 7, text);
+    assert!(diags.is_empty(), "[namespace path] {diags:?}");
+    // The cursor right after each `Json.`, before the name already written.
+    for (id, line, character, at) in [
+        (30, 2, 36, "a field type inside the namespace"),
+        (31, 17, 25, "a type argument"),
+        (32, 17, 71, "a return type"),
+        (33, 18, 23, "a struct literal's name"),
+        (34, 19, 17, "an `is` head"),
+        (35, 20, 20, "a returned struct literal"),
+        (39, 27, 16, "a `when` arm's head"),
+    ] {
+        let items = completion_items(&mut lsp, id, &uri, line, character);
+        let labels: Vec<&str> = items.iter().filter_map(|i| i["label"].as_str()).collect();
+        for want in ["Object", "Array", "Str", "Null", "ParseError", "EmptyString", "Deep"] {
+            assert!(labels.contains(&want), "[namespace path] {at}: `{want}` in {labels:?}");
+        }
+        assert!(!labels.contains(&"trim") && !labels.contains(&"Leaf"), "[namespace path] {at}: only the members: {labels:?}");
+    }
+    let items = completion_items(&mut lsp, 36, &uri, 17, 44);
+    let deep = items.iter().find(|i| i["label"] == json!("Deep")).unwrap_or_else(|| panic!("[namespace path] {items:?}"));
+    assert_eq!(deep["kind"], json!(9), "[namespace path] a nested namespace is a module: {deep}");
+    let labels: Vec<String> = completion_labels(&mut lsp, 37, &uri, 17, 49);
+    assert_eq!(labels, ["Leaf"], "[namespace path] `Json.Deep.`");
+    let items = completion_items(&mut lsp, 38, &uri, 6, 23);
+    let first: Vec<&str> = items.iter().filter(|i| i["sortText"].as_str().is_some_and(|t| t.starts_with('0'))).filter_map(|i| i["label"].as_str()).collect();
+    for want in ["EmptyString", "UnexpectedEnd", "Object", "ParseError"] {
+        assert!(first.contains(&want), "[namespace path] the leading dot's siblings first: `{want}` in {first:?}");
+    }
+    assert!(!first.contains(&"Leaf"), "[namespace path] a nested member is not a sibling: {first:?}");
+}
+
+fn completion_items(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u32) -> Vec<Value> {
+    send(
+        &mut lsp.stdin,
+        json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/completion",
+               "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character}}}),
+    );
+    let response = expect_response(&lsp.rx, id);
+    response["result"].as_array().cloned().unwrap_or_else(|| panic!("no completion list: {response}"))
+}
+
+fn signature_help(lsp: &mut Lsp, id: i64, uri: &str, line: u32, character: u32) -> Value {
+    send(
+        &mut lsp.stdin,
+        json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/signatureHelp",
+               "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character}}}),
+    );
+    expect_response(&lsp.rx, id)["result"].clone()
 }
 
 /// One editor session formatting a document and organizing its imports,
@@ -4766,7 +5070,12 @@ fn walk(cursor: Mut Cursor) [] -> None => cursor {{
 ///   document gets none, and so does one that does not parse, which is never
 ///   rewritten;
 /// - `organize imports` [lsp-organize-imports] [fmt-imports]: the sort keeps
-///   a comment with the import it is written above.
+///   a comment with the import it is written above;
+/// - `enter` [lsp-enter-indent]: Enter indents the new line to its scope, as
+///   the extension's language configuration does: inside a fn after a `}`
+///   and a blank line (the demo's TODO), in a struct body, in an open `when`
+///   arm, after a terminal head, and one less before a `}` — no edit where
+///   the client already put it, and a comment after code does not continue.
 #[test]
 fn the_editor_formats_and_organizes_imports() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_formatting_session");
@@ -4803,4 +5112,525 @@ fn the_editor_formats_and_organizes_imports() {
     let action = actions.iter().find(|a| a["title"] == json!("Organize imports")).unwrap_or_else(|| panic!("[organize imports] {actions:?}"));
     let fixed = apply_edits(text, action["edit"]["changes"][&uri].as_array().unwrap());
     assert!(fixed.starts_with("// The app.\n\n// One.\nimport extras.unit\nimport shapes.area\n\nfn main"), "[organize imports] {fixed}");
+
+    // Each new line as the client leaves it right after Enter, with nothing
+    // typed on it yet (an empty line; line 12 before its `}`).
+    // Lines (0-based):
+    // 0 struct P {
+    // 1     a: Int
+    // 2
+    // 3 }
+    // 4 fn f(x: Int?) -> Int {
+    // 5     if x is None {
+    // 6         return 0
+    // 7     }
+    // 8
+    // 9
+    // 10    when x {
+    // 11        is Int {
+    // 12 }
+    // 13    }
+    // 14    if x is Int ...
+    // 15
+    // 16    let y = x // TODO: a note
+    // 17
+    // 18 }
+    let text = "struct P {\n    a: Int\n\n}\nfn f(x: Int?) -> Int {\n    if x is None {\n        return 0\n    }\n\n\n    when x {\n        is Int {\n}\n    }\n    if x is Int ...\n\n    let y = x // TODO: a note\n\n}\n";
+    set_text(&mut lsp, &uri, 5, text);
+    let enter = |lsp: &mut Lsp, id: i64, line: u32, character: u32| -> Value {
+        send(
+            &mut lsp.stdin,
+            json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/onTypeFormatting",
+                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": character},
+                              "ch": "\n", "options": {"tabSize": 4, "insertSpaces": true}}}),
+        );
+        expect_response(&lsp.rx, id)["result"].clone()
+    };
+    for (id, line, want, at) in [
+        (10, 2, "    ", "a struct body"),
+        (11, 9, "    ", "a fn body after a `}` and a blank line"),
+        (12, 12, "        ", "before the open arm's `}`"),
+        (13, 15, "    ", "after a terminal head"),
+        (14, 17, "    ", "after a trailing comment"),
+    ] {
+        let result = enter(&mut lsp, id, line, 0);
+        let edits = result.as_array().unwrap_or_else(|| panic!("[enter] {at}: an edit: {result}"));
+        assert_eq!(edits.len(), 1, "[enter] {at}: {edits:?}");
+        assert_eq!(edits[0]["newText"], json!(want), "[enter] {at}: {edits:?}");
+        assert_eq!(edits[0]["range"]["start"], json!({"line": line, "character": 0}), "[enter] {at}: {edits:?}");
+    }
+    let text = text.replace("\n\n\n    when", "\n\n    \n    when");
+    set_text(&mut lsp, &uri, 6, &text);
+    assert_eq!(enter(&mut lsp, 15, 9, 4), json!(null), "[enter] already indented: no edit");
+}
+
+/// [proj-root-slot] [proj-local] A local whose struct type has roots hovers
+/// with them, as a written `Pair<Str, Int>(xs, ys)` would name them.
+#[test]
+fn hover_shows_a_views_roots() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_view_roots");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // Line numbers matter below; keep this source in sync with them.
+    let source = "\
+struct Pair<T, U>(a, b) {
+    first: T in a,
+    second: U in b
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List(\"a\")
+    let ys = List(1)
+    let p = Pair<Str, Int>(xs, ys) { first: get(xs, 0) ?: unreachable!(), second: get(ys, 0) ?: unreachable!() }
+    println(p.first)
+}
+";
+    std::fs::write(root.join("main.sv"), source).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    // `p` on line 10.
+    let h = hover(&mut lsp, 2, &uri, 10, 12);
+    assert!(h.starts_with("```salvo\nPair<Str, Int>(xs, ys)\n```"), "{h}");
+}
+
+/// Opens `source` as `main.sv` of a fresh project under the test's scratch
+/// directory `dir`; returns the server, the document's URI and its first
+/// diagnostics.
+fn open_main(dir: &str, source: &str) -> (Lsp, String, Value) {
+    open_project(dir, &[("main.sv", source)], "main.sv")
+}
+
+/// [fate-link] [doc-hover-narrowed] A local whose type is written hovers as
+/// that type, as `type?` reports it, whatever it was bound from: the
+/// annotation, not the fate links, is what it presents. An unwritten one
+/// bound from a kept parameter's field is a projection of it.
+#[test]
+fn hover_shows_a_locals_written_type() {
+    let source = "\
+struct Box { value: Str }
+
+fn make() -> Box? {
+    return Box { value: \"x\" }
+}
+
+fn kept() -> Int {
+    let b = make() ?: return 0
+    let key: Str = b.value
+    return key.size()
+}
+
+fn moved() -> Str {
+    let b = make() ?: return \"\"
+    let key: Str = b.value
+    return key
+}
+
+fn param_field(b: Box) -> Int {
+    let key: Str = b.value
+    let view = b.value
+    return key.size() + view.size()
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_written_type", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    let ty_line = |h: &str| h.lines().nth(1).unwrap_or("").to_string();
+    // `key` at its declaration and at its read, in each fn.
+    for (id, line, ch) in [(2, 8, 8), (3, 9, 11), (4, 14, 8), (5, 15, 11), (6, 19, 8)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(ty_line(&h), "Str", "{line}:{ch}: {h}");
+        assert!(!h.contains("shares fate"), "{line}:{ch}: {h}");
+    }
+    let h = hover(&mut lsp, 7, &uri, 20, 8);
+    assert_eq!(ty_line(&h), "Str in b.value", "{h}");
+}
+
+/// [let-in-roots] A local whose annotation names only roots hovers at the
+/// inferred type re-rooted, at its declaration and at a read.
+#[test]
+fn hover_shows_a_roots_only_annotation_re_rooted() {
+    let source = "\
+struct Box { value: Str, label: Str }
+
+fn pick(b: Box, label: Bool) -> Str in b {
+    let shown: in b = b.value
+    if label { shown = b.label }
+    return shown
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_roots_only", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    let ty_line = |h: &str| h.lines().nth(1).unwrap_or("").to_string();
+    for (id, line, ch) in [(2, 3, 8), (3, 5, 11)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(ty_line(&h), "Str in b", "{line}:{ch}: {h}");
+    }
+}
+
+/// [let-const] A `const` local hovers as its declaration reads, `const
+/// name: T`, at the declaration and at a read; a `let` beside it shows its
+/// type alone.
+#[test]
+fn hover_shows_a_const_local_as_const() {
+    let source = "\
+fn render(n: Int) -> Str {
+    const str = Mut Str(\"[\")
+    let k = n
+    str.append(\"${k}\")
+    return str
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_const_local", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    let ty_line = |h: &str| h.lines().nth(1).unwrap_or("").to_string();
+    for (id, line, ch) in [(2, 1, 11), (3, 3, 4)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(ty_line(&h), "const str: Mut Str", "{line}:{ch}: {h}");
+    }
+    let h = hover(&mut lsp, 4, &uri, 2, 8);
+    assert_eq!(ty_line(&h), "Int", "{h}");
+}
+
+/// [fate-move-mode] Where the flow pass walks no body (a fn holding a parse
+/// error or a type error) it decides no binding's mode, so one that
+/// may take ownership presents its type alone (it may well own its value),
+/// a written type is shown as written, and one that cannot take ownership
+/// (a kept parameter's field) is still a projection.
+#[test]
+fn hover_shows_no_undecided_projection() {
+    let head = "\
+struct Box { value: Str }
+
+fn make() -> Box? {
+    return Box { value: \"x\" }
+}
+
+fn moved() -> Str {
+    let b = make() ?: return \"\"
+    let key = b.value
+";
+    let broken = head.to_string() + "    let other: Str = b.value
+    return key
+    const x = 1
+}
+
+fn param_field(b: Box) -> Int {
+    let view = b.value
+    return view.size()
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_broken_file", &broken);
+    assert!(!params["diagnostics"].as_array().unwrap().is_empty(), "the parse error: {params}");
+    for (id, line, ch) in [(2, 8, 8), (3, 9, 8), (4, 10, 11)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(h.lines().nth(1), Some("Str"), "{line}:{ch}: {h}");
+    }
+    let h = hover(&mut lsp, 5, &uri, 15, 8);
+    assert_eq!(h.lines().nth(1), Some("Str in b.value"), "{h}");
+    let mistyped = head.to_string() + "    let n: Int = \"no\"
+    return key
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_hover_mistyped_fn", &mistyped);
+    assert!(!params["diagnostics"].as_array().unwrap().is_empty(), "the type error: {params}");
+    for (id, line, ch) in [(2, 8, 8), (3, 10, 11)] {
+        let h = hover(&mut lsp, id, &uri, line, ch);
+        assert_eq!(h.lines().nth(1), Some("Str"), "{line}:{ch}: {h}");
+    }
+}
+
+/// [lsp-completion] [fn-member-call] After the dot of a value of the
+/// program's own struct, its fields and the program's fns taking it first
+/// are offered — a struct with roots (`Parsing(?s)`) and a `Mut` receiver
+/// included, a fn declared further down too — and with a call already
+/// written after the dot (`parsing.|skip()`), the same list. A field's own
+/// type's fns follow its dot.
+#[test]
+fn completion_offers_uniform_calls_over_the_programs_structs() {
+    let source = "\
+struct Parsing(s) canbe Mut {
+    str: Str in s
+    pos: Int
+}
+
+fn go(parsing: Mut Parsing(?s)) -> Int {
+    parsing.skip()
+    return parsing.str.size()
+}
+
+fn skip(parsing: Mut Parsing(?s)) -> Int {
+    return parsing.pos
+}
+
+fn peek(parsing: Parsing(?s)) -> Int {
+    return parsing.pos
+}
+
+fn twice(n: Int) -> Int {
+    return n + n
+}
+";
+    let (mut lsp, uri, params) = open_main("lsp_completion_uniform", source);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    // Right after the dot of `parsing.skip()`, and inside `skip`.
+    for (id, ch) in [(2, 12), (3, 14)] {
+        let labels = completion_labels(&mut lsp, id, &uri, 6, ch);
+        for want in ["str", "pos", "skip", "peek", "go"] {
+            assert!(labels.iter().any(|l| l == want), "{want} at 7:{ch}: {labels:?}");
+        }
+        assert!(!labels.iter().any(|l| l == "twice"), "{labels:?}");
+    }
+    // After `parsing.str.`: Str's fns.
+    let labels = completion_labels(&mut lsp, 4, &uri, 7, 23);
+    for want in ["size", "char_at"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    assert!(!labels.iter().any(|l| l == "skip"), "{labels:?}");
+}
+
+/// Writes `files` (path, text) into a fresh project directory `dir` under the
+/// test's scratch directory and opens `open`, one of them; returns the
+/// server, the document's URI and its first diagnostics.
+fn open_project(dir: &str, files: &[(&str, &str)], open: &str) -> (Lsp, String, Value) {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(dir);
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    for (name, text) in files {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let source = files.iter().find(|(n, _)| *n == open).map(|(_, t)| *t).expect("the opened file");
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join(open).display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "languageId": "salvo", "version": 1, "text": source}}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    (lsp, uri, params)
+}
+
+/// [lsp-completion] [fn-uniform] [mod-import-module] [type-identity]
+/// Completion offers every function in scope where it is asked: one another
+/// module of the project exports, reached by a whole-module import or a
+/// named one (under its alias too) — a fn over a struct of yet another
+/// module, the struct imported under an alias there, included — one a std
+/// module imported whole exports, and one a dependency exports; and not one
+/// a module keeps private, nor one taking another module's struct of the
+/// same name.
+#[test]
+fn completion_offers_every_function_in_scope() {
+    let manifest = "\
+[project]
+name = \"app\"
+version = \"0.1.0\"
+
+[build]
+src = \"salvo\"
+modules = \"salvo_modules\"
+
+[dependencies]
+geo = \"0.1.0\"
+";
+    let geo_manifest = "[project]\nname = \"geo\"\nversion = \"0.1.0\"\n\n[build]\nsrc = \"salvo\"\n";
+    let geo = "\
+export struct Point {
+    x: Int
+}
+
+export fn norm(p: Point) -> Int {
+    return p.x
+}
+";
+    let shapes = "\
+export struct Square {
+    side: Int
+}
+
+export fn area(s: Square) -> Int {
+    return s.side * s.side
+}
+
+export fn corner(s: Square) -> Int {
+    return s.side
+}
+
+fn secret(s: Square) -> Int {
+    return s.side
+}
+";
+    let helpers = "\
+import shapes.Square as Sq
+
+export fn half(s: Sq) -> Int {
+    return s.side / 2
+}
+";
+    let other = "\
+export struct Square {
+    edge: Int
+}
+
+export fn perimeter(s: Square) -> Int {
+    return 4 * s.edge
+}
+";
+    // Line numbers matter below; keep this source in sync with them.
+    let main = "\
+import shapes
+import shapes.corner as tip
+import other.perimeter
+import helpers.half
+import std.time
+import geo
+
+fn main() -> None {
+    let s = Square { side: 3 }
+    let _a = s.area()
+    let _b = ar
+    let d = millis(5L)
+    let _c = d.to_millis()
+    let pt = Point { x: 1 }
+    let _e = pt.norm()
+}
+";
+    let (mut lsp, uri, params) = open_project(
+        "lsp_completion_every_fn",
+        &[
+            ("salvo.toml", manifest),
+            ("salvo_modules/geo/salvo.toml", geo_manifest),
+            ("salvo_modules/geo/salvo/geo.sv", geo),
+            ("salvo/shapes.sv", shapes),
+            ("salvo/helpers.sv", helpers),
+            ("salvo/other.sv", other),
+            ("salvo/main.sv", main),
+        ],
+        "salvo/main.sv",
+    );
+    let diags = params["diagnostics"].as_array().unwrap();
+    assert!(diags.iter().all(|d| d["message"].as_str().unwrap().contains("`ar`")), "{params}");
+    // After `s.`: the whole-module import's `area` and `corner`, the aliased
+    // `tip`, and `half` over the struct's alias; not the private `secret`,
+    // nor `perimeter` over `other.Square`.
+    let labels = completion_labels(&mut lsp, 2, &uri, 9, 15);
+    for want in ["side", "area", "corner", "tip", "half"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    for unwanted in ["secret", "perimeter", "to_millis", "norm"] {
+        assert!(!labels.iter().any(|l| l == unwanted), "{unwanted}: {labels:?}");
+    }
+    // A bare name: every fn in scope, the imported ones included.
+    let labels = completion_labels(&mut lsp, 3, &uri, 10, 15);
+    for want in ["area", "tip", "perimeter", "half", "millis", "to_millis", "norm"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    assert!(!labels.iter().any(|l| l == "secret"), "{labels:?}");
+    // After `d.`: a std module's fns, imported whole.
+    let labels = completion_labels(&mut lsp, 4, &uri, 12, 15);
+    for want in ["to_millis", "to_seconds", "times"] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    assert!(!labels.iter().any(|l| l == "area"), "{labels:?}");
+    // After `pt.`: a dependency's.
+    let labels = completion_labels(&mut lsp, 5, &uri, 14, 16);
+    assert!(labels.iter().any(|l| l == "norm"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "area"), "{labels:?}");
+}
+
+/// [effect-member-completion] [type-identity] An effect member is offered
+/// where its own effect is available, not where another module's effect of
+/// the same name is.
+#[test]
+fn completion_tells_same_named_effects_apart() {
+    let logs = "\
+export effect Log {
+    fn note(n: Int) -> None
+}
+";
+    let audit = "\
+export effect Log {
+    fn record(n: Int) -> None
+}
+";
+    // Line numbers matter below; keep this source in sync with them.
+    let main = "\
+import logs.Log
+
+fn work() [Log] -> None {
+    note(1)
+    let _x = re
+}
+";
+    let (mut lsp, uri, params) = open_project(
+        "lsp_completion_same_named_effects",
+        &[("logs.sv", logs), ("audit.sv", audit), ("main.sv", main)],
+        "main.sv",
+    );
+    let diags = params["diagnostics"].as_array().unwrap();
+    assert!(diags.iter().all(|d| d["message"].as_str().unwrap().contains("`re`")), "{params}");
+    let labels = completion_labels(&mut lsp, 2, &uri, 4, 15);
+    assert!(labels.iter().any(|l| l == "note"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "record"), "{labels:?}");
+}
+
+/// [fn-member-call] [actor-send-fn] [lsp-signature-help] After the dot of an
+/// `eff[E]`, `E`'s send members are offered first, though `E` is not an
+/// effect the fn takes: the message goes to the receiver. Another actor
+/// effect's members are not, though the fn takes that one. Signature help
+/// on the send highlights the member's own first parameter.
+#[test]
+fn completion_offers_an_addrs_send_members() {
+    let clinic = "\
+export actor effect Clinic {
+    send fn admit(n: Int)
+}
+
+export actor effect Kitchen {
+    send fn cook(n: Int)
+}
+";
+    // Line numbers matter below; keep this source in sync with them.
+    let main = "\
+import clinic.Clinic
+import clinic.Kitchen
+
+fn visit(c: eff[Clinic]) [Kitchen] -> None => c {
+    c.admit(1)
+}
+";
+    let (mut lsp, uri, params) = open_project(
+        "lsp_completion_addr_members",
+        &[("clinic.sv", clinic), ("main.sv", main)],
+        "main.sv",
+    );
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "{params}");
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 4, "character": 6}}
+        }),
+    );
+    let items = expect_response(&lsp.rx, 2)["result"].as_array().cloned().unwrap_or_default();
+    let sort = |label: &str| items.iter().find(|i| i["label"] == label).map(|i| i["sortText"].as_str().unwrap_or("").to_string());
+    let admit = sort("admit").unwrap_or_else(|| panic!("{items:?}"));
+    assert!(sort("cook").is_none(), "{items:?}");
+    // Ranked with the fns the receiver fits, ahead of the generic ones.
+    let generic = sort("copy").unwrap_or_else(|| panic!("{items:?}"));
+    assert!(admit < generic, "{admit} {generic}");
+    let help = signature_help(&mut lsp, 3, &uri, 4, 12);
+    assert_eq!(help["signatures"][0]["activeParameter"], json!(0), "{help}");
 }

@@ -4,7 +4,7 @@
 
 //--- user_variadics
 
-fn count_ints(label: Str, ...ns: Int[]) [Console] -> Int => label, ns {
+fn count_ints(label: Str, ...ns: Array<Int>) [Console] -> Int => label, ns {
     let seen = Mut List(0)
     for n in iter(ns) {
         add(seen, copy(n))
@@ -13,7 +13,7 @@ fn count_ints(label: Str, ...ns: Int[]) [Console] -> Int => label, ns {
     return size(seen)
 }
 
-fn join_strs(sep: Str, ...parts: Str[]) [Console] -> None => sep, parts {
+fn join_strs(sep: Str, ...parts: Array<Str>) [Console] -> None => sep, parts {
     let joined = Mut Str(...parts)
     println("${sep} ${joined}")
 }

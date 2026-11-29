@@ -22,14 +22,16 @@
 // [remove_first] and the other mutators accept. Whether the *elements* can be
 // changed in place is a separate question, answered by the element type: a
 // `List<Mut Counter>` has a fixed length, but each counter can be changed
-// through [at] or [update].
+// through [get] or [update].
 //
-// **Reads borrow, writes move.** [get], [first], [last] and a `for` loop
-// answer the list's own element as a read-only view: nothing is copied, and
-// the view can live no longer than the list. Write `copy(get(xs, i))` to
-// keep a value of your own. Putting an element in ([add], [insert_at], the
-// constructors) moves it into the list, and taking one out ([remove_first],
-// [remove_at], [remove_range]) moves it back out to you.
+// **Reads project, writes move.** [get], [first], [last] and a `for` loop
+// answer the list's own element as a projection: nothing is copied, the
+// projection can live no longer than the list keeps its shape, and it may be
+// written through exactly when the element type is `Mut X`. Write
+// `copy(get(xs, i))` to keep a value of your own. Putting an element in
+// ([add], [insert_at], the constructors) moves it into the list, and taking
+// one out ([remove_first], [remove_at], [remove_range]) moves it back out to
+// you.
 //
 // **Indices answer rather than fail.** Indices count from 0, and a negative
 // index is out of range rather than counted from the back. Out of range, a
@@ -44,7 +46,7 @@
 //   is known non-empty, and [first] then answers the element itself.
 //   `xs is NonEmpty` tests it; removing an element gives it up.
 // - `Idx(xs) Int`: an index proven in range for `xs`, by `i is Idx(xs)` or by
-//   walking `indices(xs)`. With one, [get] and [at] answer the element
+//   walking `indices(xs)`. With one, [get] answers the element
 //   itself, and [swap], [replace] and [update] cannot miss. Adding,
 //   swapping and writing in place keep the proof; removing gives it up.
 // - [Sorted]: established by [sort] and [mut_sort], kept by [add_sorted],
@@ -123,7 +125,7 @@
 // println("${names} ${seen}")              // [ada, grace] [linus]
 // ```
 // @compilerrules [type-canbe-mut, linear-container, platform-value-type, qual-refn-type]
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>, T> {
+export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self> {
     // Adding makes a list non-empty. `add` cannot say this itself: a function
     // that mutates may not promise back a qualifier it has never heard of,
     // and appending is exactly the operation that makes a list non-empty.
@@ -146,7 +148,7 @@ export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIt
 
     // Appending to a non-empty list keeps it non-empty (the array may be
     // empty, so it establishes nothing).
-    refn append(list: NonEmpty Mut List<T>, items: T[]) => list: +NonEmpty
+    refn append(list: NonEmpty Mut List<T>, items: Array<T>) => list: +NonEmpty
 }
 
 // Builds a list of the elements written, in order; with none, an empty list.
@@ -177,7 +179,7 @@ export fn List<T canbe linear>() [] -> List<T> {
 }
 
 // [List] with at least one element: the answer is known non-empty.
-export fn List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty List<T> => !first, !rest {
+export fn List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty List<T> => !first, !rest {
     // Nothing tests the claim at the call: `add` establishes it, by `List`'s
     // own refinement above, and `append` keeps it.
     return Mut List(first, ...rest)
@@ -201,7 +203,7 @@ export fn List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty List<T> =>
 export intrinsic fn Mut List<T canbe linear>() [] -> Mut List<T>
 
 // `Mut List` with at least one element: the answer is known non-empty.
-export fn Mut List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty Mut List<T> => !first, !rest {
+export fn Mut List<T canbe linear>(first: T, ...rest: Array<T>) [] -> NonEmpty Mut List<T> => !first, !rest {
     let list = Mut List<T>()
     list.add(first)
     list.append(rest)
@@ -224,7 +226,7 @@ export fn Mut List<T canbe linear>(first: T, ...rest: T[]) [] -> NonEmpty Mut Li
 // @param list   the list to extend
 // @param items  the array whose elements are moved onto the end
 // @compilerrules [linear-container]
-export platform fn append<T canbe linear>(list: Mut List<T>, items: T[]) [] -> None => list: Mut, !items
+export platform fn append<T canbe linear>(list: Mut List<T>, items: Array<T>) [] -> None => list: Mut, !items
 
 // Builds a list of a given size, each element computed from its index.
 //
@@ -256,19 +258,48 @@ export fn mut_list_by<T, [E]>(size: Int, init: (Int) [E] -> T) -> Mut List<T>
 
 // The element at an index, or `None` when the index is out of range.
 //
-// The element is borrowed: a read-only view of the list's own element, so
-// nothing is copied. Write `copy(get(xs, i))` to keep a value of your own,
-// and use [at] to change the element in place. An index proven in range
-// (`i is Idx(xs)`) picks the overload below, which answers the element
-// itself.
+// The element is the list's own, not a copy: the result is a projection of
+// the place `list[index]`. Reading it reads the list's element; when the
+// element type is `Mut X` (a `List<Mut Counter>`), assigning through it
+// changes the element in place. Write `copy(get(xs, i))` to keep a value of
+// your own. Reshaping the list (`add`, `remove`, `sort`, …) ends the
+// projection; see the Projections topic for using two at once. An index
+// proven in range (`i is Idx(xs)`) picks the overload below, which answers
+// the element itself. It costs O(1).
+//
+// Over a list of places, such as [filter](seq.sv#fn-filter) answers over a
+// list of `Mut` elements, the element is itself a place in the value the
+// list's elements are in, and writing through it changes that value; it
+// still costs O(1).
 //
 // ```
 // let xs = List(10, 20, 30)
-// let second = get(xs, 1)                  // 10, as an Int?
+// let second = get(xs, 1)                  // 20, as an Int?
 // let n = get(xs, 7) ?: 0                  // 0: out of range
 // ```
-// @compilerknown
-export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(list) T)? => list, index
+//
+// ```
+// struct Counter canbe Mut {
+//     n: Int
+// }
+//
+// fn bump_second(counters: List<Mut Counter>) -> None {
+//     let c = get(counters, 1) ?: return
+//     c.n = c.n + 1                        // the list's own counter changes
+// }
+// ```
+//
+// ```
+// struct Player canbe Mut { hp: Int }
+//
+// fn heal_second(squad: List<Mut Player>) -> None {
+//     let hurt = filter(squad, (p) -> p.hp < 5)
+//     let p = get(hurt, 1) ?: return
+//     p.hp = 10                            // the squad's own player changes
+// }
+// ```
+// @compilerrules [col-locate, proj-handle, rs-path, platform-proj, proj-type-arg-param]
+export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (T in list)? => list, index
 
 // `Idx`, the claim about an index, is `std.core.index`'s: one `Idx` serves
 // every container with a `size`.
@@ -289,18 +320,16 @@ export platform fn get<T canbe linear>(list: List<T>, index: Int) [] -> (proj(li
 // }
 // ```
 // @compilerrules [col-idx, fn-overload-rank, col-of-nonempty]
-// @compilerknown
-export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> proj(list) T
+export fn get<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> T in list
 => list, index {
-    // The host's read answers the element itself: going through the optional
+    // The host's position is the element itself: going through the optional
     // [get] and `!` would read a stored `None` of a `List<T?>` as absence on a
     // backend that flattens `T??` (the JVM), and trap.
     return get_at(list, index + 0)
 }
 
-// The host's read; the proven index is in range.
-// @compilerknown
-platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> proj(list) T => list, index
+// The host's locator; the proven index is in range.
+platform fn get_at<T canbe linear>(list: List<T>, index: Int) [] -> T in list => list, index
 
 // Exchanges two elements of a list, at indices proven in range.
 //
@@ -350,80 +379,42 @@ export fn swap<T>(list: Mut List<T>, i: Idx(list) Int, j: Idx(list) Int) [] -> N
 export platform fn replace<T canbe linear>(list: Mut List<T>, index: Idx(list) Int, value: T) [] -> T
 => list: Mut, index, !value
 
-// A locator is what the Rust backend renders `Ref` as: position data
+// A locator is what the Rust backend renders `Get` as: position data
 // crossing the closure boundary, materialized at the use site, which is why
-// a generic algorithm may hand out mutable handles at all.
+// a generic algorithm may hand out writable projections at all.
 // @compilerrules [rs-loc]
 
-// The accessor a generic algorithm needs to change an element in place:
-// given a container and a position, a handle to the element there.
+// The accessor a generic algorithm needs to reach an element in place:
+// given a container and a position, a projection of the element there.
 //
-// A function that asks for `?Ref<C, L, T>` stays generic over what a
+// A function that asks for `?Get<C, L, T>` stays generic over what a
 // position is (an index for a list, a key for a map, a cursor for a
 // structure of your own), and the caller, which knows the concrete
-// container, supplies `at`. The [Next] group does the same for elements;
-// this one does it for places.
+// container, supplies `get`. The projection is writable when `T` is a `Mut`
+// type. The [Next] group does the same for elements; this one does it for
+// places.
 //
 // ```
 // struct Counter canbe Mut {
 //     n: Int
 // }
 //
-// fn bump_at<C, L>(c: C, l: L, ?Ref<C, L, Counter>) -> None {
-//     let counter = at(c, l) ?: return
+// fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Counter>) -> None {
+//     let counter = get(c, l) ?: return
 //     counter.n = counter.n + 1
 // }
 //
 // fn bump_first(counters: List<Mut Counter>) -> None {
-//     bump_at(counters, 0)                 // `at` is the list's
+//     bump_at(counters, 0)                 // `get` is the list's
 // }
 // ```
-// @compilerrules [col-locate, implicit-group, ref-handle]
-export fns Ref<C, L, T> {
-    fn at(c: C, l: L) -> ref(c) Mut T?
+// @compilerrules [col-locate, implicit-group, proj-handle]
+export fns Get<C, L, T> {
+    fn get(c: C, l: L) -> (T in c)?
 }
 
-// A handle to the element at an index, through which it can be changed in
-// place, or `None` when the index is out of range.
-//
-// [get] reads and `at` handles: a handle is a position in the list, and
-// assigning to its fields changes the element where it is, with nothing
-// copied out or put back. The handle is writable when the element type is
-// `Mut X`, as in a `List<Mut Counter>`. Changing an element through it moves
-// nothing; reshaping the list (adding or removing) ends the handle. See the
-// Mutable Handles topic for using two handles at once.
-//
-// ```
-// struct Counter canbe Mut {
-//     n: Int
-// }
-//
-// fn bump_second(counters: List<Mut Counter>) -> None {
-//     let c = at(counters, 1) ?: return
-//     c.n = c.n + 1                        // the list's own counter changes
-// }
-// ```
-// @compilerrules [col-locate, ref-handle, cmp-groups, rs-path]
-// @compilerknown
-export platform fn at<T canbe linear>(list: List<T>, index: Int) [] -> ref(list) T?
-=> list, index
-
-// [at] at an index proven in range: answers the handle itself, with no
-// `None` to handle.
-// @compilerrules [col-idx, ref-handle, fn-overload-rank]
-// @compilerknown
-export fn at<T canbe linear>(list: List<T>, index: Idx(list) Int) [] -> ref(list) T
-=> list, index {
-    return at_proven(list, index + 0)
-}
-
-// The host's mint; the proven index is in range.
-// @compilerknown
-platform fn at_proven<T canbe linear>(list: List<T>, index: Int) [] -> ref(list) T
-=> list, index
-
-// Changes the element at an index proven in range, in place, by handing its
-// handle to a function.
+// Changes the element at an index proven in range, in place, by handing a
+// writable projection of it to a function.
 //
 // Nothing is copied, moved out or put back. A write in place moves no
 // boundary, so every `Idx` claim on the list survives, and a run of updates
@@ -443,11 +434,11 @@ platform fn at_proven<T canbe linear>(list: List<T>, index: Int) [] -> ref(list)
 // ```
 //
 // @param index  the position, proven in range by `Idx(list)`
-// @param f      receives the element's handle and changes it
-// @compilerrules [col-update, ref-handle, qual-preserve]
+// @param f      receives a writable projection of the element and changes it
+// @compilerrules [col-update, proj-handle, qual-preserve]
 export fn update<T, [E]>(list: List<Mut T>, index: Idx(list) Int, f: (elem: Mut T) [E] -> None) -> None
 => list: preserve Idx, index, f {
-    f(at(list, index))
+    f(get(list, index))
     return None
 }
 
@@ -638,11 +629,13 @@ export platform fn remove_last<T canbe linear>(list: Mut List<T>) [] -> T? => li
 // let ys = List(1, 2)
 // let one = first(ys)                      // 1, an Int
 // ```
-export platform fn first<T canbe linear>(list: List<T>) [] -> proj(list) T? => list
+export fn first<T canbe linear>(list: List<T>) [] -> (T in list)? => list {
+    return get(list, 0)
+}
 
 // [first] of a list known non-empty: answers the element itself.
 // @compilerrules [col-nonempty, fn-overload-rank]
-export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> proj(list) T => list {
+export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> T in list => list {
     // It delegates to `get`, not to `first`: `first@core.list(list)` would
     // pick *this* overload again (the scope selector names the module, and
     // within it a `NonEmpty` argument still ranks this one first) and recurse
@@ -650,7 +643,7 @@ export fn first<T canbe linear>(list: NonEmpty List<T>) [] -> proj(list) T => li
     return get(list, 0) ?: unreachable!()
 }
 
-// The number of elements in the list.
+// The number of elements in the list, in O(1), a list of places included.
 export platform fn size<T canbe linear>(list: List<T>) [] -> Int => list
 
 // ===== the list surface written in Salvo =====
@@ -661,7 +654,7 @@ export platform fn size<T canbe linear>(list: List<T>) [] -> Int => list
 
 // The last element, borrowed, or `None` when the list is empty.
 // @compilerrules [col-salvo]
-export fn last<T canbe linear>(list: List<T>) [] -> proj(list) T? => list {
+export fn last<T canbe linear>(list: List<T>) [] -> (T in list)? => list {
     return get(list, size(list) - 1)
 }
 
@@ -742,34 +735,49 @@ export fn remove_back_while<T canbe linear, [E]>(list: Mut List<T>, keep: (x: T)
     return remove_range(list, at, size(list))
 }
 
-// A copy of the elements from one index up to (not including) another, as
-// a new list.
+// A slice of a list: the elements from one index up to (not including)
+// another, viewed in place as an array.
 //
-// The range is clamped to the list, so a bound out of range copies what
-// there is, and an empty range copies nothing. Each element is copied with
-// its type's `copy`, found at the call site.
+// Nothing is copied: element `i` of the slice is the list's element
+// `from + i`. A slice is an `Array`, so it has a fixed size and every
+// function over arrays takes it; it lives until the list changes shape.
+// Bounds outside `0 <= from <= to <= size` trap. A copy of its own is
+// `copy(slice(xs, from, to))`.
 //
 // ```
 // let xs = List(1, 2, 3, 4)
-// let mid = sub_list(xs, 1, 3)             // [2, 3]
-// let all = sub_list(xs, -2, 99)           // [1, 2, 3, 4]
+// let mid = slice(xs, 1, 3)                // [2, 3]
+// println(size(mid))                       // 2
 // ```
-// @compilerrules [col-salvo]
-export fn sub_list<T>(list: List<T>, from: Int, to: Int, ?copy: (v: T) -> T) [] -> Mut List<T>
-=> list, from, to {
-    // A copy rather than a view: a list of borrows cannot be answered from a
-    // generic fn on the Rust backend yet, and a slice type, which is what a
-    // view would really be, does not exist.
-    let out = Mut List<T>()
-    let i = from
-    if i < 0 {
-        i = 0
-    }
-    while i < to && i < size(list) {
-        add(out, copy(get(list, i) ?: unreachable!()))
-        i = i + 1
-    }
-    return out
+// @compilerrules [col-slice, col-locate, col-index-trap]
+export intrinsic fn slice<T>(list: List<T>, from: Int, to: Int) [] -> Array<T> in list => list, from, to
+
+// [slice] of a `Mut` list: the slice may be written through, and its
+// elements replaced and rearranged ([std.core.array]'s [swap], [sort],
+// [reverse], [fill]), which changes the list; it can never be resized.
+//
+// ```
+// let xs = Mut List(4, 3, 2, 1)
+// sort(slice(xs, 0, 2))                    // xs: [3, 4, 2, 1]
+// ```
+// @compilerrules [col-slice, col-locate, col-index-trap]
+export intrinsic fn slice<T>(list: Mut List<T>, from: Int, to: Int) [] -> Mut Array<T> in list => list, from, to
+
+// The whole list as a slice: how a function written over `Array<T>` is
+// handed a list, at no cost.
+//
+// ```
+// let xs = Mut List(3, 1, 2)
+// sort(slice(xs))                          // xs: [1, 2, 3]
+// ```
+// @compilerrules [col-slice]
+export fn slice<T>(list: List<T>) [] -> Array<T> in list => list {
+    return slice(list, 0, size(list))
+}
+
+// [slice] of the whole of a `Mut` list, which may be written through.
+export fn slice<T>(list: Mut List<T>) [] -> Mut Array<T> in list => list {
+    return slice(list, 0, size(list))
 }
 
 // The index of the first element a predicate accepts, or `None`.
@@ -968,7 +976,7 @@ export fn reverse<T canbe linear>(list: Mut List<T>) [] -> None => list: Mut {
 // }
 // ```
 // @compilerrules [iter-mint, proj-field, copy-opt-in]
-export fn iter<T>(list: List<T>) [] -> Mut ListIter<T> => list {
+export fn iter<T>(list: List<T>) [] -> Mut ListIter<T>(list) => list {
     return Mut ListIter<T> { items: list, at: 0 }
 }
 
@@ -977,10 +985,10 @@ export fn iter<T>(list: List<T>) [] -> Mut ListIter<T> => list {
 // An ordinary struct with an ordinary `next`: there is no special container
 // protocol.
 // @compilerrules [iter-protocol, iter-for-native]
-export struct ListIter<T> : Next<self, proj T> canbe Mut {
+export struct ListIter<T>(l) : Next<self, T in l> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj List<T>
+    items: List<T> in l
     // The index of the next element to emit.
     at: Int
 }
@@ -992,7 +1000,7 @@ export struct ListIter<T> : Next<self, proj T> canbe Mut {
 
 // Answers the element at the iterator's position and moves past it, or the
 // end once the position is past the last element.
-export fn next<T>(p: Mut ListIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ListIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     // Out of range is the end: [get] answers `None` past the last index, so
     // the bound is read rather than remembered.
     let elem = get(p.items, p.at)
@@ -1017,23 +1025,23 @@ export fn next<T>(p: Mut ListIter<T>) [] -> Emitted (proj(p) T) | Finished => p:
 // }
 // ```
 // @compilerrules [col-reversed, proj-field]
-export fn reversed<T>(list: List<T>) [] -> Mut ListReversedIter<T> => list {
+export fn reversed<T>(list: List<T>) [] -> Mut ListReversedIter<T>(list) => list {
     return Mut ListReversedIter<T> { items: list, at: size(list) - 1 }
 }
 
 // The iterator [reversed] answers: the list, borrowed, and the index of the
 // next element to emit, counting down.
-export struct ListReversedIter<T> : Next<self, proj T> canbe Mut {
+export struct ListReversedIter<T>(l) : Next<self, T in l> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj List<T>
+    items: List<T> in l
     // The index of the next element to emit; `-1` is the end.
     at: Int
 }
 
 // Answers the element at the walk's position and moves one back, or the
 // end once the first element has been emitted.
-export fn next<T>(p: Mut ListReversedIter<T>) [] -> Emitted (proj(p) T) | Finished => p: Mut {
+export fn next<T>(p: Mut ListReversedIter<T>(?l)) [] -> Emitted (T in ?l) | Finished => p: Mut {
     // `-1` reads as `None` like any out-of-range index.
     let elem = get(p.items, p.at)
     if elem is None {
@@ -1054,11 +1062,11 @@ export fn next<T>(p: Mut ListReversedIter<T>) [] -> Emitted (proj(p) T) | Finish
 // The element is borrowed from the list being walked; the index is the
 // value's own.
 // @compilerrules [col-enumerate, fate-derived-readonly, proj-field]
-export struct Enumerated<T> {
+export struct Enumerated<T>(l) {
     // The element's index in the list.
     index: Int
     // The element, borrowed.
-    elem: proj T
+    elem: T in l
 }
 
 // A view struct, not a tuple: the element part is a borrow of the walked
@@ -1078,7 +1086,7 @@ export struct Enumerated<T> {
 // }
 // ```
 // @compilerrules [col-enumerate]
-export fn enumerate<T>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
+export fn enumerate<T>(list: List<T>) [] -> Mut ListEnumerateIter<T>(list) => list {
     return Mut ListEnumerateIter<T> { items: list, at: 0, step: 1 }
 }
 
@@ -1091,16 +1099,16 @@ export fn enumerate<T>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
 // }
 // ```
 // @compilerrules [col-enumerate]
-export fn enumerate_rev<T>(list: List<T>) [] -> Mut ListEnumerateIter<T> => list {
+export fn enumerate_rev<T>(list: List<T>) [] -> Mut ListEnumerateIter<T>(list) => list {
     return Mut ListEnumerateIter<T> { items: list, at: size(list) - 1, step: -1 }
 }
 
 // The iterator [enumerate] and [enumerate_rev] answer: the list, borrowed,
 // the index of the next element, and the direction.
-export struct ListEnumerateIter<T> : Next<self, Enumerated<T>> canbe Mut {
+export struct ListEnumerateIter<T>(l) : Next<self, Enumerated<T>(l)> canbe Mut {
     // The list being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    items: proj List<T>
+    items: List<T> in l
     // The index of the next element to emit.
     at: Int
     // `1` front to back, `-1` back to front.
@@ -1110,12 +1118,12 @@ export struct ListEnumerateIter<T> : Next<self, Enumerated<T>> canbe Mut {
 // Answers the next element with its index and moves on, or the end. The
 // emitted pair borrows the list.
 // @compilerrules [col-enumerate]
-export fn next<T>(p: Mut ListEnumerateIter<T>) [] -> Emitted Enumerated<T> | Finished holds proj(p) => p: Mut {
+export fn next<T>(p: Mut ListEnumerateIter<T>(?l)) [] -> Emitted Enumerated<T>(?l) | Finished => p: Mut {
     let elem = get(p.items, p.at)
     if elem is None {
         return finished()
     }
-    // Copied, not linked: the emitted index must survive `at`'s step below.
+    // Copied, not linked: the emitted index must survive `get`'s step below.
     let index = p.at.copy()
     p.at = p.at + p.step
     return emitted(Enumerated<T> { index: index, elem: elem })

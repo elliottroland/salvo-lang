@@ -32,12 +32,12 @@ fn main() [use] -> None {
     let i = 0
     // Value loops become block expressions with an Option result local,
     // unwrapped when the join type has no None arm.
-    //~ emits: let mut __loop_3: Option<i32> = None;
-    //~ emits: __loop_3 = Some(i32::wrapping_mul(i, 10i32));
-    //~ emits: let mut __loop_value_6 = __loop_3.unwrap();
+    //~ emits: let mut __loop__3_: Option<i32> = None;
+    //~ emits: __loop__3_ = Some(i32::wrapping_mul(i, 10i32));
+    //~ emits: let mut __loop_value__6_ = __loop__3_.unwrap();
     // `else` runs only when the loop never did.
-    //~ emits: let mut __ran_4: bool = false;
-    //~ emits: if !(__ran_4) {
+    //~ emits: let mut __ran__4_: bool = false;
+    //~ emits: if !(__ran__4_) {
     let last = while i++ < 4 {
         i * 10
     } else {
@@ -54,10 +54,10 @@ fn main() [use] -> None {
     println("never: ${never}")
 
     // `break value` assigns before breaking.
-    //~ emits: __loop_10 = Some(x);
+    //~ emits: __loop__10_ = Some(x);
     //~|                 break;
     // Optional joins keep the plain Option local (no unwrap).
-    //~ emits: let mut __loop_value_11 = __loop_10;
+    //~ emits: let mut __loop_value__11_ = __loop__10_;
     let found = for x in List(0, 1, 2, 3, 4, 5) {
         if x * x > 10 {
             break x
@@ -86,7 +86,7 @@ fn main() [use] -> None {
 
     let n = 0
     // A union-typed loop value re-wraps to the declared arm order.
-    //~ emits: } { crate::unions::Union2::U1(__v) => crate::unions::Union2::U2(__v), crate::unions::Union2::U2(__v) => crate::unions::Union2::U1(__v),
+    //~ emits: } { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U1(__v_),
     let verdict: Ok Int | Err Str = while n < 3 {
         if n == 2 {
             break ok(n)

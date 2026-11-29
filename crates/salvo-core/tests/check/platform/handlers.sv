@@ -113,17 +113,23 @@ effect Logger {
 //~ error[platform-handler:dependencies]
 platform handler LoggedClock [Logger] for Clock
 
-// [ref-handle] A `ref` result is a path into the caller's container, which
-// host code does not answer (user decision 2026-10-10): a platform handler
-// cannot implement a member returning one, restated or not.
+// [platform-proj] [proj-handle] A platform handler may implement a locator
+// member whose root has a concrete type, as a platform function may answer a
+// place in one; a root of a type parameter's type is refused.
 struct Entity canbe Mut { hp: Int }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es
 }
 
-//~ error[ref-handle:platform-handler]
 platform handler HostLender for Lender
+
+effect AnyLender {
+    //~ error[platform-proj:generic-root]
+    fn lease<C>(c: C) -> Mut Entity in c => c
+}
+
+platform handler HostAnyLender for AnyLender
 
 // [platform-handler] Generic-free: the host writes one concrete class, and a `use` site has no instance per
 // type argument to construct [backend-never-wrong].

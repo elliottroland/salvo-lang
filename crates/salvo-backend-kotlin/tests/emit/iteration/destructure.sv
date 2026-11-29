@@ -18,20 +18,20 @@ fn main() [use] -> None {
     // position, a struct by field (renamed where the pattern says so).
     let pairs: List<(Str, Int)> = List(("a", 1), ("b", 2))
     //~ emits: : kotlin.Pair<String, Int> = __emitted_
-    //~ emits: val k: String = __elem_6.first
-    //~ emits: val v: Int = __elem_6.second
+    //~ emits: val k: String = __elem__6_.first
+    //~ emits: val v: Int = __elem__6_.second
     for (k, v) in iter(pairs) {
         println("${k}=${v}")
     }
     let rows: List<Row> = List(Row { name: "x", score: 7 }, Row { name: "y", score: 8 })
-    //~ emits: val who: String = __elem_10.name
-    //~ emits: val score: Int = __elem_10.score
+    //~ emits: val who: String = __elem__10_.name
+    //~ emits: val score: Int = __elem__10_.score
     for {name: who, score} in iter(rows) {
         println("${who} ${score}")
     }
     // A binding the body assigns to is the local's own, not the element's.
     let nums: List<(Int, Int)> = List((1, 2), (3, 4))
-    //~ emits: var a: Int = __elem_14.first
+    //~ emits: var a: Int = __elem__14_.first
     for (a, b) in iter(nums) {
         a = a + b
         println("${a}")

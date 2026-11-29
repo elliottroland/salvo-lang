@@ -113,3 +113,28 @@ fn main() [use] {
 //= member: 21
 //= fn: 200
 //= pick: 7 1003
+
+//--- a_declared_fn_lending_an_array_passed_as_a_fn_value
+// A declared fn taking a writable array, and a lambda bound to a local of
+// the fn type (whose parameters are written out), passed where a fn type
+// takes one.
+fn bump(xs: Mut Array<Int>) -> None {
+    xs[0] += 1
+}
+
+fn apply(xs: Mut Array<Int>, f: (xs: Mut Array<Int>) -> None) -> None {
+    f(xs)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = array_of(1)
+    apply(xs, bump)
+    println("${xs[0]}")
+    let f: (xs: Mut Array<Int>) -> None = (ys) -> { ys[0] += 10 }
+    apply(xs, f)
+    println("${xs[0]}")
+}
+//= stdout
+//= 2
+//= 12

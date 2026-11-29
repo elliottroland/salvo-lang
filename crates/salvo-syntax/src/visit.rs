@@ -47,7 +47,7 @@ pub fn walk_fn<V: Visitor>(v: &mut V, f: &FnDecl) {
     for g in &f.generics {
         v.visit_ident(g);
     }
-    for (g, q) in &f.generic_canbe {
+    for (g, q) in f.generic_canbe.iter().chain(&f.generic_not_canbe) {
         v.visit_ident(g);
         walk_type_ref(v, q);
     }
@@ -291,7 +291,7 @@ pub fn walk_pattern<V: Visitor>(v: &mut V, p: &Pattern) {
             for f in fields {
                 v.visit_span(&f.span);
                 v.visit_ident(&f.field);
-                v.visit_ident(&f.binding);
+                walk_pattern(v, &f.binding);
             }
         }
     }
@@ -313,6 +313,7 @@ pub fn walk_stmt<V: Visitor>(v: &mut V, s: &Stmt) {
             ty,
             value,
             span,
+            ..
         } => {
             v.visit_span(span);
             walk_pattern(v, pattern);
@@ -351,6 +352,23 @@ pub fn walk_stmt<V: Visitor>(v: &mut V, s: &Stmt) {
             walk_expr(v, handler);
             for w in with_items {
                 walk_expr(v, w);
+            }
+        }
+        Stmt::Alias(a) => {
+            v.visit_span(&a.span);
+            if let Some(fields) = &a.fields {
+                for f in fields {
+                    v.visit_ident(&f.field);
+                    v.visit_ident(&f.name);
+                }
+            }
+            if let Some(name) = &a.name {
+                v.visit_ident(name);
+            }
+            walk_expr(v, &a.subject);
+            for b in &a.bound {
+                v.visit_ident(&b.name);
+                walk_expr(v, &b.place);
             }
         }
         Stmt::Rename(r) => {
@@ -628,10 +646,13 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
                 walk_expr(v, &n.value);
             }
         }
-        Expr::Index { base, index, span } => {
+        Expr::Index { base, index, to, span } => {
             v.visit_span(span);
             walk_expr(v, base);
             walk_expr(v, index);
+            if let Some(to) = to {
+                walk_expr(v, to);
+            }
         }
         Expr::Tuple { elems, span } => {
             v.visit_span(span);
@@ -715,7 +736,7 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             v.visit_span(span);
             walk_expr(v, test);
         }
-        Expr::TypeQuery { place, span } => {
+        Expr::TypeQuery { place, span } | Expr::ProjQuery { place, span } | Expr::ProjAssert { place, span, .. } => {
             v.visit_span(span);
             walk_expr(v, place);
         }
@@ -786,6 +807,12 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             }
             walk_block(v, else_block);
         }
+        // [loop-do] In source order: the body, then the condition.
+        Expr::DoWhile { body, cond, span } => {
+            v.visit_span(span);
+            walk_block(v, body);
+            walk_expr(v, cond);
+        }
         Expr::While {
             cond,
             body,
@@ -840,6 +867,10 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             }
         }
         Expr::Try { body, span } => {
+            v.visit_span(span);
+            walk_block(v, body);
+        }
+        Expr::Block { body, span, .. } => {
             v.visit_span(span);
             walk_block(v, body);
         }
@@ -1002,6 +1033,13 @@ pub fn walk_sugar<V: Visitor>(v: &mut V, sugar: &Sugar) {
             v.visit_span(span);
             walk_expr(v, base);
             walk_expr(v, reply);
+        }
+        Sugar::Fields { base, fields, span } => {
+            v.visit_span(span);
+            walk_expr(v, base);
+            for f in fields {
+                v.visit_ident(f);
+            }
         }
     }
 }

@@ -250,12 +250,21 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
     // [implicit-resolve] What fills an implicit position — `?cmp`, `?hash`,
     // a group's `next` — is a function the emitted call hands over.
     fn walk(arg: &crate::check::ImplicitArg, out: &mut HashSet<crate::DeclId>) {
-        if let crate::check::ImplicitArg::Resolved { key, nested, .. } = arg {
-            out.insert(*key);
-            // [implicit-recursive] …and what fills its own implicits.
-            for n in nested {
-                walk(n, out);
+        match arg {
+            crate::check::ImplicitArg::Resolved { key, nested, .. } => {
+                out.insert(*key);
+                // [implicit-recursive] …and what fills its own implicits.
+                for n in nested {
+                    walk(n, out);
+                }
             }
+            // [call-union-arms] …and what fills each arm of a dispatched one.
+            crate::check::ImplicitArg::Arms { arms, .. } => {
+                for (_, n) in arms {
+                    walk(n, out);
+                }
+            }
+            _ => {}
         }
     }
     for (_, args) in checked.implicit_args.iter().filter(|(k, _)| mine(k)) {
@@ -266,17 +275,6 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
     // [interp-to-str] [interp-struct] The text form an interpolation resolved
     // is a call fact like any (`calls` above, at the part's
     // `Key::INTERP_TEXT`).
-    // [interp-union] The text form of each arm of an interpolated union.
-    for (_, arms) in checked.interp_union.iter().filter(|(k, _)| mine(k)) {
-        for arm in arms {
-            if let crate::check::ArmText::Call { callee: crate::check::Callee::Fn { decl, .. }, implicits } = arm {
-                out.insert(*decl);
-                for arg in implicits {
-                    walk(arg, &mut out);
-                }
-            }
-        }
-    }
     // [iter-resolve] The `next` a `for` drives and the `iter` it mints with
     // are call facts like any (`calls` above, at the subject's
     // `Key::FOR_NEXT`/`Key::FOR_ITER`).
@@ -559,6 +557,11 @@ fn block_names<'p>(block: &'p Block, used: &mut HashSet<&'p str>) {
                 }
             }
             Stmt::Use { handler, .. } => expr_names(handler, used),
+            Stmt::Alias(a) => {
+                for b in &a.bound {
+                    expr_names(&b.place, used);
+                }
+            }
             Stmt::Expr(e) => expr_names(e, used),
             // [comptime-inline] Gone before this runs.
             Stmt::Comp(_) => {}
@@ -584,7 +587,7 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
         Expr::WhyNot { test, .. } => expr_names(test, used),
         // [type-query] [type-assert] Nothing at run time, so no module is
         // reached for them [mod-used-only].
-        Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => {}
+        Expr::TypeQuery { .. } | Expr::TypeAssert { .. } | Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => {}
         // [op-elvis] Names used on either side keep their modules reachable.
         Expr::Elvis { subject, rhs, .. } => {
             expr_names(subject, used);
@@ -617,7 +620,7 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
             used.insert(&id.name);
         }
         // [throw-try] The delimiter's body is ordinary code.
-        Expr::Try { body, .. } => block_names(body, used),
+        Expr::Try { body, .. } | Expr::Block { body, .. } => block_names(body, used),
         // [expr-escape] `return f(x)` uses `f` and `x`.
         Expr::Return { value, .. } | Expr::Break { value, .. } => {
             if let Some(v) = value {
@@ -809,6 +812,10 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
                 block_names(body, used);
             }
             block_names(else_block, used);
+        }
+        Expr::DoWhile { body, cond, .. } => {
+            block_names(body, used);
+            expr_names(cond, used);
         }
         Expr::While {
             cond,

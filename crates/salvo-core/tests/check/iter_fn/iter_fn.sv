@@ -94,7 +94,7 @@ iter fn iter(s: S2) -> Emitted Int | Finished {
     state S2Iter {
         at: Int = 0
     }
-    //~ error[struct-mut:immutable-field-assign]
+    //~ error[proj-readonly:field-write]
     s.n = 5
     return finished()
 }
@@ -241,9 +241,8 @@ iter fn iter(s: S13) -> Emitted Int | Finished {
 // `?Next<It, T>` beside it resolves against what that taught.
 //
 // Before the learning sweep ran after the arguments were typed, `next` was
-// reported as ambiguous with `It` still `?`. (The `?iter` said `holds
-// proj(c)`, which is inferred now: `proj-infer-fn-type:redundant-holds`.)
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It, ?Next<It, Int>) -> Int =>[iter] c => c {
+// reported as ambiguous with `It` still `?`.
+fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int =>[iter] c => c {
     let sum = 0
     let p = iter(c)
     for n in p {
@@ -260,11 +259,11 @@ fn go_total() -> Int {
 
 // The same function over a container with a *written* `iter`.
 struct Bag1 { items: List<Int> }
-struct BagNext : Next<self, Int> canbe Mut { items: proj List<Int>, at: Int }
-fn iter(bag: Bag1) -> Mut BagNext => bag {
+struct BagNext(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int }
+fn iter(bag: Bag1) -> Mut BagNext(bag) => bag {
     return Mut BagNext { items: bag.items, at: 0 }
 }
-fn next(p: Mut BagNext) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut BagNext(?r)) -> Emitted Int | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -322,11 +321,11 @@ fn go_bag2() -> Int {
 
 // …or by a hand-written `iter` returning the named iterator struct.
 struct Bag3 : Iter<self, Bag3Iter, Int> { items: List<Int> }
-struct Bag3Iter : Next<self, Int> canbe Mut { items: proj List<Int>, at: Int }
-fn iter(bag: Bag3) -> Mut Bag3Iter => bag {
+struct Bag3Iter(r) : Next<self, Int> canbe Mut { items: List<Int> in r, at: Int }
+fn iter(bag: Bag3) -> Mut Bag3Iter(bag) => bag {
     return Mut Bag3Iter { items: bag.items, at: 0 }
 }
-fn next(p: Mut Bag3Iter) -> Emitted Int | Finished => p: Mut {
+fn next(p: Mut Bag3Iter(?r)) -> Emitted Int | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -358,7 +357,7 @@ fn next(b: Mut Both) -> Emitted Int | Finished => b: Mut {
 // `?Iter<C, It, T>`: `for x in c` mints with the `iter` implicit and drives
 // with the `next` beside it, and a call fills the pair from whatever `C`
 // turns out to be — an `iter fn`'s minter, a named struct's, or std's own.
-fn total_spread<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
+fn total_spread<C, It>(c: C, ?Iter<C, It in ?i, Int>) -> Int => c {
     let sum = 0
     for n in c {
         sum = sum + n
@@ -379,7 +378,7 @@ fn count_it<It>(it: Mut It, ?Next<It, Int>) -> Int => it: Mut {
     }
     return n
 }
-fn count<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
+fn count<C, It>(c: C, ?Iter<C, It in ?i, Int>) -> Int => c {
     let p = iter(c)
     return count_it(p)
 }
@@ -440,7 +439,7 @@ fn go_step_result() -> None {
 
 // The struct is named by the `state` block, so a fn handing an iterator out
 // writes its type (what `-> iter T` used to fill from the body).
-fn from(c: Countdown) -> Mut CountdownIter => c {
+fn from(c: Countdown) -> Mut CountdownIter(c) => c {
     return iter(c)
 }
 fn go_from() -> Int {
@@ -449,7 +448,7 @@ fn go_from() -> Int {
     for x in from(c) {
         sum = sum + x
     }
-    let p: Mut CountdownIter = from(c)
+    let p: Mut CountdownIter(c) = from(c)
     let _s = next(p)
     return sum
 }
@@ -481,7 +480,7 @@ iter fn upto(n: Int) -> Emitted Int | Finished {
 //--- a variadic parameter
 // [iter-fn] A variadic parameter has no field to be held in.
 //~ error[iter-fn:variadic-param]
-iter fn each(...xs: Int[]) -> Emitted Int | Finished {
+iter fn each(...xs: Array<Int>) -> Emitted Int | Finished {
     state Each {}
     return finished()
 }
@@ -546,7 +545,7 @@ iter fn iter(s: S) -> Emitted Int | Finished {
 // The generated struct is named after the subject, so the subject needs a
 // name: an array, tuple or union has to be wrapped.
 //~ error[iter-fn:unnamed-param-type]
-iter fn iter(items: Int[]) -> Emitted Int | Finished {
+iter fn iter(items: Array<Int>) -> Emitted Int | Finished {
     state ItemsIter {}
     return finished()
 }
@@ -576,4 +575,51 @@ iter fn ones(n: Int) -> Emitted Int | Finished {
     //~ error[iter-fn:unnamed-state]
     state {}
     return finished()
+}
+
+//--- a pass struct names its roots
+// [iter-fn] [proj-root-slot] The pass struct's roots are the parameters it
+// borrows, by their names; a Copy scalar is held owned and roots nothing. So
+// the minter answers a view of its arguments, which `type!` checks exactly,
+// and a write to one ends the pass.
+iter fn pairs(xs: List<Int>, ys: List<Int>, n: Int) -> Emitted Int | Finished {
+    state Pairs {
+        at: Int = 0
+    }
+    if at >= n {
+        return finished()
+    }
+    at = at + 1
+    return emitted((get(xs, at) ?: 0) + (get(ys, at) ?: 0))
+}
+
+fn main() -> None {
+    let xs = List(1, 2)
+    let ys = Mut List(3, 4)
+    let p = pairs(xs, ys, 2)
+    //~ type[Mut Pairs(xs, ys)]
+    type?(p)
+    type!(p: Mut Pairs(xs, ys))
+    let _a = next(p)
+    add(ys, 5)
+    //~ proj[xs in .xs live, ys in .ys poisoned by `add(ys, …)` at line 24]
+    proj?(p)
+    //~ error[fate-poison:shared-root]
+    let _b = next(p)
+}
+
+//--- a pass struct's roots are checked exactly
+iter fn pairs(xs: List<Int>, ys: List<Int>) -> Emitted Int | Finished {
+    state Pairs {
+        at: Int = 0
+    }
+    return finished()
+}
+
+fn main() -> None {
+    let xs = List(1, 2)
+    let ys = List(3, 4)
+    let _p = pairs(xs, ys)
+    //~ error[type-assert:mismatch]
+    type!(_p: Mut Pairs(ys, xs))
 }

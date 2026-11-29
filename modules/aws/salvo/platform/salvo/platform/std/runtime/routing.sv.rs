@@ -11,7 +11,7 @@
 
 use crate::platform_std_runtime::Dyn;
 
-pub fn decode_message(addr: i32, proto: &String, payload: &Vec<u8>) -> Option<Dyn> {
+pub fn decode_message(addr: i32, proto: &str, payload: &Vec<u8>) -> Option<Dyn> {
     let d = crate::scheduler::registry().decode.get(&(addr as usize)).copied()?;
     d(proto, payload).map(|v| Dyn { v })
 }

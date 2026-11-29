@@ -54,7 +54,7 @@
 //! argument, applied after the call; an assignment through a projection,
 //! before its value), with what it spares — the acting handle, a handle to
 //! the mutated thing itself under a contents mutation [deduce-field], the
-//! handles a live `NotSame` claim proves apart [fate-elem-distinct]. A poisoned
+//! handles a live `Disjoint` claim proves apart [fate-elem-distinct]. A poisoned
 //! local is gone like a moved one (it replaces a move as the reason; a
 //! join keeps the first path's poison over a plain move); a read of it
 //! names the root and the event. A move-mode binding (`FateFacts::bound`:
@@ -157,6 +157,176 @@ pub struct FlowDiagnostic {
     /// binding behind it may take ownership) — the S1 error, as the
     /// checker words it.
     pub readonly: bool,
+    /// [proj-query] [proj-assert] Not a use: what a `proj?` or `proj!`
+    /// found of its place's roots there.
+    pub probe: Option<Probe>,
+}
+
+/// [proj-query] [proj-assert] What a probe found: the place as written, each
+/// root of its value, and — when the value itself was moved or taken — that
+/// instead; `expect` is a `proj!`'s roots.
+#[derive(Clone, Debug)]
+pub struct Probe {
+    pub shown: String,
+    pub roots: Vec<ProbeRoot>,
+    pub gone: Option<(String, Span)>,
+    pub expect: Option<Vec<String>>,
+}
+
+/// [proj-query] One root of a probed value: its name as written, where the
+/// value sits in it (` at [?]`, ` at .name`, or nothing for the whole root;
+/// ` at ?` unknown), where it sits in the value (` in .1`), and the event
+/// that poisoned it there, if one did. `out_of_scope`: a link to an earlier
+/// binding of the name, which no local is any more.
+#[derive(Clone, Debug)]
+pub struct ProbeRoot {
+    pub root: String,
+    pub place: String,
+    /// [proj-root-path] The link's path out of the root, where known: what
+    /// a `proj!` root written as a path (`t.members`) is matched against.
+    pub steps: Option<Vec<crate::place::Step>>,
+    pub event: Option<ProbeEvent>,
+    pub out_of_scope: bool,
+}
+
+/// [proj-query] What poisoned a root: `word` is the event (`mutated`,
+/// `written`, `moved`, `reassigned`), `root` the root it happened to, `at`
+/// where (its line), `text` the source the message quotes for a mutation (a
+/// call, or the handle a write went through), and `arms` whether only the value's
+/// projection arms were poisoned [fate-mixed-arm].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProbeEvent {
+    pub word: &'static str,
+    pub root: String,
+    pub at: Span,
+    pub text: Option<Span>,
+    pub arms: bool,
+}
+
+impl ProbeRoot {
+    /// Live: no event poisoned it, and it is a local in scope.
+    pub fn live(&self) -> bool {
+        self.event.is_none() && !self.out_of_scope
+    }
+}
+
+impl Probe {
+    /// The roots the value has live, by written name, each once, sorted.
+    pub fn live(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if self.gone.is_some() {
+            return out;
+        }
+        for r in self.roots.iter().filter(|r| r.live()) {
+            if !out.contains(&r.root) {
+                out.push(r.root.clone());
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// The report: each root and its state, `None` for none. `at` answers a
+    /// span's line, and its source as the message quotes it.
+    pub fn report(&self, at: &dyn Fn(Span) -> (u32, String)) -> String {
+        if let Some((what, span)) = &self.gone {
+            return format!("{what} at line {}", at(*span).0);
+        }
+        if self.roots.is_empty() {
+            return "None".to_string();
+        }
+        let shown: Vec<String> = self
+            .roots
+            .iter()
+            .map(|r| {
+                let head = format!("{}{}", r.root, r.place);
+                if r.out_of_scope {
+                    return format!("{head} out of scope");
+                }
+                let Some(e) = &r.event else { return format!("{head} live") };
+                let on = if e.arms { " on its projection arms" } else { "" };
+                let line = at(e.at).0;
+                let by = match (e.word, e.text) {
+                    ("mutated", Some(t)) => format!("`{}`", at(t).1),
+                    ("written", Some(t)) => format!("writing through `{}`", at(t).1),
+                    ("moved", _) => format!("moving `{}`", written_name(&e.root)),
+                    ("reassigned", _) => format!("reassigning `{}`", written_name(&e.root)),
+                    (word, _) => format!("`{}` {word}", written_name(&e.root)),
+                };
+                format!("{head} poisoned{on} by {by} at line {line}")
+            })
+            .collect();
+        shown.join(", ")
+    }
+
+    /// [proj-assert] A `proj!` whose roots are not the live ones, or whose
+    /// value is gone (moved, taken, moved out of): its refusal, else `None`.
+    /// A `proj?` never fails.
+    pub fn mismatch(&self, at: &dyn Fn(Span) -> (u32, String)) -> Option<Message> {
+        let expect = self.expect.as_ref()?;
+        // A value that is gone has no roots to assert, not none.
+        if self.gone.is_some() {
+            return Some(messages::proj_assert_gone(&self.shown, &self.report(at)));
+        }
+        let mut want: Vec<String> = expect.clone();
+        want.sort();
+        want.dedup();
+        let live = self.live();
+        if live == want {
+            return None;
+        }
+        // [proj-root-path] A root written as a path holds of a live root in
+        // that variable whose path runs through it, and covers it.
+        let within = |r: &ProbeRoot, w: &str| {
+            let steps = salvo_syntax::roots::root_steps(w);
+            r.root == salvo_syntax::roots::root_head(w)
+                && r.steps.as_ref().is_some_and(|p| p.len() >= steps.len() && p.iter().zip(&steps).all(|(s, w)| matches!(s, crate::place::Step::Field(f) if f == w) || matches!(s, crate::place::Step::Index(i) if i.to_string() == *w)))
+        };
+        let live_roots: Vec<&ProbeRoot> = if self.gone.is_some() { Vec::new() } else { self.roots.iter().filter(|r| r.live()).collect() };
+        if want.iter().any(|w| w.contains('.')) && want.iter().all(|w| live_roots.iter().any(|r| within(r, w))) && live_roots.iter().all(|r| want.iter().any(|w| within(r, w))) {
+            return None;
+        }
+        let list = |xs: &[String]| if xs.is_empty() { "None".to_string() } else { xs.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(" ") };
+        Some(messages::proj_assert_mismatch(&self.shown, &list(&live), &list(&want), &self.report(at)))
+    }
+}
+
+/// [proj-query] The source a probe report quotes for an event: its text
+/// with its whitespace collapsed, a call's arguments after the first
+/// shortened to `…`, and anything long cut.
+pub fn event_text(source: &str) -> String {
+    let text: String = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = text.clone();
+    if let (Some(open), true) = (text.find('('), text.ends_with(')')) {
+        let mut depth = 0usize;
+        for (i, c) in text.char_indices().skip(open + 1) {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' if depth > 0 => depth -= 1,
+                ',' if depth == 0 => {
+                    out = format!("{}, …)", &text[..i]);
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    if out.chars().count() > 40 {
+        out = format!("{}…", out.chars().take(39).collect::<String>());
+    }
+    out
+}
+
+/// [fate-partial-move] What still reads a place copied away
+/// (`PoisonUse::Copied`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CopiedSubject {
+    /// The local reporting it.
+    Local,
+    /// A `for`'s pass over the place.
+    Loop,
+    /// A handler a `use` bound over it.
+    Handler,
 }
 
 /// [fate-poison] Why a read of a value that is not moved itself is a use of
@@ -169,6 +339,17 @@ pub enum PoisonUse {
     /// [fate-move-mode] The value is the root `binding` was bound from, and
     /// the binding took ownership.
     BoundAway { binding: String },
+    /// A `for`'s next step, after `root`, which the loop walks, was `event`
+    /// inside it: the pass is a view of `root`.
+    LoopSource { root: String, event: &'static str },
+    /// [fate-held] A call through a handler a `use` bound, after `root`,
+    /// which the handler holds, was `event`.
+    Handler { root: String, event: &'static str },
+    /// [fate-partial-move] The value views `place`, whose immutable data
+    /// was then handed to a consuming position as a copy; `remedy` is the
+    /// copy written out. `subject` says what still reads it: a local, a
+    /// loop's pass, a handler.
+    Copied { subject: CopiedSubject, place: String, remedy: String },
 }
 
 /// [fate-partial-move] What a use of a partially moved value read, and
@@ -206,7 +387,7 @@ impl FlowDiagnostic {
     /// A diagnostic at `span` saying `message`, about `local`, after the
     /// move at `moved_at`; nothing else set.
     fn new(span: Span, message: Message, local: String, moved_at: Span) -> Self {
-        FlowDiagnostic { span, message: message.text, id: message.id, local, moved_at, part: None, poison: None, hole: None, readonly: false }
+        FlowDiagnostic { span, message: message.text, id: message.id, local, moved_at, part: None, poison: None, hole: None, readonly: false, probe: None }
     }
 }
 
@@ -231,6 +412,16 @@ fn poison_message(x: &str, p: &PoisonUse, at: &str) -> Message {
     match p {
         PoisonUse::BoundAway { binding } => messages::fate_move_mode_bound_away(&x, binding, &at),
         PoisonUse::Shared { root, event } => messages::fate_poison_shared_root(&x, root, event, &at),
+        PoisonUse::LoopSource { root, event } => messages::fate_poison_loop_source(&written_name(root), event, &at),
+        PoisonUse::Handler { root, event } => messages::fate_poison_handler(&written_name(root), event, &at),
+        PoisonUse::Copied { subject, place, remedy } => {
+            let subject = match subject {
+                CopiedSubject::Local => format!("`{x}` cannot be used here: it views"),
+                CopiedSubject::Loop => "this loop cannot take its next step: its pass views".to_string(),
+                CopiedSubject::Handler => "this call cannot reach its handler: the handler holds a view of".to_string(),
+            };
+            messages::fate_partial_move_viewed_copy(&subject, place, &at, remedy)
+        }
     }
 }
 
@@ -267,11 +458,22 @@ fn check_fn(f: &FnDecl, out: &mut Vec<FlowDiagnostic>) {
         w.decl_ty.insert(p.local.0.clone(), p.ty.clone());
     }
     let mut moved = Moved::default();
+    for (local, links) in &f.fate.params {
+        moved.set_links(local, Some(links));
+    }
     if w.walk_block(body, &mut moved) == Flow::FallsThrough {
         // [linear-state] Falling off the end of a member ends the activation.
         w.check_state_whole(f.fate.name_span, "end this member", &moved);
     }
     out.append(&mut w.out);
+    // [proj-query] Each probe as the walk's last visit found it: a loop's
+    // settled state.
+    let mut probes: Vec<(Span, Probe)> = w.probes.into_iter().collect();
+    probes.sort_by_key(|(s, _)| (s.expn, s.start));
+    for (span, probe) in probes {
+        let message = Message { id: "proj-query:roots", text: String::new() };
+        out.push(FlowDiagnostic { probe: Some(probe), ..FlowDiagnostic::new(span, message, String::new(), span) });
+    }
 }
 
 /// [fate-move-mode] Decides, over a declaration built with every binding
@@ -294,7 +496,14 @@ pub fn decide(decl: &Decl, out: &mut Decision) -> bool {
             w.decl_ty.insert(p.local.0.clone(), p.ty.clone());
         }
         let mut moved = Moved::default();
+        for (local, links) in &f.fate.params {
+            moved.set_links(local, Some(links));
+        }
         w.walk_block(body, &mut moved);
+        if w.spared_read {
+            out.spared.insert(f.id.clone());
+            out.spared_locals.entry(f.id.clone()).or_default().extend(w.spared_locals.iter().cloned());
+        }
         for stamp in &w.decided {
             any = true;
             out.decided.insert(*stamp);
@@ -351,6 +560,29 @@ struct Moved {
     /// with their own links (`FateFacts::narrow_binds`): a use of one is
     /// derived through these, not through its subject's storage.
     own_links: BTreeMap<String, Vec<FlowLink>>,
+    /// [fate-position] The positions of a local an event on a root it holds
+    /// a borrow of only there poisoned (`zip`'s `.1`s after a change to
+    /// `ys`): a read overlapping one is a poisoned use, any other stands.
+    poisoned_at: BTreeMap<String, Vec<(Path, Gone)>>,
+    /// [fate-position] The locals such an event spared: poisoned at a
+    /// position, or derived from a value holding the root elsewhere (an
+    /// `apart` link). A read of one stands only through this precision.
+    spared: std::collections::BTreeSet<String>,
+    /// [fate-mixed-arm] The locals of a mixed type (`Str in xs | Str`)
+    /// an event poisoned on the arms that might be projections only: the
+    /// tag test stays legal, and a read of the value narrowed to an owned
+    /// arm stands.
+    arm_poisoned: BTreeMap<String, Gone>,
+    /// [fate-poison] Each tested local's storage as it stood at its latest
+    /// `is` test or `when` on this path (`None` alive): a narrowing made by
+    /// that test starts alive, but the builder places it at the narrowed
+    /// local's first use, so an event between the test and that use
+    /// (`if h !is None { remove_front(xs, 1); h.hp = 5 }`) still reaches it.
+    at_test: BTreeMap<String, Option<Gone>>,
+    /// [proj-query] Per local, each root an event poisoned it on, with where
+    /// in the value the root sat and the event (the latest): what a probe
+    /// reports per root. Nothing else reads it.
+    root_events: BTreeMap<String, Vec<(Path, ProbeEvent)>>,
 }
 
 /// Why a local is unusable, and where it happened: moved, poisoned
@@ -411,6 +643,18 @@ impl Moved {
         self.parts.remove(local);
         self.links.remove(local);
         self.own_links.remove(local);
+        self.poisoned_at.remove(local);
+        self.spared.remove(local);
+        self.arm_poisoned.remove(local);
+        self.at_test.remove(local);
+        self.root_events.remove(local);
+        for es in self.root_events.values_mut() {
+            for (_, e) in es.iter_mut() {
+                if e.root == local {
+                    e.root = format!("{local}{GONE}");
+                }
+            }
+        }
         // A link names the variable it was made to: the checker's links are
         // by variable, so one to an earlier binding of this name (an earlier
         // iteration's `let`) is not to this one. It stays as a link to no
@@ -504,6 +748,10 @@ struct Walker<'f> {
     out: Vec<FlowDiagnostic>,
     /// Reported use spans: a read reached by several loop walks reports once.
     reported: HashSet<Span>,
+    /// [fate-poison] The pass of the loop about to be walked (`start_pass`),
+    /// and each pass's loop span, where its refusal points.
+    next_pass: Option<String>,
+    pass_spans: HashMap<String, Span>,
     /// Each local's declared type: a narrowing binding has its local's.
     decl_ty: HashMap<String, Ty>,
     /// A narrowing binding or alias of a whole local → that local.
@@ -524,6 +772,10 @@ struct Walker<'f> {
     switches: HashMap<u32, String>,
     /// Inside a lambda body: its `return` ends the lambda, not the member.
     lambdas: usize,
+    /// [fate-held] What holders gained inside the lambda bodies being
+    /// walked: a body's state is thrown away, so its stores land where the
+    /// lambda is made.
+    lambda_gains: Vec<(String, Vec<crate::check::FlowLink>)>,
     /// [linear-state] The holes reported, by exit and field: a loop's walks
     /// reach an exit more than once.
     holes: HashSet<(Span, String)>,
@@ -540,9 +792,35 @@ struct Walker<'f> {
     /// S1 errors, whose move is then not made (one mistake, one
     /// diagnostic).
     refused: HashSet<Span>,
+    /// [fate-position] A read stood only because an event poisoned another
+    /// position of the value, or a value holding the root elsewhere.
+    spared_read: bool,
+    /// [fate-position] The locals (by their storage) whose reads stood so.
+    spared_locals: std::collections::BTreeSet<String>,
+    /// [fate-mixed-arm] Each narrowing binding's narrowed type.
+    narrow_ty: HashMap<String, Ty>,
+    /// [fate-mixed-arm] Walking the subject of an `is` test or a `when`:
+    /// a read of the tag, which a change to a root leaves standing.
+    tag_read: bool,
+    /// [proj-query] [proj-assert] Each probe, by its span, as the latest walk
+    /// to reach it found it.
+    probes: HashMap<Span, Probe>,
+    /// [fate-partial-move] Poisoning for a copy of immutable data handed to
+    /// a consuming position: only what views the place itself, or a place
+    /// inside it, is ended (the place and its owner stay readable).
+    below_only: bool,
 }
 
 impl<'f> Walker<'f> {
+    /// [fate-mixed-arm] The program's view structs.
+    fn views(&self) -> &'f HashSet<String> {
+        static NONE: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+        match self.fate {
+            Some(f) => &f.view_structs,
+            None => NONE.get_or_init(HashSet::new),
+        }
+    }
+
     /// The storage a local names: itself, or the local a chain of whole
     /// narrowings and aliases leads to.
     fn storage<'a>(&'a self, local: &'a str) -> &'a str {
@@ -577,6 +855,18 @@ impl<'f> Walker<'f> {
     fn report_use(&mut self, local: &str, span: Span, moved: &Moved) -> bool {
         let Some((name, gone)) = self.moved_use(local, moved) else { return false };
         let written = written_name(self.storage(&name)).to_string();
+        // [fate-held] A `use`'s instance or handle: a call through the
+        // handler after a write to what it holds.
+        if self.fate.is_some_and(|f| f.handler_locals.contains(self.storage(&name))) {
+            let Why::Poisoned { root, event } = gone.why else { return false };
+            if !self.reported.insert(span) {
+                return true;
+            }
+            let poison = self.copied_poison(CopiedSubject::Handler, event, gone.span).unwrap_or(PoisonUse::Handler { root, event });
+            let message = poison_message(&written, &poison, "");
+            self.out.push(FlowDiagnostic { poison: Some(poison), ..FlowDiagnostic::new(span, message, written, gone.span) });
+            return true;
+        }
         if written.starts_with("__") {
             return false;
         }
@@ -587,7 +877,7 @@ impl<'f> Walker<'f> {
         // move-mode binding took: the checker's two-site messages.
         let poison = match gone.why {
             Why::Moved => None,
-            Why::Poisoned { root, event } => Some(PoisonUse::Shared { root, event }),
+            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
             Why::BoundAway { binding } => Some(PoisonUse::BoundAway { binding }),
         };
         let message = match &poison {
@@ -652,7 +942,9 @@ impl<'f> Walker<'f> {
     /// covering it, puts it back (`revive_parts`), and a sibling is not
     /// affected. Reported at the target's root as written.
     fn report_write_into(&mut self, local: &str, steps: &[Step], span: Span, moved: &Moved) {
-        if self.report_use(local, span, moved) {
+        // [fate-mixed-arm] A write through a value narrowed to an arm that
+        // holds a projection is a use of that arm, as a read is.
+        if self.report_use(local, span, moved) || self.report_arm_use(local, &Ty::Unknown, false, span, moved) || self.report_position_use(local, steps, span, moved) {
             return;
         }
         let Some((root, path)) = self.place_of(local, steps, false) else { return };
@@ -717,40 +1009,298 @@ impl<'f> Walker<'f> {
     /// [fate-poison] An event on `root` at `path`: every other local linked
     /// to it at an overlapping path [fate-field-disjoint] is poisoned. A
     /// mutation (the checker's `record_mutation`) names what it spares: the
-    /// acting handle, a handle to the mutated thing itself under a contents
-    /// mutation [deduce-field], and the handles proven apart
-    /// [fate-elem-distinct].
+    /// acting handle and the handles proven apart [fate-elem-distinct]. A
+    /// contents mutation through the owner ends a view of the mutated thing
+    /// itself, as any write does [deduce-field].
     fn poison(&self, root: &str, path: Option<&[crate::place::Step]>, event: &'static str, span: Span, m: Option<&FlowMutation>, moved: &mut Moved) {
-        let contents_only = m.is_some_and(|m| m.contents_only);
-        let victims: Vec<String> = moved
+        // Each victim with the links the event reaches.
+        let victims: Vec<(String, Vec<FlowLink>)> = moved
             .links
             .iter()
             .filter(|(v, _)| v.as_str() != root)
-            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref() == Some(v.as_str()) || m.spared.iter().any(|s| s == *v)))
-            .filter(|(_, ls)| {
-                ls.iter().any(|l| {
-                    if l.root != root || !overlaps_opt(l.path.as_deref(), path) {
-                        return false;
-                    }
-                    // A contents mutation spares an inline handle at
-                    // exactly the mutated place.
-                    if contents_only && !l.crosses {
-                        if let (Some(link), Some(ev)) = (l.path.as_deref(), path) {
-                            if !link.is_empty() && link == ev {
-                                return false;
+            .filter(|(v, _)| !m.is_some_and(|m| m.exempt.as_deref() == Some(v.as_str())))
+            .map(|(v, ls)| {
+                // [fate-held] A spared value is still poisoned through a fn
+                // value it holds the root by.
+                let spared = m.is_some_and(|m| m.spared.iter().any(|s| s == v));
+                let hit: Vec<FlowLink> = ls
+                    .iter()
+                    .filter(|l| {
+                        if l.root != root || !overlaps_opt(l.path.as_deref(), path) {
+                            return false;
+                        }
+                        if self.below_only && !matches!((path, l.path.as_deref()), (Some(ev), Some(link)) if is_prefix(ev, link)) {
+                            return false;
+                        }
+                        if l.fn_held {
+                            return true;
+                        }
+                        if spared {
+                            return false;
+                        }
+                        // A write through a handle leaves the shape of what
+                        // holds the element it lands in: a pass walking that
+                        // place, or one above it, stands.
+                        if v.starts_with(PASS) && m.is_some_and(|m| m.shape_kept) {
+                            if let (Some(link), Some(ev)) = (l.path.as_deref(), path) {
+                                if is_prefix(link, ev) {
+                                    return false;
+                                }
                             }
                         }
-                    }
-                    true
-                })
+                        true
+                    })
+                    .cloned()
+                    .collect();
+                (v.clone(), hit)
             })
-            .map(|(v, _)| v.clone())
+            .filter(|(_, hit)| !hit.is_empty())
             .collect();
-        for v in victims {
+        for (v, hit) in victims {
+            let gone = Gone { span, why: Why::Poisoned { root: root.to_string(), event } };
+            // [fate-position] A link that holds the root at one position of
+            // the value poisons that position; one that holds it nowhere
+            // poisons nothing, but the reads it spares are noted.
+            let whole = hit.iter().any(|l| !l.apart && l.at.as_ref().is_none_or(|p| p.is_empty()));
+            // [fate-mixed-arm] A value of a mixed type is poisoned on the
+            // arms that might be projections only.
+            // A held link (a view the value holds, a lending call's result)
+            // may sit in an arm whose type spells no projection: wholly.
+            let mixed = hit.iter().all(|l| !l.held) && self.decl_ty.get(self.storage(&v)).is_some_and(|t| is_mixed(t, self.views()));
+            // [proj-query] What a probe says of each root this reached.
+            let event = self.probe_event(root, event, span, whole && mixed);
             for g in self.group(&v) {
-                moved.whole.insert(g, Gone { span, why: Why::Poisoned { root: root.to_string(), event } });
+                let list = moved.root_events.entry(g.clone()).or_default();
+                for l in hit.iter().filter(|l| !l.apart) {
+                    let at: Path = l.at.clone().unwrap_or_default();
+                    match list.iter_mut().find(|(p, e)| *p == at && e.root == l.root) {
+                        Some(have) => have.1 = event.clone(),
+                        None => list.push((at, event.clone())),
+                    }
+                }
+            }
+            for g in self.group(&v) {
+                if whole && mixed {
+                    if !moved.whole.contains_key(&g) {
+                        moved.arm_poisoned.insert(g, gone.clone());
+                    }
+                    continue;
+                }
+                if whole {
+                    moved.whole.insert(g, gone.clone());
+                    continue;
+                }
+                for l in hit.iter().filter(|l| !l.apart) {
+                    let at: Path = l.at.clone().unwrap_or_default();
+                    let list = moved.poisoned_at.entry(g.clone()).or_default();
+                    // The latest event is the one named, as for a whole
+                    // poisoning.
+                    match list.iter_mut().find(|(p, _)| *p == at) {
+                        Some(e) => e.1 = gone.clone(),
+                        None => list.push((at, gone.clone())),
+                    }
+                }
+                moved.spared.insert(g);
             }
         }
+    }
+
+    /// [proj-query] The event a probe names for a poisoning of `root` by
+    /// `event` at `span`: a mutation quotes its call, or the target an
+    /// assignment wrote through.
+    fn probe_event(&self, root: &str, event: &'static str, span: Span, arms: bool) -> ProbeEvent {
+        let mut out = ProbeEvent { word: event, root: root.to_string(), at: span, text: None, arms };
+        if event == "mutated" {
+            match self.fate.and_then(|f| f.assign_targets.get(&span)) {
+                Some(&target) if self.fate.is_some_and(|f| f.assign_mutations.contains_key(&span)) => {
+                    out.word = "written";
+                    out.text = Some(target);
+                    out.at = target;
+                }
+                _ => out.text = Some(span),
+            }
+        }
+        out
+    }
+
+    /// [proj-query] [proj-assert] What a probe of `p.place` finds on this
+    /// path: the roots its type names (`p.roots`; its fate links' where the
+    /// type names none [fate-link]), each with its link at the place's path
+    /// out of its storage (a root held only at another position of the
+    /// value is not this place's), where the value sits in each, and the
+    /// event, if any, that poisoned it there; or that the value itself was
+    /// moved or taken.
+    fn probe(&self, p: &ProjProbe, moved: &Moved) -> Probe {
+        let local = p.place.root.0.as_str();
+        let mut out = Probe { shown: p.shown.clone(), roots: Vec::new(), gone: None, expect: p.expect.clone() };
+        if let Some((_, gone)) = self.moved_use(local, moved) {
+            match &gone.why {
+                Why::Moved => out.gone = Some(("moved".to_string(), gone.span)),
+                Why::BoundAway { binding } => out.gone = Some((format!("taken by `{}`", written_name(binding)), gone.span)),
+                Why::Poisoned { .. } => {}
+            }
+            if out.gone.is_some() {
+                return out;
+            }
+        }
+        let (store, path) = match self.place_of(local, &p.place.steps, false) {
+            Some(found) => found,
+            None => (self.storage(local).to_string(), p.place.steps.iter().map(place_step).collect()),
+        };
+        // [fate-partial-move] A place moved out of its storage, or holding
+        // one moved out, is gone as a value.
+        if let Some((part, span)) = moved.parts.get(&store).and_then(|ps| ps.iter().find(|(q, _)| overlaps(q, &path))) {
+            let what = if is_prefix(part, &path) { "moved".to_string() } else { format!("`{}` moved out", show_place(written_name(&store), part)) };
+            out.gone = Some((what, *span));
+            return out;
+        }
+        let links: Vec<FlowLink> = if p.place.steps.is_empty() { self.use_links(local, moved) } else { moved.links.get(&store).cloned().unwrap_or_default() };
+        let events = moved.root_events.get(&store).or_else(|| moved.root_events.get(local));
+        // [proj-query] The roots are the type's: a link to another root (a
+        // binding the value was derived through, a container it is no longer
+        // in) is not reported, and a root the type names that no link
+        // reaches is live (nothing can poison it there).
+        let named = |root: &str| p.roots.as_ref().is_none_or(|names| names.iter().any(|n| n == root || n == written_name(root)));
+        for l in links.iter().filter(|l| !l.apart && named(&l.root)) {
+            if let Some(at) = &l.at {
+                if !overlaps(at, &path) {
+                    continue;
+                }
+            }
+            let at: Path = l.at.clone().unwrap_or_default();
+            // A projection a call handed back sits at a position below the
+            // link's path the call chose (`get(xs, 0)` is `xs at [?]`): told
+            // only of a root the type names, whose value is a projection
+            // into it (a value the type says nothing about is reported by
+            // its links' paths, as they compose).
+            let below = if p.roots.is_some() && l.borrowed && l.crosses && !l.held && !matches!(l.path.as_deref().and_then(|s| s.last()), Some(crate::place::Step::Element)) { "[?]" } else { "" };
+            let place = match &l.path {
+                None => " at ?".to_string(),
+                Some(steps) if steps.is_empty() && below.is_empty() => String::new(),
+                Some(steps) => format!(" at {}{below}", show_place("", steps)),
+            };
+            // Where the root sits in the probed value: below the probed place
+            // in the storage, or nowhere in particular (it covers it).
+            let inside = match at.get(path.len()..) {
+                Some(rest) if !rest.is_empty() && is_prefix(&path, &at) => format!(" in {}", show_place("", rest)),
+                _ => String::new(),
+            };
+            let event = events.and_then(|es| {
+                es.iter().find(|(q, e)| *q == at && e.root == l.root).or_else(|| es.iter().find(|(q, e)| e.root == l.root && overlaps(q, &at))).map(|(_, e)| e.clone())
+            });
+            let root = ProbeRoot { root: written_name(&l.root).to_string(), place: format!("{place}{inside}"), steps: l.path.clone(), event, out_of_scope: l.root.ends_with(GONE) };
+            if !out.roots.iter().any(|r| r.root == root.root && r.place == root.place) {
+                out.roots.push(root);
+            }
+        }
+        for n in p.roots.iter().flatten() {
+            if !links.iter().any(|l| written_name(&l.root) == written_name(n)) {
+                out.roots.push(ProbeRoot { root: written_name(n).to_string(), place: String::new(), steps: Some(Vec::new()), event: None, out_of_scope: false });
+            }
+        }
+        out.roots.sort_by(|a, b| (&a.root, &a.place).cmp(&(&b.root, &b.place)));
+        out
+    }
+
+    /// [fate-position] A read of `local` that stands only by per-position or
+    /// per-arm precision (`Decision::spared`).
+    fn note_spared(&mut self, local: &str) {
+        self.spared_read = true;
+        let s = self.storage(local).to_string();
+        self.spared_locals.insert(s);
+    }
+
+    /// [fate-mixed-arm] A read of `local`, a value of a mixed type a change
+    /// to a root poisoned on its projection arms: it stands when it reads
+    /// the tag (an `is` test, a `when`'s subject), or when the local is
+    /// narrowed to arms that hold no projection (the read's own type says
+    /// so, for a whole read); otherwise it is the poisoned use. Whether it
+    /// reported.
+    fn report_arm_use(&mut self, local: &str, read_ty: &Ty, whole: bool, span: Span, moved: &Moved) -> bool {
+        let Some(gone) = moved.arm_poisoned.get(local).or_else(|| moved.arm_poisoned.get(self.storage(local))).cloned() else {
+            return false;
+        };
+        // A read that stands only by this precision is noted, as a spared
+        // position's is: a backend whose projections are borrows cannot keep
+        // the value across the change ([fate-position], `Decision::spared`).
+        if self.tag_read && whole {
+            self.note_spared(local);
+            return false;
+        }
+        let narrowed = self.narrow_ty.get(local).or_else(|| self.decl_ty.get(local));
+        let views = self.views();
+        if narrowed.is_some_and(|t| !holds_proj(t, views)) || (whole && !holds_proj(read_ty, views)) {
+            self.note_spared(local);
+            return false;
+        }
+        let written = written_name(self.storage(local)).to_string();
+        if written.starts_with("__") {
+            return false;
+        }
+        if !self.reported.insert(span) {
+            return true;
+        }
+        let poison = match gone.why {
+            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            _ => None,
+        };
+        let message = match &poison {
+            Some(p) => poison_message(&written, p, ""),
+            None => messages::flow_use_after_move_consumed(&written, None),
+        };
+        self.out.push(FlowDiagnostic { poison, ..FlowDiagnostic::new(span, message, written, gone.span) });
+        true
+    }
+
+    /// [fate-position] A read of `steps` out of `local` that a position an
+    /// event poisoned overlaps: reported as the poisoned use it is; whether
+    /// it was. A read that overlaps none, of a local an event spared, is
+    /// noted when deciding (`Decision::spared`).
+    fn report_position_use(&mut self, local: &str, steps: &[Step], span: Span, moved: &Moved) -> bool {
+        // A binding of a projection that is a variable of its own (an
+        // `Alias`) is poisoned by its own links, at its own positions.
+        let (root, path) = self
+            .place_of(local, steps, false)
+            .unwrap_or_else(|| (self.storage(local).to_string(), steps.iter().map(place_step).collect()));
+        let hit = moved.poisoned_at.get(&root).and_then(|ps| ps.iter().find(|(p, _)| overlaps(p, &path)).map(|(_, g)| g.clone()));
+        let Some(gone) = hit else {
+            if moved.spared.contains(&root) || moved.spared.contains(self.storage(local)) {
+                let at = if moved.spared.contains(&root) { root.clone() } else { self.storage(local).to_string() };
+                self.note_spared(&at);
+            }
+            return false;
+        };
+        let written = written_name(self.storage(&root)).to_string();
+        if written.starts_with("__") {
+            return false;
+        }
+        if !self.reported.insert(span) {
+            return true;
+        }
+        let poison = match gone.why {
+            Why::Poisoned { root, event } => Some(self.shared_poison(root, event, gone.span)),
+            _ => None,
+        };
+        let message = match &poison {
+            Some(p) => poison_message(&written, p, ""),
+            None => messages::flow_use_after_move_consumed(&written, None),
+        };
+        self.out.push(FlowDiagnostic { poison, ..FlowDiagnostic::new(span, message, written, gone.span) });
+        true
+    }
+
+    /// [fate-poison] [fate-partial-move] What a poisoned read reports: the
+    /// root's event, or a copy of immutable data the read's view was handed
+    /// over as (`event` "copied", at `at`).
+    fn shared_poison(&self, root: String, event: &'static str, at: Span) -> PoisonUse {
+        self.copied_poison(CopiedSubject::Local, event, at).unwrap_or(PoisonUse::Shared { root, event })
+    }
+
+    /// [fate-partial-move] A poisoned read whose event is a copy of
+    /// immutable data (`event` "copied", at `at`), as `subject` reads it.
+    fn copied_poison(&self, subject: CopiedSubject, event: &'static str, at: Span) -> Option<PoisonUse> {
+        let (place, remedy) = self.fate.and_then(|f| f.copied_moves.get(&at)).filter(|_| event == "copied")?;
+        Some(PoisonUse::Copied { subject, place: place.clone(), remedy: remedy.clone() })
     }
 
     /// [fate-poison] The mutation events the checker placed at `span`.
@@ -778,7 +1328,9 @@ impl<'f> Walker<'f> {
             if !seen.insert(v.clone()) {
                 continue;
             }
-            for l in moved.links.get(&v).into_iter().flatten() {
+            // [proj-local-holder] A held borrow's root is no binding the
+            // value could take ownership through.
+            for l in moved.links.get(&v).into_iter().flatten().filter(|l| !l.holds_borrow()) {
                 if !out.contains(&l.stamp) {
                     out.push(l.stamp);
                 }
@@ -824,8 +1376,20 @@ impl<'f> Walker<'f> {
         for u in uses {
             let Some(fate) = self.fate else { continue };
             let eligible = |s: &crate::check::Key| fate.eligible.contains(s);
-            let links = self.use_links(&u.local, moved);
-            if links.is_empty() {
+            // [proj-local-holder] A link holding a borrow is one the local's
+            // value holds: no binding behind it takes ownership, and a write
+            // to the local is no use of the root (the checker records none
+            // for a local all of whose links hold). Moving the local carries
+            // the borrow away, which stays the S1 error, unless the move
+            // takes it into a call that keeps it nowhere but its result
+            // (`DerivedUseAt::carries`).
+            let standing = self.use_links(&u.local, moved);
+            let holds = standing.iter().any(FlowLink::holds_borrow);
+            // A move that carries the borrows away (into a call that keeps
+            // them nowhere but its result) takes them along.
+            let keeps_holds = holds && u.action == "move" && !u.carries;
+            let links: Vec<FlowLink> = standing.iter().filter(|l| !l.holds_borrow()).cloned().collect();
+            if links.is_empty() && !(keeps_holds && !self.deciding) {
                 continue;
             }
             let mut own: Vec<crate::check::Key> = Vec::new();
@@ -851,14 +1415,14 @@ impl<'f> Walker<'f> {
             }
             // Its own binding took ownership when one of them may: every
             // binding behind a use that may, does.
-            if own.iter().any(eligible) {
+            if own.iter().any(eligible) && !keeps_holds {
                 continue;
             }
             refused.push(u.local.clone());
             self.refused.insert(span);
             if self.reported.insert(u.at) {
                 let local = written_name(&u.local).to_string();
-                let message = derived_message(&u.action, &local, &links);
+                let message = derived_message(&u.action, &local, &standing);
                 self.out.push(FlowDiagnostic { readonly: true, ..FlowDiagnostic::new(u.at, message, local, u.at) });
             }
         }
@@ -903,12 +1467,10 @@ impl<'f> Walker<'f> {
 
     /// [deduce-field] The bindings the mutation events at `span` may leave
     /// as virtual places, by stamp, with the place and — a fields-declaring
-    /// call's survivor — the local that must still be live: a link the
-    /// contents rule spares (an inline handle at exactly a contents
-    /// mutation's path), and, at a call that declared which fields it
-    /// mutates, every link to its root at a field path. In Rust neither can
-    /// be a live borrow across the event (the place is named, or the whole
-    /// value lent `&mut`), and re-reading an unreplaced field yields the
+    /// call's survivor — the local that must still be live: at a call that
+    /// declared which fields it mutates, every link to its root at a field
+    /// path. In Rust it cannot be a live borrow across the event (the whole
+    /// value is lent `&mut`), and re-reading an unreplaced field yields the
     /// object Kotlin's binding holds [backend-parity].
     fn virtual_candidates(&self, span: Span, moved: &Moved) -> Vec<(crate::check::Key, String, Option<String>)> {
         let mut out: Vec<(crate::check::Key, String, Option<String>)> = Vec::new();
@@ -926,13 +1488,6 @@ impl<'f> Walker<'f> {
                         }
                         place
                     };
-                    let spared = ev.contents_only && !l.crosses && !path.is_empty() && ev.path.as_deref() == Some(path);
-                    if spared {
-                        let c = (l.stamp, place(), None);
-                        if !out.contains(&c) {
-                            out.push(c);
-                        }
-                    }
                     if ev.fields && !path.is_empty() && path.iter().all(|s| matches!(s, crate::place::Step::Field(_))) {
                         let c = (l.stamp, place(), Some(v.clone()));
                         if !out.contains(&c) {
@@ -1040,6 +1595,10 @@ impl<'f> Walker<'f> {
     fn revive(&self, local: &str, moved: &mut Moved) {
         for l in self.group(local) {
             moved.whole.remove(&l);
+            moved.poisoned_at.remove(&l);
+            moved.spared.remove(&l);
+            moved.arm_poisoned.remove(&l);
+            moved.root_events.remove(&l);
         }
     }
 
@@ -1060,12 +1619,19 @@ impl<'f> Walker<'f> {
 
     fn walk_stmt(&mut self, s: &Stmt, moved: &mut Moved) -> Flow {
         match s {
-            Stmt::Loop { body, .. } => self.walk_loop(body, None, false, moved),
+            Stmt::Loop { id, body, .. } => {
+                let pass = self.start_pass(*id, moved);
+                let flow = self.walk_loop(body, None, false, moved);
+                self.end_pass(pass, moved);
+                flow
+            }
             Stmt::ForEach { id, local, ty, iterable, body } => {
                 let flow = self.walk_expr(iterable, moved);
                 self.decl_ty.insert(local.0.clone(), ty.clone());
                 let links = self.bind_links(*id);
+                let pass = self.start_pass(*id, moved);
                 self.walk_loop(body, Some((&local.0, links)), true, moved);
+                self.end_pass(pass, moved);
                 flow
             }
             Stmt::Let { id, local, ty, value } => {
@@ -1093,6 +1659,7 @@ impl<'f> Walker<'f> {
             }
             Stmt::Narrow { id, local, ty, from, because, .. } => {
                 self.walk_steps(from, moved);
+                self.narrow_ty.insert(local.0.clone(), ty.clone());
                 let fresh = from.steps.is_empty() && self.tested_here(because, &from.root.0);
                 self.bind_view(&local.0, ty, from, fresh, true, moved);
                 self.note_own_links(*id, &local.0, moved);
@@ -1228,7 +1795,7 @@ impl<'f> Walker<'f> {
             Justification::Test { test } => self.tests.get(&test.0).is_some_and(|t| t == storage),
             Justification::Cond { branch, arm } => self.conds.get(&(branch.0, *arm)).is_some_and(|ts| ts.iter().any(|t| t == storage)),
             Justification::Arm { switch, .. } | Justification::SafeNav { switch } => self.switches.get(&switch.0).is_some_and(|t| t == storage),
-            Justification::After { .. } | Justification::LoopValue { .. } | Justification::Claim => false,
+            Justification::After { .. } | Justification::LoopValue { .. } | Justification::Claim | Justification::DoBody { .. } => false,
         }
     }
 
@@ -1256,10 +1823,15 @@ impl<'f> Walker<'f> {
             let declared = self.decl_ty.get(self.storage(&root)).cloned().unwrap_or_else(|| ty.clone());
             self.decl_ty.insert(local.to_string(), declared);
             self.part_of.remove(local);
-            if !fresh {
-                if let Some(gone) = moved.whole.get(self.storage(&root)).cloned() {
+            let now = moved.whole.get(self.storage(&root)).cloned();
+            let since_test = fresh && moved.at_test.get(self.storage(&root)).is_some_and(|then| *then != now);
+            if !fresh || since_test {
+                if let Some(gone) = now {
                     moved.whole.insert(local.to_string(), gone);
                 }
+            }
+            if let Some(gone) = moved.arm_poisoned.get(self.storage(&root)).cloned() {
+                moved.arm_poisoned.insert(local.to_string(), gone);
             }
             self.alias_of.insert(local.to_string(), root);
         } else {
@@ -1288,6 +1860,7 @@ impl<'f> Walker<'f> {
     /// an unconditional `Loop` with no `break` never falls through.
     /// `binding` is a `for` binding, fresh on every iteration.
     fn walk_loop(&mut self, body: &Block, binding: Option<(&str, Option<&Vec<FlowLink>>)>, exits_at_top: bool, moved: &mut Moved) -> Flow {
+        let pass = self.next_pass.take();
         let mut head = moved.clone();
         let mut breaks = Vec::new();
         for _ in 0..MAX_LOOP_WALKS {
@@ -1300,6 +1873,15 @@ impl<'f> Walker<'f> {
             let flow = self.walk_block(body, &mut path);
             let exits = self.loops.pop().unwrap_or_default();
             breaks = exits.breaks;
+            // [fate-poison] The next step reads the pass.
+            if let Some(pass) = &pass {
+                if flow == Flow::FallsThrough {
+                    self.report_pass(pass, &path);
+                }
+                for c in &exits.continues {
+                    self.report_pass(pass, c);
+                }
+            }
             let mut next = head.clone();
             if flow == Flow::FallsThrough {
                 join_into(&mut next, path);
@@ -1329,11 +1911,75 @@ impl<'f> Walker<'f> {
         Flow::FallsThrough
     }
 
+    /// [fate-poison] A `for`'s pass over what it walks, as a local of the
+    /// loop's linked to it (`FateFacts::pass_links`): a change to what it
+    /// walks poisons it as it would a binding, and the loop's next step
+    /// reads it (`report_pass`): the loop's own back edges, not a nested
+    /// loop's (`next_pass`, taken by the `walk_loop` that follows).
+    fn start_pass(&mut self, id: NodeId, moved: &mut Moved) -> Option<String> {
+        let links = self.fate.and_then(|f| f.pass_links.get(&id.0))?;
+        let span = self.fate.and_then(|f| f.loop_spans.get(&id.0)).copied().unwrap_or_default();
+        let pass = format!("{PASS}{}", id.0);
+        moved.forget(&pass);
+        moved.set_links(&pass, Some(links));
+        self.pass_spans.insert(pass.clone(), span);
+        self.next_pass = Some(pass.clone());
+        Some(pass)
+    }
+
+    fn end_pass(&mut self, pass: Option<String>, moved: &mut Moved) {
+        if let Some(p) = pass {
+            moved.forget(&p);
+        }
+    }
+
+    /// [fate-poison] A back edge of the loop whose pass is `pass`: the next
+    /// step reads it, so a change since that poisoned it is refused, at the
+    /// loop.
+    fn report_pass(&mut self, pass: &str, state: &Moved) {
+        let Some(gone) = state.whole.get(pass) else { return };
+        let Why::Poisoned { root, event } = &gone.why else { return };
+        // The place the pass walks, as written (`t.items`): through the
+        // root nearest the loop, one derived from another the pass reaches
+        // (the handle `t`, not the list `teams` it is in).
+        let links = state.links.get(pass).cloned().unwrap_or_default();
+        let derived = |l: &&FlowLink| state.links.get(self.storage(&l.root)).is_some_and(|ls| ls.iter().any(|d| links.iter().any(|o| o.root == d.root)));
+        let named = links.iter().find(derived).or_else(|| links.iter().find(|l| l.root == *root));
+        let mut written = written_name(named.map_or(root.as_str(), |l| l.root.as_str())).to_string();
+        if written.starts_with("__") {
+            return;
+        }
+        if let Some(path) = named.and_then(|l| l.path.as_ref()) {
+            for step in path {
+                written.push_str(&step.to_string());
+            }
+        }
+        let span = self.pass_spans.get(pass).copied().unwrap_or(gone.span);
+        if !self.reported.insert(span) {
+            return;
+        }
+        let event = *event;
+        let poison = self.copied_poison(CopiedSubject::Loop, event, gone.span).unwrap_or(PoisonUse::LoopSource { root: written.clone(), event });
+        let message = poison_message(&written, &poison, "");
+        self.out.push(FlowDiagnostic { poison: Some(poison), ..FlowDiagnostic::new(span, message, written, gone.span) });
+    }
+
     fn walk_expr(&mut self, e: &Expr, moved: &mut Moved) -> Flow {
         // [fate-move-mode] A move or mutation of a derived local here.
         let uses = self.uses_at(e.span, false);
         let refused = if uses.is_empty() { Vec::new() } else { self.derived_uses(&uses, e.span, moved) };
         let flow = self.walk_expr_kind(e, moved);
+        // [fate-held] A holder this call stored into holds what it stored.
+        if let Some(gains) = self.fate.and_then(|f| f.gains.get(&e.span)) {
+            for (local, links) in gains {
+                let ls = moved.links.entry(self.storage(local).to_string()).or_default();
+                ls.extend(links.iter().cloned());
+                dedupe_links(ls);
+                if self.lambdas > 0 {
+                    self.lambda_gains.push((local.clone(), links.clone()));
+                }
+            }
+        }
         // [fate-poison] A mutation the checker placed here (a call's `Mut`
         // argument, an iterated subject) lands after the expression — but
         // not one refused as an S1 error [fate-derived-readonly].
@@ -1359,7 +2005,10 @@ impl<'f> Walker<'f> {
                         self.note_by_value(&root, moved);
                     }
                 }
-                if !self.report_use(&place.root.0, e.span, moved) {
+                if !self.report_use(&place.root.0, e.span, moved)
+                    && !self.report_arm_use(&place.root.0, &e.ty, place.steps.is_empty(), e.span, moved)
+                    && !self.report_position_use(&place.root.0, &place.steps, e.span, moved)
+                {
                     self.report_part_use(&place.root.0, &place.steps, e.span, moved);
                 }
                 if self.refused.contains(&e.span) {
@@ -1378,6 +2027,15 @@ impl<'f> Walker<'f> {
                     // [fate-partial-move] A projection moved out of its root:
                     // the checker records the place, not the variable.
                     self.mark_part_moved(&place.root.0, &place.steps, e.span, moved);
+                } else if self.fate.is_some_and(|f| f.copied_moves.contains_key(&e.span)) {
+                    // [fate-partial-move] A copy of immutable data handed to a
+                    // consuming position ends what views the place: a later
+                    // read of such a view is refused, naming `copy(…)`.
+                    self.below_only = true;
+                    for (r, p) in self.event_roots(&place.root.0, &place.steps, moved) {
+                        self.poison(&r, p.as_deref(), "copied", e.span, None, moved);
+                    }
+                    self.below_only = false;
                 }
                 Flow::FallsThrough
             }
@@ -1385,7 +2043,9 @@ impl<'f> Walker<'f> {
             // recorded as consuming it (a `once` fn) is its move, after the
             // arguments.
             ExprKind::Call { target: FnRef::Local(l), args, moved: consumes, .. } => {
-                self.report_use(&l.0, e.span, moved);
+                if !self.report_use(&l.0, e.span, moved) {
+                    self.report_position_use(&l.0, &[], e.span, moved);
+                }
                 let mut flow = Flow::FallsThrough;
                 for a in args {
                     if self.walk_expr(a, moved) == Flow::Leaves {
@@ -1401,7 +2061,9 @@ impl<'f> Walker<'f> {
                 flow
             }
             ExprKind::FnValue(FnRef::Local(l)) => {
-                self.report_use(&l.0, e.span, moved);
+                if !self.report_use(&l.0, e.span, moved) {
+                    self.report_position_use(&l.0, &[], e.span, moved);
+                }
                 Flow::FallsThrough
             }
             ExprKind::Branch { id, arms, otherwise } => {
@@ -1445,10 +2107,18 @@ impl<'f> Walker<'f> {
                 flow
             }
             ExprKind::Switch { id, subject, arms } => {
-                if let Some(t) = self.subject_of(subject) {
+                let tag = self.subject_of(subject);
+                if let Some(t) = tag.clone() {
                     self.switches.insert(id.0, t);
                 }
+                // [fate-mixed-arm] A `when` over a whole local reads its tag.
+                let was = std::mem::replace(&mut self.tag_read, tag.is_some());
                 self.walk_expr(subject, moved);
+                self.tag_read = was;
+                if let Some(t) = tag {
+                    let now = moved.whole.get(&t).cloned();
+                    moved.at_test.insert(t, now);
+                }
                 let mut falls: Vec<Moved> = Vec::new();
                 for arm in arms {
                     let mut path = moved.clone();
@@ -1467,14 +2137,35 @@ impl<'f> Walker<'f> {
                     inner.forget(&p.local.0);
                 }
                 let loops = std::mem::take(&mut self.loops);
+                let gains = std::mem::take(&mut self.lambda_gains);
                 self.lambdas += 1;
                 self.walk_block(body, &mut inner);
                 self.lambdas -= 1;
                 self.loops = loops;
+                // [fate-held] A holder the body stored into holds what it
+                // stored from where the lambda is made.
+                let gained = std::mem::replace(&mut self.lambda_gains, gains);
+                for (local, links) in &gained {
+                    let ls = moved.links.entry(self.storage(local).to_string()).or_default();
+                    ls.extend(links.iter().cloned());
+                    dedupe_links(ls);
+                }
+                if self.lambdas > 0 {
+                    self.lambda_gains.extend(gained);
+                }
                 for c in captures {
                     if c.consumed {
                         self.mark_moved_whole(&c.local.0, e.span, moved);
                     }
+                }
+                Flow::FallsThrough
+            }
+            // [proj-query] [proj-assert] Flow-neutral: nothing is read,
+            // moved or changed; the state is noted.
+            ExprKind::ProjProbe(p) => {
+                if !self.deciding {
+                    let found = self.probe(p, moved);
+                    self.probes.insert(e.span, found);
                 }
                 Flow::FallsThrough
             }
@@ -1486,17 +2177,28 @@ impl<'f> Walker<'f> {
                 Flow::FallsThrough
             }
             _ => {
-                if let ExprKind::Test { id, subject, .. } = &e.kind {
-                    if let Some(t) = self.subject_of(subject) {
-                        self.tests.insert(id.0, t);
-                    }
+                let mut tag = false;
+                let tested = match &e.kind {
+                    ExprKind::Test { id, subject, .. } => self.subject_of(subject).map(|t| (id.0, t)),
+                    _ => None,
+                };
+                if let Some((id, t)) = &tested {
+                    self.tests.insert(*id, t.clone());
+                    tag = true;
                 }
+                // [fate-mixed-arm] An `is` test of a whole local reads its tag.
+                let was = std::mem::replace(&mut self.tag_read, tag);
                 let mut flow = Flow::FallsThrough;
                 each_operand(e, &mut |sub| {
                     if self.walk_expr(sub, moved) == Flow::Leaves {
                         flow = Flow::Leaves;
                     }
                 });
+                self.tag_read = was;
+                if let Some((_, t)) = tested {
+                    let now = moved.whole.get(&t).cloned();
+                    moved.at_test.insert(t, now);
+                }
                 if matches!(e.kind, ExprKind::Throw { .. } | ExprKind::Unreachable { .. }) || e.ty == Ty::Never {
                     flow = Flow::Leaves;
                 }
@@ -1539,9 +2241,54 @@ fn join_into(acc: &mut Moved, other: Moved) {
     for (k, ls) in other.links {
         let have = acc.links.entry(k).or_default();
         for l in ls {
-            if !have.iter().any(|e| same_link_root(e, &l)) {
-                have.push(l);
+            match have.iter_mut().find(|e| same_link_root(e, &l)) {
+                // [fate-position] Reached elsewhere on the other path: the
+                // positions' common prefix.
+                Some(e) => {
+                    e.fn_held |= l.fn_held;
+                    merge_reach(e, &l)
+                }
+                None => have.push(l),
             }
+        }
+    }
+    // [fate-position] Poisoned at a position, or spared, on either path.
+    for (k, list) in other.poisoned_at {
+        let have = acc.poisoned_at.entry(k).or_default();
+        for (p, g) in list {
+            if !have.iter().any(|(q, _)| *q == p) {
+                have.push((p, g));
+            }
+        }
+    }
+    acc.spared.extend(other.spared);
+    // [fate-poison] Alive at the test on either path counts as alive there:
+    // an event since then reaches the narrowing.
+    for (k, then) in other.at_test {
+        match acc.at_test.get_mut(&k) {
+            Some(have) => {
+                if then.is_none() {
+                    *have = None;
+                }
+            }
+            None => {
+                acc.at_test.insert(k, then);
+            }
+        }
+    }
+    // [proj-query] Poisoned on a root on either path: the first path's event.
+    for (k, list) in other.root_events {
+        let have = acc.root_events.entry(k).or_default();
+        for (p, e) in list {
+            if !have.iter().any(|(q, f)| *q == p && f.root == e.root) {
+                have.push((p, e));
+            }
+        }
+    }
+    // [fate-mixed-arm] Poisoned on its projection arms on either path.
+    for (k, g) in other.arm_poisoned {
+        if !acc.whole.contains_key(&k) {
+            acc.arm_poisoned.entry(k).or_insert(g);
         }
     }
     for (root, list) in other.parts {
@@ -1560,17 +2307,42 @@ fn join_into(acc: &mut Moved, other: Moved) {
 /// and its written name what it was bound from (the S1 error says so).
 const GONE: &str = "~gone";
 
+/// [fate-poison] The prefix of a `for` pass's local (`start_pass`): no
+/// written name has it.
+const PASS: &str = "__for~pass";
+
 /// Two links to the same root, as the checker's links are by variable: a
 /// link to a binding gone from scope is its own, by the binding that made it.
 fn same_link_root(a: &FlowLink, b: &FlowLink) -> bool {
     a.root == b.root && (!a.root.ends_with(GONE) || a.stamp == b.stamp)
 }
 
+/// [fate-position] `b`'s reach of the root joined into `a`'s: the common
+/// prefix of the positions; one that reaches nowhere adds nothing.
+fn merge_reach(a: &mut FlowLink, b: &FlowLink) {
+    if b.apart {
+        return;
+    }
+    if a.apart {
+        a.apart = false;
+        a.at = b.at.clone();
+        return;
+    }
+    a.at = match (&a.at, &b.at) {
+        (Some(x), Some(y)) => {
+            let common: Path = x.iter().zip(y).take_while(|(p, q)| p == q).map(|(p, _)| p.clone()).collect();
+            if common.is_empty() { None } else { Some(common) }
+        }
+        _ => None,
+    };
+}
+
 fn dedupe_links(ls: &mut Vec<FlowLink>) {
     let mut out: Vec<FlowLink> = Vec::new();
     for l in ls.drain(..) {
-        if !out.iter().any(|e| same_link_root(e, &l)) {
-            out.push(l);
+        match out.iter_mut().find(|e| same_link_root(e, &l)) {
+            Some(e) => e.fn_held |= l.fn_held,
+            None => out.push(l),
         }
     }
     *ls = out;
@@ -1585,6 +2357,11 @@ fn dedupe_links(ls: &mut Vec<FlowLink>) {
 fn derived_message(action: &str, name: &str, links: &[FlowLink]) -> Message {
     let root = written_name(&links[0].root);
     if links.iter().any(|l| l.borrowed && !l.held) {
+        // [proj-consume] Giving a projection away is its own error; a write
+        // through a read-only one is [proj-readonly]'s.
+        if action != "mutate" {
+            return messages::proj_consume_moved(&format!("cannot {action} `{name}`, a projection of `{root}`"));
+        }
         return messages::proj_readonly_projection_use(action, &name, &root);
     }
     messages::fate_derived_readonly_shares_fate(&action, &name, &root)
@@ -1674,16 +2451,10 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
                 f(m);
             }
         }
-        ExprKind::UnionToStr { value, arms } => {
-            f(value);
-            for a in arms {
-                f(a);
-            }
-        }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value }
+        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -1703,10 +2474,36 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
         | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_)
         | ExprKind::Branch { .. }
         | ExprKind::Switch { .. }
         | ExprKind::Lambda { .. }
         | ExprKind::Try { .. }
         | ExprKind::WaitFor { .. } => {}
+    }
+}
+
+/// [fate-mixed-arm] Whether a type may hold a projection: a `proj` (or
+/// position) qualifier on it or inside it, a view struct (`views`, which
+/// holds one in a field), or a type variable, which may be one.
+fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
+    match t {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
+        Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds_proj(a, views)),
+        Ty::Named { name, args, .. } => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),
+        Ty::Array(e) => holds_proj(e, views),
+        Ty::Var(_) | Ty::RootedVar { .. } | Ty::Unknown => true,
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
+        _ => false,
+    }
+}
+
+/// [fate-mixed-arm] A mixed type: a union with an arm that might be a
+/// projection beside a value arm that holds none (`Str in xs | Str`).
+fn is_mixed(t: &Ty, views: &HashSet<String>) -> bool {
+    match t {
+        Ty::Union(arms) => arms.iter().any(|a| holds_proj(a, views)) && arms.iter().any(|a| !a.is_none_ty() && !holds_proj(a, views)),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+        _ => false,
     }
 }

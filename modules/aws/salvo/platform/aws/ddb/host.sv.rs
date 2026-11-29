@@ -5,10 +5,10 @@
 use crate::aws::AwsConfig;
 
 
-pub type __Platform_HostDdb = crate::aws_ddb::__Platform_Ddb<crate::platform_aws_ddb_host::HostDdb>;
+pub type __Platform_HostDdb_ = crate::aws_ddb::__Platform_Ddb_<crate::platform_aws_ddb_host::HostDdb>;
 
-impl __Platform_HostDdb {
+impl __Platform_HostDdb_ {
     pub fn new(config: crate::aws::AwsConfig) -> Self {
-        crate::aws_ddb::__Platform_Ddb(crate::platform_aws_ddb_host::HostDdb::new(config))
+        crate::aws_ddb::__Platform_Ddb_(crate::platform_aws_ddb_host::HostDdb::new(config))
     }
 }

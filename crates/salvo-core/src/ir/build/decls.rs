@@ -80,7 +80,7 @@ pub fn build_module(ctx: &Ctx<'_>, file_idx: usize, file: &SourceFile, module: &
         // The instance is one static; each face's handle [effect-handle] is
         // another, over it (`use addr` binds no handle: the one `Let` is the
         // face's). Every local the `use` bound is renamed to its static's.
-        let inst_local = Local(format!("__module_use{i}"));
+        let inst_local = Local(format!("__module_use{i}_"));
         let mut own: Vec<Stmt> = Vec::new();
         let mut inst_ty = Ty::Unknown;
         let mut orig_inst: Option<Local> = None;
@@ -101,7 +101,7 @@ pub fn build_module(ctx: &Ctx<'_>, file_idx: usize, file: &SourceFile, module: &
                     // A face binding over the instance: its own static, its
                     // read of the instance renamed to the instance's static.
                     let j = faces.len();
-                    let sl = Local(format!("__module_use{i}_{j}"));
+                    let sl = Local(format!("__module_use{i}_{j}_"));
                     let rename = |e: Expr| -> Expr {
                         match e.kind {
                             ExprKind::Read { place, consume, moved } if Some(&place.root) == orig_inst.as_ref() => Expr { ty: e.ty, span: e.span, kind: ExprKind::Read { place: Place { root: inst_local.clone(), steps: place.steps }, consume, moved } },
@@ -175,9 +175,10 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
                             .obligations
                             .iter()
                             .find(|o| o.group.name.name == salvo_syntax::known::ITER_GROUP)
-                            // `Iter<self, It, T>`: the element is the last argument.
+                            // `Iter<self, It, T>`: the element is the last argument,
+                            // the type under the places it is in (`T in self`).
                             .and_then(|o| o.group.args.get(2))
-                            .map(|a| ctx.written_ty(file_idx, a)),
+                            .map(|a| ctx.written_ty(file_idx, a).strip_top_proj()),
                         span: t.span,
                     }));
                 }
@@ -288,6 +289,7 @@ fn struct_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, s: &ast::StructDecl, 
             t.effect = s.effect_generics.iter().any(|e| e.name == t.name);
             t
         }).collect(),
+        roots: crate::check::struct_roots(s).iter().map(|r| r.name.clone()).collect(),
         fields: fields(ctx, file_idx, &s.fields, false, &[], bodies, errors),
         // [actor-message] A message arm owes through its fields.
         linear: s.linear || (s.message_arm.is_some() && crate::linear::message_arm_linear(ctx.symbols, ctx.symbols.key_or(s, &s.name.name))),
@@ -317,7 +319,7 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
             let mut params: Vec<Param> = Vec::new();
             for p in m.params.iter().filter(|p| !p.implicit) {
                 params.push(Param {
-                    local: Local(p.name.name.clone()),
+                    local: param_local(&m.params, p),
                     ty: ctx.written_ty(file_idx, &p.ty),
                     mode: mode_of(ctx, ctx.checked.decls.member(file_idx, item, i + 1), &m.params, p),
                     variadic: p.variadic,
@@ -327,9 +329,11 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
                 });
             }
             // [implicit-param] a member's implicits are trailing parameters.
+            let mut implicit_params = 0;
             if let Some(imps) = ctx.checked.implicit_params.get(&ctx.checked.key_at(file_idx, m.name.span)) {
                 for ip in imps {
                     params.push(Param { local: Local(ip.local.clone()), ty: ctx.ir_ty(&ip.ty), mode: PassMode::Lent, variadic: false, check: None, span: ip.span });
+                    implicit_params += 1;
                 }
             }
             // [platform-check] [platform-factory] the host boundary of a
@@ -346,8 +350,10 @@ fn interface_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, e: &ast::EffectDec
                 emitted_name: crate::effect_member_name(e, i),
                 type_params: type_params(&m.generics, &m.generic_canbe),
                 params,
+                implicit_params,
                 ret: m.return_type.as_ref().map(|t| ctx.written_ty(file_idx, t)).unwrap_or_else(Ty::none),
                 send: m.is_send,
+                hands_out_places: crate::check::hands_out_places(m),
                 result_check,
                 factories,
                 span: m.span,
@@ -389,7 +395,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
         .params
         .iter()
         .map(|p| Param {
-            local: Local(p.name.name.clone()),
+            local: param_local(&h.params, p),
             ty: ctx.written_ty(file_idx, &p.ty),
             mode: mode_of(ctx, Some(id), &h.params, p),
             variadic: p.variadic,
@@ -410,7 +416,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
     // [effect-instance] A member reaches dependency *i* as `__dep{i}`.
     let dep_binder = Binder::Dep(ctx.checked.key_at(file_idx, h.name.span));
     let dep_locals: Vec<(Instance, Local)> =
-        deps.iter().enumerate().map(|(i, t)| (Instance { ty: t.clone(), binder: dep_binder }, Local(format!("__dep{i}")))).collect();
+        deps.iter().enumerate().map(|(i, t)| (Instance { ty: t.clone(), binder: dep_binder }, Local(format!("__dep{i}_")))).collect();
     let face_decls: Vec<&ast::EffectDecl> = h
         .of
         .iter()
@@ -445,7 +451,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
             let mut params: Vec<Param> = Vec::new();
             for p in f.params.iter().filter(|p| !p.implicit) {
                 let mode = mode_of(ctx, Some(member), &f.params, p);
-                params.push(Param { local: Local(p.name.name.clone()), ty: ctx.written_ty(file_idx, &p.ty), mode, variadic: p.variadic, check: None, span: p.span });
+                params.push(Param { local: param_local(&f.params, p), ty: ctx.written_ty(file_idx, &p.ty), mode, variadic: p.variadic, check: None, span: p.span });
             }
             for p in &params {
                 lower.bind_owned(&p.local.0, p.ty.clone(), p.mode == PassMode::Moved);
@@ -463,6 +469,7 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
         });
         fate.name_span = f.name.span;
         fate.linear_state = linear_state.clone();
+        param_links(ctx, file_idx, f, &mut fate);
         fate.discharges = ctx.checked.discharges.get(&ctx.checked.key_at(file_idx, f.name.span)).cloned().unwrap_or_default();
         d.fate = fate;
         d
@@ -531,20 +538,20 @@ fn fn_decl(
         .collect();
     let throws: Option<Ty> = table_key.and_then(|_| {
         taken.iter().find_map(|t| match t {
-            Ty::Named { name, args } if name == crate::THROW_EFFECT => Some(args.first().map(|t| ctx.ir_ty(t)).unwrap_or(Ty::Unknown)),
+            Ty::Named { name, args, .. } if name == crate::THROW_EFFECT => Some(args.first().map(|t| ctx.ir_ty(t)).unwrap_or(Ty::Unknown)),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         })
     });
-    // Each named after its effect (`console`), away from the written
-    // parameters' names and from each other.
-    let taken: Vec<String> = f.params.iter().map(|p| p.name.name.clone()).collect();
+    // Each named after its effect (`console_`), a name the compiler makes
+    // [name-reserved], so no written name meets it, and away from each other.
     let mut used: Vec<String> = Vec::new();
     for t in &effects {
-        let mut name = effect_local_name(t);
-        let base = name.clone();
+        let base = effect_local_name(t);
+        let mut name = salvo_syntax::generated_name(&base);
         let mut n = 1;
-        while taken.contains(&name) || used.contains(&name) {
-            name = format!("{base}__{n}");
+        while used.contains(&name) {
+            name = salvo_syntax::generated_name(&format!("{base}_{n}"));
             n += 1;
         }
         used.push(name.clone());
@@ -571,8 +578,9 @@ fn fn_decl(
     for p in f.params.iter().filter(|p| !p.implicit) {
         let mode = mode_of(ctx, Some(id), &f.params, p);
         let ty = ctx.written_ty(file_idx, &p.ty);
-        lower.bind_owned(&p.name.name, ty.clone(), mode == PassMode::Moved && !kept_tails.contains(&p.name.name));
-        params.push(Param { local: Local(p.name.name.clone()), ty, mode, variadic: p.variadic, check: None, span: p.span });
+        let local = param_local(&f.params, p);
+        lower.bind_owned(&local.0, ty.clone(), mode == PassMode::Moved && !kept_tails.contains(&p.name.name));
+        params.push(Param { local, ty, mode, variadic: p.variadic, check: None, span: p.span });
     }
     let mut implicit_params = 0;
     // [implicit-param] At the fn's name, a member's and a qualifier fn's too.
@@ -592,12 +600,17 @@ fn fn_decl(
         .get(&ctx.checked.key_at(file_idx, f.name.span))
         .map(|ls| ls.iter().map(|i| i + effect_params).collect())
         .unwrap_or_default();
-    // [proj-anywhere] The sources a written `proj(…)` names, in the result
+    // [proj-anywhere] The sources a written `in …` names, in the result
     // type or a result entry of the clause.
     let index_of = |n: &str| params.iter().position(|p| p.local.0 == n);
     let mut sources: Vec<String> = Vec::new();
     if let Some(rt) = &f.return_type {
-        proj_from(rt, &mut sources);
+        // [proj-root-slot] A type variable's own slot is no projection of
+        // the result's; any other slot's roots are the parameters writing it.
+        let own = salvo_syntax::roots::own_slot_quals(f);
+        let mut written = Vec::new();
+        proj_from(rt, &own, &mut written);
+        sources = salvo_syntax::roots::root_params(f, &written);
     }
     let mut holds: Vec<(usize, usize)> = Vec::new();
     for d in f.deductions.iter().flatten() {
@@ -630,20 +643,10 @@ fn fn_decl(
     };
     let mut fate = std::mem::take(&mut lower.fate);
     fate.name_span = f.name.span;
+    param_links(ctx, file_idx, f, &mut fate);
     fate.kept_tails = kept_tails;
     fate.discharges = ctx.checked.discharges.get(&ctx.checked.key_at(file_idx, f.name.span)).cloned().unwrap_or_default();
     errors.extend(lower.finish());
-    // [ref-anchor] Handle parameters and the container each names.
-    let ref_anchors: Vec<(usize, usize)> = f
-        .params
-        .iter()
-        .filter_map(|p| {
-            let c = crate::check::ref_anchor_of(&p.ty)?;
-            let at = params.iter().position(|q| q.local.0 == p.name.name)?;
-            let anchor = params.iter().position(|q| q.local.0 == c.name)?;
-            Some((at, anchor))
-        })
-        .collect();
     FnDecl {
         id,
         name: f.name.name.clone(),
@@ -665,29 +668,42 @@ fn fn_decl(
         ret,
         borrows,
         holds,
-        ref_anchors,
+        // [iter-hands-out] The written parameter, past the effect pack.
+        hands_out_places: crate::check::hands_out_places(f).map(|i| i + effect_params),
         throws,
         result_check: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.check.clone()) } else { None },
         factories: if f.platform { ctx.checked.boundaries.get(&ctx.checked.key_at(file_idx, f.name.span)).and_then(|b| b.factories.clone()) } else { None },
         body,
         span: f.span,
         fate,
+        writes: Vec::new(),
     }
 }
 
 
-pub(crate) fn _unused(_: &HashMap<String, Ty>) {}
-
-/// The names every `proj(…)`/`ref(…)` in a written type borrows from.
-fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
-    fn in_ref(r: &ast::TypeRef, out: &mut Vec<String>) {
-        if is_proj_name(&r.name.name) {
-            out.extend(r.from.iter().map(|i| i.name.clone()));
-        }
-        for a in &r.args {
-            proj_from(a, out);
+/// [proj-anchor] The checker's links of `f`'s anchored parameters, by local.
+fn param_links(ctx: &Ctx, file_idx: usize, f: &ast::FnDecl, fate: &mut FateFacts) {
+    for p in f.params.iter().filter(|p| !p.implicit) {
+        if let Some((_, links)) = ctx.bind_links(file_idx, p.name.span) {
+            if !links.is_empty() {
+                fate.params.insert(param_local(&f.params, p).0, links);
+            }
         }
     }
+}
+
+pub(crate) fn _unused(_: &HashMap<String, Ty>) {}
+
+/// The names every `in …` in a written type borrows from.
+fn proj_from(t: &ast::Type, own: &[salvo_syntax::span::Span], out: &mut Vec<ast::Ident>) {
+    let in_ref = |r: &ast::TypeRef, out: &mut Vec<ast::Ident>| {
+        if is_proj_name(&r.name.name) && !own.contains(&r.span) {
+            out.extend(r.from.iter().cloned());
+        }
+        for a in &r.args {
+            proj_from(a, own, out);
+        }
+    };
     match t {
         ast::Type::Named { qualifiers, base } => {
             qualifiers.iter().for_each(|q| in_ref(q, out));
@@ -695,19 +711,21 @@ fn proj_from(t: &ast::Type, out: &mut Vec<String>) {
         }
         ast::Type::QualifiedGroup { qualifiers, base, .. } => {
             qualifiers.iter().for_each(|q| in_ref(q, out));
-            proj_from(base, out);
+            proj_from(base, own, out);
         }
-        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| proj_from(a, out)),
-        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } => proj_from(elem, out),
+        ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| proj_from(a, own, out)),
+        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } => proj_from(elem, own, out),
         _ => {}
     }
 }
 
-/// The local an effect instance parameter is named by: the effect's base
-/// name in snake case (`Console` → `console`, `Random<Int>` → `random`).
+/// The base of the local an effect instance parameter is named by: the
+/// effect's base name in snake case (`Console` → `console`, `Random<Int>` →
+/// `random`); the parameter is that with the compiler's `_` [name-reserved].
 pub(crate) fn effect_local_name(t: &Ty) -> String {
     let base = match t.strip_quals() {
         Ty::Named { name, .. } => crate::typekey::plain(name).to_string(),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.to_string(),
         other => other.to_string(),
     };
     let mut out = String::new();
@@ -721,7 +739,18 @@ pub(crate) fn effect_local_name(t: &Ty) -> String {
             out.push(c);
         }
     }
-    if out.is_empty() { "effect".to_string() } else { out }
+    let out = out.trim_end_matches('_');
+    if out.is_empty() { "effect".to_string() } else { out.to_string() }
+}
+
+/// A parameter's local: its name, or for a `_` a name of its own, by
+/// position, so two of them never collide [var-discard].
+pub(super) fn param_local(params: &[ast::Param], p: &ast::Param) -> Local {
+    if p.name.name != salvo_syntax::DISCARD {
+        return Local(p.name.name.clone());
+    }
+    let at = params.iter().position(|x| std::ptr::eq(x, p)).unwrap_or(0);
+    Local::generated(format!("__unused{at}"))
 }
 
 /// [fn-param-mode] How the declaration `id` takes its written parameter `p`

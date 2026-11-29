@@ -25,8 +25,14 @@ let _a = 1 + 2.5
   `cursor` (which `type?` prints `Idx(str)`), and `Idx(str)` does not hold
   where that `str` is another value's. An annotation naming something that
   is not in scope at the `type?` fails the file, saying so.
+- **`//~ proj[R]`** asserts the `proj` diagnostic a `proj?(place)` reports
+  on the next line ([proj-query]): `R` is the report, what follows
+  `` proj of `place`: `` (`squad live`, `names in .0 live, tags in .1
+  poisoned by `add(tags, …)` at line 7`, `None`), compared with its
+  whitespace collapsed. An unannotated report fails the file and shows the
+  text to copy.
 - **Exactly**: every diagnostic the program reports — errors, warnings and
-  `type` reports, parse, checker and IR analyses — must be annotated, at
+  `type` and `proj` reports, parse, checker and IR analyses — must be annotated, at
   the line its span starts on, as many times as it is reported. A file with
   no annotations checks clean, so a stray `type?` fails it. Prefix a local
   nobody reads with `_`, or the unused warning must be annotated (a local

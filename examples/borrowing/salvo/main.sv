@@ -1,13 +1,14 @@
-// Borrowing, without references: a *projection* (`proj`) is a read-only
-// borrow, a `ref(c)` carrying `Mut` is a **handle** into a container `c`
-// someone else owns, and two handles that name the same container are what a
+// Borrowing, without references: a *projection* (`T in c`) is a view of a
+// place inside a value `c` someone else owns. It is read-only unless its
+// element type carries `Mut`, and then it is a **handle**: a write through it
+// changes the place. Two handles that name the same container are what a
 // function says when two of its parameters may be the same object.
 //
-// Salvo has no `&`, no `&mut`, no lifetimes. What it has is two qualifiers —
-// `proj` and `ref` — and three answers to the question Rust answers with a
-// single rule ("a mutable borrow excludes all others"): say nothing and hold
-// one handle at a time, *prove* two handles apart, or *name the container*
-// they share, so that they may coincide.
+// Salvo has no `&`, no `&mut`, no lifetimes. What it has is one qualifier,
+// `proj`, and three answers to the question Rust answers with a single rule
+// ("a mutable borrow excludes all others"): say nothing and hold one handle
+// at a time, *prove* two handles apart, or *name the container* they share,
+// so that they may coincide.
 //
 // Several shapes below are ones the natural Rust translation does not compile
 // at all; they are marked `Rust: E0499` / `Rust: E0502` and the README has the
@@ -28,13 +29,13 @@ struct Fighter canbe Mut {
 // ===== 1. a read projection =====
 
 // Searches a roster and lends back what it found. The result type says what
-// the value *is*: `proj(roster) Fighter` — the element itself, borrowed from
+// the value *is*: `Fighter in roster` — the element itself, borrowed from
 // the parameter. Nothing is copied, and the caller's list keeps owning it.
 //
 // `return roster` would be a different sentence: returning a parameter *moves*
 // it, because a return value is owned by the caller. A projection is how you
 // hand back access without handing over ownership.
-fn named(roster: List<Fighter>, name: Str) -> (proj(roster) Fighter)? => roster, name {
+fn named(roster: List<Fighter>, name: Str) -> (Fighter in roster)? => roster, name {
     for f in roster {
         if f.name == name {
             return f
@@ -44,29 +45,29 @@ fn named(roster: List<Fighter>, name: Str) -> (proj(roster) Fighter)? => roster,
 }
 
 // A **view**: an owned struct that holds a borrow. The struct declares *that*
-// it projects (`roster: proj List<Fighter>`), each literal says *what*. It is
+// it projects (`roster: List<Fighter> in _`), each literal says *what*. It is
 // an ordinary value — mutable in place, movable, storable — except that it may
 // not outlive what it borrows, which the compiler tracks without anything
 // being written on `window` below.
-struct Window canbe Mut {
+struct Window(r) canbe Mut {
     // The roster this window looks into.
-    roster: proj List<Fighter>
+    roster: List<Fighter> in r
     // Where it is looking.
     at: Int
 }
 
-fn window(roster: List<Fighter>) -> Mut Window => roster {
+fn window(roster: List<Fighter>) -> Mut Window(roster) => roster {
     return Mut Window { roster: roster, at: 0 }
 }
 
 // The window lends on: the element is a projection of `w`, which projects the
 // roster. Two links, one borrow — and `peek` needs no `Mut`, since reading
 // through a view is not a mutation of it.
-fn peek(w: Window) -> (proj(w) Fighter)? => w {
+fn peek(w: Window(?r)) -> (Fighter in w)? => w {
     return get(w.roster, w.at)
 }
 
-// ===== 2. a `ref` is a handle =====
+// ===== 2. a writable projection is a handle =====
 
 // `Mut` on a parameter of a struct type is permission to change it in place.
 // The call site supplies a handle; `heal` never learns where it came from.
@@ -75,12 +76,12 @@ fn heal(f: Mut Fighter) -> None => f: Mut {
     return None
 }
 
-// A lender of your own: `-> ref(squad) Mut Fighter` says the result is a
+// A lender of your own: `-> Mut Fighter in squad` says the result is a
 // handle into `squad`. The shape to look at in the generated Rust: the loop
 // becomes an indexed one and the found *position* travels out
 // (`wounded(squad: &Vec<Fighter>) -> Option<usize>`), so no reference
 // outlives the search.
-fn wounded(squad: List<Mut Fighter>) -> (ref(squad) Mut Fighter)? {
+fn wounded(squad: List<Mut Fighter>) -> (Mut Fighter in squad)? {
     for f in squad {
         if f.hp < 10 {
             return f
@@ -89,17 +90,17 @@ fn wounded(squad: List<Mut Fighter>) -> (ref(squad) Mut Fighter)? {
     return None
 }
 
-// A *generic* lender. `fns Ref<C, L, T>` is std's bundle for
+// A *generic* lender. `fns Get<C, L, T>` is std's bundle for
 // position-based code — one function turning a container and a position into
-// the element's handle — so this function is generic over what a position even
-// is, while the caller, which knows the shape, fills `at` in.
+// the element's projection — so this function is generic over what a position
+// even is, while the caller, which knows the shape, fills `get` in.
 //
 // In the generated Rust the implicit is a **locator** closure
 // (`&mut dyn FnMut(&Vec<Fighter>, &L) -> Option<usize>`): position data
 // crosses the boundary and the handle is materialized on the other side, so
 // nothing borrows across the call.
-fn rally_at<L>(squad: List<Mut Fighter>, l: L, ?Ref<List<Mut Fighter>, L, Fighter>) -> None {
-    heal(at(squad, l) ?: unreachable!())
+fn rally_at<L>(squad: List<Mut Fighter>, l: L, ?Get<List<Mut Fighter>, L, Mut Fighter>) -> None {
+    heal(get(squad, l) ?: unreachable!())
     return None
 }
 
@@ -115,18 +116,18 @@ fn duel(a: Mut Fighter, d: Mut Fighter) -> None => a: Mut, d: Mut {
 
 // ===== 4. handles that share a container =====
 
-// `ref(c)` on a parameter is the other answer: `a` and `d` are both handles
+// `in c` on a parameter is the other answer: `a` and `d` are both handles
 // into `c`, so this function *means* to accept two handles that might be one
 // element — no caller needs a proof, and the self-strike case is legal. The
 // container is a parameter like any other, and the caller must hand in
-// handles minted from the very container it passes as `c`.
+// handles located in the very container it passes as `c`.
 //
 // Rust: E0499. Two `&mut` into one container cannot coexist whether they
 // alias or not, and no signature can say "these may be the same" — a Rust
 // programmer writes the `i == j` case as a second function. The Rust backend
 // renders `strike` as the container once plus a position per handle, so the
 // aliasing is *exact*: both positions index the same storage.
-fn strike(c: List<Mut Fighter>, a: ref(c) Mut Fighter, d: ref(c) Mut Fighter) -> None {
+fn strike(c: List<Mut Fighter>, a: Mut Fighter in c, d: Mut Fighter in c) -> None {
     a.energy = a.energy - 1
     d.hp = d.hp - 2
     return None
@@ -140,11 +141,11 @@ struct Squad canbe Mut {
     members: List<Mut Fighter>
 }
 
-// Any number of handles may name one container — one `ref(members)` per
+// Any number of handles may name one container — one `in members` per
 // parameter, not one relation per pair. At the call the container is a field
 // path, `team.members`, and the handles travel *beside the container they
 // came from*.
-fn rotate(members: List<Mut Fighter>, from: ref(members) Mut Fighter, to: ref(members) Mut Fighter) -> None {
+fn rotate(members: List<Mut Fighter>, from: Mut Fighter in members, to: Mut Fighter in members) -> None {
     from.energy = from.energy - 1
     to.energy = to.energy + 1
     return None
@@ -169,10 +170,9 @@ fn spend(camp: Mut Camp, n: Int) -> None => camp.supplies: Mut, n {
     return None
 }
 
-// A **contents** mutation of the other field: the list grows, but it is still
-// the same list, so a handle to it keeps working and sees the change. The
-// other half of the distinction is `=> !camp.banners`, which says the field is
-// *replaced* — storage identity destroyed, every handle to it gone.
+// A **contents** mutation of the other field: the list grows in place. A
+// handle to the field taken before the call ends at it, as at any write
+// through the owner; the field is read again afterwards.
 fn hoist(camp: Mut Camp, banner: Str) -> None => camp.banners: Mut, !banner {
     add(camp.banners, banner)
     return None
@@ -205,7 +205,7 @@ fn main() [use] {
     w.at = 1
     println("1. window at ${w.at}: ${(peek(w) ?: unreachable!()).name}")
 
-    // `filter` answers `Mut List<proj Fighter>` — a list *of borrows*,
+    // `filter` answers `Mut List<Fighter in _>` — a list *of borrows*,
     // holding a borrow of the pass it walked. Nothing was copied to build it.
     let pass = iter(roster)
     let standing = filter(pass, (f: Fighter) -> {
@@ -232,17 +232,17 @@ fn main() [use] {
     //
     // Rust: E0502. A bound `&mut squad[0]` forbids the `size(squad)` between
     // the two writes; the position rendering is what lets rustc agree.
-    let boss = at(squad, 0) ?: unreachable!()
+    let boss = get(squad, 0) ?: unreachable!()
     boss.hp = boss.hp + 1
     let n = size(squad)
     boss.hp = boss.hp + n
     println("2. ${(get(squad, 0) ?: unreachable!()).name} at ${(get(squad, 0) ?: unreachable!()).hp} after a read in the middle")
 
-    // A search that lends what it found, mutated through where it is minted.
+    // A search that lends what it found, mutated through where it is located.
     heal(wounded(squad) ?: unreachable!())
 
-    // The same, through a caller-supplied accessor: `at` comes from the
-    // `Ref` bundle, and `1` is what a position happens to be for a list.
+    // The same, through a caller-supplied accessor: `get` comes from the
+    // `Get` bundle, and `1` is what a position happens to be for a list.
     rally_at(squad, 1)
     println("2. after the searches: ${(get(squad, 0) ?: unreachable!()).hp} ${(get(squad, 1) ?: unreachable!()).hp}")
 
@@ -251,18 +251,18 @@ fn main() [use] {
     let i = 0
     let j = 1
 
-    // Say nothing and one handle lives at a time: `at(squad, i)` and
-    // `at(squad, j)` may be the same element for all the compiler knows, so
-    // a write through one ends the other. `NotSame` is the proof — `d` is a
+    // Say nothing and one handle lives at a time: `get(squad, i)` and
+    // `get(squad, j)` may be the same element for all the compiler knows, so
+    // a write through one ends the other. `Disjoint` is the proof — `d` is a
     // different element from `a` — and with it the two handles coexist, a
     // write through one leaves the other standing, and one call may take
     // both.
     //
     // Rust: E0499, and the remedy rustc suggests is `split_at_mut` — which is
     // exactly what this lowers to.
-    let a = at(squad, i) ?: unreachable!()
-    let d = at(squad, j) ?: unreachable!()
-    if d is NotSame(a) {
+    let a = get(squad, i) ?: unreachable!()
+    let d = get(squad, j) ?: unreachable!()
+    if d is Disjoint(a) {
         a.hp = a.hp + 1
         d.hp = d.hp + 1
         duel(a, d)
@@ -285,10 +285,10 @@ fn main() [use] {
     // ----- 4. handles that share a container -----
 
     // No proof anywhere, and none needed: `strike` names the container.
-    strike(squad, at(squad, i) ?: unreachable!(), at(squad, j) ?: unreachable!())
-    // …including the case `ref(c)` exists for: one fighter, both roles,
+    strike(squad, get(squad, i) ?: unreachable!(), get(squad, j) ?: unreachable!())
+    // …including the case `in c` exists for: one fighter, both roles,
     // spending its own energy on itself.
-    strike(squad, at(squad, i) ?: unreachable!(), at(squad, i) ?: unreachable!())
+    strike(squad, get(squad, i) ?: unreachable!(), get(squad, i) ?: unreachable!())
     println("4. ${(get(squad, 0) ?: unreachable!()).hp} hp / ${(get(squad, 0) ?: unreachable!()).energy} energy after striking itself")
 
     // The container travels with its own elements: one `&mut` of the
@@ -297,7 +297,7 @@ fn main() [use] {
         Mut Fighter { name: "Cy", hp: 12, energy: 2 },
         Mut Fighter { name: "Dee", hp: 6, energy: 7 }
     ) }
-    rotate(team.members, at(team.members, i) ?: unreachable!(), at(team.members, j) ?: unreachable!())
+    rotate(team.members, get(team.members, i) ?: unreachable!(), get(team.members, j) ?: unreachable!())
     println("4. ${team.banner}: ${(get(team.members, 0) ?: unreachable!()).energy} ${(get(team.members, 1) ?: unreachable!()).energy}")
 
     // ----- 5. field granularity -----
@@ -312,9 +312,9 @@ fn main() [use] {
     // and the handle survives because the field it names was untouched.
     let banners = camp.banners
     spend(camp, 3)
-
-    // …and it is still the same list, so a contents mutation through the
-    // struct is visible through the handle.
-    hoist(camp, "blue")
     println("5. supplies ${camp.supplies}, banners ${to_str(banners)}")
+
+    // …while a call writing that field ends the handle: read the field again.
+    hoist(camp, "blue")
+    println("5. banners ${to_str(camp.banners)}")
 }

@@ -16,7 +16,7 @@ effect Random<T> {
 }
 
 // A handler which returns successive values in an array, and loops back when done.
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i = 0
     }
@@ -85,6 +85,21 @@ A member with no return type returns `None`, as a function does, so
 `fn println(message: Str) => message` declares the same member. Its
 deduction clause is still required: with no body there is nothing to infer
 it from (see [Deductions and ownership](Deductions-and-Ownership.md)).
+
+An effect may take type parameters, as a function does. A member that
+keys a set or a map by one needs the parameter to be
+`!canbe Mut`, as a generic function's would (see
+[What a type parameter may not stand for](Generics-and-Aliases.md#what-a-type-parameter-may-not-stand-for-canbe-mut)),
+and so does a handler's:
+
+```salvo
+effect Registry<T !canbe Mut> {
+    fn all() -> Set<T>
+}
+```
+
+The effect is then never given a `Mut` type: `[Registry<Mut Player>]` and
+`use` of a handler of it at `Mut Player` are errors.
 
 ## Writing a handler
 
@@ -156,6 +171,14 @@ agree: a disagreement is an error rather than one quietly winning. A handler
 with *no* argument has nothing to imply it, so there the written form is the
 only way.
 
+A handler's type arguments never reach the caller's places: `use
+Keep<Str in xs>()`, or `use Seeded(get(xs, 0) ?: "")` inferring a
+projection, is an error that points at `copy(…)`. The handler's state lives
+for the whole `use`, so it would keep a view of `xs` while the code beside
+it changes `xs`. Inside a generic function, `use Keep<T>()` is fine even
+where the caller binds `T` to a projection, since the `use` ends before the
+call returns ([Projections and generics](Projections.md#projections-and-generics)).
+
 ## Effects are capabilities, not values
 
 An effect names a *capability*, not a type of values. It can appear in a
@@ -199,6 +222,15 @@ fn random_numbers() [Random<Int>, Random<Double>] -> None {
     let number = next_random<Int>()
 }
 ```
+
+A member's own type parameters follow a function's rules: a projection binds
+one only where a root slot is written on it (see
+[Projections and generics](Projections.md#projections-and-generics)). When a
+`platform handler` serves the effect, its members are host code and follow
+a platform function's rules: the host holds projections as opaque elements
+and never resolves one, and a member answering a projection answers it into
+a value of a platform type (see
+[Platform functions](Projections.md#platform-functions)).
 
 ## Two effects, one member name
 
@@ -547,7 +579,7 @@ ordinary dependent handler over a platform handler.
 
 **In the generated code** the handle carries the effect's name:
 `fn work(console: &Console)` on Rust, `fun work(console: Console)` on
-Kotlin. The mangled names (`__Stateless_E`, `__Stateful_E`, `__Mon_E`) are
+Kotlin. The mangled names (`__Stateless_E_`, `__Stateful_E_`, `__Mon_E_`) are
 the traits and wrappers behind it.
 
 ## Starting up: `init` and `self@Face`

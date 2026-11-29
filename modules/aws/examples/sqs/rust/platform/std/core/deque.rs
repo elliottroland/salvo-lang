@@ -60,25 +60,19 @@ pub fn remove_at<T>(d: &mut Deque<T>, index: i32) -> Option<T> {
     if index < 0 { None } else { d.remove(index as usize) }
 }
 
-pub fn get<T>(d: &Deque<T>, index: i32) -> Option<&T> {
-    if index < 0 { None } else { d.get(index as usize) }
+// [rs-host-abi] [rs-place] `get`'s locator answers the element's place, as
+// a Salvo locator over `Deque<T>` does: the index, through `Placed`.
+pub fn get<T: crate::seq::Placed<M>, M>(d: &Deque<T>, index: i32) -> Option<T::Place<usize>> {
+    if index >= 0 && (index as usize) < d.len() { Some(T::place_in(d, index as usize)) } else { None }
 }
 
 // [col-idx] The total read and write: the index was proven in range.
-pub fn get_at<T>(d: &Deque<T>, index: i32) -> &T {
-    &d[index as usize]
+pub fn get_at<T: crate::seq::Placed<M>, M>(d: &Deque<T>, index: i32) -> T::Place<usize> {
+    T::place_in(d, index as usize)
 }
 
 pub fn replace<T>(d: &mut Deque<T>, index: i32, value: T) -> T {
     std::mem::replace(&mut d[index as usize], value)
-}
-
-pub fn first<T>(d: &Deque<T>) -> Option<&T> {
-    d.front()
-}
-
-pub fn last<T>(d: &Deque<T>) -> Option<&T> {
-    d.back()
 }
 
 pub fn size<T>(d: &Deque<T>) -> i32 {

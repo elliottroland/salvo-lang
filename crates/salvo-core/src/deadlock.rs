@@ -873,6 +873,7 @@ fn deps_of(out: &Checked, h: &Handler<'_>) -> Vec<(String, Span, Vec<String>)> {
                 let claims = h.shape.dep_claims.iter().find(|(s, _)| s == span).map(|(_, c)| c.clone()).unwrap_or_default();
                 Some((name.clone(), *span, claims))
             }
+            crate::types::Ty::Link(_) | crate::types::Ty::RootSlot(_) | crate::types::Ty::RootParam(_) | crate::types::Ty::RootedVar { .. } => None,
             _ => None,
         })
         .collect()

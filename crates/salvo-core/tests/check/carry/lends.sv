@@ -1,16 +1,11 @@
-// ===== the written opaque lend [proj-infer] =====
+// ===== the written root on a nested position [proj-infer] =====
 
-// [proj-infer] What `filter`'s written lend **buys**, over std's own
-// declaration: `-> Mut List<proj T> holds proj(it)` names the pass as the
-// only source, so a later mutation of something the *predicate* captured
-// leaves the filtered view standing. Without the annotation the
-// conservative fallback links the result to every kept argument — the
-// callback included — and this program is refused.
-//
-// The spelling is the 2026-09-25 respelling (`T holds proj(x)` after the
-// type, reading "is a `T`, holds a borrow of `x`"); the fact it pins is why
-// the annotation exists at all, which is what made the respelling worth
-// doing rather than deleting the annotation.
+// [proj-infer] What `filter`'s written root **buys**, over std's own
+// declaration: `-> Mut List<T in it>` names the pass as the only
+// source, so a later mutation of something the *predicate* captured leaves
+// the filtered view standing. Without the root the conservative fallback
+// links the result to every kept argument — the callback included — and
+// this program is refused.
 fn narrows() [use] -> None {
     use StdConsole()
     let words: List<Str> = List("a", "bb")

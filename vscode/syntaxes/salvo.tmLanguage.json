@@ -140,16 +140,16 @@
         },
         {
           "name": "keyword.control.salvo",
-          "match": "\\b(if|elif|else|when|while|for|in|return|break|continue|try)\\b"
+          "match": "\\b(if|elif|else|when|while|do|for|in|return|break|continue|try)\\b"
         },
         {
           "comment": "[comptime-fields] `type:` is a field name (`Field.type` in std.core.comptime), not the keyword; [type-query] [type-assert] `type?(` and `type!(` are the compiler forms",
           "name": "keyword.declaration.salvo",
-          "match": "\\b(fn|let|struct|qualifier|effect|handler|fns|type|intrinsic|platform|import|provenance|refn|rename|state)\\b(?!\\s*:|[?!]\\()"
+          "match": "\\b(fn|let|struct|qualifier|effect|handler|fns|type|intrinsic|platform|import|provenance|refn|rename|state|const)\\b(?!\\s*:|[?!]\\()"
         },
         {
           "name": "keyword.other.salvo",
-          "match": "\\b(as|with|canbe|is|use|proj|once|linear|ref|holds)\\b"
+          "match": "\\b(as|with|canbe|is|use|proj|once|linear|ref)\\b"
         },
         {
           "comment": "the export modifier — a keyword by position, not a reserved word",
@@ -202,6 +202,11 @@
           "match": "\\bnamespace(?=\\s+[A-Z])"
         },
         {
+          "comment": "the alias statement — a keyword by position, not a reserved word",
+          "name": "keyword.declaration.salvo",
+          "match": "\\balias(?=\\s*\\{|\\s+[a-z_][A-Za-z0-9_]*\\s*=(?!=))"
+        },
+        {
           "comment": "the effect-alias grouping — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
           "match": "\\beffects(?=\\s+[A-Z])"
@@ -244,12 +249,12 @@
         {
           "comment": "the answering compiler forms — a keyword by position, not a reserved word",
           "name": "keyword.other.salvo",
-          "match": "\\b(?:whynot|type)\\?(?=\\()"
+          "match": "\\b(?:whynot|type|proj)\\?(?=\\()"
         },
         {
-          "comment": "the compile-time type check — a keyword by position, not a reserved word",
+          "comment": "the compile-time type and root checks — a keyword by position, not a reserved word",
           "name": "keyword.other.salvo",
-          "match": "\\btype!(?=\\()"
+          "match": "\\b(?:type|proj)!(?=\\()"
         },
         {
           "comment": "the mailbox slot of a handler — a keyword by position, not a reserved word",

@@ -38,10 +38,10 @@ salvo_syntax::messages! {
         "intrinsic fn `{name}` has no rust lowering"
     );
 
-    // [ref-anchor]
-    /// A `ref(c)` argument that is not a handle into the argument passed as `c`.
-    ref_anchor_not_into_anchor = "ref-anchor:not-into-anchor" () =>
-        "a `ref(c)` argument that is not a handle into the argument passed as `c`";
+    // [proj-anchor]
+    /// An `in c` argument that is not a handle into the argument passed as `c`.
+    proj_anchor_not_into_anchor = "proj-anchor:not-into-anchor" () =>
+        "an `in c` argument that is not a projection into the argument passed as `c`";
 
     // [rs-actor]
     /// The IR met an addr instance whose type is not a named one.
@@ -171,6 +171,21 @@ salvo_syntax::messages! {
     /// A locator returning something other than a handle of its anchor.
     rs_loc_returns_non_anchor_handle = "rs-loc:returns-non-anchor-handle" () =>
         "a locator returns something other than a handle of its anchor";
+    /// A local holding a position assigned whole.
+    rs_loc_handle_rebound = "rs-loc:handle-rebound" () =>
+        "a local holding a position in its container (a `get`, a locator's answer) is \
+         assigned whole: on Rust it is re-pointed only when it is the one name for its position, \
+         is not captured, and the new value is another position in the same container (a \
+         walk's element, a handle); bind a new name, or keep the index and `get` the element \
+         at the end";
+
+    // [rs-place]
+    /// A locator the calls render over `Placed` whose declaration cannot
+    /// take the bound (its path is not one index, or the variable is not
+    /// among its type parameters).
+    rs_place_declaration = "rs-place:declaration" (callee: &str) => format!(
+        "internal error: the calls of `{callee}` pass a `Placed` marker, but its declaration cannot take the bound (its place is not one index into its parameter)"
+    );
 
     // [rs-mixed]
     /// A spawn of a mixed handler that is not its construction.
@@ -192,6 +207,70 @@ salvo_syntax::messages! {
         "cannot lower this call: `{place}` is read here while a later argument mutates it, and it is mutable data \
          — a copy would be a snapshot on one backend and a live handle on the other, so the program has to \
          choose: `copy({place})` for the snapshot, or give the mutating call its own statement first (at {at})"
+    );
+    // [rs-callback-as-is]
+    /// A callback writing a `Mut` element its slot `(x: T)` lends read-only.
+    rs_callback_as_is_owned_element = "rs-callback-as-is:owned-element" () => format!(
+        "cannot lower this callback on Rust: it writes through its argument, a `Mut` value the generic \
+         function hands a callback written `(x: T)` and lends read-only (`&`): a `Mut` element of the list \
+         it walks, or a value it was given, so no `&mut` reaches it (the Kotlin backend runs it). Walk the \
+         list itself (`for p in squad {{ … }}`), pass a list of its positions (`filter(squad, …)`), whose \
+         callback writes the place, or declare the callback `(x: Mut T)`"
+    );
+    // [rs-mut-field]
+    /// A write into a `Mut` field through a local bound as a shared borrow.
+    rs_mut_field_shared_borrow = "rs-mut-field:shared-borrow" (local: &dyn std::fmt::Display) => format!(
+        "cannot lower this write on Rust: `{local}` is a read-only borrow (an element a lookup found, the \
+         arm of an optional parameter, or a handler member's parameter), and the `Mut` field written \
+         through it cannot be reached mutably from there; write through what it was bound from (a `for` \
+         over the list, or the place itself)"
+    );
+
+    /// A binding of a place holding a `Mut` field, which would be a copy.
+    rs_mut_field_copied_binding = "rs-mut-field:copied-binding" (local: &dyn std::fmt::Display) => format!(
+        "cannot lower this binding on Rust: `{local}` holds a `Mut` field, and here it cannot be bound as the \
+         place it reads (it is captured, consumed or reassigned, or reads more than one place); a copy would \
+         not see a write into the field through the place, nor the place one through `{local}`. Read the \
+         place itself, or bind `copy(…)` for a value of its own"
+    );
+
+    /// A local bound as the place it reads, lent mutably, while the place is
+    /// used again before the local's last use.
+    rs_mut_field_aliased = "rs-mut-field:aliased" (local: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "cannot lower this on Rust: `{local}` is `{root}` itself, lent mutably because a `Mut` field is written \
+         through it, and `{root}` is used again while `{local}` is still in use; Rust cannot reach one value \
+         through two names at once. Use one name for both, or finish with `{local}` first"
+    );
+
+    /// A read-only borrow of a place still in use while a `Mut` field of the
+    /// place is written.
+    rs_mut_field_borrow_live = "rs-mut-field:borrow-live" (local: &dyn std::fmt::Display, root: &dyn std::fmt::Display) => format!(
+        "cannot lower this on Rust: `{local}` borrows from `{root}`, and a `Mut` field of `{root}` is written \
+         while `{local}` is still in use; Rust cannot write a value it has lent. Read what you need from \
+         `{local}` before the write, or bind `copy(…)` for a value of its own"
+    );
+
+    /// A fn that writes a `Mut` field of a parameter, taken as a value of a
+    /// fn type whose parameter is read-only.
+    rs_mut_field_fn_value = "rs-mut-field:fn-value" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower this fn value on Rust: `{name}` writes a `Mut` field of a parameter, so it takes that \
+         parameter mutably, and the fn type it is given as takes it read-only; pass a lambda that calls \
+         `{name}` on a value it can write, or give the fn type's parameter `Mut`"
+    );
+
+    /// A kept closure capturing a value holding a `Mut` field the fn writes
+    /// into.
+    rs_mut_field_kept_closure = "rs-mut-field:kept-closure" (local: &dyn std::fmt::Display) => format!(
+        "cannot lower this closure on Rust: it is kept past this statement, so it holds a copy of `{local}`, \
+         and a `Mut` field of `{local}` is written in place in this fn (in the closure or out of it), which \
+         would change one of the two only. Write the field outside the closure and give the closure what it \
+         reads, or run the closure where it is made"
+    );
+
+    /// One place lent mutably to two parameters of one call.
+    rs_mut_arg_hoist_lent_mut_twice = "rs-mut-arg-hoist:lent-mut-twice" (place: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: `{place}` is given to two parameters that may write it, and Rust \
+         cannot lend one place mutably twice; pass `copy({place})` to one of them, or make two calls"
     );
 
     // [rs-narrow-mut]
@@ -217,7 +296,163 @@ salvo_syntax::messages! {
         "cannot lend a `{from}` as a `{to}`"
     );
 
+    // [rs-view]
+    /// A writable view (a struct holding a `Mut … in d` field) in a
+    /// shape or a use the backend does not render as positions.
+    rs_view_unsupported = "rs-view:unsupported" (what: &str) => format!(
+        "this is {what}, which the Rust backend cannot render as a writable view's positions yet (the Kotlin backend runs it)"
+    );
+
+    // [rs-iter-place]
+    /// A writable element an iterator hands out, on Rust.
+    /// A walk of writable places handed to a generic fn in a shape the
+    /// wrapper cannot render.
+    rs_iter_place_call = "rs-iter-place:call" (callee: &str, why: &str) => format!(
+        "a walk of writable places is handed to `{callee}`, whose callback writes its elements, but `{callee}` {why}; the Rust backend cannot render that yet (the Kotlin backend runs it). Walk the list with `for` and write each element"
+    );
+    rs_iter_place_unsupported = "rs-iter-place:unsupported" () => format!(
+        "this iterator hands out writable places, and the Rust backend's iterators hold a borrow of what they walk rather than positions in it, so it cannot write through them yet (the Kotlin backend runs it). Walk the list itself (`for p in squad`), or use `get(squad, i)` by index"
+    );
+
+    // [rs-root-bundle]
+    /// A use of the root bundle the backend does not render.
+    rs_root_bundle_unsupported = "rs-root-bundle:unsupported" (what: &str) => format!(
+        "{what}; the Rust backend passes a generic fn's roots as hidden parameters and cannot render this use of them yet (the Kotlin backend runs it)"
+    );
+
+    // [rs-slot-root]
+    /// A list of owned values given to a list parameter over projections
+    /// of a concrete type (`xs: List<Fighter in ?r>`).
+    rs_slot_root_concrete_element = "rs-slot-root:concrete-element" (callee: &str, param: &str) => format!(
+        "this gives `{callee}`'s `{param}`, a list of projections of a concrete type (`List<Fighter in ?r>`), a list of owned values: the Rust backend renders that parameter as a list of borrows, which an owned list is not, and cannot render it yet (the Kotlin backend runs it). Make `{callee}` generic over the element (`List<T in ?r>`), or pass a list `filter` answered"
+    );
+    /// A bare `T` beside a top-level slot that needs the element.
+    rs_slot_root_element = "rs-slot-root:element" (callee: &str, var: &str) => format!(
+        "`{callee}` takes its `{var}` both under a root slot (`{var} in ?r`) and bare, and this call needs the bare one as an element of its own (consumed, answered or kept, or beside a place written through), while the Rust backend holds `{var}` as the projection the slot is given, a borrow or a position, so it cannot render it (the Kotlin backend runs it). `copy(…)` the projection, or take the bare value as a parameter of another type"
+    );
+    /// A position at a top-level slot the backend does not hold as one.
+    rs_slot_root_position = "rs-slot-root:position" (callee: &str) => format!(
+        "`{callee}` is handed places written through here (its result, or a `Mut` parameter or callback over its type parameter), which the Rust backend passes as positions in one container, but it cannot here: an argument is not held as a position (an element taken with `?:` and a default, say), the result is not bound by `let`, or a fn value over the type parameter is given (the Kotlin backend runs it). Take the element with `get(…)` and test it with `is` (or end its `?:` with `return`), and bind the result to a name"
+    );
+    /// One slot group of a call needs two different roots.
+    rs_slot_root_two_roots = "rs-slot-root:two-roots" (callee: &str) => format!(
+        "this call hands `{callee}` positions in two different containers under one group of its root slots, and the Rust backend passes one root per group, so it cannot render it (the Kotlin backend runs it). Pass lists whose places are in one container"
+    );
+    /// Two slot groups of a call need one root, one of them writably.
+    rs_slot_root_shared = "rs-slot-root:shared" (callee: &str) => format!(
+        "this call hands `{callee}` positions in one container under two of its root slots, and writes through one of them; the Rust backend passes each slot its own root, and two borrows of one container where one writes are refused by rustc, so it cannot render it (the Kotlin backend runs it). Pass one list of the places, or lists in different containers"
+    );
+
+    // [rs-mixed-arg]
+    /// A slot bound arm by arm over a mixed union, at a call the backend
+    /// cannot hold it in.
+    rs_mixed_arg_arms = "rs-mixed-arg:arms" (callee: &str, var: &str, why: &str) => format!(
+        "this call binds `{callee}`'s `{var}` arm by arm over a union of projections and owned values, and {why}; the Rust backend holds `{var}` as the union there, so it cannot render it (the Kotlin backend runs it). Pass a value of the union's type, or `copy(…)` it"
+    );
+
+    // [rs-proj-position]
+    /// A read that stands only by per-position poisoning: the value holds
+    /// borrows of several roots, and Rust renders them with one lifetime.
+    rs_proj_position_unsupported = "rs-proj-position:unsupported" (name: &str) => format!(
+        "fn `{name}` reads a value after a change to one of the roots it holds borrows of, at a position (or an arm) that root does not reach; the Rust backend holds such a value as positions only where it is a local made by a pick over a list or a tuple of such picks, so it cannot be read there yet (the Kotlin backend runs it). Read what you need out of the value before the change into a variable of its own with `copy(...)`, or make the change after the last read"
+    );
+
+    // [rs-loop-temp]
+    /// A temporary a loop's value block borrows, in a loop that keeps a
+    /// borrow in a local from outside it.
+    rs_loop_temp_loop_owner = "rs-loop-temp:loop-owner" () =>
+        "this borrows a temporary inside a loop that gives a local from outside the loop a projection; the Rust backend keeps such a temporary in one variable of the function, which the next turn replaces while the outer local may still borrow it (the Kotlin backend runs it). Bind the temporary with `let` before the loop, or copy what the outer local keeps";
+
+    // [rs-proj-partial]
+    /// A value held as positions used in a way the backend does not render.
+    rs_proj_partial_unsupported = "rs-proj-partial:unsupported" (what: &str) => format!(
+        "this is {what}, which the Rust backend cannot render yet for a value it holds as positions (the Kotlin backend runs it)"
+    );
+
+    // [rs-proj-generic]
+    /// A projection rendered `&str` given to a generic `T in _` field at
+    /// `T = Str`, which is a `&String`.
+    rs_proj_generic_str_field = "rs-proj-generic:str-field" (field: &str) => format!(
+        "this gives the field `{field}` (a `T in _` at `T = Str`) a string projection that is not a list's element, which the Rust backend cannot render yet (the Kotlin backend runs it); `copy` it into a struct whose field is `Str`, or bind the element with `for`"
+    );
+
+    /// A computed Copy scalar given to a generic `T in _` field, which is a
+    /// `&T`.
+    rs_proj_generic_scalar_field = "rs-proj-generic:scalar-field" (field: &str) => format!(
+        "this gives the field `{field}` (a `T in _` at a scalar type) a computed value or a local of this body, which the Rust backend holds as a borrow the struct could outlive, so it cannot render it yet (the Kotlin backend runs it); give it a literal, a parameter's place or an element picked out of a list, or use a struct whose field is the scalar type"
+    );
+
+    // [rs-fn-field]
+    /// A closure kept past the call (an `Arc<dyn Fn>`, owning clones of
+    /// its captures) that assigns a local of the enclosing body.
+    rs_fn_field_writes_capture = "rs-fn-field:writes-capture" (local: &str) => format!(
+        "this lambda is kept past the call and assigns `{local}`, a local of the enclosing body: the Rust backend keeps such a closure as a shared `Fn` owning copies of what it captures, so the write could not reach `{local}`, and it cannot render it yet (the Kotlin backend runs it). Keep the state in a `Mut` struct the lambda is given, or pass the lambda where it is only called during the call"
+    );
+
+    /// A closure built in a fn generic over its callbacks, handed to a kept
+    /// callback of a callee that calls that fn back.
+    rs_fn_field_recursive_callback = "rs-fn-field:recursive-callback" (callee: &str, caller: &str) => format!(
+        "this fn value is handed to `{callee}` as a closure built here; `{callee}` keeps its callbacks and calls `{caller}` back: the Rust backend takes kept callbacks as type parameters (`impl Fn`), and a closure built in `{caller}` has a type of `{caller}`'s own, so each round of the cycle instantiates the pair at a new closure type and rustc stops at its recursion limit. It cannot render it yet (the Kotlin backend runs it). Hand on a callback `{caller}` was given instead, or break the cycle"
+    );
+
+    // [rs-handle]
+    /// A `use` of a handler instantiated at the enclosing fn's type
+    /// variable.
+    rs_handle_generic_use = "rs-handle:generic-use" (handler: &str, var: &str) => format!(
+        "this `use` instantiates `{handler}` at `{var}`, a type variable of the enclosing fn: the Rust backend shares a handler across threads, so its type arguments must be `Send + Sync + 'static`, which `{var}` is not known to be (it may be a borrow of the caller's places), and it cannot render it yet (the Kotlin backend runs it). Use the handler in the caller, at a concrete type"
+    );
+
+    // [rs-pos-list]
+    /// A list of positions used where the backend cannot resolve it.
+    rs_pos_list_unsupported = "rs-pos-list:unsupported" (where_: &str) => format!(
+        "a list of writable projections (`List<Mut X in xs>`) is {where_}, which the Rust backend cannot render yet: it renders one answered by `filter`, walked by a `for`, measured by `size`, read by `get`, and passed to a list-of-places parameter or a generic over `List<T in ?root>`; bind an element in the `for` to pass it on, or `copy` the elements for a list of your own"
+    );
+
+    // [rs-generic-proj]
+    /// A type variable no slot is written over, bound to a projection or a
+    /// type with roots, in a shape the Rust rendering of such a call (a
+    /// position or the caller's borrow) does not cover: among them a callee
+    /// that may keep a fn value over it or a closure over what it consumes
+    /// past the call (a closure kept is `'static`).
+    rs_generic_proj_shape = "rs-generic-proj:shape" (callee: &str, var: &str, ty: &str, why: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, which reaches the caller's places, and {why}: the Rust backend cannot render that yet (the Kotlin backend runs it). `copy(…)` the value, or write a slot over `{var}` in `{callee}`'s signature (`{var} in ?r`, `{var}(?r)` for a view)"
+    );
+
+    // [rs-host-abi]
+    /// A host signature holding projections of a concrete type inside a
+    /// parameter's type (`xs: List<Player in ?r>`).
+    rs_host_abi_concrete_element = "rs-host-abi:concrete-element" (what: &str, param: &str) => format!(
+        "{what} takes projections of a concrete type inside `{param}` (`List<Player in ?r>`), which the Rust backend cannot hand its host code yet: the elements would be borrows over an owned list and positions over places, two ABIs for one host fn (the Kotlin backend runs it). Make the fn generic over the element (`List<T>`) with a callback that reads it, take plain values, or write it in Salvo"
+    );
+    /// A type variable of std's runtime, bound `Send + 'static` for its
+    /// host, bound to a borrow.
+    rs_host_abi_static = "rs-host-abi:static" (callee: &str, var: &str, ty: &str) => format!(
+        "`{callee}`'s `{var}` is bound to `{ty}`, a borrow of the caller's places, but std's runtime holds it across threads, so `{callee}`'s Rust host takes it `Send + 'static` and a borrow cannot cross (the Kotlin backend runs it): `copy(…)` the value first"
+    );
+
+    /// A type variable no slot is written over, held as positions by one
+    /// argument (or written) and as a borrow by another.
+    rs_generic_proj_two_reps = "rs-generic-proj:two-reps" (callee: &str, var: &str) => format!(
+        "`{callee}`'s `{var}` is bound to a projection that this call holds as positions in one argument (or that `{callee}` writes) and as a borrow in another, and the Rust backend holds one `{var}` one way only (the Kotlin backend runs it): pass the borrowed value as a handle, or `copy(…)` it"
+    );
+
+    // [rs-canbe-proj]
+    /// A list of positions handed to a generic whose type variable stands
+    /// beside a root slot (`List<T in ?root>`), which would hold its
+    /// elements where their root cannot follow.
+    rs_canbe_proj_unsupported = "rs-canbe-proj:unsupported" (callee: &str, why: &str) => format!(
+        "a list of writable projections is passed to `{callee}`, which {why}; the Rust backend cannot render that yet (the Kotlin backend runs it): walk the list with `for` and pass each element on"
+    );
+    /// An element of a read-only list of a type parameter handed to a writing position.
+    rs_canbe_proj_elem_written = "rs-canbe-proj:elem-written" (list: &str) => format!(
+        "an element of `{list}`, a list of a type parameter, is handed to a position that writes through it (a `Mut` callback parameter, say), and `{list}` is not `Mut`: the Rust backend lends such a list's elements `&mut`, which a read-only list cannot (the Kotlin backend runs it). Declare it `Mut List<T>`"
+    );
+
     // [rs-path]
+    /// A name bound to an element, written through and also rebound or captured.
+    rs_path_element_rebound = "rs-path:element-rebound" (name: &dyn std::fmt::Display) => format!(
+        "`{name}` names an element that is written through, and is also reassigned or captured by a lambda, which the Rust backend cannot render yet: bind the element in a separate name"
+    );
     /// A handle into a generic container where another path type is expected.
     rs_path_generic_where_other_expected = "rs-path:generic-where-other-expected" () =>
         "a handle into a generic container where another path type is expected";
@@ -249,6 +484,12 @@ salvo_syntax::messages! {
     /// A field of an optional handle read before the handle was tested.
     rs_path_optional_handle_untested = "rs-path:optional-handle-untested" () =>
         "a field of an optional handle read before it was tested";
+    /// A locator answering a map's key place at its declaration, called
+    /// where the instantiated map's value holds a place of the key's type:
+    /// the caller would read the slot as the value's.
+    rs_path_key_place = "rs-path:key-place" (callee: &str, container: &dyn std::fmt::Display, element: &dyn std::fmt::Display) => format!(
+        "`{callee}` answers a key's place in its map, and here the map is `{container}`, whose values hold a `{element}` too, so the Rust backend would read the answer as a value's place (the Kotlin backend runs it): have the host answer the key itself (`-> K?`), or take a map whose values hold no `{element}`"
+    );
     /// A handle whose path is not one its container's type allows.
     rs_path_path_not_allowed = "rs-path:path-not-allowed" () =>
         "a handle whose path is not one its container's type allows";
@@ -264,6 +505,13 @@ salvo_syntax::messages! {
     /// A platform check naming a qualifier its module does not declare.
     rs_platform_check_qualifier_not_found = "rs-platform-check:qualifier-not-found" (qualifier: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
         "internal: qualifier `{qualifier}` of module `{module}` not found"
+    );
+
+    // [rs-derived-names]
+    /// A type named like a host trait of an effect of its module.
+    rs_derived_names_platform_trait = "rs-derived-names:platform-trait" (ty: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
+        "`{ty}` is the name of the trait Rust generates for the host to implement effect `{effect}`'s \
+         platform handlers, in the same module: rename the type"
     );
 
     // [rs-platform-factory]

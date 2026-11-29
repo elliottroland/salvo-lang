@@ -35,7 +35,8 @@ struct Layout {
 /// arguments (qualifiers stripped): `Other Str` → `Str`.
 fn plain_base(ty: &Ty) -> Option<&str> {
     match ty.strip_quals() {
-        Ty::Named { name, args } if args.is_empty() => Some(name.as_str()),
+        Ty::Named { name, args, .. } if args.is_empty() => Some(name.as_str()),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -48,6 +49,7 @@ fn plain_base(ty: &Ty) -> Option<&str> {
 pub fn arm_lit(ty: &Ty) -> Option<&TypeLit> {
     match ty.strip_quals() {
         Ty::Lit(l) => Some(l),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -121,6 +123,7 @@ pub fn mentions_lit(ty: &Ty) -> bool {
         Ty::Qualified { base, .. } => mentions_lit(base),
         Ty::Array(e) => mentions_lit(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_lit) || mentions_lit(ret),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -143,7 +146,7 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
             }
             Ty::union_of(out)
         }
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(collapse_ty).collect() },
+        Ty::Named { .. } => ty.map_named(collapse_ty),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(collapse_ty(base)) },
         Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(collapse_ty).collect()),
         Ty::Array(e) => Ty::Array(Box::new(collapse_ty(e))),
@@ -153,6 +156,7 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
             contract: contract.clone(),
             effects: effects.clone(),
         },
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -193,6 +197,7 @@ pub fn widen(ty: &Ty) -> Ty {
             }
             Ty::union_of(out)
         }
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => collapse_ty(other),
         other => collapse_ty(other),
     }
 }
@@ -207,19 +212,22 @@ pub fn collapse_ty_with(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>) -> Ty {
             Ty::Union(arms) if depth < 16 => Ty::union_of(
                 arms.iter()
                     .map(|a| match a {
-                        Ty::Named { name, args } if args.is_empty() => match alias(name) {
+                        Ty::Named { name, args, .. } if args.is_empty() => match alias(name) {
                             Some(def) => expand(&def, alias, depth + 1),
                             None => a.clone(),
                         },
+                        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => expand(other, alias, depth + 1),
                         other => expand(other, alias, depth + 1),
                     })
                     .collect(),
             ),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
             other => other.clone(),
         }
     }
     let top = match ty {
-        Ty::Named { name, args } if args.is_empty() => alias(name).unwrap_or_else(|| ty.clone()),
+        Ty::Named { name, args, .. } if args.is_empty() => alias(name).unwrap_or_else(|| ty.clone()),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     };
     let expanded = expand(&top, alias, 0);

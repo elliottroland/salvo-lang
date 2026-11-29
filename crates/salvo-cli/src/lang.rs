@@ -20,22 +20,25 @@ use std::process::ExitCode;
 /// keyword from `KEYWORDS`; `keywords_are_fully_categorized` asserts the
 /// partition is exact (no missing, no unknown, no duplicates) [cli-lang].
 const CONTROL_KEYWORDS: &[&str] = &[
-    "if", "elif", "else", "when", "while", "for", "in", "return", "break", "continue",
+    "if", "elif", "else", "when", "while", "do", "for", "in", "return", "break", "continue",
     "try",
 ];
 const DECLARATION_KEYWORDS: &[&str] = &[
     "fn", "let", "struct", "qualifier", "effect", "handler", "fns", "type", "intrinsic",
     "platform", "import", "provenance", "refn", "rename", "state",
+    // [let-const] A constant binding, `const x = …`; also [proj-root-const]
+    // the constant root, `Str in const`.
+    "const",
 ];
 const OTHER_KEYWORDS: &[&str] = &[
     "as", "with", "canbe", "is", "use",
-    // [obligation-spelling] The obligation keywords.
+    // [obligation-spelling] The obligation keywords; `proj` reserved for
+    // `proj?`/`proj!` (a projection type is written `T in root`).
     "proj", "once", "linear",
-    // [ref-handle] The container-named handle (`ref(c) Mut T`).
+    // [proj-handle] Reserved, with no grammar: the checker's internal name
+    // for a position (`salvo_syntax::positions::POSITION`), which a program
+    // can therefore never write.
     "ref",
-    // [proj-infer] The opaque projection, after the type it is about
-    // (`-> T holds proj(a)`).
-    "holds",
 ];
 const BOOLEAN_KEYWORDS: &[&str] = &["true", "false"];
 
@@ -124,6 +127,15 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "keyword.declaration.salvo",
         "the namespace grouping",
     ),
+    // [alias] `alias { str, pos } = parsing` / `alias str = parsing.str`: a
+    // contextual keyword, recognised only before a brace or a name and `=`,
+    // so `alias` stays an ordinary identifier everywhere else, mirroring the
+    // parser's statement-start lookahead.
+    (
+        "\\\\balias(?=\\\\s*\\\\{|\\\\s+[a-z_][A-Za-z0-9_]*\\\\s*=(?!=))",
+        "keyword.declaration.salvo",
+        "the alias statement",
+    ),
     // [effect-alias] `effects IO = [ … ]`: a contextual keyword, recognised
     // only before a capitalized name — so `effects` stays an ordinary
     // identifier everywhere else, mirroring the parser's own lookahead.
@@ -182,19 +194,21 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "keyword.control.salvo",
         "the trapping assertions",
     ),
-    // [qual-whynot] [type-query] `whynot?(x is Q)` and `type?(place)`: the
-    // compiler forms spelled with `?`, which answer rather than stop.
+    // [qual-whynot] [type-query] [proj-query] `whynot?(x is Q)`,
+    // `type?(place)` and `proj?(place)`: the compiler forms spelled with `?`,
+    // which answer rather than stop.
     (
-        "\\\\b(?:whynot|type)\\\\?(?=\\\\()",
+        "\\\\b(?:whynot|type|proj)\\\\?(?=\\\\()",
         "keyword.other.salvo",
         "the answering compiler forms",
     ),
-    // [type-assert] `type!(place: T)`: the compile-time type check, whose
-    // `!` says the build can break; it never traps, so not control flow.
+    // [type-assert] [proj-assert] `type!(place: T)` and `proj!(place:
+    // roots)`: the compile-time checks, whose `!` says the build can break;
+    // they never trap, so not control flow.
     (
-        "\\\\btype!(?=\\\\()",
+        "\\\\b(?:type|proj)!(?=\\\\()",
         "keyword.other.salvo",
-        "the compile-time type check",
+        "the compile-time type and root checks",
     ),
     // `mailbox { capacity: n }`: the handler's queue slot, named before a block.
     (
@@ -674,6 +688,7 @@ mod tests {
             salvo_syntax::parser::COMPTIME_WORD,
             salvo_syntax::parser::BY_WORD,
             salvo_syntax::parser::REFUSE_FORM,
+            salvo_syntax::parser::ALIAS_WORD,
         ] {
             assert!(
                 CONTEXTUAL_PATTERNS.iter().any(|(regex, _, _)| regex.contains(word)),

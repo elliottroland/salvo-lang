@@ -1,0 +1,219 @@
+// [call-union-arms] A call, an operator or a field read on a union operand
+// that no callee takes whole is dispatched over the operand's arms: each arm
+// resolved on its own, the results joined in arm order. The union-wide callee
+// wins; one operand is dispatched over at most; an optional does not dispatch
+// over its `None`; implicits are not dispatched.
+
+type AB = A | B
+
+struct A { x: Int }
+struct B { x: Str }
+struct C { y: Int }
+struct D { y: Str }
+
+fn f(a: A) [] -> Int {
+    return a.x
+}
+
+fn f(b: B) [] -> Str {
+    return b.x.copy()
+}
+
+fn same(a: A) [] -> Int {
+    return 1
+}
+
+fn same(b: B) [] -> Int {
+    return 2
+}
+
+fn add(n: Int, a: A) [] -> Int {
+    return n + a.x
+}
+
+fn add(n: Int, b: B) [] -> Str {
+    return "${n}${b.x}"
+}
+
+fn twice(n: Int) [] -> Int {
+    return n * 2
+}
+
+fn twice(s: Str) [] -> Str {
+    return "${s}${s}"
+}
+
+// A union-wide callee wins over the per-arm ones.
+fn size(v: A | B) [] -> Bool {
+    return true
+}
+
+fn size(a: A) [] -> Int {
+    return 1
+}
+
+fn size(b: B) [] -> Int {
+    return 2
+}
+
+fn tag<T>(t: T) [] -> Str {
+    return "t"
+}
+
+fn whole(v: AB) [] -> Int {
+    return 0
+}
+
+fn make(n: Int) [] -> A | B {
+    if n > 0 {
+        return A { x: n }
+    }
+    return B { x: "b" }
+}
+
+fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
+    // A call, a dot call, a call whose union operand comes after a name.
+    let _a = f(u)
+    //~ type[Int | Str]
+    type?(_a)
+    let _b = u.f()
+    //~ type[Int | Str]
+    type?(_b)
+    let k = 1
+    let _c = add(k, u)
+    //~ type[Int | Str]
+    type?(_c)
+    // Equal results are one arm.
+    let _d = same(u)
+    //~ type[Int]
+    type?(_d)
+    // The union-wide callee, a generic and a named union's fn take it whole.
+    let _e = size(u)
+    //~ type[Bool]
+    type?(_e)
+    let _f = tag(u)
+    //~ type[Str]
+    type?(_f)
+    let _g = named.whole()
+    //~ type[Int]
+    type?(_g)
+    // A receiver that is not a place is bound once.
+    let _h = make(1).f()
+    //~ type[Int | Str]
+    type?(_h)
+    // A field every arm declares, whatever its type there; and a call on it.
+    let _i = u.x
+    //~ type[Int | Str]
+    type?(_i)
+    let _j = twice(u.x)
+    //~ type[Int | Str]
+    type?(_j)
+    // Operators are the calls they name.
+    let _k = l + 1
+    //~ type[Int | Long]
+    type?(_k)
+    let _l = -l
+    //~ type[Int | Long]
+    type?(_l)
+    // A safe pipe's right side reads the kept arms as one value.
+    let o: A | B | None = A { x: 2 }
+    let _m = o ?> f(_)
+    //~ type[Int | Str | None]
+    type?(_m)
+}
+
+fn two(a: A, c: C) [] -> Int {
+    return 1
+}
+
+fn two(a: A, d: D) [] -> Int {
+    return 2
+}
+
+fn two(b: B, c: C) [] -> Int {
+    return 3
+}
+
+fn two(b: B, d: D) [] -> Int {
+    return 4
+}
+
+fn only(n: Int) [] -> Int {
+    return n
+}
+
+fn side() [] -> Int {
+    return 1
+}
+
+fn show(a: A) [] -> Str {
+    return "a"
+}
+
+fn show(b: B) [] -> Str {
+    return "b"
+}
+
+fn display<T>(t: T, ?show: (T) -> Str) [] -> Str {
+    return show(t)
+}
+
+fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
+    // One arm has no overload: one diagnostic, naming it.
+    //~ error[call-union-arms:unresolved]
+    let _a = w.f()
+    //~ error[call-union-arms:unresolved]
+    let _b = f(w)
+    // One arm is no struct with the field: the field's refusal, naming it.
+    //~ error[struct-field-resolve:no-field]
+    let _c = w.x
+    // Two union operands are not tried in combination.
+    //~ error[call-resolve:no-overload]
+    let _d = two(u, v)
+    // A union operand after one that computes is not dispatched over:
+    // switching on it first would run it first.
+    //~ error[call-resolve:no-overload]
+    let _e = add(side(), u)
+    // An optional does not dispatch over its `None`.
+    //~ error[call-resolve:no-overload]
+    let _f = only(o)
+    //~ error[call-resolve:no-overload]
+    let _g = o + 1
+    // No arm resolves: the refusal stands, once.
+    //~ error[call-resolve:no-overload]
+    let _h = u.twice()
+    //~ error[call-resolve:no-overload]
+    let _i = f(u, 1)
+    // An implicit no candidate takes whole is filled per arm, as the call is.
+    let _j = display(u)
+}
+
+struct M1 canbe Mut { x: Int }
+struct M2 canbe Mut { x: Int }
+
+// An assignment writes a place, so it is not dispatched: a field of a union
+// is no place.
+fn not_a_place(u: Mut M1 | Mut M2) [] -> None {
+    //~ error[struct-field-resolve:not-a-struct]
+    u.x = 1
+    //~ error[struct-field-resolve:not-a-struct]
+    u.x++
+    //~ error[struct-field-resolve:not-a-struct]
+    u.x += 2
+}
+
+struct O1 canbe Mut { items: List<Int> }
+struct O2 canbe Mut { items: List<Int> }
+
+fn grow(xs: Mut List<Int>) [] -> None {
+    xs.add(1)
+}
+
+// An owned field read off each arm is no `Mut` handle, as it is not off one
+// struct: nothing is mutated through it.
+fn owned_fields(u: Mut O1 | Mut O2, one: Mut O1) [] -> None {
+    //~ error[call-resolve:no-overload]
+    grow(u.items)
+    //~ error[call-resolve:no-overload]
+    grow(one.items)
+}

@@ -1,5 +1,5 @@
 use crate::std_core_string::Mut_Str;
-use crate::std_core_string::append_platform;
+use crate::std_core_string::append_platform_;
 
 
 #[derive(Clone, Debug, PartialEq)]
@@ -8,15 +8,15 @@ pub struct ProfileCredentials {
     pub path: String,
 }
 
-impl crate::wire::__Wire for ProfileCredentials {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.profile, out);
-        crate::wire::__Wire::__enc(&self.path, out);
+impl crate::wire::__Wire_ for ProfileCredentials {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.profile, out);
+        crate::wire::__Wire_::__enc_(&self.path, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            profile: crate::wire::__Wire::__dec(r)?,
-            path: crate::wire::__Wire::__dec(r)?,
+            profile: crate::wire::__Wire_::__dec_(r)?,
+            path: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -25,10 +25,10 @@ impl crate::wire::__Wire for ProfileCredentials {
 pub struct EnvironmentCredentials {
 }
 
-impl crate::wire::__Wire for EnvironmentCredentials {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for EnvironmentCredentials {
+    fn __enc_(&self, out: &mut Vec<u8>) {
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
         })
     }
@@ -38,10 +38,10 @@ impl crate::wire::__Wire for EnvironmentCredentials {
 pub struct DefaultChain {
 }
 
-impl crate::wire::__Wire for DefaultChain {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for DefaultChain {
+    fn __enc_(&self, out: &mut Vec<u8>) {
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
         })
     }
@@ -67,13 +67,13 @@ pub struct Region {
     pub code: String,
 }
 
-impl crate::wire::__Wire for Region {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.code, out);
+impl crate::wire::__Wire_ for Region {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.code, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            code: crate::wire::__Wire::__dec(r)?,
+            code: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -85,17 +85,17 @@ pub struct AwsConfig {
     pub endpoint: Option<String>,
 }
 
-impl crate::wire::__Wire for AwsConfig {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.credentials, out);
-        crate::wire::__Wire::__enc(&self.region, out);
-        crate::wire::__Wire::__enc(&self.endpoint, out);
+impl crate::wire::__Wire_ for AwsConfig {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.credentials, out);
+        crate::wire::__Wire_::__enc_(&self.region, out);
+        crate::wire::__Wire_::__enc_(&self.endpoint, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            credentials: crate::wire::__Wire::__dec(r)?,
-            region: crate::wire::__Wire::__dec(r)?,
-            endpoint: crate::wire::__Wire::__dec(r)?,
+            credentials: crate::wire::__Wire_::__dec_(r)?,
+            region: crate::wire::__Wire_::__dec_(r)?,
+            endpoint: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -106,25 +106,25 @@ pub struct AwsError {
     pub message: String,
 }
 
-impl crate::wire::__Wire for AwsError {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.code, out);
-        crate::wire::__Wire::__enc(&self.message, out);
+impl crate::wire::__Wire_ for AwsError {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.code, out);
+        crate::wire::__Wire_::__enc_(&self.message, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            code: crate::wire::__Wire::__dec(r)?,
-            message: crate::wire::__Wire::__dec(r)?,
+            code: crate::wire::__Wire_::__dec_(r)?,
+            message: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
 pub fn to_str(value: &crate::aws::ProfileCredentials) -> String {
     let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("ProfileCredentials {")]);
-    crate::std_core_string::append_platform(&mut out, &String::from(" "));
-    crate::std_core_string::append_platform(&mut out, &format!("profile: {}", value.profile));
-    crate::std_core_string::append_platform(&mut out, &String::from(", "));
-    crate::std_core_string::append_platform(&mut out, &format!("path: {}", value.path));
-    crate::std_core_string::append_platform(&mut out, &String::from(" }"));
+    crate::std_core_string::append_platform_(&mut out, &String::from(" "));
+    crate::std_core_string::append_platform_(&mut out, &format!("profile: {}", value.profile));
+    crate::std_core_string::append_platform_(&mut out, &String::from(", "));
+    crate::std_core_string::append_platform_(&mut out, &format!("path: {}", value.path));
+    crate::std_core_string::append_platform_(&mut out, &String::from(" }"));
     return out;
 }

@@ -96,7 +96,7 @@ impl FnNames {
             out.by_module.insert((module, name), names);
         }
         for (module, f) in platform {
-            let wrapper = format!("{}_platform", f.name.name);
+            let wrapper = salvo_syntax::generated_name(&format!("{}_platform", f.name.name));
             out.by_decl.insert(f as *const FnDecl, wrapper.clone());
             out.by_module.insert((module, wrapper.clone()), vec![wrapper]);
         }
@@ -167,7 +167,7 @@ pub fn overload_names(name: &str, fns: &[&FnDecl]) -> Result<Vec<String>, Vec<St
     }
     Ok(suffixes(fns)?
         .into_iter()
-        .map(|s| if s.is_empty() { name.to_string() } else { format!("{name}__{s}") })
+        .map(|s| if s.is_empty() { name.to_string() } else { salvo_syntax::generated_name(&format!("{name}__{s}")) })
         .collect())
 }
 
@@ -204,18 +204,20 @@ fn suffixes(fns: &[&FnDecl]) -> Result<Vec<String>, Vec<String>> {
 }
 
 fn signature(f: &FnDecl) -> String {
+    let own = salvo_syntax::roots::own_slot_quals(f);
     let ps: Vec<String> = f
         .params
         .iter()
-        .map(|p| format!("{}{}: {}", if p.implicit { "?" } else { "" }, p.name.name, render(&p.ty, true, true)))
+        .map(|p| format!("{}{}: {}", if p.implicit { "?" } else { "" }, p.name.name, render(&p.ty, true, true, &own)))
         .collect();
     match &f.return_type {
-        Some(r) => format!("`{}({}) -> {}`", f.name.name, ps.join(", "), render(r, true, true)),
+        Some(r) => format!("`{}({}) -> {}`", f.name.name, ps.join(", "), render(r, true, true, &own)),
         None => format!("`{}({})`", f.name.name, ps.join(", ")),
     }
 }
 
 fn suffix_at(f: &FnDecl, level: u8) -> String {
+    let own = salvo_syntax::roots::own_slot_quals(f);
     let (args, quals) = match level {
         1 => (false, false),
         2 => (false, true),
@@ -226,7 +228,7 @@ fn suffix_at(f: &FnDecl, level: u8) -> String {
         .params
         .iter()
         .filter(|p| !p.implicit)
-        .map(|p| render(&p.ty, args, quals))
+        .map(|p| render(&p.ty, args, quals, &own))
         .collect();
     if level >= 5 {
         parts.extend(f.params.iter().filter(|p| p.implicit).map(|p| p.name.name.clone()));
@@ -234,7 +236,7 @@ fn suffix_at(f: &FnDecl, level: u8) -> String {
     // [fn-overload-return] Only where nothing earlier told the overloads
     // apart, so every existing name is unchanged.
     if level >= 6 {
-        parts.push(f.return_type.as_ref().map(|r| render(r, true, true)).unwrap_or_else(|| "None".to_string()));
+        parts.push(f.return_type.as_ref().map(|r| render(r, true, true, &own)).unwrap_or_else(|| "None".to_string()));
     }
     parts.join("_")
 }
@@ -242,14 +244,16 @@ fn suffix_at(f: &FnDecl, level: u8) -> String {
 /// One parameter type as a suffix part: the base, with its type arguments
 /// when `args`, with its qualifiers when `quals`. Dot-names flatten
 /// [name-dot].
-fn render(ty: &Type, args: bool, quals: bool) -> String {
+fn render(ty: &Type, args: bool, quals: bool, own: &[salvo_syntax::span::Span]) -> String {
     let flat = |s: &str| s.replace('.', "");
-    let r = |t: &Type| render(t, args, quals);
+    let r = |t: &Type| render(t, args, quals, own);
     match ty {
         Type::Named { qualifiers, base } => {
             let mut out = String::new();
             if quals {
-                for q in qualifiers {
+                // [proj-root-slot] A type variable's own slot (`T in ?r`)
+                // names no overload apart.
+                for q in qualifiers.iter().filter(|q| !own.contains(&q.span)) {
                     out.push_str(&flat(&q.name.name));
                 }
             }
@@ -304,8 +308,10 @@ fn render(ty: &Type, args: bool, quals: bool) -> String {
 /// [platform-iterable] The suffix of an iterable platform type's host loop
 /// fns (`each`, `each_mut`, `into_each`): none when its module declares one
 /// iterable platform type, else `_<type in snake case>` (`each_sorted_set`),
-/// since one host file cannot hold two `each`s on Rust.
+/// since one host file cannot hold two `each`s on Rust. `type_name` may be a
+/// type key (`Bag§host`); the suffix is the name as written.
 pub fn each_suffix(program: &Program, module: &ModulePath, type_name: &str) -> String {
+    let type_name = crate::typekey::plain(type_name);
     let iterables = program
         .units()
         .filter(|u| u.file.module == *module)

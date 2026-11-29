@@ -19,7 +19,7 @@ handler PlainLogger for Logger {
     fn log(message: Str) -> None => message { }
 }
 
-//~ emits: pub fn work(logger: &crate::Logger, console: &crate::std_core_console::Console)
+//~ emits: pub fn work(logger_: &crate::Logger, console_: &crate::std_core_console::Console)
 fn work() [Logger, Console] -> None {
     log("hi")
     println("there")
@@ -98,12 +98,12 @@ fn work(step: Str) [Logger] -> None => step {
 }
 
 // One handle parameter per declared effect.
-//~ emits: pub fn interception(logger: &crate::Logger, clock: &crate::Clock)
+//~ emits: pub fn interception(logger_: &crate::Logger, clock_: &crate::Clock)
 fn interception() [Logger, Clock, use] -> None {
     work("plain")
     // The capture clones the handles in scope.
-    //~ emits: crate::Stamped::new(logger.clone(), clock.clone());
-    //~|     let __handle_2 = crate::Logger::shared(__use_1);
+    //~ emits: crate::Stamped::new(logger_.clone(), clock_.clone());
+    //~|     let __handle__2_ = crate::Logger::shared(__use__1_);
     use Stamped
     work("stamped")
 }
@@ -113,7 +113,7 @@ fn main() [use, spawn] -> None {
     use TickingClock()
     use PlainLogger()
     // The caller passes its handles.
-    //~ emits: crate::interception(&__handle_6, &__handle_4);
+    //~ emits: crate::interception(&__handle__6_, &__handle__4_);
     interception()
     let r = spawn Reporting() on pool(1)
     let acked = waitfor done: Reply<Int> {
@@ -121,7 +121,7 @@ fn main() [use, spawn] -> None {
     }
     let sink = acked
     // A `with` item is a private instance behind its own handle.
-    //~ emits: crate::Stamped::new(__handle_6.clone(), crate::Clock::shared(crate::FixedClock::new()))
+    //~ emits: crate::Stamped::new(__handle__6_.clone(), crate::Clock::shared(crate::FixedClock::new()))
     use Stamped with FixedClock()
     work("overridden")
 }
@@ -138,7 +138,7 @@ export effect Logger {
 
 // One struct for the handler; the dependency is a handle field.
 //~ emits 1: pub struct PlainLogger {
-//~ emits: __dep0: crate::std_core_console::Console,
+//~ emits: __dep0_: crate::std_core_console::Console,
 export handler PlainLogger [Console] for Logger {
     fn log(m: Str) -> None => m {
         println("log: ${m}")
@@ -146,8 +146,8 @@ export handler PlainLogger [Console] for Logger {
 }
 
 // Both fns construct the handler from their own handle.
-//~ emits 2: crate::PlainLogger::new(console.clone());
-//~|     let __handle_2 = crate::Logger::shared(__use_1);
+//~ emits 2: crate::PlainLogger::new(console_.clone());
+//~|     let __handle__2_ = crate::Logger::shared(__use__1_);
 export fn first() [Console, use] -> None {
     use PlainLogger()
     log("first")

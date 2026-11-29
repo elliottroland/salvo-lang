@@ -5,8 +5,8 @@
 // after each step by an `is` test.
 
 //--- a_tokenizer_over_a_claimed_cursor
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -33,7 +33,7 @@ fn kind(c: Char) [] -> Int => c {
 // Moves the cursor one character on, when there is one: the destructured
 // `pos` steps out of its claim, the `is` test against the destructured `str`
 // gives it back, and only then may it be stored in the field.
-fn step(cursor: Mut Cursor) [] -> Bool => cursor: Mut {
+fn step(cursor: Mut Cursor(?r)) [] -> Bool => cursor: Mut {
     let { str, pos } = cursor
     pos++
     if pos is Idx(str) {
@@ -84,8 +84,8 @@ fn main() [use] -> None {
 // reads through the total overload, the only one there is.
 
 //--- a_joined_index_reads_totally
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -93,7 +93,7 @@ fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
     return char_at(str, index)
 }
 
-fn by_if(cursor: Cursor, parts: Bool) [] -> Char => cursor {
+fn by_if(cursor: Cursor(?r), parts: Bool) [] -> Char => cursor {
     let p = if parts {
         let { str, pos } = cursor
         let _n = size(str)
@@ -104,7 +104,7 @@ fn by_if(cursor: Cursor, parts: Bool) [] -> Char => cursor {
     return read_char(cursor.str, p)
 }
 
-fn by_when(cursor: Cursor, n: Int) [] -> Char => cursor {
+fn by_when(cursor: Cursor(?r), n: Int) [] -> Char => cursor {
     let p = when {
         n == 0 { cursor.pos }
         n == 1 {
@@ -121,7 +121,7 @@ fn by_when(cursor: Cursor, n: Int) [] -> Char => cursor {
     return read_char(str, p)
 }
 
-fn by_assignment(cursor: Cursor, parts: Bool) [] -> Char => cursor {
+fn by_assignment(cursor: Cursor(?r), parts: Bool) [] -> Char => cursor {
     let p = cursor.pos
     if parts {
         let { str, pos } = cursor
@@ -131,7 +131,7 @@ fn by_assignment(cursor: Cursor, parts: Bool) [] -> Char => cursor {
     return read_char(cursor.str, p)
 }
 
-fn by_return(cursor: Cursor, parts: Bool) [] -> Idx(cursor.str) Int => cursor {
+fn by_return(cursor: Cursor(?r), parts: Bool) [] -> Idx(cursor.str) Int => cursor {
     if parts {
         let { str, pos } = cursor
         let _n = size(str)
@@ -140,7 +140,7 @@ fn by_return(cursor: Cursor, parts: Bool) [] -> Idx(cursor.str) Int => cursor {
     return cursor.pos
 }
 
-fn returned(cursor: Cursor) [] -> Str => cursor {
+fn returned(cursor: Cursor(?r)) [] -> Str => cursor {
     let i = by_return(cursor, true)
     let j = by_return(cursor, false)
     return "${read_char(cursor.str, i)}${read_char(cursor.str, j)} at ${i + j}"
@@ -166,8 +166,8 @@ fn main() [use] -> None {
 // beside a claim still named, in an optional and in a list.
 
 //--- a_claim_nothing_names_is_dropped_at_the_join
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -186,7 +186,7 @@ fn ended(c: Bool) [] -> Int {
     return p
 }
 
-fn mixed(cursor: Cursor, c: Bool) [] -> Int => cursor {
+fn mixed(cursor: Cursor(?r), c: Bool) [] -> Int => cursor {
     let p = if c {
         cursor.pos
     } else {
@@ -196,7 +196,7 @@ fn mixed(cursor: Cursor, c: Bool) [] -> Int => cursor {
     return p
 }
 
-fn nested(cursor: Cursor, c: Bool) [] -> Int => cursor {
+fn nested(cursor: Cursor(?r), c: Bool) [] -> Int => cursor {
     let o = if c {
         let s = "abc"
         let x: (Idx(s) Int)? = 2 as! Idx(s)
@@ -231,8 +231,8 @@ fn main() [use] -> None {
 // parameter takes, however the paths are grouped.
 
 //--- a_claim_not_every_path_holds_is_dropped
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: Str in r
     pos: Idx(str) Int
 }
 
@@ -240,16 +240,16 @@ fn plain(i: Int) [] -> Str => i {
     return "${i}"
 }
 
-fn either(a: Cursor, b: Cursor, c: Bool) [] -> Str => a, b {
+fn either(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Str => a, b {
     return plain(if c { a.pos } else { b.pos })
 }
 
-fn or_zero(a: Cursor, c: Bool) [] -> Str => a {
+fn or_zero(a: Cursor(?r), c: Bool) [] -> Str => a {
     let p = if c { a.pos } else { 0 }
     return plain(p)
 }
 
-fn grouped(a: Cursor, b: Cursor, n: Int) [] -> Int => a, b {
+fn grouped(a: Cursor(?r), b: Cursor(?r2), n: Int) [] -> Int => a, b {
     let p = if n == 0 {
         a.pos
     } else {
@@ -282,16 +282,16 @@ fn main() [use] -> None {
 // passed to it: both arms are one runtime `Int`.
 
 //--- a_written_union_of_two_claims_runs
-struct Cursor {
-    str: proj Str
+struct Cursor(r) {
+    str: Str in r
     pos: Idx(str) Int
 }
 
-fn show(a: Cursor, b: Cursor, x: Idx(a.str) Int | Idx(b.str) Int) [] -> Str => a, b, x {
+fn show(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [] -> Str => a, b, x {
     return "${x}"
 }
 
-fn either(a: Cursor, b: Cursor, c: Bool) [] -> Str => a, b {
+fn either(a: Cursor(?r), b: Cursor(?r2), c: Bool) [] -> Str => a, b {
     let y = if c { show(a, b, a.pos) } else { show(a, b, b.pos) }
     return "${y} ${show(a, b, b.pos)}"
 }

@@ -29,3 +29,53 @@ fn main() [use] {
 //= shout 3
 //= shout 9
 //= done
+
+// [rs-union-convert] A `?.` call then a `?:` in a generic fn over `T?`,
+// through an implicit fn parameter, whose result is a named union (the
+// demo's `to_json<T>(value: T?, ?to_json: (T) -> Json)`): the `?.`'s absent
+// arm re-wraps a `None` into the call's optional, which rustc could not type
+// (E0282, `match None { Some(__v) => … }`). Kotlin ran it. [op-elvis-last]
+// The pick keeps every arm of the flattened `Json?` but `None`, so a present
+// `Str` encodes as the `Json.Text` its `to_json` answers (until 2026-11-13
+// the pick kept `Json.Num` alone and the `Str` came out `null`).
+//--- a_safe_call_then_a_pick_over_a_generic_optional
+namespace Json {
+    struct Num { value: Int }
+    struct Text { value: Str }
+    struct Null {}
+}
+
+type Json = Json.Num | Json.Text | Json.Null
+
+fn to_json(n: Int) [] -> Json {
+    return Json.Num { value: n }
+}
+
+fn to_json(s: Str) [] -> Json {
+    return Json.Text { value: s.copy() }
+}
+
+fn to_json<T>(value: T?, ?to_json: (T) -> Json) [] -> Json {
+    return value?.to_json() ?: Json.Null {}
+}
+
+fn shown(j: Json) [] -> Str {
+    return when j {
+        is Json.Num { "num ${j.value}" }
+        is Json.Text { "text ${j.value}" }
+        is Json.Null { "null" }
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let n: Int? = 3
+    let none: Int? = None
+    let name: Str? = "Roland"
+    let nobody: Str? = None
+    println("${shown(to_json(n))}, ${shown(to_json(none))}")
+    println("${shown(to_json(name))}, ${shown(to_json(nobody))}")
+}
+//= stdout
+//= num 3, null
+//= text Roland, null

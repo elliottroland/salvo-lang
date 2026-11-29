@@ -21,8 +21,9 @@ fn prints() [Console] -> None {
     println("a Str: the non-generic overload")
     //~ error[implicit-fit:no-fill]
     println(Plain { x: 1 })
+    // [call-union-arms] An anonymous union prints arm by arm: `?to_str` at
+    // `Int | Str` is filled with the call dispatched over the arms.
     let u: Int | Str = 1
-    //~ error[implicit-fit:no-fill]
     println(u)
 }
 

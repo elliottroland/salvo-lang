@@ -27,10 +27,10 @@
 //!     return Mut Range { start: start, end: end, step: step, i: start }
 //! }
 //!
-//! fn next(__p: Mut Range) [] -> Emitted Int | Finished => __p: Mut {
-//!     if __p.step <= 0 || __p.i >= __p.end { return finished() }
-//!     __p.i += __p.step
-//!     return emitted(__p.i - __p.step)
+//! fn next(__p_: Mut Range) [] -> Emitted Int | Finished => __p_: Mut {
+//!     if __p_.step <= 0 || __p_.i >= __p_.end { return finished() }
+//!     __p_.i += __p_.step
+//!     return emitted(__p_.i - __p_.step)
 //! }
 //! ```
 //!
@@ -64,6 +64,7 @@ use crate::ast::*;
 use crate::diag::Diagnostic;
 use crate::known;
 use crate::messages;
+use crate::messages::Message;
 use crate::span::Span;
 
 /// Expands every `iter fn` in `module` into its three declarations, in place.
@@ -91,14 +92,14 @@ pub fn expand_iter_fns(module: &mut Module) -> Vec<Diagnostic> {
 }
 
 /// The generated `next`'s parameter name.
-const PASS: &str = "__p";
+const PASS: &str = "__p_";
 
 /// How the iterator struct holds one parameter of the `iter fn`: every
 /// parameter is held (user decision 2026-10-20, R5).
 enum Hold {
     /// Owned, as written: a Copy scalar, whose copy is free [copy-scalar-free].
     Owned,
-    /// Borrowed whole: `proj T` [proj-field].
+    /// Borrowed whole: `T in _` [proj-field].
     Whole,
 }
 
@@ -153,7 +154,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // Names the body may not rebind: the parameters and the state fields all
     // become fields of the iterator struct, and a shadowing local would
     // silently mean something else [iter-fn].
-    let mut reserved: Vec<&Ident> = f.params.iter().map(|p| &p.name).collect();
+    let mut reserved: Vec<&Ident> = f.params.iter().map(|p| &p.name).filter(|n| n.name != crate::DISCARD).collect();
     for (i, field) in f.iter_state.iter().enumerate() {
         if f.params.iter().any(|p| p.name.name == field.name.name) {
             error(messages::iter_fn_state_shadows_param(&field.name.name), field.span);
@@ -191,7 +192,27 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // with a same-named type, or another `iter fn`'s state, in that scope.
     // The parser has reported a missing name.
     let pass_name = f.iter_state_name.clone()?;
-    let pass_ty = |mutable: bool| Type::Named {
+    // [iter-fn] [proj-root-slot] The pass struct's roots: every parameter it
+    // borrows, by the parameter's name (`struct Pass<T>(xs) { xs: List<T>
+    // in xs }`), so the minter answers `Pass<T>(xs)` and the step's
+    // parameter writes a slot per root.
+    let pass_roots: Vec<Ident> = f
+        .params
+        .iter()
+        .filter(|p| p.name.name != crate::DISCARD && !is_copy_scalar(&p.ty))
+        .map(|p| Ident { name: p.name.name.clone(), span: decl_span })
+        .collect();
+    let root_args = |slots: bool| -> Vec<Type> {
+        pass_roots
+            .iter()
+            .map(|r| {
+                let mut t = type_ref(&r.name, span);
+                t.binder = slots;
+                Type::Named { qualifiers: vec![], base: t }
+            })
+            .collect()
+    };
+    let pass_ty = |mutable: bool, roots: Vec<Type>| Type::Named {
         qualifiers: if mutable {
             vec![type_ref("Mut", span)]
         } else {
@@ -202,7 +223,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
             binder: false,
             established: false,
             alias: None,
-            value_args: Vec::new(),
+            value_args: roots,
             name: pass_name.clone(),
             args: f
                 .generics
@@ -229,10 +250,10 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
 
     // [iter-fn] The struct holds **every** parameter (user decision
     // 2026-10-20, R5): a Copy scalar owned, anything else borrowed whole
-    // (`proj T`), so the struct's shape is a function of the header and not of
-    // what the step happens to read. The borrow makes the iterator a view of
-    // the value [proj-field], so the value cannot be written while the
-    // iterator lives [proj-infer].
+    // (`T in p`, in its root `p`), so the struct's shape is a function of
+    // the header and not of what the step happens to read. The borrow makes
+    // the iterator a view of the value [proj-field], so the value cannot be
+    // written while the iterator lives [proj-infer].
     let state_names: Vec<String> = f
         .iter_state
         .iter()
@@ -251,11 +272,17 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // Parameter name -> the hidden field holding it whole (or owned).
     let mut held: BTreeMap<String, String> = BTreeMap::new();
     for (p, hold) in f.params.iter().zip(&holds) {
+        // [var-discard] A `_` parameter is taken and held by nothing: the
+        // step could never read it.
+        if p.name.name == crate::DISCARD {
+            continue;
+        }
         let ty = if matches!(hold, Hold::Owned) {
             p.ty.clone()
         } else {
-            // [proj-field] `proj T`: the iterator projects the value.
-            proj_of(&p.ty, field_span)
+            // [proj-field] `T in p`: the iterator projects the value,
+            // in the struct's root of the parameter's name.
+            proj_of(&p.ty, &p.name.name, field_span)
         };
         fields.push(FieldDecl {
             annotations: Vec::new(),
@@ -302,7 +329,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         // typed with the parameters in scope; the checker infers an untyped
         // field's type from that literal entry and records it at the field's
         // name span — the same channel handler state uses — and the generated
-        // struct field, the `next` body's `__p.<field>` reads, and the IR all
+        // struct field, the `next` body's `__p_.<field>` reads, and the IR all
         // read it back there. The generated struct field therefore keeps the
         // **original** `state` field-name span, which nothing else may reuse.
         fields.push(FieldDecl {
@@ -330,7 +357,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     // [qual-depend] A dependent claim in the element names a parameter
     // (`Emitted (+Idx(list) Int)`): in the obligation the place is the struct's
     // own field (`Idx(self.list)`), and in the generated `next` it is reached
-    // through the parameter (`Idx(__p.list)`). A parameter the struct does not
+    // through the parameter (`Idx(__p_.list)`). A parameter the struct does not
     // hold cannot be claimed about, so a claim on one is held whole.
     let mut ob_elem = elem.clone();
     for p in &f.params {
@@ -381,7 +408,8 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         exported: f.exported,
         name: pass_name.clone(),
         generic_canbe: Vec::new(),
-        fn_slots: Vec::new(),
+        generic_not_canbe: f.generic_not_canbe.clone(),
+        fn_slots: pass_roots.iter().cloned().map(SlotDecl::Root).collect(),
         effect_generics: Vec::new(),
         opaque: false,
         generics: f.generics.clone(),
@@ -451,6 +479,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         stamped: None,
         generics: f.generics.clone(),
         generic_canbe: f.generic_canbe.clone(),
+        generic_not_canbe: f.generic_not_canbe.clone(),
         effect_generics: f.effect_generics.clone(),
         derived_return: None,
         params: f.params.clone(),
@@ -463,21 +492,28 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
             f.params
                 .iter()
                 .zip(&holds)
-                .filter(|(_, h)| !matches!(h, Hold::Owned))
+                .filter(|(p, h)| !matches!(h, Hold::Owned) && p.name.name != crate::DISCARD)
                 .map(|(p, _)| Deduction {
                     target: DeductionTarget::Param { name: p.name.clone(), path: Vec::new() },
                     kind: DeductionKind::KeepAll,
                     span: mint_span,
                 })
+                // [proj-infer] The roots the result names are its lends, as
+                // the parser synthesizes them for a written signature.
+                .chain((!pass_roots.is_empty()).then(|| Deduction {
+                    target: DeductionTarget::Opaque,
+                    kind: DeductionKind::Proj(pass_roots.clone()),
+                    span: mint_span,
+                }))
                 .collect(),
         ),
-        return_type: Some(pass_ty(true)),
+        return_type: Some(pass_ty(true, root_args(false))),
         response: None,
         constructs: None,
         body: Some(Block {
             stmts: vec![Stmt::Expr(Expr::Return {
                 value: Some(Box::new(Expr::StructLit {
-                    ty: Some(pass_ty(true)),
+                    ty: Some(pass_ty(true, Vec::new())),
                     fields: lit_fields,
                     span: lit_span,
                 })),
@@ -498,7 +534,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
     };
     rewrite.block(&mut next_body);
     // [iter-yield-proj] An `iter fn` emitting borrowed elements names the
-    // *parameter* as their source (`Emitted (proj(list) T)`); in the
+    // *parameter* as their source (`Emitted (T in list)`); in the
     // generated `next` the value is reached through the iterator, so the
     // source is the struct parameter — the borrow chains through its `proj`
     // field to the value the caller holds. [qual-depend] A dependent claim
@@ -512,8 +548,8 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         }
         t
     });
-    // A `holds proj(list)` clause on the `iter fn` names a parameter the
-    // generated `next` reaches through `__p`.
+    // A root on a nested position of the `iter fn`'s result names a parameter the
+    // generated `next` reaches through `__p_`.
     let next_deductions: Vec<Deduction> = {
         let mut list = vec![Deduction {
             target: DeductionTarget::Param {
@@ -577,6 +613,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         stamped: None,
         generics: f.generics.clone(),
         generic_canbe: f.generic_canbe.clone(),
+        generic_not_canbe: f.generic_not_canbe.clone(),
         effect_generics: f.effect_generics.clone(),
         derived_return: next_return.as_ref().and_then(crate::parser::first_proj_source),
         params: vec![Param {
@@ -585,7 +622,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
                 name: PASS.to_string(),
                 span: next_span,
             },
-            ty: pass_ty(true),
+            ty: pass_ty(true, root_args(true)),
             variadic: false,
             implicit: false,
             default: None,
@@ -627,9 +664,9 @@ fn type_ref(name: &str, span: Span) -> TypeRef {
 
 // ===== [test-decl] tests =====
 
-/// The prefix of a synthesized test function [test-run]. Underscore-leading,
-/// so it cannot collide with a name a program writes and reads as generated
-/// wherever it surfaces.
+/// The prefix of a synthesized test function [test-run]; the name ends in the
+/// compiler's `_` [name-reserved], so it cannot be one a program writes, and
+/// the prefix reads as generated wherever it surfaces.
 pub const TEST_FN_PREFIX: &str = "__salvo_test_";
 
 /// One expanded test: what the runner needs to call it and what the report
@@ -697,7 +734,7 @@ pub fn list_tests(module: &mut Module, mangled: &str) -> (Vec<ExpandedTest>, Vec
 
 /// The name of the run fn of the `n`th test of a module.
 pub fn test_fn_name(mangled: &str, n: usize) -> String {
-    format!("{TEST_FN_PREFIX}{mangled}_{n}")
+    crate::generated_name(&format!("{TEST_FN_PREFIX}{mangled}_{n}"))
 }
 
 /// `Throw<Failure>`: the failure channel [test-fail].
@@ -767,6 +804,7 @@ pub fn test_body_fn(test: &TestDecl, fn_name: String, effects: Vec<EffectRef>) -
         stamped: None,
         generics: Vec::new(),
         generic_canbe: Vec::new(),
+        generic_not_canbe: Vec::new(),
         effect_generics: Vec::new(),
         derived_return: None,
         params: test.params.clone(),
@@ -833,7 +871,7 @@ struct Rewrite {
     /// Parameter name -> the field holding it.
     params: BTreeMap<String, String>,
     state: Vec<String>,
-    /// The span of the `__p` bases this rewrite synthesizes: the
+    /// The span of the `__p_` bases this rewrite synthesizes: the
     /// declaration's.
     decl_span: Span,
 }
@@ -869,6 +907,13 @@ impl Rewrite {
             Stmt::Retype { target, .. } => self.expr(target),
             Stmt::Use { handler, .. } => self.expr(handler),
             Stmt::Rename(_) => {}
+            // [alias] The places its names stand for, as their uses' copies are.
+            Stmt::Alias(decl) => {
+                self.expr(&mut decl.subject);
+                for b in &mut decl.bound {
+                    self.expr(&mut b.place);
+                }
+            }
             Stmt::Expr(expr) => self.expr(expr),
             // [comptime-inline] Gone before this walk runs (a compfn is
             // never an `iter fn`).
@@ -927,6 +972,8 @@ impl Rewrite {
             Expr::WhyNot { test, .. } => self.expr(test),
             // [type-query] [type-assert] The place, rewritten as any other.
             Expr::TypeQuery { place, .. } | Expr::TypeAssert { place, .. } => self.expr(place),
+            // [proj-query] [proj-assert] Likewise.
+            Expr::ProjQuery { place, .. } | Expr::ProjAssert { place, .. } => self.expr(place),
             Expr::Unreachable { message, .. } | Expr::Todo { message, .. } => {
                 if let Some(m) = message {
                     self.expr(m);
@@ -1006,6 +1053,10 @@ impl Rewrite {
                     self.block(&mut branch.body);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                self.block(body);
+                self.expr(cond);
+            }
             Expr::While {
                 cond,
                 body,
@@ -1035,7 +1086,7 @@ impl Rewrite {
                 LambdaBody::Block(block) => self.block(block),
                 LambdaBody::Terminal => {}
             },
-            Expr::Try { body, .. } => self.block(body),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => self.block(body),
             // [expr-escape] The escapes carry an optional value expression.
             Expr::Return { value, .. } | Expr::Break { value, .. } => {
                 if let Some(value) = value {
@@ -1101,13 +1152,13 @@ impl Rewrite {
     }
 }
 
-/// A field read of the pass parameter: `__p.<name>`.
+/// A field read of the pass parameter: `__p_.<name>`.
 ///
 /// The **base** takes a span of its own, never the original identifier's. The
 /// checker's side tables are keyed by span, so a base sharing the read's span
 /// answers to that read's narrowing — and a backend that unwraps a narrowing
-/// physically then unwraps `__p` itself before reaching the field (a narrowed
-/// `state` slot emitted `__p.as_mut().unwrap().inner…`, which rustc rejected).
+/// physically then unwraps `__p_` itself before reaching the field (a narrowed
+/// `state` slot emitted `__p_.as_mut().unwrap().inner…`, which rustc rejected).
 /// The `Field` node keeps the original span, since that is what a diagnostic
 /// about this read should point at [iter-fn].
 fn pass_field(name: &str, span: Span, base_span: Span) -> Expr {
@@ -1143,9 +1194,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
             }
             Pattern::Struct { fields, .. } => {
                 for field in fields {
-                    if reserved.iter().any(|r| r.name == field.binding.name) {
-                        out.push((field.binding.name.clone(), field.binding.span));
-                    }
+                    pattern(&field.binding, reserved, out);
                 }
             }
         }
@@ -1165,6 +1214,15 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                 Stmt::Retype { target, .. } => walk_expr(target, reserved, out),
                 Stmt::Use { handler, .. } => walk_expr(handler, reserved, out),
                 Stmt::Rename(_) => {}
+                // [alias] Its names are bindings too.
+                Stmt::Alias(decl) => {
+                    for name in decl.names() {
+                        if reserved.iter().any(|r| r.name == name.name) {
+                            out.push((name.name.clone(), name.span));
+                        }
+                    }
+                    walk_expr(&decl.subject, reserved, out);
+                }
                 Stmt::Expr(expr) => walk_expr(expr, reserved, out),
                 Stmt::Comp(_) => {}
                 // [syntax-lowered] Lowered before the `iter fn` expansion.
@@ -1228,6 +1286,10 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     walk_block(&branch.body, reserved, out);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                walk_block(body, reserved, out);
+                walk_expr(cond, reserved, out);
+            }
             Expr::While { cond, body, else_block, .. } => {
                 walk_expr(cond, reserved, out);
                 walk_block(body, reserved, out);
@@ -1235,7 +1297,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     walk_block(block, reserved, out);
                 }
             }
-            Expr::Try { body, .. } => walk_block(body, reserved, out),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => walk_block(body, reserved, out),
             Expr::Return { value, .. } | Expr::Break { value, .. } => {
                 if let Some(value) = value {
                     walk_expr(value, reserved, out);
@@ -1329,7 +1391,9 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                 }
             }
             Expr::WhyNot { test, .. } => walk_expr(test, reserved, out),
-            Expr::TypeQuery { place, .. } | Expr::TypeAssert { place, .. } => walk_expr(place, reserved, out),
+            Expr::TypeQuery { place, .. } | Expr::TypeAssert { place, .. } | Expr::ProjQuery { place, .. } | Expr::ProjAssert { place, .. } => {
+                walk_expr(place, reserved, out)
+            }
             Expr::Unreachable { message, .. } | Expr::Todo { message, .. } => {
                 if let Some(m) = message {
                     walk_expr(m, reserved, out);
@@ -1381,17 +1445,19 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
     walk_block(body, reserved, out);
 }
 
-/// [proj-field] `ty` under a `proj` qualifier: the pass struct's borrowed
-/// field type.
-fn proj_of(ty: &Type, span: Span) -> Type {
+/// [proj-field] `ty` under an `in root` qualifier: the pass struct's
+/// borrowed field type.
+fn proj_of(ty: &Type, root: &str, span: Span) -> Type {
+    let mut proj = type_ref("proj", span);
+    proj.from = vec![Ident { name: root.to_string(), span }];
     match ty {
         Type::Named { qualifiers, base } => {
-            let mut qs = vec![type_ref("proj", span)];
+            let mut qs = vec![proj];
             qs.extend(qualifiers.iter().cloned());
             Type::Named { qualifiers: qs, base: base.clone() }
         }
         other => Type::QualifiedGroup {
-            qualifiers: vec![type_ref("proj", span)],
+            qualifiers: vec![proj],
             base: Box::new(other.clone()),
             span,
         },
@@ -1403,14 +1469,14 @@ fn is_copy_scalar(ty: &Type) -> bool {
     crate::is_copy_scalar_type(ty)
 }
 
-/// [iter-yield-proj] Renames the source of every `proj(old)` in `ty` to
+/// [iter-yield-proj] Renames the source of every `in old` in `ty` to
 /// `new`, in place.
 fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
     fn in_ref(r: &mut TypeRef, old: &str, new: &str) {
         if r.name.name == "proj" || r.name.name == "ref" {
             for from in &mut r.from {
-                if from.name == old {
-                    from.name = new.to_string();
+                if crate::roots::root_head(&from.name) == old {
+                    from.name = format!("{new}{}", &from.name[old.len()..]);
                 }
             }
         }
@@ -1446,10 +1512,24 @@ fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
 }
 
 /// [qual-depend] Renames the root of every **place** value argument in `ty`
-/// (`Idx(list)`, `Idx(list.items)`) from `old` to `new` — `Idx(__p.list)` in
+/// (`Idx(list)`, `Idx(list.items)`) from `old` to `new` — `Idx(__p_.list)` in
 /// the generated `next`, `Idx(self.list)` in the obligation.
 fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
     fn in_ref(r: &mut TypeRef, old: &str, new: &str) {
+        // [proj-root-slot] A struct root that may be one of several places
+        // (`Two(t | s)`) renames each.
+        let one_of = r.value_args.iter_mut().filter_map(|v| match v {
+            Type::Union { arms, .. } => Some(arms.iter_mut()),
+            _ => None,
+        });
+        let places: Vec<&mut Type> = one_of.flatten().collect();
+        for v in places {
+            if let Type::Named { base, .. } = v {
+                if base.name.name == old {
+                    base.name.name = new.to_string();
+                }
+            }
+        }
         for v in &mut r.value_args {
             if let Type::Named { base, .. } = v {
                 if base.args.is_empty() && base.at.is_none() && !base.binder {
@@ -1510,6 +1590,12 @@ pub fn lower_module(module: &mut Module) -> Vec<Diagnostic> {
     // (the struct-fn hoist, the `iter fn` expansion, resolve, check, the
     // emitters) sees the module.
     let mut diags = flatten_namespaces(module);
+    // [proj-root-slot] Before the `iter fn` expansion, which copies
+    // signatures' types.
+    diags.extend(crate::roots::lower(module));
+    // [alias] Before the other sugar, which the statements after an alias
+    // may hold.
+    diags.extend(lower_aliases(module));
     // Before every expansion after it, so they read only the code it stands for.
     lower_sugar(module);
     diags.extend(expand_iter_fns(module));
@@ -1733,6 +1819,28 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             };
             *expr = lower_one(*sugar);
         }
+        // [place] The range step `arr[a..b]` is std's `range_step(arr, a,
+        // b)`, the locator that projects the run: its overloads take an
+        // array only, and the checker reports any other base as a
+        // subscript of a non-array [col-index-resolve]. The callee's span
+        // is the text between the bounds (the `..`), which no other node
+        // holds.
+        if let Expr::Index { to: Some(_), .. } = expr {
+            let Expr::Index { base, index, to: Some(to), span } = std::mem::replace(expr, Expr::Placeholder { span: Span::default() }) else {
+                unreachable!()
+            };
+            let mut at = index.span();
+            at.start = at.end;
+            at.end = to.span().start.max(at.start);
+            at.node = crate::span::NO_NODE;
+            *expr = Expr::Call {
+                callee: Box::new(Expr::Ident(Ident { name: crate::known::RANGE_STEP_FN.to_string(), span: at })),
+                type_args: Vec::new(),
+                args: vec![*base, *index, *to],
+                named: Vec::new(),
+                span,
+            };
+        }
     }
 
     fn visit_stmt(&mut self, stmt: &mut Stmt) {
@@ -1748,9 +1856,76 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             let Stmt::CompoundAssign { target, op, op_span, value, span } = std::mem::replace(stmt, Stmt::Expr(Expr::Placeholder { span: Span::default() })) else {
                 unreachable!()
             };
-            let value = Expr::Binary { op, lhs: Box::new(target.clone()), rhs: Box::new(value), span: op_span.to(span) };
-            *stmt = Stmt::Assign { target, value, span };
+            let target = bind_pick_target(target, &mut pick_bind);
+            let value = Expr::Binary { op, lhs: Box::new(target.1.clone()), rhs: Box::new(value), span: op_span.to(span) };
+            *stmt = wrap_pick_bind(target.0, Stmt::Assign { target: target.1, value, span }, span);
+            return;
         }
+        // [place] A write through a pick (`(get(xs, 0) ?: unreachable!()).hp
+        // = 5`): the pick whose kept arms are places and whose fallback never
+        // returns is a place, so it is bound once and written through by
+        // name, as `let h = get(xs, 0) ?: unreachable!(); h.hp = 5` is.
+        if let Stmt::Assign { target, .. } = stmt {
+            if pick_root(target).is_some() {
+                let Stmt::Assign { target, value, span } = std::mem::replace(stmt, Stmt::Expr(Expr::Placeholder { span: Span::default() })) else {
+                    unreachable!()
+                };
+                let target = bind_pick_target(target, &mut pick_bind);
+                *stmt = wrap_pick_bind(target.0, Stmt::Assign { target: target.1, value, span }, span);
+            }
+        }
+    }
+}
+
+/// [place] The pick at the root of an assignment target's place path
+/// (`(p ?: unreachable!()).hp`, `(p ?: return)[0].n`), when there is one.
+fn pick_root(target: &Expr) -> Option<&Expr> {
+    match target {
+        Expr::Field { base, .. } | Expr::TupleIndex { base, .. } | Expr::Index { base, .. } => match base.as_ref() {
+            e @ Expr::Elvis { .. } if e.presence_unwrapped().is_some() => Some(e),
+            other => pick_root(other),
+        },
+        _ => None,
+    }
+}
+
+/// The `let` binding a target's pick, and the name it binds.
+fn pick_bind(pick: Expr) -> (Stmt, Ident) {
+    let at = pick.span();
+    let name = Ident { name: crate::generated_name(&format!("__place{}x{}f{}", at.start, at.end, at.file)), span: at };
+    (Stmt::Let { constant: false, pattern: Pattern::Ident(name.clone()), ty: None, value: pick, span: at }, name)
+}
+
+/// Replaces the pick at the root of `target`'s place path by a name,
+/// answering the `let` that binds it (none when there is no pick).
+fn bind_pick_target(target: Expr, bind: &mut dyn FnMut(Expr) -> (Stmt, Ident)) -> (Option<Stmt>, Expr) {
+    fn go(e: Expr, bind: &mut dyn FnMut(Expr) -> (Stmt, Ident), out: &mut Option<Stmt>) -> Expr {
+        let root = |b: Expr, bind: &mut dyn FnMut(Expr) -> (Stmt, Ident), out: &mut Option<Stmt>| -> Expr {
+            if matches!(b, Expr::Elvis { .. }) && b.presence_unwrapped().is_some() {
+                let (stmt, name) = bind(b);
+                *out = Some(stmt);
+                Expr::Ident(name)
+            } else {
+                go(b, bind, out)
+            }
+        };
+        match e {
+            Expr::Field { base, field, span, grouped } => Expr::Field { base: Box::new(root(*base, bind, out)), field, span, grouped },
+            Expr::TupleIndex { base, index, span } => Expr::TupleIndex { base: Box::new(root(*base, bind, out)), index, span },
+            Expr::Index { base, index, to, span } => Expr::Index { base: Box::new(root(*base, bind, out)), index, to, span },
+            other => other,
+        }
+    }
+    let mut out = None;
+    let e = go(target, bind, &mut out);
+    (out, e)
+}
+
+/// The assignment, in a block after the `let` binding its pick.
+fn wrap_pick_bind(bind: Option<Stmt>, assign: Stmt, span: Span) -> Stmt {
+    match bind {
+        None => assign,
+        Some(bind) => Stmt::Expr(Expr::Block { body: Block { stmts: vec![bind, assign], span, terminal: false }, comptime: false, span }),
     }
 }
 
@@ -1768,6 +1943,16 @@ fn lower_one(sugar: Sugar) -> Expr {
         // is how a printing tells the two apart.
         Sugar::UseOn { handler, with_items, pool, span } => {
             Expr::Spawn { handler: Box::new(handler), with_items, pool: Some(Box::new(pool)), join: None, span }
+        }
+        // [assign-tuple] `p.(a, b)` is `(p.a, p.b)`. Duplicating the base is
+        // safe because the parser took a place whose subscripts are names or
+        // literals, which nothing evaluates twice to any effect. Each field
+        // read spans its field's name only, and the tuple runs from the base
+        // (a written one starts at its `(`), which is how a printing tells
+        // the two apart.
+        Sugar::Fields { base, fields, span } => {
+            let elems = fields.into_iter().map(|f| Expr::Field { base: Box::new(base.clone()), span: f.span, field: f, grouped: false }).collect();
+            Expr::Tuple { elems, span }
         }
         // [expr-replyto-flat] `send(a, b) replyto k(c)` is exactly `send(a, b,
         // replyto k(c))`: the minted continuation is the call's last
@@ -1842,11 +2027,11 @@ fn check_span(check: &[TypeRef]) -> Option<Span> {
 /// x as? Q   ==>  if x is Q v { v } else { None }
 /// ```
 ///
-/// `x` is evaluated once, `v` is a name no program writes (`as_N_v`, `N` the
-/// offset of the `as`), and the value is narrowed to `Q` by the test
+/// `x` is evaluated once, `v` is a name no program writes (`as_N_v_`, `N` the
+/// offset of the `as`, ending in the compiler's `_` [name-reserved]), and the value is narrowed to `Q` by the test
 /// (`assert!` narrows the rest of its scope [assert-narrow]).
 fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark: Span, span: Span) -> Expr {
-    let name = format!("as_{}_v", as_span.start);
+    let name = crate::generated_name(&format!("as_{}_v", as_span.start));
     // The name is written three times, and what the later phases record
     // about a name is keyed by its span: each gets a span of its own, from
     // the characters of `as` and its mark.
@@ -1854,7 +2039,7 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
     let var = |sp: Span| Expr::Ident(Ident { name: name.clone(), span: sp });
     let block = |stmts: Vec<Stmt>| Block { stmts, span, terminal: false };
     if trap {
-        let bind = Stmt::Let { pattern: Pattern::Ident(Ident { name: name.clone(), span: decl_at }), ty: None, value: lhs, span };
+        let bind = Stmt::Let { constant: false, pattern: Pattern::Ident(Ident { name: name.clone(), span: decl_at }), ty: None, value: lhs, span };
         let head = check_span(&check).unwrap_or(mark);
         let test = Expr::Is { subject: Box::new(var(test_at)), check, binding: None, head, span };
         let assertion = Stmt::Expr(Expr::Assert { cond: Box::new(test), message: None, span });
@@ -1876,12 +2061,12 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
 /// `when` it is (user decisions 2026-10-30, the pipeline record D2):
 ///
 /// ```text
-/// when subject      { is #{first arm} { subject } is #{rest} { rhs[_ := subject] } }   // a place
-/// when __pickN = s  { is #{first arm} { __pickN } is #{rest} { rhs[_ := __pickN] } }   // anything else
+/// when subject      { is #{kept} { subject } is #{last} { rhs[_ := subject] } }   // a place
+/// when __pickN = s  { is #{kept} { __pickN } is #{last} { rhs[_ := __pickN] } }   // anything else
 /// ```
 ///
-/// The two heads are holes the type checker fills (`ArmHole`): the
-/// subject's first declared arm, and the arms left. A place subject (a
+/// The two heads are holes the type checker fills (`ArmHole`): every arm
+/// of the subject but its last, and the last. A place subject (a
 /// variable, a field chain out of one) is matched where it is, so a leaving
 /// right side narrows it below as any `when` does [is-narrow-guard]; any
 /// other subject is bound once. `_` in the right side reads the subject; one
@@ -1917,15 +2102,15 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
         let place = is_pick_place(&subject);
         let binding = (!place).then(|| {
             self.next += 1;
-            Ident { name: format!("__pick{}", self.next), span: subject.span() }
+            Ident { name: crate::generated_name(&format!("__pick{}", self.next)), span: subject.span() }
         });
         let read = match &binding {
             Some(b) => Expr::Ident(b.clone()),
             None => subject.clone(),
         };
         substitute_placeholder(&mut rhs, &read);
-        let first_span = subject.span();
-        let rest_span = rhs.span();
+        let kept_span = subject.span();
+        let last_span = rhs.span();
         let branch = |hole: ArmHole, value: Expr, span: Span| WhenBranch {
             check: Vec::new(),
             or: Vec::new(),
@@ -1938,7 +2123,7 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
         *expr = Expr::When {
             binding,
             subject: Box::new(subject),
-            branches: vec![branch(ArmHole::First, read, first_span), branch(ArmHole::Rest, rhs, rest_span)],
+            branches: vec![branch(ArmHole::Kept, read, kept_span), branch(ArmHole::Last, rhs, last_span)],
             origin: Some(WhenOrigin::Pick),
             span,
         };
@@ -1947,7 +2132,7 @@ impl crate::visit_mut::MutVisitor for LowerPicks {
 
 impl LowerPicks {
     /// [when-lowered] [expr-safe-pipe] `lhs ?> rhs` is
-    /// `when __safeN = lhs { is #{first arm} { rhs } is #{rest} { __safeN } }`,
+    /// `when __safeN = lhs { is #{kept} { rhs } is #{last} { __safeN } }`,
     /// `_` in `rhs` read as `__safeN`. The binding form whatever `lhs` is, as
     /// the operator always evaluated it into a temporary.
     fn lower_safe_pipe(&mut self, expr: &mut Expr) {
@@ -1958,7 +2143,7 @@ impl LowerPicks {
         crate::visit_mut::walk_expr(self, &mut lhs);
         crate::visit_mut::walk_expr(self, &mut rhs);
         self.next += 1;
-        let name = Ident { name: format!("__safe{}", self.next), span: lhs.span() };
+        let name = Ident { name: crate::generated_name(&format!("__safe{}", self.next)), span: lhs.span() };
         let read = Expr::Ident(name.clone());
         let reads_placeholder = substitute_placeholder(&mut rhs, &read);
         let branch = |hole: ArmHole, value: Expr, span: Span| WhenBranch {
@@ -1974,15 +2159,15 @@ impl LowerPicks {
         *expr = Expr::When {
             binding: Some(name),
             subject: Box::new(lhs),
-            branches: vec![branch(ArmHole::First, rhs, rhs_span), branch(ArmHole::Rest, read, lhs_span)],
+            branches: vec![branch(ArmHole::Kept, rhs, rhs_span), branch(ArmHole::Last, read, lhs_span)],
             origin: Some(WhenOrigin::SafePipe { reads_placeholder }),
             span,
         };
     }
 
     /// [when-lowered] [op-safe-nav] `base?.link` is
-    /// `when __navN = base { is #{first arm} { __navN.link } is #{rest} { __navN } }`:
-    /// the link on the first arm, the other arms passed through. Always the
+    /// `when __navN = base { is #{kept} { __navN.link } is #{last} { __navN } }`:
+    /// the link on the kept arms, the last passed through. Always the
     /// binding form, whatever the base: the backends recognize the shape to
     /// write a native optional chain.
     fn lower_safe_nav(&mut self, expr: &mut Expr) {
@@ -1992,7 +2177,7 @@ impl LowerPicks {
         let mut base = *base;
         crate::visit_mut::walk_expr(self, &mut base);
         self.next += 1;
-        let name = Ident { name: format!("__nav{}", self.next), span: base.span() };
+        let name = Ident { name: crate::generated_name(&format!("__nav{}", self.next)), span: base.span() };
         let read = Expr::Ident(name.clone());
         let link = match access {
             SafeAccess::Field(field) => Expr::Field { base: Box::new(read.clone()), field, span, grouped: false },
@@ -2026,11 +2211,124 @@ impl LowerPicks {
         *expr = Expr::When {
             binding: Some(name),
             subject: Box::new(base),
-            branches: vec![branch(ArmHole::First, link, span), branch(ArmHole::Rest, read, base_span)],
+            branches: vec![branch(ArmHole::Kept, link, span), branch(ArmHole::Last, read, base_span)],
             origin: Some(WhenOrigin::SafeNav),
             span,
         };
     }
+}
+
+/// [call-union-arms] The operands a call, an operator or a field read can be
+/// dispatched over, in the order they are evaluated: a dot call's receiver
+/// and then its arguments, a plain call's arguments, an arithmetic or
+/// comparison operator's operands, `-`'s operand, a field read's base.
+/// Named arguments are not among them, nor is anything of a call whose
+/// callee is not a name or a dot (`f@m(x)`, `(x.f)(y)`), nor `&&`/`||`/`!`,
+/// whose operands are `Bool`.
+pub fn dispatch_operands(e: &Expr) -> Vec<&Expr> {
+    match e {
+        Expr::Call { callee, args, .. } => {
+            let mut out: Vec<&Expr> = Vec::new();
+            match &**callee {
+                Expr::Field { base, grouped: false, .. } => out.push(base),
+                Expr::Ident(_) => {}
+                _ => return Vec::new(),
+            }
+            out.extend(args.iter());
+            out
+        }
+        Expr::Binary { op, lhs, rhs, .. } if !matches!(op, BinaryOp::And | BinaryOp::Or) => vec![lhs, rhs],
+        Expr::Unary { op: UnaryOp::Neg, operand, .. } => vec![operand],
+        Expr::Field { base, .. } => vec![base],
+        _ => Vec::new(),
+    }
+}
+
+/// [call-union-arms] Operand `i` of `e`, as `dispatch_operands` counts them.
+fn dispatch_operand_mut(e: &mut Expr, i: usize) -> Option<&mut Expr> {
+    match e {
+        Expr::Call { callee, args, .. } => match &mut **callee {
+            Expr::Field { base, grouped: false, .. } => {
+                if i == 0 {
+                    Some(base)
+                } else {
+                    args.get_mut(i - 1)
+                }
+            }
+            Expr::Ident(_) => args.get_mut(i),
+            _ => None,
+        },
+        Expr::Binary { lhs, rhs, .. } => match i {
+            0 => Some(lhs),
+            1 => Some(rhs),
+            _ => None,
+        },
+        Expr::Unary { operand, .. } | Expr::Field { base: operand, .. } if i == 0 => Some(operand),
+        _ => None,
+    }
+}
+
+/// [call-union-arms] Whether switching on operand `i` before `e`'s operands
+/// are evaluated evaluates what `e` did as written. The dispatched form
+/// evaluates the operand first (`binds`: into a name; otherwise it is a
+/// place, read where it is), so it must be the first operand, or a place
+/// read after operands that are places or literals (reads, with no effect).
+pub fn dispatch_keeps_order(e: &Expr, i: usize, binds: bool) -> bool {
+    let operands = dispatch_operands(e);
+    let inert = |o: &Expr| is_pick_place(o) || matches!(o, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. });
+    i == 0 || (!binds && i < operands.len() && operands[..i].iter().all(|o| inert(o)))
+}
+
+/// [call-union-arms] Whether the dispatched form needs the operand bound to
+/// a name, by its shape: it is not a variable or a field chain out of one.
+/// (The checker also binds a place it reads as a value.)
+pub fn dispatch_binds(operand: &Expr) -> bool {
+    !is_pick_place(operand)
+}
+
+/// [call-union-arms] The `when` a call, an operator or a field read
+/// dispatched over the arms of operand `i` stands for: one branch per arm
+/// (`ArmHole::Arm(j)`), each a copy of `e` whose spans are marked with copy
+/// `first + j` on top of the copy `e` is already in (`Span::in_copy`), so
+/// its nodes are keyed apart from `e`'s, from the other arms' and from the
+/// copies of the same node inside another dispatch's copies. A place
+/// operand is switched on where it is and each copy reads it narrowed; with
+/// `binds` the operand (only ever the first, `dispatch_keeps_order`) is
+/// bound once to a generated name, which each copy reads in its place. The `when`
+/// has `e`'s span, so its value is `e`'s. The checker, the deductions, the
+/// typed dump and the IR builder each build it with this one definition.
+pub fn dispatch_when(e: &Expr, i: usize, arms: u32, first: u32, binds: bool) -> Option<Expr> {
+    struct Mark(u32);
+    impl crate::visit_mut::MutVisitor for Mark {
+        fn visit_span(&mut self, span: &mut Span) {
+            *span = span.in_copy(self.0);
+        }
+    }
+    let operand = *dispatch_operands(e).get(i)?;
+    let span = e.span();
+    // Named by the node's place, which every builder of the `when` reads
+    // alike (a counter would need them to count the same nodes).
+    let name = binds.then(|| Ident { name: crate::generated_name(&format!("__arm{}x{}f{}e{}", span.start, span.end, span.file, span.expn)), span: operand.span() });
+    let mut branches = Vec::new();
+    for j in 0..arms {
+        let n = first + j;
+        let mut copy = e.clone();
+        crate::visit_mut::walk_expr(&mut Mark(n), &mut copy);
+        if let Some(name) = &name {
+            *dispatch_operand_mut(&mut copy, i)? = Expr::Ident(Ident { name: name.name.clone(), span: operand.span().in_copy(n) });
+        }
+        let at = span.in_copy(n);
+        branches.push(WhenBranch {
+            check: Vec::new(),
+            or: Vec::new(),
+            hole: Some(ArmHole::Arm(u8::try_from(j).ok()?)),
+            binding: None,
+            head: at.ungrouped(),
+            body: Block { stmts: vec![Stmt::Expr(copy)], span: at, terminal: false },
+            span: at,
+        });
+    }
+    Some(Expr::When { binding: name, subject: Box::new(operand.clone()), branches, origin: Some(WhenOrigin::Dispatch), span })
 }
 
 /// [when-lowered] A subject a lowered pick matches where it is: a variable,
@@ -2096,5 +2394,185 @@ fn set_root_span(e: &mut Expr, span: Span) {
         Expr::Ident(id) => id.span = span,
         Expr::Field { span: s, .. } | Expr::TupleIndex { span: s, .. } => *s = span,
         _ => {}
+    }
+}
+
+// ===== [alias] `alias` statements =====
+
+/// [alias] Lowers every `alias` statement of the file: from the statement to
+/// the end of its block, every use of a name it binds becomes a copy of the
+/// place the name stands for (`pos` is `parsing.pos`, a read, a write, a
+/// step, an `is` test and a qualifier's value argument, `Idx(str)`, alike).
+/// No binding is made: `pos += 1` is `parsing.pos += 1`, checked as written,
+/// so what may be written through a name is what may be written through its
+/// place. The statement stays, its `bound` filled with each name's place, for
+/// the checker to type the places where they are named and to keep the
+/// names from being bound again. Outer statements first, so an alias whose
+/// subject is another's name names the place under it.
+pub fn lower_aliases(module: &mut Module) -> Vec<Diagnostic> {
+    let mut lower = LowerAliases { diags: Vec::new() };
+    crate::node_id::walk_module(&mut lower, module);
+    lower.diags
+}
+
+struct LowerAliases {
+    diags: Vec<Diagnostic>,
+}
+
+/// [alias] Whether `e` is a place of static steps: a lowercase name, then
+/// fields (not a parenthesized `(x.f)`, a member call's callee) and
+/// constant tuple indices. An index or key step is `alias:dynamic-step`;
+/// anything else `alias:not-a-place`.
+fn alias_subject(e: &Expr) -> Result<&Ident, Message> {
+    match e {
+        Expr::Ident(id) if id.name.starts_with(|c: char| c.is_lowercase() || c == '_') => Ok(id),
+        Expr::Field { base, grouped: false, .. } | Expr::TupleIndex { base, .. } => alias_subject(base),
+        Expr::Index { base, .. } => match alias_subject(base) {
+            Ok(_) => Err(messages::alias_dynamic_step()),
+            Err(e) => Err(e),
+        },
+        _ => Err(messages::alias_not_a_place()),
+    }
+}
+
+/// [alias] The dotted spelling of a place, as a qualifier's value argument
+/// writes one (`parsing.str`, `t.0`).
+fn place_path(e: &Expr) -> Option<String> {
+    match e {
+        Expr::Ident(id) => Some(id.name.clone()),
+        Expr::Field { base, field, .. } => Some(format!("{}.{}", place_path(base)?, field.name)),
+        Expr::TupleIndex { base, index, .. } => Some(format!("{}.{index}", place_path(base)?)),
+        _ => None,
+    }
+}
+
+impl LowerAliases {
+    /// The names `decl` binds with their places, filling `decl.bound`; none
+    /// when its subject is refused.
+    fn bind(&mut self, decl: &mut AliasDecl) -> Vec<AliasBound> {
+        let root = match alias_subject(&decl.subject) {
+            Ok(root) => root.name.clone(),
+            Err(m) => {
+                // The names stand for nothing, which their uses read as an
+                // error already reported.
+                let at = decl.subject.span();
+                self.diags.push(Diagnostic::error(m, at));
+                decl.bound = decl.names().into_iter().map(|n| AliasBound { name: n.clone(), place: Expr::Error { span: at }, uses: Vec::new() }).collect();
+                return decl.bound.clone();
+            }
+        };
+        let mut bound: Vec<AliasBound> = Vec::new();
+        let entries: Vec<(Ident, Expr)> = match &decl.fields {
+            Some(fields) => fields
+                .iter()
+                .map(|f| {
+                    let place = Expr::Field { base: Box::new(decl.subject.clone()), field: f.field.clone(), span: f.field.span, grouped: false };
+                    (f.name.clone(), place)
+                })
+                .collect(),
+            None => decl.name.iter().map(|n| (n.clone(), decl.subject.clone())).collect(),
+        };
+        for (name, place) in entries {
+            if name.name == root {
+                self.diags.push(Diagnostic::error(messages::alias_names_itself(&name.name), name.span));
+            } else if bound.iter().any(|b| b.name.name == name.name) {
+                self.diags.push(Diagnostic::error(messages::var_no_shadow_already_declared(&name.name), name.span));
+            } else {
+                bound.push(AliasBound { name, place, uses: Vec::new() });
+            }
+        }
+        decl.bound = bound.clone();
+        bound
+    }
+}
+
+impl crate::visit_mut::MutVisitor for LowerAliases {
+    fn visit_block(&mut self, block: &mut Block) {
+        for i in 0..block.stmts.len() {
+            let Stmt::Alias(decl) = &mut block.stmts[i] else { continue };
+            let bound = self.bind(decl);
+            if bound.is_empty() {
+                continue;
+            }
+            let mut subst = AliasSubst { uses: vec![0; bound.len()], bound };
+            for stmt in &mut block.stmts[i + 1..] {
+                crate::visit_mut::walk_stmt(&mut subst, stmt);
+            }
+            for (b, uses) in subst.bound.iter().zip(&subst.uses) {
+                if *uses == 0 {
+                    self.diags.push(Diagnostic::warning(messages::alias_unused(&b.name.name), b.name.span));
+                }
+            }
+            if let Stmt::Alias(decl) = &mut block.stmts[i] {
+                decl.bound = subst.bound;
+            }
+        }
+    }
+}
+
+/// [alias] Writes one statement's places in for its names, in the
+/// statements after it.
+struct AliasSubst {
+    bound: Vec<AliasBound>,
+    /// How many times each name was written in.
+    uses: Vec<u32>,
+}
+
+impl AliasSubst {
+    fn find(&self, name: &str) -> Option<usize> {
+        self.bound.iter().position(|b| b.name.name == name)
+    }
+}
+
+impl crate::visit_mut::MutVisitor for AliasSubst {
+    fn visit_expr(&mut self, expr: &mut Expr) {
+        let Expr::Ident(id) = expr else { return };
+        let Some(i) = self.find(&id.name) else { return };
+        self.uses[i] += 1;
+        // The place, its outermost node and its last field at the written
+        // name, so a diagnostic about the use (a write the place does not
+        // allow) lands on it; the nodes inside keep the spans of the
+        // statement that named them, as `p.(a, b)`'s copies of `p` do.
+        let at = id.span;
+        self.bound[i].uses.push(at);
+        let mut copy = self.bound[i].place.clone();
+        match &mut copy {
+            Expr::Ident(id) => id.span = at,
+            Expr::Field { span, field, .. } => {
+                *span = at;
+                field.span = at;
+            }
+            Expr::TupleIndex { span, .. } | Expr::Error { span } => *span = at,
+            _ => {}
+        }
+        *expr = copy;
+    }
+
+    fn visit_type_ref(&mut self, ty: &mut TypeRef) {
+        // A place in a qualifier's value arguments (`Idx(str)`, `Idx(str.inner)`).
+        for arg in &mut ty.value_args {
+            let Type::Named { base, .. } = arg else { continue };
+            // A binder (`?cmp`) declares a name; a selected fn (`cmp@P`)
+            // names a function.
+            if base.binder || base.at.is_some() {
+                continue;
+            }
+            let name = &base.name.name;
+            let head = name.split('.').next().unwrap_or(name);
+            let Some(i) = self.find(head) else { continue };
+            let Some(path) = place_path(&self.bound[i].place) else { continue };
+            base.name.name = format!("{path}{}", &name[head.len()..]);
+            self.uses[i] += 1;
+        }
+        // [proj-root-path] A root names the alias's place itself: `Str in
+        // s`, `s` naming `p.str`, is `Str in p.str`.
+        for f in &mut ty.from {
+            let name = f.name.clone();
+            let head = name.split('.').next().unwrap_or(&name);
+            let Some(i) = self.find(head) else { continue };
+            let Some(path) = place_path(&self.bound[i].place) else { continue };
+            f.name = format!("{path}{}", &name[head.len()..]);
+            self.uses[i] += 1;
+        }
     }
 }

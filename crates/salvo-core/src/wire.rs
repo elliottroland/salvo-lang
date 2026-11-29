@@ -100,7 +100,7 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
     }
     match ty {
         Ty::Fn { .. } => Some(WireBlock::FnValue),
-        Ty::Var(name) => Some(WireBlock::Generic(name.clone())),
+        Ty::Var(name) | Ty::RootedVar { name, .. } => Some(WireBlock::Generic(name.clone())),
         Ty::Qualified { quals, base } => {
             if quals.iter().any(|q: &Qual| crate::types::is_proj_name(&q.name)) {
                 return Some(WireBlock::Proj);
@@ -111,7 +111,7 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
             .iter()
             .find_map(|a| wire_blocker_at(symbols, a, depth + 1)),
         Ty::Array(elem) => wire_blocker_at(symbols, elem, depth + 1),
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             match name.as_str() {
                 "Bool" | "Byte" | "Int" | "Long" | "Float" | "Double" | "Char" | "Str"
                 | "Bytes" | "None" => return None,
@@ -188,6 +188,7 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
             };
             struct_blocker(symbols, decl, args, depth)
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => None,
         _ => None,
     }
 }
@@ -278,16 +279,14 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
             // `Token`, whichever module holds the plain key (ROADMAP §2d
             // item 8: it was judged by `args.lex`'s, which can cross the
             // wire, and given a codec that asked for one runtime's lacks).
-            let named = Ty::Named {
-                name: symbols.ref_key(base).to_string(),
-                args: args?,
-            };
+            let named = Ty::named_plain(symbols.ref_key(base).to_string(), args?);
             let quals: Vec<Qual> = qualifiers
                 .iter()
                 .map(|q| Qual {
                     effect: false,
                     name: symbols.qual_ref_key(q).to_string(),
                     args: Vec::new(),
+                    links: Vec::new(),
                 })
                 .collect();
             Some(named.qualify(quals))
@@ -300,6 +299,7 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
                     effect: false,
                     name: symbols.qual_ref_key(q).to_string(),
                     args: Vec::new(),
+                    links: Vec::new(),
                 })
                 .collect();
             Some(inner.qualify(quals))
@@ -414,11 +414,11 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
             out.push(']');
         }
         Ty::Fn { .. } => out.push_str("fn"),
-        Ty::Var(v) => out.push_str(v),
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } => out.push_str(v),
         // [type-literal] A literal is part of a protocol's meaning even though
         // it travels as its base: `"A" | "B"` and `"A" | "C"` hash apart.
         Ty::Lit(l) => out.push_str(&l.to_string()),
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             if let Some(decl) = symbols.structs.get(name.as_str()) {
                 let subst: HashMap<String, Ty> = decl
                     .generics
@@ -467,6 +467,7 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
                 out.push('>');
             }
         }
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_)) => out.push_str(&format!("{other}")),
         other => out.push_str(&format!("{other}")),
     }
 }

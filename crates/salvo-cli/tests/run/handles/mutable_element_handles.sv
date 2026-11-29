@@ -1,4 +1,4 @@
-// mutable element handles [ref-handle] [rs-elem-mut]
+// mutable element handles [proj-handle] [rs-elem-mut]
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
@@ -59,29 +59,6 @@ fn main() [use] {
 //= lt
 //= 21
 
-//--- a_contents_mutation_handle
-
-struct Ring { power: Int }
-struct Entity canbe Mut {
-    hp: Int,
-    rings: Mut List<Ring>
-}
-
-fn add_ring(e: Mut Entity) -> None => e.rings: Mut {
-    add(e.rings, Ring { power: 7 })
-}
-
-fn main() [use] {
-    use StdConsole()
-    let e = Mut Entity { hp: 20, rings: Mut List(Ring { power: 3 }) }
-    let rings = e.rings
-    add_ring(e)
-    // The handle names the very list that grew: 2 on both backends.
-    println("${size(rings)} ${size(e.rings)}")
-}
-//= stdout
-//= 2 2
-
 //--- a_copy_of_a_pick_over_a_temporary
 
 struct Box {
@@ -114,7 +91,7 @@ fn bump(c: Mut Counter) -> None => c: Mut {
 }
 
 fn poke(xs: List<Mut Counter>) -> None {
-    let h = at(xs, 1) ?: unreachable!()
+    let h = get(xs, 1) ?: unreachable!()
     h.n = h.n + 10
     bump(h)
 }
@@ -122,7 +99,7 @@ fn poke(xs: List<Mut Counter>) -> None {
 fn main() [use] {
     use StdConsole()
     let xs: List<Mut Counter> = List(Mut Counter { n: 1 }, Mut Counter { n: 2 })
-    bump(at(xs, 0) ?: unreachable!())
+    bump(get(xs, 0) ?: unreachable!())
     poke(xs)
     let a = get(xs, 0) ?: unreachable!()
     let b = get(xs, 1) ?: unreachable!()
@@ -177,7 +154,7 @@ fn cmp(a: Member, b: Member) -> Int => a, b {
 // A generic body constructing each keyed family. The implicits are forwarded:
 // the enclosing fn declares the capability, and the constructor's own
 // `?Hashed<T>`/`?Ordered<T>` is filled from it.
-fn gather<T>(a: T, b: T, ?Hashed<T>) -> Mut Set<T> => !a, !b {
+fn gather<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Mut Set<T> => !a, !b {
     let s: Mut Set<T> = Mut Set()
     add(s, a)
     add(s, b)
@@ -186,27 +163,27 @@ fn gather<T>(a: T, b: T, ?Hashed<T>) -> Mut Set<T> => !a, !b {
 
 // …and one that forwards the capability on rather than using it directly, which
 // is what makes the demand transitive.
-fn gather_three<T>(a: T, b: T, c: T, ?Hashed<T>) -> Set<T> => !a, !b, !c {
+fn gather_three<T !canbe Mut>(a: T, b: T, c: T, ?Hashed<T>) -> Set<T> => !a, !b, !c {
     let s: Mut Set<T> = gather(a, b)
     add(s, c)
     return s
 }
 
-fn tally<T>(a: T, b: T, ?Hashed<T>) -> Map<T, Int> => !a, !b {
+fn tally<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Map<T, Int> => !a, !b {
     let m: Mut Map<T, Int> = Mut Map()
     put(m, a, 1)
     put(m, b, 2)
     return m
 }
 
-fn ranked<T>(a: T, b: T, ?Ordered<T>) -> SortedSet<T> => !a, !b {
+fn ranked<T !canbe Mut>(a: T, b: T, ?Ordered<T>) -> SortedSet<T> => !a, !b {
     let s: Mut SortedSet<T> = Mut SortedSet()
     add(s, a)
     add(s, b)
     return s
 }
 
-fn scored<T>(a: T, b: T, ?Ordered<T>) -> SortedMap<T, Int> => !a, !b {
+fn scored<T !canbe Mut>(a: T, b: T, ?Ordered<T>) -> SortedMap<T, Int> => !a, !b {
     let m: Mut SortedMap<T, Int> = Mut SortedMap()
     put(m, a, 1)
     put(m, b, 2)
@@ -252,7 +229,7 @@ export fn all_same<T>(a: T, b: T) -> Bool => a, b {
     return true
 }
 
-fn gather<T>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
+fn gather<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
     let s: Mut Set<T> = Mut Set(hash = wide_hash, eq = all_same)
     add(s, a)
     add(s, b)
@@ -376,8 +353,8 @@ struct A canbe Mut {
     b: B
 }
 
-fn at(a: A, index: Int) -> (ref(a) Mut Entity)? {
-    return a.b.c.at(index)
+fn get(a: A, index: Int) -> (Mut Entity in a)? {
+    return a.b.c.get(index)
 }
 
 fn heal(e: Mut Entity) -> None => e: Mut {
@@ -387,8 +364,8 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 fn main() [use] {
     use StdConsole()
     let a = Mut A { b: Mut B { c: List(Mut Entity { hp: 1 }, Mut Entity { hp: 2 }) } }
-    heal(at(a, 1) ?: unreachable!())
-    let h = at(a, 0) ?: unreachable!()
+    heal(get(a, 1) ?: unreachable!())
+    let h = get(a, 0) ?: unreachable!()
     h.hp = h.hp + 100
     println("${(get(a.b.c, 0) ?: unreachable!()).hp} ${(get(a.b.c, 1) ?: unreachable!()).hp}")
 }
@@ -399,7 +376,7 @@ fn main() [use] {
 
 struct Entity canbe Mut { hp: Int, energy: Int }
 
-fn attack(c: List<Mut Entity>, a: ref(c) Mut Entity, d: ref(c) Mut Entity) -> None {
+fn attack(c: List<Mut Entity>, a: Mut Entity in c, d: Mut Entity in c) -> None {
     a.energy = a.energy - 1
     d.hp = d.hp - 2
     return None
@@ -412,10 +389,10 @@ fn main() [use] {
         Mut Entity { hp: 20, energy: 8 })
     let i = 0
     let j = 1
-    attack(es, at(es, i) ?: unreachable!(), at(es, j) ?: unreachable!())
-    // …and the aliasing case `ref(c)` exists for: one element, both
+    attack(es, get(es, i) ?: unreachable!(), get(es, j) ?: unreachable!())
+    // …and the aliasing case `in c` exists for: one element, both
     // handles.
-    attack(es, at(es, i) ?: unreachable!(), at(es, i) ?: unreachable!())
+    attack(es, get(es, i) ?: unreachable!(), get(es, i) ?: unreachable!())
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 0) ?: unreachable!()).energy} ${(get(es, 1) ?: unreachable!()).hp}")
 }
 //= stdout
@@ -429,7 +406,7 @@ fn heal(e: Mut Entity) -> None => e: Mut {
     e.hp = e.hp + 10
 }
 
-fn wounded(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
+fn wounded(es: List<Mut Entity>) -> (Mut Entity in es)? {
     for e in es {
         if e.hp < 10 {
             return e
@@ -446,3 +423,59 @@ fn main() [use] {
 }
 //= stdout
 //= 50 13
+
+// [rs-host-abi] [rs-loc] [rs-path] std's host locators answer the position
+// the backend answers for a Salvo locator: a list's or a deque's index
+// through `Placed` (the stored position over a list of places), a map's or
+// a sorted map's slot (the value's, or the key's where the walk reads one),
+// written through and walked on both backends, over owned maps and lists of
+// places, and over a map whose keys and values share a type.
+//--- std_host_locators_answer_positions
+struct P canbe Mut { hp: Int }
+
+fn main() [use] {
+    use StdConsole()
+    let ps = Mut Map("a": Mut P { hp: 1 }, "b": Mut P { hp: 2 })
+    let h = get(ps, "a") ?: return
+    h.hp = 7
+    let b = "b"
+    if b is KeyOf(ps) {
+        let k = get(ps, b)
+        k.hp = k.hp + 10
+    }
+    for e in ps { println("${e.key}=${e.value.hp}") }
+    let same = Map(1: 10, 2: 20)
+    for e in same { println("${e.key}->${e.value}") }
+    for v in values(same) { println("v ${v}") }
+    println("${get(same, 2) ?: 0} ${get(same, 3) ?: 0}")
+    let strs = Map("x": "y")
+    for e in strs { println("${e.key}:${e.value}") }
+    let sp = Mut SortedMap(3: Mut P { hp: 3 }, 1: Mut P { hp: 1 })
+    let q = get(sp, 3) ?: return
+    q.hp = 30
+    for e in sp { println("${e.key}:${e.value.hp}") }
+    let xs = List(Mut P { hp: 3 }, Mut P { hp: 9 }, Mut P { hp: 2 })
+    let hurt = filter(xs, (p) -> p.hp < 5)
+    let f = get(hurt, 1) ?: return
+    f.hp = 4
+    let l = last(hurt) ?: return
+    l.hp = l.hp + 1
+    println("${get(xs, 0)?.hp ?: 0} ${get(xs, 2)?.hp ?: 0} ${get(hurt, 5)?.hp ?: -1}")
+    let d = mut_deque_of(Mut P { hp: 1 }, Mut P { hp: 5 })
+    let g = get(d, 1) ?: return
+    g.hp = 6
+    println("${get(d, 1)?.hp ?: 0} ${get(d, 2)?.hp ?: -1}")
+}
+//= stdout
+//= a=7
+//= b=12
+//= 1->10
+//= 2->20
+//= v 10
+//= v 20
+//= 20 0
+//= x:y
+//= 1:1
+//= 3:30
+//= 3 5 -1
+//= 6 -1

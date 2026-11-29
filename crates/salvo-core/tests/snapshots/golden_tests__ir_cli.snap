@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -50,11 +49,11 @@ fn describe@main(lent t: Tool@main) -> Str {
   value switch#2 read c {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] c~1: Serve@main = c
-      bind#4 let tls: Tls@main? = read c~1.tls
+      bind#4 let tls: (Tls@main in c)? = held(read c~1.tls)
       bind#8 let secure: Str = branch#5 cond#0 check#6 (read tls is none) {
         value "plain"
       } else {
-        narrow#7[after branch#0.cond#0] tls~2: Tls@main = tls
+        narrow#7[after branch#0.cond#0] tls~2: Tls@main in c = tls
         value concat("tls ", read tls~2.cert)
       }
       return concat("serve ", call join@std.core.string(read c~1.files, ","), " on ", read c~1.net.host, ":", call to_str(Int)@std.core.basic(read c~1.port), " as ", read c~1.output, ", ", read secure, ", ", call to_str(Int)@std.core.basic(switch#9 read c~1.net.workers {
@@ -98,8 +97,8 @@ fn describe@main(lent t: Tool@main) -> Str {
   }
 }
 
-fn show@main(lent console: Console; lent line: List<Str>) -> None {
-  call println(Str)@std.core.console(read console, concat("$ tool ", call join@std.core.string(read line, " ")))
+fn show@main(lent console_: Console; lent line: List<Str>) -> None {
+  call println(Str)@std.core.console(read console_, concat("$ tool ", call join@std.core.string(read line, " ")))
   bind#1 let r: Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call parse_args@std.args<Tool@main>(read line, fn arg_spec()@main, fn from_found(Found)@main)
   switch#2 read r {
     arm#0 (arm 0) {
@@ -109,18 +108,18 @@ fn show@main(lent console: Console; lent line: List<Str>) -> None {
       } else {
         value ""
       }
-      call println(Str)@std.core.console(read console, concat("  ", call describe@main(read r~1), read loud))
+      call println(Str)@std.core.console(read console_, concat("  ", call describe@main(read r~1), read loud))
     }
     arm#1 (arm 1) {
       narrow#6[switch#2.arm#1] r~2: List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = r
-      foreach#7 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read r~2 {
+      foreach#7 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in r) in read r~2 {
         bind#8 let one: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested = call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e)
         branch#9 cond#0 check#10 (read one is arm 10) {
           narrow#11[check#10] one~3: HelpRequested = one
-          member print@Console(read console, read one~3.text)
+          member print@Console(read console_, read one~3.text)
         } else {
           narrow#12[after branch#0.cond#0] one~4: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand = one
-          call println(Str)@std.core.console(read console, concat("  error: ", call message@std.args(rewrap[UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand -> UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested](read one~4))))
+          call println(Str)@std.core.console(read console_, concat("  error: ", call message@std.args(rewrap[UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand -> UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested](read one~4))))
         }
       }
     }
@@ -137,15 +136,15 @@ fn main@main() -> None {
   bind#4 let __handle~4: Args = read __use~3
   bind#5 let __use~5: HostProcess = construct HostProcess { }
   bind#6 let __handle~6: Process = read __use~5
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("serve", array[Str[]]("-p", "80", "index.html", "app.js")))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("-v", array[Str[]]("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("fetch", array[Str[]]("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("fetch", array[Str[]]("--from-stdin")))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("serve", array[Str[]]("-p", "0", "--output", "xml", "--cert", "c.pem")))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("fetch", array[Str[]]("--url", "u", "--file", "f")))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("deploy", array[Str[]]()))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("--help", array[Str[]]()))
-  call show@main(read __handle~2, call List(T, T[])@std.core.list<Str>("serve", array[Str[]]("--help")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "80", "index.html", "app.js")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("-v", array[Array<Str>]("serve", "--host=0.0.0.0", "--workers", "4", "--cert", "c.pem", "--key", "k.pem", "--output", "json", "site")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "https://example.com", "--header", "Accept: text/html", "--header", "X-Id: 7")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--from-stdin")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("-p", "0", "--output", "xml", "--cert", "c.pem")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("fetch", array[Array<Str>]("--url", "u", "--file", "f")))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("deploy", array[Array<Str>]()))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("--help", array[Array<Str>]()))
+  call show@main(read __handle~2, call List(T, Array<T>)@std.core.list<Str>("serve", array[Array<Str>]("--help")))
   bind#7 let tool: Tool@main = call args_or_exit@std.args<Tool@main>(read __handle~2, read __handle~6, member args@Args(read __handle~4), fn arg_spec()@main, fn from_found(Found)@main)
   call println(Str)@std.core.console(read __handle~2, concat("argv: ", call describe@main(read tool)))
 }
@@ -185,7 +184,7 @@ fn arg_spec()@main() -> Spec<Tool@main> {
 
 fn from_found(Found)@main(lent found: Found) -> Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let s: Spec<Serve@main> = call arg_spec()@main()
@@ -290,7 +289,7 @@ fn arg_spec()@main() -> Spec<Serve@main> {
 
 fn from_found(Found)@main(lent found: Found) -> Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let r: Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call from_found(Found)@main(read found)
@@ -406,7 +405,7 @@ fn arg_spec()@main() -> Spec<Net@main> {
 
 fn from_found(Found)@main(lent found: Found) -> Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
@@ -481,7 +480,7 @@ fn arg_spec()@main() -> Spec<Tls@main> {
 
 fn from_found(Found)@main(lent found: Found) -> Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
@@ -570,7 +569,7 @@ fn arg_spec()@main() -> Spec<Fetch@main> {
 
 fn from_found(Found)@main(lent found: Found) -> Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let s: Spec<FromUrl@main> = call arg_spec()@main()
@@ -667,7 +666,7 @@ fn arg_spec()@main() -> Spec<FromUrl@main> {
 
 fn from_found(Found)@main(lent found: Found) -> FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
@@ -733,7 +732,7 @@ fn arg_spec()@main() -> Spec<FromFile@main> {
 
 fn from_found(Found)@main(lent found: Found) -> FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   bind#3 let positional: Bool = false
@@ -769,7 +768,7 @@ fn arg_spec()@main() -> Spec<FromStdin@main> {
 
 fn from_found(Found)@main(lent found: Found) -> FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> {
   bind#1 let errors: Mut List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested> = call Mut_List()@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>()
-  foreach#2 e: proj (UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in read found.errors {
+  foreach#2 e: ((UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested) in found) in read found.errors {
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   branch#3 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {

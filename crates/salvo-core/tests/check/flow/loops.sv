@@ -127,9 +127,9 @@ fn an_assertion_in_a_loop_is_judged_on_the_last_walk(s: Str, n: Int) [] -> None 
 // An element of a borrowed list is a borrow.
 fn the_elements_of_a_borrowed_list(xs: List<Str>) [] -> None => xs {
     for s in xs {
-        //~ type[proj Str]
+        //~ type[Str in xs]
         type?(s)
-        type!(s: proj Str)
+        type!(s: Str in xs)
         //~ error[type-assert:mismatch]
         type!(s: Str)
         let _ = s

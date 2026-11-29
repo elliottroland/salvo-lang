@@ -160,13 +160,18 @@ export intrinsic fn to_byte(value: Int) [] -> Byte => value
 // [to_int] of a `Byte`: its value, 0 to 255.
 export intrinsic fn to_int(value: Byte) [] -> Int => value
 
+// Root slot kept: `copy` strips the projection off its argument (a
+// `T in r` in, a `T` out), which a bare `T` cannot say.
+
 // Duplicates a value. The argument is left as it was, and the answer is a
 // new, independent value: changing one never changes the other.
 //
 // Salvo moves values rather than sharing them, so `copy` is how a program
 // keeps a value and also hands it on, or stores an element it was only
 // lent. A linear value (one that must be used exactly once) cannot be
-// copied.
+// copied. A copy of a view (a struct declaring roots) is a view of the
+// same places: it holds the borrows the view holds, so a write to one of
+// those places ends the copy as it ends the view.
 //
 // ```
 // let a = Mut List(1, 2)
@@ -175,7 +180,7 @@ export intrinsic fn to_int(value: Byte) [] -> Int => value
 // println("${a} ${b}")                                 // [1, 2] [1, 2, 3]
 // ```
 // @compilerrules [platform-intrinsic-fn, copy-fn]
-export intrinsic fn copy<T>(value: proj T) [] -> T => value
+export intrinsic fn copy<T>(value: T in ?root) [] -> T => value
 
 // What linear means, for the declarations that use it: a type declares
 // itself with the `linear struct` modifier, and its obligation (use the
@@ -269,9 +274,13 @@ export intrinsic fn cmp(a: Bool, b: Bool) [] -> Int => a, b
 // Compares two floats by IEEE comparison: `-1` when `a < b`, `1` when
 // `a > b`, and `0` otherwise, so a `NaN` ties with everything.
 //
-// That is not a total order, which is why a float cannot be the element of a
-// sorted collection.
-// @compilerrules [op-order, col-sorted]
+// It is what a `SortedSet<Double>` is kept by and what `sort` orders a list
+// of floats by. That is no total order: a `NaN` ties with the first element
+// a sorted set's search meets, so `add` finds it already there and a
+// constructor or `put` replaces that element, and sorting a list that holds
+// one leaves it wherever the merge puts it. All of it happens the same way on
+// every backend.
+// @compilerrules [op-order, col-sorted, col-key-eligible]
 export intrinsic fn cmp(a: Float, b: Float) [] -> Int => a, b
 export intrinsic fn cmp(a: Double, b: Double) [] -> Int => a, b
 
@@ -284,6 +293,30 @@ export intrinsic fn eq(a: Float, b: Float) [] -> Bool => a, b
 export intrinsic fn eq(a: Byte, b: Byte) [] -> Bool => a, b
 export intrinsic fn eq(a: Char, b: Char) [] -> Bool => a, b
 export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b
+
+// Whether two possibly-absent values are equal: both `None`, or both
+// present and equal by their type's own `eq`. What `a == b` calls when an
+// operand can be `None`.
+//
+// A `None` equals only `None`, so comparing a `Str?` with a `Str` needs no
+// narrowing first. When both operands are certainly present, the type's own
+// `eq` is the more specific overload and is what `==` calls.
+//
+// ```
+// let text = "a false start"
+// let word = substr(text, 2, 7)                       // a slice of text
+// let found = "false" == word                          // true
+// let none: Int? = None
+// let both = none == None                              // true
+// let mixed = none == 3                                // false
+// ```
+//
+// @param eq  found at the call site: the equality of present values
+// @compilerrules [op-equality, op-optional-operand, op-unique-shape]
+export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool
+=> a, b, eq {
+    return (a is None && b is None) || (a !is None && b !is None && a == b)
+}
 
 // ===== arithmetic: the operators `+ - * / %`, unary `-`, and `**` =====
 //
@@ -421,4 +454,136 @@ export fn cmp<A, B, C>(
         return d
     }
     return cmp(a.2, b.2)
+}
+
+// Whether two 4-tuples are equal: every part equal, each by its own
+// type's `eq`.
+export fn eq<A, B, C, D>(
+    a: (A, B, C, D),
+    b: (A, B, C, D),
+    ?eq: (x: A, y: A) -> Bool,
+    ?eq: (x: B, y: B) -> Bool,
+    ?eq: (x: C, y: C) -> Bool,
+    ?eq: (x: D, y: D) -> Bool
+) [] -> Bool => a, b {
+    return eq(a.0, b.0) && eq(a.1, b.1) && eq(a.2, b.2) && eq(a.3, b.3)
+}
+
+// Orders two 4-tuples lexicographically, part by part, each by its own
+// type's `cmp`.
+export fn cmp<A, B, C, D>(
+    a: (A, B, C, D),
+    b: (A, B, C, D),
+    ?cmp: (x: A, y: A) -> Int,
+    ?cmp: (x: B, y: B) -> Int,
+    ?cmp: (x: C, y: C) -> Int,
+    ?cmp: (x: D, y: D) -> Int
+) [] -> Int => a, b {
+    let c0 = cmp(a.0, b.0)
+    if c0 != 0 {
+        return c0
+    }
+    let c1 = cmp(a.1, b.1)
+    if c1 != 0 {
+        return c1
+    }
+    let c2 = cmp(a.2, b.2)
+    if c2 != 0 {
+        return c2
+    }
+    return cmp(a.3, b.3)
+}
+
+// Whether two 5-tuples are equal: every part equal, each by its own
+// type's `eq`.
+export fn eq<A, B, C, D, E>(
+    a: (A, B, C, D, E),
+    b: (A, B, C, D, E),
+    ?eq: (x: A, y: A) -> Bool,
+    ?eq: (x: B, y: B) -> Bool,
+    ?eq: (x: C, y: C) -> Bool,
+    ?eq: (x: D, y: D) -> Bool,
+    ?eq: (x: E, y: E) -> Bool
+) [] -> Bool => a, b {
+    return eq(a.0, b.0) && eq(a.1, b.1) && eq(a.2, b.2) && eq(a.3, b.3) && eq(a.4, b.4)
+}
+
+// Orders two 5-tuples lexicographically, part by part, each by its own
+// type's `cmp`.
+export fn cmp<A, B, C, D, E>(
+    a: (A, B, C, D, E),
+    b: (A, B, C, D, E),
+    ?cmp: (x: A, y: A) -> Int,
+    ?cmp: (x: B, y: B) -> Int,
+    ?cmp: (x: C, y: C) -> Int,
+    ?cmp: (x: D, y: D) -> Int,
+    ?cmp: (x: E, y: E) -> Int
+) [] -> Int => a, b {
+    let c0 = cmp(a.0, b.0)
+    if c0 != 0 {
+        return c0
+    }
+    let c1 = cmp(a.1, b.1)
+    if c1 != 0 {
+        return c1
+    }
+    let c2 = cmp(a.2, b.2)
+    if c2 != 0 {
+        return c2
+    }
+    let c3 = cmp(a.3, b.3)
+    if c3 != 0 {
+        return c3
+    }
+    return cmp(a.4, b.4)
+}
+
+// Whether two 6-tuples are equal: every part equal, each by its own
+// type's `eq`.
+export fn eq<A, B, C, D, E, F>(
+    a: (A, B, C, D, E, F),
+    b: (A, B, C, D, E, F),
+    ?eq: (x: A, y: A) -> Bool,
+    ?eq: (x: B, y: B) -> Bool,
+    ?eq: (x: C, y: C) -> Bool,
+    ?eq: (x: D, y: D) -> Bool,
+    ?eq: (x: E, y: E) -> Bool,
+    ?eq: (x: F, y: F) -> Bool
+) [] -> Bool => a, b {
+    return eq(a.0, b.0) && eq(a.1, b.1) && eq(a.2, b.2) && eq(a.3, b.3) && eq(a.4, b.4) && eq(a.5, b.5)
+}
+
+// Orders two 6-tuples lexicographically, part by part, each by its own
+// type's `cmp`.
+export fn cmp<A, B, C, D, E, F>(
+    a: (A, B, C, D, E, F),
+    b: (A, B, C, D, E, F),
+    ?cmp: (x: A, y: A) -> Int,
+    ?cmp: (x: B, y: B) -> Int,
+    ?cmp: (x: C, y: C) -> Int,
+    ?cmp: (x: D, y: D) -> Int,
+    ?cmp: (x: E, y: E) -> Int,
+    ?cmp: (x: F, y: F) -> Int
+) [] -> Int => a, b {
+    let c0 = cmp(a.0, b.0)
+    if c0 != 0 {
+        return c0
+    }
+    let c1 = cmp(a.1, b.1)
+    if c1 != 0 {
+        return c1
+    }
+    let c2 = cmp(a.2, b.2)
+    if c2 != 0 {
+        return c2
+    }
+    let c3 = cmp(a.3, b.3)
+    if c3 != 0 {
+        return c3
+    }
+    let c4 = cmp(a.4, b.4)
+    if c4 != 0 {
+        return c4
+    }
+    return cmp(a.5, b.5)
 }

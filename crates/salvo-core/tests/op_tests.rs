@@ -131,3 +131,31 @@ fn an_adopted_literal_records_its_type() {
         "the literal's checked type is Long"
     );
 }
+
+/// [op-safe-nav] [call-union-arms] [diag-id] A `?.` link on several kept
+/// arms that resolves neither on their union nor on each arm keeps the
+/// refusal's own id and wording, and says which arms it was applied to; one
+/// some arms resolve and others do not is the dispatch's one diagnostic
+/// naming those, a call's under the rule's id and a field's under the
+/// field's; a `?.` over
+/// one kept arm says nothing more.
+#[test]
+fn a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to() {
+    let src = "struct A { x: Int }\nstruct B { x: Int }\nstruct C { y: Int }\n\nfn one(a: A) [] -> Int {\n    return a.x\n}\n\n\
+               fn label(n: Int) [] -> Str {\n    return \"n\"\n}\n\n\
+               fn probe(ab: A | B | None, ac: A | C | None, a: A?) [] -> None {\n    let _w = ab?.y\n    let _x = ab?.label()\n    let _y = ab?.one()\n    let _v = ac?.x\n    let _z = a?.missing\n}\n";
+    let out = salvo_testkit::front::check_main(src);
+    let messages = out.error_messages();
+    let note = "`?.` applies its link to every arm it keeps, here `A | B`, all of `A | B | None` but its last arm: as one value when one function takes `A | B`, otherwise to each arm on its own, and the link resolves neither way.";
+    assert_eq!(messages.len(), 5, "{messages:#?}");
+    assert!(messages[0].starts_with("`A | B` has no field `y`") && messages[0].contains(note), "{messages:#?}");
+    assert!(messages[1].starts_with("no matching overload for `label(A | B)`") && messages[1].contains(note), "{messages:#?}");
+    assert_eq!(
+        messages[2],
+        "no one `one` takes `A | B`, so `one` is called on each of its arms, but no `one` takes `B`: declare one for each arm, one taking `A | B`, or write a `when`",
+    );
+    assert_eq!(messages[3], "`x` is read on each arm of `A | C`, since `A | C` is no struct, but `C` has no field `x`: declare it there, or write a `when`");
+    assert!(!messages[4].contains("`?.` applies"), "{messages:#?}");
+    let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
+    assert_eq!(ids[..4], ["struct-field-resolve:not-a-struct", "call-resolve:no-overload", "call-union-arms:unresolved", "struct-field-resolve:no-field"], "{ids:?}");
+}

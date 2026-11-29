@@ -48,10 +48,10 @@ fn same_generic<T>(a: T, b: T) [] -> Bool => a, b {
     return a == b
 }
 
-// [op-no-none] [op-equality] A possibly-`None` operand is refused once: its
-// call would only repeat the refusal (one mistake, one diagnostic).
+// [op-optional-operand] [op-order] A possibly-`None` operand is an operand
+// like any other: with no `cmp` taking it, the call has no overload (once).
 fn optional(x: Int?) [] -> Bool => x {
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     return x < 1
 }
 

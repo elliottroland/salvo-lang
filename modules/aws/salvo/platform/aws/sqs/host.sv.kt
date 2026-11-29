@@ -4,8 +4,6 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.aws.sqs.host
 
-import salvo.*
 
-
-class __Platform_HostSqs(config: salvo.aws.AwsConfig) : salvo.aws.sqs.__Platform_Sqs(salvo.platform.aws.sqs.host.HostSqs(config))
+class __Platform_HostSqs_(config: salvo.aws.AwsConfig) : salvo.aws.sqs.__Platform_Sqs_(salvo.platform.aws.sqs.host.HostSqs(config))
 

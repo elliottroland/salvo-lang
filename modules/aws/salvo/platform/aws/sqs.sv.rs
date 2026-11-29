@@ -20,13 +20,13 @@ pub struct CreateQueueOutput {
     pub queue_url: Option<String>,
 }
 
-impl crate::wire::__Wire for CreateQueueOutput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.queue_url, out);
+impl crate::wire::__Wire_ for CreateQueueOutput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.queue_url, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            queue_url: crate::wire::__Wire::__dec(r)?,
+            queue_url: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -37,15 +37,15 @@ pub struct GetQueueUrlInput {
     pub queue_owner_aws_account_id: Option<String>,
 }
 
-impl crate::wire::__Wire for GetQueueUrlInput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.queue_name, out);
-        crate::wire::__Wire::__enc(&self.queue_owner_aws_account_id, out);
+impl crate::wire::__Wire_ for GetQueueUrlInput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.queue_name, out);
+        crate::wire::__Wire_::__enc_(&self.queue_owner_aws_account_id, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            queue_name: crate::wire::__Wire::__dec(r)?,
-            queue_owner_aws_account_id: crate::wire::__Wire::__dec(r)?,
+            queue_name: crate::wire::__Wire_::__dec_(r)?,
+            queue_owner_aws_account_id: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -55,13 +55,13 @@ pub struct GetQueueUrlOutput {
     pub queue_url: Option<String>,
 }
 
-impl crate::wire::__Wire for GetQueueUrlOutput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.queue_url, out);
+impl crate::wire::__Wire_ for GetQueueUrlOutput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.queue_url, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            queue_url: crate::wire::__Wire::__dec(r)?,
+            queue_url: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -86,21 +86,21 @@ pub struct MessageAttributeValue {
     pub data_type: String,
 }
 
-impl crate::wire::__Wire for MessageAttributeValue {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.string_value, out);
-        crate::wire::__Wire::__enc(&self.binary_value, out);
-        crate::wire::__Wire::__enc(&self.string_list_values, out);
-        crate::wire::__Wire::__enc(&self.binary_list_values, out);
-        crate::wire::__Wire::__enc(&self.data_type, out);
+impl crate::wire::__Wire_ for MessageAttributeValue {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.string_value, out);
+        crate::wire::__Wire_::__enc_(&self.binary_value, out);
+        crate::wire::__Wire_::__enc_(&self.string_list_values, out);
+        crate::wire::__Wire_::__enc_(&self.binary_list_values, out);
+        crate::wire::__Wire_::__enc_(&self.data_type, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            string_value: crate::wire::__Wire::__dec(r)?,
-            binary_value: crate::wire::__Wire::__dec(r)?,
-            string_list_values: crate::wire::__Wire::__dec(r)?,
-            binary_list_values: crate::wire::__Wire::__dec(r)?,
-            data_type: crate::wire::__Wire::__dec(r)?,
+            string_value: crate::wire::__Wire_::__dec_(r)?,
+            binary_value: crate::wire::__Wire_::__dec_(r)?,
+            string_list_values: crate::wire::__Wire_::__dec_(r)?,
+            binary_list_values: crate::wire::__Wire_::__dec_(r)?,
+            data_type: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -114,21 +114,21 @@ pub struct MessageSystemAttributeValue {
     pub data_type: String,
 }
 
-impl crate::wire::__Wire for MessageSystemAttributeValue {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.string_value, out);
-        crate::wire::__Wire::__enc(&self.binary_value, out);
-        crate::wire::__Wire::__enc(&self.string_list_values, out);
-        crate::wire::__Wire::__enc(&self.binary_list_values, out);
-        crate::wire::__Wire::__enc(&self.data_type, out);
+impl crate::wire::__Wire_ for MessageSystemAttributeValue {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.string_value, out);
+        crate::wire::__Wire_::__enc_(&self.binary_value, out);
+        crate::wire::__Wire_::__enc_(&self.string_list_values, out);
+        crate::wire::__Wire_::__enc_(&self.binary_list_values, out);
+        crate::wire::__Wire_::__enc_(&self.data_type, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            string_value: crate::wire::__Wire::__dec(r)?,
-            binary_value: crate::wire::__Wire::__dec(r)?,
-            string_list_values: crate::wire::__Wire::__dec(r)?,
-            binary_list_values: crate::wire::__Wire::__dec(r)?,
-            data_type: crate::wire::__Wire::__dec(r)?,
+            string_value: crate::wire::__Wire_::__dec_(r)?,
+            binary_value: crate::wire::__Wire_::__dec_(r)?,
+            string_list_values: crate::wire::__Wire_::__dec_(r)?,
+            binary_list_values: crate::wire::__Wire_::__dec_(r)?,
+            data_type: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -142,21 +142,21 @@ pub struct SendMessageOutput {
     pub sequence_number: Option<String>,
 }
 
-impl crate::wire::__Wire for SendMessageOutput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.md5_of_message_body, out);
-        crate::wire::__Wire::__enc(&self.md5_of_message_attributes, out);
-        crate::wire::__Wire::__enc(&self.md5_of_message_system_attributes, out);
-        crate::wire::__Wire::__enc(&self.message_id, out);
-        crate::wire::__Wire::__enc(&self.sequence_number, out);
+impl crate::wire::__Wire_ for SendMessageOutput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.md5_of_message_body, out);
+        crate::wire::__Wire_::__enc_(&self.md5_of_message_attributes, out);
+        crate::wire::__Wire_::__enc_(&self.md5_of_message_system_attributes, out);
+        crate::wire::__Wire_::__enc_(&self.message_id, out);
+        crate::wire::__Wire_::__enc_(&self.sequence_number, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            md5_of_message_body: crate::wire::__Wire::__dec(r)?,
-            md5_of_message_attributes: crate::wire::__Wire::__dec(r)?,
-            md5_of_message_system_attributes: crate::wire::__Wire::__dec(r)?,
-            message_id: crate::wire::__Wire::__dec(r)?,
-            sequence_number: crate::wire::__Wire::__dec(r)?,
+            md5_of_message_body: crate::wire::__Wire_::__dec_(r)?,
+            md5_of_message_attributes: crate::wire::__Wire_::__dec_(r)?,
+            md5_of_message_system_attributes: crate::wire::__Wire_::__dec_(r)?,
+            message_id: crate::wire::__Wire_::__dec_(r)?,
+            sequence_number: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -173,27 +173,27 @@ pub struct ReceiveMessageInput {
     pub receive_request_attempt_id: Option<String>,
 }
 
-impl crate::wire::__Wire for ReceiveMessageInput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.queue_url, out);
-        crate::wire::__Wire::__enc(&self.attribute_names, out);
-        crate::wire::__Wire::__enc(&self.message_system_attribute_names, out);
-        crate::wire::__Wire::__enc(&self.message_attribute_names, out);
-        crate::wire::__Wire::__enc(&self.max_number_of_messages, out);
-        crate::wire::__Wire::__enc(&self.visibility_timeout, out);
-        crate::wire::__Wire::__enc(&self.wait_time_seconds, out);
-        crate::wire::__Wire::__enc(&self.receive_request_attempt_id, out);
+impl crate::wire::__Wire_ for ReceiveMessageInput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.queue_url, out);
+        crate::wire::__Wire_::__enc_(&self.attribute_names, out);
+        crate::wire::__Wire_::__enc_(&self.message_system_attribute_names, out);
+        crate::wire::__Wire_::__enc_(&self.message_attribute_names, out);
+        crate::wire::__Wire_::__enc_(&self.max_number_of_messages, out);
+        crate::wire::__Wire_::__enc_(&self.visibility_timeout, out);
+        crate::wire::__Wire_::__enc_(&self.wait_time_seconds, out);
+        crate::wire::__Wire_::__enc_(&self.receive_request_attempt_id, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            queue_url: crate::wire::__Wire::__dec(r)?,
-            attribute_names: crate::wire::__Wire::__dec(r)?,
-            message_system_attribute_names: crate::wire::__Wire::__dec(r)?,
-            message_attribute_names: crate::wire::__Wire::__dec(r)?,
-            max_number_of_messages: crate::wire::__Wire::__dec(r)?,
-            visibility_timeout: crate::wire::__Wire::__dec(r)?,
-            wait_time_seconds: crate::wire::__Wire::__dec(r)?,
-            receive_request_attempt_id: crate::wire::__Wire::__dec(r)?,
+            queue_url: crate::wire::__Wire_::__dec_(r)?,
+            attribute_names: crate::wire::__Wire_::__dec_(r)?,
+            message_system_attribute_names: crate::wire::__Wire_::__dec_(r)?,
+            message_attribute_names: crate::wire::__Wire_::__dec_(r)?,
+            max_number_of_messages: crate::wire::__Wire_::__dec_(r)?,
+            visibility_timeout: crate::wire::__Wire_::__dec_(r)?,
+            wait_time_seconds: crate::wire::__Wire_::__dec_(r)?,
+            receive_request_attempt_id: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -220,15 +220,15 @@ pub struct DeleteMessageInput {
     pub receipt_handle: String,
 }
 
-impl crate::wire::__Wire for DeleteMessageInput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.queue_url, out);
-        crate::wire::__Wire::__enc(&self.receipt_handle, out);
+impl crate::wire::__Wire_ for DeleteMessageInput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.queue_url, out);
+        crate::wire::__Wire_::__enc_(&self.receipt_handle, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            queue_url: crate::wire::__Wire::__dec(r)?,
-            receipt_handle: crate::wire::__Wire::__dec(r)?,
+            queue_url: crate::wire::__Wire_::__dec_(r)?,
+            receipt_handle: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -238,13 +238,13 @@ pub struct DeleteQueueInput {
     pub queue_url: String,
 }
 
-impl crate::wire::__Wire for DeleteQueueInput {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.queue_url, out);
+impl crate::wire::__Wire_ for DeleteQueueInput {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.queue_url, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            queue_url: crate::wire::__Wire::__dec(r)?,
+            queue_url: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -257,19 +257,19 @@ pub struct SqsError {
     pub request_id: Option<String>,
 }
 
-impl crate::wire::__Wire for SqsError {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.code, out);
-        crate::wire::__Wire::__enc(&self.message, out);
-        crate::wire::__Wire::__enc(&self.status, out);
-        crate::wire::__Wire::__enc(&self.request_id, out);
+impl crate::wire::__Wire_ for SqsError {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.code, out);
+        crate::wire::__Wire_::__enc_(&self.message, out);
+        crate::wire::__Wire_::__enc_(&self.status, out);
+        crate::wire::__Wire_::__enc_(&self.request_id, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            code: crate::wire::__Wire::__dec(r)?,
-            message: crate::wire::__Wire::__dec(r)?,
-            status: crate::wire::__Wire::__dec(r)?,
-            request_id: crate::wire::__Wire::__dec(r)?,
+            code: crate::wire::__Wire_::__dec_(r)?,
+            message: crate::wire::__Wire_::__dec_(r)?,
+            status: crate::wire::__Wire_::__dec_(r)?,
+            request_id: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -286,7 +286,7 @@ impl SqsFailure {
     }
 }
 
-pub trait __Stateless_Sqs: Send + Sync {
+pub trait __Stateless_Sqs_: Send + Sync {
     fn create_queue(&self, input: crate::aws_sqs::CreateQueueInput, reply: crate::scheduler::SalvoReply);
     fn get_queue_url(&self, input: crate::aws_sqs::GetQueueUrlInput, reply: crate::scheduler::SalvoReply);
     fn send_message(&self, input: crate::aws_sqs::SendMessageInput, reply: crate::scheduler::SalvoReply);
@@ -295,7 +295,7 @@ pub trait __Stateless_Sqs: Send + Sync {
     fn delete_queue(&self, input: crate::aws_sqs::DeleteQueueInput, reply: crate::scheduler::SalvoReply);
 }
 
-pub trait __Stateful_Sqs: Send {
+pub trait __Stateful_Sqs_: Send {
     fn create_queue(&mut self, input: crate::aws_sqs::CreateQueueInput, reply: crate::scheduler::SalvoReply);
     fn get_queue_url(&mut self, input: crate::aws_sqs::GetQueueUrlInput, reply: crate::scheduler::SalvoReply);
     fn send_message(&mut self, input: crate::aws_sqs::SendMessageInput, reply: crate::scheduler::SalvoReply);
@@ -305,76 +305,76 @@ pub trait __Stateful_Sqs: Send {
 }
 
 pub struct Sqs {
-    inner: __Inner_Sqs,
+    inner: __Inner_Sqs_,
 }
 
-pub enum __Inner_Sqs {
-    Shared(std::sync::Arc<dyn __Stateless_Sqs>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Sqs>>),
+pub enum __Inner_Sqs_ {
+    Shared(std::sync::Arc<dyn __Stateless_Sqs_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Sqs_>>),
 }
 
 impl Clone for Sqs {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Sqs::Shared(h) => __Inner_Sqs::Shared(h.clone()),
-            __Inner_Sqs::Locked(h) => __Inner_Sqs::Locked(h.clone()),
+            __Inner_Sqs_::Shared(h) => __Inner_Sqs_::Shared(h.clone()),
+            __Inner_Sqs_::Locked(h) => __Inner_Sqs_::Locked(h.clone()),
         } }
     }
 }
 
 impl Sqs {
-    pub fn shared<__H: __Stateless_Sqs + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Sqs::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Sqs_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Sqs_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Sqs>) -> Self {
-        Self { inner: __Inner_Sqs::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Sqs_>) -> Self {
+        Self { inner: __Inner_Sqs_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Sqs + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Sqs::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Sqs_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Sqs_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Sqs>>) -> Self {
-        Self { inner: __Inner_Sqs::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Sqs_>>) -> Self {
+        Self { inner: __Inner_Sqs_::Locked(inner) }
     }
     pub fn create_queue(&self, input: crate::aws_sqs::CreateQueueInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Sqs::Shared(h) => h.create_queue(input, reply),
-            __Inner_Sqs::Locked(h) => h.lock().unwrap().create_queue(input, reply),
+            __Inner_Sqs_::Shared(h) => h.create_queue(input, reply),
+            __Inner_Sqs_::Locked(h) => h.lock().unwrap().create_queue(input, reply),
         }
     }
     pub fn get_queue_url(&self, input: crate::aws_sqs::GetQueueUrlInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Sqs::Shared(h) => h.get_queue_url(input, reply),
-            __Inner_Sqs::Locked(h) => h.lock().unwrap().get_queue_url(input, reply),
+            __Inner_Sqs_::Shared(h) => h.get_queue_url(input, reply),
+            __Inner_Sqs_::Locked(h) => h.lock().unwrap().get_queue_url(input, reply),
         }
     }
     pub fn send_message(&self, input: crate::aws_sqs::SendMessageInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Sqs::Shared(h) => h.send_message(input, reply),
-            __Inner_Sqs::Locked(h) => h.lock().unwrap().send_message(input, reply),
+            __Inner_Sqs_::Shared(h) => h.send_message(input, reply),
+            __Inner_Sqs_::Locked(h) => h.lock().unwrap().send_message(input, reply),
         }
     }
     pub fn receive_message(&self, input: crate::aws_sqs::ReceiveMessageInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Sqs::Shared(h) => h.receive_message(input, reply),
-            __Inner_Sqs::Locked(h) => h.lock().unwrap().receive_message(input, reply),
+            __Inner_Sqs_::Shared(h) => h.receive_message(input, reply),
+            __Inner_Sqs_::Locked(h) => h.lock().unwrap().receive_message(input, reply),
         }
     }
     pub fn delete_message(&self, input: crate::aws_sqs::DeleteMessageInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Sqs::Shared(h) => h.delete_message(input, reply),
-            __Inner_Sqs::Locked(h) => h.lock().unwrap().delete_message(input, reply),
+            __Inner_Sqs_::Shared(h) => h.delete_message(input, reply),
+            __Inner_Sqs_::Locked(h) => h.lock().unwrap().delete_message(input, reply),
         }
     }
     pub fn delete_queue(&self, input: crate::aws_sqs::DeleteQueueInput, reply: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Sqs::Shared(h) => h.delete_queue(input, reply),
-            __Inner_Sqs::Locked(h) => h.lock().unwrap().delete_queue(input, reply),
+            __Inner_Sqs_::Shared(h) => h.delete_queue(input, reply),
+            __Inner_Sqs_::Locked(h) => h.lock().unwrap().delete_queue(input, reply),
         }
     }
 }
 
 /// The adapter a `use` of a platform handler of `Sqs` constructs [platform-abi].
-pub struct __Platform_Sqs<T>(pub T);
+pub struct __Platform_Sqs_<T>(pub T);
 
 /// What a `threadsafe platform handler` of `Sqs` implements [platform-abi].
 pub trait SqsPlatformSync: Send + Sync {
@@ -386,7 +386,7 @@ pub trait SqsPlatformSync: Send + Sync {
     fn delete_queue(&self, input: crate::aws_sqs::DeleteQueueInput, reply: crate::scheduler::SalvoReply);
 }
 
-impl<T: SqsPlatformSync> __Stateless_Sqs for __Platform_Sqs<T> {
+impl<T: SqsPlatformSync> __Stateless_Sqs_ for __Platform_Sqs_<T> {
     fn create_queue(&self, input: crate::aws_sqs::CreateQueueInput, reply: crate::scheduler::SalvoReply) {
         self.0.create_queue(input, reply)
     }

@@ -22,6 +22,7 @@ use crate::EmittedFile;
 
 mod actors;
 mod boundary;
+mod derived_names;
 pub mod skeletons;
 
 pub fn emit_program_ir(program: &Program, abi: bool) -> Result<(Vec<EmittedFile>, Vec<String>), Vec<String>> {
@@ -91,6 +92,10 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
             }
         }
     }
+    // [kt-derived-names] Kotlin's derived class names against the program's
+    // types, before any module is emitted.
+    let clashes = derived_names::clashes(&shared, &ir);
+    shared.errors.extend(clashes);
     // [platform-handler] [platform-fn] [platform-tree] A module whose
     // platform declarations are emitted needs its host implementation file.
     for m in &ir.modules {
@@ -204,6 +209,12 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
         }
         files.push(EmittedFile { rel_path: comp.rel_path.clone(), content: comp.content.clone() });
     }
+    // [backend-derived-names] A module emitted where a runtime file is
+    // (module `wire`, `wire.kt`): refused rather than overwritten.
+    if !abi {
+        let clashes = salvo_backend::derived_names::module_file_clashes(program, &files, ir.modules.iter().map(|m| &m.path), "kt");
+        shared.errors.extend(clashes);
+    }
     if abi {
         // [platform-abi] The runtime lives under `salvo/` in the root, beside
         // the module declaration files, every file as `.sv.kt`.
@@ -221,6 +232,8 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     if !shared.errors.is_empty() {
         return Err(shared.errors);
     }
+    // [backend-companion] Any other two files at one path, as on Rust.
+    salvo_backend::emit_util::no_duplicate_paths(&files)?;
     Ok((files, warnings))
 }
 
@@ -282,15 +295,20 @@ struct ModuleEmitter<'a, 'p> {
 }
 
 fn kt_local(l: &Local) -> String {
-    let s = l.0.replace('~', "_");
+    // [name-reserved] A name the compiler made is spelled by the shared rule
+    // (in camel case as every name is: `std_console_` is `stdConsole_`, as
+    // where it is spelled from its declaration; it is never a keyword).
+    if salvo_backend::names::is_generated_local(&l.0) {
+        return kt_ident(&salvo_backend::names::ir_local(&l.0));
+    }
     // [kt-decl-call-qualified] A local named like a package root the emitted
     // code qualifies through (`salvo.<module>.f(…)`, `kotlin.run`,
     // `java.util…`) would capture the qualified name; it is renamed into the
-    // emitter's own `__` namespace.
-    if matches!(s.as_str(), "salvo" | "kotlin" | "java") {
-        return format!("__l_{s}");
+    // compiler's own names.
+    if matches!(l.0.as_str(), "salvo" | "kotlin" | "java") {
+        return salvo_backend::names::generated(&format!("__l_{}", l.0));
     }
-    if s.starts_with("__") { s } else { kt_ident(&s) }
+    kt_ident(&l.0)
 }
 
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
@@ -402,12 +420,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 ty = ty.qualify(vec![salvo_core::types::Qual::plain("Mut", Vec::new())]);
             }
             let Some(plan) = salvo_core::copyplan::copy_plan(self.s.symbols, &ty) else { continue };
-            let code = self.render_copy(&plan, "__v");
+            let code = self.render_copy(&plan, "__v_");
             let kt = self.ty(&ty);
             let plain = salvo_core::typekey::plain(&name).replace('.', "_");
-            body.push_str(&format!("\nfun __copy{}_{plain}(__v: {kt}): {kt} = {code}\n", if mutable { "Mut" } else { "" }));
+            body.push_str(&format!("\nfun __copy{}_{plain}_(__v_: {kt}): {kt} = {code}\n", if mutable { "Mut" } else { "" }));
         }
-        let mut out = format!("package {}\n\nimport salvo.*\n\n", kotlin_package(&self.module.path));
+        // [kt-runtime-qualified] No `import salvo.*`: every runtime name is
+        // written `salvo.X`, so a program's own `Union2` or `WireCodec` in
+        // this package is a different name.
+        let mut out = format!("package {}\n\n", kotlin_package(&self.module.path));
         out.push_str(&body);
         out
     }
@@ -441,7 +462,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(salvo_syntax::ast::Item::Fn(f)) => self.s.fn_names.get(f).unwrap_or(&f.name.name).to_string(),
             Some(salvo_syntax::ast::Item::Qualifier(q)) => {
                 let f = q.fns.get(self.s.decl_index.loc(*id).map_or(0, |l| l.sub as usize).wrapping_sub(1)).map(|f| f.name.name.clone()).unwrap_or_default();
-                format!("{}_{}", q.name.name, f)
+                salvo_backend::names::generated(&format!("{}_{}", q.name.name, f))
             }
             _ => self.s.ir.ref_name(id),
         };
@@ -485,7 +506,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     fn ty(&mut self, t: &Ty) -> String {
         match t {
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 // [cmp-carry] an identity a container carries is not a type argument.
                 // [effect-generic-decl] an erased declaration's arguments are dropped.
                 let erased = self.s.erased.is_erased(salvo_core::typekey::plain(name));
@@ -526,8 +547,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let base = if self.s.symbols.handlers.get(name.as_str()).is_some_and(|h| h.platform) {
                     let plain = salvo_core::typekey::plain(name);
                     match self.s.symbols.key_modules.get(name.as_str()) {
-                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}", kotlin_package(m)),
-                        _ => format!("__Platform_{plain}"),
+                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}_", kotlin_package(m)),
+                        _ => format!("__Platform_{plain}_"),
                     }
                 } else {
                     self.type_path(name)
@@ -536,7 +557,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             Ty::Qualified { quals, base } => {
                 if quals.iter().any(|q| q.name == "Mut") {
-                    if let Ty::Named { name, args } = base.as_ref() {
+                    if let Ty::Named { name, args, .. } = base.as_ref() {
                         // [cmp-carry] an identity a container carries is not a type argument.
                         let args: Vec<Ty> = args.iter().filter(|a| !matches!(a, Ty::FnName(_))).cloned().collect();
                         let args = &args;
@@ -567,7 +588,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     1 => format!("{}{suffix}", values[0]),
                     n => {
                         self.s.union_sizes.insert(n);
-                        format!("Union{n}<{}>{suffix}", values.join(", "))
+                        format!("salvo.Union{n}<{}>{suffix}", values.join(", "))
                     }
                 }
             }
@@ -580,11 +601,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     3 => format!("kotlin.Triple<{}, {}, {}>", strs[0], strs[1], strs[2]),
                     n => {
                         self.s.tuple_sizes.insert(n);
-                        format!("Tuple{n}<{}>", strs.join(", "))
+                        format!("salvo.Tuple{n}<{}>", strs.join(", "))
                     }
                 }
             }
-            Ty::Array(e) => format!("Array<{}>", self.ty(e)),
+            // [kt-array] A `MutableList`: what a slice of one, or of a list,
+            // is too (`salvo.SalvoSlice`), so one type takes both.
+            Ty::Array(e) => format!("MutableList<{}>", self.ty(e)),
             Ty::Fn { params, ret, effects, .. } => {
                 // [fn-effects] the effects a fn value performs are its leading
                 // parameters — a throw excepted, which is a signal to the
@@ -594,10 +617,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let r = if ret.is_none_ty() { "Unit".to_string() } else { self.ty(ret) };
                 format!("({}) -> {r}", ps.join(", "))
             }
-            Ty::Var(v) => v.clone(),
+            Ty::Var(v) | Ty::RootedVar { name: v, .. } => v.clone(),
             Ty::Never => "Nothing".to_string(),
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
             _ if t.is_none_ty() => "Unit".to_string(),
+            // [proj-type] Root references live in links and struct roots,
+            // never in a position a type is rendered from.
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => {
+                self.error(messages::kt_ir_unrenderable_type(t));
+                "Any".to_string()
+            }
             _ => "Any".to_string(),
         }
     }
@@ -611,7 +640,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         self.s.union_sizes.insert(n);
         let args: Vec<String> = values.iter().map(|a| self.ty(a)).collect();
-        Some((format!("Union{n}.U{}<{}>", arm + 1, args.join(", ")), n))
+        Some((format!("salvo.Union{n}.U{}<{}>", arm + 1, args.join(", ")), n))
     }
 
     // ------------------------------------------------------------- decls --
@@ -916,14 +945,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [platform-abi] The host-facing interface and adapter, when a
         // platform impl implements this interface.
         if let Some(impls) = self.s.platform_impls.get(self.s.symbols.key_of_id(i.id).unwrap_or(&i.name)).cloned() {
-            self.out.push_str(&format!("\ninterface {}Platform{tps} {{\n", i.name));
+            let iface = crate::emit::platform_interface_name(&i.name);
+            self.out.push_str(&format!("\ninterface {iface}{tps} {{\n"));
             for m in &i.members {
                 let ps = self.params(&m.params);
                 let ret = self.ret_ty(&m.ret);
                 self.out.push_str(&format!("    fun {}({ps}){ret}\n", kt_ident(&m.emitted_name)));
             }
             self.out.push_str("}\n");
-            self.out.push_str(&format!("\nopen class __Platform_{0}{tps}(private val impl: {0}Platform{tps}) : {0}{tps} {{\n", i.name));
+            self.out.push_str(&format!("\nopen class __Platform_{0}_{tps}(private val impl: {iface}{tps}) : {0}{tps} {{\n", i.name));
             for m in &i.members {
                 let ps = self.params(&m.params);
                 let ret = self.ret_ty(&m.ret);
@@ -935,15 +965,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for p in &m.params {
                     let name = kt_local(&p.local);
                     let payload = match p.ty.strip_quals() {
-                        Ty::Named { name: n, args } if n == "Reply" && args.len() == 1 => Some(args[0].clone()),
+                        Ty::Named { name: n, args, .. } if n == "Reply" && args.len() == 1 => Some(args[0].clone()),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                         _ => None,
                     };
                     match (p.check.as_ref().filter(|_| checking), payload) {
                         (Some(plan), Some(payload)) => {
                             let ty = self.ty(&payload);
                             let what = format!("what the host sent on `{}.{}`", i.name, m.name);
-                            let body = self.boundary_check(plan, "__c", &what, 3);
-                            args.push(format!("{name}.checked {{ __any ->\n            @Suppress(\"UNCHECKED_CAST\") val __c = __any as {ty}\n{body}            __c\n        }}"));
+                            let body = self.boundary_check(plan, "__c_", &what, 3);
+                            args.push(format!("{name}.checked {{ __any_ ->\n            @Suppress(\"UNCHECKED_CAST\") val __c_ = __any_ as {ty}\n{body}            __c_\n        }}"));
                         }
                         _ => args.push(name),
                     }
@@ -952,8 +983,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 match m.result_check.as_ref().filter(|_| checking) {
                     Some(plan) => {
                         let what = format!("`{}.{}`'s result", i.name, m.name);
-                        let body = self.boundary_check(plan, "__r", &what, 2);
-                        self.out.push_str(&format!("    override fun {}({ps}){ret} {{\n        val __r = {call}\n{body}        return __r\n    }}\n", kt_ident(&m.emitted_name)));
+                        let body = self.boundary_check(plan, "__r_", &what, 2);
+                        self.out.push_str(&format!("    override fun {}({ps}){ret} {{\n        val __r_ = {call}\n{body}        return __r_\n    }}\n", kt_ident(&m.emitted_name)));
                     }
                     None => self.out.push_str(&format!("    override fun {}({ps}){ret} = {call}\n", kt_ident(&m.emitted_name))),
                 }
@@ -999,7 +1030,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let ps = self.params(&h.ctor_params);
             let args: Vec<String> = h.ctor_params.iter().map(|p| kt_local(&p.local)).collect();
             self.out.push_str(&format!(
-                "\nclass __Platform_{}({ps}) : {}__Platform_{}({}.{}({}))\n",
+                "\nclass __Platform_{}_({ps}) : {}__Platform_{}_({}.{}({}))\n",
                 h.name,
                 self.pkg_prefix(iface.id.module()),
                 iface.name,
@@ -1017,7 +1048,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         for (i, d) in h.deps.iter().enumerate() {
             let ty = self.ty(d);
-            ctor.push(format!("private val __dep{i}: {ty}"));
+            ctor.push(format!("private val __dep{i}_: {ty}"));
         }
         let faces = self.actor_faces(h);
         let is_actor = !faces.is_empty();
@@ -1043,7 +1074,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(e) => self.expr(e, 1),
                 None => "kotlin.TODO()".to_string(),
             };
-            self.out.push_str(&format!("    var {}: {ty} = {init}\n", kt_ident(&f.name)));
+            // A state field is read in the members as a local is, so it is
+            // spelled as one (`salvo` is `__l_salvo_`, apart from the package).
+            self.out.push_str(&format!("    var {}: {ty} = {init}\n", kt_local(&Local(f.name.clone()))));
         }
         if let Some(init) = &h.init {
             if is_actor || mixed {
@@ -1075,12 +1108,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.out.push_str("}\n");
         if mixed {
             // The façade: the sync members, sending to the servant.
-            let mut fac_ctor: Vec<String> = vec!["private val __addr: Int".to_string()];
+            let mut fac_ctor: Vec<String> = vec!["private val __addr_: Int".to_string()];
             for p in &h.ctor_params {
                 let ty = self.ty(&p.ty);
                 fac_ctor.push(format!("private val {}: {ty}", kt_local(&p.local)));
             }
-            self.out.push_str(&format!("\nclass __Fac_{}{tps}({}) : {} {{\n", h.name, fac_ctor.join(", "), face_tys.join(", ")));
+            self.out.push_str(&format!("\nclass __Fac_{}_{tps}({}) : {} {{\n", h.name, fac_ctor.join(", "), face_tys.join(", ")));
             self.in_facade = true;
             for m in h.members.iter().filter(|m| !m.send) {
                 let name = self.impl_member_name_of(h, &m.name, Some(m));
@@ -1144,9 +1177,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     Some(fx) => {
                         let arity = match p.ty.strip_quals() {
                             Ty::Fn { params, .. } => params.len(),
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => 0,
                             _ => 0,
                         };
-                        let xs: Vec<String> = (0..arity).map(|k| format!("__x{k}")).collect();
+                        let xs: Vec<String> = (0..arity).map(|k| format!("__x{k}_")).collect();
                         let mut call: Vec<String> = fx.iter().map(kt_local).collect();
                         call.extend(xs.iter().cloned());
                         format!("{{ {} -> {}({}) }}", xs.join(", "), kt_local(&p.local), call.join(", "))
@@ -1160,9 +1194,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             match f.result_check.as_ref().filter(|_| !self.s.abi) {
                 Some(plan) => {
                     let what = format!("`platform fn {}`'s result", f.name);
-                    let body = self.boundary_check(plan, "__r", &what, indent + 1);
+                    let body = self.boundary_check(plan, "__r_", &what, indent + 1);
                     let inner = "    ".repeat(indent + 1);
-                    self.out.push_str(&format!("{pad}{kw}{tps} {name}({ps}){ret} {{\n{inner}val __r = {call}\n{body}{inner}return __r\n{pad}}}\n"));
+                    self.out.push_str(&format!("{pad}{kw}{tps} {name}({ps}){ret} {{\n{inner}val __r_ = {call}\n{body}{inner}return __r_\n{pad}}}\n"));
                 }
                 None => self.out.push_str(&format!("{pad}{kw}{tps} {name}({ps}){ret} = {call}\n")),
             }
@@ -1208,9 +1242,45 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn stmts(&mut self, stmts: &[Stmt], indent: usize) {
-        for s in stmts {
-            self.stmt(s, indent);
+        let mut i = 0;
+        while i < stmts.len() {
+            // [loop-do] [kt-do-while] A `do` loop's lowering, written as
+            // Kotlin's own `do { … } while (c)`.
+            if let Some(dw) = salvo_backend::do_while::do_while(stmts, i) {
+                if self.do_while(&dw, indent) {
+                    i += 2;
+                    continue;
+                }
+            }
+            self.stmt(&stmts[i], indent);
+            i += 1;
         }
+    }
+
+    /// [kt-do-while] Writes `dw` as a native `do { … } while (c)`, unless its
+    /// test runs statements of its own or the condition names a local the
+    /// body declares at its top level (Kotlin's condition is in the body's
+    /// scope): then nothing is written and the flag loop is kept. Kotlin's
+    /// `continue` reaches the condition, as Salvo's does.
+    fn do_while(&mut self, dw: &salvo_backend::do_while::DoWhile<'_>, indent: usize) -> bool {
+        if !dw.test.is_empty() {
+            return false;
+        }
+        let saved = std::mem::take(&mut self.out);
+        let cond = self.expr(dw.cond, indent);
+        let cond_code = std::mem::replace(&mut self.out, saved);
+        let declared: HashSet<String> = dw.declared().map(kt_local).collect();
+        let captured = cond
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .any(|w| declared.contains(w));
+        if captured || !cond_code.is_empty() {
+            return false;
+        }
+        let pad = "    ".repeat(indent);
+        self.out.push_str(&format!("{pad}do {{\n"));
+        self.stmts(dw.body, indent + 1);
+        self.out.push_str(&format!("{pad}}} while ({cond})\n"));
+        true
     }
 
     fn stmt(&mut self, s: &Stmt, indent: usize) {
@@ -1255,7 +1325,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if let ExprKind::Handle { instance } = &value.kind {
                     if let ExprKind::Read { place, .. } = &instance.kind {
                         if place.steps.is_empty() && !self.handle_locks.contains_key(&place.root) {
-                            let lock = format!("__lock_{}", kt_local(&place.root));
+                            let lock = format!("__lock_{}_", kt_local(&place.root));
                             self.out.push_str(&format!("{pad}val {lock} = java.util.concurrent.locks.ReentrantLock()\n"));
                             self.handle_locks.insert(place.root.clone(), lock);
                         }
@@ -1287,7 +1357,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         let n = from_ty.strip_quals().value_arms().len();
                         let stars = vec!["*"; n].join(", ");
                         let t = self.ty(ty);
-                        format!("(({src} as Union{n}.U{}<{stars}>).value as {t})", i + 1)
+                        format!("(({src} as salvo.Union{n}.U{}<{stars}>).value as {t})", i + 1)
                     }
                     _ => self.narrow_code(&src, from_ty, ty),
                 };
@@ -1348,10 +1418,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if n >= 2 {
             // A wrapper union: one arm's payload (the arm may itself be a
             // union), or a sub-union rewrapped.
-            if let Some(i) = from_arms.iter().position(|a| erase_eq(a, ty)) {
+            // [proj-mixed] The arm itself first, then one of its runtime
+            // type: `Str in xs | Str` keeps a projection arm beside the
+            // owned arm of the same erased type, told apart by projectness.
+            let at = from_arms
+                .iter()
+                .position(|a| salvo_core::types::same_repr(a, ty))
+                .or_else(|| from_arms.iter().position(|a| erase_eq(a, ty) && a.is_proj() == ty.is_proj()))
+                .or_else(|| from_arms.iter().position(|a| erase_eq(a, ty)));
+            if let Some(i) = at {
                 let stars = vec!["*"; n].join(", ");
                 let t = self.ty(ty);
-                return format!("(({src} as Union{n}.U{}<{stars}>).value as {t})", i + 1);
+                return format!("(({src} as salvo.Union{n}.U{}<{stars}>).value as {t})", i + 1);
             }
             return self.rewrap(src, from_ty, ty);
         }
@@ -1390,7 +1468,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let i = self.expr(e, indent);
                     let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
                     self.s.needs_index = true;
-                    out = format!("{out}[salvoIx({i}, {out}.size, {at:?})]");
+                    out = format!("{out}[salvo.salvoIx({i}, {out}.size, {at:?})]");
                 }
             }
         }
@@ -1500,7 +1578,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .iter()
                     .map(|(n, v)| {
                         let code = self.expr(v, indent);
-                        if n.starts_with("__") { code } else { format!("{} = {code}", kt_ident(n)) }
+                        if salvo_syntax::is_reserved_name(n) { code } else { format!("{} = {code}", kt_ident(n)) }
                     })
                     .collect();
                 format!("{ty}({})", fs.join(", "))
@@ -1522,18 +1600,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 format!("*({v})")
             }
             ExprKind::Present { value } => self.expr(value, indent),
-            // [interp-union] `UnionN.toStr`, given the function of each arm.
-            ExprKind::UnionToStr { value, arms } => {
-                let v = self.expr(value, indent);
-                let fs: Vec<String> = arms.iter().map(|a| self.expr(a, indent)).collect();
-                format!("({v}).toStr({})", fs.join(", "))
-            }
             ExprKind::Widen { value } => {
                 // [kt-op-promote] the explicit conversion.
                 let v = self.expr(value, indent);
                 match e.ty.strip_quals() {
                     Ty::Named { name, .. } if name == "Long" => format!("({v}).toLong()"),
                     Ty::Named { name, .. } if name == "Double" => format!("({v}).toDouble()"),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => v,
                     _ => v,
                 }
             }
@@ -1550,7 +1623,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 match e.ty.strip_quals() {
                     Ty::Named { name, .. } if name == "Str" => format!("StringBuilder({v})"),
                     Ty::Named { name, .. } if name == "List" => format!("({v}).toMutableList()"),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => v,
                     _ => v,
+                }
+            }
+            // [proj-type] An object reference is the projection already; a
+            // named mixed value lent to a slot of its projection arm is the
+            // value its arm holds, whichever arm.
+            ExprKind::Held { value, .. } => {
+                let v = self.expr(value, indent);
+                let from = salvo_core::types::spread_union_quals(&value.ty);
+                let to = salvo_core::types::spread_union_quals(&e.ty);
+                if from.value_arms().len() >= 2 && !from.has_none_arm() && to.value_arms().len() == 1 && !to.has_none_arm() {
+                    let at = self.ty(&e.ty);
+                    let n = from.value_arms().len();
+                    let stars = vec!["*"; n].join(", ");
+                    format!("((({v}) as salvo.Union{n}<{stars}>).value as {at})")
+                } else {
+                    v
                 }
             }
             ExprKind::DropMut { value } => {
@@ -1571,6 +1661,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             _ => v,
                         }
                     }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => v,
                     _ => v,
                 }
             }
@@ -1583,7 +1674,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     3 => format!("kotlin.Triple({}, {}, {})", a[0], a[1], a[2]),
                     n => {
                         self.s.tuple_sizes.insert(n);
-                        format!("Tuple{n}({})", a.join(", "))
+                        format!("salvo.Tuple{n}({})", a.join(", "))
                     }
                 }
             }
@@ -1591,6 +1682,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let a = self.exprs(es, indent);
                 let elem = match e.ty.strip_quals() {
                     Ty::Named { args, .. } if !args.is_empty() => self.ty(&args[0]),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => "Any".to_string(),
                     _ => "Any".to_string(),
                 };
                 let mutable = e.ty.quals().iter().any(|q| q.name == "Mut");
@@ -1598,19 +1690,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 format!("{f}<{elem}>({})", a.join(", "))
             }
             ExprKind::Array(es) => {
-                let a = self.exprs(es, indent);
                 let elem_ty = match e.ty.strip_quals() {
                     Ty::Array(el) => (**el).clone(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Ty::Unknown,
                     _ => Ty::Unknown,
                 };
                 let elem = if elem_ty.is_unknown() { "Any".to_string() } else { self.ty(&elem_ty) };
-                // [kt-variadic] `arrayOf` wants a reified element: over a bare
-                // type variable the elements go into an `Array<Any?>`, which is
-                // what an erased `Array<T>` is at run time.
-                if matches!(elem_ty.strip_quals(), Ty::Var(_)) {
-                    return format!("@Suppress(\"UNCHECKED_CAST\") (arrayOf<Any?>({}) as Array<{elem}>)", a.join(", "));
+                // [kt-array] A spread's elements join the others in order.
+                if es.iter().any(|x| matches!(x.kind, ExprKind::Spread { .. })) {
+                    let mut parts = Vec::new();
+                    for x in es {
+                        match &x.kind {
+                            ExprKind::Spread { value } => parts.push(format!("addAll({})", self.expr(value, indent))),
+                            _ => parts.push(format!("add({})", self.expr(x, indent))),
+                        }
+                    }
+                    return format!("mutableListOf<{elem}>().apply {{ {} }}", parts.join("; "));
                 }
-                format!("arrayOf<{elem}>({})", a.join(", "))
+                let a = self.exprs(es, indent);
+                format!("mutableListOf<{elem}>({})", a.join(", "))
             }
             ExprKind::Concat(parts) => {
                 // [interp-to-str] a Kotlin string template: literal text as
@@ -1669,9 +1767,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 FnRef::Decl(id) => {
                     let (params, ret) = match e.ty.strip_quals() {
                         Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown),
                         _ => (Vec::new(), Ty::Unknown),
                     };
-                    let names: Vec<String> = (0..params.len()).map(|i| format!("__a{i}")).collect();
+                    let names: Vec<String> = (0..params.len()).map(|i| format!("__a{i}_")).collect();
                     // An intrinsic has no Kotlin fn: a lambda around its lowering.
                     let file_idx = self.s.decl_index.loc(*id).map(|l| l.file);
                     let decl = file_idx.and_then(|fi| self.s.program.modules[fi].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)));
@@ -1682,7 +1781,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                                 .zip(&params)
                                 .map(|(n, t)| Expr { ty: t.clone(), span: e.span, kind: ExprKind::Read { place: Place { root: Local(n.clone()), steps: Vec::new() }, consume: false, moved: false } })
                                 .collect();
-                            let call = Expr { ty: ret, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), args, moved: false } };
+                            let call = Expr { ty: ret, span: e.span, kind: ExprKind::Call { target: FnRef::Decl(id.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
                             let body = self.expr(&call, indent);
                             return format!("{{ {} -> {body} }}", names.join(", "));
                         }
@@ -1720,14 +1819,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         if let Some((ctor, _)) = self.union_arm(&message.ty, i) {
                             let wild = vec!["*"; arms.len()].join(", ");
                             let class = ctor.split('<').next().unwrap_or(&ctor).to_string();
-                            cases.push(format!("is {class}<{wild}> -> ThrowSignal(__t.value, \"{}\")", escape_string(&a.strip_quals().to_string())));
+                            cases.push(format!("is {class}<{wild}> -> salvo.ThrowSignal(__t_.value, \"{}\")", escape_string(&a.strip_quals().to_string())));
                         }
                     }
                     if cases.len() == arms.len() {
-                        return format!("throw (when (val __t = {m}) {{ {}; else -> ThrowSignal(__t, \"{}\") }})", cases.join("; "), escape_string(&tag));
+                        return format!("throw (when (val __t_ = {m}) {{ {}; else -> salvo.ThrowSignal(__t_, \"{}\") }})", cases.join("; "), escape_string(&tag));
                     }
                 }
-                format!("throw ThrowSignal({m}, \"{}\")", escape_string(&tag))
+                format!("throw salvo.ThrowSignal({m}, \"{}\")", escape_string(&tag))
             }
             ExprKind::Assert { cond, message, at } => {
                 // [assert-trap] [kt-assert-trap] Salvo's failure, naming the
@@ -1756,7 +1855,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Send { addr, member, args } => self.send(addr, member, args, indent),
             ExprKind::ReplyTo { target, captures, gated, pool } => self.replyto(target, captures, *gated, pool.as_deref(), indent),
             ExprKind::WaitFor { local, token_ty, body } => self.waitfor(local, token_ty, body, indent),
-            ExprKind::SelfAddr => "__addr!!".to_string(),
+            ExprKind::SelfAddr => "__addr_!!".to_string(),
             ExprKind::Handle { instance } => {
                 // [effect-handle] [kt-monitor] the effect's monitor over the
                 // instance; handles of one instance in one fn share a lock
@@ -1786,7 +1885,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 let plain = salvo_core::typekey::plain(name).to_string();
                 match self.interface_by_key(name) {
-                    Some(iface) if iface.actor => format!("{}__Stub_{plain}({a})", self.pkg_prefix(iface.id.module())),
+                    Some(iface) if iface.actor => format!("{}__Stub_{plain}_({a})", self.pkg_prefix(iface.id.module())),
                     // [actor-monitor-handler] a plain effect's addr is its handle already.
                     Some(_) => a,
                     None => {
@@ -1798,6 +1897,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::SelfSend { member, args } => self.self_send(member, args, indent),
             ExprKind::Unsupported(what) => {
                 self.error(messages::kt_ir_unsupported_node(&what));
+                "kotlin.TODO()".to_string()
+            }
+            // [proj-query] `build_program` strips every probe: one here is a
+            // builder bug, refused rather than emitted.
+            ExprKind::ProjProbe(_) => {
+                self.error(messages::kt_ir_unsupported_node(&"a `proj?`/`proj!` probe"));
                 "kotlin.TODO()".to_string()
             }
         }
@@ -1836,8 +1941,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for (i, a) in msg_arms.iter().enumerate() {
                     let at = self.ty(a);
                     let inner_wrap = match self.union_arm(msg, i) {
-                        Some((c, _)) => format!("{c}(__signal.payload as {at})"),
-                        None => format!("(__signal.payload as {at})"),
+                        Some((c, _)) => format!("{c}(__signal_.payload as {at})"),
+                        None => format!("(__signal_.payload as {at})"),
                     };
                     let outer = match self.union_arm(outcome, 1) {
                         Some((c, _)) => format!("{c}({inner_wrap})"),
@@ -1851,36 +1956,36 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // and escaped the `try` (found 2026-10-20).
                 let whole = self.ty(msg);
                 let outer = match self.union_arm(outcome, 1) {
-                    Some((c, _)) => format!("{c}(__signal.payload as {whole})"),
-                    None => format!("(__signal.payload as {whole})"),
+                    Some((c, _)) => format!("{c}(__signal_.payload as {whole})"),
+                    None => format!("(__signal_.payload as {whole})"),
                 };
                 cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&msg.strip_quals().to_string())));
-                cases.push(format!("{inner}    else -> throw __signal"));
-                format!("when (__signal.tag) {{\n{}\n{inner}}}", cases.join("\n"))
+                cases.push(format!("{inner}    else -> throw __signal_"));
+                format!("when (__signal_.tag) {{\n{}\n{inner}}}", cases.join("\n"))
             }
             Some(msg) => {
                 let at = self.ty(msg);
                 match self.union_arm(outcome, 1) {
-                    Some((c, _)) => format!("{c}(__signal.payload as {at})"),
-                    None => format!("(__signal.payload as {at})"),
+                    Some((c, _)) => format!("{c}(__signal_.payload as {at})"),
+                    None => format!("(__signal_.payload as {at})"),
                 }
             }
-            None => "throw __signal".to_string(),
+            None => "throw __signal_".to_string(),
         };
-        format!("try {{\n{body_code}{pad}}} catch (__signal: ThrowSignal) {{\n{inner}{thrown}\n{pad}}}")
+        format!("try {{\n{body_code}{pad}}} catch (__signal_: salvo.ThrowSignal) {{\n{inner}{thrown}\n{pad}}}")
     }
 
     fn construct_ty(&mut self, ty: &Ty) -> String {
         // The slot may be optional; the construction is of the value type.
         match ty.strip_quals().without_none().strip_quals() {
-            Ty::Named { name, args } => {
+            Ty::Named { name, args, .. } => {
                 // A platform handler constructs its adapter class.
                 let is_platform_handler = self.s.symbols.handlers.get(name.as_str()).is_some_and(|h| h.platform);
                 let base = if is_platform_handler {
                     let plain = salvo_core::typekey::plain(name);
                     match self.s.symbols.key_modules.get(name.as_str()) {
-                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}", kotlin_package(m)),
-                        _ => format!("__Platform_{plain}"),
+                        Some(m) if **m != self.module.path => format!("{}.__Platform_{plain}_", kotlin_package(m)),
+                        _ => format!("__Platform_{plain}_"),
                     }
                 } else {
                     self.type_path(name)
@@ -1889,6 +1994,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let a: Vec<String> = if self.s.erased.is_erased(salvo_core::typekey::plain(name)) { Vec::new() } else { args.iter().filter(|a| !matches!(a, Ty::FnName(_))).map(|x| self.ty(x)).collect() };
                 if a.is_empty() { base } else { format!("{base}<{}>", a.join(", ")) }
             }
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => self.ty(other),
             other => self.ty(other),
         }
     }
@@ -1974,6 +2080,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     f.type_params.iter().any(|t| !t.effect && !f.params.iter().any(|p| kt_mentions_var(&p.ty, &t.name)) && !kt_mentions_var(&f.ret, &t.name))
                 });
                 let name = if invisible && !ta.is_empty() { format!("{name}{ta}") } else { name };
+                let mixed = self.mixed_elem_args(id, type_args, args);
                 // [generic-union-span] A type parameter bound to a span of
                 // ≥2 union arms makes the callee's slots nested where the
                 // argument/result is flat: rewrap each argument flat→nested,
@@ -1989,23 +2096,146 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             .enumerate()
                             .map(|(i, x)| {
                                 let code = self.expr(x, indent);
+                                if let Some(el) = &mixed[i] {
+                                    return Self::mixed_value(&code, &x.ty, el);
+                                }
                                 match ptys.get(i).and_then(|pt| self.span_nested_slot(pt, &subst)) {
                                     Some(nested) => self.rewrap(&code, &x.ty.strip_quals().clone(), &nested),
                                     None => code,
                                 }
                             })
                             .collect();
-                        let call = format!("{name}({})", a.join(", "));
+                        let call = self.apart_call(e, id, args, &name, a);
                         return match self.span_nested_slot(&ret, &subst) {
                             Some(nested) => self.rewrap(&call, &nested, &e.ty),
                             None => call,
                         };
                     }
                 }
-                let a = self.exprs(args, indent);
-                format!("{name}({})", a.join(", "))
+                let mut a = self.exprs(args, indent);
+                for (i, el) in mixed.iter().enumerate() {
+                    if let Some(el) = el {
+                        a[i] = Self::mixed_value(&a[i], &args[i].ty, el);
+                    }
+                }
+                self.apart_call(e, id, args, &name, a)
             }
         }
+    }
+
+    /// [kt-mixed-arg] [proj-mixed-eq] For each argument of the call of `id`, the Kotlin
+    /// type of its arms' value where the argument is a mixed union
+    /// (`Str in xs | Str`: two or more arms Kotlin renders alike) given
+    /// at a top-level occurrence of a type variable (`(T in ?r)?`, `T`)
+    /// the call binds to the element (`eq<Str>(u, w)`), so it is passed as
+    /// that value: Salvo compares and hands on a mixed value as the value
+    /// its arm holds, where the wrappers would tell a view from an owned
+    /// value. A variable bound to the union (`contains<Str | Str>`, `twin`
+    /// over a lambda typed over the union) keeps the wrapper. An implicit's
+    /// fill carries no type arguments: there the variable is the element
+    /// unless the result or a fn value over it is over the union.
+    fn mixed_elem_args(&mut self, id: &DeclId, type_args: &[Ty], args: &[Expr]) -> Vec<Option<String>> {
+        let mut out: Vec<Option<String>> = vec![None; args.len()];
+        let Some(f) = self.ir_fn(id) else { return out };
+        if f.type_params.is_empty() {
+            return out;
+        }
+        for (i, (p, a)) in f.params.iter().zip(args).enumerate() {
+            let Some(v) = top_var(&p.ty) else { continue };
+            let Some(el) = self.mixed_elem(&a.ty) else { continue };
+            let element = match f.type_params.iter().position(|t| t.name == v) {
+                Some(ti) if type_args.len() == f.type_params.len() => {
+                    let ta = salvo_core::types::spread_union_quals(&type_args[ti]);
+                    ta.value_arms().len() == 1 && !matches!(ta.value_arms()[0].strip_quals(), Ty::Unknown | Ty::Var(_) | Ty::RootedVar { .. })
+                }
+                Some(_) if type_args.is_empty() => !kt_mentions_var(&f.ret, &v),
+                _ => false,
+            };
+            let over_union = f.params.iter().zip(args).any(|(q, b)| {
+                matches!(q.ty.strip_quals(), Ty::Fn { .. })
+                    && kt_mentions_var(&q.ty, &v)
+                    && match b.ty.strip_quals() {
+                        Ty::Fn { params, ret, .. } => params.iter().chain(std::iter::once(ret.as_ref())).any(|t| self.mixed_elem(t).is_some()),
+                        _ => true,
+                    }
+            });
+            if element && !over_union {
+                out[i] = Some(el);
+            }
+        }
+        out
+    }
+
+    /// [kt-mixed-arg] The Kotlin type of a mixed union's arms' value: `t`
+    /// has two or more value arms alike but for a projection, which Kotlin
+    /// renders alike (`Ok Str | Err Str` is not one).
+    fn mixed_elem(&mut self, t: &Ty) -> Option<String> {
+        let st = salvo_core::types::spread_union_quals(t);
+        let vs = st.value_arms();
+        if vs.len() < 2 || vs.iter().any(|a| a.strip_top_proj() != vs[0].strip_top_proj()) {
+            return None;
+        }
+        let first = self.ty(vs[0]);
+        for a in &vs[1..] {
+            if self.ty(a) != first {
+                return None;
+            }
+        }
+        Some(first)
+    }
+
+    /// [kt-mixed-arg] `code`, a mixed union of type `t`, as its arm's
+    /// value of Kotlin type `el` (`null` for a `None` arm).
+    fn mixed_value(code: &str, t: &Ty, el: &str) -> String {
+        let st = salvo_core::types::spread_union_quals(t);
+        let n = st.value_arms().len();
+        let stars = vec!["*"; n].join(", ");
+        if st.has_none_arm() {
+            format!("((({code}) as salvo.Union{n}<{stars}>?)?.value as {el}?)")
+        } else {
+            format!("((({code}) as salvo.Union{n}<{stars}>).value as {el})")
+        }
+    }
+
+    /// [proj-disjoint] A call writing through two projections at once: the
+    /// two must be different places, checked where the call is made, as
+    /// Rust's split of them checks the two positions (the claim that let
+    /// the checker accept the call is a test the program supplies, and a
+    /// wrong one must stop here on both backends, not write one object
+    /// twice). The arguments are evaluated in order first.
+    fn apart_call(&mut self, e: &Expr, id: &DeclId, args: &[Expr], name: &str, a: Vec<String>) -> String {
+        let projected = |x: &Expr| -> bool {
+            let mut x = x;
+            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &x.kind {
+                x = value;
+            }
+            !salvo_core::types::is_copy_scalar(&x.ty) && (x.ty.is_proj() || salvo_core::ir::build::refs::has_ref(&x.ty))
+        };
+        let lent: Vec<usize> = match self.ir_fn(id) {
+            Some(f) => args
+                .iter()
+                .enumerate()
+                // [proj-anchor] Handles anchored at one container may be one
+                // element: the container is passed once, nothing is split.
+                .filter(|(i, x)| f.params.get(*i).is_some_and(|p| p.mode == salvo_core::ir::PassMode::LentMut && !matches!(p.ty.strip_quals(), Ty::Fn { .. })) && !salvo_core::ir::sig::ref_anchors(salvo_core::ir::sig::Sig::of(f)).iter().any(|(a, _)| a == i) && projected(x))
+                .map(|(i, _)| i)
+                .collect(),
+            None => Vec::new(),
+        };
+        if lent.len() != 2 {
+            return format!("{name}({})", a.join(", "));
+        }
+        let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
+        self.s.needs_index = true;
+        let vals: Vec<String> = (0..a.len()).map(|i| format!("__ap{i}_")).collect();
+        let binds: Vec<String> = a.iter().zip(&vals).map(|(c, v)| format!("val {v} = {c}")).collect();
+        format!(
+            "run {{ {}; salvo.salvoApart({}, {}, {at:?}); {name}({}) }}",
+            binds.join("; "),
+            vals[lent[0]],
+            vals[lent[1]],
+            vals.join(", ")
+        )
     }
 
     fn intrinsic_call(&mut self, e: &Expr, f: &salvo_syntax::ast::FnDecl, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
@@ -2026,6 +2256,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let stars = vec!["*"; n].join(", ");
                     let mut out = Vec::new();
                     let mut identity = true;
+                    // [proj-mixed] Arms alike but for a borrow are one arm of
+                    // the copy (`copy(Str in xs | Str)` is a `Str`): each
+                    // lands in the result's arm it is alike to.
+                    let res: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
+                    let collapsed = res.len() < n;
                     for (i, a) in values.iter().enumerate() {
                         let Some(plan) = salvo_core::copyplan::copy_plan(self.s.symbols, a) else {
                             self.error(messages::kt_copy_no_plan(&args[0].ty));
@@ -2036,8 +2271,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         }
                         let at = self.ty(a);
                         let inner = self.render_copy(&plan, &format!("(it.value as {at})"));
+                        if collapsed {
+                            identity = false;
+                            let to = if res.len() < 2 {
+                                Some(inner)
+                            } else {
+                                let stripped = a.strip_top_proj();
+                                res.iter().position(|r| salvo_core::types::same_repr(&r.strip_top_proj(), &stripped)).and_then(|j| self.union_arm(&e.ty, j)).map(|(ctor, _)| format!("{ctor}({inner})"))
+                            };
+                            match to {
+                                Some(v) => out.push(format!("is salvo.Union{n}.U{}<{stars}> -> {v}", i + 1)),
+                                None => {
+                                    self.error(messages::kt_copy_no_plan(&args[0].ty));
+                                    return v;
+                                }
+                            }
+                            continue;
+                        }
                         match self.union_arm(&e.ty, i) {
-                            Some((ctor, _)) => out.push(format!("is Union{n}.U{}<{stars}> -> {ctor}({inner})", i + 1)),
+                            Some((ctor, _)) => out.push(format!("is salvo.Union{n}.U{}<{stars}> -> {ctor}({inner})", i + 1)),
                             None => identity = true,
                         }
                     }
@@ -2057,8 +2309,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return match salvo_core::copyplan::copy_plan(self.s.symbols, &arm) {
                         Some(salvo_core::copyplan::CopyPlan::Identity) => v,
                         Some(plan) => {
-                            let inner = self.render_copy(&plan, "__c");
-                            format!("({v})?.let {{ __c -> {inner} }}")
+                            let inner = self.render_copy(&plan, "__c_");
+                            format!("({v})?.let {{ __c_ -> {inner} }}")
                         }
                         None => {
                             self.error(messages::kt_copy_no_plan(&args[0].ty));
@@ -2077,7 +2329,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [kt-actor] a reply's answer travels encoded.
         if name == "send" && recv == Some("Reply") && args.len() == 2 {
-            if let Ty::Named { name: r, args: targs } = args[0].ty.strip_quals() {
+            if let Ty::Named { name: r, args: targs, .. } = args[0].ty.strip_quals() {
                 if r == "Reply" && targs.len() == 1 && salvo_core::wire_blocker(self.s.symbols, targs[0].strip_quals()).is_none() {
                     let codec = self.codec(&targs[0]);
                     let a0 = self.expr(&args[0], indent);
@@ -2123,17 +2375,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             let from_ty = control.params.get(control.effect_params).map(|p| p.ty.clone()).unwrap_or(Ty::Unknown);
             let nid = self.ty(&from_ty);
-            return format!("salvo.SalvoSched.watchControl({channel}, {sink}) {{ __n, __d -> __Priv_{hname}.Control({nid}(__n), salvo.SalvoBytes(__d)) }}");
+            return format!("salvo.SalvoSched.watchControl({channel}, {sink}) {{ __n_, __d_ -> __Priv_{hname}_.Control({nid}(__n_), salvo.SalvoBytes(__d_)) }}");
         }
         if name == "protocol" && args.is_empty() {
             // [actor-protocol-hash] [actor-group] the literal of the effect the
             // result type names — the written type argument or the implicit
             // position's type, both of which the call's type carries.
             let effect = match e.ty.strip_quals() {
-                Ty::Named { name, args } if name == salvo_syntax::known::PROTOCOL_STRUCT && args.len() == 1 => match args[0].strip_quals() {
+                Ty::Named { name, args, .. } if name == salvo_syntax::known::PROTOCOL_STRUCT && args.len() == 1 => match args[0].strip_quals() {
                     Ty::Named { name, .. } => Some(name.to_string()),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 },
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             };
             let Some(effect) = effect else {
@@ -2175,6 +2429,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
+        // [col-index-trap] The intrinsics that trap at a bound out of range
+        // take the call's location last.
+        if crate::intrinsics::takes_location(name, recv) {
+            let at = self.module_file().map(|f| salvo_core::ir::trap_location(self.s.program, f, e.span)).unwrap_or_else(|| self.module.path.to_string());
+            a.push(format!("{at:?}"));
+        }
+        if matches!((name, recv), ("range_step" | "swap" | "disjoint", Some("[]")) | ("slice", Some("List"))) {
+            self.s.needs_index = true;
+        }
         let tas: Vec<String> = type_args.iter().map(|t| self.ty(t)).collect();
         match crate::intrinsics::fn_call(name, recv, &a, &tas) {
             Some(code) => code,
@@ -2209,8 +2472,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => code.to_string(),
             },
             CopyPlan::Elements { deque, mutable, elem } => {
-                let inner = self.render_copy(elem, "__c");
-                let mapped = if inner == "__c" { None } else { Some(format!("{code}.map {{ __c -> {inner} }}")) };
+                let inner = self.render_copy(elem, "__c_");
+                let mapped = if inner == "__c_" { None } else { Some(format!("{code}.map {{ __c_ -> {inner} }}")) };
                 match (*deque, mapped) {
                     (true, Some(m)) => format!("kotlin.collections.ArrayDeque({m})"),
                     (true, None) => format!("kotlin.collections.ArrayDeque({code})"),
@@ -2227,24 +2490,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let parts: Vec<String> = fields
                     .iter()
                     .map(|(f, p)| {
-                        let inner = self.render_copy(p, &format!("__s.{}", kt_ident(f)));
+                        let inner = self.render_copy(p, &format!("__s_.{}", kt_ident(f)));
                         format!("{} = {inner}", kt_ident(f))
                     })
                     .collect();
-                format!("{code}.let {{ __s -> __s.copy({}) }}", parts.join(", "))
+                format!("{code}.let {{ __s_ -> __s_.copy({}) }}", parts.join(", "))
             }
             // [kt-copy] A keyed collection is one class for both shapes: its
             // host `copy`, mapping the values when they copy too.
-            CopyPlan::Keyed { value } => match self.render_copy(value, "__c") {
-                inner if inner == "__c" => format!("{code}.copy()"),
-                inner => format!("{code}.copy {{ __c -> {inner} }}"),
+            CopyPlan::Keyed { value } => match self.render_copy(value, "__c_") {
+                inner if inner == "__c_" => format!("{code}.copy()"),
+                inner => format!("{code}.copy {{ __c_ -> {inner} }}"),
             },
-            CopyPlan::Array => format!("{code}.copyOf()"),
+            CopyPlan::Array => format!("{code}.toMutableList()"),
             CopyPlan::Recur { name, mutable } => {
                 // [kt-copy] the struct's own copy fn, generated at module end.
                 self.s.recursive_copies.insert((name.clone(), *mutable));
                 let plain = salvo_core::typekey::plain(name).replace('.', "_");
-                let fname = format!("__copy{}_{plain}", if *mutable { "Mut" } else { "" });
+                let fname = format!("__copy{}_{plain}_", if *mutable { "Mut" } else { "" });
                 match self.s.symbols.key_modules.get(name.as_str()) {
                     Some(m) if **m != self.module.path => format!("{}.{fname}({code})", kotlin_package(m)),
                     _ => format!("{fname}({code})"),
@@ -2286,7 +2549,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // the same Kotlin type and agree on `None` — is a no-op. (Flattening
         // means `(A|B|C)` and a nested `((A|B|C))` both render identically,
         // so this also absorbs a single-arm wrapper around the same union.)
-        if self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
+        // [proj-mixed] Unless it reorders arms Kotlin renders alike: `Str |
+        // Str in _` into `Str in _ | Str` swaps the wrapper's tags.
+        let permuted = from_arms.len() == to_arms.len()
+            && from_arms.len() >= 2
+            && from_arms.iter().any(|a| a.is_proj())
+            && from_arms.iter().map(|a| a.is_proj()).ne(to_arms.iter().map(|a| a.is_proj()));
+        if !permuted && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
             return code.to_string();
         }
         if to_arms.len() < 2 {
@@ -2303,14 +2572,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // wrapper — the value is the non-null case itself.
         let select = |i: usize| -> (String, String) {
             if n >= 2 {
-                (format!("is Union{n}.U{}<{stars}>", i + 1), "it.value".to_string())
+                (format!("is salvo.Union{n}.U{}<{stars}>", i + 1), "it.value".to_string())
             } else {
                 ("else".to_string(), "it".to_string())
             }
         };
         // Where source arm `a` lands directly in the target.
         let land = |ta: &[Ty], a: &Ty| -> Option<usize> {
-            ta.iter().position(|b| b == a).or_else(|| {
+            ta.iter().position(|b| salvo_core::types::same_repr(b, a)).or_else(|| {
                 let same: Vec<usize> = ta.iter().enumerate().filter(|(_, b)| erase_eq(b, a)).map(|(j, _)| j).collect();
                 (same.len() == 1).then(|| same[0])
             })
@@ -2378,6 +2647,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let drops = f.quals().iter().any(|q| q.name == "Mut") && !t.quals().iter().any(|q| q.name == "Mut");
             match f.strip_quals() {
                 Ty::Named { name, .. } if drops => crate::intrinsics::drop_mut_suffix(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             }
         };
@@ -2401,11 +2671,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut out = Vec::new();
         for (j, a) in arms.iter().enumerate() {
             let Some(f) = &a.from else { continue };
-            let Some(i) = from_arms.iter().position(|x| x == f) else { continue };
+            let Some(i) = from_arms.iter().position(|x| salvo_core::types::same_repr(x, f)) else { continue };
             let Some((ctor, _)) = self.union_arm(to, j) else { continue };
             let at = self.ty(f);
             let sfx = suffix(f, &a.to).unwrap_or("");
-            let pat = if n >= 2 { format!("is Union{n}.U{}<{stars}>", i + 1) } else { "else".to_string() };
+            let pat = if n >= 2 { format!("is salvo.Union{n}.U{}<{stars}>", i + 1) } else { "else".to_string() };
             let val = if n >= 2 { format!("(it.value as {at}){sfx}") } else { format!("(it as {at}){sfx}") };
             out.push(format!("{pat} -> {ctor}({val})"));
         }
@@ -2435,12 +2705,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     format!("({subject} != null)")
                 } else {
                     let stars = vec!["*"; n].join(", ");
-                    format!("({subject} is Union{n}.U{}<{stars}>)", a + 1)
+                    format!("({subject} is salvo.Union{n}.U{}<{stars}>)", a + 1)
                 }
             }
             ArmTest::Arms(arms) => {
                 let stars = vec!["*"; n].join(", ");
-                let parts: Vec<String> = arms.iter().map(|a| format!("{subject} is Union{n}.U{}<{stars}>", a + 1)).collect();
+                let parts: Vec<String> = arms.iter().map(|a| format!("{subject} is salvo.Union{n}.U{}<{stars}>", a + 1)).collect();
                 format!("({})", parts.join(" || "))
             }
             ArmTest::Lit(arms) => {
@@ -2457,7 +2727,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut parts: Vec<String> = Vec::new();
                 for a in arms {
                     let (is_arm, value) = if wrapped {
-                        (format!("{subject} is Union{n}.U{}<{stars}>", a.arm + 1), format!("({subject} as Union{n}.U{}<{stars}>).value", a.arm + 1))
+                        (format!("{subject} is salvo.Union{n}.U{}<{stars}>", a.arm + 1), format!("({subject} as salvo.Union{n}.U{}<{stars}>).value", a.arm + 1))
                     } else if nullable {
                         (format!("{subject} != null"), subject.to_string())
                     } else {
@@ -2609,8 +2879,10 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
     }
     match t {
         Ty::Var(v) => s.get(v).cloned().unwrap_or_else(|| t.clone()),
-        Ty::Named { name, args } if args.is_empty() && s.contains_key(name) => s[name].clone(),
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| subst_ty_raw(a, s)).collect() },
+        // [proj-type] A rooted variable is substituted as a variable is.
+        Ty::RootedVar { name, .. } => s.get(name).cloned().unwrap_or_else(|| t.clone()),
+        Ty::Named { name, args, .. } if args.is_empty() && s.contains_key(name) => s[name].clone(),
+        Ty::Named { .. } => t.map_named(|a| subst_ty_raw(a, s)),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_ty_raw(base, s)) },
         Ty::Union(a) => Ty::Union(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| subst_ty_raw(x, s)).collect()),
@@ -2621,6 +2893,8 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
             contract: contract.clone(),
             effects: effects.iter().map(|x| subst_ty_raw(x, s)).collect(),
         },
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_ty_raw(x, s)).collect()),
+        Ty::RootSlot(_) | Ty::RootParam(_) => t.clone(),
         other => other.clone(),
     }
 }
@@ -2697,18 +2971,12 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(a, out);
                 }
             }
-            ExprKind::UnionToStr { value, arms } => {
-                expr(value, out);
-                for a in arms {
-                    expr(a, out);
-                }
-            }
             ExprKind::Construct { fields } => {
                 for (_, v) in fields {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }
@@ -2717,16 +2985,31 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
     out
 }
 
+/// [kt-mixed-arg] The type variable at `t`'s top level: `T`, `T in ?r`,
+/// `(T in ?r)?`, any qualifiers stripped.
+fn top_var(t: &Ty) -> Option<String> {
+    let st = salvo_core::types::spread_union_quals(t);
+    let vs = st.value_arms();
+    if vs.len() != 1 {
+        return None;
+    }
+    match vs[0].strip_quals() {
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } => Some(v.clone()),
+        _ => None,
+    }
+}
+
 /// [throw] Whether `t` names the type variable `v` where Kotlin sees it: a fn
 /// type's throw is not rendered, so its effects do not count.
 fn kt_mentions_var(t: &Ty, v: &str) -> bool {
     match t {
-        Ty::Var(x) => x == v,
+        Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| kt_mentions_var(a, v)),
         Ty::Qualified { base, .. } | Ty::Array(base) => kt_mentions_var(base, v),
         Ty::Fn { params, ret, effects, .. } => {
             params.iter().any(|p| kt_mentions_var(p, v)) || kt_mentions_var(ret, v) || salvo_core::threaded_effects(effects).iter().any(|e| kt_mentions_var(e, v))
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }

@@ -52,10 +52,10 @@ fn countdown(from: Int) -> Countdown {
 fn main() [use] {
     use StdConsole()
     //~ emits: : Countdown = salvo.main.countdown(3)
-    //~ emits: : Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Countdown(
+    //~ emits: : salvo.Union2<Int, salvo.std.core.iterator.Finished> = salvo.main.next__Countdown_(
     // [ir-loop] The pass is driven by one `while (true)` testing the step's
     // arm; `Finished` breaks.
-    //~ emits: (__step_4 is Union2.U1<*, *>) ->
+    //~ emits: (__step__4_ is salvo.Union2.U1<*, *>) ->
     //~ emits: else -> {
     //~|                 break
     for n in countdown(3) {
@@ -153,12 +153,12 @@ fn next(r: Mut Reader) -> Emitted (Ok Str | Err Str) | Finished => r: Mut {
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
-            //~ emits: Union2.U1<Union2<String, String>, salvo.std.core.iterator.Finished>(Union2.U2<String, String>(
+            //~ emits: salvo.Union2.U1<salvo.Union2<String, String>, salvo.std.core.iterator.Finished>(salvo.Union2.U2<String, String>(
             return emitted(err("bad line at ${r.at}"))
         }
         // The element is a borrow [copy-opt-in]; wrapping it in a result
         // stores it, so the copy is explicit.
-        //~ emits: Union2.U1<Union2<String, String>, salvo.std.core.iterator.Finished>(Union2.U1<String, String>(
+        //~ emits: salvo.Union2.U1<salvo.Union2<String, String>, salvo.std.core.iterator.Finished>(salvo.Union2.U1<String, String>(
         return emitted(ok(copy(line)))
     }
     return finished()
@@ -229,7 +229,7 @@ fn drained() [Console] -> None {
         println("n ${n}")
     }
     // Plain: the program's module declares one `close` [fn-emit-name].
-    //~ emits: close(console, lines)
+    //~ emits: close(console_, lines)
     close(lines)
     println("after drain")
 }
@@ -254,16 +254,16 @@ fn main() [use] {
 // The spread position renders as a Kotlin function type whose result is the
 // union *wrapper*, not the Salvo text.
 // (`YIELD_SPREAD_DEMO` in codegen_tests.rs.)
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -272,9 +272,9 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
     return emitted(e)
 }
 
-//~ emits: next: (It) -> Union2<T, salvo.std.core.iterator.Finished>
+//~ emits: next: (It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>
 //~ !emits: Emitted T | Finished
-fn map2<It, T, U>(it: Mut It, mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
+fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
     let going = true
     while going {
@@ -298,7 +298,7 @@ fn double(n: Int) -> Int {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
-    let doubled = map2(slice(xs), double)
+    let doubled = map2(slice_of(xs), double)
     for d in doubled {
         println("d ${d}")
     }
@@ -326,7 +326,7 @@ fn main() [use] -> None {
     let xs = List(1, 2, 3, 4)
     let doubled = map(xs, double)
     println("eager ${doubled.size()}")
-    //~ emits(std/core/seq.kt): next: (It) -> Union2<T, salvo.std.core.iterator.Finished>
+    //~ emits(std/core/seq.kt): next: (It) -> salvo.Union2<T, salvo.std.core.iterator.Finished>
     let generic = map(iter(copy(xs)), double)
     println("generic ${generic.size()}")
     let snapshot = copy(xs)

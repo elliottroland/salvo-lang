@@ -40,6 +40,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .iter()
             .filter_map(|f| match f.strip_quals() {
                 Ty::Named { name, .. } => self.s.interface(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             })
             .filter(|i| i.actor)
@@ -118,25 +119,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let mut dec = String::new();
             for (tag, v) in e.variants.iter().enumerate() {
                 let vn = &v.name;
-                let ps: Vec<String> = (0..v.fields.len()).map(|k| format!("__p{k}")).collect();
+                let ps: Vec<String> = (0..v.fields.len()).map(|k| format!("__p{k}_")).collect();
                 if ps.is_empty() {
                     enc.push_str(&format!("            {msg}::{vn} => out.push({tag}),\n"));
                     dec.push_str(&format!("            {tag} => Some({msg}::{vn}),\n"));
                 } else {
                     enc.push_str(&format!("            {msg}::{vn}({}) => {{\n                out.push({tag});\n", ps.join(", ")));
                     for p in &ps {
-                        enc.push_str(&format!("                crate::wire::__Wire::__enc({p}, out);\n"));
+                        enc.push_str(&format!("                crate::wire::__Wire_::__enc_({p}, out);\n"));
                     }
                     enc.push_str("            }\n");
-                    let ds: Vec<&str> = ps.iter().map(|_| "crate::wire::__Wire::__dec(r)?").collect();
+                    let ds: Vec<&str> = ps.iter().map(|_| "crate::wire::__Wire_::__dec_(r)?").collect();
                     dec.push_str(&format!("            {tag} => Some({msg}::{vn}({})),\n", ds.join(", ")));
                 }
             }
             out.push_str(&format!(
-                "\nimpl crate::wire::__Wire for {msg} {{\n    fn __enc(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {{\n        match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
+                "\nimpl crate::wire::__Wire_ for {msg} {{\n    fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n"
             ));
             let iname = self.iface_by_id(interface).map(|i| i.name.clone()).unwrap_or_default();
-            out.push_str(&format!("\n/// [actor-protocol-hash] The canonical hash of `{iname}`.\npub const __PROTO_{}: &str = \"{hash}\";\n", rs_ident(&iname)));
+            out.push_str(&format!("\n/// [actor-protocol-hash] The canonical hash of `{iname}`.\npub const __PROTO_{}_: &str = \"{hash}\";\n", rs_ident(&iname)));
         }
         self.out.push_str(&out);
     }
@@ -159,7 +160,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// wire form, the plain enqueue otherwise.
     pub fn send_call(&mut self, i: &InterfaceDecl, target: &str, built: &str) -> String {
         if i.protocol_hash.is_some() {
-            let proto = self.path_in(i.id.module(), &format!("__PROTO_{}", rs_ident(&i.name)));
+            let proto = self.path_in(i.id.module(), &format!("__PROTO_{}_", rs_ident(&i.name)));
             format!("crate::scheduler::salvo_send_wire({target}, {built}, {proto})")
         } else {
             format!("crate::scheduler::salvo_send({target}, std::boxed::Box::new({built}))")
@@ -176,11 +177,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(e) => self.value(&e, 3),
             None => "0".to_string(),
         };
-        let mut fields = vec![("pub __mailbox_capacity".to_string(), "i32".to_string()), ("__addr".to_string(), "Option<usize>".to_string())];
-        let mut inits = vec![format!("__mailbox_capacity: {cap_code}"), "__addr: None".to_string()];
+        let mut fields = vec![("pub __mailbox_capacity_".to_string(), "i32".to_string()), ("__addr_".to_string(), "Option<usize>".to_string())];
+        let mut inits = vec![format!("__mailbox_capacity_: {cap_code}"), "__addr_: None".to_string()];
         if !self.parking(h, faces).is_empty() {
-            fields.push(("__parked".to_string(), format!("std::collections::HashMap<u64, __Cont_{}>", rs_ident(&h.name))));
-            inits.push("__parked: std::collections::HashMap::new()".to_string());
+            fields.push(("__parked_".to_string(), format!("std::collections::HashMap<u64, __Cont_{}_>", rs_ident(&h.name))));
+            inits.push("__parked_: std::collections::HashMap::new()".to_string());
         }
         (fields, inits)
     }
@@ -198,18 +199,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let hn = rs_ident(&h.name);
         let privs = Self::private_sends(h, faces);
         let parking = self.parking(h, faces);
-        let cont = format!("__Cont_{hn}");
-        let priv_enum = format!("__Priv_{hn}");
+        let cont = format!("__Cont_{hn}_");
+        let priv_enum = format!("__Priv_{hn}_");
         let mut out = String::new();
         let has_priv = h.init.is_some() || !privs.is_empty();
-        let actor = format!("__Actor_{hn}");
+        let actor = format!("__Actor_{hn}_");
         out.push_str(&format!("\npub struct {actor} {{\n    handler: {hn},\n}}\n\nimpl {actor} {{\n    pub fn new(handler: {hn}) -> Self {{\n        Self {{ handler }}\n    }}\n"));
         let single = faces.len() == 1 && !has_priv;
         // One dispatcher per face, one for the private messages: the
         // functions the builder generated [actor-dispatch].
         let mut dispatch_names: Vec<(String, String)> = Vec::new();
         for face in faces {
-            let msg = self.path_in(face.id.module(), &format!("__Msg_{}", rs_ident(&face.name)));
+            let msg = self.path_in(face.id.module(), &format!("__Msg_{}_", rs_ident(&face.name)));
             match self.dispatch_fn(h, |k| matches!(k, salvo_core::ir::EnumKind::Message { interface } if *interface == face.id)) {
                 Some(f) => dispatch_names.push((msg, f)),
                 None => self.error(messages::rs_actor_ir_no_dispatcher(&h.name, &face.name)),
@@ -224,15 +225,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             handle.push_str(&format!("        let msg = *msg.downcast::<{msg}>().expect(\"message of this protocol\");\n        {d}(&mut self.handler, msg);\n"));
         } else {
             for (msg, d) in &dispatch_names {
-                handle.push_str(&format!("        let msg = match msg.downcast::<{msg}>() {{\n            Ok(__m) => return {d}(&mut self.handler, *__m),\n            Err(__m) => __m,\n        }};\n"));
+                handle.push_str(&format!("        let msg = match msg.downcast::<{msg}>() {{\n            Ok(__m_) => return {d}(&mut self.handler, *__m_),\n            Err(__m_) => __m_,\n        }};\n"));
             }
             if let Some(pf) = &priv_fn {
-                handle.push_str(&format!("        let msg = match msg.downcast::<{priv_enum}>() {{\n            Ok(__m) => return {pf}(&mut self.handler, *__m),\n            Err(__m) => __m,\n        }};\n"));
+                handle.push_str(&format!("        let msg = match msg.downcast::<{priv_enum}>() {{\n            Ok(__m_) => return {pf}(&mut self.handler, *__m_),\n            Err(__m_) => __m_,\n        }};\n"));
             }
             handle.push_str("        let _ = msg;\n        unreachable!(\"a message of one of this actor's protocols\")\n");
         }
         out.push_str(&format!(
-            "\nimpl crate::scheduler::SalvoActor for {actor} {{\n    fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {{\n        self.handler.__addr = Some(_ctx.addr);\n{handle}    }}\n"
+            "\nimpl crate::scheduler::SalvoActor for {actor} {{\n    fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {{\n        self.handler.__addr_ = Some(_ctx.addr);\n{handle}    }}\n"
         ));
         if parking.is_empty() {
             out.push_str("\n    fn resume(&mut self, _ctx: &crate::scheduler::SalvoCtx, _slot: u64, _value: crate::scheduler::SalvoMsg) {\n        unreachable!(\"this protocol has no continuation targets\")\n    }\n");
@@ -252,7 +253,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let call = match face {
                     Some(face) => {
                         let fm = face.members.iter().find(|fm| fm.name == m.name).unwrap();
-                        let (msg, d) = dispatch_names.iter().find(|(msg, _)| msg.ends_with(&format!("__Msg_{}", rs_ident(&face.name)))).cloned().unwrap();
+                        let (msg, d) = dispatch_names.iter().find(|(msg, _)| msg.ends_with(&format!("__Msg_{}_", rs_ident(&face.name)))).cloned().unwrap();
                         format!("{d}(&mut self.handler, {msg}::{}({}))", variant(&fm.emitted_name), args.join(", "))
                     }
                     None => format!("{}(&mut self.handler, {priv_enum}::{}({}))", priv_fn.clone().unwrap_or_default(), variant(&m.name), args.join(", ")),
@@ -262,7 +263,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 decode.push_str(&format!("            {cont}::{}{{ .. }} => {dec}(payload),\n", variant(&m.name)));
             }
             out.push_str(&format!(
-                "\n    fn resume(&mut self, _ctx: &crate::scheduler::SalvoCtx, slot: u64, value: crate::scheduler::SalvoMsg) {{\n        self.handler.__addr = Some(_ctx.addr);\n        let Some(__cont) = self.handler.__parked.remove(&slot) else {{\n            return; // a reply whose continuation is gone: nothing to run\n        }};\n        match __cont {{\n{resume}        }}\n    }}\n\n    fn decode_reply(&self, slot: u64, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {{\n        match self.handler.__parked.get(&slot)? {{\n{decode}        }}\n    }}\n"
+                "\n    fn resume(&mut self, _ctx: &crate::scheduler::SalvoCtx, slot: u64, value: crate::scheduler::SalvoMsg) {{\n        self.handler.__addr_ = Some(_ctx.addr);\n        let Some(__cont_) = self.handler.__parked_.remove(&slot) else {{\n            return; // a reply whose continuation is gone: nothing to run\n        }};\n        match __cont_ {{\n{resume}        }}\n    }}\n\n    fn decode_reply(&self, slot: u64, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {{\n        match self.handler.__parked_.get(&slot)? {{\n{decode}        }}\n    }}\n"
             ));
         }
         out.push_str("}\n");
@@ -270,16 +271,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut arms = String::new();
         for face in faces {
             if face.protocol_hash.is_some() {
-                let msg = self.path_in(face.id.module(), &format!("__Msg_{}", rs_ident(&face.name)));
-                let proto = self.path_in(face.id.module(), &format!("__PROTO_{}", rs_ident(&face.name)));
-                arms.push_str(&format!("    if proto == {proto} {{\n        return crate::wire::salvo_decode::<{msg}>(payload).map(|__m| std::boxed::Box::new(__m) as crate::scheduler::SalvoMsg);\n    }}\n"));
+                let msg = self.path_in(face.id.module(), &format!("__Msg_{}_", rs_ident(&face.name)));
+                let proto = self.path_in(face.id.module(), &format!("__PROTO_{}_", rs_ident(&face.name)));
+                arms.push_str(&format!("    if proto == {proto} {{\n        return crate::wire::salvo_decode::<{msg}>(payload).map(|__m_| std::boxed::Box::new(__m_) as crate::scheduler::SalvoMsg);\n    }}\n"));
             }
         }
         if arms.is_empty() {
-            out.push_str(&format!("\npub const __DECODE_{hn}: Option<crate::scheduler::MsgDecoder> = None;\n"));
+            out.push_str(&format!("\npub const __DECODE_{hn}_: Option<crate::scheduler::MsgDecoder> = None;\n"));
         } else {
             out.push_str(&format!(
-                "\npub const __DECODE_{hn}: Option<crate::scheduler::MsgDecoder> = Some(__decode_msg_{hn});\nfn __decode_msg_{hn}(proto: &str, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {{\n{arms}    None\n}}\n"
+                "\npub const __DECODE_{hn}_: Option<crate::scheduler::MsgDecoder> = Some(__decode_msg_{hn}_);\nfn __decode_msg_{hn}_(proto: &str, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {{\n{arms}    None\n}}\n"
             ));
         }
         out
@@ -292,7 +293,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return "(|_| None)".to_string();
         }
         let rs = self.ty(&t);
-        format!("(|__b: &[u8]| crate::wire::salvo_decode::<{rs}>(__b).map(|__v| std::boxed::Box::new(__v) as crate::scheduler::SalvoMsg))")
+        format!("(|__b_: &[u8]| crate::wire::salvo_decode::<{rs}>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg))")
     }
 
     // ------------------------------------------------- the primitives --
@@ -316,16 +317,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             let mut lets = String::new();
             let mut servant_args = Vec::new();
-            let mut fac_fields = vec!["__addr: __a".to_string()];
+            let mut fac_fields = vec!["__addr_: __a_".to_string()];
             for (i, p) in decl.ctor_params.iter().enumerate() {
                 let Some((_, v)) = fields.iter().find(|(n, _)| *n == p.local.0) else { continue };
                 let code = self.value_into(v, &p.ty, indent);
-                lets.push_str(&format!("let __c{i} = {code}; "));
-                servant_args.push(format!("__c{i}.clone()"));
-                fac_fields.push(format!("{}: __c{i}", rs_ident(&p.local.0)));
+                lets.push_str(&format!("let __c{i}_ = {code}; "));
+                servant_args.push(format!("__c{i}_.clone()"));
+                fac_fields.push(format!("{}: __c{i}_", rs_ident(&p.local.0)));
             }
             for i in 0..decl.deps.len() {
-                if let Some((_, v)) = fields.iter().find(|(n, _)| *n == format!("__dep{i}")) {
+                if let Some((_, v)) = fields.iter().find(|(n, _)| *n == format!("__dep{i}_")) {
                     servant_args.push(self.value(v, indent));
                 }
             }
@@ -336,19 +337,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let m = decl.id.module().clone();
             let hn = rs_ident(&decl.name);
             let ctor = self.path_in(&m, &hn);
-            let actor = self.path_in(&m, &format!("__Actor_{hn}"));
-            let fac = self.path_in(&m, &format!("__Fac_{hn}"));
+            let actor = self.path_in(&m, &format!("__Actor_{hn}_"));
+            let fac = self.path_in(&m, &format!("__Fac_{hn}_"));
             let face = match decl.faces.first().map(|f| f.strip_quals()) {
                 Some(Ty::Named { name, .. }) => self.type_path(name),
                 _ => String::new(),
             };
             let init = if decl.init.is_some() {
-                format!("crate::scheduler::salvo_send(__a, std::boxed::Box::new({}::Init)); ", self.path_in(&m, &format!("__Priv_{hn}")))
+                format!("crate::scheduler::salvo_send(__a_, std::boxed::Box::new({}::Init)); ", self.path_in(&m, &format!("__Priv_{hn}_")))
             } else {
                 String::new()
             };
             return format!(
-                "({{ {lets}let __h = {ctor}::new({}); let __cap = __h.__mailbox_capacity; let __a = crate::scheduler::salvo_spawn({pool_code}, __cap as usize, std::boxed::Box::new({actor}::new(__h)), None); {init}{face}::shared({fac} {{ {} }}) }})",
+                "({{ {lets}let __h_ = {ctor}::new({}); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn({pool_code}, __cap_ as usize, std::boxed::Box::new({actor}::new(__h_)), None); {init}{face}::shared({fac} {{ {} }}) }})",
                 servant_args.join(", "),
                 fac_fields.join(", ")
             );
@@ -361,6 +362,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             let face = match decl.faces[0].strip_quals() {
                 Ty::Named { name, .. } => self.type_path(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => String::new(),
                 _ => String::new(),
             };
             let h = self.value(handler, indent);
@@ -378,10 +380,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let m = decl.id.module().clone();
         let hn = rs_ident(&decl.name);
-        let actor = self.path_in(&m, &format!("__Actor_{hn}"));
-        let dec = self.path_in(&m, &format!("__DECODE_{hn}"));
+        let actor = self.path_in(&m, &format!("__Actor_{hn}_"));
+        let dec = self.path_in(&m, &format!("__DECODE_{hn}_"));
         let init = if decl.init.is_some() {
-            format!("crate::scheduler::salvo_send(__a, std::boxed::Box::new({}::Init)); ", self.path_in(&m, &format!("__Priv_{hn}")))
+            format!("crate::scheduler::salvo_send(__a_, std::boxed::Box::new({}::Init)); ", self.path_in(&m, &format!("__Priv_{hn}_")))
         } else {
             String::new()
         };
@@ -396,13 +398,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return "()".to_string();
                 };
                 let g_code = self.value(g, indent);
-                let built = format!("{}::{}(__a)", self.path_in(group.id.module(), &format!("__Msg_{}", rs_ident(&group.name))), variant(&jm.emitted_name));
+                let built = format!("{}::{}(__a_)", self.path_in(group.id.module(), &format!("__Msg_{}_", rs_ident(&group.name))), variant(&jm.emitted_name));
                 format!("{}; ", self.send_call(group, &g_code, &built))
             }
             None => String::new(),
         };
-        let result = if faces.len() > 1 { format!("({})", vec!["__a"; faces.len()].join(", ")) } else { "__a".to_string() };
-        format!("({{ let __h = {h}; let __cap = __h.__mailbox_capacity; let __a = crate::scheduler::salvo_spawn({pool_code}, __cap as usize, std::boxed::Box::new({actor}::new(__h)), {dec}); {init}{joined}{result} }})")
+        let result = if faces.len() > 1 { format!("({})", vec!["__a_"; faces.len()].join(", ")) } else { "__a_".to_string() };
+        format!("({{ let __h_ = {h}; let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn({pool_code}, __cap_ as usize, std::boxed::Box::new({actor}::new(__h_)), {dec}); {init}{joined}{result} }})")
     }
 
     pub fn send(&mut self, addr: &Expr, member: &salvo_core::ir::MemberRef, args: &[Expr], indent: usize) -> String {
@@ -416,7 +418,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         for (p, x) in m.params.iter().zip(args) {
             ps.push(self.value_into(x, &p.ty, indent));
         }
-        let msg = self.path_in(iface.id.module(), &format!("__Msg_{}", rs_ident(&iface.name)));
+        let msg = self.path_in(iface.id.module(), &format!("__Msg_{}_", rs_ident(&iface.name)));
         let built = if ps.is_empty() { format!("{msg}::{}", variant(&m.emitted_name)) } else { format!("{msg}::{}({})", variant(&m.emitted_name), ps.join(", ")) };
         self.send_call(iface, &a, &built)
     }
@@ -434,7 +436,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match self.s.interface(name) {
             Some(i) if i.actor => {
                 let face = self.type_path(name);
-                let stub = self.path_in(i.id.module(), &format!("__Stub_{}", rs_ident(&i.name)));
+                let stub = self.path_in(i.id.module(), &format!("__Stub_{}_", rs_ident(&i.name)));
                 format!("{face}::shared({stub}::new({a}))")
             }
             Some(_) => a,
@@ -462,10 +464,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for (c, p) in captures.iter().zip(&declared) {
                     caps.push(self.value_into(c, &p.ty, indent));
                 }
-                let cont = format!("__Cont_{}", rs_ident(&decl.name));
+                let cont = format!("__Cont_{}_", rs_ident(&decl.name));
                 let built = if caps.is_empty() { format!("{cont}::{}", variant(member)) } else { format!("{cont}::{}({})", variant(member), caps.join(", ")) };
                 let mint = if gated { "salvo_mint_gated" } else { "salvo_mint" };
-                format!("{{ let (__r, __s) = crate::scheduler::{mint}(self.__addr.expect(\"a parking handler runs as an actor\")); self.__parked.insert(__s, {built}); __r }}")
+                format!("{{ let (__r_, __s_) = crate::scheduler::{mint}(self.__addr_.expect(\"a parking handler runs as an actor\")); self.__parked_.insert(__s_, {built}); __r_ }}")
             }
             ReplyTarget::Task { target, effects } => {
                 let Some(decl) = self.s.fn_decl(target) else {
@@ -484,21 +486,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut args = Vec::new();
                 for (i, e) in effects.iter().enumerate() {
                     let code = self.value(e, indent);
-                    lets.push_str(&format!("let __e{i} = {code}; "));
-                    args.push(format!("&__e{i}"));
+                    lets.push_str(&format!("let __e{i}_ = {code}; "));
+                    args.push(format!("&__e{i}_"));
                 }
                 for (i, c) in captures.iter().enumerate() {
                     let slot = declared.get(i).map(|p| p.ty.clone()).unwrap_or_else(|| c.ty.clone());
                     let code = self.value_into(c, &slot, indent);
-                    lets.push_str(&format!("let __c{i} = {code}; "));
-                    args.push(format!("__c{i}"));
+                    lets.push_str(&format!("let __c{i}_ = {code}; "));
+                    args.push(format!("__c{i}_"));
                 }
-                args.push(format!("*__v.downcast::<{payload}>().expect(\"the awaited answer\")"));
+                args.push(format!("*__v_.downcast::<{payload}>().expect(\"the awaited answer\")"));
                 let pool_code = match pool {
                     Some(p) => self.value(p, indent),
                     None => "crate::scheduler::salvo_current_pool()".to_string(),
                 };
-                format!("({{ {lets}crate::scheduler::salvo_mint_task({pool_code}, std::boxed::Box::new(move |__v| {name}({})), {decoder}) }})", args.join(", "))
+                format!("({{ {lets}crate::scheduler::salvo_mint_task({pool_code}, std::boxed::Box::new(move |__v_| {name}({})), {decoder}) }})", args.join(", "))
             }
         }
     }
@@ -507,7 +509,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pad = "    ".repeat(indent + 1);
         let close = "    ".repeat(indent);
         let payload_ty = match token_ty.strip_quals() {
-            Ty::Named { name, args } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Named { name, args, .. } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
+                self.error(messages::rs_actor_waitfor_not_reply());
+                return "()".to_string();
+            },
             _ => {
                 self.error(messages::rs_actor_waitfor_not_reply());
                 return "()".to_string();
@@ -520,7 +526,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.tys.insert(local.0.clone(), token_ty.clone());
         let stmts = self.block_stmts_pub(body, indent + 1);
         format!(
-            "{{\n{pad}let (mut {n}, __wid) = crate::scheduler::salvo_waiter();\n{pad}crate::scheduler::salvo_waiter_decoder(__wid, {decoder});\n{stmts}{pad}*crate::scheduler::salvo_wait(__wid).downcast::<{payload}>().expect(\"the awaited answer\")\n{close}}}"
+            "{{\n{pad}let (mut {n}, __wid_) = crate::scheduler::salvo_waiter();\n{pad}crate::scheduler::salvo_waiter_decoder(__wid_, {decoder});\n{stmts}{pad}*crate::scheduler::salvo_wait(__wid_).downcast::<{payload}>().expect(\"the awaited answer\")\n{close}}}"
         )
     }
 
@@ -538,24 +544,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let slot = ps.get(i).map(|p| p.ty.clone()).unwrap_or_else(|| x.ty.clone());
             a.push(self.value_into(x, &slot, indent));
         }
-        let names: Vec<String> = (0..a.len()).map(|i| format!("__s{i}")).collect();
+        let names: Vec<String> = (0..a.len()).map(|i| format!("__s{i}_")).collect();
         let lets: String = a.iter().zip(&names).map(|(c, n)| format!("let {n} = {c}; ")).collect();
         if let Some(face) = faces.iter().find(|f| f.members.iter().any(|m| m.name == member)) {
             let fm = face.members.iter().find(|m| m.name == member).unwrap();
-            let msg = self.path_in(face.id.module(), &format!("__Msg_{}", rs_ident(&face.name)));
+            let msg = self.path_in(face.id.module(), &format!("__Msg_{}_", rs_ident(&face.name)));
             let built = if names.is_empty() { format!("{msg}::{}", variant(&fm.emitted_name)) } else { format!("{msg}::{}({})", variant(&fm.emitted_name), names.join(", ")) };
-            let send = self.send_call(face, "__a", &built);
+            let send = self.send_call(face, "__a_", &built);
             let tr = self.path_in(face.id.module(), &if h.stateful { stateful_trait_name(&face.name) } else { stateless_trait_name(&face.name) });
             let mut inline_args = vec!["self".to_string()];
             inline_args.extend(names.iter().cloned());
-            return format!("{{ {lets}match self.__addr {{ Some(__a) => {send}, None => {tr}::{}({}) }} }}", rs_ident(&fm.emitted_name), inline_args.join(", "));
+            return format!("{{ {lets}match self.__addr_ {{ Some(__a_) => {send}, None => {tr}::{}({}) }} }}", rs_ident(&fm.emitted_name), inline_args.join(", "));
         }
-        let priv_enum = self.path_in(h.id.module(), &format!("__Priv_{}", rs_ident(&h.name)));
+        let priv_enum = self.path_in(h.id.module(), &format!("__Priv_{}_", rs_ident(&h.name)));
         let built = if names.is_empty() { format!("{priv_enum}::{}", variant(member)) } else { format!("{priv_enum}::{}({})", variant(member), names.join(", ")) };
         if self.f.in_facade {
-            return format!("{{ {lets}crate::scheduler::salvo_send(self.__addr, std::boxed::Box::new({built})) }}");
+            return format!("{{ {lets}crate::scheduler::salvo_send(self.__addr_, std::boxed::Box::new({built})) }}");
         }
-        format!("{{ {lets}match self.__addr {{ Some(__a) => crate::scheduler::salvo_send(__a, std::boxed::Box::new({built})), None => self.{}({}) }} }}", rs_ident(member), names.join(", "))
+        format!("{{ {lets}match self.__addr_ {{ Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new({built})), None => self.{}({}) }} }}", rs_ident(member), names.join(", "))
     }
 
     /// [actor-protocol-hash] `salvo_set_protocols` at the top of `main`.
@@ -574,7 +580,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         ifaces.sort_by(|a, b| a.name.cmp(&b.name));
         let entries: Vec<String> = ifaces
             .iter()
-            .map(|i| format!("(\"{}\".to_string(), {}.to_string())", i.name, self.path_in(i.id.module(), &format!("__PROTO_{}", rs_ident(&i.name)))))
+            .map(|i| format!("(\"{}\".to_string(), {}.to_string())", i.name, self.path_in(i.id.module(), &format!("__PROTO_{}_", rs_ident(&i.name)))))
             .collect();
         if entries.is_empty() {
             return String::new();
@@ -594,7 +600,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // not inferable from it.
                 let t = self.ty(&args[0].ty);
                 let v = self.value(&args[0], indent);
-                Some(format!("{{ let __enc: {t} = {v}; crate::wire::salvo_encode(&__enc) }}"))
+                Some(format!("{{ let __enc_: {t} = {v}; crate::wire::salvo_encode(&__enc_) }}"))
             }
             ("decode", 1) => {
                 let t = type_args.first().cloned().unwrap_or_else(|| e.ty.strip_quals().without_none());
@@ -608,7 +614,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
             ("send", 2) if recv == Some("Reply") => {
                 let payload = match args[0].ty.strip_quals() {
-                    Ty::Named { name, args: t } if name == "Reply" && t.len() == 1 => t[0].strip_quals().clone(),
+                    Ty::Named { name, args: t, .. } if name == "Reply" && t.len() == 1 => t[0].strip_quals().clone(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
                     _ => return None,
                 };
                 let tok = self.value(&args[0], indent);
@@ -624,16 +631,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let a = self.value(&args[0], indent);
                 let b = self.value(&args[1], indent);
                 let faults = self.s.interface(known::FAULTS_EFFECT)?;
-                let msg = self.path_in(faults.id.module(), "__Msg_Faults");
+                let msg = self.path_in(faults.id.module(), "__Msg_Faults_");
                 let fault = self.type_path(known::FAULT_STRUCT);
-                Some(format!("crate::scheduler::salvo_pool_with_sink((({a}) as usize), Some(((({b}) as usize), |__reason| std::boxed::Box::new({msg}::Faulted({fault} {{ reason: __reason }})))))"))
+                Some(format!("crate::scheduler::salvo_pool_with_sink((({a}) as usize), Some(((({b}) as usize), |__reason_| std::boxed::Box::new({msg}::Faulted({fault} {{ reason: __reason_ }})))))"))
             }
             ("protocol", 0) => {
                 let effect = match e.ty.strip_quals() {
-                    Ty::Named { name, args } if name == known::PROTOCOL_STRUCT && args.len() == 1 => match args[0].strip_quals() {
+                    Ty::Named { name, args, .. } if name == known::PROTOCOL_STRUCT && args.len() == 1 => match args[0].strip_quals() {
                         Ty::Named { name, .. } => Some(name.clone()),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                         _ => None,
                     },
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 };
                 let iface = effect.and_then(|n| self.s.interface(&n)).filter(|i| i.protocol_hash.is_some());
@@ -641,7 +650,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_wire_protocol_no_wire_form());
                     return Some("()".to_string());
                 };
-                let proto = self.path_in(iface.id.module(), &format!("__PROTO_{}", rs_ident(&iface.name)));
+                let proto = self.path_in(iface.id.module(), &format!("__PROTO_{}_", rs_ident(&iface.name)));
                 let st = self.type_path(known::PROTOCOL_STRUCT);
                 Some(format!("{st} {{ name: \"{}\".to_string(), hash: {proto}.to_string() }}", iface.name))
             }
@@ -665,10 +674,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             .unwrap_or_else(|| "value".to_string());
                         (self.type_path(name), field)
                     }
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ("()".to_string(), "value".to_string()),
                     _ => ("()".to_string(), "value".to_string()),
                 };
-                let priv_enum = self.path_in(decl.id.module(), &format!("__Priv_{}", rs_ident(&decl.name)));
-                Some(format!("crate::scheduler::salvo_watch_control(({channel}).clone(), ({sink}).clone(), |__n, __d| std::boxed::Box::new({priv_enum}::Control({nid} {{ {field}: __n as i64 }}, __d)))"))
+                let priv_enum = self.path_in(decl.id.module(), &format!("__Priv_{}_", rs_ident(&decl.name)));
+                Some(format!("crate::scheduler::salvo_watch_control(({channel}).clone(), ({sink}).clone(), |__n_, __d_| std::boxed::Box::new({priv_enum}::Control({nid} {{ {field}: __n_ as i64 }}, __d_)))"))
             }
             _ => {
                 let _ = is_copy_ty(&e.ty);

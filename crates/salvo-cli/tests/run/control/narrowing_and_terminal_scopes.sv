@@ -158,3 +158,59 @@ fn main() [use] -> None {
 //= 4 0
 //= a 1 int 5 str
 //= 2 7 -1
+
+// [op-bool-narrow] A `&&` or `||` that is a value, not a condition, narrows
+// its own right side as a condition would: a `return`'s operand, a `let`'s
+// value and an argument, through written parentheses and inside the right
+// side of a `||`. The demo's `eq_not_none`, over a generic optional and an
+// implicit `eq`, was refused at `a == b` (`a` and `b` were still `T?`).
+// [ir-narrow] A read the right side of a `&&` narrows is bound inside the
+// branch the `&&` becomes, so a read after it binds its own: an `if`'s branch
+// read the right side's binding, out of scope (both backends refused it).
+//--- a_value_and_or_narrows_its_right_side
+struct Box { n: Int? }
+
+fn eq_not_none<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) [] -> Bool {
+    return (a is None && b is None) || (a !is None && b !is None && a == b)
+}
+
+fn positive(n: Int) [] -> Bool {
+    return n > 0
+}
+
+fn shown(b: Bool) [] -> Str {
+    return if b { "yes" } else { "no" }
+}
+
+fn checks(a: Int?, box: Box) [] -> Str {
+    let let_value = a !is None && positive(a)
+    let or_value = a is None || positive(a)
+    let field = box.n is Int && box.n > 1
+    return "${let_value} ${or_value} ${field} ${shown(a is Int && a > 2)}"
+}
+
+fn big(a: Int?) [] -> Bool {
+    if a !is None && positive(a) {
+        return a > 3
+    }
+    return false
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let none: Int? = None
+    let one: Int? = 1
+    let other: Int? = 1
+    let two: Str? = "two"
+    println("${eq_not_none(none, none)} ${eq_not_none(one, other)} ${eq_not_none(one, none)} ${eq_not_none(two, "two")}")
+    println(checks(3, Box { n: 2 }))
+    println(checks(-1, Box { n: None }))
+    println(checks(None, Box { n: 1 }))
+    println("${big(5)} ${big(2)} ${big(None)}")
+}
+//= stdout
+//= true true false true
+//= true true true yes
+//= false false false no
+//= false true false no
+//= true false false

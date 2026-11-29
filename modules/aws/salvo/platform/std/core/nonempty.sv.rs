@@ -3,6 +3,6 @@
 // by every build — do not edit; the build never reads this file.
 // salvo-abi 1 c8aebb4d62d7f91a
 
-pub fn NonEmpty_qualifies<T>(value: &T, size: &mut dyn FnMut(&T) -> i32) -> bool {
+pub fn NonEmpty_qualifies_<T>(value: &T, size: &mut dyn FnMut(&T) -> i32) -> bool {
     return (size(value) > 0i32);
 }

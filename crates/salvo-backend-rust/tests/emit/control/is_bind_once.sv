@@ -17,12 +17,12 @@
 fn drain_ints(xs: Mut List<Int>) [Console] -> None => xs: Mut {
     // statement `while`: one call per turn, so every element is seen
     //~ emits: loop {
-    //~|         let mut __subject_1: Option<i32> = crate::std_core_list::remove_first_platform::<i32>(&mut *xs);
-    //~|         if !(__subject_1.is_some()) {
+    //~|         let mut __subject__1_: Option<i32> = crate::std_core_list::remove_first_platform_::<i32>(&mut *xs);
+    //~|         if !(__subject__1_.is_some()) {
     // No subject is emitted inside the loop condition.
     //~ !emits: while ({ let __l
     // The binding reads the temporary, not a second call.
-    //~ emits: let mut n = __subject_1.unwrap();
+    //~ emits: let mut n = __subject__1_.unwrap();
     while remove_first(xs) is Int n {
         println("  took ${n}")
     }

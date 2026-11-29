@@ -1,14 +1,14 @@
 # Borrowing: projections, handles, and shared containers
 
 Salvo has no `&`, no `&mut`, no lifetimes, and no explicit ownership. What it
-has is two qualifiers — **`proj`**, which says "this value is borrowed from
-somewhere" and is read-only, and **`ref(c)`**, a handle into container `c`,
-mutable when it carries `Mut` — and three answers to the question a mutable
+has is one qualifier, **`in c`**, a *projection*: a view of a place inside
+`c`, read-only unless its element type carries `Mut`, and then a **handle**
+that may be written through. And three answers to the question a mutable
 borrow raises:
 
 1. say nothing, and hold **one handle at a time**;
-2. **prove** two handles name different storage (`NotSame`), and use both;
-3. **name the container** two handles share (`ref(c)`), and let the callee
+2. **prove** two handles name different storage (`Disjoint`), and use both;
+3. **name the container** two handles share (`in c` parameters), and let the callee
    cope with their being the same element.
 
 This program is those three, plus what a read projection is and what a
@@ -28,7 +28,7 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
 ## What it shows, section by section
 
 1. **A read projection is a borrow.** `named(roster, "Ada")` searches and hands
-   back what it found as `proj(roster) Fighter` — the element itself, not a
+   back what it found as `Fighter in roster` — the element itself, not a
    copy, and the list keeps owning it. Returning the *parameter* would be a
    different sentence: a return value is owned by the caller, so returning a
    parameter moves it. Three further shapes of the same fact: a projection may
@@ -36,21 +36,23 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
    `add(names, copy(ada.name))` — the copy is written, because a copy never
    happens without the program asking), a **view** struct (`Window`) is an owned
    value that *holds* a borrow in a `proj` field and may not outlive it, and
-   `filter` answers `Mut List<proj Fighter>` — a list of borrows, built without
+   `filter` answers `Mut List<Fighter in _>` — a list of borrows, built without
    copying an element.
-2. **A `ref` is a handle.** Element mutability belongs to the **element
-   type**, not the container handle: `Mut List<T>` is a mutable *container*
-   (`add`, `remove_at`, `swap`), `List<Mut T>` is a container of mutable
-   *elements*. `get` reads and `at` handles: `get(squad, 0) ?: unreachable!()` answers a
-   read-only `proj(squad) Mut Fighter`, while `at(squad, 0) ?: unreachable!()` answers
-   `ref(squad) Mut Fighter` — the handle, whose `Mut` is the permission to
-   write through it. The section mints one where it is used, binds one and
-   holds it across a **read** of its own container, lends one out of a
-   **search loop** (`wounded`, `-> (ref(squad) Mut Fighter)?`), and lends one
-   from a *generic* function whose accessor the caller supplies (`rally_at`,
-   over `fns Ref`).
+2. **A writable projection is a handle.** Element mutability belongs to the
+   **element type**, not the container handle: `Mut List<T>` is a mutable
+   *container* (`add`, `remove_at`, `swap`), `List<Mut T>` is a container of
+   mutable *elements*. `get` is the one accessor, and its result says what
+   you may do: over the `Mut List<Fighter>` bench, `get(bench, 0) ?:
+   unreachable!()` answers a read-only `Fighter in bench`, while over the
+   `List<Mut Fighter>` squad, `get(squad, 0) ?: unreachable!()` answers
+   `Mut Fighter in squad` — the handle, whose element's `Mut` is the
+   permission to write through it. The section locates one where it is used,
+   binds one and holds it across a **read** of its own container, lends one
+   out of a **search loop** (`wounded`, `-> (Mut Fighter in squad)?`), and
+   lends one from a *generic* function whose accessor the caller supplies
+   (`rally_at`, over `fns Get`).
 3. **Two handles, proven apart.** `duel` mutates both parameters and says
-   nothing about them coinciding, so a caller owes a proof: `d is NotSame(a)` —
+   nothing about them coinciding, so a caller owes a proof: `d is Disjoint(a)` —
    `d` is a different element from `a`, a claim about the two handles
    themselves (`std.core.ref`). With it, two handles into one list coexist, a
    write through one leaves the other standing, and one call may take both.
@@ -58,22 +60,22 @@ cargo run -- run --backend kotlin --src examples/borrowing/salvo
    `preserve Idx`, so the reads after it stay *total* — an in-place write
    moves no boundary.
 4. **Handles that share a container.** `strike(c: List<Mut Fighter>, a:
-   ref(c) Mut Fighter, d: ref(c) Mut Fighter)` *means* to accept two handles
+   Mut Fighter in c, d: Mut Fighter in c)` *means* to accept two handles
    that might be one element: both are positions in `c`. No caller needs a
-   proof, and the self-strike (`strike(squad, at(squad, i) ?: unreachable!(), at(squad, i) ?: unreachable!())`)
+   proof, and the self-strike (`strike(squad, get(squad, i) ?: unreachable!(), get(squad, i) ?: unreachable!())`)
    is legal — one fighter spending its own energy on itself. The caller must
-   hand in handles minted from the container it passes as `c`; a handle into
+   hand in handles located in the container it passes as `c`; a handle into
    another list is refused. Any number of parameters may name one container —
-   one `ref(members)` each, not one relation per pair — and the container may
-   be a field path at the call: `rotate(team.members, at(team.members, i)!,
-   at(team.members, j)!)` passes handles **beside the container they came
-   from**.
+   one `in members` each, not one relation per pair — and the container
+   may be a field path at the call: `rotate(team.members, get(team.members,
+   i) ?: unreachable!(), get(team.members, j) ?: unreachable!())` passes
+   handles **beside the container they came from**.
 5. **Which field a call touches.** `spend`'s clause says `=> camp.supplies: Mut`
    — the mutation lands on that field alone, so `let banners = camp.banners`
-   survives the call. `hoist` then mutates the *contents* of `banners`
-   (`=> camp.banners: Mut`), which leaves that list's storage identity intact,
-   so the handle sees the new banner. The other half of the distinction is
-   `=> !camp.banners`: the field is **replaced**, and every handle to it falls.
+   survives the call. `hoist` then writes the *contents* of `banners`
+   (`=> camp.banners: Mut`), which ends the handle, as any write through the
+   owner ends what views the place it writes; the program reads
+   `camp.banners` again to see the new banner.
    Where nothing is written, the field set is inferred from the body — the
    precision is the default, not a reward for annotating.
 
@@ -95,7 +97,7 @@ boss.hp += n;                 //   because it is also borrowed as mutable
 
 Salvo allows it because a *read* of a container cannot invalidate a handle into
 it, and the position rendering is what lets rustc agree: the handle becomes
-`let __h2: usize = …at__List_Int(&squad, 0i32).expect(…);` and each use re-indexes `squad[__h2]`.
+`let __h4__: usize = crate::std_core_list::get_platform_(&squad, 0i32).expect(…);` and each use re-indexes `squad[__h4__]`.
 
 **§3 — two element handles of one container, in one call.**
 
@@ -131,7 +133,7 @@ if i == j {
 }
 ```
 
-`ref(c)` is one function for both cases, and the emission is exact rather
+An anchored `in c` is one function for both cases, and the emission is exact rather
 than defensive: the container is passed once and each handle as a position in
 it, so when they alias they index the same storage.
 
@@ -159,27 +161,29 @@ Rust refuses is *using* either result alongside the container, which is §2.
 
 ## What to look for in the generated code
 
-- **A mutable handle is a position, not a reference.** `let boss = at(squad, 0) ?: unreachable!()`
-  becomes `let __h2: usize = …at__List_Int(&squad, 0i32).expect(…);` (the bounds check `!` asked for), and
-  every use re-indexes `squad[__h2]`. That is what makes the `size(squad)` in
+- **A mutable handle is a position, not a reference.** `let boss = get(squad, 0) ?: unreachable!()`
+  becomes `let __h4__: usize = crate::std_core_list::get_platform_(&squad, 0i32).expect(…);` (the trap
+  `?: unreachable!()` asked for), and every use re-indexes `squad[__h4__]`. That is what makes the `size(squad)` in
   the middle legal.
 - **A lender answers a position.** `wounded` renders as
   `wounded(squad: &Vec<Fighter>) -> Option<usize>`, its only face: the `for`
   became an indexed loop and `return f` answers the index. A handle on Rust
   is a *path* from its container — here one index — so a lender never hands
-  out a `&mut` at all; the caller walks the path (`squad[__h2]`) at each use.
+  out a `&mut` at all; the caller walks the path (`squad[__h4__]`) at each use.
   A custom container's handle is the same thing with more steps
   (`lib.tracks[i]`, or a generated enum when its accessor can take several
   ways).
-- **`ref(c)` parameters are positions.** `strike` is
+- **Anchored `in c` parameters are positions.** `strike` is
   `strike(c: &mut Vec<Fighter>, __c1: usize, __c2: usize)` — one borrow of the
   container it names, two positions, indexing `c[__c1]` — while the *proven*
   pair keeps two `&mut Fighter` parameters (`duel`) and is fed by a
   `split_at_mut`. At the call the positions are computed first, so the
   container's `&mut` is the only borrow: `rotate(&mut team.members, __c11,
   __c12)`.
-- **Reads are borrows.** `(get(squad, 0) ?: unreachable!()).hp` renders as a plain `&Fighter`
-  from `get_platform`, not a position: only `at` mints a handle.
+- **Reads resolve the position where they are used.** `get` is a locator, so
+  `(get(bench, 0) ?: unreachable!()).name` is its position materialized as a
+  borrow at the read, `Some(&bench[__l3__])`: one face per function, the
+  path, whatever the call does with it.
 - **A view carries a lifetime, and only a view does.** `Window<'s>` with
   `roster: &'s Vec<Fighter>`, `window(roster: &Vec<Fighter>) -> Window<'_>`,
   and `peek<'s>(w: &Window<'s>) -> Option<&'s Fighter>` — the three signatures
@@ -190,9 +194,10 @@ Rust refuses is *using* either result alongside the container, which is §2.
   `filter::<ListIter<Fighter>, &Fighter>(&mut pass, …)` — the element type
   *is* `&Fighter`, so no element was copied to build the result.
 - **The surviving field handle disappeared.** `let banners = camp.banners` has
-  no binding in the Rust at all: its one use reads `camp.banners` where it
-  stands — a *virtual place* — which is exactly the object the Kotlin binding
-  holds. That equality is why the rule is allowed to spare the handle.
+  no binding in the Rust at all: its one use, after `spend`, reads
+  `camp.banners` where it stands — a *virtual place* — which is exactly the
+  object the Kotlin binding holds. That equality is why the rule is allowed
+  to spare the handle across a call that wrote another field.
 - **Kotlin needed none of it.** `kotlin/main.kt` has no positions and no
   locators, keeps `val banners = camp.banners` as an ordinary binding, and the
   one `copy` in the source vanished (`names.add(ada.name)` — duplicating a

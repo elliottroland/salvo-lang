@@ -40,16 +40,16 @@ fn main() [use] -> None {
     // local, read narrowed after the loop when the join type has no `None`
     // arm (`Justification::LoopValue`).
     //~ emits: val last: Int = kotlin.run {
-    //~ emits: var __loop_3: Int? = null
-    //~ emits: __loop_3 = (i * 10)
-    //~ emits: val __loop_value_6: Int = __loop_3!!
+    //~ emits: var __loop__3_: Int? = null
+    //~ emits: __loop__3_ = (i * 10)
+    //~ emits: val __loop_value__6_: Int = __loop__3_!!
     let last = while i++ < 4 {
         i * 10
     } else {
         // The `else` runs (and assigns) only when the loop never did.
-        //~ emits: var __ran_4: Boolean = false
-        //~ emits: if (!(__ran_4)) {
-        //~ emits: __loop_3 = (-1)
+        //~ emits: var __ran__4_: Boolean = false
+        //~ emits: if (!(__ran__4_)) {
+        //~ emits: __loop__3_ = (-1)
         -1
     }
     println("last: ${last}")
@@ -66,12 +66,12 @@ fn main() [use] -> None {
     // `break value` short-circuits; no `else` makes the value optional.
     // Without `else` (or with a bare `break`) the value stays nullable: no
     // `!!` on the `found`/`capped` loops.
-    //~ emits: val __loop_value_11: Int? = __loop_10
+    //~ emits: val __loop_value__11_: Int? = __loop__10_
     //~|
     let found = for x in List(0, 1, 2, 3, 4, 5) {
         if x * x > 10 {
             // `break value` assigns the result local before breaking.
-            //~ emits: __loop_10 = x
+            //~ emits: __loop__10_ = x
             //~|                 break
             break x
         }
@@ -90,7 +90,7 @@ fn main() [use] -> None {
 
     // A bare `break` keeps the previous iteration's value.
     let k = 0
-    //~ emits: val __loop_value_18: Int? = __loop_16
+    //~ emits: val __loop_value__18_: Int? = __loop__16_
     //~|
     let capped = while k < 5 {
         k++
@@ -104,7 +104,7 @@ fn main() [use] -> None {
     // Loop values join into unions and re-wrap to the declared type.
     let n = 0
     // A union-typed loop value keeps the declared arm order.
-    //~ emits: var __loop_20: Union2<String, Int>? = null
+    //~ emits: var __loop__20_: salvo.Union2<String, Int>? = null
     let verdict: Ok Int | Err Str = while n < 3 {
         if n == 2 {
             break ok(n)

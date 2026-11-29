@@ -2,11 +2,12 @@
 
 ## Overview
 
-Salvo has few control-flow constructs: `if`/`elif`/`else`, `when`, `while` and
-`for`, plus `return`, `break` and `continue`. Every one of them is an
-**expression**: an `if` or a `when` has a value, as in Kotlin or Rust, and so
-does a loop. Every block (`if`, `while`, `for`) is its own scope, so variables
-declared in it cannot be accessed from outside.
+Salvo has few control-flow constructs: `if`/`elif`/`else`, `when`, `while`,
+`do … while` and `for`, plus `return`, `break` and `continue`. Every one of
+them but `do` is an **expression**: an `if` or a `when` has a value, as in
+Kotlin or Rust, and so does a `while` or a `for` loop. Every block (`if`,
+`while`, `do`, `for`) is its own scope, so variables declared in it cannot be
+accessed from outside.
 
 ```salvo
 fn grades(scores: List<Int>) [Console] -> None {
@@ -39,6 +40,13 @@ A few things work differently from the languages you may know:
 * **One statement per line.** There is no `;`: a statement ends at the end
   of its line, and the next one starts on a new line
   ([Statements and lines](#statements-and-lines)).
+* **`alias` names a place.** After `alias { str, pos } = parsing`, `pos`
+  is `parsing.pos`, so a function that works on one struct's fields need not
+  spell the struct at every use ([Aliases](#aliases)).
+* **A bare `{ … }` is a block.** It runs its statements in a scope of its
+  own and has the value of its last line, so a value that takes several
+  steps is computed without its working names staying in scope
+  ([Blocks](#blocks)).
 
 The sections below start with how statements are laid out, take each
 construct in turn, then the operators that join expressions (`|>`, `?:`,
@@ -116,6 +124,22 @@ nothing else. There is no truthiness: a number, a string or a possibly-absent
 `name.size() > 0`, `flag ?: unreachable!()`). The `is` tests used for unions
 *are* booleans, with the extra syntax `is T name` to bind the narrowed value in
 the scope of the block.
+
+The right side of `&&` runs only where its left side held, and the right side
+of `||` only where its left side failed, so each reads the places the left side
+tested as narrowed. That holds in a condition and in any other expression,
+through parentheses and nested operators, as Kotlin's smart casts do:
+
+```salvo
+fn eq_not_none<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool {
+    // `a` and `b` are `T`s at `a == b`
+    return (a is None && b is None) || (a !is None && b !is None && a == b)
+}
+```
+
+Only a condition narrows what comes after it: after `let ok = n !is None && n
+> 0`, `n` is an `Int?` again on the next line. An `is T name` binding needs a
+condition too: in any other expression it is not in scope on the right side.
 
 ## When expressions
 
@@ -198,11 +222,11 @@ name.
 
 ### A borrowed subject
 
-A subject may be a *borrowed* union, `proj (A | B)`: a `proj` parameter, an
+A subject may be a *borrowed* union, `(A | B) in _`: a `proj` parameter, an
 element of a list of unions met in a `for`, a map entry's value (see
-[Projections](Deductions-and-Ownership.md#projections-borrowing-without-copying)).
+[Projections](Projections.md#projections-as-parameters)).
 The `when` matches the union's arms, and each arm stays borrowed: inside
-`is A` the subject is a `proj A`, so its fields can be read without copying
+`is A` the subject is a `A in _`, so its fields can be read without copying
 anything, and they read as borrows too.
 
 ```salvo
@@ -214,9 +238,9 @@ namespace Json {
 
 type Json = Json.Str | Json.Number | Json.Null
 
-fn to_str(json: proj Json) -> Str {
+fn to_str(json: Json in _) -> Str {
     return when json {
-        is .Str { "\"${json.value}\"" }   // `json` is a `proj Json.Str`
+        is .Str { "\"${json.value}\"" }   // `json` is a `Json.Str in _`
         is .Number { "${json.value}" }
         is .Null { "null" }
     }
@@ -228,12 +252,12 @@ cover several (`is .Str | .Null`, a borrowed union of the two), and a binding
 binds the borrowed arm. What a borrow cannot do, a narrowed borrow cannot do
 either: assigning a field of `json` in `is .Str`, or passing it where the
 value is consumed or mutated, needs `copy(json)` first. A borrow of a union is
-a borrow of whichever arm it holds, so `proj (A | B)` is usable as `(proj A) |
-(proj B)`.
+a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
+(B in _)`.
 
-Only a read-only borrow reads through to the arms this way. A mutable handle
-to a union (what `at` gives over a `List<Mut A | Mut B>`) cannot be matched
-arm by arm yet. Any other qualifier on a union is a claim *about* the union,
+Only a read-only borrow reads through to the arms this way. A writable
+projection of a union (what `get` gives over a `List<Mut A | Mut B>`) cannot
+be matched arm by arm yet. Any other qualifier on a union is a claim *about* the union,
 and `when` refuses it: for `Ok (A | B)`, drop the claim first (`v := -Ok`)
 and match the `A | B` it leaves.
 
@@ -271,6 +295,82 @@ A subject-less `when` gets no arm-exhaustiveness: writing `is` heads that
 happen to cover a union does not remove the need for the `else`. Use the
 subject form when that is what you mean.
 
+## Blocks
+
+A `{ … }` where an expression or a statement starts is a **block**: its
+statements run in order, in a scope of their own, and its value is the value
+of its last line, exactly as an `if` or `when` arm's is. Salvo does not let a
+name shadow another, so a block is the way to compute a value through several
+statements without the names of the steps staying in scope after it:
+
+```salvo
+fn area(width: Int, height: Int) -> Int {
+    let area = {
+        let w = width * 2     // `w` and `h` end with the block
+        let h = height * 2
+        w * h
+    }
+    return area
+}
+```
+
+This is Rust's block expression, or Kotlin's `run { … }` without the
+function call. A block can stand wherever a value goes: as a call's argument,
+a `return`'s value, an operand, nested in another block, or inside an
+interpolation (`"${ { n } }"`). Its value follows the arm rules:
+
+* a last line that escapes (`return`, `break`, `continue`, a `throw`) gives
+  the block no value, so it adds nothing to a join, as an arm that returns
+  adds nothing to a `when`'s type;
+* a last line that is a statement rather than an expression (a `let`, an
+  assignment), or an empty `{}`, gives `None`.
+
+```salvo
+let v = if x is Int { x } else { { return 0 } }   // `v` is an `Int`
+```
+
+Written as a statement, a block is just a scope: what it declares ends with
+it, so two blocks one after the other may each declare a `t`, but neither may
+reuse a name visible around it.
+
+```salvo
+{
+    let t = load()
+    println(t)
+}
+{
+    let t = "again"            // a new `t`: the first one has ended
+    println(t)
+}
+```
+
+A block always runs, start to end, so it is not a branch: what its statements
+do to the names outside it holds after it, as if they were written in place.
+A value moved inside it stays moved after it, and a guard inside narrows the
+code that follows:
+
+```salvo
+fn get(x: Int?) -> Int {
+    {
+        if x is None {
+            return 0
+        }
+    }
+    return x                   // an `Int` here
+}
+```
+
+**Telling a block from a struct literal.** Every other brace follows what it
+belongs to: a struct literal's type name (`Point { … }`), a lambda's `->`, or
+a construct's head (`if c {`, `fn f() {`). A struct literal written without
+its name opens with a field, `{ name: "Ann" }`, so that stays a struct
+literal, while `{ name }` is a block whose value is `name`. A `{` on its own
+line after a statement starts a new statement. Nothing else decides it, so
+`{1, 2}` or `{"a": 1}` is a block too, whose first line is not a statement
+and is reported as such; Salvo has no collection literals, and a collection
+is built by its constructor, `Set(1, 2)` or `Map("a": 1)` (see
+[Collections](Collections.md#no-collection-literals)).
+
 ## While loops
 
 `while` loops can be thought of as repeated `if` blocks:
@@ -285,7 +385,7 @@ subject form when that is what you mean.
   works like the `else` of an `if`: its last expression is the value.
 
 ```salvo
-let numbers: Int[] = get_numbers()
+let numbers: Array<Int> = get_numbers()
 let i = -1
 let last = while ++i < numbers.size() { // ++ and -- work in both fixities
     numbers[i] // the last number evaluated will be the value of the while loop
@@ -335,6 +435,59 @@ no longer holds, so nothing is narrowed. The same is true of any test whose
 subject is not a variable or a field path: the test runs, and only a binding
 (`is Q name`) names what it proved.
 
+## Do loops
+
+A `do` loop runs its body first and tests its condition after it, so the body
+always runs at least once: Kotlin's and Java's `do { … } while (c)`, without
+the parentheses. The `while` and its condition follow the body's `}` on the
+same line (a `while` that starts a line is a loop of its own).
+
+```salvo
+fn digits(n: Int) [] -> Int => n {
+    let count = 0
+    let rest = n
+    do {
+        count++
+        rest = rest / 10
+    } while rest != 0
+    return count                 // 1 for 0: the body ran once
+}
+```
+
+* `break` leaves the loop, and `continue` goes to the condition, as in a
+  `while`.
+* A `do` loop is a statement: it has no value, and no `else` (its body
+  always runs). Where a value is needed, assign it to a variable in the body.
+* The condition cannot bind a name (`while x is T t`): it runs after the
+  body, so nothing could read it.
+
+The condition narrows as a `while`'s does, with the order turned round. The
+body is entered from before the loop and from the end of the last turn, where
+the condition held, so inside the body a place has the type both of those
+give it. After the loop, the condition failed (or a `break` left). A step in
+the condition works as in a `while`, so the "check the current position, then
+advance" loop is:
+
+```salvo
+struct Cursor(r) canbe Mut {
+    text: Str in r
+    pos: Idx(text) Int
+}
+
+fn word(cursor: Mut Cursor(?r)) [] -> Str => cursor: Mut {
+    let { text, pos } = cursor
+    let out = Mut Str()
+    do {
+        out.append(char_at(text, pos))   // `pos` is an `Idx(text) Int` on entry, and after each test
+    } while ++pos is Idx(text)
+    return out                           // `pos` is a plain `Int` here
+}
+```
+
+A `do` takes the rest of the block as its body like the other loops, with its
+`while` written on the `do` line: `do ... while cond`
+([Terminal `...` scopes](#terminal--scopes)).
+
 ## For loops
 
 `for` loops only work with iterators, and do not support the Java- or C-like
@@ -356,7 +509,7 @@ for i in range(0, person.age) {
 
 ## Terminal `...` scopes
 
-A body-taking construct (`if`, `while`, `for`, `try`, `waitfor`) can write its
+A body-taking construct (`if`, `while`, `do`, `for`, `try`, `waitfor`) can write its
 body as a trailing `...` instead of a `{ … }` block. The **rest of the
 enclosing block** then becomes the body. It is for the guard-then-continue
 shape, where braces would indent everything that follows:
@@ -393,8 +546,82 @@ throughout.
 Loops take `...` the same way: `for n in xs ...` and `while cond ...` make the
 rest of the block the loop body (and take no `else`). So do `try ...` and
 `waitfor out ...`, and in a comptime fn `[for …] ...` and `[if …] ...`
-([Compile-Time Functions](Compile-Time-Functions.md)). A `when` does not: it has
-several arms, and the rest of the block is one body.
+([Compile-Time Functions](Compile-Time-Functions.md)). A `do` writes its
+condition on the `do` line, after the `...`, as a terminal `if` writes its
+`else`: `do ... while i < n`, then the body on the lines below. A `when` does
+not take `...`: it has several arms, and the rest of the block is one body.
+
+## Aliases
+
+A function that works on one value's fields writes that value at every use:
+`parsing.pos`, `parsing.str`, `parsing.pos` again. An `alias` gives those
+places short names, from the statement to the end of its block:
+
+```salvo
+struct Cursor(r) canbe Mut {
+    str: Str in r
+    pos: Int
+}
+
+fn skip_spaces(cursor: Mut Cursor(?r)) -> None {
+    alias { str, pos } = cursor
+    while pos is Idx(str) && str.char_at(pos) == ' ' {
+        ++pos                               // steps `cursor.pos`
+    }
+}
+```
+
+`pos` is `cursor.pos`, written in by the compiler at every use before
+anything checks it, so an alias binds nothing and copies nothing: `++pos`
+writes the field, an `is` test on `pos` narrows the field, `Idx(str)` is
+`Idx(cursor.str)`, and `cursor` stays usable in full beside its aliases.
+What may be done through a name is what may be done through its place: when
+`cursor` is a plain `Cursor`, `pos` can be read, and writing it is the same
+error writing `cursor.pos` is; when it is `Mut`, both may be written.
+
+Beside the braced form above, an entry may rename its field, and a single
+place may be named by its path:
+
+```salvo
+fn forms(parsing: Mut Parsing) -> Int {
+    alias { str: text, pos: at } = parsing  // `text` is `parsing.str`, `at` is `parsing.pos`
+    alias n = parsing.inner.n               // one place, by its path
+    at = text.size()
+    return at + n
+}
+```
+
+The braces read like a struct pattern's (`let { name, age: years } = p`),
+but bind places, not values. Rust's `let Cursor { str, pos } = &mut cursor;`
+is the nearest equivalent there, with borrows that last as long as the
+bindings do; a C++ reference `int& pos = cursor.pos;` is one place by name;
+Kotlin's `with(cursor) { … }` leaves the receiver implicit inside a lambda.
+An alias has no lifetime of its own: each use is the place itself, so
+nothing about `cursor` is held between them.
+
+The details:
+
+* **The subject is a place of static steps**: a local or a parameter, then
+  fields and constant tuple indices (`alias { x } = p.inner`, `alias first =
+  q.pair.0`). Anything else is an error: `alias { pos } = parse(s)` has no
+  place (bind it first with `let`), and `alias e = p.items[i]` steps by an
+  index whose value would have to be fixed somewhere (bind the element with
+  `let`, or keep its locator in a local).
+* **The fields must exist**: an unknown field is reported where the alias
+  names it, once.
+* **Names follow `let`'s rule.** An alias may not reuse a name already bound
+  in scope, a later binding may not reuse an alias's name, and a name
+  cannot be a path off itself (`alias { p } = p`).
+* **The scope is the block's.** An alias in an `if` body ends with it; one
+  at the top of a function lasts to its end, lambdas inside included.
+* **An alias must be used.** A name nothing after it reads or writes is a
+  warning.
+* **A member call is not a use.** `x.f(a)` is the call `f(x, a)` of a
+  function named `f`; when `f` is an alias of a function-typed place, that
+  call is an error naming `f(x, a)`, which calls the place.
+* **`alias` is a word only there**: at the start of a statement, followed by
+  a brace or by a name and `=`. A variable or a field named `alias` is
+  still fine.
 
 ## Terminal lambda arguments
 
@@ -540,19 +767,22 @@ part of the right side).
 
 ### The pick: `?:`
 
-The pick `?:` keeps the subject union's **first arm** as the value when the
-subject holds it; otherwise the right side runs, with `_` bound to the arms
-left behind. `maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the
-`None`; `(Ok Int | Err Str) ?: return _` keeps the `Ok Int` and hands the
-`Err Str` to the escape. A diverging right side narrows the subject to the
-first arm for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
+The pick `?:` keeps **every arm of the subject union but the last** as the
+value when the subject holds one of them; otherwise the right side runs, with
+`_` bound to the last arm. The last arm is `None` when the union has one,
+wherever it is written, and otherwise the arm written last.
+`maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`;
+`(Ok Int | Err Str) ?: return _` keeps the `Ok Int` and hands the `Err Str` to
+the escape; on an `Int | Str | None` it keeps `Int | Str`. A diverging right
+side narrows the subject to the kept arms for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
 has the whole story.
 
 ### The null-safe pipe: `?>`
 
 The **null-safe pipe** `?>` is the pipe analogue of safe navigation `?.`. It
-picks the left side's first arm, binds `_` to it, runs the right side, and
-replaces that arm with the result; the other arms pass through unchanged.
+keeps the left side's arms but the last, binds `_` to them, runs the right
+side, and replaces them with the result; the last arm passes through
+unchanged.
 
 ```salvo
 let number: Int? = parse(text)
@@ -560,9 +790,9 @@ let doubled: Int? = number ?> double(_)
 ```
 
 `doubled` is `double(number)` as an `Int?` when `number` is present, and
-`None` otherwise. On a general union, `(A | B | C) ?> f(_)` with `f: A -> X`
-is `X | B | C`. A diverging right side (`x ?> return _`) leaves only the
-pass-through arms. It shares the pipe's loosest tier and its
+`None` otherwise. On a general union, `(A | B | C) ?> f(_)` with
+`f: (A | B) -> X` is `X | C`: `_` is the kept arms as one value. A diverging
+right side (`x ?> return _`) leaves only the pass-through arm. It shares the pipe's loosest tier and its
 left-associativity, so `?>` and `|>` mix and chain freely across continuation
 lines.
 
@@ -650,12 +880,12 @@ program. Both are checked when compiling, never at run time: the `?` asks,
 and the `!` says the build can break.
 
 ```salvo
-struct Parsing canbe Mut {
-    str: proj Str
+struct Parsing(r) canbe Mut {
+    str: Str in r
     pos: Idx(str) Int
 }
 
-fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
+fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     let { str, pos } = parsing
     type?(pos)                          // warning: type of `pos`: Idx(str) Int
     type?(parsing.pos)                  // warning: type of `parsing.pos`: Idx(parsing.str) Int
@@ -677,7 +907,13 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
   named only in them is still reported as unused.
 - **The type is the whole type**, every qualifier included (`proj`, `Mut`,
   claims such as `Idx(str)`), written with a borrow first and the rest in name
-  order. The order you write them in `type!` does not matter.
+  order. The order you write them in `type!` does not matter. A projection
+  shows its roots (`Str in (xs | ys)`), and a view struct its own
+  (`ListIter<Mut Player in squad>(hurt)`). The roots are part of the
+  type `type!` checks: `type!(w: Str in xs)` fails for a `Str in (xs | ys)`, and a `proj` written without roots is refused, as in a local's
+  type.
+  A call's result is in the caller's places: after `let p = get(squad,
+  0)`, `p` is `Mut Player in squad`.
 - **A claim is compared by the value it is about**, not by its spelling: in
   the example, `Idx(str)` and `Idx(parsing.str)` are one claim, because the
   destructured `str` is `parsing.str`. A claim about another cursor's `str`
@@ -689,6 +925,13 @@ fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
   assertion ([Testing](Testing.md#assertions)), so `assert!(x: Int)` asserts
   the re-typing `x: Int` as a condition, and is refused because an `Int` is
   not a `Bool`.
-- **Inside a loop**, the compiler may walk the body twice, the second time
-  with what the first walk left at the end of the body. `type?` reports what
-  the last walk saw, once, and `type!` is judged on that walk.
+- **Inside a loop**, the compiler walks the body until what it knows at the
+  top of the body stops changing: each walk after the first starts from
+  what every earlier turn could leave there, so a narrowing handed down a
+  chain of copies (`c = copy(b)`, `b = copy(a)`, `a = next()`) takes a walk
+  per link.
+  `type?` reports what the last walk saw, once, and `type!` is judged on
+  that walk: the type the place has on every turn.
+- **Whether a projection is live** is not part of its type: `proj?(place)`
+  and `proj!(place: roots)` report and check it in the same way
+  ([Projections](Projections.md#testing-projections-proj-and-proj)).

@@ -1,4 +1,4 @@
-//! [col-key-eligible] [call-resolve] What is left of the collection tests
+//! [call-resolve] What is left of the collection tests
 //! once their diagnostics became test data, `tests/check/collections/`
 //! (TESTS.md T1): a test of the checker's `local_calls` table, over the real
 //! std, and one diagnostic test kept on its old prelude, which says why.
@@ -42,14 +42,12 @@ fn a_fn_typed_local_outranks_a_same_named_effect_member() {
 /// rule: the constructors declare no `<T canbe linear>`, so the existing
 /// instantiation ban refuses them. Worth a test because the *reason* is
 /// specific — a set would silently drop a duplicate, discharging an
-/// obligation by data-dependent control flow the checker cannot see
-/// [col-key-eligible].
+/// obligation by data-dependent control flow the checker cannot see.
 //
 // Kept on the old prelude: over the real std, the one `Set(h)` also reports
 // `implicit-resolve:no-fit` (no `hash` for `Handle`; its `eq` is not
 // reported again since 2026-10-30) and the variadic refusal beside the two
-// `linear-generics` errors, where a written `Set<Handle>` would be one
-// `col-key-eligible:key`: one mistake, several diagnostics (ROADMAP 0ar).
+// `linear-generics` errors: one mistake, several diagnostics (ROADMAP 0ar).
 #[test]
 fn a_linear_element_is_refused_by_the_instantiation_ban() {
     let ids = error_ids(
@@ -80,9 +78,9 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
     "export intrinsic type Map<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut\n",
-    "export intrinsic fn Set<T>(...elems: T[]) [] -> Set<T>\n",
-    "export intrinsic fn Mut Set<T>(...elems: T[]) [] -> Mut Set<T>\n",
-    "export intrinsic fn Map<K, V>(...entries: (K, V)[]) [] -> Map<K, V>\n",
+    "export intrinsic fn Set<T>(...elems: Array<T>) [] -> Set<T>\n",
+    "export intrinsic fn Mut Set<T>(...elems: Array<T>) [] -> Mut Set<T>\n",
+    "export intrinsic fn Map<K, V>(...entries: Array<(K, V)>) [] -> Map<K, V>\n",
     "export intrinsic fn add<T>(set: Mut Set<T>, elem: T) [] -> Bool => set: Mut, !elem\n",
     "export intrinsic fn size<T>(set: Set<T>) [] -> Int => set\n",
     "export intrinsic fn size<K, V>(map: Map<K, V>) [] -> Int => map\n",

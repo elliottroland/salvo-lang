@@ -220,6 +220,123 @@ fn runtime_modules_are_not_empty_and_are_generated_headers() {
     }
 }
 
+/// [rs-place] `Placed<M>` collapses the places of a generic body's `T` at
+/// each instantiation: an owned element's place is the path into its
+/// container, a stored place's (a position, a borrow, a Copy scalar) is
+/// the element itself, through a nested generic too; a body may write its
+/// container while it holds one; and a caller generic over its own `T`
+/// passes `Owned` unless its `T` takes the bound, when it passes its own
+/// marker.
+#[test]
+fn placed_collapses_places_at_each_instantiation() {
+    let driver = r#"
+use seq::{Owned, Placed, Stored};
+
+#[derive(Clone, Debug)]
+struct Player { hp: i32 }
+
+fn second<T: Placed<M>, M>(xs: &Vec<T>) -> Option<T::Place<usize>> {
+    if xs.len() > 1 { Some(T::place_in(xs, 1usize)) } else { None }
+}
+
+fn first<T: Placed<M>, M>(xs: &Vec<T>) -> Option<T::Place<usize>> {
+    if xs.is_empty() { None } else { Some(T::place_in(xs, 0usize)) }
+}
+
+fn dfirst<T: Placed<M>, M>(d: &std::collections::VecDeque<T>) -> Option<T::Place<usize>> {
+    if d.is_empty() { None } else { Some(T::place_in(d, 0usize)) }
+}
+
+// Every place of `xs`, handed on to a generic over the places themselves.
+fn all_places<T: Placed<M>, M>(xs: &Vec<T>) -> Vec<T::Place<usize>> {
+    (0..xs.len()).map(|i| T::place_in(xs, i)).collect()
+}
+
+fn last_of_places<T: Placed<M>, M>(xs: &Vec<T>) -> T::Place<usize> {
+    let ps: Vec<T::Place<usize>> = all_places::<T, M>(xs);
+    first::<T::Place<usize>, Stored>(&vec![ps[ps.len() - 1]]).unwrap()
+}
+
+// A body writing its container while it holds a place.
+fn bump_then_grow<T: Placed<M> + Clone, M>(xs: &mut Vec<T>, f: impl FnOnce(&mut T)) -> T::Place<usize> {
+    let at = T::place_in(&*xs, 0usize);
+    T::write(xs, at, f);
+    let again = xs[0].clone();
+    xs.push(again);
+    at
+}
+
+// An unbounded caller passes `Owned` and reads through the path.
+fn second_then<T: Clone>(xs: &Vec<T>, f: &mut dyn FnMut(&T) -> i32) -> i32 {
+    let p: usize = second::<T, Owned>(xs).unwrap();
+    f(&xs[p])
+}
+
+// A bounded caller answers the callee's place, so it passes its own marker.
+fn second_on<T: Placed<M>, M>(xs: &Vec<T>) -> Option<T::Place<usize>> {
+    second::<T, M>(xs)
+}
+
+// A bounded body using the callee's place as a path passes `Owned`, under
+// its own `Placed<M>` bound, and answers its own place of the path.
+fn second_kept<T: Placed<M>, M>(xs: &Vec<T>) -> Option<T::Place<usize>> {
+    let p: usize = second::<T, Owned>(xs)?;
+    Some(T::place_in(xs, p))
+}
+
+fn main() {
+    let mut squad = vec![Player { hp: 1 }, Player { hp: 9 }, Player { hp: 2 }];
+    // An owned element: a place in `squad`.
+    let h: usize = second::<Player, Owned>(&squad).unwrap();
+    squad[h].hp = 5;
+    println!("owned {} {}", h, squad[1].hp);
+    // A position: the stored one, a place in `squad`, not in `hurt`.
+    let hurt: Vec<usize> = vec![0, 2];
+    let p: usize = second::<usize, Stored>(&hurt).unwrap();
+    squad[p].hp = 7;
+    println!("position {} {}", p, squad[2].hp);
+    // A borrow: the borrow itself.
+    let names = vec!["a".to_string(), "bb".to_string()];
+    let ws: Vec<&String> = names.iter().collect();
+    let w: &String = first::<&String, Stored>(&ws).unwrap();
+    println!("borrow {}", w);
+    // A Copy scalar: the value.
+    let ns = vec![4, 5, 6];
+    let n: i32 = second::<i32, Stored>(&ns).unwrap();
+    println!("scalar {}", n);
+    // A deque of owned elements and one of positions.
+    let mut d: std::collections::VecDeque<Player> = std::collections::VecDeque::new();
+    d.push_back(Player { hp: 4 });
+    let dh: usize = dfirst::<Player, Owned>(&d).unwrap();
+    d[dh].hp = 40;
+    println!("deque owned {} {}", dh, d[0].hp);
+    let mut hd: std::collections::VecDeque<usize> = std::collections::VecDeque::new();
+    hd.push_back(2);
+    let dp: usize = dfirst::<usize, Stored>(&hd).unwrap();
+    squad[dp].hp = 70;
+    println!("deque position {} {}", dp, squad[2].hp);
+    // The collapse through a nested generic over the places.
+    let ps: Vec<usize> = all_places::<usize, Stored>(&hurt);
+    println!("nested {:?} {}", ps, last_of_places::<usize, Stored>(&hurt));
+    println!("nested owned {}", last_of_places::<Player, Owned>(&squad));
+    // A writing body holding a place.
+    let mut ints = vec![3];
+    let at: i32 = bump_then_grow::<i32, Stored>(&mut ints, |x| *x += 1);
+    let at2: usize = bump_then_grow::<Player, Owned>(&mut squad, |x| x.hp += 1);
+    println!("write {} {:?} {} {}", at, ints, at2, squad.len());
+    println!("callers {} {:?} {:?}", second_then(&squad, &mut |x: &Player| x.hp), second_on::<usize, Stored>(&hurt), second_on::<Player, Owned>(&squad));
+    println!("kept {:?} {:?}", second_kept::<usize, Stored>(&hurt), second_kept::<Player, Owned>(&squad));
+    let _ = (Player { hp: 0 }).clone();
+}
+"#;
+    run_runtime_program(
+        "placed",
+        &["seq.rs"],
+        driver,
+        "owned 1 5\nposition 2 7\nborrow a\nscalar 5\ndeque owned 0 40\ndeque position 2 70\nnested [0, 2] 2\nnested owned 2\nwrite 3 [3, 3] 0 4\ncallers 5 Some(2) Some(1)\nkept Some(2) Some(1)\n",
+    );
+}
+
 // ===== The scheduler's *behaviour* — asynchronous effect handlers' runtime
 // ([actor-kind] … [actor-watch]) =====
 //

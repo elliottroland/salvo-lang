@@ -25,7 +25,7 @@ struct Holder {
 fn describe(p: Person) -> Str => p {
     if p.surname is Str {
         // The narrowed field read unwraps.
-        //~ emits: let mut __narrowed_1 = p.surname.as_ref().unwrap();
+        //~ emits: let mut __narrowed__1_ = p.surname.as_ref().unwrap();
         return "${p.name} ${p.surname}"
     }
     return p.name
@@ -38,20 +38,20 @@ fn main() [use] -> None {
     let p = Person {name: "Cy", surname: "Ray", address: Mut Address {city: "Oslo"}}
     if p.address.city is Str {
         // So does a narrowed field *chain* read.
-        //~ emits: let mut __narrowed_3 = p.address.city.as_ref().unwrap();
+        //~ emits: let mut __narrowed__3_ = p.address.city.as_ref().unwrap();
         println("city ${p.address.city}")
     }
     let h = Holder {result: ok(3)}
     if h.result is Ok {
         // The narrowed wrapper-union field read uses the arm accessor.
-        //~ emits: let mut __narrowed_4 = match &h.result { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
+        //~ emits: let mut __narrowed__4_ = match &h.result { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
         println("ok ${h.result}")
     }
 }
 
 //--- narrowed_field_operand_unwraps
-// [flow-place] [op-no-none] A narrowed field is usable as an *operand*,
-// which the optional-strictness rules used to reject outright.
+// [flow-place] A narrowed field is usable as an *operand* at its narrowed
+// type, which the optional-strictness rules used to reject outright.
 // [flow-place] [rs-option] The operand read unwraps the `Option`; Rust has
 // no smart cast to lean on, so this is the same lowering everywhere.
 struct Reading {
@@ -63,7 +63,7 @@ fn main() [use] -> None {
     use StdConsole
     let r = Reading {label: "temp", value: 21}
     if r.value is Int {
-        //~ emits: let mut __narrowed_3 = r.value.unwrap();
+        //~ emits: let mut __narrowed__3_ = r.value.unwrap();
         println("${r.label}: ${r.value + 1}")
     }
     let empty = Reading {label: "none"}
@@ -89,7 +89,7 @@ fn main() [use] -> None {
     println("${nested.1.0} ${nested.1.1}")
     let maybe: (Str?, Int) = ("here", 5)
     if maybe.0 is Str {
-        //~ emits: let mut __narrowed_3 = maybe.0.as_ref().unwrap();
+        //~ emits: let mut __narrowed__3_ = maybe.0.as_ref().unwrap();
         println("some ${maybe.0} ${maybe.1 + 1}")
     } else {
         println("none")

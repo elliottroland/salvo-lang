@@ -11,7 +11,7 @@
 // wheel and its `OnceLock`-bound host, and the host scheduler has no timer
 // machinery left to call.
 //~ emits(std/time.rs): after_nanos(
-//~ emits(std/runtime/timers.rs): fn __module_use0() -> &'static
+//~ emits(std/runtime/timers.rs): fn __module_use0_() -> &'static
 //~ emits(std/runtime/timers.rs): std::sync::OnceLock
 // The host scheduler keeps no timers.
 //~ !emits(scheduler.rs): salvo_after

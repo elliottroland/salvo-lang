@@ -8,13 +8,13 @@ pub struct Instant {
     pub nanos: i64,
 }
 
-impl crate::wire::__Wire for Instant {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.nanos, out);
+impl crate::wire::__Wire_ for Instant {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            nanos: crate::wire::__Wire::__dec(r)?,
+            nanos: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }

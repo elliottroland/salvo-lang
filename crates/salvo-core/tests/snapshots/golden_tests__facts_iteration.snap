@@ -30,8 +30,8 @@ describe_container(List<Int>) -> None@main
   25:5    `println("1. string: ${lett…`  None  -> std.core.console::println(Str)  [passes Console (param)]
   25:13   `"1. string: ${letters}"`      Str
   25:27   `letters`                      Mut Str #{as Str}
-  27:9    `arr`                          Int[]
-  27:15   `array_of(10, 20, 30)`         Int[]  -> std.core.array::array_of
+  27:9    `arr`                          Mut Array<Int>
+  27:15   `array_of(10, 20, 30)`         Mut Array<Int>  -> std.core.array::array_of
   27:24   `10`                           Int
   27:28   `20`                           Int
   27:32   `30`                           Int
@@ -39,7 +39,7 @@ describe_container(List<Int>) -> None@main
   28:22   `0`                            Int
   29:5    `for n in arr {…`              None
   29:9    `n`                            Int
-  29:14   `arr`                          Int[]
+  29:14   `arr`                          Mut Array<Int>
   30:22   `from_array + n`               Int  -> std.core.basic::plus(Int, Int)
   30:22   `from_array`                   Int
   30:35   `n`                            Int
@@ -145,7 +145,7 @@ halving_from_ten() -> Mut Halving@main
   113:20  `10`                           Int
 iter(Bag) -> Mut BagIter@main
   126:6   `fn iter(bag: Bag) -> Emitt…`  Never
-  126:6   `fn iter(bag: Bag) -> Emitt…`  Mut BagIter
+  126:6   `fn iter(bag: Bag) -> Emitt…`  Mut BagIter(bag)
   126:6   `fn iter(bag: Bag) -> Emitt…`  Bag
   126:14  `bag`                          Bag
   128:19  `0`                            Int
@@ -155,7 +155,7 @@ next(Mut BagIter) -> Emitted Int | Finished@main
   130:9   `e`                            Int?
   130:13  `get(bag.items, at)`           Int?  -> std.core.list::get(List<T>, Int)  [view of arg 0]
   130:17  `bag.items`                    List<Int>
-  130:17  `bag`                          proj Bag
+  130:17  `bag`                          Bag in __p_
   130:28  `at`                           Int
   131:5   `if e is None {…`              None
   131:8   `e is None`                    Bool  [test None]
@@ -264,7 +264,7 @@ first(Mut #0) -> Int@main
   202:13  `1`                            Int
 main() -> None@main
   208:9   `xs`                           NonEmpty List<Int>
-  208:14  `List(1, 2, 3, 4)`             NonEmpty List<Int>  -> std.core.list::List(T, T[])
+  208:14  `List(1, 2, 3, 4)`             NonEmpty List<Int>  -> std.core.list::List(T, Array<T>)
   208:19  `1`                            Int
   208:22  `2`                            Int
   208:25  `3`                            Int
@@ -311,7 +311,7 @@ main() -> None@main
   228:57  `halving_from_ten()`           Mut Halving  -> main::halving_from_ten
   232:9   `bag`                          Bag
   232:15  `Bag { items: List(7, 8) }`    Bag
-  232:28  `List(7, 8)`                   NonEmpty List<Int>  -> std.core.list::List(T, T[])
+  232:28  `List(7, 8)`                   NonEmpty List<Int>  -> std.core.list::List(T, Array<T>)
   232:33  `7`                            Int
   232:36  `8`                            Int
   233:5   `for n in bag {…`              None
@@ -381,22 +381,22 @@ main() -> None@main
   261:56  `odd`                          Mut List<Int> #{as List<Int>}
   261:75  `total`                        Int
   263:9   `words`                        NonEmpty List<Str>
-  263:17  `List("ann", "bo", "carol")`   NonEmpty List<Str>  -> std.core.list::List(T, T[])
+  263:17  `List("ann", "bo", "carol")`   NonEmpty List<Str>  -> std.core.list::List(T, Array<T>)
   263:22  `"ann"`                        Str
   263:29  `"bo"`                         Str
   263:35  `"carol"`                      Str
   264:9   `lengths`                      Mut List<Int>
   264:19  `map(iter(words), (w) -> si…`  Mut List<Int>  -> std.core.seq::map(Mut It, (T) [E] -> U)  [passes ]
-  264:23  `iter(words)`                  Mut ListIter<Str>  -> std.core.list::iter  [holds arg 0]
+  264:23  `iter(words)`                  Mut ListIter<Str>(words)  -> std.core.list::iter  [holds arg 0]
   264:28  `words`                        NonEmpty List<Str>
-  264:36  `(w) -> size(w)`               (proj Str) -> Int  [stands for ]
-  264:37  `w`                            proj Str
+  264:36  `(w) -> size(w)`               (Str in words) -> Int  [stands for ]
+  264:37  `w`                            Str in words
   264:43  `size(w)`                      Int  -> std.core.string::size
-  264:48  `w`                            proj Str #{as Str}
+  264:48  `w`                            Str in words #{as Str}
   265:5   `println("5. lengths: ${red…`  None  -> std.core.console::println(Str)  [passes Console (use 206:5)]
   265:13  `"5. lengths: ${reduce(iter…`  Str
   265:28  `reduce(iter(lengths), 0, (…`  Int  -> std.core.seq::reduce(Mut It, A, (A, T) [E] -> A)  [passes ]
-  265:35  `iter(lengths)`                Mut ListIter<Int>  -> std.core.list::iter  [holds arg 0]
+  265:35  `iter(lengths)`                Mut ListIter<Int>(lengths)  -> std.core.list::iter  [holds arg 0]
   265:40  `lengths`                      Mut List<Int> #{as List<Int>}
   265:50  `0`                            Int
   265:53  `(acc, n) -> acc + n`          (Int, Int) -> Int  [stands for ]
@@ -408,8 +408,8 @@ main() -> None@main
   269:9   `word`                         Str
   269:16  `"iteration"`                  Str
   270:9   `vowels`                       Mut List<Char>
-  270:18  `filter(iter(word), (c) -> …`  Mut List<Char>  -> std.core.seq::filter(Mut It, (T) [E] -> Bool)  [passes , holds arg 0]
-  270:25  `iter(word)`                   Mut StrIter  -> std.core.string::iter  [holds arg 0]
+  270:18  `filter(iter(word), (c) -> …`  Mut List<Char>  -> std.core.seq::filter(Mut It, (T) [E] -> Bool)  [passes ]
+  270:25  `iter(word)`                   Mut StrIter(word)  -> std.core.string::iter  [holds arg 0]
   270:30  `word`                         Str
   270:37  `(c) -> c == 'i' || c == 'o…`  (Char) -> Bool  [stands for ]
   270:38  `c`                            Char

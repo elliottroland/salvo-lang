@@ -12,11 +12,11 @@ fn fold_eq(a: Str, b: Str) [] -> Bool => a, b {
 }
 
 // Adds through a generic fn: the identity arrives forwarded, not resolved here.
-fn add_generic<T>(s: Mut Set<T>(?hash, ?eq), x: T) [] -> Bool => s: Mut, !x {
+fn add_generic<T !canbe Mut>(s: Mut Set<T>(?hash, ?eq), x: T) [] -> Bool => s: Mut, !x {
     return add(s, x)
 }
 
-fn contains_generic<T>(s: Set<T>(?hash, ?eq), x: T) [] -> Bool => s, x {
+fn contains_generic<T !canbe Mut>(s: Set<T>(?hash, ?eq), x: T) [] -> Bool => s, x {
     return contains(s, x)
 }
 

@@ -13,7 +13,7 @@ fn spend(t: Ticket) [] -> None => !t {
 }
 
 // Reads every ticket, then ends the array.
-fn total(...ts: Ticket[]) [] -> Int => !ts {
+fn total(...ts: Array<Ticket>) [] -> Int => !ts {
     let n = 0
     for t in ts {
         n = n + t.id
@@ -23,7 +23,7 @@ fn total(...ts: Ticket[]) [] -> Int => !ts {
 }
 
 // Moves the tickets into a list the caller owns.
-fn collect(into: Mut List<Ticket>, ...ts: Ticket[]) [] -> None => into: Mut, !ts {
+fn collect(into: Mut List<Ticket>, ...ts: Array<Ticket>) [] -> None => into: Mut, !ts {
     into.append(ts)
 }
 

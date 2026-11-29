@@ -190,7 +190,7 @@ answer for itself.
 | `reach.rs` | which modules does the program use? which fn does each call resolve to (`resolved_fn_keys`)? |
 | `features.rs` | does the program need the scheduler / the wire codecs? |
 | `param_mode.rs` | is a parameter moved in, lent, or lent mutably? |
-| `mut_lends.rs` | does a written return type mint a mutable handle into an argument? |
+| `mut_lends.rs` | does a written return type answer a writable projection (a position) into an argument? |
 | `copyplan.rs` | what does `copy(x)` duplicate, for a value of this type? |
 | `naming.rs`, `effects.rs` | the emitted name of an overloaded fn or effect member |
 | `abi.rs`, `platform.rs` | what a host project must see; platform handlers/fns/types |
@@ -199,6 +199,18 @@ answer for itself.
 protocol hashes), `deadlock.rs` (actor cycle check), `route.rs`. Effect aliases and
 prerequisites are expanded by the checker where an effect list is lowered
 (`expand_effect_refs` in `check.rs`).
+
+**Where roots live** (the roots-in-types build, COMPLETED.md "Design
+record: the roots-in-types build"; grep the names, line numbers drift):
+
+| piece | where |
+|---|---|
+| a projection's roots | `types.rs`: `Qual.links` on the one `proj`/`ref` qual (outermost link first), `Ty::Link` (one of), `Ty::Named.roots` (a struct's roots), `Ty::RootSlot` (`?r`, signatures), `Ty::RootParam` (a fn type's own parameter, `#i`), `Ty::RootedVar` (`It(?i)`); `roots_of`, `normalize_chain` (collapse), `links_fit`/`chain_fits`, `TEMP_ROOT_BASE` (a temporary's root); `==`/`Hash` link-blind, `same_with_links` exact, `same_repr` and `key_display` for representation and keys |
+| slots in the syntax | `salvo-syntax`: `roots.rs` (slot occurrences, `own_slot_quals`, `root_params`, `without_own_slots`; no lowering since WP-D), `positions.rs` (`ref`, a projection rendered as a position) |
+| binding slots | `check.rs`: `unify` (root substitution beside the type one), `record_root_bindings` (`Checked::root_bindings`), `substitute_links` |
+| flow precision | `check.rs`: `FateLink`, `links_for_value` (the link-level collapse), `cut_links_to_type`, `check_link_coverage` (`proj-root-subst:uncovered`), `refuse_rootless_written` ([proj-body-roots]); `ir/flow.rs` poisoning and `proj?`'s `probe` |
+| facts read off signatures | `check::hands_out_places`, `ir/sig.rs` (`slot_over`, `field_root_slots`) |
+| Rust | `ir_emit/slots.rs` (`read_slots`, `Slotted`), `rooted.rs` ([rs-canbe-proj]), `generic_proj.rs`, `placed.rs` ([rs-place]), `mixed.rs` ([rs-mixed-arg]), `views.rs`, `bundle.rs`; Kotlin erases links |
 
 ## 4. The `Checked` tables: the checker's output
 
@@ -356,7 +368,7 @@ Result, Rust:
 
 ```rust
 pub fn bumped(b: &mut Box) -> i32 { … }
-pub fn label(s: &String, n: i32) -> String { … }   // n: scalar, by value
+pub fn label(s: &str, n: i32) -> String { … }      // n: scalar, by value
 pub fn consume(items: Vec<i32>) -> i32 { … }       // moved
 ```
 
@@ -378,7 +390,7 @@ Rust's `format!` borrows every argument until it returns, so `b.n` (a borrow of
 `b`) collides with `bumped(&mut b)` (E0502). The Rust emitter hoists the read:
 
 ```rust
-println(&console, &({ let __r1 = b.n; format!("1. {} {}", __r1, bumped(&mut b)) }));
+println(&console, &({ let __r1_ = b.n; format!("1. {} {}", __r1_, bumped(&mut b)) }));
 ```
 
 Where that lives: `plan_read_hoists` (and `plan_call_hoists`,
@@ -394,7 +406,7 @@ self.plan_read_hoists(&all, &holds, &mut_here)   // → the `let` lines
 ```
 
 and records each hoisted sibling in `hoisted_reads: HashMap<Key, String>`
-(span → `"__r1"`), which the rendering paths consult so the hoisted read
+(span → `"__r1_"`), which the rendering paths consult so the hoisted read
 appears as the local. The same machinery handles line 2 (`label(b.tag,
 bumped(b))`, where the read is a borrowed argument and the hoist is a clone).
 
@@ -428,7 +440,7 @@ pub fn copy_plan(symbols: &Symbols<'_>, ty: &Ty) -> Option<CopyPlan>
 
 `List<Int>` is immutable all the way down, so Kotlin's plan is `Identity` and the
 copy is the same object. For `List<Mut Node>` it would be `Elements` over a
-`Recur`, and Kotlin would call a generated `__copyMut_Node`.
+`Recur`, and Kotlin would call a generated `__copyMut_Node_`.
 
 ### 5.5 Reading `xs` at `consume(xs)`
 
@@ -491,10 +503,10 @@ pub struct Countdown { pub from: i32, pub at: i32 }
 pub fn countdown(from: i32) -> Countdown {
     return Countdown { from: from, at: from };     // the "minter"
 }
-pub fn next(__p: &mut Countdown) -> Union2<i32, Finished> {   // your body
-    if __p.at <= 0 { return Union2::<i32, Finished>::U2(finished()); }
-    __p.at = i32::wrapping_sub(__p.at, 1);
-    return Union2::<i32, Finished>::U1(emitted(i32::wrapping_add(__p.at, 1)));
+pub fn next(__p_: &mut Countdown) -> Union2<i32, Finished> {   // your body
+    if __p_.at <= 0 { return Union2::<i32, Finished>::U2(finished()); }
+    __p_.at = i32::wrapping_sub(__p_.at, 1);
+    return Union2::<i32, Finished>::U1(emitted(i32::wrapping_add(__p_.at, 1)));
 }
 ```
 
@@ -505,18 +517,18 @@ subject (`Key::FOR_NEXT`/`FOR_ITER`), with what the loop needs beyond them in
 `for_drivers` [iter-for]:
 
 ```rust
-let mut __loop1_pass = countdown(3);
-while let Union2::U1(mut x) = next(&mut __loop1_pass) {
+let mut __loop1_pass_ = countdown(3);
+while let Union2::U1(mut x) = next(&mut __loop1_pass_) {
     println(&console, &(format!("4. {}", x)));
 }
 ```
 
 ```kotlin
-var __loop1_pass = countdown(3)
+var __loop1_pass_ = countdown(3)
 while (true) {
-    val __loop1_step = next(__loop1_pass)
-    if (__loop1_step !is Union2.U1<Int, Finished>) { break }
-    val x = __loop1_step.value
+    val __loop1_step_ = next(__loop1_pass_)
+    if (__loop1_step_ !is Union2.U1<Int, Finished>) { break }
+    val x = __loop1_step_.value
     …
 }
 ```
@@ -542,8 +554,7 @@ pub struct Reach {
 ```
 
 `emit_util.rs` is a bag of shared helpers (23 walkers at the last count):
-collecting mutated names, finding `is` bindings, rebuilding collection literals
-as constructor calls (`literal_as_call`), the ABI item names, and
+collecting mutated names, finding `is` bindings, the ABI item names, and
 `checker_refs`: the set of names a module refers to (its source, the fns the
 checker resolved, the type names in `expr_ty`), which both backends use to
 write their imports.
@@ -551,7 +562,7 @@ write their imports.
 Two small mechanisms the emitters register with:
 
 * `imports::note(name)`: an emitter calls it where it *synthesizes* a name the
-  checker never saw (`__Actor_H`, a union struct, `..._qualifies`), so the
+  checker never saw (`__Actor_H_`, a union struct, `..._qualifies`), so the
   module's import plan includes it.
 * `salvo_core::features::module_features`: does this module need the
   scheduler or the wire codecs? The emitters OR the answers over all emitted
@@ -601,7 +612,7 @@ What is in the Rust emitter purely because of rustc:
 * The hoists.
 * `ty_is_concrete` (a generic `T` might be `Copy` after monomorphization).
 * `&&T` avoidance (a `clone` of a reference).
-* The `__loc` twins (a lent mutable result is a locator index, re-applied to
+* The `__loc_` twins (a lent mutable result is a locator index, re-applied to
   the container at each use).
 
 ## 8. The Kotlin emitter
@@ -609,7 +620,7 @@ What is in the Rust emitter purely because of rustc:
 Similar skeleton, far less state. Kotlin has no ownership to render:
 
 * parameters are passed by reference; `PassMode` is ignored;
-* `copy` renders core's plan (`render_copy`), and generates `__copy_Name` for a
+* `copy` renders core's plan (`render_copy`), and generates `__copy_Name_` for a
   struct that holds itself;
 * the throw signal, byte buffers and ordered-struct comparison are Kotlin's own
   runtime pieces (`needs_throw`, `needs_bytes`, `needs_compare`);
@@ -722,7 +733,7 @@ let a third backend be short. It is not this round.
 4. **Byte-identical, or changing?** You said unify now for behaviours. For the
    hoist pass I would keep the Rust output identical while moving the logic, then
    change output in separate commits. Confirm.
-5. **Order.** Demand table → hoist pass → `fn` variants (the `__loc` twins are a
+5. **Order.** Demand table → hoist pass → `fn` variants (the `__loc_` twins are a
    rewrite too) → value-position helpers → consider the IR.
 
 A note on language: nothing here needs a language-design decision. The one

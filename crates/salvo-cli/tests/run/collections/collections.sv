@@ -16,14 +16,15 @@ fn main() [use] -> None {
     println("total length: ${n}")
 
     let m = Map(("one", 1), ("two", 2), ("three", 3))
-    for k in iter(m) {
-        let v = get(m, k)
-        if v is Int {
-            println("${k} -> ${v}")
-        }
+    for { key, value } in iter(m) {
+        println("${key} -> ${value}")
     }
-    println("keys: ${to_str(keys(m))}")
-    let total: Int = reduce(iter(m), 0, (acc, k) -> acc + size(k))
+    let ks: Mut List<Str> = Mut List()
+    for k in m.keys() {
+        add(ks, k)
+    }
+    println("keys: ${to_str(ks)}")
+    let total: Int = reduce(m.keys(), 0, (acc, k) -> acc + size(k))
     println("key length total: ${total}")
 
     let empty: Set<Int> = Set()

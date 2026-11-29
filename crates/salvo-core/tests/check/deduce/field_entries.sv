@@ -31,15 +31,14 @@ fn spares_a_disjoint_field(e: Mut Entity) [] -> Int => e.hp: Mut {
     return size(rings)
 }
 
-// [deduce-field] Rung ⑤ v2: a **contents** mutation of the field spares a
-// handle to the *container itself* — its storage is still there — while a
-// derivation reaching **into** the contents falls, because an element may be
-// gone. The `crosses` bit is what tells the two apart, and it cannot be read
-// off the path: `first(e.rings)` records `[.rings]` exactly as `e.rings`
-// does.
-fn spares_the_container(e: Mut Entity) [] -> Int => e.rings: Mut {
+// [deduce-field] [proj-local] A **contents** mutation of the field through
+// its owner ends a view of the *container itself*, as it ends a derivation
+// reaching **into** the contents: every write through the owner ends the
+// views of what it writes.
+fn ends_the_container(e: Mut Entity) [] -> Int => e.rings: Mut {
     let rings = e.rings
     shrink(e)
+    //~ error[fate-poison:shared-root]
     return size(rings)
 }
 

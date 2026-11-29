@@ -300,7 +300,7 @@ fn main() [use] {
   describing what a function does to its parameters and what its result
   borrows of them; whatever it leaves unsaid is inferred from the body. The
   ownership contract for the Rust backend, and the one place Salvo states a
-  borrow: `proj(list) T` returns an element without copying it, a
+  borrow: `T in list` returns an element without copying it, a
   struct with `proj` fields is a view, and a copy happens only where the
   program writes `copy`.
 - **Files and streams**: `std`'s filesystem is the whole language in one

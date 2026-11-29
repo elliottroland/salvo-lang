@@ -117,7 +117,7 @@ handler Working() for Work {
 // [assert-op] The postfix `!` assertion is gone (2026-10-20): `first(xs)!`
 // is a parse error that names the replacements.
 fn f(xs: List<Int>) -> None {
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     //~ error[assert-op:postfix-bang]
     let _x = first(xs)! + 1
 }
@@ -184,13 +184,13 @@ fn f(y: Int) {
 
 // ===== Literals [col-no-literal] [type-literal] =====
 
-//--- a_bare_brace_is_not_a_literal
-// [col-no-literal] [struct-lit-shorthand] Without a type name, a bare
-// `{ x }` is neither a struct literal nor a lambda: it was a set literal,
-// and collection literals are retired.
-fn f() {
-    //~ error[col-no-literal:brace-literal]
+//--- a_bare_brace_is_a_block
+// [col-no-literal] [struct-lit-shorthand] [expr-block] Without a type name, a
+// bare `{ x }` is no struct literal (and there are no collection literals):
+// it is a block whose value is `x`.
+fn f(x: Int) -> Int {
     let s = { x }
+    return s
 }
 
 //--- a_float_cannot_be_a_literal_type
@@ -228,7 +228,7 @@ fn f(x: Str?) {
     if x is Str ...
     //~ error[syntax-expected:expression]
     //~ error[expr-terminal-scope:terminal-if-elif]
-    //~ error[col-no-literal:brace-literal]
+    //~ error[stmt-line:same-line]
     elif false {
     }
 }

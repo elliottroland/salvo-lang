@@ -34,6 +34,16 @@ use std::fmt;
 /// them. No part of `==`, `Hash` or `Ord` either, so a phase after the parse
 /// cannot tell `(x)` from `x`, and a tree compared with its printing is the
 /// same tree whatever parentheses it was written with.
+///
+/// [call-union-arms] `copy` tells apart the copies of one call, operator or
+/// field read the checker makes to dispatch it over a union operand's arms
+/// (`desugar::dispatch_when`): 0 for every node of a tree, `n` for the copy
+/// made for the `n`th arm, and for a node inside another's copy both
+/// numbers (`Span::in_copy`). It is identity, as `expn` is for a comptime
+/// copy, so it takes part in `==`, `Hash` and `Ord` (the IR's facts keyed by
+/// span tell the copies apart), and the checker's fact key carries it; the
+/// copies keep the node's range and expansion, so a diagnostic about one
+/// lands where the node is written.
 #[derive(Clone, Copy)]
 pub struct Span {
     pub start: u32,
@@ -49,6 +59,10 @@ pub struct Span {
     pub file: u32,
     /// [expr-group] The grouping parentheses written around the node.
     pub parens: u8,
+    /// [call-union-arms] Which per-arm copy of a dispatched node holds it:
+    /// 0 for the tree's own nodes; a copy made inside another copy composes
+    /// the two (`Span::in_copy`).
+    pub copy: u32,
 }
 
 /// [node-id] The `node` of a span no numbered node holds.
@@ -59,13 +73,13 @@ pub const NO_FILE: u32 = u32::MAX;
 
 impl PartialEq for Span {
     fn eq(&self, other: &Self) -> bool {
-        (self.start, self.end, self.expn) == (other.start, other.end, other.expn)
+        (self.start, self.end, self.expn, self.copy) == (other.start, other.end, other.expn, other.copy)
     }
 }
 impl Eq for Span {}
 impl std::hash::Hash for Span {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        (self.start, self.end, self.expn).hash(state)
+        (self.start, self.end, self.expn, self.copy).hash(state)
     }
 }
 impl Default for Span {
@@ -76,7 +90,7 @@ impl Default for Span {
 
 impl Span {
     pub fn new(start: u32, end: u32) -> Self {
-        Span { start, end, expn: 0, node: NO_NODE, file: NO_FILE, parens: 0 }
+        Span { start, end, expn: 0, node: NO_NODE, file: NO_FILE, parens: 0, copy: 0 }
     }
 
     /// [node-id] Whether a numbered node holds this span.
@@ -85,7 +99,7 @@ impl Span {
     }
 
     /// The smallest span covering both `self` and `other`, in `self`'s
-    /// expansion. Not a node's.
+    /// expansion (and per-arm copy). Not a node's.
     pub fn to(self, other: Span) -> Span {
         Span {
             start: self.start.min(other.start),
@@ -94,18 +108,50 @@ impl Span {
             node: NO_NODE,
             file: NO_FILE,
             parens: 0,
+            copy: self.copy,
         }
     }
 
-    /// Another range of the code `self` is in: the same expansion. Not a
-    /// node's.
+    /// Another range of the code `self` is in: the same expansion (and the
+    /// same per-arm copy). Not a node's.
     pub fn at(self, start: u32, end: u32) -> Span {
-        Span { start, end, expn: self.expn, node: NO_NODE, file: NO_FILE, parens: 0 }
+        Span { start, end, expn: self.expn, node: NO_NODE, file: NO_FILE, parens: 0, copy: self.copy }
     }
 
     /// [node-origin] The same range, copied by expansion `expn` (0: as written).
     pub fn in_expansion(self, expn: u32) -> Span {
         Span { expn, ..self }
+    }
+
+    /// [call-union-arms] The most copies one dispatched node gets (over all
+    /// the operands tried), and how deep copies nest: a copy's number holds
+    /// each enclosing copy's.
+    pub const COPY_ARMS: u32 = 63;
+    pub const COPY_DEPTH: u32 = 5;
+
+    /// [call-union-arms] The same node in copy `n` (from 1, at most
+    /// [`Span::COPY_ARMS`]) of a dispatched node: the copy it is already in
+    /// stays part of the number, so copies of a node inside another
+    /// dispatch's copies are apart from each other's.
+    pub fn in_copy(self, n: u32) -> Span {
+        debug_assert!((1..=Self::COPY_ARMS).contains(&n) && self.copy_depth() < Self::COPY_DEPTH, "[call-union-arms] copy out of range");
+        Span { copy: self.copy * (Self::COPY_ARMS + 1) + n, ..self }
+    }
+
+    /// [call-union-arms] How many per-arm copies the node is nested in.
+    pub fn copy_depth(self) -> u32 {
+        let (mut c, mut d) = (self.copy, 0);
+        while c != 0 {
+            c /= Self::COPY_ARMS + 1;
+            d += 1;
+        }
+        d
+    }
+
+    /// [call-union-arms] The same range as written, in no per-arm copy: what
+    /// a reader that places a node in its file (the language server) reads.
+    pub fn uncopied(self) -> Span {
+        Span { copy: 0, ..self }
     }
 
     /// [expr-group] The same span inside one more pair of parentheses.
@@ -166,11 +212,12 @@ impl PartialOrd for Span {
 
 impl Ord for Span {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.order_key().cmp(&other.order_key())
+        (self.order_key(), self.copy).cmp(&(other.order_key(), other.copy))
     }
 }
 
-/// `12..15`, `12..15#3` when an expansion copied it, and inside the
+/// `12..15`, `12..15#3` when an expansion copied it, `12..15@2` in a `?.`
+/// link's copy for its second kept arm, and inside the
 /// parentheses written around the node, `((12..15))` [expr-group].
 impl fmt::Debug for Span {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -181,6 +228,9 @@ impl fmt::Debug for Span {
             write!(f, "{}..{}", self.start, self.end)?;
         } else {
             write!(f, "{}..{}#{}", self.start, self.end, self.expn)?;
+        }
+        if self.copy != 0 {
+            write!(f, "@{}", self.copy)?;
         }
         for _ in 0..self.parens {
             f.write_str(")")?;

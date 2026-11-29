@@ -37,7 +37,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 for (q, m) in quals {
                     // A claim's key is its name in its own module's package.
                     let q = salvo_core::typekey::plain(q);
-                    out.push_str(&format!("{pad}if (!{}.{q}_qualifies({v})) {}\n", kotlin_package(m), fail(format!("was \u{1}, which is not `{q}`"))));
+                    out.push_str(&format!("{pad}if (!{}.{q}_qualifies_({v})) {}\n", kotlin_package(m), fail(format!("was \u{1}, which is not `{q}`"))));
                 }
                 if let Some(inner) = inner {
                     out.push_str(&self.boundary_check(inner, v, what, indent));
@@ -45,12 +45,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 out
             }
             C::Elems(inner) => {
-                let e = format!("__e{d}");
+                let e = format!("__e{d}_");
                 let body = self.boundary_check(inner, &e, what, indent + 1);
                 format!("{pad}for ({e} in {v}) {{\n{body}{pad}}}\n")
             }
             C::Entries(k, val) => {
-                let (kn, vn) = (format!("__k{d}"), format!("__v{d}"));
+                let (kn, vn) = (format!("__k{d}_"), format!("__v{d}_"));
                 let mut body = String::new();
                 if let Some(k) = k {
                     body.push_str(&self.boundary_check(k, &kn, what, indent + 1));
@@ -69,7 +69,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let stars = vec!["*"; *arity].join(", ");
                 let mut out = format!("{pad}when ({v}) {{\n");
                 for (i, ty, inner) in arms {
-                    let a = format!("__a{d}_{i}");
+                    let a = format!("__a{d}_{i}_");
                     let kt = self.ty(ty);
                     let body = self.boundary_check(inner, &a, what, indent + 2);
                     out.push_str(&format!(
@@ -83,7 +83,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             C::Struct { fields, .. } => {
                 let mut out = String::new();
                 for (field, inner) in fields {
-                    let f = format!("__f{d}_{}", kt_ident(field).trim_matches('`'));
+                    let f = format!("__f{d}_{}_", kt_ident(field).trim_matches('`'));
                     out.push_str(&format!("{pad}val {f} = {v}.{}\n", kt_ident(field)));
                     out.push_str(&self.boundary_check(inner, &f, what, indent));
                 }
@@ -92,7 +92,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             C::Tuple { elems, .. } => {
                 let mut out = String::new();
                 for (i, inner) in elems {
-                    let t = format!("__t{d}_{i}");
+                    let t = format!("__t{d}_{i}_");
                     out.push_str(&format!("{pad}val {t} = {v}.{}\n", tuple_field(*i)));
                     out.push_str(&self.boundary_check(inner, &t, what, indent));
                 }
@@ -114,7 +114,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.s.union_sizes.insert(set.arity);
             let ret = self.ty(&set.union);
             for name in &set.dropped {
-                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `Union{}.Uk(…)`\n", kt_ident(name), set.arity));
+                out.push_str(&format!("    // no `{}`: two arms would share the name; build them as `salvo.Union{}.Uk(…)`\n", kt_ident(name), set.arity));
             }
             for f in &set.arms {
                 if seen.contains(&f.name) {

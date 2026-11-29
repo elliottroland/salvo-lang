@@ -36,7 +36,7 @@ fn main() [use] -> None {
     println("${p.name} ${q.name}")
     let arr = array_of(1, 2)
     // Arrays are index-assignable without `Mut`, so they copy for real.
-    //~ emits: : Array<Int> = arr.copyOf()
+    //~ emits: : MutableList<Int> = arr.toMutableList()
     let brr = copy(arr)
     brr[0] = 9
     println("${arr[0]} ${brr[0]}")
@@ -51,7 +51,7 @@ fn main() [use] -> None {
 fn main() [use] -> None {
     use StdConsole
     let m = Mut Map(("a", Mut List(1)))
-    //~ emits: = m.copy { __c -> __c.toMutableList() }
+    //~ emits: = m.copy { __c_ -> __c_.toMutableList() }
     let n = copy(m)
     println("${size(n)}")
 }
@@ -149,11 +149,11 @@ fn main() [use] {
     let xs: List<Mut Counter> = List(Mut Counter { n: 1 })
     //~ emits: .map { __c
     let ys = copy(xs)
-    let e = at(xs, 0) ?: unreachable!()
+    let e = get(xs, 0) ?: unreachable!()
     e.n = 5
     println("${(get(xs, 0) ?: unreachable!()).n} ${(get(ys, 0) ?: unreachable!()).n}")
     let ls = Mut List(Mut List(1))
     let ms = copy(ls)
-    add(at(ls, 0) ?: unreachable!(), 2)
+    add(get(ls, 0) ?: unreachable!(), 2)
     println("${size(get(ls, 0) ?: unreachable!())} ${size(get(ms, 0) ?: unreachable!())}")
 }

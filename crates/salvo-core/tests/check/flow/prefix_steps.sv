@@ -261,7 +261,7 @@ fn a_step_in_an_elif(s: Str, n: Int) [] -> None => s, n {
 
 // A mutation on the right ends the claim about the list it mutates; a
 // field path the right side steps loses its fact too.
-fn writes_on_the_right(xs: Mut List<Int>, scan: Mut Scan, n: Int) [] -> None => xs: Mut, scan: Mut, n {
+fn writes_on_the_right(xs: Mut List<Int>, scan: Mut Scan(?r), n: Int) [] -> None => xs: Mut, scan: Mut, n {
     let i = 0
     if i is Idx(xs) && remove_last(xs) is Int {
         //~ type[Int]
@@ -346,12 +346,12 @@ fn a_claim_about_another_string(s: Str, t: Str) [] -> None => s, t {
 }
 
 // A field path narrows as a variable does.
-struct Scan canbe Mut {
-    str: proj Str
+struct Scan(r) canbe Mut {
+    str: Str in r
     pos: Int
 }
 
-fn a_field_path(scan: Mut Scan) [] -> None => scan: Mut {
+fn a_field_path(scan: Mut Scan(?r)) [] -> None => scan: Mut {
     while ++scan.pos is Idx(scan.str) {
         //~ type[Idx(scan.str) Int]
         type?(scan.pos)
@@ -364,12 +364,12 @@ fn a_field_path(scan: Mut Scan) [] -> None => scan: Mut {
 
 // The demo's shape: a cursor whose index is claimed, destructured, and
 // stepped by the loop's test.
-struct Cursor canbe Mut {
-    str: proj Str
+struct Cursor(r) canbe Mut {
+    str: Str in r
     pos: Idx(str) Int
 }
 
-fn next_word(cursor: Mut Cursor) [] -> Int => cursor {
+fn next_word(cursor: Mut Cursor(?r)) [] -> Int => cursor {
     let { str, pos } = cursor
     let n = 0
     while ++pos is Idx(str) {
@@ -386,7 +386,7 @@ fn next_word(cursor: Mut Cursor) [] -> Int => cursor {
 
 // The field itself keeps its declared claim, so a step of it is refused, as
 // `cursor.pos = cursor.pos + 1` is, test or no test.
-fn the_claimed_field_is_not_stepped(cursor: Mut Cursor) [] -> None => cursor: Mut {
+fn the_claimed_field_is_not_stepped(cursor: Mut Cursor(?r)) [] -> None => cursor: Mut {
     //~ error[var-no-widen:assign-mismatch]
     if ++cursor.pos is Idx(cursor.str) {
         let _c = at(cursor.str, cursor.pos)

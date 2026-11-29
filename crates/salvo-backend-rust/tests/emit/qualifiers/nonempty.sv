@@ -8,7 +8,7 @@
 fn main() [use] -> None {
     use StdConsole()
     let xs = List<Int>()
-    //~ emits: crate::std_core_nonempty::NonEmpty_qualifies::<Vec<i32>>(&xs, &mut |__a0: &Vec<i32>| crate::std_core_list::size_platform(__a0))
+    //~ emits: crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<i32>>(&xs, &mut |__a0_: &Vec<i32>| crate::std_core_list::size_platform_(__a0_))
     //~ !emits: std_core_array::size
     if xs is NonEmpty {
         println("list")

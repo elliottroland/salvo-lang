@@ -481,11 +481,11 @@ fn noisy(i: Int) [Console] -> Int {
     return i + 10
 }
 
-fn build<[E]>(n: Int, f: (x: Int) [E] -> Int) -> Int[] => f {
+fn build<[E]>(n: Int, f: (x: Int) [E] -> Int) -> Array<Int> => f {
     return array_by(n, f)
 }
 
-fn doubled<[E]>(n: Int, f: (x: Int) [E] -> Int) -> Int[] => f {
+fn doubled<[E]>(n: Int, f: (x: Int) [E] -> Int) -> Array<Int> => f {
     return array_by(n, (i) -> f(i) * 2)
 }
 

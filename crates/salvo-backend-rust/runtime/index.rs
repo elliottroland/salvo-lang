@@ -46,3 +46,115 @@ impl<T> std::ops::IndexMut<SalvoIx> for Vec<T> {
         }
     }
 }
+
+/// [col-slice] A slice indexes as the `Vec` it views does.
+impl<T> std::ops::Index<SalvoIx> for [T] {
+    type Output = T;
+    fn index(&self, i: SalvoIx) -> &T {
+        match self.get(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {}", i.1),
+        }
+    }
+}
+
+impl<T> std::ops::IndexMut<SalvoIx> for [T] {
+    fn index_mut(&mut self, i: SalvoIx) -> &mut T {
+        let at = i.1;
+        match self.get_mut(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {at}"),
+        }
+    }
+}
+
+/// [col-slice] [col-index-trap] The run `from..to` of a container of `len`
+/// elements, as its bounds: `0 <= from <= to <= len`, or the subscript's
+/// trap, the text Kotlin's `salvoSlice` throws.
+pub fn salvo_range(from: i32, to: i32, len: usize, at: &'static str) -> (usize, usize) {
+    if from < 0 || to < from || to as usize > len {
+        panic!("salvo: index out of range at {at}");
+    }
+    (from as usize, to as usize)
+}
+
+/// [col-slice] [proj-disjoint] Whether two slices share no element: an empty
+/// one shares none, and otherwise their address ranges must not overlap
+/// (slices of different allocations never do). Kotlin compares the backing
+/// list's identity and the bounds, which agrees for every element type with
+/// a size; a zero-sized element has no addresses to compare.
+pub fn salvo_disjoint<T>(a: &[T], b: &[T]) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return true;
+    }
+    let (ra, rb) = (a.as_ptr_range(), b.as_ptr_range());
+    ra.end <= rb.start || rb.end <= ra.start
+}
+
+/// [col-slice] Two runs of one container, both writable: split where they
+/// part. Overlapping runs are what a `Disjoint` proof ruled out, so they trap.
+pub fn salvo_split_ranges<'a, T>(xs: &'a mut [T], a: (usize, usize), b: (usize, usize), at: &str) -> (&'a mut [T], &'a mut [T]) {
+    if a.0 == a.1 {
+        return (&mut [], &mut xs[b.0..b.1]);
+    }
+    if b.0 == b.1 {
+        return (&mut xs[a.0..a.1], &mut []);
+    }
+    if a.1 <= b.0 {
+        let (l, r) = xs.split_at_mut(b.0);
+        (&mut l[a.0..a.1], &mut r[..b.1 - b.0])
+    } else if b.1 <= a.0 {
+        let (l, r) = xs.split_at_mut(a.0);
+        (&mut r[..a.1 - a.0], &mut l[b.0..b.1])
+    } else {
+        if at.is_empty() {
+            panic!("salvo: two handles to one element")
+        }
+        panic!("salvo: two handles to one element at {at}")
+    }
+}
+
+/// [col-slice] Exchanges two elements, each index checked as a subscript is.
+pub fn salvo_swap<T>(xs: &mut [T], i: i32, j: i32, at: &'static str) {
+    let n = xs.len();
+    if i < 0 || j < 0 || i as usize >= n || j as usize >= n {
+        panic!("salvo: index out of range at {at}");
+    }
+    xs.swap(i as usize, j as usize);
+}
+
+/// [col-slice] A stable sort in place by a Salvo comparator. A merge sort
+/// of its own rather than `sort_by`, which may panic on a comparator that is
+/// not a total order; this one, like Kotlin's `sortWith`, only reorders.
+pub fn salvo_sort_by<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i32) {
+    let n = items.len();
+    if n < 2 {
+        return;
+    }
+    let mid = n / 2;
+    salvo_sort_by(&mut items[..mid], cmp);
+    salvo_sort_by(&mut items[mid..], cmp);
+    let left: Vec<T> = items[..mid].to_vec();
+    let right: Vec<T> = items[mid..].to_vec();
+    let (mut i, mut j, mut k) = (0, 0, 0);
+    while i < left.len() && j < right.len() {
+        if cmp(&right[j], &left[i]) < 0 {
+            items[k] = Clone::clone(&right[j]);
+            j += 1;
+        } else {
+            items[k] = Clone::clone(&left[i]);
+            i += 1;
+        }
+        k += 1;
+    }
+    while i < left.len() {
+        items[k] = Clone::clone(&left[i]);
+        i += 1;
+        k += 1;
+    }
+    while j < right.len() {
+        items[k] = Clone::clone(&right[j]);
+        j += 1;
+        k += 1;
+    }
+}

@@ -10,7 +10,7 @@
 struct Entity canbe Mut { name: Str, hp: Int }
 
 // A kept optional is the optional of a borrow.
-//~ emits: pub fn inner(mut s: Option<&String>) -> String
+//~ emits: pub fn inner(mut s: Option<&str>) -> String
 fn inner(s: Str?) -> Str {
     return s ?: "-"
 }
@@ -31,13 +31,13 @@ fn named(e: Entity?) -> Str {
     return "nobody"
 }
 
-fn view(s: Str?) -> (proj(s) Str)? => s {
+fn view(s: Str?) -> (Str in s)? => s {
     return s
 }
 
 effect Shower {
     // An effect member's too.
-    //~ emits: fn show(&self, s: Option<&String>);
+    //~ emits: fn show(&self, s: Option<&str>);
     fn show(s: Str?) -> None => s
 }
 
@@ -55,18 +55,18 @@ fn main() [use] {
     println(outer(get(xs, 9)))
     let o: Str? = "own"
     // An owned optional lends with `.as_ref()`.
-    //~ emits: (&o).as_ref()
+    //~ emits: (&o).as_deref()
     println(outer(o))
     println(outer("lit"))
     println(outer(None))
     let ws: List<Mut Str> = List(Mut Str("w"))
     println(outer(get(ws, 0)))
-    println(outer(at(ws, 0)))
+    println(outer(get(ws, 0)))
     let cw = copy(get(ws, 0))
     println(outer(cw))
     let es: List<Mut Entity> = List(Mut Entity { name: "e", hp: 3 })
-    println("${named(get(es, 0))} ${named(at(es, 0))} ${named(get(es, 4))} ${named(None)}")
-    let h = at(es, 0)
+    println("${named(get(es, 0))} ${named(get(es, 0))} ${named(get(es, 4))} ${named(None)}")
+    let h = get(es, 0)
     println(named(h))
     let ce = copy(get(es, 0))
     let hh = h ?: unreachable!()
@@ -78,7 +78,7 @@ fn main() [use] {
 }
 
 //--- unions_of_borrows
-// [proj-opt-slot] [rs-opt-borrow] Unions of borrows: a `proj Mut A | B`
+// [proj-opt-slot] [rs-opt-borrow] Unions of borrows: a `Mut A in _ | B`
 // value, an owned union and an optional `get` all reach kept `A | B` and
 // `(A | B)?` parameters, which bind, narrow and pass the union on; a `Mut A
 // | Mut B` parameter is mutated through its arm; `copy` of a borrowed union
@@ -137,7 +137,7 @@ fn main() [use] {
     let m: Mut A | Mut B = Mut B { s: "q" }
     bump(m)
     bump(m)
-    let h = at(xs, 0) ?: unreachable!()
+    let h = get(xs, 0) ?: unreachable!()
     let w: Mut A | Mut B = Mut A { n: 0 }
     bump(w)
     println("${describe(m)} ${describe(w)} ${(get(xs, 0) ?: unreachable!()).n}")
@@ -175,16 +175,16 @@ fn shout(s: Mut Str?) -> None => s: Mut {
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 3 }, Mut Entity { hp: 10 })
-    println("${heal(at(es, 0))} ${heal(at(es, 9))}")
-    let h = at(es, 1)
+    println("${heal(get(es, 0))} ${heal(get(es, 9))}")
+    let h = get(es, 1)
     heal(h)
     heal_twice(h)
-    heal_twice(at(es, 0))
+    heal_twice(get(es, 0))
     let own: Mut Entity? = Mut Entity { hp: 100 }
     heal(own)
     heal(None)
     let ws: List<Mut Str> = List(Mut Str("hey"))
-    shout(at(ws, 0))
-    shout(at(ws, 0))
+    shout(get(ws, 0))
+    shout(get(ws, 0))
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp} ${(own ?: unreachable!()).hp} ${get(ws, 0) ?: unreachable!()}")
 }

@@ -62,10 +62,27 @@ having a `next` (it is then an iterator) or an `iter` (it is then a source);
 [Iterators](Iterators.md) shows both, and the `iter fn` that writes an
 iterator for you.
 
+**A map yields its entries.** Walking a `Map` or a `SortedMap` visits a
+[`MapEntry`](../../lib/std/core/map.sv#struct-mapentry) per entry, its `key`
+and `value` borrowed from the map, so a pattern takes them apart; the map's
+[`keys`](../../lib/std/core/map.sv#fn-keys) walks the keys alone and
+[`values`](../../lib/std/core/map.sv#fn-values) the values alone:
+
+```salvo
+let ages = Map("ada": 36, "grace": 45)
+for { key: name, value: age } in ages {
+    println("${name} is ${age}")                     // ada is 36, then grace is 45
+}
+for name in ages.keys() {
+    println(name)                                    // ada, then grace
+}
+```
+
 **Iterating a container borrows it.** `iter(xs)` hands back an iterator that
 holds a view of `xs`, so `xs` stays usable and cannot be mutated while the
-iterator lives. A `for` straight over the container allocates nothing at
-all: that is data, and the backends walk it in place.
+iterator lives. A `for` straight over any container but a map allocates
+nothing at all: that is data, and the backends walk it in place. A map's
+walk is its `iter`'s, the entries borrowed one by one.
 
 **An iterator is advanced where it lives.** An iterator held in a variable
 keeps the position a loop reached, so one loop can read part of it and
@@ -109,6 +126,13 @@ of the elements the iterator walks, not copies, so it can live no longer
 than the source: filter a string or list held in a variable, not a literal
 written in the call. [std.core.seq](../../lib/std/core/seq.sv) gives each
 function's details.
+
+**A list of views passes on.** A type parameter binds any type, a
+projection included, so the functions here, and the iterators and their
+combinators, take the lists `filter` answers as readily as owned ones:
+`filter(filter(words, long), short)` and `map(filter(words, long), size)`
+both work, and so does a function of your own over a `List<T>` (see
+[Projections and generics](Projections.md#projections-and-generics)).
 
 **Into a collection you provide.** One named variant covers the rest:
 [`map_to`](../../lib/std/core/seq.sv#fn-map_to) and
@@ -236,6 +260,11 @@ fn total<C, It>(c: C, ?Iter<C, It, Int>) -> Int => c {
 
 `total(bag)` learns `It` from the `iter` that fills the pair, and
 `total(bag, iter = other, next = other_next)` from the one written there.
+The iterator `iter` mints is a view of `c`, and `It` binds it with its
+root, the place the call gives for `c`, as a type variable binds any type;
+so `total(squad, …)` walks places in `squad`, as std's `List<T> :
+Iter<self, ListIter<T>(self), T in self>` says (see
+[Projections and generics](Projections.md#projections-and-generics)).
 [Sources](Iterators.md#sources-iter) has the details.
 
 ### A type of your own
@@ -250,7 +279,7 @@ struct Bag<T> : Iter<self, ListIter<T>, T> {
     items: List<T>
 }
 
-fn iter<T>(bag: Bag<T>) -> Mut ListIter<T> => bag {
+fn iter<T>(bag: Bag<T>) -> Mut ListIter<T>(bag) => bag {
     return iter(bag.items)
 }
 
@@ -262,13 +291,13 @@ let also = total(bag)
 
 A `fns` group can also be an obligation on a **struct**, so the requirement
 travels with the type rather than with each function that takes it:
-`export struct ArrayIter<T> : Next<self, proj T>` in std, or `struct Bag<T>
+`export struct ArrayIter<T> : Next<self, T in _>` in std, or `struct Bag<T>
 : Iter<self, ListIter<T>, T>` above. See
 [A struct that requires them](Implicit-Parameters.md#a-struct-that-requires-them).
 
 `Next` and `Iter` are the pattern, not the only instances: `std.core.compare`
 declares `Ordered`, `Eq` and `Hashed` the same way
 ([Comparison, equality and hashing](Comparison-and-Hashing.md)), and
-`std.core.list` declares `Ref` for algorithms generic over what a *position*
-is ([Mutable handles](Mutable-Handles.md)). A type joins any of them by
+`std.core.list` declares `Get` for algorithms generic over what a *position*
+is ([Projections](Projections.md#generic-locators-fns-get)). A type joins any of them by
 declaring one function.

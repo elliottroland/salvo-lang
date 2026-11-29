@@ -70,11 +70,11 @@ fn byte_through_int() [] -> None {
     let _sum = to_int(b) + 1
 }
 
-// [col-hashed-ordered] A buffer is **not** a hash key, deliberately: the
-// Kotlin `Bytes` is one mutable object, so a key could change under the map
-// it is filed in. Refused where it is written, as every unhashable key is.
+// [col-hashed-ordered] [type-slot-resolve] A buffer is **not** a hash key,
+// deliberately: the Kotlin `Bytes` is one mutable object, so a key could
+// change under the map it is filed in, and std declares no `hash(Bytes)`.
 fn bytes_key() [] -> None {
-    //~ error[col-key-eligible:key]
+    //~ error[implicit-resolve:no-fit]
     let m: Mut Map<Bytes, Int> = Mut Map()
     put(m, bytes_of(to_byte(1)), 1)
 }

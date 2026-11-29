@@ -82,6 +82,9 @@ pub fn expand_file(file: &SourceFile, module: &mut Module) -> (Vec<FileTest>, Ve
     // Ahead of the test blocks' listing (or dropping) and the message arms,
     // which neither read nor write an expression.
     let mut diags = salvo_syntax::desugar::lower_module(module);
+    // [proj-root] Which projections are positions, read off the declared
+    // types once the `iter fn`s have written theirs.
+    diags.extend(salvo_syntax::positions::lower(module, &file.module.0.join(".")));
     let mut found = Vec::new();
     if file.is_test {
         let mangled = file.module.0.join("_");

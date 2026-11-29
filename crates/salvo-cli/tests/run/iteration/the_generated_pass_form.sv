@@ -23,11 +23,11 @@ struct Bag {
     items: List<Int>
 }
 
-fn iter(bag: Bag) -> Mut ListIter<Int> => bag {
+fn iter(bag: Bag) -> Mut ListIter<Int>(bag) => bag {
     return iter(bag.items)
 }
 
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> Int =>[iter] c => c {
+fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int =>[iter] c => c {
     let sum = 0
     let p = iter(c)
     for n in p {
@@ -55,21 +55,21 @@ fn main() [use] {
 
 //--- the_deduction_clause_projections
 
-struct View canbe Mut {
-    items: proj List<Int>,
+struct View(r) canbe Mut {
+    items: List<Int> in r,
     at: Int
 }
 
-fn view(items: List<Int>) -> Mut View {
+fn view(items: List<Int>) -> Mut View(items) {
     return Mut View { items: items, at: 0 }
 }
 
-fn repoint(v: Mut View, other: List<Int>) -> None => v: Mut, v.items: proj(other) {
+fn repoint(v: Mut View(?r), other: List<Int>) -> None => v: Mut, v.items: in other {
     v.items = other
     v.at = 0
 }
 
-fn either(a: List<Int>, b: List<Int>, flag: Bool) -> proj(a, b) List<Int> {
+fn either(a: List<Int>, b: List<Int>, flag: Bool) -> List<Int> in (a | b) {
     if flag {
         return a
     }
@@ -144,7 +144,7 @@ struct Box<T> {
     items: List<T>
 }
 
-iter fn iter<T>(b: Box<T>) -> Emitted (proj(b) T) | Finished {
+iter fn iter<T>(b: Box<T>) -> Emitted (T in b) | Finished {
     state BoxIter {
         at: Int = 0
     }

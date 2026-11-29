@@ -1,7 +1,5 @@
 package salvo.aws.s3
 
-import salvo.*
-
 data class PutObjectInput(
     val acl: String? = null,
     val body: salvo.std.stream.InStream,
@@ -53,8 +51,8 @@ data class PutObjectInput(
     val expectedBucketOwner: String? = null,
 )
 
-fun close__PutObjectInput(streams: salvo.std.stream.Streams, value: PutObjectInput): Union2<Unit, salvo.std.core.checked.Checked<Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> {
-    return streams.close__InStream(value.body)
+fun close__PutObjectInput_(streams_: salvo.std.stream.Streams, value: PutObjectInput): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> {
+    return streams_.close__InStream_(value.body)
 }
 
 data class PutObjectOutput(
@@ -82,7 +80,7 @@ data class PutObjectOutput(
     val requestCharged: String? = null,
 )
 
-object __Codec_PutObjectOutput : salvo.WireCodec<PutObjectOutput> {
+object __Codec_PutObjectOutput_ : salvo.WireCodec<PutObjectOutput> {
     override fun enc(v: PutObjectOutput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.expiration, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.eTag, out)
@@ -134,13 +132,13 @@ data class GetObjectInput(
     val checksumMode: String? = null,
 )
 
-object __Codec_GetObjectInput : salvo.WireCodec<GetObjectInput> {
+object __Codec_GetObjectInput_ : salvo.WireCodec<GetObjectInput> {
     override fun enc(v: GetObjectInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.bucket, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.ifMatch, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.ifModifiedSince, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.ifModifiedSince, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.ifNoneMatch, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.ifUnmodifiedSince, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.ifUnmodifiedSince, out)
         salvo.StrCodec.enc(v.key, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.range, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.responseCacheControl, out)
@@ -148,7 +146,7 @@ object __Codec_GetObjectInput : salvo.WireCodec<GetObjectInput> {
         salvo.OptCodec(salvo.StrCodec).enc(v.responseContentEncoding, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.responseContentLanguage, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.responseContentType, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.responseExpires, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.responseExpires, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.versionId, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.sseCustomerAlgorithm, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.sseCustomerKey, out)
@@ -158,7 +156,7 @@ object __Codec_GetObjectInput : salvo.WireCodec<GetObjectInput> {
         salvo.OptCodec(salvo.StrCodec).enc(v.expectedBucketOwner, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.checksumMode, out)
     }
-    override fun dec(inp: salvo.WireIn): GetObjectInput = GetObjectInput(salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.IntCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): GetObjectInput = GetObjectInput(salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.IntCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
 }
 
 data class GetObjectOutput(
@@ -209,8 +207,8 @@ data class GetObjectOutput(
     val objectLockEventHoldDurationYears: Int? = null,
 )
 
-fun close__GetObjectOutput(streams: salvo.std.stream.Streams, value: GetObjectOutput): Union2<Unit, salvo.std.core.checked.Checked<Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> {
-    return streams.close__InStream(value.body)
+fun close__GetObjectOutput_(streams_: salvo.std.stream.Streams, value: GetObjectOutput): salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> {
+    return streams_.close__InStream_(value.body)
 }
 
 data class S3Error(
@@ -222,7 +220,7 @@ data class S3Error(
     val accessTier: String? = null,
 )
 
-object __Codec_S3Error : salvo.WireCodec<S3Error> {
+object __Codec_S3Error_ : salvo.WireCodec<S3Error> {
     override fun enc(v: S3Error, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.code, out)
         salvo.StrCodec.enc(v.message, out)
@@ -237,8 +235,8 @@ object __Codec_S3Error : salvo.WireCodec<S3Error> {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object S3Failures {
-    fun s3Error(value: S3Error): Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun s3Error(value: S3Error): salvo.Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U1(value)
+    fun awsError(value: salvo.aws.AwsError): salvo.Union2<S3Error, salvo.aws.AwsError> = salvo.Union2.U2(value)
 }
 
 interface S3 {
@@ -246,7 +244,7 @@ interface S3 {
     fun getObject(input: GetObjectInput, reply: salvo.SalvoReply)
 }
 
-class __Mon_S3(
+class __Mon_S3_(
     private val inner: S3,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : S3 {
@@ -266,7 +264,7 @@ interface S3Calls {
     fun calls(): List<String>
 }
 
-class __Mon_S3Calls(
+class __Mon_S3Calls_(
     private val inner: S3Calls,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : S3Calls {
@@ -277,27 +275,27 @@ class __Mon_S3Calls(
     }
 }
 
-class FakeS3(private val __dep0: salvo.std.stream.Streams) : S3, S3Calls {
+class FakeS3(private val __dep0_: salvo.std.stream.Streams) : S3, S3Calls {
     var recorded: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
     override fun putObject(input: PutObjectInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "put_object")
+        salvo.std.core.list.addPlatform_(recorded, "put_object")
         val unsized: Boolean = (input.contentLength == null)
-        val closed: Union2<Unit, salvo.std.core.checked.Checked<Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> = salvo.aws.s3.close__PutObjectInput(__dep0, input)
-        if ((closed is Union2.U2<*, *>)) {
-            val closed_1: salvo.std.core.checked.Checked<Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> = ((closed as Union2.U2<*, *>).value as salvo.std.core.checked.Checked<Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>)
-            salvo.std.core.checked.ignore(closed_1)
+        val closed: salvo.Union2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>> = salvo.aws.s3.close__PutObjectInput_(__dep0_, input)
+        if ((closed is salvo.Union2.U2<*, *>)) {
+            val closed__1_: salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> = ((closed as salvo.Union2.U2<*, *>).value as salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>)
+            salvo.std.core.checked.ignore(closed__1_)
         }
         if (unsized) {
-            salvo.SalvoSched.replyWire(reply, Union2.U2<PutObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(Union2.U2<S3Error, salvo.aws.AwsError>(salvo.aws.AwsError(code = "MissingContentLength", message = "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes"))))), salvo.Union2Codec(__Codec_PutObjectOutput, salvo.std.core.checked.__Codec_Checked(salvo.Union2Codec(__Codec_S3Error, salvo.aws.__Codec_AwsError))))
+            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(salvo.Union2.U2<S3Error, salvo.aws.AwsError>(salvo.aws.AwsError(code = "MissingContentLength", message = "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes"))))), salvo.Union2Codec(__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_S3Error_, salvo.aws.__Codec_AwsError_))))
             null
             return
         }
-        salvo.SalvoSched.replyWire(reply, Union2.U1<PutObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.ok(PutObjectOutput(expiration = null, eTag = null, checksumCrc32 = null, checksumCrc32C = null, checksumCrc64Nvme = null, checksumSha1 = null, checksumSha256 = null, checksumSha512 = null, checksumMd5 = null, checksumXxhash64 = null, checksumXxhash3 = null, checksumXxhash128 = null, checksumType = null, serverSideEncryption = null, versionId = null, sseCustomerAlgorithm = null, sseCustomerKeyMd5 = null, ssekmsKeyId = null, ssekmsEncryptionContext = null, bucketKeyEnabled = null, size = null, requestCharged = null))), salvo.Union2Codec(__Codec_PutObjectOutput, salvo.std.core.checked.__Codec_Checked(salvo.Union2Codec(__Codec_S3Error, salvo.aws.__Codec_AwsError))))
+        salvo.SalvoSched.replyWire(reply, salvo.Union2.U1<PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.ok(PutObjectOutput(expiration = null, eTag = null, checksumCrc32 = null, checksumCrc32C = null, checksumCrc64Nvme = null, checksumSha1 = null, checksumSha256 = null, checksumSha512 = null, checksumMd5 = null, checksumXxhash64 = null, checksumXxhash3 = null, checksumXxhash128 = null, checksumType = null, serverSideEncryption = null, versionId = null, sseCustomerAlgorithm = null, sseCustomerKeyMd5 = null, ssekmsKeyId = null, ssekmsEncryptionContext = null, bucketKeyEnabled = null, size = null, requestCharged = null))), salvo.Union2Codec(__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_S3Error_, salvo.aws.__Codec_AwsError_))))
     }
     override fun getObject(input: GetObjectInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "get_object")
-        reply.send(Union2.U1<GetObjectOutput, salvo.std.core.checked.Checked<Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.ok(GetObjectOutput(body = __dep0.fromBytes(salvo.std.core.bytes.bytesOf(arrayOf<UByte>())), deleteMarker = null, acceptRanges = null, expiration = null, restore = null, lastModified = null, contentLength = null, eTag = null, checksumCrc32 = null, checksumCrc32C = null, checksumCrc64Nvme = null, checksumSha1 = null, checksumSha256 = null, checksumSha512 = null, checksumMd5 = null, checksumXxhash64 = null, checksumXxhash3 = null, checksumXxhash128 = null, checksumType = null, missingMeta = null, versionId = null, cacheControl = null, contentDisposition = null, contentEncoding = null, contentLanguage = null, contentRange = null, contentType = null, websiteRedirectLocation = null, serverSideEncryption = null, metadata = null, sseCustomerAlgorithm = null, sseCustomerKeyMd5 = null, ssekmsKeyId = null, bucketKeyEnabled = null, storageClass = null, requestCharged = null, replicationStatus = null, partsCount = null, tagCount = null, objectLockMode = null, objectLockRetainUntilDate = null, objectLockLegalHoldStatus = null, objectLockEventHold = null, objectLockEventHoldDurationDays = null, objectLockEventHoldDurationYears = null))))
+        salvo.std.core.list.addPlatform_(recorded, "get_object")
+        reply.send(salvo.Union2.U1<GetObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.ok(GetObjectOutput(body = __dep0_.fromBytes(salvo.std.core.bytes.bytesOf(mutableListOf<UByte>())), deleteMarker = null, acceptRanges = null, expiration = null, restore = null, lastModified = null, contentLength = null, eTag = null, checksumCrc32 = null, checksumCrc32C = null, checksumCrc64Nvme = null, checksumSha1 = null, checksumSha256 = null, checksumSha512 = null, checksumMd5 = null, checksumXxhash64 = null, checksumXxhash3 = null, checksumXxhash128 = null, checksumType = null, missingMeta = null, versionId = null, cacheControl = null, contentDisposition = null, contentEncoding = null, contentLanguage = null, contentRange = null, contentType = null, websiteRedirectLocation = null, serverSideEncryption = null, metadata = null, sseCustomerAlgorithm = null, sseCustomerKeyMd5 = null, ssekmsKeyId = null, bucketKeyEnabled = null, storageClass = null, requestCharged = null, replicationStatus = null, partsCount = null, tagCount = null, objectLockMode = null, objectLockRetainUntilDate = null, objectLockLegalHoldStatus = null, objectLockEventHold = null, objectLockEventHoldDurationDays = null, objectLockEventHoldDurationYears = null))))
     }
     override fun calls(): List<String> {
         return recorded.toMutableList()

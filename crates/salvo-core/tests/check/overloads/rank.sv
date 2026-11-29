@@ -123,7 +123,7 @@ fn single_qualifiers_tie() -> None {
 // list beats a variadic one — which is what lets an "empty" case be an
 // overload rather than a special form.
 fn make() [] -> Str { return "empty" }
-fn make(...rest: Int[]) [] -> Bool { return true }
+fn make(...rest: Array<Int>) [] -> Bool { return true }
 
 fn fixed_beats_variadic() -> None {
     let _picked: Str = make()
@@ -207,4 +207,46 @@ fn label<T, S>(value: T | ...S, ?label: (T) -> Str, ?label: (S) -> Str) [] -> St
 fn a_span_is_filled_by_the_same_fn_at_its_arms() -> None {
     let v: Str | Int | None = 4
     let _text: Str = label(v)
+}
+
+// std's `eq` over optionals, in miniature: a generic over `T?` beside a
+// concrete overload. The concrete one wins where both fit, and the generic
+// takes what only it fits (an optional, or `None`). [fn-overload-rank]
+struct Note {
+    text: Str
+}
+
+fn alike(a: Int, b: Int) [] -> Bool { return a == b }
+fn alike<T>(a: T?, b: T?, ?alike: (T, T) -> Bool) [] -> Str => a, b { return "generic" }
+
+fn an_optional_generic_beside_a_concrete_overload() -> None {
+    let maybe: Int? = 3
+    let _concrete: Bool = alike(1, 2)
+    let _generic: Str = alike(maybe, 2)
+    let _none: Str = alike(maybe, None)
+    // The generic fits by type and needs an `alike(Note, Note) -> Bool`.
+    let n = Note { text: "a" }
+    //~ error[implicit-fit:no-fill]
+    let _missing = alike(n, n)
+}
+
+// [implicit-needs-itself] A generic whose implicit asks for what it is
+// itself fitted at — std's `eq<T>(T?, T?)` at `(Note, Note) -> Bool` — would
+// fill it with itself forever, so it fits nothing there: a type with no
+// overload of its own has none, at a call and at an implicit position alike.
+fn same(a: Int, b: Int) [] -> Bool { return a == b }
+fn same<T>(a: T?, b: T?, ?same: (T, T) -> Bool) [] -> Bool => a, b {
+    return (a is None && b is None) || (a !is None && b !is None && same(a, b))
+}
+
+fn wants_same(a: Note, b: Note, ?same: (Note, Note) -> Bool) [] -> Bool => a, b { return same(a, b) }
+
+fn a_generic_needing_itself_fits_nothing() -> None {
+    let maybe: Int? = None
+    let _optional: Bool = same(maybe, 1)
+    let n = Note { text: "a" }
+    //~ error[call-resolve:no-overload]
+    let _call = same(n, n)
+    //~ error[implicit-resolve:no-fit]
+    let _slot = wants_same(n, n)
 }

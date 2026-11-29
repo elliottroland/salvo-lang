@@ -30,9 +30,9 @@ fn long(s: Str) -> Bool {
 fn longs(ws: List<Str>, keep: (Str) -> Bool) [] -> Int => ws, keep {
     let it = iter(ws)
     // A parameter (and a forwarded implicit) peels the retagged borrow.
-    //~ emits: &mut |mut __fx0, mut __a0| -> bool {
-    //~|         let __a0 = *__a0;
-    //~|         keep(__a0)
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> bool {
+    //~|         let __a0_ = *__a0_;
+    //~|         keep(__a0_)
     return size(filter(it, keep))
 }
 
@@ -48,8 +48,8 @@ fn local_lambda(ws: List<Str>) [] -> Int => ws {
     let k: (Str) -> Bool = (s) -> size(s) > 1
     let it = iter(ws)
     // A local closure, a field, a generic body's parameter.
-    //~ emits: let __a0 = *__a0;
-    //~|         k(__a0)
+    //~ emits: let __a0_ = *__a0_;
+    //~|         k(__a0_)
     return size(filter(it, k))
 }
 
@@ -63,16 +63,16 @@ fn local_named(ws: List<Str>) [] -> Int => ws {
 // A field read, into a retagged slot and into a plain generic one.
 fn field(ws: List<Str>, p: Picker) [] -> Int => ws, p {
     let it = iter(ws)
-    //~ emits: let __a0 = *__a0;
-    //~|         let mut __adapted_1 = p.keep.clone();
-    //~|         __adapted_1(__a0)
+    //~ emits: let __a0_ = *__a0_;
+    //~|         let mut __adapted__1_ = p.keep.clone();
+    //~|         __adapted__1_(__a0_)
     return size(filter(it, p.keep))
 }
 fn field_any(ws: List<Str>, p: Picker) [] -> Bool => ws, p {
     // A plain generic slot types the call-through closure as instantiated.
-    //~ emits: crate::std_core_list::any::<String, ()>(&(), ws, &mut |mut __fx0, mut __a0| -> bool {
-    //~|         let mut __adapted_1 = p.keep.clone();
-    //~|         __adapted_1(__a0)
+    //~ emits: crate::std_core_list::any::<String, ()>(&(), ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~|         let mut __adapted__1_ = p.keep.clone();
+    //~|         __adapted__1_(__a0_)
     return any(ws, p.keep)
 }
 
@@ -91,37 +91,37 @@ fn lens(ws: List<Str>, f: (Str) -> Int) [] -> Int => ws, f {
 fn total(ws: List<Str>, f: (Int, Str) -> Int) [] -> Int => ws, f {
     let it = iter(ws)
     // A convention change and a retag in one adapter.
-    //~ emits: &mut |mut __fx0, mut __a0, mut __a1| -> i32 {
-    //~|         let __a1 = *__a1;
-    //~|         f(*__a0, __a1)
+    //~ emits: &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
+    //~|         let __a1_ = *__a1_;
+    //~|         f(*__a0_, __a1_)
     return reduce(it, 0, f)
 }
 
 // A generic body forwarding its own fn parameter.
 fn glongs<T>(xs: List<T>, keep: (T) -> Bool) [] -> Int => xs, keep {
-    //~ emits: filter::<crate::std_core_list::ListIter<'_, T>, &T, ()>(&(), &mut it, &mut |mut __fx0, mut __a0| -> bool {
+    //~ emits: filter__It_Fn_::<crate::std_core_list::ListIter<'_, T>, &T, ()>(&(), &mut it, &mut |mut __fx0_, mut __a0_| -> bool {
     let it = iter(xs)
     return size(filter(it, keep))
 }
 
 // A fn value a call answers: passed directly, and through a local.
 // A fn value a call answers: returned as an `Arc`, passed through it.
-//~ emits: return std::sync::Arc::new(move |__a0: &String| crate::long(__a0));
+//~ emits: return std::sync::Arc::new(move |__a0_: &str| crate::long(__a0_));
 fn picker() [] -> (Str) -> Bool {
     return long
 }
 fn from_call(ws: List<Str>) [] -> Int => ws {
     let it = iter(ws)
     //~ emits: &mut {
-    //~|         let mut __adapted_1 = crate::picker();
-    //~|         move |mut __fx0, mut __a0| -> bool {
+    //~|         let mut __adapted__1_ = crate::picker();
+    //~|         move |mut __fx0_, mut __a0_| -> bool {
     return size(filter(it, picker()))
 }
 fn from_call_local(ws: List<Str>) [] -> Int => ws {
     let k = picker()
     let it = iter(ws)
-    //~ emits: let __a0 = *__a0;
-    //~|         k(__a0)
+    //~ emits: let __a0_ = *__a0_;
+    //~|         k(__a0_)
     return size(filter(it, k))
 }
 
@@ -147,7 +147,7 @@ fn main() [use] -> None {
 
 //--- kept_fns_over_views
 // [fn-kept-borrow] [rs-proj-arm] A written fn value whose parameter is an
-// owned `Str` it keeps fills a slot whose parameter is `proj Str` (user
+// owned `Str` it keeps fills a slot whose parameter is `Str in _` (user
 // decision 2026-10-14, ROADMAP §7 option (b)). Rust adapts the convention:
 // a named fn's forwarding closure peels the element's extra reference
 // (`let __a0 = *__a0; crate::longer(__a0)`) — into an effect-polymorphic
@@ -174,15 +174,15 @@ fn add_len(a: Int, s: Str) -> Int {
 }
 
 // A parameter forwarded into a view-element slot.
-fn keep_count(vs: List<proj Str>, keep: (Str) -> Bool) [] -> Int => vs, keep {
-    //~ emits: count::<&String, ()>(&(), vs, &mut |mut __fx0, mut __a0| -> bool {
-    //~|         let __a0 = *__a0;
-    //~|         keep(__a0)
+fn keep_count(vs: List<Str in ?root>, keep: (Str) -> Bool) [] -> Int => vs, keep {
+    //~ emits: count::<&str, ()>(&(), vs, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~|         let __a0_ = *__a0_;
+    //~|         keep(__a0_)
     return count(vs, keep)
 }
 
 // A slot whose parameter is written `proj`.
-fn count_views(vs: List<proj Str>, keep: (x: proj Str) -> Bool) [] -> Int => vs, keep {
+fn count_views(vs: List<Str in ?root>, keep: (x: Str in ?root) -> Bool) [] -> Int => vs, keep {
     return reduce(vs, 0, (a, v) -> if keep(v) { a + 1 } else { a })
 }
 
@@ -191,9 +191,9 @@ fn main() [use] -> None {
     let ws = List("def", "c", "ab")
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // Each combinator over the view list, with a named kept fn.
-    //~ emits: any::<&String, ()>(&(), &vs, &mut |mut __fx0, mut __a0| -> bool {
-    //~|         let __a0 = *__a0;
-    //~|         crate::longer(__a0)
+    //~ emits: any::<&str, ()>(&(), &vs, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~|         let __a0_ = *__a0_;
+    //~|         crate::longer(__a0_)
     println("any ${any(vs, longer)} ${any(vs, (s) -> size(s) > 5)}")
     println("all ${all(vs, long)} ${all(vs, longer)}")
     println("count ${count(vs, longer)}")
@@ -205,20 +205,20 @@ fn main() [use] -> None {
     for f in fs {
         println("filter ${f}")
     }
-    //~ emits: reduce__List_A_Fn::<&String, i32, ()>(&(), &vs, 0i32, &mut |mut __fx0, mut __a0, mut __a1| -> i32 {
-    //~|         let __a1 = *__a1;
-    //~|         crate::add_len(*__a0, __a1)
+    //~ emits: reduce__List_A_Fn_::<&str, i32, ()>(&(), &vs, 0i32, &mut |mut __fx0_, mut __a0_, mut __a1_| -> i32 {
+    //~|         let __a1_ = *__a1_;
+    //~|         crate::add_len(*__a0_, __a1_)
     println("reduce ${reduce(vs, 0, add_len)}")
     // By a parameter, into a written `proj` slot, and through a local.
     println("param ${keep_count(vs, longer)} ${keep_count(vs, long)}")
-    //~ emits: crate::count_views(&vs, &mut |__a0: &String| crate::longer(__a0))
+    //~ emits: crate::count_views(&vs, &mut |__a0_: &str| crate::longer(__a0_))
     println("slot ${count_views(vs, longer)}")
-    //~ emits: let mut k = |__a0: &String| crate::longer(__a0);
-    let k: (proj Str) -> Bool = longer
+    //~ emits: let mut k = |__a0_: &str| crate::longer(__a0_);
+    let k: (Str in ws) -> Bool = longer
     println("local ${k(get(vs, 1) ?: unreachable!())} ${count_views(vs, k)}")
     // Resolved implicits over the view type: `hash`, `eq`, `cmp`, `to_str`.
     let m = to_map(vs, (v) -> (v, size(v)))
-    //~ emits: get_platform(&m, &&String::from("def")
+    //~ emits: get_platform_(&m, &"def"
     let n = get(m, "def") ?: unreachable!()
     println("map ${n} ${size(m)} ${contains_key(m, "ab")}")
     let st = to_set(vs)

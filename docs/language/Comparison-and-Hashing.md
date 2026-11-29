@@ -119,8 +119,8 @@ let yes = eq(1.5, 1.5)          // true
 
 **Floats.** `Double` and `Float` compare by IEEE: `cmp(a, b)` is `-1` when
 `a < b`, `1` when `a > b`, and `0` otherwise, so a `NaN` ties with
-everything. That is no total order, so a sorted collection of floats is
-refused, and floats have no `hash`.
+everything. That is the order a `SortedSet<Double>` keeps, and floats have no
+`hash`, so they are no `Set` elements or `Map` keys.
 
 **Where they are declared.** The intrinsic types' `cmp` and `eq` are declared
 beside the types: the scalars' in [`std.core.basic`](../../lib/std/core/basic.sv),
@@ -389,6 +389,16 @@ the written one would be, with nothing special about the operator:
   two sides need not be one type: with `eq(a: Meters, b: Feet)` declared
   (with `Meters`, in its file), `m == f` is that call. With no `eq` taking the
   pair, the operator says so: "no `eq` for `==` on `Meters` and `Feet`".
+* **An optional operand is an argument like any other.** `w == maybe` with
+  `maybe: Str?` is `eq(w, maybe)`, legal when an `eq` takes a `Str?` there.
+  For equality std has one: its `eq` over two optionals of one type (see
+  [Optionals](#optionals)), so `"false" == maybe` and `maybe == None` need
+  no narrowing. A type of your own may declare others, with the type in its
+  file (`eq(a: Word, b: Str?)`). With none, the refusal is the missing call's,
+  and it says to narrow the operand first (`is` / `when`) or default it with
+  `?:`. The same holds for `<` and for arithmetic: `+` on an `Int?` is
+  `plus(Int?, Int)`, and `<` on one `cmp(Int?, Int)`, neither of which std
+  declares.
 
 **Before the call.** Two things happen first. Numbers of one class but
 different widths are widened: `i < l` with an `Int` and a `Long` compares at
@@ -456,9 +466,11 @@ let byage: Mut Set<Person>(age_hash, same_age) =
 **An annotation agrees; it does not choose.** An annotation that names a pair
 has to agree with what the constructor resolved, because what fills the slot
 is what the container is actually keyed by. A pair written this way also
-makes a struct with no `hash` of its own a key: the identity says where
-hashing comes from, so only a position that would look the pair up by name
-(a parameter written `Set<Person>`, a field) needs `Person`'s own.
+makes a type with no `hash` of its own a key: the identity says where
+hashing comes from. A slot nobody writes is looked up by name where the type
+is written, so a parameter or a field written `Set<Person>` needs a `hash`
+and an `eq` for `Person` in reach there, and a `let` annotation, whose slots
+its initializer fills, needs nothing.
 
 **An identity names a declaration, not a spelling.** Two modules that each
 declare a `by_age` key two different kinds of set, which a function taking
@@ -506,7 +518,7 @@ A **generic** function builds one the same way, by declaring the capability
 and letting the constructor's own slots be filled from it:
 
 ```salvo
-fn gather<T>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
+fn gather<T !canbe Mut>(a: T, b: T, ?Hashed<T>) -> Set<T> => !a, !b {
     let s: Mut Set<T> = Mut Set()
     add(s, a)
     add(s, b)
@@ -526,7 +538,7 @@ something up in a set it was given names the identity in the parameter's
 type, and the call fills it from the argument:
 
 ```salvo
-fn has<T>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
+fn has<T !canbe Mut>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
     return contains(s, e)
 }
 ```
@@ -538,6 +550,36 @@ Written as a plain `Set<T>`, the parameter would ask for the `hash` of a bare
 
 A keyed container over a **tuple or a list** works the same way. Std declares
 `hash`, `eq` and `cmp` for them in Salvo, each taking its parts' own: `eq`
-and `cmp` beside the types (the tuples' in `std.core.basic`, `List`'s in
-`std.core.list`), the hashes in `std.core.compare`. So `Mut Set<(Int, Str)>()`
-is keyed by `(hash, eq)` like any other set.
+and `cmp` beside the types (the tuples', up to six parts, in
+`std.core.basic`, `List`'s in `std.core.list`), the hashes in
+`std.core.compare`. So `Mut Set<(Int, Str)>()` is keyed by `(hash, eq)` like
+any other set. A **set or a map** is a key the same way: their `hash` and
+`eq` ignore order, so `Set(1, 2)` and `Set(2, 1)` are one member of a
+`Set<Set<Int>>`.
+
+### Optionals
+
+An optional compares and hashes through its type. Std's
+[`eq`](../../lib/std/core/basic.sv#fn-eq) over two `T?`s says two `None`s
+are equal, a `None` equals nothing else, and two present values are equal
+when `T`'s own `eq` says so; its
+[`hash`](../../lib/std/core/compare.sv#fn-hash) over a `T?` is `0` for
+`None` and `T`'s `hash` otherwise. So `==` takes a possibly-absent operand on
+either side, and an `Int?` or a `Str?` is a `Set` element or a `Map` key:
+
+```salvo
+let text = "a false start"
+let word = substr(text, 2, 7)   // a Str? slice of text
+let found = "false" == word     // true
+let seen = Mut Set<Int?>()
+add(seen, None)
+add(seen, 3)
+let has_none = contains(seen, None)   // true
+```
+
+Where both operands are certainly present, `T`'s own `eq` is the more
+specific overload and is the one `==` calls, so `1 == 2` is still the host's
+integer comparison. A type with no `eq` of its own still has none at an
+optional: the optional `eq` would need `T`'s, which is the function being
+looked for. Testing for absence is still written `x is None`, which also
+narrows `x` where it holds.

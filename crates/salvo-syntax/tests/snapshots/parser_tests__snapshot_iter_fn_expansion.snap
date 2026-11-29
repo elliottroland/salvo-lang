@@ -16,6 +16,7 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 fn_slots: [],
                 effect_generics: [],
                 obligations: [],
@@ -75,7 +76,15 @@ Module {
                 },
                 generics: [],
                 generic_canbe: [],
-                fn_slots: [],
+                generic_not_canbe: [],
+                fn_slots: [
+                    Root(
+                        Ident {
+                            name: "c",
+                            span: 41..241,
+                        },
+                    ),
+                ],
                 effect_generics: [],
                 obligations: [
                     Obligation {
@@ -167,7 +176,12 @@ Module {
                                         },
                                         args: [],
                                         value_args: [],
-                                        from: [],
+                                        from: [
+                                            Ident {
+                                                name: "c",
+                                                span: 41..241,
+                                            },
+                                        ],
                                         at: None,
                                         binder: false,
                                         established: false,
@@ -265,6 +279,7 @@ Module {
                 stamped: None,
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
@@ -314,6 +329,18 @@ Module {
                             kind: KeepAll,
                             span: 41..241,
                         },
+                        Deduction {
+                            target: Opaque,
+                            kind: Proj(
+                                [
+                                    Ident {
+                                        name: "c",
+                                        span: 41..241,
+                                    },
+                                ],
+                            ),
+                            span: 41..241,
+                        },
                     ],
                 ),
                 return_type: Some(
@@ -340,7 +367,25 @@ Module {
                                 span: 101..114,
                             },
                             args: [],
-                            value_args: [],
+                            value_args: [
+                                Named {
+                                    qualifiers: [],
+                                    base: TypeRef {
+                                        name: Ident {
+                                            name: "c",
+                                            span: 44..48,
+                                        },
+                                        args: [],
+                                        value_args: [],
+                                        from: [],
+                                        at: None,
+                                        binder: false,
+                                        established: false,
+                                        alias: None,
+                                        span: 44..48,
+                                    },
+                                },
+                            ],
                             from: [],
                             at: None,
                             binder: false,
@@ -475,13 +520,14 @@ Module {
                 stamped: None,
                 generics: [],
                 generic_canbe: [],
+                generic_not_canbe: [],
                 effect_generics: [],
                 derived_return: None,
                 params: [
                     Param {
                         annotations: [],
                         name: Ident {
-                            name: "__p",
+                            name: "__p_",
                             span: 44..48,
                         },
                         ty: Named {
@@ -507,7 +553,25 @@ Module {
                                     span: 101..114,
                                 },
                                 args: [],
-                                value_args: [],
+                                value_args: [
+                                    Named {
+                                        qualifiers: [],
+                                        base: TypeRef {
+                                            name: Ident {
+                                                name: "c",
+                                                span: 44..48,
+                                            },
+                                            args: [],
+                                            value_args: [],
+                                            from: [],
+                                            at: None,
+                                            binder: true,
+                                            established: false,
+                                            alias: None,
+                                            span: 44..48,
+                                        },
+                                    },
+                                ],
                                 from: [],
                                 at: None,
                                 binder: false,
@@ -529,7 +593,7 @@ Module {
                         Deduction {
                             target: Param {
                                 name: Ident {
-                                    name: "__p",
+                                    name: "__p_",
                                     span: 44..48,
                                 },
                                 path: [],
@@ -627,7 +691,7 @@ Module {
                                                 lhs: Field {
                                                     base: Ident(
                                                         Ident {
-                                                            name: "__p",
+                                                            name: "__p_",
                                                             span: 41..241,
                                                         },
                                                     ),
@@ -681,7 +745,7 @@ Module {
                                 target: Field {
                                     base: Ident(
                                         Ident {
-                                            name: "__p",
+                                            name: "__p_",
                                             span: 41..241,
                                         },
                                     ),
@@ -697,7 +761,7 @@ Module {
                                     lhs: Field {
                                         base: Ident(
                                             Ident {
-                                                name: "__p",
+                                                name: "__p_",
                                                 span: 41..241,
                                             },
                                         ),
@@ -735,7 +799,7 @@ Module {
                                                     lhs: Field {
                                                         base: Ident(
                                                             Ident {
-                                                                name: "__p",
+                                                                name: "__p_",
                                                                 span: 41..241,
                                                             },
                                                         ),

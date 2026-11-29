@@ -16,20 +16,20 @@ fn main() [use] {
     // A builder, and the drop that lets it reach the `Str` surface.
     // Construction is asked for; the parts are joined, which is also what
     // makes a `...spread` work [fn-variadic].
-    //~ emits: = salvo.std.core.string.Mut_Str(arrayOf<String>("he", "llo"))
+    //~ emits: = salvo.std.core.string.Mut_Str(mutableListOf<String>("he", "llo"))
     let b = Mut Str("he", "llo")
     append(b, " world")
     // `setCharAt` throws out of range, so `set` guards — and binds its
     // arguments, so a call argument is evaluated once. [col-bounds] The guard
     // answers `false` rather than falling through silently.
     // [platform-value-type] Through std's host code now.
-    //~ emits: setPlatform(b, 0, 'H')
+    //~ emits: setPlatform_(b, 0, 'H')
     set(b, 0, 'H')
     // [str-drop-mut] The conversion at a call argument, in interpolation,
     // and at an operator — a bare name takes the suffix without parens.
     //~ emits: shout(b.toString())
     println(shout(b))
-    //~ emits: sizePlatform(b.toString())
+    //~ emits: sizePlatform_(b.toString())
     println("size: ${size(b)}")
     // `copy` of a builder is a new builder, not an alias.
     // [kt-copy] A builder's copy is a new builder: identity would alias the

@@ -1,10 +1,10 @@
-use crate::std_core_list::add_platform;
+use crate::std_core_list::add_platform_;
 use crate::std_runtime_timers::after_nanos;
-use crate::std_core_list::get_platform;
+use crate::std_core_list::get_platform_;
 use crate::std_core_compare::mix_hash;
 use crate::std_runtime::now_nanos;
-use crate::std_core_list::remove_at_platform;
-use crate::std_core_list::size_platform;
+use crate::std_core_list::remove_at_platform_;
+use crate::std_core_list::size_platform_;
 
 
 #[derive(Clone, Debug, PartialEq)]
@@ -12,13 +12,13 @@ pub struct Duration {
     pub nanos: i64,
 }
 
-impl crate::wire::__Wire for Duration {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.nanos, out);
+impl crate::wire::__Wire_ for Duration {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            nanos: crate::wire::__Wire::__dec(r)?,
+            nanos: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -28,13 +28,13 @@ pub struct Instant {
     pub nanos: i64,
 }
 
-impl crate::wire::__Wire for Instant {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.nanos, out);
+impl crate::wire::__Wire_ for Instant {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            nanos: crate::wire::__Wire::__dec(r)?,
+            nanos: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -44,13 +44,13 @@ pub struct Tick {
     pub nanos: i64,
 }
 
-impl crate::wire::__Wire for Tick {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.nanos, out);
+impl crate::wire::__Wire_ for Tick {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.nanos, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            nanos: crate::wire::__Wire::__dec(r)?,
+            nanos: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -95,11 +95,11 @@ pub fn to_seconds(d: &crate::std_time::Duration) -> i64 {
     return i64::wrapping_div(d.nanos, 1000000000i64);
 }
 
-pub fn plus__Duration_Duration(d1: &crate::std_time::Duration, d2: &crate::std_time::Duration) -> crate::std_time::Duration {
+pub fn plus__Duration_Duration_(d1: &crate::std_time::Duration, d2: &crate::std_time::Duration) -> crate::std_time::Duration {
     return crate::std_time::Duration { nanos: i64::wrapping_add(d1.nanos, d2.nanos) };
 }
 
-pub fn minus__Duration_Duration(d1: &crate::std_time::Duration, d2: &crate::std_time::Duration) -> crate::std_time::Duration {
+pub fn minus__Duration_Duration_(d1: &crate::std_time::Duration, d2: &crate::std_time::Duration) -> crate::std_time::Duration {
     return crate::std_time::Duration { nanos: i64::wrapping_sub(d1.nanos, d2.nanos) };
 }
 
@@ -158,142 +158,142 @@ pub fn to_epoch_second(at: &crate::std_time::Instant) -> i64 {
     return i64::wrapping_div(at.nanos, 1000000000i64);
 }
 
-pub fn between__Instant_Instant(start: &crate::std_time::Instant, end: &crate::std_time::Instant) -> crate::std_time::Duration {
+pub fn between__Instant_Instant_(start: &crate::std_time::Instant, end: &crate::std_time::Instant) -> crate::std_time::Duration {
     return crate::std_time::Duration { nanos: i64::wrapping_sub(end.nanos, start.nanos) };
 }
 
-pub fn between__Tick_Tick(start: &crate::std_time::Tick, end: &crate::std_time::Tick) -> crate::std_time::Duration {
+pub fn between__Tick_Tick_(start: &crate::std_time::Tick, end: &crate::std_time::Tick) -> crate::std_time::Duration {
     return crate::std_time::Duration { nanos: i64::wrapping_sub(end.nanos, start.nanos) };
 }
 
-pub fn plus__Instant_Duration(at: &crate::std_time::Instant, d: &crate::std_time::Duration) -> crate::std_time::Instant {
+pub fn plus__Instant_Duration_(at: &crate::std_time::Instant, d: &crate::std_time::Duration) -> crate::std_time::Instant {
     return crate::std_time::Instant { nanos: i64::wrapping_add(at.nanos, d.nanos) };
 }
 
-pub fn minus__Instant_Duration(at: &crate::std_time::Instant, d: &crate::std_time::Duration) -> crate::std_time::Instant {
+pub fn minus__Instant_Duration_(at: &crate::std_time::Instant, d: &crate::std_time::Duration) -> crate::std_time::Instant {
     return crate::std_time::Instant { nanos: i64::wrapping_sub(at.nanos, d.nanos) };
 }
 
-pub fn plus__Tick_Duration(at: &crate::std_time::Tick, d: &crate::std_time::Duration) -> crate::std_time::Tick {
+pub fn plus__Tick_Duration_(at: &crate::std_time::Tick, d: &crate::std_time::Duration) -> crate::std_time::Tick {
     return crate::std_time::Tick { nanos: i64::wrapping_add(at.nanos, d.nanos) };
 }
 
-pub fn minus__Tick_Duration(at: &crate::std_time::Tick, d: &crate::std_time::Duration) -> crate::std_time::Tick {
+pub fn minus__Tick_Duration_(at: &crate::std_time::Tick, d: &crate::std_time::Duration) -> crate::std_time::Tick {
     return crate::std_time::Tick { nanos: i64::wrapping_sub(at.nanos, d.nanos) };
 }
 
-pub trait __Stateless_Ticker: Send + Sync {
+pub trait __Stateless_Ticker_: Send + Sync {
     fn tick(&self) -> crate::std_time::Tick;
 }
 
-pub trait __Stateful_Ticker: Send {
+pub trait __Stateful_Ticker_: Send {
     fn tick(&mut self) -> crate::std_time::Tick;
 }
 
 pub struct Ticker {
-    inner: __Inner_Ticker,
+    inner: __Inner_Ticker_,
 }
 
-pub enum __Inner_Ticker {
-    Shared(std::sync::Arc<dyn __Stateless_Ticker>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ticker>>),
+pub enum __Inner_Ticker_ {
+    Shared(std::sync::Arc<dyn __Stateless_Ticker_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ticker_>>),
 }
 
 impl Clone for Ticker {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Ticker::Shared(h) => __Inner_Ticker::Shared(h.clone()),
-            __Inner_Ticker::Locked(h) => __Inner_Ticker::Locked(h.clone()),
+            __Inner_Ticker_::Shared(h) => __Inner_Ticker_::Shared(h.clone()),
+            __Inner_Ticker_::Locked(h) => __Inner_Ticker_::Locked(h.clone()),
         } }
     }
 }
 
 impl Ticker {
-    pub fn shared<__H: __Stateless_Ticker + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Ticker::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Ticker_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Ticker_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Ticker>) -> Self {
-        Self { inner: __Inner_Ticker::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Ticker_>) -> Self {
+        Self { inner: __Inner_Ticker_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Ticker + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Ticker::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Ticker_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Ticker_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ticker>>) -> Self {
-        Self { inner: __Inner_Ticker::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Ticker_>>) -> Self {
+        Self { inner: __Inner_Ticker_::Locked(inner) }
     }
     pub fn tick(&self) -> crate::std_time::Tick {
         match &self.inner {
-            __Inner_Ticker::Shared(h) => h.tick(),
-            __Inner_Ticker::Locked(h) => h.lock().unwrap().tick(),
+            __Inner_Ticker_::Shared(h) => h.tick(),
+            __Inner_Ticker_::Locked(h) => h.lock().unwrap().tick(),
         }
     }
 }
 
-pub trait __Stateless_Clock: Send + Sync {
+pub trait __Stateless_Clock_: Send + Sync {
     fn now(&self) -> crate::std_time::Instant;
     fn to_instant(&self, at: &crate::std_time::Tick) -> crate::std_time::Instant;
     fn to_tick(&self, at: &crate::std_time::Instant) -> crate::std_time::Tick;
 }
 
-pub trait __Stateful_Clock: Send {
+pub trait __Stateful_Clock_: Send {
     fn now(&mut self) -> crate::std_time::Instant;
     fn to_instant(&mut self, at: &crate::std_time::Tick) -> crate::std_time::Instant;
     fn to_tick(&mut self, at: &crate::std_time::Instant) -> crate::std_time::Tick;
 }
 
 pub struct Clock {
-    inner: __Inner_Clock,
+    inner: __Inner_Clock_,
 }
 
-pub enum __Inner_Clock {
-    Shared(std::sync::Arc<dyn __Stateless_Clock>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Clock>>),
+pub enum __Inner_Clock_ {
+    Shared(std::sync::Arc<dyn __Stateless_Clock_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Clock_>>),
 }
 
 impl Clone for Clock {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Clock::Shared(h) => __Inner_Clock::Shared(h.clone()),
-            __Inner_Clock::Locked(h) => __Inner_Clock::Locked(h.clone()),
+            __Inner_Clock_::Shared(h) => __Inner_Clock_::Shared(h.clone()),
+            __Inner_Clock_::Locked(h) => __Inner_Clock_::Locked(h.clone()),
         } }
     }
 }
 
 impl Clock {
-    pub fn shared<__H: __Stateless_Clock + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Clock::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Clock_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Clock_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Clock>) -> Self {
-        Self { inner: __Inner_Clock::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Clock_>) -> Self {
+        Self { inner: __Inner_Clock_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Clock + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Clock::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Clock_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Clock_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Clock>>) -> Self {
-        Self { inner: __Inner_Clock::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Clock_>>) -> Self {
+        Self { inner: __Inner_Clock_::Locked(inner) }
     }
     pub fn now(&self) -> crate::std_time::Instant {
         match &self.inner {
-            __Inner_Clock::Shared(h) => h.now(),
-            __Inner_Clock::Locked(h) => h.lock().unwrap().now(),
+            __Inner_Clock_::Shared(h) => h.now(),
+            __Inner_Clock_::Locked(h) => h.lock().unwrap().now(),
         }
     }
     pub fn to_instant(&self, at: &crate::std_time::Tick) -> crate::std_time::Instant {
         match &self.inner {
-            __Inner_Clock::Shared(h) => h.to_instant(at),
-            __Inner_Clock::Locked(h) => h.lock().unwrap().to_instant(at),
+            __Inner_Clock_::Shared(h) => h.to_instant(at),
+            __Inner_Clock_::Locked(h) => h.lock().unwrap().to_instant(at),
         }
     }
     pub fn to_tick(&self, at: &crate::std_time::Instant) -> crate::std_time::Tick {
         match &self.inner {
-            __Inner_Clock::Shared(h) => h.to_tick(at),
-            __Inner_Clock::Locked(h) => h.lock().unwrap().to_tick(at),
+            __Inner_Clock_::Shared(h) => h.to_tick(at),
+            __Inner_Clock_::Locked(h) => h.lock().unwrap().to_tick(at),
         }
     }
 }
 
-pub fn elapsed(ticker: &crate::std_time::Ticker, since: &crate::std_time::Tick) -> crate::std_time::Duration {
-    return crate::std_time::between__Tick_Tick(since, &ticker.tick());
+pub fn elapsed(ticker_: &crate::std_time::Ticker, since: &crate::std_time::Tick) -> crate::std_time::Duration {
+    return crate::std_time::between__Tick_Tick_(since, &ticker_.tick());
 }
 
 #[derive(Clone)]
@@ -308,7 +308,7 @@ impl DefaultTicker {
     }
 }
 
-impl crate::std_time::__Stateless_Ticker for DefaultTicker {
+impl crate::std_time::__Stateless_Ticker_ for DefaultTicker {
     fn tick(&self) -> crate::std_time::Tick {
         return crate::std_time::Tick { nanos: crate::std_time::monotonic_nanos() };
     }
@@ -323,14 +323,14 @@ impl DefaultClock {
     pub fn new() -> Self {
         Self {
             base_tick: crate::std_time::monotonic_nanos(),
-            base_epoch: crate::std_time::epoch_nanos_platform()
+            base_epoch: crate::std_time::epoch_nanos_platform_()
         }
     }
 }
 
-impl crate::std_time::__Stateful_Clock for DefaultClock {
+impl crate::std_time::__Stateful_Clock_ for DefaultClock {
     fn now(&mut self) -> crate::std_time::Instant {
-        return crate::std_time::Instant { nanos: crate::std_time::epoch_nanos_platform() };
+        return crate::std_time::Instant { nanos: crate::std_time::epoch_nanos_platform_() };
     }
     fn to_instant(&mut self, at: &crate::std_time::Tick) -> crate::std_time::Instant {
         return crate::std_time::Instant { nanos: i64::wrapping_add(self.base_epoch, i64::wrapping_sub(at.nanos, self.base_tick)) };
@@ -344,7 +344,7 @@ pub fn monotonic_nanos() -> i64 {
     return crate::std_runtime::now_nanos();
 }
 
-pub fn epoch_nanos_platform() -> i64 {
+pub fn epoch_nanos_platform_() -> i64 {
     crate::platform_std_time::epoch_nanos()
 }
 
@@ -353,171 +353,171 @@ pub struct Fired {
     pub at: crate::std_time::Tick,
 }
 
-impl crate::wire::__Wire for Fired {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.at, out);
+impl crate::wire::__Wire_ for Fired {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.at, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            at: crate::wire::__Wire::__dec(r)?,
+            at: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
-pub trait __Stateless_Timer: Send + Sync {
+pub trait __Stateless_Timer_: Send + Sync {
     fn after(&self, wait: crate::std_time::Duration, done: crate::scheduler::SalvoReply);
 }
 
-pub trait __Stateful_Timer: Send {
+pub trait __Stateful_Timer_: Send {
     fn after(&mut self, wait: crate::std_time::Duration, done: crate::scheduler::SalvoReply);
 }
 
 pub struct Timer {
-    inner: __Inner_Timer,
+    inner: __Inner_Timer_,
 }
 
-pub enum __Inner_Timer {
-    Shared(std::sync::Arc<dyn __Stateless_Timer>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Timer>>),
+pub enum __Inner_Timer_ {
+    Shared(std::sync::Arc<dyn __Stateless_Timer_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Timer_>>),
 }
 
 impl Clone for Timer {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Timer::Shared(h) => __Inner_Timer::Shared(h.clone()),
-            __Inner_Timer::Locked(h) => __Inner_Timer::Locked(h.clone()),
+            __Inner_Timer_::Shared(h) => __Inner_Timer_::Shared(h.clone()),
+            __Inner_Timer_::Locked(h) => __Inner_Timer_::Locked(h.clone()),
         } }
     }
 }
 
 impl Timer {
-    pub fn shared<__H: __Stateless_Timer + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Timer::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Timer_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Timer_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Timer>) -> Self {
-        Self { inner: __Inner_Timer::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Timer_>) -> Self {
+        Self { inner: __Inner_Timer_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Timer + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Timer::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Timer_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Timer_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Timer>>) -> Self {
-        Self { inner: __Inner_Timer::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Timer_>>) -> Self {
+        Self { inner: __Inner_Timer_::Locked(inner) }
     }
     pub fn after(&self, wait: crate::std_time::Duration, done: crate::scheduler::SalvoReply) {
         match &self.inner {
-            __Inner_Timer::Shared(h) => h.after(wait, done),
-            __Inner_Timer::Locked(h) => h.lock().unwrap().after(wait, done),
+            __Inner_Timer_::Shared(h) => h.after(wait, done),
+            __Inner_Timer_::Locked(h) => h.lock().unwrap().after(wait, done),
         }
     }
 }
 
 pub struct DefaultTimer {
-    pub __mailbox_capacity: i32,
-    __addr: Option<usize>,
-    __parked: std::collections::HashMap<u64, __Cont_DefaultTimer>,
+    pub __mailbox_capacity_: i32,
+    __addr_: Option<usize>,
+    __parked_: std::collections::HashMap<u64, __Cont_DefaultTimer_>,
 }
 
 impl DefaultTimer {
     pub fn new() -> Self {
         Self {
-            __mailbox_capacity: 64i32,
-            __addr: None,
-            __parked: std::collections::HashMap::new()
+            __mailbox_capacity_: 64i32,
+            __addr_: None,
+            __parked_: std::collections::HashMap::new()
         }
     }
 }
 
-impl crate::std_time::__Stateless_Timer for DefaultTimer {
+impl crate::std_time::__Stateless_Timer_ for DefaultTimer {
     fn after(&self, wait: crate::std_time::Duration, done: crate::scheduler::SalvoReply) {
         crate::std_runtime_timers::after_nanos(wait.nanos, done);
     }
 }
 
-pub struct __Actor_DefaultTimer {
+pub struct __Actor_DefaultTimer_ {
     handler: DefaultTimer,
 }
 
-impl __Actor_DefaultTimer {
+impl __Actor_DefaultTimer_ {
     pub fn new(handler: DefaultTimer) -> Self {
         Self { handler }
     }
 }
 
-impl crate::scheduler::SalvoActor for __Actor_DefaultTimer {
+impl crate::scheduler::SalvoActor for __Actor_DefaultTimer_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
-        self.handler.__addr = Some(_ctx.addr);
-        let msg = *msg.downcast::<crate::std_time::__Msg_Timer>().expect("message of this protocol");
-        crate::std_time::__dispatch_DefaultTimer_Timer(&mut self.handler, msg);
+        self.handler.__addr_ = Some(_ctx.addr);
+        let msg = *msg.downcast::<crate::std_time::__Msg_Timer_>().expect("message of this protocol");
+        crate::std_time::__dispatch_DefaultTimer_Timer_(&mut self.handler, msg);
     }
 
     fn resume(&mut self, _ctx: &crate::scheduler::SalvoCtx, slot: u64, value: crate::scheduler::SalvoMsg) {
-        self.handler.__addr = Some(_ctx.addr);
-        let Some(__cont) = self.handler.__parked.remove(&slot) else {
+        self.handler.__addr_ = Some(_ctx.addr);
+        let Some(__cont_) = self.handler.__parked_.remove(&slot) else {
             return; // a reply whose continuation is gone: nothing to run
         };
-        match __cont {
-            __Cont_DefaultTimer::After(wait) => crate::std_time::__dispatch_DefaultTimer_Timer(&mut self.handler, crate::std_time::__Msg_Timer::After(wait, *value.downcast::<crate::scheduler::SalvoReply>().expect("the awaited answer"))),
+        match __cont_ {
+            __Cont_DefaultTimer_::After(wait) => crate::std_time::__dispatch_DefaultTimer_Timer_(&mut self.handler, crate::std_time::__Msg_Timer_::After(wait, *value.downcast::<crate::scheduler::SalvoReply>().expect("the awaited answer"))),
         }
     }
 
     fn decode_reply(&self, slot: u64, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {
-        match self.handler.__parked.get(&slot)? {
-            __Cont_DefaultTimer::After{ .. } => (|__b: &[u8]| crate::wire::salvo_decode::<crate::scheduler::SalvoReply>(__b).map(|__v| std::boxed::Box::new(__v) as crate::scheduler::SalvoMsg))(payload),
+        match self.handler.__parked_.get(&slot)? {
+            __Cont_DefaultTimer_::After{ .. } => (|__b_: &[u8]| crate::wire::salvo_decode::<crate::scheduler::SalvoReply>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg))(payload),
         }
     }
 }
 
-pub const __DECODE_DefaultTimer: Option<crate::scheduler::MsgDecoder> = Some(__decode_msg_DefaultTimer);
-fn __decode_msg_DefaultTimer(proto: &str, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {
-    if proto == crate::std_time::__PROTO_Timer {
-        return crate::wire::salvo_decode::<crate::std_time::__Msg_Timer>(payload).map(|__m| std::boxed::Box::new(__m) as crate::scheduler::SalvoMsg);
+pub const __DECODE_DefaultTimer_: Option<crate::scheduler::MsgDecoder> = Some(__decode_msg_DefaultTimer_);
+fn __decode_msg_DefaultTimer_(proto: &str, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {
+    if proto == crate::std_time::__PROTO_Timer_ {
+        return crate::wire::salvo_decode::<crate::std_time::__Msg_Timer_>(payload).map(|__m_| std::boxed::Box::new(__m_) as crate::scheduler::SalvoMsg);
     }
     None
 }
 
-pub trait __Stateless_TimerCtl: Send + Sync {
+pub trait __Stateless_TimerCtl_: Send + Sync {
     fn advance(&self, by: crate::std_time::Duration);
 }
 
-pub trait __Stateful_TimerCtl: Send {
+pub trait __Stateful_TimerCtl_: Send {
     fn advance(&mut self, by: crate::std_time::Duration);
 }
 
 pub struct TimerCtl {
-    inner: __Inner_TimerCtl,
+    inner: __Inner_TimerCtl_,
 }
 
-pub enum __Inner_TimerCtl {
-    Shared(std::sync::Arc<dyn __Stateless_TimerCtl>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_TimerCtl>>),
+pub enum __Inner_TimerCtl_ {
+    Shared(std::sync::Arc<dyn __Stateless_TimerCtl_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_TimerCtl_>>),
 }
 
 impl Clone for TimerCtl {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_TimerCtl::Shared(h) => __Inner_TimerCtl::Shared(h.clone()),
-            __Inner_TimerCtl::Locked(h) => __Inner_TimerCtl::Locked(h.clone()),
+            __Inner_TimerCtl_::Shared(h) => __Inner_TimerCtl_::Shared(h.clone()),
+            __Inner_TimerCtl_::Locked(h) => __Inner_TimerCtl_::Locked(h.clone()),
         } }
     }
 }
 
 impl TimerCtl {
-    pub fn shared<__H: __Stateless_TimerCtl + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_TimerCtl::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_TimerCtl_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_TimerCtl_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_TimerCtl>) -> Self {
-        Self { inner: __Inner_TimerCtl::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_TimerCtl_>) -> Self {
+        Self { inner: __Inner_TimerCtl_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_TimerCtl + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_TimerCtl::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_TimerCtl_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_TimerCtl_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_TimerCtl>>) -> Self {
-        Self { inner: __Inner_TimerCtl::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_TimerCtl_>>) -> Self {
+        Self { inner: __Inner_TimerCtl_::Locked(inner) }
     }
     pub fn advance(&self, by: crate::std_time::Duration) {
         match &self.inner {
-            __Inner_TimerCtl::Shared(h) => h.advance(by),
-            __Inner_TimerCtl::Locked(h) => h.lock().unwrap().advance(by),
+            __Inner_TimerCtl_::Shared(h) => h.advance(by),
+            __Inner_TimerCtl_::Locked(h) => h.lock().unwrap().advance(by),
         }
     }
 }
@@ -526,9 +526,9 @@ pub struct ManualTime {
     now: i64,
     deadlines: Vec<i64>,
     pending: Vec<crate::scheduler::SalvoReply>,
-    pub __mailbox_capacity: i32,
-    __addr: Option<usize>,
-    __parked: std::collections::HashMap<u64, __Cont_ManualTime>,
+    pub __mailbox_capacity_: i32,
+    __addr_: Option<usize>,
+    __parked_: std::collections::HashMap<u64, __Cont_ManualTime_>,
 }
 
 impl ManualTime {
@@ -537,47 +537,47 @@ impl ManualTime {
             now: 0i64,
             deadlines: vec![],
             pending: vec![],
-            __mailbox_capacity: 64i32,
-            __addr: None,
-            __parked: std::collections::HashMap::new()
+            __mailbox_capacity_: 64i32,
+            __addr_: None,
+            __parked_: std::collections::HashMap::new()
         }
     }
 }
 
-impl crate::std_time::__Stateful_Timer for ManualTime {
+impl crate::std_time::__Stateful_Timer_ for ManualTime {
     fn after(&mut self, wait: crate::std_time::Duration, done: crate::scheduler::SalvoReply) {
         if (wait.nanos <= 0i64) {
             crate::scheduler::salvo_reply_wire::<crate::std_time::Fired>(done, crate::std_time::Fired { at: crate::std_time::Tick { nanos: self.now } });
         } else {
-            crate::std_core_list::add_platform::<i64>(&mut self.deadlines, i64::wrapping_add(self.now, wait.nanos));
-            crate::std_core_list::add_platform::<crate::scheduler::SalvoReply>(&mut self.pending, done);
+            crate::std_core_list::add_platform_::<i64>(&mut self.deadlines, i64::wrapping_add(self.now, wait.nanos));
+            crate::std_core_list::add_platform_::<crate::scheduler::SalvoReply>(&mut self.pending, done);
         };
     }
 }
 
-impl crate::std_time::__Stateful_TimerCtl for ManualTime {
+impl crate::std_time::__Stateful_TimerCtl_ for ManualTime {
     fn advance(&mut self, by: crate::std_time::Duration) {
         let mut target: i64 = i64::wrapping_add(self.now, by.nanos);
         loop {
-            let mut __subject_1: Option<i32> = crate::std_time::earliest_due(&self.deadlines, target);
-            if !(__subject_1.is_some()) {
+            let mut __subject__1_: Option<i32> = crate::std_time::earliest_due(&self.deadlines, target);
+            if !(__subject__1_.is_some()) {
                 break;
             };
-            let mut at = __subject_1.unwrap();
+            let mut at = __subject__1_.unwrap();
             let mut deadline: i64 = {
-                let mut __pick1: Option<i64> = crate::std_core_list::get_platform::<i64>(&self.deadlines, at).copied();
-                if __pick1.is_some() {
-                    let mut __pick1_2 = __pick1.unwrap();
-                    __pick1_2
+                let mut __pick1_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(&self.deadlines, at);
+                if __pick1_.is_some() {
+                    let mut __pick1__2_ = __pick1_.unwrap();
+                    __pick1__2_
                 } else {
                     panic!("salvo: unreachable at std.time:694:55")
                 }
             };
-            crate::std_core_list::remove_at_platform::<i64>(&mut self.deadlines, at);
+            crate::std_core_list::remove_at_platform_::<i64>(&mut self.deadlines, at);
             self.now = deadline;
-            let mut __subject_3: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform::<crate::scheduler::SalvoReply>(&mut self.pending, at);
-            if __subject_3.is_some() {
-                let mut token = __subject_3.unwrap();
+            let mut __subject__3_: Option<crate::scheduler::SalvoReply> = crate::std_core_list::remove_at_platform_::<crate::scheduler::SalvoReply>(&mut self.pending, at);
+            if __subject__3_.is_some() {
+                let mut token = __subject__3_.unwrap();
                 crate::scheduler::salvo_reply_wire::<crate::std_time::Fired>(token, crate::std_time::Fired { at: crate::std_time::Tick { nanos: deadline } });
             };
         }
@@ -585,57 +585,57 @@ impl crate::std_time::__Stateful_TimerCtl for ManualTime {
     }
 }
 
-pub struct __Actor_ManualTime {
+pub struct __Actor_ManualTime_ {
     handler: ManualTime,
 }
 
-impl __Actor_ManualTime {
+impl __Actor_ManualTime_ {
     pub fn new(handler: ManualTime) -> Self {
         Self { handler }
     }
 }
 
-impl crate::scheduler::SalvoActor for __Actor_ManualTime {
+impl crate::scheduler::SalvoActor for __Actor_ManualTime_ {
     fn handle(&mut self, _ctx: &crate::scheduler::SalvoCtx, msg: crate::scheduler::SalvoMsg) {
-        self.handler.__addr = Some(_ctx.addr);
-        let msg = match msg.downcast::<crate::std_time::__Msg_Timer>() {
-            Ok(__m) => return crate::std_time::__dispatch_ManualTime_Timer(&mut self.handler, *__m),
-            Err(__m) => __m,
+        self.handler.__addr_ = Some(_ctx.addr);
+        let msg = match msg.downcast::<crate::std_time::__Msg_Timer_>() {
+            Ok(__m_) => return crate::std_time::__dispatch_ManualTime_Timer_(&mut self.handler, *__m_),
+            Err(__m_) => __m_,
         };
-        let msg = match msg.downcast::<crate::std_time::__Msg_TimerCtl>() {
-            Ok(__m) => return crate::std_time::__dispatch_ManualTime_TimerCtl(&mut self.handler, *__m),
-            Err(__m) => __m,
+        let msg = match msg.downcast::<crate::std_time::__Msg_TimerCtl_>() {
+            Ok(__m_) => return crate::std_time::__dispatch_ManualTime_TimerCtl_(&mut self.handler, *__m_),
+            Err(__m_) => __m_,
         };
         let _ = msg;
         unreachable!("a message of one of this actor's protocols")
     }
 
     fn resume(&mut self, _ctx: &crate::scheduler::SalvoCtx, slot: u64, value: crate::scheduler::SalvoMsg) {
-        self.handler.__addr = Some(_ctx.addr);
-        let Some(__cont) = self.handler.__parked.remove(&slot) else {
+        self.handler.__addr_ = Some(_ctx.addr);
+        let Some(__cont_) = self.handler.__parked_.remove(&slot) else {
             return; // a reply whose continuation is gone: nothing to run
         };
-        match __cont {
-            __Cont_ManualTime::After(wait) => crate::std_time::__dispatch_ManualTime_Timer(&mut self.handler, crate::std_time::__Msg_Timer::After(wait, *value.downcast::<crate::scheduler::SalvoReply>().expect("the awaited answer"))),
-            __Cont_ManualTime::Advance => crate::std_time::__dispatch_ManualTime_TimerCtl(&mut self.handler, crate::std_time::__Msg_TimerCtl::Advance(*value.downcast::<crate::std_time::Duration>().expect("the awaited answer"))),
+        match __cont_ {
+            __Cont_ManualTime_::After(wait) => crate::std_time::__dispatch_ManualTime_Timer_(&mut self.handler, crate::std_time::__Msg_Timer_::After(wait, *value.downcast::<crate::scheduler::SalvoReply>().expect("the awaited answer"))),
+            __Cont_ManualTime_::Advance => crate::std_time::__dispatch_ManualTime_TimerCtl_(&mut self.handler, crate::std_time::__Msg_TimerCtl_::Advance(*value.downcast::<crate::std_time::Duration>().expect("the awaited answer"))),
         }
     }
 
     fn decode_reply(&self, slot: u64, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {
-        match self.handler.__parked.get(&slot)? {
-            __Cont_ManualTime::After{ .. } => (|__b: &[u8]| crate::wire::salvo_decode::<crate::scheduler::SalvoReply>(__b).map(|__v| std::boxed::Box::new(__v) as crate::scheduler::SalvoMsg))(payload),
-            __Cont_ManualTime::Advance{ .. } => (|__b: &[u8]| crate::wire::salvo_decode::<crate::std_time::Duration>(__b).map(|__v| std::boxed::Box::new(__v) as crate::scheduler::SalvoMsg))(payload),
+        match self.handler.__parked_.get(&slot)? {
+            __Cont_ManualTime_::After{ .. } => (|__b_: &[u8]| crate::wire::salvo_decode::<crate::scheduler::SalvoReply>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg))(payload),
+            __Cont_ManualTime_::Advance{ .. } => (|__b_: &[u8]| crate::wire::salvo_decode::<crate::std_time::Duration>(__b_).map(|__v_| std::boxed::Box::new(__v_) as crate::scheduler::SalvoMsg))(payload),
         }
     }
 }
 
-pub const __DECODE_ManualTime: Option<crate::scheduler::MsgDecoder> = Some(__decode_msg_ManualTime);
-fn __decode_msg_ManualTime(proto: &str, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {
-    if proto == crate::std_time::__PROTO_Timer {
-        return crate::wire::salvo_decode::<crate::std_time::__Msg_Timer>(payload).map(|__m| std::boxed::Box::new(__m) as crate::scheduler::SalvoMsg);
+pub const __DECODE_ManualTime_: Option<crate::scheduler::MsgDecoder> = Some(__decode_msg_ManualTime_);
+fn __decode_msg_ManualTime_(proto: &str, payload: &[u8]) -> Option<crate::scheduler::SalvoMsg> {
+    if proto == crate::std_time::__PROTO_Timer_ {
+        return crate::wire::salvo_decode::<crate::std_time::__Msg_Timer_>(payload).map(|__m_| std::boxed::Box::new(__m_) as crate::scheduler::SalvoMsg);
     }
-    if proto == crate::std_time::__PROTO_TimerCtl {
-        return crate::wire::salvo_decode::<crate::std_time::__Msg_TimerCtl>(payload).map(|__m| std::boxed::Box::new(__m) as crate::scheduler::SalvoMsg);
+    if proto == crate::std_time::__PROTO_TimerCtl_ {
+        return crate::wire::salvo_decode::<crate::std_time::__Msg_TimerCtl_>(payload).map(|__m_| std::boxed::Box::new(__m_) as crate::scheduler::SalvoMsg);
     }
     None
 }
@@ -645,14 +645,14 @@ pub fn earliest_due(deadlines: &Vec<i64>, mut target: i64) -> Option<i32> {
     let mut best_at: i64 = 0i64;
     let mut i: i32 = 0i32;
     loop {
-        if !((i < crate::std_core_list::size_platform::<i64>(deadlines))) {
+        if !((i < crate::std_core_list::size_platform_::<i64>(deadlines))) {
             break;
         };
         let mut at: i64 = {
-            let mut __pick2: Option<i64> = crate::std_core_list::get_platform::<i64>(deadlines, i).copied();
-            if __pick2.is_some() {
-                let mut __pick2_1 = __pick2.unwrap();
-                __pick2_1
+            let mut __pick2_: Option<i64> = crate::std_core_list::get_platform_::<_, crate::seq::Stored>(deadlines, i);
+            if __pick2_.is_some() {
+                let mut __pick2__1_ = __pick2_.unwrap();
+                __pick2__1_
             } else {
                 panic!("salvo: unreachable at std.time:719:44")
             }
@@ -683,15 +683,15 @@ impl std::fmt::Debug for TimerAfter {
     }
 }
 
-impl crate::wire::__Wire for TimerAfter {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.wait, out);
-        crate::wire::__Wire::__enc(&self.done, out);
+impl crate::wire::__Wire_ for TimerAfter {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.wait, out);
+        crate::wire::__Wire_::__enc_(&self.done, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            wait: crate::wire::__Wire::__dec(r)?,
-            done: crate::wire::__Wire::__dec(r)?,
+            wait: crate::wire::__Wire_::__dec_(r)?,
+            done: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -701,18 +701,18 @@ pub struct TimerCtlAdvance {
     pub by: crate::std_time::Duration,
 }
 
-impl crate::wire::__Wire for TimerCtlAdvance {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.by, out);
+impl crate::wire::__Wire_ for TimerCtlAdvance {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.by, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            by: crate::wire::__Wire::__dec(r)?,
+            by: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
-pub fn cmp__Duration_Duration(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> i32 {
+pub fn cmp__Duration_Duration_(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> i32 {
     let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
     if (c != 0i32) {
         return c;
@@ -720,20 +720,20 @@ pub fn cmp__Duration_Duration(a: &crate::std_time::Duration, b: &crate::std_time
     return 0i32;
 }
 
-pub fn hash__Duration(value: &crate::std_time::Duration) -> i64 {
+pub fn hash__Duration_(value: &crate::std_time::Duration) -> i64 {
     let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h); (std::hash::Hasher::finish(&__h) as i64) });
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
     return h;
 }
 
-pub fn eq__Duration_Duration(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> bool {
+pub fn eq__Duration_Duration_(a: &crate::std_time::Duration, b: &crate::std_time::Duration) -> bool {
     if !(((a.nanos) == (b.nanos))) {
         return false;
     };
     return true;
 }
 
-pub fn cmp__Instant_Instant(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> i32 {
+pub fn cmp__Instant_Instant_(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> i32 {
     let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
     if (c != 0i32) {
         return c;
@@ -741,20 +741,20 @@ pub fn cmp__Instant_Instant(a: &crate::std_time::Instant, b: &crate::std_time::I
     return 0i32;
 }
 
-pub fn hash__Instant(value: &crate::std_time::Instant) -> i64 {
+pub fn hash__Instant_(value: &crate::std_time::Instant) -> i64 {
     let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h); (std::hash::Hasher::finish(&__h) as i64) });
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
     return h;
 }
 
-pub fn eq__Instant_Instant(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> bool {
+pub fn eq__Instant_Instant_(a: &crate::std_time::Instant, b: &crate::std_time::Instant) -> bool {
     if !(((a.nanos) == (b.nanos))) {
         return false;
     };
     return true;
 }
 
-pub fn cmp__Tick_Tick(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> i32 {
+pub fn cmp__Tick_Tick_(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> i32 {
     let mut c: i32 = (Ord::cmp(&(a.nanos), &(b.nanos)) as i32);
     if (c != 0i32) {
         return c;
@@ -762,132 +762,132 @@ pub fn cmp__Tick_Tick(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> i
     return 0i32;
 }
 
-pub fn hash__Tick(value: &crate::std_time::Tick) -> i64 {
+pub fn hash__Tick_(value: &crate::std_time::Tick) -> i64 {
     let mut h: i64 = 17i64;
-    h = crate::std_core_compare::mix_hash(h, { let mut __h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h); (std::hash::Hasher::finish(&__h) as i64) });
+    h = crate::std_core_compare::mix_hash(h, { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(value.nanos), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) });
     return h;
 }
 
-pub fn eq__Tick_Tick(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> bool {
+pub fn eq__Tick_Tick_(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> bool {
     if !(((a.nanos) == (b.nanos))) {
         return false;
     };
     return true;
 }
 
-pub enum __Msg_Timer {
+pub enum __Msg_Timer_ {
     After(crate::std_time::Duration, crate::scheduler::SalvoReply),
 }
 
-impl crate::wire::__Wire for __Msg_Timer {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for __Msg_Timer_ {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
-            __Msg_Timer::After(__p0, __p1) => {
+            __Msg_Timer_::After(__p0_, __p1_) => {
                 out.push(0);
-                crate::wire::__Wire::__enc(__p0, out);
-                crate::wire::__Wire::__enc(__p1, out);
+                crate::wire::__Wire_::__enc_(__p0_, out);
+                crate::wire::__Wire_::__enc_(__p1_, out);
             }
         }
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         match r.u8()? {
-            0 => Some(__Msg_Timer::After(crate::wire::__Wire::__dec(r)?, crate::wire::__Wire::__dec(r)?)),
+            0 => Some(__Msg_Timer_::After(crate::wire::__Wire_::__dec_(r)?, crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
 }
 
 /// [actor-protocol-hash] The canonical hash of `Timer`.
-pub const __PROTO_Timer: &str = "d0432e460a159011";
+pub const __PROTO_Timer_: &str = "d0432e460a159011";
 
-pub enum __Msg_TimerCtl {
+pub enum __Msg_TimerCtl_ {
     Advance(crate::std_time::Duration),
 }
 
-impl crate::wire::__Wire for __Msg_TimerCtl {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for __Msg_TimerCtl_ {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
-            __Msg_TimerCtl::Advance(__p0) => {
+            __Msg_TimerCtl_::Advance(__p0_) => {
                 out.push(0);
-                crate::wire::__Wire::__enc(__p0, out);
+                crate::wire::__Wire_::__enc_(__p0_, out);
             }
         }
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         match r.u8()? {
-            0 => Some(__Msg_TimerCtl::Advance(crate::wire::__Wire::__dec(r)?)),
+            0 => Some(__Msg_TimerCtl_::Advance(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
 }
 
 /// [actor-protocol-hash] The canonical hash of `TimerCtl`.
-pub const __PROTO_TimerCtl: &str = "93f92d20477305ad";
+pub const __PROTO_TimerCtl_: &str = "93f92d20477305ad";
 
-pub enum __Cont_DefaultTimer {
+pub enum __Cont_DefaultTimer_ {
     After(crate::std_time::Duration),
 }
 
-pub enum __Cont_ManualTime {
+pub enum __Cont_ManualTime_ {
     After(crate::std_time::Duration),
     Advance,
 }
 
 #[derive(Clone)]
-pub struct __Stub_Timer {
-    addr: usize,
+pub struct __Stub_Timer_ {
+    addr_: usize,
 }
 
-impl __Stub_Timer {
-    pub fn new(addr: usize) -> Self {
+impl __Stub_Timer_ {
+    pub fn new(addr_: usize) -> Self {
         Self {
-            addr
+            addr_
         }
     }
 }
 
-impl crate::std_time::__Stateless_Timer for __Stub_Timer {
+impl crate::std_time::__Stateless_Timer_ for __Stub_Timer_ {
     fn after(&self, wait: crate::std_time::Duration, done: crate::scheduler::SalvoReply) {
-        crate::scheduler::salvo_send_wire(self.addr, crate::std_time::__Msg_Timer::After(wait, done), crate::std_time::__PROTO_Timer);
+        crate::scheduler::salvo_send_wire(self.addr_, crate::std_time::__Msg_Timer_::After(wait, done), crate::std_time::__PROTO_Timer_);
     }
 }
 
 #[derive(Clone)]
-pub struct __Stub_TimerCtl {
-    addr: usize,
+pub struct __Stub_TimerCtl_ {
+    addr_: usize,
 }
 
-impl __Stub_TimerCtl {
-    pub fn new(addr: usize) -> Self {
+impl __Stub_TimerCtl_ {
+    pub fn new(addr_: usize) -> Self {
         Self {
-            addr
+            addr_
         }
     }
 }
 
-impl crate::std_time::__Stateless_TimerCtl for __Stub_TimerCtl {
+impl crate::std_time::__Stateless_TimerCtl_ for __Stub_TimerCtl_ {
     fn advance(&self, by: crate::std_time::Duration) {
-        crate::scheduler::salvo_send_wire(self.addr, crate::std_time::__Msg_TimerCtl::Advance(by), crate::std_time::__PROTO_TimerCtl);
+        crate::scheduler::salvo_send_wire(self.addr_, crate::std_time::__Msg_TimerCtl_::Advance(by), crate::std_time::__PROTO_TimerCtl_);
     }
 }
 
-pub fn __dispatch_DefaultTimer_Timer(__handler: &mut crate::std_time::DefaultTimer, mut __msg: crate::std_time::__Msg_Timer) {
-    if matches!(__msg, crate::std_time::__Msg_Timer::After(..)) {
-        let crate::std_time::__Msg_Timer::After(wait, done) = __msg;
-        crate::std_time::__Stateless_Timer::after(&mut *__handler, wait, done);
+pub fn __dispatch_DefaultTimer_Timer_(__handler_: &mut crate::std_time::DefaultTimer, mut __msg_: crate::std_time::__Msg_Timer_) {
+    if matches!(__msg_, crate::std_time::__Msg_Timer_::After(..)) {
+        let crate::std_time::__Msg_Timer_::After(wait, done) = __msg_;
+        crate::std_time::__Stateless_Timer_::after(&mut *__handler_, wait, done);
     };
 }
 
-pub fn __dispatch_ManualTime_Timer(__handler: &mut crate::std_time::ManualTime, mut __msg: crate::std_time::__Msg_Timer) {
-    if matches!(__msg, crate::std_time::__Msg_Timer::After(..)) {
-        let crate::std_time::__Msg_Timer::After(wait, done) = __msg;
-        crate::std_time::__Stateful_Timer::after(&mut *__handler, wait, done);
+pub fn __dispatch_ManualTime_Timer_(__handler_: &mut crate::std_time::ManualTime, mut __msg_: crate::std_time::__Msg_Timer_) {
+    if matches!(__msg_, crate::std_time::__Msg_Timer_::After(..)) {
+        let crate::std_time::__Msg_Timer_::After(wait, done) = __msg_;
+        crate::std_time::__Stateful_Timer_::after(&mut *__handler_, wait, done);
     };
 }
 
-pub fn __dispatch_ManualTime_TimerCtl(__handler: &mut crate::std_time::ManualTime, mut __msg: crate::std_time::__Msg_TimerCtl) {
-    if matches!(__msg, crate::std_time::__Msg_TimerCtl::Advance(..)) {
-        let crate::std_time::__Msg_TimerCtl::Advance(by) = __msg;
-        crate::std_time::__Stateful_TimerCtl::advance(&mut *__handler, by);
+pub fn __dispatch_ManualTime_TimerCtl_(__handler_: &mut crate::std_time::ManualTime, mut __msg_: crate::std_time::__Msg_TimerCtl_) {
+    if matches!(__msg_, crate::std_time::__Msg_TimerCtl_::Advance(..)) {
+        let crate::std_time::__Msg_TimerCtl_::Advance(by) = __msg_;
+        crate::std_time::__Stateful_TimerCtl_::advance(&mut *__handler_, by);
     };
 }

@@ -1,17 +1,15 @@
 package salvo.main
 
-import salvo.*
-
-fun<T> NonEmpty_qualifies(list: List<T>): Boolean {
-    return (salvo.std.core.list.sizePlatform(list) > 0)
+fun<T> NonEmpty_qualifies_(list: List<T>): Boolean {
+    return (salvo.std.core.list.sizePlatform_(list) > 0)
 }
 
 fun head(list: List<Int>): Int {
-    val first: Int? = salvo.std.core.list.getPlatform(list, 0)
+    val first: Int? = salvo.std.core.list.getPlatform_(list, 0)
     return when {
         (first != null) -> {
-            val first_1: Int = first!!
-            first_1
+            val first__1_: Int = first!!
+            first__1_
         }
         else -> {
             throw AssertionError("salvo: unreachable at main:30:21")
@@ -23,11 +21,11 @@ fun celsius(degrees: Int): Int {
     return degrees
 }
 
-fun describe__Int(temp: Int): String {
+fun describe__Int_(temp: Int): String {
     return "${temp} (no unit)"
 }
 
-fun describe__CelsiusInt(temp: Int): String {
+fun describe__CelsiusInt_(temp: Int): String {
     return "${temp}°C"
 }
 
@@ -47,7 +45,7 @@ data class Request(
     var touches: Int,
 )
 
-object __Codec_Request : salvo.WireCodec<Request> {
+object __Codec_Request_ : salvo.WireCodec<Request> {
     override fun enc(v: Request, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.path, out)
         salvo.IntCodec.enc(v.touches, out)
@@ -67,41 +65,41 @@ fun touch(request: Request) {
     request.touches = (request.touches + 1)
 }
 
-fun handle__Request(request: Request): String {
+fun handle__Request_(request: Request): String {
     return "plain ${request.path}"
 }
 
-fun handle__AuthenticatedRequest(request: Request): String {
+fun handle__AuthenticatedRequest_(request: Request): String {
     return "authenticated ${request.path}"
 }
 
-fun handle__FreshRequest(request: Request): String {
+fun handle__FreshRequest_(request: Request): String {
     return "fresh ${request.path}"
 }
 
 fun main() {
-    val __use_1: salvo.std.core.console.__Platform_StdConsole = salvo.std.core.console.__Platform_StdConsole()
-    val __handle_2: salvo.std.core.console.Console = __use_1
+    val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
+    val __handle__2_: salvo.std.core.console.Console = __use__1_
     val xs: salvo.platform.std.core.list.MutList<Int> = mutableListOf<Int>()
-    salvo.std.core.list.addPlatform(xs, 3)
-    salvo.std.core.console.println__Str(__handle_2, "1. head after add: ${salvo.main.head(xs)}")
-    val maybeEmpty: List<Int> = salvo.std.core.list.List__T_TArray(7, arrayOf<Int>(8))
-    if (salvo.main.NonEmpty_qualifies(maybeEmpty)) {
-        salvo.std.core.console.println__Str(__handle_2, "2. checked at run time, head is ${salvo.main.head(maybeEmpty)}")
+    salvo.std.core.list.addPlatform_(xs, 3)
+    salvo.std.core.console.println__Str_(__handle__2_, "1. head after add: ${salvo.main.head(xs)}")
+    val maybeEmpty: List<Int> = salvo.std.core.list.List__T_TArray_(7, mutableListOf<Int>(8))
+    if (salvo.main.NonEmpty_qualifies_(maybeEmpty)) {
+        salvo.std.core.console.println__Str_(__handle__2_, "2. checked at run time, head is ${salvo.main.head(maybeEmpty)}")
     }
     val plain: Int = 21
     val warm: Int = salvo.main.celsius(21)
-    salvo.std.core.console.println__Str(__handle_2, "2. ${salvo.main.describe__Int(plain)} vs ${salvo.main.describe__CelsiusInt(warm)}")
-    salvo.std.core.console.println__Str(__handle_2, "2. dropped: ${salvo.main.describe__Int(warm)}")
-    salvo.std.core.console.println__Str(__handle_2, "3. sum ${salvo.main.sum(xs)}, head still ${salvo.main.head(xs)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "2. ${salvo.main.describe__Int_(plain)} vs ${salvo.main.describe__CelsiusInt_(warm)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "2. dropped: ${salvo.main.describe__Int_(warm)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "3. sum ${salvo.main.sum(xs)}, head still ${salvo.main.head(xs)}")
     salvo.main.compact(xs)
-    salvo.std.core.list.addPlatform(xs, 9)
-    salvo.std.core.console.println__Str(__handle_2, "3. after compact and add, head is ${salvo.main.head(xs)}")
+    salvo.std.core.list.addPlatform_(xs, 9)
+    salvo.std.core.console.println__Str_(__handle__2_, "3. after compact and add, head is ${salvo.main.head(xs)}")
     val session: Request = salvo.main.authenticate(Request(path = "/orders", touches = 0))
     val fresh: Request = salvo.main.freshen(Request(path = "/health", touches = 0))
-    salvo.std.core.console.println__Str(__handle_2, "4. before: ${salvo.main.handle__AuthenticatedRequest(session)} / ${salvo.main.handle__FreshRequest(fresh)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "4. before: ${salvo.main.handle__AuthenticatedRequest_(session)} / ${salvo.main.handle__FreshRequest_(fresh)}")
     salvo.main.touch(session)
     salvo.main.touch(fresh)
-    salvo.std.core.console.println__Str(__handle_2, "4. after:  ${salvo.main.handle__AuthenticatedRequest(session)} / ${salvo.main.handle__Request(fresh)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "4. after:  ${salvo.main.handle__AuthenticatedRequest_(session)} / ${salvo.main.handle__Request_(fresh)}")
 }
 

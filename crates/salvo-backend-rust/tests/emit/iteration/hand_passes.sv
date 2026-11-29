@@ -54,7 +54,7 @@ fn twice(n: Int) -> Int {
 
 fn main() [use] {
     use StdConsole()
-    //~ emits: f: std::sync::Arc::new(move |__a0: i32| crate::twice(__a0))
+    //~ emits: f: std::sync::Arc::new(move |__a0_: i32| crate::twice(__a0_))
     let doubled = Mut Doubling { src: Mut Countdown { at: 3 }, f: twice }
     for n in doubled {
         println("n ${n}")
@@ -109,9 +109,9 @@ fn countdown(from: Int) -> Countdown {
 
 fn main() [use] {
     use StdConsole()
-    //~ emits: let mut __pass_3: crate::Countdown = crate::countdown(3i32);
-    //~ emits: crate::next__Countdown(&mut __pass_3);
-    //~|         if matches!(__step_4, crate::unions::Union2::U1(_)) {
+    //~ emits: let mut __pass__3_: crate::Countdown = crate::countdown(3i32);
+    //~ emits: crate::next__Countdown_(&mut __pass__3_);
+    //~|         if matches!(__step__4_, crate::unions::Union2::U1(_)) {
     //~ !emits: for mut n in countdown
     for n in countdown(3) {
         println("n ${n}")
@@ -210,16 +210,16 @@ fn main() [use] {
 // aliased it and did, so the two backends disagreed [backend-parity]). That
 // `take` binds no `__pass` local is asserted in `codegen_tests.rs` (a
 // needle's absence from one function).
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -230,10 +230,10 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 
 // The pass is *kept*, so the loop advances it where it lives and the caller may
 // drive it further.
-fn take<It>(it: Mut It, count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
+fn take<It>(it: Mut It(?i), count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
     let sum = 0
     let seen = 0
-    //~ emits: = next(&mut *it);
+    //~ emits: = next(&mut *it, &*__r0_);
     for n in it {
         sum = sum + n
         seen = seen + 1
@@ -248,7 +248,7 @@ effect Random<T> {
     fn next_random() -> T
 }
 
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i: Int = 0
     }
@@ -282,7 +282,7 @@ fn main() [use] {
     use StdConsole()
     use CyclicRandom(array_of(7, 8, 9))
     let xs = List(1, 2, 3, 4)
-    let p = slice(xs)
+    let p = slice_of(xs)
     println("first ${take(p, 2)}")
     println("rest ${take(p, 9)}")
     for v in rolls(3) {
@@ -369,8 +369,8 @@ iter fn iter(c: Countdown) -> Emitted Int | Finished {
     // [iter-fn] The struct its `state` block names holds every parameter —
     // **borrowed** whole, as a `proj` field [proj-field], so it carries a
     // lifetime and the mint clones nothing [copy-opt-in] — then the state.
-    //~ emits: pub struct CountdownIter<'s> {
-    //~|     pub c: &'s crate::Countdown,
+    //~ emits: pub struct CountdownIter<'s_> {
+    //~|     pub c: &'s_ crate::Countdown,
     //~|     pub at: i32,
     //~| }
     //~ emits: crate::CountdownIter { c: c, at: c.from }
@@ -389,8 +389,8 @@ struct Fibs {
 }
 
 iter fn iter(f: Fibs) -> Emitted Int | Finished {
-    //~ emits: pub struct FibsIter<'s> {
-    //~|     pub f: &'s crate::Fibs,
+    //~ emits: pub struct FibsIter<'s_> {
+    //~|     pub f: &'s_ crate::Fibs,
     //~ emits: crate::FibsIter { f: f, a: 0i32, b: 1i32, made: 0i32 }
     state FibsIter {
         a: Int = 0,
@@ -435,8 +435,8 @@ fn describe(r: Row) -> Str => r {
 }
 
 iter fn iter(r: Row) -> Emitted Str | Finished {
-    //~ emits: pub struct RowIter<'s> {
-    //~|     pub r: &'s crate::Row,
+    //~ emits: pub struct RowIter<'s_> {
+    //~|     pub r: &'s_ crate::Row,
     //~ emits: crate::RowIter { r: r, left: r.times }
     state RowIter {
         left: Int = r.times
@@ -474,7 +474,7 @@ fn main() [use] {
     let noisy = Noisy { limit: 2 }
     // [fn-effects] An effectful `next` takes its handlers as leading arguments,
     // threaded into every turn of the loop.
-    //~ emits: crate::next__NoisyIter(&__handle_2, &mut __pass_14);
+    //~ emits: crate::next__NoisyIter_(&__handle__2_, &mut __pass__14_);
     for v in noisy {
         println("v ${v}")
     }

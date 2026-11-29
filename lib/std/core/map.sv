@@ -1,5 +1,5 @@
 // Maps from keys to values, which remember the order their keys were first
-// added: iterating, printing and comparing a map visit its keys in that
+// added: iterating, printing and comparing a map visit its entries in that
 // order, the same on every backend.
 //
 // A `Map<K, V>` is a hash table kept in insertion order, like Java's
@@ -14,34 +14,49 @@
 // let ada = get(ages, "ada") ?: 0          // 37
 // let gone = remove(ages, "grace")         // 45, moved out
 // println("${ages}")                       // {ada: 37, linus: 28}
-// for name in ages {
-//     let age = get(ages, name)
-//     if age is Int {
-//         println("${name} is ${age}")     // ada is 37, then linus is 28
-//     }
+// for { key: name, value: age } in ages {
+//     println("${name} is ${age}")         // ada is 37, then linus is 28
 // }
 // ```
+//
+// **Iterating walks the entries.** `for e in m` visits a [MapEntry] per
+// entry, its key and value borrowed from the map, so walking a map copies
+// nothing; a pattern takes the two apart, `for { key, value } in m`. Walk
+// [keys] for the keys alone and [values] for the values alone. While a walk
+// over the entries or the values lives, the map cannot change; [keys] walks
+// a copy, so a loop over it may.
 //
 // **Entries are written as pairs.** `Map("ada": 36)` is `Map(("ada", 36))`:
 // the `key: value` sugar builds the pair. A key repeated among the entries
 // keeps the position of its first appearance and the value of its last.
 //
-// **Keys must be hashable.** `Int`, `Long`, `Str`, `Char` and `Bool` are;
-// `Double` and `Float` are not, since floating-point equality would not mean
-// the same on both backends. A struct becomes a key type by having a `hash`
-// and an `eq`: write `: Hashed<self> by auto` on it, or write the two
-// functions yourself (see the Comparison and Hashing topic). A map may also
+// **Keys need a `hash` and an `eq`.** A type is a key type exactly when the
+// two exist for it where the map's type is written. `Int`, `Long`, `Str`,
+// `Char` and `Bool` have them, and so do a `List`, a tuple of up to six parts,
+// a `Set` and a `Map` whose parts do; `Double` and `Float` have no `hash`. A
+// struct or a named union becomes a key type by having the two: write
+// `: Hashed<self> by auto` on it, or write the two functions yourself (see
+// the Comparison and Hashing topic). A map may also
 // be keyed by functions you name, `Mut Map(hash = my_hash, eq = my_eq)`;
 // they become part of its type, so two maps keyed differently do not mix.
 //
-// **Reads borrow, writes move.** [get] answers a read-only view of the value
-// in the map, so reading copies nothing; write `copy(get(m, k))` to keep one
-// of your own, and use [at] to change a value in place. [put] and [replace]
+// **Keys are never writable.** `Map<K !canbe Mut, V>`: a key is not a `Mut`
+// value or a writable place into another value, holds none inside it
+// (`Map<List<Mut Player>, Int>` is refused), and its struct declares no field
+// `Mut`, since a write would change its hash while the map holds it; a value
+// may be anything. Key by `copy(…)`
+// of a changing value, or by an index. A generic function over a `Map<K, V>`
+// writes `K !canbe Mut` too.
+//
+// **Reads project, writes move.** [get] answers a projection of the value in
+// the map, so reading copies nothing, and a value of type `Mut X` may be
+// changed in place through it; write `copy(get(m, k))` to keep one of your
+// own. [put] and [replace]
 // move the key and value into the map; [remove] moves the value back out,
 // and only reads the key you pass.
 //
 // **Proven keys.** `k is KeyOf(m)` tests that a key is present in one
-// particular map; with the claim in its type, [get] and [at] answer the value
+// particular map; with the claim in its type, [get] answers the value
 // itself. [put] keeps the claim, since writing never removes a key; any other
 // change to the map gives it up.
 //
@@ -76,7 +91,7 @@
 // functions the keys are hashed and compared by; nobody writes it for the
 // usual case, where it is the key type's own. Two maps are `==` when they
 // hold equal values under the same keys; a map prints as `{a: 1, b: 2}`;
-// `for k in m` walks its keys.
+// `for { key, value } in m` walks its entries.
 //
 // ```
 // let empty: Map<Str, Int> = Map()
@@ -85,10 +100,10 @@
 // ```
 // @compilerrules [type-canbe-mut, col-key-eligible, obligation-by, linear-container, mod-used-only, qual-refn-type]
 // @compilerknown
-export iterable platform type Map<K, V canbe linear>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut : Iter<
+export platform type Map<K !canbe Mut, V canbe linear>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut : Iter<
     self,
-    MapKeyIter<K>,
-    K
+    MapEntriesIter<K, V>,
+    MapEntry<K, V>
 > {
     // `put` is the operation that makes a map non-empty, and it cannot say
     // so itself.
@@ -110,7 +125,7 @@ export iterable platform type Map<K, V canbe linear>(?hash: (K) -> Long, ?eq: (K
 // let twice = Map("a": 1, "b": 2, "a": 3)  // {a: 3, b: 2}
 // ```
 // @compilerrules [deduce-syntax, fn-type-named, col-duplicate-keys]
-export platform fn Map<K, V canbe linear>(...entries: (K, V)[], ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
+export platform fn Map<K !canbe Mut, V canbe linear>(...entries: Array<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq) => !entries
 
 // The constructor **is** the type-named function: `Map(...)` resolves to
 // this declaration (canonical key `Map`; `Mut_Map` for the mutable pair),
@@ -122,8 +137,8 @@ export platform fn Map<K, V canbe linear>(...entries: (K, V)[], ?Hashed<K>) [] -
 // let seen: Mut Map<Str, Int> = Mut Map()
 // put(seen, "a", 1)
 // ```
-export platform fn Mut Map<K, V canbe linear>(
-    ...entries: (K, V)[],
+export platform fn Mut Map<K !canbe Mut, V canbe linear>(
+    ...entries: Array<(K, V)>,
     ?Hashed<K>
 ) [] -> Mut Map<K, V>(?hash, ?eq) => !entries
 
@@ -137,7 +152,7 @@ export platform fn Mut Map<K, V canbe linear>(
 // let squares = map_by(3, (i) -> (i, i * i))   // {0: 0, 1: 1, 2: 4}
 // ```
 // @compilerrules [col-by]
-export platform fn map_by<K, V canbe linear, [E]>(
+export platform fn map_by<K !canbe Mut, V canbe linear, [E]>(
     size: Int,
     init: (Int) [E] -> (K, V),
     ?Hashed<K>
@@ -145,7 +160,7 @@ export platform fn map_by<K, V canbe linear, [E]>(
 => size, init
 
 // [map_by], answering a mutable map.
-export platform fn mut_map_by<K, V canbe linear, [E]>(
+export platform fn mut_map_by<K !canbe Mut, V canbe linear, [E]>(
     size: Int,
     init: (Int) [E] -> (K, V),
     ?Hashed<K>
@@ -161,7 +176,7 @@ export platform fn mut_map_by<K, V canbe linear, [E]>(
 // let m = to_map(pairs)                    // {a: 1, b: 2}
 // ```
 // @compilerrules [col-convert]
-export platform fn to_map<K, V>(pairs: List<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq)
+export platform fn to_map<K !canbe Mut, V>(pairs: List<(K, V)>, ?Hashed<K>) [] -> Map<K, V>(?hash, ?eq)
 => pairs
 
 // [to_map] from a list of anything, with a function saying what key and
@@ -172,7 +187,7 @@ export platform fn to_map<K, V>(pairs: List<(K, V)>, ?Hashed<K>) [] -> Map<K, V>
 // let lengths = to_map(words, (w) -> (w, size(w)))   // {pear: 4, fig: 3}
 // ```
 // @compilerrules [col-convert]
-export fn to_map<T, K, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed<K>) -> Map<K, V>(?hash, ?eq)
+export fn to_map<T, K !canbe Mut, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed<K>) -> Map<K, V>(?hash, ?eq)
 => items, entry {
     // The two forms are the same function spelled for the two sources people
     // actually have: a list of pairs, or a list plus a rule.
@@ -186,27 +201,18 @@ export fn to_map<T, K, V, [E]>(items: List<T>, entry: (T) [E] -> (K, V), ?Hashed
 
 // The value stored under a key, or `None` when the key is absent.
 //
-// The value is borrowed: a read-only view of the map's own value, so
-// reading copies nothing. Write `copy(get(m, k))` to keep one of your own,
-// and use [at] to change it in place. The key is only read. A key proven
-// present (`k is KeyOf(m)`) picks the overload below, which answers the
-// value itself.
+// The value is the map's own: a projection of its place, so reading copies
+// nothing, and when the value type is `Mut X` assigning through it changes
+// the value in place. Write `copy(get(m, k))` to keep one of your own. The
+// key is only read. Adding or removing an entry ends the projection. A key
+// proven present (`k is KeyOf(m)`) picks the overload below, which answers
+// the value itself.
 //
 // ```
 // let ages = Map("ada": 36)
 // let ada = get(ages, "ada") ?: 0          // 36
 // let bob = get(ages, "bob")               // None
 // ```
-// @compilerrules [copy-opt-in]
-// @compilerknown
-export platform fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map) V)? => map, key
-
-// A handle to the value stored under a key, through which it can be changed
-// in place, or `None` when the key is absent.
-//
-// [get] reads and `at` handles. A handle is a position in the map: a write
-// through it moves nothing, while adding or removing an entry ends it. The
-// handle is writable when the value type is `Mut X`.
 //
 // ```
 // struct Item canbe Mut {
@@ -214,13 +220,12 @@ export platform fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (proj(map
 // }
 //
 // fn restock(stock: Map<Str, Mut Item>) -> None {
-//     let item = at(stock, "pear") ?: return
+//     let item = get(stock, "pear") ?: return
 //     item.qty = item.qty + 10             // the map's own item changes
 // }
 // ```
-// @compilerrules [col-locate, ref-handle, fate-poison]
-// @compilerknown
-export platform fn at<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> ref(map) V? => map, key
+// @compilerrules [copy-opt-in, col-locate, proj-handle, fate-poison]
+export platform fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> (V in map)? => map, key
 
 // Stores a value under a key, replacing any value already there.
 //
@@ -237,7 +242,7 @@ export platform fn at<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> ref(map) V
 // put(m, "b", 3)                           // {b: 3, a: 2}
 // ```
 // @compilerrules [linear-container]
-export platform fn put<K, V>(map: Mut Map<K, V>(?hash, ?eq), key: K, value: V) [] -> None
+export platform fn put<K !canbe Mut, V>(map: Mut Map<K, V>(?hash, ?eq), key: K, value: V) [] -> None
 => map: Mut, !key, !value
 
 // Stores a value under a key and answers the value that was there, or
@@ -252,7 +257,7 @@ export platform fn put<K, V>(map: Mut Map<K, V>(?hash, ?eq), key: K, value: V) [
 // let new = replace(m, "b", 3)             // None
 // ```
 // @compilerrules [linear-container]
-export platform fn replace<K, V canbe linear>(map: Mut Map<K, V>(?hash, ?eq), key: K, value: V) [] -> V?
+export platform fn replace<K !canbe Mut, V canbe linear>(map: Mut Map<K, V>(?hash, ?eq), key: K, value: V) [] -> V?
 => map: Mut, !key, !value
 
 // Removes the entry under a key and answers its value, or `None` when there
@@ -267,19 +272,19 @@ export platform fn replace<K, V canbe linear>(map: Mut Map<K, V>(?hash, ?eq), ke
 // let a = remove(m, "a")                   // 1; m is {b: 2}
 // ```
 // @compilerrules [linear-container, linear-union-arm]
-export platform fn remove<K, V canbe linear>(map: Mut Map<K, V>(?hash, ?eq), key: K) [] -> V? => map: Mut, key
+export platform fn remove<K !canbe Mut, V canbe linear>(map: Mut Map<K, V>(?hash, ?eq), key: K) [] -> V? => map: Mut, key
 
 // Whether the map holds an entry under a key.
 //
 // To use the value as well, test `k is KeyOf(m)` instead: it answers the
 // same question and lets [get] answer the value itself.
-export platform fn contains_key<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> Bool => map, key
+export platform fn contains_key<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> Bool => map, key
 
 // The claim that a key is present in one particular map.
 //
 // `k is KeyOf(m)` tests it, by [contains_key]. The claim is about `m`
 // itself: `KeyOf(m) Str` and `KeyOf(m2) Str` are different facts. With it,
-// [get] and [at] answer the value itself. Writing with [put] keeps every
+// [get] answers the value itself. Writing with [put] keeps every
 // `KeyOf` claim on the map, since it never removes a key; any other change
 // to the map gives them up. See the Dependent Qualifiers topic.
 //
@@ -292,7 +297,7 @@ export platform fn contains_key<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> 
 // }
 // ```
 // @compilerrules [qual-depend]
-export qualifier KeyOf<K, V>(map: Map<K, V>) for K {
+export qualifier KeyOf<K !canbe Mut, V>(map: Map<K, V>) for K {
     fn qualifies(key: K, map: Map<K, V>(?hash, ?eq)) -> Bool {
         return contains_key(map, key)
     }
@@ -304,33 +309,19 @@ export qualifier KeyOf<K, V>(map: Map<K, V>) for K {
     refn put(map: Mut Map<K, V>, key: K, value: V) => map: preserve KeyOf
 }
 
-// The lowering behind the total [get]: a presence the claim already proved.
+// The locator behind the total [get]: a presence the claim already proved.
 // Private — the claim is the only door.
-// @compilerknown
-platform fn get_present<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> proj(map) V => map, key
+platform fn get_present<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> V in map => map, key
 
 // [get] at a key proven present: answers the value itself, with no `None` to
 // handle.
 // @compilerrules [qual-depend, fn-overload-rank]
-// @compilerknown
-export fn get<K, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> proj(map) V => map, key {
+export fn get<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> V in map => map, key {
     return get_present(map, key)
 }
 
-// [at] at a key proven present: answers the handle itself, with no `None`
-// to handle.
-// @compilerrules [qual-depend, ref-handle]
-// @compilerknown
-export fn at<K, V>(map: Map<K, V>(?hash, ?eq), key: KeyOf(map) K) [] -> ref(map) V => map, key {
-    return at_present(map, key)
-}
-
-// The mint behind the total [at]: a presence the claim already proved.
-// @compilerknown
-platform fn at_present<K, V>(map: Map<K, V>(?hash, ?eq), key: K) [] -> ref(map) V => map, key
-
 // The number of entries in the map.
-export platform fn size<K, V canbe linear>(map: Map<K, V>) [] -> Int => map
+export platform fn size<K !canbe Mut, V canbe linear>(map: Map<K, V>) [] -> Int => map
 
 // Consumes the map and hands every value to a function, in insertion order.
 //
@@ -351,7 +342,7 @@ export platform fn size<K, V canbe linear>(map: Map<K, V>) [] -> Int => map
 // }
 // ```
 // @compilerrules [linear-container]
-export fn drain<K, V canbe linear, [E]>(map: Map<K, V>, each: (x: V) [E] -> None) -> None
+export fn drain<K !canbe Mut, V canbe linear, [E]>(map: Map<K, V>, each: (x: V) [E] -> None) -> None
 => !map, each =>[each] !x {
     drain(into_values(map), each)
 }
@@ -359,7 +350,7 @@ export fn drain<K, V canbe linear, [E]>(map: Map<K, V>, each: (x: V) [E] -> None
 // The values, in insertion order, out of a map it consumes:
 // what [drain] is written with.
 // @compilerrules [linear-container]
-platform fn into_values<K, V canbe linear>(map: Map<K, V>) [] -> List<V> => !map
+platform fn into_values<K !canbe Mut, V canbe linear>(map: Map<K, V>) [] -> List<V> => !map
 
 // The text form of a map, `{a: 1, b: 2}` in insertion order: what `"${m}"`
 // prints.
@@ -367,19 +358,19 @@ platform fn into_values<K, V canbe linear>(map: Map<K, V>) [] -> List<V> => !map
 // Each key and value is rendered by its own `to_str`, found at the call
 // site.
 // @compilerrules [interp-to-str, col-to-str, implicit-resolve-body]
-export fn to_str<K, V>(map: Map<K, V>(?hash, ?eq), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) [] -> Str
+export fn to_str<K !canbe Mut, V>(map: Map<K, V>(?hash, ?eq), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) [] -> Str
 => map {
     // Two implicits of one name at different types, which a call inside the
     // body tells apart by its argument.
     let out = Mut Str("{")
     let i = 0
-    for k in map {
+    for { key, value } in map {
         if i > 0 {
             append(out, ", ")
         }
-        append(out, to_str(k))
+        append(out, to_str(key))
         append(out, ": ")
-        append(out, to_str(get(map, k) ?: unreachable!()))
+        append(out, to_str(value))
         i = i + 1
     }
     append(out, "}")
@@ -396,65 +387,73 @@ export fn to_str<K, V>(map: Map<K, V>(?hash, ?eq), ?to_str: (k: K) -> Str, ?to_s
 // let same = Map("a": 1, "b": 2) == Map("b": 2, "a": 1)   // true
 // ```
 // @compilerrules [op-equality, implicit-same-name]
-export fn eq<K, V>(a: Map<K, V>(?hash, ?eq), b: Map<K, V>(?hash, ?eq), ?eq: (x: V, y: V) -> Bool) [] -> Bool
+export fn eq<K !canbe Mut, V>(a: Map<K, V>(?hash, ?eq), b: Map<K, V>(?hash, ?eq), ?eq: (x: V, y: V) -> Bool) [] -> Bool
 => a, b {
     if size(a) != size(b) {
         return false
     }
-    for k in a {
-        let theirs = get(b, k)
+    for { key, value } in a {
+        // Written out: inferred from the borrowed key, `K` would be bound to
+        // the projection `K in a` (ROADMAP §0bv).
+        let theirs = get<K, V>(b, key)
         if theirs is None {
             return false
         }
-        if !eq(get(a, k) ?: unreachable!(), theirs) {
+        if !eq(value, theirs) {
             return false
         }
     }
     return true
 }
 
-// The keys, in insertion order, as a new list.
+// The hash of a map, from its entries' hashes in any order: it agrees with a
+// map's `==`, which ignores order, so a map can be a key.
+//
+// A key hashes by the map's own `hash`, a value by its type's, found at the
+// call site; the sum wraps on overflow.
 //
 // ```
-// let m = Map("b": 1, "a": 2)
-// let ks = keys(m)                         // [b, a]
+// let same = hash(Map("a": 1, "b": 2)) == hash(Map("b": 2, "a": 1))   // true
 // ```
-export platform fn keys<K, V>(map: Map<K, V>) [] -> List<K> => map
+// @param hash  found at the call site: the hash of one value
+// @compilerrules [col-key-eligible, implicit-same-name, op-wrap]
+export fn hash<K !canbe Mut, V>(value: Map<K, V>(?hash, ?eq), ?hash: (x: V) -> Long) [] -> Long => value {
+    let h = 0L
+    for entry in value {
+        h = h + mix_hash(hash(entry.key), hash(entry.value))
+    }
+    return h
+}
 
-// A fresh iterator over the map's keys, in insertion order.
+// Walks a map's keys, in insertion order.
 //
-// A `for` loop over a map walks the same keys, and a value is reached with
-// [get]. The iterator walks a copy of the keys taken when it is made (O(n)
-// once), so changing the map while walking it does not change what the walk
-// visits. To walk keys and values together, use [entries]; for the values
-// alone, [values].
+// The iterator walks a copy of the keys taken when it is made (O(n) once),
+// so the map may change while the walk goes on, which suits a loop that
+// removes entries.
 //
 // ```
-// let scores = Map("ada": 3, "grace": 5)
-// for k in iter(scores) {
-//     let v = get(scores, k)
-//     if v is Int {
-//         println("${k}: ${v}")            // ada: 3, then grace: 5
+// let stock = Mut Map("pear": 0, "fig": 2)
+// for name in stock.keys() {
+//     if get(stock, name) == 0 {
+//         let _ = remove(stock, name)      // stock is {fig: 2}
 //     }
 // }
 // ```
-// @compilerrules [iter-mint, kt-copy, col-key-eligible, copy-opt-in]
-export fn iter<K, V>(map: Map<K, V>) [] -> Mut MapKeyIter<K> => map {
-    // Iterating a map yields its keys: Python's reading of `for k in d`, and
-    // here also the sound one. An iterator yielding whole entries as owned
-    // `(K, V)` would have to copy a value of unconstrained generic type,
-    // which the Kotlin backend refuses by construction (erased generics
-    // cannot tell an immutable value from a mutable one at runtime). Keys
-    // escape that because they are the immutable intrinsic types. `entries`
-    // and `values` borrow instead.
-    return Mut MapKeyIter<K> { items: keys(map), at: 0 }
+// @compilerrules [iter-mint, kt-copy, col-key-eligible, col-map-iter]
+export fn keys<K !canbe Mut, V canbe linear>(map: Map<K, V>) [] -> Mut MapKeyIter<K> => map {
+    // A snapshot rather than a borrow, as a set's walk is: the keys are
+    // copied once, and the map stays free to change.
+    return Mut MapKeyIter<K> { items: key_list(map), at: 0 }
 }
 
-// The iterator [iter] answers: a copy of a map's keys, owned by the
+// The keys, copied, in insertion order: what [keys] walks.
+platform fn key_list<K !canbe Mut, V canbe linear>(map: Map<K, V>) [] -> List<K> => map
+
+// The iterator [keys] answers: a copy of a map's keys, owned by the
 // iterator, and a position in it.
 //
 // A hash map has no index to walk, so the iterator walks a snapshot, as a
-// set's does.
+// set's does. A sorted map's [keys] answers one too.
 // @compilerrules [iter-protocol]
 export struct MapKeyIter<K> : Next<self, K> canbe Mut {
     // The keys, in insertion order, owned by this iterator.
@@ -475,45 +474,59 @@ export fn next<K>(p: Mut MapKeyIter<K>) [] -> Emitted K | Finished => p: Mut {
 }
 
 // The slots of a map, live or removed, in insertion order:
-// what [entries] and [values] walk. [key_at] is `None` at a removed slot;
+// what [iter] and [values] walk. [key_at] is `None` at a removed slot;
 // [value_at] is only asked of a live one.
 // @compilerrules [col-map-entries]
-platform fn slot_count<K, V>(map: Map<K, V>) [] -> Int => map
-platform fn key_at<K, V>(map: Map<K, V>, at: Int) [] -> (proj(map) K)? => map, at
-platform fn value_at<K, V>(map: Map<K, V>, at: Int) [] -> proj(map) V => map, at
+platform fn slot_count<K !canbe Mut, V>(map: Map<K, V>) [] -> Int => map
+platform fn key_at<K !canbe Mut, V>(map: Map<K, V>, at: Int) [] -> (K in map)? => map, at
+platform fn value_at<K !canbe Mut, V>(map: Map<K, V>, at: Int) [] -> V in map => map, at
 
-// One entry of a map, as [entries] emits it: the key and the value, both
-// borrowed from the map.
+// One entry of a map, as a walk over the map emits it: the key and the
+// value, both borrowed from the map.
 //
-// Walking the entries therefore copies nothing.
-// @compilerrules [col-map-entries]
-export struct MapEntry<K, V> {
-    // The entry's key, borrowed.
-    key: proj K
-    // The entry's value, borrowed.
-    value: proj V
-}
-
-// Walks a map's entries in insertion order, each a key and value borrowed
-// from the map.
+// Walking the entries therefore copies nothing. A sorted map's walk emits
+// the same struct.
 //
 // ```
 // let ages = Map("ada": 36, "grace": 45)
-// for e in entries(ages) {
+// for e in ages {
 //     println("${e.key}: ${e.value}")      // ada: 36, then grace: 45
 // }
+// for { key: name, value: age } in ages {
+//     println("${name} is ${age}")         // ada is 36, then grace is 45
+// }
 // ```
-// @compilerrules [col-map-entries]
-export fn entries<K, V>(map: Map<K, V>) [] -> Mut MapEntriesIter<K, V> => map {
+// @compilerrules [col-map-entries, col-map-iter]
+export struct MapEntry<K, V>(m) {
+    // The entry's key, borrowed.
+    key: K in m
+    // The entry's value, borrowed.
+    value: V in m
+}
+
+// A fresh iterator over the map's entries, in insertion order: what `for`
+// over a map walks.
+//
+// Each entry is a [MapEntry], its key and value borrowed from the map, so
+// the walk copies nothing, and the map cannot change while the iterator
+// lives. For the keys alone, use [keys]; for the values alone, [values].
+//
+// ```
+// let scores = Map("ada": 3, "grace": 5)
+// let walk = iter(scores)
+// let first = next(walk)                   // the entry ada: 3
+// ```
+// @compilerrules [iter-mint, col-map-entries, col-map-iter]
+export fn iter<K !canbe Mut, V>(map: Map<K, V>) [] -> Mut MapEntriesIter<K, V>(map) => map {
     return Mut MapEntriesIter<K, V> { map: map, at: 0 }
 }
 
-// The iterator [entries] answers: the map, borrowed, and the next slot to
+// The iterator [iter] answers: the map, borrowed, and the next slot to
 // look at.
-export struct MapEntriesIter<K, V> : Next<self, MapEntry<K, V>> canbe Mut {
+export struct MapEntriesIter<K !canbe Mut, V>(l) : Next<self, MapEntry<K, V>(l)> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj Map<K, V>
+    map: Map<K, V> in l
     // The next slot to look at.
     at: Int
 }
@@ -521,7 +534,8 @@ export struct MapEntriesIter<K, V> : Next<self, MapEntry<K, V>> canbe Mut {
 // Answers the next entry and moves past it, or the end once every entry has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K, V>(p: Mut MapEntriesIter<K, V>) [] -> Emitted MapEntry<K, V> | Finished holds proj(p) => p: Mut {
+export fn next<K !canbe Mut, V>(p: Mut MapEntriesIter<K, V>(?l)) [] -> Emitted MapEntry<K, V>(?l) | Finished
+=> p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
         let here = p.at.copy()
@@ -545,16 +559,16 @@ export fn next<K, V>(p: Mut MapEntriesIter<K, V>) [] -> Emitted MapEntry<K, V> |
 // }
 // ```
 // @compilerrules [col-map-entries]
-export fn values<K, V>(map: Map<K, V>) [] -> Mut MapValuesIter<K, V> => map {
+export fn values<K !canbe Mut, V>(map: Map<K, V>) [] -> Mut MapValuesIter<K, V>(map) => map {
     return Mut MapValuesIter<K, V> { map: map, at: 0 }
 }
 
 // The iterator [values] answers: the map, borrowed, and the next slot to
 // look at.
-export struct MapValuesIter<K, V> : Next<self, proj V> canbe Mut {
+export struct MapValuesIter<K !canbe Mut, V>(l) : Next<self, V in l> canbe Mut {
     // The map being walked, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    map: proj Map<K, V>
+    map: Map<K, V> in l
     // The next slot to look at.
     at: Int
 }
@@ -562,7 +576,7 @@ export struct MapValuesIter<K, V> : Next<self, proj V> canbe Mut {
 // Answers the next value and moves past it, or the end once every value has
 // been emitted.
 // @compilerrules [col-map-entries]
-export fn next<K, V>(p: Mut MapValuesIter<K, V>) [] -> Emitted (proj(p) V) | Finished => p: Mut {
+export fn next<K !canbe Mut, V>(p: Mut MapValuesIter<K, V>(?l)) [] -> Emitted (V in ?l) | Finished => p: Mut {
     // Removed slots are skipped.
     while p.at < slot_count(p.map) {
         let here = p.at.copy()

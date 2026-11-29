@@ -14,8 +14,12 @@
 //!    broken: inside a fn's body, or a handler member's, the body; anywhere
 //!    else in a declaration, its interface (a fn's signature, a struct's,
 //!    an effect's, a type's, a qualifier's, a handler's outside its member
-//!    bodies). An error in an import, in no declaration (a module-level
-//!    `use`), past the file's end, or any parse or expansion error breaks the
+//!    bodies). A parse error is placed the same way [diag-parse-scope]; one
+//!    in the text of a declaration the parser dropped (`Module::dropped`)
+//!    breaks nothing, as nothing of it was built, and what names it breaks
+//!    by its own error. An error in an import, in no declaration (a
+//!    module-level `use`), past the file's end, or at an expanded node, and
+//!    any error in a file with an import that did not parse, breaks the
 //!    whole file.
 //! 2. **The builder** builds a broken declaration's interface only (no body,
 //!    no default, no initializer) and a broken file not at all.
@@ -74,11 +78,6 @@ impl Gate {
         self.files.contains(&file) || self.interfaces.contains(&(file, item))
     }
 
-    /// Breaks a parse- or expansion-broken file wholesale.
-    pub fn break_file(&mut self, file: usize) {
-        self.files.insert(file);
-    }
-
     fn attribute(&mut self, program: &CoreProgram, decls: &crate::decl_id::DeclIndex, d: &FileDiagnostic) {
         let file = d.file;
         let (Some(source), Some(module)) = (program.files.get(file), program.modules.get(file)) else {
@@ -92,7 +91,9 @@ impl Gate {
             self.bodies.insert((loc.file, loc.item));
             return;
         }
-        if d.span.is_expanded() || d.span.start as usize >= source.content.len() {
+        // [diag-parse-scope] An import that did not parse leaves what it
+        // would have named unknown.
+        if d.span.is_expanded() || d.span.start as usize >= source.content.len() || module.dropped.iter().any(|r| r.import) {
             self.files.insert(file);
             return;
         }
@@ -119,9 +120,123 @@ impl Gate {
                 }
             }
         }
-        if !found {
+        if !found && !module.dropped.iter().any(|r| within(r.span)) {
             self.files.insert(file);
         }
+    }
+}
+
+/// [diag-parse-scope] Which resolution and checker diagnostics a program's
+/// parse errors make unreliable, so they are not reported beside them:
+/// - every one of a file where a parse error lies in no declaration, or
+///   where the program-level expansion reported an error;
+/// - one inside the top-level declaration a parse error lies in (a missing
+///   return, at the fn's name, may be the dropped statement's);
+/// - one that names a declaration the parser dropped, when nothing else of
+///   that name is declared, or one whose interface a parse error broke:
+///   `struct P` failing to parse makes "unknown type `P`" elsewhere a
+///   consequence, not a mistake.
+///
+/// Every other declaration's diagnostics are reported.
+pub struct ParseShadow {
+    gate: Gate,
+    /// Files whose every diagnostic is hidden: an expansion error's.
+    whole: HashSet<usize>,
+    /// Files holding a parse error.
+    parsed_broken: HashSet<usize>,
+    /// `` `name` `` of each broken or dropped declaration, with the file it
+    /// hides in when it is a doc example's (an example is a program of its
+    /// own), `None` for anywhere.
+    names: Vec<(Option<usize>, String)>,
+}
+
+impl ParseShadow {
+    /// The shadow of the `parse` diagnostics (the parse and per-file
+    /// lowering ones; warnings are ignored) and of the files the
+    /// program-level expansion reported an error in (`expansion`), which are
+    /// hidden whole: a failed stamp leaves fns no text declares, whose uses
+    /// would report.
+    pub fn new<'a>(
+        program: &CoreProgram,
+        decls: &crate::decl_id::DeclIndex,
+        parse: impl IntoIterator<Item = &'a FileDiagnostic>,
+        expansion: HashSet<usize>,
+    ) -> ParseShadow {
+        let parse: Vec<&FileDiagnostic> = parse.into_iter().filter(|d| d.is_error()).collect();
+        let parsed_broken = parse.iter().map(|d| d.file).collect();
+        let gate = Gate::new(program, decls, parse);
+        let name_of = |item: &Item| -> Option<String> {
+            let name = match item {
+                Item::Fn(f) => &f.name.name,
+                Item::Struct(s) => &s.name.name,
+                Item::Effect(e) => &e.name.name,
+                Item::Handler(h) => &h.name.name,
+                Item::Type(t) => &t.name.name,
+                Item::Qualifier(q) => &q.name.name,
+                _ => return None,
+            };
+            Some(name.rsplit('.').next().unwrap_or(name).to_string())
+        };
+        // A dropped name another declaration still declares (an overload,
+        // a same-named fn of another module) resolves to it: what names it
+        // is the program's own business.
+        let mut declared: HashSet<String> = HashSet::new();
+        for item in program.modules.iter().flat_map(|m| m.items.iter()) {
+            declared.extend(name_of(item));
+            let members: &[salvo_syntax::ast::FnDecl] = match item {
+                Item::Effect(e) => &e.fns,
+                Item::Handler(h) => &h.fns,
+                _ => &[],
+            };
+            declared.extend(members.iter().map(|f| f.name.name.clone()));
+        }
+        let mut names: Vec<(Option<usize>, String)> = Vec::new();
+        for (file, module) in program.modules.iter().enumerate() {
+            if gate.files.contains(&file) {
+                continue;
+            }
+            let scope = program.files.get(file).is_some_and(|f| f.doc_example.is_some()).then_some(file);
+            for dropped in &module.dropped {
+                names.extend(dropped.names.iter().filter(|n| !declared.contains(*n)).map(|n| (scope, n.clone())));
+            }
+            for (i, item) in module.items.iter().enumerate() {
+                if gate.interfaces.contains(&(file, i)) {
+                    names.extend(name_of(item).map(|n| (scope, n)));
+                }
+            }
+        }
+        names.sort();
+        names.dedup();
+        let names = names.into_iter().map(|(scope, n)| (scope, format!("`{n}`"))).collect();
+        ParseShadow { gate, whole: expansion, parsed_broken, names }
+    }
+
+    /// Whether no parse or expansion error was seen.
+    pub fn is_clean(&self) -> bool {
+        self.whole.is_empty() && self.parsed_broken.is_empty()
+    }
+
+    /// Whether `d` is hidden by a parse error.
+    pub fn hides(&self, program: &CoreProgram, decls: &crate::decl_id::DeclIndex, d: &FileDiagnostic) -> bool {
+        if self.whole.contains(&d.file) || self.gate.files.contains(&d.file) {
+            return true;
+        }
+        if self.names.iter().any(|(scope, n)| scope.is_none_or(|f| f == d.file) && d.message.contains(n.as_str())) {
+            return true;
+        }
+        if let Some(loc) = d.decl.and_then(|id| decls.loc(id)) {
+            return self.gate.body_broken(loc.file, loc.item);
+        }
+        // An expanded node's span is no offset into the written text: hidden
+        // wherever its file holds a parse error.
+        if d.span.is_expanded() {
+            return self.parsed_broken.contains(&d.file);
+        }
+        let Some(module) = program.modules.get(d.file) else {
+            return false;
+        };
+        let within = |s: Span| d.span.start >= s.start && d.span.start < s.end.max(s.start + 1);
+        module.items.iter().enumerate().any(|(i, item)| within(item.span()) && self.gate.body_broken(d.file, i))
     }
 }
 
@@ -210,11 +325,12 @@ fn mentions(t: &Ty, keys: &HashSet<String>) -> bool {
         return false;
     }
     match t {
-        Ty::Named { name, args } => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
+        Ty::Named { name, args, .. } => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
         Ty::Qualified { base, .. } => mentions(base, keys),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, keys)),
         Ty::Array(e) => mentions(e, keys),
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(|a| mentions(a, keys)) || mentions(ret, keys),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -346,7 +462,8 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
         | ExprKind::MakeNone
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
-        | ExprKind::Unsupported(_) => {}
+        | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_) => {}
         ExprKind::Read { place: p, .. } => place(p, e, t),
         ExprKind::Call { args, type_args, .. } => {
             type_args.iter().for_each(&mut *t);
@@ -373,7 +490,7 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
         }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value }
+        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -445,10 +562,6 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
         }
         ExprKind::Handle { instance } => expr(instance, e, t),
         ExprKind::AddrInstance { addr } => expr(addr, e, t),
-        ExprKind::UnionToStr { value, arms } => {
-            expr(value, e, t);
-            all(arms, e, t);
-        }
     }
 }
 

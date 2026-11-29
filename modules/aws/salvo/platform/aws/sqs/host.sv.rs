@@ -5,10 +5,10 @@
 use crate::aws::AwsConfig;
 
 
-pub type __Platform_HostSqs = crate::aws_sqs::__Platform_Sqs<crate::platform_aws_sqs_host::HostSqs>;
+pub type __Platform_HostSqs_ = crate::aws_sqs::__Platform_Sqs_<crate::platform_aws_sqs_host::HostSqs>;
 
-impl __Platform_HostSqs {
+impl __Platform_HostSqs_ {
     pub fn new(config: crate::aws::AwsConfig) -> Self {
-        crate::aws_sqs::__Platform_Sqs(crate::platform_aws_sqs_host::HostSqs::new(config))
+        crate::aws_sqs::__Platform_Sqs_(crate::platform_aws_sqs_host::HostSqs::new(config))
     }
 }

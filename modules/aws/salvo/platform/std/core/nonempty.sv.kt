@@ -4,9 +4,7 @@
 // salvo-abi 1 c8aebb4d62d7f91a
 package salvo.std.core.nonempty
 
-import salvo.*
-
-fun<T> NonEmpty_qualifies(value: T, size: (T) -> Int): Boolean {
+fun<T> NonEmpty_qualifies_(value: T, size: (T) -> Int): Boolean {
     return (size(value) > 0)
 }
 

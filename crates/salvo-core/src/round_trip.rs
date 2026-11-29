@@ -21,7 +21,7 @@
 //!   same, plus what has no surface spelling, marked `#{…}`: a coercion
 //!   (`#{as T}`), a narrowing (`#{narrowed from T}`), the calls a `for`
 //!   names (`#{next@std.core.list}`), the arms a lowered `?:`, `?.` or `?>`
-//!   took in each hole (`is #{first arm: Int}`, `is #{rest: None}`: the dump
+//!   took in each hole (`is #{kept: Int}`, `is #{last: None}`: the dump
 //!   prints the `when` it became, the round trip the operator), and with
 //!   `--expr-types` every expression's type (`#{: T}`). Types are spelled as the dumps spell
 //!   them (`Point@app.shapes`) [dump-spelling].
@@ -175,13 +175,14 @@ fn spellable(t: &Ty) -> bool {
     match t {
         // [dump-spelling] A keyed type is written `Name@module`, as the
         // dumps spell it; an internal name (`_`) has no spelling.
-        Ty::Named { name, args } => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),
+        Ty::Named { name, args, .. } => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),
         Ty::Qualified { quals, base } => {
             quals.iter().all(|q| q.name == "Mut" && q.args.is_empty() && !q.effect) && matches!(**base, Ty::Named { .. }) && spellable(base)
         }
         Ty::Union(arms) => arms.iter().all(spellable),
         Ty::Tuple(elems) => !elems.is_empty() && elems.iter().all(spellable),
         Ty::Array(e) => spellable(e),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -189,7 +190,8 @@ fn spellable(t: &Ty) -> bool {
 
 /// What a call's choice is, as the check compares it: the callee (a
 /// declaration's id, or an effect member as `Effect#index`) and the type
-/// arguments, when there are any. `None` for a call the round trip skips.
+/// arguments, when there are any, spelled with their roots as the
+/// written-out form spells them. `None` for a call the round trip skips.
 fn choice_at(checked: &Checked, key: Key) -> Option<String> {
     let (callee, targs) = match &checked.call(key)?.callee {
         Callee::Fn { decl, type_args } => (decl.to_string(), type_args.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ")),
@@ -278,6 +280,8 @@ impl<'a, 'p> Writer<'a, 'p> {
     /// write, the dump any it knows.
     fn ty_text(&self, t: &Ty) -> Option<String> {
         match self.mode {
+            // [proj-root-subst] With its roots: a call's result names the
+            // caller's places, which are in scope where it is written out.
             Mode::Source => spellable(t).then(|| t.to_string()),
             Mode::Dump { .. } => (!t.is_unknown()).then(|| t.to_string()),
         }
@@ -626,7 +630,7 @@ impl<'a, 'p> Writer<'a, 'p> {
     }
 
     /// [when-lowered] The arms each hole of a lowered `?:`, `?.` or `?>`
-    /// took, written in its mark: `is #{first arm: Int}`, `is #{rest: None}`.
+    /// took, written in its mark: `is #{kept: Int}`, `is #{last: None}`.
     fn hole_marks(&mut self, branches: &[WhenBranch]) {
         for br in branches {
             let Some(hole) = br.hole else { continue };
@@ -637,7 +641,8 @@ impl<'a, 'p> Writer<'a, 'p> {
             }
             let Some(ty) = self.checked.hole_arms.get(&self.key(br.span)) else { continue };
             let at = placed.start + head.len() as u32;
-            self.suffix(at, placed.start, format!(": {ty}"));
+            let text = format!(": {ty}");
+            self.suffix(at, placed.start, text);
         }
     }
 
@@ -663,6 +668,29 @@ impl<'a, 'p> Writer<'a, 'p> {
         }
         if let Some(to) = self.checked.converts.get(&key).and_then(|c| c.to_ty()) {
             text.push_str(&format!("#{{as {to}}}"));
+        }
+        // [call-union-arms] A node dispatched over an operand's arms: each
+        // arm, what its copy called, and the copy's type.
+        if let Some(d) = self.checked.call_arms.get(&key).copied() {
+            let mut arms = Vec::new();
+            for n in d.first as u32..(d.first as u32 + d.arms as u32) {
+                let copy = self.key(span.in_copy(n));
+                // A node inside another dispatched node is not what runs:
+                // the enclosing node's copies are, and they hold their own.
+                let Some(arm) = self.checked.hole_arms.get(&copy).map(|t| t.to_string()) else {
+                    arms.clear();
+                    break;
+                };
+                let callee = self.checked.call(copy).and_then(|c| self.callee_text(&c.callee));
+                let result = self.checked.expr_ty.get(&copy).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
+                arms.push(match callee {
+                    Some(c) => format!("{arm} {c}: {result}"),
+                    None => format!("{arm}: {result}"),
+                });
+            }
+            if !arms.is_empty() {
+                text.push_str(&format!("#{{per arm: {}}}", arms.join(", ")));
+            }
         }
         if let Mode::Dump { expr_types: true } = self.mode {
             if let Some(t) = self.checked.expr_ty.get(&key) {

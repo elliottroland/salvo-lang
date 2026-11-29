@@ -60,8 +60,8 @@ struct H canbe Mut {
 fn d(h: Mut H) -> None => h.tags: preserve Idx {}
 
 //--- a_canbe_clause_is_a_parse_error
-// [ref-anchor] The `canbe` aliasing clause is gone from the language
-// (replaced by `ref(c)` parameters): `=> a canbe d` is a plain parse error.
+// [proj-anchor] The `canbe` aliasing clause is gone from the language
+// (replaced by `in c` parameters): `=> a canbe d` is a plain parse error.
 //~ error[syntax-expected:item]
 //~ error[platform-fn:missing-body]
 //~ error[deduce-syntax:bodiless-clause]
@@ -80,33 +80,21 @@ fn f() {
 
 // ===== The opaque projection [proj-infer] =====
 
-//--- holds_needs_the_sources
-// [proj-infer] `holds` needs its sources, and they live inside `proj(…)`.
-//~ error[proj-infer:holds-without-sources]
-fn view(a: List<Int>) -> Mut List<Int> holds proj() => a {
-    return Mut List<Int>()
-}
-
-//--- the_prefix_annotation_is_gone
-// [proj-infer] Both older spellings stopped parsing (plain errors, no
-// shim): the prefix annotation of 2026-09-24…
-//~ error[syntax-expected:item]
-//~ error[platform-fn:missing-body]
-//~ error[name-resolve:unknown-type]
-//~ error[deduce-syntax:bodiless-clause]
-fn view(a: List<Int>) -> proj(a) in (Mut View) => a {
+//--- the_proj_prefix_is_gone
+// [proj-type] A projection is written after its type, `Int in a`: the
+// prefix `proj(a) Int` stopped parsing (a plain error, no shim).
+//~ error[syntax-expected:identifier]
+fn view(a: List<Int>) -> proj(a) Int => a {
 }
 
 //--- the_clause_entry_is_gone
-// …and the clause entry before it.
+// [proj-infer] The clause entry of 2026-09-24 is gone too.
 //~ error[syntax-expected:identifier]
 fn view(a: List<Int>) -> Mut View => a, proj(a) {
 }
 
-//--- holds_is_reserved
-// [proj-infer] `holds` is reserved, which is what keeps a type's qualifier
-// chain from eating it — so it is not an identifier any more.
-//~ error[syntax-expected:identifier]
+//--- holds_is_an_identifier
+// [proj-infer] `holds` is no longer reserved.
 fn holds(a: Int) -> Int => a {
     return a
 }

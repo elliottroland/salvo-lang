@@ -105,7 +105,7 @@ fn struct_names(ty: &Type, out: &mut Vec<String>) {
 /// type does.
 pub fn holds_proj(ty: &Type, structs: &HashMap<&str, &StructDecl>) -> bool {
     fn go(ty: &Type, structs: &HashMap<&str, &StructDecl>, seen: &mut HashSet<String>) -> bool {
-        // A `proj` in a type argument (`List<proj T>`) is a borrow the
+        // A `proj` in a type argument (`List<T in _>`) is a borrow the
         // container holds.
         if type_arg_has_proj(ty) {
             return true;
@@ -178,9 +178,9 @@ pub fn kept_params(decl: &FnDecl) -> Vec<usize> {
 }
 
 /// The parameters named as sources by written projection entries about the
-/// *result* — the opaque return annotation `-> T holds proj(a)` (synthesized
-/// as `DeductionTarget::Opaque`) and `=> .items: proj(a)` — if any were
-/// written. (An entry about a *parameter's* field, `v.items: proj(x)`,
+/// *result* — the roots on the return type's nested positions, `-> Mut List<T in a>` (synthesized
+/// as `DeductionTarget::Opaque`) and `=> .items: in a` — if any were
+/// written. (An entry about a *parameter's* field, `v.items: in x`,
 /// re-points that parameter and is not a lend of the result.)
 pub fn declared_lends(decl: &FnDecl) -> Option<Vec<usize>> {
     let list = decl.deductions.as_ref()?;
@@ -209,7 +209,7 @@ pub fn declared_lends(decl: &FnDecl) -> Option<Vec<usize>> {
 }
 
 /// The lent parameters of `decl`, from its signature alone (the pipeline record 4.2,
-/// user decision 2026-10-20): the written `holds proj(…)` / `=> .f: proj(…)`
+/// user decision 2026-10-20): the written nested roots (`List<T in a>`) / `=> .f: in …`
 /// entries, else every kept non-Copy parameter, and nothing when the result
 /// cannot hold a borrow at all. A body is never read: it is *validated*
 /// against this (`infer_from_body`, in `check_fn`).
@@ -221,7 +221,7 @@ pub fn lends_of(decl: &FnDecl, env: &mut LendsEnv<'_, '_>) -> Vec<usize> {
     // [proj-infer] A written projection entry decides outright — *before*
     // the written-return gate below, because instantiation can make a
     // result hold borrows the written type does not show (`-> Mut List<T>`
-    // with `T = proj Str`): the author's `-> … holds proj(it)` names the
+    // with `T = Str in _`): the author's `-> Mut List<T in it>` names the
     // lends exactly, and must win over the every-kept-argument fallback
     // the caller would otherwise apply.
     if let Some(declared) = declared_lends(decl) {
@@ -232,7 +232,9 @@ pub fn lends_of(decl: &FnDecl, env: &mut LendsEnv<'_, '_>) -> Vec<usize> {
         env.memo.insert(key, Vec::new());
         return Vec::new();
     };
-    if !holds_proj(ret, env.structs) {
+    // [proj-root-slot] A type variable's own slot is no borrow the result
+    // holds: the slot's binding says what it holds at a call.
+    if !holds_proj(&salvo_syntax::roots::without_own_slots(decl, ret), env.structs) {
         env.memo.insert(key, Vec::new());
         return Vec::new();
     }
@@ -286,7 +288,7 @@ impl<'p> Walk<'_, '_, 'p> {
             // `Never`), and its parts are only read.
             Expr::Assert { .. } | Expr::Unreachable { .. } | Expr::Todo { .. } | Expr::WhyNot { .. } => None,
             // [type-query] [type-assert] `None`, and nothing at run time.
-            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => None,
+            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } | Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => None,
             // [assert-op] `subject ?: unreachable!()` is the subject,
             // unwrapped: what it lends.
             e if e.presence_unwrapped().is_some() => self.lends_of_expr(e.presence_unwrapped().unwrap()),
@@ -404,7 +406,7 @@ impl<'p> Walk<'_, '_, 'p> {
                 }
                 Some(out)
             }
-            Expr::Try { body, .. } => self.lends_of_block(body),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => self.lends_of_block(body),
             // [expr-escape] An escape never yields a value, so it lends
             // nothing — whatever its operand is, no borrow leaves through it.
             Expr::Return { .. } | Expr::Break { .. } | Expr::Continue { .. } => {
@@ -436,6 +438,7 @@ impl<'p> Walk<'_, '_, 'p> {
             | Expr::IncDec { .. }
             | Expr::Lambda { .. }
             | Expr::While { .. }
+            | Expr::DoWhile { .. }
             | Expr::For { .. } => Some(HashSet::new()),
             Expr::Tuple { elems, .. } => {
                 let mut out = HashSet::new();
@@ -614,6 +617,10 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                     collect_defs(&b.body, out);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                collect_defs(body, out);
+                expr(cond, out);
+            }
             Expr::While {
                 cond,
                 body,
@@ -638,7 +645,7 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                     collect_defs(b, out);
                 }
             }
-            Expr::Try { body, .. } => collect_defs(body, out),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => collect_defs(body, out),
             // [expr-escape] The escapes carry a value expression.
             Expr::Return { value: Some(v), .. } | Expr::Break { value: Some(v), .. } => {
                 expr(v, out);
@@ -655,8 +662,14 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                 expr(value, out);
             }
             Stmt::Assign { target, value, .. } => {
-                if let Expr::Ident(id) = target {
-                    out.entry(id.name.clone()).or_default().push(value);
+                // [assign-tuple] A tuple of places takes its elements, where
+                // the right side writes them out (a destructuring `let`
+                // records nothing).
+                for (path, leaf) in salvo_syntax::ast::assign_leaves(target) {
+                    let elem = salvo_syntax::ast::tuple_elem(value, &path);
+                    if let (Expr::Ident(id), Some(elem)) = (leaf, elem) {
+                        out.entry(id.name.clone()).or_default().push(elem);
+                    }
                 }
                 expr(value, out);
             }
@@ -704,6 +717,10 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                     collect_returns(&b.body, out, false);
                 }
             }
+            Expr::DoWhile { body, cond, .. } => {
+                collect_returns(body, out, false);
+                expr(cond, out);
+            }
             Expr::While {
                 cond,
                 body,
@@ -729,6 +746,7 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                 }
             }
             Expr::Try { body, .. } => collect_returns(body, out, false),
+            Expr::Block { body, .. } => collect_returns(body, out, false),
             // [expr-escape] The escapes carry a value expression.
             Expr::Return { value: Some(v), .. } | Expr::Break { value: Some(v), .. } => {
                 expr(v, out);
@@ -756,10 +774,10 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                     // is one (`if`/`when` as the last statement yield through
                     // their branches; a bare call yields itself).
                     match e {
-                        Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } => {
+                        Expr::If { .. } | Expr::When { .. } | Expr::WhenCond { .. } | Expr::Block { .. } => {
                             collect_tail_branches(e, out)
                         }
-                        Expr::While { .. } | Expr::For { .. } => expr(e, out),
+                        Expr::While { .. } | Expr::DoWhile { .. } | Expr::For { .. } => expr(e, out),
                         other => out.push(other),
                     }
                 } else {
@@ -802,6 +820,8 @@ fn collect_tail_branches<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
                 collect_returns(&b.body, out, true);
             }
         }
+        // [expr-block] A block yields its last line.
+        Expr::Block { body, .. } => collect_returns(body, out, true),
         _ => out.push(e),
     }
 }

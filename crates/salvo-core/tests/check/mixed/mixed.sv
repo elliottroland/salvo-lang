@@ -118,6 +118,29 @@ handler Sloppy() for Peek {
     }
 }
 
+// [actor-mixed-handler] A local send member may take a `Mut` parameter (user
+// decision 2026-11-27): it is consumed, so the servant owns it alone.
+handler Collecting() for Peek {
+    mailbox { capacity: 2 }
+    state {
+        tally: Int = 0
+    }
+
+    send fn take(xs: Mut List<Int>) => !xs {
+        xs.add(1)
+        tally = tally + xs.size()
+    }
+
+    //~ error[actor-mixed-handler:kept-param]
+    send fn hold(xs: Mut List<Int>) => xs: Mut {
+        tally = tally + xs.size()
+    }
+
+    fn peek() -> Int {
+        return 0
+    }
+}
+
 // [actor-mixed-handler] The servant's dispatch is by member name, so
 // overloading a local send member is refused for now.
 handler Twice() for Peek {

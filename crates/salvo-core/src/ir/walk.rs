@@ -118,7 +118,8 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         | ExprKind::MakeNone
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
-        | ExprKind::Unsupported(_) => {}
+        | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_) => {}
         ExprKind::Read { place: p, .. } => place(p, f),
         ExprKind::Call { args, .. } | ExprKind::Op { args, .. } | ExprKind::SelfSend { args, .. } => all(args, f),
         ExprKind::MemberCall { instance, args, .. } | ExprKind::HandlerCall { instance, args, .. } => {
@@ -133,7 +134,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value }
+        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -193,17 +194,57 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
         }
         ExprKind::Handle { instance } => expr(instance, f),
         ExprKind::AddrInstance { addr } => expr(addr, f),
-        ExprKind::UnionToStr { value, arms } => {
-            expr(value, f);
-            all(arms, f);
-        }
     }
     f(e);
 }
 
+/// [proj-query] [proj-assert] Removes every `proj?`/`proj!` probe, which only
+/// the flow pass reads: a probe statement goes, and a probe in a value's
+/// position is the `None` it evaluates to. What `build_program` hands the
+/// backends holds none.
+pub fn strip_probes(program: &mut Program) {
+    fn is_probe(s: &Stmt) -> bool {
+        matches!(s, Stmt::Expr(Expr { kind: ExprKind::ProjProbe(_), .. }))
+    }
+    // A block's probe statements, and those of the loops among its
+    // statements (blocks no expression owns).
+    fn strip(b: &mut Block) {
+        b.stmts.retain(|s| !is_probe(s));
+        for s in &mut b.stmts {
+            if let Stmt::Loop { body, .. } | Stmt::ForEach { body, .. } = s {
+                strip(body);
+            }
+        }
+    }
+    for m in &mut program.modules {
+        for d in &mut m.decls {
+            match d {
+                Decl::Fn(fd) => fd.body.iter_mut().for_each(strip),
+                Decl::Impl(h) => h.members.iter_mut().chain(h.init.iter_mut()).for_each(|fd| fd.body.iter_mut().for_each(strip)),
+                _ => {}
+            }
+        }
+    }
+    // The blocks expressions own, before any probe becomes a value.
+    exprs_mut(program, &mut |e| match &mut e.kind {
+        ExprKind::Branch { arms, otherwise, .. } => {
+            arms.iter_mut().for_each(|(_, b)| strip(b));
+            otherwise.iter_mut().for_each(strip);
+        }
+        ExprKind::Switch { arms, .. } => arms.iter_mut().for_each(|a| strip(&mut a.body)),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => strip(body),
+        _ => {}
+    });
+    exprs_mut(program, &mut |e| {
+        if matches!(e.kind, ExprKind::ProjProbe(_)) {
+            e.kind = ExprKind::Unit;
+        }
+    });
+}
+
 /// [proj-opt-slot] An opt-in pass for a backend whose borrow of a single
 /// value *is* the borrowed value's own rendering (both backends, today): a
-/// [`ExprKind::BorrowAs`] over one arm (`proj X` → `X`, `ref Mut X` → `Mut
+/// [`ExprKind::BorrowAs`] over one arm (`X in _` → `X`, `ref Mut X` → `Mut
 /// X`) becomes its value — kept as a [`ExprKind::DropMut`] when the reading
 /// drops a `Mut`, which a backend may still render as a conversion. Unions
 /// are left for the backend to lower.
@@ -382,7 +423,8 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         | ExprKind::MakeNone
         | ExprKind::FnValue(_)
         | ExprKind::SelfAddr
-        | ExprKind::Unsupported(_) => {}
+        | ExprKind::Unsupported(_)
+        | ExprKind::ProjProbe(_) => {}
         ExprKind::Read { place, .. } => place_tys(place, f),
         ExprKind::Call { type_args, args, .. } => {
             for t in type_args {
@@ -422,7 +464,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         }
         ExprKind::MakeUnion { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value }
+        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::Widen { value }
         | ExprKind::Spread { value } => expr_tys(value, f),
@@ -495,10 +537,6 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         }
         ExprKind::Handle { instance } => expr_tys(instance, f),
         ExprKind::AddrInstance { addr } => expr_tys(addr, f),
-        ExprKind::UnionToStr { value, arms } => {
-            expr_tys(value, f);
-            exprs_tys(arms, f);
-        }
     }
 }
 
@@ -508,6 +546,11 @@ pub fn fn_stmt_lists_mut(fd: &mut FnDecl, f: &mut impl FnMut(&mut Vec<Stmt>)) {
     if let Some(b) = &mut fd.body {
         block_lists(b, f);
     }
+}
+
+/// `fn_stmt_lists_mut`, over one block.
+pub fn block_stmt_lists_mut(b: &mut Block, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+    block_lists(b, f);
 }
 
 fn block_lists(b: &mut Block, f: &mut impl FnMut(&mut Vec<Stmt>)) {

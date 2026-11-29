@@ -217,6 +217,35 @@ The rules for such a field:
 * `copy` of the struct copies the field with it, so the copy's list is its
   own.
 
+### A `Mut` field inside a read-only value
+
+A field declared `Mut` stays writable wherever its struct is read-only, the
+same way a `Mut` element stays writable inside a read-only `List<Mut T>`. The
+write changes the caller's value in place:
+
+```salvo
+struct Player canbe Mut { hp: Int }
+struct Team { p: Mut Player, name: Str }
+
+fn poke(t: Team) -> None {
+    t.p.hp = 7                      // writes the caller's `Team`
+}
+
+fn heal_all(ts: List<Team>) -> None {
+    for t in ts {
+        t.p.hp = 10                 // each element's player, in place
+    }
+}
+```
+
+It holds through any read-only value that holds the field: a parameter, a
+path of fields (`league.team.p.hp`), an element of a read-only list, a local
+bound from one (`let u = t` then `u.p.hp = 1`) and a lambda that captures
+one. Only the field's own parts are writable: `t.name = "x"` is still an
+error, and a field written `canbe Mut` is `Mut` only as its struct value is.
+Rust passes such a parameter as `&mut` when the function writes into it;
+Kotlin shares the object.
+
 ### Dropping `Mut`
 
 Dropping a qualifier is ordinarily free: it only forgets a claim, and a
@@ -230,6 +259,53 @@ the backend supplies whatever conversion it needs at each one: arguments,
 returns, annotations, struct fields, union arms, interpolation and operators.
 Nothing in the source changes, and a `Mut Str` behaves like the `Str` it is
 being used as.
+
+### Constant bindings: `const`
+
+`Mut` is about the *value*: whether its contents may change. Whether a
+*name* may be pointed at another value is a separate question, and a local
+declared with `let` may be: `x = 2`, `x++` and `x += 1` all reassign it. A
+local declared with `const` may not. It is a `let` in every other way (an
+annotation, a tuple or struct pattern, the same scoping and the same rule
+against shadowing), but assigning any name it binds is an error: `x = …`,
+`x++` or `++x`, `x += …`, and a tuple assignment such as `(x, y) = …` that
+names it.
+
+```salvo
+fn render(xs: List<Int>) -> Str {
+    const str = Mut Str("[")
+    for x in xs {
+        str.append("${x}")     // fine: the value is `Mut`
+    }
+    str.append("]")
+    return str
+}
+
+fn refused() -> Int {
+    const n = 1
+    n += 1                     // error: a `const` binding cannot be reassigned
+    const (a, b) = (1, 2)
+    (a, b) = (b, a)            // error, for `a` and for `b`
+    return n + a + b
+}
+```
+
+So a `const` holding a `Mut` value is still changed in place, through its
+fields (`p.hp = 1`) or a call that takes it `Mut` (`str.append(…)`); what
+cannot change is which value the name holds. A function's parameters are
+constant bindings in the same sense
+([A parameter cannot be assigned](Deductions-and-Ownership.md#a-parameter-cannot-be-assigned)),
+and `const` lets a local say the same thing.
+
+This is Kotlin's `val` (against `var`), JavaScript's and TypeScript's `const`
+(against `let`), and Rust's plain `let` (against `let mut`), with one
+difference from Rust: there a non-`mut` binding also forbids changing the
+value, where in Salvo that is the value's type's business, so `const s = Mut
+Str("")` is a fixed name for a changeable string.
+
+The word is also the constant root in a type, `Str in const`
+([Projections](Projections.md#the-root-at-a-call)); a `const` that starts a
+statement declares a binding, and one after `in` names the root.
 
 ## How a qualifier is established
 
@@ -425,7 +501,7 @@ qualifier NonEmpty<T> for List<T> {
 }
 
 // Requiring a first element guarantees the predicate by construction.
-fn one_of<T>(first: T, ...rest: T[]) -> +NonEmpty List<T> => !first, !rest {
+fn one_of<T>(first: T, ...rest: Array<T>) -> +NonEmpty List<T> => !first, !rest {
     return List(first, ...rest)
 }
 ```
@@ -530,7 +606,7 @@ what you want.
 ## Arguments and spacing
 
 Some qualifiers take arguments: constants (`InRange(0, 100) Int`), the
-value a claim is about (`KeyOf(m) Str`, `proj(xs) T`), or the function a
+value a claim is about (`KeyOf(m) Str`, `T in xs`), or the function a
 claim was made with (`Heap<T>(?cmp) Mut List<T>`). The arguments are in
 parentheses that touch the qualifier's name, with nothing between, as a
 call's do; the type the qualifier applies to comes after a space. The
@@ -547,9 +623,9 @@ fn ranged(n: InRange(0, 100) Int) -> None {
 ```
 
 So a qualifier written against a type is an error naming the space:
-`Mut(Str)` reads as `Mut` given an argument, and `proj(xs)T` lacks the
-space before `T`. A space before a qualifier's arguments is an error too
-where the parentheses can only be arguments, as in `proj (xs) T` or
+`Mut(Str)` reads as `Mut` given an argument, and `InRange(0, 9)Int` lacks
+the space before `Int`. A space before a qualifier's arguments is an error too
+where the parentheses can only be arguments, as in `Heap<T> (?cmp)` or
 `InRange (0, 100) Int`. The same rule holds for every name with an argument
 list, a function call or declaration among them, so a Rust or Kotlin reader
 writes these the way they already would. A qualifier's type arguments
@@ -599,6 +675,100 @@ fn f(r: Mut Authenticated NonEmpty Request) -> None {
 }
 ```
 
+A write is a change too. Writing a field of a value, directly
+(`r.body = ""`, `p.hp++`) or through a projection into it, drops the value's
+state qualifiers and keeps its provenance ones, exactly as a call taking it
+`Mut` would. The compiler does not look at which field a qualifier's
+predicate reads: every state qualifier goes, whatever field was written. A
+write into an element of a list, through a handle `get` answered or a `for`
+over the list, drops the state qualifiers of the handle and of the list's
+element type, since the type says one thing of every element. To use the
+qualifier again, test for it:
+
+```salvo
+struct P canbe Mut { hp: Int }
+
+qualifier Healthy for P {
+    fn qualifies(p: P) -> Bool {
+        return p.hp > 0
+    }
+}
+
+fn need(p: Healthy P) -> Int => p {
+    return p.hp
+}
+
+fn hit(s: Healthy Mut P, squad: List<Healthy Mut P>) -> None => s: Mut {
+    s.hp = s.hp - 5                       // s is a Mut P now
+    if s is Healthy {
+        let _hp = need(s)                 // tested again: Healthy
+    }
+    let p = get(squad, 0) ?: return
+    p.hp = 0                              // p is a Mut P in squad,
+                                          // squad a List<Mut P>
+}
+```
+
+A call that may write a list's elements, because its parameter's element
+type is `Mut` or it takes a callback with a `Mut` parameter, drops the
+element type's state qualifiers at the call in the same way, whether or not
+it writes them on a given run.
+
+A field whose declared type has a state qualifier is different: the
+declaration of the struct says the qualifier of every value of it, so
+nothing may take it away. A write to a part of the field
+(`s.inner.hp = -1` with `inner: Healthy Mut P`), a write deeper inside it,
+a write into an element of a field whose element type has the qualifier, a
+call whose deductions would drop it (`bump(s.inner)` with
+`bump(p: Mut P) => p: Mut`), and
+the same writes through a view, a `for` element or a handle into the field,
+are all refused. To change such a field, assign it whole a value that has
+the qualifier, or declare the field without it and test it where it
+matters. A call that keeps the qualifier is no such write: `add` makes a
+list non-empty, so `add(t.members, p)` with `members: NonEmpty Mut List<P>`
+is accepted, as is a call that keeps its parameter (`=> p`). A view's
+writable projection field (`p: Healthy Mut P in r`) follows the same
+rule, since the view's declaration fixes it:
+
+```salvo
+struct P canbe Mut { hp: Int }
+
+qualifier Healthy for P {
+    fn qualifies(p: P) -> Bool {
+        return p.hp > 0
+    }
+}
+
+struct S canbe Mut { inner: Healthy Mut P, n: Int }
+
+struct T canbe Mut { inner: Mut P }
+
+fn fresh(hp: Int) -> Healthy Mut P {
+    let p = Mut P { hp: hp }
+    if p is Healthy {
+        return p
+    }
+    unreachable!()
+}
+
+fn heal(s: Mut S, t: Mut T) -> None => s: Mut, t: Mut {
+    // s.inner.hp = 1                     // refused: `inner` is declared Healthy
+    s.inner = fresh(9)                    // assigned whole a Healthy value
+    t.inner.hp = t.inner.hp - 5           // `T.inner` fixes no qualifier
+    if t.inner is Healthy {
+        let _ok = t.inner.hp
+    }
+}
+```
+
+The rule is about what a type declaration fixes. A variable's or a
+parameter's own declared type is the one above: `p.hp = -1` with
+`p: Healthy Mut P` drops `Healthy` from `p`. So does a qualifier a type
+argument gives a field: with `struct Box<T> canbe Mut { v: T }` and a
+variable `b: Mut Box<Healthy Mut P>`, the `Healthy` is in `b`'s type, and
+`b.v.hp = -1` leaves `b` a `Mut Box<Mut P>`. Inside a struct, a field
+`b: Mut Box<Healthy Mut P>` fixes it again, and `s.b.v.hp = -1` is refused.
+
 Further rules follow from provenance being about the handle rather than the
 data:
 
@@ -639,14 +809,14 @@ own equality, usable as a distinct map key), use a one-field struct instead.
 A `Str` wrapped in a provenance qualifier stays a string, which is usually
 what you want for ids.
 
-`Mut`, `Linear`, `once`, `proj` and `ref` are also claims about a handle
+`Mut`, `Linear`, `once` and `proj` are also claims about a handle
 rather than its contents, but they are compiler intrinsics rather than
 qualifiers you can declare: each one changes how code is generated, or how
 the ownership analysis treats a value. The rule of thumb is that a
 *permission* can be forgotten (`Mut Person` is usable as `Person`) while an
 *obligation* cannot (`Linear` and `once` never drop). See
 [Linear types](Linear-Types.md), [Deductions and ownership](Deductions-and-Ownership.md)
-and [Mutable handles](Mutable-Handles.md).
+and [Projections](Projections.md).
 
 ## One qualifier implying another
 
@@ -816,7 +986,7 @@ So a struct's body, a named union's, or an opaque type's `{ … }` body, may
 hold refinements about that type:
 
 ```salvo
-export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>, T> {
+export iterable platform type List<T canbe linear> canbe Mut : Iter<self, ListIter<T>(self), T in self> {
     // Adding an element makes the list non-empty.
     refn add(list: Mut List<T>, elem: T) => list: +NonEmpty
 }

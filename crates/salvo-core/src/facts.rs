@@ -157,7 +157,7 @@ fn decl(out: &mut String, program: &Program, checked: &Checked, file: usize, id:
         }
         // [proj-readonly-return] [proj-infer] What a call's result borrows.
         let borrowed = part.borrows.get(key).map(|b| {
-            let from: Vec<String> = b.from.iter().map(|i| i.to_string()).collect();
+            let from: Vec<String> = b.from.iter().map(|i| if b.moved.contains(i) { format!("{i} (moved)") } else { i.to_string() }).collect();
             let kind = match b.kind {
                 crate::check::BorrowKind::View => "view of arg",
                 crate::check::BorrowKind::Held => "holds arg",

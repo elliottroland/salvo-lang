@@ -75,6 +75,7 @@ area!(comptime);
 area!(overloads);
 area!(carry);
 area!(places);
+area!(slots);
 area!(diagnostics);
 area!(names);
 area!(module_imports);

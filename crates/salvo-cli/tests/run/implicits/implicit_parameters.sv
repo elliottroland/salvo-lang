@@ -371,8 +371,8 @@ fn main() [use] {
     println(greet(named))
     println(greet(plain))
 
-    // [op-elvis] `?:` picks the first arm (`Str`); the rest (`Int | None`) go
-    // to `_`, which the default here ignores.
+    // [op-elvis] [op-elvis-last] `?:` keeps every arm but the last (`Str |
+    // Int`); the last (`None`) goes to `_`, which the default here ignores.
     let v: Str | Int | None = pick(2) ?: "none"
     when v {
         is Str { println("str ${v}") }
@@ -393,7 +393,7 @@ fn main() [use] {
 //= shout none
 //= hello Addy
 //= hello friend
-//= str none
+//= int 2
 //= bigger
 //= sum 5
 //= chain 7
@@ -547,11 +547,11 @@ fn main() [use] {
 // (`Set<T>(?hash, ?eq)`), as a fn over a `Heap` captures its `?cmp`.
 //--- a_generic_over_a_hash_container
 
-fn has<T>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
+fn has<T !canbe Mut>(s: Set<T>(?hash, ?eq), e: T) -> Bool => s, e {
     return contains(s, e)
 }
 
-fn tally<K, V>(m: Map<K, V>) -> Int => m {
+fn tally<K !canbe Mut, V>(m: Map<K, V>) -> Int => m {
     return size(m)
 }
 
@@ -693,7 +693,7 @@ fn same_age(a: Person, b: Person) -> Bool => a, b {
 }
 
 // One body, either keying: the pair is the container's, not the caller's.
-fn tally<T>(s: Set<T>) -> Int => s {
+fn tally<T !canbe Mut>(s: Set<T>) -> Int => s {
     return size(s)
 }
 
@@ -726,7 +726,7 @@ fn by_age(a: Person, b: Person) -> Int => a, b {
 }
 
 // One body, either ordering: the identity is the container's, not the caller's.
-fn lowest<T>(s: SortedSet<T>) -> T? => s {
+fn lowest<T !canbe Mut>(s: SortedSet<T>) -> T? => s {
     return min(s)
 }
 
@@ -870,20 +870,20 @@ iter fn iter(f: Flat) -> Emitted Int | Finished {
 fn main() [use] {
     use StdConsole()
     let base = List(1, 2)
-    let p: Mut ListIter<Int>? = iter(base)
+    let p: Mut ListIter<Int>(base)? = iter(base)
     if p is Mut ListIter<Int> {
         show(next(p))
         show(next(p))
         show(next(p))
     }
     let qs = List(7, 8)
-    let q: Mut ListIter<Int> | Int = iter(qs)
+    let q: Mut ListIter<Int>(qs) | Int = iter(qs)
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))
     }
     let rs = List(1, 2, 3)
-    let r: Mut ListIter<Int>? = iter(rs)
+    let r: Mut ListIter<Int>(rs)? = iter(rs)
     if r is Mut ListIter<Int> {
         r.at = 2
         show(next(r))
@@ -1004,16 +1004,16 @@ fn main() [use] {
 
 //--- a_combinator_over_a_next_spread
 
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -1022,7 +1022,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
     return emitted(e)
 }
 
-fn map2<It, T, U>(it: Mut It, mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
+fn map2<It, T, U>(it: Mut It(?i), mapper: (T) -> U, ?Next<It, T>) -> Mut List<U> => it: Mut, mapper {
     let out = Mut List<U>()
     let going = true
     while going {
@@ -1046,7 +1046,7 @@ fn double(n: Int) -> Int {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
-    let doubled = map2(slice(xs), double)
+    let doubled = map2(slice_of(xs), double)
     for d in doubled {
         println("d ${d}")
     }
@@ -1338,7 +1338,10 @@ fn show(n: Int) [Console] -> None {
 }
 
 fn run(text: Str) -> Err Str | Thrown Str {
-    let got: Ok Int = attempt(text) ?: return _
+    let got: Ok Int = when r = attempt(text) {
+        is Ok { r }
+        is Err | Thrown { return r }
+    }
     let n = got: -Ok
     return err("len ${n}")
 }
@@ -1447,3 +1450,36 @@ fn main() [use] {
 }
 //= stdout
 //= false true 1
+
+//--- a_generic_implicit_over_a_projection_finds_the_element_s_function
+// [proj-generic-lend] [implicit-resolve] `same`'s `T` binds the element the
+// projections `get(hurt, i)` lend, `contains`'s `Mut P in squad`; both
+// fill `?eq` with the program's `eq(a: P, b: P)`, which compares `hp` only:
+// the two players differ by name, so `true` says it was the one called.
+
+struct P canbe Mut { name: Str, hp: Int }
+
+fn eq(a: P, b: P) -> Bool => a, b {
+    return a.hp == b.hp
+}
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) -> Bool => a, b {
+    return eq(a, b)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = Mut List(Mut P { name: "a", hp: 3 }, Mut P { name: "b", hp: 3 }, Mut P { name: "c", hp: 9 })
+    let hurt = filter(squad, (p) -> p.hp < 5)
+    let a = get(hurt, 0) ?: unreachable!()
+    let b = get(hurt, 1) ?: unreachable!()
+    println(same(a, b))
+    let x = get(squad, 1) ?: unreachable!()
+    println(contains(hurt, x))
+    // [rs-pick-handle] The picks inline: both lent for reading at once.
+    println(same(get(hurt, 0) ?: unreachable!(), get(hurt, 1) ?: unreachable!()))
+}
+//= stdout
+//= true
+//= true
+//= true

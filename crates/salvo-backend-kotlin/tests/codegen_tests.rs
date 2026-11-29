@@ -77,6 +77,24 @@ fn main() [use] -> None {
 }
 "#;
 
+/// [backend-derived-names] [kt-derived-names] A derived-name refusal points
+/// at the type to rename and carries a located note at the effect the name
+/// was derived from (what the emit data's ids cannot say).
+#[test]
+fn a_derived_name_refusal_locates_both_declarations() {
+    let program = build_program(&[(
+        "main.sv",
+        "effect Counter {\n    fn next(step: Int) -> Int => step\n}\n\n\
+         platform handler HostCounter(start: Int) for Counter\n\n\
+         struct CounterPlatform {\n    n: Int\n}\n\n\
+         fn main() [use] {\n    use HostCounter(1)\n    let c = CounterPlatform { n: next(1) }\n}\n",
+    )]);
+    let errors = emit(&program).err().expect("refused");
+    let clash = errors.iter().find(|e| e.contains("--> main.sv:7:8")).unwrap_or_else(|| panic!("no refusal at the struct: {errors:#?}"));
+    let (_, note) = clash.split_once("\n  note: ").unwrap_or_else(|| panic!("no note: {clash}"));
+    assert!(note.contains("--> main.sv:1:8"), "the note is at the effect: {clash}");
+}
+
 /// [platform-handler] std's own route: a `platform handler` declared in a
 /// *std* module, implemented by a host companion std ships
 /// (`lib/platform/std/core/…`) rather than one `salvo platform generate` writes.
@@ -141,7 +159,7 @@ fn a_std_platform_handler_is_supplied_by_a_shipped_companion() {
         .expect("main.kt");
     assert!(
         main.content
-            .contains("salvo.std.core.rawclock.__Platform_HostRawClock()"),
+            .contains("salvo.std.core.rawclock.__Platform_HostRawClock_()"),
         "expected the shipped host class to be constructed, got:\n{}",
         main.content
     );
@@ -651,8 +669,9 @@ fn modules_get_packages_and_generated_imports() {
         .find(|f| f.rel_path.to_string_lossy() == "geometry.kt")
         .unwrap();
     assert!(geometry.content.starts_with("package salvo.geometry\n"));
+    // [kt-runtime-qualified] The runtime is named `salvo.X`, never imported.
     let imports: Vec<&str> = geometry.content.lines().filter(|l| l.starts_with("import ")).collect();
-    assert_eq!(imports, vec!["import salvo.*"], "{}", geometry.content);
+    assert!(imports.is_empty(), "{}", geometry.content);
 }
 
 // [var-let-destructure] Two struct destructures in one block get unique temps.
@@ -800,7 +819,7 @@ fn measure(line: Str) [Throw<Str>, Console] -> Int => !line {
     return n + fd
 }
 
-fn total(lines: Str[]) [Throw<Str>, Console] -> Int => !lines {
+fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     let sum = 0
     for line in lines {
         let inner = try {
@@ -886,7 +905,7 @@ fn throw_lowers_to_a_signal_and_try_to_a_catch() {
         .and_then(|s| s.split("\nfun ").next())
         .unwrap();
     assert!(
-        measure.contains("val n: Int = salvo.main.parse(console, line)"),
+        measure.contains("val n: Int = salvo.main.parse(console_, line)"),
         "expected plain propagation in:\n{measure}"
     );
 }
@@ -1083,7 +1102,7 @@ fn a_platform_handler_emits_no_class_and_a_host_constructor() {
         "a platform handler must not emit a class of its own:\n{src}"
     );
     assert!(
-        src.contains("= __Platform_HostRawClock(offset = 35)") && src.contains("salvo.platform.main.HostRawClock(offset)"),
+        src.contains("= __Platform_HostRawClock_(offset = 35)") && src.contains("salvo.platform.main.HostRawClock(offset)"),
         "expected the `use` site to construct the adapter over the host class, got:\n{src}"
     );
     // The ordinary handler beside it is still emitted, and `main` is still
@@ -1147,7 +1166,7 @@ fn an_undeclared_platform_handler_is_serialized_behind_the_monitor() {
         .expect("main.kt should be generated");
     let src = &main.content;
     assert!(
-        src.contains("= __Platform_HostRawClock(offset = 35)") && src.contains(": RawClock = __Mon_RawClock(__use_"),
+        src.contains("= __Platform_HostRawClock_(offset = 35)") && src.contains(": RawClock = __Mon_RawClock_(__use__"),
         "expected the monitor wrapper around the undeclared host, got:\n{src}"
     );
 }
@@ -1221,7 +1240,7 @@ fn a_threadsafe_platform_handler_binds_raw_and_its_skeleton_prints_the_contract(
         .expect("main.kt should be generated");
     let src = &main.content;
     assert!(
-        src.contains("= __Platform_HostRawClock(offset = 35)") && !src.contains("= __Mon_RawClock("),
+        src.contains("= __Platform_HostRawClock_(offset = 35)") && !src.contains("= __Mon_RawClock_("),
         "a threadsafe host binds raw, got:\n{src}"
     );
     for expected in [
@@ -1331,7 +1350,7 @@ fn an_unused_threadsafe_platform_handler_is_never_constructed() {
     let files = generate_files(&[("main.sv", NET_MEM_TRANSPORT)]);
     let all: String = files.iter().map(|f| f.content.as_str()).collect();
     assert!(
-        !all.contains("salvo.std.net.__Platform_HostTcpTransport("),
+        !all.contains("salvo.std.net.__Platform_HostTcpTransport_("),
         "an unused platform handler was constructed:\n{all}"
     );
 }
@@ -1449,7 +1468,7 @@ struct Bag {
     items: List<Int>
 }
 
-fn iter(bag: Bag) -> Mut ListIter<Int> => bag {
+fn iter(bag: Bag) -> Mut ListIter<Int>(bag) => bag {
     return iter(bag.items)
 }
 

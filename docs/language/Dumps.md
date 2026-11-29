@@ -244,22 +244,23 @@ file:
   file it is printed into.
 - **`#{…}` marks what has no spelling**: a field's default a stamp placed
   (`#{the default of Serve.port}`), the arms a lowered `?:`, `?.` or `?>`
-  matches (`#{first arm}`, `#{rest}`), the sugar an expression was written
+  matches (`#{kept}`, `#{last}`), the sugar an expression was written
   as (`#{desugared from `s !is "text"`}`), and nothing else in a checked
   program.
 
 ### A `?:`, `?.` or `?>` is a `when`
 
-The compiler reads `s ?: rhs` as a `when` on `s` with two arms: the first
-arm of `s`'s union, and the rest. `p?.name` and `x ?> f(_)` are read the
-same way, with the field read or the pipe on the first arm and the value
-passed through on the rest. The dumps print that `when`, so you can see
-what each step made of it. These arms have no Salvo spelling (no `is` says
-"the first arm"), so they are marked `#{first arm}` and `#{rest}`.
+The compiler reads `s ?: rhs` as a `when` on `s` with two arms: every arm
+of `s`'s union but the last, and the last (`None` when the union has one).
+`p?.name` and `x ?> f(_)` are read the same way, with the field read or the
+pipe on the kept arms and the value passed through on the last. The dumps
+print that `when`, so you can see what each step made of it. These arms have
+no Salvo spelling (no `is` says "every arm but the last"), so they are marked
+`#{kept}` and `#{last}`.
 
 A subject that is a variable or a field path is matched where it is; any
-other subject is first bound to a temporary (`__pick1`, `__nav2`,
-`__safe3`), and `_` on the right reads it. For
+other subject is first bound to a temporary (`__pick1_`, `__nav2_`,
+`__safe3_`), and `_` on the right reads it. For
 
 ```salvo
 fn f() -> Int? {
@@ -276,12 +277,12 @@ the resolve dump of `g` reads:
 
 ```text
 fn g() -> Int {
-    let a = when __pick1 = f@main() {
+    let a = when __pick1_ = f@main() {
         // desugared from `f() ?: 0`
-        is #{first arm} {
-            __pick1#{6:18}
+        is #{kept} {
+            __pick1_#{6:18}
         }
-        is #{rest} {
+        is #{last} {
             0
         }
     }
@@ -294,12 +295,12 @@ type-check dump fills each one with the arms the checker took for it:
 
 ```text
 fn g() -> Int {
-    let a: Int = when __pick1 = f@main() {
+    let a: Int = when __pick1_ = f@main() {
         // desugared from `f() ?: 0`
-        is #{first arm: Int} {
-            __pick1#{narrowed from Int?}
+        is #{kept: Int} {
+            __pick1_#{narrowed from Int?}
         }
-        is #{rest: None} {
+        is #{last: None} {
             0
         }
     }
@@ -309,6 +310,15 @@ fn g() -> Int {
 
 The [check](#the-dump-is-checked) writes the operator back instead, since
 Salvo can spell `f() ?: 0` but not its arms.
+
+A call, an operator or a field read that no one function takes a union
+argument whole for runs on each arm of it
+([Functions](Functions.md#a-call-over-a-unions-arms)), a `?.` link over
+several kept arms included. A `#{per arm: …}` mark after it lists each
+arm, what its copy called, and the copy's type: `f(u)#{per arm: A@main
+f@main: Int, B@main f@main: Str}` for an `f(a: A) -> Int` and an `f(b: B)
+-> Str`; a field read has no callee, `#{per arm: A@main: Int, B@main:
+Str}`.
 
 ## The parse-ast phase
 
@@ -528,7 +538,8 @@ they are about:
 | `#{narrowed from T}` | the read sees a narrower type than its variable is stored at (`T`), because a test said so |
 | `#{claimed from T}` | a field read at the type a qualifier's claim refines it to |
 | `#{next@…}` | the calls a `for` makes (`#{iter@…, next@…}` for a source) |
-| `#{first arm: T}`, `#{rest: T}` | the arms a `?:`, `?.` or `?>` matches on each side, as one type ([above](#a--or--is-a-when)) |
+| `#{kept: T}`, `#{last: T}` | the arms a `?:`, `?.` or `?>` matches on each side, as one type ([above](#a--or--is-a-when)) |
+| `#{per arm: …}` | after a call, operator or field read run on each arm of a union argument: each arm, its callee and its type ([above](#a--or--is-a-when)) |
 | `#{: T}` | with `--expr-types`: the expression's type |
 
 With `--expr-types`, every expression carries its type. Two lines of `f`

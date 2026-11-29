@@ -14,12 +14,12 @@ impl StdConsole {
 }
 
 impl crate::std_core_console::ConsolePlatformSync for StdConsole {
-    fn print(&self, message: &String) {
+    fn print(&self, message: &str) {
         let mut out = std::io::stdout().lock();
         let _ = out.write_all(message.as_bytes());
     }
 
-    fn printerr(&self, message: &String) {
+    fn printerr(&self, message: &str) {
         let mut err = std::io::stderr().lock();
         let _ = err.write_all(message.as_bytes());
     }

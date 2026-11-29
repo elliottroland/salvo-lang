@@ -1,14 +1,12 @@
 package salvo.main
 
-import salvo.*
-
 fun main() {
-    val __use_1: salvo.std.core.console.__Platform_StdConsole = salvo.std.core.console.__Platform_StdConsole()
-    val __handle_2: salvo.std.core.console.Console = __use_1
+    val __use__1_: salvo.std.core.console.__Platform_StdConsole_ = salvo.std.core.console.__Platform_StdConsole_()
+    val __handle__2_: salvo.std.core.console.Console = __use__1_
     val creds: salvo.aws.ProfileCredentials = salvo.aws.ProfileCredentials(profile = "default", path = "~/.aws/credentials")
-    salvo.std.core.console.println__Str(__handle_2, "profile: ${creds.profile}")
-    salvo.std.core.console.println__Str(__handle_2, "path:    ${creds.path}")
+    salvo.std.core.console.println__Str_(__handle__2_, "profile: ${creds.profile}")
+    salvo.std.core.console.println__Str_(__handle__2_, "path:    ${creds.path}")
     val staging: salvo.aws.ProfileCredentials = salvo.aws.ProfileCredentials(profile = "staging", path = "/etc/aws/credentials")
-    salvo.std.core.console.println__Str(__handle_2, "${salvo.aws.toStr(staging)}")
+    salvo.std.core.console.println__Str_(__handle__2_, "${salvo.aws.toStr(staging)}")
 }
 

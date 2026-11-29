@@ -100,6 +100,16 @@ pub const COMPTIME_INDEX: &str = "Index";
 /// Not a declared type: the name in that position is the marker.
 pub const CLAIM_SUBJECT: &str = "Effect";
 
+/// [type-array] The array type, `Array<T>`: primitive, so not a std
+/// declaration; the parser reads the name as the array type wherever a type
+/// is written, and a declaration may not take it.
+pub const ARRAY_TYPE: &str = "Array";
+/// [place] std's locator the range step `arr[a..b]` stands for
+/// (`desugar::LowerSugar`): `std.core.array`'s `range_step`.
+pub const RANGE_STEP_FN: &str = "range_step";
+/// [col-slice] A list's slice locator, `std.core.list`'s `slice`.
+pub const SLICE_FN: &str = "slice";
+
 // ===== std.core.actor =====
 
 /// [actor-mailbox] An actor's mailbox settings.
@@ -141,19 +151,12 @@ pub const HOST_ARGS_HANDLER: &str = "HostArgs";
 pub const HEAP_QUALIFIER: &str = "Heap";
 /// [col-sorted-list] The sorted-list claim.
 pub const SORTED_QUALIFIER: &str = "Sorted";
-/// [ref-notsame] The claim that two handles are different elements.
-pub const NOT_SAME_QUALIFIER: &str = "NotSame";
+/// [proj-disjoint] The claim that two handles are different elements.
+pub const DISJOINT_QUALIFIER: &str = "Disjoint";
 pub const SET_TYPE: &str = "Set";
 pub const MAP_TYPE: &str = "Map";
 pub const SORTED_SET_TYPE: &str = "SortedSet";
 pub const SORTED_MAP_TYPE: &str = "SortedMap";
-/// [ref-handle] The reads and handle mints a borrow path is lowered to.
-pub const GET_FN: &str = "get";
-pub const GET_AT_FN: &str = "get_at";
-pub const AT_PROVEN_FN: &str = "at_proven";
-pub const AT_FN: &str = "at";
-pub const GET_PRESENT_FN: &str = "get_present";
-pub const AT_PRESENT_FN: &str = "at_present";
 
 // ===== modules =====
 
@@ -217,21 +220,9 @@ pub const ALL: &[Known] = &[
     ty("std.args", HOST_ARGS_HANDLER),
     ty("std.heap", HEAP_QUALIFIER),
     ty("std.core.list", SORTED_QUALIFIER),
-    ty("std.core.ref", NOT_SAME_QUALIFIER),
+    ty("std.core.ref", DISJOINT_QUALIFIER),
     ty("std.core.set", SET_TYPE),
     ty("std.core.map", MAP_TYPE),
     ty("std.core.sorted", SORTED_SET_TYPE),
     ty("std.core.sorted", SORTED_MAP_TYPE),
-    func("std.core.list", GET_FN),
-    func("std.core.deque", GET_FN),
-    func("std.core.map", GET_FN),
-    func("std.core.list", GET_AT_FN),
-    func("std.core.deque", GET_AT_FN),
-    func("std.core.list", AT_PROVEN_FN),
-    func("std.core.deque", AT_PROVEN_FN),
-    func("std.core.list", AT_FN),
-    func("std.core.deque", AT_FN),
-    func("std.core.map", AT_FN),
-    func("std.core.map", GET_PRESENT_FN),
-    func("std.core.map", AT_PRESENT_FN),
 ];

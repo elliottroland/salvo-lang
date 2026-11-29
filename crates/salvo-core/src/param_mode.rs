@@ -151,15 +151,15 @@ impl<'a, 'p> Modes<'a, 'p> {
         if !kept {
             return PassMode::Moved;
         }
-        // [ref-handle] A container the fn hands a mutable handle into — the
-        // source of a `-> ref(c) Mut T` mint, or the container a `ref(c)
-        // Mut` parameter is anchored at [ref-anchor] — is lent mutably,
-        // whatever container it is.
+        // [proj-handle] A container the fn hands a mutable handle into — the
+        // source of a `-> Mut T in c` mint, or the container a `Mut … in c`
+        // parameter is anchored at [proj-anchor] — is lent mutably, whatever
+        // container it is.
         if let Some(decl) = key.and_then(|k| self.fn_by_key(k)) {
             let mints_from = decl.derived_return.as_ref().is_some_and(|d| d.name == param.name.name)
                 && decl.return_type.as_ref().is_some_and(crate::mut_lends::fn_type_lends_mut);
             let anchors = decl.params.iter().any(|p| {
-                crate::check::ref_anchor_of(&p.ty).is_some_and(|c| c.name == param.name.name)
+                crate::check::ref_anchor_of(&p.ty).is_some_and(|c| salvo_syntax::roots::root_head(&c.name) == param.name.name)
                     && type_has_mut(&p.ty)
             });
             // A container written through a handle minted in the body (a
@@ -228,12 +228,13 @@ impl<'a, 'p> Modes<'a, 'p> {
 }
 
 /// A kept parameter: lent mutably when the declared type carries `Mut`,
-/// else lent.
+/// else lent. (One holding a `Mut` field is lent mutably where the fn writes
+/// into it, `ir::mut_fields`.)
 fn kept_mode(ty: &Type) -> PassMode {
     if type_has_mut(ty) || type_has_elem_mut(ty) {
         // A container with `Mut` elements lends mutable
         // handles, so it is lent mutably even without its own `Mut`
-        // [ref-handle].
+        // [proj-handle].
         PassMode::LentMut
     } else {
         PassMode::Lent
@@ -260,11 +261,14 @@ pub fn type_has_mut(ty: &Type) -> bool {
 }
 
 /// Whether a container type's **elements** carry `Mut` —
-/// `List<Mut T>`, `Mut T[]` — which makes the container lend mutable handles
-/// [ref-handle]. Element depth only.
+/// `List<Mut T>`, `Array<Mut T>` — which makes the container lend mutable handles
+/// [proj-handle]. Element depth only.
 pub fn type_has_elem_mut(ty: &Type) -> bool {
     match ty {
-        Type::Named { base, .. } if base.name.name == "List" => base.args.iter().any(type_has_mut),
+        // [fn-param-mode] Any container instantiated at a `Mut` type argument may hand out
+        // writable projections of it: std's `List` and a program's own
+        // `ArrayList<Mut Player>` alike.
+        Type::Named { base, .. } => base.args.iter().any(type_has_mut),
         Type::Array { elem, .. } => type_has_mut(elem),
         Type::Nullable { inner, .. } => type_has_elem_mut(inner),
         _ => false,

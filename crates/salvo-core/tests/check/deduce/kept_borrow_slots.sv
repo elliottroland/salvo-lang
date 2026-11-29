@@ -6,7 +6,7 @@
 // an annotated local and an override, with the reason and the remedies; and
 // a `Mut` difference stays invariant ([fn-erased-variance]): neither a
 // mutating `grow(xs: Mut List<Str>)` nor a reading `peek(xs: List<Str>)`
-// fills a slot whose parameter is a `proj Mut` list. (From the Rust
+// fills a slot whose parameter is a `Mut … in _` list. (From the Rust
 // backend's codegen tests: these are the checker's errors.)
 fn eat(s: Str) -> Bool => !s {
     return size(s) > 1
@@ -33,7 +33,7 @@ fn main() [use] -> None {
     println("any ${any(vs, eat)}")
     //~ error[var-let-infer:annotation-mismatch]
     //~ warning[var-unused:never-used]
-    let k: (proj Str) -> Bool = eat
+    let k: (Str in eat) -> Bool = eat
     //~ error[implicit-override:does-not-fit]
     println("has ${contains(vs, "ab", eq = same)}")
     let ls = List(Mut List("p"), Mut List("q"))

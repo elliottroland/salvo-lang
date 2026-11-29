@@ -1178,6 +1178,12 @@ impl Server<'_> {
             }
         }
 
+        // [alias] An alias's name, declared or used: the place it names,
+        // and its type, before the field's own hover.
+        if let Some(hover) = alias_hover(analysis, checked, view, offset) {
+            return Some(hover);
+        }
+
         // Any other declared name: the declaration under the cursor, or
         // the declaration a name refers to [lsp-definition].
         if let Some(hover) = self.declaration_hover(&analysis, &checked, &view, offset, &link) {
@@ -1199,6 +1205,17 @@ impl Server<'_> {
             return self.comptime_body_hover(analysis, view, offset, &link);
         };
         let span = at.span;
+        // [let-const] A `const` local reads as its declaration would:
+        // `const str: Mut Str`.
+        let const_name = checked
+            .const_names
+            .contains_key(&at)
+            .then(|| view.content.get(span.start as usize..span.end as usize))
+            .flatten();
+        let shown_as = |line: String| match const_name {
+            Some(name) => format!("const {name}: {line}"),
+            None => line,
+        };
         // A fate-linked (derived) variable presents its compiler
         // qualifier: the type line carries a bare `proj`, and the
         // qualifier's parameters (roots, binding sites) follow as
@@ -1231,18 +1248,46 @@ impl Server<'_> {
                 roots.join(", ")
             );
             // [proj-type] The prefix is skipped when the *type* already leads
-            // with a `proj` — a `get` result is `(proj(list) T)?`, and
+            // with a `proj` — a `get` result is `(T in list)?`, and
             // the fate link and the declared borrow are the same claim, so
-            // prefixing one anyway read `proj proj T?` (the heap demo's item 3,
-            // fixed 2026-09-22). The detail line still names the roots, which
-            // is the part the type does not carry.
-            let line = if ty.presents_proj() {
-                ty.to_string()
+            // prefixing one anyway read `((T in _) in _)?` (the heap demo's item 3,
+            // fixed 2026-09-22). The detail line names the binding sites.
+            // [proj-local] The type line names the roots, as a written
+            // `T in xs` would: the root is part of what the type says.
+            let mut root_names: Vec<&str> = Vec::new();
+            for r in reads {
+                if !root_names.contains(&r.root.as_str()) {
+                    root_names.push(r.root.as_str());
+                }
+            }
+            let rooted = format!("in {}", salvo_syntax::roots::in_roots_text(&root_names));
+            let is_view = match ty.strip_quals() {
+                Ty::Named { name, .. } => struct_has_roots(&analysis.program, name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
+                _ => false,
+            };
+            // [proj-root-subst] A type that names its roots shows them; one
+            // that names none is given the fate links' roots.
+            let shown = ty.to_string();
+            let line = if !ty.roots_of().is_empty() {
+                shown
+            } else if is_view && !ty.presents_proj() {
+                format!("{shown}({})", root_names.join(", "))
+            } else if let Some(at) = shown.rfind(" in _").filter(|_| ty.presents_proj()) {
+                // The value's own link prints last, after any nested one.
+                format!("{} {rooted}{}", &shown[..at], &shown[at + " in _".len()..])
+            } else if ty.presents_proj() {
+                shown
+            } else if let Some(inner) = shown.strip_suffix('?').filter(|_| ty.has_none_arm() && ty.value_arms().len() == 1) {
+                format!("({inner} {rooted})?")
+            } else if matches!(ty.strip_quals(), Ty::Union(_) | Ty::Fn { .. }) {
+                // `in` would take the last arm, or the fn type's result.
+                format!("({shown}) {rooted}")
             } else {
-                format!("proj {ty}")
+                format!("{shown} {rooted}")
             };
             return Some(markdown_hover(
-                docs::hover_markdown(&line, &[Some(detail)]),
+                docs::hover_markdown(&shown_as(line), &[Some(detail)]),
                 view.range(span),
             ));
         }
@@ -1259,7 +1304,7 @@ impl Server<'_> {
                 )
             });
         Some(markdown_hover(
-            docs::hover_markdown(&ty.to_string(), &[declared]),
+            docs::hover_markdown(&shown_as(ty.to_string()), &[declared]),
             view.range(span),
         ))
     }
@@ -1696,7 +1741,7 @@ impl Server<'_> {
             });
             // [lsp-hover-overloads] [iter-fn] The `next` an `iter fn` became
             // is not a user-visible overload: its body is the `iter fn`'s,
-            // and listing `next(__p: Mut Range)` beside the real ones only
+            // and listing `next(__p_: Mut Range)` beside the real ones only
             // leaks the desugaring.
             if fn_decl.is_some_and(is_generated_next) {
                 continue;
@@ -1877,7 +1922,7 @@ impl Server<'_> {
         let mut found: Option<&str> = None;
         for line in before.lines() {
             let t = line.trim();
-            let Some(rest) = t.strip_prefix("let ") else { continue };
+            let Some(rest) = t.strip_prefix("let ").or_else(|| t.strip_prefix("const ")) else { continue };
             let rest = rest.strip_prefix("mut ").unwrap_or(rest);
             let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
             if name == word {
@@ -1999,6 +2044,15 @@ impl Server<'_> {
     /// that is not a `//` comment, or a `//` with nothing to align past (no
     /// label and no body text yet), returns no edit — the client's own
     /// static rule already did the only sensible thing.
+    ///
+    /// [lsp-enter-indent] After any other line, the new line is indented to
+    /// its scope by the rule the VS Code extension's language configuration
+    /// states as patterns (`enter_indent`), and an edit is returned only
+    /// where the client put something else.
+    ///
+    /// [lsp-comment-end] After a line that is only `//`, that line is
+    /// removed and the new one takes the code's indentation, which ends the
+    /// comment block (the extension's Shift+Enter keeps it going instead).
     fn on_type_format(&self, params: &DocumentOnTypeFormattingParams) -> Option<Vec<TextEdit>> {
         if params.ch != "\n" {
             return None;
@@ -2012,7 +2066,37 @@ impl Server<'_> {
         let new_line_idx = doc.position.line as usize;
         let lines: Vec<&str> = text.split('\n').collect();
         let prev = *lines.get(new_line_idx.checked_sub(1)?)?;
-        let comment_at = comment_start(prev)?;
+        let unit = if params.options.insert_spaces { " ".repeat(params.options.tab_size as usize) } else { "\t".to_string() };
+        // [lsp-comment-end] Enter on a line that is only `//` ends the
+        // comment block: that line goes, and the cursor's line takes the
+        // code's indentation. Whatever the client put before the cursor
+        // (the extension's rule leaves indentation; an older one, `// `) is
+        // replaced; text after the cursor means the comment goes on.
+        if prev.trim() == "//" {
+            let line = *lines.get(new_line_idx)?;
+            let cursor = (doc.position.character as usize).min(line.len());
+            let (typed, rest) = (line.get(..cursor)?, line.get(cursor..)?);
+            let typed = typed.trim();
+            if (typed.is_empty() || typed == "//") && rest.trim().is_empty() {
+                let mut without: Vec<&str> = lines.clone();
+                without.remove(new_line_idx - 1);
+                let want = enter_indent(&without, new_line_idx - 1, &unit).unwrap_or_default();
+                let start = Position { line: doc.position.line - 1, character: 0 };
+                return Some(vec![TextEdit { range: Range { start, end: doc.position }, new_text: want }]);
+            }
+        }
+        // Only a line that is all comment continues as one, as the
+        // extension's `onEnterRules` read it: a comment after code does not.
+        let Some(comment_at) = comment_start(prev).filter(|at| prev[..*at].trim().is_empty()) else {
+            let want = enter_indent(&lines, new_line_idx, &unit)?;
+            let line = *lines.get(new_line_idx)?;
+            let typed = line.get(..(doc.position.character as usize).min(line.len()))?;
+            if !typed.chars().all(|c| c == ' ' || c == '\t') || typed == want {
+                return None;
+            }
+            let line_start = Position { line: doc.position.line, character: 0 };
+            return Some(vec![TextEdit { range: Range { start: line_start, end: doc.position }, new_text: want }]);
+        };
         // The paragraph start: right after a `label: ` immediately following
         // `// ` (`TODO: `, `NOTE: `, any single bare word then `: `), else
         // right after `// ` itself. Byte-based (not UTF-16-code-unit-based,
@@ -2301,13 +2385,32 @@ impl Server<'_> {
         while patch_end < bytes.len() && (bytes[patch_end].is_ascii_alphanumeric() || bytes[patch_end] == b'_') {
             patch_end += 1;
         }
+        // [lsp-completion] [fn-member-call] A dot call already written
+        // (`parsing.|skip_whitespace()`): its argument list goes with the
+        // name, or the probe would read `parsing()`, a call of the receiver,
+        // and the receiver have no type. An unclosed list stays.
+        if dot && bytes.get(patch_end) == Some(&b'(') {
+            if let Some(close) = closing_paren(bytes, patch_end) {
+                patch_end = close + 1;
+            }
+        }
         // [lsp-completion] [when-exhaustive] A line that can only be an arm
         // head — blank, or a partial `is …` with no `{` yet — may be inside a
         // `when`'s braces. A partial head is cut whole from the probe buffer:
         // half an `is` check would make the parser drop the entire `when`.
         let arm_head = arm_head_at(&text, line_start, cursor.min(text.len()));
+        // [lsp-completion] [mod-namespace] A dot after a capitalized path
+        // (`Json.`, `A.B.`) names a namespace's member; a dot that begins an
+        // operand (`= .`, `| .`, `(.`) is the leading-dot shorthand. The
+        // probe drops `.word` after a path (`Map<Str, Json>` still parses)
+        // and writes `None` for a leading dot, so the declaration around it
+        // still parses.
+        let namespace_path = if dot { namespace_path_before(&text, word - 1) } else { None };
+        let leading_dot = dot && namespace_path.is_none() && leading_dot_at(&text, word - 1);
         let patched = if let Some((head, end, true)) = arm_head {
             format!("{}{}", &text[..head], &text[end..])
+        } else if leading_dot {
+            format!("{}None{}", &text[..word - 1], &text[patch_end..])
         } else if dot {
             format!("{}{}", &text[..word - 1], &text[patch_end..])
         } else {
@@ -2341,9 +2444,10 @@ impl Server<'_> {
         let fns = analysis.completions.get(view.file)?;
         // [effect-member-completion] The effects available at the cursor: the
         // expanded effect set of the innermost fn/handler-member body that
-        // contains the cursor (smallest such span wins). Names are the bare
-        // effect names, module key stripped, to match an owning effect. Empty
-        // when the cursor is in no effectful body — then no member is offered.
+        // contains the cursor (smallest such span wins). Names are the
+        // effects' keys, to match an owning effect's key [type-identity].
+        // Empty when the cursor is in no effectful body — then no member is
+        // offered.
         let available_effects: HashSet<String> = {
             let cursor_off = word as u32;
             // The fns with a body reaching the cursor, each with the handler
@@ -2374,28 +2478,40 @@ impl Server<'_> {
                     tys.extend(deps.into_iter().flatten().map(|(t, _)| t.clone()));
                 }
             }
+            // [type-identity] By key: another module's effect of the same
+            // name is not available here.
             tys.iter()
                 .filter_map(|ty| match ty {
-                    Ty::Named { name, .. } => Some(salvo_core::typekey::plain(name).to_string()),
+                    Ty::Named { name, .. } => Some(name.clone()),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                     _ => None,
                 })
                 .collect()
         };
         // The receiver: the smallest typed expression ending at the dot.
-        let receiver: Option<String> = if dot {
-            let end = (word - 1) as u32;
-            checked
-                .expr_ty
-                .iter()
-                .filter(|(k, ty)| k.file() == view.file && k.span.is_written() && k.span.end == end && !matches!(ty, Ty::Unknown))
-                .min_by_key(|(k, _)| (k.span.len(), k.span.node))
-                .and_then(|(_, ty)| receiver_name(ty))
-        } else {
-            None
-        };
+        let receiver_ty = if dot { dot_receiver(checked, view.file, (word - 1) as u32) } else { None };
+        let receiver: Option<String> = receiver_ty.and_then(receiver_name);
+        let receiver_effect = receiver_ty.and_then(addr_effect_key);
+        // Whether `receiver` is a key (the checker's type) rather than a
+        // written name (a comptime body's text).
+        let receiver_is_key = receiver.is_some();
         // [lsp-comptime-help] A comptime body has no types: a local's comes
         // from the text of its `let`.
         let receiver = receiver.or_else(|| if dot { self.comptime_receiver(&text, word) } else { None });
+        // [lsp-completion] [mod-namespace] A namespace's members after its
+        // path, and the leading dot's names; nothing else fits there. A
+        // capitalized path is never a value [name-casing], whatever typed
+        // expression happens to end at the dot (`j is Json`).
+        if namespace_path.is_some() || leading_dot {
+            let types = analysis.type_completions.get(view.file).map(Vec::as_slice).unwrap_or(&[]);
+            let items = match &namespace_path {
+                Some(path) => namespace_member_items(types, fns, path),
+                None => leading_dot_items(types, enclosing_namespace(&text, word).as_deref()),
+            };
+            if !items.is_empty() {
+                return Some(CompletionResponse::Array(items));
+            }
+        }
         let mut items: Vec<CompletionItem> = Vec::new();
         // [lsp-completion] After a dot on a struct: its fields, first.
         if let (true, Some(r)) = (dot, &receiver) {
@@ -2521,14 +2637,27 @@ impl Server<'_> {
         for f in fns {
             // [effect-member-completion] An effect member is offered only
             // where its owning effect is available at the cursor.
+            // [fn-member-call] After the dot of an `eff[E]`, `E`'s send
+            // members first, whether or not `E` is available here: the
+            // message goes to the receiver.
+            let own_member = dot && f.send && f.effect.is_some() && f.effect == receiver_effect;
             if let Some(eff) = &f.effect {
-                if !available_effects.contains(eff) {
+                if !own_member && !available_effects.contains(eff) {
                     continue;
                 }
             }
-            let rank = if dot {
+            let rank = if own_member {
+                "1"
+            } else if dot {
+                // [type-identity] A key is compared with the key the first
+                // parameter's type resolves to where the fn is declared, so
+                // another module's struct of the same name does not fit.
+                let fits = |r: &str, p: &str| match (&f.receiver_key, receiver_is_key) {
+                    (Some(k), true) => r == k,
+                    _ => salvo_core::typekey::plain(r) == p,
+                };
                 match (&receiver, &f.receiver) {
-                    (Some(r), Some(p)) if r == p => "1",
+                    (Some(r), Some(p)) if fits(r, p) => "1",
                     (_, _) if f.generic_receiver => "2",
                     _ => continue,
                 }
@@ -2578,7 +2707,10 @@ impl Server<'_> {
     /// Walks left from the cursor to the enclosing unmatched `(`, reads the
     /// callee name before it, and returns one signature per overload of that
     /// name — with the active parameter (the top-level comma count before the
-    /// cursor) highlighted.
+    /// cursor) highlighted. In a dot call `x.f(a)`, which is `f(x, a)`
+    /// [fn-uniform], the receiver is the first parameter, so the count is one
+    /// more — except for a member of the effect the receiver is, which is
+    /// called on it [fn-member-call].
     fn signature_help(&self, params: &SignatureHelpParams) -> Option<SignatureHelp> {
         let doc = &params.text_document_position_params;
         let path = file_path(&doc.text_document.uri)?;
@@ -2587,24 +2719,47 @@ impl Server<'_> {
             None => std::fs::read_to_string(&path).ok()?,
         };
         let cursor = position_to_offset(&text, doc.position) as usize;
-        let (name_end, active) = enclosing_call(&text, cursor.min(text.len()))?;
-        // The callee name immediately before the `(`.
+        let (name_end, written) = enclosing_call(&text, cursor.min(text.len()))?;
+        // The callee name immediately before the `(`, or before the `@` of a
+        // selected one (`name@module(…)`).
         let bytes = text.as_bytes();
-        let mut start = name_end;
-        while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_') {
-            start -= 1;
+        let ident_start = |end: usize| {
+            let mut start = end;
+            while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_') {
+                start -= 1;
+            }
+            start
+        };
+        let (mut start, mut name_end) = (ident_start(name_end), name_end);
+        if start > 0 && bytes[start - 1] == b'@' && ident_start(start - 1) < start - 1 {
+            name_end = start - 1;
+            start = ident_start(name_end);
         }
         if start == name_end {
             return None;
         }
         let name = &text[start..name_end];
+        let dot = start > 0 && bytes[start - 1] == b'.';
         let analysis = self.analysis_with(&path, &self.overlay)?;
         let checked = analysis.checked.as_ref()?;
         let view = doc_view(&analysis, &path)?;
         let fns = analysis.completions.get(view.file)?;
+        // The receiver's type, as completion finds it: the smallest typed
+        // expression ending at the dot (`?.` included).
+        let receiver_ty = dot
+            .then(|| {
+                let end = if start >= 2 && bytes[start - 2] == b'?' { start - 2 } else { start - 1 } as u32;
+                dot_receiver(checked, view.file, end)
+            })
+            .flatten();
+        // [fn-member-call] [type-identity] The effect whose member is
+        // called on the receiver, by key: an `eff[E]`'s `E`.
+        let receiver_effect = receiver_ty.and_then(addr_effect_key);
         let mut signatures: Vec<SignatureInformation> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
         for f in fns.iter().filter(|f| f.name == name) {
+            let member = f.effect.is_some() && receiver_effect.is_some() && receiver_effect == f.effect;
+            let active = written + usize::from(dot && !member);
             let label = match (f.key, &f.detail) {
                 (Some(key), _) => match fn_signature(&analysis.program, checked, key) {
                     Some(l) => l,
@@ -2627,11 +2782,8 @@ impl Server<'_> {
         if signatures.is_empty() {
             return None;
         }
-        Some(SignatureHelp {
-            signatures,
-            active_signature: Some(0),
-            active_parameter: Some(active as u32),
-        })
+        let active_parameter = signatures[0].active_parameter;
+        Some(SignatureHelp { signatures, active_signature: Some(0), active_parameter })
     }
 
     /// Quickfix code actions for the import suggestions carried on
@@ -2950,6 +3102,23 @@ fn struct_lit_at(program: &salvo_core::Program, checked: &Checked, file_idx: usi
     finder.best.map(|(_, name, written)| (name, written))
 }
 
+/// [proj-root-slot] Whether the struct whose type key is `key` declares
+/// roots (`struct Pair<T, U>(a, b)`): a value of it is a view, and its type
+/// is shown with the roots it was built over.
+fn struct_has_roots(program: &salvo_core::Program, key: &str) -> bool {
+    let name = salvo_core::typekey::plain(key);
+    let declaring = salvo_core::typekey::module_of(key);
+    program.files.iter().zip(&program.modules).any(|(file, module)| {
+        let here = match declaring {
+            Some(m) => file.module.to_string() == m,
+            None => true,
+        };
+        here && module.items.iter().any(|item| {
+            matches!(item, salvo_syntax::ast::Item::Struct(s) if s.name.name == name && s.fn_slots.iter().any(|x| matches!(x, salvo_syntax::ast::SlotDecl::Root(_))))
+        })
+    })
+}
+
 /// [lsp-completion] The fields of the struct whose type key is `key`, as
 /// `(name, type)` [type-identity]: `Name§module` is that module's `Name`,
 /// a plain key std's first. (By written name, the first struct of the name
@@ -3093,7 +3262,7 @@ fn enclosing_call(text: &str, cursor: usize) -> Option<(usize, usize)> {
             }
             b'[' => {
                 if brackets == 0 {
-                    return None; // inside an index/collection literal, not a call
+                    return None; // inside an index or a comptime bracket, not a call
                 }
                 brackets -= 1;
             }
@@ -3120,6 +3289,8 @@ fn signature_parameters(label: &str) -> Vec<ParameterInformation> {
     while i < bytes.len() {
         match bytes[i] {
             b'(' | b'[' | b'<' => depth += 1,
+            // The `>` of a fn type's `->` closes nothing.
+            b'>' if i > 0 && bytes[i - 1] == b'-' => {}
             b')' | b']' | b'>' => {
                 depth -= 1;
                 if depth == 0 {
@@ -3177,6 +3348,45 @@ fn comment_start(line: &str) -> Option<usize> {
         i += 1;
     }
     None
+}
+
+/// [lsp-enter-indent] The indentation a new line `new_line` of `lines`
+/// takes, the rule `vscode/language-configuration.json` writes as
+/// `indentationRules` (keep the two in step): the indentation of the nearest
+/// non-blank line above, one `unit` more when that line opens a bracket it
+/// does not close (`line_opens`), and one less when the new line's own text
+/// starts with a closing bracket. `None` with no line above to follow.
+fn enter_indent(lines: &[&str], new_line: usize, unit: &str) -> Option<String> {
+    let above = lines[..new_line.min(lines.len())].iter().rev().find(|l| !l.trim().is_empty())?;
+    let mut indent: String = above.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+    if line_opens(above) {
+        indent.push_str(unit);
+    }
+    let closes = lines.get(new_line).is_some_and(|l| l.trim_start().starts_with(['}', ')', ']']));
+    if closes {
+        let cut = if indent.ends_with(unit) { unit.len() } else { usize::from(!indent.is_empty()) };
+        indent.truncate(indent.len() - cut);
+    }
+    Some(indent)
+}
+
+/// [lsp-enter-indent] Whether `line` opens a bracket for the lines below:
+/// outside its trailing `//` comment, some `{`, `(` or `[` is followed by
+/// neither its closing bracket nor a quote — the `increaseIndentPattern` of
+/// the extension's language configuration. So `if x {`, `} else {`, `struct
+/// P {`, `is A {`, `f(a,` and `if c ... else {` open; `is A { 1 }`, a
+/// terminal head `if x ...` and a comment-only line do not.
+fn line_opens(line: &str) -> bool {
+    let code = &line[..comment_start(line).unwrap_or(line.len())];
+    code.char_indices().any(|(i, c)| {
+        let close = match c {
+            '{' => '}',
+            '(' => ')',
+            '[' => ']',
+            _ => return false,
+        };
+        !code[i + 1..].contains(|d| d == close || d == '"' || d == '\'')
+    })
 }
 
 /// [lsp-completion] [doc-symbol-ref] The symbols a `[symbol]` reference in a
@@ -3241,6 +3451,176 @@ fn doc_ref_completions(analysis: &Analysis, view_file: usize, cursor: u32) -> Ve
     out
 }
 
+/// [lsp-completion] [mod-namespace] The capitalized path written right
+/// before the dot at `dot` (`Json` in `Map<Str, Json.`, `A.B` in `A.B.`), or
+/// `None` when what precedes the dot is not such a path: a lowercase
+/// segment is a value's field or call, not a namespace.
+fn namespace_path_before(text: &str, dot: usize) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut start = dot;
+    while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_' || bytes[start - 1] == b'.') {
+        start -= 1;
+    }
+    let path = &text[start..dot];
+    let capitalized = |seg: &str| seg.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+    (!path.is_empty() && path.split('.').all(capitalized)).then(|| path.to_string())
+}
+
+/// [lsp-completion] [mod-namespace] Whether the dot at `dot` begins an
+/// operand — the leading-dot shorthand `.Thing` — rather than following a
+/// value: after `=`, `|`, `(`, `,`, `:`, `<`, `{`, or the keyword `is` or
+/// `return`, on the same line. A line-leading dot continues the line
+/// before [expr-wrap], and `?.` is a safe call.
+fn leading_dot_at(text: &str, dot: usize) -> bool {
+    let line_start = text[..dot].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let before = text[line_start..dot].trim_end();
+    if before.is_empty() {
+        return false;
+    }
+    if let Some(c) = before.chars().last() {
+        if matches!(c, '=' | '|' | '(' | ',' | ':' | '<' | '{') {
+            return true;
+        }
+    }
+    let last_word = before.rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().unwrap_or("");
+    matches!(last_word, "is" | "return")
+}
+
+/// [lsp-completion] [mod-namespace] The path of the namespaces whose
+/// bodies hold `offset` (`Json`, `Outer.Inner`), read off the text so a
+/// declaration being edited does not hide it: a `namespace X {` opens one
+/// until its brace closes, `namespace X ...` until the end of the file.
+/// Strings and `//` comments are skipped.
+fn enclosing_namespace(text: &str, offset: usize) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    // Open namespaces: the name, and the depth inside their braces
+    // (`usize::MAX` for the terminal form).
+    let mut open: Vec<(String, usize)> = Vec::new();
+    let mut i = 0;
+    let mut line_start = true;
+    while i < offset.min(bytes.len()) {
+        let c = bytes[i];
+        if line_start && !c.is_ascii_whitespace() {
+            line_start = false;
+            let rest = &text[i..];
+            let rest = rest.strip_prefix("export ").unwrap_or(rest);
+            if let Some(after) = rest.strip_prefix("namespace ") {
+                let name: String = after.trim_start().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                let tail = after.trim_start()[name.len()..].trim_start();
+                if name.chars().next().is_some_and(|c| c.is_ascii_uppercase()) {
+                    if tail.starts_with("...") {
+                        open.push((name, usize::MAX));
+                    } else if tail.starts_with('{') {
+                        open.push((name, depth + 1));
+                    }
+                }
+            }
+        }
+        match c {
+            b'\n' => line_start = true,
+            b'"' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' && bytes[i] != b'\n' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            b'{' => depth += 1,
+            b'}' => {
+                if open.last().is_some_and(|(_, d)| *d == depth) {
+                    open.pop();
+                }
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    (!open.is_empty()).then(|| open.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join("."))
+}
+
+fn type_kind_item(kind: crate::analysis::TypeKind) -> CompletionItemKind {
+    use crate::analysis::TypeKind;
+    match kind {
+        TypeKind::Struct => CompletionItemKind::STRUCT,
+        TypeKind::Effect => CompletionItemKind::INTERFACE,
+        TypeKind::Handler => CompletionItemKind::CLASS,
+        TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
+        TypeKind::Type => CompletionItemKind::CLASS,
+    }
+}
+
+/// [lsp-completion] [mod-namespace] What follows `path.`: the next segment
+/// of every visible type named under it (a nested namespace once, as a
+/// module), then its fns.
+fn namespace_member_items(types: &[(String, crate::analysis::TypeKind)], fns: &[crate::analysis::CompletionFn], path: &str) -> Vec<CompletionItem> {
+    let prefix = format!("{path}.");
+    let mut items: Vec<CompletionItem> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for (name, kind) in types {
+        let Some(rest) = name.strip_prefix(&prefix) else { continue };
+        let (segment, nested) = match rest.split_once('.') {
+            Some((segment, _)) => (segment, true),
+            None => (rest, false),
+        };
+        if !seen.insert(segment.to_string()) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: segment.to_string(),
+            kind: Some(if nested { CompletionItemKind::MODULE } else { type_kind_item(*kind) }),
+            detail: Some(format!("{prefix}{segment}")),
+            sort_text: Some(format!("0{segment}")),
+            ..Default::default()
+        });
+    }
+    for f in fns {
+        let Some(rest) = f.name.strip_prefix(&prefix) else { continue };
+        if rest.contains('.') || !seen.insert(rest.to_string()) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: rest.to_string(),
+            kind: Some(CompletionItemKind::FUNCTION),
+            detail: Some(f.name.clone()),
+            sort_text: Some(format!("1{rest}")),
+            ..Default::default()
+        });
+    }
+    items
+}
+
+/// [lsp-completion] [mod-namespace] What the leading-dot shorthand `.Thing`
+/// may name: the members of the namespace the cursor is in first (a `type`
+/// alias's arms resolve there), then the last segment of every other
+/// namespaced type, which an expected type in view may expose.
+fn leading_dot_items(types: &[(String, crate::analysis::TypeKind)], namespace: Option<&str>) -> Vec<CompletionItem> {
+    let own = namespace.map(|n| format!("{n}."));
+    let mut items: Vec<CompletionItem> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for (name, kind) in types {
+        let Some((_, last)) = name.rsplit_once('.') else { continue };
+        let sibling = own.as_deref().and_then(|o| name.strip_prefix(o)).is_some_and(|rest| !rest.contains('.'));
+        if !seen.insert(format!("{sibling}{last}")) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: last.to_string(),
+            kind: Some(type_kind_item(*kind)),
+            detail: Some(name.clone()),
+            sort_text: Some(format!("{}{last}", if sibling { "0" } else { "1" })),
+            ..Default::default()
+        });
+    }
+    items
+}
+
 /// [lsp-completion] Closes a block header the cursor's line leaves open: a
 /// line of the probe buffer starting at `line_start` that opens a `while`,
 /// `if`, `elif`, `for` or `when` and has no `{` gets ` {}` at its end, so the
@@ -3257,13 +3637,113 @@ fn close_open_header(mut probe: String, line_start: usize) -> String {
     probe
 }
 
-/// [lsp-completion] The type name a receiver of type [ty] matches a first
-/// parameter by: the base, without qualifiers or a module key.
+/// [lsp-completion] The offset of the `)` closing the `(` at [open], past
+/// nested parentheses and braces, string and character literals and `//`
+/// comments; `None` when it is not closed before the enclosing block is, or
+/// a literal is left open (as the lexer reads it, at the end of its line).
+fn closing_paren(bytes: &[u8], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut braces = 0usize;
+    let mut i = open;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' => braces += 1,
+            // The enclosing block closes first: the list is not closed.
+            b'}' if braces == 0 => return None,
+            b'}' => braces -= 1,
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'"' | b'\'' => i = literal_end(bytes, i)?,
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// [lsp-completion] The offset of the quote closing the string or character
+/// literal opened at [open], past escapes and a string's `${…}`
+/// interpolations; `None` when the line ends first.
+fn literal_end(bytes: &[u8], open: usize) -> Option<usize> {
+    let quote = bytes[open];
+    let mut i = open + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\n' => return None,
+            b'\\' => i += 1,
+            b'$' if quote == b'"' && bytes.get(i + 1) == Some(&b'{') => {
+                let mut depth = 0usize;
+                i += 1;
+                while i < bytes.len() {
+                    match bytes[i] {
+                        b'{' => depth += 1,
+                        b'}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        b'"' | b'\'' => i = literal_end(bytes, i)?,
+                        b'\n' => return None,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            q if q == quote => return Some(i),
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// [lsp-completion] The type of the receiver a dot ending at [end] follows:
+/// the smallest typed expression of [file] ending there.
+fn dot_receiver(checked: &salvo_core::Checked, file: usize, end: u32) -> Option<&Ty> {
+    checked
+        .expr_ty
+        .iter()
+        .filter(|(k, ty)| k.file() == file && k.span.is_written() && k.span.end == end && !matches!(ty, Ty::Unknown))
+        .min_by_key(|(k, _)| (k.span.len(), k.span.node))
+        .map(|(_, ty)| ty)
+}
+
+/// [fn-member-call] [type-identity] The key of the effect an `eff[E]` of
+/// type [ty] is sent the members of; `None` for any other type (a
+/// multi-face `eff[A, B]` is a tuple of addrs, which no dot sends to).
+fn addr_effect_key(ty: &Ty) -> Option<String> {
+    match ty.strip_quals() {
+        Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1 => match args[0].strip_quals() {
+            Ty::Named { name, .. } => Some(name.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// [lsp-completion] The type a receiver of type [ty] matches a first
+/// parameter by: the base, without qualifiers, as its key (`struct_fields`
+/// reads the module in it). A first parameter is matched by the key it
+/// resolves to where it is declared (`CompletionFn::receiver_key`), and by
+/// `typekey::plain`, the name it is written as, only when either side is
+/// not a key.
 fn receiver_name(ty: &Ty) -> Option<String> {
     match ty {
         Ty::Named { name, .. } => Some(name.clone()),
         Ty::Qualified { base, .. } => receiver_name(base),
         Ty::Lit(lit) => Some(lit.base().to_string()),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -3438,8 +3918,10 @@ fn all_occurrences(
             // [node-origin] A copied node is not text of the file it is in.
             for (at, k) in &checked.fn_refs {
                 let (file, span) = (&at.file(), &at.span);
+                // [call-union-arms] A dispatched node's per-arm copies are
+                // the written node, once.
                 if *k == key && span.is_written() {
-                    sites.push((*file, *span));
+                    sites.push((*file, span.uncopied()));
                 }
             }
         }
@@ -3448,7 +3930,7 @@ fn all_occurrences(
             for (k, s) in checked.refs.iter().filter_map(|(k, r)| Some((k, r.site()?))) {
                 let (file, span) = (&k.file(), &k.span);
                 if s == site && span.is_written() {
-                    sites.push((*file, *span));
+                    sites.push((*file, span.uncopied()));
                 }
             }
         }
@@ -3679,6 +4161,67 @@ fn decl_name_span_at(items: &[Item], hit: &dyn Fn(Span) -> bool) -> Option<Span>
         DeclAt::Field { decl, .. } => decl.name.span,
         DeclAt::Member { decl, .. } => decl.name.span,
     })
+}
+
+/// [alias] The hover on an alias's name: `parsing.pos: Int`, at the
+/// statement that names it and at every use. The expansion wrote each use as
+/// a copy of the place, its outermost node at the written name and the
+/// nodes inside it at the statement's spans, before the use: which is how a
+/// use is told from a written place, whose parts lie inside it.
+fn alias_hover(analysis: &Analysis, checked: &Checked, view: &DocView<'_>, offset: u32) -> Option<Hover> {
+    use salvo_syntax::ast::{Expr, Stmt};
+    use salvo_syntax::visit::{walk_fn, Visitor};
+    struct Finder<'s> {
+        offset: u32,
+        source: &'s str,
+        best: Option<(Span, String)>,
+    }
+    fn path(e: &Expr) -> Option<String> {
+        match e {
+            Expr::Ident(id) => Some(id.name.clone()),
+            Expr::Field { base, field, .. } => Some(format!("{}.{}", path(base)?, field.name)),
+            Expr::TupleIndex { base, index, .. } => Some(format!("{}.{index}", path(base)?)),
+            _ => None,
+        }
+    }
+    impl Visitor for Finder<'_> {
+        fn visit_stmt(&mut self, stmt: &Stmt) {
+            let Stmt::Alias(decl) = stmt else { return };
+            for b in &decl.bound {
+                if b.name.span.is_written() && b.name.span.holds(self.offset) {
+                    if let Some(text) = path(&b.place) {
+                        self.best = Some((b.name.span, text));
+                    }
+                }
+            }
+        }
+        fn visit_expr(&mut self, expr: &Expr) {
+            let span = expr.span();
+            if !span.is_written() || !span.holds(self.offset) {
+                return;
+            }
+            let copied = match expr {
+                Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => base.span().end <= span.start,
+                Expr::Ident(id) => self.source.get(span.start as usize..span.end as usize).is_some_and(|t| t != id.name),
+                _ => false,
+            };
+            if copied {
+                if let Some(text) = path(expr) {
+                    self.best = Some((span, text));
+                }
+            }
+        }
+    }
+    let module = analysis.program.modules.get(view.file)?;
+    let mut finder = Finder { offset, source: view.content, best: None };
+    for item in &module.items {
+        if let Item::Fn(f) = item {
+            walk_fn(&mut finder, f);
+        }
+    }
+    let (span, text) = finder.best?;
+    let ty = checked.ty_of(view.file, span)?;
+    Some(markdown_hover(docs::hover_markdown(&format!("{text}: {ty}"), &[]), view.range(span)))
 }
 
 /// A hover whose contents are markdown [doc-markdown].
@@ -3965,7 +4508,7 @@ pub(crate) fn struct_signature(decl: &salvo_syntax::ast::StructDecl) -> String {
         sig.push_str("linear ");
     }
     sig.push_str(&format!("struct {}", decl.name.name));
-    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &[]));
+    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.generic_not_canbe, &[]));
     if !decl.auto_qualifiers.is_empty() {
         let quals: Vec<String> = decl.auto_qualifiers.iter().map(|q| q.to_string()).collect();
         sig.push_str(&format!(" canbe {}", quals.join(", ")));
@@ -3985,6 +4528,7 @@ pub(crate) fn struct_signature(decl: &salvo_syntax::ast::StructDecl) -> String {
 pub(crate) fn generic_list_with_bounds(
     generics: &[salvo_syntax::ast::Ident],
     bounds: &[(salvo_syntax::ast::Ident, salvo_syntax::ast::TypeRef)],
+    not_bounds: &[(salvo_syntax::ast::Ident, salvo_syntax::ast::TypeRef)],
     effect_vars: &[salvo_syntax::ast::Ident],
 ) -> String {
     let mut names: Vec<String> = generics.iter().map(|g| g.name.clone()).collect();
@@ -4003,9 +4547,19 @@ pub(crate) fn generic_list_with_bounds(
                 return format!("[{name}]");
             }
             let mut out = name.clone();
+            // [linear-generics] One `canbe`, its opt-ins joined by `|`;
+            // [proj-type-var] never the `proj` the root-slot lowering adds.
+            let mut first = true;
             for (g, bound) in bounds {
+                if &g.name == name && bound.name.name != "proj" {
+                    out.push_str(&format!("{}{bound}", if first { " canbe " } else { " | " }));
+                    first = false;
+                }
+            }
+            // [generic-canbe-mut]
+            for (g, bound) in not_bounds {
                 if &g.name == name {
-                    out.push_str(&format!(" canbe {bound}"));
+                    out.push_str(&format!(" !canbe {bound}"));
                 }
             }
             out
@@ -4040,7 +4594,7 @@ pub(crate) fn qualifier_signature(decl: &salvo_syntax::ast::QualifierDecl) -> St
 /// `effect Random<T>` plus its member signatures, which are the whole
 /// point of hovering an effect.
 pub(crate) fn effect_signature(decl: &salvo_syntax::ast::EffectDecl) -> String {
-    let mut sig = format!("effect {}{}", decl.name.name, generic_list(&decl.generics));
+    let mut sig = format!("effect {}{}", decl.name.name, generic_list_with_bounds(&decl.generics, &[], &decl.generic_not_canbe, &[]));
     if !decl.fns.is_empty() {
         sig.push_str(" {");
         for f in &decl.fns {
@@ -4067,7 +4621,7 @@ pub(crate) fn effect_signature(decl: &salvo_syntax::ast::EffectDecl) -> String {
 pub(crate) fn fns_signature(decl: &salvo_syntax::ast::FnsDecl) -> String {
     // [effect-var] A group's effect variable shows as `[E]`, and a member's
     // effect list as written.
-    let mut sig = format!("fns {}{}", decl.name.name, generic_list_with_bounds(&decl.generics, &[], &decl.effect_generics));
+    let mut sig = format!("fns {}{}", decl.name.name, generic_list_with_bounds(&decl.generics, &[], &[], &decl.effect_generics));
     if !decl.fns.is_empty() {
         sig.push_str(" {");
         for f in &decl.fns {
@@ -4114,7 +4668,7 @@ pub(crate) fn handler_signature(decl: &salvo_syntax::ast::HandlerDecl) -> String
     format!(
         "handler {}{}{} for {}",
         decl.name.name,
-        generic_list(&decl.generics),
+        generic_list_with_bounds(&decl.generics, &[], &decl.generic_not_canbe, &[]),
         params,
         faces.join(", ")
     )
@@ -4134,7 +4688,7 @@ pub(crate) fn type_signature(decl: &salvo_syntax::ast::TypeDecl) -> String {
     sig.push_str(&format!(
         "type {}{}",
         decl.name.name,
-        generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &[])
+        generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.generic_not_canbe, &[])
     ));
     if !decl.auto_qualifiers.is_empty() {
         let quals: Vec<String> = decl.auto_qualifiers.iter().map(|q| q.to_string()).collect();
@@ -4162,9 +4716,9 @@ pub(crate) fn fn_signature(program: &Program, checked: &Checked, key: DeclId) ->
 }
 
 /// [lsp-hover-iter-fn] Whether `f` is the `next` an `iter fn` became: it
-/// carries the state's name, and its one parameter is the generated `__p`.
+/// carries the state's name, and its one parameter is the generated `__p_`.
 pub(crate) fn is_generated_next(f: &FnDecl) -> bool {
-    f.iter_state_name.is_some() && f.name.name == "next" && f.params.len() == 1 && f.params[0].name.name == "__p"
+    f.iter_state_name.is_some() && f.name.name == "next" && f.params.len() == 1 && f.params[0].name.name == "__p_"
 }
 
 /// [lsp-hover-iter-fn] The minter and the `next` an `iter fn` became, found
@@ -4264,7 +4818,7 @@ pub(crate) fn fn_decl_signature_with(decl: &FnDecl, inferred: Option<&[ParamDedu
     }
     // [linear-generics] [lsp-hover-linear] With bounds: `<T canbe linear>` is
     // what tells a reader this function may be handed an obligation.
-    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.effect_generics));
+    sig.push_str(&generic_list_with_bounds(&decl.generics, &decl.generic_canbe, &decl.generic_not_canbe, &decl.effect_generics));
     let params: Vec<String> = decl
         .params
         .iter()
@@ -4312,21 +4866,9 @@ pub(crate) fn fn_decl_signature_with(decl: &FnDecl, inferred: Option<&[ParamDedu
         }
     }
 
-    // [proj-infer] The opaque lends render where they are written — after
-    // the return type: `-> T holds proj(p)`.
-    let opaque: Vec<&str> = decl
-        .deductions
-        .iter()
-        .flatten()
-        .filter(|d| matches!(d.target, salvo_syntax::ast::DeductionTarget::Opaque))
-        .filter_map(|d| d.proj_sources())
-        .flatten()
-        .map(|i| i.name.as_str())
-        .collect();
+    // [proj-infer] Nested roots render where they are written, on the
+    // return type's positions.
     match &decl.return_type {
-        Some(ty) if !opaque.is_empty() => {
-            sig.push_str(&format!(" -> {ty} holds proj({})", opaque.join(", ")))
-        }
         Some(ty) => sig.push_str(&format!(" -> {ty}")),
         None => sig.push_str(" -> None"),
     }
@@ -4364,7 +4906,7 @@ pub(crate) fn fn_decl_signature_with(decl: &FnDecl, inferred: Option<&[ParamDedu
 
 /// Renders an effective deduction clause [deduce-syntax]: `!p` for a moved
 /// parameter, bare for keep-all, `p: A B` for an exhaustive set (`p: None`
-/// when it is empty), `p: -A` for a delta, and `proj(a, b)` for the
+/// when it is empty), `p: -A` for a delta, and `in (a | b)` for the
 /// parameters the result holds borrows of [proj-infer]. Empty when there is
 /// nothing to say (every parameter kept whole, nothing lent).
 fn render_deductions(
@@ -4402,9 +4944,9 @@ fn render_deductions(
             }
         })
         .collect();
-    // [proj-infer] Lends already shown after the return type
-    // (`-> T holds proj(p)`) are not repeated here; what remains is lends
-    // written per field (`.f: proj(a)`) or inferred from the body.
+    // [proj-infer] Lends already shown on the return type's nested
+    // positions (`-> Mut List<T in p>`) are not repeated here; what remains is lends
+    // written per field (`.f: in a`) or inferred from the body.
     let opaque: HashSet<&str> = decl
         .deductions
         .iter()
@@ -4421,7 +4963,7 @@ fn render_deductions(
         .map(|d| d.param.as_str())
         .collect();
     if !lent.is_empty() {
-        entries.push(format!("proj({})", lent.join(", ")));
+        entries.push(format!("in {}", salvo_syntax::roots::in_roots_text(&lent)));
     }
     entries.join(", ")
 }
@@ -4458,7 +5000,7 @@ fn render_declared(list: &[salvo_syntax::ast::Deduction]) -> String {
         // A bare kept entry says what the default says: nothing to show.
         .filter(|d| !matches!(d.kind, DeductionKind::KeepAll))
         // [proj-infer] The opaque lends render on the return type
-        // (`-> T holds proj(p)`), where they are written.
+        // (`-> Mut List<T in p>`), where they are written.
         .filter(|d| !matches!(d.target, DeductionTarget::Opaque))
         .map(|d| {
             let t = target(d);
@@ -4502,9 +5044,9 @@ fn render_declared(list: &[salvo_syntax::ast::Deduction]) -> String {
                 DeductionKind::Proj(sources) => {
                     let srcs: Vec<&str> = sources.iter().map(|s| s.name.as_str()).collect();
                     if t.is_empty() {
-                        format!("proj({})", srcs.join(", "))
+                        format!("in {}", salvo_syntax::roots::in_roots_text(&srcs))
                     } else {
-                        format!("{t}: proj({})", srcs.join(", "))
+                        format!("{t}: in {}", salvo_syntax::roots::in_roots_text(&srcs))
                     }
                 }
             }
@@ -4625,8 +5167,9 @@ fn to_lsp_diagnostic(diag: &FileDiagnostic, content: &str, span: Span) -> Diagno
         range: span_to_range(content, span),
         severity: Some(match diag.severity {
             Severity::Error => DiagnosticSeverity::ERROR,
-            // [type-query] A type report shows as a warning: never an error.
-            Severity::Warning | Severity::Type => DiagnosticSeverity::WARNING,
+            // [type-query] [proj-query] A type or proj report shows as a
+            // warning: never an error.
+            Severity::Warning | Severity::Type | Severity::Proj => DiagnosticSeverity::WARNING,
         }),
         source: Some("salvo".to_string()),
         // [diag-id] The id, so a quickfix keys on what the diagnostic is
@@ -4708,6 +5251,77 @@ pub fn position_to_offset(text: &str, position: Position) -> u32 {
 }
 
 #[cfg(test)]
+mod closing_paren_tests {
+    use super::closing_paren;
+
+    // [lsp-completion] The argument list a dot-call probe cuts.
+    #[test]
+    fn the_list_ends_where_the_lexer_says() {
+        fn at(text: &str) -> Option<&str> {
+            closing_paren(text.as_bytes(), text.find('(').unwrap()).map(|i| &text[..=i])
+        }
+        assert_eq!(at("skip()"), Some("skip()"));
+        assert_eq!(at("skip(f(1), 2) + 1"), Some("skip(f(1), 2)"));
+        assert_eq!(at("skip(\")(\", ')') x"), Some("skip(\")(\", ')')"));
+        assert_eq!(at("skip(\"a ${g(\"b)\")} c\") x"), Some("skip(\"a ${g(\"b)\")} c\")"));
+        assert_eq!(at("skip(1, // don't (\n 2) x"), Some("skip(1, // don't (\n 2)"));
+        assert_eq!(at("skip({ 1 }) x"), Some("skip({ 1 })"));
+        // Not closed: before the block closes, at the end of the text, or
+        // with a literal left open on its line.
+        assert_eq!(at("skip(\n}\nfn f(x) {}"), None);
+        assert_eq!(at("skip(1, 2"), None);
+        assert_eq!(at("skip(\"ab\nlet x = \")\""), None);
+    }
+}
+
+#[cfg(test)]
+mod enter_tests {
+    use super::{enter_indent, line_opens};
+
+    // [lsp-enter-indent]
+    #[test]
+    fn a_new_line_takes_its_scopes_indentation() {
+        let at = |text: &str| {
+            let lines: Vec<&str> = text.split('\n').collect();
+            enter_indent(&lines, lines.len() - 1, "    ")
+        };
+        assert_eq!(at("fn f() {\n").as_deref(), Some("    "), "after a `{{`");
+        assert_eq!(at("struct P {\n    a: Int\n").as_deref(), Some("    "), "in a struct body");
+        assert_eq!(at("fn f() {\n    if x {\n        y()\n    }\n\n").as_deref(), Some("    "), "after a `}}` and a blank line");
+        assert_eq!(at("fn f() {\n    if x ...\n").as_deref(), Some("    "), "after a terminal head");
+        assert_eq!(at("    when x {\n        is A { 1 }\n").as_deref(), Some("        "), "after a closed arm");
+        assert_eq!(at("    when x {\n        is A {\n").as_deref(), Some("            "), "in an open arm");
+        assert_eq!(at("    } else {\n").as_deref(), Some("        "), "after `}} else {{`");
+        assert_eq!(at("    if x {\n}").as_deref(), Some("    "), "a closing bracket on the new line");
+        assert_eq!(at("    f(a,\n").as_deref(), Some("        "), "an open call");
+        assert_eq!(at("    // a {\n").as_deref(), Some("    "), "a comment's bracket opens nothing");
+        assert_eq!(at("").as_deref(), None, "nothing above");
+        assert!(line_opens("if x { // don't"), "a comment after the bracket");
+        assert!(!line_opens("    is .Str { \"\\\"${json.value}\\\"\" }"), "a closed arm with a string");
+        assert!(!line_opens("    let s = \"{\""), "a bracket in a string");
+    }
+
+    /// The extension states the same rule as patterns. There is no
+    /// JavaScript regex engine here to run them, so they were compared with
+    /// `line_opens` outside the suite (on these cases and every line of std
+    /// and the examples); this guards against editing one without the other.
+    #[test]
+    fn the_extension_states_the_same_rule() {
+        let config = include_str!("../../../vscode/language-configuration.json");
+        let increase = r#""increaseIndentPattern": "^((?!//).)*(\\{[^}\"']*|\\([^)\"']*|\\[[^\\]\"']*)(//.*)?$""#;
+        assert!(config.contains(increase), "vscode/language-configuration.json changed its increaseIndentPattern: update `line_opens` and this test together");
+        assert!(config.contains(r#""decreaseIndentPattern": "^\\s*[}\\])]""#), "decreaseIndentPattern changed");
+        // [lsp-comment-end] The client half of ending a comment block: Enter
+        // on a `//`-only line adds no `// `, ahead of the continuing rule.
+        let ends = r#""beforeText": "^\\s*//\\s*$",
+      "afterText": "^\\s*$",
+      "action": { "indent": "none" }"#;
+        let at = config.find(ends).expect("vscode/language-configuration.json lost the rule ending a comment block on an empty `//` line");
+        assert!(at < config.find(r#""appendText": "// ""#).unwrap(), "the empty-comment rule must come before the continuing one");
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -4730,6 +5344,18 @@ mod tests {
         let close_off = text.rfind('"').unwrap() as u32;
         assert_eq!(offset_to_position(text, close_off), Position::new(0, 11));
         assert_eq!(position_to_offset(text, Position::new(0, 11)), close_off);
+    }
+
+    // [generic-canbe-mut] An effect's and a handler's hover show the mark.
+    #[test]
+    fn effect_and_handler_signatures_show_not_canbe_mut() {
+        let (module, _) = salvo_syntax::parse_module(
+            "effect Registry<T !canbe Mut> {\n    fn all() -> Set<T>\n}\n\nhandler Mem<T !canbe Mut> for Registry<T> {\n}\n",
+        );
+        let salvo_syntax::ast::Item::Effect(e) = &module.items[0] else { panic!("expected an effect") };
+        assert!(effect_signature(e).starts_with("effect Registry<T !canbe Mut> {"), "{}", effect_signature(e));
+        let salvo_syntax::ast::Item::Handler(h) = &module.items[1] else { panic!("expected a handler") };
+        assert_eq!(handler_signature(h), "handler Mem<T !canbe Mut> for Registry<T>");
     }
 
     #[test]

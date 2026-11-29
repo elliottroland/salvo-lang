@@ -9,7 +9,7 @@
 // program's help. Byte for byte what the Rust runtime's `wire.rs` produces
 // and reads — the encoding is stated once, in `salvo-core`'s `wire.rs`, and
 // implemented twice. Struct, union and message codecs are *generated* by the
-// emitter beside their declarations as `__Codec_X` objects and classes.
+// emitter beside their declarations as `__Codec_X_` objects and classes.
 //
 // Kotlin has no type-directed trait dispatch for decoding, so a codec is a
 // **value** (`WireCodec<T>`), composed for compound types: `ListCodec(IntCodec)`
@@ -225,7 +225,7 @@ class MutListCodec<T>(private val elem: WireCodec<T>) : WireCodec<MutableList<T>
 }
 
 /** An optional — `T?`, or a union with a `None` arm — is a presence byte. `T`
- * is unbounded, as Rust's `impl<T: __Wire> __Wire for Option<T>` is: a generic
+ * is unbounded, as Rust's `impl<T: __Wire_> __Wire_ for Option<T>` is: a generic
  * struct's codec holds a `WireCodec<T>` for a `T` Kotlin cannot prove
  * non-null [kt-wire]. */
 class OptCodec<T>(private val inner: WireCodec<T>) : WireCodec<T?> {

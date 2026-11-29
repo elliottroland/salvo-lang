@@ -10,7 +10,7 @@ struct Person {
 
 // Predicate qualifiers become top-level fns taking borrows, named with
 // their subject [fn-emit-name].
-//~ emits: pub fn Surname__Person_qualifies(person: &crate::Person) -> bool
+//~ emits: pub fn Surname__Person_qualifies_(person: &crate::Person) -> bool
 qualifier Surname for Person {
     surname: Str
 
@@ -19,7 +19,7 @@ qualifier Surname for Person {
     }
 }
 
-//~ emits: pub fn Positive__Int_qualifies(mut int: i32) -> bool
+//~ emits: pub fn Positive__Int_qualifies_(mut int: i32) -> bool
 qualifier Positive for Int {
     fn qualifies(int: Int) -> Bool {
         return int > 0
@@ -32,15 +32,15 @@ fn full_name(person: Person) -> Str {
 
 // The overloads are named by their parameter types, the qualifier
 // included where it is what tells them apart.
-//~ emits: pub fn full_name__SurnamePerson(person: &crate::Person) -> String
+//~ emits: pub fn full_name__SurnamePerson_(person: &crate::Person) -> String
 fn full_name(person: Surname Person) -> Str {
     // Field overrides read out of the declared representation, by reference.
-    //~ emits: let mut __claimed_1 = person.surname.as_ref().unwrap();
+    //~ emits: let mut __claimed__1_ = person.surname.as_ref().unwrap();
     return "${person.name} ${person.surname}"
 }
 
 fn describe(person: Person) [Console] {
-    //~ emits: if crate::Surname__Person_qualifies(person)
+    //~ emits: if crate::Surname__Person_qualifies_(person)
     if person is Surname {
         println(full_name(person))
     } else {
@@ -49,7 +49,7 @@ fn describe(person: Person) [Console] {
 }
 
 fn check(n: Int) [Console] {
-    //~ emits: if crate::Positive__Int_qualifies(n)
+    //~ emits: if crate::Positive__Int_qualifies_(n)
     if n is Positive {
         println("${n} is positive")
     } else {
@@ -110,6 +110,6 @@ export fn main() [use] -> None {
     use StdConsole
     // The Positive overload wins at the call site (a Copy scalar travels
     // by value [rs-copy-by-value]).
-    //~ emits: crate::describe__PositiveInt(crate::make())
+    //~ emits: crate::describe__PositiveInt_(crate::make())
     println(describe(make()))
 }

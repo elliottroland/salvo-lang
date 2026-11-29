@@ -43,32 +43,42 @@ effect Plain {
 }
 
 // And inside an `actor effect`, everything a seam cannot carry is refused
-// **at the declaration**, where the choice is being made: a kept parameter, a
-// `Mut` parameter, and a non-sendable payload, each naming the law rather
-// than the symptom.
+// **at the declaration**, where the choice is being made: a kept parameter
+// and a non-sendable payload, each naming the law rather than the symptom.
+// A `Mut` parameter is not refused (user decision 2026-11-27): a payload is
+// always consumed, so a `Mut` one moves to the actor and nothing is shared.
 struct Job {
     name: Str,
     run: () -> Int
 }
 
+struct Badge canbe Mut {
+    name: Str
+}
+
 actor effect Bad {
     //~ error[actor-sendable:kept-payload]
     send fn keeps(s: Str) => s
-    //~ error[actor-sendable:mut-payload]
     send fn mutates(xs: Mut List<Int>) => !xs
+    send fn renames(b: Mut Badge) => !b
+    //~ error[actor-sendable:kept-payload]
+    send fn keeps_mut(b: Mut Badge) => b: Mut
     //~ error[actor-sendable:unsendable-payload]
     send fn unsendable(j: Job) => !j
 }
 
 // [actor-sendable] The other half of C-4(a): a `proj` view borrows the
-// sender's value, so it cannot cross either.
-struct Window {
-    over: proj List<Int>
+// sender's value, so it cannot cross either — nor can a `Mut` value holding
+// one.
+struct Window(r) {
+    over: List<Int> in r
 }
 
 actor effect Peek {
     //~ error[actor-sendable:unsendable-payload]
-    send fn look(w: Window) => !w
+    send fn look(w: Window(?r)) => !w
+    //~ error[actor-sendable:unsendable-payload]
+    send fn look_all(ws: Mut List<Window(?r)>) => !ws
 }
 
 // [actor-effect-kind] [actor-monitor-handler] The binding gate, amended by
@@ -123,4 +133,23 @@ fn a_monitor_refuses_a_pool() [use, spawn] {
 fn an_actor_effect_can_still_be_used_synchronously() [use, spawn] {
     use Printing()
     note("inline")
+}
+
+//--- a_mut_payload_is_moved
+// [actor-sendable] The sender gives a `Mut` payload up: it is moved, not
+// lent (a program of its own: the flow pass runs over a program the checker
+// accepted).
+
+struct Badge canbe Mut {
+    name: Str
+}
+
+actor effect Badges {
+    send fn renames(b: Mut Badge) => !b
+}
+
+fn send_then_read(c: eff[Badges], b: Mut Badge) -> None => c, !b {
+    c.renames(b)
+    //~ error[flow-use-after-move:consumed]
+    let _n = b.name
 }

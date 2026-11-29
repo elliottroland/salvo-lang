@@ -91,7 +91,7 @@ pub(crate) fn platform_adapter_name(name: &str) -> String {
     if let Some((path, last)) = split_path(name) {
         return format!("{path}::{}", platform_adapter_name(last));
     }
-    format!("__Platform_{name}")
+    format!("__Platform_{name}_")
 }
 
 /// [rs-crate] The Rust module name of every emitted Salvo module: the path
@@ -223,25 +223,25 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
         if wire {
             let params: Vec<String> = (1..=n).map(|i| format!("T{i}")).collect();
             let bounds: Vec<String> = (1..=n)
-                .map(|i| format!("T{i}: crate::wire::__Wire"))
+                .map(|i| format!("T{i}: crate::wire::__Wire_"))
                 .collect();
             let mut enc = String::new();
             let mut dec = String::new();
             for i in 1..=n {
                 enc.push_str(&format!(
                     "            Union{n}::U{i}(v) => {{\n                out.push({});\n                \
-                     crate::wire::__Wire::__enc(v, out);\n            }}\n",
+                     crate::wire::__Wire_::__enc_(v, out);\n            }}\n",
                     i - 1
                 ));
                 dec.push_str(&format!(
-                    "            {} => Some(Union{n}::U{i}(crate::wire::__Wire::__dec(r)?)),\n",
+                    "            {} => Some(Union{n}::U{i}(crate::wire::__Wire_::__dec_(r)?)),\n",
                     i - 1
                 ));
             }
             out.push_str(&format!(
-                "\nimpl<{}> crate::wire::__Wire for Union{n}<{}> {{\n    \
-                 fn __enc(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
-                 fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {{\n        \
+                "\nimpl<{}> crate::wire::__Wire_ for Union{n}<{}> {{\n    \
+                 fn __enc_(&self, out: &mut Vec<u8>) {{\n        match self {{\n{enc}        }}\n    }}\n    \
+                 fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {{\n        \
                  match r.u8()? {{\n{dec}            _ => None,\n        }}\n    }}\n}}\n",
                 bounds.join(", "),
                 params.join(", ")
@@ -295,13 +295,6 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
             muts.join(", "),
             arms.concat()
         ));
-        // [interp-union] The text of the arm held: `f{i}` renders arm `i`.
-        let fs: Vec<String> = (1..=n).map(|i| format!("f{i}: &mut dyn FnMut(&T{i}) -> String")).collect();
-        out.push_str(&format!("    pub fn to_str(&self, {}) -> String {{\n        match self {{\n", fs.join(", ")));
-        for i in 1..=n {
-            out.push_str(&format!("            Union{n}::U{i}(v) => f{i}(v),\n"));
-        }
-        out.push_str("        }\n    }\n");
         out.push_str("}\n");
         let bounds: Vec<String> = (1..=n)
             .map(|i| format!("T{i}: std::fmt::Display"))
@@ -344,7 +337,9 @@ pub(crate) fn rs_ident(name: &str) -> String {
     if RUST_KEYWORDS.contains(&name) {
         format!("r#{name}")
     } else if RUST_UNRAW.contains(&name) {
-        format!("{name}_")
+        // [name-reserved] A name the compiler makes, and not `self_`: an
+        // effect `Super`'s parameter is `super_`.
+        format!("__{name}_")
     } else {
         flat
     }
@@ -357,7 +352,7 @@ pub(crate) fn stateless_trait_name(effect: &str) -> String {
     if let Some((path, last)) = split_path(effect) {
         return format!("{path}::{}", stateless_trait_name(last));
     }
-    format!("__Stateless_{}", rs_ident(effect))
+    format!("__Stateless_{}_", rs_ident(effect))
 }
 
 /// [rs-handle] The trait a **stateful** handler implements: the effect's
@@ -367,7 +362,7 @@ pub(crate) fn stateful_trait_name(effect: &str) -> String {
     if let Some((path, last)) = split_path(effect) {
         return format!("{path}::{}", stateful_trait_name(last));
     }
-    format!("__Stateful_{}", rs_ident(effect))
+    format!("__Stateful_{}_", rs_ident(effect))
 }
 
 pub(crate) fn escape_string(text: &str) -> String {
@@ -423,5 +418,7 @@ const RUST_KEYWORDS: &[&str] = &[
     "where", "while", "yield",
 ];
 
-/// Keywords that cannot be raw identifiers: rename with a trailing `_`.
+/// Keywords that cannot be raw identifiers: renamed `__self_` (a name the
+/// compiler makes [name-reserved] that no effect parameter, whose base starts
+/// with a letter, can be).
 const RUST_UNRAW: &[&str] = &["self", "Self", "super", "crate"];

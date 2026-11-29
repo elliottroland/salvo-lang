@@ -11,15 +11,15 @@
 // Two overloads the *checker* tells apart by Salvo types — a pass and the
 // `List` it walks — where the `List` overload **delegates** to the pass one.
 // (`OVERLOAD_DELEGATION` in codegen_tests.rs.)
-//~ emits: fun twice__ListIter_Fn(p: salvo.std.core.list.ListIter<Int>
-fn twice(p: Mut ListIter<Int>, f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
+//~ emits: fun twice__ListIter_Fn_(p: salvo.std.core.list.ListIter<Int>
+fn twice(p: Mut ListIter<Int>(?l), f: (Int) -> Int) -> Mut List<Int> => p: Mut, f {
     return map(p, f)
 }
 
-//~ emits: fun twice__List_Fn(xs: List<Int>
+//~ emits: fun twice__List_Fn_(xs: List<Int>
 fn twice(xs: List<Int>, f: (Int) -> Int) -> Mut List<Int> => f, !xs {
     // The delegation calls the *other* overload, by its own name.
-    //~ emits: return salvo.main.twice__ListIter_Fn(
+    //~ emits: return salvo.main.twice__ListIter_Fn_(
     return twice(iter(xs), f)
 }
 
@@ -82,7 +82,7 @@ fn main() [use] {
     println(size@main(xs))
     // `size@core.list(xs)` is std's `size` — the mangled one, since this
     // program declares its own.
-    //~ emits: "core: ${salvo.std.core.list.sizePlatform(xs)}"
+    //~ emits: "core: ${salvo.std.core.list.sizePlatform_(xs)}"
     println("core: ${size@core.list(xs)}")
     println("dot: ${xs.size@core.list()}")
     let n = 4
@@ -90,7 +90,7 @@ fn main() [use] {
         // The renamed overload is called by its declaration's mangled name —
         // both `label`s are mangled, since they are overloads of one name
         // [kt-fn-mangling].
-        //~ emits: ${salvo.main.label__EvenInt(n)} ${salvo.main.label__SmallInt(n)}
+        //~ emits: ${salvo.main.label__EvenInt_(n)} ${salvo.main.label__SmallInt_(n)}
         println("${label(n)} ${label_small(n)}")
     }
     // A local shadows every function of that name — `@` is the way out.

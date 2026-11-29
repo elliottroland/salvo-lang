@@ -9,7 +9,7 @@ struct Person {
     age: Int
 }
 
-fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
+fn find_adult(persons: List<Person>) -> (Person in persons)? => persons {
     for person in persons {
         if person.age >= 18 {
             return person
@@ -18,7 +18,7 @@ fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
     return None
 }
 
-fn head_of(persons: List<Person>, tag: Str) -> proj(persons) Person? => persons, tag {
+fn head_of(persons: List<Person>, tag: Str) -> (Person in persons)? => persons, tag {
     return first(persons)
 }
 

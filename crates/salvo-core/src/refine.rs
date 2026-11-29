@@ -1079,7 +1079,14 @@ fn normalize(ty: &Type, generics: &[&str]) -> String {
         Type::Literal { value, .. } => value.to_string(),
         Type::Named { qualifiers, base } => {
             let mut s = String::new();
-            for q in qualifiers {
+            // [proj-root-slot] A type variable's own slot (`T in ?r`)
+            // says which roots bind it, which no overload is told apart by.
+            let over_var = base.args.is_empty() && generics.contains(&base.name.name.as_str());
+            let innermost = qualifiers.iter().rposition(|q| crate::types::is_proj_name(&q.name.name));
+            for (i, q) in qualifiers.iter().enumerate() {
+                if over_var && Some(i) == innermost && !q.from.is_empty() && q.from.iter().all(salvo_syntax::roots::is_slot) {
+                    continue;
+                }
                 s.push_str(&type_ref(q));
                 s.push(' ');
             }
@@ -1109,7 +1116,7 @@ fn normalize(ty: &Type, generics: &[&str]) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        Type::Array { elem, .. } => format!("{}[]", normalize(elem, generics)),
+        Type::Array { elem, .. } => format!("Array<{}>", normalize(elem, generics)),
         Type::Nullable { inner, .. } => format!("{}?", normalize(inner, generics)),
         Type::Spread { inner, .. } => format!("...{}", normalize(inner, generics)),
         Type::Fn {

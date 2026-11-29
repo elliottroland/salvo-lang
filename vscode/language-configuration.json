@@ -24,10 +24,15 @@
   ],
   "wordPattern": "[A-Za-z_][A-Za-z0-9_]*",
   "indentationRules": {
-    "increaseIndentPattern": "^.*(\\{[^}\"']*|\\([^)\"']*|\\[[^\\]\"']*)$",
+    "increaseIndentPattern": "^((?!//).)*(\\{[^}\"']*|\\([^)\"']*|\\[[^\\]\"']*)(//.*)?$",
     "decreaseIndentPattern": "^\\s*[}\\])]"
   },
   "onEnterRules": [
+    {
+      "beforeText": "^\\s*//\\s*$",
+      "afterText": "^\\s*$",
+      "action": { "indent": "none" }
+    },
     {
       "beforeText": "^\\s*//.*",
       "action": { "indent": "none", "appendText": "// " }

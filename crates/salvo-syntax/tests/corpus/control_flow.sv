@@ -57,7 +57,7 @@ fn describe(value: Str | Int) [Console] -> None {
     }
 }
 
-fn last_number(numbers: Int[]) -> Int {
+fn last_number(numbers: Array<Int>) -> Int {
     let i = 0
     let last = while i++ < numbers.size() {
         numbers[i]
@@ -95,4 +95,49 @@ fn read_config(path: Str) [Console] -> Str {
     let out = contents(file)
     close(file)
     return out
+}
+
+// [expr-block] A bare `{ … }` computes a value through several statements:
+// Salvo has no shadowing, so a scope that evaluates to a value names the
+// steps without leaving them in scope.
+fn area(width: Int, height: Int) -> Int {
+    let area = {
+        let w = width * 2
+        let h = height * 2
+        w * h
+    }
+    {
+        let unused_after = area
+    }
+    return area
+}
+
+// [loop-do] A `do` loop runs its body before it first tests its condition;
+// the terminal form takes the rest of the block as the body.
+fn digits(text: Str) -> Int {
+    let n = 0
+    do {
+        n++
+    } while n < 3
+    do ... while ++n is Idx(text)
+    n--
+}
+
+// [alias] An alias names a place to the end of its block: `pos` is
+// `cursor.pos`, read, stepped and tested alike; `{ count: total }` renames,
+// and `alias n = cursor.count` names one place.
+fn scan(cursor: Mut Cursor) -> Int {
+    alias { str, pos, step } = cursor
+    while ++pos is Idx(str) {
+        cursor.count += step
+    }
+    cursor.reset(0)
+    alias { count: total } = cursor
+    alias n = cursor.count
+    return total + n
+}
+
+fn alias_is_a_name() -> Int {
+    let alias = 1
+    return alias
 }

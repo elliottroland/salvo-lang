@@ -15,14 +15,6 @@ fun <T> get(list: List<T>, index: Int): T? = list.getOrNull(index)
 // answered as it is, so a stored `null` stays a value.
 fun <T> getAt(list: List<T>, index: Int): T = list[index]
 
-// [ref-handle] The mints: a handle is the element itself on Kotlin, so `at`
-// is its `get` (and the proven one its `getAt`).
-fun <T> at(list: List<T>, index: Int): T? = list.getOrNull(index)
-
-fun <T> atProven(list: List<T>, index: Int): T = list[index]
-
-fun <T> first(list: List<T>): T? = list.firstOrNull()
-
 fun <T> size(list: List<T>): Int = list.size
 
 fun <T> add(list: MutList<T>, elem: T) {
@@ -31,7 +23,7 @@ fun <T> add(list: MutList<T>, elem: T) {
 
 // [linear-container] An array's elements moved onto the end, in order: the
 // array is spent.
-fun <T> append(list: MutList<T>, items: Array<T>) {
+fun <T> append(list: MutList<T>, items: List<T>) {
     list.addAll(items)
 }
 
@@ -81,15 +73,57 @@ fun <T> endEmpty(list: MutList<T>) {
 }
 
 // A stable sort, in the language's ordering, of a copy.
-fun <T> sortBy(list: List<T>, cmp: (T, T) -> Int): MutList<T> =
-    list.sortedWith(Comparator { a, b -> cmp(a, b) }).toMutableList()
+//
+// [backend-parity] A merge sort written out, the same as the Rust one, so an
+// ordering that is no total order (a `NaN` ties with everything) sorts the
+// same on both backends; TimSort may order such a list its own way, or throw.
+fun <T> sortBy(list: List<T>, cmp: (T, T) -> Int): MutList<T> {
+    val out = list.toMutableList()
+    mergeSort(out, 0, out.size, cmp)
+    return out
+}
 
-// A **lower bound**, by scan: `binarySearch` could land anywhere in an equal
-// run, which would diverge from Rust [col-sorted-list].
+private fun <T> mergeSort(items: MutableList<T>, from: Int, to: Int, cmp: (T, T) -> Int) {
+    val n = to - from
+    if (n < 2) return
+    val mid = from + n / 2
+    mergeSort(items, from, mid, cmp)
+    mergeSort(items, mid, to, cmp)
+    val left = ArrayList(items.subList(from, mid))
+    val right = ArrayList(items.subList(mid, to))
+    var i = 0
+    var j = 0
+    var k = from
+    while (i < left.size && j < right.size) {
+        if (cmp(right[j], left[i]) < 0) {
+            items[k] = right[j]
+            j++
+        } else {
+            items[k] = left[i]
+            i++
+        }
+        k++
+    }
+    while (i < left.size) { items[k] = left[i]; i++; k++ }
+    while (j < right.size) { items[k] = right[j]; j++; k++ }
+}
+
+// A **lower bound**: an equal run is entered from the front (`binarySearch`
+// could land anywhere in it), and the probes are the Rust `lower_bound`'s, so
+// both backends land on the same index under any ordering [col-sorted-list].
+private fun <T> lowerBound(list: List<T>, elem: T, cmp: (T, T) -> Int): Int {
+    var lo = 0
+    var hi = list.size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (cmp(list[mid], elem) < 0) lo = mid + 1 else hi = mid
+    }
+    return lo
+}
+
 fun <T> insertSortedBy(list: MutList<T>, elem: T, cmp: (T, T) -> Int) {
-    val at = list.indexOfFirst { cmp(it, elem) >= 0 }.let { if (it < 0) list.size else it }
-    list.add(at, elem)
+    list.add(lowerBound(list, elem, cmp), elem)
 }
 
 fun <T> searchSortedBy(list: List<T>, elem: T, cmp: (T, T) -> Int): Int? =
-    list.indexOfFirst { cmp(it, elem) >= 0 }.let { if (it >= 0 && cmp(list[it], elem) == 0) it else null }
+    lowerBound(list, elem, cmp).let { if (it < list.size && cmp(list[it], elem) == 0) it else null }

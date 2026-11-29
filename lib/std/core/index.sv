@@ -76,7 +76,7 @@ export qualifier Idx<C canbe linear>(c: C) for Int {
     // keeps it.
     // @compilerrules [qual-preserve, qual-refn-scope]
     refn add<T>(list: Mut List<T>, elem: T) => list: preserve Idx
-    refn append<T>(list: Mut List<T>, items: T[]) => list: preserve Idx
+    refn append<T>(list: Mut List<T>, items: Array<T>) => list: preserve Idx
     refn swap<T>(list: Mut List<T>, i: Int, j: Int) => list: preserve Idx
     // The total write keeps them too.
     // @compilerrules [col-replace]
@@ -111,7 +111,7 @@ export qualifier Idx<C canbe linear>(c: C) for Int {
 // // digits is 56
 // ```
 // @compilerrules [col-idx, proj-field, proj-infer, qual-depend, deduce-reapply]
-export fn indices<T>(list: List<T>) [] -> Mut IndicesIter<T> => list {
+export fn indices<T>(list: List<T>) [] -> Mut IndicesIter<T>(list) => list {
     // The `+Idx` on `next` is an establishment in a return-type arm,
     // trusted in the file that declares `Idx` and only there, which is why
     // the indices live here rather than in `std.core.list`; the bounds test
@@ -123,10 +123,10 @@ export fn indices<T>(list: List<T>) [] -> Mut IndicesIter<T> => list {
 
 // The iterator [indices] and [rev_indices] answer: the list, borrowed, the
 // index the next turn emits, and the direction.
-export struct IndicesIter<T> : Next<self, Idx(self.list) Int> canbe Mut {
+export struct IndicesIter<T>(l) : Next<self, Idx(self.list) Int> canbe Mut {
     // The list whose indices are emitted, borrowed.
     // @compilerrules [proj-field, proj-infer]
-    list: proj List<T>
+    list: List<T> in l
     // The index the next turn emits.
     at: Int
     // `1` front to back, `-1` back to front.
@@ -135,7 +135,7 @@ export struct IndicesIter<T> : Next<self, Idx(self.list) Int> canbe Mut {
 
 // Advances: the next index, proven in range, or the end.
 // @compilerrules [col-idx, deduce-reapply]
-export fn next<T>(p: Mut IndicesIter<T>) [] -> Emitted (+Idx(p.list) Int) | Finished => p: Mut {
+export fn next<T>(p: Mut IndicesIter<T>(?l)) [] -> Emitted (+Idx(p.list) Int) | Finished => p: Mut {
     if p.at < 0 || p.at >= size(p.list) {
         return finished()
     }
@@ -156,7 +156,7 @@ export fn next<T>(p: Mut IndicesIter<T>) [] -> Emitted (+Idx(p.list) Int) | Fini
 // // digits is 321
 // ```
 // @compilerrules [col-idx]
-export fn rev_indices<T>(list: List<T>) [] -> Mut IndicesIter<T> => list {
+export fn rev_indices<T>(list: List<T>) [] -> Mut IndicesIter<T>(list) => list {
     // The founding example of the refinement-types design: the descending
     // loop whose body needs no `!`.
     return Mut IndicesIter<T> { list: list, at: size(list) - 1, step: -1 }

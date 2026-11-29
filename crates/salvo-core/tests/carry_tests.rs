@@ -33,7 +33,7 @@ const STD_PRELUDE: &str = concat!(
     "export intrinsic fn cmp(a: Int, b: Int) [] -> Int => a, b\n",
     "export intrinsic fn cmp(a: Str, b: Str) [] -> Int => a, b\n",
     "export intrinsic fn eq(a: Int, b: Int) [] -> Bool => a, b\n",
-    "export intrinsic fn Mut List<T>(...elems: T[]) [] -> Mut List<T>\n",
+    "export intrinsic fn Mut List<T>(...elems: Array<T>) [] -> Mut List<T>\n",
     "export intrinsic fn add<T>(list: Mut List<T>, elem: T) [] -> None => list: Mut, !elem\n",
     "export intrinsic fn size<T>(list: List<T>) [] -> Int => list\n",
 ),

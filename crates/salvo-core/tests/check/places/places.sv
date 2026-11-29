@@ -14,7 +14,7 @@ struct Person canbe Mut {
     name: Str,
     surname: Str? = None,
     nick: Str? = None,
-    tags: Str?[],
+    tags: Array<Str?>,
     pair: (Str?, Str?),
     address: Mut Address
 }

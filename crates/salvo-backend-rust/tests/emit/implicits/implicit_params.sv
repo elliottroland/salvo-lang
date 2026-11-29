@@ -11,7 +11,7 @@
 
 fn caller(a: Str, b: Str) -> Int => a, b {
     // …and the call from *above* it fills the position rather than omitting it.
-    //~ emits(main.rs): crate::bigger::<String>(a, b, &mut |__a0: &String, __a1: &String|
+    //~ emits(main.rs): crate::bigger::<String>(&(a).to_string(), &(b).to_string(), &mut |__a0_: &String, __a1_: &String|
     return bigger(a, b)
 }
 
@@ -93,11 +93,11 @@ fn main() [use] {
     // A resolved default is passed as an adapter closure over the fn,
     // which bridges the position's convention to the callee's own: `add`
     // takes its `Int`s by value, so the adapter derefs the borrows.
-    //~ emits(main.rs): &mut |__a0: &i32, __a1: &i32| crate::add(*__a0, *__a1)
+    //~ emits(main.rs): &mut |__a0_: &i32, __a1_: &i32| crate::add(*__a0_, *__a1_)
     println("total=${total(List(1, 2, 3))}")
     // The same bridging for an override written at the call site
     // [implicit-override].
-    //~ emits(main.rs): &mut |__a0: &i32, __a1: &i32| crate::multiply(*__a0, *__a1)
+    //~ emits(main.rs): &mut |__a0_: &i32, __a1_: &i32| crate::multiply(*__a0_, *__a1_)
     println("product=${total(List(2, 3, 4), add = multiply, zero = one)}")
     // [col-of-nonempty] Literals rather than constructor calls: the element
     // constructors claim `NonEmpty`, and a `List<NonEmpty List<Int>>` does not

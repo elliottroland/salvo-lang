@@ -13,13 +13,13 @@
 // [effect-available] The stream operations are `stream`'s now, and the
 // pass's discharger is a *fn* named `close` beside `Streams`' members.
 //~ emits(std/stream.kt): interface Streams {
-//~ emits(std/stream.kt): fun close__Lines(streams: Streams, p: Lines)
+//~ emits(std/stream.kt): fun close__Lines_(streams_: Streams, p: Lines)
 // The host seam is its own module [mod-used-only]: a program that never
 // opens a file links none of it. [effect-prereq] `DefaultFs` reaches the
 // `Streams` in scope as a dependency it never wrote; the platform handler's
 // class is the host's.
 //~ emits(std/fs/host.kt): interface RawFs {
-//~ emits(std/fs/host.kt): class DefaultFs(private val __dep0: RawFs, private val __dep1: salvo.std.stream.Streams) : salvo.std.fs.Fs
+//~ emits(std/fs/host.kt): class DefaultFs(private val __dep0_: RawFs, private val __dep1_: salvo.std.stream.Streams) : salvo.std.fs.Fs
 //~ !emits(std/fs/host.kt): class HostRawFs
 // [stream-table] `HostRawStreams` is Salvo over the runtime's table.
 //~ emits(std/stream/host.kt): interface RawStreams {
@@ -58,8 +58,8 @@ fn main() [use] -> None {
     use HostRawStreams()
     use DefaultStreams()
     // The `use` site constructs the shipped host class through its package.
-    //~ emits: = salvo.std.fs.host.__Platform_HostRawFs()
-    //~ emits: = salvo.std.fs.host.__Mon_RawFs(__use_
+    //~ emits: = salvo.std.fs.host.__Platform_HostRawFs_()
+    //~ emits: = salvo.std.fs.host.__Mon_RawFs_(__use_
     use HostRawFs()
     use DefaultFs()
 

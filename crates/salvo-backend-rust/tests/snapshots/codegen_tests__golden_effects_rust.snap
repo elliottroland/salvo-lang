@@ -4,19 +4,29 @@ expression: combined
 ---
 // ===== std/core/basic.rs =====
 
-pub fn to_str__TupleAB<A: Clone, B: Clone>(value: &(A, B), to_str: &mut dyn FnMut(&A) -> String, to_str__1: &mut dyn FnMut(&B) -> String) -> String {
+pub fn to_str__TupleAB_<A: Clone, B: Clone>(value: &(A, B), to_str: &mut dyn FnMut(&A) -> String, to_str__1: &mut dyn FnMut(&B) -> String) -> String {
     return format!("({}, {})", to_str(&value.0), to_str__1(&value.1));
 }
 
-pub fn to_str__TupleABC<A: Clone, B: Clone, C: Clone>(value: &(A, B, C), to_str: &mut dyn FnMut(&A) -> String, to_str__1: &mut dyn FnMut(&B) -> String, to_str__2: &mut dyn FnMut(&C) -> String) -> String {
+pub fn to_str__TupleABC_<A: Clone, B: Clone, C: Clone>(value: &(A, B, C), to_str: &mut dyn FnMut(&A) -> String, to_str__1: &mut dyn FnMut(&B) -> String, to_str__2: &mut dyn FnMut(&C) -> String) -> String {
     return format!("({}, {}, {})", to_str(&value.0), to_str__1(&value.1), to_str__2(&value.2));
 }
 
-pub fn eq__TupleAB_TupleAB<A: Clone, B: Clone>(a: &(A, B), b: &(A, B), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool) -> bool {
+pub fn eq__TOpt_TOpt_<T: Clone>(a: &Option<T>, b: &Option<T>, eq: &mut dyn FnMut(&T, &T) -> bool) -> bool {
+    return ((a.is_none() && b.is_none()) || if (!(a.is_none()) && !(b.is_none())) {
+        let mut a__1_ = a.as_ref().unwrap();
+        let mut b__2_ = b.as_ref().unwrap();
+        eq(a__1_, b__2_)
+    } else {
+        false
+    });
+}
+
+pub fn eq__TupleAB_TupleAB_<A: Clone, B: Clone>(a: &(A, B), b: &(A, B), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool) -> bool {
     return (eq(&a.0, &b.0) && eq__1(&a.1, &b.1));
 }
 
-pub fn cmp__TupleAB_TupleAB<A: Clone, B: Clone>(a: &(A, B), b: &(A, B), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32) -> i32 {
+pub fn cmp__TupleAB_TupleAB_<A: Clone, B: Clone>(a: &(A, B), b: &(A, B), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32) -> i32 {
     let mut c: i32 = cmp(&a.0, &b.0);
     if (c != 0i32) {
         return c;
@@ -24,11 +34,11 @@ pub fn cmp__TupleAB_TupleAB<A: Clone, B: Clone>(a: &(A, B), b: &(A, B), cmp: &mu
     return cmp__1(&a.1, &b.1);
 }
 
-pub fn eq__TupleABC_TupleABC<A: Clone, B: Clone, C: Clone>(a: &(A, B, C), b: &(A, B, C), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool) -> bool {
+pub fn eq__TupleABC_TupleABC_<A: Clone, B: Clone, C: Clone>(a: &(A, B, C), b: &(A, B, C), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool) -> bool {
     return ((eq(&a.0, &b.0) && eq__1(&a.1, &b.1)) && eq__2(&a.2, &b.2));
 }
 
-pub fn cmp__TupleABC_TupleABC<A: Clone, B: Clone, C: Clone>(a: &(A, B, C), b: &(A, B, C), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32) -> i32 {
+pub fn cmp__TupleABC_TupleABC_<A: Clone, B: Clone, C: Clone>(a: &(A, B, C), b: &(A, B, C), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32) -> i32 {
     let mut c: i32 = cmp(&a.0, &b.0);
     if (c != 0i32) {
         return c;
@@ -40,6 +50,78 @@ pub fn cmp__TupleABC_TupleABC<A: Clone, B: Clone, C: Clone>(a: &(A, B, C), b: &(
     return cmp__2(&a.2, &b.2);
 }
 
+pub fn eq__TupleABCD_TupleABCD_<A: Clone, B: Clone, C: Clone, D: Clone>(a: &(A, B, C, D), b: &(A, B, C, D), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool, eq__3: &mut dyn FnMut(&D, &D) -> bool) -> bool {
+    return (((eq(&a.0, &b.0) && eq__1(&a.1, &b.1)) && eq__2(&a.2, &b.2)) && eq__3(&a.3, &b.3));
+}
+
+pub fn cmp__TupleABCD_TupleABCD_<A: Clone, B: Clone, C: Clone, D: Clone>(a: &(A, B, C, D), b: &(A, B, C, D), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32, cmp__3: &mut dyn FnMut(&D, &D) -> i32) -> i32 {
+    let mut c0: i32 = cmp(&a.0, &b.0);
+    if (c0 != 0i32) {
+        return c0;
+    };
+    let mut c1: i32 = cmp__1(&a.1, &b.1);
+    if (c1 != 0i32) {
+        return c1;
+    };
+    let mut c2: i32 = cmp__2(&a.2, &b.2);
+    if (c2 != 0i32) {
+        return c2;
+    };
+    return cmp__3(&a.3, &b.3);
+}
+
+pub fn eq__TupleABCDE_TupleABCDE_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone>(a: &(A, B, C, D, E), b: &(A, B, C, D, E), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool, eq__3: &mut dyn FnMut(&D, &D) -> bool, eq__4: &mut dyn FnMut(&E, &E) -> bool) -> bool {
+    return ((((eq(&a.0, &b.0) && eq__1(&a.1, &b.1)) && eq__2(&a.2, &b.2)) && eq__3(&a.3, &b.3)) && eq__4(&a.4, &b.4));
+}
+
+pub fn cmp__TupleABCDE_TupleABCDE_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone>(a: &(A, B, C, D, E), b: &(A, B, C, D, E), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32, cmp__3: &mut dyn FnMut(&D, &D) -> i32, cmp__4: &mut dyn FnMut(&E, &E) -> i32) -> i32 {
+    let mut c0: i32 = cmp(&a.0, &b.0);
+    if (c0 != 0i32) {
+        return c0;
+    };
+    let mut c1: i32 = cmp__1(&a.1, &b.1);
+    if (c1 != 0i32) {
+        return c1;
+    };
+    let mut c2: i32 = cmp__2(&a.2, &b.2);
+    if (c2 != 0i32) {
+        return c2;
+    };
+    let mut c3: i32 = cmp__3(&a.3, &b.3);
+    if (c3 != 0i32) {
+        return c3;
+    };
+    return cmp__4(&a.4, &b.4);
+}
+
+pub fn eq__TupleABCDEF_TupleABCDEF_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone>(a: &(A, B, C, D, E, F), b: &(A, B, C, D, E, F), eq: &mut dyn FnMut(&A, &A) -> bool, eq__1: &mut dyn FnMut(&B, &B) -> bool, eq__2: &mut dyn FnMut(&C, &C) -> bool, eq__3: &mut dyn FnMut(&D, &D) -> bool, eq__4: &mut dyn FnMut(&E, &E) -> bool, eq__5: &mut dyn FnMut(&F, &F) -> bool) -> bool {
+    return (((((eq(&a.0, &b.0) && eq__1(&a.1, &b.1)) && eq__2(&a.2, &b.2)) && eq__3(&a.3, &b.3)) && eq__4(&a.4, &b.4)) && eq__5(&a.5, &b.5));
+}
+
+pub fn cmp__TupleABCDEF_TupleABCDEF_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone>(a: &(A, B, C, D, E, F), b: &(A, B, C, D, E, F), cmp: &mut dyn FnMut(&A, &A) -> i32, cmp__1: &mut dyn FnMut(&B, &B) -> i32, cmp__2: &mut dyn FnMut(&C, &C) -> i32, cmp__3: &mut dyn FnMut(&D, &D) -> i32, cmp__4: &mut dyn FnMut(&E, &E) -> i32, cmp__5: &mut dyn FnMut(&F, &F) -> i32) -> i32 {
+    let mut c0: i32 = cmp(&a.0, &b.0);
+    if (c0 != 0i32) {
+        return c0;
+    };
+    let mut c1: i32 = cmp__1(&a.1, &b.1);
+    if (c1 != 0i32) {
+        return c1;
+    };
+    let mut c2: i32 = cmp__2(&a.2, &b.2);
+    if (c2 != 0i32) {
+        return c2;
+    };
+    let mut c3: i32 = cmp__3(&a.3, &b.3);
+    if (c3 != 0i32) {
+        return c3;
+    };
+    let mut c4: i32 = cmp__4(&a.4, &b.4);
+    if (c4 != 0i32) {
+        return c4;
+    };
+    return cmp__5(&a.5, &b.5);
+}
+
 // ===== std/core/checked.rs =====
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,13 +129,13 @@ pub struct Checked<T> {
     pub value: T,
 }
 
-impl<T: Clone + 'static + crate::wire::__Wire> crate::wire::__Wire for Checked<T> {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Checked<T> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
@@ -75,7 +157,7 @@ pub fn to_str<T: Clone>(checked: &crate::std_core_checked::Checked<T>, to_str: &
 
 // ===== std/core/compare.rs =====
 
-pub fn hash__List<T: Clone>(value: &Vec<T>, hash: &mut dyn FnMut(&T) -> i64) -> i64 {
+pub fn hash__List_<T: Clone>(value: &Vec<T>, hash: &mut dyn FnMut(&T) -> i64) -> i64 {
     let mut h: i64 = 7i64;
     for mut x in value.iter() {
         h = crate::std_core_compare::mix_hash(h, hash(x));
@@ -83,12 +165,50 @@ pub fn hash__List<T: Clone>(value: &Vec<T>, hash: &mut dyn FnMut(&T) -> i64) -> 
     return h;
 }
 
-pub fn hash__TupleAB<A: Clone, B: Clone>(value: &(A, B), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64) -> i64 {
+pub fn hash__TOpt_<T: Clone>(value: &Option<T>, hash: &mut dyn FnMut(&T) -> i64) -> i64 {
+    if value.is_none() {
+        return 0i64;
+    };
+    let mut value__1_ = value.as_ref().unwrap();
+    return hash(value__1_);
+}
+
+pub fn hash__TupleAB_<A: Clone, B: Clone>(value: &(A, B), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64) -> i64 {
     return crate::std_core_compare::mix_hash(crate::std_core_compare::mix_hash(7i64, hash(&value.0)), hash__1(&value.1));
 }
 
-pub fn hash__TupleABC<A: Clone, B: Clone, C: Clone>(value: &(A, B, C), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64) -> i64 {
+pub fn hash__TupleABC_<A: Clone, B: Clone, C: Clone>(value: &(A, B, C), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64) -> i64 {
     return crate::std_core_compare::mix_hash(crate::std_core_compare::mix_hash(crate::std_core_compare::mix_hash(7i64, hash(&value.0)), hash__1(&value.1)), hash__2(&value.2));
+}
+
+pub fn hash__TupleABCD_<A: Clone, B: Clone, C: Clone, D: Clone>(value: &(A, B, C, D), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64, hash__3: &mut dyn FnMut(&D) -> i64) -> i64 {
+    let mut h: i64 = 7i64;
+    h = crate::std_core_compare::mix_hash(h, hash(&value.0));
+    h = crate::std_core_compare::mix_hash(h, hash__1(&value.1));
+    h = crate::std_core_compare::mix_hash(h, hash__2(&value.2));
+    h = crate::std_core_compare::mix_hash(h, hash__3(&value.3));
+    return h;
+}
+
+pub fn hash__TupleABCDE_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone>(value: &(A, B, C, D, E), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64, hash__3: &mut dyn FnMut(&D) -> i64, hash__4: &mut dyn FnMut(&E) -> i64) -> i64 {
+    let mut h: i64 = 7i64;
+    h = crate::std_core_compare::mix_hash(h, hash(&value.0));
+    h = crate::std_core_compare::mix_hash(h, hash__1(&value.1));
+    h = crate::std_core_compare::mix_hash(h, hash__2(&value.2));
+    h = crate::std_core_compare::mix_hash(h, hash__3(&value.3));
+    h = crate::std_core_compare::mix_hash(h, hash__4(&value.4));
+    return h;
+}
+
+pub fn hash__TupleABCDEF_<A: Clone, B: Clone, C: Clone, D: Clone, E: Clone, F: Clone>(value: &(A, B, C, D, E, F), hash: &mut dyn FnMut(&A) -> i64, hash__1: &mut dyn FnMut(&B) -> i64, hash__2: &mut dyn FnMut(&C) -> i64, hash__3: &mut dyn FnMut(&D) -> i64, hash__4: &mut dyn FnMut(&E) -> i64, hash__5: &mut dyn FnMut(&F) -> i64) -> i64 {
+    let mut h: i64 = 7i64;
+    h = crate::std_core_compare::mix_hash(h, hash(&value.0));
+    h = crate::std_core_compare::mix_hash(h, hash__1(&value.1));
+    h = crate::std_core_compare::mix_hash(h, hash__2(&value.2));
+    h = crate::std_core_compare::mix_hash(h, hash__3(&value.3));
+    h = crate::std_core_compare::mix_hash(h, hash__4(&value.4));
+    h = crate::std_core_compare::mix_hash(h, hash__5(&value.5));
+    return h;
 }
 
 pub fn mix_hash(mut seed: i64, mut value: i64) -> i64 {
@@ -97,84 +217,84 @@ pub fn mix_hash(mut seed: i64, mut value: i64) -> i64 {
 
 // ===== std/core/console.rs =====
 
-pub trait __Stateless_Console: Send + Sync {
-    fn print(&self, message: &String);
-    fn printerr(&self, message: &String);
+pub trait __Stateless_Console_: Send + Sync {
+    fn print(&self, message: &str);
+    fn printerr(&self, message: &str);
     fn readln(&self) -> Option<String>;
 }
 
-pub trait __Stateful_Console: Send {
-    fn print(&mut self, message: &String);
-    fn printerr(&mut self, message: &String);
+pub trait __Stateful_Console_: Send {
+    fn print(&mut self, message: &str);
+    fn printerr(&mut self, message: &str);
     fn readln(&mut self) -> Option<String>;
 }
 
 pub struct Console {
-    inner: __Inner_Console,
+    inner: __Inner_Console_,
 }
 
-pub enum __Inner_Console {
-    Shared(std::sync::Arc<dyn __Stateless_Console>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Console>>),
+pub enum __Inner_Console_ {
+    Shared(std::sync::Arc<dyn __Stateless_Console_>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Console_>>),
 }
 
 impl Clone for Console {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Console::Shared(h) => __Inner_Console::Shared(h.clone()),
-            __Inner_Console::Locked(h) => __Inner_Console::Locked(h.clone()),
+            __Inner_Console_::Shared(h) => __Inner_Console_::Shared(h.clone()),
+            __Inner_Console_::Locked(h) => __Inner_Console_::Locked(h.clone()),
         } }
     }
 }
 
 impl Console {
-    pub fn shared<__H: __Stateless_Console + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Console::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Console_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Console_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Console>) -> Self {
-        Self { inner: __Inner_Console::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Console_>) -> Self {
+        Self { inner: __Inner_Console_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Console + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Console::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Console_ + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Console_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Console>>) -> Self {
-        Self { inner: __Inner_Console::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Console_>>) -> Self {
+        Self { inner: __Inner_Console_::Locked(inner) }
     }
-    pub fn print(&self, message: &String) {
+    pub fn print(&self, message: &str) {
         match &self.inner {
-            __Inner_Console::Shared(h) => h.print(message),
-            __Inner_Console::Locked(h) => h.lock().unwrap().print(message),
+            __Inner_Console_::Shared(h) => h.print(message),
+            __Inner_Console_::Locked(h) => h.lock().unwrap().print(message),
         }
     }
-    pub fn printerr(&self, message: &String) {
+    pub fn printerr(&self, message: &str) {
         match &self.inner {
-            __Inner_Console::Shared(h) => h.printerr(message),
-            __Inner_Console::Locked(h) => h.lock().unwrap().printerr(message),
+            __Inner_Console_::Shared(h) => h.printerr(message),
+            __Inner_Console_::Locked(h) => h.lock().unwrap().printerr(message),
         }
     }
     pub fn readln(&self) -> Option<String> {
         match &self.inner {
-            __Inner_Console::Shared(h) => h.readln(),
-            __Inner_Console::Locked(h) => h.lock().unwrap().readln(),
+            __Inner_Console_::Shared(h) => h.readln(),
+            __Inner_Console_::Locked(h) => h.lock().unwrap().readln(),
         }
     }
 }
 
 /// The adapter a `use` of a platform handler of `Console` constructs [platform-abi].
-pub struct __Platform_Console<T>(pub T);
+pub struct __Platform_Console_<T>(pub T);
 
 /// What a `threadsafe platform handler` of `Console` implements [platform-abi].
 pub trait ConsolePlatformSync: Send + Sync {
-    fn print(&self, message: &String);
-    fn printerr(&self, message: &String);
+    fn print(&self, message: &str);
+    fn printerr(&self, message: &str);
     fn readln(&self) -> Option<String>;
 }
 
-impl<T: ConsolePlatformSync> __Stateless_Console for __Platform_Console<T> {
-    fn print(&self, message: &String) {
+impl<T: ConsolePlatformSync> __Stateless_Console_ for __Platform_Console_<T> {
+    fn print(&self, message: &str) {
         self.0.print(message)
     }
-    fn printerr(&self, message: &String) {
+    fn printerr(&self, message: &str) {
         self.0.printerr(message)
     }
     fn readln(&self) -> Option<String> {
@@ -182,31 +302,31 @@ impl<T: ConsolePlatformSync> __Stateless_Console for __Platform_Console<T> {
     }
 }
 
-pub type __Platform_StdConsole = crate::std_core_console::__Platform_Console<crate::platform_std_core_console::StdConsole>;
+pub type __Platform_StdConsole_ = crate::std_core_console::__Platform_Console_<crate::platform_std_core_console::StdConsole>;
 
-impl __Platform_StdConsole {
+impl __Platform_StdConsole_ {
     pub fn new() -> Self {
-        crate::std_core_console::__Platform_Console(crate::platform_std_core_console::StdConsole::new())
+        crate::std_core_console::__Platform_Console_(crate::platform_std_core_console::StdConsole::new())
     }
 }
 
-pub fn println__Str(console: &crate::std_core_console::Console, message: &String) {
-    console.print(message);
-    console.print(&String::from("\n"));
+pub fn println__Str_(console_: &crate::std_core_console::Console, message: &str) {
+    console_.print(message);
+    console_.print(&String::from("\n"));
 }
 
-pub fn println__T<T: Clone>(console: &crate::std_core_console::Console, value: &T, to_str: &mut dyn FnMut(&T) -> String) {
-    crate::std_core_console::println__Str(console, &to_str(value));
+pub fn println__T_<T: Clone>(console_: &crate::std_core_console::Console, value: &T, to_str: &mut dyn FnMut(&T) -> String) {
+    crate::std_core_console::println__Str_(console_, &to_str(value));
 }
 
 // ===== std/core/index.rs =====
 use crate::std_core_iterator::Finished;
 use crate::std_core_iterator::emitted;
 use crate::std_core_iterator::finished;
-use crate::std_core_list::size_platform;
+use crate::std_core_list::size_platform_;
 
 
-pub fn Idx__Int_qualifies<C>(mut index: i32, c: &C, size: &mut dyn FnMut(&C) -> i32) -> bool {
+pub fn Idx__Int_qualifies_<C>(mut index: i32, c: &C, size: &mut dyn FnMut(&C) -> i32) -> bool {
     return ((index >= 0i32) && (index < size(c)));
 }
 
@@ -215,14 +335,14 @@ pub fn indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct IndicesIter<'s, T> {
-    pub list: &'s Vec<T>,
+pub struct IndicesIter<'s_, T> {
+    pub list: &'s_ Vec<T>,
     pub at: i32,
     pub step: i32,
 }
 
 pub fn next<T: Clone>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
-    if ((p.at < 0i32) || (p.at >= crate::std_core_list::size_platform::<T>(p.list))) {
+    if ((p.at < 0i32) || (p.at >= crate::std_core_list::size_platform_::<T>(p.list))) {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     let mut index: i32 = p.at;
@@ -231,7 +351,7 @@ pub fn next<T: Clone>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crat
 }
 
 pub fn rev_indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIter<'_, T> {
-    return crate::std_core_index::IndicesIter { list: list, at: i32::wrapping_sub(crate::std_core_list::size_platform::<T>(list), 1i32), step: i32::wrapping_neg(1i32) };
+    return crate::std_core_index::IndicesIter { list: list, at: i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32), step: i32::wrapping_neg(1i32) };
 }
 
 // ===== std/core/iterator.rs =====
@@ -240,10 +360,10 @@ pub fn rev_indices<T: Clone>(list: &Vec<T>) -> crate::std_core_index::IndicesIte
 pub struct Finished {
 }
 
-impl crate::wire::__Wire for Finished {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for Finished {
+    fn __enc_(&self, out: &mut Vec<u8>) {
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
         })
     }
@@ -260,7 +380,7 @@ pub fn finished() -> crate::std_core_iterator::Finished {
 // ===== std/core/list.rs =====
 use crate::std_core_checked::Checked;
 use crate::std_core_iterator::Finished;
-use crate::std_core_index::Idx__Int_qualifies;
+use crate::std_core_index::Idx__Int_qualifies_;
 use crate::std_core_index::IndicesIter;
 use crate::std_core_string::Mut_Str;
 use crate::std_core_checked::checked;
@@ -274,254 +394,218 @@ use crate::std_core_index::rev_indices;
 
 /// [platform-type] The host's `List`.
 pub use crate::platform_std_core_list::List;
-const _: fn() = || { fn __contract<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract::<List<i32>>(); };
-const _: fn() = || { fn __each(x: &List<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_list::each(x).map(|e| e.clone()) } let _ = __each; };
-const _: fn() = || { fn __each_ref(x: &List<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_list::each(x) } fn __each_mut(x: &mut List<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_list::each_mut(x) } fn __into_each(x: List<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_list::into_each(x) } let _ = (__each_ref, __each_mut, __into_each); };
+const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<List<i32>>(); };
+const _: fn() = || { fn __each_(x: &List<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_list::each(x).map(|e| e.clone()) } let _ = __each_; };
+const _: fn() = || { fn __each_ref_(x: &List<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_list::each(x) } fn __each_mut_(x: &mut List<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_list::each_mut(x) } fn __into_each_(x: List<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_list::into_each(x) } let _ = (__each_ref_, __each_mut_, __into_each_); };
 
 pub fn List<T>() -> Vec<T> {
     return vec![];
 }
 
-pub fn List__T_TArray<T>(mut first: T, mut rest: Vec<T>) -> Vec<T> {
+pub fn List__T_TArray_<T>(mut first: T, mut rest: Vec<T>) -> Vec<T> {
     return crate::std_core_list::Mut_List::<T>(first, rest);
 }
 
 pub fn Mut_List<T>(mut first: T, mut rest: Vec<T>) -> Vec<T> {
     let mut list: Vec<T> = vec![];
-    crate::std_core_list::add_platform::<T>(&mut list, first);
-    crate::std_core_list::append_platform::<T>(&mut list, rest);
+    crate::std_core_list::add_platform_::<T>(&mut list, first);
+    crate::std_core_list::append_platform_::<T>(&mut list, rest);
     return list;
 }
 
-pub fn append_platform<T>(list: &mut Vec<T>, mut items: Vec<T>) {
+pub fn append_platform_<T>(list: &mut Vec<T>, mut items: Vec<T>) {
     crate::platform_std_core_list::append(list, items)
 }
 
-pub fn list_by<T: Clone, E: Clone>(e: &E, mut size: i32, init: &mut dyn FnMut(&E, i32) -> T) -> Vec<T> {
-    return crate::std_core_list::mut_list_by::<T, E>(e, size, &mut *init);
+pub fn list_by<T: Clone, E: Clone>(e_: &E, mut size: i32, init: &mut dyn FnMut(&E, i32) -> T) -> Vec<T> {
+    return crate::std_core_list::mut_list_by::<T, E>(e_, size, &mut *init);
 }
 
-pub fn mut_list_by<T: Clone, E: Clone>(e: &E, mut size: i32, init: &mut dyn FnMut(&E, i32) -> T) -> Vec<T> {
+pub fn mut_list_by<T: Clone, E: Clone>(e_: &E, mut size: i32, init: &mut dyn FnMut(&E, i32) -> T) -> Vec<T> {
     let mut out: Vec<T> = vec![];
     let mut i: i32 = 0i32;
     loop {
         if !((i < size)) {
             break;
         };
-        crate::std_core_list::add_platform::<T>(&mut out, init(e, i));
+        crate::std_core_list::add_platform_::<T>(&mut out, init(e_, i));
         i = i32::wrapping_add(i, 1i32);
     }
     return out;
 }
 
-pub fn get_platform<T>(list: &Vec<T>, mut index: i32) -> Option<&T> {
+pub fn get_platform_<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> Option<T::Place<usize>> {
     crate::platform_std_core_list::get(list, index)
 }
 
-pub fn get<T>(list: &Vec<T>, mut index: i32) -> &T {
-    return crate::std_core_list::get_at_platform::<T>(list, i32::wrapping_add(index, 0i32));
+pub fn get<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> T::Place<usize> {
+    return crate::std_core_list::get_at_platform_::<_, __M_>(list, i32::wrapping_add(index, 0i32));
 }
 
-pub fn get_at_platform<T>(list: &Vec<T>, mut index: i32) -> &T {
+pub fn get_at_platform_<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>, mut index: i32) -> T::Place<usize> {
     crate::platform_std_core_list::get_at(list, index)
 }
 
-pub fn swap__MutList_IdxInt_IdxInt<T: Clone>(list: &mut Vec<T>, mut i: i32, mut j: i32) {
-    { let __arg1 = crate::std_core_list::swap__MutList_Int_Int::<T>(&mut *list, i32::wrapping_add(i, 0i32), i32::wrapping_add(j, 0i32)); crate::std_core_checked::ignore::<bool>(__arg1) };
+pub fn swap__MutList_IdxInt_IdxInt_<T: Clone>(list: &mut Vec<T>, mut i: i32, mut j: i32) {
+    { let __arg1__ = crate::std_core_list::swap__MutList_Int_Int_::<T>(&mut *list, i32::wrapping_add(i, 0i32), i32::wrapping_add(j, 0i32)); crate::std_core_checked::ignore::<bool>(__arg1__) };
     return;
 }
 
-pub fn replace_platform<T>(list: &mut Vec<T>, mut index: i32, mut value: T) -> T {
+pub fn replace_platform_<T>(list: &mut Vec<T>, mut index: i32, mut value: T) -> T {
     crate::platform_std_core_list::replace(list, index, value)
 }
 
-pub fn at_platform<T>(list: &Vec<T>, mut index: i32) -> Option<usize> {
-    if index >= 0 && (index as usize) < list.len() { Some(index as usize) } else { None }
-}
-
-pub fn at<T>(list: &Vec<T>, mut index: i32) -> usize {
-    return crate::std_core_list::at_proven_platform(list, i32::wrapping_add(index, 0i32));
-}
-
-pub fn at_proven_platform<T>(list: &Vec<T>, mut index: i32) -> usize {
-    index as usize
-}
-
-pub fn update<T: Clone, E: Clone>(e: &E, list: &mut Vec<T>, mut index: i32, f: &mut dyn FnMut(&E, &mut T)) {
-    f(e, { let __l1 = crate::std_core_list::at(&*list, index); &mut list[__l1] });
+pub fn update<T: Clone, E: Clone>(e_: &E, list: &mut Vec<T>, mut index: i32, f: &mut dyn FnMut(&E, &mut T)) {
+    f(e_, { let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(&*list, index); &mut list[__l1__] });
     return;
 }
 
-pub fn add_platform<T>(list: &mut Vec<T>, mut elem: T) {
+pub fn add_platform_<T>(list: &mut Vec<T>, mut elem: T) {
     crate::platform_std_core_list::add(list, elem)
 }
 
-pub fn remove_first_platform<T>(list: &mut Vec<T>) -> Option<T> {
+pub fn remove_first_platform_<T>(list: &mut Vec<T>) -> Option<T> {
     crate::platform_std_core_list::remove_first(list)
 }
 
-pub fn remove_at_platform<T>(list: &mut Vec<T>, mut index: i32) -> Option<T> {
+pub fn remove_at_platform_<T>(list: &mut Vec<T>, mut index: i32) -> Option<T> {
     crate::platform_std_core_list::remove_at(list, index)
 }
 
-pub fn insert_at_platform<T>(list: &mut Vec<T>, mut index: i32, mut elem: T) -> Option<T> {
+pub fn insert_at_platform_<T>(list: &mut Vec<T>, mut index: i32, mut elem: T) -> Option<T> {
     crate::platform_std_core_list::insert_at(list, index, elem)
 }
 
-pub fn remove_range_platform<T>(list: &mut Vec<T>, mut from: i32, mut to: i32) -> Vec<T> {
+pub fn remove_range_platform_<T>(list: &mut Vec<T>, mut from: i32, mut to: i32) -> Vec<T> {
     crate::platform_std_core_list::remove_range(list, from, to)
 }
 
-pub fn swap__MutList_Int_Int<T>(list: &mut Vec<T>, mut i: i32, mut j: i32) -> crate::std_core_checked::Checked<bool> {
-    return { let __arg1 = crate::std_core_list::swap_at_platform::<T>(&mut *list, i, j); crate::std_core_checked::checked::<bool>(__arg1) };
+pub fn swap__MutList_Int_Int_<T>(list: &mut Vec<T>, mut i: i32, mut j: i32) -> crate::std_core_checked::Checked<bool> {
+    return { let __arg1__ = crate::std_core_list::swap_at_platform_::<T>(&mut *list, i, j); crate::std_core_checked::checked::<bool>(__arg1__) };
 }
 
-pub fn swap_at_platform<T>(list: &mut Vec<T>, mut i: i32, mut j: i32) -> bool {
+pub fn swap_at_platform_<T>(list: &mut Vec<T>, mut i: i32, mut j: i32) -> bool {
     crate::platform_std_core_list::swap_at(list, i, j)
 }
 
-pub fn drain<T, E: Clone>(e: &E, mut list: Vec<T>, each: &mut dyn FnMut(&E, T)) {
-    let mut m: Vec<T> = crate::std_core_list::into_mut_platform::<T>(list);
+pub fn drain<T, E: Clone>(e_: &E, mut list: Vec<T>, each: &mut dyn FnMut(&E, T)) {
+    let mut m: Vec<T> = crate::std_core_list::into_mut_platform_::<T>(list);
     crate::std_core_list::reverse::<T>(&mut m);
     loop {
-        if !((crate::std_core_list::size_platform::<T>(&m) > 0i32)) {
+        if !((crate::std_core_list::size_platform_::<T>(&m) > 0i32)) {
             break;
         };
-        { let __arg1 = {
-            let mut __pick1: Option<T> = crate::std_core_list::remove_last_platform::<T>(&mut m);
-            if __pick1.is_some() {
-                let mut __pick1_1 = __pick1.unwrap();
-                __pick1_1
+        { let __arg1__ = {
+            let mut __pick1_: Option<T> = crate::std_core_list::remove_last_platform_::<T>(&mut m);
+            if __pick1_.is_some() {
+                let mut __pick1__1_ = __pick1_.unwrap();
+                __pick1__1_
             } else {
-                panic!("salvo: unreachable at std.core.list:607:32")
+                panic!("salvo: unreachable at std.core.list:598:32")
             }
-        }; each(e, __arg1) };
+        }; each(e_, __arg1__) };
     }
-    crate::std_core_list::end_empty_platform::<T>(m);
+    crate::std_core_list::end_empty_platform_::<T>(m);
 }
 
-pub fn into_mut_platform<T>(mut list: Vec<T>) -> Vec<T> {
+pub fn into_mut_platform_<T>(mut list: Vec<T>) -> Vec<T> {
     crate::platform_std_core_list::into_mut(list)
 }
 
-pub fn end_empty_platform<T>(mut list: Vec<T>) {
+pub fn end_empty_platform_<T>(mut list: Vec<T>) {
     crate::platform_std_core_list::end_empty(list)
 }
 
-pub fn remove_last_platform<T>(list: &mut Vec<T>) -> Option<T> {
+pub fn remove_last_platform_<T>(list: &mut Vec<T>) -> Option<T> {
     crate::platform_std_core_list::remove_last(list)
 }
 
-pub fn first_platform<T>(list: &Vec<T>) -> Option<&T> {
-    crate::platform_std_core_list::first(list)
+pub fn first__List_<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>) -> Option<T::Place<usize>> {
+    return crate::std_core_list::get_platform_::<_, __M_>(list, 0i32);
 }
 
-pub fn first<T>(list: &Vec<T>) -> &T {
-    return {
-        let mut __pick2: Option<&T> = crate::std_core_list::get_platform::<T>(list, 0i32);
-        if __pick2.is_some() {
-            let mut __pick2_1 = __pick2.unwrap();
-            __pick2_1
-        } else {
-            panic!("salvo: unreachable at std.core.list:650:28")
-        }
-    };
+pub fn first__NonEmptyList_<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>) -> T::Place<usize> {
+    return crate::std_core_list::get_platform_::<_, __M_>(list, 0i32).expect("salvo: value is absent at std.core.list:643:28");
 }
 
-pub fn size_platform<T>(list: &Vec<T>) -> i32 {
+pub fn size_platform_<T>(list: &Vec<T>) -> i32 {
     crate::platform_std_core_list::size(list)
 }
 
-pub fn last<T>(list: &Vec<T>) -> Option<&T> {
-    return crate::std_core_list::get_platform::<T>(list, i32::wrapping_sub(crate::std_core_list::size_platform::<T>(list), 1i32));
+pub fn last<T: crate::seq::Placed<__M_>, __M_>(list: &Vec<T>) -> Option<T::Place<usize>> {
+    return crate::std_core_list::get_platform_::<_, __M_>(list, i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32));
 }
 
 pub fn is_empty<T>(list: &Vec<T>) -> bool {
-    return (crate::std_core_list::size_platform::<T>(list) == 0i32);
+    return (crate::std_core_list::size_platform_::<T>(list) == 0i32);
 }
 
 pub fn remove_front<T>(list: &mut Vec<T>, mut n: i32) -> Vec<T> {
-    return crate::std_core_list::remove_range_platform::<T>(&mut *list, 0i32, n);
+    return crate::std_core_list::remove_range_platform_::<T>(&mut *list, 0i32, n);
 }
 
 pub fn remove_back<T>(list: &mut Vec<T>, mut n: i32) -> Vec<T> {
-    let mut at: i32 = i32::wrapping_sub(crate::std_core_list::size_platform::<T>(&*list), n);
+    let mut at: i32 = i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(&*list), n);
     if (at < 0i32) {
         at = 0i32;
     };
-    return { let __arg1 = crate::std_core_list::size_platform::<T>(&*list); crate::std_core_list::remove_range_platform::<T>(&mut *list, at, __arg1) };
+    return { let __arg1__ = crate::std_core_list::size_platform_::<T>(&*list); crate::std_core_list::remove_range_platform_::<T>(&mut *list, at, __arg1__) };
 }
 
-pub fn remove_front_while<T, E: Clone>(e: &E, list: &mut Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<T> {
+pub fn remove_front_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<T> {
     let mut n: i32 = 0i32;
     loop {
-        if !(((n < crate::std_core_list::size_platform::<T>(&*list)) && keep(e, {
-            let mut __pick3: Option<&T> = crate::std_core_list::get_platform::<T>(&*list, n);
-            if __pick3.is_some() {
-                let mut __pick3_1 = __pick3.unwrap();
-                __pick3_1
+        if !(((n < crate::std_core_list::size_platform_::<T>(&*list)) && keep(e_, {
+            let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*list, n);
+            if __h1__.map(|__x_| &list[__x_]).is_some() {
+                let __h2__ = __h1__.expect("salvo: value is absent");
+                &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:720:50")
+                panic!("salvo: unreachable at std.core.list:713:50")
             }
         }))) {
             break;
         };
         n = i32::wrapping_add(n, 1i32);
     }
-    return crate::std_core_list::remove_range_platform::<T>(&mut *list, 0i32, n);
+    return crate::std_core_list::remove_range_platform_::<T>(&mut *list, 0i32, n);
 }
 
-pub fn remove_back_while<T, E: Clone>(e: &E, list: &mut Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<T> {
-    let mut at: i32 = crate::std_core_list::size_platform::<T>(&*list);
+pub fn remove_back_while<T, E: Clone>(e_: &E, list: &mut Vec<T>, keep: &mut dyn FnMut(&E, &T) -> bool) -> Vec<T> {
+    let mut at: i32 = crate::std_core_list::size_platform_::<T>(&*list);
     loop {
-        if !(((at > 0i32) && keep(e, {
-            let mut __pick4: Option<&T> = crate::std_core_list::get_platform::<T>(&*list, i32::wrapping_sub(at, 1i32));
-            if __pick4.is_some() {
-                let mut __pick4_1 = __pick4.unwrap();
-                __pick4_1
+        if !(((at > 0i32) && keep(e_, {
+            let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&*list, i32::wrapping_sub(at, 1i32));
+            if __h1__.map(|__x_| &list[__x_]).is_some() {
+                let __h2__ = __h1__.expect("salvo: value is absent");
+                &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:739:47")
+                panic!("salvo: unreachable at std.core.list:732:47")
             }
         }))) {
             break;
         };
         at = i32::wrapping_sub(at, 1i32);
     }
-    return { let __arg1 = crate::std_core_list::size_platform::<T>(&*list); crate::std_core_list::remove_range_platform::<T>(&mut *list, at, __arg1) };
+    return { let __arg3__ = crate::std_core_list::size_platform_::<T>(&*list); crate::std_core_list::remove_range_platform_::<T>(&mut *list, at, __arg3__) };
 }
 
-pub fn sub_list<T: Clone>(list: &Vec<T>, mut from: i32, mut to: i32, copy: &mut dyn FnMut(&T) -> T) -> Vec<T> {
-    let mut out: Vec<T> = vec![];
-    let mut i: i32 = from;
-    if (i < 0i32) {
-        i = 0i32;
-    };
-    loop {
-        if !(((i < to) && (i < crate::std_core_list::size_platform::<T>(list)))) {
-            break;
-        };
-        crate::std_core_list::add_platform::<T>(&mut out, copy({
-            let mut __pick5: Option<&T> = crate::std_core_list::get_platform::<T>(list, i);
-            if __pick5.is_some() {
-                let mut __pick5_1 = __pick5.unwrap();
-                __pick5_1
-            } else {
-                panic!("salvo: unreachable at std.core.list:769:39")
-            }
-        }));
-        i = i32::wrapping_add(i, 1i32);
-    }
-    return out;
+pub fn slice__List_<T: Clone>(list: &Vec<T>) -> &[T] {
+    return { let __r_ = crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:775:12"); &(list)[__r_.0..__r_.1] };
 }
 
-pub fn find_first<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
-    let mut __pass_1: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
+pub fn slice__MutList_<T: Clone>(list: &Vec<T>) -> (usize, usize) {
+    return crate::index::salvo_range(0i32, crate::std_core_list::size_platform_::<T>(list), (list).len(), "std.core.list:780:12");
+}
+
+pub fn find_first<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
     loop {
-        let mut __step_2: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass_1);
-        if matches!(__step_2, crate::unions::Union2::U1(_)) {
-            let mut __emitted_3 = match &__step_2 { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
-            let mut i: i32 = __emitted_3;
-            if pick(e, crate::std_core_list::get::<T>(list, i)) {
+        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+            let mut i: i32 = __emitted__3_;
+            if pick(e_, { let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] }) {
                 return Some(i);
             };
         } else {
@@ -531,14 +615,14 @@ pub fn find_first<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut
     return None;
 }
 
-pub fn find_last<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
-    let mut __pass_1: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
+pub fn find_last<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> Option<i32> {
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
     loop {
-        let mut __step_2: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass_1);
-        if matches!(__step_2, crate::unions::Union2::U1(_)) {
-            let mut __emitted_3 = match &__step_2 { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
-            let mut i: i32 = __emitted_3;
-            if pick(e, crate::std_core_list::get::<T>(list, i)) {
+        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+            let mut i: i32 = __emitted__3_;
+            if pick(e_, { let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] }) {
                 return Some(i);
             };
         } else {
@@ -549,13 +633,13 @@ pub fn find_last<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(
 }
 
 pub fn index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) -> bool) -> Option<i32> {
-    let mut __pass_1: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::indices::<T>(list);
     loop {
-        let mut __step_2: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass_1);
-        if matches!(__step_2, crate::unions::Union2::U1(_)) {
-            let mut __emitted_3 = match &__step_2 { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
-            let mut i: i32 = __emitted_3;
-            if eq(crate::std_core_list::get::<T>(list, i), elem) {
+        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+            let mut i: i32 = __emitted__3_;
+            if eq({ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] }, elem) {
                 return Some(i);
             };
         } else {
@@ -566,13 +650,13 @@ pub fn index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) ->
 }
 
 pub fn last_index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) -> bool) -> Option<i32> {
-    let mut __pass_1: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
+    let mut __pass__1_: crate::std_core_index::IndicesIter<'_, T> = crate::std_core_index::rev_indices::<T>(list);
     loop {
-        let mut __step_2: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass_1);
-        if matches!(__step_2, crate::unions::Union2::U1(_)) {
-            let mut __emitted_3 = match &__step_2 { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };
-            let mut i: i32 = __emitted_3;
-            if eq(crate::std_core_list::get::<T>(list, i), elem) {
+        let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_index::next(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match &__step__2_ { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
+            let mut i: i32 = __emitted__3_;
+            if eq({ let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(list, i); &list[__l1__] }, elem) {
                 return Some(i);
             };
         } else {
@@ -585,16 +669,16 @@ pub fn last_index_of<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &
 pub fn contains<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) -> bool) -> bool {
     let mut i: i32 = 0i32;
     loop {
-        if !((i < crate::std_core_list::size_platform::<T>(list))) {
+        if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
         if eq({
-            let mut __pick6: Option<&T> = crate::std_core_list::get_platform::<T>(list, i);
-            if __pick6.is_some() {
-                let mut __pick6_1 = __pick6.unwrap();
-                __pick6_1
+            let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(list, i);
+            if __h1__.map(|__x_| &list[__x_]).is_some() {
+                let __h2__ = __h1__.expect("salvo: value is absent");
+                &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:854:31")
+                panic!("salvo: unreachable at std.core.list:862:31")
             }
         }, elem) {
             return true;
@@ -604,23 +688,23 @@ pub fn contains<T: Clone>(list: &Vec<T>, elem: &T, eq: &mut dyn FnMut(&T, &T) ->
     return false;
 }
 
-pub fn any<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> bool {
-    return !((crate::std_core_list::find_first::<T, E>(e, list, &mut *pick)).is_none());
+pub fn any<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> bool {
+    return !((crate::std_core_list::find_first::<T, E>(e_, list, &mut *pick)).is_none());
 }
 
-pub fn all<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> bool {
+pub fn all<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> bool {
     let mut i: i32 = 0i32;
     loop {
-        if !((i < crate::std_core_list::size_platform::<T>(list))) {
+        if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
-        if !(pick(e, {
-            let mut __pick7: Option<&T> = crate::std_core_list::get_platform::<T>(list, i);
-            if __pick7.is_some() {
-                let mut __pick7_1 = __pick7.unwrap();
-                __pick7_1
+        if !(pick(e_, {
+            let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(list, i);
+            if __h1__.map(|__x_| &list[__x_]).is_some() {
+                let __h2__ = __h1__.expect("salvo: value is absent");
+                &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:882:34")
+                panic!("salvo: unreachable at std.core.list:890:34")
             }
         })) {
             return false;
@@ -630,20 +714,20 @@ pub fn all<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T
     return true;
 }
 
-pub fn count<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> i32 {
+pub fn count<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool) -> i32 {
     let mut n: i32 = 0i32;
     let mut i: i32 = 0i32;
     loop {
-        if !((i < crate::std_core_list::size_platform::<T>(list))) {
+        if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
-        if pick(e, {
-            let mut __pick8: Option<&T> = crate::std_core_list::get_platform::<T>(list, i);
-            if __pick8.is_some() {
-                let mut __pick8_1 = __pick8.unwrap();
-                __pick8_1
+        if pick(e_, {
+            let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(list, i);
+            if __h1__.map(|__x_| &list[__x_]).is_some() {
+                let __h2__ = __h1__.expect("salvo: value is absent");
+                &list[__h2__]
             } else {
-                panic!("salvo: unreachable at std.core.list:901:33")
+                panic!("salvo: unreachable at std.core.list:909:33")
             }
         }) {
             n = i32::wrapping_add(n, 1i32);
@@ -653,27 +737,19 @@ pub fn count<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, 
     return n;
 }
 
-pub fn partition<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool, copy: &mut dyn FnMut(&T) -> T) -> (Vec<T>, Vec<T>) {
+pub fn partition<T: Clone, E: Clone>(e_: &E, list: &Vec<T>, pick: &mut dyn FnMut(&E, &T) -> bool, copy: &mut dyn FnMut(&T) -> T) -> (Vec<T>, Vec<T>) {
     let mut yes: Vec<T> = vec![];
     let mut no: Vec<T> = vec![];
     let mut i: i32 = 0i32;
     loop {
-        if !((i < crate::std_core_list::size_platform::<T>(list))) {
+        if !((i < crate::std_core_list::size_platform_::<T>(list))) {
             break;
         };
-        let mut x: &T = {
-            let mut __pick9: Option<&T> = crate::std_core_list::get_platform::<T>(list, i);
-            if __pick9.is_some() {
-                let mut __pick9_1 = __pick9.unwrap();
-                __pick9_1
-            } else {
-                panic!("salvo: unreachable at std.core.list:926:33")
-            }
-        };
-        if pick(e, x) {
-            crate::std_core_list::add_platform::<T>(&mut yes, copy(x));
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(list, i).expect("salvo: value is absent at std.core.list:934:33");
+        if pick(e_, &list[__h1__]) {
+            crate::std_core_list::add_platform_::<T>(&mut yes, copy(&list[__h1__]));
         } else {
-            crate::std_core_list::add_platform::<T>(&mut no, copy(x));
+            crate::std_core_list::add_platform_::<T>(&mut no, copy(&list[__h1__]));
         };
         i = i32::wrapping_add(i, 1i32);
     }
@@ -682,12 +758,12 @@ pub fn partition<T: Clone, E: Clone>(e: &E, list: &Vec<T>, pick: &mut dyn FnMut(
 
 pub fn reverse<T>(list: &mut Vec<T>) {
     let mut i: i32 = 0i32;
-    let mut j: i32 = i32::wrapping_sub(crate::std_core_list::size_platform::<T>(&*list), 1i32);
+    let mut j: i32 = i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(&*list), 1i32);
     loop {
         if !((i < j)) {
             break;
         };
-        { let __arg1 = crate::std_core_list::swap__MutList_Int_Int::<T>(&mut *list, i, j); crate::std_core_checked::ignore::<bool>(__arg1) };
+        { let __arg1__ = crate::std_core_list::swap__MutList_Int_Int_::<T>(&mut *list, i, j); crate::std_core_checked::ignore::<bool>(__arg1__) };
         i = i32::wrapping_add(i, 1i32);
         j = i32::wrapping_sub(j, 1i32);
     }
@@ -698,45 +774,45 @@ pub fn iter<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListIter<'_, T> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ListIter<'s, T> {
-    pub items: &'s Vec<T>,
+pub struct ListIter<'s_, T> {
+    pub items: &'s_ Vec<T>,
     pub at: i32,
 }
 
-pub fn next__ListIter<'a, T: Clone>(p: &mut crate::std_core_list::ListIter<'a, T>) -> crate::unions::Union2<&'a T, crate::std_core_iterator::Finished> {
-    let mut elem: Option<&T> = crate::std_core_list::get_platform::<T>(p.items, p.at);
-    if elem.is_none() {
+pub fn next__ListIter_<'a_, T: Clone>(p: &mut crate::std_core_list::ListIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
+    let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
+    if __h1__.map(|__x_| &p.items[__x_]).is_none() {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_add(p.at, 1i32);
-    let mut elem_1 = elem.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(elem_1));
+    let __h2__ = __h1__.expect("salvo: value is absent");
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(&p.items[__h2__]));
 }
 
 pub fn reversed<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListReversedIter<'_, T> {
-    return crate::std_core_list::ListReversedIter { items: list, at: i32::wrapping_sub(crate::std_core_list::size_platform::<T>(list), 1i32) };
+    return crate::std_core_list::ListReversedIter { items: list, at: i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32) };
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ListReversedIter<'s, T> {
-    pub items: &'s Vec<T>,
+pub struct ListReversedIter<'s_, T> {
+    pub items: &'s_ Vec<T>,
     pub at: i32,
 }
 
-pub fn next__ListReversedIter<'a, T: Clone>(p: &mut crate::std_core_list::ListReversedIter<'a, T>) -> crate::unions::Union2<&'a T, crate::std_core_iterator::Finished> {
-    let mut elem: Option<&T> = crate::std_core_list::get_platform::<T>(p.items, p.at);
-    if elem.is_none() {
+pub fn next__ListReversedIter_<'a_, T: Clone>(p: &mut crate::std_core_list::ListReversedIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
+    let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
+    if __h1__.map(|__x_| &p.items[__x_]).is_none() {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_sub(p.at, 1i32);
-    let mut elem_1 = elem.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(elem_1));
+    let __h2__ = __h1__.expect("salvo: value is absent");
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(&p.items[__h2__]));
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Enumerated<'s, T> {
+pub struct Enumerated<'s_, T> {
     pub index: i32,
-    pub elem: &'s T,
+    pub elem: &'s_ T,
 }
 
 pub fn enumerate<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListEnumerateIter<'_, T> {
@@ -744,25 +820,25 @@ pub fn enumerate<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListEnumerate
 }
 
 pub fn enumerate_rev<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListEnumerateIter<'_, T> {
-    return crate::std_core_list::ListEnumerateIter { items: list, at: i32::wrapping_sub(crate::std_core_list::size_platform::<T>(list), 1i32), step: i32::wrapping_neg(1i32) };
+    return crate::std_core_list::ListEnumerateIter { items: list, at: i32::wrapping_sub(crate::std_core_list::size_platform_::<T>(list), 1i32), step: i32::wrapping_neg(1i32) };
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ListEnumerateIter<'s, T> {
-    pub items: &'s Vec<T>,
+pub struct ListEnumerateIter<'s_, T> {
+    pub items: &'s_ Vec<T>,
     pub at: i32,
     pub step: i32,
 }
 
-pub fn next__ListEnumerateIter<'a, T: Clone>(p: &mut crate::std_core_list::ListEnumerateIter<'a, T>) -> crate::unions::Union2<crate::std_core_list::Enumerated<'a, T>, crate::std_core_iterator::Finished> {
-    let mut elem: Option<&T> = crate::std_core_list::get_platform::<T>(p.items, p.at);
-    if elem.is_none() {
+pub fn next__ListEnumerateIter_<'a_, T: Clone>(p: &mut crate::std_core_list::ListEnumerateIter<'a_, T>) -> crate::unions::Union2<crate::std_core_list::Enumerated<'a_, T>, crate::std_core_iterator::Finished> {
+    let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
+    if __h1__.map(|__x_| &p.items[__x_]).is_none() {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     let mut index: i32 = p.at;
     p.at = i32::wrapping_add(p.at, p.step);
-    let mut elem_1 = elem.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_list::Enumerated<'_, T>>(crate::std_core_list::Enumerated { index: index, elem: elem_1 }));
+    let __h2__ = __h1__.expect("salvo: value is absent");
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<crate::std_core_list::Enumerated<'_, T>>(crate::std_core_list::Enumerated { index: index, elem: &p.items[__h2__] }));
 }
 
 pub fn to_str<T: Clone>(list: &Vec<T>, to_str: &mut dyn FnMut(&T) -> String) -> String {
@@ -770,71 +846,71 @@ pub fn to_str<T: Clone>(list: &Vec<T>, to_str: &mut dyn FnMut(&T) -> String) -> 
     let mut i: i32 = 0i32;
     for mut x in list.iter() {
         if (i > 0i32) {
-            crate::std_core_string::append_platform(&mut out, &String::from(", "));
+            crate::std_core_string::append_platform_(&mut out, &String::from(", "));
         };
-        crate::std_core_string::append_platform(&mut out, &to_str(x));
+        crate::std_core_string::append_platform_(&mut out, &to_str(x));
         i = i32::wrapping_add(i, 1i32);
     }
-    crate::std_core_string::append_platform(&mut out, &String::from("]"));
+    crate::std_core_string::append_platform_(&mut out, &String::from("]"));
     return out;
 }
 
-pub fn sort_by_platform<T: Clone>(list: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
+pub fn sort_by_platform_<T: Clone>(list: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
     let mut cmp = cmp;
     crate::platform_std_core_list::sort_by(list, &mut cmp)
 }
 
-pub fn insert_sorted_by_platform<T: Clone>(list: &mut Vec<T>, mut elem: T, cmp: &mut dyn FnMut(&T, &T) -> i32) {
+pub fn insert_sorted_by_platform_<T: Clone>(list: &mut Vec<T>, mut elem: T, cmp: &mut dyn FnMut(&T, &T) -> i32) {
     let mut cmp = cmp;
     crate::platform_std_core_list::insert_sorted_by(list, elem, &mut cmp)
 }
 
-pub fn search_sorted_by_platform<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
+pub fn search_sorted_by_platform_<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
     let mut cmp = cmp;
     crate::platform_std_core_list::search_sorted_by(list, elem, &mut cmp)
 }
 
 pub fn sort<T: Clone>(list: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
-    return crate::std_core_list::sort_by_platform::<T>(list, &mut *cmp);
+    return crate::std_core_list::sort_by_platform_::<T>(list, &mut *cmp);
 }
 
 pub fn mut_sort<T: Clone>(list: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
-    return crate::std_core_list::sort_by_platform::<T>(list, &mut *cmp);
+    return crate::std_core_list::sort_by_platform_::<T>(list, &mut *cmp);
 }
 
 pub fn add_sorted<T: Clone>(list: &mut Vec<T>, mut elem: T, cmp: &mut dyn FnMut(&T, &T) -> i32) {
-    crate::std_core_list::insert_sorted_by_platform::<T>(&mut *list, elem, &mut *cmp);
+    crate::std_core_list::insert_sorted_by_platform_::<T>(&mut *list, elem, &mut *cmp);
 }
 
 pub fn binary_search<T: Clone>(list: &Vec<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
     let mut found: i32 = {
-        let mut __pick10: Option<i32> = crate::std_core_list::search_sorted_by_platform::<T>(list, elem, &mut *cmp);
-        if __pick10.is_some() {
-            let mut __pick10_1 = __pick10.unwrap();
-            __pick10_1
+        let mut __pick9_: Option<i32> = crate::std_core_list::search_sorted_by_platform_::<T>(list, elem, &mut *cmp);
+        if __pick9_.is_some() {
+            let mut __pick9__1_ = __pick9_.unwrap();
+            __pick9__1_
         } else {
             return None;
         }
     };
-    if crate::std_core_index::Idx__Int_qualifies::<Vec<T>>(found, list, &mut |__a0: &Vec<T>| crate::std_core_list::size_platform(__a0)) {
+    if crate::std_core_index::Idx__Int_qualifies_::<Vec<T>>(found, list, &mut |__a0_: &Vec<T>| crate::std_core_list::size_platform_(__a0_)) {
         return Some(found);
     };
     return None;
 }
 
 pub fn eq<T: Clone>(a: &Vec<T>, b: &Vec<T>, eq: &mut dyn FnMut(&T, &T) -> bool) -> bool {
-    if (crate::std_core_list::size_platform::<T>(a) != crate::std_core_list::size_platform::<T>(b)) {
+    if (crate::std_core_list::size_platform_::<T>(a) != crate::std_core_list::size_platform_::<T>(b)) {
         return false;
     };
-    let mut __pass_1: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
+    let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
     loop {
-        let mut __step_2: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter(&mut __pass_1);
-        if matches!(__step_2, crate::unions::Union2::U1(_)) {
-            let mut __emitted_3 = match __step_2 { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-            let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted_3;
+        let mut __step__2_: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted__3_;
             let mut j: i32 = p.index;
-            if crate::std_core_index::Idx__Int_qualifies::<Vec<T>>(j, b, &mut |__a0: &Vec<T>| crate::std_core_list::size_platform(__a0)) {
-                if !(eq(p.elem, crate::std_core_list::get::<T>(b, j))) {
+            if crate::std_core_index::Idx__Int_qualifies_::<Vec<T>>(j, b, &mut |__a0_: &Vec<T>| crate::std_core_list::size_platform_(__a0_)) {
+                if !(eq(p.elem, { let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(b, j); &b[__l1__] })) {
                     return false;
                 };
             };
@@ -846,15 +922,15 @@ pub fn eq<T: Clone>(a: &Vec<T>, b: &Vec<T>, eq: &mut dyn FnMut(&T, &T) -> bool) 
 }
 
 pub fn cmp<T: Clone>(a: &Vec<T>, b: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> i32 {
-    let mut __pass_1: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
+    let mut __pass__1_: crate::std_core_list::ListEnumerateIter<'_, T> = crate::std_core_list::enumerate::<T>(a);
     loop {
-        let mut __step_2: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter(&mut __pass_1);
-        if matches!(__step_2, crate::unions::Union2::U1(_)) {
-            let mut __emitted_3 = match __step_2 { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
-            let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted_3;
+        let mut __step__2_: crate::unions::Union2<crate::std_core_list::Enumerated<'_, T>, crate::std_core_iterator::Finished> = crate::std_core_list::next__ListEnumerateIter_(&mut __pass__1_);
+        if matches!(__step__2_, crate::unions::Union2::U1(_)) {
+            let mut __emitted__3_ = match __step__2_ { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
+            let mut p: crate::std_core_list::Enumerated<'_, T> = __emitted__3_;
             let mut j: i32 = p.index;
-            if crate::std_core_index::Idx__Int_qualifies::<Vec<T>>(j, b, &mut |__a0: &Vec<T>| crate::std_core_list::size_platform(__a0)) {
-                let mut c: i32 = cmp(p.elem, crate::std_core_list::get::<T>(b, j));
+            if crate::std_core_index::Idx__Int_qualifies_::<Vec<T>>(j, b, &mut |__a0_: &Vec<T>| crate::std_core_list::size_platform_(__a0_)) {
+                let mut c: i32 = cmp(p.elem, { let __l1__ = crate::std_core_list::get::<_, crate::seq::Owned>(b, j); &b[__l1__] });
                 if (c != 0i32) {
                     return c;
                 };
@@ -865,7 +941,7 @@ pub fn cmp<T: Clone>(a: &Vec<T>, b: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32)
             break;
         };
     }
-    if (crate::std_core_list::size_platform::<T>(a) < crate::std_core_list::size_platform::<T>(b)) {
+    if (crate::std_core_list::size_platform_::<T>(a) < crate::std_core_list::size_platform_::<T>(b)) {
         return i32::wrapping_neg(1i32);
     };
     return 0i32;
@@ -873,13 +949,13 @@ pub fn cmp<T: Clone>(a: &Vec<T>, b: &Vec<T>, cmp: &mut dyn FnMut(&T, &T) -> i32)
 
 // ===== std/core/nonempty.rs =====
 
-pub fn NonEmpty_qualifies<T>(value: &T, size: &mut dyn FnMut(&T) -> i32) -> bool {
+pub fn NonEmpty_qualifies_<T>(value: &T, size: &mut dyn FnMut(&T) -> i32) -> bool {
     return (size(value) > 0i32);
 }
 
 // ===== std/core/string.rs =====
 use crate::std_core_iterator::Finished;
-use crate::std_core_list::add_platform;
+use crate::std_core_list::add_platform_;
 use crate::std_core_iterator::emitted;
 use crate::std_core_iterator::finished;
 use crate::std_core_list::remove_back;
@@ -887,117 +963,117 @@ use crate::std_core_list::remove_back;
 
 /// [platform-type] The host's `Str`.
 pub use crate::platform_std_core_string::Str;
-const _: fn() = || { fn __contract<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract::<Str>(); };
-const _: fn() = || { fn __each(x: &Str) -> impl Iterator<Item = char> + '_ { crate::platform_std_core_string::each(x).map(|e| e.clone()) } let _ = __each; };
+const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Str>(); };
+const _: fn() = || { fn __each_(x: &Str) -> impl Iterator<Item = char> + '_ { crate::platform_std_core_string::each(x).map(|e| e.clone()) } let _ = __each_; };
 
 pub fn Mut_Str(mut parts: Vec<String>) -> String {
-    let mut out: String = crate::std_core_string::empty_str_platform();
+    let mut out: String = crate::std_core_string::empty_str_platform_();
     for mut part in parts.iter().cloned() {
-        crate::std_core_string::append_platform(&mut out, &part);
+        crate::std_core_string::append_platform_(&mut out, &part);
     }
     return out;
 }
 
-pub fn empty_str_platform() -> String {
+pub fn empty_str_platform_() -> String {
     crate::platform_std_core_string::empty_str()
 }
 
-pub fn size_platform(str: &String) -> i32 {
+pub fn size_platform_(str: &str) -> i32 {
     crate::platform_std_core_string::size(str)
 }
 
-pub fn byte_size_platform(str: &String) -> i64 {
+pub fn byte_size_platform_(str: &str) -> i64 {
     crate::platform_std_core_string::byte_size(str)
 }
 
-pub fn char_at_platform(str: &String, mut index: i32) -> Option<char> {
+pub fn char_at_platform_(str: &str, mut index: i32) -> Option<char> {
     crate::platform_std_core_string::char_at(str, index)
 }
 
-pub fn char_at(str: &String, mut index: i32) -> char {
-    let mut char: Option<char> = crate::std_core_string::char_at_platform(str, index);
-    if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:166:5") };
-    let mut char_1 = char.unwrap();
-    return char_1;
+pub fn char_at(str: &str, mut index: i32) -> char {
+    let mut char: Option<char> = crate::std_core_string::char_at_platform_(str, index);
+    if !(char.is_some()) { panic!("salvo: assertion failed at std.core.string:167:5") };
+    let mut char__1_ = char.unwrap();
+    return char__1_;
 }
 
-pub fn iter(str: &String) -> crate::std_core_string::StrIter<'_> {
+pub fn iter(str: &str) -> crate::std_core_string::StrIter<'_> {
     return crate::std_core_string::StrIter { text: str, at: 0i32 };
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct StrIter<'s> {
-    pub text: &'s String,
+pub struct StrIter<'s_> {
+    pub text: &'s_ str,
     pub at: i32,
 }
 
 pub fn next(p: &mut crate::std_core_string::StrIter<'_>) -> crate::unions::Union2<char, crate::std_core_iterator::Finished> {
-    let mut chr: Option<char> = crate::std_core_string::char_at_platform(p.text, p.at);
+    let mut chr: Option<char> = crate::std_core_string::char_at_platform_(p.text, p.at);
     if chr.is_none() {
         return crate::unions::Union2::U2(crate::std_core_iterator::finished());
     };
     p.at = i32::wrapping_add(p.at, 1i32);
-    let mut chr_1 = chr.unwrap();
-    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<char>(chr_1));
+    let mut chr__1_ = chr.unwrap();
+    return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<char>(chr__1_));
 }
 
-pub fn split_platform(str: &String, sep: &String) -> Vec<String> {
+pub fn split_platform_(str: &str, sep: &str) -> Vec<String> {
     crate::platform_std_core_string::split(str, sep)
 }
 
-pub fn index_of_platform(str: &String, needle: &String) -> Option<i32> {
+pub fn index_of_platform_(str: &str, needle: &str) -> Option<i32> {
     crate::platform_std_core_string::index_of(str, needle)
 }
 
-pub fn index_of(str: &String, needle: &String, mut from: i32) -> Option<i32> {
-    return crate::std_core_string::index_of_from_platform(str, needle, from);
+pub fn index_of(str: &str, needle: &str, mut from: i32) -> Option<i32> {
+    return crate::std_core_string::index_of_from_platform_(str, needle, from);
 }
 
-pub fn index_of_from_platform(str: &String, needle: &String, mut from: i32) -> Option<i32> {
+pub fn index_of_from_platform_(str: &str, needle: &str, mut from: i32) -> Option<i32> {
     crate::platform_std_core_string::index_of_from(str, needle, from)
 }
 
-pub fn last_index_of_platform(str: &String, needle: &String) -> Option<i32> {
+pub fn last_index_of_platform_(str: &str, needle: &str) -> Option<i32> {
     crate::platform_std_core_string::last_index_of(str, needle)
 }
 
-pub fn replace_platform(str: &String, from: &String, to: &String) -> String {
+pub fn replace_platform_(str: &str, from: &str, to: &str) -> String {
     crate::platform_std_core_string::replace(str, from, to)
 }
 
-pub fn trim_start_platform(str: &String) -> String {
+pub fn trim_start_platform_(str: &str) -> String {
     crate::platform_std_core_string::trim_start(str)
 }
 
-pub fn trim_end_platform(str: &String) -> String {
+pub fn trim_end_platform_(str: &str) -> String {
     crate::platform_std_core_string::trim_end(str)
 }
 
-pub fn contains_platform(str: &String, needle: &String) -> bool {
+pub fn contains_platform_(str: &str, needle: &str) -> bool {
     crate::platform_std_core_string::contains(str, needle)
 }
 
-pub fn starts_with_platform(str: &String, prefix: &String) -> bool {
+pub fn starts_with_platform_(str: &str, prefix: &str) -> bool {
     crate::platform_std_core_string::starts_with(str, prefix)
 }
 
-pub fn ends_with_platform(str: &String, suffix: &String) -> bool {
+pub fn ends_with_platform_(str: &str, suffix: &str) -> bool {
     crate::platform_std_core_string::ends_with(str, suffix)
 }
 
-pub fn trim_platform(str: &String) -> String {
+pub fn trim_platform_(str: &str) -> String {
     crate::platform_std_core_string::trim(str)
 }
 
-pub fn trim_prefix_platform(str: &String, prefix: &String) -> String {
+pub fn trim_prefix_platform_(str: &str, prefix: &str) -> String {
     crate::platform_std_core_string::trim_prefix(str, prefix)
 }
 
-pub fn trim_suffix_platform(str: &String, suffix: &String) -> String {
+pub fn trim_suffix_platform_(str: &str, suffix: &str) -> String {
     crate::platform_std_core_string::trim_suffix(str, suffix)
 }
 
-pub fn substr_platform(str: &String, mut start: i32, mut end: i32) -> Option<String> {
+pub fn substr_platform_(str: &str, mut start: i32, mut end: i32) -> Option<&str> {
     crate::platform_std_core_string::substr(str, start, end)
 }
 
@@ -1007,60 +1083,60 @@ pub struct Span {
     pub end: i32,
 }
 
-impl crate::wire::__Wire for Span {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.start, out);
-        crate::wire::__Wire::__enc(&self.end, out);
+impl crate::wire::__Wire_ for Span {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.start, out);
+        crate::wire::__Wire_::__enc_(&self.end, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            start: crate::wire::__Wire::__dec(r)?,
-            end: crate::wire::__Wire::__dec(r)?,
+            start: crate::wire::__Wire_::__dec_(r)?,
+            end: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }
 
-pub fn SpanOf__Span_qualifies(span: &crate::std_core_string::Span, str: &String) -> bool {
-    return (((span.start >= 0i32) && (span.start <= span.end)) && (span.end <= crate::std_core_string::size_platform(str)));
+pub fn SpanOf__Span_qualifies_(span: &crate::std_core_string::Span, str: &str) -> bool {
+    return (((span.start >= 0i32) && (span.start <= span.end)) && (span.end <= crate::std_core_string::size_platform_(str)));
 }
 
-pub fn substr(str: &String, at: &crate::std_core_string::Span) -> String {
+pub fn substr<'a_>(str: &'a_ str, at: &crate::std_core_string::Span) -> &'a_ str {
     return {
-        let mut __pick1: Option<String> = crate::std_core_string::substr_platform(str, at.start, at.end);
-        if __pick1.is_some() {
-            let mut __pick1_1 = __pick1.unwrap();
-            __pick1_1
+        let mut __pick1_: Option<&str> = crate::std_core_string::substr_platform_(str, at.start, at.end);
+        if __pick1_.is_some() {
+            let mut __pick1__1_ = __pick1_.unwrap();
+            __pick1__1_
         } else {
-            panic!("salvo: unreachable at std.core.string:351:45")
+            panic!("salvo: unreachable at std.core.string:362:45")
         }
     };
 }
 
-pub fn to_upper_platform(str: &String) -> String {
+pub fn to_upper_platform_(str: &str) -> String {
     crate::platform_std_core_string::to_upper(str)
 }
 
-pub fn to_lower_platform(str: &String) -> String {
+pub fn to_lower_platform_(str: &str) -> String {
     crate::platform_std_core_string::to_lower(str)
 }
 
-pub fn join_platform(parts: &Vec<String>, sep: &String) -> String {
+pub fn join_platform_(parts: &Vec<String>, sep: &str) -> String {
     crate::platform_std_core_string::join(parts, sep)
 }
 
-pub fn parse_int_platform(str: &String) -> Option<i32> {
+pub fn parse_int_platform_(str: &str) -> Option<i32> {
     crate::platform_std_core_string::parse_int(str)
 }
 
-pub fn parse_long_platform(str: &String) -> Option<i64> {
+pub fn parse_long_platform_(str: &str) -> Option<i64> {
     crate::platform_std_core_string::parse_long(str)
 }
 
-pub fn parse_double_platform(str: &String) -> Option<f64> {
+pub fn parse_double_platform_(str: &str) -> Option<f64> {
     crate::platform_std_core_string::parse_double(str)
 }
 
-pub fn parse_bool(str: &String) -> Option<bool> {
+pub fn parse_bool(str: &str) -> Option<bool> {
     if (&str[..] == &String::from("true")[..]) {
         return Some(true);
     };
@@ -1070,95 +1146,95 @@ pub fn parse_bool(str: &String) -> Option<bool> {
     return None;
 }
 
-pub fn from_str__Str_StrOpt(s: &String) -> Option<String> {
-    return Some((s).clone());
+pub fn from_str__Str_StrOpt_(s: &str) -> Option<String> {
+    return Some((s).to_string());
 }
 
-pub fn from_str__Str_IntOpt(s: &String) -> Option<i32> {
-    return crate::std_core_string::parse_int_platform(s);
+pub fn from_str__Str_IntOpt_(s: &str) -> Option<i32> {
+    return crate::std_core_string::parse_int_platform_(s);
 }
 
-pub fn from_str__Str_LongOpt(s: &String) -> Option<i64> {
-    return crate::std_core_string::parse_long_platform(s);
+pub fn from_str__Str_LongOpt_(s: &str) -> Option<i64> {
+    return crate::std_core_string::parse_long_platform_(s);
 }
 
-pub fn from_str__Str_DoubleOpt(s: &String) -> Option<f64> {
-    return crate::std_core_string::parse_double_platform(s);
+pub fn from_str__Str_DoubleOpt_(s: &str) -> Option<f64> {
+    return crate::std_core_string::parse_double_platform_(s);
 }
 
-pub fn from_str__Str_BoolOpt(s: &String) -> Option<bool> {
+pub fn from_str__Str_BoolOpt_(s: &str) -> Option<bool> {
     return crate::std_core_string::parse_bool(s);
 }
 
-pub fn append_platform(str: &mut String, text: &String) {
+pub fn append_platform_(str: &mut String, text: &str) {
     crate::platform_std_core_string::append(str, text)
 }
 
 pub fn append(str: &mut String, mut char: char) {
-    crate::std_core_string::append_char_platform(&mut *str, char);
+    crate::std_core_string::append_char_platform_(&mut *str, char);
 }
 
-pub fn append_char_platform(str: &mut String, mut char: char) {
+pub fn append_char_platform_(str: &mut String, mut char: char) {
     crate::platform_std_core_string::append_char(str, char)
 }
 
-pub fn set_platform(str: &mut String, mut index: i32, mut chr: char) -> bool {
+pub fn set_platform_(str: &mut String, mut index: i32, mut chr: char) -> bool {
     crate::platform_std_core_string::set(str, index, chr)
 }
 
-pub fn clear_platform(str: &mut String) {
+pub fn clear_platform_(str: &mut String) {
     crate::platform_std_core_string::clear(str)
 }
 
-pub fn is_empty(str: &String) -> bool {
-    return (crate::std_core_string::size_platform(str) == 0i32);
+pub fn is_empty(str: &str) -> bool {
+    return (crate::std_core_string::size_platform_(str) == 0i32);
 }
 
-pub fn repeat(str: &String, mut n: i32) -> String {
+pub fn repeat(str: &str, mut n: i32) -> String {
     let mut out: String = crate::std_core_string::Mut_Str(vec![]);
     let mut i: i32 = 0i32;
     loop {
         if !((i < n)) {
             break;
         };
-        crate::std_core_string::append_platform(&mut out, str);
+        crate::std_core_string::append_platform_(&mut out, str);
         i = i32::wrapping_add(i, 1i32);
     }
     return out;
 }
 
-pub fn lines(str: &String) -> Vec<String> {
-    let mut parts: Vec<String> = crate::std_core_string::split_platform(str, &String::from("\n"));
-    if ((crate::std_core_list::size_platform::<String>(&parts) > 1i32) && crate::std_core_string::ends_with_platform(str, &String::from("\n"))) {
+pub fn lines(str: &str) -> Vec<String> {
+    let mut parts: Vec<String> = crate::std_core_string::split_platform_(str, &String::from("\n"));
+    if ((crate::std_core_list::size_platform_::<String>(&parts) > 1i32) && crate::std_core_string::ends_with_platform_(str, &String::from("\n"))) {
         let mut _end: Vec<String> = crate::std_core_list::remove_back::<String>(&mut parts, 1i32);
     };
     let mut out: Vec<String> = vec![];
     for mut p in parts.iter() {
-        crate::std_core_list::add_platform::<String>(&mut out, crate::std_core_string::trim_suffix_platform(p, &String::from("\r")));
+        crate::std_core_list::add_platform_::<String>(&mut out, crate::std_core_string::trim_suffix_platform_(p, &String::from("\r")));
     }
     return out;
 }
 
-pub fn split_once(str: &String, sep: &String) -> Option<(String, String)> {
-    let mut at: Option<i32> = crate::std_core_string::index_of_platform(str, sep);
+pub fn split_once(str: &str, sep: &str) -> Option<(String, String)> {
+    let mut at: Option<i32> = crate::std_core_string::index_of_platform_(str, sep);
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick2: Option<String> = crate::std_core_string::substr_platform(str, 0i32, i);
-            if __pick2.is_some() {
-                let mut __pick2_1 = __pick2.unwrap();
-                __pick2_1
+            let mut __pick2_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
+            if __pick2_.is_some() {
+                let mut __pick2__1_ = __pick2_.unwrap();
+                (__pick2__1_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         let mut after: String = {
-            let mut __pick3: Option<String> = crate::std_core_string::substr_platform(str, i32::wrapping_add(i, crate::std_core_string::size_platform(sep)), crate::std_core_string::size_platform(str));
-            if __pick3.is_some() {
-                let mut __pick3_2 = __pick3.unwrap();
-                __pick3_2
+            let mut __pick3_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
+            if __pick3_.is_some() {
+                let mut __pick3__2_ = __pick3_.unwrap();
+                (__pick3__2_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         return Some((before, after));
@@ -1166,26 +1242,26 @@ pub fn split_once(str: &String, sep: &String) -> Option<(String, String)> {
     return None;
 }
 
-pub fn split_last(str: &String, sep: &String) -> Option<(String, String)> {
-    let mut at: Option<i32> = crate::std_core_string::last_index_of_platform(str, sep);
+pub fn split_last(str: &str, sep: &str) -> Option<(String, String)> {
+    let mut at: Option<i32> = crate::std_core_string::last_index_of_platform_(str, sep);
     if at.is_some() {
         let mut i = at.unwrap();
         let mut before: String = {
-            let mut __pick4: Option<String> = crate::std_core_string::substr_platform(str, 0i32, i);
-            if __pick4.is_some() {
-                let mut __pick4_1 = __pick4.unwrap();
-                __pick4_1
+            let mut __pick4_: Option<&str> = crate::std_core_string::substr_platform_(str, 0i32, i);
+            if __pick4_.is_some() {
+                let mut __pick4__1_ = __pick4_.unwrap();
+                (__pick4__1_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         let mut after: String = {
-            let mut __pick5: Option<String> = crate::std_core_string::substr_platform(str, i32::wrapping_add(i, crate::std_core_string::size_platform(sep)), crate::std_core_string::size_platform(str));
-            if __pick5.is_some() {
-                let mut __pick5_2 = __pick5.unwrap();
-                __pick5_2
+            let mut __pick5_: Option<&str> = crate::std_core_string::substr_platform_(str, i32::wrapping_add(i, crate::std_core_string::size_platform_(sep)), crate::std_core_string::size_platform_(str));
+            if __pick5_.is_some() {
+                let mut __pick5__2_ = __pick5_.unwrap();
+                (__pick5__2_).to_string()
             } else {
-                String::from("")
+                ("").to_string()
             }
         };
         return Some((before, after));
@@ -1197,6 +1273,10 @@ pub fn split_last(str: &String, sep: &String) -> Option<(String, String)> {
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "seq.rs"]
+pub mod seq;
+#[path = "index.rs"]
+pub mod index;
 #[path = "hosttime.rs"]
 pub mod hosttime;
 #[path = "wire.rs"]
@@ -1227,55 +1307,55 @@ pub mod platform_std_core_list;
 pub mod platform_std_core_string;
 
 use crate::std_core_console::Console;
-use crate::std_core_list::List__T_TArray;
-use crate::std_core_list::get_platform;
-use crate::std_core_console::println__Str;
-use crate::std_core_list::size_platform;
+use crate::std_core_list::List__T_TArray_;
+use crate::std_core_list::get_platform_;
+use crate::std_core_console::println__Str_;
+use crate::std_core_list::size_platform_;
 
 
-pub trait __Stateless_Random<T>: Send + Sync {
+pub trait __Stateless_Random_<T>: Send + Sync {
     fn next_random(&self) -> T;
 }
 
-pub trait __Stateful_Random<T>: Send {
+pub trait __Stateful_Random_<T>: Send {
     fn next_random(&mut self) -> T;
 }
 
 pub struct Random<T: 'static> {
-    inner: __Inner_Random<T>,
+    inner: __Inner_Random_<T>,
 }
 
-pub enum __Inner_Random<T: 'static> {
-    Shared(std::sync::Arc<dyn __Stateless_Random<T>>),
-    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Random<T>>>),
+pub enum __Inner_Random_<T: 'static> {
+    Shared(std::sync::Arc<dyn __Stateless_Random_<T>>),
+    Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Random_<T>>>),
 }
 
 impl<T: 'static> Clone for Random<T> {
     fn clone(&self) -> Self {
         Self { inner: match &self.inner {
-            __Inner_Random::Shared(h) => __Inner_Random::Shared(h.clone()),
-            __Inner_Random::Locked(h) => __Inner_Random::Locked(h.clone()),
+            __Inner_Random_::Shared(h) => __Inner_Random_::Shared(h.clone()),
+            __Inner_Random_::Locked(h) => __Inner_Random_::Locked(h.clone()),
         } }
     }
 }
 
 impl<T: 'static> Random<T> {
-    pub fn shared<__H: __Stateless_Random<T> + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Random::Shared(std::sync::Arc::new(inner)) }
+    pub fn shared<__H_: __Stateless_Random_<T> + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Random_::Shared(std::sync::Arc::new(inner)) }
     }
-    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Random<T>>) -> Self {
-        Self { inner: __Inner_Random::Shared(inner) }
+    pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Random_<T>>) -> Self {
+        Self { inner: __Inner_Random_::Shared(inner) }
     }
-    pub fn locked<__H: __Stateful_Random<T> + 'static>(inner: __H) -> Self {
-        Self { inner: __Inner_Random::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
+    pub fn locked<__H_: __Stateful_Random_<T> + 'static>(inner: __H_) -> Self {
+        Self { inner: __Inner_Random_::Locked(std::sync::Arc::new(std::sync::Mutex::new(inner))) }
     }
-    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Random<T>>>) -> Self {
-        Self { inner: __Inner_Random::Locked(inner) }
+    pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Random_<T>>>) -> Self {
+        Self { inner: __Inner_Random_::Locked(inner) }
     }
     pub fn next_random(&self) -> T {
         match &self.inner {
-            __Inner_Random::Shared(h) => h.next_random(),
-            __Inner_Random::Locked(h) => h.lock().unwrap().next_random(),
+            __Inner_Random_::Shared(h) => h.next_random(),
+            __Inner_Random_::Locked(h) => h.lock().unwrap().next_random(),
         }
     }
 }
@@ -1296,65 +1376,57 @@ impl<T: Clone + Send + Sync + 'static> CyclicRandom<T> {
     }
 }
 
-impl<T: Clone + Send + Sync + 'static> crate::__Stateful_Random<T> for CyclicRandom<T> {
+impl<T: Clone + Send + Sync + 'static> crate::__Stateful_Random_<T> for CyclicRandom<T> {
     fn next_random(&mut self) -> T {
-        let mut value: &T = {
-            let mut __pick1: Option<&T> = crate::std_core_list::get_platform::<T>(&self.values, i32::wrapping_rem(self.i, crate::std_core_list::size_platform::<T>(&self.values)));
-            if __pick1.is_some() {
-                let mut __pick1_1 = __pick1.unwrap();
-                __pick1_1
-            } else {
-                panic!("salvo: unreachable at main:12:55")
-            }
-        };
+        let __h1__: usize = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&self.values, i32::wrapping_rem(self.i, crate::std_core_list::size_platform_::<T>(&self.values))).expect("salvo: value is absent at main:12:55");
         self.i = i32::wrapping_add(self.i, 1i32);
-        return (self.copy)(value);
+        return (self.copy)(&self.values[__h1__]);
     }
 }
 
-pub fn draw(random: &crate::Random<i32>, random__1: &crate::Random<String>, console: &crate::std_core_console::Console) {
-    let mut n: i32 = random.next_random();
-    let mut s: String = random__1.next_random();
-    crate::std_core_console::println__Str(console, &format!("{}: {}", s, n));
+pub fn draw(random_: &crate::Random<i32>, random_1_: &crate::Random<String>, console_: &crate::std_core_console::Console) {
+    let mut n: i32 = random_.next_random();
+    let mut s: String = random_1_.next_random();
+    crate::std_core_console::println__Str_(console_, &format!("{}: {}", s, n));
 }
 
-pub fn lucky_number(random: &crate::Random<i32>) -> i32 {
-    return random.next_random();
+pub fn lucky_number(random_: &crate::Random<i32>) -> i32 {
+    return random_.next_random();
 }
 
 pub fn main() {
-    let mut __use_1: crate::std_core_console::__Platform_StdConsole = crate::std_core_console::__Platform_StdConsole::new();
-    let __handle_2 = crate::std_core_console::Console::shared(__use_1);
-    let mut __use_3: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray::<i32>(10i32, vec![20i32, 30i32]), move |__a0: &i32| *__a0);
-    let __handle_4 = crate::Random::locked(__use_3);
-    let mut __use_5: crate::CyclicRandom<String> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray::<String>(String::from("a"), vec![String::from("b")]), move |__a0: &String| (__a0).clone());
-    let __handle_6 = crate::Random::locked(__use_5);
-    crate::draw(&__handle_4, &__handle_6, &__handle_2);
-    crate::draw(&__handle_4, &__handle_6, &__handle_2);
-    crate::std_core_console::println__Str(&__handle_2, &format!("lucky: {}", __handle_4.next_random()));
-    crate::std_core_console::println__Str(&__handle_2, &format!("again: {}", crate::lucky_number(&__handle_4)));
+    let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
+    let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
+    let mut __use__3_: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray_::<i32>(10i32, vec![20i32, 30i32]), move |__a0_: &i32| *__a0_);
+    let __handle__4_ = crate::Random::locked(__use__3_);
+    let mut __use__5_: crate::CyclicRandom<String> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray_::<String>(String::from("a"), vec![String::from("b")]), move |__a0_: &String| (__a0_).to_string());
+    let __handle__6_ = crate::Random::locked(__use__5_);
+    crate::draw(&__handle__4_, &__handle__6_, &__handle__2_);
+    crate::draw(&__handle__4_, &__handle__6_, &__handle__2_);
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("lucky: {}", __handle__4_.next_random()));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("again: {}", crate::lucky_number(&__handle__4_)));
 }
 
 // ===== unions/union2.rs =====
 // Generated by the Salvo compiler: enums for union types.
 
-impl<T1: crate::wire::__Wire, T2: crate::wire::__Wire> crate::wire::__Wire for Union2<T1, T2> {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl<T1: crate::wire::__Wire_, T2: crate::wire::__Wire_> crate::wire::__Wire_ for Union2<T1, T2> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             Union2::U1(v) => {
                 out.push(0);
-                crate::wire::__Wire::__enc(v, out);
+                crate::wire::__Wire_::__enc_(v, out);
             }
             Union2::U2(v) => {
                 out.push(1);
-                crate::wire::__Wire::__enc(v, out);
+                crate::wire::__Wire_::__enc_(v, out);
             }
         }
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         match r.u8()? {
-            0 => Some(Union2::U1(crate::wire::__Wire::__dec(r)?)),
-            1 => Some(Union2::U2(crate::wire::__Wire::__dec(r)?)),
+            0 => Some(Union2::U1(crate::wire::__Wire_::__dec_(r)?)),
+            1 => Some(Union2::U2(crate::wire::__Wire_::__dec_(r)?)),
             _ => None,
         }
     }
@@ -1403,12 +1475,6 @@ impl<T1, T2> Union2<T1, T2> {
             Union2::U2(v) => Union2::U2(v),
         }
     }
-    pub fn to_str(&self, f1: &mut dyn FnMut(&T1) -> String, f2: &mut dyn FnMut(&T2) -> String) -> String {
-        match self {
-            Union2::U1(v) => f1(v),
-            Union2::U2(v) => f2(v),
-        }
-    }
 }
 
 impl<T1, T2> std::fmt::Display for Union2<T1, T2>
@@ -1438,19 +1504,19 @@ pub use union2::*;
 // reads the same bytes, which is what lets the two share a group; the
 // encoding is stated once, in `salvo-core`'s `wire.rs`, and implemented here
 // twice. Struct, union and message codecs are *generated* by the emitter
-// beside their declarations as `impl __Wire`.
+// beside their declarations as `impl __Wire_`.
 //
 // Every integer is big-endian; every length is a `u32`; an optional is a
 // presence byte; a union is a tag byte holding the arm's declared index.
 // Decoding is total: a malformed input answers `None` rather than panicking,
 // and `salvo_decode` refuses trailing bytes so a frame is exactly one value.
 
-pub struct __Reader<'a> {
+pub struct __Reader_<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
-impl<'a> __Reader<'a> {
+impl<'a> __Reader_<'a> {
     pub fn new(data: &'a [u8]) -> Self {
         Self { data, pos: 0 }
     }
@@ -1496,33 +1562,33 @@ impl<'a> __Reader<'a> {
     }
 }
 
-pub trait __Wire: Sized {
-    fn __enc(&self, out: &mut Vec<u8>);
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self>;
+pub trait __Wire_: Sized {
+    fn __enc_(&self, out: &mut Vec<u8>);
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self>;
 }
 
 /// `encode(value)`: the whole value, as one frame.
-pub fn salvo_encode<T: __Wire>(v: &T) -> Vec<u8> {
+pub fn salvo_encode<T: __Wire_>(v: &T) -> Vec<u8> {
     let mut out = Vec::new();
-    v.__enc(&mut out);
+    v.__enc_(&mut out);
     out
 }
 
 /// `decode<T>(bytes)`: `None` on a malformed input, including trailing bytes.
-pub fn salvo_decode<T: __Wire>(data: &[u8]) -> Option<T> {
-    let mut r = __Reader::new(data);
-    let v = T::__dec(&mut r)?;
+pub fn salvo_decode<T: __Wire_>(data: &[u8]) -> Option<T> {
+    let mut r = __Reader_::new(data);
+    let v = T::__dec_(&mut r)?;
     if !r.done() {
         return None;
     }
     Some(v)
 }
 
-impl __Wire for bool {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for bool {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.push(u8::from(*self));
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         match r.u8()? {
             0 => Some(false),
             1 => Some(true),
@@ -1531,66 +1597,66 @@ impl __Wire for bool {
     }
 }
 
-impl __Wire for u8 {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for u8 {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.push(*self);
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         r.u8()
     }
 }
 
-impl __Wire for i32 {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for i32 {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_be_bytes());
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         r.u32().map(|v| v as i32)
     }
 }
 
-impl __Wire for i64 {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for i64 {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_be_bytes());
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         r.u64().map(|v| v as i64)
     }
 }
 
-impl __Wire for f32 {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for f32 {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_bits().to_be_bytes());
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         r.u32().map(f32::from_bits)
     }
 }
 
-impl __Wire for f64 {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for f64 {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.to_bits().to_be_bytes());
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         r.u64().map(f64::from_bits)
     }
 }
 
-impl __Wire for char {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for char {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(*self as u32).to_be_bytes());
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         char::from_u32(r.u32()?)
     }
 }
 
-impl __Wire for String {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl __Wire_ for String {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.len() as u32).to_be_bytes());
         out.extend_from_slice(self.as_bytes());
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         let n = r.len()?;
         let b = r.take(n)?;
         String::from_utf8(b.to_vec()).ok()
@@ -1598,9 +1664,9 @@ impl __Wire for String {
 }
 
 /// `None` (the unit type) is nothing on the wire.
-impl __Wire for () {
-    fn __enc(&self, _out: &mut Vec<u8>) {}
-    fn __dec(_r: &mut __Reader<'_>) -> Option<Self> {
+impl __Wire_ for () {
+    fn __enc_(&self, _out: &mut Vec<u8>) {}
+    fn __dec_(_r: &mut __Reader_<'_>) -> Option<Self> {
         Some(())
     }
 }
@@ -1608,62 +1674,510 @@ impl __Wire for () {
 /// A `List<T>`, an array, and `Bytes` alike: a count then the elements —
 /// `Bytes` being `Vec<u8>`, whose elements are one byte each, so the two
 /// readings of `Vec<u8>` agree byte for byte.
-impl<T: __Wire> __Wire for Vec<T> {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl<T: __Wire_> __Wire_ for Vec<T> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&(self.len() as u32).to_be_bytes());
         for v in self {
-            v.__enc(out);
+            v.__enc_(out);
         }
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         let n = r.len()?;
         let mut out = Vec::with_capacity(n);
         for _ in 0..n {
-            out.push(T::__dec(r)?);
+            out.push(T::__dec_(r)?);
         }
         Some(out)
     }
 }
 
 /// An optional — `T?`, or any union with a `None` arm — is a presence byte.
-impl<T: __Wire> __Wire for Option<T> {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl<T: __Wire_> __Wire_ for Option<T> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         match self {
             None => out.push(0),
             Some(v) => {
                 out.push(1);
-                v.__enc(out);
+                v.__enc_(out);
             }
         }
     }
-    fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
         match r.u8()? {
             0 => Some(None),
-            1 => Some(Some(T::__dec(r)?)),
+            1 => Some(Some(T::__dec_(r)?)),
             _ => None,
         }
     }
 }
 
-macro_rules! __wire_tuple {
+macro_rules! __wire_tuple_ {
     ($($name:ident $idx:tt),+) => {
-        impl<$($name: __Wire),+> __Wire for ($($name,)+) {
-            fn __enc(&self, out: &mut Vec<u8>) {
-                $(self.$idx.__enc(out);)+
+        impl<$($name: __Wire_),+> __Wire_ for ($($name,)+) {
+            fn __enc_(&self, out: &mut Vec<u8>) {
+                $(self.$idx.__enc_(out);)+
             }
-            fn __dec(r: &mut __Reader<'_>) -> Option<Self> {
-                Some(($($name::__dec(r)?,)+))
+            fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
+                Some(($($name::__dec_(r)?,)+))
             }
         }
     };
 }
-__wire_tuple!(A 0, B 1);
-__wire_tuple!(A 0, B 1, C 2);
-__wire_tuple!(A 0, B 1, C 2, D 3);
-__wire_tuple!(A 0, B 1, C 2, D 3, E 4);
-__wire_tuple!(A 0, B 1, C 2, D 3, E 4, F 5);
-__wire_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
-__wire_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+__wire_tuple_!(A 0, B 1);
+__wire_tuple_!(A 0, B 1, C 2);
+__wire_tuple_!(A 0, B 1, C 2, D 3);
+__wire_tuple_!(A 0, B 1, C 2, D 3, E 4);
+__wire_tuple_!(A 0, B 1, C 2, D 3, E 4, F 5);
+__wire_tuple_!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+__wire_tuple_!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+
+// ===== index.rs =====
+// Generated by the Salvo compiler: the array subscript.
+
+/// [col-index-trap] [rs-index-trap] A subscript out of range is Salvo's
+/// trap, not the host's: `xs[i]` on an array (a `Vec`) indexes by
+/// `SalvoIx(i, at)`, which checks the position and panics with
+/// `salvo: index out of range at <module>:<line>:<col>`, the text Kotlin's
+/// `salvoIx` throws [assert-trap]. A negative index is converted to a huge
+/// position first, so it is out of range too.
+///
+/// `Vec`'s own `Index` impl is generic over `SliceIndex`, which `SalvoIx`
+/// does not implement, so coherence lets this one stand beside it; a
+/// `&Vec` and a `&mut Vec` reach it by auto-deref.
+#[derive(Clone, Copy, Debug)]
+pub struct SalvoIx(pub usize, pub &'static str);
+
+/// Two subscripts are one position when their indices are (a split borrow
+/// compares them), wherever they were written.
+impl PartialEq for SalvoIx {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl From<SalvoIx> for usize {
+    fn from(i: SalvoIx) -> usize {
+        i.0
+    }
+}
+
+impl<T> std::ops::Index<SalvoIx> for Vec<T> {
+    type Output = T;
+    fn index(&self, i: SalvoIx) -> &T {
+        match self.get(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {}", i.1),
+        }
+    }
+}
+
+impl<T> std::ops::IndexMut<SalvoIx> for Vec<T> {
+    fn index_mut(&mut self, i: SalvoIx) -> &mut T {
+        let at = i.1;
+        match self.get_mut(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {at}"),
+        }
+    }
+}
+
+/// [col-slice] A slice indexes as the `Vec` it views does.
+impl<T> std::ops::Index<SalvoIx> for [T] {
+    type Output = T;
+    fn index(&self, i: SalvoIx) -> &T {
+        match self.get(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {}", i.1),
+        }
+    }
+}
+
+impl<T> std::ops::IndexMut<SalvoIx> for [T] {
+    fn index_mut(&mut self, i: SalvoIx) -> &mut T {
+        let at = i.1;
+        match self.get_mut(i.0) {
+            Some(x) => x,
+            None => panic!("salvo: index out of range at {at}"),
+        }
+    }
+}
+
+/// [col-slice] [col-index-trap] The run `from..to` of a container of `len`
+/// elements, as its bounds: `0 <= from <= to <= len`, or the subscript's
+/// trap, the text Kotlin's `salvoSlice` throws.
+pub fn salvo_range(from: i32, to: i32, len: usize, at: &'static str) -> (usize, usize) {
+    if from < 0 || to < from || to as usize > len {
+        panic!("salvo: index out of range at {at}");
+    }
+    (from as usize, to as usize)
+}
+
+/// [col-slice] [proj-disjoint] Whether two slices share no element: an empty
+/// one shares none, and otherwise their address ranges must not overlap
+/// (slices of different allocations never do). Kotlin compares the backing
+/// list's identity and the bounds, which agrees for every element type with
+/// a size; a zero-sized element has no addresses to compare.
+pub fn salvo_disjoint<T>(a: &[T], b: &[T]) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return true;
+    }
+    let (ra, rb) = (a.as_ptr_range(), b.as_ptr_range());
+    ra.end <= rb.start || rb.end <= ra.start
+}
+
+/// [col-slice] Two runs of one container, both writable: split where they
+/// part. Overlapping runs are what a `Disjoint` proof ruled out, so they trap.
+pub fn salvo_split_ranges<'a, T>(xs: &'a mut [T], a: (usize, usize), b: (usize, usize), at: &str) -> (&'a mut [T], &'a mut [T]) {
+    if a.0 == a.1 {
+        return (&mut [], &mut xs[b.0..b.1]);
+    }
+    if b.0 == b.1 {
+        return (&mut xs[a.0..a.1], &mut []);
+    }
+    if a.1 <= b.0 {
+        let (l, r) = xs.split_at_mut(b.0);
+        (&mut l[a.0..a.1], &mut r[..b.1 - b.0])
+    } else if b.1 <= a.0 {
+        let (l, r) = xs.split_at_mut(a.0);
+        (&mut r[..a.1 - a.0], &mut l[b.0..b.1])
+    } else {
+        if at.is_empty() {
+            panic!("salvo: two handles to one element")
+        }
+        panic!("salvo: two handles to one element at {at}")
+    }
+}
+
+/// [col-slice] Exchanges two elements, each index checked as a subscript is.
+pub fn salvo_swap<T>(xs: &mut [T], i: i32, j: i32, at: &'static str) {
+    let n = xs.len();
+    if i < 0 || j < 0 || i as usize >= n || j as usize >= n {
+        panic!("salvo: index out of range at {at}");
+    }
+    xs.swap(i as usize, j as usize);
+}
+
+/// [col-slice] A stable sort in place by a Salvo comparator. A merge sort
+/// of its own rather than `sort_by`, which may panic on a comparator that is
+/// not a total order; this one, like Kotlin's `sortWith`, only reorders.
+pub fn salvo_sort_by<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i32) {
+    let n = items.len();
+    if n < 2 {
+        return;
+    }
+    let mid = n / 2;
+    salvo_sort_by(&mut items[..mid], cmp);
+    salvo_sort_by(&mut items[mid..], cmp);
+    let left: Vec<T> = items[..mid].to_vec();
+    let right: Vec<T> = items[mid..].to_vec();
+    let (mut i, mut j, mut k) = (0, 0, 0);
+    while i < left.len() && j < right.len() {
+        if cmp(&right[j], &left[i]) < 0 {
+            items[k] = Clone::clone(&right[j]);
+            j += 1;
+        } else {
+            items[k] = Clone::clone(&left[i]);
+            i += 1;
+        }
+        k += 1;
+    }
+    while i < left.len() {
+        items[k] = Clone::clone(&left[i]);
+        i += 1;
+        k += 1;
+    }
+    while j < right.len() {
+        items[k] = Clone::clone(&right[j]);
+        j += 1;
+        k += 1;
+    }
+}
+
+// ===== seq.rs =====
+// Generated by the Salvo compiler: sequence helpers. (`List`'s operations are
+// host code in std's `platform/core/list.rs` since 2026-10-04.)
+
+/// [rs-elem-mut] Two `&mut` elements of one `Vec` at once — the rendering
+/// of a call taking two mutable element handles the checker proved apart
+/// (`Distinct`, [fate-elem-distinct]): one `split_at_mut` at the higher index,
+/// one element out of each half. `i != j` is checker-guaranteed; `None`
+/// when either index is out of range, so the caller's `.expect` carries
+/// the same message and timing as a single handle's `!`.
+pub fn salvo_pair_mut<T>(xs: &mut [T], i: usize, j: usize) -> Option<(&mut T, &mut T)> {
+    if i == j || i >= xs.len() || j >= xs.len() {
+        return None;
+    }
+    if i < j {
+        let (lo, hi) = xs.split_at_mut(j);
+        Some((&mut lo[i], &mut hi[0]))
+    } else {
+        let (lo, hi) = xs.split_at_mut(i);
+        Some((&mut hi[0], &mut lo[j]))
+    }
+}
+
+/// [rs-path] [rs-canbe-proj] An element held in a way only the holder and
+/// its root `C` know: an owned value or a borrow (root `()`), or a position
+/// into `C`. Code generic over how its elements are held (a fn over
+/// `List<T in ?root>`) reads each through it, its root alongside. Both results are tied to
+/// the holder as well as the root, so a holder that owns its element
+/// answers it too.
+pub trait Proj<C: ?Sized, E: ?Sized> {
+    /// The element, for reading.
+    fn elem<'a>(&'a self, c: &'a C) -> &'a E;
+}
+
+/// [rs-canbe-proj] An element that may also be written through its holder.
+pub trait ProjMut<C: ?Sized, E: ?Sized>: Proj<C, E> {
+    /// The element, for writing.
+    fn elem_mut<'a>(&'a mut self, c: &'a mut C) -> &'a mut E;
+}
+
+/// [rs-path] A projection into a container `C` yielding an element `E`:
+/// what a position `in c` *is* on Rust. A path type implements it once
+/// per (container, element) pair, so code generic over the container
+/// resolves a handle it knows only as `P: Path<C, E>`.
+pub trait Path<C: ?Sized, E: ?Sized>: ProjMut<C, E> + Copy + PartialEq {
+    /// The place, for writing.
+    fn resolve<'a>(&self, c: &'a mut C) -> &'a mut E;
+    /// The place, for reading: a position is data, so the borrow is the
+    /// root's alone.
+    fn resolve_ref<'a>(&self, c: &'a C) -> &'a E;
+    /// Two distinct places in one container at once, split where their
+    /// paths diverge; `None` when they are one place.
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut C) -> Option<(&'a mut E, &'a mut E)>;
+}
+
+/// [rs-view] The path from the place a fn's view result names (its
+/// parameter) to the view's root, erased to its positions: an enum path's
+/// variant first, then each position (a run's two bounds). A view struct
+/// answered over a field of its root carries one per root slot, so the
+/// caller (or a fn value's) resolves the view there. It is how the view was
+/// answered, not what it views: any two are equal.
+#[derive(Clone, Copy, Debug)]
+pub struct Root {
+    n: usize,
+    v: [usize; 8],
+}
+
+impl Root {
+    /// No positions: the whole parameter, or a path of fields alone.
+    pub const NONE: Root = Root { n: 0, v: [0; 8] };
+
+    pub fn of(xs: &[usize]) -> Root {
+        assert!(xs.len() <= 8, "salvo: a view's path holds more than 8 positions");
+        let mut v = [0; 8];
+        v[..xs.len()].copy_from_slice(xs);
+        Root { n: xs.len(), v }
+    }
+
+    pub fn at(self, i: usize) -> usize {
+        assert!(i < self.n, "salvo: a view's path read past its positions");
+        self.v[i]
+    }
+}
+
+impl PartialEq for Root {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Root {}
+
+impl std::hash::Hash for Root {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
+/// [rs-proj-partial] A read-only projection held by a value that can stay
+/// partly usable after a change to one of its roots (a mixed value, a
+/// value over several roots): its position in its list root, re-resolved
+/// at each read, or a constant. The root comes from where the value is
+/// known, never from the position, so a change to another root leaves it
+/// readable.
+pub enum At<B: ?Sized + 'static> {
+    Ix(usize),
+    Const(&'static B),
+}
+
+impl<B: ?Sized + 'static> At<B> {
+    /// The value, read in its root.
+    pub fn of<'a, E: std::borrow::Borrow<B>>(self, root: &'a [E]) -> &'a B {
+        match self {
+            At::Ix(i) => root[i].borrow(),
+            At::Const(c) => c,
+        }
+    }
+}
+
+impl<B: ?Sized + 'static> Clone for At<B> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<B: ?Sized + 'static> Copy for At<B> {}
+
+impl<B: ?Sized + 'static> std::fmt::Debug for At<B> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            At::Ix(i) => write!(f, "At::Ix({i})"),
+            At::Const(_) => write!(f, "At::Const"),
+        }
+    }
+}
+
+/// [rs-proj-partial] The position in its list root of the element a borrow
+/// of the element's own type points at: its index, from the two addresses
+/// (no element is read). Traps when it points outside the root.
+pub fn index_in<E>(root: &[E], e: &E) -> usize {
+    let size = std::mem::size_of::<E>();
+    if size == 0 {
+        return 0;
+    }
+    let base = root.as_ptr() as usize;
+    let at = e as *const E as usize;
+    let off = at.wrapping_sub(base);
+    let i = off / size;
+    assert!(at >= base && off % size == 0 && i < root.len(), "salvo: a projection outside its root");
+    i
+}
+
+/// [rs-iter-place] An empty list of `list`'s element type, for a walk held
+/// apart from the list it walks to view between steps (allocates nothing).
+pub fn nil_of<E>(_: &Vec<E>) -> Vec<E> {
+    Vec::new()
+}
+
+/// [rs-proj-partial] The position in its list root of the element a borrow
+/// of what the element holds (`&str` of a `String`) points at, found by
+/// identity. Traps when no element holds it.
+pub fn index_of<B: ?Sized, E: std::borrow::Borrow<B>>(root: &[E], b: &B) -> usize {
+    root.iter().position(|e| std::ptr::eq(e.borrow(), b)).expect("salvo: a projection outside its root")
+}
+
+/// [rs-canbe-proj] An owned value, or a borrow (`E = &X`), is its own
+/// element, with nothing for a root.
+impl<E> Proj<(), E> for E {
+    fn elem<'a>(&'a self, _: &'a ()) -> &'a E {
+        self
+    }
+}
+
+impl<E> ProjMut<(), E> for E {
+    fn elem_mut<'a>(&'a mut self, _: &'a mut ()) -> &'a mut E {
+        self
+    }
+}
+
+/// [rs-path] A position in a list is its index.
+impl<E> Proj<Vec<E>, E> for usize {
+    fn elem<'a>(&'a self, c: &'a Vec<E>) -> &'a E {
+        &c[*self]
+    }
+}
+
+impl<E> ProjMut<Vec<E>, E> for usize {
+    fn elem_mut<'a>(&'a mut self, c: &'a mut Vec<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+}
+
+impl<E> Path<Vec<E>, E> for usize {
+    fn resolve<'a>(&self, c: &'a mut Vec<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+    fn resolve_ref<'a>(&self, c: &'a Vec<E>) -> &'a E {
+        &c[*self]
+    }
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut Vec<E>) -> Option<(&'a mut E, &'a mut E)> {
+        if self == other {
+            return None;
+        }
+        Some(salvo_pair_mut(&mut c[..], *self, *other).expect("salvo: a position out of its list"))
+    }
+}
+
+/// [rs-path] A position in a deque is its index, front first.
+impl<E> Proj<std::collections::VecDeque<E>, E> for usize {
+    fn elem<'a>(&'a self, c: &'a std::collections::VecDeque<E>) -> &'a E {
+        &c[*self]
+    }
+}
+
+impl<E> ProjMut<std::collections::VecDeque<E>, E> for usize {
+    fn elem_mut<'a>(&'a mut self, c: &'a mut std::collections::VecDeque<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+}
+
+impl<E> Path<std::collections::VecDeque<E>, E> for usize {
+    fn resolve<'a>(&self, c: &'a mut std::collections::VecDeque<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+    fn resolve_ref<'a>(&self, c: &'a std::collections::VecDeque<E>) -> &'a E {
+        &c[*self]
+    }
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut std::collections::VecDeque<E>) -> Option<(&'a mut E, &'a mut E)> {
+        if self == other {
+            return None;
+        }
+        Some(salvo_pair_mut(c.make_contiguous(), *self, *other).expect("salvo: a position out of its deque"))
+    }
+}
+
+/// [rs-place] The marker for an element its container owns: its place in
+/// the container is the path into it.
+pub struct Owned;
+
+/// [rs-place] The marker for an element that is itself a place or a copy
+/// (a borrow `&X`, a position, a Copy scalar): its place in the container
+/// collapses to the element.
+pub struct Stored;
+
+/// [rs-place] How a generic body holds a place of its `T` in one of its own
+/// parameters (`T in xs`), chosen at each call by the marker `M`. A
+/// place is data (`Copy`, borrowing nothing), so a body may write its
+/// container while it holds one.
+pub trait Placed<M>: Sized {
+    /// The place of an element reached by the path `P`.
+    type Place<P: Copy>: Copy;
+    /// The place of the element at `p` in `c`.
+    fn place_in<C: ?Sized, P: Path<C, Self>>(c: &C, p: P) -> Self::Place<P>;
+    /// The element a place names, for reading.
+    fn read<'b, C: ?Sized, P: Path<C, Self>>(c: &'b C, at: &'b Self::Place<P>) -> &'b Self;
+    /// The element a place names, written through `f`.
+    fn write<C: ?Sized, P: Path<C, Self>, R>(c: &mut C, at: Self::Place<P>, f: impl FnOnce(&mut Self) -> R) -> R;
+}
+
+/// [rs-place] An owned element's place is the path into its container.
+impl<E> Placed<Owned> for E {
+    type Place<P: Copy> = P;
+    fn place_in<C: ?Sized, P: Path<C, E>>(_: &C, p: P) -> P {
+        p
+    }
+    fn read<'b, C: ?Sized, P: Path<C, E>>(c: &'b C, at: &'b P) -> &'b E {
+        at.resolve_ref(c)
+    }
+    fn write<C: ?Sized, P: Path<C, E>, R>(c: &mut C, at: P, f: impl FnOnce(&mut E) -> R) -> R {
+        f(at.resolve(c))
+    }
+}
+
+/// [rs-place] A stored place or copy is its own place: the element itself.
+impl<X: Copy> Placed<Stored> for X {
+    type Place<P: Copy> = X;
+    fn place_in<C: ?Sized, P: Path<C, X>>(c: &C, p: P) -> X {
+        *p.resolve_ref(c)
+    }
+    fn read<'b, C: ?Sized, P: Path<C, X>>(_: &'b C, at: &'b X) -> &'b X {
+        at
+    }
+    fn write<C: ?Sized, P: Path<C, X>, R>(_: &mut C, at: X, f: impl FnOnce(&mut X) -> R) -> R {
+        let mut x = at;
+        f(&mut x)
+    }
+}
 
 // ===== hosttime.rs =====
 // Generated by the Salvo compiler: the two clock readings std's `time`
@@ -1710,12 +2224,12 @@ impl StdConsole {
 }
 
 impl crate::std_core_console::ConsolePlatformSync for StdConsole {
-    fn print(&self, message: &String) {
+    fn print(&self, message: &str) {
         let mut out = std::io::stdout().lock();
         let _ = out.write_all(message.as_bytes());
     }
 
-    fn printerr(&self, message: &String) {
+    fn printerr(&self, message: &str) {
         let mut err = std::io::stderr().lock();
         let _ = err.write_all(message.as_bytes());
     }
@@ -1760,17 +2274,16 @@ pub fn into_each<T>(list: List<T>) -> std::vec::IntoIter<T> {
     list.into_iter()
 }
 
-pub fn get<T>(list: &List<T>, index: i32) -> Option<&T> {
-    if index < 0 { None } else { list.get(index as usize) }
+// [rs-host-abi] [rs-place] `get`'s locator answers the element's place, as
+// a Salvo locator over `List<T>` does: the index, through `Placed` (the
+// stored position itself when the list holds places).
+pub fn get<T: crate::seq::Placed<M>, M>(list: &List<T>, index: i32) -> Option<T::Place<usize>> {
+    if index >= 0 && (index as usize) < list.len() { Some(T::place_in(list, index as usize)) } else { None }
 }
 
 // [col-idx] The total read: the index was proven in range.
-pub fn get_at<T>(list: &List<T>, index: i32) -> &T {
-    &list[index as usize]
-}
-
-pub fn first<T>(list: &List<T>) -> Option<&T> {
-    list.first()
+pub fn get_at<T: crate::seq::Placed<M>, M>(list: &List<T>, index: i32) -> T::Place<usize> {
+    T::place_in(list, index as usize)
 }
 
 pub fn size<T>(list: &List<T>) -> i32 {
@@ -1841,35 +2354,88 @@ pub fn end_empty<T>(list: List<T>) {
 }
 
 // A stable sort, in the language's ordering, of a copy.
+//
+// [backend-parity] A merge sort written out, the same as the Kotlin one, so
+// an ordering that is no total order (a `NaN` ties with everything) sorts the
+// same on both backends; the host's own sort may order such a list its own
+// way, or panic.
 pub fn sort_by<T: Clone>(list: &List<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> List<T> {
     let mut out = list.clone();
-    out.sort_by(|a, b| cmp(a, b).cmp(&0));
+    merge_sort(&mut out, cmp);
     out
 }
 
-// A **lower bound**: an equal run is entered from the front, so both backends
-// land on the same index.
+fn merge_sort<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i32) {
+    let n = items.len();
+    if n < 2 {
+        return;
+    }
+    let mid = n / 2;
+    merge_sort(&mut items[..mid], cmp);
+    merge_sort(&mut items[mid..], cmp);
+    let left: Vec<T> = items[..mid].to_vec();
+    let right: Vec<T> = items[mid..].to_vec();
+    let (mut i, mut j, mut k) = (0, 0, 0);
+    while i < left.len() && j < right.len() {
+        if cmp(&right[j], &left[i]) < 0 {
+            items[k] = right[j].clone();
+            j += 1;
+        } else {
+            items[k] = left[i].clone();
+            i += 1;
+        }
+        k += 1;
+    }
+    while i < left.len() {
+        items[k] = left[i].clone();
+        i += 1;
+        k += 1;
+    }
+    while j < right.len() {
+        items[k] = right[j].clone();
+        j += 1;
+        k += 1;
+    }
+}
+
+// A **lower bound**: an equal run is entered from the front, and the probes
+// are the Kotlin `lowerBound`'s, so both backends land on the same index
+// under any ordering.
+fn lower_bound<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> usize {
+    let (mut lo, mut hi) = (0usize, list.len());
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if cmp(&list[mid], elem) < 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
 pub fn insert_sorted_by<T>(list: &mut List<T>, elem: T, cmp: &mut dyn FnMut(&T, &T) -> i32) {
-    let at = list.partition_point(|x| cmp(x, &elem) < 0);
+    let at = lower_bound(list, &elem, cmp);
     list.insert(at, elem);
 }
 
 // Lower bound, then a tie in the same ordering [col-membership].
 pub fn search_sorted_by<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
-    let at = list.partition_point(|x| cmp(x, elem) < 0);
+    let at = lower_bound(list, elem, cmp);
     if at < list.len() && cmp(&list[at], elem) == 0 { Some(at as i32) } else { None }
 }
 
 // ===== platform/std/core/string.rs =====
 // [platform-value-type] std's string, for `std.core.string`'s
 // `platform type Str canbe Mut` (ROADMAP 0.7). A `Str` is a `String`, and so
-// is a `Mut Str`, passed as `&mut`. Indices count characters, not bytes.
+// is a `Mut Str`, passed as `&mut`; a borrowed `Str` is a `&str`, which a
+// slice of one is too [rs-str-borrow]. Indices count characters, not bytes.
 
 pub type Str = String;
 pub type MutStr = String;
 
 // [platform-iterable] The host's loop over a string: its characters.
-pub fn each(str: &String) -> std::str::Chars<'_> {
+pub fn each(str: &str) -> std::str::Chars<'_> {
     str.chars()
 }
 
@@ -1877,20 +2443,20 @@ pub fn empty_str() -> MutStr {
     String::new()
 }
 
-pub fn size(str: &String) -> i32 {
+pub fn size(str: &str) -> i32 {
     str.chars().count() as i32
 }
 
 // The UTF-8 byte count, which the filesystem's offsets are in [fs-token].
-pub fn byte_size(str: &String) -> i64 {
+pub fn byte_size(str: &str) -> i64 {
     str.len() as i64
 }
 
-pub fn char_at(str: &String, index: i32) -> Option<char> {
+pub fn char_at(str: &str, index: i32) -> Option<char> {
     if index < 0 { None } else { str.chars().nth(index as usize) }
 }
 
-pub fn split(str: &String, sep: &String) -> Vec<String> {
+pub fn split(str: &str, sep: &str) -> Vec<String> {
     str.split(&sep[..]).map(|p| p.to_string()).collect()
 }
 
@@ -1898,12 +2464,12 @@ fn chars_before(s: &str, byte: usize) -> i32 {
     s[..byte].chars().count() as i32
 }
 
-pub fn index_of(str: &String, needle: &String) -> Option<i32> {
+pub fn index_of(str: &str, needle: &str) -> Option<i32> {
     str.find(&needle[..]).map(|b| chars_before(str, b))
 }
 
 // [str-search] From a character offset; below 0 is the start.
-pub fn index_of_from(str: &String, needle: &String, from: i32) -> Option<i32> {
+pub fn index_of_from(str: &str, needle: &str, from: i32) -> Option<i32> {
     let from = from.max(0) as usize;
     if from > str.chars().count() {
         return None;
@@ -1912,75 +2478,82 @@ pub fn index_of_from(str: &String, needle: &String, from: i32) -> Option<i32> {
     str[start..].find(&needle[..]).map(|k| chars_before(str, start + k))
 }
 
-pub fn last_index_of(str: &String, needle: &String) -> Option<i32> {
+pub fn last_index_of(str: &str, needle: &str) -> Option<i32> {
     str.rfind(&needle[..]).map(|b| chars_before(str, b))
 }
 
-pub fn replace(str: &String, from: &String, to: &String) -> String {
+pub fn replace(str: &str, from: &str, to: &str) -> String {
     str.replace(&from[..], &to[..])
 }
 
-pub fn trim_start(str: &String) -> String {
+pub fn trim_start(str: &str) -> String {
     str.trim_start().to_string()
 }
 
-pub fn trim_end(str: &String) -> String {
+pub fn trim_end(str: &str) -> String {
     str.trim_end().to_string()
 }
 
-pub fn contains(str: &String, needle: &String) -> bool {
+pub fn contains(str: &str, needle: &str) -> bool {
     str.contains(&needle[..])
 }
 
-pub fn starts_with(str: &String, prefix: &String) -> bool {
+pub fn starts_with(str: &str, prefix: &str) -> bool {
     str.starts_with(&prefix[..])
 }
 
-pub fn ends_with(str: &String, suffix: &String) -> bool {
+pub fn ends_with(str: &str, suffix: &str) -> bool {
     str.ends_with(&suffix[..])
 }
 
-pub fn trim(str: &String) -> String {
+pub fn trim(str: &str) -> String {
     str.trim().to_string()
 }
 
 // Unchanged when the affix is absent.
-pub fn trim_prefix(str: &String, prefix: &String) -> String {
+pub fn trim_prefix(str: &str, prefix: &str) -> String {
     str.strip_prefix(&prefix[..]).unwrap_or(str).to_string()
 }
 
-pub fn trim_suffix(str: &String, suffix: &String) -> String {
+pub fn trim_suffix(str: &str, suffix: &str) -> String {
     str.strip_suffix(&suffix[..]).unwrap_or(str).to_string()
 }
 
-// Out of range is `None`, not a panic.
-pub fn substr(str: &String, start: i32, end: i32) -> Option<String> {
-    let n = str.chars().count() as i32;
-    if start >= 0 && end >= start && end <= n {
-        Some(str.chars().skip(start as usize).take((end - start) as usize).collect())
-    } else {
-        None
+// [str-slice] A run of `str`'s characters, borrowed: the character indices
+// become byte offsets, which always fall on a character boundary. Out of
+// range is `None`, not a panic.
+pub fn substr(str: &str, start: i32, end: i32) -> Option<&str> {
+    if start < 0 || end < start {
+        return None;
     }
+    let a = byte_offset(str, start as usize)?;
+    let b = a + byte_offset(&str[a..], (end - start) as usize)?;
+    Some(&str[a..b])
 }
 
-pub fn to_upper(str: &String) -> String {
+// The byte offset of character `k`, or of the end when `k` is the count.
+fn byte_offset(s: &str, k: usize) -> Option<usize> {
+    s.char_indices().map(|(b, _)| b).chain(std::iter::once(s.len())).nth(k)
+}
+
+pub fn to_upper(str: &str) -> String {
     str.to_uppercase()
 }
 
-pub fn to_lower(str: &String) -> String {
+pub fn to_lower(str: &str) -> String {
     str.to_lowercase()
 }
 
-pub fn join(parts: &Vec<String>, sep: &String) -> String {
+pub fn join(parts: &Vec<String>, sep: &str) -> String {
     parts.join(&sep[..])
 }
 
-pub fn parse_int(str: &String) -> Option<i32> {
+pub fn parse_int(str: &str) -> Option<i32> {
     str.parse::<i32>().ok()
 }
 
 // [str-parse] An optional sign and decimal digits, as `parse_int`.
-pub fn parse_long(str: &String) -> Option<i64> {
+pub fn parse_long(str: &str) -> Option<i64> {
     str.parse::<i64>().ok()
 }
 
@@ -1988,7 +2561,7 @@ pub fn parse_long(str: &String) -> Option<i64> {
 // sign? (digits (`.` digits?)? | `.` digits) ([eE] sign? digits)?. Rust's own
 // parser also takes `inf`, `nan` and `infinity`; this refuses them, as the
 // Kotlin host does.
-pub fn parse_double(str: &String) -> Option<f64> {
+pub fn parse_double(str: &str) -> Option<f64> {
     if !is_decimal(str.as_bytes()) {
         return None;
     }
@@ -2032,7 +2605,7 @@ fn is_decimal(b: &[u8]) -> bool {
     i == b.len()
 }
 
-pub fn append(str: &mut String, text: &String) {
+pub fn append(str: &mut String, text: &str) {
     str.push_str(text);
 }
 

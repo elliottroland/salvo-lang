@@ -182,7 +182,7 @@ impl crate::std_runtime::RuntimeHostPlatformSync for HostRuntime {
         h.finish() as i64
     }
 
-    fn report(&self, line: &String) {
+    fn report(&self, line: &str) {
         eprintln!("{line}");
     }
 

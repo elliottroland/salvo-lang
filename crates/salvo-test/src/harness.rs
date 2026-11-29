@@ -23,10 +23,9 @@
 
 use salvo_core::TestCase;
 
-/// The module the harness is synthesized into. Underscore-leading, so no
-/// user module path can collide with it ([name-casing] reserves nothing here,
-/// but a Salvo file is never named this).
-pub const HARNESS_MODULE: &str = "__salvo_test_main";
+/// The module the harness is synthesized into: a name the compiler makes,
+/// ending in `_`, so no file of a program is it [name-reserved].
+pub const HARNESS_MODULE: &str = salvo_core::resolve::HARNESS_MODULE;
 
 /// The line the harness prints before running a test, followed by its id.
 pub const BEGIN: &str = "##salvo-test begin ";
@@ -116,11 +115,15 @@ pub fn harness_source(tests: &[TestCase], config: &HarnessConfig) -> String {
     // [test-kind] One uniform arm: the test's run answers its verdict, which
     // a std fn prints as the protocol. What the kind does around the body
     // (catching a trap, entering a runtime, shrinking) is the kind's.
+    // [test-run] Each run fn is called through its annex (`f@a.b.test`):
+    // its name joins the module path with `_`, so modules `a.b` and `a_b`
+    // make the same one, and only the module tells the two apart here.
     for test in tests {
         out.push_str(&format!(
-            "\n    println(\"{BEGIN}{}\")\n    print_verdict({}(config))\n",
+            "\n    println(\"{BEGIN}{}\")\n    print_verdict({}@{}.test(config))\n",
             escape(&test.id()),
             test.fn_name,
+            test.tested,
         ));
     }
     out.push_str("}\n");
@@ -163,7 +166,7 @@ mod tests {
     fn synthesizes_one_arm_per_test() {
         let src = harness_source(&[case("pops in order", "__salvo_test_heap_test_0", "threaded")], &HarnessConfig::default());
         assert!(src.contains("import heap.test\n"), "{src}");
-        assert!(src.contains("print_verdict(__salvo_test_heap_test_0(config))"), "{src}");
+        assert!(src.contains("print_verdict(__salvo_test_heap_test_0@heap.test(config))"), "{src}");
         assert!(src.contains("println(\"##salvo-test begin heap :: pops in order\")"), "{src}");
         assert!(src.contains("fn main() [use] {"), "{src}");
         assert_eq!(src.matches("import heap.test").count(), 1);

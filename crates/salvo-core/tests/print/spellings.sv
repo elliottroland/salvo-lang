@@ -40,7 +40,7 @@ fn groups(a: Bool, b: Bool, c: Bool, x: Int, p: Point, xs: List<Int>) -> Int {
     return (y)
 }
 
-fn types(a: (Int | Str), b: ((Int)), c: (Idx(xs) Int)?, d: ((Int) -> Int)?, e: ((A | B))[]) -> (Int) {
+fn types(a: (Int | Str), b: ((Int)), c: (Idx(xs) Int)?, d: ((Int) -> Int)?, e: Array<((A | B))>) -> (Int) {
     let f: List<(Int)> = List()
     let g: Ok (A | B) = a
     let h: Ok ((A | B)) = a
@@ -71,4 +71,14 @@ comptime fn grouped<T is Struct>(t: T) -> Str {
         return "a"
     }
     return "b"
+}
+
+// [let-const] A constant binding prints as written, beside the constant root.
+fn constants(t: (Int, Str), p: Point) -> Str {
+    const s = Mut Str("[")
+    const n: Int = 1
+    const (a, b) = t
+    const { x } = p
+    let c: Str in const = "c"
+    return s
 }

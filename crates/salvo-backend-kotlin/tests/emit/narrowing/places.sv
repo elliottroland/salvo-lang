@@ -12,7 +12,7 @@ struct Holder {
 fn main() [use] -> None {
     use StdConsole
     let h = Holder {result: ok(1)}
-    //~ emits: h.result is Union2.U1<*, *>
+    //~ emits: h.result is salvo.Union2.U1<*, *>
     if h.result is Ok Int r {
         println("ok ${r}")
     }
@@ -69,7 +69,7 @@ fn main() [use] -> None {
     }
     let h = Holder {result: ok(3)}
     if h.result is Ok {
-        //~ emits: : Int = ((h.result as Union2.U1<*, *>).value as Int)
+        //~ emits: : Int = ((h.result as salvo.Union2.U1<*, *>).value as Int)
         println("ok ${h.result}")
     }
 }
@@ -79,8 +79,8 @@ fn main() [use] -> None {
 // properties: a field of a struct without `canbe Mut` emits as `val`,
 // which kotlinc smart-casts — asserting there would produce an
 // "unnecessary non-null assertion" warning.
-// [flow-place] [op-no-none] A narrowed field is usable as an *operand*,
-// which the optional-strictness rules used to reject outright.
+// [flow-place] A narrowed field is usable as an *operand* at its narrowed
+// type, which the optional-strictness rules used to reject outright.
 // (`PLACE_OPERAND_DEMO` in codegen_tests.rs.)
 struct Reading {
     label: Str,
@@ -115,8 +115,8 @@ fn main() [use] -> None {
 fn drain_ints(xs: Mut List<Int>) [Console] -> None => xs: Mut {
     // statement `while`: one call per turn, so every element is seen
     //~ emits: while (true) {
-    //~ emits: if (!((__subject_1 != null))) {
-    //~ emits: val n: Int = __subject_1!!
+    //~ emits: if (!((__subject__1_ != null))) {
+    //~ emits: val n: Int = __subject__1_!!
     while remove_first(xs) is Int n {
         println("  took ${n}")
     }
@@ -172,15 +172,15 @@ fn main() [use] -> None {
     //~ emits: var o: Int? = salvo.main.start()
     let o = start()
     if o is Int {
-        //~ emits: var o_3: Int = o!!
-        //~ emits: val __new_4: Int = (o_3 + 1)
-        //~|             o_3 = __new_4
-        //~|             o = __new_4
+        //~ emits: var o__3_: Int = o!!
+        //~ emits: val __new__4_: Int = (o__3_ + 1)
+        //~|             o__3_ = __new__4_
+        //~|             o = __new__4_
         ++o
         //~ emits: o = 5
         o = 5
     }
-    //~ emits: val o_5: Int = o!!
+    //~ emits: val o__5_: Int = o!!
     println("${o ?: -1}")
     if o is Int k {
         //~ emits: var k: Int = o!!

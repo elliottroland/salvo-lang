@@ -8,6 +8,7 @@ use salvo_syntax::ast::{self, BinaryOp, Expr as AExpr, LambdaBody, Pattern, StrE
 use salvo_syntax::messages;
 use salvo_syntax::Span;
 
+use super::super::decls::param_local;
 use super::Lower;
 use crate::ir::build::{apply_convert, unsupported};
 use crate::ir::*;
@@ -86,6 +87,22 @@ impl<'a, 'p> Lower<'a, 'p> {
             let span = e.span();
             self.fate.mutations.insert(span, events.clone());
         }
+        // [fate-held] What a holder gains where this call runs, onto the
+        // locals that are the holder here.
+        if let Some(gains) = self.ctx.checked.fate_gains.get(&self.key(e.span())) {
+            let mut out: Vec<(String, Vec<crate::check::FlowLink>)> = Vec::new();
+            for (name, links) in gains {
+                let locals: Vec<String> = if name.starts_with(crate::check::USE_HOLDER) {
+                    self.use_locals.get(name).cloned().unwrap_or_default()
+                } else {
+                    self.scopes.iter().rev().find_map(|s| s.get(name)).map(|b| vec![b.local.0.clone()]).unwrap_or_default()
+                };
+                out.extend(locals.into_iter().map(|l| (l, links.clone())));
+            }
+            if !out.is_empty() {
+                self.fate.gains.insert(e.span(), out);
+            }
+        }
         // [fate-move-mode] A move or mutation of a derived local here (a
         // `once` call of one is the callee's), and the bindings a mutation
         // here may leave as virtual places [deduce-field].
@@ -115,14 +132,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     /// [effect-var] The effect parameters of a fn value called with `slots`,
-    /// one per slot, named `{prefix}{i}`: a named effect's instance, or an
+    /// one per slot, named `{prefix}{i}_`: a named effect's instance, or an
     /// effect variable's pack, whose members are bound out of it by the
     /// statements returned. Also answers each effect with the local it is
     /// reached through, in the slots' order.
     fn slot_params(&mut self, slots: &[EffectSlot], prefix: &str, span: Span) -> (Vec<Param>, Vec<Stmt>, Vec<(Ty, Local)>) {
         let (mut params, mut stmts, mut bound) = (Vec::new(), Vec::new(), Vec::new());
         for (i, slot) in slots.iter().enumerate() {
-            let local = Local(format!("{prefix}{i}"));
+            let local = Local::generated(format!("{prefix}{i}"));
             let effects: Vec<Ty> = slot.effects().iter().map(|t| self.ctx.ir_ty(t)).collect();
             if let (EffectSlot::One(_), [t]) | (EffectSlot::Pack(_), [t]) = (slot, effects.as_slice()) {
                 params.push(Param { local: local.clone(), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
@@ -201,7 +218,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let key = self.key(span);
         let mut args = if matches!(target, FnRef::Decl(_)) { self.group_packs(args, key, span) } else { args };
         for (i, t) in params.iter().enumerate() {
-            let l = Local(format!("__a{i}"));
+            let l = Local(format!("__a{i}_"));
             let mode = match contract.as_ref().and_then(|c| c.get(i)) {
                 Some(c) if !c.kept => PassMode::Moved,
                 Some(c) if c.mutable => PassMode::LentMut,
@@ -210,7 +227,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             ps.push(Param { local: l.clone(), ty: t.clone(), mode, variadic: false, check: None, span });
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: mode == PassMode::Moved, moved: false } });
         }
-        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), args, moved: false } };
+        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         let flat: Vec<Ty> = slots.iter().flat_map(|s| s.effects().to_vec()).collect();
         let ty = Ty::Fn { params, ret: ret.clone(), contract, effects: self.ctx.ir_tys(&flat) };
         let lambda = Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret: *ret, body: Block { stmts, value: Some(Box::new(call)), span }, captures } };
@@ -256,6 +273,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let tty = a.ty.clone();
         let elems: Vec<Ty> = match tty.strip_quals() {
             Ty::Tuple(es) => es.clone(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other.clone()],
             other => vec![other.clone()],
         };
         let members: Vec<Expr> = order
@@ -301,6 +319,17 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     fn expr_raw(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
+        // [call-union-arms] A node the checker dispatched over an operand's
+        // arms is the `when` it stands for.
+        if let Some(d) = self.ctx.checked.call_arms.get(&self.key(span)).copied() {
+            return match d.when_of(e) {
+                Some(AExpr::When { binding, subject, branches, origin, span }) => self.when_expr(binding.as_ref(), &subject, &branches, origin, span, true),
+                _ => {
+                    self.error(span, messages::call_union_arms_lower_unbuilt());
+                    unsupported(self.ty_of(span), span, "dispatched node")
+                }
+            };
+        }
         match e {
             AExpr::Int { value, long, .. } => {
                 // [type-lit-numeric] an `Int` literal the checker typed as `Long`
@@ -308,6 +337,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let ty = self.ty_of(span);
                 let base = match ty.strip_quals() {
                     Ty::Named { name, .. } => name.as_str(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => "",
                     _ => "",
                 };
                 let kind = match base {
@@ -430,6 +460,13 @@ impl<'a, 'p> Lower<'a, 'p> {
             // value is `None` and nothing is evaluated, so no backend sees
             // the place [backend-never-wrong].
             AExpr::TypeQuery { .. } | AExpr::TypeAssert { .. } => Expr { ty: Ty::none(), span, kind: ExprKind::Unit },
+            // [proj-query] [proj-assert] The flow pass's business: a probe it
+            // reports from, stripped before emission.
+            AExpr::ProjQuery { place, .. } => self.proj_probe(place, None, span),
+            AExpr::ProjAssert { place, roots, .. } => {
+                let expect = Some(roots.iter().flatten().map(|r| r.name.clone()).collect());
+                self.proj_probe(place, expect, span)
+            }
             AExpr::Unreachable { message, .. } => {
                 let m = message.as_ref().map(|m| Box::new(self.expr(m)));
                 Expr { ty: self.ty_of(span), span, kind: ExprKind::Unreachable { message: m, at: self.location(span) } }
@@ -474,7 +511,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     let mut stmts = Vec::new();
                     let one = step_one(&ty, span);
                     let op = if *down { Op::Sub } else { Op::Add };
-                    let tmp = self.fresh(if *prefix { "__new" } else { "__old" });
+                    let tmp = self.fresh(if *prefix { "__new_" } else { "__old_" });
                     let tmp_read = |consume| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume, moved: false } };
                     let (bound, written) = if *prefix {
                         (Expr { ty: ty.clone(), span, kind: ExprKind::Op { op, args: vec![read, one] } }, tmp_read(false))
@@ -556,6 +593,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let stmts = self.while_stmt(cond, body, else_block.as_ref(), span, Some((result.clone(), ty.clone())));
                 self.loop_value(stmts, result, ty, span)
             }
+            // [loop-do] A statement, with no value: where a block's last
+            // line is one, the block's value is `None`.
+            AExpr::DoWhile { body, cond, .. } => {
+                let stmts = self.do_while_stmt(body, cond, span);
+                let unit = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
+                self.block_expr(stmts, unit, span)
+            }
             AExpr::For { pattern, iterable, body, else_block, .. } => {
                 let result = self.fresh("__loop");
                 let ty = self.ty_of(span);
@@ -567,6 +611,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let b = self.block(body, true);
                 Expr { ty: self.ty_of(span), span, kind: ExprKind::Try { body: b } }
             }
+            AExpr::Block { body, .. } => self.block_of(body, span, true),
             // [when-lowered] Lowered to a `when` before checking.
             AExpr::Elvis { .. } => unsupported(self.ty_of(span), span, "unlowered `?:`"),
             AExpr::Pipe { lhs, rhs, .. } => self.pipe(lhs, rhs, span),
@@ -664,20 +709,21 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [fn-effects] [fn-value] The checker's answer: an adapter where the
         // position threads other effects than the fn takes, or its own
         // implicits to fill; else the fn itself.
-        let (nested, adapter): (Vec<ImplicitArg>, Option<Vec<usize>>) = match self.ctx.checked.fn_values.get(&key) {
-            Some(FnValue::Decl { nested, adapter }) => (nested.clone(), adapter.clone()),
-            _ => (Vec::new(), None),
+        let (nested, adapter, ret_convert): (Vec<ImplicitArg>, Option<Vec<usize>>, Option<(Ty, crate::check::Convert)>) = match self.ctx.checked.fn_values.get(&key) {
+            Some(FnValue::Decl { nested, adapter, ret }) => (nested.clone(), adapter.clone(), ret.clone()),
+            _ => (Vec::new(), None, None),
         };
-        if adapter.is_none() && nested.is_empty() {
+        if adapter.is_none() && nested.is_empty() && ret_convert.is_none() {
             return Expr { ty, span, kind: ExprKind::FnValue(FnRef::Decl(id)) };
         }
         let (params, ret) = match ty.strip_quals() {
             Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown),
             _ => (Vec::new(), Ty::Unknown),
         };
         let mut ps: Vec<Param> = Vec::new();
         for (i, t) in taken.iter().enumerate() {
-            ps.push(Param { local: Local(format!("__fx{i}")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
+            ps.push(Param { local: Local(format!("__fx{i}_")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
         }
         // Each effect the fn takes, from the position's: all of them, in
         // order, where no adapter is needed.
@@ -688,17 +734,36 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.error(span, messages::fn_effects_lower_adapter_effect(&Ty::Unknown));
                 return unsupported(ty, span, "fn value adapter");
             };
-            args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: Local(format!("__fx{i}")), steps: Vec::new() }, consume: false, moved: false } });
+            args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: Local(format!("__fx{i}_")), steps: Vec::new() }, consume: false, moved: false } });
         }
         // [effect-var] The fn's own effect variables take their effects as packs.
         let mut args = self.group_packs(args, key, span);
         for (i, t) in params.iter().enumerate() {
-            let l = Local(format!("__a{i}"));
+            let l = Local(format!("__a{i}_"));
             ps.push(Param { local: l.clone(), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span });
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: false, moved: false } });
         }
         args.extend(self.implicit_list(&nested, &[], span));
-        let call = Expr { ty: ret.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args, moved: false } };
+        // [fn-value] The fn's answer converted into the position's union:
+        // the call answers what the checker says it does (an element, owned,
+        // for `copy` at a projection), then the conversion.
+        let answers = match &ret_convert {
+            Some((own, _)) => self.ctx.ir_ty(own),
+            None => ret.clone(),
+        };
+        let call = Expr { ty: answers, span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
+        let (call, ret, ty) = match &ret_convert {
+            Some((_, c)) => {
+                let wrapped = apply_convert(c, call, span);
+                let ret = wrapped.ty.clone();
+                let ty = match ty.strip_quals() {
+                    Ty::Fn { params, contract, effects, .. } => Ty::Fn { params: params.clone(), ret: Box::new(ret.clone()), contract: contract.clone(), effects: effects.clone() },
+                    _ => ty,
+                };
+                (wrapped, ret, ty)
+            }
+            None => (call, ret, ty),
+        };
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span }, captures: Vec::new() } }
     }
 
@@ -731,7 +796,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [ir-narrow] A local narrowed to `None` reads as the `None` it
         // holds: a binding at `None` is a type no backend declares (the rest
         // arm of a lowered `?.` on a `T?` [when-lowered], or on a borrowed
-        // `proj (T?)` [when-proj-subject]).
+        // `(T?) in _` [when-proj-subject]).
         if let AExpr::Ident(id) = e {
             if ty.is_none_ty() && self.lookup(&id.name).is_some_and(|b| !b.ty.is_none_ty() && crate::types::spread_union_quals(&b.ty).has_none_arm()) {
                 return Expr { ty, span, kind: ExprKind::MakeNone };
@@ -797,6 +862,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         if consume && projected {
             self.fate.projection_moves.insert(span, place.root.0.clone());
         }
+        if let Some(copied) = self.ctx.checked.copied_moves.get(&key) {
+            self.fate.copied_moves.insert(span, copied.clone());
+        }
         let narrowed = self.ctx.checked.narrowed_reads.get(&key).map(|n| (self.ctx.ir_ty(&n.stored), n.by));
         // [qual-field-override] A field a qualifier of the subject refines
         // is read through a narrowing binding justified by the claim.
@@ -812,7 +880,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         if projected {
             // A place read through a lifted view is narrowed from the view.
             if let Some(declared) = aliased.clone().or_else(|| repr.clone()) {
-                if !ty.is_unknown() && declared != ty {
+                if !ty.is_unknown() && !crate::types::same_repr(&declared, &ty) {
                     let local = self.fresh("__narrowed");
                     let because = match (self.current_test, self.last_branch) {
                         (Some(j), _) => j,
@@ -826,6 +894,21 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         Expr { ty, span, kind: ExprKind::Read { place, consume, moved } }
+    }
+
+    /// [expr-block] A written block expression, lowered to the IR's block
+    /// shape (`block_expr`'s): one always-true arm spanning the whole
+    /// branch, which the flow pass walks as straight-line code. As a
+    /// statement (`value` false) its last line is a statement too.
+    pub(crate) fn block_of(&mut self, body: &ast::Block, span: Span, value: bool) -> Expr {
+        let ty = if value { self.ty_of(span) } else { Ty::none() };
+        let id = self.id();
+        let b = self.block(body, value);
+        Expr {
+            ty,
+            span,
+            kind: ExprKind::Branch { id, arms: vec![(Expr { ty: Ty::named("Bool"), span, kind: ExprKind::Bool(true) }, b)], otherwise: None },
+        }
     }
 
     /// Statements followed by a value, as a `Branch` with one always-true arm
@@ -853,7 +936,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut stmts: Vec<Stmt> = stmts
             .into_iter()
             .map(|s| match s {
-                Stmt::Let { id, local, ty: t, value } if local == result && t == ty => Stmt::Let { id, local, ty: opt.clone(), value },
+                Stmt::Let { id, local, ty: t, value } if local == result && crate::types::same_repr(&t, &ty) => Stmt::Let { id, local, ty: opt.clone(), value },
                 other => other,
             })
             .collect();
@@ -906,18 +989,26 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// or a union's per-arm dispatch; else natively. `None` when it has none.
     fn text_of(&mut self, value: Expr, span: Span) -> Option<Expr> {
         let str_ty = Ty::named("Str");
-        // [interp-union] A union is the text of the arm it holds: a switch on
-        // the value, each arm calling its own `to_str`.
-        if let Some(arms) = self.ctx.checked.interp_info(self.key(span)).union.cloned() {
-            return Some(self.interp_union(value, &arms, span));
-        }
         let key = self.key(span).synthetic(crate::check::Key::INTERP_TEXT);
+        // [call-union-arms] A union no `to_str` takes whole: the call,
+        // dispatched over its arms (no call is recorded: the fill is the
+        // part's text).
+        let dispatched = self.ctx.checked.call(key).is_none().then(|| self.ctx.checked.implicit_args.get(&key)).flatten();
+        if let Some([ImplicitArg::Arms { arms, .. }]) = dispatched.map(|v| v.as_slice()) {
+            let arms = arms.clone();
+            return Some(self.arm_switch(value, &arms, str_ty, span));
+        }
         let callee = self.ctx.checked.call(key).map(|c| c.callee.clone());
         if matches!(callee, Some(CalleeKind::Local { .. } | CalleeKind::Fn { .. } | CalleeKind::Member { .. })) {
             // std's identity `to_str(Str)` is the value itself.
             if self.ctx.checked.call_decl(key).is_some_and(|k| self.native_to_str(&Ty::named("Str")) == Some(k)) {
                 return Some(value);
             }
+            // [type-rewrap] A union to a `to_str` over its arms in another order.
+            let value = match self.ctx.checked.converts.get(&key) {
+                Some(c) => apply_convert(c, value, span),
+                None => value,
+            };
             return Some(self.for_call(key, vec![value], str_ty, span));
         }
         self.native_text(value, span)
@@ -930,53 +1021,85 @@ impl<'a, 'p> Lower<'a, 'p> {
             return Some(value);
         }
         let id = self.native_to_str(&value.ty)?;
-        Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args: vec![value], moved: false } })
+        Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![value], moved: false } })
     }
 
-    /// [interp-union] `${u}` for a union `u`: the union's own `to_str`, given
-    /// the function that renders each arm (the backend dispatches on the arm
-    /// the value holds).
-    fn interp_union(&mut self, value: Expr, arms: &[crate::check::ArmText], span: Span) -> Expr {
-        use crate::check::ArmText;
-        let str_ty = Ty::named("Str");
-        let runtime: Vec<Ty> = value.ty.strip_quals().value_arms().into_iter().cloned().collect();
-        if runtime.len() != arms.len() {
-            self.error(span, messages::interp_union_lower_arm_mismatch(&value.ty));
-            return unsupported(str_ty, span, "interpolation of a union");
+    /// [call-union-arms] `value`, a union, handed to the fill of the arm it
+    /// holds: the switch `when value { is A { f_A(value) } … }` a dispatched
+    /// fill stands for, each arm's fill called on the value narrowed to it.
+    /// `arms` are the checker's, the collapsed union's in runtime order
+    /// [type-literal] (`None` among them when it is optional).
+    pub(crate) fn arm_switch(&mut self, value: Expr, arms: &[(Ty, ImplicitArg)], ret: Ty, span: Span) -> Expr {
+        let uty = value.ty.clone();
+        let runtime: Vec<Ty> = uty.strip_quals().value_arms().into_iter().cloned().collect();
+        let fills: Vec<&ImplicitArg> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(_, f)| f).collect();
+        let checked: Vec<Ty> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(a, _)| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
+        let same = |a: &Ty, b: &Ty| crate::types::same_type(a.strip_quals(), b.strip_quals());
+        if runtime.len() != fills.len() || !checked.iter().zip(&runtime).all(|(a, b)| same(a, b)) {
+            self.error(span, messages::call_union_arms_lower_arm_mismatch(&uty));
+            return unsupported(ret, span, "dispatched fill");
         }
-        let mut fns = Vec::new();
-        for (arm_ty, text) in runtime.iter().zip(arms) {
-            let fn_ty = Ty::Fn { params: vec![arm_ty.clone()], ret: Box::new(str_ty.clone()), contract: None, effects: Vec::new() };
-            let f = match text {
-                ArmText::Call { callee: CalleeKind::Local { local, .. }, .. } => match self.local_callee(local, span) {
-                    Some(l) => Expr { ty: fn_ty, span, kind: ExprKind::FnValue(FnRef::Local(l)) },
-                    None => unsupported(fn_ty, span, "interpolation"),
-                },
-                ArmText::Call { callee: CalleeKind::Fn { decl, .. }, implicits } => {
-                    let arg = ImplicitArg::Resolved { name: "to_str".into(), key: *decl, adapt: None, nested: implicits.clone(), want: fn_ty, carried: false };
-                    self.implicit_list(&[arg], &[], span).pop().unwrap()
-                }
-                ArmText::Call { .. } => {
-                    self.error(span, messages::interp_union_lower_arm_no_to_str(&arm_ty));
-                    unsupported(fn_ty, span, "interpolation")
-                }
-                ArmText::Native if matches!(arm_ty.strip_quals(), Ty::Named { name, .. } if name == "Str") => {
-                    // A `Str` is its own text.
-                    let p = Param { local: Local("__s".into()), ty: arm_ty.clone(), mode: PassMode::Lent, variadic: false, check: None, span };
-                    let read = Expr { ty: arm_ty.clone(), span, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } };
-                    Expr { ty: fn_ty, span, kind: ExprKind::Lambda { params: vec![p], ret: str_ty.clone(), body: Block { stmts: Vec::new(), value: Some(Box::new(read)), span }, captures: Vec::new() } }
-                }
-                ArmText::Native => match self.native_to_str(arm_ty) {
-                    Some(id) => Expr { ty: fn_ty, span, kind: ExprKind::FnValue(FnRef::Decl(id)) },
-                    None => {
-                        self.error(span, messages::interp_union_lower_arm_no_to_str(&arm_ty));
-                        unsupported(fn_ty, span, "interpolation")
-                    }
-                },
-            };
-            fns.push(f);
+        // A place is switched on where it is; anything else once, bound.
+        let mut prelude = Vec::new();
+        let place = match &value.kind {
+            ExprKind::Read { place, .. } if place.steps.is_empty() => place.clone(),
+            _ => {
+                let local = self.fresh("__arms");
+                let id = self.id();
+                prelude.push(Stmt::Let { id, local: local.clone(), ty: uty.clone(), value });
+                Place { root: local, steps: Vec::new() }
+            }
+        };
+        let read = |place: &Place, ty: &Ty| Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: place.clone(), consume: false, moved: false } };
+        let sid = self.id();
+        let mut out = Vec::new();
+        for (i, arm_ty) in runtime.iter().enumerate() {
+            let local = self.fresh("__arm");
+            let nid = self.id();
+            let k = out.len();
+            let mut stmts = vec![Stmt::Narrow { id: nid, local: local.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: uty.clone(), because: Justification::Arm { switch: sid, arm: k } }];
+            let arg = read(&Place { root: local, steps: Vec::new() }, arm_ty);
+            let v = self.call_fill(fills[i], arg, &ret, &mut stmts, span);
+            out.push(SwitchArm { test: ArmTest::Arm(i), body: Block { stmts, value: Some(Box::new(v)), span } });
         }
-        Expr { ty: str_ty, span, kind: ExprKind::UnionToStr { value: Box::new(value), arms: fns } }
+        if let Some((_, fill)) = arms.iter().find(|(a, _)| a.is_none_ty()) {
+            let mut stmts = Vec::new();
+            let arg = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
+            let v = self.call_fill(fill, arg, &ret, &mut stmts, span);
+            out.push(SwitchArm { test: ArmTest::None, body: Block { stmts, value: Some(Box::new(v)), span } });
+        }
+        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str("unhandled union arm".into()) })), at: self.location(span) } };
+        out.push(SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } });
+        let switch = Expr { ty: ret, span, kind: ExprKind::Switch { id: sid, subject: Box::new(read(&place, &uty)), arms: out } };
+        if prelude.is_empty() {
+            switch
+        } else {
+            self.block_expr(prelude, switch, span)
+        }
+    }
+
+    /// [call-union-arms] The call of one arm's fill on `arg`: a declared fn
+    /// called directly (std's identity `to_str(Str)` is the value itself), a
+    /// fn value bound first; statements it needs go to `stmts`. A projection
+    /// arm is called on, not answered as itself: the switch answers an owned
+    /// `Str` on every arm.
+    fn call_fill(&mut self, fill: &ImplicitArg, arg: Expr, ret: &Ty, stmts: &mut Vec<Stmt>, span: Span) -> Expr {
+        if let ImplicitArg::Resolved { key, nested, adapt: None, .. } = fill {
+            if nested.is_empty() && arg.ty.quals().is_empty() && self.native_to_str(&Ty::named("Str")) == Some(*key) {
+                return arg;
+            }
+        }
+        let f = self.implicit_list(std::slice::from_ref(fill), &[], span).pop().unwrap_or_else(|| unsupported(Ty::Unknown, span, "dispatched fill"));
+        let target = match f.kind {
+            ExprKind::FnValue(r) => r,
+            _ => {
+                let local = self.fresh("__fill");
+                let id = self.id();
+                stmts.push(Stmt::Let { id, local: local.clone(), ty: f.ty.clone(), value: f });
+                FnRef::Local(local)
+            }
+        };
+        Expr { ty: ret.clone(), span, kind: ExprKind::Call { target, type_args: Vec::new(), root_bindings: Vec::new(), args: vec![arg], moved: false } }
     }
 
     /// [iter-for] The call a `for` names (`next(it)`, `iter(c)`), lowered from
@@ -1002,8 +1125,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let instance = self.effect_instance(&receiver, span);
                 let mut lowered = args;
                 lowered.extend(self.implicit_list(&implicits, &[], span));
-                let type_args = self.ctx.ir_tys(&type_args);
-                return Expr { ty, span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args, args: lowered } };
+                let type_args = self.call_type_args(&type_args);
+                let root_bindings = self.root_bindings_at(key);
+                return Expr { ty, span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args, root_bindings, args: lowered } };
             }
             // [implicit-resolve-body] Through the fn's own implicit.
             Some(CalleeKind::Local { local, .. }) => {
@@ -1015,7 +1139,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     None => Vec::new(),
                 };
                 a.extend(args);
-                return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), args: a, moved: false } };
+                return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
             }
             Some(CalleeKind::Fn { decl, .. }) => decl,
             _ => {
@@ -1037,13 +1161,14 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         lowered.extend(args);
         lowered.extend(self.implicit_list(&implicits, &[], span));
-        Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args: Vec::new(), args: lowered, moved: false } }
+        let root_bindings = self.root_bindings_at(key);
+        Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args: Vec::new(), root_bindings, args: lowered, moved: false } }
     }
 
     /// [interp-to-str] std's native `to_str` of a value of type `ty`, as the
     /// checker recorded it (`Checked::primitives`).
     pub(crate) fn native_to_str(&self, ty: &Ty) -> Option<DeclId> {
-        let Ty::Named { name, args } = self.ctx.ir_ty(ty).strip_quals().clone() else { return None };
+        let Ty::Named { name, args, .. } = self.ctx.ir_ty(ty).strip_quals().clone() else { return None };
         if !args.is_empty() {
             return None;
         }
@@ -1081,12 +1206,35 @@ impl<'a, 'p> Lower<'a, 'p> {
                 if scoped {
                     self.push_scope();
                 }
+                let names_before = (!scoped).then(|| self.scopes.last().cloned().unwrap_or_default());
                 let r = self.expr(rhs);
                 if scoped {
                     self.pop_scope();
                     self.pending_after_test.truncate(mark);
                 }
                 let right_pending = std::mem::replace(&mut self.pending, saved);
+                // [ir-narrow] A binding the right operand's statements make
+                // (a read the flow narrowed, `narrowed_local`) is declared in
+                // the branch built below, so its name goes back to what it
+                // was: a read after the `&&` makes its own. What the right
+                // operand's tests narrow (`pending_after_test`) stays.
+                if let Some(before) = names_before.filter(|_| !right_pending.is_empty()) {
+                    let declared: std::collections::HashSet<&Local> = right_pending
+                        .iter()
+                        .filter_map(|s| match s {
+                            Stmt::Narrow { local, .. } | Stmt::Let { local, .. } => Some(local),
+                            _ => None,
+                        })
+                        .collect();
+                    let scope = self.scopes.last_mut().unwrap();
+                    let leaked: Vec<String> = scope.iter().filter(|(_, b)| declared.contains(&b.local)).map(|(n, _)| n.clone()).collect();
+                    for name in leaked {
+                        match before.get(&name) {
+                            Some(b) => scope.insert(name, b.clone()),
+                            None => scope.remove(&name),
+                        };
+                    }
+                }
                 let bool_ty = Ty::named("Bool");
                 let needs_scope = !right_pending.is_empty() || (op == BinaryOp::And && !after_left.is_empty() && reads_any(&r, &after_left));
                 if !needs_scope {
@@ -1308,9 +1456,30 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn type_args_of(&mut self, span: Span) -> Vec<Ty> {
         match self.ctx.checked.call(self.key(span)).map(|c| &c.callee) {
-            Some(CalleeKind::Fn { type_args, .. }) | Some(CalleeKind::Member { type_args, .. }) => self.ctx.ir_tys(type_args),
+            Some(CalleeKind::Fn { type_args, .. }) | Some(CalleeKind::Member { type_args, .. }) => self.call_type_args(type_args),
             _ => Vec::new(),
         }
+    }
+
+    /// [call-type-args] A call's type arguments as the IR carries them:
+    /// erased, their links naming the body's locals by their IR names.
+    pub(crate) fn call_type_args(&self, tys: &[Ty]) -> Vec<Ty> {
+        self.ctx.ir_tys(tys).into_iter().map(|t| self.local_links(t)).collect()
+    }
+
+    /// [proj-root-slot] What the call at `key` bound each of its callee's
+    /// root slots to (`Checked::root_bindings`), the links naming the body's
+    /// locals by their IR names.
+    pub(crate) fn root_bindings_at(&self, key: crate::check::Key) -> Vec<crate::check::RootBinding> {
+        let Some(bs) = self.ctx.checked.root_bindings.get(&key) else { return Vec::new() };
+        bs.iter()
+            .map(|b| crate::check::RootBinding {
+                link: self.local_links(super::super::erased::erase(&b.link)),
+                held_roots: self.local_links(super::super::erased::erase(&b.held_roots)),
+                arms: b.arms.as_ref().map(|a| self.local_links(super::super::erased::erase(a))),
+                ..b.clone()
+            })
+            .collect()
     }
 
     /// [implicit-resolve] The arguments filling a callee's implicit
@@ -1363,13 +1532,14 @@ impl<'a, 'p> Lower<'a, 'p> {
                         // is passed as a lambda that fills them.
                         let (params, ret) = match want.strip_quals() {
                             Ty::Fn { params, ret, .. } => (params.clone(), (**ret).clone()),
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown),
                             _ => (Vec::new(), Ty::Unknown),
                         };
-                        let ps: Vec<Param> = params.iter().enumerate().map(|(i, t)| Param { local: Local(format!("__i{i}")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span: at }).collect();
+                        let ps: Vec<Param> = params.iter().enumerate().map(|(i, t)| Param { local: Local(format!("__i{i}_")), ty: t.clone(), mode: PassMode::Lent, variadic: false, check: None, span: at }).collect();
                         let mut args: Vec<Expr> = (0..packs).map(|_| Expr { ty: Ty::Tuple(Vec::new()), span: at, kind: ExprKind::Tuple(Vec::new()) }).collect();
                         args.extend(ps.iter().map(|p| Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } }));
                         args.extend(self.implicit_list(nested, &[], at));
-                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args, moved: false } };
+                        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
                         out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures: Vec::new() } });
                     }
                 }
@@ -1379,6 +1549,19 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 ImplicitArg::Member { interface, index, instance, nested, want, .. } => {
                     out.push(self.member_value(*interface, *index, instance, nested, want, at));
+                }
+                // [call-union-arms] The lambda over the union whose body is
+                // the call dispatched over its arms.
+                ImplicitArg::Arms { arms, want, .. } => {
+                    let want = self.ctx.ir_ty(want);
+                    let Ty::Fn { params, ret, .. } = want.strip_quals().clone() else {
+                        out.push(unsupported(want, at, "dispatched fill"));
+                        continue;
+                    };
+                    let p = Param { local: self.fresh("__u"), ty: params[0].clone(), mode: PassMode::Lent, variadic: false, check: None, span: at };
+                    let read = Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: false, moved: false } };
+                    let body = self.arm_switch(read, arms, (*ret).clone(), at);
+                    out.push(Expr { ty: want, span: at, kind: ExprKind::Lambda { params: vec![p], ret: *ret, body: Block { stmts: Vec::new(), value: Some(Box::new(body)), span: at }, captures: Vec::new() } });
                 }
             }
         }
@@ -1421,7 +1604,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             grouped
         };
         for (i, t) in params.iter().enumerate() {
-            let l = Local(format!("__a{i}"));
+            let l = Local(format!("__a{i}_"));
             let mode = match contract.as_ref().and_then(|c| c.get(i)) {
                 Some(c) if !c.kept => PassMode::Moved,
                 Some(c) if c.mutable => PassMode::LentMut,
@@ -1431,7 +1614,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             args.push(Expr { ty: t.clone(), span, kind: ExprKind::Read { place: Place { root: l, steps: Vec::new() }, consume: mode == PassMode::Moved, moved: false } });
         }
         args.extend(self.implicit_list(nested, &[], span));
-        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), args, moved: false } };
+        let call = Expr { ty: (*ret).clone(), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args, moved: false } };
         let flat: Vec<Ty> = adapt.slots.iter().flat_map(|s| s.effects().to_vec()).collect();
         let ty = Ty::Fn { params, ret: ret.clone(), contract, effects: self.ctx.ir_tys(&flat) };
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret: *ret, body: Block { stmts, value: Some(Box::new(call)), span }, captures: Vec::new() } }
@@ -1446,6 +1629,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let want = self.ctx.ir_ty(want);
         let (params, ret, contract) = match want.strip_quals() {
             Ty::Fn { params, ret, contract, .. } => (params.clone(), (**ret).clone(), contract.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown, None),
             _ => (Vec::new(), Ty::Unknown, None),
         };
         let instance = self.effect_instance(instance, at);
@@ -1462,7 +1646,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     Some(c) if c.mutable => PassMode::LentMut,
                     _ => PassMode::Lent,
                 };
-                Param { local: Local(format!("__m{i}")), ty: t.clone(), mode, variadic: false, check: None, span: at }
+                Param { local: Local(format!("__m{i}_")), ty: t.clone(), mode, variadic: false, check: None, span: at }
             })
             .collect();
         let mut args: Vec<Expr> = ps
@@ -1470,7 +1654,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             .map(|p| Expr { ty: p.ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: matches!(p.mode, PassMode::Moved), moved: false } })
             .collect();
         args.extend(self.implicit_list(nested, &[], at));
-        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args: Vec::new(), args } };
+        let call = Expr { ty: ret.clone(), span: at, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index }, type_args: Vec::new(), root_bindings: Vec::new(), args } };
         Expr { ty: want, span: at, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span: at }, captures } }
     }
 
@@ -1533,7 +1717,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let to = self.expr(to);
         let m = self.expr(m);
         if crate::ir::build::actors::addr_effect_key(&to.ty).is_none() {
-            return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(decl), type_args, args: vec![to, m], moved: false } };
+            return Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(decl), type_args, root_bindings: Vec::new(), args: vec![to, m], moved: false } };
         }
         // Named after the call's own position, so two sends in one body bind
         // locals of their own (Kotlin refuses a redeclared `val`).
@@ -1578,7 +1762,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             a.extend(args.iter().map(|x| self.expr(x)));
             return match self.qual_fn_ref(&q, &subject, &member) {
-                Some(target) => Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args: Vec::new(), args: a, moved: false } },
+                Some(target) => Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } },
                 None => unsupported(ty, span, format!("`{q}.{member}`")),
             };
         }
@@ -1594,7 +1778,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         if let Some(CalleeKind::Fn { decl, type_args }) = &callee_kind {
             // [actor-sent] `send(to, m)`: the message's own send.
             if crate::ir::build::actors::is_forward(decl) && args.len() == 2 {
-                let type_args = self.ctx.ir_tys(type_args);
+                let type_args = self.call_type_args(type_args);
                 return self.message_send(*decl, type_args, &args[0], &args[1], ty, span);
             }
         }
@@ -1657,7 +1841,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [fn-contract] The checker applied the value's contract here too
         // (B1 census D19): a consumed position consumes its place.
         a.extend(self.mark_consumed_by_contract(rest, &key));
-        let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Local(tmp.clone()), type_args: Vec::new(), args: a, moved: false } };
+        let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Local(tmp.clone()), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } };
         self.block_expr(vec![Stmt::Let { id, local: tmp, ty: tt, value: target }], call, span)
     }
 
@@ -1686,8 +1870,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             let (args_lowered, prelude) = self.args_for(member_decl.map(Callee::Member), &all_args, named, span);
             let mut lowered = args_lowered;
             lowered.extend(self.implicit_list(&implicits, named, span));
-            let type_args = self.ctx.ir_tys(type_args);
-            let call = Expr { ty: ty.clone(), span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index: *index }, type_args, args: lowered } };
+            let type_args = self.call_type_args(type_args);
+            let root_bindings = self.root_bindings_at(key);
+            let call = Expr { ty: ty.clone(), span, kind: ExprKind::MemberCall { instance: Box::new(instance), member: MemberRef { interface, index: *index }, type_args, root_bindings, args: lowered } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }
         // A fn-typed local, or the fn's own implicit [call-resolve].
@@ -1707,7 +1892,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             a.extend(rest);
             // [fn-once] [flow-use-after-move] A `once` local's call is its move.
             let moved = self.ctx.checked.move_at(key).takes_root;
-            return Some(Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), args: a, moved } });
+            return Some(Expr { ty, span, kind: ExprKind::Call { target: FnRef::Local(local), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved } });
         }
         if let Some(CalleeKind::Fn { decl: k, .. }) = callee {
             let decl = self.ctx.fn_by_key(k);
@@ -1726,7 +1911,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             lowered.extend(args_lowered);
             lowered.extend(self.implicit_list(&implicits, named, span));
             let type_args = self.type_args_of(span);
-            let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args, args: lowered, moved: false } };
+            let root_bindings = self.root_bindings_at(key);
+            let call = Expr { ty: ty.clone(), span, kind: ExprKind::Call { target: FnRef::Decl(k), type_args, root_bindings, args: lowered, moved: false } };
             return Some(if prelude.is_empty() { call } else { self.block_expr(prelude, call, span) });
         }
         None
@@ -1913,8 +2099,11 @@ impl<'a, 'p> Lower<'a, 'p> {
             };
             let type_args = self.type_args_of(span);
             let arr_ty = subst_vars(&declared, &generics, &type_args);
+            // [proj-root-slot] The tail's slots are what the call bound them to.
+            let arr_ty = bind_slots(&arr_ty, &self.root_bindings_at(self.key(span)));
             let arr_ty = match arr_ty.strip_quals() {
                 Ty::Array(_) => arr_ty,
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => Ty::Array(Box::new(other.clone())),
                 other => Ty::Array(Box::new(other.clone())),
             };
             out.push(Expr { ty: arr_ty, span, kind: ExprKind::Array(tail) });
@@ -1976,6 +2165,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         let decl = match ty.strip_quals() {
             Ty::Named { name, .. } => self.ctx.symbols.structs.get(name.as_str()).copied(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         };
         let mut written: Vec<(String, Expr)> = Vec::new();
@@ -2062,6 +2252,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let ty = self.ty_of(span);
         let (ptys, ret, contract) = match ty.strip_quals() {
             Ty::Fn { params, ret, contract, .. } => (params.clone(), (**ret).clone(), contract.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => (Vec::new(), Ty::Unknown, None),
             _ => (Vec::new(), Ty::Unknown, None),
         };
         self.push_scope();
@@ -2098,7 +2289,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             // [throw] A throw is not threaded in [`crate::is_throw_effect`].
             let threaded = effs.iter().enumerate().filter(|(_, t)| !crate::types::is_throw_effect(t));
             for (i, (j, t)) in threaded.enumerate() {
-                let local = Local(format!("__leff{i}"));
+                let local = Local(format!("__leff{i}_"));
                 let t = self.ctx.ir_ty(t);
                 self.effect_env.push((Instance { ty: t.clone(), binder: Binder::Lambda(key) }, local.clone()));
                 if let Some(outer) = stands.get(j).filter(|o| o.binder != Binder::Missing) {
@@ -2254,8 +2445,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         } else if let Some(b) = binding {
             let from = place.clone().unwrap_or(Place { root: Local("<subject>".into()), steps: Vec::new() });
             let ty = self.ty_of(b.span).or_unknown(arm_ty.clone()).unwrap_or(Ty::Unknown);
-            let local = Local(b.name.clone());
-            self.rebind(&b.name, local.clone(), ty.clone());
+            let local = self.binding_local(&b.name, ty.clone());
             let nid = self.id();
             self.note_narrow_bind(nid, b);
             let from_ty = s.ty.clone();
@@ -2390,11 +2580,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [call-type-args] Only when every one is known: a backend infers the
         // rest from the arguments, as it did before they were recorded.
         let type_args = if !check.type_args.is_empty() && check.type_args.iter().all(|t| !t.is_unknown()) {
-            self.ctx.ir_tys(&check.type_args)
+            self.call_type_args(&check.type_args)
         } else {
             Vec::new()
         };
-        Expr { ty: bool_ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args, args, moved: false } }
+        Expr { ty: bool_ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args, root_bindings: Vec::new(), args, moved: false } }
     }
 
     /// [qual-depend] A predicate check's slot value: the place it names,
@@ -2434,6 +2624,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let ty = self.ty_of(span);
         let decl = match self.ctx.written_ty(self.file_idx, owner).strip_quals() {
             Ty::Named { name, .. } => self.ctx.symbols.structs.get(name.as_str()).copied(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         };
         let Some(fd) = decl.and_then(|d| d.fields.iter().find(|f| f.name.name == field.name)) else {
@@ -2517,6 +2708,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 .iter()
                 .map(|a| match a {
                     Ty::Const(c) => crate::check::PredicateArg { path: c.encode(), copy: true },
+                    other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => crate::check::PredicateArg { path: other.to_string(), copy: true },
                     other => crate::check::PredicateArg { path: other.to_string(), copy: true },
                 })
                 .collect();
@@ -2526,7 +2718,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let message = Expr {
                 ty: Ty::named("Str"),
                 span,
-                kind: ExprKind::Str(format!("the default for {what} is not `{shown}`")),
+                kind: ExprKind::Str(format!("the default for {what} is not `{}`", shown.key_display())),
             };
             stmts.push(Stmt::Expr(Expr {
                 ty: Ty::none(),
@@ -2553,6 +2745,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let base = match subject.strip_quals() {
                     Ty::Named { name, .. } => name.clone(),
                     Ty::Array(_) => "[]".to_string(),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return None,
                     _ => return None,
                 };
                 // The declaration about this base, else a generic one (`for
@@ -2571,6 +2764,44 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         None
+    }
+
+    /// [proj-query] [proj-assert] A probe of `place` as stored, for the flow
+    /// pass: no narrowing alias is placed for it, as no read is made. A
+    /// place the checker refused is no probe (its body is not checked).
+    fn proj_probe(&mut self, place: &AExpr, expect: Option<Vec<String>>, span: Span) -> Expr {
+        fn shown(e: &AExpr) -> Option<String> {
+            match e {
+                AExpr::Ident(id) => Some(id.name.clone()),
+                AExpr::Field { base, field, .. } => Some(format!("{}.{}", shown(base)?, field.name)),
+                AExpr::TupleIndex { base, index, .. } => Some(format!("{}.{index}", shown(base)?)),
+                _ => None,
+            }
+        }
+        let unit = Expr { ty: Ty::none(), span, kind: ExprKind::Unit };
+        let Some(text) = shown(place) else { return unit };
+        let Some(p) = self.stored_place_of(place) else { return unit };
+        // [proj-query] The roots come from the place's type, where it names
+        // them and every one of them.
+        let roots = self.ctx.ty_of(self.file_idx, place.span()).filter(|t| !crate::types::has_rootless_proj(t)).and_then(|t| {
+            let t = self.local_links(t);
+            let mut names: Vec<String> = Vec::new();
+            for r in t.roots_of() {
+                match r {
+                    Ty::ValueRef { path, .. } => {
+                        let n = path.split('.').next().unwrap_or(&path).to_string();
+                        if !names.contains(&n) {
+                            names.push(n);
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            // A type naming no root says nothing either: a field read off a
+            // projection is typed by its field.
+            (!names.is_empty()).then_some(names)
+        });
+        Expr { ty: Ty::none(), span, kind: ExprKind::ProjProbe(Box::new(ProjProbe { place: p, shown: text, expect, roots })) }
     }
 
     /// [qual-whynot] `whynot?(x is Q(…))`: `None` when the value qualifies,
@@ -2881,56 +3112,64 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         };
         let mut arms = Vec::new();
-        for (i, br) in branches.iter().enumerate() {
-            let test = self.ctx.checked.tests.get(&self.key(br.span)).and_then(|t| t.arms()).cloned();
-            // [when-lowered] A lowered form's `#{rest}` arm is whatever the
-            // first arm left, so it is the switch's `else`.
-            let arm_test = match &test {
-                _ if br.hole == Some(ast::ArmHole::Rest) => ArmTest::Else,
-                Some(t) => arm_test(t),
-                None => ArmTest::Else,
-            };
-            self.push_scope();
-            let mut stmts = Vec::new();
-            if let (Some(t), Some(place)) = (&test, place.clone()) {
-                if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
-                    let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
-                        // The binding form narrows its binding, not the expression it was bound from.
-                        AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
-                        _ => None,
-                    });
-                    if let Some(name) = name {
-                        if br.binding.is_some() {
-                            let local = Local(name.clone());
-                            let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
-                            self.rebind(&name, local.clone(), bty.clone());
-                            let b = br.binding.as_ref().unwrap();
-                            stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), Justification::Arm { switch: id, arm: i }, b));
-                        } else {
-                            stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
+        for br in branches {
+            // [op-safe-nav] [call-union-arms] A `?.` whose link the checker
+            // dispatched over the kept arms is a switch inside the kept arm:
+            // no native chain.
+            let dispatched = br.hole == Some(ast::ArmHole::Kept)
+                && matches!(br.body.stmts.as_slice(), [ast::Stmt::Expr(link)] if self.ctx.checked.call_arms.contains_key(&self.key(link.span())));
+            {
+                let (body, test_at) = (&br.body, br.span);
+                let i = arms.len();
+                let test = self.ctx.checked.tests.get(&self.key(test_at)).and_then(|t| t.arms()).cloned();
+                // [when-lowered] A lowered form's `#{last}` arm is whatever the
+                // kept arms left, so it is the switch's `else`.
+                let arm_test = match &test {
+                    _ if br.hole == Some(ast::ArmHole::Last) => ArmTest::Else,
+                    Some(t) => arm_test(t),
+                    None => ArmTest::Else,
+                };
+                self.push_scope();
+                let mut stmts = Vec::new();
+                if let (Some(t), Some(place)) = (&test, place.clone()) {
+                    if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
+                        let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
+                            // The binding form narrows its binding, not the expression it was bound from.
+                            AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
+                            _ => None,
+                        });
+                        if let Some(name) = name {
+                            if br.binding.is_some() {
+                                let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
+                                let local = self.binding_local(&name, bty.clone());
+                                let b = br.binding.as_ref().unwrap();
+                                stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), Justification::Arm { switch: id, arm: i }, b));
+                            } else {
+                                stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
+                            }
                         }
                     }
                 }
-            }
-            // [op-safe-nav] The first arm of a lowered `?.` narrows its
-            // receiver for the link: the hint a backend reads to write a
-            // native optional chain.
-            let just = match (origin, br.hole) {
-                (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::First)) => Justification::SafeNav { switch: id },
-                _ => Justification::Arm { switch: id, arm: i },
-            };
-            let mut b = self.with_test(Some(just), |me| me.block(&br.body, value));
-            // [when-lowered] [op-elvis] The value a `?:` picks moves out of
-            // the temporary it was evaluated into: nothing else can read it.
-            if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::First) {
-                if let Some(v) = b.value.as_mut() {
-                    consume_under_coercions(v);
+                // [op-safe-nav] The kept arm of a lowered `?.` narrows its
+                // receiver for the link: the hint a backend reads to write a
+                // native optional chain.
+                let just = match (origin, br.hole) {
+                    (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) if !dispatched => Justification::SafeNav { switch: id },
+                    _ => Justification::Arm { switch: id, arm: i },
+                };
+                let mut b = self.with_test(Some(just), |me| me.block(&body, value));
+                // [when-lowered] [op-elvis] The value a `?:` picks moves out of
+                // the temporary it was evaluated into: nothing else can read it.
+                if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::Kept) {
+                    if let Some(v) = b.value.as_mut() {
+                        consume_under_coercions(v);
+                    }
                 }
+                stmts.append(&mut b.stmts);
+                b.stmts = stmts;
+                self.pop_scope();
+                arms.push(SwitchArm { test: arm_test, body: b });
             }
-            stmts.append(&mut b.stmts);
-            b.stmts = stmts;
-            self.pop_scope();
-            arms.push(SwitchArm { test: arm_test, body: b });
         }
         // [when-exhaustive] [ir-switch] When the checker proved the arms cover every
         // runtime arm and no branch wrote an `else`, the fallthrough is
@@ -3008,7 +3247,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.loop_results.pop();
         self.loops -= 1;
         self.pop_scope();
-        out.push(Stmt::Loop { id: loop_id, body: Block { stmts, value: None, span: body.span } });
+        out.push(Stmt::Loop { id: loop_id, kind: LoopKind::Plain, body: Block { stmts, value: None, span: body.span } });
         if let (Some(r), Some(eb)) = (ran, else_block) {
             let b = self.block(eb, result.is_some());
             let mut arm = b;
@@ -3019,6 +3258,68 @@ impl<'a, 'p> Lower<'a, 'p> {
             let id = self.id();
             out.push(Stmt::Expr(Expr { ty: Ty::none(), span, kind: ExprKind::Branch { id, arms: vec![(not_ran, arm)], otherwise: None } }));
         }
+        out
+    }
+
+    /// [loop-do] `do { body } while cond`: a `loop` whose first pass skips
+    /// the test, by a flag set before it and cleared after it, so a
+    /// `continue` reaches the test as it does in a `while`:
+    ///
+    /// ```text
+    /// bind#1 let __first~1: Bool = true
+    /// loop#2 {
+    ///   branch#3 cond#0 !(read __first~1) {
+    ///     branch#4 cond#0 !(c) {
+    ///       break
+    ///     }
+    ///   }
+    ///   assign __first~1 = false
+    ///   …body…
+    /// }
+    /// ```
+    ///
+    /// The loop is marked `LoopKind::DoWhile`, for a backend with a loop of
+    /// this shape. The test is lowered in a scope of its own: what it
+    /// narrows holds on the back edge only, so the body reads a narrowed
+    /// name through what the checker found at each read (the join of the
+    /// entry and the back edge), justified by `Justification::DoBody`.
+    pub(crate) fn do_while_stmt(&mut self, body: &ast::Block, cond: &AExpr, span: Span) -> Vec<Stmt> {
+        let bool_ty = Ty::named("Bool");
+        let flag = self.fresh("__first");
+        let read_flag = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Read { place: Place { root: flag.clone(), steps: Vec::new() }, consume: false, moved: false } };
+        let id = self.id();
+        let mut out = vec![Stmt::Let { id, local: flag.clone(), ty: bool_ty.clone(), value: Expr { ty: bool_ty.clone(), span, kind: ExprKind::Bool(true) } }];
+        let loop_id = self.id();
+        self.fate.loop_spans.insert(loop_id.0, span);
+        self.unnarrow_written(Some(cond), body);
+        self.push_scope();
+        self.loops += 1;
+        self.loop_results.push(None);
+        let fid = self.id();
+        self.push_scope();
+        let saved_pending = std::mem::take(&mut self.pending);
+        let saved_after = std::mem::take(&mut self.pending_after_test);
+        let c = self.condition(cond);
+        let mut test = std::mem::replace(&mut self.pending, saved_pending);
+        self.pending_after_test = saved_after;
+        self.pop_scope();
+        let not = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Op { op: Op::Not, args: vec![c] } };
+        let bid = self.id();
+        test.push(Stmt::Expr(Expr { ty: Ty::none(), span, kind: ExprKind::Branch { id: bid, arms: vec![(not, Block { stmts: vec![Stmt::Break], value: None, span })], otherwise: None } }));
+        let later = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Op { op: Op::Not, args: vec![read_flag] } };
+        let mut stmts = vec![
+            Stmt::Expr(Expr { ty: Ty::none(), span, kind: ExprKind::Branch { id: fid, arms: vec![(later, Block { stmts: test, value: None, span })], otherwise: None } }),
+            Stmt::Assign { place: Place { root: flag, steps: Vec::new() }, value: Expr { ty: bool_ty, span, kind: ExprKind::Bool(false) } },
+        ];
+        let b = self.with_test(Some(Justification::DoBody { loop_: loop_id }), |me| me.block(body, false));
+        stmts.extend(b.stmts);
+        if let Some(v) = b.value {
+            stmts.push(Stmt::Expr(*v));
+        }
+        self.loop_results.pop();
+        self.loops -= 1;
+        self.pop_scope();
+        out.push(Stmt::Loop { id: loop_id, kind: LoopKind::DoWhile, body: Block { stmts, value: None, span: body.span } });
         out
     }
 
@@ -3040,7 +3341,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut subject = if step_call { Expr { ty: Ty::Unknown, span, kind: ExprKind::Unit } } else { self.expr(iterable) };
         let mut elem_ty = match pattern {
             Pattern::Ident(id) => self.ty_of(id.span),
-            other => self.ty_of(pattern_span(other)),
+            other => self.ty_of(other.span()),
         };
         // [fate-move-mode] a body that consumes the loop variable makes the
         // loop iterate by value: the subject is consumed, each element owned.
@@ -3056,6 +3357,13 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.loop_results.push(result.as_ref().map(|(r, _)| r.clone()));
         let loop_id = self.id();
         self.fate.loop_spans.insert(loop_id.0, span);
+        // [fate-poison] A loop that walks by value owns what it walks: its
+        // pass is a view of nothing.
+        let by_value = driver.is_none() && matches!(subject.kind, ExprKind::Read { consume: true, .. });
+        let pass_links = if by_value { Vec::new() } else { self.ctx.pass_links(self.key(iterable.span())) };
+        if !pass_links.is_empty() {
+            self.fate.pass_links.insert(loop_id.0, pass_links);
+        }
         let mut stmts = Vec::new();
         let bind_pattern = |me: &mut Self, value: Expr, stmts: &mut Vec<Stmt>| match pattern {
             Pattern::Ident(id) => {
@@ -3065,11 +3373,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 stmts.push(Stmt::Let { id: nid, local, ty: value.ty.clone(), value });
             }
             other => {
-                let tmp = me.fresh("__elem");
-                let nid = me.id();
                 let ty = value.ty.clone();
-                stmts.push(Stmt::Let { id: nid, local: tmp.clone(), ty: ty.clone(), value });
-                stmts.extend(me.destructure(other, tmp, &ty, span));
+                stmts.extend(me.destructure_value(other, value, ty, "__elem", span));
             }
         };
         let mut pass_tys: Vec<(Local, Ty)> = Vec::new();
@@ -3148,7 +3453,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.loop_results.pop();
                 self.loops -= 1;
                 self.pop_scope();
-                out.push(Stmt::Loop { id: loop_id, body: Block { stmts, value: None, span: body.span } });
+                out.push(Stmt::Loop { id: loop_id, kind: LoopKind::Plain, body: Block { stmts, value: None, span: body.span } });
             }
             None => {
                 // [iter-for-native] an intrinsic container.
@@ -3160,7 +3465,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     }
                     other => {
                         let tmp = self.fresh("__elem");
-                        stmts.extend(self.destructure(other, tmp.clone(), &elem_ty, span));
+                        stmts.extend(self.destructure(other, tmp.clone(), span));
                         tmp
                     }
                 };
@@ -3242,7 +3547,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         }
                     }
                 }
-                other => {
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
                     if let Some(eff) = handle_effect(other) {
                         let read = Expr { ty: vty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume: false, moved: false } };
                         carried.push((eff, read));
@@ -3257,7 +3562,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     .iter()
                     .find(|(ce, _)| ce == e)
                     .map(|(_, ex)| ex.clone())
-                    .unwrap_or_else(|| unsupported(Ty::Named { name: "Eff".into(), args: vec![e.clone()] }, span, "merge: effect not among items"))
+                    .unwrap_or_else(|| unsupported(Ty::named_plain("Eff", vec![e.clone()]), span, "merge: effect not among items"))
             })
             .collect();
         let value = match reads.len() {
@@ -3283,6 +3588,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // The base's carried handles, by position.
         let have: Vec<Ty> = match base_ty.strip_quals() {
             Ty::Tuple(elems) => elems.to_vec(),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other.clone()],
             other => vec![other.clone()],
         };
         let tmp = self.fresh("__proj");
@@ -3296,7 +3602,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 return Expr { ty: base_ty.clone(), span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume: false, moved: false } };
             }
             let idx = have.iter().position(|h| handle_carries(h, w)).unwrap_or(0);
-            let et = have.get(idx).cloned().unwrap_or_else(|| Ty::Named { name: "Eff".into(), args: vec![w.clone()] });
+            let et = have.get(idx).cloned().unwrap_or_else(|| Ty::named_plain("Eff", vec![w.clone()]));
             Expr { ty: et, span, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: vec![Step::Tuple(idx)] }, consume: false, moved: false } }
         };
         let reads: Vec<Expr> = want.iter().map(&pick).collect();
@@ -3338,7 +3644,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let mut bound: Vec<(Ty, Local)> = Vec::new();
             for ((path, _), effect) in leaves.into_iter().zip(faces) {
                 let elem = Expr {
-                    ty: Ty::Named { name: "Eff".into(), args: vec![effect.clone()] },
+                    ty: Ty::named_plain("Eff", vec![effect.clone()]),
                     span,
                     kind: ExprKind::Read { place: Place { root: base.clone(), steps: path.into_iter().map(Step::Tuple).collect() }, consume: false, moved: false },
                 };
@@ -3373,21 +3679,35 @@ impl<'a, 'p> Lower<'a, 'p> {
         let handler_ty = construct.ty.clone();
         let inst = self.fresh("__use");
         let id = self.id();
+        // [fate-held] The handler holds what its construction and the
+        // members it consumed hold (`Checker::declare_use_holder`): so do
+        // its instance and every handle over it.
+        let held: Vec<crate::check::FlowLink> = self.ctx.bind_links(self.file_idx, span).map(|(_, links)| links).unwrap_or_default();
+        if !held.is_empty() {
+            self.fate.binds.insert(id.0, held.clone());
+        }
         let mut out = vec![Stmt::Let { id, local: inst.clone(), ty: handler_ty.clone(), value: construct }];
         // [effect-handle] one handle per face, over the one instance — the
         // instance itself for a `threadsafe platform handler`, which promises
         // its own synchronization [platform-threadsafe].
         let threadsafe = self.handler_threadsafe(&handler_ty);
         let mut bound: Vec<(Ty, Local)> = Vec::new();
+        let mut holder_locals = vec![inst.0.clone()];
         for f in faces {
             let h = self.fresh("__handle");
+            holder_locals.push(h.0.clone());
             let hid = self.id();
             let read = Expr { ty: handler_ty.clone(), span, kind: ExprKind::Read { place: Place { root: inst.clone(), steps: Vec::new() }, consume: false, moved: false } };
             let value = if threadsafe { Expr { ty: f.clone(), ..read } } else { Expr { ty: f.clone(), span, kind: ExprKind::Handle { instance: Box::new(read) } } };
             out.push(Stmt::Let { id: hid, local: h.clone(), ty: f.clone(), value });
+            if !held.is_empty() {
+                self.fate.binds.insert(hid.0, held.clone());
+            }
             self.effect_env.push((Instance { ty: f.clone(), binder: Binder::Use(key) }, h.clone()));
             bound.push((f, h));
         }
+        self.fate.handler_locals.extend(holder_locals.iter().cloned());
+        self.use_locals.insert(crate::check::use_holder_name(span), holder_locals);
         (out, bound)
     }
 
@@ -3435,12 +3755,12 @@ impl<'a, 'p> Lower<'a, 'p> {
         let hkey = hkey.clone();
         let decl = self.ctx.symbols.handlers.get(hkey.as_str()).copied()?;
         let call_span = handler.span();
-        let handler_ty = Ty::Named { name: hkey.clone(), args: self.ctx.ir_tys(&construction.type_args) };
+        let handler_ty = Ty::named_plain(hkey.clone(), self.ctx.ir_tys(&construction.type_args));
         let mut fields: Vec<(String, Expr)> = Vec::new();
         let value_params: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
         for (i, a) in args.iter().enumerate() {
             let v = self.expr(a);
-            let pname = value_params.get(i).map(|p| p.name.name.clone()).unwrap_or(format!("__arg{i}"));
+            let pname = value_params.get(i).map(|p| param_local(&decl.params, p).0).unwrap_or(format!("__arg{i}_"));
             fields.push((pname, v));
         }
         // [fn-param-default] The value parameters the positional arguments
@@ -3480,7 +3800,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         (None, Some(d)) => self.param_default(p, d, span, default_file),
                         (None, None) => continue, // a required gap — a checker error already
                     };
-                    fields.push((p.name.name.clone(), v));
+                    fields.push((param_local(&decl.params, p).0, v));
                     fields.len() - 1
                 };
                 if last.is_some_and(|l| i <= l) {
@@ -3503,7 +3823,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let filled = self.ctx.checked.implicit_args.get(&key).or_else(|| self.ctx.checked.implicit_args.get(&self.key(call_span))).cloned().unwrap_or_default();
         let implicits = self.implicit_list(&filled, &named, span);
         for (i, v) in implicits.into_iter().enumerate() {
-            let pname = decl.params.iter().filter(|p| p.implicit).nth(i).map(|p| p.name.name.clone()).unwrap_or(format!("__imp{i}"));
+            let pname = decl.params.iter().filter(|p| p.implicit).nth(i).map(|p| p.name.name.clone()).unwrap_or(format!("__imp{i}_"));
             fields.push((pname, v));
         }
         // The dependencies, as the checker resolved them (a `with` item has
@@ -3520,7 +3840,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 },
                 _ => self.effect_instance(dep, span),
             };
-            fields.push((format!("__dep{i}"), v));
+            fields.push((format!("__dep{i}_"), v));
         }
         Some(Expr { ty: handler_ty, span, kind: ExprKind::Construct { fields } })
     }
@@ -3547,6 +3867,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn handler_threadsafe(&self, handler_ty: &Ty) -> bool {
         match handler_ty.strip_quals() {
             Ty::Named { name, .. } => self.ctx.symbols.handlers.get(name.as_str()).is_some_and(|h| h.threadsafe),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -3597,25 +3918,20 @@ impl OrUnknown for Ty {
     }
 }
 
-pub(crate) fn pattern_span(p: &Pattern) -> Span {
-    match p {
-        Pattern::Ident(id) => id.span,
-        Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } => *span,
-    }
-}
-
 /// A declared type with the callee's generic parameters replaced by the
 /// call's type arguments.
 pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
     match t {
-        Ty::Var(v) | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
             args[generics.iter().position(|g| g == v).unwrap()].clone()
         }
-        Ty::Named { name, args: a } => Ty::Named { name: name.clone(), args: a.iter().map(|x| subst_vars(x, generics, args)).collect() },
+        Ty::Named { .. } => t.map_named(|x| subst_vars(x, generics, args)),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(subst_vars(base, generics, args)) },
         Ty::Union(v) => Ty::Union(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
         Ty::Tuple(v) => Ty::Tuple(v.iter().map(|x| subst_vars(x, generics, args)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(subst_vars(e, generics, args))),
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_vars(x, generics, args)).collect()),
+        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => t.clone(),
         other => other.clone(),
     }
 }
@@ -3625,7 +3941,8 @@ pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
 /// [effect-eff-handle] The effect a single-effect handle type carries, if it is one.
 fn handle_effect(handle: &Ty) -> Option<Ty> {
     match handle.strip_quals() {
-        Ty::Named { name, args } if name == "Eff" && args.len() == 1 => Some(args[0].clone()),
+        Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1 => Some(args[0].clone()),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -3633,7 +3950,7 @@ fn handle_effect(handle: &Ty) -> Option<Ty> {
 /// [effect-eff-handle] Whether a single-effect handle type `eff[E]` (`Named{Eff,[E]}`)
 /// carries effect `w` — its one arg equals `w`.
 fn handle_carries(handle: &Ty, w: &Ty) -> bool {
-    matches!(handle.strip_quals(), Ty::Named { name, args } if name == "Eff" && args.len() == 1 && &args[0] == w)
+    matches!(handle.strip_quals(), Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1 && &args[0] == w)
 }
 
 fn reads_any(e: &Expr, binds: &[Stmt]) -> bool {
@@ -3697,18 +4014,12 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(a, f);
             }
         }
-        ExprKind::UnionToStr { value, arms } => {
-            visit_reads(value, f);
-            for a in arms {
-                visit_reads(a, f);
-            }
-        }
         ExprKind::Construct { fields } => {
             for (_, v) in fields {
                 visit_reads(v, f);
             }
         }
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
         ExprKind::Branch { arms, otherwise, .. } => {
             for (c, b) in arms {
                 visit_reads(c, f);
@@ -3800,7 +4111,7 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
     }
@@ -3843,3 +4154,61 @@ fn pack_fn_ty(t: &Ty, packs: &[usize]) -> Ty {
     Ty::Fn { params: params.clone(), ret: ret.clone(), contract: contract.clone(), effects: grouped }
 }
 
+
+/// [proj-root-slot] `ty` (a callee's signature type) with its root slots
+/// replaced by the roots a call bound them to (`bindings`): a slot bound to
+/// `None`, or to nothing, adds no root, and a projection left with no link
+/// is no projection.
+fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
+    let roots_of = |l: &Ty| -> Vec<Ty> {
+        let Ty::Link(rs) = l else { return Vec::new() };
+        rs.iter()
+            .flat_map(|r| match r {
+                Ty::RootSlot(s) => match bindings.iter().find(|b| b.slot.get(1..) == Some(s.as_str())) {
+                    Some(b) => match &b.link {
+                        Ty::Link(bs) => bs.clone(),
+                        _ => Vec::new(),
+                    },
+                    None => Vec::new(),
+                },
+                other => vec![other.clone()],
+            })
+            .collect()
+    };
+    let has_slot = |l: &Ty| matches!(l, Ty::Link(rs) if rs.iter().any(|r| matches!(r, Ty::RootSlot(_))));
+    match ty {
+        Ty::Qualified { quals, base } => {
+            let mut kept = Vec::new();
+            for q in quals {
+                let mut q = q.map_tys(|a| bind_slots(a, bindings));
+                if q.links.iter().any(has_slot) {
+                    q.links = q.links.iter().map(|l| Ty::Link(roots_of(l))).filter(|l| matches!(l, Ty::Link(rs) if !rs.is_empty())).collect();
+                    if q.links.is_empty() {
+                        continue;
+                    }
+                }
+                kept.push(q);
+            }
+            let base = bind_slots(base, bindings);
+            if kept.is_empty() {
+                base
+            } else {
+                base.qualify(kept)
+            }
+        }
+        Ty::Named { name, roots, args } => Ty::Named {
+            name: name.clone(),
+            roots: if roots.iter().any(has_slot) {
+                let rs: Vec<Ty> = roots.iter().map(|l| Ty::Link(roots_of(l))).collect();
+                if rs.iter().any(|l| matches!(l, Ty::Link(x) if x.is_empty())) { Vec::new() } else { rs }
+            } else {
+                roots.clone()
+            },
+            args: args.iter().map(|a| bind_slots(a, bindings)).collect(),
+        },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|a| bind_slots(a, bindings)).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(bind_slots(x, bindings))),
+        other => other.clone(),
+    }
+}

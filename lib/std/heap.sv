@@ -76,7 +76,7 @@ export fn heap_of<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
 // let h = heap_of(5, 1, 9)
 // let one = peek(h)                        // 1, an Int
 // ```
-export fn heap_of<T>(first: T, ...elems: T[], ?Ordered<T>) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
+export fn heap_of<T>(first: T, ...elems: Array<T>, ?Ordered<T>) -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
     let list = Mut List(first, ...elems)
     heapify(list)
     return list
@@ -173,12 +173,12 @@ fn heapify_part<T>(list: NonEmpty Mut List<T>, n: Int, i: Int, ?Ordered<T>)
 // push(h, 4)
 // let four = peek(h)                       // 4, an Int
 // ```
-export fn peek<T>(heap: Heap List<T>) -> proj(heap) T? => heap {
+export fn peek<T>(heap: Heap List<T>) -> (T in heap)? => heap {
     return heap.get(0)
 }
 
 // [peek] of a heap known non-empty: answers the element itself.
-export fn peek<T>(heap: NonEmpty Heap List<T>) -> proj(heap) T => heap {
+export fn peek<T>(heap: NonEmpty Heap List<T>) -> T in heap => heap {
     return heap.get(0) ?: unreachable!()
 }
 
@@ -206,7 +206,7 @@ export fn push<T>(heap: Heap<T>(?cmp) Mut List<T>, elem: T) -> None
     // The index where the value currently is
     let i = size(heap) - 1
     while i > 0 {
-        // `val` is `proj T?` — a borrow of the element, so reading it is free
+        // `val` is `(T in heap)?` — a borrow of the element, so reading it is free
         // and moving it is refused.
         assert!(i is Idx(heap))
         let val = heap.get(i)

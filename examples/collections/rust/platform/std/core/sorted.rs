@@ -11,8 +11,25 @@ use std::fmt;
 type CmpFn<'a, T> = &'a mut dyn FnMut(&T, &T) -> i32;
 
 /// Where `x` is in `items`: `Ok(i)`, or `Err(insertion point)`.
+///
+/// [col-sorted] [backend-parity] Probes exactly as the Kotlin `bisect` does,
+/// so an ordering that is no total order (the floats' `cmp`, where a `NaN`
+/// ties with everything) meets the same element on both backends;
+/// `binary_search_by` may answer any of several ties.
 fn bisect<T>(items: &[T], x: &T, cmp: CmpFn<T>) -> Result<usize, usize> {
-    items.binary_search_by(|e| cmp(e, x).cmp(&0))
+    let (mut lo, mut hi) = (0usize, items.len());
+    while lo < hi {
+        let mid = (lo + hi - 1) / 2;
+        let c = cmp(&items[mid], x);
+        if c < 0 {
+            lo = mid + 1;
+        } else if c > 0 {
+            hi = mid;
+        } else {
+            return Ok(mid);
+        }
+    }
+    Err(lo)
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -112,30 +129,18 @@ pub fn canonical_sorted_map<K: Ord, V>(entries: Vec<(K, V)>) -> SortedMap<K, V> 
     SortedMap(entries, &mut |a: &K, b: &K| a.cmp(b) as i32)
 }
 
-// [platform-iterable] The host's loops: a set's elements and a map's keys,
-// in order. Elements and keys are not written in place.
-pub fn each_sorted_set<T>(set: &SortedSet<T>) -> impl Iterator<Item = &T> + '_ {
+// [platform-iterable] The host's loop over a set's elements, in order. An
+// element is not written in place.
+pub fn each<T>(set: &SortedSet<T>) -> impl Iterator<Item = &T> + '_ {
     set.items.iter()
 }
 
-pub fn each_sorted_set_mut<T>(_set: &mut SortedSet<T>) -> std::iter::Empty<&mut T> {
+pub fn each_mut<T>(_set: &mut SortedSet<T>) -> std::iter::Empty<&mut T> {
     unreachable!("salvo: a sorted set's elements are not written in place")
 }
 
-pub fn into_each_sorted_set<T>(set: SortedSet<T>) -> std::vec::IntoIter<T> {
+pub fn into_each<T>(set: SortedSet<T>) -> std::vec::IntoIter<T> {
     set.items.into_iter()
-}
-
-pub fn each_sorted_map<K, V>(map: &SortedMap<K, V>) -> impl Iterator<Item = &K> + '_ {
-    map.keys.iter()
-}
-
-pub fn each_sorted_map_mut<K, V>(_map: &mut SortedMap<K, V>) -> std::iter::Empty<&mut K> {
-    unreachable!("salvo: a sorted map's keys are not written in place")
-}
-
-pub fn into_each_sorted_map<K, V>(map: SortedMap<K, V>) -> std::vec::IntoIter<K> {
-    map.keys.into_iter()
 }
 
 // A repeated member: the last wins, in the place they share.
@@ -206,8 +211,44 @@ pub fn Mut_SortedMap<K, V>(entries: Vec<(K, V)>, cmp: CmpFn<K>) -> SortedMap<K, 
     SortedMap(entries, cmp)
 }
 
-pub fn get<'a, K, V>(map: &'a SortedMap<K, V>, key: &K, cmp: CmpFn<K>) -> Option<&'a V> {
-    bisect(&map.keys, key, cmp).ok().map(|i| &map.values[i])
+// [rs-host-abi] [rs-loc] [proj-handle] `get`'s locator: a place in a sorted
+// map is its entry's slot, its index in key order, the value read through
+// `Index<usize>` and the key through `slot_key`. Slots are stable until an
+// entry is added or removed, which ends every handle [fate-poison].
+pub fn get<K, V>(map: &SortedMap<K, V>, key: &K, cmp: CmpFn<K>) -> Option<usize> {
+    bisect(&map.keys, key, cmp).ok()
+}
+
+impl<K, V> SortedMap<K, V> {
+    // [rs-path] The key at a slot: a key's place.
+    pub fn slot_key(&self, slot: usize) -> &K {
+        &self.keys[slot]
+    }
+
+    // [rs-path] Two handles into two different entries, live at once.
+    // `None` when the slots coincide or are out of range.
+    pub fn pair_mut(&mut self, i: usize, j: usize) -> Option<(&mut V, &mut V)> {
+        if i == j || i >= self.values.len() || j >= self.values.len() {
+            return None;
+        }
+        let (lo, hi) = if i < j { (i, j) } else { (j, i) };
+        let (a, b) = self.values.split_at_mut(hi);
+        let (x, y) = (&mut a[lo], &mut b[0]);
+        Some(if i < j { (x, y) } else { (y, x) })
+    }
+}
+
+impl<K, V> std::ops::Index<usize> for SortedMap<K, V> {
+    type Output = V;
+    fn index(&self, slot: usize) -> &V {
+        &self.values[slot]
+    }
+}
+
+impl<K, V> std::ops::IndexMut<usize> for SortedMap<K, V> {
+    fn index_mut(&mut self, slot: usize) -> &mut V {
+        &mut self.values[slot]
+    }
 }
 
 pub fn put<K, V>(map: &mut SortedMap<K, V>, key: K, value: V, cmp: CmpFn<K>) {
@@ -236,6 +277,18 @@ pub fn last_key<K: Clone, V>(map: &SortedMap<K, V>) -> Option<K> {
     map.keys.last().cloned()
 }
 
-pub fn keys<K: Clone, V>(map: &SortedMap<K, V>) -> Vec<K> {
+pub fn key_list<K: Clone, V>(map: &SortedMap<K, V>) -> Vec<K> {
     map.keys.clone()
+}
+
+// [col-map-iter] [rs-host-abi] The places of the entry at a position, `0 <=
+// at < map_size(map)`: what `iter` walks. Both are the slot.
+pub fn key_at<K, V>(map: &SortedMap<K, V>, at: i32) -> usize {
+    assert!((at as usize) < map.keys.len(), "salvo: a sorted map position out of range");
+    at as usize
+}
+
+pub fn value_at<K, V>(map: &SortedMap<K, V>, at: i32) -> usize {
+    assert!((at as usize) < map.values.len(), "salvo: a sorted map position out of range");
+    at as usize
 }

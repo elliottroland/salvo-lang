@@ -1253,6 +1253,7 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
         stamped: _,
         generics: _,
         generic_canbe: _,
+        generic_not_canbe: _,
         effect_generics,
         derived_return: _,
         params: ps,
@@ -1293,6 +1294,7 @@ fn slots<V: Visitor>(c: &mut V, slots: &[ast::SlotDecl]) {
         match s {
             ast::SlotDecl::One(ast::FnSlot { name: _, ty, span: _ }) => v::walk_type(c, ty),
             ast::SlotDecl::Group(t) => v::walk_type_ref(c, t),
+            ast::SlotDecl::Root(_) => {}
         }
     }
 }
@@ -1360,6 +1362,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             name: _,
             generics: _,
             generic_canbe,
+            generic_not_canbe,
             fn_slots,
             auto_qualifiers,
             alias,
@@ -1369,6 +1372,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             span: _,
         }) => {
             canbe(c, generic_canbe);
+            canbe(c, generic_not_canbe);
             slots(c, fn_slots);
             for q in auto_qualifiers {
                 v::walk_type_ref(c, q);
@@ -1392,6 +1396,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             name: _,
             generics: _,
             generic_canbe,
+            generic_not_canbe,
             fn_slots,
             effect_generics: _,
             obligations: obs,
@@ -1413,6 +1418,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 v::walk_type_ref(c, a);
             }
             canbe(c, generic_canbe);
+            canbe(c, generic_not_canbe);
             slots(c, fn_slots);
             obligations(c, obs);
             for f in fields {
@@ -1430,6 +1436,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             name: _,
             generics: _,
             generic_canbe,
+            generic_not_canbe,
             fn_slots,
             value_slots,
             of,
@@ -1441,6 +1448,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             span: _,
         }) => {
             canbe(c, generic_canbe);
+            canbe(c, generic_not_canbe);
             slots(c, fn_slots);
             for ast::ValueSlot { name: _, ty, span: _ } in value_slots {
                 v::walk_type(c, ty);
@@ -1456,7 +1464,8 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 refn(c, r);
             }
         }
-        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, prereqs, fns, span: _ }) => {
+        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, generic_not_canbe, prereqs, fns, span: _ }) => {
+            canbe(c, generic_not_canbe);
             for r in prereqs {
                 v::walk_effect_ref(c, r);
             }
@@ -1472,6 +1481,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             threadsafe: _,
             name: _,
             generics: _,
+            generic_not_canbe,
             params: ps,
             effects,
             of,
@@ -1483,6 +1493,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             fns,
             span: _,
         }) => {
+            canbe(c, generic_not_canbe);
             params(c, ps);
             for r in effects.iter().flatten() {
                 v::walk_effect_ref(c, r);

@@ -1322,7 +1322,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
             // cannot import it, whole or by name.
             // The test harness (`salvo test`'s synthesized module) imports a
             // test annex by path to run it, std's own included.
-            let harness = file.module.0.first().is_some_and(|m| m == "__salvo_test_main");
+            let harness = file.is_harness;
             let segs: Vec<&str> = import.path.iter().map(|seg| seg.name.as_str()).collect();
             // [std-root] The bare spelling of a std module (`import std.time`,
             // `import std.core.list`) is refused with the corrected path named:
@@ -1709,7 +1709,19 @@ fn check_dot_names(
             messages::name_casing_module_segment(seg),
         ));
     }
+    // [name-reserved] A trailing `_` is the compiler's, in a file name too
+    // (the test harness's module is one).
+    if let Some(seg) = file.module.0.iter().find(|seg| salvo_syntax::is_reserved_name(seg)) {
+        if !file.is_harness {
+            errors.push(FileDiagnostic::error(file_idx, Span::default(), messages::name_reserved_trailing_underscore(seg)));
+        }
+    }
 }
+
+/// [test-run] The module `salvo test` synthesizes its harness into
+/// (`salvo_test::HARNESS_MODULE`): a name the compiler makes [name-reserved],
+/// so no file of a program is it.
+pub const HARNESS_MODULE: &str = "__salvo_test_main_";
 
 /// Adds a module's items to a scope, optionally under a single-name filter
 /// with an alias (for imports). Every inserted name records `module` as an

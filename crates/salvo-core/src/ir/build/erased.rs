@@ -38,6 +38,12 @@ impl<'p> Ctx<'p> {
         if let Some(t) = self.checked.written_types.get(&crate::check::written_type_key(ty)) {
             return erase(t);
         }
+        // [proj-root-slot] The approximation drops links and struct roots,
+        // so a type that writes them is not approximated: the signature
+        // facts read off it would be silently empty.
+        if writes_roots(ty) {
+            return Ty::Unknown;
+        }
         match self.approx_keyed(ty, &HashMap::new(), 0) {
             Some(t) => erase(&t),
             None => Ty::Unknown,
@@ -75,7 +81,7 @@ impl<'p> Ctx<'p> {
                 // parameter in scope.
                 let builtin = matches!(key.as_str(), "None" | "Str" | "List" | "Array" | "Bytes" | "Eff" | "Reply" | "Pool" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap");
                 if args.is_empty() && !builtin && !self.symbols.key_modules.contains_key(key.as_str()) && !self.symbols.intrinsic_types.contains_key(key.as_str()) && !self.symbols.structs.contains_key(key.as_str()) && !self.symbols.type_aliases.contains_key(key.as_str()) && !self.symbols.effects.contains_key(key.as_str()) {
-                    let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new() }).collect();
+                    let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
                     return Some(Ty::Var(key).qualify(quals));
                 }
                 let named = match self.symbols.type_aliases.get(key.as_str()).copied().and_then(|a| a.alias.as_ref().map(|t| (a, t))) {
@@ -83,14 +89,14 @@ impl<'p> Ctx<'p> {
                         let inner: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
                         self.approx_keyed(target, &inner, depth + 1)?
                     }
-                    None => Ty::Named { name: key, args },
+                    None => Ty::named_plain(key, args),
                 };
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new() }).collect();
+                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
                 Some(named.qualify(quals))
             }
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
                 let inner = self.approx_keyed(base, subst, depth + 1)?;
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new() }).collect();
+                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
                 Some(inner.qualify(quals))
             }
             ast::Type::Union { arms, .. } => Some(Ty::union_of(arms.iter().map(|a| self.approx_keyed(a, subst, depth + 1)).collect::<Option<_>>()?)),
@@ -104,10 +110,7 @@ impl<'p> Ctx<'p> {
                     .iter()
                     .flatten()
                     .filter_map(|e| match e {
-                        ast::EffectRef::Effect(r) | ast::EffectRef::Claimed { effect: r, .. } => Some(Ty::Named {
-                            name: self.checked.written_key(r).to_string(),
-                            args: r.args.iter().filter_map(|a| self.approx_keyed(a, subst, depth + 1)).collect(),
-                        }),
+                        ast::EffectRef::Effect(r) | ast::EffectRef::Claimed { effect: r, .. } => Some(Ty::named_plain(self.checked.written_key(r).to_string(), r.args.iter().filter_map(|a| self.approx_keyed(a, subst, depth + 1)).collect())),
                         _ => None,
                     })
                     .collect();
@@ -150,22 +153,29 @@ pub fn erase(ty: &Ty) -> Ty {
             let base = erase(base);
             // [ir-types] Two qualifiers survive: `Mut`, which a backend may
             // represent differently, and the projection flavour [proj-type]
-            // [ref-handle] — `proj` or `ref` — which a backend with
+            // [proj-handle] — `proj` or `ref` — which a backend with
             // ownership renders as a borrow (its source list kept).
             let mut kept = Vec::new();
             if quals.iter().any(|q| q.name == "Mut") {
                 kept.push(Qual::plain("Mut", Vec::new()));
             }
             if let Some(p) = quals.iter().find(|q| is_proj_name(&q.name)) {
-                kept.push(p.clone());
+                // [proj-root-temp] A link left empty held only temporaries.
+                let links = p.links.iter().map(erase).filter(|l| !matches!(l, Ty::Link(rs) if rs.is_empty())).collect();
+                kept.push(Qual { links, ..p.clone() });
             }
             base.qualify(kept)
         }
         // [effect-var] A struct's effect argument is the pack it holds.
-        Ty::Named { name, args } if name == crate::types::EFFECT_ROW => {
+        Ty::Named { name, args, .. } if name == crate::types::EFFECT_ROW => {
             crate::types::effect_pack_ty(&crate::threaded_effects(args).iter().map(erase).collect::<Vec<_>>())
         }
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(erase).collect() },
+        Ty::Named { .. } => match ty.map_named(erase) {
+            // [proj-root-temp] A struct one of whose roots held only
+            // temporaries is rootless.
+            Ty::Named { name, roots, args } if roots.iter().any(|l| matches!(l, Ty::Link(rs) if rs.is_empty())) => Ty::Named { name, roots: Vec::new(), args },
+            other => other,
+        },
         // [type-union-arm-identity] Arms are positional over the runtime union:
         // two arms that erase alike (`Err Str | Thrown Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
@@ -175,11 +185,12 @@ pub fn erase(ty: &Ty) -> Ty {
                 arms.iter()
                     .zip(&erased)
                     .map(|(orig, e)| {
-                        let clash = erased.iter().filter(|x| *x == e).count() > 1;
+                        let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
                         match orig {
                             Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
                                 Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
                             }
+                            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => e.clone(),
                             _ => e.clone(),
                         }
                     })
@@ -196,7 +207,81 @@ pub fn erase(ty: &Ty) -> Ty {
         },
         // A literal type is its base at run time [type-literal].
         Ty::Lit(l) => Ty::named(l.base()),
+        // [proj-type] A link names its roots by place, slot or parameter; the
+        // flow pass's root ids are the checker's, and nothing in the IR or a
+        // backend is per binding. [proj-root-temp] A temporary's root goes:
+        // the IR and the backends see a borrow of a temporary as a
+        // projection of no known root.
+        Ty::Link(roots) => Ty::Link(dedup_roots(
+            roots
+                .iter()
+                .filter(|r| !crate::types::is_temp_root(r))
+                .map(|r| match r {
+                    // [proj-root-path] A backend's root is a variable: a
+                    // path below one (`t.members`) is in the variable, the
+                    // checker and the flow pass having spared what the path
+                    // spares.
+                    Ty::ValueRef { path, .. } => Ty::ValueRef { path: salvo_syntax::roots::root_head(path).to_string(), roots: Vec::new(), at: Vec::new() },
+                    other => other.clone(),
+                })
+                .collect(),
+        )),
+        other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
+    }
+}
+
+/// [proj-root-path] A link's roots once each, as the variables they are in
+/// (two paths below `t` are `t`).
+fn dedup_roots(roots: Vec<Ty>) -> Vec<Ty> {
+    let mut out: Vec<Ty> = Vec::new();
+    for r in roots {
+        if !out.iter().any(|x| crate::types::same_root(x, &r)) {
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// [ir-types] [proj-root-subst] `ty` with each place a link names spelled
+/// as `local` says (the IR's unique local for the source name in scope);
+/// a place it does not know is left as it is.
+pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
+    let link = |l: &Ty| -> Ty {
+        match l {
+            Ty::Link(roots) => Ty::Link(dedup_roots(
+                roots
+                    .iter()
+                    .map(|r| match r {
+                        // [proj-root-path] A path below a variable is in the
+                        // variable, for the IR and the backends: the whole
+                        // of it (`""` per root), since the path's own
+                        // projection is gone with the path.
+                        Ty::ValueRef { path, roots, at } => {
+                            let head = salvo_syntax::roots::root_head(path);
+                            Ty::ValueRef { path: local(head).unwrap_or_else(|| head.to_string()), roots: roots.clone(), at: if head.len() < path.len() { vec![String::new(); at.len()] } else { at.clone() } }
+                        }
+                        other => other.clone(),
+                    })
+                    .collect(),
+            )),
+            other => other.clone(),
+        }
+    };
+    let rec = |t: &Ty| rename_links(t, local);
+    match ty {
+        Ty::Qualified { quals, base } => Ty::Qualified {
+            quals: quals.iter().map(|q| Qual { args: q.args.iter().map(rec).collect(), links: q.links.iter().map(link).collect(), ..q.clone() }).collect(),
+            base: Box::new(rec(base)),
+        },
+        Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.iter().map(link).collect(), args: args.iter().map(rec).collect() },
+        Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
+        Ty::Array(e) => Ty::Array(Box::new(rec(e))),
+        Ty::Fn { params, ret, contract, effects } => Ty::Fn { params: params.iter().map(rec).collect(), ret: Box::new(rec(ret)), contract: contract.clone(), effects: effects.clone() },
+        Ty::Link(_) => link(ty),
+        Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
+        Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => ty.clone(),
     }
 }
 
@@ -230,6 +315,8 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         }
         // [var-drop-assign] A plain value into `Mut` storage.
         ConvertStep::IntoMut { to } => Expr { ty: erase(to), span, kind: ExprKind::IntoMut { value: Box::new(value) } },
+        // [proj-type] An owned value kept by a read-only projection slot.
+        ConvertStep::Held { to, composite, lent } => Expr { ty: erase(to), span, kind: ExprKind::Held { value: Box::new(value), composite: *composite, lent: *lent } },
         // An optional drops `Mut` on its present arm [proj-opt-slot].
         ConvertStep::DropMut { from } => {
             Expr { ty: crate::types::drop_mut_ty(&erase(from)), span, kind: ExprKind::DropMut { value: Box::new(value) } }
@@ -248,3 +335,19 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
     }
 }
 
+/// Whether a written type names a root: a projection's, or any value
+/// argument (a struct's roots, and deliberately also an identity binder
+/// such as `Sorted<T>(?cmp)`, which the approximation would drop too).
+fn writes_roots(t: &ast::Type) -> bool {
+    struct Find(bool);
+    impl salvo_syntax::visit::Visitor for Find {
+        fn visit_type_ref(&mut self, r: &ast::TypeRef) {
+            if (is_proj_name(&r.name.name) && !r.from.is_empty()) || !r.value_args.is_empty() {
+                self.0 = true;
+            }
+        }
+    }
+    let mut find = Find(false);
+    salvo_syntax::visit::walk_type(&mut find, t);
+    find.0
+}

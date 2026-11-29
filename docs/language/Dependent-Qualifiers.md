@@ -106,10 +106,10 @@ export qualifier Idx<C>(c: C) for Int {
 }
 
 // The optional read: no claim, so it may answer nothing.
-export platform fn get<T>(list: List<T>, index: Int) -> (proj(list) T)?
+export platform fn get<T>(list: List<T>, index: Int) -> (T in list)?
 
 // The total read: the claim did the checking, so there is no `None` arm.
-export fn get<T>(list: List<T>, index: Idx(list) Int) -> proj(list) T
+export fn get<T>(list: List<T>, index: Idx(list) Int) -> T in list
 ```
 
 A signature fills the slot with a sibling parameter: `Idx(list)` names the
@@ -182,7 +182,7 @@ in `std.core.index`, beside the claim, since only the claim's owner may say
 that a call keeps it. `std.core.list`'s
 [`update`](../../lib/std/core/list.sv#fn-update) preserves it too, which is
 what makes a sequence of in-place writes stay total
-([Mutable handles](Mutable-Handles.md)).
+([Projections](Projections.md#one-projection-at-a-time-wrapped-update)).
 
 ## The other slot kinds
 
@@ -312,9 +312,38 @@ to be an index of `xs`, a spread supplies the sibling when it is not
 written, and a literal that replaces `items` while taking `at` from the
 spread is refused. Because the claim is stored in the field's declared type, nothing
 can take it away again the way a mutation strips a local's claim. So the
-field the claim is about cannot be assigned on its own (build a new value
-with both fields instead), and it cannot be mutable in place: a `Mut` or
-`canbe Mut` sibling is refused at the declaration. Assigning the claimed
+field the claim is about cannot be assigned on its own, and it cannot be
+mutable in place: a `Mut` or `canbe Mut` sibling is refused at the
+declaration. Write it together with the field that claims it instead, in
+one assignment of a tuple of places
+([Assigning several places at once](Data-and-Types.md#assigning-several-places-at-once)),
+or build a new value with both fields:
+
+```salvo
+struct Parsing(r) canbe Mut {
+    str: Str in r
+    pos: Idx(str) Int
+}
+
+fn main() -> None {
+    let first = "first"
+    let second = "second"
+    let parsing = Mut Parsing { str: first, pos: 0 as! Idx(first) }
+    let old = parsing.pos                             // an index of `first`
+    (parsing.str, parsing.pos) = (second, 0 as! Idx(second))
+    parsing.(str, pos) = (first, 2 as! Idx(first))    // the same, short
+}
+```
+
+The claim of a field written in the same assignment is about the
+sibling's *new* value, so the new `pos` must be an index of the new
+string. An index of the old string is refused (`(parsing.str,
+parsing.pos) = (second, old)`), and so is one from a call that returns a
+`(Str, Int)`: its string has no identity for the claim to be about. A
+claim about a field the assignment does not write keeps the rule above. A
+local's claim about a field ends when the field is written, by an
+assignment of one place or of several: `old` is a plain `Int` after the
+first assignment. Assigning the claimed
 field itself needs a value with the claim about this value's sibling, so
 `cursor.at++` is refused: a step of one cannot keep an index claim. On a
 local, `at++` is allowed and leaves the claim behind, as `at = at + 1`
@@ -335,9 +364,9 @@ index of neither the list nor another element.
 
 | Claim | Says | Consumed by |
 |---|---|---|
-| [`Idx<C>(c)`](../../lib/std/core/index.sv#qualifier-idx) | a valid index of *this* container | total `get`, `at`, `swap`, `replace`, `update` |
-| [`KeyOf<K, V>(map)`](../../lib/std/core/map.sv#qualifier-keyof) | this key is present in *this* map | total `get`, `at` |
-| [`NotSame(a)`](../../lib/std/core/ref.sv#qualifier-notsame) | this handle names a different element from *that* one | two live handles, two-handle calls |
+| [`Idx<C>(c)`](../../lib/std/core/index.sv#qualifier-idx) | a valid index of *this* container | total `get`, `swap`, `replace`, `update` |
+| [`KeyOf<K, V>(map)`](../../lib/std/core/map.sv#qualifier-keyof) | this key is present in *this* map | total `get` |
+| [`Disjoint(a)`](../../lib/std/core/ref.sv#qualifier-disjoint) | this handle names a different element from *that* one | two live handles, two-handle calls |
 | [`SpanOf(str)`](../../lib/std/core/string.sv#qualifier-spanof) | `0 <= start <= end <= size(str)` | total `substr` |
 | [`InRange(lo, hi)`](../../lib/std/core/range.sv#qualifier-inrange) | within a constant range | your own signatures |
 
@@ -352,7 +381,7 @@ qualifier SpanOf(str: Str) for Span {
     }
 }
 
-fn substr(str: Str, at: SpanOf(str) Span) -> Str     // total
+fn substr(str: Str, at: SpanOf(str) Span) -> Str in str     // total, a slice
 ```
 
 A single claim over a two-field struct carries the cross-field fact

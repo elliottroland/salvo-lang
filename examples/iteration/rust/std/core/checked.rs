@@ -4,13 +4,13 @@ pub struct Checked<T> {
     pub value: T,
 }
 
-impl<T: Clone + 'static + crate::wire::__Wire> crate::wire::__Wire for Checked<T> {
-    fn __enc(&self, out: &mut Vec<u8>) {
-        crate::wire::__Wire::__enc(&self.value, out);
+impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Checked<T> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        crate::wire::__Wire_::__enc_(&self.value, out);
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         Some(Self {
-            value: crate::wire::__Wire::__dec(r)?,
+            value: crate::wire::__Wire_::__dec_(r)?,
         })
     }
 }

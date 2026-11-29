@@ -56,6 +56,9 @@ pub enum TokenKind {
     KwElse,
     KwWhen,
     KwWhile,
+    /// [loop-do] `do { … } while c` / `do ... while c`: the loop whose
+    /// body runs before its condition is first tested.
+    KwDo,
     KwFor,
     KwIn,
     KwReturn,
@@ -73,24 +76,21 @@ pub enum TokenKind {
     KwTry,
     KwTrue,
     KwFalse,
-    /// [obligation-spelling] `proj` — the borrow obligation, in type
-    /// positions and deduction entries (`proj(p)`).
+    /// [obligation-spelling] `proj` — reserved: the projection meta
+    /// assertions `proj?(x)` and `proj!(x: roots)`, and the refused `canbe
+    /// proj`. A projection type is written `T in root` [proj-type].
     KwProj,
-    /// [ref-handle] `ref` — a handle into a named container, in type
-    /// positions (`ref(c) Mut T`). The mutable-element-handle flavour of a
-    /// projection; `proj` is the read-only flavour.
+    /// `ref` — reserved, with no grammar: the internal name of a position
+    /// ([`crate::positions::POSITION`]), which no program can write.
     KwRef,
+    /// [proj-root-const] `const` — reserved: the constant root (`Str in
+    /// const`), and later constant bindings.
+    KwConst,
     /// [obligation-spelling] `once` — the at-most-once obligation.
     KwOnce,
     /// [obligation-spelling] `linear` — the exactly-once obligation:
     /// `linear struct X` declarations and `canbe linear` bounds.
     KwLinear,
-    /// [proj-infer] `holds` — the opaque-projection annotation after a
-    /// return type (`-> T holds proj(a)`). Reserved rather than contextual
-    /// because a type is a chain of space-separated qualifiers, so a bare
-    /// word after one would be read as another qualifier (user decision
-    /// 2026-09-25).
-    KwHolds,
 
     // Punctuation and operators
     LParen,
@@ -103,12 +103,15 @@ pub enum TokenKind {
     Colon,
     Dot,
     Ellipsis, // ...
+    /// `..`: the range step of a subscript, `arr[a..b]` [place].
+    DotDot,
     Arrow,    // ->
     FatArrow, // =>
     Pipe,     // |
     PipePipe, // ||
     PipeGt,   // |> — the [expr-pipe] pipe operator
     AmpAmp,   // &&
+    Amp,      // & — a projection chain's links [proj-type]
     Question, // ? — the first token of an [op-elvis] run (`?`, `??`, …)
     Bang,     // !
     Eq,       // =
@@ -179,6 +182,7 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("else", TokenKind::KwElse),
     ("when", TokenKind::KwWhen),
     ("while", TokenKind::KwWhile),
+    ("do", TokenKind::KwDo),
     ("for", TokenKind::KwFor),
     ("in", TokenKind::KwIn),
     ("return", TokenKind::KwReturn),
@@ -195,11 +199,9 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     // `linear` before `struct` and in `canbe linear` bounds.
     ("proj", TokenKind::KwProj),
     ("ref", TokenKind::KwRef),
+    ("const", TokenKind::KwConst),
     ("once", TokenKind::KwOnce),
     ("linear", TokenKind::KwLinear),
-    // [proj-infer] `holds` — the opaque projection, after the type it is
-    // about: `-> Mut List<proj T> holds proj(it)`.
-    ("holds", TokenKind::KwHolds),
 ];
 
 impl TokenKind {
@@ -245,12 +247,14 @@ impl TokenKind {
             TokenKind::Colon => ":",
             TokenKind::Dot => ".",
             TokenKind::Ellipsis => "...",
+            TokenKind::DotDot => "..",
             TokenKind::Arrow => "->",
             TokenKind::FatArrow => "=>",
             TokenKind::Pipe => "|",
             TokenKind::PipePipe => "||",
             TokenKind::PipeGt => "|>",
             TokenKind::AmpAmp => "&&",
+            TokenKind::Amp => "&",
             TokenKind::Question => "?",
             TokenKind::Bang => "!",
             TokenKind::Eq => "=",

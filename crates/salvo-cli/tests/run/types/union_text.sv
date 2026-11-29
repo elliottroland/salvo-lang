@@ -1,0 +1,139 @@
+// [interp-to-str] [call-union-arms] An interpolated part is the call
+// `to_str(part)`, and an implicit `?to_str` is that call as a value: a union
+// no `to_str` takes whole is dispatched over its arms, each arm's `to_str`
+// chosen as a call on that arm would choose it. A named union's own
+// `to_str` takes it whole, so it wins.
+
+//--- a_union_prints_arm_by_arm
+struct P { x: Int }
+
+fn to_str(p: P) [] -> Str => p {
+    return "P(${p.x})"
+}
+
+fn pick(b: Bool) [] -> Str | Int {
+    if b { return "s" }
+    return 3
+}
+
+fn show<T>(x: T, ?to_str: (x: T) -> Str) [] -> Str => x, to_str {
+    return "<${x}>"
+}
+
+fn maybe(b: Bool) [] -> (P | Int)? {
+    if b { return None }
+    return P { x: 5 }
+}
+
+fn main() [use] {
+    use StdConsole()
+    let u = pick(true)
+    let v = pick(false)
+    println("${u} ${v}")
+    println(u)
+    println(v)
+    let w: P | Int = P { x: 2 }
+    println("${w}")
+    println(w)
+    let xs: List<Str | Int> = List(pick(false), pick(true))
+    println(xs)
+    println("${xs}")
+    println(show(u))
+    println(show(w))
+    let o = maybe(false)
+    if o !is None {
+        println("${o}")
+    }
+}
+//= stdout
+//= s 3
+//= s
+//= 3
+//= P(2)
+//= P(2)
+//= [3, s]
+//= [3, s]
+//= <s>
+//= <P(2)>
+//= P(5)
+
+//--- a_named_union_s_own_to_str_wins
+type Shape = Int | Str
+
+fn to_str(s: Shape) [] -> Str => s {
+    return "shape"
+}
+
+fn code(b: Bool) [] -> "a" | Bool {
+    if b { return "a" }
+    return false
+}
+
+fn main() [use] {
+    use StdConsole()
+    let s: Shape = 3
+    println(s)
+    println("${s}")
+    println("${code(true)} ${code(false)}")
+    println(code(false))
+    let c: "a" | Int = 4
+    println("${c}")
+}
+//= stdout
+//= shape
+//= shape
+//= a false
+//= false
+//= shape
+
+//--- a_mixed_value_prints
+fn label(n: Int) [] -> Str {
+    return "#${n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs = List("ada", "bo")
+    let computed = get(xs, 7) ?: label(size(xs))
+    println(computed)
+    println("[${computed}]")
+    let view = get(xs, 0) ?: label(1)
+    println("[${view}]")
+    println(view)
+}
+//= stdout
+//= #2
+//= [#2]
+//= [ada]
+//= ada
+
+//--- a_field_and_a_forwarded_arm_print
+struct Holder { u: Str | Int }
+
+fn both<T>(x: T | Int, ?to_str: (x: T) -> Str) [Console] -> None => x, to_str {
+    println(x)
+    println("(${x})")
+}
+
+struct Tag { n: Int }
+
+fn to_str(t: Tag) [] -> Str => t {
+    return "tag ${t.n}"
+}
+
+fn main() [use] {
+    use StdConsole()
+    let h = Holder { u: 9 }
+    println("${h.u} and ${h.u}")
+    println(h.u)
+    both(Tag { n: 1 })
+    let i: Tag | Int = 2
+    both(i)
+}
+//= stdout
+//= 9 and 9
+//= 9
+//= tag 1
+//= (tag 1)
+//= 2
+//= (2)

@@ -1,10 +1,8 @@
 package salvo.aws.ddb
 
-import salvo.*
-
 data class GetItemInput(
     val tableName: String,
-    val key: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+    val key: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
     val attributesToGet: List<String>? = null,
     val consistentRead: Boolean? = null,
     val returnConsumedCapacity: String? = null,
@@ -13,7 +11,7 @@ data class GetItemInput(
 )
 
 data class GetItemOutput(
-    val item: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val item: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
 )
 
@@ -34,7 +32,7 @@ data class Capacity(
     val capacityUnits: Double? = null,
 )
 
-object __Codec_Capacity : salvo.WireCodec<Capacity> {
+object __Codec_Capacity_ : salvo.WireCodec<Capacity> {
     override fun enc(v: Capacity, out: salvo.WireOut) {
         salvo.OptCodec(salvo.DoubleCodec).enc(v.readCapacityUnits, out)
         salvo.OptCodec(salvo.DoubleCodec).enc(v.writeCapacityUnits, out)
@@ -48,7 +46,7 @@ data class VectorCapacity(
     val vectorWriteRequestBytes: Double? = null,
 )
 
-object __Codec_VectorCapacity : salvo.WireCodec<VectorCapacity> {
+object __Codec_VectorCapacity_ : salvo.WireCodec<VectorCapacity> {
     override fun enc(v: VectorCapacity, out: salvo.WireOut) {
         salvo.OptCodec(salvo.DoubleCodec).enc(v.vectorSearchRequestBytes, out)
         salvo.OptCodec(salvo.DoubleCodec).enc(v.vectorWriteRequestBytes, out)
@@ -61,7 +59,7 @@ data class ThrottlingReason(
     val resource: String? = null,
 )
 
-object __Codec_ThrottlingReason : salvo.WireCodec<ThrottlingReason> {
+object __Codec_ThrottlingReason_ : salvo.WireCodec<ThrottlingReason> {
     override fun enc(v: ThrottlingReason, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.reason, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.resource, out)
@@ -71,7 +69,7 @@ object __Codec_ThrottlingReason : salvo.WireCodec<ThrottlingReason> {
 
 data class PutItemInput(
     val tableName: String,
-    val item: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+    val item: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
     val expected: salvo.platform.std.core.map.Map<String, ExpectedAttributeValue>? = null,
     val returnValues: String? = null,
     val returnConsumedCapacity: String? = null,
@@ -79,31 +77,31 @@ data class PutItemInput(
     val conditionalOperator: String? = null,
     val conditionExpression: String? = null,
     val expressionAttributeNames: salvo.platform.std.core.map.Map<String, String>? = null,
-    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val returnValuesOnConditionCheckFailure: String? = null,
 )
 
 data class ExpectedAttributeValue(
-    val value: Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>? = null,
+    val value: salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>? = null,
     val exists: Boolean? = null,
     val comparisonOperator: String? = null,
-    val attributeValueList: List<Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributeValueList: List<salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
 )
 
 data class PutItemOutput(
-    val attributes: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributes: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
     val itemCollectionMetrics: ItemCollectionMetrics? = null,
 )
 
 data class ItemCollectionMetrics(
-    val itemCollectionKey: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val itemCollectionKey: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val sizeEstimateRangeGb: List<Double>? = null,
 )
 
 data class DeleteItemInput(
     val tableName: String,
-    val key: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+    val key: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
     val expected: salvo.platform.std.core.map.Map<String, ExpectedAttributeValue>? = null,
     val conditionalOperator: String? = null,
     val returnValues: String? = null,
@@ -111,12 +109,12 @@ data class DeleteItemInput(
     val returnItemCollectionMetrics: String? = null,
     val conditionExpression: String? = null,
     val expressionAttributeNames: salvo.platform.std.core.map.Map<String, String>? = null,
-    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val returnValuesOnConditionCheckFailure: String? = null,
 )
 
 data class DeleteItemOutput(
-    val attributes: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributes: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
     val itemCollectionMetrics: ItemCollectionMetrics? = null,
 )
@@ -132,25 +130,25 @@ data class QueryInput(
     val queryFilter: salvo.platform.std.core.map.Map<String, Condition>? = null,
     val conditionalOperator: String? = null,
     val scanIndexForward: Boolean? = null,
-    val exclusiveStartKey: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val exclusiveStartKey: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val returnConsumedCapacity: String? = null,
     val projectionExpression: String? = null,
     val filterExpression: String? = null,
     val keyConditionExpression: String? = null,
     val expressionAttributeNames: salvo.platform.std.core.map.Map<String, String>? = null,
-    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val expressionAttributeValues: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
 )
 
 data class Condition(
-    val attributeValueList: List<Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val attributeValueList: List<salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val comparisonOperator: String,
 )
 
 data class QueryOutput(
-    val items: List<salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>>? = null,
+    val items: List<salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>>? = null,
     val count: Int = 0,
     val scannedCount: Int = 0,
-    val lastEvaluatedKey: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val lastEvaluatedKey: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val consumedCapacity: ConsumedCapacity? = null,
 )
 
@@ -175,28 +173,28 @@ data class CreateTableInput(
     val vectorIndexes: List<VectorIndex>? = null,
 )
 
-object __Codec_CreateTableInput : salvo.WireCodec<CreateTableInput> {
+object __Codec_CreateTableInput_ : salvo.WireCodec<CreateTableInput> {
     override fun enc(v: CreateTableInput, out: salvo.WireOut) {
-        salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition)).enc(v.attributeDefinitions, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition_)).enc(v.attributeDefinitions, out)
         salvo.StrCodec.enc(v.tableName, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).enc(v.keySchema, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndex)).enc(v.localSecondaryIndexes, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndex)).enc(v.globalSecondaryIndexes, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).enc(v.keySchema, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndex_)).enc(v.localSecondaryIndexes, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndex_)).enc(v.globalSecondaryIndexes, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.billingMode, out)
-        salvo.OptCodec(__Codec_ProvisionedThroughput).enc(v.provisionedThroughput, out)
-        salvo.OptCodec(__Codec_StreamSpecification).enc(v.streamSpecification, out)
-        salvo.OptCodec(__Codec_SSESpecification).enc(v.sseSpecification, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_Tag)).enc(v.tags, out)
+        salvo.OptCodec(__Codec_ProvisionedThroughput_).enc(v.provisionedThroughput, out)
+        salvo.OptCodec(__Codec_StreamSpecification_).enc(v.streamSpecification, out)
+        salvo.OptCodec(__Codec_SSESpecification_).enc(v.sseSpecification, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_Tag_)).enc(v.tags, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.tableClass, out)
         salvo.OptCodec(salvo.BoolCodec).enc(v.deletionProtectionEnabled, out)
-        salvo.OptCodec(__Codec_WarmThroughput).enc(v.warmThroughput, out)
+        salvo.OptCodec(__Codec_WarmThroughput_).enc(v.warmThroughput, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.resourcePolicy, out)
-        salvo.OptCodec(__Codec_OnDemandThroughput).enc(v.onDemandThroughput, out)
+        salvo.OptCodec(__Codec_OnDemandThroughput_).enc(v.onDemandThroughput, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.globalTableSourceArn, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.globalTableSettingsReplicationMode, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndex)).enc(v.vectorIndexes, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndex_)).enc(v.vectorIndexes, out)
     }
-    override fun dec(inp: salvo.WireIn): CreateTableInput = CreateTableInput(salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition)).dec(inp), salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndex)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndex)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughput).dec(inp), salvo.OptCodec(__Codec_StreamSpecification).dec(inp), salvo.OptCodec(__Codec_SSESpecification).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_Tag)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(__Codec_WarmThroughput).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndex)).dec(inp))
+    override fun dec(inp: salvo.WireIn): CreateTableInput = CreateTableInput(salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition_)).dec(inp), salvo.StrCodec.dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndex_)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndex_)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughput_).dec(inp), salvo.OptCodec(__Codec_StreamSpecification_).dec(inp), salvo.OptCodec(__Codec_SSESpecification_).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_Tag_)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(__Codec_WarmThroughput_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndex_)).dec(inp))
 }
 
 data class AttributeDefinition(
@@ -204,7 +202,7 @@ data class AttributeDefinition(
     val attributeType: String,
 )
 
-object __Codec_AttributeDefinition : salvo.WireCodec<AttributeDefinition> {
+object __Codec_AttributeDefinition_ : salvo.WireCodec<AttributeDefinition> {
     override fun enc(v: AttributeDefinition, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.attributeName, out)
         salvo.StrCodec.enc(v.attributeType, out)
@@ -217,7 +215,7 @@ data class KeySchemaElement(
     val keyType: String,
 )
 
-object __Codec_KeySchemaElement : salvo.WireCodec<KeySchemaElement> {
+object __Codec_KeySchemaElement_ : salvo.WireCodec<KeySchemaElement> {
     override fun enc(v: KeySchemaElement, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.attributeName, out)
         salvo.StrCodec.enc(v.keyType, out)
@@ -231,13 +229,13 @@ data class LocalSecondaryIndex(
     val projection: Projection,
 )
 
-object __Codec_LocalSecondaryIndex : salvo.WireCodec<LocalSecondaryIndex> {
+object __Codec_LocalSecondaryIndex_ : salvo.WireCodec<LocalSecondaryIndex> {
     override fun enc(v: LocalSecondaryIndex, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.indexName, out)
-        salvo.ListCodec(__Codec_KeySchemaElement).enc(v.keySchema, out)
-        __Codec_Projection.enc(v.projection, out)
+        salvo.ListCodec(__Codec_KeySchemaElement_).enc(v.keySchema, out)
+        __Codec_Projection_.enc(v.projection, out)
     }
-    override fun dec(inp: salvo.WireIn): LocalSecondaryIndex = LocalSecondaryIndex(salvo.StrCodec.dec(inp), salvo.ListCodec(__Codec_KeySchemaElement).dec(inp), __Codec_Projection.dec(inp))
+    override fun dec(inp: salvo.WireIn): LocalSecondaryIndex = LocalSecondaryIndex(salvo.StrCodec.dec(inp), salvo.ListCodec(__Codec_KeySchemaElement_).dec(inp), __Codec_Projection_.dec(inp))
 }
 
 data class Projection(
@@ -245,7 +243,7 @@ data class Projection(
     val nonKeyAttributes: List<String>? = null,
 )
 
-object __Codec_Projection : salvo.WireCodec<Projection> {
+object __Codec_Projection_ : salvo.WireCodec<Projection> {
     override fun enc(v: Projection, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.projectionType, out)
         salvo.OptCodec(salvo.ListCodec(salvo.StrCodec)).enc(v.nonKeyAttributes, out)
@@ -262,16 +260,16 @@ data class GlobalSecondaryIndex(
     val warmThroughput: WarmThroughput? = null,
 )
 
-object __Codec_GlobalSecondaryIndex : salvo.WireCodec<GlobalSecondaryIndex> {
+object __Codec_GlobalSecondaryIndex_ : salvo.WireCodec<GlobalSecondaryIndex> {
     override fun enc(v: GlobalSecondaryIndex, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.indexName, out)
-        salvo.ListCodec(__Codec_KeySchemaElement).enc(v.keySchema, out)
-        __Codec_Projection.enc(v.projection, out)
-        salvo.OptCodec(__Codec_ProvisionedThroughput).enc(v.provisionedThroughput, out)
-        salvo.OptCodec(__Codec_OnDemandThroughput).enc(v.onDemandThroughput, out)
-        salvo.OptCodec(__Codec_WarmThroughput).enc(v.warmThroughput, out)
+        salvo.ListCodec(__Codec_KeySchemaElement_).enc(v.keySchema, out)
+        __Codec_Projection_.enc(v.projection, out)
+        salvo.OptCodec(__Codec_ProvisionedThroughput_).enc(v.provisionedThroughput, out)
+        salvo.OptCodec(__Codec_OnDemandThroughput_).enc(v.onDemandThroughput, out)
+        salvo.OptCodec(__Codec_WarmThroughput_).enc(v.warmThroughput, out)
     }
-    override fun dec(inp: salvo.WireIn): GlobalSecondaryIndex = GlobalSecondaryIndex(salvo.StrCodec.dec(inp), salvo.ListCodec(__Codec_KeySchemaElement).dec(inp), __Codec_Projection.dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughput).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput).dec(inp), salvo.OptCodec(__Codec_WarmThroughput).dec(inp))
+    override fun dec(inp: salvo.WireIn): GlobalSecondaryIndex = GlobalSecondaryIndex(salvo.StrCodec.dec(inp), salvo.ListCodec(__Codec_KeySchemaElement_).dec(inp), __Codec_Projection_.dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughput_).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput_).dec(inp), salvo.OptCodec(__Codec_WarmThroughput_).dec(inp))
 }
 
 data class ProvisionedThroughput(
@@ -279,7 +277,7 @@ data class ProvisionedThroughput(
     val writeCapacityUnits: Long,
 )
 
-object __Codec_ProvisionedThroughput : salvo.WireCodec<ProvisionedThroughput> {
+object __Codec_ProvisionedThroughput_ : salvo.WireCodec<ProvisionedThroughput> {
     override fun enc(v: ProvisionedThroughput, out: salvo.WireOut) {
         salvo.LongCodec.enc(v.readCapacityUnits, out)
         salvo.LongCodec.enc(v.writeCapacityUnits, out)
@@ -292,7 +290,7 @@ data class OnDemandThroughput(
     val maxWriteRequestUnits: Long? = null,
 )
 
-object __Codec_OnDemandThroughput : salvo.WireCodec<OnDemandThroughput> {
+object __Codec_OnDemandThroughput_ : salvo.WireCodec<OnDemandThroughput> {
     override fun enc(v: OnDemandThroughput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.LongCodec).enc(v.maxReadRequestUnits, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.maxWriteRequestUnits, out)
@@ -305,7 +303,7 @@ data class WarmThroughput(
     val writeUnitsPerSecond: Long? = null,
 )
 
-object __Codec_WarmThroughput : salvo.WireCodec<WarmThroughput> {
+object __Codec_WarmThroughput_ : salvo.WireCodec<WarmThroughput> {
     override fun enc(v: WarmThroughput, out: salvo.WireOut) {
         salvo.OptCodec(salvo.LongCodec).enc(v.readUnitsPerSecond, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.writeUnitsPerSecond, out)
@@ -318,7 +316,7 @@ data class StreamSpecification(
     val streamViewType: String? = null,
 )
 
-object __Codec_StreamSpecification : salvo.WireCodec<StreamSpecification> {
+object __Codec_StreamSpecification_ : salvo.WireCodec<StreamSpecification> {
     override fun enc(v: StreamSpecification, out: salvo.WireOut) {
         salvo.BoolCodec.enc(v.streamEnabled, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.streamViewType, out)
@@ -332,7 +330,7 @@ data class SSESpecification(
     val kmsMasterKeyId: String? = null,
 )
 
-object __Codec_SSESpecification : salvo.WireCodec<SSESpecification> {
+object __Codec_SSESpecification_ : salvo.WireCodec<SSESpecification> {
     override fun enc(v: SSESpecification, out: salvo.WireOut) {
         salvo.OptCodec(salvo.BoolCodec).enc(v.enabled, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.sseType, out)
@@ -346,7 +344,7 @@ data class Tag(
     val value: String,
 )
 
-object __Codec_Tag : salvo.WireCodec<Tag> {
+object __Codec_Tag_ : salvo.WireCodec<Tag> {
     override fun enc(v: Tag, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.key, out)
         salvo.StrCodec.enc(v.value, out)
@@ -363,23 +361,23 @@ data class VectorIndex(
     val distanceFunction: String,
 )
 
-object __Codec_VectorIndex : salvo.WireCodec<VectorIndex> {
+object __Codec_VectorIndex_ : salvo.WireCodec<VectorIndex> {
     override fun enc(v: VectorIndex, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.indexName, out)
-        __Codec_VectorAttributeDefinition.enc(v.vectorAttribute, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement)).enc(v.searchSchema, out)
-        __Codec_Projection.enc(v.projection, out)
+        __Codec_VectorAttributeDefinition_.enc(v.vectorAttribute, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement_)).enc(v.searchSchema, out)
+        __Codec_Projection_.enc(v.projection, out)
         salvo.LongCodec.enc(v.dimensions, out)
         salvo.StrCodec.enc(v.distanceFunction, out)
     }
-    override fun dec(inp: salvo.WireIn): VectorIndex = VectorIndex(salvo.StrCodec.dec(inp), __Codec_VectorAttributeDefinition.dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement)).dec(inp), __Codec_Projection.dec(inp), salvo.LongCodec.dec(inp), salvo.StrCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): VectorIndex = VectorIndex(salvo.StrCodec.dec(inp), __Codec_VectorAttributeDefinition_.dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement_)).dec(inp), __Codec_Projection_.dec(inp), salvo.LongCodec.dec(inp), salvo.StrCodec.dec(inp))
 }
 
 data class VectorAttributeDefinition(
     val attributeName: String,
 )
 
-object __Codec_VectorAttributeDefinition : salvo.WireCodec<VectorAttributeDefinition> {
+object __Codec_VectorAttributeDefinition_ : salvo.WireCodec<VectorAttributeDefinition> {
     override fun enc(v: VectorAttributeDefinition, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.attributeName, out)
     }
@@ -391,7 +389,7 @@ data class SearchSchemaElement(
     val searchSchemaElementType: String,
 )
 
-object __Codec_SearchSchemaElement : salvo.WireCodec<SearchSchemaElement> {
+object __Codec_SearchSchemaElement_ : salvo.WireCodec<SearchSchemaElement> {
     override fun enc(v: SearchSchemaElement, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.attributeName, out)
         salvo.StrCodec.enc(v.searchSchemaElementType, out)
@@ -403,11 +401,11 @@ data class CreateTableOutput(
     val tableDescription: TableDescription? = null,
 )
 
-object __Codec_CreateTableOutput : salvo.WireCodec<CreateTableOutput> {
+object __Codec_CreateTableOutput_ : salvo.WireCodec<CreateTableOutput> {
     override fun enc(v: CreateTableOutput, out: salvo.WireOut) {
-        salvo.OptCodec(__Codec_TableDescription).enc(v.tableDescription, out)
+        salvo.OptCodec(__Codec_TableDescription_).enc(v.tableDescription, out)
     }
-    override fun dec(inp: salvo.WireIn): CreateTableOutput = CreateTableOutput(salvo.OptCodec(__Codec_TableDescription).dec(inp))
+    override fun dec(inp: salvo.WireIn): CreateTableOutput = CreateTableOutput(salvo.OptCodec(__Codec_TableDescription_).dec(inp))
 }
 
 data class TableDescription(
@@ -442,39 +440,39 @@ data class TableDescription(
     val vectorIndexes: List<VectorIndexDescription>? = null,
 )
 
-object __Codec_TableDescription : salvo.WireCodec<TableDescription> {
+object __Codec_TableDescription_ : salvo.WireCodec<TableDescription> {
     override fun enc(v: TableDescription, out: salvo.WireOut) {
-        salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition)).enc(v.attributeDefinitions, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition_)).enc(v.attributeDefinitions, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.tableName, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).enc(v.keySchema, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).enc(v.keySchema, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.tableStatus, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.creationDateTime, out)
-        salvo.OptCodec(__Codec_ProvisionedThroughputDescription).enc(v.provisionedThroughput, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.creationDateTime, out)
+        salvo.OptCodec(__Codec_ProvisionedThroughputDescription_).enc(v.provisionedThroughput, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.tableSizeBytes, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.itemCount, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.tableArn, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.tableId, out)
-        salvo.OptCodec(__Codec_BillingModeSummary).enc(v.billingModeSummary, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndexDescription)).enc(v.localSecondaryIndexes, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndexDescription)).enc(v.globalSecondaryIndexes, out)
-        salvo.OptCodec(__Codec_StreamSpecification).enc(v.streamSpecification, out)
+        salvo.OptCodec(__Codec_BillingModeSummary_).enc(v.billingModeSummary, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndexDescription_)).enc(v.localSecondaryIndexes, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndexDescription_)).enc(v.globalSecondaryIndexes, out)
+        salvo.OptCodec(__Codec_StreamSpecification_).enc(v.streamSpecification, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.latestStreamLabel, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.latestStreamArn, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.globalTableVersion, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaDescription)).enc(v.replicas, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_GlobalTableWitnessDescription)).enc(v.globalTableWitnesses, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaDescription_)).enc(v.replicas, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_GlobalTableWitnessDescription_)).enc(v.globalTableWitnesses, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.globalTableSettingsReplicationMode, out)
-        salvo.OptCodec(__Codec_RestoreSummary).enc(v.restoreSummary, out)
-        salvo.OptCodec(__Codec_SSEDescription).enc(v.sseDescription, out)
-        salvo.OptCodec(__Codec_ArchivalSummary).enc(v.archivalSummary, out)
-        salvo.OptCodec(__Codec_TableClassSummary).enc(v.tableClassSummary, out)
+        salvo.OptCodec(__Codec_RestoreSummary_).enc(v.restoreSummary, out)
+        salvo.OptCodec(__Codec_SSEDescription_).enc(v.sseDescription, out)
+        salvo.OptCodec(__Codec_ArchivalSummary_).enc(v.archivalSummary, out)
+        salvo.OptCodec(__Codec_TableClassSummary_).enc(v.tableClassSummary, out)
         salvo.OptCodec(salvo.BoolCodec).enc(v.deletionProtectionEnabled, out)
-        salvo.OptCodec(__Codec_OnDemandThroughput).enc(v.onDemandThroughput, out)
-        salvo.OptCodec(__Codec_TableWarmThroughputDescription).enc(v.warmThroughput, out)
+        salvo.OptCodec(__Codec_OnDemandThroughput_).enc(v.onDemandThroughput, out)
+        salvo.OptCodec(__Codec_TableWarmThroughputDescription_).enc(v.warmThroughput, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.multiRegionConsistency, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndexDescription)).enc(v.vectorIndexes, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndexDescription_)).enc(v.vectorIndexes, out)
     }
-    override fun dec(inp: salvo.WireIn): TableDescription = TableDescription(salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputDescription).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_BillingModeSummary).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndexDescription)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndexDescription)).dec(inp), salvo.OptCodec(__Codec_StreamSpecification).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaDescription)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_GlobalTableWitnessDescription)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_RestoreSummary).dec(inp), salvo.OptCodec(__Codec_SSEDescription).dec(inp), salvo.OptCodec(__Codec_ArchivalSummary).dec(inp), salvo.OptCodec(__Codec_TableClassSummary).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput).dec(inp), salvo.OptCodec(__Codec_TableWarmThroughputDescription).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndexDescription)).dec(inp))
+    override fun dec(inp: salvo.WireIn): TableDescription = TableDescription(salvo.OptCodec(salvo.ListCodec(__Codec_AttributeDefinition_)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputDescription_).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_BillingModeSummary_).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_LocalSecondaryIndexDescription_)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_GlobalSecondaryIndexDescription_)).dec(inp), salvo.OptCodec(__Codec_StreamSpecification_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaDescription_)).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_GlobalTableWitnessDescription_)).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_RestoreSummary_).dec(inp), salvo.OptCodec(__Codec_SSEDescription_).dec(inp), salvo.OptCodec(__Codec_ArchivalSummary_).dec(inp), salvo.OptCodec(__Codec_TableClassSummary_).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput_).dec(inp), salvo.OptCodec(__Codec_TableWarmThroughputDescription_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_VectorIndexDescription_)).dec(inp))
 }
 
 data class ProvisionedThroughputDescription(
@@ -485,15 +483,15 @@ data class ProvisionedThroughputDescription(
     val writeCapacityUnits: Long? = null,
 )
 
-object __Codec_ProvisionedThroughputDescription : salvo.WireCodec<ProvisionedThroughputDescription> {
+object __Codec_ProvisionedThroughputDescription_ : salvo.WireCodec<ProvisionedThroughputDescription> {
     override fun enc(v: ProvisionedThroughputDescription, out: salvo.WireOut) {
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.lastIncreaseDateTime, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.lastDecreaseDateTime, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.lastIncreaseDateTime, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.lastDecreaseDateTime, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.numberOfDecreasesToday, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.readCapacityUnits, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.writeCapacityUnits, out)
     }
-    override fun dec(inp: salvo.WireIn): ProvisionedThroughputDescription = ProvisionedThroughputDescription(salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): ProvisionedThroughputDescription = ProvisionedThroughputDescription(salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp))
 }
 
 data class BillingModeSummary(
@@ -501,12 +499,12 @@ data class BillingModeSummary(
     val lastUpdateToPayPerRequestDateTime: salvo.std.time.Instant? = null,
 )
 
-object __Codec_BillingModeSummary : salvo.WireCodec<BillingModeSummary> {
+object __Codec_BillingModeSummary_ : salvo.WireCodec<BillingModeSummary> {
     override fun enc(v: BillingModeSummary, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.billingMode, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.lastUpdateToPayPerRequestDateTime, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.lastUpdateToPayPerRequestDateTime, out)
     }
-    override fun dec(inp: salvo.WireIn): BillingModeSummary = BillingModeSummary(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp))
+    override fun dec(inp: salvo.WireIn): BillingModeSummary = BillingModeSummary(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp))
 }
 
 data class LocalSecondaryIndexDescription(
@@ -518,16 +516,16 @@ data class LocalSecondaryIndexDescription(
     val indexArn: String? = null,
 )
 
-object __Codec_LocalSecondaryIndexDescription : salvo.WireCodec<LocalSecondaryIndexDescription> {
+object __Codec_LocalSecondaryIndexDescription_ : salvo.WireCodec<LocalSecondaryIndexDescription> {
     override fun enc(v: LocalSecondaryIndexDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.indexName, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).enc(v.keySchema, out)
-        salvo.OptCodec(__Codec_Projection).enc(v.projection, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).enc(v.keySchema, out)
+        salvo.OptCodec(__Codec_Projection_).enc(v.projection, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.indexSizeBytes, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.itemCount, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.indexArn, out)
     }
-    override fun dec(inp: salvo.WireIn): LocalSecondaryIndexDescription = LocalSecondaryIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).dec(inp), salvo.OptCodec(__Codec_Projection).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): LocalSecondaryIndexDescription = LocalSecondaryIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).dec(inp), salvo.OptCodec(__Codec_Projection_).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
 }
 
 data class GlobalSecondaryIndexDescription(
@@ -544,21 +542,21 @@ data class GlobalSecondaryIndexDescription(
     val warmThroughput: GlobalSecondaryIndexWarmThroughputDescription? = null,
 )
 
-object __Codec_GlobalSecondaryIndexDescription : salvo.WireCodec<GlobalSecondaryIndexDescription> {
+object __Codec_GlobalSecondaryIndexDescription_ : salvo.WireCodec<GlobalSecondaryIndexDescription> {
     override fun enc(v: GlobalSecondaryIndexDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.indexName, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).enc(v.keySchema, out)
-        salvo.OptCodec(__Codec_Projection).enc(v.projection, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).enc(v.keySchema, out)
+        salvo.OptCodec(__Codec_Projection_).enc(v.projection, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.indexStatus, out)
         salvo.OptCodec(salvo.BoolCodec).enc(v.backfilling, out)
-        salvo.OptCodec(__Codec_ProvisionedThroughputDescription).enc(v.provisionedThroughput, out)
+        salvo.OptCodec(__Codec_ProvisionedThroughputDescription_).enc(v.provisionedThroughput, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.indexSizeBytes, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.itemCount, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.indexArn, out)
-        salvo.OptCodec(__Codec_OnDemandThroughput).enc(v.onDemandThroughput, out)
-        salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription).enc(v.warmThroughput, out)
+        salvo.OptCodec(__Codec_OnDemandThroughput_).enc(v.onDemandThroughput, out)
+        salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription_).enc(v.warmThroughput, out)
     }
-    override fun dec(inp: salvo.WireIn): GlobalSecondaryIndexDescription = GlobalSecondaryIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement)).dec(inp), salvo.OptCodec(__Codec_Projection).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputDescription).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput).dec(inp), salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription).dec(inp))
+    override fun dec(inp: salvo.WireIn): GlobalSecondaryIndexDescription = GlobalSecondaryIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_KeySchemaElement_)).dec(inp), salvo.OptCodec(__Codec_Projection_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputDescription_).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughput_).dec(inp), salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription_).dec(inp))
 }
 
 data class GlobalSecondaryIndexWarmThroughputDescription(
@@ -567,7 +565,7 @@ data class GlobalSecondaryIndexWarmThroughputDescription(
     val status: String? = null,
 )
 
-object __Codec_GlobalSecondaryIndexWarmThroughputDescription : salvo.WireCodec<GlobalSecondaryIndexWarmThroughputDescription> {
+object __Codec_GlobalSecondaryIndexWarmThroughputDescription_ : salvo.WireCodec<GlobalSecondaryIndexWarmThroughputDescription> {
     override fun enc(v: GlobalSecondaryIndexWarmThroughputDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.LongCodec).enc(v.readUnitsPerSecond, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.writeUnitsPerSecond, out)
@@ -592,7 +590,7 @@ data class ReplicaDescription(
     val globalTableSettingsReplicationMode: String? = null,
 )
 
-object __Codec_ReplicaDescription : salvo.WireCodec<ReplicaDescription> {
+object __Codec_ReplicaDescription_ : salvo.WireCodec<ReplicaDescription> {
     override fun enc(v: ReplicaDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.regionName, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.replicaStatus, out)
@@ -600,22 +598,22 @@ object __Codec_ReplicaDescription : salvo.WireCodec<ReplicaDescription> {
         salvo.OptCodec(salvo.StrCodec).enc(v.replicaStatusDescription, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.replicaStatusPercentProgress, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.kmsMasterKeyId, out)
-        salvo.OptCodec(__Codec_ProvisionedThroughputOverride).enc(v.provisionedThroughputOverride, out)
-        salvo.OptCodec(__Codec_OnDemandThroughputOverride).enc(v.onDemandThroughputOverride, out)
-        salvo.OptCodec(__Codec_TableWarmThroughputDescription).enc(v.warmThroughput, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaGlobalSecondaryIndexDescription)).enc(v.globalSecondaryIndexes, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.replicaInaccessibleDateTime, out)
-        salvo.OptCodec(__Codec_TableClassSummary).enc(v.replicaTableClassSummary, out)
+        salvo.OptCodec(__Codec_ProvisionedThroughputOverride_).enc(v.provisionedThroughputOverride, out)
+        salvo.OptCodec(__Codec_OnDemandThroughputOverride_).enc(v.onDemandThroughputOverride, out)
+        salvo.OptCodec(__Codec_TableWarmThroughputDescription_).enc(v.warmThroughput, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaGlobalSecondaryIndexDescription_)).enc(v.globalSecondaryIndexes, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.replicaInaccessibleDateTime, out)
+        salvo.OptCodec(__Codec_TableClassSummary_).enc(v.replicaTableClassSummary, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.globalTableSettingsReplicationMode, out)
     }
-    override fun dec(inp: salvo.WireIn): ReplicaDescription = ReplicaDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputOverride).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughputOverride).dec(inp), salvo.OptCodec(__Codec_TableWarmThroughputDescription).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaGlobalSecondaryIndexDescription)).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(__Codec_TableClassSummary).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): ReplicaDescription = ReplicaDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputOverride_).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughputOverride_).dec(inp), salvo.OptCodec(__Codec_TableWarmThroughputDescription_).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_ReplicaGlobalSecondaryIndexDescription_)).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(__Codec_TableClassSummary_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
 }
 
 data class ProvisionedThroughputOverride(
     val readCapacityUnits: Long? = null,
 )
 
-object __Codec_ProvisionedThroughputOverride : salvo.WireCodec<ProvisionedThroughputOverride> {
+object __Codec_ProvisionedThroughputOverride_ : salvo.WireCodec<ProvisionedThroughputOverride> {
     override fun enc(v: ProvisionedThroughputOverride, out: salvo.WireOut) {
         salvo.OptCodec(salvo.LongCodec).enc(v.readCapacityUnits, out)
     }
@@ -626,7 +624,7 @@ data class OnDemandThroughputOverride(
     val maxReadRequestUnits: Long? = null,
 )
 
-object __Codec_OnDemandThroughputOverride : salvo.WireCodec<OnDemandThroughputOverride> {
+object __Codec_OnDemandThroughputOverride_ : salvo.WireCodec<OnDemandThroughputOverride> {
     override fun enc(v: OnDemandThroughputOverride, out: salvo.WireOut) {
         salvo.OptCodec(salvo.LongCodec).enc(v.maxReadRequestUnits, out)
     }
@@ -639,7 +637,7 @@ data class TableWarmThroughputDescription(
     val status: String? = null,
 )
 
-object __Codec_TableWarmThroughputDescription : salvo.WireCodec<TableWarmThroughputDescription> {
+object __Codec_TableWarmThroughputDescription_ : salvo.WireCodec<TableWarmThroughputDescription> {
     override fun enc(v: TableWarmThroughputDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.LongCodec).enc(v.readUnitsPerSecond, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.writeUnitsPerSecond, out)
@@ -655,14 +653,14 @@ data class ReplicaGlobalSecondaryIndexDescription(
     val warmThroughput: GlobalSecondaryIndexWarmThroughputDescription? = null,
 )
 
-object __Codec_ReplicaGlobalSecondaryIndexDescription : salvo.WireCodec<ReplicaGlobalSecondaryIndexDescription> {
+object __Codec_ReplicaGlobalSecondaryIndexDescription_ : salvo.WireCodec<ReplicaGlobalSecondaryIndexDescription> {
     override fun enc(v: ReplicaGlobalSecondaryIndexDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.indexName, out)
-        salvo.OptCodec(__Codec_ProvisionedThroughputOverride).enc(v.provisionedThroughputOverride, out)
-        salvo.OptCodec(__Codec_OnDemandThroughputOverride).enc(v.onDemandThroughputOverride, out)
-        salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription).enc(v.warmThroughput, out)
+        salvo.OptCodec(__Codec_ProvisionedThroughputOverride_).enc(v.provisionedThroughputOverride, out)
+        salvo.OptCodec(__Codec_OnDemandThroughputOverride_).enc(v.onDemandThroughputOverride, out)
+        salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription_).enc(v.warmThroughput, out)
     }
-    override fun dec(inp: salvo.WireIn): ReplicaGlobalSecondaryIndexDescription = ReplicaGlobalSecondaryIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputOverride).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughputOverride).dec(inp), salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription).dec(inp))
+    override fun dec(inp: salvo.WireIn): ReplicaGlobalSecondaryIndexDescription = ReplicaGlobalSecondaryIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(__Codec_ProvisionedThroughputOverride_).dec(inp), salvo.OptCodec(__Codec_OnDemandThroughputOverride_).dec(inp), salvo.OptCodec(__Codec_GlobalSecondaryIndexWarmThroughputDescription_).dec(inp))
 }
 
 data class TableClassSummary(
@@ -670,12 +668,12 @@ data class TableClassSummary(
     val lastUpdateDateTime: salvo.std.time.Instant? = null,
 )
 
-object __Codec_TableClassSummary : salvo.WireCodec<TableClassSummary> {
+object __Codec_TableClassSummary_ : salvo.WireCodec<TableClassSummary> {
     override fun enc(v: TableClassSummary, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.tableClass, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.lastUpdateDateTime, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.lastUpdateDateTime, out)
     }
-    override fun dec(inp: salvo.WireIn): TableClassSummary = TableClassSummary(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp))
+    override fun dec(inp: salvo.WireIn): TableClassSummary = TableClassSummary(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp))
 }
 
 data class GlobalTableWitnessDescription(
@@ -683,7 +681,7 @@ data class GlobalTableWitnessDescription(
     val witnessStatus: String? = null,
 )
 
-object __Codec_GlobalTableWitnessDescription : salvo.WireCodec<GlobalTableWitnessDescription> {
+object __Codec_GlobalTableWitnessDescription_ : salvo.WireCodec<GlobalTableWitnessDescription> {
     override fun enc(v: GlobalTableWitnessDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.regionName, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.witnessStatus, out)
@@ -698,14 +696,14 @@ data class RestoreSummary(
     val restoreInProgress: Boolean,
 )
 
-object __Codec_RestoreSummary : salvo.WireCodec<RestoreSummary> {
+object __Codec_RestoreSummary_ : salvo.WireCodec<RestoreSummary> {
     override fun enc(v: RestoreSummary, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.sourceBackupArn, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.sourceTableArn, out)
-        salvo.std.time.__Codec_Instant.enc(v.restoreDateTime, out)
+        salvo.std.time.__Codec_Instant_.enc(v.restoreDateTime, out)
         salvo.BoolCodec.enc(v.restoreInProgress, out)
     }
-    override fun dec(inp: salvo.WireIn): RestoreSummary = RestoreSummary(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.std.time.__Codec_Instant.dec(inp), salvo.BoolCodec.dec(inp))
+    override fun dec(inp: salvo.WireIn): RestoreSummary = RestoreSummary(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.std.time.__Codec_Instant_.dec(inp), salvo.BoolCodec.dec(inp))
 }
 
 data class SSEDescription(
@@ -715,14 +713,14 @@ data class SSEDescription(
     val inaccessibleEncryptionDateTime: salvo.std.time.Instant? = null,
 )
 
-object __Codec_SSEDescription : salvo.WireCodec<SSEDescription> {
+object __Codec_SSEDescription_ : salvo.WireCodec<SSEDescription> {
     override fun enc(v: SSEDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.status, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.sseType, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.kmsMasterKeyArn, out)
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.inaccessibleEncryptionDateTime, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.inaccessibleEncryptionDateTime, out)
     }
-    override fun dec(inp: salvo.WireIn): SSEDescription = SSEDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp))
+    override fun dec(inp: salvo.WireIn): SSEDescription = SSEDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp))
 }
 
 data class ArchivalSummary(
@@ -731,13 +729,13 @@ data class ArchivalSummary(
     val archivalBackupArn: String? = null,
 )
 
-object __Codec_ArchivalSummary : salvo.WireCodec<ArchivalSummary> {
+object __Codec_ArchivalSummary_ : salvo.WireCodec<ArchivalSummary> {
     override fun enc(v: ArchivalSummary, out: salvo.WireOut) {
-        salvo.OptCodec(salvo.std.time.__Codec_Instant).enc(v.archivalDateTime, out)
+        salvo.OptCodec(salvo.std.time.__Codec_Instant_).enc(v.archivalDateTime, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.archivalReason, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.archivalBackupArn, out)
     }
-    override fun dec(inp: salvo.WireIn): ArchivalSummary = ArchivalSummary(salvo.OptCodec(salvo.std.time.__Codec_Instant).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): ArchivalSummary = ArchivalSummary(salvo.OptCodec(salvo.std.time.__Codec_Instant_).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
 }
 
 data class VectorIndexDescription(
@@ -754,12 +752,12 @@ data class VectorIndexDescription(
     val indexArn: String? = null,
 )
 
-object __Codec_VectorIndexDescription : salvo.WireCodec<VectorIndexDescription> {
+object __Codec_VectorIndexDescription_ : salvo.WireCodec<VectorIndexDescription> {
     override fun enc(v: VectorIndexDescription, out: salvo.WireOut) {
         salvo.OptCodec(salvo.StrCodec).enc(v.indexName, out)
-        salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement)).enc(v.searchSchema, out)
-        salvo.OptCodec(__Codec_Projection).enc(v.projection, out)
-        salvo.OptCodec(__Codec_VectorAttributeDefinition).enc(v.vectorAttribute, out)
+        salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement_)).enc(v.searchSchema, out)
+        salvo.OptCodec(__Codec_Projection_).enc(v.projection, out)
+        salvo.OptCodec(__Codec_VectorAttributeDefinition_).enc(v.vectorAttribute, out)
         salvo.OptCodec(salvo.LongCodec).enc(v.dimensions, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.distanceFunction, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.indexStatus, out)
@@ -768,14 +766,14 @@ object __Codec_VectorIndexDescription : salvo.WireCodec<VectorIndexDescription> 
         salvo.OptCodec(salvo.LongCodec).enc(v.itemCount, out)
         salvo.OptCodec(salvo.StrCodec).enc(v.indexArn, out)
     }
-    override fun dec(inp: salvo.WireIn): VectorIndexDescription = VectorIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement)).dec(inp), salvo.OptCodec(__Codec_Projection).dec(inp), salvo.OptCodec(__Codec_VectorAttributeDefinition).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
+    override fun dec(inp: salvo.WireIn): VectorIndexDescription = VectorIndexDescription(salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.ListCodec(__Codec_SearchSchemaElement_)).dec(inp), salvo.OptCodec(__Codec_Projection_).dec(inp), salvo.OptCodec(__Codec_VectorAttributeDefinition_).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp), salvo.OptCodec(salvo.BoolCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.LongCodec).dec(inp), salvo.OptCodec(salvo.StrCodec).dec(inp))
 }
 
 data class DeleteTableInput(
     val tableName: String,
 )
 
-object __Codec_DeleteTableInput : salvo.WireCodec<DeleteTableInput> {
+object __Codec_DeleteTableInput_ : salvo.WireCodec<DeleteTableInput> {
     override fun enc(v: DeleteTableInput, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.tableName, out)
     }
@@ -786,11 +784,11 @@ data class DeleteTableOutput(
     val tableDescription: TableDescription? = null,
 )
 
-object __Codec_DeleteTableOutput : salvo.WireCodec<DeleteTableOutput> {
+object __Codec_DeleteTableOutput_ : salvo.WireCodec<DeleteTableOutput> {
     override fun enc(v: DeleteTableOutput, out: salvo.WireOut) {
-        salvo.OptCodec(__Codec_TableDescription).enc(v.tableDescription, out)
+        salvo.OptCodec(__Codec_TableDescription_).enc(v.tableDescription, out)
     }
-    override fun dec(inp: salvo.WireIn): DeleteTableOutput = DeleteTableOutput(salvo.OptCodec(__Codec_TableDescription).dec(inp))
+    override fun dec(inp: salvo.WireIn): DeleteTableOutput = DeleteTableOutput(salvo.OptCodec(__Codec_TableDescription_).dec(inp))
 }
 
 object AttributeValue {
@@ -813,10 +811,10 @@ object AttributeValue {
         val value: List<salvo.platform.std.core.bytes.Bytes>,
     )
     data class M(
-        val value: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+        val value: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
     )
     data class L(
-        val value: List<Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
+        val value: List<salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>,
     )
     data class Bool(
         val value: Boolean,
@@ -826,56 +824,56 @@ object AttributeValue {
     )
 }
 
-object __Codec_AttributeValue_S : salvo.WireCodec<AttributeValue.S> {
+object __Codec_AttributeValue_S_ : salvo.WireCodec<AttributeValue.S> {
     override fun enc(v: AttributeValue.S, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): AttributeValue.S = AttributeValue.S(salvo.StrCodec.dec(inp))
 }
 
-object __Codec_AttributeValue_N : salvo.WireCodec<AttributeValue.N> {
+object __Codec_AttributeValue_N_ : salvo.WireCodec<AttributeValue.N> {
     override fun enc(v: AttributeValue.N, out: salvo.WireOut) {
         salvo.StrCodec.enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): AttributeValue.N = AttributeValue.N(salvo.StrCodec.dec(inp))
 }
 
-object __Codec_AttributeValue_B : salvo.WireCodec<AttributeValue.B> {
+object __Codec_AttributeValue_B_ : salvo.WireCodec<AttributeValue.B> {
     override fun enc(v: AttributeValue.B, out: salvo.WireOut) {
         salvo.BytesCodec.enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): AttributeValue.B = AttributeValue.B(salvo.BytesCodec.dec(inp))
 }
 
-object __Codec_AttributeValue_Ss : salvo.WireCodec<AttributeValue.Ss> {
+object __Codec_AttributeValue_Ss_ : salvo.WireCodec<AttributeValue.Ss> {
     override fun enc(v: AttributeValue.Ss, out: salvo.WireOut) {
         salvo.ListCodec(salvo.StrCodec).enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): AttributeValue.Ss = AttributeValue.Ss(salvo.ListCodec(salvo.StrCodec).dec(inp))
 }
 
-object __Codec_AttributeValue_Ns : salvo.WireCodec<AttributeValue.Ns> {
+object __Codec_AttributeValue_Ns_ : salvo.WireCodec<AttributeValue.Ns> {
     override fun enc(v: AttributeValue.Ns, out: salvo.WireOut) {
         salvo.ListCodec(salvo.StrCodec).enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): AttributeValue.Ns = AttributeValue.Ns(salvo.ListCodec(salvo.StrCodec).dec(inp))
 }
 
-object __Codec_AttributeValue_Bs : salvo.WireCodec<AttributeValue.Bs> {
+object __Codec_AttributeValue_Bs_ : salvo.WireCodec<AttributeValue.Bs> {
     override fun enc(v: AttributeValue.Bs, out: salvo.WireOut) {
         salvo.ListCodec(salvo.BytesCodec).enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): AttributeValue.Bs = AttributeValue.Bs(salvo.ListCodec(salvo.BytesCodec).dec(inp))
 }
 
-object __Codec_AttributeValue_Bool : salvo.WireCodec<AttributeValue.Bool> {
+object __Codec_AttributeValue_Bool_ : salvo.WireCodec<AttributeValue.Bool> {
     override fun enc(v: AttributeValue.Bool, out: salvo.WireOut) {
         salvo.BoolCodec.enc(v.value, out)
     }
     override fun dec(inp: salvo.WireIn): AttributeValue.Bool = AttributeValue.Bool(salvo.BoolCodec.dec(inp))
 }
 
-object __Codec_AttributeValue_Null : salvo.WireCodec<AttributeValue.Null> {
+object __Codec_AttributeValue_Null_ : salvo.WireCodec<AttributeValue.Null> {
     override fun enc(v: AttributeValue.Null, out: salvo.WireOut) {
         salvo.BoolCodec.enc(v.value, out)
     }
@@ -884,16 +882,16 @@ object __Codec_AttributeValue_Null : salvo.WireCodec<AttributeValue.Null> {
 
 // Factories for the host: one per arm of the union [platform-factory].
 object AttributeValues {
-    fun s(value: AttributeValue.S): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U1(value)
-    fun n(value: AttributeValue.N): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U2(value)
-    fun b(value: AttributeValue.B): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U3(value)
-    fun ss(value: AttributeValue.Ss): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U4(value)
-    fun ns(value: AttributeValue.Ns): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U5(value)
-    fun bs(value: AttributeValue.Bs): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U6(value)
-    fun m(value: AttributeValue.M): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U7(value)
-    fun l(value: AttributeValue.L): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U8(value)
-    fun bool(value: AttributeValue.Bool): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U9(value)
-    fun `null`(value: AttributeValue.Null): Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U10(value)
+    fun s(value: AttributeValue.S): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U1(value)
+    fun n(value: AttributeValue.N): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U2(value)
+    fun b(value: AttributeValue.B): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U3(value)
+    fun ss(value: AttributeValue.Ss): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U4(value)
+    fun ns(value: AttributeValue.Ns): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U5(value)
+    fun bs(value: AttributeValue.Bs): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U6(value)
+    fun m(value: AttributeValue.M): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U7(value)
+    fun l(value: AttributeValue.L): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U8(value)
+    fun bool(value: AttributeValue.Bool): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U9(value)
+    fun `null`(value: AttributeValue.Null): salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null> = salvo.Union10.U10(value)
 }
 
 data class DdbError(
@@ -901,15 +899,15 @@ data class DdbError(
     val message: String,
     val status: Int,
     val requestId: String? = null,
-    val item: salvo.platform.std.core.map.Map<String, Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
+    val item: salvo.platform.std.core.map.Map<String, salvo.Union10<AttributeValue.S, AttributeValue.N, AttributeValue.B, AttributeValue.Ss, AttributeValue.Ns, AttributeValue.Bs, AttributeValue.M, AttributeValue.L, AttributeValue.Bool, AttributeValue.Null>>? = null,
     val throttlingReasons: List<ThrottlingReason>? = null,
 )
 
 
 // Factories for the host: one per arm of the union [platform-factory].
 object DdbFailures {
-    fun ddbError(value: DdbError): Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U1(value)
-    fun awsError(value: salvo.aws.AwsError): Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U2(value)
+    fun ddbError(value: DdbError): salvo.Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U1(value)
+    fun awsError(value: salvo.aws.AwsError): salvo.Union2<DdbError, salvo.aws.AwsError> = salvo.Union2.U2(value)
 }
 
 interface Ddb {
@@ -921,7 +919,7 @@ interface Ddb {
     fun deleteTable(input: DeleteTableInput, reply: salvo.SalvoReply)
 }
 
-class __Mon_Ddb(
+class __Mon_Ddb_(
     private val inner: Ddb,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : Ddb {
@@ -961,7 +959,7 @@ interface DdbCalls {
     fun calls(): List<String>
 }
 
-class __Mon_DdbCalls(
+class __Mon_DdbCalls_(
     private val inner: DdbCalls,
     private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),
 ) : DdbCalls {
@@ -975,28 +973,28 @@ class __Mon_DdbCalls(
 class FakeDdb : Ddb, DdbCalls {
     var recorded: salvo.platform.std.core.list.MutList<String> = mutableListOf<String>()
     override fun getItem(input: GetItemInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "get_item")
-        reply.send(Union2.U1<GetItemOutput, salvo.std.core.checked.Checked<Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(GetItemOutput(item = null, consumedCapacity = null))))
+        salvo.std.core.list.addPlatform_(recorded, "get_item")
+        reply.send(salvo.Union2.U1<GetItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(GetItemOutput(item = null, consumedCapacity = null))))
     }
     override fun putItem(input: PutItemInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "put_item")
-        reply.send(Union2.U1<PutItemOutput, salvo.std.core.checked.Checked<Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
+        salvo.std.core.list.addPlatform_(recorded, "put_item")
+        reply.send(salvo.Union2.U1<PutItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(PutItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
     }
     override fun deleteItem(input: DeleteItemInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "delete_item")
-        reply.send(Union2.U1<DeleteItemOutput, salvo.std.core.checked.Checked<Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
+        salvo.std.core.list.addPlatform_(recorded, "delete_item")
+        reply.send(salvo.Union2.U1<DeleteItemOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(DeleteItemOutput(attributes = null, consumedCapacity = null, itemCollectionMetrics = null))))
     }
     override fun query(input: QueryInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "query")
-        reply.send(Union2.U2<QueryOutput, salvo.std.core.checked.Checked<Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(Union2.U2<DdbError, salvo.aws.AwsError>(salvo.aws.AwsError(code = "NotStubbed", message = "FakeDdb cannot answer query"))))))
+        salvo.std.core.list.addPlatform_(recorded, "query")
+        reply.send(salvo.Union2.U2<QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.err(salvo.std.core.checked.checked(salvo.Union2.U2<DdbError, salvo.aws.AwsError>(salvo.aws.AwsError(code = "NotStubbed", message = "FakeDdb cannot answer query"))))))
     }
     override fun createTable(input: CreateTableInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "create_table")
-        reply.send(Union2.U1<CreateTableOutput, salvo.std.core.checked.Checked<Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(CreateTableOutput(tableDescription = null))))
+        salvo.std.core.list.addPlatform_(recorded, "create_table")
+        reply.send(salvo.Union2.U1<CreateTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(CreateTableOutput(tableDescription = null))))
     }
     override fun deleteTable(input: DeleteTableInput, reply: salvo.SalvoReply) {
-        salvo.std.core.list.addPlatform(recorded, "delete_table")
-        reply.send(Union2.U1<DeleteTableOutput, salvo.std.core.checked.Checked<Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(DeleteTableOutput(tableDescription = null))))
+        salvo.std.core.list.addPlatform_(recorded, "delete_table")
+        reply.send(salvo.Union2.U1<DeleteTableOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.ok(DeleteTableOutput(tableDescription = null))))
     }
     override fun calls(): List<String> {
         return recorded.toMutableList()

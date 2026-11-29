@@ -547,7 +547,7 @@ fn a_platform_handler_emits_no_struct_and_a_host_constructor() {
         .expect("main.rs should be generated");
     let src = &main.content;
     assert!(
-        src.contains("pub trait __Stateless_RawClock: Send + Sync {") && src.contains("fn raw_now(&mut self) -> i32"),
+        src.contains("pub trait __Stateless_RawClock_: Send + Sync {") && src.contains("fn raw_now(&mut self) -> i32"),
         "expected the generated trait, got:\n{src}"
     );
     assert!(
@@ -555,7 +555,7 @@ fn a_platform_handler_emits_no_struct_and_a_host_constructor() {
         "a platform handler must not emit a struct of its own:\n{src}"
     );
     assert!(
-        src.contains("crate::__Platform_HostRawClock::new(35i32)"),
+        src.contains("crate::__Platform_HostRawClock_::new(35i32)"),
         "expected the `use` site to construct the host struct, got:\n{src}"
     );
     // The host companion is mounted, and `main` is still generated.
@@ -595,6 +595,42 @@ fn platform_generate_renders_a_host_handler_skeleton() {
     );
 }
 
+/// [rs-host-abi] [platform-tree] A platform fn's stub has the ABI a Salvo
+/// fn of its signature gets: an unslotted `T` bound `Clone`, a slotted
+/// group's root last, named after its slot, with the element `E` its
+/// callbacks see; a user's `canbe linear` `T` the host may only move,
+/// unbounded as a Salvo fn's is; a locator into a struct answers the generated path
+/// enum, whose ways (named after the field path) the stub's comment lists.
+#[test]
+fn platform_generate_writes_a_platform_fn_stub_in_the_host_abi() {
+    let program = build_program(&[(
+        "main.sv",
+        r#"
+platform fn heaviest<T>(xs: List<T>, weight: (x: T) -> Int) [] -> T? => xs, weight
+platform fn tally_by<T>(xs: List<T in ?team>, weight: (x: T) -> Int) [] -> Int => xs, weight
+platform fn keep<T canbe linear>(x: T) [] -> T => !x
+struct Fighter canbe Mut { hp: Int }
+struct Team canbe Mut { captain: Mut Fighter, bench: Mut List<Mut Fighter> }
+platform fn best(t: Team, i: Int) [] -> Mut Fighter in t => t, i
+fn main() [use] {
+    use StdConsole()
+}
+"#,
+    )]);
+    let files = salvo_backend_rust::platform_skeletons(&program, None).unwrap_or_else(|errors| panic!("skeleton errors:\n{}", errors.join("\n")));
+    let src = &files[0].content;
+    for expected in [
+        "pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T> {",
+        "pub fn tally_by<T: Clone + crate::seq::Proj<R, E>, R: ?Sized, E: ?Sized>(xs: &Vec<T>, weight: &mut dyn FnMut(&E) -> i32, team: &R) -> i32 {",
+        "pub fn keep<T>(x: T) -> T {",
+        "pub fn best(t: &crate::Team, i: i32) -> crate::__Proj_Team__Fighter_ {",
+        "Captain",
+        "Bench(usize)",
+    ] {
+        assert!(src.contains(expected), "expected `{expected}` in:\n{src}");
+    }
+}
+
 /// [platform-handler] End to end under rustc with the *generated* skeleton,
 /// one stub filled in. The asserted stdout is byte-identical to the Kotlin
 /// backend's run of the same program.
@@ -622,7 +658,7 @@ fn an_undeclared_platform_handler_is_serialized_behind_the_handle() {
         .expect("main.rs should be generated");
     let src = &main.content;
     assert!(
-        src.contains("crate::__Platform_HostRawClock::new(35i32);\n    let __handle_4 = crate::RawClock::locked(__use_3);"),
+        src.contains("crate::__Platform_HostRawClock_::new(35i32);\n    let __handle__4_ = crate::RawClock::locked(__use__3_);"),
         "expected the handle around the host, got:\n{src}"
     );
 }
@@ -696,7 +732,7 @@ fn a_threadsafe_platform_handler_binds_like_any_other() {
         .expect("main.rs should be generated");
     let src = &main.content;
     assert!(
-        src.contains("crate::__Platform_HostRawClock::new(35i32);\n    let __handle_4 = crate::RawClock::shared(__use_3);"),
+        src.contains("crate::__Platform_HostRawClock_::new(35i32);\n    let __handle__4_ = crate::RawClock::shared(__use__3_);"),
         "expected the handle around the host, got:\n{src}"
     );
     assert!(
@@ -780,16 +816,16 @@ fn a_threadsafe_platform_handler() {
 ///
 /// Shared with the other backend, byte for byte.
 pub const GENERIC_DRIVE_DEMO: &str = r#"
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -800,7 +836,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 
 // The pass is *kept*, so the loop advances it where it lives and the caller may
 // drive it further.
-fn take<It>(it: Mut It, count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
+fn take<It>(it: Mut It(?i), count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
     let sum = 0
     let seen = 0
     for n in it {
@@ -817,7 +853,7 @@ effect Random<T> {
     fn next_random() -> T
 }
 
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i: Int = 0
     }
@@ -851,7 +887,7 @@ fn main() [use] {
     use StdConsole()
     use CyclicRandom(array_of(7, 8, 9))
     let xs = List(1, 2, 3, 4)
-    let p = slice(xs)
+    let p = slice_of(xs)
     println("first ${take(p, 2)}")
     println("rest ${take(p, 9)}")
     for v in rolls(3) {
@@ -1199,7 +1235,7 @@ fn an_unused_threadsafe_platform_handler_emits_nothing() {
     assert!(
         !all.contains("__Shared_HostTcpTransport")
             && !all.contains("__Arc_HostTcpTransport")
-            && !all.contains("__Platform_HostTcpTransport::new("),
+            && !all.contains("__Platform_HostTcpTransport_::new("),
         "an unused threadsafe platform handler emitted something:\n{all}"
     );
 }
@@ -1244,4 +1280,3 @@ fn reachability_follows_resolution_not_names() {
         "…nor the modules that merely share a name: {iterating:?}"
     );
 }
-

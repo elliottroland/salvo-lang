@@ -75,8 +75,9 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
         let mut all_imports: BTreeSet<String> = BTreeSet::new();
         all_imports.insert(format!("import {}.*", kotlin_package(&m.path)));
         all_imports.extend(imports);
-        // [kt-platform-host] The union wrappers a fallible member's result
-        // lowers to live in the root `salvo` package.
+        // [kt-platform-host] The signatures name the union wrappers
+        // `salvo.UnionN` [kt-runtime-qualified]; the import lets the code the
+        // host's author adds write `UnionN` bare, as host files do.
         if mentions_root {
             all_imports.insert("import salvo.*".to_string());
         }
@@ -179,7 +180,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     h.name
                 )
             };
-            self.out.push_str(&format!("{contract}class {}{ctor} : {}Platform {{\n", kt_ident(&h.name), iface.name));
+            self.out.push_str(&format!("{contract}class {}{ctor} : {} {{\n", kt_ident(&h.name), crate::emit::platform_interface_name(&iface.name)));
             let effect_ast = self.s.symbols.effects.get(face_key.as_str()).copied();
             for (i, mem) in iface.members.iter().enumerate() {
                 let mtps = self.type_params(&mem.type_params);
@@ -228,7 +229,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 .and_then(|o| o.group.args.get(2))
                 .map(|a| {
                     let fi = file_idx.unwrap_or(0);
-                    let ctx_ty = salvo_core::wire::approx_ty(a, &HashMap::new(), self.s.symbols).unwrap_or(Ty::Unknown);
+                    // The element under the places it is in (`T in self`).
+                    let ctx_ty = salvo_core::wire::approx_ty(a, &HashMap::new(), self.s.symbols).map(|t| t.strip_top_proj()).unwrap_or(Ty::Unknown);
                     let _ = fi;
                     if ctx_ty.is_unknown() { "Any".to_string() } else { self.ty(&ctx_ty) }
                 })

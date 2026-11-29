@@ -64,6 +64,85 @@ spaced or not (`a <b`, `a < b`). A type's arguments are written in full: a
 `Pair<Int>` is an error, since a type position has no values to infer the
 missing one from.
 
+### What a type parameter may stand for: `canbe`
+
+A type parameter stands for any type that is not linear: an owned value, a
+projection (a view of the caller's value), or a type holding projections,
+such as the list `filter` answers. A function holds a projection in a
+`List<T>`, a field or its result as it holds any `T`, so
+`count_all(filter(words, keep))` passes a list of views with nothing
+written:
+
+```salvo
+fn count_all<T>(xs: List<T>) -> Int => xs {
+    return size(xs)
+}
+
+fn take_first<T canbe linear>(xs: Mut List<T>) -> T? => xs: Mut {
+    return remove_first(xs)
+}
+```
+
+One opt-in widens a type parameter: `canbe linear` lets `T` be a linear
+value, whose obligation the body must then honor (see [Linear
+types](Linear-Types.md)). The rules a generic body follows over a
+projection are in [Projections and
+generics](Projections.md#projections-and-generics).
+
+### What a type parameter may not stand for: `!canbe Mut`
+
+`T !canbe Mut` is the converse: `T` never binds a type that carries `Mut`
+anywhere in it: a writable owned value (`Mut Player`), a writable place into
+the caller's value (an element of a `filter` over a `Mut List<Mut Player>`),
+a type holding either inside it (`List<Mut Player>`, `(Int, Mut Player)`,
+`Box<Mut Player>`: a read-only list still hands out its `Mut` elements to be
+written), or a struct that declares a field `Mut` (`struct Team { captain:
+Mut Player }`: such a field is writable in every `Team`, read-only ones
+too). A field written `canbe Mut` follows its struct's own `Mut`, so a plain
+value of the struct is read-only all the way down and is a key. The keyed
+containers say it of their keys, since a container hashes or orders each
+key's value and a write would change it while it is a key:
+
+```salvo
+export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut
+
+fn distinct<T !canbe Mut>(xs: List<T>, ?Hashed<T>) -> Int => xs {
+    return size(to_set(xs))
+}
+```
+
+A call binding such a parameter to a `Mut` type or a writable place is an
+error that suggests a `copy(…)` of the value, or an index, as the key; one
+holding `Mut` inside suggests the type without it (`List<Player>` for
+`List<Mut Player>`). A function type is not looked into: a function value
+holds no value of its parameter or result types. A read-only view is a key
+when what it views declares no `Mut` field: a write to what it views ends
+the container. A generic function that hands its own type parameter to a
+`!canbe Mut` one, or writes it anywhere in a `Set`'s element or a `Map`'s
+key (`Set<T>`, `Set<List<T>>`), says `!canbe Mut` itself,
+so the promise holds through every layer; a `Map<K, V>`'s values are not
+keys and take any type. `!canbe` takes only `Mut`, and it stands in place
+of a `canbe`: `Map<K !canbe Mut, V canbe linear>`. It is the opposite of
+Rust's or Kotlin's bounds, which say what a type *can* do; here the
+parameter rules out what its values could have done to the container.
+
+An effect's or a handler's type parameter may say it too, and its members
+then key containers by it, as a generic function's would. Wherever the
+effect or handler is given a type (a function's effect list, a handler's
+`for`, a `use`), that type carries no `Mut`:
+
+```salvo
+effect Registry<T !canbe Mut> {
+    fn all() -> Set<T>
+}
+
+handler Fixed<T !canbe Mut>(seed: Set<T>) for Registry<T> {
+    fn all() -> Set<T> {
+        return copy(seed)
+    }
+}
+```
+
 ### A result type from generic qualifiers
 
 Using qualifiers and generics we can implement the equivalent of Rust's

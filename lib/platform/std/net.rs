@@ -125,7 +125,7 @@ impl HostTcpTransport {
             let Some(addr) = *sink.lock().unwrap() else {
                 return;
             };
-            let mut stub = __Stub_Inbound::new(addr);
+            let mut stub = __Stub_Inbound_::new(addr);
             stub.receive_frame(from.clone(), frame);
         }
     }

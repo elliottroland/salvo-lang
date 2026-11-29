@@ -233,6 +233,7 @@ fn slots<V: MutVisitor>(n: &mut V, ss: &mut [SlotDecl]) {
                 vm::walk_type(n, ty);
             }
             SlotDecl::Group(t) => vm::walk_type_ref(n, t),
+            SlotDecl::Root(name) => n.visit_ident(name),
         }
     }
 }
@@ -313,6 +314,7 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
         stamped,
         generics,
         generic_canbe,
+        generic_not_canbe,
         effect_generics,
         derived_return,
         params,
@@ -341,6 +343,7 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
     }
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     idents(n, effect_generics);
     if let Some(d) = derived_return {
         n.visit_ident(d);
@@ -398,6 +401,7 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
         name,
         generics,
         generic_canbe,
+        generic_not_canbe,
         effect_generics,
         fn_slots,
         obligations: obls,
@@ -422,6 +426,7 @@ fn struct_decl<V: MutVisitor>(n: &mut V, s: &mut StructDecl) {
     n.visit_ident(name);
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     idents(n, effect_generics);
     slots(n, fn_slots);
     obligations(n, obls);
@@ -455,6 +460,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
         name,
         generics,
         generic_canbe,
+        generic_not_canbe,
         fn_slots,
         auto_qualifiers,
         alias,
@@ -467,6 +473,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
     n.visit_ident(name);
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     slots(n, fn_slots);
     for q in auto_qualifiers {
         vm::walk_type_ref(n, q);
@@ -485,10 +492,11 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
 }
 
 fn effect_decl<V: MutVisitor>(n: &mut V, e: &mut EffectDecl) {
-    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, prereqs, fns: _, span } = e;
+    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, generic_not_canbe, prereqs, fns: _, span } = e;
     n.visit_span(span);
     n.visit_ident(name);
     idents(n, generics);
+    canbe(n, generic_not_canbe);
     for p in prereqs {
         vm::walk_effect_ref(n, p);
     }
@@ -503,6 +511,7 @@ fn handler_decl<V: MutVisitor>(n: &mut V, h: &mut HandlerDecl) {
         threadsafe: _,
         name,
         generics,
+        generic_not_canbe,
         params,
         effects,
         of,
@@ -517,6 +526,7 @@ fn handler_decl<V: MutVisitor>(n: &mut V, h: &mut HandlerDecl) {
     n.visit_span(span);
     n.visit_ident(name);
     idents(n, generics);
+    canbe(n, generic_not_canbe);
     for p in params {
         param(n, p);
     }
@@ -551,6 +561,7 @@ fn qualifier_decl<V: MutVisitor>(n: &mut V, q: &mut QualifierDecl) {
         name,
         generics,
         generic_canbe,
+        generic_not_canbe,
         fn_slots,
         value_slots,
         of,
@@ -565,6 +576,7 @@ fn qualifier_decl<V: MutVisitor>(n: &mut V, q: &mut QualifierDecl) {
     n.visit_ident(name);
     idents(n, generics);
     canbe(n, generic_canbe);
+    canbe(n, generic_not_canbe);
     slots(n, fn_slots);
     for ValueSlot { name, ty, span } in value_slots {
         n.visit_span(span);

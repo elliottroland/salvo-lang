@@ -1,12 +1,12 @@
 // [type-query] [type-assert] Asking for a place's type, and asserting it,
 // as docs/language/Control-Flow.md "Finding out a type" writes them.
 
-struct Parsing canbe Mut {
-    str: proj Str
+struct Parsing(r) canbe Mut {
+    str: Str in r
     pos: Idx(str) Int
 }
 
-fn step(parsing: Mut Parsing) [] -> None => parsing: Mut {
+fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
     let { str, pos } = parsing
     type?(pos)
     type?(parsing.pos)
@@ -34,10 +34,10 @@ fn main() {}
 // `type!(place: T)` takes a whole type, a union and a `proj` included, and a
 // field for its place; `assert!` is the runtime assertion, so a re-typing
 // right inside it is its condition.
-fn assertions(parsing: Parsing, x: Int, o: Int?, b: Bool, s: proj Str | None) [] -> None => parsing, s {
+fn assertions(parsing: Parsing(?r), x: Int, o: Int?, b: Bool, xs: List<Str>, s: Str in xs | None) [] -> None => parsing, xs, s {
     type!(parsing.pos: Idx(parsing.str) Int)
     type!(o: Int | None)
-    type!(s: proj Str | None)
+    type!(s: Str in xs | None)
     assert!(x is Int)
     assert!(b: Bool)
 }

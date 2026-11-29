@@ -1,4 +1,4 @@
-//! Mutable lends [ref-handle]: whether a written return type mints a mutable
+//! Mutable lends [proj-handle]: whether a written return type mints a mutable
 //! handle into an argument, the Salvo fact a parameter's mode follows from
 //! (`param_mode`). How a target spells such a lend is its own business.
 
@@ -6,10 +6,10 @@ use salvo_syntax::ast::*;
 
 use crate::types::is_proj_name;
 
-/// [ref-handle] Whether a fn type's return is a **wholesale mutable lend** —
-/// `-> ref(c) Mut T` or its optional: the fn mints a mutable handle into
+/// [proj-handle] Whether a fn type's return is a **wholesale mutable lend** —
+/// `-> Mut T in c` or its optional: the fn mints a mutable handle into
 /// its argument, so that argument is lent mutably. The held form
-/// (`-> T holds proj(c)`) is an owned value carrying borrows and is not
+/// (`-> Mut List<T in c>`) is an owned value carrying borrows and is not
 /// this case.
 pub fn fn_type_lends_mut(ret: &Type) -> bool {
     fn is_top_ref(t: &Type) -> bool {

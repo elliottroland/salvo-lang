@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -33,7 +32,7 @@ impl Bookkeeping() for Ledger@main deps [Counter@main] stateful {
   fn report(moved label: Str, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    member total@Counter(read __dep0, replyto reported(!read label, !read out))
+    member total@Counter(read __dep0_, replyto reported(!read label, !read out))
   }
   fn reported(moved label: Str, moved out: Reply<Str>, lent total: Int) -> None {
     obligation gain-params [out]
@@ -76,7 +75,7 @@ impl Desking(lent room: Int) for Desk@main stateful {
   }
   fn close_up(moved reason: Str) -> None {
     obligation release [waiting]
-    call drain@std.core.deque<Reply<Str>, ()>(tuple(), drop_mut(!read waiting), lambda(lent __leff0: (), lent r: Reply<Str>) -> None captures [reason] {
+    call drain@std.core.deque<Reply<Str>, ()>(tuple(), drop_mut(!read waiting), lambda(lent __leff0_: (), lent r: Reply<Str>) -> None captures [reason] {
       value call send(Reply<T>, T)@std.core.actor<Str>(!read r, concat("closed: ", read reason))
     })
     assign waiting = call mut_deque_of()@std.core.deque<Reply<Str>>()
@@ -92,10 +91,10 @@ impl Breaking() for Fragile@main {
   fn crash() -> None {
     bind#1 let empty: List<Int> = call List()@std.core.list<Int>()
     bind#6 let boom: Int = branch#5 cond#0 true {
-      bind#3 let __pick1: Int? = call get(List<T>, Int)@std.core.list<Int>(read empty, 7)
-      value switch#2 read __pick1 {
+      bind#3 let __pick1_: Int? = call get(List<T>, Int)@std.core.list<Int>(read empty, 7)
+      value switch#2 read __pick1_ {
         arm#0 (arm 0) {
-          narrow#4[switch#2.arm#0] __pick1~1: Int = __pick1
+          narrow#4[switch#2.arm#0] __pick1~1: Int = __pick1_
           value !read __pick1~1
         }
         arm#1 (else) {
@@ -131,7 +130,7 @@ fn main@main() -> None {
     send total@Counter(read counter, !read out)
   }
   call println(Str)@std.core.console(read __handle~2, concat("1. counter total is ", call to_str(Int)@std.core.basic(read sum)))
-  bind#6 let ledger: eff[Ledger@main] = spawn[eff[Ledger@main]](construct Bookkeeping@main { __dep0: instance_at(read counter) }, on: read workers) serves [Ledger@main]
+  bind#6 let ledger: eff[Ledger@main] = spawn[eff[Ledger@main]](construct Bookkeeping@main { __dep0_: instance_at(read counter) }, on: read workers) serves [Ledger@main]
   bind#7 let line: Str = waitfor out: Reply<Str> {
     obligation gain [out]
     obligation release [out]
@@ -224,145 +223,145 @@ struct Desk.CloseUp wire {
 struct Fragile.Crash wire {
 }
 
-enum __Msg_Counter [proto f39d50f9ee8f9923] {
+enum __Msg_Counter_ [proto f39d50f9ee8f9923] {
   Bump(n: Int)
   Total(out: Reply<Int>)
 }
 
-enum __Msg_Ledger [proto 4a99401c8b66babf] {
+enum __Msg_Ledger_ [proto 4a99401c8b66babf] {
   Report(label: Str, out: Reply<Str>)
   Reported(label: Str, out: Reply<Str>, total: Int)
 }
 
-enum __Msg_Desk [proto cb180ef2d1bfd753] {
+enum __Msg_Desk_ [proto cb180ef2d1bfd753] {
   Ticket(out: Reply<Str>)
   Serve(name: Str)
   CloseUp(reason: Str)
 }
 
-enum __Msg_Fragile [proto a8c912bc262644a0] {
+enum __Msg_Fragile_ [proto a8c912bc262644a0] {
   Crash()
 }
 
-enum __Cont_Counting {
+enum __Cont_Counting_ {
   Bump()
   Total()
 }
 
-enum __Cont_Bookkeeping {
+enum __Cont_Bookkeeping_ {
   Report(label: Str)
   Reported(label: Str, out: Reply<Str>)
 }
 
-enum __Cont_Desking {
+enum __Cont_Desking_ {
   Ticket()
   Serve()
   CloseUp()
 }
 
-enum __Cont_Breaking {
+enum __Cont_Breaking_ {
 }
 
-impl __Stub_Counter(moved addr: eff[Counter@main]) for Counter@main {
+impl __Stub_Counter_(moved addr_: eff[Counter@main]) for Counter@main {
   fn bump(lent n: Int) -> None {
-    send bump@Counter(read addr, !read n)
+    send bump@Counter(read addr_, !read n)
   }
   fn total(moved out: Reply<Int>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send total@Counter(read addr, !read out)
+    send total@Counter(read addr_, !read out)
   }
 }
 
-impl __Stub_Ledger(moved addr: eff[Ledger@main]) for Ledger@main {
+impl __Stub_Ledger_(moved addr_: eff[Ledger@main]) for Ledger@main {
   fn report(moved label: Str, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send report@Ledger(read addr, !read label, !read out)
+    send report@Ledger(read addr_, !read label, !read out)
   }
   fn reported(moved label: Str, moved out: Reply<Str>, lent total: Int) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send reported@Ledger(read addr, !read label, !read out, !read total)
+    send reported@Ledger(read addr_, !read label, !read out, !read total)
   }
 }
 
-impl __Stub_Desk(moved addr: eff[Desk@main]) for Desk@main {
+impl __Stub_Desk_(moved addr_: eff[Desk@main]) for Desk@main {
   fn ticket(moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send ticket@Desk(read addr, !read out)
+    send ticket@Desk(read addr_, !read out)
   }
   fn serve(moved name: Str) -> None {
-    send serve@Desk(read addr, !read name)
+    send serve@Desk(read addr_, !read name)
   }
   fn close_up(moved reason: Str) -> None {
-    send close_up@Desk(read addr, !read reason)
+    send close_up@Desk(read addr_, !read reason)
   }
 }
 
-impl __Stub_Fragile(moved addr: eff[Fragile@main]) for Fragile@main {
+impl __Stub_Fragile_(moved addr_: eff[Fragile@main]) for Fragile@main {
   fn crash() -> None {
-    send crash@Fragile(read addr)
+    send crash@Fragile(read addr_)
   }
 }
 
-fn __dispatch_Counting_Counter(lent_mut __handler: Counting@main, moved __msg: __Msg_Counter@main) -> None {
-  switch#1 read __msg {
+fn __dispatch_Counting_Counter_(lent_mut __handler_: Counting@main, moved __msg_: __Msg_Counter_@main) -> None {
+  switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 (n: Int) = __msg as variant 0
-      handler_call bump@Counter(read __handler, !read n)
+      unpack#2 (n: Int) = __msg_ as variant 0
+      handler_call bump@Counter(read __handler_, !read n)
     }
     arm#1 (arm 1) {
-      unpack#3 (out: Reply<Int>) = __msg as variant 1
+      unpack#3 (out: Reply<Int>) = __msg_ as variant 1
       obligation gain [out]
       obligation release [out]
-      handler_call total@Counter(read __handler, !read out)
-    }
-  }
-}
-
-fn __dispatch_Bookkeeping_Ledger(lent_mut __handler: Bookkeeping@main, moved __msg: __Msg_Ledger@main) -> None {
-  switch#1 read __msg {
-    arm#0 (arm 0) {
-      unpack#2 (label: Str, out: Reply<Str>) = __msg as variant 0
-      obligation gain [out]
-      obligation release [out]
-      handler_call report@Ledger(read __handler, !read label, !read out)
-    }
-    arm#1 (arm 1) {
-      unpack#3 (label: Str, out: Reply<Str>, total: Int) = __msg as variant 1
-      obligation gain [out]
-      obligation release [out]
-      handler_call reported@Ledger(read __handler, !read label, !read out, !read total)
+      handler_call total@Counter(read __handler_, !read out)
     }
   }
 }
 
-fn __dispatch_Desking_Desk(lent_mut __handler: Desking@main, moved __msg: __Msg_Desk@main) -> None {
-  switch#1 read __msg {
+fn __dispatch_Bookkeeping_Ledger_(lent_mut __handler_: Bookkeeping@main, moved __msg_: __Msg_Ledger_@main) -> None {
+  switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 (out: Reply<Str>) = __msg as variant 0
+      unpack#2 (label: Str, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call ticket@Desk(read __handler, !read out)
+      handler_call report@Ledger(read __handler_, !read label, !read out)
     }
     arm#1 (arm 1) {
-      unpack#3 (name: Str) = __msg as variant 1
-      handler_call serve@Desk(read __handler, !read name)
+      unpack#3 (label: Str, out: Reply<Str>, total: Int) = __msg_ as variant 1
+      obligation gain [out]
+      obligation release [out]
+      handler_call reported@Ledger(read __handler_, !read label, !read out, !read total)
+    }
+  }
+}
+
+fn __dispatch_Desking_Desk_(lent_mut __handler_: Desking@main, moved __msg_: __Msg_Desk_@main) -> None {
+  switch#1 read __msg_ {
+    arm#0 (arm 0) {
+      unpack#2 (out: Reply<Str>) = __msg_ as variant 0
+      obligation gain [out]
+      obligation release [out]
+      handler_call ticket@Desk(read __handler_, !read out)
+    }
+    arm#1 (arm 1) {
+      unpack#3 (name: Str) = __msg_ as variant 1
+      handler_call serve@Desk(read __handler_, !read name)
     }
     arm#2 (arm 2) {
-      unpack#4 (reason: Str) = __msg as variant 2
-      handler_call close_up@Desk(read __handler, !read reason)
+      unpack#4 (reason: Str) = __msg_ as variant 2
+      handler_call close_up@Desk(read __handler_, !read reason)
     }
   }
 }
 
-fn __dispatch_Breaking_Fragile(lent_mut __handler: Breaking@main, moved __msg: __Msg_Fragile@main) -> None {
-  switch#1 read __msg {
+fn __dispatch_Breaking_Fragile_(lent_mut __handler_: Breaking@main, moved __msg_: __Msg_Fragile_@main) -> None {
+  switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 () = __msg as variant 0
-      handler_call crash@Fragile(read __handler)
+      unpack#2 () = __msg_ as variant 0
+      handler_call crash@Fragile(read __handler_)
     }
   }
 }

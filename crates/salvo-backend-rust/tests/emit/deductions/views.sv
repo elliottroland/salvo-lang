@@ -1,48 +1,46 @@
 // Views (`proj`) on the Rust backend: re-pointed views, borrowed elements
-// read through a generic `proj T`, and a capture-rooted projection.
+// read through a generic `T in _`, and a capture-rooted projection.
 
 //--- re_pointed_views
 // [rs-repoint] [rs-proj-generic] [fate-link] ROADMAP 0v: a local holding a
-// view, re-pointed at another source, compiles and runs as on Kotlin
-// (`kotlinc_compiles_and_runs_re_pointed_views` runs the same program). The
-// repro (`pick`) and its neighbours: over an iterator, in both arms of an
-// `if`, in an arm that returns, on every turn of a loop, not returned while
-// the first source is written, the empty-then-borrowed and
-// borrowed-then-empty orders, Copy elements, and the shapes whose stored
-// value flows out of its block (one variable). Two causes, both Rust's: the
-// `List` fast path of `filter` answered owned clones where its type is a
-// view (`Vec<String>` against `Vec<&String>`), and one variable has one
-// lifetime for every borrow ever stored in it (E0515).
-// A local view re-pointed at a parameter and returned (ROADMAP 0v).
+// view, re-pointed, compiles and runs as on Kotlin (run data
+// `deductions/a_re_pointed_view_one_rust_variable_per_live_ran.sv` runs the
+// same program). The repro (`pick`) and its neighbours: over an iterator,
+// in both arms of an `if`, in an arm that returns, on every turn of a loop,
+// the empty-then-borrowed and borrowed-then-empty orders, Copy elements,
+// and the shapes whose stored value flows out of its block (one variable).
+// An unannotated local's roots are its initializer's ([proj-local]), so
+// every re-point stays in one root. Two causes, both Rust's: the `List`
+// fast path of `filter` answered owned clones where its type is a view
+// (`Vec<String>` against `Vec<&String>`), and one variable has one lifetime
+// for every borrow stored in it.
 // [rs-proj-generic] The fast path's view borrows: no clones, and Copy
 // elements are copied out at the call.
-//~ emits(std/core/seq.rs): -> Vec<&'a T> {
-//~ emits(platform/std/core/seq.rs): -> Vec<&'a T> {
-fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<proj Str> holds proj(ws) => ws, keep {
-    let local = List("x", "y")
-    let out = filter(local, keep)
+//~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
+//~ emits(std/core/seq.rs): -> Vec<&'a_ T> {
+fn pick(ws: List<Str>, keep: (Str) -> Bool) [] -> Mut List<Str in ws> => ws, keep {
+    let out = filter(ws, (s) -> size(s) > 5)
     count(out)
     // [rs-repoint] A plain re-point in the declaring block shadows; arms
     // that all re-point share a fresh variable declared before them; an arm
     // that returns its re-point shadows inside it; a value that flows out of
     // its arm or loop stays an assignment.
-    //~ emits:     let mut out: Vec<&String> = crate::std_core_seq::filter_platform::<String, ()>(&__tmp2, ws, &mut |mut __fx0, mut __a0| -> bool {
-    //~|         keep(__a0)
-    //~|     });
+    //~ emits:     let mut out: Vec<&str> = crate::std_core_seq::filter__List_Fn_::<String, ()>(&__tmp2__, ws, &mut |mut __fx0_, mut __a0_| -> bool {
+    //~|         keep(__a0_)
+    //~|     }).into_iter().map(String::as_str).collect::<Vec<_>>();
     //~|     return out;
     out = filter(ws, keep)
     return out
 }
 
-fn count(xs: List<proj Str>) [] -> Int {
+fn count(xs: List<Str in ?root>) [] -> Int {
     return size(xs)
 }
 
 // The same over an iterator: the generic `filter` holds the iterator's source.
-fn yielded(ws: List<Str>) [] -> Mut List<proj Str> holds proj(ws) => ws {
-    let local = List("x", "yy")
-    let li = iter(local)
-    let out = filter(li, (s) -> size(s) > 1)
+fn yielded(ws: List<Str>) [] -> Mut List<Str in ws> => ws {
+    let li = iter(ws)
+    let out = filter(li, (s) -> size(s) > 2)
     count(out)
     let wi = iter(ws)
     out = filter(wi, (s) -> size(s) > 1)
@@ -50,72 +48,68 @@ fn yielded(ws: List<Str>) [] -> Mut List<proj Str> holds proj(ws) => ws {
 }
 
 // Re-pointed in both arms of an `if`, then returned.
-fn either(a: List<Str>, b: List<Str>, first: Bool) [] -> Mut List<proj Str> holds proj(a, b) => a, b {
-    let local = List("long", "longer")
-    let out = filter(local, (s) -> size(s) > 2)
+fn either(a: List<Str>, first: Bool) [] -> Mut List<Str in a> => a {
+    let out = filter(a, (s) -> size(s) > 2)
     count(out)
-    //~ emits:     let mut out: Vec<&String>;
+    //~ emits:     let mut out: Vec<&str>;
     //~|     if first {
     //~|         out = 
     if first {
         out = filter(a, (s) -> size(s) > 1)
     } else {
-        out = filter(b, (s) -> size(s) > 1)
+        out = filter(a, (s) -> size(s) > 5)
     }
     return out
 }
 
 // Re-pointed in one arm that returns; the old view is used after.
-fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<proj Str> holds proj(ws) => ws {
-    let local = List("aa", "b")
-    let out = filter(local, (s) -> size(s) > 1)
+fn early(ws: List<Str>, quit: Bool) [Console] -> Mut List<Str in ws> => ws {
+    let out = filter(ws, (s) -> size(s) > 2)
     //~ emits:     if quit {
-    //~|         let mut __tmp2 = ();
-    //~|         let mut out: Vec<&String> = 
+    //~|         let mut __tmp2__ = ();
+    //~|         let mut out: Vec<&str> = 
     if quit {
         out = filter(ws, (s) -> size(s) > 1)
         return out
     }
-    println("early kept ${size(out)} of the local")
+    println("early kept ${size(out)} first")
     return filter(ws, (s) -> size(s) > 5)
 }
 
-// Re-pointed on every turn of a loop at a local of the loop body, and in a
-// second loop at the parameters, used after it.
+// Re-pointed on every turn of a loop, and in a second loop in both arms,
+// used after it.
 fn turns(ws: List<Str>, more: List<Str>) [Console] -> None => ws, more {
-    let total = List("t")
-    let out = filter(total, (s) -> size(s) > 0)
+    let out = filter(ws, (s) -> size(s) > 0)
     println("total kept ${size(out)}")
     for w in ws {
-        let row = List(copy(w), "zz", "y")
-        out = filter(row, (s) -> size(s) > 1)
+        out = filter(ws, (s) -> size(s) > size(w))
         println("turn kept ${size(out)}")
     }
-    let seen = filter(total, (s) -> size(s) > 0)
+    let seen = filter(more, (s) -> size(s) > 0)
     for w in more {
         if size(w) > 1 {
-            seen = filter(ws, (s) -> size(s) > 1)
-        } else {
             seen = filter(more, (s) -> size(s) > 1)
+        } else {
+            seen = filter(more, (s) -> size(s) > 5)
         }
     }
     println("after the loop: ${size(seen)}")
 }
 
-// A re-pointed view that is not returned, its first source written after
-// the re-point (Rust: the first borrow must have ended).
-fn rewrite(ws: List<Str>) [Console] -> None => ws {
-    let mine = Mut List("p", "qq")
-    let out = filter(mine, (s) -> size(s) > 1)
-    println("mine kept ${size(out)}")
-    out = filter(ws, (s) -> size(s) > 1)
-    add(mine, "rrr")
-    println("ws kept ${size(out)}, mine has ${size(mine)}")
+// Re-pointed across two roots through an annotated read-only projection,
+// the first root written after the re-point (Rust: the first borrow must
+// have ended).
+fn across(mine: Mut List<Str>, ws: List<Str>) [Console] -> None => mine: Mut, ws {
+    let s: Str in (mine | ws) = get(mine, 0) ?: return
+    println("first ${s}")
+    s = get(ws, 0) ?: return
+    add(mine, "r")
+    println("then ${s}, mine has ${size(mine)}")
 }
 
 // Owned (an empty list of views) then borrowed, and borrowed then owned.
 fn orders(ws: List<Str>) [Console] -> None => ws {
-    let a: Mut List<proj Str> = Mut List()
+    let a: Mut List<Str in ws> = Mut List()
     println("a starts ${size(a)}")
     a = filter(ws, (s) -> size(s) > 1)
     println("a then ${size(a)}")
@@ -170,12 +164,12 @@ fn main() [use] -> None {
     println("pick ${size(pick(ws, (s) -> size(s) > 1))}")
     println("yielded ${size(yielded(ws))}")
     let a = List("aa", "bb", "c")
-    let b = List("z")
-    println("either ${size(either(a, b, true))} ${size(either(a, b, false))}")
+    println("either ${size(either(a, true))} ${size(either(a, false))}")
     println("early ${size(early(ws, true))}")
     println("late ${size(early(ws, false))}")
     turns(ws, List("q", "rs"))
-    rewrite(ws)
+    let m = Mut List("p")
+    across(m, ws)
     orders(ws)
     ints()
     flows(ws, true)
@@ -184,20 +178,20 @@ fn main() [use] -> None {
 
 //--- borrowed_element_reads
 // [rs-proj-flat] [backend-never-wrong] ROADMAP 0z: a std fn whose result is
-// a generic `proj T` (rendered `&T`), called on a list of borrows
-// (`T = &String`), answers `&&String` where Salvo's type is `proj Str`
-// (`proj proj Str` is `proj Str`); the outer reference is copied out — on
+// a generic `T in _` (rendered `&T`), called on a list of borrows
+// (`T = &String`), answers `&&String` where Salvo's type is `Str in _`
+// (`Str in _ & _` is `Str in _`); the outer reference is copied out — on
 // `get`/`last` (`.copied()`), `first` (`*`), and a pass's `next`, in a
 // `for` loop and in every `?Next` adapter (`U1(*__v)`). The call's
 // instantiation is read off its arguments where the IR states no type
 // arguments (a `for` loop's `next`, a forwarding closure's call).
 // `kotlinc_compiles_and_runs_borrowed_element_reads` runs the same program.
-struct Bag {
-    names: List<proj Str>
+struct Bag(r) {
+    names: List<Str in r>
 }
 
 // A `proj` element list in a struct field.
-fn show(b: Bag) [use] -> None {
+fn show(b: Bag(?r)) [use] -> None {
     use StdConsole
     for n in iter(b.names) {
         println("field for ${n}")
@@ -212,28 +206,28 @@ fn main() [use] -> None {
     let vs = filter(iter(ws), (s) -> size(s) > 1)
     // The repro (ROADMAP 0z).
     // A `for` loop's `next`, whose instantiation the arguments state.
-    //~ emits: = (match crate::std_core_list::next__ListIter(&mut __pass_3) { crate::unions::Union2::U1(__v) => crate::unions::Union2::U1(*__v), crate::unions::Union2::U2(__v) => crate::unions::Union2::U2(__v) });
+    //~ emits: = (match crate::std_core_list::next__ListIter_(&mut __pass__3_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) });
     for v in vs {
         println("list for ${v}")
     }
     // `get` and `last` copy the outer reference out of the optional.
-    //~ emits: let mut __pick2: Option<&String> = crate::std_core_list::get_platform(&vs, 0i32).copied();
+    //~ emits: let mut __pick2_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&vs, 0i32) { Some(__l3__) => Some(&vs[__l3__]), None => None } };
     let h = get(vs, 0) ?: unreachable!()
     println("get ${h}")
     for v in iter(vs) {
         println("iter for ${v}")
     }
     // Its neighbours.
-    //~ emits: crate::std_core_list::last::<&String>(&vs).copied()
+    //~ emits: { match crate::std_core_list::last::<_, crate::seq::Owned>(&vs) { Some(__l4__) => Some(&vs[__l4__]), None => None } }
     let l = last(vs) ?: unreachable!()
     println("last ${l}")
     if vs is NonEmpty {
-        //~ emits: (*crate::std_core_list::first::<&String>(&vs))
+        //~ emits: { let __l5__ = crate::std_core_list::first__NonEmptyList_::<_, crate::seq::Owned>(&vs); &vs[__l5__] }
         println("first ${first(vs)}")
     }
     // A `?Next` adapter, taking the call's pack first [effect-var].
-    //~ emits: &mut |mut __fx0, mut __a0| -> crate::unions::Union2<&String, crate::std_core_iterator::Finished> {
-    //~|         (match crate::std_core_list::next__ListIter(&mut *__a0) { crate::unions::Union2::U1(__v) => crate::unions::Union2::U1(*__v),
+    //~ emits: &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
+    //~|         (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_),
     let ms = map(iter(vs), (s) -> size(s))
     println("map ${size(ms)} ${get(ms, 1) ?: 0}")
     let fs = filter(iter(vs), (s) -> size(s) > 2)
@@ -252,10 +246,10 @@ fn main() [use] -> None {
     let mv = get(m, "def") ?: unreachable!()
     println("map get ${mv}")
     show(Bag {names: vs})
-    // Nested: a `List<proj List<Str>>`.
+    // Nested: a `List<List<Str> in _>`.
     let ls = List(List("p", "q"), List("r"))
     let big = filter(iter(ls), (x) -> size(x) > 0)
-    //~ emits: let mut __pick7: Option<&Vec<String>> = crate::std_core_list::get_platform(&big, 0i32).copied();
+    //~ emits: let mut __pick7_: Option<&Vec<String>> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&big, 0i32) { Some(__l21__) => Some(&big[__l21__]), None => None } };
     let fst = get(big, 0) ?: unreachable!()
     println("nested get ${size(fst)}")
     for b in iter(big) {
@@ -277,9 +271,9 @@ fn main() [use] {
     // The lambda returns the borrow itself: no clone, and the Copy index
     // is deref'd for the cast — which goes through `i64`, so a negative
     // literal index stays an *answer* rather than rustc's E0600 [col-bounds].
-    //~ emits: &mut |mut __leff0, mut i| -> &String {
-    //~ emits: let mut __pick1: Option<&String> = crate::std_core_list::get_platform::<String>(&all, *i);
-    //~ !emits: __pick1_3.clone()
+    //~ emits: &mut |mut __leff0_, mut i| -> &str {
+    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&all, *i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
+    //~ !emits: __pick1__3_.clone()
     let picked = map(indices, (i) -> (get(all, i) ?: unreachable!()))
     for w in picked {
         println(w)

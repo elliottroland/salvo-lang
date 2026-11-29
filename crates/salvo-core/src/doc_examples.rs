@@ -226,6 +226,7 @@ pub fn extract(file: &SourceFile, host: usize, module: &Module) -> Vec<SourceFil
                 is_shadow: false,
                 is_test,
                 dependency: None,
+                is_harness: false,
                 doc_example: Some(Arc::new(DocExample {
                     host,
                     documents: file.module.clone(),
@@ -347,6 +348,7 @@ mod tests {
             is_shadow: false,
             is_test: false,
             dependency: None,
+            is_harness: false,
             doc_example: None,
         };
         let (m, _) = salvo_syntax::parse_module(content);

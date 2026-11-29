@@ -39,6 +39,28 @@ After `cargo build`, run **Salvo: Restart Language Server** from the command
 palette to pick up the new binary (changing either setting also restarts it
 automatically).
 
+## Indentation on Enter
+
+A new line is indented to its scope: one level in after a line that opens
+a `{`, `(` or `[`, one level out before a `}`, `)` or `]`, and otherwise at
+the level of the nearest non-blank line above. The extension states this as
+`indentationRules`, which VS Code reads under `editor.autoIndent: "full"`
+(the default), and the language server answers the same on Enter through
+on-type formatting, which the extension turns on for Salvo
+(`editor.formatOnType`), so `"advanced"` and other editors get it too.
+
+## Comments on Enter
+
+Enter on a `//` comment line continues the comment: `// ` on the new line,
+lined up under the text after a `TODO: `-style label or a doc tag
+(`// @param name  text`). Enter on a line that is only `//` ends the block:
+that line goes and the cursor sits at the code's indentation. For a blank
+line inside a comment, press **Shift+Enter** on the empty `//` line: it
+starts another `// ` line. Elsewhere Shift+Enter is Enter. The alignment and
+the removed `//` line come from the language server (on-type formatting);
+without it, Enter on an empty `//` line still ends the comment but leaves
+the `//` line in place.
+
 ## Diagnosing a stuck or spinning server
 
 `salvo.serverEnv` sets extra environment variables on the `salvo lsp`

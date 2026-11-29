@@ -811,8 +811,8 @@ fn diagnostics_json(diagnostics: &[FileDiagnostic], program: &Program) -> String
         let (line, col) = salvo_syntax::span::line_col(&file.content, diag.span.start);
         let severity = match diag.severity {
             Severity::Error => "error",
-            // [type-query] A type report renders as a warning.
-            Severity::Warning | Severity::Type => "warning",
+            // [type-query] [proj-query] A type or proj report renders as a warning.
+            Severity::Warning | Severity::Type | Severity::Proj => "warning",
         };
         out.push_str(if i == 0 { "\n" } else { ",\n" });
         out.push_str(&format!(
@@ -1879,7 +1879,8 @@ fn run_test_pass(
     project: Option<&salvo_core::Project>,
 ) -> Result<TestPass, ExitCode> {
     let source = salvo_test::harness_source(tests, props);
-    let (mut ast, mut diagnostics) = salvo_syntax::parse_module(&source);
+    // [name-reserved] It calls the test fns by the names the compiler made.
+    let (mut ast, mut diagnostics) = salvo_syntax::parse_generated_module(&source);
     diagnostics.extend(salvo_syntax::desugar::flatten_namespaces(&mut ast));
     // [node-id] The harness joins the program as it parsed: its tree is
     // final, so it is numbered here, under [node-file] its own tag.
@@ -1911,6 +1912,9 @@ fn run_test_pass(
         // clear of an `import <module>.test` for an annex of `test` itself.
         is_test: true,
         dependency: None,
+        // [name-reserved] The one file whose module ends in the
+        // compiler's `_`: it is the compiler's.
+        is_harness: true,
         doc_example: None,
     });
     program.modules.push(std::sync::Arc::new(ast));

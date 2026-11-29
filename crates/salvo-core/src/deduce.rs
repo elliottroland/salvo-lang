@@ -63,7 +63,7 @@ pub struct ParamDeduction {
     /// What a call does to the *argument's* known qualifiers. Only
     /// meaningful when `kept`.
     pub effect: QualEffect,
-    /// [proj-infer] A `proj(p)` entry names this parameter: the
+    /// [proj-infer] An `in p` entry names this parameter: the
     /// result holds a borrow of it. Only ever `true` from a written clause.
     pub lent: bool,
     /// [deduce-syntax] The entry was *written* (`=> p …`), as opposed to
@@ -185,6 +185,7 @@ pub(crate) fn infer<'p>(
         })
         .collect();
     let expr_ty = &checked.expr_ty;
+    let call_arms = &checked.call_arms;
 
     // [deduce-default] The contract of every fn is a function of its
     // signature alone (user decision 2026-10-11): the per-parameter default
@@ -240,6 +241,8 @@ pub(crate) fn infer<'p>(
             &checked.refinements,
             &proj_fields,
             expr_ty,
+            call_arms,
+            &checked.converts,
             decls,
         );
         let contract = &states[&f.key];
@@ -283,6 +286,8 @@ pub(crate) fn infer<'p>(
                     &checked.refinements,
                     &proj_fields,
                     expr_ty,
+                    call_arms,
+                    &checked.converts,
                     decls,
                 );
                 validate_contract(file_idx, m, &contract, &inferred, &mut by_file.entry(file_idx).or_default()[2]);
@@ -391,7 +396,10 @@ pub(crate) fn from_written(
             named.extend(sources.iter());
         }
         for n in named {
-            if !decl.params.iter().any(|p| p.name.name == n.name) {
+            if n.name == salvo_syntax::DISCARD {
+                // [var-discard]
+                error(n.span, messages::var_discard_deduction());
+            } else if !decl.params.iter().any(|p| p.name.name == n.name) {
                 error(n.span, messages::deduce_syntax_unknown_param(&n.name));
             }
         }
@@ -410,7 +418,7 @@ pub(crate) fn from_written(
             }
         }
     }
-    // [proj-infer] The parameters some `proj(…)` entry names.
+    // [proj-infer] The parameters some `in …` entry names.
     let lent_names: HashSet<&str> = list
         .iter()
         .filter_map(|d| d.proj_sources())
@@ -431,7 +439,7 @@ pub(crate) fn from_written(
                 // takes its default (a written clause is partial — the entries
                 // it omits are not inferred, they default like a clauseless
                 // fn's, per-parameter). The `lent` flag still comes from any
-                // `proj(…)` entry naming this parameter.
+                // `in …` entry naming this parameter.
                 let mut d = default_param(decl, p);
                 d.lent = lent;
                 return d;
@@ -612,6 +620,8 @@ fn infer_body<'a, 'p>(
     refinements: &'a crate::refine::Refinements,
     proj_fields: &'a HashMap<String, HashSet<String>>,
     expr_ty: &'a crate::check::KeyMap<Ty>,
+    call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    converts: &'a crate::check::KeyMap<crate::check::Convert>,
     decls: &'a crate::decl_id::DeclIndex,
 ) -> Vec<ParamDeduction> {
     let mut walk = Walk {
@@ -631,6 +641,8 @@ fn infer_body<'a, 'p>(
         cond_depth: 0,
         proj_fields,
         expr_ty,
+        call_arms,
+        converts,
     };
     walk.block(body);
     walk.params
@@ -764,6 +776,12 @@ struct Walk<'a, 'p> {
     /// Checker expression types by span, for a bare `{…}` literal whose
     /// struct is not written.
     expr_ty: &'a crate::check::KeyMap<Ty>,
+    /// [call-union-arms] The nodes dispatched over an operand's arms: the
+    /// `when` they stand for is what runs, so it is what is walked.
+    call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    /// [proj-mixed] The checker's conversions: a named value lent to a
+    /// projection slot a callee stores is kept, not moved.
+    converts: &'a crate::check::KeyMap<crate::check::Convert>,
 }
 
 /// The parameter an argument passes *itself* (spreads forward the value
@@ -986,9 +1004,23 @@ impl<'p> Walk<'_, 'p> {
                 // stores the value for the handler's lifetime: that is a
                 // move, where an ordinary local would only link
                 // [fate-link].
-                let into_state = bare_ident(target)
-                    .is_some_and(|name| self.state_names.contains(name));
-                if into_state {
+                // [assign-tuple] Any place of a tuple of them.
+                let into_state = salvo_syntax::ast::assign_leaves(target)
+                    .into_iter()
+                    .any(|(_, leaf)| bare_ident(leaf).is_some_and(|name| self.state_names.contains(name)));
+                // [assign-tuple] A written-out right side of a tuple of
+                // places: each element as a tuple's, but a borrowing place's
+                // is lent (the checker typed each place where it is written).
+                let borrows = |leaf: &Expr| self.expr_ty.get(&self.key(leaf.span())).is_some_and(crate::check::holds_top_borrow);
+                if let (Expr::Tuple { .. }, Expr::Tuple { .. }) = (target, value) {
+                    let leaves = salvo_syntax::ast::assign_leaves(target);
+                    let lent: Vec<Span> = leaves
+                        .iter()
+                        .filter(|(path, leaf)| !path.is_empty() && borrows(leaf))
+                        .filter_map(|(path, _)| salvo_syntax::ast::tuple_elem(value, path).map(Expr::span))
+                        .collect();
+                    self.tuple_value(value, &lent);
+                } else if into_state {
                     self.moving_expr(value);
                 } else if bare_ident(value).is_none() {
                     self.expr(value);
@@ -1018,7 +1050,10 @@ impl<'p> Walk<'_, 'p> {
     /// return type [proj-readonly-return].
     fn returns_projection_of(&self, e: &Expr) -> bool {
         let Some(rt) = &self.decl.return_type else { return false };
-        let sources: Vec<String> = proj_sources_of(rt);
+        // [proj-root-slot] A slot's roots are the parameters writing it: a
+        // parameter `a: T in ?r` returned as `-> T in ?r` answers its
+        // place (`pick`), as `a: T in c` returned as `-> T in c` does.
+        let sources: Vec<String> = salvo_syntax::roots::root_params(self.decl, &proj_sources_of(rt));
         if sources.is_empty() {
             return false;
         }
@@ -1037,6 +1072,26 @@ impl<'p> Walk<'_, 'p> {
         root(e).is_some_and(|r| sources.iter().any(|s| s == r))
     }
 
+    /// [assign-tuple] A tuple assignment's written-out right side: its
+    /// elements move into the tuple, but those in `lent`, which a borrowing
+    /// place takes.
+    fn tuple_value(&mut self, value: &Expr, lent: &[Span]) {
+        match value {
+            Expr::Tuple { elems, .. } => {
+                for el in elems {
+                    if lent.contains(&el.span()) {
+                        self.expr(el);
+                    } else if let Expr::Tuple { .. } = el {
+                        self.tuple_value(el, lent);
+                    } else {
+                        self.moving_expr(el);
+                    }
+                }
+            }
+            other => self.expr(other),
+        }
+    }
+
     /// An expression whose value flows somewhere the caller keeps:
     /// passing a bare parameter here moves it.
     fn moving_expr(&mut self, e: &Expr) {
@@ -1050,6 +1105,9 @@ impl<'p> Walk<'_, 'p> {
     }
 
     fn expr(&mut self, e: &Expr) {
+        if let Some(when) = self.call_arms.get(&self.key(e.span())).and_then(|d| d.when_of(e)) {
+            return self.expr(&when);
+        }
         match e {
             Expr::Assert { cond, message, .. } => {
                 self.expr(cond);
@@ -1064,7 +1122,7 @@ impl<'p> Walk<'_, 'p> {
             }
             Expr::WhyNot { test, .. } => self.expr(test),
             // [type-query] [type-assert] Flow-neutral: the place is not used.
-            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } => {}
+            Expr::TypeQuery { .. } | Expr::TypeAssert { .. } | Expr::ProjQuery { .. } | Expr::ProjAssert { .. } => {}
             // [op-elvis] The picked value leaves through the expression, so the
             // subject is used the way a returned value is; the right side is
             // an ordinary expression.
@@ -1112,6 +1170,7 @@ impl<'p> Walk<'_, 'p> {
                     .get(&self.key(*span))
                     .and_then(|t| match t.strip_quals() {
                         Ty::Named { name, .. } => Some(name.clone()),
+                        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                         _ => None,
                     })
                     .or_else(|| match ty {
@@ -1193,6 +1252,12 @@ impl<'p> Walk<'_, 'p> {
                 }
                 self.cond_block(else_block);
             }
+            // [loop-do] The body may run more than once, and the condition
+            // not at all (the body may leave the loop).
+            Expr::DoWhile { body, cond, .. } => {
+                self.cond_block(body);
+                self.cond_expr(cond);
+            }
             Expr::While {
                 cond,
                 body,
@@ -1231,10 +1296,13 @@ impl<'p> Walk<'_, 'p> {
             // can leave it early, so an addition inside one does not reach
             // the contract [qual-refn-infer].
             Expr::Try { body, .. } => self.cond_block(body),
+            // [expr-block] A block always runs, whole: its statements are the
+            // enclosing code's.
+            Expr::Block { body, .. } => self.block(body),
             // [expr-escape] Returning or breaking with a value **moves** it
             // (2026-09-21: the same rule, now reached as an expression).
             Expr::Return { value: Some(v), .. } => {
-                // [proj-readonly-return] A fn returning `proj(p, …) T` hands
+                // [proj-readonly-return] A fn returning `T in (p | …)` hands
                 // its result out *borrowed*: returning a source (or a
                 // projection of one) keeps it. Everything else returned is
                 // moved.
@@ -1405,7 +1473,8 @@ impl<'p> Walk<'_, 'p> {
                 continue;
             };
             let Some(ded) = state.get(pidx) else { continue };
-            if !ded.kept {
+            let lent = self.converts.get(&self.key(a.span())).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Held { lent: true, .. })));
+            if !ded.kept && !lent {
                 self.mark_moved(&name);
                 continue;
             }
@@ -1488,16 +1557,16 @@ impl<'p> Walk<'_, 'p> {
 /// [proj-field] Whether a written type carries a `proj` qualifier
 /// anywhere.
 /// [proj-anywhere] The `from` sources of every wholesale `proj` in a type.
-fn proj_sources_of(ty: &Type) -> Vec<String> {
-    fn in_ref(r: &salvo_syntax::ast::TypeRef, out: &mut Vec<String>) {
+fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
+    fn in_ref(r: &salvo_syntax::ast::TypeRef, out: &mut Vec<salvo_syntax::ast::Ident>) {
         if crate::types::is_proj_name(&r.name.name) {
-            out.extend(r.from.iter().map(|i| i.name.clone()));
+            out.extend(r.from.iter().cloned());
         }
         for a in &r.args {
             walk(a, out);
         }
     }
-    fn walk(ty: &Type, out: &mut Vec<String>) {
+    fn walk(ty: &Type, out: &mut Vec<salvo_syntax::ast::Ident>) {
         match ty {
             Type::Literal { .. } => {}
             Type::Named { qualifiers, base } => {

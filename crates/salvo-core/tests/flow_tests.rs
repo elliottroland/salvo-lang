@@ -308,8 +308,9 @@ const CASES: &[(&str, &str)] = &[
     ("poison_disjoint_moved", "fn f() [] -> Int {\n    let p = newrec()\n    let n = p.name\n    eatl(p.tags)\n    return look(n)\n}\n"),
     ("poison_disjoint_call", "fn f() [] -> Int {\n    let p = mkrec()\n    let n = p.name\n    add(p.tags, mk())\n    return look(n)\n}\n"),
     ("poison_field_call", "fn f() [] -> Int {\n    let p = mkrec()\n    let n = p.name\n    tagit(p)\n    return look(n)\n}\n"),
-    // A contents mutation spares a handle to the mutated thing itself.
-    ("poison_contents_spares", "fn f() [] -> Int {\n    let p = mkrec()\n    let t = p.tags\n    add(p.tags, mk())\n    return peek(t)\n}\n"),
+    // A contents mutation through the owner ends a binding of the mutated
+    // thing itself, as any write does.
+    ("poison_contents_ends", "fn f() [] -> Int {\n    let p = mkrec()\n    let t = p.tags\n    add(p.tags, mk())\n    return peek(t)\n}\n"),
     // Derivation is transitive: the root's event reaches every link.
     ("poison_nested", "fn f() [] -> Int {\n    let p = newrec()\n    let q = p\n    let r = q\n    takep(p)\n    return peek(r) + peek(q)\n}\n"),
     ("poison_nested_field", "fn f() [] -> Int {\n    let n = Nest { a: newrec(), other: Mut List<Str>() }\n    let a = n.a\n    let t = a.tags\n    eatl(n.other)\n    let k = peek(t)\n    takep(n.a)\n    return k + peek(t)\n}\n"),
@@ -366,7 +367,7 @@ const CASES: &[(&str, &str)] = &[
     // (R8 piece 8; the checker read the target's base until piece 2, and
     // the pass did not, so these passed and the first failed rustc, E0382).
     ("write_into_moved", "fn f() [] -> Int {\n    let p = mkrec()\n    takep(p)\n    p.name = mk()\n    return 0\n}\n"),
-    ("write_into_poisoned_handle", "fn f(xs: List<Mut Rec>, i: Int, j: Int) [] -> Int => xs, i, j {\n    let a = at(xs, i) ?: unreachable!()\n    let d = at(xs, j) ?: unreachable!()\n    a.name = mk()\n    d.name = mk()\n    return 0\n}\n"),
+    ("write_into_poisoned_handle", "fn f(xs: List<Mut Rec>, i: Int, j: Int) [] -> Int => xs, i, j {\n    let a = get(xs, i) ?: unreachable!()\n    let d = get(xs, j) ?: unreachable!()\n    a.name = mk()\n    d.name = mk()\n    return 0\n}\n"),
     ("write_into_moved_part", "fn f(n: Mut MNest) [] -> Int => !n {\n    takep(n.r)\n    n.r.name = mk()\n    return 0\n}\n"),
     ("write_puts_moved_part_back", "fn f(n: Mut MNest) [] -> Int => !n {\n    takep(n.r)\n    n.r = mkrec()\n    n.r.name = mk()\n    return 0\n}\n"),
     // [fate-derived-readonly] [fate-move-mode] The IR decides the modes and
@@ -432,6 +433,10 @@ fn the_gate_reports_what_the_flow_pass_finds() {
                 match &d.poison {
                     Some(salvo_core::ir::flow::PoisonUse::Shared { .. }) => assert_eq!(d.id, "fate-poison:shared-root"),
                     Some(salvo_core::ir::flow::PoisonUse::BoundAway { .. }) => assert_eq!(d.id, "fate-move-mode:bound-away"),
+                    Some(salvo_core::ir::flow::PoisonUse::LoopSource { .. }) => assert_eq!(d.id, "fate-poison:loop-source"),
+                    Some(salvo_core::ir::flow::PoisonUse::Handler { .. }) => assert_eq!(d.id, "fate-poison:handler"),
+                    // [fate-partial-move] Whatever reads the place copied away.
+                    Some(salvo_core::ir::flow::PoisonUse::Copied { .. }) => assert_eq!(d.id, "fate-partial-move:viewed-copy"),
                     None => {}
                 }
                 // What the gate shows: the same diagnostic, naming the move.
@@ -586,9 +591,9 @@ fn the_flow_pass_reports_these_reads() {
         ("poison_disjoint_call", &[]),
         // `tagit` declares `=> p.tags: Mut`: the event is `[.tags]`.
         ("poison_field_call", &[]),
-        // A contents mutation (`add(p.tags, …)`) spares a handle to the
-        // mutated list itself [deduce-field].
-        ("poison_contents_spares", &[]),
+        // A contents mutation (`add(p.tags, …)`) through the owner ends a
+        // binding of the mutated list itself [deduce-field].
+        ("poison_contents_ends", &[(5, 17)]),
         ("poison_nested", &[(6, 17), (6, 27)]),
         ("poison_nested_field", &[(8, 21)]),
         ("poison_root_usable", &[]),

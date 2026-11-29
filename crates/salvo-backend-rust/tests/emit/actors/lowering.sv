@@ -9,13 +9,13 @@
 // [rs-actor] What the lowering *is*, asserted on the generated text so a
 // regression names itself: a message enum per protocol, an actor struct
 // wrapping the handler, and the scheduler module carried into the output.
-//~ emits: pub enum __Msg_Counter {
+//~ emits: pub enum __Msg_Counter_ {
 actor effect Counter {
     send fn bump(n: Int) => !n
     send fn total(out: Reply<Int>) => !out
 }
 
-//~ emits: impl crate::scheduler::SalvoActor for __Actor_Counting
+//~ emits: impl crate::scheduler::SalvoActor for __Actor_Counting_
 handler Counting() for Counter {
     mailbox { capacity: 8 }
 
@@ -60,11 +60,11 @@ fn main() [use, spawn] {
 // dependency clause as itself (cloned, not stub-wrapped).
 // The handle.
 //~ emits: pub struct Random {
-//~|     inner: __Inner_Random,
-//~ emits: Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Random>>),
+//~|     inner: __Inner_Random_,
+//~ emits: Locked(std::sync::Arc<std::sync::Mutex<dyn __Stateful_Random_>>),
 // It implements the effect, each member locking and delegating.
 //~ emits: pub fn next(&self) -> i32 {
-//~ emits: __Inner_Random::Locked(h) => h.lock().unwrap().next(),
+//~ emits: __Inner_Random_::Locked(h) => h.lock().unwrap().next(),
 // A plain effect gets the handle and nothing else.
 //~ !emits: __Stub_Random
 //~ !emits: __Lock_
@@ -127,11 +127,11 @@ effect Random {
 }
 
 // The servant: its message enum and actor body.
-//~ emits: pub enum __Priv_CyclicRandom {
-//~ emits: impl crate::scheduler::SalvoActor for __Actor_CyclicRandom
+//~ emits: pub enum __Priv_CyclicRandom_ {
+//~ emits: impl crate::scheduler::SalvoActor for __Actor_CyclicRandom_
 // The façade, implementing the effect.
-//~ emits: pub struct __Fac_CyclicRandom {
-//~ emits: impl crate::__Stateless_Random for __Fac_CyclicRandom {
+//~ emits: pub struct __Fac_CyclicRandom_ {
+//~ emits: impl crate::__Stateless_Random_ for __Fac_CyclicRandom_ {
 handler CyclicRandom(seed: Int) for Random {
     mailbox { capacity: 8 }
     state {
@@ -146,7 +146,7 @@ handler CyclicRandom(seed: Int) for Random {
     fn next() -> Int {
         return waitfor got: Reply<Int> {
             // The façade send.
-            //~ emits: crate::scheduler::salvo_send(self.__addr, std::boxed::Box::new(crate::__Priv_CyclicRandom::Advance(
+            //~ emits: crate::scheduler::salvo_send(self.__addr_, std::boxed::Box::new(crate::__Priv_CyclicRandom_::Advance(
             advance(got)
         }
     }
@@ -167,7 +167,7 @@ handler Drawing() [Random] for Drawer {
 fn main() [use, spawn] -> None {
     use StdConsole()
     // The mixed spawn answers the handle over the façade.
-    //~ emits: crate::Random::shared(crate::__Fac_CyclicRandom { __addr: __a, seed: __c0 })
+    //~ emits: crate::Random::shared(crate::__Fac_CyclicRandom_ { __addr_: __a_, seed: __c0_ })
     let rng = spawn CyclicRandom(12345)
     use rng
     println("main drew ${next()}")
@@ -222,9 +222,9 @@ fn main() [use, spawn] -> None {
     use StdConsole()
     // [rs-mixed] The servant is built with the dependencies; the façade
     // carries only the addr and the constructor parameters.
-    //~ emits: let __h = crate::Counted::new(__c0.clone(), 
+    //~ emits: let __h_ = crate::Counted::new(__c0_.clone(), 
     //~ emits: crate::Label::shared(crate::Hash::new())
-    //~ emits: crate::__Fac_Counted { __addr: __a, seed: __c0 }
+    //~ emits: crate::__Fac_Counted_ { __addr_: __a_, seed: __c0_ }
     let rng = spawn Counted(7) with Hash()
     use rng
     println("main drew ${next()}")
@@ -292,11 +292,11 @@ handler Summing() for Tally {
 }
 
 // The dependencies are handle fields.
-//~ emits: __dep0: crate::Log,
-//~ emits: __dep1: crate::Tally,
+//~ emits: __dep0_: crate::Log,
+//~ emits: __dep1_: crate::Tally,
 // The actor body owns the handler and dispatches onto it.
-//~ emits: std::boxed::Box::new(crate::__Actor_Counting::new(__h))
-//~ emits: crate::__Stateless_Counter::bump(&mut *__handler, n)
+//~ emits: std::boxed::Box::new(crate::__Actor_Counting_::new(__h_))
+//~ emits: crate::__Stateless_Counter_::bump(&mut *__handler_, n)
 // No provider machinery remains.
 //~ !emits: __Prov_
 //~ !emits: __Deps_
@@ -306,9 +306,9 @@ handler Counting() [Log, Tally] for Counter {
 
     send fn bump(n: Int) {
         // Members reach their dependencies through the fields.
-        //~ emits: self.__dep0.note(
+        //~ emits: self.__dep0_.note(
         note("bumped ${n}")
-        //~ emits: self.__dep1.tick(n)
+        //~ emits: self.__dep1_.tick(n)
         tick(n)
     }
 
@@ -321,7 +321,7 @@ fn main() [use, spawn] {
     use StdConsole()
     let tally = spawn Summing() on pool(1)
     // The clause's two kinds, in the handler's declaration order.
-    //~ emits: crate::Counting::new(crate::Log::locked(crate::Recording::new()), crate::Tally::shared(crate::__Stub_Tally::new(tally)))
+    //~ emits: crate::Counting::new(crate::Log::locked(crate::Recording::new()), crate::Tally::shared(crate::__Stub_Tally_::new(tally)))
     let counter = spawn Counting() with Recording(), tally on pool(1)
     counter.bump(2)
     counter.bump(3)
@@ -368,8 +368,8 @@ handler Desking() for Desk {
         // [net-addr-routable] A `send(reply, v)` with a payload that has a wire form
         // takes the typed path, which receives the token by value all the same:
         // a taken obligation is moved, not cloned.
-        //~ emits: let mut next_1 = next.unwrap();
-        //~|             crate::scheduler::salvo_reply_wire::<String>(next_1, 
+        //~ emits: let mut next__1_ = next.unwrap();
+        //~|             crate::scheduler::salvo_reply_wire::<String>(next__1_, 
         let next = remove_first(waiting)
         when next {
             is Reply<Str> { next.send("served ${name}") }
@@ -427,14 +427,14 @@ actor effect TimerCtl {
 }
 
 // One trait impl per face.
-//~ emits: impl crate::__Stateful_Timer for ManualTime {
-//~ emits: impl crate::__Stateful_TimerCtl for ManualTime {
+//~ emits: impl crate::__Stateful_Timer_ for ManualTime {
+//~ emits: impl crate::__Stateful_TimerCtl_ for ManualTime {
 // One dispatcher per protocol.
-//~ emits: pub fn __dispatch_ManualTime_Timer(__handler: &mut crate::ManualTime, mut __msg: crate::__Msg_Timer)
-//~ emits: pub fn __dispatch_ManualTime_TimerCtl(__handler: &mut crate::ManualTime, mut __msg: crate::__Msg_TimerCtl)
+//~ emits: pub fn __dispatch_ManualTime_Timer_(__handler_: &mut crate::ManualTime, mut __msg_: crate::__Msg_Timer_)
+//~ emits: pub fn __dispatch_ManualTime_TimerCtl_(__handler_: &mut crate::ManualTime, mut __msg_: crate::__Msg_TimerCtl_)
 // The delivery asks each protocol in turn.
-//~ emits: match msg.downcast::<crate::__Msg_Timer>()
-//~ emits: match msg.downcast::<crate::__Msg_TimerCtl>()
+//~ emits: match msg.downcast::<crate::__Msg_Timer_>()
+//~ emits: match msg.downcast::<crate::__Msg_TimerCtl_>()
 handler ManualTime() for Timer, TimerCtl {
     mailbox { capacity: 8 }
 
@@ -470,8 +470,8 @@ effect Stats {
 }
 
 // The synchronous handler's faces.
-//~ emits: impl crate::__Stateful_Tally for Counting {
-//~ emits: impl crate::__Stateful_Stats for Counting {
+//~ emits: impl crate::__Stateful_Tally_ for Counting {
+//~ emits: impl crate::__Stateful_Stats_ for Counting {
 handler Counting() for Tally, Stats {
     state {
         sum: Int = 0
@@ -495,8 +495,8 @@ fn count() [Tally, Stats] -> Int {
 fn main() [use, spawn] {
     use StdConsole()
     // The spawn answers one addr per face.
-    //~ emits: let __a = crate::scheduler::salvo_spawn(
-    //~ emits: (__a, __a)
+    //~ emits: let __a_ = crate::scheduler::salvo_spawn(
+    //~ emits: (__a_, __a_)
     let (timer, ctl) = spawn ManualTime() on pool(1)
     let idle = waitfor c: Reply<Int> { ctl.pending(c) }
     println("pending ${idle}")
@@ -540,23 +540,23 @@ handler Rows() for Db {
 }
 
 // The continuation enum, with its captures.
-//~ emits: pub enum __Cont_Fetching {
+//~ emits: pub enum __Cont_Fetching_ {
 //~ emits: Arrived(crate::scheduler::SalvoReply),
 // The handler's generated fields.
-//~ emits: __addr: Option<usize>,
-//~ emits: __parked: std::collections::HashMap<u64, __Cont_Fetching>,
+//~ emits: __addr_: Option<usize>,
+//~ emits: __parked_: std::collections::HashMap<u64, __Cont_Fetching_>,
 // The activation writes its own address.
-//~ emits: self.handler.__addr = Some(_ctx.addr);
+//~ emits: self.handler.__addr_ = Some(_ctx.addr);
 // `resume` dispatches the parked continuation.
-//~ emits: let Some(__cont) = self.handler.__parked.remove(&slot)
+//~ emits: let Some(__cont_) = self.handler.__parked_.remove(&slot)
 //~ emits: *value.downcast::<String>().expect("the awaited answer")
 handler Fetching() [Db] for Notices {
     mailbox { capacity: 4 }
 
     send fn fetch(id: Int, out: Reply<Str>) {
         // The mint parks a continuation.
-        //~ emits: crate::scheduler::salvo_mint(self.__addr
-        //~ emits: self.__parked.insert(__s,
+        //~ emits: crate::scheduler::salvo_mint(self.__addr_
+        //~ emits: self.__parked_.insert(__s_,
         lookup(id, replyto arrived(out))
     }
 

@@ -248,11 +248,12 @@ impl<'a> Dumper<'a> {
         if let Some(t) = &f.throws {
             let _ = write!(self.out, " throws {t}");
         }
-        // [ref-anchor] which container each handle parameter names.
-        if !f.ref_anchors.is_empty() {
+        // [proj-anchor] which container each handle parameter names.
+        let ref_anchors = super::sig::ref_anchors(super::sig::Sig::of(f));
+        if !ref_anchors.is_empty() {
             let name = |i: usize| f.params[i].local.0.clone();
             let entries: Vec<String> =
-                f.ref_anchors.iter().map(|(a, c)| format!("{} in {}", name(*a), name(*c))).collect();
+                ref_anchors.iter().map(|(a, c)| format!("{} in {}", name(*a), name(*c))).collect();
             let _ = write!(self.out, " anchors {}", entries.join(", "));
         }
         match &f.body {
@@ -319,12 +320,22 @@ impl<'a> Dumper<'a> {
 
     fn stmt(&mut self, s: &Stmt, indent: usize) {
         match s {
-            Stmt::Loop { id, body } => {
+            Stmt::Loop { id, kind, body } => {
                 let _ = write!(self.out, "loop#{} ", id.0);
+                // [loop-do] What the builder lowered a `do` loop to.
+                if *kind == LoopKind::DoWhile {
+                    self.out.push_str("do-while ");
+                }
                 self.block(body, indent);
             }
             Stmt::ForEach { id, local, ty, iterable, body } => {
-                let _ = write!(self.out, "foreach#{} {}: {ty} in ", id.0, local.0);
+                // [proj-type] A projection's own `in` is bracketed, so the
+                // loop's `in` reads as the loop's.
+                if ty.presents_proj() {
+                    let _ = write!(self.out, "foreach#{} {}: ({ty}) in ", id.0, local.0);
+                } else {
+                    let _ = write!(self.out, "foreach#{} {}: {ty} in ", id.0, local.0);
+                }
                 self.expr(iterable, indent);
                 self.out.push(' ');
                 self.block(body, indent);
@@ -355,6 +366,7 @@ impl<'a> Dumper<'a> {
                     Justification::After { branch, arm } => format!("after branch#{}.cond#{arm}", branch.0),
                     Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
                     Justification::Claim => "claim".to_string(),
+                    Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
                 };
                 let _ = write!(self.out, "narrow#{}[{why}] {}: {ty} = ", id.0, local.0);
                 self.place(from, indent);
@@ -478,7 +490,7 @@ impl<'a> Dumper<'a> {
                 }
                 self.out.push(')');
             }
-            ExprKind::MemberCall { instance, member, type_args, args } => {
+            ExprKind::MemberCall { instance, member, type_args, args, .. } => {
                 self.out.push_str("member ");
                 let n = self.program.member_name(member);
                 self.out.push_str(&n);
@@ -569,6 +581,11 @@ impl<'a> Dumper<'a> {
             }
             ExprKind::IntoMut { value } => {
                 self.out.push_str("into_mut(");
+                self.expr(value, indent);
+                self.out.push(')');
+            }
+            ExprKind::Held { value, .. } => {
+                self.out.push_str("held(");
                 self.expr(value, indent);
                 self.out.push(')');
             }
@@ -757,15 +774,6 @@ impl<'a> Dumper<'a> {
                 self.expr(value, indent);
                 self.out.push(')');
             }
-            ExprKind::UnionToStr { value, arms } => {
-                self.out.push_str("union_to_str(");
-                self.expr(value, indent);
-                for a in arms {
-                    self.out.push_str(", ");
-                    self.expr(a, indent);
-                }
-                self.out.push(')');
-            }
             ExprKind::Widen { value } => {
                 let _ = write!(self.out, "widen[{}](", e.ty);
                 self.expr(value, indent);
@@ -789,6 +797,16 @@ impl<'a> Dumper<'a> {
             ExprKind::Unsupported(what) => {
                 let _ = write!(self.out, "UNSUPPORTED({what})");
             }
+            // [proj-query] [proj-assert] Stripped before the dump's build
+            // returns; shown for an IR that keeps it.
+            ExprKind::ProjProbe(p) => match &p.expect {
+                None => {
+                    let _ = write!(self.out, "proj?({})", p.shown);
+                }
+                Some(roots) => {
+                    let _ = write!(self.out, "proj!({}: {})", p.shown, if roots.is_empty() { "None".to_string() } else { roots.join(" ") });
+                }
+            },
         }
     }
 }

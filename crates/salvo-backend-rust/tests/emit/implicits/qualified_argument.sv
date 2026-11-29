@@ -21,7 +21,7 @@ fn next(p: Mut Sib) -> Emitted Int | Finished => p: Mut {
     return emitted(p.at)
 }
 
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int => c {
     let t = 0
     for x in iter(c) {
         t = t + x
@@ -32,7 +32,7 @@ fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> 
 fn main() [use] -> None {
     use StdConsole()
     // Both calls fill `?next` from `std.core.list`, not from the sibling `Sib`.
-    //~ emits 2: next__ListIter(
+    //~ emits 2: next__ListIter_(
     println("${total(List(1, 2, 3))}")
     println("${total(List(1, 2, 3))}")
 }

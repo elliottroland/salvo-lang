@@ -53,8 +53,8 @@ Conventions:
   actor classes and codecs — and every fact it renders (which declaration a
   reference names, which arm a narrowing reads, what a value's type is, what a
   boundary checks) is the IR's.
-* [kt-imports] **References are fully qualified**, so a file imports only the
-  runtime package (`import salvo.*`): a fn is `salvo.<module>.<fn>` — its
+* [kt-imports] **References are fully qualified**, so a file imports
+  nothing [kt-runtime-qualified]: a fn is `salvo.<module>.<fn>` — its
   own module's too [kt-decl-call-qualified] — a foreign type
   `salvo.<module>.<Type>`, and an aliased Salvo import leaves
   no trace (the reference is the declaration's own). A fn value of another
@@ -136,9 +136,11 @@ Conventions:
 
 * [op-elvis] [kt-elvis] `subject ?: rhs` is a `when` by the time a backend
   sees it [when-lowered], so it renders as any switch does: a Kotlin
-  `when { test -> { … } else -> { … } }`, the first-arm test in the first
-  branch and `rhs` in the `else`. On a `T?` the representation is a Kotlin
-  nullable, so the test is a plain null check. A `return` on the right is
+  `when { test -> { … } else -> { … } }`, the kept arms' test in the first
+  branch and `rhs` in the `else` [op-elvis-last]. On a `T?` the
+  representation is a Kotlin nullable, so the test is a plain null check;
+  on an `A | B | None` it is an `is` test of each kept wrapper arm
+  (`x is Union2.U1<*, *> || x is Union2.U2<*, *>`), which a `null` fails. A `return` on the right is
   legal there for the same reason it is in Salvo [expr-escape].
 * [op-safe-nav] [kt-safe-nav] A field-only `?.` chain renders as a **native Kotlin
   optional chain**: the lowered `when`'s `Switch` ([op-safe-nav], [when-lowered]) is
@@ -147,7 +149,9 @@ Conventions:
   so the `None` arm needs nothing. A `?.` **call** link does not fold into a
   native chain (a Salvo dot call is a free function, which `receiver?.m()`
   cannot spell), so it falls back to the generic `Switch` rendering — correct,
-  if less idiomatic.
+  if less idiomatic. So does a link dispatched arm by arm [call-union-arms]
+  (a field link included): its kept arm carries no `SafeNav` justification,
+  and holds the dispatch's own `when`, one `is` test per kept wrapper arm.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   `Switch` shape as `?.`, but its present arm wraps an arbitrary pipe
   expression (`Present{…}`), not a `SafeNav`-justified field read, so the
@@ -232,10 +236,13 @@ Conventions:
     where `Str?` is expected drops `Mut` on its present arm, `(v)?.toString()`
     (2026-10-10, [proj-opt-slot]: `show(get(ws, 0))` over a
     `List<Mut Str>` handed kotlinc a `StringBuilder?`).
-  * `copy` of an optional copies its present arm, `(v)?.let { __c -> … }`,
+  * `copy` of an optional copies its present arm, `(v)?.let { __c_ -> … }`,
     or is the value itself when the arm copies as itself; of a wrapper
     union, arm by arm (`v.let { when (it) { is Union2.U1<*, *> -> … } }`)
-    [proj-opt-slot].
+    [proj-opt-slot]. A mixed value (`Str in xs | Str`, [proj-mixed]) whose copy is
+    one owned type lands each arm's copy in the result's arm it is alike to
+    (`(m).let { when (it) { is salvo.Union2.U1<*, *> -> (it.value as
+    String); … } }` for a `Str`), WP-C2's second part (2026-11-21).
   * A `BorrowAs` [proj-opt-slot] is the value itself — objects alias —
     except an arm whose `Mut` drop is a conversion (`Mut Str`), which
     converts, and an arm at another position in the target, which moves
@@ -255,6 +262,14 @@ Conventions:
     characters in Rust — the divergence `size`/`char_at` already had, now
     shared by `substr`/`index_of`/`set`. Astral-plane text is where the two
     differ; a `Char`-exact `Str` is a future decision, not a patch.
+* [kt-str-slice] [str-slice] **A string slice is a `String`**: `substr` is
+  the host's `substring` (2026-11-17). A `String` is immutable, so a copy
+  of the run cannot be told from a view of it (equal content, nothing to
+  alias); the JVM's `substring` copies the characters, and no view type
+  exists in the runtime (a `CharSequence` view would break every `String`
+  parameter it meets). A `Str in _` is a `String` like an owned one, and
+  `copy` of it is the value itself. Rust borrows the run instead
+  ([rs-str-borrow]); both print the same.
 * [kt-none-unit] `None` as a return type is `Unit`; `None` as a union arm
   is nullability ([kt-union-nullable]).
 * [type-str] Interpolation emits native Kotlin templates, using the short
@@ -274,9 +289,9 @@ Conventions:
   * Its properties are `first`, `second`, `third` and then `v3`, `v4`, … —
     keeping `Pair`/`Triple`'s three names is what lets **one** index rule serve
     every arity [kt-tuple-component].
-  * Ordering goes through `__salvoCompare`, which reaches it by type test
+  * Ordering goes through `__salvoCompare_`, which reaches it by type test
     through the `SalvoTuple` marker interface (`compare.kt`) and compares
-    `__parts` lexicographically — there is no supertype Kotlin already knows,
+    `__parts_` lexicographically — there is no supertype Kotlin already knows,
     so naming the program's tuple *arities* would not have been enough.
     Emitting a generated tuple therefore emits `compare.kt` too.
 * [kt-tuple-component] A tuple index ([expr-tuple-index]) emits the
@@ -288,12 +303,12 @@ Conventions:
     ([kt-narrow-field-assert]): `Pair`/`Triple` components are `val`s, but
     kotlinc only smart-casts properties declared in the module being
     compiled, and these come from the stdlib.
-* [type-array] `T[]` emits as `Array<T>` — always, including `Int[]` /
-  `Double[]`. Decision (M7): no `IntArray`/`DoubleArray` specialization.
+* [type-array] `Array<T>` emits as Kotlin's `Array<T>` — always, including `Array<Int>` /
+  `Array<Double>`. Decision (M7): no `IntArray`/`DoubleArray` specialization.
   Kotlin's specialized arrays are *unrelated types* to `Array<T>`, which
   would fracture generics, varargs/spread, and interop pass-through;
   boxing cost is accepted until profiling says otherwise (revisit with
-  the Rust backend, where `T[]` maps to native arrays anyway).
+  the Rust backend, where `Array<T>` maps to native arrays anyway).
 * [kt-iter-native] A `for` over **data** — a `List<T>`, an `Array<T>` or a
   `String` — is Kotlin's own `for`, which accepts all three [iter-for-native].
   Everything else is a **pass**, driven by the `next` the checker resolved
@@ -314,15 +329,15 @@ Conventions:
     name too, which is what makes `::name` right when the name is overloaded
     [fn-value-select].
 * [kt-seq] std's sequence functions [seq-iterator]: the `List` fast paths
-  are std functions (2026-10-04, [platform-value-type]) — `map` and `reduce`
-  Salvo loops, `filter` a platform fn over Kotlin's own
-  (`platform/core/seq.kt`). The generic bodies are ordinary generic functions whose
+  are std functions (2026-10-04, [platform-value-type]) — `map`, `reduce`
+  and (since 2026-11-17) `filter` Salvo loops; a kept element is the
+  element object, so `filter` over a list of `Mut` elements answers places. The generic bodies are ordinary generic functions whose
   implicit `next` arrives as a trailing argument (`::next`, or an anonymous
   function for a minted origin — see [kt-pass-loop]).
 * [implicit-intrinsic] An `intrinsic fn` filling an implicit parameter
   cannot be `::name`d — there is no Kotlin function — so it is passed as an
   adapter lambda whose body is the intrinsic's lowering
-  (`{ __i0 -> __i0.getOrNull(__i1) }` for `get(T[], Int)`). A lowering that needs
+  (`{ __i0_ -> __i0_.getOrNull(__i1_) }` for `get(Array<T>, Int)`). A lowering that needs
   the call's *type arguments* has none as a value, so it is a codegen error
   rather than a guess [backend-never-wrong].
 * [type-alias] Aliases expand structurally in the emitter too
@@ -338,11 +353,42 @@ Conventions:
   `kt_ident` over `salvo_core::case::camel` (the mapping the checker's clash
   rule uses), which is why a name the emitter writes in several places agrees
   with itself. Not mapped: type names (already capitalized), names the
-  emitter synthesizes (`random_int` for a `Random<Int>` effect parameter,
-  `__p`), overload suffixes after `__` (`readTo__InStream`), and the
-  `TODO("implement E.member")` messages, which quote Salvo. Rust keeps snake
+  compiler makes that start with `_` (`__p_`, `__a0_`), overload suffixes
+  after `__` (`readTo__InStream_`), and the
+  `TODO("implement E.member")` messages, which quote Salvo. A name the
+  compiler makes from a value name is mapped like any (`std_console_`, an
+  effect parameter, is `stdConsole_`). Rust keeps snake
   case. Hand-written host code follows: std's `platform/*.kt` override
   `rawReadLine`, not `raw_read_line`.
+* [name-reserved] **Every name the compiler makes ends in `_`** (user
+  decision 2026-11-13), so none is a name the program wrote and Kotlin never
+  resolves a program's name to one: `kt_local` spells an IR local the
+  compiler made with `salvo_backend::names::ir_local` (`v~2` is `v__2_`,
+  `__first~1` is `__first__1_`; a fixed one, `__a0_`, as it is) and then
+  `kt_ident`; the emitter's own names carry the `_` where they are made
+  (`__Codec_Point_`, `__Msg_E_`, `__Mon_E_`, `__Platform_StdConsole_`,
+  `__Stub_E_` and its `addr_`, `__lock_x_`, `__l_salvo_` for a local named
+  like a package root, a codec of a message enum `__Codec___Msg_E__`, a
+  qualifier's fn `Small_holds_` and its `Small_qualifies_`). The union
+  wrappers are the exception: `Union2` … with `Union2Codec`, in
+  `unions/Union2.kt`, without the `_` (user decision 2026-11-14), since host
+  code writes them and they are deterministic. Hand-written host code names
+  them so, with its own `import salvo.*` (`Union2<A, B>`, `Union2.U1(x)`);
+  emitted code writes `salvo.Union2` [kt-runtime-qualified].
+* [kt-runtime-qualified] **Emitted code names the runtime by its package**:
+  every type, object and fn of the `salvo` package — the union wrappers and
+  their codecs, the tuple classes `salvo.Tuple4`, `salvo.WireCodec` and the
+  other codecs, `salvo.SalvoBytes`, `salvo.ThrowSignal`, `salvo.salvoIx`,
+  the scheduler's `salvo.SalvoSched` — is written `salvo.X`, and no emitted
+  file has `import salvo.*`. A declaration in the file's package beats a
+  star import in Kotlin, so with the import a program's own `Union2` or
+  `WireCodec` captured the runtime's and kotlinc refused the file; written
+  `salvo.X`, the runtime's is a different name from any the program
+  declares (its packages are `salvo.<module>`, never `salvo`). A local or a
+  handler's state field named `salvo` is spelled `__l_salvo_` (before
+  2026-11-14 the field kept its name while its reads were renamed, which
+  kotlinc refused), so `salvo.` always names the root package. The runtime's own files are in `package salvo` and name each
+  other bare.
 
 * [struct-decl] Structs emit as `data class` with `val` fields (`var`
   under `Mut`, defaults as `= expr`, optional nullable defaults `= null`).
@@ -363,7 +409,7 @@ Conventions:
   fn over its fields, so a data class no longer gains a generated
   `Comparable`/`compareTo` (comptime rounds, 2026-09-28; the `auto`-driven
   `compareTo` is deleted). What is left of the host's ordering is the runtime
-  comparator, `salvo.__salvoCompare` (runtime file `compare.kt`, emitted only
+  comparator, `salvo.__salvoCompare_` (runtime file `compare.kt`, emitted only
   when something needs it): `cmp(Str, Str)` reaches it, since `String.compareTo`
   is the wrong order (UTF-16 code units; Salvo's is code points). A `List`'s and
   a tuple's `cmp` are Salvo (2026-10-06; beside their types, `std.core.list` and
@@ -401,12 +447,12 @@ Conventions:
   * A `Narrow` is a `val` too, and a `var` by the same scan: an `is T name`
     binding the fn steps or assigns (`var k: Int = o!!`), and a narrowing a
     step writes along with the variable [ir-narrow] (`var o_3: Int = o!!`,
-    then `o_3 = __new_4` and `o = __new_4`). An assignment writes only the
+    then `o_3 = __new__4_` and `o = __new__4_`). An assignment writes only the
     variable's own `var`. Until 2026-11-11 `if o is Int { o++ }` assigned a
     `val o_3`, which kotlinc refused.
 * [var-let-destructure] Tuple `let` uses native Kotlin destructuring; struct
-  `let` lowers through a per-fn-unique `__destructuredN` temp.
-  * **A loop pattern** lowers through an `__elemN` temporary instead — the
+  `let` lowers through a per-fn-unique `__destructuredN_` temp.
+  * **A loop pattern** lowers through an `__elemN_` temporary instead — the
     header binds the element, the body opens with one `val` per name (a
     tuple's by component name [kt-tuple-component], a struct's by field), and
     a name the body assigns to is a `var`. Kotlin *could* destructure a `Pair`
@@ -465,6 +511,28 @@ Conventions:
   * A `T?`-subject `when` lowers to a subject-less Kotlin `when` whose
     last branch becomes `else` (kotlinc demands one on expression `when`;
     sound because the checker proved exhaustiveness).
+* [kt-mixed-arg] [proj-mixed] [proj-mixed-eq] **A mixed value given where the
+  call binds its type variable to the element is passed as its arm's
+  value** (WP-KT of the roots-in-types build; `ModuleEmitter::mixed_elem_args`,
+  `mixed_elem`, `mixed_value` in `ir_emit/mod.rs`, from `call`). A mixed
+  union (`Str in xs | Str`, arms alike but for a projection, which
+  Kotlin renders alike: `Union2<String, String>`) keeps its two wrappers,
+  so a test can tell the view from the owned value; but the wrappers are
+  data classes, and comparing them would make a view of `"#3"` unequal to
+  an owned `"#3"`. So an argument that is a mixed union at a top-level
+  occurrence of a type variable (`(T in ?r)?`, `T`) is unwrapped,
+  `(((u) as salvo.Union2<*, *>).value as String)` (`?.value as String?`
+  where it has a `None` arm), when the call binds that variable to one
+  type (`eq__TOpt_TOpt_` for `eq<Str>(u, w)`, and `u == w`), or, for the
+  call a fill for an implicit makes (no type arguments: `same`'s `?eq`
+  filled with std's `eq`, `contains`'s inside), when the callee's result
+  does not mention it. Either way not where a fn value over the variable
+  is given one typed over the union (`twin(u, w)`, whose `?to_str` is
+  filled arm by arm): there, and where the call binds the variable to the
+  union (`contains<Str | Str>`, `pick<Str | Str>`, `hp_or`), the wrapper is
+  passed. The counterpart of Rust's [rs-mixed-arg], which lends each arm's
+  value as a borrow under the same split; a struct's own `eq` (`::eq`
+  over `P`) then gets the `P` it is typed over.
 * [kt-narrow-field-assert] A narrowing ([ir-narrow]) is a typed `val`
   binding where the test held: `val n: Int = x!!` for a `T?`, the arm's
   payload for a wrapper union (`((x as Union2.U1<*, *>).value as Int)`). One
@@ -531,14 +599,31 @@ Conventions:
 
 ## Control flow
 
+* [loop-do] [kt-do-while] A `do` loop is Kotlin's own `do { … } while (c)`:
+  the emitter reads the IR's flag loop back with `salvo_backend::do_while`
+  (the flag's `Let` and the `Loop` marked `LoopKind::DoWhile`) and writes
+  neither the flag nor its test. Kotlin's `continue` reaches the condition,
+  as Salvo's does, and a narrowing the body reads is the IR's `val` at the
+  read, not a smart cast (Kotlin does not carry the condition's test round
+  the loop).
+  * **The flag loop is kept** (`while (true)` with the `__first__N_` test at
+    its top) when the test runs statements of its own (a temporary or a
+    narrowing the condition needs), and when the condition's text names a
+    local the body declares at its top level: Kotlin's condition is in the
+    body's scope, so it would read the body's `val` where the program reads
+    one declared before the loop. Since [name-reserved] (2026-11-13) that
+    cannot happen: no shadowing [var-no-shadow] keeps a program's own names
+    apart, and a name the body's IR declares (a narrowing `v~3`, spelled
+    `v__3_`) is never one the program wrote, as `v_3` once was. The check
+    stays as a guard.
 * [loop-while-value] [kt-loop-value] Kotlin loops are never expressions, so a
-  value-position loop lowers to a `run {}` block: a `var __loopN` result
+  value-position loop lowers to a `run {}` block: a `var __loopN_` result
   local is assigned by the body's tail expression and by each
-  `break value` (assign-then-`break`); with an `else`, a `__loopN_ran`
-  flag guards an `if (!__loopN_ran)` block whose tail also assigns.
+  `break value` (assign-then-`break`); with an `else`, a `__loopN_ran_`
+  flag guards an `if (!__loopN_ran_)` block whose tail also assigns.
   * The local is a *nullable* temp initialized to `null`; when the
-    checked join type has no `None` arm the block ends `__loopN!!`,
-    otherwise plain `__loopN`. A `None`-typed or unchecked join uses
+    checked join type has no `None` arm the block ends `__loopN_!!`,
+    otherwise plain `__loopN_`. A `None`-typed or unchecked join uses
     `Any?` (pass-through, [type-unknown-lenient]).
   * `None`-typed tails/break values have no Kotlin payload: the
     expression stays a statement and the local is assigned `null`;
@@ -550,7 +635,7 @@ Conventions:
     value lowering (`emit_value_block`), since the Kotlin block value
     would otherwise be the loop *statement* (`Unit`).
   * `break` routing uses an emitter stack of enclosing loop result
-    locals, mirroring the checker's loop stack; `__loopN` ids are
+    locals, mirroring the checker's loop stack; `__loopN_` ids are
     globally unique per file. Bare `return` inside a value-position loop
     in an iterator body is not re-targeted to `return@iterator` yet
     (shared limitation with all value blocks).
@@ -606,8 +691,8 @@ Conventions:
     closure that *does* capture a handler: the value carries its handler, so
     its type has no effect parameter, and the IR hands the emitter an
     ordinary `Lambda` calling the member through the captured instance —
-    `render(p, fun(__m0: Point): String { return fmt.toStr(__m0) })`, the
-    instance being the effect parameter or a `use`'s `__handle_N`. Nothing
+    `render(p, fun(__m0_: Point): String { return fmt.toStr(__m0_) })`, the
+    instance being the effect parameter or a `use`'s `__handle__N_`. Nothing
     Kotlin-specific was needed.
 * [throw] [kt-throw-signal] The JVM's unwinding *is* the propagation, so
   throwing needs no return-shape change and no colouring: `throw(m)` throws
@@ -634,7 +719,7 @@ Conventions:
     have (the exception flies through untouched), and a throwing frame
     cannot know which `try` will catch it. So the signal carries the Salvo
     type of the message as a `tag`, and a union-typed `M` dispatches on it
-    (`when (__signal.tag) { "Str" -> …; "Int" -> …; else -> throw __signal }`).
+    (`when (__signal_.tag) { "Str" -> …; "Int" -> …; else -> throw __signal_ }`).
   * [kt-throw-tag] A **union-typed** message (`let e: ArgError = …;
     throw(e)`) is thrown as its arm: `throw (when (val __t = e) { is
     Union11.U4<*, …> -> ThrowSignal(__t.value, "Invalid"); … })`, so the tag
@@ -664,7 +749,7 @@ Conventions:
     erase.
 * [kt-fn-mangling] **Overload dispatch is the checker's, and Kotlin must not
   get a second opinion.** Every overload a module emits has a Kotlin name of
-  its own, by the shared rule [fn-emit-name] (`label__EvenInt`,
+  its own, by the shared rule [fn-emit-name] (`label__EvenInt_`,
   `fullName__SurnamePerson`), and a file never imports two fns under one name
   [kt-imports], so Kotlin never resolves between Salvo overloads.
   * Sharing a name is unsound even when the erased parameter *strings*
@@ -712,7 +797,7 @@ Conventions:
   * Namespaced *qualifiers* emit nothing (qualifiers erase
     [qual-erasure]); they only reach output through mangling, where the
     dot canonicalizes to the flat spelling
-    (`label__EnvironmentTag`) [fn-emit-name].
+    (`label__EnvironmentTag_`) [fn-emit-name].
 * [is-qualifies] Each predicate qualifier's `qualifies` fn emits as a
   top-level `fun Q_qualifies(...)`; a predicate `is` check becomes a call
   (multiple qualifiers `&&`-chain).
@@ -770,10 +855,10 @@ Conventions:
 
 **Built 2026-09-28** (user decisions of the same day, ROADMAP §2b — *one shape*
 on both backends: handles everywhere, fusion removed, `local` removed). It
-replaces the fused emission of 2026-09-04/14 (`fx.kt` with its `__Has_E`
-accessor interfaces and `__One_E` adapters, the per-file `__Fx_N` carrier
-classes, the `<__Fx>` type parameter on dependent handlers and their actors,
-the `where __Fx : __Has_…` bounds on fused fns). COMPLETED.md's "One shape for
+replaces the fused emission of 2026-09-04/14 (`fx.kt` with its `__Has_E_`
+accessor interfaces and `__One_E_` adapters, the per-file `__Fx_N_` carrier
+classes, the `<__Fx_>` type parameter on dependent handlers and their actors,
+the `where __Fx_ : __Has_…` bounds on fused fns). COMPLETED.md's "One shape for
 effects" entry keeps the history. On the JVM an object reference *is* a handle, so the shape costs
 nothing but the monitor.
 
@@ -782,7 +867,7 @@ nothing but the monitor.
   `Checked::effects_taken`** — inherited effects (from fn-typed parameters,
   [fn-effects]) first, then the written list; a call passes the bindings in
   scope (`draw(random_int, random_string, console)`). The Rust backend's
-  parameter list is the same list with `&mut __Handle_E` types [rs-handle],
+  parameter list is the same list with `&mut __Handle_E_` types [rs-handle],
   so the two backends' output reads the same modulo syntax.
 * **A `use` binds by statefulness** (`salvo_core::handler_is_stateful`, the
   predicate both backends and the deadlock graph read — a `state` field, a
@@ -790,8 +875,8 @@ nothing but the monitor.
   without `threadsafe`): a **stateless** handler binds raw (`val console:
   Console = StdConsole()` — the reference is the handle and nothing is
   locked), a **stateful** one behind the effect's lock wrapper
-  (`val random: Random<Int> = __Mon_Random(CyclicRandom(…))`, [kt-monitor]).
-  The `__Mon_E` class is emitted for **every** effect, actor effects included
+  (`val random: Random<Int> = __Mon_Random_(CyclicRandom(…))`, [kt-monitor]).
+  The `__Mon_E_` class is emitted for **every** effect, actor effects included
   (a router with a cursor is a stateful handler of it). A `use
   addr` binds the value: a plain effect's `eff[E]` is already the handle,
   and an actor's send stub is stateless and binds raw — so a send through
@@ -810,38 +895,38 @@ nothing but the monitor.
   and named by the emitter — `class Stamped(private val __dep_Logger: Logger,
   private val __dep_Clock: Clock) : Logger` — in declaration order, whatever
   the dependency's kind (plain, actor effect through its send stub, generic
-  instance: `__dep_Store_T: Store<T>`, so a **generic dependent handler**
+  instance: `__dep_Store_T_: Store<T>`, so a **generic dependent handler**
   works, the cut the fused emission stated is gone). Members reach a
   dependency through its field and pass it to callees declaring the effect.
   The `use` passes the scope's bindings (`Stamped(logger, clock)`) whether
   the effect arrived by a `use` or through the enclosing signature; a `with`
-  item is a private instance constructed in place (behind `__Mon_E` when
+  item is a private instance constructed in place (behind `__Mon_E_` when
   stateful). **Interception** ([effect-intercept]): `val logger2: Logger =
   Stamped(logger)` — the previous registration is captured before the
   interceptor is bound.
 * **A spawn** passes the clause's instances and the inherited bindings as the
-  same trailing arguments (`Counting(Recording(), __Stub_Tally(tally))`), and
-  the actor class is `class __Actor_H(private val handler: H)` for every
-  handler — not generic in a carrier. A monitor spawn answers `__Mon_E(H(…))`
+  same trailing arguments (`Counting(Recording(), __Stub_Tally_(tally))`), and
+  the actor class is `class __Actor_H_(private val handler: H)` for every
+  handler — not generic in a carrier. A monitor spawn answers `__Mon_E_(H(…))`
   for a stateful handler and `H(…)` for a stateless one; a mixed spawn
-  answers the façade (`__Fac_H`), which is stateless and needs no monitor.
+  answers the façade (`__Fac_H_`), which is stateless and needs no monitor.
 * **A fn value with effects** is `(A, B, args) -> R`: a lambda takes each
   effect as a typed leading parameter, a named fn declaring exactly the type's
   effects passes as `::name`, and a pure fn gets an adapter that drops the
-  threaded effects (`{ __fx0: Logger, __a0 -> plain(__a0) }`). A **task body**
+  threaded effects (`{ __fx0_: Logger, __a0_ -> plain(__a0_) }`). A **task body**
   takes its inherited effects as parameters and the mint captures the
   bindings in scope.
 * A `threadsafe platform handler` is
   the declared statefulness of a host the compiler cannot see
   [platform-threadsafe]: `threadsafe` binds the host raw, undeclared binds it
-  behind `__Mon_E`.
+  behind `__Mon_E_`.
 * **`fx.kt` is no longer emitted**: a program's Kotlin output is its modules
   plus the runtime files it needs (`unions.kt`, `tuples.kt`, `throwsignal.kt`,
   the scheduler and wire files).
 
 ## Functions
 
-* [fn-variadic] `...xs: T[]` emits `vararg xs: T`; a spread argument
+* [fn-variadic] `...xs: Array<T>` emits `vararg xs: T`; a spread argument
   `...xs` emits `*xs`.
 * [implicit-param] [implicit-resolve] An implicit parameter emits as an
   ordinary trailing parameter of function type, and the call site passes what
@@ -906,12 +991,12 @@ nothing but the monitor.
   dot-calls ([call-resolve]). Emitted Kotlin is never a guess
   ([backend-never-wrong]).
 * [fn-member-call] A member call through a fn-typed field is the computed
-  callee `(x.f)(args)`: the IR binds the field read to a `__callee` local and
+  callee `(x.f)(args)`: the IR binds the field read to a `__callee_` local and
   calls that. A member call on an `eff[E]` is the send.
 * [platform-intrinsic-fn] Every std lowering lives in this crate's `intrinsics.rs`
   (`fn_call`), keyed by the checker-resolved declaration (name + first
   parameter's base type name, so `size(Str)` / `size(List<T>)` /
-  `size(T[])` are three entries). `copy` [kt-copy] is the exception: it
+  `size(Array<T>)` are three entries). `copy` [kt-copy] is the exception: it
   dispatches on the argument's own type, so `emit_intrinsic_call` handles
   it before consulting the table. An
   intrinsic with no entry is a codegen error naming it.
@@ -952,7 +1037,7 @@ nothing but the monitor.
   build used to copy into `lib/kotlin`. Both files start with `GRADLE_HEADER`;
   with no artifacts, ones this backend wrote are removed, hand-written ones
   left alone. The script uses no API newer than Gradle 7.
-* [kt-monitor-reentry] [actor-monitor-handler] Every `__Mon_E` member checks
+* [kt-monitor-reentry] [actor-monitor-handler] Every `__Mon_E_` member checks
   `lock.isHeldByCurrentThread` before taking its `ReentrantLock` and traps
   when the thread is already inside (a `synchronized` monitor with
   `Thread.holdsLock` until 2026-10-03, when the runtime's scheduler became a
@@ -983,8 +1068,8 @@ nothing but the monitor.
     `salvo.<M>.<Facade>Kt` (`entry_hint`): since platform effects were
     removed (2026-10-01) the host never owns `main`.
 * [effect-member-overload] **An overloaded member name is suffixed** by its
-  parameter types, by the rule fns follow [fn-emit-name] (`close__InStream`,
-  `close__OutStream`), even though Kotlin has overloading: it would
+  parameter types, by the rule fns follow [fn-emit-name] (`close__InStream_`,
+  `close__OutStream_`), even though Kotlin has overloading: it would
   resolve by *Kotlin's* type lattice rather than Salvo's, which is exactly
   the [kt-fn-mangling] hazard one level down. The name comes from
   `salvo_core::effect_member_name`, so the interface, every handler override,
@@ -1001,10 +1086,10 @@ nothing but the monitor.
   cannot prove non-null (bounded `T : Any` until 2026-10-20, which refused
   every generic struct with a `T?` field), `PairCodec`/
   `TripleCodec`, `UnionNCodec(c1, …)` generated in the unions file. Every
-  struct with a wire form gets a top-level `object __Codec_S` (a `class`
+  struct with a wire form gets a top-level `object __Codec_S_` (a `class`
   taking one codec per type parameter when generic; a nested namespaced
-  struct's is `__Codec_Outer_Inner`, since a named `object` cannot be local),
-  every actor protocol with one gets `object __Codec___Msg_E` plus `const val
+  struct's is `__Codec_Outer_Inner_`, since a named `object` cannot be local),
+  every actor protocol with one gets `object __Codec___Msg_E__` plus `const val
   __PROTO_E`. `encode(v)` lowers to `salvoEncode(v, codec)` with the codec
   composed from the argument's checked type, `decode<T>(b)` to
   `salvoDecode(b, codec)` from the type argument. Decoding throws `WireError`
@@ -1016,8 +1101,8 @@ nothing but the monitor.
   outbox flushed after the lock is released. Decoders are lambdas answering
   `Pair<Boolean, Any?>` — the flag because a decoded `null` (`None`) is a
   value. `AddrCodec`/`ReplyCodec` in `wire.kt` call `SalvoSched`. Generated
-  code: `spawn(pool, bound, body, __DECODE)` (a companion-object lambda),
-  `sendWire(addr, msg, __PROTO_E, __Codec___Msg_E)`, `replyWire(tok, v,
+  code: `spawn(pool, bound, body, __DECODE_)` (a companion-object lambda),
+  `sendWire(addr, msg, __PROTO_E_, __Codec___Msg_E__)`, `replyWire(tok, v,
   codec)`, `waiterDecoder(wid, dec)`, `mintTask(pool, dec) { … }` (the decoder
   precedes the trailing lambda), and `decodeReply` on the actor class.
 * [kt-wire] [effect-generic-decl] [actor-group] The emitter builds against
@@ -1032,11 +1117,11 @@ nothing but the monitor.
   `sendControl`, `controlFrame`, `nodeLeft`, `localProtocols`,
   `setPeerProtocols`/`peerProtocol` — byte-identical to Rust's. Intrinsics
   lowered as in Rust; `eq(Eff, Eff)` is `==` on the `Int` handle;
-  `protocol<E>()` is `Protocol("E", <prefix>__PROTO_E)`, and as the fill of
+  `protocol<E>()` is `Protocol("E", <prefix>__PROTO_E_)`, and as the fill of
   an implicit `?protocol` the lambda `{ Protocol("E", …) }` for the resolved
   position's `E` [implicit-intrinsic] (`actor_group` itself is ordinary Salvo
   since 2026-09-28 [actor-group]).
-* [kt-monitor] An actor effect gets the monitor class (`__Mon_E(inner)`,
+* [kt-monitor] An actor effect gets the monitor class (`__Mon_E_(inner)`,
   locking forwards) as every effect does; its forwards cover the send members
   too, since a `use`-bound handler of an actor effect (a router) runs them
   inline.
@@ -1044,23 +1129,23 @@ nothing but the monitor.
   routing service, which keeps the views; `keyHash` (FNV-1a 64, identical
   to Rust's). Intrinsics as in Rust; `key_hash` encodes with the
   argument's codec and hashes `toByteArray()`. An erased struct's codec is
-  monomorphic (`__Codec_RouteMember`, no argument codecs), and an erased
+  monomorphic (`__Codec_RouteMember_`, no argument codecs), and an erased
   handler is constructed without type arguments (`Sharded()`). The route
   the IR derives for a protocol lives in the protocol's package and is
   qualified by its module-keyed name where `use any` constructs it
   (`generated_impl_module`).
 * [kt-actor] [handler-init] `init` is one more private member: a plain `fun
   init()` on the class (a soft keyword in Kotlin, legal as a method name),
-  `__Priv_H.Init`, dispatched by `__dispatch_priv_H`. A spawn sends it right after
+  `__Priv_H_.Init`, dispatched by `__dispatch_priv_H_`. A spawn sends it right after
   `SalvoSched.spawn`; a `use` appends `.also { it.init() }` to the
   construction — dependent handlers included, since their dependencies are
-  constructor arguments. `self@Face` lowers to `__addr!!`.
+  constructor arguments. `self@Face` lowers to `__addr_!!`.
 * [kt-actor] [actor-private-send] A private send member is a plain `fun` on
-  the handler class (no interface declares it). `sealed class __Priv_H`
-  holds its messages; `handle`'s `when` gains `is __Priv_H -> __dispatch_priv_H(handler, msg)`,
+  the handler class (no interface declares it). `sealed class __Priv_H_`
+  holds its messages; `handle`'s `when` gains `is __Priv_H_ -> __dispatch_priv_H_(handler, msg)`,
   which calls the method; `resume` and `decodeReply` cover `ContTarget::
   Private` subclasses of `__Cont_H`. `k@self(…)` builds `__Priv_H.K(payload)`
-  when `__addr` is set, the method call otherwise.
+  when `__addr_` is set, the method call otherwise.
 * [kt-host-abi] [platform-abi] **What host code may rely on**, in one place
   (the rules it summarizes are the ones cited):
 
@@ -1101,10 +1186,31 @@ nothing but the monitor.
   `compare.kt`), which every sorted collection under it is built with — the
   `sorted_set_of`/`sorted_map_of` lowering included — so "sorted the program's
   way" is `comparator() === SalvoCanonicalOrder`. A set or map at the top of a
-  result or a reply payload is normalized, `__salvoInsertionOrdered(…)` /
-  `__salvoCanonicalSorted(…)` copying only when needed (`@JvmName` keeps the
+  result or a reply payload is normalized, `__salvoInsertionOrdered_(…)` /
+  `__salvoCanonicalSorted_(…)` copying only when needed (`@JvmName` keeps the
   `Mutable…` overloads apart); one inside another value is refused, naming the
   constructor. A reply's check answers the value to deliver.
+* [kt-derived-names] [backend-derived-names] **The class names Kotlin
+  derives, against the program's types** (user decision 2026-11-14): a
+  struct, union, effect, handler or platform type of module `M` named like
+  `EPlatform`, the host interface of an effect `E` of `M` some platform
+  handler implements [kt-platform-handler], is
+  `kt-derived-names:platform-interface` (kotlinc reported a redeclaration);
+  one named like `M`'s file facade, `<File>Kt` (`MainKt` in `main.sv`), is
+  `kt-derived-names:file-facade` (kotlinc reported a duplicate JVM class),
+  whether or not the facade has members, a test annex's included (`heap.test`
+  is `heap/test.kt`, facade `TestKt`). The same names in another module
+  are another package's and compile. Refused before any module is emitted
+  (`ir_emit/derived_names.rs`), at the type, with a note at the effect. A
+  module emitted as a runtime file (`wire.kt`) is the shared
+  `backend-derived-names:runtime-file` (kotlinc reported an unresolved
+  reference, the module's file overwritten); any other two files at one
+  path are `backend-companion:duplicate-path`, as on Rust. Skeletons
+  (`salvo platform generate`) are not checked: they name no program type.
+  The other derived names cannot
+  meet a program's: generated names end in `_` [name-reserved], union
+  factories are [kt-platform-factory]'s refusal, camel case is
+  [name-camel]'s, and packages are module paths.
 * [kt-platform-factory] [platform-factory] `object FsErrors { fun notFound(value:
   NotFound): Union7<…> = salvo.Union7.U1(value) … }` beside the named union's
   module code (Kotlin emits no alias, so the object is the union's only
@@ -1112,20 +1218,20 @@ nothing but the monitor.
   platform-handled effect. A checked literal factory has a block body that
   throws like a boundary check.
 * [kt-platform-check] [platform-check] A check renders as statements over
-  locals (`val __r = impl.m(…)`, then each field, element and arm bound to its
+  locals (`val __r_ = impl.m(…)`, then each field, element and arm bound to its
   own `val`, so smart casts hold), throwing `IllegalStateException("salvo: …
   [platform-check]")`. A union arm is tested `is salvo.UnionN.Uk<*, …>` and its
   value cast to the arm's type under `@Suppress("UNCHECKED_CAST")`; a state
   qualifier calls `salvo.<module>.Q_qualifies(v)`. A reply is passed as
-  `reply.checked { __any -> … }`; `SalvoReply.check` runs in `send` and in
+  `reply.checked { __any_ -> … }`; `SalvoReply.check` runs in `send` and in
   `SalvoHostReply.send`.
 * [kt-platform-handler] [platform-handler] Beside an effect `E` some reachable
   platform handler implements, `E`'s module emits `interface EPlatform` (E's
-  members) and `open class __Platform_E(private val impl: EPlatform) : E`,
+  members) and `open class __Platform_E_(private val impl: EPlatform) : E`,
   forwarding each member — the adapter [platform-abi]. A `platform handler H
   for E` in module `M` emits `class __Platform_H(p: T) :
   <E's package>.__Platform_E(salvo.platform.<M>.H(p))`, and the `use` site
-  constructs `salvo.<M>.__Platform_H(args)`, fully qualified because a `use`
+  constructs `salvo.<M>.__Platform_H_(args)`, fully qualified because a `use`
   may sit in any module. `M` is the module that *declared* the handler, from
   `Symbols::handler_modules`, so std's handlers work from a customer's `use`
   unchanged, wrapped in the effect's monitor like any construction
@@ -1138,14 +1244,17 @@ nothing but the monitor.
     naming `salvo platform generate` [backend-never-wrong]; std's companion
     is shipped in `lib/platform/std/` rather than generated [platform-tree].
   * The skeleton imports the **packages its own signatures need**: the
-    declaring module's, the effect's when that lives elsewhere, and the root
-    `salvo` package when a member's result is a union wrapper. Missed until
+    declaring module's and the effect's when that lives elsewhere. Its
+    signatures are spelled as emitted code is, so a union wrapper is
+    `salvo.Union2<…>` [kt-runtime-qualified]; when one appears the skeleton
+    also imports the root `salvo` package, so the code its author adds can
+    write `Union2` bare as hand-written host files do. (Missed until
     `HostRawFs` (2026-09-14), whose members return `Union2<Long, Union8<…>>`
     — a skeleton that does not compile is a skeleton that fails at its one
-    job.
+    job — when the wrappers were still spelled bare.)
   * **Sharing follows the declared contract** [platform-threadsafe]
     [kt-handle]: an undeclared platform handler's `use` wraps the host in
-    the effect's monitor — `__Mon_E(salvo.platform.M.H(args))` — so a host
+    the effect's monitor — `__Mon_E_(salvo.platform.M.H(args))` — so a host
     that did not claim safety cannot race on this backend; a `threadsafe`
     one binds the raw instance, a JVM reference being the shared handle. The
     Kotlin host stays on trust — no compiler check of the contract exists on
@@ -1165,13 +1274,13 @@ nothing but the monitor.
     2026-09-26).
   * `Mut List<E>` with immutable `E` → `.toMutableList()`;
   * a `List` or `Deque` whose elements are mutable copies **element-wise**
-    (`xs.map { __c1 -> __c1.copy() }`, then `.toMutableList()` or
+    (`xs.map { __c1_ -> __c1_.copy() }`, then `.toMutableList()` or
     `ArrayDeque(…)`), as Rust's `clone` does; a platform collection counts
     as immutable only when its type arguments are, and a `Deque` never does
     [col-deque] (2026-10-05: every platform type used to count as
     immutable, so a `List<Mut Counter>` copy aliased);
   * a `Map`, `Set`, `SortedMap` or `SortedSet` (one host class for both
-    shapes) → its host `.copy()`, or `.copy { __c -> … }` copying each
+    shapes) → its host `.copy()`, or `.copy { __c_ -> … }` copying each
     value of a map whose values are mutable (2026-10-30, ROADMAP 0m: no
     plan existed, so every `copy` of a map was refused); a plain one of
     immutable entries is shared, as a `List` is;
@@ -1183,8 +1292,12 @@ nothing but the monitor.
     does; a `canbe Mut` field is typed as the value has it (`Mut` in a `Mut`
     struct) [struct-field-canbe-mut]. With no such field it is the shallow
     `.copy()`. A struct reached again inside its own copy (a list of itself)
-    is refused rather than recursed on;
-  * `T[]` with immutable `T` → `.copyOf()` (arrays are index-assignable
+    is refused rather than recursed on. A field typed as a projection (a
+    writable view's `Mut Deque<T> in d`) is shared, as core's plan says
+    [proj-copy-view]: a copy of `w: Window<Mut Cell>(q)` is `w.copy()`, a
+    second writer of the same deque (before WP-F-late's FL4e it copied the
+    deque, so what the copy added never reached `q`);
+  * `Array<T>` with immutable `T` → `.copyOf()` (arrays are index-assignable
     without `Mut`);
   * anything else — a map's mutable values, generic `T`, `Iter`, unknown
     interop types — is a codegen error [backend-never-wrong].
@@ -1193,7 +1306,7 @@ nothing but the monitor.
     visiting spine.
   * [copy-implicit] A handler constructor's `?copy` implicit is a property;
     `copy(v)` in a member dispatches to it, and the `use` site passes the
-    type-directed copy for the concrete type (`{ __i0 -> __i0 }` where the
+    type-directed copy for the concrete type (`{ __i0_ -> __i0_ }` where the
     type is immutable). This is what lets a generic handler hold a `T` it
     hands out.
   * An `iter fn` over a *generic* subject no longer needs a copy of a `T`:
@@ -1265,6 +1378,20 @@ nothing but the monitor.
     so the choice only picks the launch class (unlike Rust's crate root
     [rs-crate]).
 
+* [kt-array] [type-array] [col-slice] **An array is a `MutableList<T>`**
+  (2026-11-16, replacing `kotlin.Array<T>`): a slice must pass wherever an
+  array does, and the JVM has no view of an array range, so the one type is
+  the list interface, built by `mutableListOf` (`array_of`, a variadic
+  tail, a spread joining others via `addAll`) or `MutableList(n) { … }`
+  (`array_by`), copied by `toMutableList()`, coded by `MutListCodec`. A
+  slice is `salvo.SalvoSlice` (`runtime/index.kt`): the backing list with a
+  start and an end, an `AbstractMutableList` whose reads and writes go to
+  the backing list and whose size is fixed; `salvoSlice` checks the bounds
+  (the subscript's trap) and flattens a slice of a slice onto one backing
+  list, so `salvoDisjoint` compares that list's identity and the bounds.
+  `swap` is `salvoSwap`, `sort` Kotlin's stable `sortWith`. Host functions
+  that took an `Array<T>` (std's variadic constructors) take a `List<T>`.
+  Nothing is copied.
 * [kt-variadic] [fn-variadic] A **variadic parameter is an ordinary
   `Array<T>` parameter**, not a `vararg` (2026-09-13). Kotlin's `vararg` of a
   *primitive* element type is an `IntArray`/`DoubleArray`/…, not an
@@ -1321,19 +1448,19 @@ nothing but the monitor.
     cannot be `arrayOf(…)` (it wants a reified `T`), so it is
     `arrayOf<Any?>(…) as Array<T>` — what an erased `Array<T>` is at run time;
     over a class of type variables (`Pair<K, V>`) the element type is spelled
-    (`arrayOf<Pair<K, V>>(…)`), since that array is a `Pair[]`.
+    (`arrayOf<Pair<K, V>>(…)`), since that array is an `Array<Pair>`.
 * [kt-mailbox] [actor-mailbox] **The mailbox bound is a generated property**,
-  `internal val __mailboxCapacity: Int`, initialised from the slot's expression
+  `internal val __mailboxCapacity_: Int`, initialised from the slot's expression
   where a constructor parameter is in scope for free. The spawn reads it off the
   instance: `kotlin.run { val __h = H(args); SalvoSched.spawn(pool,
   __h.__mailboxCapacity, __Actor_H(__h)) }` — `internal` rather than `private`
-  for the reason `__addr` is, since `__Actor_H` is a different class.
+  for the reason `__addr_` is, since `__Actor_H_` is a different class.
 * [kt-is-hoist] [is-bind-once] **A non-place `is` subject becomes a `var`**,
   read by both the test and the binding: declared before an `if`, and inside
   `while (true) { … if (!(cond)) break … }` for a loop, so the subject is
   evaluated once per iteration. `emit_place_storage` answers the temporary for
   that subject's span.
-  * The binding's cast (`val x = __is1 as Int`) now carries the file's
+  * The binding's cast (`val x = __is1_ as Int`) now carries the file's
     `@Suppress("UNCHECKED_CAST", "USELESS_CAST")` [kt-suppress-cast]: kotlinc
     smart-casts a local after the null test and calls the cast useless, while
     for a *property* (a handler's state field) the same cast is required — one
@@ -1386,40 +1513,40 @@ nothing but the monitor.
   like every other, so pending deadlines still die with the program.
 * [kt-lambda-return] **A block lambda that returns early is labelled**
   (2026-10-04): Kotlin refuses a bare `return` in a lambda, so a lambda with a
-  `return` anywhere but last is emitted `__lN@{ … }` and each of its returns
-  is `return@__lN`. A final `return v` stays the lambda's value.
+  `return` anywhere but last is emitted `__lN__@{ … }` and each of its returns
+  is `return@__lN__`. A final `return v` stays the lambda's value.
 * [kt-mixed] **The mixed lowering** [actor-mixed-handler] (SH-1, built
   2026-09-19). The JVM half of [rs-mixed], simpler because references share:
 
   * **The handler class is the servant alone** — no supertype (the sync
     members live on the façade), `send fn` members as plain `fun`s, plus the
-    actor fields (`__mailboxCapacity`, `__addr`, and `__parked` when a send
+    actor fields (`__mailboxCapacity_`, `__addr_`, and `__parked_` when a send
     member could be a continuation target).
-  * **`__Msg_H` + `__Cont_H` + `__Actor_H`**: sealed classes with one
+  * **`__Msg_H_` + `__Cont_H_` + `__Actor_H_`**: sealed classes with one
     subclass per `send fn` member (continuation subclasses only for members
     with parameters), and the actor body dispatching them through the
-    generated `__dispatch_H_E` — `resume` removes
+    generated `__dispatch_H_E_` — `resume` removes
     the parked continuation and calls the member with the cast answer as its
     trailing argument [linear-defer].
-  * **`__Fac_H(private val __addr: Int, ctor params) : E`** with the sync
+  * **`__Fac_H_(private val __addr_: Int, ctor params) : E`** with the sync
     member bodies; a façade send lowers to
-    `salvo.SalvoSched.send(__addr, __Msg_H.Variant(args))`.
+    `salvo.SalvoSched.send(__addr_, __Msg_H_.Variant(args))`.
   * **A servant send** [actor-self-send] — a bare sibling call or `k@self(…)`
     in a send member — lowers to
-    `salvo.SalvoSched.send(__addr!!, __Msg_H.Variant(args))`, unconditional:
-    a mixed handler is spawn-only, so `__addr` is always written. A façade
+    `salvo.SalvoSched.send(__addr_!!, __Msg_H_.Variant(args))`, unconditional:
+    a mixed handler is spawn-only, so `__addr_` is always written. A façade
     `k@self(…)` lowers exactly as the bare façade send does.
   * **`eff[E]` for a plain `E` lowers to the interface `E` itself** —
-    Kotlin needs no clone-box machinery: `__Mon_E` and `__Fac_H` both
+    Kotlin needs no clone-box machinery: `__Mon_E_` and `__Fac_H_` both
     implement the interface, and JVM references make the handle freely
     shareable. (This is also why the ctor-param `Mut` refusal matters:
     without it the JVM would share what Rust clones apart.)
-  * **The mixed spawn** hoists ctor args into `val __cN`, shared by handler
-    and façade, spawns the servant and answers `__Fac_H(__a, __c0, …)`.
+  * **The mixed spawn** hoists ctor args into `val __cN_`, shared by handler
+    and façade, spawns the servant and answers `__Fac_H_(__a_, __c0_, …)`.
   * **Dependencies** (2026-10-20) are the servant class's trailing
-    `private val __depN` parameters, as on any dependent handler; the spawn
+    `private val __depN_` parameters, as on any dependent handler; the spawn
     hoists their values with the ctor args and passes them to the servant
-    only (`Counted(__c0, __c1, __c2)`, then `__Fac_Counted(__a, __c0)`).
+    only (`Counted(__c0_, __c1_, __c2_)`, then `__Fac_Counted_(__a_, __c0_)`).
 
 * [kt-monitor] **The monitor lowering** [actor-monitor-handler] (SH-3, built
   2026-09-19). A plain effect `E` gets a per-effect lock wrapper emitted
@@ -1441,17 +1568,17 @@ nothing but the monitor.
   * **`eff[E]` lowers to the effect's own interface** when `E` is plain
     (both type paths branch on the effect's declared kind); an actor
     effect's addr stays `Int`. The handle *is* the interface — a monitor's
-    `__Mon_E` and a mixed handler's `__Fac_H` both implement it, and JVM
+    `__Mon_E_` and a mixed handler's `__Fac_H_` both implement it, and JVM
     references make the value freely shareable. A **generic** instance
     carries its instantiation (`eff[Random<Int>]` is `Random<Int>`,
     2026-09-20); an uninstantiated mention is refused by arity, a leniency
     path rather than a rule.
-  * **A monitor spawn** is `__Mon_E(H(args))` — no scheduler, no mailbox, no
+  * **A monitor spawn** is `__Mon_E_(H(args))` — no scheduler, no mailbox, no
     pool. Every `use` wraps the construction the same way at the binding
     ([kt-handle]). JVM references make the handle freely
     shareable with no clone machinery (the Rust half carries an `Arc`). The
     wrapper is **generic exactly as the effect is**
-    (`class __Mon_Random<T>(private val inner: Random<T>) : Random<T>`,
+    (`class __Mon_Random_<T>(private val inner: Random<T>) : Random<T>`,
     2026-09-20), with the instantiation inferred from the construction.
   * **A dependent handler** takes its dependencies as trailing constructor
     parameters typed by the effect's interface [kt-handle]; a `with` item is
@@ -1459,7 +1586,7 @@ nothing but the monitor.
     dependency is the scope's own instance, looked up by effect type.
   * **`use addr` binds the value itself**; a plain-effect addr in a spawn's
     dependency clause passes through as itself, where an actor addr gets the
-    `__Stub_E` send wrapper.
+    `__Stub_E_` send wrapper.
   * **The lock** is the wrapper's own `ReentrantLock`, or one shared by every
     face of a multi-face handler. Its *re-entrancy* (against Rust's non-reentrant `Mutex`) is unobservable
     by construction: a shareable handler's bindings are fixed at
@@ -1477,33 +1604,33 @@ nothing but the monitor.
   pieces plus one shipped runtime module, `runtime/scheduler.kt`
   [kt-runtime-source] — emitted only into a program that spawns, in package
   `salvo`, which every generated file already imports:
-  * **The protocol's message type**, `sealed class __Msg_E` with one nested
+  * **The protocol's message type**, `sealed class __Msg_E_` with one nested
     class per `send fn` (an IR `Decl::Enum`, rendered as a `sealed class`
     [kt-actor-ir]), in the effect's module. It is the *effect's*
     because a sender holds an `Eff` and knows only the effect it serves
     [actor-types].
   * **The actor body**, `class __Actor_H(private val handler: H) :
     SalvoActor`, beside the handler: `handle` casts the message and calls the
-    generated top-level `fun __dispatch_H_E(__handler: H, __msg: __Msg_E)`,
+    generated top-level `fun __dispatch_H_E_(__handler_: H, __msg_: __Msg_E_)`,
     a `when` over the sealed type whose arms read the payload
-    (`val n = (__msg as __Msg_E.Bump).n`) and call the member
-    (`__handler.bump(n)`). `resume` calls the handler's member directly.
+    (`val n = (__msg_ as __Msg_E_.Bump).n`) and call the member
+    (`__handler_.bump(n)`). `resume` calls the handler's member directly.
   * **The parked-continuation table, and the address, live on the handler.** A
     handler of an `actor effect` carries two generated fields, whichever way it
     is bound — a handler is compiled once:
-    * `internal var __addr: Int? = null` — written by `handle`/`resume` from
+    * `internal var __addr_: Int? = null` — written by `handle`/`resume` from
       the activation's `SalvoCtx`, and `null` when the instance was bound with
       `use`. That absence is the **self-send's discriminator**
       [actor-self-send].
-    * `internal val __parked: MutableMap<Long, __Cont_H>` — slot →
+    * `internal val __parked_: MutableMap<Long, __Cont_H_>` — slot →
       continuation, emitted when the protocol has any member that could be a
       target.
 
     Neither may be `private`: Kotlin's class-level `private` is visible only
-    inside the class itself, and `__Actor_H` — a *different* class, even in the
+    inside the class itself, and `__Actor_H_` — a *different* class, even in the
     same file — has to write one and read the other. (Rust needs no such care:
     its privacy is per module, and both live in one.) They sit on the handler
-    rather than on `__Actor_H` for the same reason as on the Rust side: the mint
+    rather than on `__Actor_H_` for the same reason as on the Rust side: the mint
     happens in a member body, which cannot see the actor class (user decision
     2026-09-15, D5-b).
   * **[effect-handler-multi] A handler of several effects is one class with one
@@ -1512,31 +1639,31 @@ nothing but the monitor.
     same-named member of two faces needs **one** override — Kotlin lets a single
     method satisfy both interfaces, which is why this side needs no forwarding
     where Rust emits the body twice. `handle` is a `when (msg)` over the message
-    classes, dispatching to `__dispatch_H_<Effect>`, and `spawn` answers `Pair(__a, __a)` / `Triple(…)` — one
+    classes, dispatching to `__dispatch_H_<Effect>`, and `spawn` answers `Pair(__a_, __a_)` / `Triple(…)` — one
     scheduler id under each protocol's type. More than three faces is the
     generated `TupleN` [kt-tuple-class], like any other tuple that arity.
     * A multi-face `use` binds one instance under every face: **one**
       construction hoisted into a `val`, and a monitor per face over it
       [kt-handle] (pushing the constructor call per face would build one
       handler per face, each with its own state).
-  * **The continuation class**, `sealed class __Cont_H` (an IR enum), emitted beside the
+  * **The continuation class**, `sealed class __Cont_H_` (an IR enum), emitted beside the
     **handler** whose members it names — the handler, not the effect, because a
     mint is lexical ([effect-handler-multi]): one subclass per send member with
     at least one parameter,
     carrying that member's parameters **minus the trailing one** — the answer
     arrives with the reply rather than being stored, and the subclass is what
     tells `resume` which member to call and what to cast the answer to.
-  * **`resume`** writes `__addr`, pops the slot
-    (`handler.__parked.remove(slot) ?: return` — a reply whose continuation is
+  * **`resume`** writes `__addr_`, pops the slot
+    (`handler.__parked_.remove(slot) ?: return` — a reply whose continuation is
     gone runs nothing), `when`s over the subclass, casts `value` to the
     trailing parameter's type, and calls the member.
   * **A dependent handler's actor is the same class as any other's**
     [kt-handle]: the handler holds its dependencies as fields, so
-    `class __Actor_Counting(private val handler: Counting)` is not generic
+    `class __Actor_Counting_(private val handler: Counting)` is not generic
     and nothing is threaded per activation. The **spawn site** passes the
     clause's instances as trailing constructor arguments in the handler's
-    declaration order (`Counting(Recording(), __Stub_Tally(tally))`; a
-    construction is `D(args)`, an addr is `__Stub_D(addr)`), the checker's
+    declaration order (`Counting(Recording(), __Stub_Tally_(tally))`; a
+    construction is `D(args)`, an addr is `__Stub_D_(addr)`), the checker's
     clause-to-dependency matching resolving the order ([actor-spawn-expr]).
     A generic handler is refused as an actor.
   * **The three types erase to scheduler handles**: `eff[E]` and `Pool` are
@@ -1550,7 +1677,7 @@ nothing but the monitor.
     *handler's* [actor-mailbox], with the child's carrier as a trailing
     constructor argument when the handler has dependencies;
     `addr.member(args)` →
-    `SalvoSched.send(addr, __Msg_E.Member(args))`; `waitfor out: Reply<T> { … }`
+    `SalvoSched.send(addr, __Msg_E_.Member(args))`; `waitfor out: Reply<T> { … }`
     → a `kotlin.run { }` expression that mints a waiter with a destructuring `val
     (out, __wid)`, runs the block, then `awaitReply(__wid) as T`; `send(r, v)`
     → `r.send(v)`; `pool(n)` → `SalvoSched.pool(n)`; `thread()` →
@@ -1573,7 +1700,7 @@ nothing but the monitor.
     `replyto k(caps) on P` where `k` is a free `send fn` [actor-free-send-fn] →
     `kotlin.run { val __c0 = …; SalvoSched.mintTask(P) { __v -> k(__c0, …, __v as
     Payload) } }`, with `SalvoSched.currentPool()` for an omitted `on`
-    [task-pool-inherit]. No continuation class, no slot, no `__parked` entry:
+    [task-pool-inherit]. No continuation class, no slot, no `__parked_` entry:
     the lambda *is* the continuation. The captures are bound to `val`s
     **outside** the lambda so they are the values as they were at the mint.
     A free `send fn` itself is an ordinary top-level function returning `Unit`.
@@ -1610,10 +1737,10 @@ nothing but the monitor.
     __parked[__s] = __Cont_H.K(caps); __r }`, with `mintGated` for `replyto!`.
     `SalvoSched.mint`/`mintGated` answer a `Pair` of the token and its slot —
     changed with this slice, mirroring the Rust runtime and `waiter()`, because
-    generated code keys `__parked` by the slot.
+    generated code keys `__parked_` by the slot.
   * **`k@self(args)`** → `kotlin.run { val __a = __addr; if (__a != null)
     SalvoSched.send(__a, __Msg_E.K(args)) else this.k(args) }`.
-  * **The forwarding stub**, `class __Stub_E(private val addr: Int) : E`, a
+  * **The forwarding stub**, `class __Stub_E_(private val addr: Int) : E`, a
     generated IR handler (`stub`, constructor parameter `addr`) rendered by the
     ordinary handler path, beside the effect: `use addr` builds one and binds it through the same path
     a handler instance takes (`bind_effect_instance`, extracted for exactly
@@ -1621,14 +1748,14 @@ nothing but the monitor.
     trailing argument of the child's constructor.
   * [kt-actor-ir] **Which actor code is IR and which is the backend's**
     [actor-msg] [actor-dispatch]. The IR builder generates the enums
-    (`Decl::Enum`: `__Msg_E`, carrying the protocol hash; `__Priv_H`;
-    `__Cont_H`), the dispatch functions (`__dispatch_H_E`,
-    `__dispatch_priv_H`: a `when` whose arms `Unpack` the variant and make a
-    `HandlerCall` on the handler's member) and the stub `__Stub_E`; the
+    (`Decl::Enum`: `__Msg_E_`, carrying the protocol hash; `__Priv_H_`;
+    `__Cont_H_`), the dispatch functions (`__dispatch_H_E_`,
+    `__dispatch_priv_H_`: a `when` whose arms `Unpack` the variant and make a
+    `HandlerCall` on the handler's member) and the stub `__Stub_E_`; the
     backend renders them generically, enums at the end of their module. The
-    backend keeps the `SalvoActor` body `__Actor_H` (`handle`, `resume`,
-    `decodeReply`, `__parked`), the mixed façade `__Fac_H`, the wire codecs
-    and `__PROTO_E` (`__Codec___Msg_E`), `__DECODE`, and the rendering of
+    backend keeps the `SalvoActor` body `__Actor_H_` (`handle`, `resume`,
+    `decodeReply`, `__parked_`), the mixed façade `__Fac_H_`, the wire codecs
+    and `__PROTO_E_` (`__Codec___Msg_E__`), `__DECODE_`, and the rendering of
     spawn, send, `replyto` and `waitfor`.
   * **Still refused**, matching the Rust backend one for one: a generic
     handler and a generic effect as a protocol.
@@ -1645,13 +1772,25 @@ Reported as codegen errors, never silent wrong code:
 * `copy` of a type with nested mutability or an unknown/generic type
   [kt-copy].
 
-* [ref-notsame] `NotSame`'s predicate, `std.core.ref`'s private intrinsic
-  `same(a, b)`, is reference identity: `(a === b)`. Exact for a handle:
+* [proj-disjoint] `Disjoint`'s test for an element, `std.core.ref`'s
+  intrinsic `disjoint(a, b)`, is reference identity: `(a !== b)`. Exact for a handle:
   its element is a `canbe Mut` object, never a boxed scalar, and ownership
   means two slots never hold one object.
-* [ref-handle] The Rust backend's storage paths have no Kotlin counterpart: a
-  handle is the element reference, and the IR's container type on a `ref`
-  qualifier is ignored.
+  * **A call writing through two projections at once checks them**
+    (P5c-2b, 2026-11-17), where Rust splits them and its split traps: the
+    arguments are bound in order and `salvo.salvoApart(a, b, "main:38:9")`
+    runs before the call (`run { val __ap0_ = c; val __ap1_ = d;
+    salvo.salvoApart(__ap0_, __ap1_, "main:38:9"); salvo.main.duel(__ap0_,
+    __ap1_) }`): identity for objects, `salvoDisjoint` when either is a
+    `SalvoSlice`, and otherwise `salvo: two handles to one element at
+    <location>`, the text Rust's `salvo_pair_mut` split and
+    `salvo_split_ranges` panic with. Exactly two `LentMut` projection
+    arguments, not anchored [proj-anchor], as Rust's split takes.
+* [proj-handle] The Rust backend's storage paths have no Kotlin counterpart: a
+  writable projection is the element reference, and the IR's container type
+  on a position (`proj<C>` in a dump) is ignored. A scalar has no `Mut`, so
+  no writable projection of a scalar exists and Kotlin never needs a path
+  (docs/compiler/Projection-Rendering.md).
 
 * [kt-message-arms] **An actor effect's message arms nest in its
   interface** [actor-message]: `interface Inventory { fun reserve(…); class

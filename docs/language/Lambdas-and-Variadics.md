@@ -46,7 +46,7 @@ function generic over *which* effects its callback performs uses an
 **effect variable**, `[E]`. Both are explained below
 ([Effects on function types](#effects-on-function-types),
 [Effect variables](#effect-variables-e)). The page ends with
-**variadic arguments**, `...xs: T[]`, which collect the remaining arguments
+**variadic arguments**, `...xs: Array<T>`, which collect the remaining arguments
 of a call into an array ([Variadic arguments](#variadic-arguments)).
 
 ## Lambdas
@@ -68,6 +68,27 @@ Here `label_all` stands for any function with a parameter `f: (Int) ->
 Str`. When the function type's return is a type parameter the call is still
 inferring, as `transform`'s `T` above, it says nothing, and a block-bodied
 lambda writes its type (`(i) -> Str { … }`).
+
+A lambda parameter's type is written, `(n: Int) -> …`, or comes from the
+function type the lambda is passed as, assigned to or returned at. With
+neither, nothing says what the parameter is, and it is an error:
+
+```salvo
+fn twice(f: (x: Int) -> Int) -> (x: Int) -> Int => !f {
+    let h = (x) -> f(f(x))                // error: write the type, `(x: Int) -> …`
+    let g: (x: Int) -> Int = (x) -> f(x)  // the annotation says what `x` is
+    return (x) -> f(f(x))                 // so does the declared return type
+}
+```
+
+A function's bare type parameter is no function type, so `identity((x) ->
+x)`, with `identity<T>(x: T) -> T`, writes the type too.
+
+A lambda's parameters are constant bindings, as a declared function's are
+([A parameter cannot be assigned](Deductions-and-Ownership.md#a-parameter-cannot-be-assigned)):
+`(x) -> { x = other }` is an error, and the body binds a local instead.
+Assigning a field of the parameter, `x.hp = 70`, changes what the caller
+lent, as it does through a function's `Mut` parameter.
 
 A type before a brace is the return type unless the brace opens a struct
 literal, so `(n: Int) -> Point { x: n }` still answers a `Point` built from
@@ -130,7 +151,7 @@ list:
 ```salvo
 fn longer(s: Str) -> Bool { return size(s) > 2 }
 
-let vs = filter(iter(ws), (s) -> size(s) > 1)   // a Mut List<proj Str>
+let vs = filter(iter(ws), (s) -> size(s) > 1)   // a Mut List<Str in ws>
 any(vs, longer)                                 // fine: `longer` keeps `s`
 let short = filter(vs, longer)
 let m = to_map(vs, (v) -> (v, size(v)))         // std's `hash` and `eq` of `Str` read the keys
@@ -142,11 +163,21 @@ that copies (`(s) -> eat(copy(s))`) if that is what you mean.
 
 A qualifier that changes how the argument is passed is different: a
 `count(xs: List<Int>)` does not fit `(xs: Mut List<Int>) -> Int`, and a
-function reading a list does not fit a slot handing it a `proj Mut` one.
+function reading a list does not fit a slot handing it a `Mut … in _` one.
 Wrap it in a lambda (`(xs) -> count(xs)`) where you mean it. Both
 allowances apply to the parameter's outer qualifiers only, not to those
-inside a type argument (`List<NonEmpty List<Int>>`, `List<proj Str>`) or on
+inside a type argument (`List<NonEmpty List<Int>>`, `List<Str in ws>`) or on
 a union's arms.
+
+A function type's result may name a root by one of its parameters
+(`(a: Mut List<Int>, b: Mut List<Int>) -> List<Int> in a`: the result
+lives in the first argument). The root names the parameter by position, so
+`(p: Mut List<Int>, q: Mut List<Int>) -> List<Int> in p` is the same
+type, and a function or a lambda fits it when its result lives in its first
+parameter, whatever it calls it. A claim about a parameter (`(xs:
+List<Int>, i: Idx(xs) Int)`) still names it by name, so there the names
+are part of the type. See
+[Projections](Projections.md#function-types-and-callbacks).
 
 ## Effects on function types
 
@@ -323,11 +354,11 @@ logs.
 ## Variadic arguments
 
 A function can take a variable number of arguments. The variadic parameter
-is written `...name: T[]`, and inside the function it is an array of the
+is written `...name: Array<T>`, and inside the function it is an array of the
 remaining arguments:
 
 ```salvo
-fn max(...ints: Int[]) -> Int? {
+fn max(...ints: Array<Int>) -> Int? {
     let max: Int? = None
     for i in ints {
         if max is None || i > max {
@@ -344,7 +375,7 @@ for the above function:
 
 ```salvo
 // Guaranteed to have a maximum, because the first argument is given
-fn max(first: Int, ...rest: Int[]) -> Int {
+fn max(first: Int, ...rest: Array<Int>) -> Int {
     // `...rest` spreads the array into the call. A spread can only supply a
     // variadic tail, never the required `first`, so this calls the overload above.
     let rest_max: Int? = max(...rest)

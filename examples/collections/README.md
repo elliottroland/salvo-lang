@@ -12,12 +12,12 @@ cargo run -- run --backend kotlin --src examples/collections/salvo
 
 ## What to look for
 
-**The literals, and where a brace is ambiguous.** `[1, 2]` is a list, `{1, 2}`
-a set, `{"k": 1}` a map — each sugar for the matching constructor. A brace
-whose first entry is `name:` is a *struct* literal, which came first and stays;
-that is why a map key is an expression rather than a bare name. An empty
-literal takes its type from the position it is in, and `Mut` on the position
-asks for a mutable collection.
+**Constructors, not literals.** `List(1, 2)` is a list, `Set(1, 2)` a set,
+`Map("k": 1)` a map; there is no bracket or brace literal for any of them. A
+brace whose first entry is `name:` is a *struct* literal, and any other bare
+brace is a block. An empty constructor takes its element type from the
+position it is in or from its type arguments (`Mut List<Int>()`), and `Mut`
+in front builds the mutable collection.
 
 **Two orderings, both the language's.** A `Set` or `Map` iterates in
 **insertion** order on either backend — overwriting a key keeps its position,
@@ -76,9 +76,9 @@ Note that `Sorted` names a *different mechanic* from the `SortedSet`/
 an otherwise ordinary list — which is why a `Sorted List` still reaches the
 whole list surface.
 
-**Iterating.** A set yields its elements. A **map yields its keys**, and a
-value is reached with `get`, which borrows rather than copying — the same
-reading Python takes for `for k in d`.
+**Iterating.** A set yields its elements. A **map yields its entries**, each
+a key and a value borrowed from the map rather than copied, so `for { key:
+name, value: age } in ages` walks both; `ages.keys()` walks the keys alone.
 
 ## What it deliberately does not show
 

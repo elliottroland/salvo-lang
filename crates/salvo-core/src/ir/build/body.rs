@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::types::Ty;
+use crate::types::{same_repr, Ty};
 use crate::DeclId;
 use salvo_syntax::ast::{self, Expr as AExpr, Pattern, Stmt as AStmt};
 use salvo_syntax::messages::{self, Message};
@@ -57,6 +57,9 @@ pub struct Lower<'a, 'p> {
     /// Per enclosing loop: the result local a `break value` assigns, when the
     /// loop's value is used.
     pub(crate) loop_results: Vec<Option<Local>>,
+    /// [fate-held] The locals a `use H(…)` bound (its instance and its
+    /// handles), by the checker's name for the handler's holder.
+    pub(crate) use_locals: HashMap<String, Vec<String>>,
     /// Narrowing bindings a test introduced, for the arm it guards.
     pub(crate) pending_after_test: Vec<Stmt>,
     /// [expr-placeholder] the subject local `_` reads inside a `?:` right side.
@@ -105,13 +108,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             current_test: None,
             loops: 0,
             loop_results: Vec::new(),
+            use_locals: HashMap::new(),
             pending_after_test: Vec::new(),
             placeholder: None,
             storage: HashMap::new(),
             in_condition: false,
             place_aliases: Vec::new(),
             scoped_aliases: Vec::new(),
-            fate: FateFacts::default(),
+            fate: FateFacts { view_structs: ctx.view_structs.clone(), ..FateFacts::default() },
             key_hint: std::cell::Cell::new(0),
             splice: Default::default(),
             retired: Vec::new(),
@@ -136,7 +140,23 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn fresh(&mut self, base: &str) -> Local {
         self.fresh += 1;
+        // [name-reserved] One number per name: a fresh copy of a numbered or
+        // fixed local is numbered from the base it was made from.
+        let base = base.split('~').next().unwrap_or(base);
+        let base = base.strip_suffix('_').filter(|b| !b.is_empty()).unwrap_or(base);
         Local(format!("{base}~{}", self.fresh))
+    }
+
+    /// Binds an `is` or arm binding `name` at `ty`, as a narrowing alias of
+    /// whatever the name was bound to [ir-narrow]; a `_` gets a fresh local
+    /// and enters no scope, as [`Self::bind_owned`]'s does [var-discard].
+    pub(crate) fn binding_local(&mut self, name: &str, ty: Ty) -> Local {
+        if name == salvo_syntax::DISCARD {
+            return self.fresh("__unused");
+        }
+        let local = Local(name.to_string());
+        self.rebind(name, local.clone(), ty);
+        local
     }
 
     pub fn bind(&mut self, name: &str, ty: Ty) -> Local {
@@ -145,7 +165,7 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub fn bind_owned(&mut self, name: &str, ty: Ty, owned: bool) -> Local {
         // `_` binds nothing a program can read: a fresh local of its own.
-        if name == "_" {
+        if name == salvo_syntax::DISCARD {
             return self.fresh("__unused");
         }
         // [comptime-scope] A spliced copy's binding of a name an earlier copy
@@ -180,10 +200,12 @@ impl<'a, 'p> Lower<'a, 'p> {
         // neither can turn a borrow into a move, so descending is safe.
         // (`Present`/`MakeUnion` are deliberately *not* here: an optional or
         // union-arm wrapper also sits over a *borrow* being returned as a
-        // borrow — e.g. `return present(read f)` for a `ref(..)` element — and
+        // borrow — e.g. `return present(read f)` for an `in …` element — and
         // marking that read consuming would move a reference.)
         match &mut e.kind {
-            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Rewrap { value, .. } => {
+            // [proj-mixed] A named value lent to a projection slot is read.
+            ExprKind::Held { lent: true, .. } => return,
+            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
                 return self.consume_if_owned(value);
             }
             _ => {}
@@ -228,6 +250,10 @@ impl<'a, 'p> Lower<'a, 'p> {
             } else {
                 self.fate.binds.insert(id.0, links);
             }
+            let held = self.ctx.bind_held_kept(self.file_idx, name.span);
+            if !held.is_empty() {
+                self.fate.binds.insert(id.0, held);
+            }
         }
     }
 
@@ -269,7 +295,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 .iter()
                 .filter_map(|u| {
                     let local = self.lookup(&u.name)?.local.0.clone();
-                    Some(DerivedUseAt { local, action: u.action.clone(), at: span })
+                    Some(DerivedUseAt { local, action: u.action.clone(), at: span, carries: u.carries })
                 })
                 .collect();
             let table = if assign { &mut self.fate.assign_uses } else { &mut self.fate.uses };
@@ -289,9 +315,25 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn ty_of(&mut self, span: Span) -> Ty {
         match self.ctx.ty_of(self.file_idx, span) {
-            Some(t) => t,
+            Some(t) => self.local_links(t),
             None => Ty::Unknown,
         }
+    }
+
+    /// [ir-types] [proj-root-subst] A type's links name the body's locals by
+    /// their IR names, not by the source spelling (which a later binding of
+    /// the name, or a comptime copy's, can shadow): each place resolved in
+    /// the scope the type is read in, a narrowing alias to the storage it
+    /// aliases (a root is one value, however it is narrowed).
+    pub(crate) fn local_links(&self, t: Ty) -> Ty {
+        if t.roots_of().is_empty() {
+            return t;
+        }
+        let local = |path: &str| {
+            let b = self.lookup(path)?;
+            Some(self.storage.get(&b.local).map(|(root, _)| root.0.clone()).unwrap_or_else(|| b.local.0.clone()))
+        };
+        super::erased::rename_links(&t, &local)
     }
 
     pub(crate) fn push_scope(&mut self) {
@@ -372,7 +414,8 @@ impl<'a, 'p> Lower<'a, 'p> {
     pub(crate) fn stmt(&mut self, s: &AStmt) -> Vec<Stmt> {
         match s {
             AStmt::Retype { target, retype, .. } => self.retype_stmt(target, retype),
-            AStmt::Let { pattern, ty, value, span } => self.let_stmt(pattern, ty.as_ref(), value, *span),
+            AStmt::Let { pattern, ty, value, span, .. } => self.let_stmt(pattern, ty.as_ref(), value, *span),
+            AStmt::Assign { target: target @ AExpr::Tuple { .. }, value, span } => self.tuple_assign(target, value, *span),
             AStmt::Assign { target, value, span } => {
                 let mut v = self.expr(value);
                 // [fate-move-mode] an assignment that takes ownership.
@@ -406,6 +449,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                             self.fate.assigns.insert(at, links);
                         }
                     }
+                    let held = self.ctx.bind_held_kept(self.file_idx, id.span);
+                    if !held.is_empty() {
+                        self.fate.assigns.insert(at, held);
+                    }
                 }
                 if let Some(events) = self.ctx.checked.fate_mutations.get(&self.key(*span)) {
                     self.fate.assign_mutations.insert(at, events.clone());
@@ -420,12 +467,111 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             }
             AStmt::Use { handler, with_items, span, .. } => self.use_stmt(handler, with_items, *span),
-            AStmt::Rename(_) | AStmt::Comp(_) => Vec::new(),
+            // [alias] Its uses hold their places: the statement does nothing.
+            AStmt::Rename(_) | AStmt::Comp(_) | AStmt::Alias(_) => Vec::new(),
             // [syntax-lowered] Lowered before resolution; the checker
             // refused one that was not.
             AStmt::CompoundAssign { .. } => Vec::new(),
             AStmt::Expr(e) => self.expr_stmt(e),
         }
+    }
+
+    /// [assign-tuple] `(p, q) = v`: the right side into a temporary first,
+    /// then each place written from its element, in order — the shape a
+    /// destructuring `let` has, with places where its bindings are, so no
+    /// backend needs a destructuring assignment. Each write carries what a
+    /// single assignment's does (its fate facts are keyed by the place's
+    /// span, which no other node of the write has), and the mutations the
+    /// checker recorded at the statement ride on the first.
+    fn tuple_assign(&mut self, target: &AExpr, value: &AExpr, span: Span) -> Vec<Stmt> {
+        let mut v = self.expr(value);
+        // [fate-move-mode] A right side the assignment takes ownership of.
+        if self.ctx.mode(self.key(span)) {
+            self.consume_bound(&mut v);
+        }
+        // An element converted to its place's type (an `Int` into an `Int?`
+        // place) makes the written-out tuple that type too.
+        retype_tuple(&mut v);
+        // [proj-field] A borrowing place's element is lent to it, not moved
+        // into the tuple (the checker moved nothing): the temporary holds the
+        // borrow, typed as the place is.
+        let leaves = ast::assign_leaves(target);
+        for (path, leaf) in &leaves {
+            let place_ty = self.ty_of(leaf.span());
+            if path.is_empty() || !crate::check::holds_top_borrow(&place_ty) {
+                continue;
+            }
+            lend_slot(&mut v, path, &place_ty);
+        }
+        let tmp = self.fresh("__assigned");
+        let ty = v.ty.clone();
+        let id = self.id();
+        let mut out = vec![Stmt::Let { id, local: tmp.clone(), ty: ty.clone(), value: v }];
+        let mut first = true;
+        for (path, leaf) in leaves {
+            let mut ety = ty.clone();
+            for &i in &path {
+                ety = match ety.strip_quals() {
+                    Ty::Tuple(es) => es.get(i).cloned().unwrap_or(Ty::Unknown),
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Ty::Unknown,
+                    _ => Ty::Unknown,
+                };
+            }
+            let at = leaf.span();
+            let read = Expr { ty: ety.clone(), span: at, kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: path.iter().map(|&i| Step::Tuple(i)).collect() }, consume: true, moved: false } };
+            // [var-drop-assign] [ir-coerce] The element into its place's
+            // representation: a plain value into `Mut` storage, a value into
+            // a union or an optional place, as the checker recorded at the
+            // place.
+            let read = match self.ctx.checked.converts.get(&self.key(at)) {
+                Some(c) if !c.steps.is_empty() => super::erased::apply_convert(c, read, at),
+                _ => read,
+            };
+            // `_` writes nothing: the element is bound as a `let (_, b)`'s is.
+            if let AExpr::Placeholder { .. } = leaf {
+                let local = self.fresh("__unused");
+                let id = self.id();
+                out.push(Stmt::Let { id, local, ty: ety, value: read });
+                continue;
+            }
+            if std::mem::take(&mut first) {
+                self.note_uses(span, at, true);
+                if let Some(events) = self.ctx.checked.fate_mutations.get(&self.key(span)) {
+                    self.fate.assign_mutations.insert(at, events.clone());
+                }
+            }
+            let mut root = leaf;
+            while let AExpr::Field { base, .. } | AExpr::TupleIndex { base, .. } | AExpr::Index { base, .. } = root {
+                root = &**base;
+            }
+            if let (AExpr::Ident(r), false) = (root, matches!(leaf, AExpr::Ident(_))) {
+                self.fate.assign_targets.insert(at, r.span);
+            }
+            if let AExpr::Ident(id) = leaf {
+                self.fate.assign_spans.insert(at, span);
+                match self.ctx.bind_links(self.file_idx, id.span) {
+                    Some((true, links)) if !links.is_empty() => {
+                        self.fate.assign_bound.insert(at, (id.name.clone(), links));
+                    }
+                    Some((false, links)) if !links.is_empty() => {
+                        self.fate.assigns.insert(at, links);
+                    }
+                    _ => {}
+                }
+                let held = self.ctx.bind_held_kept(self.file_idx, id.span);
+                if !held.is_empty() {
+                    self.fate.assigns.insert(at, held);
+                }
+            }
+            match self.assign_place_of(leaf) {
+                Some(place) => out.push(Stmt::Assign { place, value: read }),
+                None => {
+                    self.error(at, messages::op_assign_lower_non_place());
+                    out.push(Stmt::Expr(unsupported(Ty::Unknown, at, "assign to non-place")));
+                }
+            }
+        }
+        out
     }
 
     fn expr_stmt(&mut self, e: &AExpr) -> Vec<Stmt> {
@@ -454,6 +600,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Continue { .. } => vec![Stmt::Continue],
             // [type-query] [type-assert] As a statement: nothing at all.
             AExpr::TypeQuery { .. } | AExpr::TypeAssert { .. } => Vec::new(),
+            // [proj-query] [proj-assert] A probe, for the flow pass.
+            AExpr::ProjQuery { .. } | AExpr::ProjAssert { .. } => vec![Stmt::Expr(self.expr(e))],
             AExpr::While { cond, body, else_block, span } => {
                 let mut stmts = self.while_stmt(cond, body, else_block.as_ref(), *span, None);
                 // [loop-never] A non-escaping `while true` is `Never`: append
@@ -473,6 +621,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::For { pattern, iterable, body, else_block, span } => {
                 self.for_stmt(pattern, iterable, body, else_block.as_ref(), *span, None)
             }
+            AExpr::DoWhile { body, cond, span } => self.do_while_stmt(body, cond, *span),
             AExpr::If { branches, else_block, span } if else_block.is_none() || true => {
                 let x = self.if_expr(branches, else_block.as_ref(), *span, false);
                 vec![Stmt::Expr(x)]
@@ -483,6 +632,10 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             AExpr::WhenCond { branches, else_block, span } => {
                 let x = self.when_cond_expr(branches, Some(else_block), *span, false);
+                vec![Stmt::Expr(x)]
+            }
+            AExpr::Block { body, span, .. } => {
+                let x = self.block_of(body, *span, false);
                 vec![Stmt::Expr(x)]
             }
             other => {
@@ -519,80 +672,76 @@ impl<'a, 'p> Lower<'a, 'p> {
                 vec![Stmt::Let { id, local, ty, value: v }]
             }
             other => {
-                let tmp = self.fresh("__destructured");
                 let ty = declared.unwrap_or_else(|| v.ty.clone());
-                let id = self.id();
-                let mut out = vec![Stmt::Let { id, local: tmp.clone(), ty: ty.clone(), value: v }];
-                out.extend(self.destructure(other, tmp, &ty, span));
-                out
+                self.destructure_value(other, v, ty, "__destructured", span)
             }
         }
     }
 
-    /// [var-let-destructure] Binds a tuple or struct pattern's names from `root`.
-    pub(crate) fn destructure(&mut self, pattern: &Pattern, root: Local, ty: &Ty, span: Span) -> Vec<Stmt> {
+    /// [var-let-destructure] `value` into a temporary of type `ty` named
+    /// after `tmp`, then `pattern`'s bindings read off it: a destructuring
+    /// `let`, and a loop's element.
+    pub(crate) fn destructure_value(&mut self, pattern: &Pattern, value: Expr, ty: Ty, tmp: &str, span: Span) -> Vec<Stmt> {
+        let tmp = self.fresh(tmp);
+        let id = self.id();
+        let mut out = vec![Stmt::Let { id, local: tmp.clone(), ty, value }];
+        out.extend(self.destructure(pattern, tmp, span));
+        out
+    }
+
+    /// [var-let-destructure] Binds a tuple or struct pattern's names from
+    /// `root`, each at the type the checker gave its binding (and each
+    /// nested pattern's temporary at the type it recorded at the pattern):
+    /// a generic struct's field is its type argument, which only the checker
+    /// substituted. `let` and `for` both come here.
+    pub(crate) fn destructure(&mut self, pattern: &Pattern, root: Local, span: Span) -> Vec<Stmt> {
         let mut out = Vec::new();
         match pattern {
             Pattern::Ident(id) => {
+                let ty = self.ty_of(id.span);
                 let local = self.bind(&id.name, ty.clone());
                 let nid = self.id();
                 self.note_bind(nid, id);
-                out.push(Stmt::Let { id: nid, local, ty: ty.clone(), value: Expr { ty: ty.clone(), span, kind: ExprKind::Read { place: Place { root, steps: Vec::new() }, consume: true, moved: false } } });
+                out.push(Stmt::Let { id: nid, local, ty: ty.clone(), value: Expr { ty, span, kind: ExprKind::Read { place: Place { root, steps: Vec::new() }, consume: true, moved: false } } });
             }
             Pattern::Tuple { elems, .. } => {
-                let elem_tys: Vec<Ty> = match ty.strip_quals() {
-                    Ty::Tuple(es) => es.clone(),
-                    _ => vec![Ty::Unknown; elems.len()],
-                };
                 for (i, p) in elems.iter().enumerate() {
-                    let ety = elem_tys.get(i).cloned().unwrap_or(Ty::Unknown);
-                    match p {
-                        Pattern::Ident(id_) => {
-                            let local = self.bind(&id_.name, ety.clone());
-                            let nid = self.id();
-                            self.note_bind(nid, id_);
-                            out.push(Stmt::Let {
-                                id: nid,
-                                local,
-                                ty: ety.clone(),
-                                value: Expr { ty: ety, span: id_.span, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![Step::Tuple(i)] }, consume: true, moved: false } },
-                            });
-                        }
-                        nested => {
-                            let tmp = self.fresh("__elem");
-                            let nid = self.id();
-                            out.push(Stmt::Let { id: nid, local: tmp.clone(), ty: ety.clone(), value: Expr { ty: ety.clone(), span, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![Step::Tuple(i)] }, consume: true, moved: false } } });
-                            out.extend(self.destructure(nested, tmp, &ety, span));
-                        }
-                    }
+                    let at = match p {
+                        Pattern::Ident(id) => id.span,
+                        _ => span,
+                    };
+                    self.destructure_part(p, &root, Step::Tuple(i), at, span, &mut out);
                 }
             }
             Pattern::Struct { fields, .. } => {
-                let decl = match ty.strip_quals() {
-                    Ty::Named { name, .. } => self.ctx.symbols.structs.get(name.as_str()).copied(),
-                    _ => None,
-                };
                 for f in fields {
-                    let fty = decl
-                        .and_then(|d| d.fields.iter().find(|x| x.name.name == f.field.name))
-                        .map(|x| match &x.ty {
-                            Some(t) => self.ctx.written_ty(self.file_idx, t),
-                            None => self.ctx.ty_of(self.file_idx, x.name.span).unwrap_or(Ty::Unknown),
-                        })
-                        .unwrap_or(Ty::Unknown);
-                    let local = self.bind(&f.binding.name, fty.clone());
-                    let nid = self.id();
-                    self.note_bind(nid, &f.binding);
-                    out.push(Stmt::Let {
-                        id: nid,
-                        local,
-                        ty: fty.clone(),
-                        value: Expr { ty: fty, span: f.span, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![Step::Field(f.field.name.clone())] }, consume: true, moved: false } },
-                    });
+                    self.destructure_part(&f.binding, &root, Step::Field(f.field.name.clone()), f.span, span, &mut out);
                 }
             }
         }
         out
+    }
+
+    /// [var-let-destructure] One part of a pattern, read off `root` at
+    /// `step` (a read spanning `at`): a name bound to it, or a nested
+    /// pattern destructured from a temporary holding it.
+    fn destructure_part(&mut self, part: &Pattern, root: &Local, step: Step, at: Span, span: Span, out: &mut Vec<Stmt>) {
+        let ty = self.ty_of(part.span());
+        let value = Expr { ty: ty.clone(), span: at, kind: ExprKind::Read { place: Place { root: root.clone(), steps: vec![step] }, consume: true, moved: false } };
+        match part {
+            Pattern::Ident(id) => {
+                let local = self.bind(&id.name, ty.clone());
+                let nid = self.id();
+                self.note_bind(nid, id);
+                out.push(Stmt::Let { id: nid, local, ty, value });
+            }
+            nested => {
+                let tmp = self.fresh("__elem");
+                let nid = self.id();
+                out.push(Stmt::Let { id: nid, local: tmp.clone(), ty, value });
+                out.extend(self.destructure(nested, tmp, span));
+            }
+        }
     }
 
     // ------------------------------------------------------------ places --
@@ -606,6 +755,9 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let local = self.narrowed_local(&id.name, &b, id.span);
                 Some(Place { root: local, steps: Vec::new() })
             }
+            // [call-union-arms] A field read dispatched over its base's arms
+            // is a value, not a place.
+            AExpr::Field { span, .. } if self.ctx.checked.call_arms.contains_key(&self.key(*span)) => None,
             AExpr::Field { base, field, .. } => {
                 let mut p = self.place_of(base)?;
                 p.steps.push(Step::Field(field.name.clone()));
@@ -635,6 +787,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let b = self.lookup(&id.name)?.clone();
                 Some(Place { root: b.local, steps: Vec::new() })
             }
+            AExpr::Field { span, .. } if self.ctx.checked.call_arms.contains_key(&self.key(*span)) => None,
             AExpr::Field { base, field, .. } => {
                 let mut p = self.stored_place_of(base)?;
                 p.steps.push(Step::Field(field.name.clone()));
@@ -722,8 +875,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         impl salvo_syntax::visit::Visitor for Written {
             fn visit_stmt(&mut self, s: &AStmt) {
                 if let AStmt::Assign { target, .. } = s {
-                    if let AExpr::Ident(id) = target {
-                        self.0.push(id.name.clone());
+                    // [assign-tuple] Each variable a tuple of places writes.
+                    for (_, leaf) in salvo_syntax::ast::assign_leaves(target) {
+                        if let AExpr::Ident(id) = leaf {
+                            self.0.push(id.name.clone());
+                        }
                     }
                 }
             }
@@ -759,7 +915,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             return bound.local.clone();
         };
         let logical = self.ty_of(span);
-        if logical.is_unknown() || self.ctx.ir_ty(declared) == logical || bound.ty == logical {
+        if logical.is_unknown() || same_repr(&self.ctx.ir_ty(declared), &logical) || same_repr(&bound.ty, &logical) {
             return bound.local.clone();
         }
         // [qual-retype] [str-drop-mut] A builder read as the plain type (a
@@ -829,7 +985,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         match target {
             AExpr::Ident(id) => {
                 let Some(bound) = self.lookup(&id.name).cloned() else { return Vec::new() };
-                if bound.ty == view || crate::types::drops_only_mut(&bound.ty, &view) {
+                if same_repr(&bound.ty, &view) || crate::types::drops_only_mut(&bound.ty, &view) {
                     return Vec::new();
                 }
                 let from = Place { root: bound.local.clone(), steps: Vec::new() };
@@ -844,7 +1000,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                         (place.clone(), self.ctx.ir_ty(&stored))
                     }
                 };
-                if from_ty == view || from_ty.is_unknown() || crate::types::drops_only_mut(&from_ty, &view) {
+                if same_repr(&from_ty, &view) || from_ty.is_unknown() || crate::types::drops_only_mut(&from_ty, &view) {
                     return Vec::new();
                 }
                 let local = self.fresh("__retyped");
@@ -882,4 +1038,30 @@ impl<'a, 'p> Lower<'a, 'p> {
 /// even in tail position, since they produce no value of their own.
 fn is_statement_expr(e: &AExpr) -> bool {
     matches!(e, AExpr::While { .. } | AExpr::For { .. }) && false
+}
+
+/// [assign-tuple] Types the element of the lowered tuple `v` that `path`
+/// reaches (and the tuples along it) as `ty`, the borrowing place's type,
+/// where the right side is written out.
+fn lend_slot(v: &mut Expr, path: &[usize], ty: &Ty) {
+    let Some((&i, rest)) = path.split_first() else { return };
+    let ExprKind::Tuple(es) = &mut v.kind else { return };
+    let Some(e) = es.get_mut(i) else { return };
+    lend_slot(e, rest, ty);
+    let elem_ty = if rest.is_empty() { ty.clone() } else { e.ty.clone() };
+    if let Ty::Tuple(ts) = &mut v.ty {
+        if let Some(t) = ts.get_mut(i) {
+            *t = elem_ty;
+        }
+    }
+}
+
+/// [assign-tuple] A written-out tuple typed by its elements as lowered, so a
+/// conversion of an element to its place's type is the temporary's type.
+fn retype_tuple(v: &mut Expr) {
+    let ExprKind::Tuple(es) = &mut v.kind else { return };
+    for e in es.iter_mut() {
+        retype_tuple(e);
+    }
+    v.ty = Ty::Tuple(es.iter().map(|e| e.ty.clone()).collect());
 }

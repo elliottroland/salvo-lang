@@ -69,7 +69,7 @@ export iterable platform type Bytes canbe Mut : Iter<self, BytesIter, Byte>
 // println(to_hex(magic))                       // 7f454c46
 // ```
 // @compilerrules [col-no-literal]
-export fn bytes_of(...elems: Byte[]) [] -> Bytes => elems {
+export fn bytes_of(...elems: Array<Byte>) [] -> Bytes => elems {
     let out = empty_bytes()
     for b in elems {
         add(out, b)
@@ -86,7 +86,7 @@ export fn bytes_of(...elems: Byte[]) [] -> Bytes => elems {
 // append(buf, to_bytes("ok"))
 // println("${buf}")                                      // [10, 111, 107]
 // ```
-export fn mut_bytes(...parts: Bytes[]) [] -> Mut Bytes => parts {
+export fn mut_bytes(...parts: Array<Bytes>) [] -> Mut Bytes => parts {
     let out = empty_bytes()
     for part in parts {
         append(out, part)
@@ -201,23 +201,23 @@ export platform fn to_hex(data: Bytes) [] -> Str => data
 // A fresh iterator over the bytes of [data], in order. This is what lets a
 // `for` loop and every function of `std.core.seq` walk a buffer.
 // @compilerrules [iter-mint]
-export fn iter(data: Bytes) [] -> Mut BytesIter => data {
+export fn iter(data: Bytes) [] -> Mut BytesIter(data) => data {
     return Mut BytesIter { data: data, at: 0 }
 }
 
 // The iterator [iter] answers: a buffer and a position in it. It borrows the
 // buffer rather than copying it.
 // @compilerrules [iter-protocol, proj-field]
-export struct BytesIter : Next<self, Byte> canbe Mut {
+export struct BytesIter(d) : Next<self, Byte> canbe Mut {
     // The buffer being walked.
-    data: proj Bytes
+    data: Bytes in d
     // The index of the next byte to emit.
     at: Int
 }
 
 // Answers the byte at the iterator's position and moves past it, or answers
 // the end once every byte has been emitted.
-export fn next(p: Mut BytesIter) [] -> Emitted Byte | Finished => p: Mut {
+export fn next(p: Mut BytesIter(?d)) [] -> Emitted Byte | Finished => p: Mut {
     let b = get(p.data, p.at)
     if b is None {
         return finished()

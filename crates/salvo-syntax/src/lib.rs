@@ -10,7 +10,9 @@ pub mod known;
 pub mod messages;
 pub mod node_id;
 pub mod parser;
+pub mod positions;
 pub mod print;
+pub mod roots;
 pub mod span;
 pub mod token;
 pub mod trivia;
@@ -19,6 +21,32 @@ pub mod visit_mut;
 
 pub use diag::Diagnostic;
 pub use span::Span;
+
+/// [name-reserved] Whether `name` is spelled as only the compiler spells
+/// names: it ends in `_` and is not the placeholder `_`. The lexer refuses
+/// such a name in source, so a name the compiler makes can never be one a
+/// program wrote.
+pub fn is_reserved_name(name: &str) -> bool {
+    name != DISCARD && name.ends_with('_')
+}
+
+/// [var-discard] `_`: written where a binding goes, it binds no name (any
+/// number may appear in one scope); read, it is the placeholder of a pick's
+/// or pipe's right side [expr-placeholder].
+pub const DISCARD: &str = "_";
+
+/// [name-reserved] The name the compiler makes from `base`: `base` with the
+/// trailing `_` no source name may end in. `base` must not end in `_` itself
+/// (two bases would then share a spelling), nor in `__` and digits, the
+/// spelling of a numbered IR local (`salvo_backend::names`).
+pub fn generated_name(base: &str) -> String {
+    debug_assert!(!base.ends_with('_'), "generated name base `{base}` ends in `_`");
+    debug_assert!(
+        !base.rsplit_once("__").is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+        "generated name base `{base}` is spelled like a numbered IR local"
+    );
+    format!("{base}_")
+}
 
 /// [copy-scalar-free] The **Copy scalars**: a value of one is duplicated for
 /// free on every backend, so moving one is a copy and never consumes the
@@ -51,7 +79,17 @@ pub fn is_copy_scalar_type(ty: &ast::Type) -> bool {
 /// shape no later stage supports, unlowered sugar or `?:` is a checker error,
 /// and a namespace's declarations are found by no one.
 pub fn parse_module(source: &str) -> (ast::Module, Vec<Diagnostic>) {
-    let lexed = lexer::lex(source);
+    parse_lexed(source, lexer::lex(source))
+}
+
+/// [name-reserved] Parses a module the compiler wrote (the test harness): as
+/// [`parse_module`], except that it may name what the compiler made, whose
+/// names end in `_`.
+pub fn parse_generated_module(source: &str) -> (ast::Module, Vec<Diagnostic>) {
+    parse_lexed(source, lexer::lex_generated(source))
+}
+
+fn parse_lexed(source: &str, lexed: lexer::LexResult) -> (ast::Module, Vec<Diagnostic>) {
     let mut diagnostics = lexed.diagnostics;
     let mut parser = parser::Parser::new(source, lexed.tokens, lexed.comments);
     let module = parser.parse_module();

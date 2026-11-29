@@ -23,16 +23,16 @@ fn main() [use] {
     let b = Mut Box { n: 1, tag: "t" }
     // An interpolated place read, then a call that mutates it.
     // The interpolation reads the local, not the place.
-    //~ emits: { let __part3 = b.n; let __part4 = crate::bumped(&mut b); format!("1. {} {}", __part3, __part4) }
+    //~ emits: { let __part3__ = b.n; let __part4__ = crate::bumped(&mut b); format!("1. {} {}", __part3__, __part4__) }
     println("1. ${b.n} ${bumped(b)}")
     // The same across a call's arguments, where the read is a borrow.
     // The call argument does too — owned here, since a borrow is what
     // collided; `&__arg9` is what the position takes.
-    //~ emits: { let __arg9 = b.tag.clone(); let __arg10 = crate::bumped(&mut b); crate::label(&__arg9, __arg10) }
+    //~ emits: { let __arg9__ = b.tag.clone(); let __arg10__ = crate::bumped(&mut b); crate::label(&__arg9__, __arg10__) }
     println("2. ${label(b.tag, bumped(b))}")
     // The other order needs nothing: the mutation is over before the read.
     // …and the read *after* the mutation is read after it: it must see the
     // new value, on both backends.
-    //~ emits: { let __part15 = crate::bumped(&mut b); let __part16 = b.n; format!("3. {} {}", __part15, __part16) }
+    //~ emits: { let __part15__ = crate::bumped(&mut b); let __part16__ = b.n; format!("3. {} {}", __part15__, __part16__) }
     println("3. ${bumped(b)} ${b.n}")
 }

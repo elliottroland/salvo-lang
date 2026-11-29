@@ -27,9 +27,9 @@ handler CyclicRandom<T>(values: List<T>, ?copy: (v: T) -> T) for Random<T> {
 fn draw() [Random<Int>, Random<Str>, Console] {
     // Expected-type disambiguation picks the right handler per call: the
     // two `Random` instances are two parameters.
-    //~ emits: val n: Int = random.nextRandom()
+    //~ emits: val n: Int = random_.nextRandom()
     let n: Int = next_random()
-    //~ emits: val s: String = random__1.nextRandom()
+    //~ emits: val s: String = random_1_.nextRandom()
     let s: Str = next_random()
     println("${s}: ${n}")
 }
@@ -46,19 +46,19 @@ fn main() [use] {
     // [effect-handler-generics] — the emitter does not reason about what
     // Kotlin could have inferred, and a stateless generic handler leaves it
     // nothing to infer from.
-    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List__T_TArray(10, arrayOf<Int>(20, 30)), copy = { __a0 -> __a0 })
+    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List__T_TArray_(10, mutableListOf<Int>(20, 30)), copy = { __a0_ -> __a0_ })
     use CyclicRandom(List(10, 20, 30))
-    //~ emits: : CyclicRandom<String> = CyclicRandom<String>(values = salvo.std.core.list.List__T_TArray("a", arrayOf<String>("b")), copy = { __a0 -> __a0 })
+    //~ emits: : CyclicRandom<String> = CyclicRandom<String>(values = salvo.std.core.list.List__T_TArray_("a", mutableListOf<String>("b")), copy = { __a0_ -> __a0_ })
     use CyclicRandom(List("a", "b"))
     // Each instance is bound behind the effect's handle [effect-handle].
-    //~ emits: : Random<Int> = __Mon_Random<Int>(__use_
-    //~ emits: : Random<String> = __Mon_Random<String>(__use_
+    //~ emits: : Random<Int> = __Mon_Random_<Int>(__use_
+    //~ emits: : Random<String> = __Mon_Random_<String>(__use_
     // Callee effect dependencies are threaded in declaration order.
-    //~ emits: draw(__handle_4, __handle_6, __handle_2)
+    //~ emits: draw(__handle__4_, __handle__6_, __handle__2_)
     draw()
     draw()
     println("lucky: ${next_random<Int>()}")
-    //~ emits: luckyNumber(__handle_4)
+    //~ emits: luckyNumber(__handle__4_)
     println("again: ${lucky_number()}")
 }
 
@@ -69,7 +69,7 @@ fn main() [use] {
 // registration is legal and the innermost wins. Both registrations are
 // emitted.
 fn main() [use] -> None {
-    //~ emits 2: StdConsole()
+    //~ emits 2: StdConsole_()
     use StdConsole
     use StdConsole
 }
@@ -90,7 +90,7 @@ handler MemStore<T> for Store<T> {
     }
 }
 
-//~ emits: class Twice<T>(private val __dep0: Store<T>) : Store<T>
+//~ emits: class Twice<T>(private val __dep0_: Store<T>) : Store<T>
 handler Twice<T> [Store<T>] for Store<T> {
     fn keep(value: T) -> Str => value {
         return "${keep(value)} twice"
@@ -107,11 +107,11 @@ fn main() [use] -> None {
 }
 
 //--- effect_params_avoid_user_names
-// [kt-effect-params] Effect parameters avoid user parameter names.
-// The generated effect parameter picks a fresh name.
-//~ emits: fun shadowed(console__1: salvo.std.core.console.Console, console: String)
+// [kt-effect-params] [name-reserved] Effect parameters avoid user parameter
+// names: the generated one is `console_`, a name no program writes.
+//~ emits: fun shadowed(console_: salvo.std.core.console.Console, console: String)
 export fn shadowed(console: Str) [Console] -> None => !console {
-    //~ emits: println__Str(console__1, "param: ${console}")
+    //~ emits: println__Str_(console_, "param: ${console}")
     println("param: ${console}")
 }
 
@@ -177,8 +177,8 @@ fn main() [use] -> None {
     use StdConsole
     // The `use` registers `Random<Int>`; `roll`'s `Random<Count>`
     // parameter and its call site must agree with it.
-    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List__T_TArray(7, arrayOf<Int>(8)), copy = { __a0 -> __a0 })
-    //~ emits: : Random<Int> = __Mon_Random<Int>(
+    //~ emits: : CyclicRandom<Int> = CyclicRandom<Int>(values = salvo.std.core.list.List__T_TArray_(7, mutableListOf<Int>(8)), copy = { __a0_ -> __a0_ })
+    //~ emits: : Random<Int> = __Mon_Random_<Int>(
     use CyclicRandom(List(7, 8))
     //~ emits: roll(__handle_
     println("${roll()} ${roll()}")
@@ -213,23 +213,23 @@ fn plain(s: Str) -> Str => s {
 // calling `f` is the only reason it takes it.
 // The inherited effect is `run_it`'s own leading parameter; the fn *type*
 // carries the per-effect parameter too.
-//~ emits: runIt(logger: Logger, f: (Logger, String) -> String
+//~ emits: runIt(logger_: Logger, f: (Logger, String) -> String
 fn run_it(f: (s: Str) [Logger] -> Str, value: Str) -> Str =>[f] s => value {
     return f(value)
 }
 
 fn demo() [Console, Logger] -> None {
     // The lambda takes the effect rather than capturing it.
-    //~ emits: fun(__leff0: Logger, s: String): String {
+    //~ emits: fun(__leff0_: Logger, s: String): String {
     println(run_it((s) -> {
         log("in lambda ${s}")
         return "done ${s}"
     }, "x"))
     // Named fns: the effectful one passes as a reference, the pure one is
     // adapted to drop the threaded effect.
-    //~ emits: runIt(logger, ::shout,
+    //~ emits: runIt(logger_, ::shout,
     println(run_it(shout, "one"))
-    //~ emits: plain(__a0)
+    //~ emits: plain(__a0_)
     println(run_it(plain, "two"))
 }
 
@@ -273,7 +273,7 @@ handler Prefixed<T>(prefix: Str) for Tag<T> {
 fn main() [use] {
     use StdConsole()
     //~ emits: : Plain<Int> = Plain<Int>()
-    //~ emits: : Show<Int> = __Mon_Show<Int>(
+    //~ emits: : Show<Int> = __Mon_Show_<Int>(
     use Plain<Int>()
     //~ emits: : Prefixed<Int> = Prefixed<Int>(prefix = "p")
     use Prefixed<Int>("p")
@@ -294,8 +294,8 @@ fn main() [use] {
 struct InFile { id: Int }
 struct OutFile { id: Int }
 
-//~ emits: fun close__InFile(f: InFile): String
-//~ emits: fun close__OutFile(f: OutFile): String
+//~ emits: fun close__InFile_(f: InFile): String
+//~ emits: fun close__OutFile_(f: OutFile): String
 //~ emits: fun describe(f: InFile): String
 effect Vault {
     fn close(f: InFile) -> Str => !f
@@ -303,8 +303,8 @@ effect Vault {
     fn describe(f: InFile) -> Str => f
 }
 
-//~ emits: override fun close__InFile(f: InFile): String {
-//~ emits: override fun close__OutFile(f: OutFile): String {
+//~ emits: override fun close__InFile_(f: InFile): String {
+//~ emits: override fun close__OutFile_(f: OutFile): String {
 handler Files for Vault {
     fn close(f: InFile) -> Str => !f {
         return "closed in ${f.id}"
@@ -321,8 +321,8 @@ fn main() [use] {
     use StdConsole()
     use Files()
     println(describe(InFile { id: 3 }))
-    //~ emits: .close__InFile(InFile(
+    //~ emits: .close__InFile_(InFile(
     println(close(InFile { id: 1 }))
-    //~ emits: .close__OutFile(OutFile(
+    //~ emits: .close__OutFile_(OutFile(
     println(close@Vault(OutFile { id: 2 }))
 }

@@ -21,7 +21,7 @@
 //! (a stamped body's, a hidden fn's) is spelled like any other. A lowered
 //! `?:`, `?.` or `?>` is printed as the `when` it became [when-lowered], its
 //! temporary a variable (`__pick1#{10:18}`) and its arm heads the holes
-//! nothing has resolved yet, `#{first arm}` and `#{rest}`.
+//! nothing has resolved yet, `#{kept}` and `#{last}`.
 
 use std::collections::HashSet;
 

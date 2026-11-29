@@ -5,14 +5,13 @@
 // [rs-borrow-locals] [rs-opt-borrow] [proj-local] A local bound from a kept
 // `Str?` parameter and later reassigned owns its value from the start: Rust
 // stored it as the parameter's `Option<&String>`, and the assignment of an
-// owned `Option<String>` was E0308 (ROADMAP §2d item 11). A local whose type
-// is a projection (`let k = get(xs, 0)`) is a borrow for its whole life;
-// with `copy` at the declaration (the remedy the checker names, user
-// decision 2026-10-20) it owns, and runs.
+// owned `Option<String>` was E0308 (ROADMAP §2d item 11). A local bound
+// with `copy` owns from the start; one bound to a projection and assigned an
+// owned value later is `types/owned_in_projections.sv`'s.
 //--- a_reassigned_local_owns_for_its_whole_life
 fn up(s: Str) [] -> Str? {
     if size(s) > 1 {
-        return substr(s, 1, size(s))
+        return copy(substr(s, 1, size(s)))
     }
     return None
 }

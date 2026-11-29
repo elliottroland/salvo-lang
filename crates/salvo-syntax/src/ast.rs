@@ -52,6 +52,32 @@ pub struct Module {
     /// docs, and its blank lines: beside the tree, for the printer alone
     /// (equal whatever it holds, and not in the debug form).
     pub trivia: crate::trivia::Trivia,
+    /// [proj-root-slot] Every fn's signature as written, with where its root
+    /// slots occur (`roots::lower`): beside the tree, for the checker
+    /// (equal whatever it holds, and not in the debug form).
+    pub written_sigs: crate::roots::WrittenSigs,
+    /// [proj-root-slot] The spans of the projections outside a signature
+    /// whose root slots `roots::lower` refused, left rootless: the checker
+    /// does not refuse them again [proj-body-roots] (equal whatever it
+    /// holds, and not in the debug form).
+    pub refused_slots: crate::roots::RefusedSlots,
+    /// [diag-parse-scope] The declarations the parser could not build: the
+    /// text it skipped to the next item, and the names declared there. Not
+    /// in the debug form.
+    pub dropped: Vec<DroppedItem>,
+}
+
+/// [diag-parse-scope] A declaration the parser dropped: from its first token
+/// to where recovery stopped, and every name a declaration keyword in that
+/// text introduces (`struct P`, `fn Json.to_str` gives `to_str`), so what
+/// names a dropped declaration can be told from what is wrong on its own.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct DroppedItem {
+    pub span: Span,
+    pub names: Vec<String>,
+    /// An `import`: what it would have brought into scope is unknown, so
+    /// nothing else of its file is reliable.
+    pub import: bool,
 }
 
 impl Default for Module {
@@ -64,6 +90,9 @@ impl Default for Module {
             node_ranges: Vec::new(),
             file_tag: crate::span::NO_FILE,
             trivia: Default::default(),
+            written_sigs: Default::default(),
+            refused_slots: Default::default(),
+            dropped: Vec::new(),
         }
     }
 }
@@ -71,7 +100,7 @@ impl Default for Module {
 /// The tree, without the numbering (`node_ranges`): what the parser made.
 impl fmt::Debug for Module {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _ } = self;
+        let Module { docs, items, uses, namespaces, node_ranges: _, file_tag: _, trivia: _, written_sigs: _, refused_slots: _, dropped: _ } = self;
         f.debug_struct("Module").field("docs", docs).field("items", items).field("uses", uses).field("namespaces", namespaces).finish()
     }
 }
@@ -421,6 +450,10 @@ pub struct TypeDecl {
     /// parameter is taken to reach one — which is what `List` means by
     /// holding its elements.
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [cmp-carry] The **slot list** in the generics, after the type
     /// parameters: `intrinsic type SortedSet<T>(?cmp: (T, T) -> Int = cmp)`, or a
     /// group spread (`?Ordered<T>`). Each slot carries an identity, not a type, so
@@ -440,7 +473,7 @@ pub struct TypeDecl {
     /// `canbe` list.
     pub obligations: Vec<Obligation>,
     /// [type-union-body] [fn-attached] Functions written inside a **named
-    /// union**'s body (`type Json = A | B { fn to_str(json: proj Json) -> Str
+    /// union**'s body (`type Json = A | B { fn to_str(json: Json in _) -> Str
     /// … }`): declared on the type exactly as a struct body's are, hoisted to
     /// module level by the same desugaring. Always empty on an opaque type,
     /// whose body holds refinements only.
@@ -494,6 +527,10 @@ pub struct StructDecl {
     /// instantiation puts a linear type in a field the parameter reaches
     /// (user decision 2026-09-12).
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [struct-slot] [cmp-carry] The **slot list**, as a type declaration
     /// has it: `struct Map<K, V>(?hash: (K) -> Long, ?eq: (K, K) -> Bool)`.
     /// The identity is carried by the struct's *type*; no value stores it.
@@ -1095,6 +1132,10 @@ pub struct QualifierDecl {
     /// Int`: the type parameters the claim admits a linear instantiation of
     /// (2026-10-05, ROADMAP §0j step 6d), as on a fn or struct.
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [cmp-carry] The **slot list** in the generics, after the type parameters:
     /// `qualifier Heap<T>(?cmp: (T, T) -> Int) for List<T>`, or a group spread
     /// (`?Ordered<T>`). The identity a use site writes (`Heap<Person>(cmp@Person)`)
@@ -1146,6 +1187,10 @@ pub struct EffectDecl {
     pub is_actor: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// [generic-canbe-mut] The type parameters written `T !canbe Mut`
+    /// (`effect Registry<T !canbe Mut>`): they never bind a type carrying
+    /// `Mut`, so the members may key a container by them.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [effect-prereq] `effect Fs [Streams] { … }`: the effects that must be
     /// in scope wherever this one is. Not inheritance — a handler of `Fs`
     /// does not implement `Streams`; it *reaches* the `Streams` bound around
@@ -1158,7 +1203,7 @@ pub struct EffectDecl {
     pub span: Span,
 }
 
-/// `handler CyclicRandom<T>(values: T[]) for Random<T> { state fns }`,
+/// `handler CyclicRandom<T>(values: Array<T>) for Random<T> { state fns }`,
 /// `threadsafe platform handler StdConsole() for Console`, or `platform
 /// handler HostRawFs for RawFs` [platform-handler].
 #[derive(Clone, Debug, PartialEq)]
@@ -1201,7 +1246,10 @@ pub struct HandlerDecl {
     pub threadsafe: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
-    /// Constructor parameters, e.g. `(values: T[])`.
+    /// [generic-canbe-mut] The type parameters written `T !canbe Mut`, as on
+    /// an effect: never bound to a type carrying `Mut`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
+    /// Constructor parameters, e.g. `(values: Array<T>)`.
     pub params: Vec<Param>,
     /// The effects this handler *depends on*, written like a fn's
     /// ([effect-handler-deps]): `handler Stamped [Logger, Clock] for Logger`.
@@ -1349,12 +1397,16 @@ pub struct FnDecl {
     pub generics: Vec<Ident>,
     /// Per-type-parameter opt-ins: `<T canbe linear>` [linear-generics].
     pub generic_canbe: Vec<(Ident, TypeRef)>,
+    /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
+    /// bind a type carrying `Mut` (a writable owned value or a writable
+    /// place). Only `Mut` may follow `!canbe`.
+    pub generic_not_canbe: Vec<(Ident, TypeRef)>,
     /// [effect-var] The generics written `[E]`: each ranges over a *set* of
     /// effects, not a type. They are in `generics` too, in their written
     /// position, so type arguments stay positional; this says which ones
     /// are effect variables.
     pub effect_generics: Vec<Ident>,
-    /// `-> proj(param) T`: the returned value is derived from
+    /// `-> T in param`: the returned value is derived from
     /// (borrows) the named kept parameter [proj-readonly-return].
     pub derived_return: Option<Ident>,
     pub params: Vec<Param>,
@@ -1410,7 +1462,7 @@ pub struct Param {
     pub annotations: Vec<TypeRef>,
     pub name: Ident,
     pub ty: Type,
-    /// True for `...args: T[]`.
+    /// True for `...args: Array<T>`.
     pub variadic: bool,
     /// True for `?cmp: (T, T) -> Int` [implicit-param]: the caller need not
     /// pass it. A call site fills it by resolving the parameter's *name* at
@@ -1458,12 +1510,11 @@ pub enum EffectRef {
 /// `=> list: None` (exhaustive and empty — every qualifier stripped),
 /// `=> list: -NonEmpty` (*delta* — drop `NonEmpty`, keep the rest),
 /// `=> !list` (moved; `list: Never` says the same),
-/// `=> .items: proj(list)` (the result's field projects `list`),
-/// `=> v.items: proj(other)` (a parameter's field is re-pointed), and
+/// `=> .items: in list` (the result's field projects `list`),
+/// `=> v.items: in other` (a parameter's field is re-pointed), and
 /// the **opaque** entry (`DeductionTarget::Opaque`) synthesized by the
-/// parser from the return-type annotation `-> T holds proj(c)` — the result
-/// holds a borrow of `c` somewhere inside (user decision 2026-09-24; the
-/// clause spelling `=> proj(c)` is gone)
+/// parser from the roots written on the return type's nested positions
+/// (`-> Mut List<T in c>`) — the result holds a borrow of `c` inside
 /// [proj-infer]. A parameter the clause does not mention is *inferred*
 /// from the body; a bodiless declaration must mention every parameter
 /// except Copy scalars.
@@ -1508,8 +1559,9 @@ pub enum DeductionTarget {
     Result { path: Vec<Ident> },
     /// The result as a whole, opaquely: the result *holds* a borrow of the
     /// sources somewhere inside [proj-infer]. Never written as a clause
-    /// entry — the parser synthesizes it from the return-type annotation
-    /// `-> T holds proj(c)` (on fn declarations and fn types alike).
+    /// entry — the parser synthesizes it from the roots on the return
+    /// type's nested positions (`-> Mut List<T in c>`, on fn declarations
+    /// and fn types alike).
     Opaque,
 }
 
@@ -1542,7 +1594,7 @@ pub enum DeductionKind {
     /// exercised. The load-bearing consequence is the mixed handler's
     /// rung-4 opt-in [actor-mixed-handler]; elsewhere it is checked documentation.
     Deferred,
-    /// `proj(a, b)`: a projection of the named parameters — of the
+    /// `in (a | b)`: a projection of the named parameters — of the
     /// entry's target (a result path, a parameter, a parameter's field) or,
     /// with no target, held somewhere inside the result [proj-infer].
     Proj(Vec<Ident>),
@@ -1688,7 +1740,9 @@ pub enum Type {
     Literal { value: TypeLit, span: Span },
     /// `(A, B, C)`
     Tuple { elems: Vec<Type>, span: Span },
-    /// `T[]`
+    /// [type-array] `Array<T>`. Qualifiers written before `Array` are the
+    /// array's, carried by a `QualifiedGroup` around this node (`Mut
+    /// Array<T>`); the element's are its own (`Array<Mut T>`).
     Array { elem: Box<Type>, span: Span },
     /// `T?` — sugar for `T | None`.
     Nullable { inner: Box<Type>, span: Span },
@@ -1709,12 +1763,24 @@ pub enum Type {
 }
 
 impl Type {
+    /// [proj-root-slot] The places a struct root written `t | s` may be one
+    /// of (`Two(t | s)`): the arms of a value-argument union of bare names.
+    /// `None` for anything else, a root written as one name included.
+    pub fn one_of_roots(&self) -> Option<Vec<&TypeRef>> {
+        let Type::Union { arms, .. } = self else { return None };
+        arms.iter()
+            .map(|a| match a {
+                Type::Named { qualifiers, base } if qualifiers.is_empty() && !base.binder && base.args.is_empty() && base.value_args.is_empty() && base.at.is_none() && base.from.is_empty() => Some(base),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn span(&self) -> Span {
         match self {
-            Type::Named { qualifiers, base } => qualifiers
-                .first()
-                .map(|q| q.span.to(base.span))
-                .unwrap_or(base.span),
+            // [proj-type] A projection's `in` link follows its type, so the
+            // span covers every qualifier, wherever it was written.
+            Type::Named { qualifiers, base } => qualifiers.iter().fold(base.span, |s, q| q.span.to(s)),
             Type::Union { span, .. }
             | Type::Literal { span, .. }
             | Type::Tuple { span, .. }
@@ -1801,6 +1867,11 @@ pub enum SlotDecl {
     /// `?Ordered<T>` — expanded by the checker, which is where a group's
     /// members are visible.
     Group(TypeRef),
+    /// [proj-root-slot] A struct's **root**, a bare name: `struct Pair<T,
+    /// U>(a, b) { first: T in a, … }`. A value of the type projects into
+    /// the values its use names there (`Pair<T, U>(xs, ys)`). Roots come
+    /// before the fn slots, and only a struct declares them.
+    Root(Ident),
 }
 
 /// [cmp-carry] A **fn slot** in a declaration's generics list:
@@ -1857,10 +1928,10 @@ pub struct TypeRef {
     /// block is where local references and constants will land in later
     /// steps of the refinement-types sequence.
     pub value_args: Vec<Type>,
-    /// [proj-anywhere] `proj(a, b)`: for the `proj` qualifier, the
+    /// [proj-anywhere] `in (a | b)`: for the `proj` qualifier, the
     /// kept parameters the value borrows from (several when a projection is
     /// joined across branches). Only `proj` carries them, wherever a type
-    /// does — a return, a union arm (`(proj(xs) T)?`). Empty on a
+    /// does — a return, a union arm (`(T in xs)?`). Empty on a
     /// field or parameter (the source is the value's, not the type's).
     pub from: Vec<Ident>,
     /// [cmp-carry] `cmp@Person` in a type-argument position: the selector
@@ -1913,7 +1984,18 @@ impl fmt::Display for TypeRef {
         if self.name.name == "Message" && !self.binder && self.at.is_none() && self.args.len() == 1 {
             return write!(f, "message[{}]", self.args[0]);
         }
-        write!(f, "{}", self.name.name)?;
+        // [proj-type] A projection link alone reads as the `in` clause it
+        // was written as: `in xs`, `in (a | b)`, `in _`.
+        if crate::positions::is_projection(&self.name.name) {
+            let names: Vec<&str> = self.from.iter().map(|i| i.name.as_str()).collect();
+            return match names.as_slice() {
+                [] => write!(f, "in _"),
+                _ => write!(f, "in {}", crate::roots::in_roots_text(&names)),
+            };
+        }
+        {
+            write!(f, "{}", self.name.name)?;
+        }
         if let Some(alias) = &self.alias {
             write!(f, ": {}", alias.name)?;
         }
@@ -1923,10 +2005,6 @@ impl fmt::Display for TypeRef {
         if !self.args.is_empty() {
             let args: Vec<String> = self.args.iter().map(|a| a.to_string()).collect();
             write!(f, "<{}>", args.join(", "))?;
-        }
-        if !self.from.is_empty() {
-            let names: Vec<&str> = self.from.iter().map(|i| i.name.as_str()).collect();
-            write!(f, "({})", names.join(", "))?;
         }
         if !self.value_args.is_empty() {
             let args: Vec<String> = self.value_args.iter().map(|a| a.to_string()).collect();
@@ -1938,6 +2016,30 @@ impl fmt::Display for TypeRef {
 
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // [proj-type] A projection reads after its type, as written:
+        // `Mut Player in squad`, `Player in (a | b) & list`.
+        if let Some((links, rest)) = crate::print::split_in(self) {
+            let paren = matches!(rest, Type::Union { .. } | Type::Spread { .. } | Type::Fn { .. });
+            if paren {
+                write!(f, "({rest}) in ")?;
+            } else {
+                write!(f, "{rest} in ")?;
+            }
+            for (i, l) in links.iter().rev().enumerate() {
+                if i > 0 {
+                    write!(f, " & ")?;
+                }
+                match l.from.as_slice() {
+                    [] => write!(f, "_")?,
+                    [one] => write!(f, "{}", one.name)?,
+                    many => {
+                        let names: Vec<&str> = many.iter().map(|i| i.name.as_str()).collect();
+                        write!(f, "({})", names.join(" | "))?;
+                    }
+                }
+            }
+            return Ok(());
+        }
         match self {
             Type::Named { qualifiers, base } => {
                 for q in qualifiers {
@@ -1951,7 +2053,11 @@ impl fmt::Display for Type {
                 for q in qualifiers {
                     write!(f, "{q} ")?;
                 }
-                write!(f, "({base})")
+                // [type-array] `Mut Array<T>` needs no group.
+                match base.as_ref() {
+                    Type::Array { .. } => write!(f, "{base}"),
+                    _ => write!(f, "({base})"),
+                }
             }
             Type::Union { arms, .. } => {
                 // [actor-message] A union of protocols' messages reads as the
@@ -1973,14 +2079,15 @@ impl fmt::Display for Type {
                 let elems: Vec<String> = elems.iter().map(|e| e.to_string()).collect();
                 write!(f, "({})", elems.join(", "))
             }
-            Type::Array { elem, .. } => write!(f, "{elem}[]"),
+            Type::Array { elem, .. } => write!(f, "Array<{elem}>"),
+            Type::Nullable { inner, .. } if crate::print::split_in(inner).is_some() => write!(f, "({inner})?"),
             Type::Nullable { inner, .. } => write!(f, "{inner}?"),
             Type::Spread { inner, .. } => write!(f, "...{inner}"),
             Type::Fn {
                 params,
                 effects,
                 ret,
-                deductions,
+                deductions: _,
                 ..
             } => {
                 let params: Vec<String> = params.iter().map(|p| p.to_string()).collect();
@@ -1990,21 +2097,9 @@ impl fmt::Display for Type {
                         effects.iter().map(|e| e.to_string()).collect();
                     write!(f, " [{}]", effects.join(", "))?;
                 }
-                // [proj-infer] The opaque lends render where they are
-                // written: after the return type, `-> T holds proj(c)`.
-                let opaque: Vec<&str> = deductions
-                    .iter()
-                    .flatten()
-                    .filter(|d| matches!(d.target, DeductionTarget::Opaque))
-                    .filter_map(|d| d.proj_sources())
-                    .flatten()
-                    .map(|i| i.name.as_str())
-                    .collect();
-                if opaque.is_empty() {
-                    write!(f, " -> {ret}")
-                } else {
-                    write!(f, " -> {ret} holds proj({})", opaque.join(", "))
-                }
+                // [proj-infer] Nested roots render where they are written,
+                // on the return type's positions.
+                write!(f, " -> {ret}")
             }
         }
     }
@@ -2042,14 +2137,18 @@ pub struct Block {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stmt {
-    /// `let pattern (: Type)? = expr`
+    /// `let pattern (: Type)? = expr`, or [let-const] `const pattern (: Type)? =
+    /// expr` when `constant`: a binding whose names cannot be reassigned.
     Let {
+        constant: bool,
         pattern: Pattern,
         ty: Option<Type>,
         value: Expr,
         span: Span,
     },
-    /// `target = expr` (assignment to a variable or field)
+    /// `target = expr` (assignment to a variable or field). [assign-tuple] A
+    /// tuple of places is a target too, `(a, b) = (b, a)`: see
+    /// [`assign_leaves`].
     Assign {
         target: Expr,
         value: Expr,
@@ -2092,6 +2191,59 @@ pub enum Stmt {
         value: Expr,
         span: Span,
     },
+    /// [alias] `alias { str, pos } = parsing` / `alias str = parsing.str`:
+    /// names for places, in force to the end of the enclosing block. The
+    /// per-file expansion writes the place in for every use of a name
+    /// (`desugar::lower_aliases`); the statement stays, holding the places,
+    /// so the checker can type them where they are named and keep the names
+    /// out of the block's other bindings.
+    Alias(AliasDecl),
+}
+
+/// [alias] An `alias` statement.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AliasDecl {
+    /// What follows `=`: a place of static steps (a name, fields, constant
+    /// tuple indices), which the expansion checks.
+    pub subject: Expr,
+    /// The braced form's entries, `{ str, pos }` / `{ str: root }`; `None`
+    /// for the single form `alias name = place`.
+    pub fields: Option<Vec<AliasField>>,
+    /// The single form's name.
+    pub name: Option<Ident>,
+    /// Each name with the place it stands for, filled by the expansion (and
+    /// empty before it, or when the subject was refused).
+    pub bound: Vec<AliasBound>,
+    pub span: Span,
+}
+
+/// [alias] `str` or `str: root` in `alias { … } = subject`: the subject's
+/// field `field`, named `name` (the field's own name in the short form,
+/// where the two are one identifier, `name.span == field.span`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct AliasField {
+    pub field: Ident,
+    pub name: Ident,
+}
+
+/// [alias] A name an `alias` binds and the place it stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AliasBound {
+    pub name: Ident,
+    /// The place, or an `Expr::Error` where the subject was refused.
+    pub place: Expr,
+    /// Where the expansion wrote the place in: each use's span.
+    pub uses: Vec<Span>,
+}
+
+impl AliasDecl {
+    /// The names the statement declares, in order.
+    pub fn names(&self) -> Vec<&Ident> {
+        match &self.fields {
+            Some(fields) => fields.iter().map(|f| &f.name).collect(),
+            None => self.name.iter().collect(),
+        }
+    }
 }
 
 /// [qual-retype] The qualifier list a re-typing writes after `:` or `:=`:
@@ -2130,10 +2282,43 @@ impl Stmt {
             | Stmt::CompoundAssign { span, .. }
             | Stmt::Use { span, .. } => *span,
             Stmt::Rename(decl) => decl.span,
+            Stmt::Alias(decl) => decl.span,
             Stmt::Expr(e) => e.span(),
             Stmt::Comp(c) => c.span(),
         }
     }
+}
+
+/// [assign-tuple] The places an assignment's target writes, each with the
+/// path of tuple indices that reaches its value in the right side: the target
+/// itself (path `[]`) unless it is a tuple, whose elements are flattened, a
+/// nested tuple in turn. A `_` element is a leaf too, which writes nothing.
+pub fn assign_leaves(target: &Expr) -> Vec<(Vec<usize>, &Expr)> {
+    fn go<'e>(e: &'e Expr, path: &mut Vec<usize>, out: &mut Vec<(Vec<usize>, &'e Expr)>) {
+        match e {
+            Expr::Tuple { elems, .. } => {
+                for (i, x) in elems.iter().enumerate() {
+                    path.push(i);
+                    go(x, path, out);
+                    path.pop();
+                }
+            }
+            other => out.push((path.clone(), other)),
+        }
+    }
+    let mut out = Vec::new();
+    go(target, &mut Vec::new(), &mut out);
+    out
+}
+
+/// [assign-tuple] The element of `value` that `path` (an [`assign_leaves`]
+/// path) reaches, when every tuple along it is written out: `None` where a
+/// step meets anything else (a call, a tuple local).
+pub fn tuple_elem<'e>(value: &'e Expr, path: &[usize]) -> Option<&'e Expr> {
+    path.iter().try_fold(value, |at, &i| match at {
+        Expr::Tuple { elems, .. } => elems.get(i),
+        _ => None,
+    })
 }
 
 /// Destructuring patterns for `let`.
@@ -2142,20 +2327,38 @@ pub enum Pattern {
     Ident(Ident),
     /// `let (a, b, c) = ...`
     Tuple { elems: Vec<Pattern>, span: Span },
-    /// `let {name, age: their_age} = ...`
+    /// `let {name, age: their_age, inner: (a, _)} = ...`
     Struct {
         fields: Vec<StructPatternField>,
         span: Span,
     },
 }
 
+impl Pattern {
+    /// A name's span, or the bracketed pattern's.
+    pub fn span(&self) -> Span {
+        match self {
+            Pattern::Ident(id) => id.span,
+            Pattern::Tuple { span, .. } | Pattern::Struct { span, .. } => *span,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct StructPatternField {
     /// Field name in the struct.
     pub field: Ident,
-    /// Variable to bind it to (same as `field` for shorthand).
-    pub binding: Ident,
+    /// [var-let-destructure] What the field binds: any pattern, a plain
+    /// name (a rename) included; shorthand `{ name }` binds `field` itself.
+    pub binding: Pattern,
     pub span: Span,
+}
+
+impl StructPatternField {
+    /// Whether the field is written alone (`{ name }`), binding its own name.
+    pub fn is_shorthand(&self) -> bool {
+        matches!(&self.binding, Pattern::Ident(b) if b.name == self.field.name && b.span == self.field.span)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2237,10 +2440,14 @@ pub enum Expr {
         named: Vec<NamedArg>,
         span: Span,
     },
-    /// `expr[index]`
+    /// `expr[index]`, or the range step `expr[index..to]` [place]: a
+    /// projection of the run `index..to` of an array, which the expansion
+    /// lowers to std's `range_step` (`desugar::lower_range_steps`), so
+    /// `to` is `None` everywhere after it.
     Index {
         base: Box<Expr>,
         index: Box<Expr>,
+        to: Option<Box<Expr>>,
         span: Span,
     },
     /// `(a, b, c)` — tuple literal (a single-element paren is just grouping).
@@ -2357,6 +2564,25 @@ pub enum Expr {
         ty: Option<Type>,
         span: Span,
     },
+    /// [proj-query] `proj?(place)`: the flow pass reports, per root of the
+    /// place's value, where the value sits in it and whether it is live or
+    /// poisoned there, as a `proj` diagnostic. Evaluates to `None` and lowers
+    /// to nothing a backend sees; the place is not read, moved, borrowed or
+    /// narrowed. Spelled like `type?`.
+    ProjQuery {
+        place: Box<Expr>,
+        span: Span,
+    },
+    /// [proj-assert] `proj!(place: r1 r2 …)`: a check, when compiling, that
+    /// the value's live roots are exactly the names listed (`proj!(x:
+    /// None)`: none). Changes nothing and lowers to nothing a backend sees.
+    /// `roots` is empty for `None`, and `None` where the parser refused
+    /// what followed the `:`, having reported it.
+    ProjAssert {
+        place: Box<Expr>,
+        roots: Option<Vec<Ident>>,
+        span: Span,
+    },
     /// `i++` — postfix increment.
     /// [op-inc-dec] `i++`, `++i`, `i--`, `--i`: a step of one on a place, in
     /// either fixity. One node rather than four variants — every consumer
@@ -2409,6 +2635,15 @@ pub enum Expr {
         else_block: Option<Block>,
         span: Span,
     },
+    /// [loop-do] `do { } while cond`, or the terminal `do ... while cond`,
+    /// whose body (`Block::terminal`) is the rest of the enclosing block.
+    /// The body runs once before the condition is first tested. A statement
+    /// only: it has no value and no `else`.
+    DoWhile {
+        body: Block,
+        cond: Box<Expr>,
+        span: Span,
+    },
     /// `for pat in iterable { } else { }`
     For {
         pattern: Pattern,
@@ -2442,12 +2677,20 @@ pub enum Expr {
     /// the outcome `Ok T | Aborted M`, and an `abort` performed inside it
     /// becomes the `Aborted M` arm.
     Try { body: Block, span: Span },
-    /// [op-elvis] `subject ?: rhs` — the **first-arm pick** (user decision
-    /// 2026-10-14, simplifying the earlier positional-pick form that also
-    /// had `??:`/`:?`). The expression's value is the subject's **first arm**
-    /// when the subject holds it; otherwise `rhs` runs, with `_` bound to the
-    /// arms the pick left behind (every arm but the first). A diverging `rhs`
-    /// (`x ?: return _`) narrows the subject to the first arm below.
+    /// [expr-block] `{ … }` where an expression or a statement starts: a
+    /// block expression. Its statements run in order in a scope of their own,
+    /// and its value is its last line's, as an `if` arm's is. `comptime` marks
+    /// a comptime `[when …]` or `[if …]` written where a value goes
+    /// [comptime-value]: the block holds that one `Stmt::Comp`, which the
+    /// expansion replaces with the kept arm's statements (and clears the
+    /// mark), so nothing after the expansion meets a marked block.
+    Block { body: Block, comptime: bool, span: Span },
+    /// [op-elvis] [op-elvis-last] `subject ?: rhs` — the pick (user decision
+    /// 2026-11-13, replacing the first-arm pick of 2026-10-14). The
+    /// expression's value is the subject's when it holds any arm but the
+    /// **last** (`None` wherever written, else the last written arm);
+    /// otherwise `rhs` runs, with `_` bound to the last arm. A diverging
+    /// `rhs` (`x ?: return _`) narrows the subject to the kept arms below.
     Elvis {
         subject: Box<Expr>,
         rhs: Box<Expr>,
@@ -2667,7 +2910,7 @@ pub enum Sugar {
     /// B)`; `span` runs from the subject.
     Is { subject: Expr, checks: Vec<Vec<TypeRef>>, binding: Option<Ident>, not: Option<Span>, head: Span, span: Span },
     /// [col-pairs] A `key: value` call argument (`Map("a": 1)`): the 2-tuple
-    /// `(key, value)` filling a `...pairs: (K, V)[]` variadic.
+    /// `(key, value)` filling a `...pairs: Array<(K, V)>` variadic.
     Pair { key: Expr, value: Expr, span: Span },
     /// [actor-use-addr] The handler of `use H(args) with D on POOL` (a `use`
     /// statement, expression or module-level `use`), as written: `H(args)
@@ -2679,18 +2922,23 @@ pub enum Sugar {
     /// `reply` after `base`, a call it is the last argument of, or a mint
     /// whose last capture it is (a chain, `a() replyto b() replyto c()`).
     TrailingReply { base: Expr, reply: Expr, span: Span },
+    /// [assign-tuple] `p.(a, b)`, the short form of a tuple of places: `(p.a,
+    /// p.b)`, each field of the place `base`. Only an assignment's left side
+    /// (or an element of a tuple there) may be one, which the parser checks;
+    /// `span` runs from the base to the `)`.
+    Fields { base: Expr, fields: Vec<Ident>, span: Span },
 }
 
 impl Sugar {
     pub fn span(&self) -> Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } => *span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => *span,
         }
     }
 
     fn span_mut(&mut self) -> &mut Span {
         match self {
-            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } => span,
+            Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => span,
         }
     }
 }
@@ -2770,22 +3018,30 @@ pub enum StructLitFieldKind {
 pub enum WhenOrigin {
     /// `subject ?: rhs` [op-elvis].
     Pick,
-    /// `base?.link` [op-safe-nav]: the first arm performs the link, the rest
-    /// pass through.
+    /// `base?.link` [op-safe-nav]: the kept arms perform the link, the
+    /// last passes through.
     SafeNav,
-    /// `lhs ?> rhs` [expr-safe-pipe]: the first arm runs `rhs`, the rest
-    /// pass through. `reads_placeholder`: whether `rhs` read `_`, which
+    /// `lhs ?> rhs` [expr-safe-pipe]: the kept arms run `rhs`, the last
+    /// passes through. `reads_placeholder`: whether `rhs` read `_`, which
     /// the lowering replaced (a right side that reads nothing is refused
     /// unless it diverges, which only the checker can tell).
     SafePipe { reads_placeholder: bool },
+    /// [call-union-arms] A call, operator or field read the checker
+    /// dispatched over one operand's arms (`desugar::dispatch_when`): one
+    /// arm per arm of the operand, each the node again. Never in a parsed
+    /// or lowered tree; the checker, the deductions and the IR builder
+    /// each build it from the node.
+    Dispatch,
 }
 
-/// [when-lowered] An arm head the type checker fills: the subject's first
-/// declared arm, or every arm the branches before it left.
+/// [when-lowered] An arm head the type checker fills: every arm of the
+/// subject but its last, or the last arm the branch before it left.
+/// [call-union-arms] `Arm(j)`: the subject's `j`th arm alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmHole {
-    First,
-    Rest,
+    Kept,
+    Last,
+    Arm(u8),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2856,7 +3112,7 @@ pub enum BinaryOp {
 impl Expr {
     /// [assert-op] [op-elvis] `subject ?: unreachable!(…)` — or another escape on
     /// the right (`todo!()`, `return`, `break`, `continue`): the subject's
-    /// first arm, or nothing at all. What `subject!` was until the postfix `!`
+    /// kept arms, or nothing at all. What `subject!` was until the postfix `!`
     /// was removed (user decision 2026-10-20), so an analysis that follows a
     /// value's provenance reads through it to `subject`.
     pub fn presence_unwrapped(&self) -> Option<&Expr> {
@@ -2906,14 +3162,18 @@ impl Expr {
             | Expr::WhyNot { span, .. }
             | Expr::TypeQuery { span, .. }
             | Expr::TypeAssert { span, .. }
+            | Expr::ProjQuery { span, .. }
+            | Expr::ProjAssert { span, .. }
             | Expr::IncDec { span, .. }
             | Expr::If { span, .. }
             | Expr::When { span, .. }
             | Expr::WhenCond { span, .. }
             | Expr::While { span, .. }
+            | Expr::DoWhile { span, .. }
             | Expr::For { span, .. }
             | Expr::Lambda { span, .. }
             | Expr::Try { span, .. }
+            | Expr::Block { span, .. }
             | Expr::Return { span, .. }
             | Expr::Break { span, .. }
             | Expr::Continue { span, .. }
@@ -2965,14 +3225,18 @@ impl Expr {
             | Expr::WhyNot { span, .. }
             | Expr::TypeQuery { span, .. }
             | Expr::TypeAssert { span, .. }
+            | Expr::ProjQuery { span, .. }
+            | Expr::ProjAssert { span, .. }
             | Expr::IncDec { span, .. }
             | Expr::If { span, .. }
             | Expr::When { span, .. }
             | Expr::WhenCond { span, .. }
             | Expr::While { span, .. }
+            | Expr::DoWhile { span, .. }
             | Expr::For { span, .. }
             | Expr::Lambda { span, .. }
             | Expr::Try { span, .. }
+            | Expr::Block { span, .. }
             | Expr::Return { span, .. }
             | Expr::Break { span, .. }
             | Expr::Continue { span, .. }

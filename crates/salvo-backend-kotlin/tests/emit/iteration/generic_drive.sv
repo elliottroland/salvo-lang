@@ -8,16 +8,16 @@
 // subject directly is what makes the two backends *say* so identically.
 // [iter-generic-drive] [iter-drive-in-place] The three things the generic drive
 // buys, in one program (`GENERIC_DRIVE_DEMO` in codegen_tests.rs).
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -28,7 +28,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 
 // The pass is *kept*, so the loop advances it where it lives and the caller may
 // drive it further.
-fn take<It>(it: Mut It, count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
+fn take<It>(it: Mut It(?i), count: Int, ?Next<It, Int>) [] -> Int => it: Mut {
     let sum = 0
     let seen = 0
     //~ emits: = next(it)
@@ -48,7 +48,7 @@ effect Random<T> {
     fn next_random() -> T
 }
 
-handler CyclicRandom<T>(values: T[]) for Random<T> {
+handler CyclicRandom<T>(values: Array<T>) for Random<T> {
     state {
         i: Int = 0
     }
@@ -82,7 +82,7 @@ fn main() [use] {
     use StdConsole()
     use CyclicRandom(array_of(7, 8, 9))
     let xs = List(1, 2, 3, 4)
-    let p = slice(xs)
+    let p = slice_of(xs)
     println("first ${take(p, 2)}")
     println("rest ${take(p, 9)}")
     for v in rolls(3) {
@@ -97,16 +97,16 @@ fn main() [use] {
 // `@Suppress("UNCHECKED_CAST")`; a function whose payload reads cast to
 // concrete types stays unannotated (those casts are checked at run time
 // and draw no warning). (`SUPPRESS_DEMO` in codegen_tests.rs.)
-struct Slice<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,
+struct Slice<T>(r) : Next<self, T in r> canbe Mut {
+    items: List<T> in r,
     at: Int
 }
 
-fn slice<T>(items: List<T>) -> Mut Slice<T> => items {
+fn slice_of<T>(items: List<T>) -> Mut Slice<T>(items) => items {
     return Mut Slice<T> { items: items, at: 0 }
 }
 
-fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
+fn next<T>(p: Mut Slice<T>(?r)) -> Emitted (T in p) | Finished => p: Mut {
     let e = get(p.items, p.at)
     if e is None {
         return finished()
@@ -120,7 +120,7 @@ fn next<T>(p: Mut Slice<T>) -> Emitted (proj(p) T) | Finished => p: Mut {
 // A generic payload is an *unchecked* cast ...
 //~ emits: @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 //~| fun<It, T> countAll
-fn count_all<It, T>(it: Mut It, ?Next<It, T>) [] -> Int => it: Mut {
+fn count_all<It, T>(it: Mut It(?i), ?Next<It, T>) [] -> Int => it: Mut {
     let n = 0
     for x in it {
         n = n + 1
@@ -136,7 +136,7 @@ fn count_all<It, T>(it: Mut It, ?Next<It, T>) [] -> Int => it: Mut {
 // is the author's to silence.
 //~ emits: @Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
 //~| fun<It> sumInts
-fn sum_ints<It>(it: Mut It, ?Next<It, Int>) [] -> Int => it: Mut {
+fn sum_ints<It>(it: Mut It(?i), ?Next<It, Int>) [] -> Int => it: Mut {
     let sum = 0
     for n in it {
         sum = sum + n
@@ -147,10 +147,10 @@ fn sum_ints<It>(it: Mut It, ?Next<It, Int>) [] -> Int => it: Mut {
 fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3)
-    let p = slice(xs)
+    let p = slice_of(xs)
     println("count ${count_all(p)}")
     let ys = List(4, 5)
-    let q = slice(ys)
+    let q = slice_of(ys)
     println("sum ${sum_ints(q)}")
 }
 
@@ -328,7 +328,7 @@ fn main() [use] {
     let noisy = Noisy { limit: 2 }
     // [fn-effects] The effectful `next` gets its handler per turn. The
     // suffix is the overload's mangle, which moves as std grows.
-    //~ emits: = salvo.main.next__NoisyIter(__handle_
+    //~ emits: = salvo.main.next__NoisyIter_(__handle_
     for v in noisy {
         println("v ${v}")
     }

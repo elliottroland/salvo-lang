@@ -49,7 +49,7 @@ fn main() [use] -> None {
     use StdConsole
     let s = "hi"
     // `copy` clones the place, whatever the type.
-    //~ emits: let mut t: String = (s).clone();
+    //~ emits: let mut t: String = (s).to_string();
     let t = copy(s)
     println(t)
     let xs = Mut List(1, 2, 3)
@@ -63,7 +63,7 @@ fn main() [use] -> None {
     q.name = "b"
     println("${p.name} ${q.name}")
     let arr = array_of(1, 2)
-    //~ emits: let mut brr: Vec<i32> = (arr).clone();
+    //~ emits: let mut brr: Vec<i32> = (arr).to_vec();
     let brr = copy(arr)
     brr[0] = 9
     println("${arr[0]} ${brr[0]}")
@@ -146,7 +146,7 @@ fn count_long(persons: List<Person>) -> Int => persons {
     // By-reference iteration over the borrowed parameter.
     //~ emits: for mut person in persons.iter() {
     for person in persons {
-        //~ emits: let mut n = &person.name;
+        //~ emits: let mut n: &str = &person.name;
         let n = person.name
         if size(n) > 3 {
             total = total + 1
@@ -186,7 +186,7 @@ struct Person {
 }
 
 //~ emits: pub fn find_adult(persons: &Vec<crate::Person>) -> Option<&crate::Person>
-fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
+fn find_adult(persons: List<Person>) -> (Person in persons)? => persons {
     for person in persons {
         if person.age >= 18 {
             //~ emits: return Some(person);
@@ -196,9 +196,9 @@ fn find_adult(persons: List<Person>) -> proj(persons) Person? => persons {
     return None
 }
 
-//~ emits: pub fn head_of<'a>(persons: &'a Vec<crate::Person>, tag: &String) -> Option<&'a crate::Person>
-fn head_of(persons: List<Person>, tag: Str) -> proj(persons) Person? => persons, tag {
-    //~ emits: return crate::std_core_list::first_platform::<crate::Person>(persons);
+//~ emits: pub fn head_of<'a_>(persons: &'a_ Vec<crate::Person>, tag: &str) -> Option<&'a_ crate::Person>
+fn head_of(persons: List<Person>, tag: Str) -> (Person in persons)? => persons, tag {
+    //~ emits: return { match crate::std_core_list::first__List_::<_, crate::seq::Owned>(persons) { Some(__l1__) => Some(&persons[__l1__]), None => None } };
     return first(persons)
 }
 

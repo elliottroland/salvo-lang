@@ -66,7 +66,7 @@ A function you supply fits the position as a function passed by name does
 * it may ask less of its argument by a claim, so a `render_row(xs:
   List<Int>)` fills `?to_str: (x: NonEmpty List<Int>) -> Str`;
 * an owned parameter it keeps may read a borrow, so std's `hash` of a `Str`
-  fills `?hash: (x: proj Str) -> Long` for a set of views;
+  fills `?hash: (x: Str in _) -> Long` for a set of views;
 * but it must take `Mut` where the position passes `Mut`.
 
 A resolved implicit is exactly the function value you would get by passing
@@ -98,7 +98,7 @@ fn rank<T>(a: T, b: T, ties: Int, ?cmp: (T, T) -> Int) -> Int => a, b {
 printing a map needs a `to_str` for the keys and another for the values:
 
 ```salvo
-fn show<K, V>(m: Map<K, V>(?hash, ?eq), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) -> Str
+fn show<K !canbe Mut, V>(m: Map<K, V>(?hash, ?eq), ?to_str: (k: K) -> Str, ?to_str: (v: V) -> Str) -> Str
 ```
 
 Each is filled on its own at the call. Inside the body, `to_str(k)` goes
@@ -141,7 +141,7 @@ never a value; it exists only to keep a signature short.
 [`Eq<T>`](../../lib/std/core/compare.sv#fns-eq) (`eq`),
 [`Hashed<T>`](../../lib/std/core/compare.sv#fns-hashed) (`hash` and `eq`
 together), [`Next<It, T, [E]>`](../../lib/std/core/iterator.sv#fns-next)
-(`next`) and [`Ref<C, L, T>`](../../lib/std/core/list.sv#fns-ref) (`at`). A
+(`next`) and [`Get<C, L, T>`](../../lib/std/core/list.sv#fns-get) (`get`). A
 type joins any of them by declaring the function; there is nothing to
 register.
 
@@ -219,6 +219,21 @@ effects and ignores them.
   A chain longer than four is shortened in the middle (`… 6 more …`), and
   one that would nest more than 8 levels deep, or that needs itself, is
   refused the same way.
+- **A position over a union is filled arm by arm** when no function takes
+  the union whole, as a call is
+  ([a call over a union's arms](Functions.md#a-call-over-a-unions-arms)): an
+  implicit is a lambda the compiler writes for you, so `println(u)` on a
+  `u: Int | Point` fills `?to_str: (x: Int | Point) -> Str` with
+
+  ```salvo
+  (x) -> when x { is Int { to_str(x) } is Point { to_str(x) } }
+  ```
+
+  each arm's `to_str` chosen as that call would choose it. A function that
+  takes the union whole (a named union's own `to_str`) wins, and an arm with
+  none is one error naming the arms. The same goes for a position nested
+  below another, such as the element `to_str` printing a `List<Int | Point>`
+  needs.
 - **What the implicit resolves to can determine the call's type arguments.**
   Resolution runs *between* the arguments, not after them, so a variable that
   appears only in the implicit's type is still inferred. It is read off the
@@ -294,10 +309,10 @@ A struct can state that its type parameter must come with a bundle, using a
 *type's*, not each function's:
 
 ```salvo
-// std.core.array: the iterator an array is walked by. `: Next<self, proj T>` is the
+// std.core.array: the iterator an array is walked by. `: Next<self, T in l>` is the
 // obligation: this struct comes with a `next`, and `self` names the struct.
-export struct ArrayIter<T> : Next<self, proj T> canbe Mut {
-    items: proj (T[]),
+export struct ArrayIter<T>(l) : Next<self, T in l> canbe Mut {
+    items: Array<T> in l,
     at: Int
 }
 ```
@@ -373,6 +388,11 @@ No `Ranked` value stores the function: the type carries it, a function over
 the struct captures it through `?cmp`, and `Ranked<Int>(backwards)` and
 `Ranked<Int>(cmp)` refuse to mix exactly as two heaps do.
 
+A fns group declares its members as slots, one each, as it declares them as
+implicits on a function: `struct HashMap<K, V>(?Hashed<K>)` has the slots
+`hash` and `eq`, and a function over it names them,
+`fn get<K, V>(map: HashMap<K, V>(?hash, ?eq), key: K)`.
+
 ## Worked example: `std`'s heap
 
 `import std.heap` brings a binary heap that is **not a container**: it is a
@@ -395,7 +415,7 @@ export fn heap_of<T>(?Ordered<T>) -> +Heap<T>(?cmp) Mut List<T> {
     return Mut List()
 }
 
-export fn heap_of<T>(first: T, ...elems: T[], ?Ordered<T>)
+export fn heap_of<T>(first: T, ...elems: Array<T>, ?Ordered<T>)
 -> Heap<T>(?cmp) NonEmpty Mut List<T> => !first, !elems {
     let list = Mut List(first, ...elems)
     heapify(list)

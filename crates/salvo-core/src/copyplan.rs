@@ -64,18 +64,18 @@ fn plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<Cop
         // [platform-value-type] A value platform type copies through its
         // host's `copy`, plain or `Mut`: a host may use one class for both.
         // Element-free ones only; a collection also copies mutable elements.
-        Ty::Named { name, args } if args.is_empty() && mut_platform_value(symbols, name) => {
+        Ty::Named { name, args, .. } if args.is_empty() && mut_platform_value(symbols, name) => {
             Some(CopyPlan::Platform(name.clone()))
         }
         // [col-deque] One class serves `Deque` and `Mut Deque`, so even a
         // plain deque may be an object someone else mutates.
-        Ty::Named { name, args } if (name == "Deque" || name == "List") && args.len() == 1 => {
-            let elem = plan(symbols, &args[0], copying)?;
+        Ty::Named { name, args, .. } if (name == "Deque" || name == "List") && args.len() == 1 => {
+            let elem = part_plan(symbols, &args[0], copying)?;
             Some(CopyPlan::Elements { deque: name == "Deque", mutable: has_mut, elem: Box::new(elem) })
         }
         // [copy-plan] A keyed collection: its type arguments are its key (or
         // member) and, for a map, its value; its fn slots are identities.
-        Ty::Named { name, args }
+        Ty::Named { name, args, .. }
             if matches!(name.as_str(), known::MAP_TYPE | known::SORTED_MAP_TYPE | known::SET_TYPE | known::SORTED_SET_TYPE)
                 && symbols.intrinsic_types.get(name.as_str()).is_some_and(|t| t.platform) =>
         {
@@ -84,12 +84,12 @@ fn plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<Cop
                 return None;
             }
             let value = match types.get(1) {
-                Some(v) if matches!(name.as_str(), known::MAP_TYPE | known::SORTED_MAP_TYPE) => plan(symbols, v, copying)?,
+                Some(v) if matches!(name.as_str(), known::MAP_TYPE | known::SORTED_MAP_TYPE) => part_plan(symbols, v, copying)?,
                 _ => CopyPlan::Identity,
             };
             Some(CopyPlan::Keyed { value: Box::new(value) })
         }
-        Ty::Named { name, args } if symbols.structs.contains_key(name.as_str()) => {
+        Ty::Named { name, args, .. } if symbols.structs.contains_key(name.as_str()) => {
             let s = symbols.structs[name.as_str()];
             if s.fields.is_empty() {
                 return Some(CopyPlan::Identity);
@@ -108,6 +108,7 @@ fn plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<Cop
             out
         }
         Ty::Array(elem) if immutable(symbols, elem, &mut Vec::new()) => Some(CopyPlan::Array),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -131,9 +132,26 @@ fn struct_plan(
         if immutable(symbols, &fty, &mut vec![name.clone()]) {
             continue;
         }
-        fields.push((field.name.name.clone(), plan(symbols, &fty, copying)?));
+        match part_plan(symbols, &fty, copying)? {
+            CopyPlan::Identity => {}
+            p => fields.push((field.name.name.clone(), p)),
+        }
     }
     Some(CopyPlan::Struct { name, fields })
+}
+
+/// [proj-copy-view] How a part of a copied value copies: a part that is a
+/// projection (a view's `Mut Deque<T> in d` field, a list of
+/// `T in d` elements) is where the copy looks, not what it owns, so the
+/// copy shares it — a copy of a writable view is a second writer of the
+/// view's roots, not a view of a duplicate. The value `copy` is given is
+/// not a part, nor is a union's arm of it (`copy`'s result un-projects the
+/// value's own level): a copy of a `Mut Str in _` is a new buffer.
+fn part_plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<CopyPlan> {
+    if ty.is_proj() {
+        return Some(CopyPlan::Identity);
+    }
+    plan(symbols, ty, copying)
 }
 
 fn mut_platform_value(symbols: &Symbols<'_>, name: &str) -> bool {
@@ -151,7 +169,7 @@ pub fn immutable(symbols: &Symbols<'_>, ty: &Ty, visiting: &mut Vec<String>) -> 
     match ty {
         Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) => true,
         Ty::Qualified { quals, base } => !quals.iter().any(|q| q.name == "Mut") && immutable(symbols, base, visiting),
-        Ty::Named { name, args } => match name.as_str() {
+        Ty::Named { name, args, .. } => match name.as_str() {
             "Byte" | "Int" | "Long" | "Float" | "Double" | "Char" | "Bool" | "Str" | "None" => true,
             // [actor-types] An addr or a pool is a scheduler index: copying
             // one is the reference itself.
@@ -203,6 +221,9 @@ pub fn immutable(symbols: &Symbols<'_>, ty: &Ty, visiting: &mut Vec<String>) -> 
         // (before 2026-10-30 it made every `Map` and `Set` mutable, and the
         // Kotlin backend had no plan for a plain map's copy, ROADMAP 0m).
         Ty::FnName(_) => true,
-        Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => false,
+        // [proj-type] A root reference names where a value lives; it is not
+        // a value.
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => true,
+        Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Never | Ty::Unknown => false,
     }
 }

@@ -151,7 +151,7 @@ fn main@main() -> None {
   bind#2 let __handle~2: Console = read __use~1
   bind#3 let b: Mut Box@main = construct Mut Box@main { n: 1, tag: "t" }
   call println(Str)@std.core.console(read __handle~2, concat(call to_str(Int)@std.core.basic(call bumped@main(read b)), " ", read b.tag))
-  bind#4 let xs: List<Int> = call List(T, T[])@std.core.list<Int>(3, array[Int[]](2, 1))
+  bind#4 let xs: List<Int> = call List(T, Array<T>)@std.core.list<Int>(3, array[Array<Int>](2, 1))
   call println(Str)@std.core.console(read __handle~2, concat(call to_str(Int)@std.core.basic(call total@main(!read xs))))
 }
 ```
@@ -160,7 +160,7 @@ The things to notice:
 
 * **References are `name@module`**, Salvo's own selector, with the parameter
   types added when the module overloads the name: `to_str(Int)@std.core.basic`,
-  and `List(T, T[])@std.core.list`, std's variadic `List`, whose trailing
+  and `List(T, Array<T>)@std.core.list`, std's variadic `List`, whose trailing
   arguments arrive as an array. An effect member is `member@Effect`
   (`now@Clock`). A type another module could also declare carries its module
   (`Box@main`); std's own names stay bare. A declaration with no recorded
@@ -252,19 +252,20 @@ fn bigger@main<T>(moved a: T, moved b: T; ?lent cmp: (T, T) -> Int) -> T {
 After the return type, a function signature may list:
 
 * **`borrows [p]`**: the result holds a view of parameter `p` (a projection,
-  `proj`): `fn first_of@main(lent xs: List<Str>) -> proj Str? borrows [xs]`.
+  `proj`): `fn first_of@main(lent xs: List<Str>) -> (Str in _)? borrows [xs]`.
 * **`holds [p <- q]`**: after the call, parameter `p` holds a view of `q`
-  (the deduction `p.f: proj(q)`):
+  (the deduction `p.f: in q`):
   `fn repoint@main(lent_mut v: Mut View@main, lent other: List<Int>) -> None holds [v <- other]`.
 * **`throws M`**: the function may throw a message of type `M`
   ([Throwing](Throwing.md)). A `[Throw<Str>]` in the effect list is not an
   effect parameter in the IR; it becomes `throws Str`.
-* **`anchors a in c, d in c`**: parameters typed `ref(c)`, handles into
+* **`anchors a in c, d in c`**: parameters typed `in c`, handles into
   the container parameter `c`, which may therefore name the same element
-  (`FnDecl::ref_anchors`; [Mutable Handles](Mutable-Handles.md)). A handle
-  parameter's own type dumps as `ref<C> Mut T`, naming its container's type
-  (what a backend builds the handle's storage path from):
-  `fn strike@main(lent_mut c: List<Mut Fighter@main>, lent_mut a: ref<List<Mut Fighter@main>> Mut Fighter@main, lent_mut d: ref<List<Mut Fighter@main>> Mut Fighter@main) -> None anchors a in c, d in c`.
+  (`FnDecl::ref_anchors`; [Projections](Projections.md#parameters-that-share-a-root)). A
+  position's type dumps as `proj<C> Mut T`, naming its container's type
+  (what a backend builds the handle's storage path from); a plain borrow is
+  `Mut T in _`, with no container:
+  `fn strike@main(lent_mut c: List<Mut Fighter@main>, lent_mut a: proj<List<Mut Fighter@main>> Mut Fighter@main, lent_mut d: proj<List<Mut Fighter@main>> Mut Fighter@main) -> None anchors a in c, d in c`.
 
 ## Statements
 
@@ -274,11 +275,11 @@ block's value.
 | Dump | Meaning |
 |---|---|
 | `bind#n let x: T = e` | a new local |
-| `assign place = e` | a write to a local, a field or an element |
+| `assign place = e` | a write to a local, a field or an element. An assignment of several places, `(a, p.b) = e`, is a `bind` of `e` to a temporary `__assigned~n` and then one `assign` per place, reading its element (`assign a = !read __assigned~1.0`) |
 | `narrow#n[reason] x~1: T = x` | a new local holding `x` at the narrower type `T`, justified by `reason` ([Control flow](#control-flow)) |
 | `alias#n x: T = place` | a name for a place. Every read and write of `x` is one of the place |
 | `unpack#n (a: A, b: B) = m as variant i` | the payload of an enum variant, in the arm that tested for it |
-| `loop#n { … }` | a loop with no condition, left by `break` |
+| `loop#n { … }` | a loop with no condition, left by `break`; `loop#n do-while { … }` is one lowered from a `do` loop ([Loops](#loops)) |
 | `foreach#n x: T in e { … }` | a loop over a list, an array or a `Str` |
 | `return e`, `break`, `continue` | as in Salvo |
 | an expression | evaluated for its effect |
@@ -306,10 +307,9 @@ A place is a local followed by field, tuple and index steps: `b.n`,
 | `widen[Long](e)` | a number widened within its class (`Int` to `Long`, `Float` to `Double`) |
 | `drop_mut(e)` | a `Mut` value used where the plain type is needed |
 | `into_mut(e)` | the reverse: a plain value stored into `Mut` storage |
-| `borrow_as[proj Mut A -> A, B -> B](e)` | a borrow read at a position that takes the owned type (a kept parameter), arm by arm: for each arm of the target, the argument's arm that lands there. `ref Mut A -> Mut A` is a handle read as its element, `proj Mut A -> A` a borrow read as the value (dropping `Mut`), `B -> B` an owned arm lent. A single value is the one-arm case, `borrow_as[proj Str -> Str](e)` |
+| `borrow_as[Mut A in _ -> A, B -> B](e)` | a borrow read at a position that takes the owned type (a kept parameter), arm by arm: for each arm of the target, the argument's arm that lands there. `ref Mut A -> Mut A` is a handle read as its element, `Mut A in _ -> A` a borrow read as the value (dropping `Mut`), `B -> B` an owned arm lent. A single value is the one-arm case, `borrow_as[Str in _ -> Str](e)` |
 | `tuple(…)`, `list[T](…)`, `array[T](…)`, `...xs` | literals. A spread appears only inside an array |
 | `concat(…)` | string concatenation. Every part is a `Str` |
-| `union_to_str(u, f0, f1, …)` | the text of a union value: the function for the arm `u` holds, called on its payload |
 | `branch#n cond#0 c { … } else { … }` | `if`/`elif`/`else`: ordered conditions |
 | `switch#n e { arm#0 (test) { … } }` | a choice on the arms of a union |
 | `check#n (e is test)` | a union test used as a `Bool` condition |
@@ -394,6 +394,7 @@ reason in brackets is one of:
 | `branch#n.cond#i` | inside a branch whose condition tested it |
 | `after branch#n.cond#i` | after a branch that left (returned, broke or threw), so the test failed |
 | `loop#n value` | a loop assigned its value on every way out |
+| `loop#n body` | inside the body of `do` loop `loop#n`: the loop's entry and its condition's test both proved it |
 | `claim` | a qualifier the value carries proves it |
 
 ### `when`, `?:` and `?.`
@@ -421,18 +422,19 @@ return switch#1 read x {
 }
 ```
 
-**`?:`** is a `switch` too: its first arm is the subject's present arm
-(arm 0), narrowed, and `else` takes the right-hand side. A subject that is
+**`?:`** is a `switch` too: its first arm tests the arms the pick keeps
+(every arm but the last, here the present arm, arm 0), narrowed, and `else`
+takes the right-hand side. A subject that is
 not a variable is bound to a temporary first. Here `name_of(i) ?:
 unreachable!()` binds the call's result, narrows it on the present side,
 and traps on the other:
 
 ```text
 return branch#4 cond#0 true {
-  bind#2 let __pick1: Str? = call name_of@main(read i)
-  value switch#1 read __pick1 {
+  bind#2 let __pick1_: Str? = call name_of@main(read i)
+  value switch#1 read __pick1_ {
     arm#0 (arm 0) {
-      narrow#3[switch#1.arm#0] __pick1~1: Str = __pick1
+      narrow#3[switch#1.arm#0] __pick1~1: Str = __pick1_
       value !read __pick1~1
     }
     arm#1 (else) {
@@ -450,15 +452,45 @@ absent arm answering `none`. `p?.v`, with `p: P?`:
 
 ```text
 return branch#4 cond#0 true {
-  bind#2 let __nav1: P@main? = read p
-  value switch#1 read __nav1 {
+  bind#2 let __nav1_: P@main? = read p
+  value switch#1 read __nav1_ {
     arm#0 (arm 0) {
-      narrow#3[switch#1.?.] __nav1~1: P@main = __nav1
+      narrow#3[switch#1.?.] __nav1~1: P@main = __nav1_
       value present(read __nav1~1.v)
     }
     arm#1 (else) {
       value none[None]
     }
+  }
+}
+```
+
+A call that no one function takes a union argument whole for runs on each
+arm of it (see [Functions](Functions.md#a-call-over-a-unions-arms)): a
+switch with one arm per arm of the argument, each narrowing it to its arm
+and calling that arm's overload, with the plain `arm` reason. A `?.` link
+over several kept arms is that switch inside the kept arm; `ab?.f()` over
+an `A | B | None`:
+
+```text
+value switch#1 read __nav1_ {
+  arm#0 (arms [0, 1]) {
+    value switch#3 read __nav1_ {
+      arm#0 (arm 0) {
+        narrow#4[switch#3.arm#0] __nav1~1: A@main = __nav1_
+        value make_union[Int | Str]#0(call f(A)@main(read __nav1~1))
+      }
+      arm#1 (arm 1) {
+        narrow#5[switch#3.arm#1] __nav1~2: B@main = __nav1_
+        value make_union[Int | Str]#1(call f(B)@main(read __nav1~2))
+      }
+      arm#2 (else) {
+        unreachable("unhandled union arm") at main:13:12
+      }
+    }
+  }
+  arm#1 (else) {
+    value none[None]
   }
 }
 ```
@@ -488,6 +520,30 @@ case, `foreach`.
   }
   ```
 
+* `do { … } while c` is a `loop` whose test is skipped on its first pass, by
+  a flag set before the loop and cleared after the test, so a `continue`
+  reaches the test as in a `while`. The loop is marked `do-while`:
+
+  ```text
+  bind#1 let i: Int = 0
+  bind#2 let __first~1: Bool = true
+  loop#3 do-while {
+    branch#4 cond#0 !(read __first~1) {
+      branch#5 cond#0 !(read i < read n) {
+        break
+      }
+    }
+    assign __first~1 = false
+    …
+  }
+  ```
+
+  What the test narrows is not carried into the body, which is also entered
+  from before the loop: a name the body reads narrowed is narrowed where it is
+  read, at the type the checker found there, justified `loop#n body`. The
+  mark lets a backend whose language has a `do … while` write one (Kotlin
+  does, reading the loop back with `salvo_backend::do_while`); Rust writes
+  the flag loop.
 * `for` over a list, an array or a `Str` is a `foreach`, which each backend
   writes as its own native loop.
 * `for` over an iterator is a `loop` that calls `next` and switches on the
@@ -595,7 +651,7 @@ effect behind an address, every member a send: what `use addr` binds.
 For each actor effect and handler, the IR also contains declarations no one
 wrote:
 
-* **`enum __Msg_E`**: one variant per `send` member of the effect, holding its
+* **`enum __Msg_E_`**: one variant per `send` member of the effect, holding its
   arguments. A message enum with a wire form carries its protocol hash,
   `[proto …]`, which two nodes compare before they talk:
 
@@ -606,10 +662,10 @@ wrote:
   }
   ```
 
-* **`enum __Priv_H`** and **`enum __Cont_H`**: a handler's private messages
+* **`enum __Priv_H_`** and **`enum __Cont_H_`**: a handler's private messages
   (its `init`, and `send fn`s no effect declares), and the continuations of
   members that wait for a reply.
-* **`fn __dispatch_H_E`**: delivers one message to the handler. It is a
+* **`fn __dispatch_H_E_`**: delivers one message to the handler. It is a
   `switch` over the message enum, an `unpack` of the payload, and a
   `handler_call` of the member, a call on the handler instance itself rather
   than through a handle:
@@ -626,7 +682,7 @@ wrote:
   }
   ```
 
-* **`impl __Stub_E(moved addr: eff[E]) for E`**: the effect implemented by
+* **`impl __Stub_E_(moved addr_: eff[E]) for E`**: the effect implemented by
   sending each member to an address. This is what `use addr` binds.
 
 The wire codecs, the scheduler's parking of a member that waits, and the

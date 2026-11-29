@@ -138,22 +138,22 @@ fn late<T>(seed: List<T>) -> Int => !seed {
 }
 
 // `=>[f] !t` scopes a consumption to a fn-typed parameter (its parameter
-// named in the type), and `proj(a, b)` joins two sources: either branch is a
+// named in the type), and `in (a | b)` joins two sources: either branch is a
 // valid source. `f(list)` consumes `list`, so `apply` declares that too.
 fn apply<T>(list: List<T>, f: (t: List<T>) -> Int) -> Int =>[f] !t => !list {
     return f(list)
 }
 
-fn either<T>(a: List<T>, b: List<T>, flag: Bool) -> proj(a, b) List<T> {
+fn either<T>(a: List<T>, b: List<T>, flag: Bool) -> List<T> in (a | b) {
     if flag {
         return a
     }
     return b
 }
 
-// [fate-poison] The result of a `proj(a, b)` call shares fate with both:
+// [fate-poison] The result of an `in (a | b)` call shares fate with both:
 // moving `a` poisons it.
-fn first_of<T>(a: List<T>, b: List<T>) -> proj(a, b) List<T> {
+fn first_of<T>(a: List<T>, b: List<T>) -> List<T> in (a | b) {
     return a
 }
 
@@ -168,12 +168,13 @@ fn linked<T>(a: List<T>, b: List<T>) -> None => !a {
 // *returned expression*, not the first argument of a one-argument call:
 // dot-notation (`list.pick(index)`) leaves exactly one written argument, and
 // the constructor-operand unwrap that a `proj`-arm union return needs must
-// not apply to a plain `proj(p) T` return — it used to, so the checker asked
-// the *index* where it came from and rejected the call, while accepting a
-// one-argument call that borrows nothing. One error, and it is `leak`'s:
-// `forward` returns the borrow `pick` handed back, however the call is
-// spelled. (The error's span starting at the call is `deduce_tests.rs`'s.)
-fn pick<T>(list: List<T>, index: Int) -> proj(list) List<T> {
+// not apply to a plain `T in p` return — it used to, so the checker asked
+// the *index* where it came from and rejected the call. One error, and it
+// is `leak`'s, a borrow of another parameter: `forward` returns the borrow
+// `pick` handed back, however the call is spelled, and `owned`'s value is
+// free in a read-only result. (The error's span starting at the call is
+// `deduce_tests.rs`'s.)
+fn pick<T>(list: List<T>, index: Int) -> List<T> in list {
     return list
 }
 
@@ -181,13 +182,19 @@ fn owned<T>(list: List<T>) -> List<T> {
     return copy(list)
 }
 
-fn forward<T>(list: List<T>, index: Int) -> proj(list) List<T> {
+fn forward<T>(list: List<T>, index: Int) -> List<T> in list {
     return list.pick(index)
 }
 
-fn leak<T>(list: List<T>) -> proj(list) List<T> {
-    //~ error[proj-readonly-return:not-derived]
+// [proj-mixed] A computed owned value has no owner in a read-only result.
+fn copied<T>(list: List<T>) -> List<T> in list {
+    //~ error[proj-type:owned-value]
     return owned(list)
+}
+
+fn leak<T>(list: List<T>, other: List<T>) -> List<T> in list {
+    //~ error[proj-readonly-return:not-derived]
+    return pick(other, 0)
 }
 
 // [deduce-std-explicit] An ordinary (non-std) tree is not held to total

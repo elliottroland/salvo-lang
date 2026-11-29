@@ -23,11 +23,19 @@ use salvo_syntax::messages::Message;
 
 mod actors;
 mod body;
+mod bundle;
 mod decls;
+mod derived_names;
+mod generic_proj;
+mod mixed;
 mod paths;
+mod placed;
 mod repoint;
+mod rooted;
 mod send;
 mod skeleton;
+mod slots;
+mod views;
 
 
 
@@ -70,6 +78,7 @@ fn run(
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    let slotted = slots::read_slots(&mut ir, &|s| symbols.key_of_id(s.id).unwrap_or(&s.name).to_string());
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     PLAIN_EFFECTS.with(|p| *p.borrow_mut() = symbols.effects.iter().filter(|(_, e)| !e.is_actor).map(|(k, _)| k.to_string()).collect());
@@ -96,6 +105,7 @@ fn run(
         erased: &erased,
         abi,
         ir: &ir,
+        slotted: &slotted,
         fn_names: &fn_names,
         prefixes,
         union_sizes: BTreeSet::new(),
@@ -111,8 +121,14 @@ fn run(
         paths: HashMap::new(),
         path_enums: Vec::new(),
         path_pairs: Vec::new(),
-        needs_walk: false,
+        needs_proj: false,
         send_bounds: HashMap::new(),
+        keeps_fn_params: std::cell::RefCell::new(None),
+        view_writes: HashSet::new(),
+        view_ret_steps: HashMap::new(),
+        view_structs: HashSet::new(),
+        view_root_structs: HashSet::new(),
+        root_enums: HashSet::new(),
     };
     for m in &ir.modules {
         for d in &m.decls {
@@ -121,6 +137,12 @@ fn run(
                 shared.statics.entry(m.path.clone()).or_default().insert(st.local.0.clone());
             }
         }
+    }
+    // [rs-derived-names] The host traits' names against the program's
+    // types; emission only, as on Kotlin (a skeleton names no type).
+    if !skeletons {
+        let clashes = derived_names::clashes(&shared, &ir);
+        shared.errors.extend(clashes);
     }
     // [rs-proj-struct] A struct holding a `proj` field (or a struct that
     // does) carries its source's lifetime.
@@ -133,7 +155,8 @@ fn run(
                     if shared.borrowing.contains(&key) {
                         continue;
                     }
-                    if s.fields.iter().any(|f| shared.holds_proj(&f.ty)) {
+                    // [rs-view] A writable view's fields are positions, no borrow.
+                    if s.fields.iter().any(|f| !views::writable_proj(&f.ty) && shared.holds_proj(&f.ty)) {
                         shared.borrowing.insert(key);
                         grew = true;
                     }
@@ -144,7 +167,36 @@ fn run(
             break;
         }
     }
+    // [rs-view] The writable views: structs holding a `Mut … in d` field,
+    // and structs holding a view (a view of the same root).
+    loop {
+        let mut grew = false;
+        for m in &ir.modules {
+            for d in &m.decls {
+                if let Decl::Struct(s) = d {
+                    let key = shared.key_of(&s.id, &s.name);
+                    if shared.view_structs.contains(&key) {
+                        continue;
+                    }
+                    if s.fields.iter().any(|f| views::writable_proj(&f.ty) || shared.view_in(&salvo_core::ir::build::refs::storage(&f.ty)).is_some()) {
+                        shared.view_structs.insert(key);
+                        shared.view_structs.insert(s.name.clone());
+                        grew = true;
+                    }
+                }
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
     shared.send_bounds = send::compute(&shared.decls);
+    shared.view_writes = views::compute_view_writes(&shared);
+    shared.view_ret_steps = views::compute_view_ret_steps(&shared);
+    shared.view_root_structs = views::compute_view_root_structs(&shared);
+    if !shared.view_root_structs.is_empty() {
+        shared.needs_seq = true;
+    }
     shared.compute_paths();
     if skeletons {
         let mut files = Vec::new();
@@ -407,6 +459,12 @@ fn run(
         }
     }
     if errors.is_empty() {
+        // [backend-derived-names] A module emitted where a runtime file is
+        // names the module; any other clash is the compiler's own.
+        let clashes = salvo_backend::derived_names::module_file_clashes(program, &files, ir.modules.iter().map(|m| &m.path), "rs");
+        if !clashes.is_empty() {
+            return Err(clashes);
+        }
         salvo_backend::emit_util::no_duplicate_paths(&files)?;
         Ok((files, warnings))
     } else {
@@ -423,6 +481,9 @@ pub(crate) struct Shared<'p> {
     pub erased: &'p salvo_core::Erased,
     pub abi: bool,
     pub ir: &'p IrProgram,
+    /// [proj-root-slot] The signatures with their slots, which `ir::sig`
+    /// reads (`slots::read_slots` read them out of `ir`'s).
+    pub slotted: &'p slots::Slotted,
     pub fn_names: &'p salvo_core::naming::FnNames,
     /// Per module: the path prefix of its items (`crate::std_core_list::`).
     pub prefixes: HashMap<ModulePath, String>,
@@ -437,19 +498,36 @@ pub(crate) struct Shared<'p> {
     pub platform_hosts: BTreeSet<ModulePath>,
     /// [rs-proj-struct] struct keys carrying a lifetime.
     pub borrowing: HashSet<String>,
+    /// [rs-view] The writable view structs, by key and by name.
+    pub view_structs: HashSet<String>,
     /// [mod-use] Per module, its statics' locals.
     pub statics: HashMap<ModulePath, HashSet<String>>,
     /// [rs-path] Path types by (container, element).
     pub paths: HashMap<(String, String), Result<paths::PathTy, Message>>,
     /// [rs-path] The generated path enums, declared with their home module.
     pub path_enums: Vec<paths::PathTy>,
-    /// [rs-path] The concrete (container, element) pairs, for `Walk` impls.
+    /// [rs-path] The concrete (container, element) pairs, for `Proj` impls.
     pub path_pairs: Vec<(Ty, Ty, paths::PathTy)>,
     /// [rs-path] Whether some fn is generic over a handle's container.
-    pub needs_walk: bool,
+    pub needs_proj: bool,
     /// [rs-fn-field-send] Per generic fn, the type parameters a closure it
     /// keeps (or one a callee keeps) needs `Send + Sync + 'static`.
     pub send_bounds: HashMap<DeclId, HashSet<String>>,
+    /// [rs-fn-field] The fns whose body hands one of their fn parameters
+    /// to something keeping it past the call: a whole-program fixpoint,
+    /// computed at the first question (`decls::hands_on_a_fn_param`).
+    pub keeps_fn_params: std::cell::RefCell<Option<HashSet<DeclId>>>,
+    /// [rs-view] The view parameters whose root comes alongside `&mut`.
+    pub view_writes: HashSet<(DeclId, usize)>,
+    /// [rs-view] Per fn answering a view over a field of its root, per root
+    /// slot, the field path from the parameter to that place.
+    pub view_ret_steps: HashMap<DeclId, Vec<Vec<String>>>,
+    /// [rs-view] The view structs some fn answers over a field of its root:
+    /// each carries, per root slot, the path from the parameter its result
+    /// names to the root (`__root{k}_`, a `crate::seq::Root`).
+    pub view_root_structs: HashSet<String>,
+    /// [rs-view] The path enums a view's carried path is erased from.
+    pub root_enums: HashSet<String>,
 }
 
 impl<'p> Shared<'p> {
@@ -458,14 +536,24 @@ impl<'p> Shared<'p> {
         self.symbols.key_of_id(*id).unwrap_or(name).to_string()
     }
 
+    /// [struct-field-canbe-mut] Whether a value of this type holds a field
+    /// declared `Mut` (not a view's projection field), at any depth through
+    /// fields, type arguments, optionals, unions, tuples and arrays: what a
+    /// write through a read-only value of it may reach, so it is borrowed
+    /// mutably.
+    pub fn holds_mut_field(&self, t: &Ty) -> bool {
+        salvo_core::ir::mut_fields::holds_mut_field(t, &|n| self.struct_decl(n).map(|s| s.fields.iter().map(|f| f.ty.clone()).collect()))
+    }
+
     /// Whether a value of this type holds a borrow (`proj`/`ref` anywhere
     /// but under a fn type, or a borrowing struct).
     pub fn holds_proj(&self, t: &Ty) -> bool {
         match t {
             Ty::Qualified { quals, base } => (quals.iter().any(|q| salvo_core::types::is_proj_name(&q.name)) && !is_copy_ty(base)) || self.holds_proj(base),
-            Ty::Named { name, args } => self.borrowing.contains(name) || args.iter().any(|a| self.holds_proj(a)),
+            Ty::Named { name, args, .. } => self.borrowing.contains(name) || args.iter().any(|a| self.holds_proj(a)),
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.holds_proj(a)),
             Ty::Array(e) => self.holds_proj(e),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
@@ -547,9 +635,10 @@ impl<'p> Shared<'p> {
     pub fn unalias(&self, t: &Ty) -> Ty {
         let (quals, base) = match t {
             Ty::Qualified { quals, base } => (quals.clone(), (**base).clone()),
+            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => (Vec::new(), other.clone()),
             other => (Vec::new(), other.clone()),
         };
-        if let Ty::Named { name, args } = &base {
+        if let Ty::Named { name, args, .. } = &base {
             if let Some(alias) = self.symbols.type_aliases.get(name.as_str()) {
                 if let Some(target) = alias.alias.as_ref() {
                     let subst: HashMap<String, Ty> = alias.generics.iter().map(|g| g.name.clone()).zip(args.iter().cloned()).collect();
@@ -573,6 +662,12 @@ impl<'p> Shared<'p> {
                 // A mutated one borrows each arm mutably.
                 if let Some(t) = self.kept_union(&ty, p) {
                     return salvo_core::ir::Param { ty: t, mode: salvo_core::ir::PassMode::Moved, ..p.clone() };
+                }
+                // [rs-view] A view is its positions, which writing through
+                // it does not change: lent mutably, only its root (alongside)
+                // is borrowed `&mut`, and the view itself is read.
+                if p.mode == salvo_core::ir::PassMode::LentMut && self.view_in(&ty).is_some() && !ty.quals().iter().any(|q| q.name == "Mut") {
+                    return salvo_core::ir::Param { ty, mode: salvo_core::ir::PassMode::Lent, ..p.clone() };
                 }
                 salvo_core::ir::Param { ty, ..p.clone() }
             })
@@ -609,13 +704,14 @@ impl<'p> Shared<'p> {
     pub fn fn_ty_lends_mut(&self, t: &Ty) -> bool {
         match self.unalias(t).strip_quals() {
             Ty::Fn { ret, .. } => salvo_core::ir::build::refs::has_ref(ret),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
             _ => false,
         }
     }
 
-    /// [rs-path] Whether a fn mints a handle: its result has a `ref` arm,
+    /// [rs-path] Whether a fn is a locator: its result has a position arm,
     /// `Mut` or not (a handle's permission follows its element's kind).
-    pub fn is_mint(&self, f: &FnDecl) -> bool {
+    pub fn is_locator(&self, f: &FnDecl) -> bool {
         salvo_core::ir::build::refs::has_ref(&f.ret)
     }
 
@@ -652,6 +748,43 @@ impl<'p> Shared<'p> {
         Some((runtime, once))
     }
 
+    /// [rs-host-abi] Whether the platform fn `f`'s type parameter `v` is
+    /// bound `Send + 'static` for its host rather than as a Salvo fn's: one
+    /// of std's runtime's, whose values it holds across threads. Any other
+    /// host's `T canbe linear` is a Salvo fn's (no bound at all).
+    pub fn host_static(&self, f: &FnDecl, v: &str) -> bool {
+        if f.kind != salvo_core::ir::FnKind::Platform || f.type_params.iter().all(|t| t.name != v || t.effect) {
+            return false;
+        }
+        let Some(file) = self.program.files.iter().find(|x| x.module == *f.id.module()) else { return false };
+        file.is_std && file.module.is_std_internal()
+    }
+
+    /// [rs-host-abi] Whether `t` holds a projection of a concrete type
+    /// below its top level (`List<Player in ?r>`, a tuple's element): a
+    /// projection over one of `vars` is an opaque element, and a top-level
+    /// projection parameter is materialized at the call.
+    pub fn concrete_proj_inside(&self, t: &Ty, vars: &[String], inside: bool) -> bool {
+        let t = self.unalias(t);
+        if inside && t.is_proj() {
+            let over_var = match salvo_core::ir::build::refs::storage(&t) {
+                Ty::Var(v) => vars.contains(&v),
+                Ty::Named { name, args, .. } => args.is_empty() && vars.contains(&name),
+                _ => false,
+            };
+            if !over_var {
+                return true;
+            }
+        }
+        match t.strip_quals() {
+            Ty::Named { args, .. } => args.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
+            Ty::Array(e) => self.concrete_proj_inside(e, vars, true),
+            Ty::Tuple(xs) => xs.iter().any(|a| self.concrete_proj_inside(a, vars, true)),
+            Ty::Union(xs) => xs.iter().any(|a| self.concrete_proj_inside(a, vars, inside)),
+            _ => false,
+        }
+    }
+
     /// [fn-once] Whether a fn's `i`th parameter is a `once` fn.
     pub fn once_param(&self, f: &FnDecl, i: usize) -> bool {
         if i < f.effect_params {
@@ -660,6 +793,22 @@ impl<'p> Shared<'p> {
         let Some(af) = self.ast_fn(&f.id) else { return false };
         let Some(ap) = af.params.iter().filter(|p| !p.implicit).nth(i - f.effect_params) else { return false };
         matches!(&ap.ty, salvo_syntax::ast::Type::QualifiedGroup { qualifiers, base, .. } if qualifiers.iter().any(|q| q.name.name == "once") && matches!(base.as_ref(), salvo_syntax::ast::Type::Fn { .. }))
+    }
+
+    /// [proj-root-slot] `f`'s type parameters its signature writes a slot
+    /// over (`T in ?r`, `It(?i)`; `ir::sig::slot_over`), effect
+    /// variables aside, in declaration order.
+    /// [proj-root-slot] [rs-slot-root] Whether a slot of `f`'s is written
+    /// right over its type variable `var`: a `T in ?r`, an `It(?i)`, or a
+    /// struct's handed root over it.
+    pub fn slot_over_var(&self, f: &FnDecl, var: &str) -> bool {
+        salvo_core::ir::sig::slot_over(self.slotted.of_fn(f), var) || self.slotted.handed_vars(f).iter().any(|v| v == var)
+    }
+
+    pub fn slotted_vars<'a>(&'a self, f: &'a FnDecl) -> Vec<&'a str> {
+        let sig = self.slotted.of_fn(f);
+        let handed = self.slotted.handed_vars(f);
+        f.type_params.iter().filter(|t| !t.effect && (salvo_core::ir::sig::slot_over(sig, &t.name) || handed.contains(&t.name))).map(|t| t.name.as_str()).collect()
     }
 
     /// The parameter a fn's result borrows from.
@@ -687,7 +836,7 @@ impl<'p> Shared<'p> {
     }
 
     /// The parameter (an index into the member's own) a lending member's
-    /// result borrows from: the one `proj(…)` names, else the first borrowed.
+    /// result borrows from: the one `in …` names, else the first borrowed.
     pub fn member_lend_param(&self, m: &salvo_core::ir::Member) -> Option<usize> {
         let mut names = Vec::new();
         decls::proj_sources(&m.ret, &mut names);
@@ -722,7 +871,7 @@ fn host_imports(body: &str) -> String {
             continue;
         }
         let (m, name) = (parts[0], parts[1]);
-        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "unions" | "scheduler" | "wire" | "seq" | "strings" | "hosttime" | "hoststreams") {
+        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "unions" | "scheduler" | "wire" | "seq" | "strings" | "index" | "hosttime" | "hoststreams") {
             continue;
         }
         if !name.chars().next().is_some_and(|c| c.is_alphabetic()) {
@@ -750,17 +899,18 @@ fn host_imports(body: &str) -> String {
 
 pub(crate) fn mentions_var(t: &Ty, v: &str) -> bool {
     match t {
-        Ty::Var(x) => x == v,
-        Ty::Named { name, args } => (args.is_empty() && name == v) || args.iter().any(|a| mentions_var(a, v)),
+        Ty::Var(x) | Ty::RootedVar { name: x, .. } => x == v,
+        Ty::Named { name, args, .. } => (args.is_empty() && name == v) || args.iter().any(|a| mentions_var(a, v)),
         Ty::Qualified { base, .. } => mentions_var(base, v),
         Ty::Union(a) | Ty::Tuple(a) => a.iter().any(|x| mentions_var(x, v)),
         Ty::Array(e) => mentions_var(e, v),
         Ty::Fn { params, ret, .. } => params.iter().any(|x| mentions_var(x, v)) || mentions_var(ret, v),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
         _ => false,
     }
 }
 
-/// [rs-proj-generic] `proj T`/`ref T` over a type variable, as a
+/// [rs-proj-generic] `T in _`/`ref T` over a type variable, as a
 /// container's element, is `T`: the instantiation carries the borrow —
 /// except over a variable in `held`, which a source parameter of the fn
 /// being rendered holds, so the borrow is the definition's.
@@ -769,14 +919,15 @@ pub(crate) fn strip_nested_var_proj_in(t: &Ty, nested: bool, generics: &HashSet<
     match t {
         Ty::Qualified { quals, base } => {
             let b = strip_nested_var_proj(base, nested);
-            let var = matches!(&b, Ty::Var(v) if !held.contains(v)) || matches!(&b, Ty::Named { name, args } if args.is_empty() && generics.contains(name) && !held.contains(name));
+            let var = matches!(&b, Ty::Var(v) if !held.contains(v)) || matches!(&b, Ty::Named { name, args, .. } if args.is_empty() && generics.contains(name) && !held.contains(name));
             let q: Vec<salvo_core::types::Qual> = quals.iter().filter(|q| !(nested && var && salvo_core::types::is_proj_name(&q.name))).cloned().collect();
             b.qualify(q)
         }
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| strip_nested_var_proj(a, true)).collect() },
+        Ty::Named { .. } => t.map_args(|a| strip_nested_var_proj(a, true)),
         Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_nested_var_proj(x, nested)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_nested_var_proj(x, true)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_nested_var_proj(e, true))),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -787,17 +938,19 @@ pub(crate) fn strip_plain_proj(t: &Ty, vars: &HashSet<String>) -> Ty {
         Ty::Qualified { quals, base } => {
             let b = strip_plain_proj(base, vars);
             let plain = match &b {
-                Ty::Var(v) => vars.contains(v),
-                Ty::Named { name, args } => args.is_empty() && vars.contains(name),
+                Ty::Var(v) | Ty::RootedVar { name: v, .. } => vars.contains(v),
+                Ty::Named { name, args, .. } => args.is_empty() && vars.contains(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => false,
                 _ => false,
             };
             let q: Vec<salvo_core::types::Qual> = quals.iter().filter(|q| !(plain && salvo_core::types::is_proj_name(&q.name))).cloned().collect();
             b.qualify(q)
         }
-        Ty::Named { name, args } => Ty::Named { name: name.clone(), args: args.iter().map(|a| strip_plain_proj(a, vars)).collect() },
+        Ty::Named { .. } => t.map_args(|a| strip_plain_proj(a, vars)),
         Ty::Union(a) => Ty::Union(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Tuple(a) => Ty::Tuple(a.iter().map(|x| strip_plain_proj(x, vars)).collect()),
         Ty::Array(e) => Ty::Array(Box::new(strip_plain_proj(e, vars))),
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
     }
 }
@@ -808,18 +961,31 @@ thread_local! {
     static PLAIN_EFFECTS: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
 }
 
+/// [rs-str-borrow] Whether `t` is a read-only string, owned or borrowed:
+/// one a borrow renders `&str`, so its owned copy is `.to_string()`, not
+/// `.clone()` (which copies the reference).
+pub(crate) fn is_str(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "Str" && args.is_empty()) && !decls::ty_carries_mut(t)
+}
+
+/// Whether `t` is a string, `Mut` or not: a `String` when owned.
+pub(crate) fn is_str_base(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Named { name, args, .. } if name == "Str" && args.is_empty())
+}
+
 pub(crate) fn is_copy_ty(t: &Ty) -> bool {
     match t.strip_quals() {
         // [copy-scalar-free] The Copy scalars, and a pool's index.
-        Ty::Named { name, args } if args.is_empty() => salvo_syntax::is_copy_scalar_name(name) || name == "Pool",
+        Ty::Named { name, args, .. } if args.is_empty() => salvo_syntax::is_copy_scalar_name(name) || name == "Pool",
         // [runtime-handles] an actor's addr is a scheduler index.
-        Ty::Named { name, args } if name == "Eff" => !matches!(args.first().map(|a| a.strip_quals()), Some(Ty::Named { name: e, .. }) if PLAIN_EFFECTS.with(|p| p.borrow().contains(e))),
+        Ty::Named { name, args, .. } if name == "Eff" => !matches!(args.first().map(|a| a.strip_quals()), Some(Ty::Named { name: e, .. }) if PLAIN_EFFECTS.with(|p| p.borrow().contains(e))),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
 
 /// Whether `t` carries a projection qualifier at its top level — either
-/// flavour, `proj` or `ref` [proj-type] [ref-handle]. Most call sites ask
+/// flavour, `proj` or `ref` [proj-type] [proj-handle]. Most call sites ask
 /// only "is this a borrow of a source?", for which both answer yes; the
 /// handle-specific sites use [`is_ref`] instead.
 pub(crate) fn is_proj(t: &Ty) -> bool {
@@ -828,7 +994,7 @@ pub(crate) fn is_proj(t: &Ty) -> bool {
 
 /// Whether `t` is a **`ref` handle** at its top level — the container-named
 /// projection that may be a mutable element handle when it also carries
-/// `Mut` [ref-handle]. A plain `proj` is a read-only view's borrow and
+/// `Mut` [proj-handle]. A plain `proj` is a read-only view's borrow and
 /// never a handle; only `ref` is.
 pub(crate) fn is_ref(t: &Ty) -> bool {
     t.quals().iter().any(|q| q.name == "ref") && !is_copy_ty(t)
@@ -857,7 +1023,13 @@ pub(crate) fn is_mut(t: &Ty) -> bool {
     t.quals().iter().any(|q| q.name == "Mut")
 }
 
-/// [ref-handle] Whether a borrow of `t` is a **mutable** borrow: `t`
+/// [rs-elem-mut] Whether a projection's element carries `Mut`, on the value
+/// itself or on a value arm of an optional one: what may be written through.
+pub(crate) fn elem_mut(t: &Ty) -> bool {
+    is_mut(t) || salvo_core::types::spread_union_quals(t).value_arms().iter().any(|a| is_mut(a))
+}
+
+/// [proj-handle] Whether a borrow of `t` is a **mutable** borrow: `t`
 /// carries `Mut` and is not a plain read-only `proj` (where the `Mut` only
 /// rides along as part of the element type, rendered `&T`). A `ref` carrying
 /// `Mut` is the mutable handle.
@@ -880,6 +1052,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     pub fn error(&mut self, msg: Message) {
         self.s.errors.push(format!("{}: {}", self.module.file_name, salvo_syntax::messages::rendered(&msg)));
+    }
+
+    /// [backend-never-wrong] A refusal at the node it is about: `file:line:col`.
+    pub fn error_at(&mut self, span: salvo_syntax::Span, msg: Message) {
+        let at = match self.s.program.files.iter().position(|f| f.module == self.module.path) {
+            Some(i) => {
+                let (at, span) = salvo_core::origin::landing(&self.s.program.modules, i, span);
+                let (line, col) = salvo_syntax::span::span_line_col(&self.s.program.files[at].content, span);
+                format!("{}:{line}:{col}", self.module.file_name)
+            }
+            None => self.module.file_name.clone(),
+        };
+        self.s.errors.push(format!("{at}: {}", salvo_syntax::messages::rendered(&msg)));
     }
 
     fn module_with(mut self, keep: Option<&BTreeSet<String>>) -> String {
@@ -918,7 +1103,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-path] The path enums of the handles into this module's types.
         if keep.is_none() {
             body.push_str(&self.path_enums());
-            body.push_str(&self.walk_impls());
+            body.push_str(&self.proj_impls());
         }
         format!("{}{body}", host_imports(&body))
     }
@@ -942,7 +1127,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     },
                     _ => String::new(),
                 };
-                rs_ident(&format!("{q}_{}", f.name.name))
+                rs_ident(&salvo_backend::names::generated(&format!("{q}_{}", f.name.name)))
             }
             None => rs_ident(&self.s.ir.ref_name(id)),
         }

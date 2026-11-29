@@ -226,7 +226,7 @@ export fn map_not_null<T, U>(g: Gen<T>, f: (value: T) -> U?) [] -> Gen<U> => !g,
 // let g: Gen<Int> = one_of(map(low, (n) -> n + 0), map(high, (n) -> n + 0))
 // ```
 // @compilerrules [prop-gen]
-export fn one_of<T>(...gs: Gen<T>[]) [] -> Gen<T> => !gs {
+export fn one_of<T>(...gs: Array<Gen<T>>) [] -> Gen<T> => !gs {
     let n = size(gs)
     return Gen<T> { run: (rng: Mut Rng) -> gs[choose(rng, n)].run(rng) }
 }
@@ -234,7 +234,7 @@ export fn one_of<T>(...gs: Gen<T>[]) [] -> Gen<T> => !gs {
 // One of [gs], chosen by weight, then drawn from: `weighted((9, common),
 // (1, rare))` takes `common` nine times in ten. The first for a zero draw.
 // @compilerrules [prop-gen]
-export fn weighted<T>(...gs: (Int, Gen<T>)[]) [] -> Gen<T> => !gs {
+export fn weighted<T>(...gs: Array<(Int, Gen<T>)>) [] -> Gen<T> => !gs {
     let total = 0
     let i = 0
     while i < size(gs) {

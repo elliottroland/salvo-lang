@@ -11,7 +11,11 @@ typealias MutSortedSet<T> = SalvoSortedSet<T>
 typealias SortedMap<K, V> = SalvoSortedMap<K, V>
 typealias MutSortedMap<K, V> = SalvoSortedMap<K, V>
 
-/** Where [x] is in [items], or `-(insertion point) - 1`, as `binarySearch` answers. */
+/**
+ * Where [x] is in [items], or `-(insertion point) - 1`, as `binarySearch` answers.
+ * The Rust `bisect` probes the same elements in the same order, so an ordering
+ * that is no total order (a `NaN` ties with everything) agrees [backend-parity].
+ */
 @PublishedApi internal inline fun <T> bisect(items: List<T>, x: T, cmp: (T, T) -> Int): Int {
     var lo = 0
     var hi = items.size - 1
@@ -99,7 +103,7 @@ fun canonicalCompare(a: Any?, b: Any?): Int {
 
 /** [platform-value-type] For host code: a sorted set under the canonical ordering. */
 fun <T> canonicalSortedSet(elems: Iterable<T>): SalvoSortedSet<T> =
-    Mut_SortedSet((elems.toList() as List<Any?>).toTypedArray() as Array<T>, ::canonicalCompare)
+    Mut_SortedSet(elems.toList(), ::canonicalCompare)
 
 /** [platform-value-type] For host code: a sorted map under the canonical ordering. */
 fun <K, V> canonicalSortedMap(entries: Iterable<Pair<K, V>>): SalvoSortedMap<K, V> {
@@ -108,15 +112,13 @@ fun <K, V> canonicalSortedMap(entries: Iterable<Pair<K, V>>): SalvoSortedMap<K, 
     return m
 }
 
-// [platform-iterable] The host's loops: a set's elements and a map's keys.
-fun <T> eachSortedSet(set: SortedSet<T>): Iterable<T> = set
+// [platform-iterable] The host's loop over a set's elements, in order.
+fun <T> each(set: SortedSet<T>): Iterable<T> = set
 
-fun <K, V> eachSortedMap(map: SortedMap<K, V>): Iterable<K> = map.keys
-
-inline fun <T> SortedSet(elems: Array<T>, cmp: (T, T) -> Int): SortedSet<T> = Mut_SortedSet(elems, cmp)
+inline fun <T> SortedSet(elems: List<T>, cmp: (T, T) -> Int): SortedSet<T> = Mut_SortedSet(elems, cmp)
 
 // A repeated member: the last wins, in the place they share.
-inline fun <T> Mut_SortedSet(elems: Array<T>, cmp: (T, T) -> Int): MutSortedSet<T> {
+inline fun <T> Mut_SortedSet(elems: List<T>, cmp: (T, T) -> Int): MutSortedSet<T> {
     val s = SalvoSortedSet(ArrayList<T>(elems.size))
     for (e in elems) {
         val i = bisect(s.items, e, cmp)
@@ -149,9 +151,9 @@ fun <T> max(set: SortedSet<T>): T? = set.items.lastOrNull()
 
 fun <T> toList(set: SortedSet<T>): MutableList<T> = ArrayList(set.items)
 
-inline fun <K, V> SortedMap(entries: Array<Pair<K, V>>, cmp: (K, K) -> Int): SortedMap<K, V> = Mut_SortedMap(entries, cmp)
+inline fun <K, V> SortedMap(entries: List<Pair<K, V>>, cmp: (K, K) -> Int): SortedMap<K, V> = Mut_SortedMap(entries, cmp)
 
-inline fun <K, V> Mut_SortedMap(entries: Array<Pair<K, V>>, cmp: (K, K) -> Int): MutSortedMap<K, V> {
+inline fun <K, V> Mut_SortedMap(entries: List<Pair<K, V>>, cmp: (K, K) -> Int): MutSortedMap<K, V> {
     val m = SalvoSortedMap(ArrayList<K>(entries.size), ArrayList<V>(entries.size))
     for ((k, v) in entries) m.store(k, v, cmp)
     return m
@@ -181,4 +183,10 @@ fun <K, V> firstKey(map: SortedMap<K, V>): K? = map.keys.firstOrNull()
 
 fun <K, V> lastKey(map: SortedMap<K, V>): K? = map.keys.lastOrNull()
 
-fun <K, V> keys(map: SortedMap<K, V>): MutableList<K> = ArrayList(map.keys)
+fun <K, V> keyList(map: SortedMap<K, V>): MutableList<K> = ArrayList(map.keys)
+
+// [col-map-iter] The entry at a position, `0 <= at < mapSize(map)`: what
+// `iter` walks.
+fun <K, V> keyAt(map: SortedMap<K, V>, at: Int): K = map.keys[at]
+
+fun <K, V> valueAt(map: SortedMap<K, V>, at: Int): V = map.values[at]

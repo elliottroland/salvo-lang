@@ -96,14 +96,14 @@ makes type-directed lowering possible where one generic template could not
 express it. The standard library's `copy` is the canonical example:
 
 ```salvo
-intrinsic fn copy<T>(value: proj T) -> T => value
+intrinsic fn copy<T>(value: T in ?root) -> T => value
 ```
 
 A backend that does not implement an intrinsic fn, or cannot lower it for a
 particular argument type, reports a compile-time error, never wrong code.
 
 What stays intrinsic is what a host function cannot express: `copy`, the
-operations on arrays (`size`, `get` and `first` on a `T[]`), the arithmetic of
+operations on arrays (`size`, `get` and `first` on an `Array<T>`), the arithmetic of
 the scalar types, and the lowering of list literals and spreads. The
 standard library's collections and strings (`List`, `Str`, `Bytes`, `Map`,
 `Set`, …) are `platform type`s instead, and their operations (`add`, `get`,
@@ -212,7 +212,11 @@ promised would not come.
 
 Unions keep their positional representation (`Union2.U1(x)` in Kotlin,
 `Union2::U1(x)` in Rust), and the compiler adds **factories** so host code
-need not count arms. A named union gets one per arm
+need not count arms. The wrapper types are named `Union2`, `Union3`, … on
+both backends; a host file reaches them through its own imports (`import
+salvo.*` in Kotlin, `use crate::unions::*` in Rust). The generated code
+names them by their full path (`salvo.Union2`, `crate::unions::Union2`), so
+a program may declare its own `Union2` without meeting them. A named union gets one per arm
 (`FsErrors.notFound(NotFound(path))` in Kotlin, `FsError::not_found(…)` in
 Rust), and the union a platform fn or member returns or replies with gets an
 object named after it: `ReadToStr.err(FsErrors.notFound(NotFound(path)))`. A
@@ -393,14 +397,20 @@ pub fn shout(g: &Greeting) -> String {
 }
 ```
 
-The program calls a generated wrapper (`shoutPlatform` / `shout_platform`),
+The program calls a generated wrapper (`shoutPlatform_` / `shout_platform_`),
 which calls the implementation; the wrapper is where the boundary checks run
 ([What the boundary checks](#what-the-boundary-checks)).
 
 A platform fn takes no implicit parameters and declares no effects, and two
 platform fns may not overload each other (a platform fn may share its name
 with ordinary fns). It may have type parameters, which are opaque to the host:
-the host may store a `T`, move it and hand it back, and nothing more.
+the host may store a `T`, move it, clone it (unless it says `canbe
+linear`), hand it back and drop it, and otherwise reach it only through the
+callbacks it is given. The backend calls it as it would call a Salvo
+function of the same signature, so a `T` may be a projection; how that
+works, callbacks and locators included, is in
+[Platform functions](Projections.md#platform-functions) on the Projections
+page.
 
 ### Function values
 
@@ -438,6 +448,17 @@ How each backend spells Salvo's constructs. The backend specifications
 (`BACKEND_SPEC.kotlin.md`, `BACKEND_SPEC.rust.md` in the repository) have the
 full rules.
 
+Some names the backends write are derived from yours: the interface or trait
+a host implements for an effect `Clock` is `ClockPlatform` (Rust adds
+`ClockPlatformSync` for a `threadsafe` handler), Kotlin compiles the top-level
+functions of `main.sv` into a class `MainKt`, and a module's file is named
+after its path. When one of these would meet a name of yours, the build stops
+with an error at your declaration, before the target's compiler runs: a type
+`ClockPlatform` in the module that declares `Clock`, a type `MainKt` in
+`main.sv` (on Kotlin), or a module named like a file the runtime ships
+(`wire`). Rename yours. `salvo analyze` and the editor do not report these,
+since they run no backend.
+
 ### Kotlin
 
 * Generated Kotlin uses Kotlin's naming: every function, member, parameter,
@@ -455,7 +476,7 @@ full rules.
   interfaces. The effects a function declares are its first parameters, typed
   by the interfaces, and every use of an effect in the body is a call on the
   relevant parameter. A `use` of a stateful handler wraps it in the effect's
-  lock wrapper (`__Mon_E`), so it is safe to hand to a spawn; a stateless one
+  lock wrapper (`__Mon_E_`), so it is safe to hand to a spawn; a stateless one
   binds raw. A dependent handler takes its dependencies as trailing
   constructor parameters.
 * `Mut Str` maps to `StringBuilder`, which (unlike `MutableList<T>`) is *not*
@@ -485,12 +506,12 @@ full rules.
   Salvo, so the move is always legal. Copy scalar types are always passed by
   value.
 * Every effect `E` is a **handle** struct of that name, with `&self` members
-  dispatching either to an `Arc<dyn __Stateless_E>` (a stateless handler, no
-  lock) or an `Arc<Mutex<dyn __Stateful_E>>` (a stateful one); handlers
+  dispatching either to an `Arc<dyn __Stateless_E_>` (a stateless handler, no
+  lock) or an `Arc<Mutex<dyn __Stateful_E_>>` (a stateful one); handlers
   implement one of the two traits by their statefulness. Every binding is a
   handle: `use` makes `let e = E::shared(H::new(…))` or `E::locked(…)`, a fn
   declaring `[A, B]` takes `a: &A, b: &B`, a dependent handler holds
-  `__dep_E: E` fields, and a spawn or a task clones the handles it inherits.
+  `__dep_E_: E` fields, and a spawn or a task clones the handles it inherits.
 * `Str` and `Mut Str` are both `String`, so dropping a `Mut` emits nothing.
   String indexes are *characters*, not bytes, on both backends, so the
   lowerings convert where Rust counts bytes.

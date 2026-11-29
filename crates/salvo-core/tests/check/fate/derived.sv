@@ -94,7 +94,7 @@ struct Person {
 }
 
 // The loop assignment links `longest` through `person` to `persons`.
-fn longest_name(persons: Person[]) -> Str => persons {
+fn longest_name(persons: Array<Person>) -> Str => persons {
     let longest = ""
     for person in persons {
         if size(longest) < size(person.name) {
@@ -128,7 +128,7 @@ struct Person {
     name: Str
 }
 
-fn longest_name(persons: Person[]) -> Str => persons {
+fn longest_name(persons: Array<Person>) -> Str => persons {
     let longest = ""
     for person in persons {
         if size(longest) < size(person.name) {
@@ -165,25 +165,34 @@ fn pick(a: List<Int>, cond: Bool) -> List<Int> => a {
 }
 
 //--- fate_mut_projection_arguments_keep_a_handle_but_refuse_derived_mutation
-// [deduce-field] Rung ⑤ v2 (2026-09-25): a contents mutation through a
-// projection leaves a *handle to the same field* standing — `t` names the
-// very list `add` grew, and both backends see it (Rust re-materializes the
-// place, Kotlin holds the object), which is what the historical `diverged`
-// case needed. What still refuses: mutating through a *derived* variable,
-// which is an error like any mutation of one.
+// [deduce-field] A contents mutation through the owner ends a binding of
+// the same field (`kept`): every write through the owner ends what views the
+// place. What also refuses: mutating through a *derived* variable,
+// which is an error like any mutation of one — except into a field declared
+// `Mut`, which stays writable inside a read-only value
+// [struct-field-canbe-mut].
 struct Holder {
     tags: Mut List<Int>
 }
 
-// `kept` is clean.
+struct Bag canbe Mut {
+    tags: List<Int> canbe Mut
+}
+
 fn kept() -> Int {
     let h = Holder {tags: Mut List(1)}
     let t = h.tags
     add(h.tags, 2)
+    //~ error[fate-poison:shared-root]
     return size(t)
 }
 
-fn mutate_through_derived(other: Holder) -> None => other {
+fn mutate_a_mut_field_through_derived(other: Holder) -> None => other {
+    let h = other
+    add(h.tags, 2)
+}
+
+fn mutate_through_derived(other: Mut Bag) -> None => other {
     let h = other
     //~ error[fate-derived-readonly:shares-fate]
     add(h.tags, 2)

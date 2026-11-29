@@ -37,13 +37,41 @@ fn no_text_form(o: Opaque) -> None => o {
     let _s = "${o}"
 }
 
-// [interp-union] A union is interpolated by the `to_str` of the arm it holds,
-// so every arm needs a text form: the scalars and `Str` have one, a struct
-// needs a `to_str` of its own, and the error names the arm.
+// [interp-to-str] [call-union-arms] An interpolated part is the call
+// `to_str(part)`: a union no `to_str` takes whole is dispatched over its
+// arms, so every arm needs a `to_str` (the scalars and `Str` have one), and
+// the refusal names the arms that have none.
 struct Bare { n: Int }
 
 fn union_arm_without_text(u: Int | Bare) -> None => u {
-    //~ error[interp-union:arm-no-text]
+    //~ error[call-union-arms:unresolved]
+    let _s = "${u}"
+}
+
+// [call-union-arms] [implicit-resolve] An implicit over a union that no
+// candidate takes whole is filled arm by arm, so its refusal names the arms
+// too: at `println`'s `?to_str`, and nested, at a list's element.
+fn implicit_arm_without_text(u: Int | Bare, xs: List<Int | Bare>) [Console] -> None => u, xs {
+    //~ error[call-union-arms:unresolved]
+    println(u)
+    //~ error[call-union-arms:unresolved]
+    println("${xs}")
+    //~ error[implicit-recursive:incomplete]
+    println(xs)
+}
+
+// [call-union-arms] [implicit-recursive] An arm whose `to_str` is found but
+// cannot be completed is that refusal, not a missing `to_str`.
+fn union_arm_incomplete(u: Int | List<Bare>) -> None => u {
+    //~ error[implicit-recursive:incomplete]
+    let _s = "${u}"
+}
+
+// [call-union-arms] No arm has a `to_str`: the part's own refusal stands.
+struct Bare2 { n: Int }
+
+fn union_no_arm_text(u: Bare | Bare2) -> None => u {
+    //~ error[interp-to-str:no-text]
     let _s = "${u}"
 }
 

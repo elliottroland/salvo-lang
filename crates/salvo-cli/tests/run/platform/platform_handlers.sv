@@ -100,6 +100,63 @@ class HostRawClock(private val offset: Int) : RawClockPlatform {
 // notice. The host files are the generated skeletons with the stub filled in;
 // what `generate` writes, and where, is `platform_tests.rs`'s
 // `the_platform_tree_mirrors_the_source_tree`.
+//--- a_platform_handler_answers_a_place
+// [platform-proj] [proj-handle] A platform handler may implement a locator
+// member whose root has a concrete type: the host answers the element of
+// `es` (a `&mut` borrow on Rust, the object on Kotlin), and a write through
+// it reaches the list.
+struct Entity canbe Mut { hp: Int }
+
+effect Lender {
+    fn lease(es: List<Mut Entity>, i: Int) -> (Mut Entity in es)? => es, i
+}
+
+platform handler HostLender() for Lender
+
+fn main() [use] {
+    use StdConsole()
+    use HostLender()
+    let es = Mut List(Mut Entity { hp: 1 }, Mut Entity { hp: 2 })
+    let e = lease(es, 1) ?: unreachable!()
+    e.hp = 20
+    println((get(es, 1) ?: unreachable!()).hp)
+}
+// FILE: salvo.toml
+[project]
+name = "case"
+
+[build]
+platform = "platform"
+// FILE: platform/main.rs
+use crate::*;
+
+pub struct HostLender {
+}
+
+impl HostLender {
+    pub fn new() -> Self {
+        Self { }
+    }
+}
+
+impl crate::LenderPlatform for HostLender {
+    fn lease<'a_>(&mut self, es: &'a_ mut Vec<crate::Entity>, i: i32) -> Option<&'a_ mut crate::Entity> {
+        if i >= 0 { es.get_mut(i as usize) } else { None }
+    }
+}
+// FILE: platform/main.kt
+package salvo.platform.main
+
+import salvo.main.*
+
+class HostLender : LenderPlatform {
+    override fun lease(es: List<Entity>, i: Int): Entity? {
+        return es.getOrNull(i)
+    }
+}
+//= stdout
+//= 20
+
 //--- a_handler_declared_in_a_nested_module
 // FILE: salvo.toml
 [project]
@@ -146,7 +203,7 @@ impl HostTelemetry {
 }
 
 impl crate::obs_telemetry::TelemetryPlatform for HostTelemetry {
-    fn record(&mut self, name: &String, value: i32) {
+    fn record(&mut self, name: &str, value: i32) {
         println!("[t] {}={}", name, value);
     }
 }

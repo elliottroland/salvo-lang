@@ -5,7 +5,7 @@
 // `once`-typed by construction) and a plain lambda (inverted
 // subtyping); the checker guarantees at most one call.
 // [fn-once] `once` fn parameters emit `impl FnOnce`.
-//~ emits: pub fn run_once(console: &crate::std_core_console::Console, f: impl FnOnce(&crate::std_core_console::Console))
+//~ emits: pub fn run_once(console_: &crate::std_core_console::Console, f: impl FnOnce(&crate::std_core_console::Console))
 fn run_once(f: once () [Console] -> None) {
     f()
 }
@@ -60,7 +60,7 @@ fn main() [use] -> None {
     println("still=${size(people)}")
     // An adapter: a path names the module's own `count`, whatever core
     // declares.
-    //~ emits: crate::apply_keeping(&mut |__a0: &Vec<crate::Person>| crate::count(__a0), &people)
+    //~ emits: crate::apply_keeping(&mut |__a0_: &Vec<crate::Person>| crate::count(__a0_), &people)
     let named = apply_keeping(count, people)
     println("named=${named}")
     let eaten = apply_consuming((v: List<Person>) -> { return size(v) }, people)

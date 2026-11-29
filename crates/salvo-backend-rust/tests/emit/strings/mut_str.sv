@@ -23,7 +23,7 @@ fn main() [use] {
     // [platform-value-type] The operations are std's host code
     // (`lib/platform/std/core/string.rs`), called through their wrappers; a
     // `Mut Str` goes as `&mut`.
-    //~ emits: crate::std_core_string::set_platform(&mut b, 0i32, 'H')
+    //~ emits: crate::std_core_string::set_platform_(&mut b, 0i32, 'H')
     set(b, 0, 'H')
     // [str-drop-mut] No conversion anywhere: the argument is borrowed as it
     // stands, and interpolation prints the `String` itself.
@@ -53,7 +53,7 @@ fn main() [use] {
     let hay = "hello"
     let ll = "ll"
     let lo = "lo"
-    //~ emits: crate::std_core_string::index_of_platform(&hay, &ll)
+    //~ emits: crate::std_core_string::index_of_platform_(&hay, &ll)
     let at = index_of(hay, ll)
     let nowhere = index_of(hay, pa)
     println("${at ?: unreachable!()} ${nowhere is None}")
@@ -105,7 +105,7 @@ export fn main() [use] {
     // now have a *first* parameter, which a spread may not supply
     // [fn-variadic], so a lone spread reaches the purely variadic intrinsics —
     // which is where this lowering lives anyway.
-    //~ emits: Set_platform::<String>(parts, 
+    //~ emits: Set_platform_::<String>(parts, 
     let xs = Set(...parts)
     println("${sb} ${size(xs)}")
 }
@@ -124,7 +124,7 @@ struct Buf canbe Mut {
 //~ emits: pub fn grow(s: &mut String)
 fn grow(s: Mut Str) -> None => s: Mut {
     append(s, "!")
-    //~ emits: crate::std_core_string::set_platform(&mut *s, 0i32, 'G')
+    //~ emits: crate::std_core_string::set_platform_(&mut *s, 0i32, 'G')
     set(s, 0, 'G')
     clear(s)
     append(s, "grown")
@@ -137,7 +137,7 @@ fn main() [use] {
     println("${b} ${size(b)}")
     let buf = Mut Buf {text: Mut Str("in-struct")}
     append(buf.text, "!")
-    //~ emits: crate::std_core_string::set_platform(&mut buf.text, 0i32, 'I')
+    //~ emits: crate::std_core_string::set_platform_(&mut buf.text, 0i32, 'I')
     set(buf.text, 0, 'I')
     println("${buf.text}")
 }

@@ -10,14 +10,14 @@
 
 effect Log {
     fn log(msg: Str, level: Int = 1) -> Str => msg
-    fn total(first: Int, ...rest: Int[]) -> Int
+    fn total(first: Int, ...rest: Array<Int>) -> Int
 }
 
 handler Printing for Log {
     fn log(msg: Str, level: Int = 1) -> Str => msg {
         return "${msg}@${level}"
     }
-    fn total(first: Int, ...rest: Int[]) -> Int {
+    fn total(first: Int, ...rest: Array<Int>) -> Int {
         let sum = first
         for r in rest {
             sum = sum + r

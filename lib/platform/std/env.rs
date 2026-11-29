@@ -13,7 +13,7 @@ impl crate::std_env::EnvPlatformSync for HostEnv {
     // [cli-env] `std::env::var` fails for a variable that is not set and for
     // one that is not valid Unicode; both answer `None`, since a `Str` cannot
     // hold the second.
-    fn env(&self, name: &String) -> Option<String> {
+    fn env(&self, name: &str) -> Option<String> {
         std::env::var(name).ok()
     }
 }

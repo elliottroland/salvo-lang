@@ -71,10 +71,10 @@ impl HostRawFs {
 }
 
 impl crate::std_fs_host::RawFsPlatform for HostRawFs {
-    fn raw_open_read(&mut self, path: &String) -> Union2<i64, Kind> {
+    fn raw_open_read(&mut self, path: &str) -> Union2<i64, Kind> {
         match std::fs::File::open(path) {
             Ok(file) => Union2::U1(crate::hoststreams::salvo_stream_register_in(
-                path.clone(),
+                path.to_string(),
                 Box::new(BufReader::new(file)),
                 0,
             )),
@@ -82,7 +82,7 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_open_read_at(&mut self, path: &String, offset: i64) -> Union2<i64, Kind> {
+    fn raw_open_read_at(&mut self, path: &str, offset: i64) -> Union2<i64, Kind> {
         match std::fs::File::open(path) {
             Ok(mut file) => {
                 use std::io::Seek;
@@ -90,7 +90,7 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
                     return err_long(kind_of(path, &e));
                 }
                 Union2::U1(crate::hoststreams::salvo_stream_register_in(
-                    path.clone(),
+                    path.to_string(),
                     Box::new(BufReader::new(file)),
                     offset.max(0),
                 ))
@@ -99,10 +99,10 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_open_write(&mut self, path: &String) -> Union2<i64, Kind> {
+    fn raw_open_write(&mut self, path: &str) -> Union2<i64, Kind> {
         match std::fs::File::create(path) {
             Ok(file) => Union2::U1(crate::hoststreams::salvo_stream_register_out(
-                path.clone(),
+                path.to_string(),
                 Box::new(BufWriter::new(file)),
                 0,
             )),
@@ -110,12 +110,12 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_open_append(&mut self, path: &String) -> Union2<i64, Kind> {
+    fn raw_open_append(&mut self, path: &str) -> Union2<i64, Kind> {
         match std::fs::OpenOptions::new().append(true).create(true).open(path) {
             Ok(file) => {
                 let position = file.metadata().map(|m| m.len() as i64).unwrap_or(0);
                 Union2::U1(crate::hoststreams::salvo_stream_register_out(
-                    path.clone(),
+                    path.to_string(),
                     Box::new(BufWriter::new(file)),
                     position,
                 ))
@@ -124,11 +124,11 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_exists(&mut self, path: &String) -> bool {
+    fn raw_exists(&mut self, path: &str) -> bool {
         std::path::Path::new(path).exists()
     }
 
-    fn raw_metadata(&mut self, path: &String) -> Union2<FileInfo, Kind> {
+    fn raw_metadata(&mut self, path: &str) -> Union2<FileInfo, Kind> {
         match std::fs::metadata(path) {
             Ok(m) => Union2::U1(FileInfo {
                 size: m.len() as i64,
@@ -138,7 +138,7 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_list_dir(&mut self, path: &String) -> Union2<Vec<String>, Kind> {
+    fn raw_list_dir(&mut self, path: &str) -> Union2<Vec<String>, Kind> {
         let entries = match std::fs::read_dir(path) {
             Ok(entries) => entries,
             Err(e) => return Union2::U2(kind_of(path, &e)),
@@ -155,14 +155,14 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         Union2::U1(names)
     }
 
-    fn raw_create_dirs(&mut self, path: &String) -> Union2<(), Kind> {
+    fn raw_create_dirs(&mut self, path: &str) -> Union2<(), Kind> {
         match std::fs::create_dir_all(path) {
             Ok(()) => Union2::U1(()),
             Err(e) => err_unit(kind_of(path, &e)),
         }
     }
 
-    fn raw_delete(&mut self, path: &String) -> Union2<(), Kind> {
+    fn raw_delete(&mut self, path: &str) -> Union2<(), Kind> {
         let is_dir = std::fs::metadata(path).map(|m| m.is_dir()).unwrap_or(false);
         let result = if is_dir {
             std::fs::remove_dir(path)
@@ -175,7 +175,7 @@ impl crate::std_fs_host::RawFsPlatform for HostRawFs {
         }
     }
 
-    fn raw_rename_path(&mut self, from: &String, to: &String) -> Union2<(), Kind> {
+    fn raw_rename_path(&mut self, from: &str, to: &str) -> Union2<(), Kind> {
         match std::fs::rename(from, to) {
             Ok(()) => Union2::U1(()),
             Err(e) => err_unit(kind_of(from, &e)),

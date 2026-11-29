@@ -38,7 +38,7 @@ iter fn iter(f: Flat) -> Emitted Int | Finished {
     while true {
         // The `state` slot inside the generated pass, narrowed into a `&mut`
         // binding of the storage.
-        //~ emits: let mut __narrowed_1 = __p.inner.as_mut().unwrap();
+        //~ emits: let mut __narrowed__1_ = __p_.inner.as_mut().unwrap();
         if inner is Mut ListIter<Int> {
             let step = next(inner)
             when step {
@@ -62,30 +62,30 @@ iter fn iter(f: Flat) -> Emitted Int | Finished {
 fn main() [use] {
     use StdConsole()
     let base = List(1, 2)
-    let p: Mut ListIter<Int>? = iter(base)
+    let p: Mut ListIter<Int>(base)? = iter(base)
     // The optional, narrowed into a `&mut` binding of the storage.
-    //~ emits: let mut p_3 = p.as_mut().unwrap();
+    //~ emits: let mut p__3_ = p.as_mut().unwrap();
     //~ !emits: &mut (p.as_ref
     if p is Mut ListIter<Int> {
-        //~ emits: next__ListIter::<i32>(&mut *p_3)
+        //~ emits: next__ListIter_::<i32>(&mut *p__3_)
         show(next(p))
         show(next(p))
         show(next(p))
     }
     let qs = List(7, 8)
-    let q: Mut ListIter<Int> | Int = iter(qs)
+    let q: Mut ListIter<Int>(qs) | Int = iter(qs)
     // The union arm.
-    //~ emits: let mut q_4 = match &mut q { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
+    //~ emits: let mut q__4_ = match &mut q { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     if q is Mut ListIter<Int> {
         show(next(q))
         show(next(q))
     }
     let rs = List(1, 2, 3)
-    let r: Mut ListIter<Int>? = iter(rs)
+    let r: Mut ListIter<Int>(rs)? = iter(rs)
     if r is Mut ListIter<Int> {
         // The assignment base.
-        //~ emits: let mut r_5 = r.as_mut().unwrap();
-        //~|         r_5.at = 2i32;
+        //~ emits: let mut r__5_ = r.as_mut().unwrap();
+        //~|         r__5_.at = 2i32;
         r.at = 2
         show(next(r))
     }
@@ -141,7 +141,7 @@ handler Holder for Bag {
 
     fn stash(n: Int) -> None {
         // A handler state field peels through `self`.
-        //~ emits: let mut held_1 = match &mut self.held { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
+        //~ emits: let mut held__1_ = match &mut self.held { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         if held is Ok {
             held := -Ok
             add(held, n)
@@ -175,20 +175,20 @@ fn main() [use] {
     let a: Mut List<Int>? = Mut List(1)
     // A variable and a field over the nullable repr, each narrowed into
     // a `&mut` binding of the storage.
-    //~ emits: let mut a_5 = a.as_mut().unwrap();
-    //~|         crate::std_core_list::add_platform::<i32>(&mut *a_5, 9i32);
+    //~ emits: let mut a__5_ = a.as_mut().unwrap();
+    //~|         crate::std_core_list::add_platform_::<i32>(&mut *a__5_, 9i32);
     //~ !emits: .as_ref().unwrap().clone().push(
     if a is Mut { add(a, 9) }
     if a is Mut { println("var ${to_str(a)}") }
 
     let b = Mut Shelf { items: Mut List(1) }
-    //~ emits: let mut __narrowed_7 = b.items.as_mut().unwrap();
+    //~ emits: let mut __narrowed__7_ = b.items.as_mut().unwrap();
     if b.items is Mut { add(b.items, 9) }
     if b.items is Mut { println("field ${to_str(b.items)}") }
 
     let c: Ok Mut List<Int> | Err Str = ok(Mut List(1))
     // The arm's shadow: a borrow into the storage.
-    //~ emits: let mut c_9 = match &mut c { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
+    //~ emits: let mut c__9_ = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     //~ !emits: .u1().clone().push(
     //~ !emits: let mut c = c.u1().clone();
     if c is Ok {
@@ -202,7 +202,7 @@ fn main() [use] {
 
     let d: Ok Mut List<Int> | Err Str = ok(Mut List(1))
     // A wrapper arm, narrowed by `when`/`is`.
-    //~ emits: let mut d_11 = match &mut d { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
+    //~ emits: let mut d__11_ = match &mut d { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     when d { is Ok { add(d, 9) } is Err { } }
     if d is Ok {
         d := -Ok
@@ -210,7 +210,7 @@ fn main() [use] {
     }
 
     let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
-    //~ emits: let mut e_14 = match &mut e { Some(crate::unions::Union2::U1(__v)) => __v, _ => unreachable!() };
+    //~ emits: let mut e__14_ = match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
     if e is Ok {
         e := -Ok
         add(e, 9)
@@ -231,7 +231,7 @@ fn main() [use] {
 // the `Mut` arm out of it and mutating reaches the caller's value — as on
 // Kotlin. (Until 2026-10-10 the frame received it read-only, and this was a
 // reported error.)
-//~ emits: o: crate::unions::Union2<&mut Vec<i32>, &String>
+//~ emits: o: crate::unions::Union2<&mut Vec<i32>, &str>
 fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
     if o is Ok {
         o := -Ok
@@ -271,7 +271,7 @@ fn name() [] -> Str? {
 fn main() [use] -> None {
     use StdConsole()
     let p = inner()
-    //~ emits: let mut p_3 = p.as_mut().unwrap();
+    //~ emits: let mut p__3_ = p.as_mut().unwrap();
     if p is Inner {
         p.n++
     }

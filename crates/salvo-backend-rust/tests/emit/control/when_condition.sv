@@ -39,7 +39,7 @@ fn sign(n: Int) -> Int {
 fn describe(value: Str | Int) [Console] -> None => !value {
     when {
         // An `is` head still declares its binding at the top of the branch.
-        //~ emits(main.rs): let mut s = match &value { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };
+        //~ emits(main.rs): let mut s = match &value { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         value is Str s { println("str ${s}") }
         else { println("int ${value}") }
     }

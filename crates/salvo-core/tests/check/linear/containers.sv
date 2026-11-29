@@ -109,7 +109,7 @@ fn a_projection_of_an_obligation_cannot_be_consumed() [] -> None {
     add(queue, mint(1))
     let peek = get(queue, 0)
     if !(peek is None) {
-        //~ error[proj-type:projection-consumed]
+        //~ error[proj-consume:moved]
         spend(peek)
     }
     drain(queue, spend)
@@ -183,7 +183,7 @@ fn a_map_key_cannot_be_an_obligation(m: Mut Map<Ticket, Int>) [] -> None => !m {
 
 // [linear-container] An array holds obligations as a list does (user decision
 // 2026-10-30): it is linear when its element is, and `drain`/`append` end it.
-fn an_array_is_drained(x: Token[]) [] -> None => !x {
+fn an_array_is_drained(x: Array<Token>) [] -> None => !x {
     drain(x, spend)
 }
 
@@ -303,4 +303,19 @@ fn a_proven_index_replaces_in_a_list_of_obligations() [] -> None {
         spend(old)
     }
     drain(queue, spend)
+}
+
+// [col-map-iter] A map of obligations walks its keys, a copy of them; its
+// entries are refused, since the entry iterator does not take a linear `V`.
+fn the_keys_of_a_map_of_obligations(m: Map<Str, Token>) [] -> Int => m {
+    let n = 0
+    for k in m.keys() {
+        n = n + size(k)
+    }
+    //~ error[linear-generics:not-opted]
+    //~ error[linear-generics:not-opted]
+    for _e in m {
+        n = n + 1
+    }
+    return n
 }

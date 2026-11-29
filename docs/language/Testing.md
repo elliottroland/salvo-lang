@@ -444,11 +444,10 @@ the program.
 ### Asserting presence
 
 **Asserting presence is spelled out.** There is no postfix `!`: a value you
-know is there is `e ?: unreachable!("why")` (the first arm, or a trap), and a
+know is there is `e ?: unreachable!("why")` (every arm but the last, or a trap), and a
 variable is narrowed for good by `assert!(x !is None)`. Where a value can
 legitimately be missing, `?:` with a real fallback and `is None` are the
-answers. (On a union with several value arms, `?:` keeps only the first; the
-`assert!` keeps them all.)
+answers. (Both keep every value arm of a `T?` or an `A | B | None`.)
 
 ### `assert!` narrows
 

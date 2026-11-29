@@ -41,9 +41,10 @@
 // look before using the result:
 //
 // ```
-// let at = index_of("key=value", "=")                    // 3
+// let pair = "key=value"
+// let at = index_of(pair, "=")                           // 3
 // if at is Int i {
-//     println(substr("key=value", 0, i) ?: "")           // key
+//     println(substr(pair, 0, i) ?: unreachable!())      // key
 // }
 // let port: Int? = from_str("8080")                      // 8080
 // let bad = parse_int("80x")                             // None
@@ -100,7 +101,7 @@ export iterable platform type Str canbe Mut : Iter<self, StrIter, Char> {
 // append(greeting, "!")
 // println(greeting)                                      // Hello, world!
 // ```
-export fn Mut Str(...parts: Str[]) [] -> Mut Str => parts {
+export fn Mut Str(...parts: Array<Str>) [] -> Mut Str => parts {
     let out = empty_str()
     for part in parts {
         append(out, part)
@@ -174,23 +175,23 @@ export fn char_at(str: Str, index: Idx(str) Int) [] -> Char => str, index {
 // let upper = count(filtering(iter("Hello World"), (c: Char) -> c >= 'A' && c <= 'Z'))   // 2
 // ```
 // @compilerrules [iter-mint]
-export fn iter(str: Str) [] -> Mut StrIter => str {
+export fn iter(str: Str) [] -> Mut StrIter(str) => str {
     return Mut StrIter { text: str, at: 0 }
 }
 
 // The iterator [iter] answers: a string and a position in it. It borrows the
 // string rather than copying it.
 // @compilerrules [iter-protocol]
-export struct StrIter : Next<self, Char> canbe Mut {
+export struct StrIter(s) : Next<self, Char> canbe Mut {
     // The string being walked.
-    text: proj Str
+    text: Str in s
     // The index of the next character to emit.
     at: Int
 }
 
 // Answers the character at the iterator's position and moves past it, or
 // answers the end once every character has been emitted.
-export fn next(p: Mut StrIter) [] -> Emitted Char | Finished => p: Mut {
+export fn next(p: Mut StrIter(?s)) [] -> Emitted Char | Finished => p: Mut {
     let chr = char_at(p.text, p.at)
     if chr is None {
         return finished()
@@ -294,8 +295,14 @@ export platform fn trim_prefix(str: Str, prefix: Str) [] -> Str => str, prefix
 // ```
 export platform fn trim_suffix(str: Str, suffix: Str) [] -> Str => str, suffix
 
-// The characters of [str] from [start] (inclusive) to [end] (exclusive), or
-// `None` when that range does not lie within the string.
+// The characters of [str] from [start] (inclusive) to [end] (exclusive), as
+// a slice of [str], or `None` when that range does not lie within the
+// string.
+//
+// The slice is a view of [str]'s characters, not a copy: it is read like
+// any `Str` (compared, hashed, printed, interpolated, passed on), and is
+// valid while [str] is, so a change to the variable holding [str] ends it.
+// `copy(substr(…))` makes a string of your own, to keep or return.
 //
 // `start == end` is an empty string. A negative [start], an [end] past the
 // string's [size] or an [end] before [start] is `None`. To slice without
@@ -303,10 +310,13 @@ export platform fn trim_suffix(str: Str, suffix: Str) [] -> Str => str, suffix
 // [substr].
 //
 // ```
-// let mid = substr("salvo", 1, 4)                        // "alv"
-// let out = substr("salvo", 2, 9)                        // None
+// let name = "salvo"
+// let mid = substr(name, 1, 4)                           // "alv"
+// let out = substr(name, 2, 9)                           // None
+// let own: Str? = copy(mid)                              // an owned "alv"
 // ```
-export platform fn substr(str: Str, start: Int, end: Int) [] -> Str? => str, start, end
+// @compilerrules [str-slice]
+export platform fn substr(str: Str, start: Int, end: Int) [] -> (Str in str)? => str, start, end
 
 // A half-open range of indexes: [start] inclusive, [end] exclusive.
 //
@@ -343,11 +353,12 @@ export qualifier SpanOf(str: Str) for Span {
     }
 }
 
-// The characters of [str] that a proven span covers. The [SpanOf] claim
-// already says the range fits, so the answer is a `Str` rather than a
-// `Str?`.
-// @compilerrules [col-span]
-export fn substr(str: Str, at: SpanOf(str) Span) [] -> Str => str, at {
+// The characters of [str] that a proven span covers, as a slice of [str].
+// The [SpanOf] claim already says the range fits, so the answer is a `Str`
+// rather than a `Str?`; like the other [substr], it is a view of [str], and
+// `copy` makes an owned one.
+// @compilerrules [col-span, str-slice]
+export fn substr(str: Str, at: SpanOf(str) Span) [] -> Str in str => str, at {
     return substr(str, at.start, at.end) ?: unreachable!()
 }
 
@@ -569,8 +580,8 @@ export fn lines(str: Str) [] -> Mut List<Str> => str {
 export fn split_once(str: Str, sep: Str) [] -> (Str, Str)? => str, sep {
     let at = index_of(str, sep)
     if at is Int i {
-        let before = substr(str, 0, copy(i)) ?: ""
-        let after = substr(str, i + size(sep), size(str)) ?: ""
+        let before = copy(substr(str, 0, copy(i)) ?: "")
+        let after = copy(substr(str, i + size(sep), size(str)) ?: "")
         return (before, after)
     }
     return None
@@ -586,8 +597,8 @@ export fn split_once(str: Str, sep: Str) [] -> (Str, Str)? => str, sep {
 export fn split_last(str: Str, sep: Str) [] -> (Str, Str)? => str, sep {
     let at = last_index_of(str, sep)
     if at is Int i {
-        let before = substr(str, 0, copy(i)) ?: ""
-        let after = substr(str, i + size(sep), size(str)) ?: ""
+        let before = copy(substr(str, 0, copy(i)) ?: "")
+        let after = copy(substr(str, i + size(sep), size(str)) ?: "")
         return (before, after)
     }
     return None

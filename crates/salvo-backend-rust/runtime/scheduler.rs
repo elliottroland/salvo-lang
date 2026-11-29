@@ -368,7 +368,7 @@ pub fn salvo_import_addr(r: RemoteRef) -> usize {
 /// [net-addr-routable] [net-wire-format] The typed send: a local mailbox as any
 /// send; for a proxy, encoded here and handed to the routing service, which
 /// waits for a credit [net-remote-backpressure].
-pub fn salvo_send_wire<M: crate::wire::__Wire + Any + Send>(addr: usize, msg: M, proto: &str) {
+pub fn salvo_send_wire<M: crate::wire::__Wire_ + Any + Send>(addr: usize, msg: M, proto: &str) {
     // The core hands the message back when the addr is a proxy.
     let Some(back) = crate::std_runtime::send_or_back(addr as i32, Dyn { v: Box::new(msg) }) else { return };
     let Ok(msg) = back.v.downcast::<M>() else { return };
@@ -392,7 +392,7 @@ pub fn salvo_key_hash(bytes: &[u8]) -> i64 {
 
 /// [net-addr-routable] [net-wire-format] The typed reply: a token that came over the
 /// wire is answered with a REPLY frame; a local one delivers as any reply.
-pub fn salvo_reply_wire<T: crate::wire::__Wire + Any + Send>(reply: SalvoReply, value: T) {
+pub fn salvo_reply_wire<T: crate::wire::__Wire_ + Any + Send>(reply: SalvoReply, value: T) {
     let remote = match &*reply.inner.lock().unwrap() {
         ReplyInner::Remote(parts) => Some(parts.clone()),
         ReplyInner::Local(_) => None,
@@ -467,14 +467,14 @@ pub fn salvo_watch_control(channel: String, sink: usize, build: ControlOf) {
 
 /// [net-addr-routable] An `Eff<E>` is a scheduler index in generated code; on
 /// the wire it is its routable identity `(node, actor, bits)`, 24 bytes.
-impl crate::wire::__Wire for usize {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for usize {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         let r = salvo_addr_identity(*self);
         out.extend_from_slice(&r.node.to_be_bytes());
         out.extend_from_slice(&r.actor.to_be_bytes());
         out.extend_from_slice(&r.bits.to_be_bytes());
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         let node = r.u64()?;
         let actor = r.u64()?;
         let bits = r.u64()?;
@@ -484,8 +484,8 @@ impl crate::wire::__Wire for usize {
 
 /// [net-addr-routable] A `Reply<T>` on the wire: `(node, kind, id, slot, bits)`,
 /// 33 bytes.
-impl crate::wire::__Wire for SalvoReply {
-    fn __enc(&self, out: &mut Vec<u8>) {
+impl crate::wire::__Wire_ for SalvoReply {
+    fn __enc_(&self, out: &mut Vec<u8>) {
         let p = salvo_reply_export(self);
         out.extend_from_slice(&(p.node as u64).to_be_bytes());
         out.push(p.kind as u8);
@@ -493,7 +493,7 @@ impl crate::wire::__Wire for SalvoReply {
         out.extend_from_slice(&(p.slot as u64).to_be_bytes());
         out.extend_from_slice(&(p.bits as u64).to_be_bytes());
     }
-    fn __dec(r: &mut crate::wire::__Reader<'_>) -> Option<Self> {
+    fn __dec_(r: &mut crate::wire::__Reader_<'_>) -> Option<Self> {
         let node = r.u64()? as i64;
         let kind = r.u8()? as i32;
         let id = r.u64()? as i64;

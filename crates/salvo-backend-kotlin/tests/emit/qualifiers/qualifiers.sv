@@ -14,7 +14,7 @@ struct Person {
 }
 
 // Predicate qualifiers become top-level `qualifies` functions.
-//~ emits: fun Surname_qualifies(person: Person): Boolean
+//~ emits: fun Surname_qualifies_(person: Person): Boolean
 qualifier Surname for Person {
     surname: Str
 
@@ -23,7 +23,7 @@ qualifier Surname for Person {
     }
 }
 
-//~ emits: fun Positive_qualifies(int: Int): Boolean
+//~ emits: fun Positive_qualifies_(int: Int): Boolean
 qualifier Positive for Int {
     fn qualifies(int: Int) -> Bool {
         return int > 0
@@ -36,7 +36,7 @@ fn full_name(person: Person) -> Str {
 
 // The qualified overload is mangled; the checker routes the narrowed call to
 // it and the unqualified call to the base name.
-//~ emits: fun fullName__SurnamePerson(person: Person): String
+//~ emits: fun fullName__SurnamePerson_(person: Person): String
 fn full_name(person: Surname Person) -> Str {
     // Field overrides read through a narrowing binding justified by the
     // claim [qual-field-override].
@@ -46,18 +46,18 @@ fn full_name(person: Surname Person) -> Str {
 
 fn describe(person: Person) [Console] {
     // `is` predicate checks call them.
-    //~ emits: if (salvo.main.Surname_qualifies(person))
+    //~ emits: if (salvo.main.Surname_qualifies_(person))
     if person is Surname {
-        //~ emits: println__Str(console, salvo.main.fullName__SurnamePerson(person))
+        //~ emits: println__Str_(console_, salvo.main.fullName__SurnamePerson_(person))
         println(full_name(person))
     } else {
-        //~ emits: println__Str(console, salvo.main.fullName__Person(person))
+        //~ emits: println__Str_(console_, salvo.main.fullName__Person_(person))
         println(full_name(person))
     }
 }
 
 fn check(n: Int) [Console] {
-    //~ emits: if (salvo.main.Positive_qualifies(n))
+    //~ emits: if (salvo.main.Positive_qualifies_(n))
     if n is Positive {
         println("${n} is positive")
     } else {
@@ -86,7 +86,7 @@ fn main() [use] {
     let nested: Ok (Ok Str | Err Int) | Err Bool = ok(inner)
     if nested is Ok {
         // A qualified union group is physically the inner union.
-        //~ emits: val back: Union2<String, Int> = nested_
+        //~ emits: val back: salvo.Union2<String, Int> = nested_
         let back: Ok Str | Err Int = nested
         if back is Ok {
             println("inner ok: ${back}")
@@ -122,7 +122,7 @@ export fn describe(x: Int) -> Str {
 
 export fn main() [use] -> None {
     use StdConsole
-    //~ emits: salvo.main.describe__PositiveInt(salvo.main.make())
+    //~ emits: salvo.main.describe__PositiveInt_(salvo.main.make())
     println(describe(make()))
 }
 
@@ -155,7 +155,7 @@ fn limit(n: Int) [Throw<Int>] -> Int {
 fn describe(n: Int) [Console] -> None {
     let nested = try { wrapped(n) }
     when nested {
-        //~ emits: : Union2<Int, String> = ((nested as Union2.U1<*, *>).value as Union2<Int, String>)
+        //~ emits: : salvo.Union2<Int, String> = ((nested as salvo.Union2.U1<*, *>).value as salvo.Union2<Int, String>)
         is Ok {
             nested := -Ok
             when nested {

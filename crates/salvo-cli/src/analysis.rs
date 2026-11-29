@@ -40,9 +40,9 @@ pub struct Analysis {
     /// (`salvo_core::diag::std_errors_line`), and fails the analysis.
     pub std_errors: usize,
     /// Checker side tables (for hover etc.). Checking always runs, even
-    /// with parse errors: broken files participate with their recovered
-    /// ASTs but contribute no resolution/checker diagnostics of their own
-    /// (only parse ones). Its `errors` have been drained into
+    /// with parse errors: a file with one takes part with its recovered AST,
+    /// less the diagnostics its parse errors make unreliable
+    /// [diag-parse-scope]. Its `errors` have been drained into
     /// `diagnostics`.
     pub checked: Option<Checked>,
     /// Files that could not be loaded (does not abort the analysis): one
@@ -100,11 +100,19 @@ pub struct CompletionFn {
     /// receiver fills [fn-uniform]; `None` when it has none or it is one of the
     /// fn's own type parameters.
     pub receiver: Option<String>,
+    /// [type-identity] The key of the declaration `receiver` names where the
+    /// fn is declared, when it names one: what a receiver's type is compared
+    /// with, so a struct named like another module's is not offered that
+    /// one's fns.
+    pub receiver_key: Option<String>,
     /// The first parameter is a type parameter: any receiver fits.
     pub generic_receiver: bool,
-    /// [effect-member-completion] The name of the owning effect when this is
-    /// an effect member — completion offers it only where that effect is
-    /// available. `None` for a free fn.
+    /// [actor-send-fn] A `send fn` member, which an `eff[E]` is sent to by
+    /// a dot call [fn-member-call].
+    pub send: bool,
+    /// [effect-member-completion] [type-identity] The key of the owning
+    /// effect when this is an effect member — completion offers it only
+    /// where that effect is available. `None` for a free fn.
     pub effect: Option<String>,
     /// A precomputed signature detail, used when there is no `key` (effect
     /// members). `None` for a free fn, whose detail is rendered from `key`.
@@ -182,7 +190,7 @@ pub fn analyze_std() -> Analysis {
     // [lsp-std-source] Every std file is a view here.
     let viewable = vec![true; program.files.len()];
     let overloads = overload_index(&resolution, &viewable);
-    let completions = completion_index(&resolution, &viewable);
+    let completions = completion_index(&resolution, &symbols, &viewable);
     let type_completions = type_completion_index(&resolution, &viewable);
     let mut checked = salvo_core::check_program(&program, &resolution, &symbols);
     // The std library's own diagnostics are not published (the copies are
@@ -380,15 +388,15 @@ fn analyze_project_with(
         None => salvo_core::expand::expand_program(&sources.files, &mut modules, per_file_tests),
     };
     drop(t);
+    // [diag-parse-scope] What the parse (with the per-file lowering) and
+    // the program-level expansion found, apart: `ParseShadow` reads them
+    // differently.
+    let parse_errors: Vec<FileDiagnostic> = diagnostics.iter().filter(|d| d.is_error()).cloned().collect();
+    let expansion_broken: std::collections::HashSet<usize> = expansion.diagnostics.iter().filter(|d| d.is_error()).map(|d| d.file).collect();
     diagnostics.extend(expansion.diagnostics);
     let comptime_hovers = expansion.comptime_hovers;
     let comptime_when_arms = expansion.comptime_when_arms;
     diagnostics.sort_by_key(|d| (d.file, d.span.expn, d.span.start));
-    let parse_broken: std::collections::HashSet<usize> = diagnostics
-        .iter()
-        .filter(|d| d.is_error())
-        .map(|d| d.file)
-        .collect();
 
     let program = Program {
         files: sources.files,
@@ -397,12 +405,13 @@ fn analyze_project_with(
         interfaces: expansion.interfaces,
     };
 
-    // Resolve + check always run — a parse error in one file must not
-    // suppress diagnostics for the others [cli-analyze]. Parse-broken
-    // files participate with their recovered ASTs (so what did parse
-    // still resolves for other files), but their own resolution/checker
-    // diagnostics are dropped: recovered ASTs cascade nonsense, and the
-    // parse errors are the actionable signal there.
+    // Resolve + check always run — a parse error must not suppress the
+    // diagnostics of what parsed [cli-analyze]. A file with a parse error
+    // takes part with its recovered AST, and [diag-parse-scope] the
+    // resolution and checker diagnostics a parse error makes unreliable are
+    // dropped (`ir::gate::ParseShadow`): those inside the declaration it
+    // broke, and those naming a declaration that did not parse. The parse
+    // error is the actionable signal there; every other declaration reports.
     let (checked, overloads, completions, type_completions) = {
         let t = salvo_core::timing::phase("resolve");
         let t2 = salvo_core::timing::phase("  resolve: symbols");
@@ -427,7 +436,7 @@ fn analyze_project_with(
         let in_view = |f: &salvo_core::SourceFile| examples == Examples::All || f.doc_example.is_some() || overlay.contains_key(&root.join(&f.name));
         let viewable: Vec<bool> = program.files.iter().map(|f| (!f.is_std || f.is_shadow) && in_view(f)).collect();
         let overloads = overload_index(&resolution, &viewable);
-        let completions = completion_index(&resolution, &viewable);
+        let completions = completion_index(&resolution, &symbols, &viewable);
         let type_completions = type_completion_index(&resolution, &viewable);
         drop(t2);
         drop(t);
@@ -438,7 +447,6 @@ fn analyze_project_with(
             None => salvo_core::check_program(&program, &resolution, &symbols),
         };
         drop(t);
-        checked.errors.retain(|d| !parse_broken.contains(&d.file));
         // [ir-analyze] The IR-level analyses run per declaration: every one
         // whose own checking (and its file's parse) found no error is built
         // and checked, so a type error in one fn does not hide another's
@@ -463,8 +471,16 @@ fn analyze_project_with(
             }
             ir_diags
         };
+        // [diag-parse-scope] After the IR analyses, whose gate reads every
+        // checker error.
+        // An expansion error's file reports nothing past it, from the IR
+        // either.
+        let shadow = salvo_core::ir::gate::ParseShadow::new(&program, &resolution.decls, &parse_errors, expansion_broken.clone());
+        if !shadow.is_clean() {
+            checked.errors.retain(|d| !shadow.hides(&program, &resolution.decls, d));
+        }
         diagnostics.append(&mut checked.errors);
-        diagnostics.extend(ir_diags);
+        diagnostics.extend(ir_diags.into_iter().filter(|d| !expansion_broken.contains(&d.file)));
         // [platform-root] Platform declarations need a platform root.
         let backends = project.as_ref().map(salvo_core::required_backends).unwrap_or_else(|| vec!["rust"]);
         diagnostics.extend(salvo_core::platform_root_required(&program, project.as_ref(), &backends));
@@ -545,10 +561,12 @@ fn type_completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bo
 
 /// [lsp-completion] The per-file index of callable fns, read off the
 /// resolver's scopes; generated names (`__…`) are left out. Free fns carry
-/// their `DeclId`; effect members carry their owning effect's name (so
-/// completion offers them only where that effect is available) and a
-/// precomputed signature.
-fn completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bool]) -> Vec<Vec<CompletionFn>> {
+/// their `DeclId`; effect members carry their owning effect's key (so
+/// completion offers them only where that effect is available, or after the
+/// dot of an addr of it for a `send fn`) and a precomputed signature. Each
+/// carries the key its first parameter's type resolves to where it is
+/// declared, which a receiver's type is matched with.
+fn completion_index<'p>(resolution: &salvo_core::Resolution<'p>, symbols: &salvo_core::program::Symbols<'p>, viewable: &[bool]) -> Vec<Vec<CompletionFn>> {
     use salvo_syntax::ast::Type;
     // The receiver a first parameter implies: its base type name, or `None`
     // when it is one of the fn's own type parameters (any receiver fits).
@@ -561,6 +579,21 @@ fn completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bool]) 
                 _ => (None, false),
             },
             None => (None, false),
+        }
+    }
+    // [type-identity] The key a receiver name resolves to in the scope of
+    // the file declaring the fn (or the effect owning the member).
+    let key_at = |file: Option<usize>, name: &Option<String>| -> Option<String> {
+        let scope = resolution.scopes.get(file?)?;
+        salvo_core::resolve::key_in(symbols, scope, name.as_deref()?).map(str::to_string)
+    };
+    // The file each effect is declared in, by declaration.
+    let mut effect_file: HashMap<usize, usize> = HashMap::new();
+    for scope in &resolution.scopes {
+        for (name, decl) in &scope.effects {
+            if let Some(file) = scope.effect_files.get(name) {
+                effect_file.insert(*decl as *const salvo_syntax::ast::EffectDecl as usize, *file);
+            }
         }
     }
     // [effect-member-completion] [effect-alias] [effect-prereq] Every
@@ -596,8 +629,10 @@ fn completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bool]) 
                     out.push(CompletionFn {
                         name: name.to_string(),
                         key: Some(e.key),
+                        receiver_key: key_at(Some(e.file), &receiver),
                         receiver,
                         generic_receiver,
+                        send: false,
                         effect: None,
                         detail: None,
                     });
@@ -628,12 +663,15 @@ fn completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bool]) 
                 }
                 for (owner, decl) in &members {
                     let (receiver, generic_receiver) = receiver_of(decl);
+                    let file = effect_file.get(&(*owner as *const salvo_syntax::ast::EffectDecl as usize)).copied();
                     out.push(CompletionFn {
                         name: name.to_string(),
                         key: None,
+                        receiver_key: key_at(file, &receiver),
                         receiver,
                         generic_receiver,
-                        effect: Some(owner.name.name.clone()),
+                        send: decl.is_send,
+                        effect: Some(symbols.key_of(*owner).map(str::to_string).unwrap_or_else(|| owner.name.name.clone())),
                         detail: Some(crate::lsp::fn_decl_signature(decl, None)),
                     });
                 }

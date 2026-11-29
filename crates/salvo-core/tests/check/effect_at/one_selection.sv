@@ -7,7 +7,7 @@
 effect Log {
     fn log(msg: Str, level: Int = 1) -> Str => msg
     fn tag(a: Str, b: Str) -> Str => a, b
-    fn total(first: Int, ...rest: Int[]) -> Int
+    fn total(first: Int, ...rest: Array<Int>) -> Int
 }
 
 // [fn-param-default] A defaulted member parameter may be left out or named

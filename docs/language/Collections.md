@@ -14,7 +14,7 @@ import:
 | `SortedSet<T>`, `SortedMap<K, V>` | a set and a map kept in order | [std.core.sorted](../../lib/std/core/sorted.sv) |
 | `Deque<T>` | a queue with two ends | [std.core.deque](../../lib/std/core/deque.sv) |
 | `IntBuffer`, `LongBuffer` | fixed-length runs of numbers | [std.core.buffer](../../lib/std/core/buffer.sv) |
-| `T[]` | an array, the fixed-size sequence a variadic parameter receives | [std.core.array](../../lib/std/core/array.sv) |
+| `Array<T>` | an array, the fixed-size sequence a variadic parameter receives | [std.core.array](../../lib/std/core/array.sv) |
 
 `List`, `Set` and `Map` are the everyday ones. Each is built by a constructor
 named after its type, is immutable unless it is asked for as `Mut`, and is
@@ -41,9 +41,9 @@ A few rules hold across all of them, and the sections below come back to each:
 * **Taking out is a move.** Removing an element hands it to you; nothing is
   copied and no hole is left, which is what lets a collection hold values that
   must be used exactly once ([Linear types](Linear-Types.md)).
-* **Sets and maps keep insertion order** on every backend, and their keys must
-  be hashable; the sorted kinds keep their keys in order, and need them
-  orderable.
+* **Sets and maps keep insertion order** on every backend, and their keys need
+  a `hash` and an `eq`; the sorted kinds keep their keys in order, and need a
+  `cmp`.
 * **Claims travel in the type.** A list can be known to be non-empty, sorted
   or free of duplicates, and a function can ask for that in its signature
   (see [Claims a list can carry](#claims-a-list-can-carry)).
@@ -78,7 +78,7 @@ with `Mut List`, `Mut Set` and `Mut Map` for the mutable forms):
 which is the one and only constructor. There is no separate lowercase builder.
 
 A map's entries are written as `key: value` *arguments*: the same `k: v` pair
-sugar any `(K, V)[]` variadic accepts. A `key: value` with an *identifier* key
+sugar any `Array<(K, V)>` variadic accepts. A `key: value` with an *identifier* key
 is fine here too, since there is no struct-literal ambiguity inside a call.
 
 An **empty** collection is the constructor with no arguments. It has nothing to
@@ -92,10 +92,13 @@ name: `Mut Set("x", hash = my_hash, eq = my_eq)`.
 
 ### No collection literals
 
-There are no bracket or brace *literals* for collections: `[1, 2]` and
-`{1, 2}` are retired. A `{ name: value }` brace with an identifier key is a
-**struct** literal, which is why a collection takes its entries through a
-constructor call.
+There are no bracket or brace *literals* for collections: a collection
+takes its entries through a constructor call. A `{ name: value }` brace with
+an identifier key is a **struct** literal, and any other brace where an
+expression starts is a [block](Control-Flow.md#blocks). So `{1, 2}` is a
+block whose first line, `1, 2`, is no statement, and the error is the one
+that line gets anywhere: an expression was expected at the `,`. In the same
+way `[1, 2]` reports that no expression starts with `[`.
 
 ### Ownership of the elements
 
@@ -158,8 +161,10 @@ A list also has the searches you would expect. `find_first(list, pick)` and
 `find_last(list, pick)` answer the index of the first or last element `pick`
 accepts; `index_of`, `last_index_of` and `contains` compare by `==`; and
 `any`, `all` and `count` ask a predicate about the elements. `partition(list,
-pick)` splits a list in two, `sub_list(list, from, to)` copies a range, and
-`reverse(list)` reverses a `Mut List` in place. All of these are ordinary
+pick)` splits a list in two, `slice(list, from, to)` views a range of it in
+place as an array (see [Projections](Projections.md#slices-projecting-a-range);
+`copy(slice(list, from, to))` is a copy of its own), and `reverse(list)`
+reverses a `Mut List` in place. All of these are ordinary
 Salvo in std, written over a handful of primitives.
 
 ### Indexes answer rather than fail
@@ -186,28 +191,59 @@ surface.
 A [`Set`](../../lib/std/core/set.sv#type-set) holds each element once, and a
 [`Map`](../../lib/std/core/map.sv#type-map) holds a value per key. Sets and
 maps **iterate in insertion order**, on every backend. A `Map` iterates its
-*keys*, and a value is reached with `get`:
+*entries*: each is a [`MapEntry`](../../lib/std/core/map.sv#struct-mapentry)
+whose `key` and `value` are borrowed from the map, so the walk copies
+nothing, and a pattern takes the two apart. The map's
+[`keys`](../../lib/std/core/map.sv#fn-keys) walks the keys alone, and
+[`values`](../../lib/std/core/map.sv#fn-values) the values alone:
 
 ```salvo
-for name in iter(ages) {
-    let age = get(ages, name)
-    if age is Int {
-        println("${name} is ${age}")
-    }
+for { key: name, value: age } in ages {
+    println("${name} is ${age}")
+}
+for name in ages.keys() {
+    println(name)
 }
 ```
 
+A walk over the entries borrows the map, which cannot change while the walk
+lives. `keys` walks a copy of the keys taken when it starts, so a loop over
+it may remove entries as it goes. A `SortedMap` walks the same way, in the
+order of its keys.
+
 ### What can be a key
 
-Not every type can be a key. A `Set` element or a `Map` key has to be
-hashable. Among the built-in types that means `Byte`, `Int`, `Long`, `Char`,
-`Bool` and `Str`; `Double` and `Float` are deliberately excluded, since
-floating-point equality would not mean the same thing on both backends. A
-`List` or a tuple qualifies when its elements do. A union cannot be a key for
-now: it would need every arm to be hashable, which the compiler does not yet
-check.
+A type is a key exactly when the functions its container needs exist for it:
+a `hash` and an `eq` for a `Set` element or a `Map` key, a `cmp` for a
+sorted one. There is no list of key types. Among the built-in types, `Byte`,
+`Int`, `Long`, `Char`, `Bool` and `Str` have all three. `Double` and `Float`
+have a `cmp` but no `hash`, so a `SortedSet<Double>` is fine and a
+`Set<Double>` is refused: "no `hash` fits `?hash: (Double) -> Long`". A
+`List`, a tuple of up to six parts, a `Set` and a `Map` have a `hash` and an
+`eq` when their parts do, and a list and a tuple a `cmp`. An optional `T?`
+has a `hash` and an `eq` when `T` does, so a `Set<Int?>` holds `None` as one
+element beside the numbers; it has no `cmp`, so it is no sorted key. Any
+other anonymous union, a function value and a `Bytes` have no `hash`.
 
-A struct joins in by *having the functions*:
+The functions are looked up where the container's type is written, as an
+implicit parameter is looked up at a call, so `fn f(s: Set<Point>)` asks
+for `Point`'s `hash` and `eq` at that signature. A generic `Set<T>` asks
+nothing: the type parameter is opaque, and an operation on the set asks for
+the identity itself (see [The identity a container is keyed by](#the-identity-a-container-is-keyed-by)).
+
+A key is never writable. A `Set`'s element and a map's key are declared
+`!canbe Mut` (see [What a type parameter may not stand for](Generics-and-Aliases.md#what-a-type-parameter-may-not-stand-for-canbe-mut)),
+so a `Set<Mut Player>`, or a set of the places a `filter` over a `Mut
+List<Mut Player>` answers, is refused: the set hashes each key, and a write
+would change it while it is a key. So is `Mut` anywhere inside a key's type,
+`Set<List<Mut Player>>` (write `Set<List<Player>>`: a read-only list still
+hands out its `Mut` elements), and a key whose struct declares a field `Mut`,
+writable in every value of the struct. Key by `copy(…)` of the value, or by
+an index. A set of read-only views is fine, and a change to what they view
+ends the set. A generic function that builds or takes a keyed container
+over its own `T` writes `T !canbe Mut` too.
+
+A struct or a named union joins in by *having the functions*:
 
 ```salvo
 struct Point : Ordered<self> by auto, Hashed<self> by auto {
@@ -276,10 +312,12 @@ They are separate types rather than a qualifier on `Set` or `Map`, because
 sortedness changes how a collection behaves, and a qualifier could be dropped
 on the way into a function that relied on it.
 
-Their keys have to be **orderable** rather than hashable, which is a slightly
-different bar: a union is never orderable, since comparing values of different
-types has no obvious meaning. Strings order by code point, the same reading
-Salvo takes everywhere else.
+Their keys need a **`cmp`** rather than a `hash` and an `eq`, which is a
+slightly different bar: an anonymous union has none, since comparing values
+of different types has no obvious meaning, while floats have one (a `NaN`
+ties with the first element a search meets, so `add` finds it already
+there, the same on every backend).
+Strings order by code point, the same reading Salvo takes everywhere else.
 
 **What counts as one member** is named per container, and the two answers
 differ. A `Set` and a `Map` are **`eq`-distinct**: they bucket by `hash` and
@@ -395,8 +433,8 @@ argument nobody wrote is *unconstrained*, so the value keeps carrying its own.
 A `let` annotation reads the same way, which is why the `Mut Sorted List<Int>`
 above still knows what sorted it.
 
-Elements have to be orderable for a `Sorted List` claim, on the same terms a
-`SortedSet` key does, so `Sorted List<Double>` is refused where it is written.
+The claim asks nothing of the element type where it is written: whatever
+minted it had an ordering, and the claim names it.
 
 ### `Distinct`
 
@@ -463,20 +501,20 @@ form: it stays on its node.
 
 ## Arrays
 
-An array (`T[]`) is a fixed-size sequence, and it exists mostly for the
-*variadic* boundary: `...elems: T[]` is what a variadic parameter receives
+An array (`Array<T>`) is a fixed-size sequence, and it exists mostly for the
+*variadic* boundary: `...elems: Array<T>` is what a variadic parameter receives
 ([Lambdas and variadics](Lambdas-and-Variadics.md)). Arrays have no literal
 syntax, and `List(1, 2)` builds a list, not an array, so arrays are constructed
-by function ([std.core.array](../../lib/std/core/array.sv)). The `[]` of the
-type is one operator, written whole: `Int[ ]` is an error (an empty effect
-list, `fn f() [ ] -> Int`, is a list and may hold a space):
+by function ([std.core.array](../../lib/std/core/array.sv)). The type is
+written like any other container's: `Array<Mut Player>` is an array of
+mutable players, and `Array<Int>?` an optional array.
 
 ```salvo
 // From its elements
-let numbers: Int[] = array_of(1, 2, 3)
+let numbers: Array<Int> = array_of(1, 2, 3)
 
 // Generate one, size given first
-let zeros: Int[] = array_by(5, (i) -> 0)
+let zeros: Array<Int> = array_by(5, (i) -> 0)
 ```
 
 The array's size can be fetched with `numbers.size()` (see

@@ -35,11 +35,11 @@ Conventions:
     bound `mut x: T`.
   * **Locals are annotated**: `let mut x: T = …;` (a borrow-mode local may
     leave the type to inference, [rs-borrow-locals]). Generated temporaries
-    are `__<role>_<N>`, numbered per fn: `__pass_3`/`__step_4`/`__emitted_5`
-    (a `for` over a pass), `__nn_3`/`__some_4` (`!`), `__safe_N`, `__elv_N`,
-    `__old_N`, `__spread_N`, `__subject_N`, `__narrowed_N`, `__loop_N`,
-    `__elem_N`, `__tmpN`, `__argN`/`__partN`, `__hN`/`__lN`/`__cN`/`__pmN`
-    (element handles), `__use_N`/`__handle_N` (a `use`).
+    are `__<role>_<N>`, numbered per fn: `__pass__3_`/`__step__4_`/`__emitted__5_`
+    (a `for` over a pass), `__nn__3_`/`__some__4_` (`!`), `__safe__N_`, `__elv__N_`,
+    `__old__N_`, `__spread__N_`, `__subject__N_`, `__narrowed__N_`, `__loop__N_`,
+    `__elem__N_`, `__tmpN__`, `__argN_`/`__partN__`, `__hN__`/`__lN__`/`__cN_`/`__pmN__`
+    (element handles), `__use__N_`/`__handle__N_` (a `use`).
   * **Literals carry their type**: `1i32`, `5i64`, `2.5f64`, `0.5f32`;
     a string literal is `String::from("…")`.
 
@@ -66,8 +66,8 @@ Conventions:
     }
     ```
 
-    The block is a `let`'s value or an argument as it stands. A handle minted
-    by a locator ([rs-elem-mut]) traps with `.expect("salvo: value is absent at …")`
+    The block is a `let`'s value or an argument as it stands. A handle
+    answered by a locator ([rs-elem-mut]) traps with `.expect("salvo: value is absent at …")`
     on the locator instead — same text, same timing.
   * The location is the **module path**, not the file name — a file's display
     name depends on the loader, and emitted output must not.
@@ -80,13 +80,21 @@ Conventions:
   coherence lets both stand; a `&Vec`/`&mut Vec` reaches it by auto-deref.
   A split borrow of two handles into one array compares and splits by the
   positions (`usize::from`), and two `SalvoIx` are equal by position.
+* [rs-index-hoist] **An index assignment whose index reads the indexed
+  place's root computes the index first** (Q3b-5, 2026-11-17): `IndexMut`
+  borrows the container `&mut` before its index expression runs, so
+  `d.items[(d.head + 1) % size(d.items)].v = 9` was E0502. The emitter
+  (`hoist_root_indices`) binds the value, then every index step of the
+  place, to locals ahead of the write, in Rust's assignment order (value
+  first): `{ let __asg2__ = 9i32; let __ix1__ = …(d.items.len() as i32)…; d.items[crate::index::SalvoIx(((__ix1__) as usize), "…")].v = __asg2__; }`.
+  An index that does not read the root is written in place, as before.
 * [rs-opt-borrow] `expr ?: unreachable!()` on an owned `Option` held by a **local** reads it
-  *through a borrow*: the block binds `let mut __nn = &x;` and
-  `let mut __some = __nn.as_ref().unwrap();`, and answers `__some` where the
-  position borrows, `__some.clone()` only where it owns. Where the position
-  mutates it binds `let mut __nn = &mut x;` and
-  `let mut __some = __nn.as_mut().unwrap();`, and answers `&mut *__some`. A
-  Copy payload unwraps directly (`__nn.unwrap()`, a value in every position),
+  *through a borrow*: the block binds `let mut __nn_ = &x;` and
+  `let mut __some_ = __nn_.as_ref().unwrap();`, and answers `__some_` where the
+  position borrows, `__some_.clone()` only where it owns. Where the position
+  mutates it binds `let mut __nn_ = &mut x;` and
+  `let mut __some_ = __nn_.as_mut().unwrap();`, and answers `&mut *__some_`. A
+  Copy payload unwraps directly (`__nn_.unwrap()`, a value in every position),
   and so does an `Option<&T>` operand, whose payload already *is* the borrow.
   Two `!`s on one local are therefore two reads, as the checker treats them —
   reading an optional is free.
@@ -103,16 +111,16 @@ Conventions:
     the position the call sits in: kept is a read, consumed (`=> !elem`) a
     value, and a `Mut` parameter is the place the lowering writes through.
   * [rs-narrow-mut] `x ?: unreachable!()` in a **mutably lent** position reaches the payload
-    mutably (`&mut x` … `as_mut().unwrap()` … `&mut *__some`), so
+    mutably (`&mut x` … `as_mut().unwrap()` … `&mut *__some_`), so
     `add(xs ?: unreachable!(), 3)` appends to `xs` itself. (A clone there would compile and
     append to the clone, the [backend-never-wrong] failure this rule exists
     for.)
   * A **narrowed** read obeys the position the same way
     ([rs-union-enums]): the narrowed local is a reference into the storage
-    (`let mut __narrowed_4 = b.label.as_ref().unwrap();`), passed as it stands
-    to a `&T` parameter (`crate::len_of(__narrowed_4)`) and cloned where a
+    (`let mut __narrowed__4_ = b.label.as_ref().unwrap();`), passed as it stands
+    to a `&T` parameter (`crate::len_of(__narrowed__4_)`) and cloned where a
     value is needed. A **Copy** payload is copied out of the representation
-    (`n.unwrap()`, `*__v`), free, and a value everywhere.
+    (`n.unwrap()`, `*__v_`), free, and a value everywhere.
   * An interpolated part is a value (`format!` arguments are borrowed by the
     macro either way): a native part is the place, a non-native one the
     `to_str` call [rs-interp-to-str].
@@ -133,7 +141,7 @@ Conventions:
   * A Salvo module `std.core.console` emits to `std/core/console.rs` and mounts
     as `pub mod std_core_console` (path parts joined with `_`): Rust module
     paths are flat, and generated code names its items
-    `crate::std_core_console::println__Str`.
+    `crate::std_core_console::println__Str_`.
   * The generated union enums live under `unions/`, mounted as
     `#[path = "unions/mod.rs"] pub mod unions;` [rs-union-enums], and the
     float-text helpers in `strings.rs` [rs-float-text], each emitted only
@@ -155,8 +163,30 @@ Conventions:
   Intrinsic lowerings name everything by absolute path [platform-intrinsic-fn].
   * Every emitted item (fn, struct, trait, impl fn, enum) is `pub`, and so
     are a struct's fields, so any module can reach them by path. A
-    handler's fields stay private (except `__mailbox_capacity`,
+    handler's fields stay private (except `__mailbox_capacity_`,
     [rs-mailbox]): only its own impls read them.
+* [name-reserved] **Every name the compiler makes ends in `_`** (user
+  decision 2026-11-13), so none is a name the program wrote: `rs_local`
+  spells an IR local the compiler made with `salvo_backend::names::ir_local`
+  (`v~2` is `v__2_`, `__first~1` is `__first__1_`; a fixed one, `__a0_`, as
+  it is), and the emitter's own temporaries are `salvo_backend::names::temp`
+  (`__arg3__`, `__h1__`, ending in `__`, so they meet neither). Its fixed
+  names carry the `_` where they are made: locals and fields (`__v_`, `__m_`,
+  `__addr_`, `__parked_`, `__dep0_`), lifetimes (`'a_`, `'s_`, a held
+  view's `'h0_`, where a parameter's `'x` could otherwise meet one), the
+  `try` block labels (`'try1_`), and items (`__Stateless_E_`,
+  `__Stateful_E_`, `__Msg_E_`, `__Actor_H_`, `__Proj_A__B_`, a qualifier's
+  `Small_holds_` and `Small_qualifies_`, the runtime's `__Wire_` trait with
+  `__enc_`/`__dec_`). The union enums are the exception: `Union2`, `Union3`,
+  … keep their names without the `_` (user decision 2026-11-14), since host
+  code writes them, and generated code names them by path,
+  `crate::unions::Union2` [rs-imports], so a program's own `Union2` (a
+  `crate::Union2` or `crate::<module>::Union2`) is a different item. A raw identifier
+  (`r#match`) cannot meet a source name either. A keyword that cannot be raw
+  (`self`, `Self`, `super`, `crate`) is renamed `__self_`: a name the
+  compiler makes, and not `super_`, which an effect `Super`'s parameter is.
+  A module's mounted name (`std_core_console`) is deconflicted by appending
+  `_` until unique, which the rule keeps apart from any module path.
 * [rs-entry] `fn main() [use]` emits as Rust `pub fn main()` with no effect
   parameters. The CLI reports the crate-root file as the entry point.
   * [cli-args] The entry is **unchanged** by the `Args` effect: `HostArgs`
@@ -178,8 +208,8 @@ Conventions:
 
 * [op-elvis] [rs-elvis] `subject ?: rhs` is a `when` by the time a backend
   sees it [when-lowered], rendered as any two-arm switch with an `else` is:
-  an `if` on the first-arm test, the picked value when it holds and `rhs`
-  when it does not. A place subject is tested where it is; any other is
+  an `if` on the kept arms' test [op-elvis-last], the picked value when it
+  holds and `rhs` when it does not. A place subject is tested where it is; any other is
   bound once to the lowering's temporary, out of which the picked value
   moves:
 
@@ -215,7 +245,10 @@ Conventions:
   generic block — a `let`, an `if is_none() { None }`, and the link on the
   narrowed receiver in the `else`, lifted with `Some(..)`. Both forms are
   correct on every shape ([backend-never-wrong]); the chain is the idiomatic
-  rendering of the common case.
+  rendering of the common case. A link dispatched arm by arm
+  [call-union-arms] (a field link included) carries no `SafeNav`
+  justification, so it is the generic `if matches!(..)` chain with the
+  dispatch's own chain inside, one test per kept arm.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   block as `?.`, but its present arm wraps an arbitrary pipe expression, not a
   `SafeNav`-justified field read, so the combinator-chain matcher never fires:
@@ -265,7 +298,7 @@ Conventions:
   i32::wrapping_pow(__b, __e as u32) })` for `Int ** Int` (`i64` for `Long **
   Int`) — `wrapping_pow` is the low bits of the exact power, which is what
   the JVM's wrapping multiplication gives; `Double ** Int` is repeated
-  squaring written out (`__e.unsigned_abs()`, the reciprocal for a negative
+  squaring written out (`__e_.unsigned_abs()`, the reciprocal for a negative
   exponent), in the order the Kotlin spelling uses, so the bits agree;
   `Double ** Double` is `f64::powf(a, b)`, the host's.
 * [type-lit-adopt] Every numeric literal renders at its **checked** type, suffixed
@@ -293,21 +326,23 @@ Conventions:
   A call *through* a local (a fn value, an implicit) is the bare name.
 * [rs-seq] std's sequence functions [seq-iterator]: the `List` fast paths
   are std functions (2026-10-04, [platform-value-type]): `map` and `reduce`
-  are Salvo loops (`crate::std_core_seq::map__List_Fn::<i32, i32>(&xs, …)`), and
-  `filter` is a platform fn (`crate::std_core_seq::filter_platform`, host in
-  `platform/core/seq.rs`) answering a borrow of each kept element
-  (`Vec<&'a T>`, [rs-proj-generic]). Their fn-typed
+  are Salvo loops (`crate::std_core_seq::map__List_Fn_::<i32, i32, ()>(&(), &xs, …)`), and
+  so is `filter` since 2026-11-17 (Q3b-1), answering a borrow of each kept element
+  (`Vec<&'a T>`, [rs-proj-generic]); since WP-S2 none of the three writes a
+  root slot, so a list of projections binds their `T` to the projection,
+  with callbacks built at the call [rs-generic-proj] (before, they were
+  slotted fns emitted in one shape, [rs-canbe-proj]). Their fn-typed
   parameters render as `&mut dyn FnMut(&T) -> U` [rs-fn-param-convention],
   which is what gives a lambda argument its parameter types: the lambda is
   written untyped (`&mut |mut n| -> i32 { i32::wrapping_mul(*n, 2i32) }`)
   and rustc takes the types from the coercion. A **named fn** argument wraps
   in an adapter closure with typed parameters [fn-contract]
-  (`&mut |__a0: &i32| crate::double(*__a0)`), since a fn item's own
+  (`&mut |__a0_: &i32| crate::double(*__a0_)`), since a fn item's own
   convention is by value. `runtime/seq.rs` holds only `salvo_pair_mut`
   [rs-elem-mut].
 * [implicit-intrinsic] An `intrinsic fn` filling an implicit parameter is
   passed as an adapter closure whose body is the intrinsic's *lowering*
-  (`&mut |__a0: &String, __a1: &String| (&__a0[..] == &__a1[..])` for `eq` on
+  (`&mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])` for `eq` on
   `Str`). A resolved *declared* fn's adapter forwards each argument in that
   fn's own pass mode [rs-borrows] — a kept struct parameter is `&T`, a
   consumed one is cloned out of the borrow.
@@ -334,10 +369,10 @@ Conventions:
   `.is_none()`, `x ?: unreachable!()`→ the test-and-unwrap block [rs-assert-trap]. Optionals
   are *physical* in Rust, so the checker's `WrapOption` coercion emits
   `Some(code)` [type-nullable] (Kotlin ignores the same coercion).
-* [type-array] `T[]` maps to `Vec<T>`; `array_of` emits `vec![...]` and
+* [type-array] `Array<T>` maps to `Vec<T>`; `array_of` emits `vec![...]` and
   `array_by(n, f)` an iterator-map-collect over a block binding the pack, the
   size and the callback
-  (`{ let __e = &(()); let __n = 3i32; let mut __f = |__e0: &(), mut k: i32| -> i32 { … }; (0..(__n)).map(|__i| __f(__e, __i)).collect::<Vec<_>>() }`,
+  (`{ let __e_ = &(()); let __n_ = 3i32; let mut __f_ = |__e0_: &(), mut k: i32| -> i32 { … }; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<Vec<_>>() }`,
   [col-by] [effect-var]); indexing casts the `i32` index (`v[(i) as usize]`).
 * [rs-iter-pass] Iteration is **passes all the way down** [iter-protocol]:
   there is no iterator type and no runtime support module for one. A pass is a
@@ -365,7 +400,7 @@ Conventions:
     fields (`Halving`), a minter, and the body as the `next`. The backend has no rule of its own for
     the form.
   * A `for` over a **container** calls its `iter` once before the loop
-    (`let mut __pass_9: crate::BagIter<'_> = crate::iter(&bag);`)
+    (`let mut __pass__9_: crate::BagIter<'_> = crate::iter(&bag);`)
     and drives the result [iter-mint]; the intrinsic containers keep their
     native loop instead [iter-for-native]: `for mut n in xs.iter().copied()`
     over Copy elements, `for mut f in roster.iter()` over a borrowed list,
@@ -373,14 +408,14 @@ Conventions:
     element is needed from a kept one, `s.chars()` over a `Str`.
   * [iter-for] The driving `next` and the minting `iter` are the calls `for`
     names, lowered from the checker's call facts at the subject (B3.3d): to the
-    declaration, through the fn's own `?next` (`next(&mut __pass)` on the
+    declaration, through the fn's own `?next` (`next(&mut __pass_)` on the
     closure parameter), or to an effect's member on its handle. No turbofish is
     written on them: the loop is this backend's spelling of `next(iter(c))`,
     and rustc infers the type arguments from the iterator. The native loop
     above is used only where both calls went to declarations.
   * An **effectful `next`** takes its handles as leading arguments, threaded
     into every turn of the loop from the scope the `for` is written in
-    (`crate::next__Fibs(&__handle_2, &mut __pass_12)`, [fn-effects]).
+    (`crate::next__Fibs_(&__handle__2_, &mut __pass__12_)`, [fn-effects]).
   * [linear-group] A pass with a `close` is **not** released by the loop: the
     program's own `close(p)` after the loop is the discharge (no implicit
     discharge sites, [iter-drive-in-place]), so the loop emits nothing extra.
@@ -427,7 +462,7 @@ Conventions:
     value, so every value the program can build satisfies them;
   * a **store** wraps in `std::sync::Arc::new(…)`, in a struct literal and in
     an inlined default alike — a named fn through a `move` adapter
-    (`f: std::sync::Arc::new(move |__a0: i32| crate::twice(__a0))`), a
+    (`f: std::sync::Arc::new(move |__a0_: i32| crate::twice(__a0_))`), a
     stored parameter as it is (`std::sync::Arc::new(f)`);
   * the struct gets `#[derive(Clone)]` and a **hand-written `Debug`** that
     prints the callback as `<fn>` (`.field("f", &"<fn>")`), since `dyn Fn`
@@ -437,15 +472,45 @@ Conventions:
     field into a local and calls that, so it is emitted as `let g = h.f`
     then `g(e)`;
   * **a fn value a fn returns** is stored the same way (2026-10-14, found
-    with ROADMAP 0y): `-> std::sync::Arc<dyn Fn(&String) -> bool + Send +
+    with ROADMAP 0y): `-> std::sync::Arc<dyn Fn(&str) -> bool + Send +
     Sync>`, and `return long` wraps
-    (`return std::sync::Arc::new(move |__a0: &String| crate::long(__a0));`).
+    (`return std::sync::Arc::new(move |__a0_: &str| crate::long(__a0_));`).
     An `Arc` does not coerce to a `&mut dyn FnMut`, so one passed to a
     fn-typed parameter — a field, a call's result, a local bound from
     either — is called through a closure typed by the instantiated slot:
-    `&mut |__a0: &String| (p.keep)(__a0)`,
-    `&mut { let __f = crate::picker(); move |__a0: &String| __f(__a0) }`
-    (bound once, so the call is evaluated once), `&mut |__a0: &String| (k)(__a0)`;
+    `&mut |__a0_: &str| (p.keep)(__a0_)`,
+    `&mut { let __f_ = crate::picker(); move |__a0_: &str| __f_(__a0_) }`
+    (bound once, so the call is evaluated once), `&mut |__a0_: &str| (k)(__a0_)`;
+  * **a fn parameter handed on to a keeper** is kept too (WP-X): a fn
+    whose body gives one of its fn parameters to a callee that keeps its
+    callbacks, to a consumed parameter not typed as a fn (a bare `T`, which
+    stores it: `add(out, () -> to_str(x))`), or to a `return` through a
+    local bound to it (`let g = f; return g`), takes its callbacks owned
+    (`decls::hands_on_a_fn_param`, beside `returns_a_fn_param`), so `stash`
+    and `caller(g) => !g { let k = keeper(g) … }` render;
+  * **a kept closure assigning a capture is refused**
+    (`rs-fn-field:writes-capture`, WP-X): the closure owns copies of its
+    captures, so `keeper((x) -> { c = c + x; return c })` would write a copy
+    of `c` (rustc's E0594 before). The Kotlin backend runs it. A body the
+    runtime keeps as a `Box<dyn FnMut>` ([runtime-kept-fn], `body_of`) is
+    not concerned;
+  * **a closure handed round a call cycle of kept callbacks is refused**
+    (`rs-fn-field:recursive-callback`, WP-X2): a fn value built at a call
+    (a lambda, or a named fn, passed as a closure) from a fn generic over
+    its types or taking a fn parameter (a kept one is an `impl Fn`, a lent
+    one an `&mut impl FnMut`), to a fn-typed parameter of a callee keeping its
+    callbacks that calls the fn back (`a` calls `b((x) -> x * 2, 0)`, `b`
+    hands its `g` to `a`; `decls::refuse_recursive_callback`): the
+    closure's type is one of the caller's instantiation, so each round
+    instantiates the pair at a new closure type and rustc stops at its
+    recursion limit. A callback the caller was given is handed on as it is
+    and renders. The Kotlin backend runs it. Rendering such callbacks as
+    `Arc<dyn Fn + Send + Sync>` would end it;
+  * **a fn value at a bare type variable** (`add(fs, () -> "x")` at `T :=
+    () -> Str`) is the `Arc` the variable is instantiated at
+    (`std::sync::Arc::new(move || -> String { … })`, lent as `&Arc…`), and
+    a lambda so stored counts as kept for [rs-fn-field-send] whatever the
+    callee (a platform fn's parameters too);
   * what this buys: a **hand-written composed pass** (a struct storing its
     source *and* its callback) builds on both targets, so composing iterators
     is available to anyone rather than only to generated std code.
@@ -463,7 +528,7 @@ Conventions:
     emission (`ir_emit/send.rs`); a call's argument and result types say
     which caller parameters are involved, conservatively.
   * Only those parameters: a generic fn whose closures are all passed to
-    `&mut dyn FnMut` slots is unchanged, so a borrow (`proj T`) still
+    `&mut dyn FnMut` slots is unchanged, so a borrow (`T in _`) still
     instantiates it.
 * [backend-never-wrong] A **`fns` group in a struct field** is still a
   codegen error: a bundle of functions has no single type to store. The
@@ -474,7 +539,7 @@ Conventions:
   positional field: `t.0` emits as `t.0`, nesting included (`t.1.0`).
   Reads clone like any other projection in a value position, and a narrowed
   element unwraps as a field does
-  (`let mut __narrowed_3 = maybe.0.as_ref().unwrap();`, [flow-place]
+  (`let mut __narrowed__3_ = maybe.0.as_ref().unwrap();`, [flow-place]
   [rs-option]).
 * [type-str] Strings are `String` (owned). Plain string literals emit
   `String::from("...")`; interpolation emits `format!("{}...", args)`, and a
@@ -527,9 +592,11 @@ references; the Rust backend spells the modes mechanically:
     checker guarantees the caller no longer uses the argument, so the move
     is always legal.
   * *lent mutably* (kept, and the type carries `Mut`, or its elements do:
-    `List<Mut T>` lends mutable handles) → **`&mut T`**
-    (`pub fn fill(list: &mut Vec<i32>, mut n: i32)`).
+    `List<Mut T>` lends mutable handles; or it holds a field declared `Mut`
+    that the fn writes into [struct-field-canbe-mut] [rs-mut-field]) →
+    **`&mut T`** (`pub fn fill(list: &mut Vec<i32>, mut n: i32)`).
   * *lent* (kept without `Mut`) → **`&T`** (`pub fn read(list: &Vec<i32>) -> i32`).
+    A lent array is `&[T]` and a lent string `&str` (below).
   * **Copy exception:** parameters of Copy scalar types (`Int`, `Long`,
     `Float`, `Double`, `Bool`, `Char`, `Byte`, an actor `Eff`) are always
     passed by value, qualified or not (`Idx(list) Int` is `mut i: i32`) — a
@@ -575,6 +642,19 @@ references; the Rust backend spells the modes mechanically:
     names, coerced values, union payloads) takes its own value, which is
     sound by restriction: the checker poisons a binding before any write
     the borrow would outlive [fate-poison], so legality aligns with NLL.
+    * **A local bound to a place is a view of it** [proj-local] (U2,
+      2026-11-26): the IR binds `held(read o.customer)` at the view type
+      `Str in o`, and `let_stmt_plain` binds a borrow of the place, `let
+      mut who: &str = &o.customer;`, whether reassigned or not (what is
+      assigned is a projection, a literal, or a named value lent). A view
+      written into (a writable view `Mut Player in t`, or one written
+      through a `Mut` field it holds) is the place itself, a handle
+      re-rendered at each use (`bind_element`, [rs-loc]), so a read of `t`
+      between two writes through `q` borrows nothing; a reassigned or
+      captured such view is refused (`rs_path_element_rebound`). A captured
+      read-only view is left unannotated (`&String`), so a kept closure's
+      `.clone()` of it is the owned value, which `borrow` lends as `&n`
+      inside the closure (`Kind::Owned` over a projection type).
     * **Field-disjoint borrows need nothing extra**
       [fate-field-disjoint]: the checker lets `let n = p.name` stay live
       across a mutation of `p.tags`, and that emits as a real borrow held
@@ -606,7 +686,7 @@ references; the Rust backend spells the modes mechanically:
   variable).
 * [rs-repoint] [fate-link] **A re-pointed view gets a Rust variable per live
   range** (2026-10-14, ROADMAP 0v). Salvo lets a local holding a view (any
-  type with a borrow in it: `List<proj Str>`, `proj Str`, a borrowing struct
+  type with a borrow in it: `List<Str in _>`, `Str in _`, a borrowing struct
   such as `ListIter<'_, T>`) be assigned a view of another source, its links
   following the assignment; Rust gives a variable one type and so one
   lifetime, and every borrow ever stored in it is held while the variable is
@@ -616,14 +696,14 @@ references; the Rust backend spells the modes mechanically:
   old value is dead, the assignment starts a new variable of the same name
   (`ir_emit/repoint.rs`, a backward liveness over the statement tree):
   * a plain `out = e` becomes the shadowing
-    `let mut out: Vec<&String> = e;` when the value it stores is read only
+    `let mut out: Vec<&str> = e;` when the value it stores is read only
     inside the block it sits in — always in the block that declares `out`;
     inside an arm that returns it; inside a loop body that writes it before
     any read each turn;
   * a statement that re-points the local somewhere inside it, where the old
     value is dead and nothing written in it leaves the enclosing block (an
     `if` whose arms all re-point it, a `loop` that does before its `break`),
-    is preceded by `let mut out: Vec<&String>;`, and its arms assign that;
+    is preceded by `let mut out: Vec<&str>;`, and its arms assign that;
   * a value that flows out of its arm or loop (`if c { out = … }` with `out`
     read after) stays an assignment to the one variable: its sources are
     then live together anyway, which is what the checker's links say.
@@ -634,6 +714,17 @@ references; the Rust backend spells the modes mechanically:
   The analysis is conservative where it is unsure (a mention inside an
   expression reads; a `when` may fall through; a loop may stop before it
   writes), so a missed split leaves the one variable rather than a wrong one.
+  Since an unannotated local's type fixes its roots at its initializer
+  ([var-no-widen]), a re-point to another root needs a written type that
+  names both (`let s: Str in (mine | ws)`); a container of views takes one
+  too ([var-local-widen]: `let out: List<Str in (mine | ws)> = filter(mine,
+  keep)`, then `out = filter(ws, keep)`), and is then one `Vec<&str>` whose
+  borrows come from both roots, which rustc unifies to the shorter of their
+  lifetimes (both live parameters, or a local declared before the `let`).
+  A named local bound so (`let wide: List<Str in (mine | ws)> = narrow`)
+  renders as the same binding without the annotation does: a shared-fate
+  binding of a `Vec<&str>`, `narrow.clone()`, which copies the
+  references, not the strings.
   Chosen over an owned copy at the borrowing assignment, which would be a
   hidden clone and cannot be returned as a view, and over typing the variable
   from all its bindings, which cannot shorten the lifetime one variable holds.
@@ -644,7 +735,7 @@ references; the Rust backend spells the modes mechanically:
   (`pub fn window(roster: &Vec<crate::Fighter>) -> crate::Window<'_>`), and
   with more reference parameters a `'a` is named on the lent parameters and
   the return
-  (`pub fn named<'a>(roster: &'a Vec<crate::Fighter>, name: &String) -> Option<&'a crate::Fighter>`).
+  (`pub fn named<'a>(roster: &'a Vec<crate::Fighter>, name: &str) -> Option<&'a crate::Fighter>`).
   Return values render as borrows (`return Some(f);` for a by-reference loop
   variable, the reference itself for an already-`&` binding,
   pass-through for forwarded derived calls).
@@ -671,9 +762,9 @@ references; the Rust backend spells the modes mechanically:
 The `proj` rules of LANGUAGE_SPEC.md ([proj-type] [proj-readonly-return]
 [proj-anywhere] [proj-readonly] [proj-field] [proj-infer] [iter-yield-proj])
 are the one place Salvo's source states a borrow, and this backend has
-**one rendering rule**: `proj X` *is* `&X` (2026-09-12, following
+**one rendering rule**: `X in _` *is* `&X` (2026-09-12, following
 [proj-type]) — at whatever depth the projection sits: a union arm
-(`Union2<&String, Finished>`), a type argument (`Vec<&String>`), a struct
+(`Union2<&str, Finished>`), a type argument (`Vec<&str>`), a struct
 field, a parameter, a return. Under a named lifetime context it is
 `&'s X` / `&'a X`. Everything below is the machinery that names the
 lifetimes and adapts call sites; nothing here clones. Two exceptions to
@@ -681,40 +772,170 @@ the blanket rule:
 
 * A Copy scalar's `proj` never reaches the emitter — the checker erases
   it ([proj-type], [copy-scalar-free]).
-* [rs-proj-generic] `proj T` over a **bare generic parameter at its
+* [rs-str-borrow] **A read-only borrow of a string is `&str`** (2026-11-17,
+  Q6 of the scopes-and-projections design record (COMPLETED.md), with [str-slice]): a kept `Str` parameter, a
+  `Str in _` result, local, list element (`Vec<&str>`) or union arm
+  (`Option<&str>`, `Union2<i32, &str>`), and a fn type's lent `Str`
+  parameter (`&mut dyn FnMut(&str)`), so an owned `String` and a slice of
+  one (`substr`'s `&s[a..b]`, the host turning character indices into byte
+  offsets) pass alike. A `Mut Str` stays `String`, lent `&mut String`, since
+  it may grow. The host's string functions take `&str` (`lib/platform/std/
+  core/string.rs`, the effect traits' members, the filesystem host). What
+  changes with it:
+  * **Copying one is `.to_string()`**: `copy` of a borrowed string, a read
+    of a kept parameter or a `Str in _` field into an owned slot, an owned
+    copy of a union arm (`.clone()` of a `&str` is the reference).
+  * **A generic `&T` at `T = Str` is still `&String`** (a generic body takes
+    `&T` uniformly, and `str` is not `Sized`). Its results are re-borrowed
+    as `&str` at the call (`String::as_str`, `.map(String::as_str)`, arm by
+    arm, `.into_iter().map(String::as_str).collect()` for a `Vec`); a
+    `&str` argument at such a slot (a kept `Str` parameter passed to
+    `bigger<T>(a: T, b: T)`, a map key) is **copied**,
+    `&(a).to_string()`: Rust has no `&String` of a slice. The cost is an
+    allocation per such argument; retagging the call at `T = Str in _`
+    would avoid it (ROADMAP §0ca). At `T = Str in _` itself an owned
+    argument is lent as `&&(x)[..]`, a literal as `&"def"`.
+  * An owned string arm lent into a kept union is `String::as_str(__v_)`
+    (which also settles a union arm the source never builds), or `&**__v_`
+    where the source holds it borrowed already; an owned optional is lent
+    with `.as_deref()`.
+* [rs-proj-position] **A read that stands only by per-position or per-arm
+  poisoning needs its value held as positions** (Q5, 2026-11-17,
+  [fate-position]; per arm since R2, [fate-mixed-arm]; refined R3,
+  2026-11-18): a value borrowing several roots (`zip`'s `Vec<(&'a T, &'a
+  U)>`, a `Pair<'s_, T, U>`) or a mixed one (`Union2<&str, String>`) has one
+  lifetime for all of them, so after a change to one root rustc refuses any
+  later read of it, at whatever position. The flow pass names the locals
+  read so (`Decision::spared_locals`); each binding of one is held as
+  positions [rs-proj-partial] (or is a borrow read out of a position, `let
+  name = first.0`, a borrow of that root alone), and a fn where one is not
+  is `rs-proj-position:unsupported` (`fn_decl_mode`; a handler member and
+  an `init` are refused whenever they hold such a read, `decl`). Kotlin
+  runs them all.
+* [rs-proj-partial] **A local that stays partly usable after a change to one
+  of its roots is held as positions** (user decision K1 (a) and K4 (C),
+  2026-11-18; built R3): each read-only projection in it is a
+  `crate::seq::At<B>`, `Ix(usize)` (the element's index in its list root)
+  or `Const(&'static B)` (a literal), re-resolved at each read,
+  `at.of(&root)` (`B` is `str` for a string, read in a `&[String]` through
+  `Borrow`). The root is the backend's to know, never the position's: the
+  local's binding names it (`FnState::partials`, by each position's root as
+  Rust text), so a change to another root leaves the position readable. A
+  local is held so where the flow pass needs it, or where a local it needs
+  is read out of it (`need_positions`, through the bindings' fate links),
+  and where its value is one of:
+  * **a mixed pick over a list locator** (`get(xs, i) ?: label(n)`): a
+    `Union2<At<str>, String>`, the projection arm `At::Ix` of the locator's
+    index, the owned arm the value (`partial_pick`);
+  * **a tuple of picks or literals** (`(get(xs, 0) ?: unreachable!(),
+    get(ys, 0) ?: "none")`): `(At<str>, At<str>)` (`proj_position`);
+  * **a call answering a tuple of projections, a struct whose fields
+    project several roots, or a list of such tuples** (`pair_up(xs, ys)`,
+    `zip(names, tags)`, `partial_call`): the call's borrows become positions
+    in the roots the binding's links name at each position (`[.0]`,
+    `[.first]`, `[[?], .1]`), by address (`crate::seq::index_in(&root, e)`,
+    no element read) or, for a string, by identity
+    (`crate::seq::index_of::<str, _>`), and the call's borrows end with the
+    statement: `{ let __r_ = crate::pair_up::<String, String>(&xs, &ys);
+    (At::<str>::Ix(index_of::<str, _>(&xs, __r_.first)), …) }`, a list
+    mapped element by element. A struct is held as the tuple of its
+    projection fields' positions, read by field name;
+  * **a pick out of a list held so** (`get(pairs, 1) ?: unreachable!()`):
+    the element, a tuple of positions in the list's roots
+    (`partial_list_pick`); and a **`for` element** over one, or over a call
+    answering a list of tuples (converted first, `partial_for`).
+  Reads: a narrowing to the projection arm is `match &p { U1(__v_) =>
+  __v_.of(&xs), … }`, a borrow of `xs` alone; to another arm, the value it
+  holds; a tag test reads the tag; a tuple element or field `t.1.of(&ys)`.
+  Values crossing a fn boundary are unchanged: a fn's parameters and
+  results keep their borrow rendering, so the conversion happens where the
+  local is bound. The cost: a read is an index check, a conversion from a
+  call one address computation per position (a scan of the list for a
+  string, which is O(n)).
+  * **Refused** (`rs-proj-partial:unsupported`): such a local used whole (it
+    is read by narrowing it or by its elements), narrowed to more than one
+    arm, or an element of one indexed. A spared local whose value is none
+    of the shapes above (a tuple of projection locals, `(a, b)`; a pick
+    straight out of a call's list; a value of a reader that answers no
+    list element) leaves its fn refused ([rs-proj-position]).
+* [rs-proj-mixed] **A mixed union is an ordinary union enum** (user
+  decision K4 (C), 2026-11-18, [proj-mixed]): `Str in xs | Str` is
+  `crate::unions::Union2<&str, String>`, its projection arm a borrow and
+  its owned arm owned, in declared arm order; a field of that type
+  `Union2<&'s_ str, String>`. A kept parameter of the type lends both arms
+  (`Union2<&str, &str>`, the owned arm through `String::as_str`; arms of
+  one erased type pair in order, `read_arm_map`). An owned optional or
+  union named into a field of borrowed arms (`Maybe { v: f }` for `v:
+  (Str in a)?`) is lent arm by arm (`(&f).as_deref()`, `value_into`).
+  Held as positions where a read needs it [rs-proj-partial].
+* [rs-proj-named] **A named value a read-only projection slot holds is
+  borrowed where it is** (2026-11-18, R3, [proj-mixed]: the name is a root
+  of the slot): `add(views, d)` is `add_platform_(&mut views, &(&d)[..])`
+  (a string is lent as the `&str` a list of string projections holds; an
+  empty one is annotated `Vec<&str>` so a `for` element's `&String` is
+  lent so too), `let v: Str in (xs | d) = d` is `let mut v: &str =
+  &(&d)[..]`, and a named mixed value
+  is lent arm by arm, `(match &e { Union2::U1(__a_) => *__a_,
+  Union2::U2(__a_) => __a_.as_str() })` (`held`). A string literal is a
+  `&'static str`. Nothing is owned by a slot, so there is no `Slot` and no
+  hidden owner (the Q1b/Q3b-2 `crate::seq::Slot`, its `Holds` reader and
+  the per-site owner are retired; COMPLETED.md, R3).
+* [rs-proj-generic] **An empty list of borrows of a type variable says so**
+  (WP-X): `let out = Mut List<T in root & list>()` is `let mut out:
+  Vec<&T> = vec![];`, as an empty list of string projections is
+  `Vec<&str>`; unannotated, a read of its elements beside the variable's
+  own values (`cmp(y, x)`) made rustc infer `Vec<T>` (E0308). std's
+  `filter` bodies gain the annotation.
+* [rs-proj-generic] **A string projection rendered `&str` given to a
+  generic `T in _` field at `T = Str`** (`Pair { first: get(xs, 0) ?:
+  unreachable!(), … }` over `List<Str>`, the field a `&'s_ String`) is
+  `rs-proj-generic:str-field` (2026-11-17, Q3b-2; was rustc's E0308): a
+  `&str` cannot become a `&String`. An element a `for` binds over a
+  `List<Str>` is a `&String` already and renders. Kotlin runs both.
+* [rs-proj-generic] **A Copy scalar given to a generic `T in _` field**
+  (the field a `&'s_ T`, [copy-scalar-free]; R3, 2026-11-18, replacing the
+  `Slot` field): a literal is a constant (`&5i32`), a place is borrowed (a
+  local of the body only outside a value returned), and a pick out of a
+  list borrows the element picked, `{ match get_platform_(xs, 0i32) {
+  Some(__l1__) => &xs[__l1__], None => … } }` (`pick_borrow`), so the
+  struct may be returned. Any other scalar (computed, `size(xs) + 1`) would
+  be a borrow of a temporary: `rs-proj-generic:scalar-field`. Kotlin runs
+  it.
+* [rs-proj-generic] `T in _` over a **bare generic parameter at its
   definition site**, with no lifetime context, renders owned `T`: a generic
   body treats `T` uniformly, and whether a use borrows is the
-  instantiation's fact — the caller substitutes `T = proj Str` (rendering
-  `&String`) and the turbofish retag spells it [rs-proj-arm]. Rendering `&T`
+  instantiation's fact — the caller substitutes `T = Str in _` (rendering
+  `&str`) and the turbofish retag spells it [rs-proj-arm]. Rendering `&T`
   at the definition would borrow for every instantiation, owned ones
   included. (Inside a borrowing struct or its `next`, where `'s` is in
   scope, a generic projection *does* render `&'s T` — the struct's own
   borrow.)
   * **Except over a variable a source parameter holds** (2026-10-14,
-    ROADMAP 0v): in `filter<T>(list: List<T>, …) -> Mut List<proj T>
-    holds proj(list)` the borrow is the definition's — every element of the
-    lent list is borrowed, whatever `T` is — so the nested `proj T` renders
+    ROADMAP 0v): in `filter<T>(list: List<T>, …) -> Mut List<T in list>` the borrow is the definition's — every element of the
+    lent list is borrowed, whatever `T` is — so the nested `T in _` renders
     `&'a T` in the signature (`-> Vec<&'a T>`) and at the call, matching what
-    the same Salvo type is everywhere else (`Vec<&String>`). A Copy element,
+    the same Salvo type is everywhere else (`Vec<&str>`, the call's
+    `Vec<&String>` mapped through `String::as_str` at `T = Str`
+    [rs-str-borrow]). A Copy element,
     whose `proj` the checker erases, is copied out at the call
-    (`filter_platform::<i32>(&xs, …).into_iter().copied().collect::<Vec<_>>()`).
+    (`filter__List_Fn_::<i32, (), (), _>(&(), &xs, …, &()).into_iter().copied().collect::<Vec<_>>()`).
     Before, the fast path answered owned clones while its type said view,
     so its result could not be returned as, or passed to, a
-    `List<proj Str>` (E0308).
+    `List<Str in _>` (E0308).
   * [rs-proj-flat] **A borrow of a borrowed instantiation is copied flat**
-    (2026-10-27, ROADMAP 0z): a callee whose result is `proj T` over a
+    (2026-10-27, ROADMAP 0z): a callee whose result is `T in _` over a
     variable it renders `&'a T` (`get`, `last`, `first`, a pass's `next`)
-    answers `&&String` when the call instantiates `T = proj Str` (a
-    `List<proj Str>`), where the Salvo type is `proj Str` (`proj proj Str`
-    is `proj Str`, [proj-type]). A shared reference is `Copy`, so the call
+    answers `&&str` when the call instantiates `T = Str in _` (a
+    `List<Str in _>`), where the Salvo type is `Str in _` (`Str in _ & _`
+    is `Str in _`, [proj-type]). A shared reference is `Copy`, so the call
     copies the outer one out, as it copies a Copy element:
-    `get_platform(&vs, 0i32).copied()`, `(*first::<&String>(&vs))`, and a
-    `next` arm by arm (`Union2::U1(__v) => Union2::U1(*__v)`). The call's
+    `get_platform(&vs, 0i32).copied()`, `(*first::<&str>(&vs))`, and a
+    `next` arm by arm (`Union2::U1(__v_) => Union2::U1(*__v_)`). The call's
     instantiation is its type arguments, or, where the IR states none (a
     `for` loop's `next`, a forwarding closure's call, a `?Next` adapter),
     what its arguments' types bind the variables to, as rustc infers them
-    (`Mut ListIter<T>` at `Mut ListIter<proj Str>`: `T = proj Str`). A
-    `ref` instantiation is not flattened. Before, every such read of a view
+    (`Mut ListIter<T>` at `Mut ListIter<Str in _>`: `T = Str in _`). A
+    position's instantiation is not flattened. Before, every such read of a view
     list's element was E0308 on Rust (Kotlin has no references to nest).
 
 * [rs-qualified-scalar] A **qualified scalar** parameter (`index: Idx(list)
@@ -731,7 +952,7 @@ the blanket rule:
   (`pub fn longest<'a>(a: &'a String, b: &'a String) -> &'a String`), and
   only there — a lent parameter the result does not borrow keeps an elided
   lifetime. Implicit parameters count: one rendered `&mut dyn FnMut` is a
-  second reference, so `top(r: Ranked<T>(?cmp)) -> (proj(r) T)?`, whose
+  second reference, so `top(r: Ranked<T>(?cmp)) -> (T in r)?`, whose
   binder is captured from `r`'s type [cmp-binder], names `'a`. A returned
   projection of a pass parameter that is itself a borrowing struct names the
   *struct's* source lifetime instead
@@ -751,23 +972,23 @@ the blanket rule:
     `.cloned()`.
   * [op-elvis] The same rule for the **`?:` read** and for an `is` binding over
     an optional borrow: a non-place subject is bound first
-    (`let mut __subject_13: Option<&String> = …;` before the `if`,
-    [rs-is-hoist]), the binding is `let mut s = __subject_13.unwrap();`, and a
+    (`let mut __subject__13_: Option<&str> = …;` before the `if`,
+    [rs-is-hoist]), the binding is `let mut s = __subject__13_.unwrap();`, and a
     value position clones through it (`(s).clone()`); a `proj`-typed result
-    keeps the borrow (`let mut h: &String = { let mut __elv_14: Option<&String> = …; … __some_17 };`).
+    keeps the borrow (`let mut h: &str = { let mut __elv__14_: Option<&str> = …; … __some__17_ };`).
   * **A borrow *of* an optional** (`&Option<T>`, the total `get` over a
-    `List<T?>`, checker type `proj(xs) T?`) is narrowed through
+    `List<T?>`, checker type `(T in xs)?`) is narrowed through
     `s.as_ref().unwrap()`, a `&T`.
   * [proj-type] [fate-lambda-view] An unwrap whose own checker type is a
     projection stays the reference — no clone, no deref: a lambda tail
-    `get(all, i) ?: unreachable!()` typed `proj Str` yields `&String` into the closure's
-    return (`&mut |mut i| -> &String { … }`, `Vec<&String>` at the call),
+    `get(all, i) ?: unreachable!()` typed `Str in _` yields `&str` into the closure's
+    return (`&mut |mut i| -> &str { … }`, `Vec<&str>` at the call),
     and an interpolated `first(names) ?: unreachable!()` displays through the reference. Any
     position that truly needs ownership was checker-refused without `copy`
     before emission.
   * A Copy scalar read out of a reference binding (a lambda parameter
     under the `FnMut(&T)` convention [rs-fn-param-convention]) renders as a
-    *value* wherever a value is needed (`*n`, `*__a1`): in operators, in
+    *value* wherever a value is needed (`*n`, `*__a1_`): in operators, in
     casts, and in an argument to a by-value parameter.
   * An intrinsic argument whose parameter the declaration **consumes**
     (`=> !value` — `send`, `add`, `insert_sorted_by`, `put`,
@@ -794,7 +1015,8 @@ the blanket rule:
   **inner** (source) lifetime, never the `&mut`: the returned view borrows
   the iterator's *source*, so the reborrow of `p` stays free for the next
   turn, exactly as [rs-proj-struct] ties a derived return. A **lent
-  implicit position** (`?iter: (c: C) -> Mut It holds proj(c)`) renders
+  implicit position** (`?iter: (c: C) -> Mut It`, lent by inference
+  [proj-infer-fn-type]) renders
   `&'c C` under a lifetime named on the enclosing fn's kept parameter — the
   result's type (`It`) is fixed at the call site, so the borrow it holds
   cannot be a fresh per-call one — and **each** such lent parameter gets a
@@ -802,226 +1024,1630 @@ the blanket rule:
   `pub fn count<'k, 'c, C: Clone, K: Clone, It: Clone, T: Clone>(c: &'c C, k: &'k K, iter: &mut dyn FnMut(&'c C, &'k K) -> It, …)`.
   The enclosing fn must keep the parameter (a consumed one has nothing a
   view could outlive — reported). Re-pointing entries
-  (`v.items: proj(other)`) tie a lifetime on the target struct and the
-  source parameters, and the assignment renders as a borrow.
+  (`v.items: in other`) tie a lifetime on the target struct and the
+  source parameters, and the assignment renders as a borrow. Parameters
+  whose types name one another as a read-only projection's root (a
+  writable one is a position [rs-path]) share a lifetime,
+  one per group they form (`params_rooted_in`, named `'r<first index>_`):
+  `fn into(mine: List<Str>, h: Mut List<List<Str in mine>>)` is `pub fn
+  into<'r0_>(mine: &'r0_ Vec<String>, h: &mut Vec<Vec<&'r0_ str>>)` (W3;
+  it was E0106). A group holding a handle parameter, a re-pointing
+  entry's parameter or one the result borrows keeps the lifetime those
+  give it; a claim (`i: Idx(xs) Int`) ties nothing.
 * [rs-proj-arm] A union with a `proj` arm is an ordinary instantiation of
   the shared enum with a reference arm (`Union2<&'s T, Finished>`). At a
   call filling `?Next<It, T>` from a borrowing `next`, the element generic
   is **retagged** to `&T` in the turbofish
   (`crate::std_core_seq::filter::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter>(…)`)
   — unless the substituted type already carries the projection
-  (`T = proj Str` renders `&String` on its own [proj-type]). User callbacks
+  (`T = Str in _` renders `&str` on its own [proj-type]). User callbacks
   at a retagged position arrive one reference deeper and peel it
   (`let f = *f;` at the top of a lambda); resolved implicit adapters clone a
   retagged position out where the callee owns it, and `copy` at a retagged
   position is the identity. A concrete Copy element (`?Next<It, Int>`) is
   copied out by a match adapter instead:
-  `&mut |__a0: &mut crate::std_core_list::ListIter<'_, i32>| (match crate::std_core_list::next__ListIter(&mut *__a0) { crate::unions::Union2::U1(__v) => crate::unions::Union2::U1(*__v), crate::unions::Union2::U2(__v) => crate::unions::Union2::U2(__v) })`.
+  `&mut |__a0_: &mut crate::std_core_list::ListIter<'_, i32>| (match crate::std_core_list::next__ListIter_(&mut *__a0_) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(*__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) })`.
   A value of a `proj`-arm union flowing into a position written as the
   owned union is adapted arm by arm the same way for Copy payloads, and is
   a codegen error otherwise (a hidden clone this backend refuses).
   * **A fn value at a retagged position is adapted** (2026-10-14, ROADMAP
     0y): a parameter, a local bound from a lambda or a named fn, a field
     read, a forwarded implicit or a call's result keeps its own convention
-    (`&mut dyn FnMut(&String)`) where the slot is one reference deeper
-    (`&mut dyn FnMut(&&String)`, E0308), so it is wrapped in a closure that
+    (`&mut dyn FnMut(&str)`) where the slot is one reference deeper
+    (`&mut dyn FnMut(&&str)`, E0308), so it is wrapped in a closure that
     peels the extra reference, as a lambda does, and converts each other
     argument from the slot's pass mode to the value's own
-    [rs-fn-param-convention]: `&mut |__a0: &&String| keep(*__a0)`,
-    `&mut |__a0: &i32, __a1: &&String| f((*__a0).clone(), *__a1)`, and
-    `&mut |__a0: &&T| keep(*__a0)` in a generic body. A position is
+    [rs-fn-param-convention]: `&mut |__a0_: &&str| keep(*__a0_)`,
+    `&mut |__a0_: &i32, __a1_: &&str| f((*__a0_).clone(), *__a1_)`, and
+    `&mut |__a0_: &&T| keep(*__a0_)` in a generic body. A position is
     retagged where the slot as instantiated (`call_subst`) is `proj` and
     the value's own parameter is not (`fn_adapter` in `ir_emit/body.rs`).
     Into a slot of the value's own convention the value passes as it is
     (`&mut *keep`).
   * **A kept owned parameter at a borrowed slot** [fn-kept-borrow]
     (2026-10-27, user decision 2026-10-14): a written `longer(s: Str)` at
-    `any(vs, …)` over a `List<proj Str>` (`T = &String`, the slot
-    `&mut dyn FnMut(&&String)`) is the same adaptation — a named fn's
-    forwarding closure peels the element (`&mut |__a0: &&String| { let
+    `any(vs, …)` over a `List<Str in _>` (`T = &str`, the slot
+    `&mut dyn FnMut(&&str)`) is the same adaptation — a named fn's
+    forwarding closure peels the element (`&mut |__a0: &&str| { let
     __a0 = *__a0; crate::longer(__a0) }`), a forwarded parameter goes
-    through `fn_adapter` (`&mut |__a0: &&String| keep(*__a0)`). A slot
-    whose parameter is *written* `proj Str` passes the borrow by value
-    (`&String`), which is what the kept parameter takes, so the closure
-    passes it on as it is (`|__a0: &String| crate::longer(__a0)`, not
-    `&__a0`). An **owned argument at a kept slot the call instantiates as a
-    borrow** — the key of a `Map<proj Str, V>`'s `get`, `contains` of a
-    `Set<proj Str>` (`key: &K`, `K = &String`) — is lent twice:
-    `get_platform(&m, &&String::from("def"), …)`. std's resolved `hash`,
+    through `fn_adapter` (`&mut |__a0_: &&str| keep(*__a0_)`). A slot
+    whose parameter is *written* `Str in _` passes the borrow by value
+    (`&str`), which is what the kept parameter takes, so the closure
+    passes it on as it is (`|__a0_: &str| crate::longer(__a0_)`, not
+    `&__a0_`). An **owned argument at a kept slot the call instantiates as a
+    borrow** — the key of a `Map<Str in _, V>`'s `get`, `contains` of a
+    `Set<Str in _>` (`key: &K`, `K = &str`) — is lent twice:
+    `get_platform(&m, &"def", …)` (a literal is a `&str` already). std's resolved `hash`,
     `eq`, `cmp`, `to_str` of `Str` at those slots use the adapters the
     resolved implicits already had.
-* [rs-elem-mut] [ref-handle] **Mutable element handles** (P-3 + P-9, user
+* [rs-elem-mut] [proj-handle] **Mutable element handles** (P-3 + P-9, user
   decisions 2026-09-24) are **positions**, never a bound `&mut`:
-  * A **statement-scoped** handle — `bump(at(es, 0) ?: unreachable!())` in a `&mut`
-    position — materializes the element for that one call: the mint's path
-    is bound, then walked into a borrow,
-    `{ let __h1: Option<usize> = crate::std_core_list::at_platform(&es, 0i32); … &mut es[__h2] }`
+  * A **statement-scoped** handle — `bump(get(es, 0) ?: unreachable!())` in a `&mut`
+    position — materializes the element for that one call: the locator's path
+    is bound, then resolved into a borrow,
+    `{ let __h1__: Option<usize> = crate::std_core_list::get_platform_(&es, 0i32); … &mut es[__h2__] }`
     inside the `!` block [rs-assert-trap]. The read borrow of the search
     ends before the write borrow begins, and the `&mut` lives exactly as
     long as the call.
   * A **bound** handle is its path [rs-path]:
-    `let __h2: usize = crate::std_core_list::at_platform(&squad, 0i32).expect("salvo: value is absent at main:231:16");`
-    — the presence check traps at the mint, matching Kotlin's `!!` timing —
-    and every use re-materializes the place: `squad[__h2].hp = …`,
-    `crate::bump(&mut xs[__h1]);`, `squad[__h3].name.clone()` in a value
+    `let __h2__: usize = crate::std_core_list::get_platform_(&squad, 0i32).expect("salvo: value is absent at main:231:16");`
+    — the presence check traps at the locator, matching Kotlin's `!!` timing —
+    and every use re-materializes the place: `squad[__h2__].hp = …`,
+    `crate::bump(&mut xs[__h1__]);`, `squad[__h3__].name.clone()` in a value
     position. Deliberately not a bound `&mut`: Salvo's poison discipline
     permits reads of the container between uses of the handle
     (`let mut n: i32 = crate::std_core_list::size_platform::<crate::Fighter>(&squad);`
-    between two writes through `__h2`), which a live `&mut` binding would make
+    between two writes through `__h2__`), which a live `&mut` binding would make
     E0502 — the same alignment argument as [rs-borrow-locals], resolved the
-    other way. The total mint answers `usize` directly
-    (`let __h11: usize = crate::std_core_list::at(&squad, i);`).
+    other way. The total locator answers `usize` directly
+    (`let __h11__: usize = crate::std_core_list::get(&squad, i);`).
+  * [rs-pick-handle] **An element picked with an escape** (WP-E1,
+    2026-11-24): `let p = get(squad, 0) ?: return 0` (or `continue`,
+    `break`, `throw`; any right side that diverges) is a bound handle
+    too, the escape where the locator answers none:
+    `let __h1__: Option<usize> = crate::std_core_list::get_platform_(&*squad, 0i32);`
+    then `let __h3__: usize = match __h1__ { Some(__l2__) => __l2__, None => { return 0i32; } };`,
+    the place re-rendered at each use as above, so `size(squad)` between
+    two uses compiles. Until WP-E1 the pick's block answered `&mut
+    squad[__h2__]`, bound as a `&mut` local even where only read, which
+    rustc refused (E0502) beside any other use of `squad`. A pick lent
+    to a read-only parameter, `same(get(hurt, 0) ?: return false,
+    get(hurt, 1) ?: return false)`, is a shared borrow of its element
+    (`{ let __h1__ = …; let __l3__ = match __h1__ { … }; &hurt[__l3__] }`),
+    so one call takes two (it was two `&mut`, E0499). With a default
+    that is not an element (`get(squad, i) ?: d`) the pick is a union
+    whose projection arm is `&T`, and the element is borrowed shared
+    into it (`Union2::U1(&squad[__h2__])`), never `&mut`; with another
+    element as default (`get(squad, i) ?: get(squad, 0) ?: return 0`,
+    which the checker lets only be read) both are borrowed shared
+    (`Some(&squad[__h2__])`). Generally a place handed to a slot holding
+    read-only projections (rendered `&T`) is borrowed shared there
+    (`value_into`), whatever `Mut` its element carries. Only a pick whose
+    found arm keeps every present arm of the subject is a handle (the path
+    answers any element there is). A pick used as another locator's
+    container (`get((get(teams, i) ?: return 0).members, 1)`) is bound
+    once in the call's `pre`, and the outer call is lent that path
+    (`get_platform_(&teams[__q3__].members, 1i32)`), so the inner index is
+    evaluated once (it was twice, with `?: unreachable!()` too).
+  * **A `for`'s writable element whose body names the list too** (P2a,
+    2026-11-21): `for x in squad { bump(squad, x) }` or `{ x.hp =
+    size(squad) }` would hold `iter_mut()`'s borrow against the body's
+    own use of `squad` (E0502), so the loop goes by position, `for __li_
+    in 0..squad.len()`, and the element is the path `squad[__li_]`, a
+    bound handle as above (an anchored parameter takes its position). A
+    refusal of an anchored argument (`proj-anchor:not-into-anchor`) is
+    reported at the argument.
+  * **A name bound to an array element** (P4a, 2026-11-17, closing a
+    silent divergence: it was a `.clone()`), `let h = a[1]` or `let g =
+    a[i].inner` or `let w = h.inner` under a bound handle, that is written
+    through or lent `Mut` is its position too: each index bound once to a
+    `usize`, checked there against its container
+    (`let __h1__: usize = { let __i_ = crate::index::SalvoIx(…); let _ = &a[__i_]; __i_.0 };`),
+    and the place re-rendered at each use (`a[__h1__].hp = 5i32;`). Read
+    only, it stays a copy of the element. Such a name that is also
+    reassigned or captured by a lambda is refused (`rs-path:element-rebound`).
   * A kept parameter whose **elements** carry `Mut` (`List<Mut T>`,
-    `Mut T[]`) renders `&mut Vec<T>`: the container lends mutable handles, so
+    `Array<Mut T>`, and since P4a any type instantiated at a `Mut` type
+    argument, such as a program's `ArrayList<Mut Player>`) renders
+    `&mut`: the container lends mutable handles, so
     the write must reach the caller's storage through it even though no
     structural mutation is permitted.
   * A **proven-distinct pair in one call** ([fate-elem-distinct], two bound
-    handles under a `NotSame` claim [ref-notsame]) splits where the two
+    handles under a `Disjoint` claim [proj-disjoint]) splits where the two
     paths diverge [rs-path] and the call takes the two `&mut` halves: one
     `crate::seq::salvo_pair_mut` (a `split_at_mut`, [rs-runtime-source]) at a
     list position, `Map::pair_mut` at a map slot, plain disjoint `&mut`s at
     different fields; paths that never diverge trap (the claim ruled it out):
-    `{ let (__pm9, __pm10) = if __h5 != __h6 { let (__u7, __w8) = crate::seq::salvo_pair_mut(&mut squad[..], __h5, __h6).expect("salvo: value is absent"); (&mut (*__u7), &mut (*__w8)) } else { panic!("salvo: two handles to one element") }; crate::duel(__pm9, __pm10) };`.
+    `{ let (__pm9__, __pm10__) = if __h5__ != __h6__ { let (__u7__, __w8__) = crate::seq::salvo_pair_mut(&mut squad[..], __h5__, __h6__).expect("salvo: value is absent"); (&mut (*__u7__), &mut (*__w8__)) } else { panic!("salvo: two handles to one element at main:12:5") }; crate::duel(__pm9__, __pm10__) };`.
+    The trap carries the call's location (P5c-2b; `salvo_split_ranges`
+    takes it too), and the Kotlin backend checks the same pair before the
+    call and stops with the same text ([proj-disjoint]).
     The form is a block expression, so it stands in a value position as
     well as a statement.
-  * `NotSame`'s predicate `same(a, b)` is `std::ptr::eq` on the two
-    materialized references.
+  * `Disjoint`'s test for an element, `std.core.ref`'s intrinsic
+    `disjoint(a, b)`, is `!std::ptr::eq(a, b)` on the two materialized
+    references (the `qualifies` callback's `&T` parameters, unchanged).
   * Kotlin needs none of this — objects alias natively, so the handle is the
     element reference.
+* [rs-callback-as-is] [fn-callback-as-is] **A bare-`T` callback writing an
+  owned `Mut` element is refused** (`rs-callback-as-is:owned-element`):
+  `each(squad, (p) -> { p.hp = 9 })` or `each(squad, bump)` with `fn
+  each<T>(xs: List<T>, f: (x: T) -> None)` at `T := Mut Player`. The
+  generic `each` is one Rust function, `xs: &Vec<T>` and `f: &mut impl
+  FnMut(&T)`, so no `&mut` reaches the element; lending `xs` mutably per
+  instantiation would need a second rendering of `each`. Checked where the
+  lambda's parameter arrives `&` and its body writes through it
+  (`writes_param`), and where a fn value's parameter is lent mutably at a
+  slot that lends `&` (`fn_value`, `fn_adapter`). Over positions (`each(hurt,
+  …)`) the write renders (above, [rs-canbe-proj]). Kotlin runs both,
+  sharing the element.
+* [rs-mut-field] [struct-field-canbe-mut] **A `Mut` field written through a
+  read-only value** (user decision 2026-11-26) is reached the way a `Mut`
+  element of a read-only list is, by `&mut`:
+  * **A parameter** whose type holds a field declared `Mut` (at any depth,
+    through fields, type arguments, optionals, unions and tuples; not a
+    view's projection field) is lent mutably when the fn writes into it: a
+    field assignment below it or a local bound from it, or it (or a place
+    below it) handed to a parameter lent mutably, to a fixed point over the
+    program's calls (`ir::mut_fields::promote`, core: it is the Salvo fact
+    "the callee changes it in place"). `fn poke(t: Team) { t.p.hp = 7 }` is
+    `pub fn poke(t: &mut crate::Team)`, `fn pass_on(t: Team) { poke(t) }`
+    passes `&mut *t`; a fn that only reads such a parameter keeps `&T`. The
+    write decides, not the type alone: a container a program writes itself
+    (`struct ArrayList<T> { items: Mut Array<T>, … }`) is read through most
+    of its fns, and lending those `&mut` would make every read a mutable
+    borrow.
+  * **A `for` over a list** whose elements hold such a field and are written
+    into (`for t in ts { t.p.hp = 5 }`, or handed to a writer) walks it
+    `iter_mut()`; where the body names the list too (`t.p.hp = size(ts)`),
+    or writes the list in place (`for x in ts { each_team(ts) }`), it walks
+    it by position, the element the path `ts[__li]`, as a loop over `Mut`
+    elements does [rs-path].
+  * **What a body writes into** is core's `FnDecl::writes`: the locals
+    assigned below, or handed (or a place below them) to a parameter that
+    writes (a fn's or an effect member's lent mutably, a fn value's `Mut`
+    one), closed back along the bindings (`let`, `for`, aliases,
+    narrowings), so `let u = l; poke(u.a)` writes `u` and `l`.
+  * **A local bound from a place** and written into through such a field
+    (`let u = t` then `u.p.hp = 12`) is the place, `&mut` ([rs-borrow-locals]
+    with the writes allowed; a `Mut` struct bound at its plain type, `let
+    frozen: Bag = c`, too). A binding of a place holding such a field that
+    cannot be the place (`let u = if c { t } else { s }`; a captured,
+    consumed or reassigned binding; an indexed element; a local assigned
+    whole from it, `u = t`) would be a copy,
+    and is refused (`rs-mut-field:copied-binding`) when it or the place it
+    reads is written in the body: `let v = t` captured by a lambda while
+    `poke(t)` writes `t` would print the old value. A copy nothing writes
+    is left a copy (it cannot be told apart).
+  * **A write through a local bound as a read-only borrow**: an element a
+    lookup found (`let t = get(ts, 0) ?: …` over a `List<Team>`, whose
+    element type has no `Mut` and so is lent read-only) or the arm of an
+    optional parameter narrowed (`if o is Team`), or a handler member's
+    parameter (members are not promoted), or a lambda parameter lent
+    read-only, is refused (`rs-mut-field:shared-borrow`), and so is such a
+    local handed to a parameter that writes (`poke(t)`): nothing `&mut`
+    reaches the field there. Kotlin runs both, sharing the object.
+  * **Two names for one place, or a borrow across a write**, in one
+    block, its value counted as its last statement (`mut_field_overlaps`,
+    run over every block of a fn before its body is rendered,
+    `begin_writes`): a local bound as the place `&mut`
+    (above) while the place is named again before the local's last use
+    (`let u = t; u.p.hp = 1; println(t.p.hp); u.p.hp = 2`, or `both(t, u)`)
+    is refused (`rs-mut-field:aliased`); a read-only borrow of a place
+    (`let q = t.p`, or a binding whose type is a projection of it, `let x =
+    get(ts, 0) ?: …`) still used after a statement that writes the place or a
+    place it overlaps (`poke(t)`; a write of a disjoint field, `t.tags`
+    beside `let n = t.name`, is fine) is refused
+    (`rs-mut-field:borrow-live`). A view bound to the place it reads
+    (`held(read t.cells)`, `let k: in t = t.cells`) borrows that place, not
+    the wider root its type names, so a write of a sibling field (`t.name
+    = …`) while `k` is live renders (W3); a write of the field itself
+    through `t` ends `k` in the checker ([deduce-field], H4), so it never
+    reaches this check. A closure bound in the block borrows its
+    captures for as long as it is used (`let h = () -> t.p.hp; poke(t);
+    h()` is `borrow-live`, and so is `let q = t.p; let h = () -> q.hp`
+    across `poke(t)`), and one that writes a capture is `aliased` where the
+    capture is named while it is in use. Rust would report E0499/E0502;
+    Kotlin runs both, sharing the object.
+  * **A promoted fn as a fn value** whose fn type's parameter is read-only
+    (`apply(t, poke)` with `f: (x: Team) -> None`) is refused
+    (`rs-mut-field:fn-value`): the fn takes `&mut Team`, the type `&Team`.
+  * **A kept closure** (stored, or moved in) capturing a value holding such
+    a field that the fn writes into, in the closure or out of it (`Job {
+    run: () -> { poke(t) } }`; `let j = Job { run: () -> t.p.hp }` then
+    `poke(t)`), is refused (`rs-mut-field:kept-closure`): it owns a clone of
+    the capture, and a write in place would reach one of the two. (An
+    assignment to a capture is `rs-fn-field:writes-capture` already.)
 * [rs-cmp-deref] **A borrowed Copy scalar is copied out where an operator
   takes it**: Rust implements neither `&i32 == i32` nor `&i32 < i32`
   (E0277), and `i32::wrapping_add(&i32, …)` has no impl either, so a lending
-  call's scalar result (the total `get` at an `Idx`/`KeyOf` claim,
-  `first(NonEmpty)`) is dereferenced as an operand:
-  `if (((*crate::std_core_list::get::<i32>(&xs, i))) == (20i32))`,
-  `i32::wrapping_add((*crate::std_core_list::get::<i32>(&xs, i)), 1i32)`.
+  call's scalar result is dereferenced as an operand. Since `get` is a
+  locator (P3), its scalar is read through its position, which is a copy
+  already: `if ({ let __l1__ = crate::std_core_list::get(&xs, i); xs[__l1__] } == 20i32)`.
   Non-Copy operands are not touched (a deref there would move out of a
   borrow). Kotlin has no references and needs nothing.
+* [rs-view] **A view's field over its whole root resolves to the place**:
+  where the root is a reference parameter (`fn viewed(x: Mut P)`, `let v =
+  view(x)`, `status(v.p)`), the field is `(*x)`, so a read lends `&*x`, not
+  the reference itself (`&*&mut x`, rustc's E0596 before; WP-X,
+  `paths::render_path`).
+* [rs-view] **A writable view is its positions, with the root alongside**
+  (P5c-2b, 2026-11-17, [proj-root-slot]; Projection-Rendering.md,
+  Projections.md "What the backends do"; `ir_emit/views.rs`). A struct
+  with a `Mut X in d` field stores, for that field, the path from the
+  view's root to the field's place, never a borrow: the root is taken to be
+  of the field's own type (one root per root slot, below), so the path is
+  `()` for the whole root
+  (`Window<T>`'s `deque`) and `(usize, usize)` for a run of an array root
+  (`Split<T>`'s halves) [rs-path]; read-only and owned fields render as
+  before, and a `__of_: PhantomData<fn() -> (T, …)>` field keeps the type
+  parameters the positions do not mention:
+  `pub struct Window<T> { pub deque: (), pub from: i32, pub len: i32, pub __of_: std::marker::PhantomData<fn() -> (T,)> }`.
+  * **A copy of a view looks where the view looks** [proj-copy-view]
+    (WP-F-late's FL4e): `copy(w)`'s positions are `w`'s, cloned, and its
+    roots are `w`'s (`view_root_of`), so a copy of a writable view writes
+    through the root passed alongside, as `w` does (before, the copy's root
+    was not known and the program was refused).
+  * **A view over several root slots takes a root for each** (Q3b-6,
+    2026-11-17, [proj-root-slot]): `struct Mixed<T>(d, a) { deque: Mut Deque<T> in d, extra: Mut Array<T> in a }` is one root of each
+    slot's own type (`salvo_core::ir::sig::field_root_slots` says which
+    slot a field, or each root of a view it holds, looks into), so roots of two types and
+    several roots of one type render alike: each view binding holds one
+    handle per slot, a fn taking the view takes one hidden root per slot
+    (`__vr0_`, then `__vr0_1_`), and a call answering one resolves each
+    slot at the argument its result names there (`ir::sig::ret_roots`, `->
+    Mixed<T>(d, a)`):
+    `pub fn shift(m: &crate::Mixed<i32>, __vr0_: &mut crate::Deque<i32>, __vr0_1_: &mut [i32])`,
+    called `crate::shift(&m, &mut q, &mut a)`. Within one slot the fields
+    must share a type: a slot over a `Deque` and its `items` is refused.
+  * **A view over a field of its root passes that field** (Q3b-6): the
+    hidden root has the writable fields' type, so a view over `o.inner` is
+    rooted at `o.inner` and the caller passes `&mut o.inner`. A literal
+    knows it from its fields; a fn answering one (`inner_window(o) ->
+    Window<T>(o)` returning `Window { deque: o.inner }`) says it by the
+    field path every return takes below the parameter its result names (a
+    literal's fields read off it by fields alone, or a call answering such
+    a view), read off the IR before emission (`compute_view_ret_steps`,
+    since a caller may be emitted first); each return is checked against
+    it, so a return it misreads is refused, never rendered:
+    `let w = inner_window(o); bump(w)` is `crate::bump(&w, &mut o.inner)`.
+  * **A view carries its path where its fn's returns take different ways**
+    (R5, 2026-11-18, the user's K3): a view struct some fn answers over a
+    field of its root (the parameter the slot names is not of the root's
+    type) gets a `pub __root{k}_: crate::seq::Root` per root slot, the path
+    from that parameter to the root erased to its positions (an enum
+    path's variant, then each position; any two compare equal, since it is
+    how the view was answered, not what it views). Each return writes it,
+    `{ let mut __r = …; __r.__root0_ = (crate::__Proj_Outer_T___Deque_T__::V0).__root(); __r }`
+    (a literal's own `Root::NONE` stands where the path has no positions),
+    and a call whose returns do not agree on one path of fields (`if c {
+    return Window { deque: o.a } } return Window { deque: o.b }`, or
+    `Window { deque: s.ds[i] }`) is resolved below its argument through
+    it, read off the name the view is bound to:
+    `crate::bump(&w, &mut (*match crate::__Proj_Outer_T___Deque_T__::__from_root(w.__root0_) { … }))`.
+    A fn value answering such a view (`via(o, inner_window)`) is read the
+    same way, so a fn whose returns agree on a path of fields may be one
+    too. A path enum used so gets `__root`/`__from_root`; two enums of one
+    shape (`Outer<T>`'s and `Outer<Int>`'s) erase alike. Where the
+    returns agree on a path of fields the caller still uses that path, so
+    such a view may be given straight to a call.
+  * **A fn taking a view takes its root alongside**, one hidden parameter
+    per view parameter (and root slot) after the declared ones, `&` in a locator and where
+    the fn does not write through the view, `&mut` where it does: lent
+    mutably, written through in the body, or handed (itself, a field, an
+    element, a narrowing, or a view, struct or list made from it) to a call
+    that writes through what it receives —
+    a fixpoint over calls (`compute_view_writes`), since a view's type
+    arguments need not say so (`Run<Int>` over a `Mut Array<Int>`). An
+    array root is the unsized `[T]`. The view itself is read (`&V`) unless
+    its type is `Mut`: writing through it changes the root, not its
+    positions:
+    `pub fn fill_with(w: &crate::Window<crate::Cell>, mut n: i32, __vr0_: &mut crate::Deque<crate::Cell>)`.
+  * **A view parameter anchored by its struct root** (`w: Window<T>(d)`,
+    [proj-anchor]; Q3b-3, 2026-11-17) looks into the parameter `d` itself:
+    `d` is its root, nothing comes alongside, and a view computed in the
+    call is computed first (with every argument before it, keeping the
+    order), so `d`'s `&mut` is the call's only borrow:
+    `{ let __arg1__ = crate::window::<i32>(&mut q); let __va2__ = &__arg1__; crate::bump(&mut q, __va2__) }`.
+    **An anchor that holds the root** (`o: Mut Outer<Int>` anchoring `w:
+    Window<Int>(o)`, given a window over `o.b`; R5, 2026-11-18, the user's
+    K3) passes the path from the anchor to the view's root as data, as a
+    locator answers one: a hidden `__vp{i}_{k}_` of the (anchor type, root
+    type) pair's path type [rs-path] follows the declared parameters, and
+    the callee resolves the view at the anchor through it
+    (`pub fn bump_at(o: &mut crate::Outer<i32>, w: &crate::Window<i32>, __vp1_0_: crate::__Proj_Outer_Int___Deque_Int__)`,
+    called `crate::bump_at(&mut o, &w, crate::__Proj_Outer_Int___Deque_Int__::V1)`).
+    A path with one shape and no positions passes nothing; an array
+    subscript on the way is checked at its own line, ahead of the call. An
+    anchor of a type parameter's type holding the root is refused.
+  * **A value holding views is a view of their root** (Q3b-3): a struct
+    with a field of a view type (`struct Halves<T>(d) { a: Window<T>(d),
+    b: Window<T>(d) }`), an optional view and a list or array of views are
+    plain data (the views' positions), rendered as usual
+    (`pub a: crate::Window<T>`, `Vec<crate::Window<T>>`), and take the root
+    alongside where they are parameters; a field read, a `for` element, a
+    narrowing and a pick out of one (`get(ws, i)`) are views of the same
+    root, and a path through a held view resolves at the root
+    (`h.b.deque.items[0]` is `__vr0_.items[0]`). The literal or
+    constructor that makes one must give it views of one root; a call
+    answering one looks into the parameters its result borrows; a view
+    stored into a bound list of views (`add(ws, v)`, `ws[i] = v`) must look
+    into the list's root.
+  * **A view of a view** (`window_of(w, 1, 2) -> Window<T>(w)`, Q3b-3) is
+    positions in the first view's root: the fn takes that root alongside
+    and its result is checked against it; the caller resolves the result at
+    the argument view's root. Runs compose: a run of a run of an array root
+    is one run of it (`compose_ranges`).
+    A use of a writable field resolves against the root
+    (`w.deque.items[slot]` is `__vr0_.items[slot]`), and so does a handle a
+    locator over the view answers (`get(w, i)`'s path is in the view; the
+    caller's handle resolves through the view to its root, `q.items[__h1__]`).
+  * **A fn answering a view answers positions in the parameter its result's
+    root names** (`-> Window<T>(d)`, the fn's one `borrows` entry); the
+    literal's writable field values are handles into that root, less the
+    field's own shape (`(__h1__.0, __h1__.1)` is written `__h1__`; the whole
+    of an array root is `(0usize, xs.len())`). At the call, the view's root
+    is the argument at that parameter: `let back = window(q, 0, 3)` binds
+    `back` to `q`, and `fill_with(back, 10)` is
+    `crate::fill_with(&mut back, 10i32, &mut q)`.
+  * **Destructuring** binds each writable field as a handle into the root
+    (`let { left, right } = split_at(xs, at)`: `left` is
+    `xs[__d.left.0..__d.left.1]`), so two handles at one call split as any
+    two do: `salvo_pair_mut` / `salvo_split_ranges`, which check the two
+    positions and trap on overlap. Two handles answered through two views of
+    one root compare at the root.
+  * `b is Disjoint(a)` over views whose type declares its `disjoint` calls
+    that fn directly (`crate::disjoint(&left, &right, &q, &q)`), so each
+    view's root comes alongside; std's identity test takes the views as
+    plain values.
+  * **A fn value taking a view takes its root alongside** (Q3b-4,
+    2026-11-17), as locator closures take their anchor ([rs-loc] "Fn
+    values"): a fn type gains one `&mut` root per view parameter (or list
+    or optional of views) after its declared ones, `&mut` always since a
+    fn value may write through any view it is given (so a view handed to a
+    fn value's call counts as written in `compute_view_writes`):
+    `f: &mut dyn FnMut(&crate::Window<crate::Cell>, &mut crate::Deque<crate::Cell>)`,
+    called `f(w, &mut *__vr0_)`. A lambda binds the root to a fresh
+    parameter (`&mut |mut v, __lvr1__| { crate::fill(v, 7i32, &mut *__lvr1__) }`),
+    a named fn is forwarded with it (`|__a0_: &…, __vr0_: &mut …| crate::fill3(__a0_, &mut *__vr0_)`),
+    and an adapter passes it through; a generic callee's slot is read at
+    the call's instantiation. A lambda argument that reaches a root the
+    same call lends alongside `&mut` (the root, a view or a handle into
+    it) is refused, since the root would be borrowed twice
+    (`check_root_captures`). Since R4 (2026-11-18) the checker refuses it
+    first beside a view that can write the root (`proj-independent:shared`:
+    a writable view takes its root mutably), so the Rust refusal is a
+    defensive one there.
+  * **A fn value answering a view** answers positions in the one parameter
+    its result looks into (the one its contract lends, or its one borrowed
+    parameter; `fn_ty_view_result_param`): the call's view looks into the
+    argument there (`let w = mk(d)` binds `w` to `d`), and a lambda's
+    result is checked to look into that parameter, whole. **Over several
+    roots** (J7) each root slot looks into the parameter the fn type's
+    result names for it (`(a: Mut Array<Int>, b: Mut Array<Int>) ->
+    Pair<Int, Int>(a, b)`, [fn-type-roots]; `fn_ty_view_result_params`),
+    as `ret_roots` reads a declared fn's: `let p = mk(ys, xs)` binds `p`'s
+    slots to `ys` and `xs`, and a view carrying its path carries one
+    `crate::seq::Root` per slot (`__root0_`, `__root1_`;
+    `fn_ty_root_pairs`), read off the value where it is called. A slot
+    naming no borrowed parameter, or one holding a view, is still refused.
+    A lambda answering a view carrying its path is refused (its result
+    must look into its parameters whole), over one root or several.
+  * **A fn type answering a struct holding projections over several
+    borrowed parameters** is higher-ranked (Q3b-4): one lifetime ties every
+    borrowed parameter and the result,
+    `&mut dyn for<'__l> FnMut(&'__l Vec<crate::Num>, &'__l Vec<crate::Num>) -> crate::Pair<'__l, crate::Num, crate::Num>`
+    (it was refused, since `dyn FnMut(&A, &B) -> S<'_>` names no lifetime).
+  * **A join answering a view** (a pick with a default out of a list of
+    views, `get(ws, 0) ?: unreachable!()`; Q3b-4) looks into the root every
+    path that answers looks into, through the join's own bindings; a path
+    that never answers adds none. **A list or optional of views held in a
+    struct's field** (`struct Bag<T>(d) { ws: List<Window<T>(d)> }`) makes
+    the struct a view of the same root, as a held view does; a `for` over
+    the field binds each element there.
+  * (A view stored into, or written over an element of, a container of
+    views over another root is refused by the checker since C2's third
+    part, `proj-type:root-mismatch` [proj-type], on every backend.)
+  * **Refused** (`rs-view:unsupported`, each naming what it is): a view
+    whose writable fields (or held views) over one root slot differ in
+    type, whose writable field looks into several slots, which has a slot
+    no writable field looks into, whose
+    writable field's type is a type parameter, or which also holds a
+    read-only projection; a view whose root is not known where it is used
+    (computed by anything but a call answering it, a literal, a list or
+    optional made of views, a join of those, a field read, a `for` or a
+    narrowing), a view reassigned, a view over one root answered over
+    more than one parameter (by a fn or a fn value), a list of views (or a
+    literal) over two roots, a view returned that does not look into the places its
+    result's roots name (each parameter whole, or a place below a
+    parameter not of the root's type; a literal over the result's
+    parameters the other way round is the checker's
+    `fn-syntax:return-mismatch` since WP-F's slice F2a), a view carrying its path (its fn's
+    returns take no one path of fields) given to a call where it is
+    answered, or held in a list or optional, before it is bound, a fn
+    carrying its path taken as a fn value whose type reaches the root
+    another way (a generic fn's pair numbers its ways without a field of a
+    type parameter that the instantiated pair counts), a carried path of
+    more than 8 positions, a
+    view given to a parameter anchored in its root whose roots are not
+    known there (or that is computed in the call and needs a path), a view
+    anchored in a parameter of a type parameter's type that holds its
+    root, a view over several roots
+    answered by a fn value whose type's result names no borrowed
+    parameter (none a view) for each root slot, a view of a view over several roots (which of them it
+    looks into is not known), two roots of one view given one root and
+    written, and a lambda reaching a
+    root its call lends alongside `&mut`. Kotlin runs all of them as
+    object identities. Two views of one root at one call where either can
+    write it are the checker's since 2026-11-18 (`proj-independent:two-views`,
+    [proj-independent]) unless anchored together, and anchored views take
+    the root once (`crate::swap_in(&mut xs, &a, &b)`), so `view_root_arg`'s
+    refusal of them stays only as a defensive one.
+  * **A view's writable field at a call** (`both(s.left, s.right)`, R4) is
+    a handle into the view's root, as a destructured half is: two of them
+    split as two handles do (`salvo_split_ranges`).
+* [rs-pos-list] **A list-of-places parameter rooted in another parameter
+  takes no hidden root** (WP-X): `count(squad: List<Mut Player>, hurt: Mut
+  List<Mut Player in squad>)` resolves `hurt`'s positions in `squad`
+  itself, and a call passes `squad` once (`count(&mut squad, &mut hurt)`;
+  it passed `&mut squad` twice, rustc's E0499; `rooted::pos_list_param_root`).
+* [rs-pos-list] **A list of writable projections is a list of positions**
+  (P4b, 2026-11-17, [proj-type-arg]): `List<Mut X in xs>` renders
+  `Vec<usize>`, the indices of the elements in the list root `xs`, never
+  `Vec<&mut X>` (which no second use of `xs` could coexist with). A local
+  bound from a call answering one (std's `filter` over a `List<Mut T>`,
+  whose host `filter_positions` answers the indices) remembers the handle
+  of the call's root argument, and a `for` over it binds each element as a
+  handle into that root: `for p in hurt { p.hp = 10 }` is `for __pi in
+  0..hurt.len() { squad[hurt[__pi]].hp = 10; }`. What the backend does not
+  render yet is refused (`rs-pos-list:unsupported`): a list of positions
+  built in Salvo (`let out: Mut List<Mut X in xs> = Mut List()`), bound
+  from anything but such a call, or used other than as a `for`'s subject
+  or `size`'s argument (P5a, 2026-11-17; passing the list to a fn is built
+  since Q3b-1, `enumerate(hurt)` and `contains(hurt, p)` since Q3b-4,
+  [rs-canbe-proj]). An element the `for` binds is a handle, and may be passed on.
+  `get(hurt, i)` (P5c-2b) is the position the list holds at `i`, a handle
+  into the root: `let __h1__: usize =
+  crate::std_core_list::get_platform_(&hurt, i).map(|__k_|
+  hurt[__k_]).expect(…)`, then `squad[__h1__].hp = 20`.
+  * **A locator over a list of positions is read off its signature**, never
+    its name (WP-M2, 2026-11-24; `ModuleEmitter::locator`,
+    `paths::answers_own_element`). A `Placed` locator whose variable only
+    its anchor mentions answers the stored position itself
+    (`crate::std_core_list::last::<_, crate::seq::Stored>(&hurt)`; std's
+    `first`, `last` and the proven `get` are such locators). Any other
+    locator whose anchor is an unslotted `List<T>`, whose result is a place
+    of that `T` in it (`(T in list)?`, one index into the list), and whose
+    other parameters do not mention `T` answers an index into the positions,
+    mapped to the position stored there (`.map(|__k_| hurt[__k_])`, or
+    `hurt[…]` when total): std's platform `get` is the one that reaches it,
+    a Salvo-bodied locator of that shape being `Placed`. Anything else over
+    positions is refused (`rs-pos-list:unsupported`): a slotted anchor
+    (`List<T in ?root>`, emit data `platform/missing_host.sv`), or a
+    callback over `T`, which would be handed the position for the element
+    (`types/free_callbacks.sv`).
+  * Since R8 (2026-11-18) `get(hurt, i)`, `size(hurt)` and the `Idx` form
+    are std's platform `get`, `size` and `get_at` at `T = Mut
+    Player in squad` [platform-proj]: the backend never calls the host's `get` over
+    positions; `size` is rendered as any call
+    (`crate::std_core_list::size_platform_(&hurt)`: the list of positions is
+    as long as the list of places).
+    `i is Idx(hurt)` passes the positions as they are (`Idx`'s `qualifies`
+    only measures its container: `Idx__Int_qualifies_(i, &hurt, &mut |c|
+    (c.len() as i32))`).
+  * **Passed on** (Q3b-1, 2026-11-17): a list of positions travels with its
+    root. A parameter that is a list of places in the caller's root (`ps:
+    List<Mut Player in _>`, [proj-type-arg-param]) takes that root as a
+    hidden parameter after the declared ones and the view roots, lent
+    `&mut`, and resolves each element against it
+    (`ModuleEmitter::bind_pos_list_params`):
+    `pub fn heal_all(ps: &mut Vec<usize>, __pr0_: &mut Vec<crate::main::Player>)`,
+    `for p in ps { p.hp = 10 }` is `__pr0_[ps[__pi1__]].hp = 10i32`, and
+    the call is `crate::main::heal_all(&mut hurt, &mut *squad)`. Given to a
+    fn over a slotted `List<T in ?root>`, the list passes as its positions and its
+    root [rs-canbe-proj]. A list answered by such a call over a list of
+    positions (`filter(hurt, keep)`) is rooted where the argument's
+    positions are (`pos_list_let`). A list of positions read anywhere else,
+    or passed to a parameter that takes no root, is refused
+    (`rs-pos-list:unsupported`), but for a `List<T>` or `List<Mut T>`
+    parameter of a type variable no slot is written over (since WP-J5a:
+    the list passes as it is, `T` is the position, and the callbacks over
+    `T` capture the root at the call, [rs-generic-proj]); a list built in Salvo outside a `canbe
+    proj` body (`let out: Mut List<Mut X in xs> = Mut List()`) still is. A struct
+    with a field holding a list of positions (`items: Mut List<Mut
+    Player in e>`) is refused at the struct (`ModuleEmitter::struct_decl`, WP-C4,
+    2026-11-23): it would need its root beside it, which no struct carries
+    yet, and rendered as `Vec<usize>` its lifetime went unused (E0392); a
+    lambda parameter of that type, given a list, is refused at the call. A rooted fn given a list of positions and a callback that answers a
+    projection of its element (`map(hurt, (p) -> p)`) is refused too
+    (`rs-pos-list:unsupported`, WP-C2's second part, 2026-11-21): the
+    rebinding closure would hand back a borrow it cannot name a lifetime
+    for, which rustc refused ("lifetime may not live long enough") once
+    slots reached the checker's types; a callback answering an owned value
+    (`(p) -> copy(p.name)`) is rendered. When WP-S writes std's `map`
+    without its slot, the call becomes a call-site callback over the
+    position [rs-generic-proj], as a user-written unslotted `lmap(hurt,
+    (p) -> p)` already is.
+  * **To a platform function** (WP-I, [rs-host-abi]): as to a Salvo fn
+    of its signature, unslotted with call-site callbacks, slotted with the
+    group's root alongside.
+  * **Answered by a call** inside another call (`sort(filter(squad, …))`): the
+    inner call's positions are rooted where its own argument's are
+    (`ModuleEmitter::call_pos_root`, recursive; `temp_pos_list` registers
+    them for the outer call), so the outer call passes them on as it would a
+    local list of positions.
+  * The positions are indices into a list of the element: the root's type
+    is `Vec<E>` (`rooted::pos_list_root`), and the runtime implements the
+    position traits for `usize` into any `Vec<E>` once
+    (`impl<E> crate::seq::Path<Vec<E>, E> for usize`), so `proj_impls` no
+    longer emits those pairs.
+* [rs-host-abi] **A platform fn gets the Rust ABI a Salvo fn of its
+  signature gets, and its host is trusted** (WP-I, user 2026-11-21,
+  [platform-proj]; it replaced P6's call-site wrapping of host callbacks,
+  `host_positions`/`wrap_host_callbacks`, and `rs-pos-list:host`,
+  `rs-generic-proj:host`). A call of one is rendered by the rules a call of
+  a Salvo fn is (`ModuleEmitter::call`'s `FnRef::Decl` arm makes no
+  exception but for intrinsics, which are lowered in place), and its
+  wrapper (`name_platform_`) is declared as the Salvo fn would be and hands
+  every parameter, the hidden ones after the declared ones, to the host
+  (`platform_fn_body`):
+  * **Unslotted** (std's, since WP-S, and most): a variable bound to
+    places is the position over a list of positions (`T = usize`), the
+    borrow over read-only places, and each callback over it is built at
+    the call over the caller's root [rs-generic-proj]. So the host's
+    signature is what it would be over owned values: `pub fn
+    heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) ->
+    Option<T>`. A bare `T` (or `T?`) result over positions is one of them:
+    the caller binds it as a handle into their root (`let __h3__:
+    Option<usize> = crate::heaviest_platform_(&hurt, &mut |f| …)`, then
+    `squad[__h5__]`; `ModuleEmitter::answers_free_position`, the `locator`
+    arm it opens, `FreePlan::ret_pos`), which Salvo fns get too
+    (`remove_first(hurt)`).
+  * **Slotted** (`List<T in ?root>`): rooted as a Salvo fn is
+    [rs-canbe-proj], the group's root last, `T: Proj<R, E>` (`ProjMut` and
+    `&mut R` with a writing callback) and the callbacks over the element
+    `E`: `pub fn tally_by<T: Clone + crate::seq::Proj<R, E>, R: ?Sized, E:
+    ?Sized>(xs: &Vec<T>, weight: &mut dyn FnMut(&E) -> i32, root: &R) ->
+    i32`. A group whose writing callback stands beside another takes no
+    root, so a list of positions given to it is `rs-pos-list:unsupported`,
+    as for a Salvo fn.
+  * **Bounds**: a type parameter is bound as a Salvo fn's is (`Clone`, none
+    for `canbe linear`: linearity is erased in Rust, so a program's `canbe
+    linear` host `T` may be bound to a borrow and is handed one), except
+    std's runtime's (`std.runtime`'s `erase`, `Slot<T>`, held across
+    threads), `Send + 'static` (`Shared::host_static`, user decision 5.i,
+    2026-11-24, WP-I2). A borrow bound to one of those cannot cross:
+    `rs-host-abi:static` (Kotlin runs it), reachable only from std, since
+    `std.runtime` is std's own [mod-std-internal]. A host that erases its
+    `T` (`Box<dyn Any>`) is therefore std's runtime's alone.
+  * **Locators** answer what the backend answers for a Salvo locator of
+    their signature (`platform_loc_body` hands the host's answer on): over a
+    list of a concrete element, the index (`Option<usize>`); over a
+    `List<T>` or `Deque<T>`, the `Placed` place (`T::place_in(xs, i)`,
+    `Placed<M>` [rs-place]), which over a list of places is the stored
+    position; into a struct, its path, the tuple of the dynamic steps or,
+    where there are several ways, the generated enum, one variant per way
+    named after the field path (`__Proj_Team__Fighter_::Captain`,
+    `Bench(usize)`; `paths::variant_name`, every way present since a host
+    has no body); into a `Map` or a `SortedMap`, the entry's slot (`usize`,
+    the value read `map[slot]` through the host type's `Index<usize>`, the
+    key, read-only, `map.slot_key(slot)`: [rs-path]'s `Slot` and `Key`
+    steps). std's locators follow the same rule (user decision 5.ii (b),
+    2026-11-24, WP-I2; their hosts are hand-written in
+    `lib/platform/std/core/{list,deque,map,sorted}.rs`): a list's and a
+    deque's `get` answer `Option<T::Place<usize>>` and `get_at`
+    `T::Place<usize>`; the map's `get` and the sorted map's answer
+    `Option<usize>`, `get_present` `usize`; the walks' `key_at`/`value_at`
+    the slot of the key and of the value. A read-only projection of a value
+    that is no type variable (`-> Str in b`, std's `substr`) is a
+    borrow.
+  * **Handle parameters** (`a: Mut Fighter in t` [proj-anchor]) are
+    handed to the host as a Salvo fn takes them, the path in their
+    container under the parameter's own name: the index into a list, the
+    generated path enum into a struct (`a: crate::__Proj_Team__Fighter_`).
+  * **Refused**: a projection of a concrete type inside a parameter's type
+    (`xs: List<Player in ?r>`), in a platform fn or a member of an
+    effect a platform handler serves, `rs-host-abi:concrete-element` at the
+    declaration: over an owned list it would be borrows and over places
+    positions, two ABIs for one host fn (the generic rendering, `T:
+    Proj<R, Player>`, is left for after the roots-in-types build; Kotlin
+    runs it).
+  * **The stub writer** (`skeleton.rs`) copies the wrapper's signature, so
+    a stub has this ABI; the hidden root is named after its slot (`root`,
+    `team`), its type `R` and the element `E` (numbered with several
+    groups), a `Placed` marker `M`, and a locator answering a path enum
+    says its ways in a comment. `salvo platform generate` never overwrites
+    a host file; std's host files are written by hand.
+  * **Platform-handler members** follow the same rules; on Rust no member
+    signature changes (a generic member is refused for every handler, and
+    a list of positions given to a member is `rs-pos-list:unsupported`).
+  * Kotlin is unchanged: the element is the reference and no root crosses.
+* [rs-iter-place] **A walk whose places are written steps through positions
+  in its source** (explicit-roots run, P4, 2026-11-21; before it, from P5,
+  every such write was `rs-iter-place:unsupported`). std's iterator structs
+  declare a root (`ListIter<T>(l)`) and their `next` answers a projection
+  into it, which the checker makes a place when the element type carries
+  `Mut` ([iter-yield-proj]). On Rust the struct holds `&'s Vec<T>` and
+  `next` answers `&'s T`, so a walk is read through its borrow; where the
+  elements are written, the walk is over positions instead, the root kept
+  outside (`ModuleEmitter::positioned_walks`, `positioned_let`,
+  `ir_emit/rooted.rs`):
+  * **Its step is read off the IR, not a name** [iter-hands-out]: a walk's
+    step is a fn shaped `Emitted T | Finished` whose
+    `FnDecl::hands_out_places` is its one written parameter, of a type
+    generic in what it walks (`ListIter<T>`, `Filtering<It, T>`), past an
+    effect pack that does not mention what it walks
+    (`rooted::steps_positions`), so it steps a walk of positions as it
+    steps one of elements: std's `next`s, and a step of the
+    program's own over a list's walk (`skip_one(p: Mut
+    ListIter<T in ?root>(?l)) -> Emitted (T in ?root & ?l) |
+    Finished`), called as it is (`crate::skip_one(&mut it)`). A step at one
+    element type (`ListIter<Mut Player>`), or a fn handing out places that
+    is no step (`-> (T in ?l)?`), is not handed positions: its walk
+    keeps the borrow. A place answered by any fn handing out places
+    whose walk is not held as positions is read through the walk's borrow
+    (`iter_places`), a write through it refused, whatever the fn is called.
+    **An effect member's step** (`Member::hands_out_places`, D4,
+    2026-11-26) is called through its handler, which steps a walk of
+    elements: a member is never handed positions (a member generic in what
+    it walks is not dispatched at all on Rust), so what it hands out is
+    read through the walk's borrow and a write through it is
+    `rs-iter-place:unsupported`; the Kotlin backend runs it.
+  * **Its walk is read off its maker's signature, not a name** (WP-M,
+    2026-11-24; `ModuleEmitter::walk_maker`): a fn of one lent parameter, a
+    list of a type parameter's elements (`list: List<T in ?root>`),
+    answering a struct of one root, that list, over the same type parameter
+    (`-> Mut ListIter<T in ?root>(list)`), whose fields either view the
+    list (`items: List<T> in l`: with `T` opaque, the list itself) or are
+    scalars (`at: Int`). Generic in what it walks, it walks positions as it
+    walks elements: a walk of the program's own of that shape
+    (`walk<T>(list: List<T in ?root>) -> Mut Walk<T in ?root>(list)`). The parameter is lent read-only, the view fields are read-only
+    (a borrow on Rust), and the fn is rooted over its list's elements
+    [rs-canbe-proj], so its call is `walk::<_, (), _>(&squad, &())`. **The
+    unslotted maker** (WP-S2r, 2026-11-24) is recognised by the same rule:
+    `iter<T>(list: List<T>) -> Mut ListIter<T>(list)`, no slot over `T` and
+    no hidden root, called with the list alone, `uiter(&squad)` and
+    `uiter::<usize>(&hurt)` over a list of positions ([rs-generic-proj]: its
+    `T` is what the caller holds, the positions included). std's `iter`,
+    `reversed`, `enumerate` and `enumerate_rev` are written so since WP-S2.
+  * **A bound walk** (a `for`'s pass or a `let`) of such a maker's call over
+    writable places, read only as a step's argument, whose steps are only
+    tested and narrowed and whose elements are only read through, passed to
+    calls, bound to other names and, somewhere, written (a field assigned,
+    or lent to a `Mut` parameter), is held as positions; a walk of a list
+    of positions [rs-pos-list] is held as positions even when only read (a
+    borrow of that list would read positions). **Nothing is copied** (the
+    user, 2026-11-20: no O(n) copy):
+    * **Over a list it owns the elements of**, the walk is made over the
+      list and held **detached** from it (`ModuleEmitter::walk_source`,
+      `rooted::Detach`): its view fields point at an empty list of the
+      element type bound first (`crate::seq::nil_of`, no allocation), its
+      scalars kept, and each index on the way to the list evaluated once,
+      there (`let __wi1__ = crate::index::SalvoIx(…);`), since every step
+      and element resolves the list again: `let __nil1__ = crate::seq::nil_of(&squad); let mut
+      __pass__1_ = { let __w_ = crate::std_core_list::iter::<crate::Player,
+      (), _>(&squad, &()); crate::std_core_list::ListIter { items:
+      &__nil1__, at: __w_.at } };`. Each step makes the struct again over
+      the list for that step only, steps it, writes its scalars back, and
+      answers the position of the borrow the step answered
+      (`crate::seq::index_in`, from the two addresses; no element is read):
+      `let mut __step__2_ = { let mut __w_ = crate::std_core_list::ListIter
+      { items: &squad, at: __pass__1_.at }; let __s_ =
+      crate::std_core_list::next__ListIter_(&mut __w_); __pass__1_.at =
+      __w_.at; match __s_ { U1(__e_) => U1(crate::seq::index_in(&squad,
+      __e_)), U2(__f_) => U2(__f_) } };` (`ModuleEmitter::step_through`).
+      The step is whichever the walk is stepped by, std's or the program's
+      own, so how it moves through the list stays its own. A step answering
+      anything but a projection over a detached walk is
+      `rs-iter-place:unsupported`.
+    * **Over a list of positions** the walk is made over that list as it
+      is, at `T = usize` (`iter::<usize, (), _>(&hurt, &())`, rooted where
+      its positions are), and each step copies the position it answers out
+      (`U1(__e_) => U1(*__e_)`); a step answering a view holding positions
+      (`enumerate`'s `Enumerated { index, elem }`) is answered as it is, and
+      the narrowed pair is bound as a view whose `elem` resolves at the
+      root (`squad[(*e.elem)].hp`; another name for it too), so its fields
+      are read through it; passed whole the pair would hand a position
+      where an element is meant, and the walk is not held as positions
+      (then refused as a list of positions held inside a value,
+      `rs-canbe-proj:unsupported`).
+    * **One element shape**: every step of a walk of positions answers a
+      position by value, and the narrowed element is a handle into the root
+      at it: `squad[__emitted__3_].hp = 3i32`. The checker refuses a shape
+      change of the list while the walk lives ([fate-poison]), so the
+      positions stay valid.
+  * **A walk handed to an unslotted consumer** (WP-S2r, 2026-11-24): a
+    `?Next` consumer with no slot over its element (`map<It, T, U>(it: Mut
+    It, f: (T) -> U, ?Next<It, T>)`) binds `T` to what the walk hands out,
+    and its generic body never resolves it, so the walk's elements are
+    held as the walk holds them and everything over them is built at the
+    call ([rs-generic-proj], `ModuleEmitter::free_plan`, `fill_walk`):
+    * **a walk of a list of positions** (`uiter(hurt)`, or a bound walk of
+      one held as positions) is made over the positions (`uiter::<usize>(&hurt)`),
+      `T` is the position (`usize`, its root the positions' root), each
+      `?Next` fill steps the walk and copies the position out (`&mut
+      |__p0_, __p1_| { let __s_ = crate::next(&mut (*__p1_)); match __s_ {
+      U1(__e_) => U1(*__e_), U2(__f_) => U2(__f_) } }`), the walk's own type
+      argument is left to rustc (`_`), and each callback over `T` is built
+      at the call over the position, capturing the root (`each(uiter(hurt),
+      (p) -> { p.hp = 1 })` writes `squad`: the walk borrows `hurt`, the
+      callback `squad`). A result that is a list of `T` is the positions,
+      in the root the binding names;
+    * **a walk of a list of its own elements** (`uiter(squad)`) is held as a
+      borrow of the list, and `T` is the borrow of each element (`&Player`),
+      as for any free variable held as a borrow. A callback writing through
+      `T` is refused (`rs-generic-proj:shape`, and the walk's
+      `rs-iter-place:unsupported`): the walk and the callback would both
+      reach the list, one writing, which is the sharing a slot over `T`
+      says (design §5.4 rule 2: std's `each_mut` keeps `?e`);
+    * **a walk of positions whose root is not known at the call** (a
+      temporary, as `ufirst(uiter(hurt)) ?: …` makes) is
+      `rs-generic-proj:shape`.
+  * **A walk handed to a bundled fn whose callback writes its elements**
+    (std's `each_mut(iter(squad), f)`; `ModuleEmitter::walk_call`), and
+    **an adaptor over such a walk** (`for p in filtering(iter(squad), keep)
+    { p.hp = 10 }`, `taking`, chains of them, `each_mut(filtering(…), f)`;
+    P4b, 2026-11-21), are over positions too, with the root as the call's
+    bundle [rs-root-bundle]: each callback over the elements is bound
+    first, typed over the element, and handed on inside a closure that
+    resolves each position in the bundle it is handed (`resolve_ref` for
+    `(x: T)`, `resolve` for `(x: Mut T)`); each `?Next` fill becomes a
+    closure over the positions' iterator, handing the bundle on to a
+    bundled `next`; the root is passed once, last, `&squad` or `&mut
+    squad` as the callee lends its bundle; the type arguments are left to
+    rustc:
+    `let __wcb2__: &mut dyn FnMut(&(), &mut crate::Player) = &mut |…| …;
+    let __wv_ = crate::std_core_seq::each_mut(&(), &mut { let __w_ = crate::std_core_list::iter::<_, (), _>(&squad, &()); … },
+    &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(&*__x0_, &mut *__b_)),
+    &mut |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; … }, &mut squad); __wv_`
+    (a fill stepping a detached walk makes it again over the bundle, which
+    is the walked list, as a bound step does over the list).
+    A stored callback (an adaptor's `keep`) is moved into its wrapper,
+    `move |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve_ref(&*__x0_, &*__b_))`;
+    a bound adaptor's steps are `next__Filtering_(&(), &mut __pass__1_,
+    &squad)`, and its element a handle (`squad[__emitted__3_].hp`). Since
+    no callback holds the root, several callbacks over the elements and an
+    adaptor's own `keep` beside the caller's writes need nothing more. A
+    walk bound first (`let it = iter(squad); each_mut(it, f)`) is handed on
+    as it is. The call is a statement of its own inside its block (`let
+    __wv_ = …; __wv_`), so an adaptor temporary is dropped before the
+    positions it borrows. A shape the wrapper cannot render is
+    `rs-iter-place:call`, naming why: a kept (runtime) or `once` callback,
+    a callback answering an element, the walk or an element in another
+    parameter, a second walk of writable places, a step that is no walk's
+    step (above), a callback reading the walked list itself, or a
+    result holding them other than an adaptor. An adaptor answering values
+    of its own (`mapping`) is no positioned adaptor: its walk keeps its
+    borrow. The pass of a `for` over an adaptor is dropped as the loop
+    ends (`std::mem::drop(__pass__1_);`): the adaptor's stored callbacks have drop
+    glue, which would otherwise hold a borrowed walk to the end of the
+    scope. For the same reason a bound adaptor nothing in the fn names
+    again (`let f2 = filtering(iter(squad), …)`, unused) is dropped right
+    after its `let` (WP-X; rustc's E0502 at a later write to `squad`
+    before; `FnState::named`).
+  * **Not built** (still `rs-iter-place:unsupported`, Kotlin runs them): a
+    walk used any other way than above (given to an adaptor after being
+    bound, returned, captured) keeps its borrow, and a write through it is
+    refused. A read-only adaptor walk reads the source's `&T`, and a
+    closure forwarding an adaptor's `next` leaves the borrows its parameter
+    type holds as type arguments to inference (`&mut Filtering<ListIter<'_,
+    String>, _, (), ()>`, `infer_nested_borrows`).
+* [rs-slot-root] **A list of projections of a concrete type is a list of
+  borrows** (`xs: List<Fighter in ?r>` is `&Vec<&Fighter>`): a list
+  `filter` answered over a read-only list is one, an owned list is not, so
+  a call giving one an owned list is refused (`rs-slot-root:concrete-element`,
+  WP-X; rustc's E0308 before), a Copy element (`List<Int in ?r>`, held
+  by value) excepted. The Kotlin backend runs it. Rendering it (`T:
+  Proj<R, Fighter>`, the user's answer for hosts) is not built.
+* [rs-slot-root] **A fn takes one hidden root per slot group** (WP-J3,
+  2026-11-23; COMPLETED.md's "Design record: Rust rendering of roots in
+  types" §1; `ir_emit/slots.rs` `slot_groups`,
+  `ir_emit/bundle.rs` `hidden_roots`). Slots that lie within one another (a
+  chain `T in ?root & ?l`, a struct's root over its type arguments
+  `ListIter<T in ?root>(?l)`, a step over a rooted variable `It(?i)`
+  answering `Emitted (T in ?e) | Finished`) are one group. A group takes a
+  parameter `__r{k}_: &__R{k}_` (`&mut` when a fn type of the signature
+  writes through it) only when values under it reach the body held: as a
+  list's elements whose callbacks can be rebound ([rs-canbe-proj], one
+  group per list variable), or as an iterator's emissions. A slot at a
+  top-level lent parameter takes none: its value is a borrow, or the
+  position itself (below). A concrete slot whose values are positions keeps
+  the root it had before groups ([rs-pos-list]'s `__pr{i}_`, [rs-view]'s
+  `__vr{k}_`). **A struct handing its declared roots** (one no field holds
+  as data, named only in its fn-typed fields' types or as an `It(i)`'s own
+  roots [proj-struct-rooted-field]; `ir_emit/slots.rs` `handed_roots`)
+  with a fn field over its type parameters takes one root group, its roots
+  lying within one another through the step: `Filtering<It, T, E, __R0_>`,
+  each fn field taking `&__R0_` last, and every fn taking or answering one
+  takes `__R0_`/`__r0_` (`next__Filtering_<It, T, E, __R0_>(e_: &E, t: &mut
+  Filtering<It, T, E, __R0_>, __r0_: &__R0_)`), handing it to the field
+  calls. A type variable right under a handed root (`Filtering`'s `T` under
+  `e`, in its fields' `T in e`) stands for the elements'
+  representation, as one under a fn's own slot does: `T in e` and a
+  member's `T in ?e` are the variable, a result projecting only into
+  handed roots borrows no parameter (`FnDecl::borrows` cleared), a struct
+  type whose handed root is bound to places spells its type argument as
+  the projection the root binds (`Filtering<ListIter<…>(hurt), Mut
+  Player>(hurt, squad)` is `Filtering<_, usize, (), Vec<Player>>`; a
+  rootless instance, a temporary's walk, as a projection of no root), and
+  the predicates of [rs-generic-proj] count it as slotted
+  (`Slotted::handed_vars`, `ModuleEmitter::slot_over_var`). `Mapping`'s
+  `U` under its own root `u` (WP-S5) is one too: a call putting `u` in the
+  elements' root (the identity mapping, `Mapping<…, Mut Player, Mut
+  Player>(squad, squad, squad)`, `answers_source_places`) with a lambda
+  answering its plain parameter (`answers_its_element`) hands `mapping` a
+  closure answering the position it is handed (`move |__f0_, __x0_:
+  &usize, __b_| *__x0_`), the lambda reading and doing nothing; another
+  answer in that root, or a root reached through a path, is
+  `rs-iter-place:call`; a call putting the handed roots in different
+  places (a mapping answering places of another list) hands them as one
+  bundle of several roots ([rs-root-bundle], "Several roots in it"). A struct with
+  a fn-typed field over a declared root that it also holds as data renders
+  as a borrowing struct (`Gate<'s_, T>`). In a fn with
+  one group that takes a parameter, every fn type mentioning a type
+  variable of the fn takes the group's root last (`&mut` when any of them
+  writes through one), as the bundle did; in a fn with several such groups,
+  a fn type takes the root of each of them whose variables it mentions
+  (`two<I, J, T, U>`: `f: &mut dyn FnMut(&mut T, &mut __R0_)`, the `I` step
+  `… &__R0_`, the `J` step `… &__R1_`). The body hands a root on at every
+  call of a fn type taking it. The caller passes, per
+  group, the root its positions are in, or `()` when the values under it
+  hold no positions; the closures it writes for the callee take the root as
+  `__b_`.
+  * Refused at the call: `rs-slot-root:two-roots`, one group whose
+    positions are in two roots (`heal_both(hurt, tired, g)`, two lists of
+    one rooted variable filtered from `squad` and `team`: resolving both in
+    one root would write the wrong element); `rs-slot-root:shared`, two
+    groups handed one root, one of them `&mut` (`zip_heal(hurt, fine, f)`
+    with both lists filtered from `squad`, which rustc would refuse as two
+    borrows); `rs-root-bundle:unsupported`, a call of a fn with several
+    groups that take a root (a walk of places included, unless already
+    `rs-iter-place:call`), and a call of a bundled fn from such a fn's
+    body, since the closures a call builds take one root.
+  * **A slot over a variable at a top-level lent parameter takes no root**
+    (`ir_emit/slots.rs` `top_slots`, `top_rep`, `top_slot_args`; the Rust
+    rendering record §2.3): a slot written right over the variable, every occurrence of which
+    outside fn types is a lent parameter's or the result's top (`a: T in ?r`, `(T in ?r)?`, `-> T in ?r`), in a fn no list or iterator group
+    of which holds the variable. Bound to a projection, the variable is the
+    **borrow** `&X` when every occurrence is read-only: a projection argument
+    at the slot or at a bare `d: T` is lent one deeper (`&&a`), an owned one
+    as it was, callbacks take `&&X`, the type argument is spelled
+    `&X` (`take::<&crate::Player>(&&*p)`, `hp_or::<&crate::Player>(…,
+    &&crate::Player { … }, …)`). It is the **position** when one is
+    writable (a `Mut` the signature writes over it, a callback writing
+    through it, or the result written through at the call): each argument
+    at the slot is passed as the position of the handle it is, all in one
+    container (`&__h3__`, a `Mut` one as a copy), the type argument spelled
+    as its path type (`ModuleEmitter::type_arg`: `pick::<usize>`; no other
+    `ref` type argument changes), and the `let` naming the result binds a
+    handle into that container (`let __h5__: usize = pick::<usize>(…);`
+    then `squad[__h5__].hp = 9`). Nothing a body answers at such a slot is
+    owned (the checker refuses an owned value there, [proj-mixed]), so the
+    variable's representation is the value handed back. Refused:
+    `rs-slot-root:element`, a bare `T` beside a position, or consumed,
+    answered or held (`hp_take(…)` with `=> !d`), or a union of the slot
+    and the bare variable (`-> T in ?s | T`, in the result or a fn type's,
+    WP-X2: the variable held as the projection would make the owned arm a
+    borrow too, rustc's E0308); `rs-slot-root:position`,
+    a written slot whose argument is not held as a position (an element
+    taken with `?:` and a default that is not an element, a union), or
+    whose result no `let` binds; one taken with `get` and `is`, or with
+    `?:` and an escape [rs-pick-handle], is a position. A fn
+    value over a written slot's `T` is a call-site callback over the
+    position, built as for a free variable [rs-generic-proj]
+    (`set_hp::<usize>(&mut { __h2__ }, &mut |x| { let mut x: usize = *x;
+    squad[x].hp = 66i32; })`), a callee answering the slot's projection
+    included (`h3::<usize>(&__h1__, &mut |p| -> usize { let mut p: usize =
+    *p; p })`); over a read-only one, the fn value takes the borrow
+    (`h3::<&crate::Player>(&x, &mut |p| -> &crate::Player { … })`).
+    Bound to owned temporaries (`?r := None`), the variable is the owned
+    type, as any generic call.
+* [rs-root-bundle] **A generic fn over an iterator, and a struct handing
+  its roots, take them as one root** (explicit-roots run, P4b, 2026-11-21;
+  reduced by WP-S3, 2026-11-24, when std's adaptors declared their roots;
+  `ir_emit/bundle.rs`). *The bundle is a group root [rs-slot-root],
+  `__R0_`/`__r0_` in a declaration and `__b_` in the closures a caller
+  writes. Which structs take one is read off their declarations (a struct
+  handing its roots, `bundled_struct`), no longer off their shape: a struct
+  declaring no roots that keeps a step over its type parameters takes none,
+  and a call keeping a fn value over a type variable bound to the caller's
+  places through it is `rs-generic-proj:shape`.* A Salvo fn with a body that takes an iterator's
+  step over a type parameter written with a slot (a `?Next<It, T in ?e>` or any callback answering `Emitted T | Finished`), or takes or
+  answers a struct handing its roots (std's adaptors `Mapping`, `Filtering`,
+  `Taking`, `TakingWhile`, `Skipping`, `SkippingWhile`), is *bundled*: it
+  takes a type parameter and a value parameter for the bundle, both last:
+  its group root `__R0_` and `__r0_: &__R0_` (`filter__It_Fn_<'a_, It, T,
+  E, __R0_>(…, __r0_: &__R0_)`, `filtering<It, T, E, __R0_>(…, __r0_:
+  &__R0_)`), `&mut` when one of its callbacks writes through a type
+  parameter, `(x: Mut T)`. A struct handing its roots takes `__R0_` after
+  its own type parameters (`Filtering<It, T, E, __R0_>`). Inside a bundled declaration
+  every fn type mentioning one of its type parameters takes the bundle
+  last (`step: Arc<dyn Fn(&E, &mut It, &__R0_) -> …>`), and every call of
+  such a callback or of another bundled fn hands it on (`step(e_, &mut
+  t.src, &*__r0_)`), as the effect bundle is handed on. A caller outside a
+  bundle passes `&()` (`&mut ()`), and the closures it writes for the
+  callee's callbacks take the bundle and drop it: `filter__It_Fn_::<…, (),
+  ()>(&(), &mut it, &mut |__fx0_, __a0_, __b_| …, &mut |__fx0_, __a0_,
+  __b_| next__ListIter_(&mut *__a0_), &())`. A named fn or a local given
+  where the slot takes the bundle is called through a closure that drops
+  it. Platform fns take it as a Salvo fn of their signature would
+  [rs-host-abi], and a list-rooted fn keeps its roots one per slot
+  [rs-canbe-proj].
+  * **Positions in it** [rs-iter-place]: where a walk over a list's
+    writable places is held as positions, the bundle is that list itself
+    (`__R0_ = Vec<Player>`, passed `&squad` / `&mut squad`), one root,
+    passed once however many of the callee's slots bind it (an adaptor's
+    `It(?i)` and its element's `T in ?e` both bind `squad`). The
+    closures the caller writes resolve the positions in the bundle they are
+    handed; a step borrows the root for the step only, so the loop body
+    writes it between steps. A call handed two walks of writable places
+    (two roots in one bundle) is refused, `rs-iter-place:call`.
+  * **No selectors**: the bundle's layout is known only where it is made,
+    and only the closures made there resolve positions through it; a
+    generic body hands it on without reading it. Positions stay `usize`
+    (no `Pos` newtype): no generic body resolves through `Proj` over the
+    bundle, so a position's impls and an owned element's never meet.
+  * **Several roots in it** (U7, 2026-11-26; the user's decision D7;
+    `ir_emit/bundle.rs` `TupleBundle`, `call_tuple_bundle`): a struct
+    handing its fns places of different roots (`mapping(iter(squad), (q)
+    -> b0)` with `b0` in `bench` is a `Mapping<…>(squad, squad, bench)`, a
+    struct of the program's own declaring roots alike) is given a bundle
+    that is the tuple of those roots, chosen per call: sorted by name, so
+    every call over the struct's type makes the same one, each root lent
+    `&` (`__R0_ = (&Vec<Player>, &Vec<Player>)`, passed `&(&bench,
+    &squad)`). The declarations are unchanged: a generic fn and the
+    struct's own members take `__R0_` and hand it on as any bundle; the
+    closures the caller writes for the struct's fns unpack it, each root
+    they read (itself, or through a position) rebound from it (`let bench
+    = __b_.0;`), so no closure captures a root; a read-only projection
+    they capture (`b0`) is held as its position in its root, here and in
+    the closure alike (`&bench[__h3__]`). A call among the arguments of
+    one making it, or inside a closure handed it, takes the same bundle
+    when its own roots are among it (a mapping over a mapping widens it to
+    three roots); a call of a fn that takes no bundle (`count`) spells
+    the struct's type with it, its fills capturing the roots by
+    reference. The closures' annotations leave the bundle to inference
+    (`__b_: &_`, a struct type holding it as `_`): an annotation's elided
+    lifetimes would be the closure's own. The roots are only read: a
+    writable place in another root is the checker's refusal (a producer's
+    callback capturing `Mut` data, a write through "one of" two roots), so
+    the tuple holds shared borrows.
+  * Refused (`rs-root-bundle:unsupported`): a callback or bundled fn that
+    writes through the elements, called where the bundle in scope is held
+    read-only; a struct handing places of several roots made where
+    another bundle is in scope (inside a generic fn, or inside a callback
+    handed a bundle, which as a kept closure could not hold the roots), in
+    a kept closure handed no bundle, over a parameter of a fn or handler
+    member whose signature names roots (the struct may cross it, where the
+    caller's names would order the tuple), beside a walk of positions, writing
+    through its places, or passed as a local made over other roots; all
+    reported once per fn. A struct whose roots are not all locals of the
+    calling fn (a fn's own slots) takes the bundle in scope, and is refused
+    as before where its handed roots differ. A read-only place a closure
+    captures from a list outside the tuple is captured as before (a
+    copy), and so is a place held as a position for the tuple when a
+    closure handed none captures it (`(&bench[__h3__]).clone()`).
+* [rs-generic-proj] **A type variable no slot is written over, bound to a
+  projection, a value holding one or a type with roots, is rendered, and
+  refused where the callee may keep a fn value over it past the call**
+  (`rs-generic-proj:shape`, which absorbed `kept-callback` in WP-Q; WP-C3 of the roots-in-types build
+  2026-11-21, [proj-type-var]; narrowed by WP-J5a and J5b, the Rust
+  rendering record §2.1, §3, §7; `ir_emit/generic_proj.rs`). The
+  predicates read the IR only: the callee's type parameters with no slot
+  over them (`ir::sig::slot_over`; an effect member's own implicits
+  counted by `ir::Member.implicit_params`), bound by the call's
+  `type_args`. `Shared::generic_proj_vars` finds the variables the callee
+  *holds* (in a value parameter's type other than bare, in the result, or
+  in an implicit's type unless a value parameter is the bare variable)
+  bound to a projection or a value holding one (a `proj`/`ref` qualifier
+  outside a fn type, a struct with roots or a field holding one, or a
+  slotted type variable of the enclosing fn), and those it does not hold
+  bound to a type with roots. std's `send` of a reply is the checker's
+  [proj-send].
+  * **Refused, `rs-generic-proj:shape`** (`Shared::
+    keeps_fn_over_call`, at fn calls and effect members alike; a kept
+    closure is `'static`, `Arc<dyn Fn + Send + Sync>` or `impl Fn + Send +
+    Sync + 'static` [rs-fn-field], so it cannot hold the caller's borrow), for any
+    variable no slot touches bound to a projection or a type with roots,
+    held or bare, read off the signature with struct types expanded to
+    their fields (fn binders such as `Set<T>(?hash, ?eq)`, implicit
+    parameters and groups count as fn types; a qualifier claim's binders,
+    `Sorted<T>(?cmp)`, do not): (1) a fn type mentioning the variable in
+    the result, a consumed parameter or a writable one (`keeper(hurt, (q)
+    -> q.hp < 2)`, `shower(hurt)` keeping its `?to_str`); (2) the result
+    or a writable parameter holding any fn type while an argument bound the
+    variable at a consumed parameter (`later(get(xs, 0) ?: …)`,
+    `stash(…)`); (3) a fn value built at the call capturing a root
+    writably beside another argument or fn value that reaches it, or
+    capturing a root another argument takes writably or consumes
+    (`each_with(hurt, (p) -> { p.hp = 1 }, first)`, `first` lent as
+    `&squad[0]`; `walk(iter(squad), () -> { h.hp = 3 })`, the view
+    borrowing `squad`). An argument *reaches* a root when its Rust value
+    borrows it (a place in it, a projection whose links name it, a view or
+    a type with roots naming it, a lambda mentioning it); positions hold
+    no borrow, and an owned value with effects is evaluated first. A
+    lambda writes a root it captures when its body assigns through the
+    capture or a local bound from it (a `for` over it, an alias, a `let`),
+    lends one to a writer or calls one (the IR's `mut` capture of a handle
+    alone is not a write); a fn value a `let` of the caller bound, passed
+    or used inside a lambda of the call, is refused beside such a binding,
+    its captures unread. *What a callback captures* (N8): a wrapper
+    (a fn by name, a local, an implicit fill, a computed fn value) always
+    captures the root, writably when its parameter over the variable is
+    `Mut T`; a lambda only when its body uses that parameter (so
+    `each_with(hurt, (p) -> { let _n = 1 }, first)` renders), and through
+    its by-name captures of the root or a handle into it. The call
+    renders nothing more once refused. *Since [fate-held]* (WP-Q) the
+    checker refuses each of clause 3's programs first
+    (`proj-independent:shared`: a fn value holding a root writably by its
+    type or by what its body writes, beside an argument borrowing it), N8's
+    ignoring lambda included (its type names `squad` writably). A lent
+    Copy scalar read through the root beside a writing callback
+    (`each_with(hurt, (p) -> { p.hp = 1 }, first.hp)`, which the checker
+    accepts) is copied out first (`FreePlan::copied`: `{ let __arg4__ =
+    squad[__h3__].hp; crate::each_with::<usize, i32>(&mut hurt, &mut |p| …,
+    &__arg4__) }`), as Salvo evaluates arguments left to right. Clauses 1
+    and 2 stay Rust refusals over the caller's places (`keeper(hurt, …)`,
+    `later(get(xs, 0) ?: …)`, `stash(…)`, a rootless adaptor of the
+    program's own over `iter(squad)`): the checker accepts them, and
+    Kotlin runs them. Over owned values they render: a fn whose `return`
+    mentions one of its fn parameters (returns it, or a lambda capturing or
+    calling it, `decls::returns_a_fn_param`) takes its callbacks owned
+    (`stores_callbacks`, as a fn handing back a struct with fn fields does;
+    a lambda given one counts as kept for [rs-fn-field-send]), so `keeper(xs, f)` returns
+    `Arc::new(f)` and `later(P {…})` builds its `move` closure over an owned
+    `to_str`.
+  * **A walk minted inside from a source the call gives** (WP-N, point
+    17, [iter-group]; `free_plan`'s step fills, `itv_source`): a step fill
+    over the variable whose walk no argument gives, minted by an `iter`
+    fill `(C) -> Mut It` from the one parameter typed `C`. Read-only, the
+    element is the borrow the caller's list lends (`total::<Vec<Player>,
+    ListIter<'_, Player>, &Player>(&squad, …)`). Refused,
+    `rs-generic-proj:shape`, when that source is a list of positions (the
+    generic body would walk the positions themselves; emit data
+    `iteration/sequences.sv#a_function_over_a_list_of_positions_is_refused`).
+    A callback writing through the variable takes the path it took before
+    (the checker asks for slots there: the slotted writer's body walk is
+    `rs-iter-place:unsupported`, a walk minted inside holding a borrow of
+    the source rather than positions). Two sources of one variable bind no
+    places in the checker, and their unsaid writable element is
+    `rs-generic-proj:shape` (`…#a_function_over_two_sources_is_refused`).
+    Kotlin runs all of them.
+  * **An owned list of `Mut` elements answered as positions** (WP-S2,
+    `ModuleEmitter::own_pos_lists`): a call of an unslotted Salvo fn
+    giving `list: List<T>` an owned local list whose result the checker
+    types as a list of positions in it (`filter(squad, keep)` answering
+    `Mut List<Mut Player in squad>`) passes the list as its own
+    positions (`&(0..squad.len()).collect::<Vec<usize>>()`), so `T` is the
+    position and the call renders as over a list of positions (call-site
+    callbacks capturing `squad`), as the slotted form's hidden root did.
+  * **Platform fns** are flagged as Salvo fns are, std's and a program's
+    alike [rs-host-abi]; an intrinsic binding one is lowered in place, over
+    what the caller holds.
+  * **A variable only a step fill mentions** (`count`'s `T`) is the walk's
+    own element, unflagged; **a read-only view** binding (a type with roots
+    whose type arguments write no `Mut`, `ListIter<Str>(ws)`) is no
+    capture conflict for a fn value beside it (a writer of its root is the
+    checker's independence error); and for a read-only binding a
+    container's fn binders (`Map<K, V>(?hash, ?eq)`, fills of named fns)
+    are no kept fn value (WP-S2).
+  * **Rendered as the caller holds it**: a read-only projection is the
+    borrow (`count_owned::<&str>(&long)`, `first_of::<&str>(&long)`), a
+    view or a type with roots the caller's own value, a mixed union the
+    union [rs-mixed-arg]
+    (`sum_rootless::<ListIter<'_, i32>>(&mut iter(&xs), …)`,
+    `keep::<crate::Window<i32>>(&ws)`, `total(words)`), a slotted
+    variable of the enclosing fn its own `T` (`return keep::<T>(xs)` in
+    `pass_on`), whatever the parameter and result shapes.
+  * **Refused, `rs-generic-proj:shape`**, where no rendering is given yet,
+    naming the shape: a value holding writable projections without being
+    one; and, for a variable
+    held as positions, a parameter over it other than `List<T>`, `List<Mut
+    T>`, a lent bare `T` or a step fill over a walk, a variadic one, a
+    result other than a list of `T` or of its places (`List<T in xs>`)
+    or a walk of its list (`T`, `T?`: `remove_first(hurt)`), positions
+    into two containers, a handle at a read-only bare `T` beside no list
+    of positions, a callee that is a locator, keeps its callbacks or takes
+    a root group, a fn value consumed or over a non-bare `T`, a lambda
+    answering anything but its own parameter or assigning its parameter
+    anything but a handle into its container; and a variable bound to a
+    walk's writable places with no argument giving their container; a
+    `?Next` consumer given a walk of a list it owns whose callback writes
+    the elements, or a walk of positions whose root is not known at the
+    call ([rs-iter-place], emit data `types/generic_proj.sv`,
+    `iteration/unslotted.sv`); and an owned place the checker joined with a
+    projection at a bare `T` (Q-G1, `same(q, d)` binding `Player in (squad | d)`: the place would be lent as a borrow of a borrow; read off the
+    argument's `Held { lent: true, composite: false }`, `body.rs`'s
+    `FnRef::Decl` call).
+  * **A platform fn** is rendered as a Salvo fn [rs-host-abi]; an
+    intrinsic binding such a variable is lowered in place (the retired
+    `rs-generic-proj:host` refused a platform fn's).
+  * **The representation** is read off the arguments and the
+    signature's occurrences, not the binding alone (the checker splits a
+    written element's `Mut` off into the signature: `bump<T>(xs: Mut
+    List<Mut T>, f: (x: Mut T) -> None)` binds `T := Player in squad`): the **position** (the path type, spelled `usize` in the
+    turbofish) where an argument at a `List<T>` holds positions, the
+    signature writes the variable (`Mut T`, `List<Mut T>`, a fn type's
+    `(x: Mut T)`), or the call's result is a list of positions; then a
+    handle at a bare `x: T` is passed as its position (`two::<usize>(&hurt,
+    &__h1__, …)`), and all positions must be in one container.
+    Otherwise the variable is what the caller holds (a borrow, as
+    `count_owned::<&str>(&long)`), a projection argument at a bare lent
+    `T` lent one deeper (`&b`). A step fill over the variable gives it
+    the representation of the walk it steps: the position in the root of
+    a walk of a list of positions, the borrow for a walk of a list of
+    its own elements ([rs-iter-place]). A result `List<T in xs>` over
+    positions is a list of borrows of them, copied flat
+    (`.into_iter().copied().collect::<Vec<usize>>()`). A variable no
+    argument holds, bound to a writable projection or answered as
+    positions, takes the position in the root its link names, or, with no
+    link (`map(hurt, (p) -> p)`'s `U`, bound to a rootless projection), in
+    the root of the position variable a callback answers it from. A borrow beside
+    positions (a `p: Mut Player in ?r` parameter, a `&mut Player`,
+    given beside a list of positions) is `rs-generic-proj:two-reps`.
+  * **Call-site callbacks**: each fn value over a position variable is
+    built at the call over the position, resolving it in its container:
+    a lambda directly, each parameter over the variable a copy of the
+    position bound as a handle (`&mut |q| { let q: usize = *q;
+    squad[q].hp < 2i32 }`), answering a parameter as its position (`->
+    usize`); a fn by name, a local or an implicit fill wrapped (`&mut
+    |__x0_| (&mut |__a0_: &crate::Player| crate::label(__a0_))(&squad[*__x0_])`);
+    a fn value computed by an expression evaluated in its place and
+    wrapped. (A lambda's parameter is never assigned whole:
+    [fn-param-const].) With callbacks, every
+    other argument that is not effect-free (a literal, a lambda, a fn
+    value, a place indexed by locals or literals) is evaluated first, in
+    source order, into a temporary (`let __arg1__ = …size…(&squad);
+    crate::each::<usize>(&mut hurt, &mut |p| …, __arg1__)`), so the
+    closures over the root are built last. The refusals are `shape`'s,
+    above.
+  * A `Placed` locator over a list of positions spells `Stored`, and its
+    result is a handle into the positions' root [rs-place].
+* [rs-mixed-arg] **A slot bound arm by arm over a mixed union whose
+  variable occurs only at top-level lent parameters is passed as a borrow
+  of each arm's value, the variable rendered as the borrowed element**
+  (WP-J6 of the roots-in-types build, the Rust rendering record §6; [proj-root-slot]
+  [proj-mixed]; `ir_emit/mixed.rs`, read at the call in `body.rs`'s
+  `top_slots` loop). A mixed union is `Str in xs | Str`, arms alike but
+  for a projection, `Union2<&str, String>` on Rust.
+  * **Every occurrence top-level lent** (`T in ?r` or `(T in ?r)?`,
+    read-only; `top_slots` with a read-only `top_rep`), no bare `T`
+    beside it, none in the result, and every fn value over `T` given not
+    over the union (a fn by name such as std's `eq@std.core.string`; a
+    lambda or a fill the checker typed over the arms keeps the union,
+    below; `ModuleEmitter::mixed_borrow`):
+    `T` is the element as a projection of no root (`eq__TOpt_TOpt_::<&str>`,
+    `&crate::P` for a struct), and each argument that is a mixed union is
+    lent first as the union (`mixed_params`) and then as its arm's value,
+    `Some(…)` at an optional parameter, a `None` arm kept (a single arm's
+    value is lent as the element, as at any `T := &B`): `&Some(match &u { crate::unions::Union2::U1(__a_) => *__a_,
+    crate::unions::Union2::U2(__a_) => __a_.as_str() })`. Callbacks over
+    `T` are over `&B` (`&mut |__a0_: &&str, __a1_: &&str| …`), which is
+    what the checker's choice of `eq@std.core.string` for the inner `?eq`
+    means. The arms are the binding's `arms`; where it records none (a
+    top-level slot binds `T := Str`, `?r` to the projection arm's roots:
+    `eq(u, w)`) or there is no binding (the call a fill for an implicit
+    makes, `?eq` filled with std's `eq`, carries none, nor type arguments:
+    then every variable of the callee must be such a slot), the argument
+    at the slot gives them. A fill's parameters are written without the
+    arms' projections (`Str | Str`, the call's type arguments erased), so
+    each arm is borrowed in a form that takes either: `&__a_[..]` for a
+    string, `{ let __r_: &crate::P = __a_; __r_ }` (a deref coercion)
+    otherwise.
+  * **An unslotted `T` or `T?`** (WP-S2, `ModuleEmitter::bare_mixed`):
+    the same, where the call binds the variable to the element (`eq(u,
+    w)` over `eq<T>(a: T?, b: T?)` at `T := Str in xs`, which the
+    checker accepts a mixed argument at) or carries no binding (a fill,
+    every variable such a one), every value parameter over it a lent `T` or
+    `T?`, none in the result and no fn value over the union.
+  * **A container, writable or consumed occurrence, a result over `T`,
+    or a fn value over the union** (`contains`, `add`, `map` over a list
+    of mixed values; `pick(u, w)` answering its slot; `twin(u, w)` whose
+    `?to_str` is filled arm by arm):
+    the variable is the union for the whole callee, as the checker lets
+    the container decide (`Shared::slot_reps` spells `arms`): a lone
+    argument is lent as the union, a single arm's value wrapped into its
+    arm (`contains::<Union2<&str, String>, …>(&ms,
+    &crate::unions::Union2::U2(crate::label(4i32)), …)`); the `?Eq<T>`
+    fill over the union calls std's `eq` by the first rule inside. An
+    unslotted variable bound to a mixed union (`count_all<T>(xs:
+    List<T>)` given `ms`) is the union too, as the caller holds it
+    [rs-generic-proj]. A fn value over such a `T` is a fn value over the
+    union, its parameters typed from the callee's turbofish.
+  * **Refused, `rs-mixed-arg:arms`** (`mixed_union_refused`), at a
+    top-level slot where the union is what renders: a bare lent `T`
+    beside it (`hp_or(u, w, f)` with `hp_or<T>(a: (T in ?r)?, d: T, f:
+    (x: T) -> Int)`: no rendering lends the union and its element
+    together), a mixed value at an optional occurrence (`(T in ?r)?`
+    would need the union copied into an option), a type argument that is
+    not the union, and a writable occurrence (`Mut T in ?r`) given a
+    single arm's value (a write through the wrapped arm would reach a
+    temporary, not the place; defensive: the checker refuses writing
+    through a `Mut` element of a mixed union, "no known place"). A
+    consumed bare `T` stays `rs-slot-root:element`'s. Kotlin runs them.
+* [rs-canbe-proj] **A fn over a root slot is emitted once, generic over how
+  its elements are held** (user decision 2026-11-17, Q3b-1; Projections.md "What
+  the backends do"; `ir_emit/rooted.rs`). Since 2026-11-18 (P1 of the
+  explicit-roots run) the source writes a root slot, `xs: List<T in ?root>`, where it once wrote `T canbe proj`; the IR's signature says which type
+  parameters are written with a slot (`salvo_core::ir::sig::slot_over`,
+  read off its types since WP-J1: `It(?i)` counts; read through
+  `slots::Slotted`, the signatures as they were before this backend read
+  their slots), and this backend reads the slots (`ir_emit/slots.rs`,
+  since WP-J2; before, the shared presentation pass did) in the shape it
+  was written for: in a fn's own types a slot right over its type
+  variable is the variable, any other slot leaves its link
+  (`types::unslot`), and at a call a variable under the callee's slot is
+  the projection the slot bound (`Shared::slot_reps`, from the binding's
+  `held_roots`), so this rendering maps each slot
+  onto the hidden root below (`None` is the root `()`, `impl<E> Proj<(),
+  E> for E`), the root of the slot's group [rs-slot-root] (one group per
+  list variable). Below, "a slotted type parameter" is one written under
+  a slot. Each slotted type parameter
+  that a list parameter holds as its element (`xs: List<T>`) is **rooted**:
+  the fn takes type parameters `__R{k}_: ?Sized, __E{k}_: ?Sized`, the
+  bound `T: crate::seq::Proj<__R{k}_, __E{k}_>` (`ProjMut` when a callback
+  takes `x: Mut T`), and a hidden root `__r{k}_: &__R{k}_` (`&mut`) after
+  every other parameter. Its callbacks over `T` take the element
+  (`&mut dyn FnMut(&__E0_) -> String`), and the body rebinds each on entry
+  to one over the representation, which resolves the argument against the
+  root: `let to_str: &mut dyn FnMut(&T) -> String = &mut |__x0_|
+  to_str(__x0_.elem(&*__r0_));`, so the rest of the body is emitted as for
+  any generic and rustc monomorphizes it.
+  * **The runtime** (`runtime/seq.rs`): `Proj<C, E>` (`elem(&'a self, &'a C)
+    -> &'a E`, tied to the holder as well as the root, so a holder that owns
+    its element answers through it), `ProjMut<C, E>:
+    Proj<C, E>` (`elem_mut(&'a mut self, &'a mut C)`), and `Path<C, E>:
+    ProjMut<C, E> + Copy + PartialEq` (`resolve`, `resolve_ref`,
+    `resolve_split`, untied to the path, which is data) for positions [rs-path].
+    An owned value or a borrow is its own element: `impl<E> Proj<(), E> for
+    E` (and `ProjMut`), the borrow's `E` being `&X` itself. There is no
+    separate `impl Proj<(), E> for &E`: the one reflexive impl keeps `E`
+    inferable from `T` at a call (agent's call, ROADMAP §0ce).
+  * **At a call**, each rooted parameter is spelled in the turbofish and its
+    root passed: a list of positions passes `T = usize`, `__R = Vec<E>`, `__E
+    = E` and its root (`crate::main::names::<usize,
+    Vec<crate::main::Player>, crate::main::Player>(&hurt, …, &squad)`); a
+    list of `Mut` elements whose places the result holds (`filter(squad,
+    keep)`) passes as its own positions,
+    `&(0..squad.len()).collect::<Vec<usize>>()` with `&squad` for root; any
+    other list holds its elements itself (`R = ()`, `E = _`, root `&()`). A
+    result `Vec<&usize>` of borrowed positions is copied flat
+    (`.into_iter().copied().collect::<Vec<usize>>()`). A lambda parameter at
+    a position arrives as the element (not peeled, `ir_emit/body.rs`
+    `lambda`). Calls from one rooted body to another pass the trivial root:
+    the callbacks were rebound already.
+  * **Not rooted** (emitted as before): locators (they answer paths), a fn
+    keeping its callbacks (`impl Fn`), an erased fn, and a `T` whose
+    callbacks cannot be rebound (one answering `T`, taking it moved or as
+    `T in _`, kept or `once`), or with a writing callback beside another
+    over `T`. A list of positions reaches none of them.
+  * **An element beside the list** (Q3b-4, 2026-11-17): a bare `T`
+    parameter given a handle one index step below the list's root
+    (`contains(hurt, p)`) is passed as that position, `&__h2__`, and read
+    through the root as the list's elements are
+    (`ModuleEmitter::position_in`).
+  * **`for e in enumerate(hurt)`** (and `enumerate_rev`, Q3b-4) walks the
+    list of positions with std's own walk and step, each pair holding a
+    position, which every use of `e.elem` resolves at the root (the pair is
+    bound as a view whose `elem` is held by reference; [rs-iter-place]):
+    `let mut __pass__3_ = crate::std_core_list::enumerate::<usize,
+    (), _>(&hurt, &()); … squad[(*e.elem)].hp …`.
+  * **Refused** (`rs-canbe-proj:unsupported`, the call naming the callee):
+    a list of positions given to a rooted fn whose result holds `T` other
+    than as `List<T in list>`, except a walk maker's call bound as a walk
+    of positions [rs-iter-place] (the positions would travel inside a value,
+    with no root), so also a walk of positions whose `enumerate` pair is
+    used whole rather than through its fields, and an element beside the
+    list that is not a handle into its root. Kotlin runs all of them. A
+    callback over the bare `T` (`f: (x: T)`) that writes through its
+    parameter is handed the position as it is [fn-callback-as-is]: a
+    lambda (`each(hurt, (p) -> { p.hp = 9 })`) resolves it against the
+    root mutably, and a fn whose parameter writes (`each(hurt, bump)`,
+    `bump(p: Mut Player)`) is wrapped and given `&mut squad[*x]`
+    (`free_args`, `grant_mut`).
+  * **A generic answering its lent bare `T`** (`fn pick<T>(a: T in ?r,
+    b: T in ?r, first: Bool) -> T in ?r`, rendered `a: &T` and `-> T`)
+    given projections renders since WP-J3 as a top-level slot
+    [rs-slot-root] (`pick::<&X>(&&a, &&b, c)`, or `pick::<usize>(&h1, &h2,
+    c)` written through), and since WP-J5b given a fn value over `T` as
+    well (`h3(a, (p) -> p)` with `h3<T>(x: T in ?s, f: (y: T in ?s)
+    -> T in ?s) -> T in ?s`, written or read only: the fn value is
+    built at the call over the representation). A consumed `T` (std's
+    `emitted`) is rendered as before.
+  * **`copy` of a mixed value** (`Str in xs | Str`, [proj-mixed]) whose
+    result collapses the arms (a `Str`) lands each arm's copy in the
+    result's arm it is alike to (`intrinsic_call`'s `copy`); a result arm
+    matching none is `rs-ir:unsupported-node`.
+  * **A `for` element of a type parameter handed to a writing position**
+    (`f(x)` with `f: (x: Mut T)`, or a parameter lent mutably) walks the
+    list with `iter_mut()`, so a `Mut` element is `&mut` and a position
+    resolves its root mutably through the `elem_mut` adapter; over a
+    read-only `List<T>` that is `rs-canbe-proj:elem-written` (Kotlin runs
+    it; ROADMAP §0ce). `body.rs`'s `hands_to_writer`. So is an element a
+    handle took out of a read-only list parameter (`let x = get(xs, i)`)
+    lent `&mut` (`f(x)` in `zip_heal(xs: List<T in ?a>, …)`, WP-X): the
+    list is a `&Vec` (rustc's E0596 before; `borrow_mut`).
 * [rs-path] **A handle is a storage path** (user decisions 2026-10-10,
-  COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a `ref(c)` handle is the
-  path from its container — field and tuple steps, list/deque/array
-  indices, map *slots* — computed once at the mint by running the mint's
-  body, and walked at every use. The IR names each handle's container type
-  on its `ref` qualifier ([ref-handle], `salvo_core::ir::build::refs`), and the
+  COMPLETED.md's "Design record: group borrowing"; `ir_emit/paths.rs`): a position (a writable
+  `in c`, [proj-handle]) is the path from its container — field and tuple steps, list/deque/array
+  indices, map *slots* — computed once at the locator by running the locator's
+  body, and resolved at every use. The IR names each handle's container type
+  on its position qualifier (dumped `proj<C>`; [proj-handle], `salvo_core::ir::build::refs`), and the
   path's type belongs to the (container type, element type) pair, read off
   the type definitions:
   * **one way** from container to element: the tuple of its dynamic
     positions — `usize` for a list or a map (slot), `()` for none — and a
-    use is a plain place (`squad[__h2]`, `a.b.c[__h1]`, `l.teams[__h3].roster[__q4]`);
+    use is a plain place (`squad[__h2__]`, `a.b.c[__h1__]`, `l.teams[__h3__].roster[__q4__]`);
+  * **a map's slot** (`Map` and `SortedMap`, both host types): `PStep::Slot`
+    reaches the entry's value (`map[slot]`, the host type's `Index<usize>`),
+    `PStep::Key` its key (`(*map.slot_key(slot))`, read-only: keys are
+    `!canbe Mut`), the key's only where no place in the value has the
+    element's type (WP-I2, 2026-11-24: so a `Map<Int, Int>`'s `Int` place
+    stays the value's one way). A locator declared to answer a key's place
+    (a generic host's `-> (K in m)?`), called where the instantiated
+    map's value holds a place of the key's type, is refused at the call,
+    `rs-path:key-place` (`ModuleEmitter::key_place_shifted`, at a locator
+    call and where a named locator fills a fn-typed slot), never read as
+    the value's. std's walks read the key's (`MapEntry`'s `key`) inside
+    their own generic bodies;
+  * **a range step** [col-slice] (2026-11-16): an `Array<E>` held in a
+    `List<E>` or an `Array<E>` is a run of it, `PStep::Range`, a
+    `(usize, usize)` of the run's bounds, used as `xs[__h1__.0..__h1__.1]`
+    (`&mut` for a write, `&` for a read). The bounds are computed and
+    checked once, at the locator (`crate::index::salvo_range`, the
+    subscript's trap); a slice of a slice composes into one run of the root
+    (`paths::compose_ranges`); two runs written at once split with
+    `crate::index::salvo_split_ranges`, trapping where they overlap. A
+    read-only slice is a borrow, `&[E]`, as any concrete read-only result
+    is, and so is a writable one a call answers and the IR drops `Mut` from
+    (`walk(slice(squad), …)` at a read-only `It`, WP-X): lent `&squad[…]`,
+    so the turbofish's `&[E]` and a lambda reading `squad` beside it agree
+    (rustc's E0308 before). **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
+    borrowed (a kept parameter, a `Array<E> in _`, a fn type's parameter;
+    `decls::unsized_ty`), so a whole `Vec` and a run of one pass alike, and
+    an owned copy of one is `.to_vec()`. `b is Disjoint(a)` over arrays
+    calls `crate::index::salvo_disjoint` on both, borrowed shared, rather
+    than the generic `qualifies`, which would take each as a `&Vec`. So
+    does a bound test over an array (`i is Idx(xs)`): a `qualifies` whose
+    declaration is `index >= 0 && index < measure(c)` (`body.rs`
+    `is_bound_test`, read off the qualifier's declaration, not its name;
+    2026-11-26, D6) renders as that body over the run, the measure handed
+    in called directly: `{ let __ix_: i32 = i; __ix_ >= 0 && __ix_ <
+    (xs.len() as i32) }`. (`Disjoint` is compiler-known,
+    `salvo_syntax::known::DISJOINT_QUALIFIER`, so its two tests stay keyed
+    on it.)
   * **several ways** (an accessor that may answer from different fields): a
-    generated `#[derive(Clone, Copy, PartialEq)] enum __Path_<C>__<E>`, one
+    generated `#[derive(Clone, Copy, PartialEq)] enum __Proj_<C>__<E>`, one
     variant per way holding its positions, declared in the container's
-    module; a use walks it with a `match` (`(*match __h1 { V0(s, i) => &mut l.teams[s].roster[i], V1(i) => &mut l.bench[i] })`,
+    module; a use resolves it with a `match` (`(*match __h1__ { V0(s, i) => &mut l.teams[s].roster[i], V1(i) => &mut l.bench[i] })`,
     `&` for a read);
-  * **every path type walks itself** (2026-10-10): the runtime trait
-    `crate::seq::Walk<C, E>` — `walk` (`&mut E`), `walk_ref` (`&E`) and
-    `walk_pair` (two `&mut E` split where the paths diverge, `None` when
-    they name one element) — is implemented for each concrete pair's path
-    type, in the root module (`walk_impls`). No newtype wraps a
-    one-position path: the trait's `C` parameter tells `impl Walk<Vec<T>,
-    T> for usize` from `impl Walk<crate::Team, crate::Entity> for usize`.
-    Concrete code still renders the walk inline (the place above); code
-    **generic over the container** walks through the trait. In Rust, a
-    `ref(c)` *is* the path into `C`;
+  * **every path type resolves itself** (2026-10-10; renamed 2026-11-15;
+    `Path` since 2026-11-17, Q3b-1, over `Proj`/`ProjMut` [rs-canbe-proj]):
+    the runtime trait `crate::seq::Path<C, E>`, a projection into a `C`
+    yielding an `E` — `resolve` (`&mut E`, for writing), `resolve_ref`
+    (`&E`, for reading) and `resolve_split` (two *distinct* places as two
+    `&mut E`, split where the paths diverge, `None` when they are one
+    place) — is implemented for each concrete pair's path type, in the root
+    module (`proj_impls`). No newtype wraps a one-position path: the
+    trait's `C` parameter tells `impl Path<Vec<T>, T> for usize` from
+    `impl Path<crate::Team, crate::Entity> for usize`. Concrete code still
+    renders the resolution inline (the place above); code **generic over
+    the container** resolves through the trait. In Rust, a
+    position `in c` *is* the path into `C`;
   * **generic containers**: a fn whose handle sits in a type-parameter
-    container (`fn bump<C>(c: C, a: ref(c) Mut Player)`) takes the path as
-    a type parameter of its own, `__Pk: crate::seq::Walk<C, Player> + Copy +
-    PartialEq`, and its handle parameter as `__c1: __Pk`; a mint over one
-    (`borrow_via<C, L>(…, ?Ref<C, L, Player>)`) answers `Option<__Pk>`.
+    container (`fn bump<C>(c: C, a: Mut Player in c)`) takes the path as
+    a type parameter of its own, `__Pk: crate::seq::Path<C, Player>`, and its handle parameter as `__c1: __Pk`; a locator over one
+    (`borrow_via<C, L>(…, ?Get<C, L, Mut Player>)`) answers `Option<__Pk_>`.
     A call site's turbofish spells `_` for each path parameter, which the
     argument's concrete path type fills. A type-parameter container param
     the body mutates is lent mutably;
+  * **a program's own container** (P4a, 2026-11-17) is read off its struct
+    like any other: `(ArrayList<T>, T)` over `items: Mut Array<T>` is one
+    `usize` (`impl crate::seq::Proj<crate::ArrayList<crate::Counter>,
+    crate::Counter> for usize`, resolving `&mut c.items[(*self)]`), and a
+    `HashMap` over `Mut ArrayList<Mut ArrayList<Mut Entry<K, V>>>` to its
+    `V` is `(usize, usize)`. A locator body's field or index path off its
+    anchor is the path value, each index checked at the locator's line. A
+    range pair's `Proj` element is the unsized `[E]`;
   * a container that holds the element type in itself (a recursive type)
     has no finite path: a loud error naming it (ROADMAP, item 17).
-* [rs-loc] **Mints render as their path** (④a, 2026-09-24; re-based on
+* [rs-place] **A generic locator's place collapses where the call binds
+  its `T`** (WP-J4, the Rust rendering record §4; `ir_emit/placed.rs`,
+  `runtime/seq.rs`). A locator answering a place of its own `T` in one of
+  its parameters (`fn second<T>(xs: List<T>) -> (T in xs)?`) holds it as
+  `T::Place<P>` of the runtime trait `crate::seq::Placed<M>`, `P` the path
+  into the parameter, `M` chosen at each call: `Owned` for an owned element
+  (the place is the path), `Stored` for an element that is itself a place
+  or a copy (a borrow, a position, a Copy scalar: the place is the
+  element). So a place of a place collapses where the call binds `T`
+  (design §3.1), and a chain of generics collapses there too
+  (`all_places::<T::Place<usize>, Stored>`). A place borrows nothing (it is
+  `Copy`, with no lifetime), so a body may write its container while it
+  holds one.
+  * **The declaration**: `pub fn second<T: Clone +
+    crate::seq::Placed<__M_>, __M_>(xs: &Vec<T>) -> Option<T::Place<usize>>`,
+    each path the locator computes wrapped `T::place_in(&*xs, path)` (a
+    search's `return Some(T::place_in(&*xs, __li1__))`). Which locators: a
+    Salvo body over a `List<T>` or `Deque<T>` parameter (a qualified one
+    too, `Heap List<T>`) answering a place of that bare `T`, with no slot
+    written over `T` (std's `peek` ×2, the deque's `get`, `first`, `last`),
+    or a platform fn of that signature, std's (the list's and deque's `get`
+    and `get_at`, WP-I2) or a program's, whose host answers the place.
+    Any other locator answers its path as before, which is the `Owned`
+    reading of the same place. The calls read the same predicate; a
+    declaration that could not take the bound is an internal error,
+    `rs-place:declaration`, never a call spelling a marker its callee lacks.
+  * **The call always spells the marker**, after `_` for each type
+    argument (rustc fills them from the arguments): `Stored` for a Copy
+    scalar, whose call answers the value with no locator step
+    (`crate::second::<_, crate::seq::Stored>(&ints)`), but `Owned` where
+    the caller borrows the place (a pick into a generic `T in _` field, a
+    position held [rs-proj-partial]: `ModuleEmitter::index_locator`,
+    `FnState::placed_path`); the calling
+    locator's own `__M_` where it forwards a place of its own `T` in its
+    anchor unchanged (`return crate::second::<_, __M_>(xs)`); `Owned`
+    otherwise, a caller's unbounded variable and a fn value included, whose
+    result is the path a locator's is (a handle, or materialized,
+    [rs-loc]). The bound is not transitive: a fn takes it only by the rule
+    above, never because it calls a `Placed` locator.
+  * **A projection binding**: given a list of positions (WP-J5a), the
+    call spells `Stored` and answers the stored position, which the caller
+    holds as a handle into the positions' root (`let __h1__: usize =
+    crate::second::<_, crate::seq::Stored>(&hurt).expect(…)`, then
+    `squad[__h1__].hp = 7i32`; `ModuleEmitter::locator`). Read-only, it
+    spells `Owned`: the place is in the list of borrows, materialized as
+    `&long[i]` (`Stored` would answer the list's `&String` where the
+    caller binds `&str`).
+  * The emitter never writes a bound on a place type (`T::Place<P>:
+    Placed<…>`): rustc prefers the where-clause, so the blanket impl's
+    `Place` would stop normalizing (E0277).
+  * A deque's position is its index: `Proj`/`ProjMut`/`Path<VecDeque<E>,
+    E>` for `usize`, beside the list's [rs-path].
+* [rs-loc] **Locators render as their path** (④a, 2026-09-24; re-based on
   [rs-path] and finished 2026-10-10 — "positions are preserved, never
-  recovered"): a **mint** — a fn whose result has a `ref(c)` arm, `Mut` or
-  not (a handle's permission follows its element's kind) — renders
-  **only** as its path fn, under its own name: no borrow-answering face
-  beside it, no per-call-site choice, and no `__loc` twin of a reader
-  (`pub fn wounded(squad: &Vec<crate::Fighter>) -> Option<usize>`; std's
-  platform `at`s are `at_platform` for the optional form and `at` for the
-  total one). A reader (a `proj`-returning fn, e.g. `get`) is never turned
-  into a handle: the checker refuses a `ref` result built from one
-  [ref-handle], so no analysis has to recover a position from a borrow.
-  * A mint answers **position data** — the path type [rs-path], optional
+  recovered"; refined by the user's Q2, 2026-11-15, docs/compiler/Projection-Rendering.md):
+  **one face per fn, chosen by the declared result type**. A **locator** —
+  a fn whose declared result is `Mut X in c`, or `T in c` over a type
+  parameter (which a call may instantiate at a `Mut` type) — renders
+  **only** as the fn answering its path, under its own name: no
+  borrow-answering face beside it, no per-call-site choice, and no `__loc_`
+  twin (`pub fn wounded(squad: &Vec<crate::Fighter>) -> Option<usize>`;
+  std's `get`s are `get_platform_` for the optional form and `get` for the
+  total one). A fn whose declared result is a concrete read-only `X in c` is a **reader** and answers a borrow. A reader is never turned into a
+  locator: the checker refuses a position built from one [proj-handle], so
+  no analysis has to recover a position from a borrow.
+  * **A locator's result used as a borrow** — read in a value position,
+    bound read-only, stored, passed to a reader — is materialized at the
+    use: `&c[h]` (or `resolve_ref` through a generic path), `&mut` only
+    where the element carries `Mut`, the bare element for a Copy scalar
+    (`materialize`). A read of `get(names, 0)` on a `List<Str>` is `{ match
+    crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&names,
+    0i32) { Some(__l1__) => Some(&names[__l1__]), None => None } }`.
+  * A locator answers **position data** — the path type [rs-path], optional
     exactly where the result is, so `!` keeps its message and timing. Its
     lent parameters drop to *read* mode (the search borrows nothing
-    mutably), and it carries **no lifetimes** — a locator is owned data,
-    which is what lets it pass through closures. std's `at` mints are
-    **platform primitives** whose position the backend writes
-    (`platform_loc_body`): `List`/`Deque`'s optional `at` is the index under
-    a bounds test, the proven `at_proven` is the index, and `Map`'s `at` is
-    the entry's slot (`at_present`, the slot the `KeyOf` claim proved
-    present). On Kotlin the same primitives are the host's `get`: a handle
-    is the element.
-  * Body transform: return-path forwards take their callees' path fns; an
+    mutably), and it carries **no lifetimes** — its answer is owned data,
+    which is what lets it pass through closures. std's `get` locators are
+    **platform locators** whose host answers the position, as a program's
+    does [rs-host-abi] (WP-I2; until then the backend wrote their bodies):
+    `List`/`Deque`'s `get` and `get_at` are `Placed` locators [rs-place],
+    and `Map`'s and `SortedMap`'s `get` answer the entry's slot
+    (`get_present`, the slot the `KeyOf` claim proved present). On Kotlin
+    the same primitives are the host's `get`: a projection is the
+    element.
+  * Body transform: return-path forwards take their callees' locators; an
     intrinsic without a locator form, or a return shape beyond the plain and
     optional element lend, is a reported error, never a silent read lowering
     [backend-never-wrong].
-  * **Search loops**: inside a mint, a `for` directly over a list
-    lowers to an *indexed* loop whose element binding is a borrow of the
-    indexed place, so `return e` answers the found **position**:
-    `for __li1 in 0..squad.len() { let f = &squad[__li1]; if (f.hp < 10i32) { return Some(__li1); }; }`.
-  * **Fn values**: a fn type whose return has a `ref` arm
+  * **Search loops**: inside a locator, a `for` goes through the walk's
+    own maker and step, read off their signatures (WP-M2; no native
+    indexed loop), and the position `return e` answers is recovered from
+    the borrow the step handed out (`crate::seq::index_in`, from the
+    element's address in the sequence the path type ends in): one shape of
+    path type whose only index is its last step; any other is
+    `rs-loc:returns-non-anchor-handle`. The subject is evaluated once; a
+    subject indexed in place (`for e in t.lists[i]`) is not searched.
+  * **Fn values**: a fn type whose return is a writable projection
     renders as a **locator closure** —
-    `at: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>`,
+    `get: &mut dyn FnMut(&Vec<crate::Entity>, &L) -> Option<usize>`,
     read-mode parameters — and a lambda filling such a position emits in
-    locator mode (`&mut |mut c, mut k| -> Option<usize> { crate::std_core_list::at_platform(c, k) }`),
-    a named mint through its path fn
-    (`&mut |__a0: &Vec<crate::Fighter>, __a1: &i32| crate::std_core_list::at_platform(__a0, *__a1)`).
+    locator mode (`&mut |mut c, mut k| -> Option<usize> { crate::std_core_list::get_platform_(c, k) }`),
+    a named locator as itself
+    (`&mut |__a0_: &Vec<crate::Fighter>, __a1_: &i32| crate::std_core_list::get_platform_(__a0_, *__a1_)`).
     The call materializes the borrow:
-    `match at(&*squad, l) { Some(__l1) => Some(&mut squad[__l1]), None => None }`.
+    `match get(&*squad, l) { Some(__l1__) => Some(&mut squad[__l1__]), None => None }`.
     This is what lets a mutable handle cross a closure boundary at all; a
     `&mut`-returning `FnMut` would tie the borrow to the closure. The
-    `?at`/`Ref` idiom [col-locate] rides it, with implicit positions
+    `?Get` idiom [col-locate] rides it, with implicit positions
     rendered the same way.
-  * **Effect members** whose result has a `ref` arm are mints too, and render the same
+  * **Effect members** whose result is a writable projection are locators too, and render the same
     way (2026-10-10): **only** the path face, under the member's own name,
     on both traits and the handle —
     `fn lease(&mut self, es: &Vec<crate::Entity>) -> Option<usize>;` —
     the anchor lent for reading, the answer the path type, no lifetimes.
     The handle dispatches it through either arm, the lock's guard included:
     the result is owned data, never a borrow of handler state. Every call
-    site goes through the mint: a handle bound from the member
-    (`let e = lease(es) ?: unreachable!()`) is the path `lender.lease(&*es)`, walked at each
-    use, and a call in a value position walks it once. A handler body
-    delegating to a mint (`return pick(t, i)`) answers that mint's path. A
-    `platform handler` cannot implement a member returning a `ref` (a
-    checker error, [ref-handle]); an actor's members cannot return one.
+    site goes through the locator: a handle bound from the member
+    (`let e = lease(es) ?: unreachable!()`) is the path `lender.lease(&*es)`, resolved at each
+    use, and a call in a value position resolves it once. A handler body
+    delegating to a locator (`return pick(t, i)`) answers that locator's path. A
+    `platform handler` cannot implement a member returning a position (a
+    checker error, [proj-handle]); an actor's members cannot return one.
   * **Anchor chains** (2026-10-10): a handle parameter anchored at another
-    handle parameter (`a: ref(al)`, `al: ref(lib)`) is a path in the root
+    handle parameter (`a: in al`, `al: in lib`) is a path in the root
     container through the anchor's path; a call computes it relative to
     the anchor's handle. An argument handle anywhere inside its container
     is a longer path of the container's path type, and `anchor_handle`
-    reads one through a field of an inline handle (`at(lib.albums,
-    i)!.tracks`).
-  * **Anchored handle parameters** ([ref-anchor], 2026-10-08, replacing
-    `canbe`'s covered positions): a parameter `a: ref(c) Mut T` renders as a
+    reads one through a field of an inline handle (`(get(lib.albums,
+    i) ?: unreachable!()).tracks`).
+  * **A search through a walk** (P4a, 2026-11-17; through the walk's own
+    steps since WP-M2, 2026-11-24, the user's call "we can always optimize
+    later"; `body::note_loc_walk`, `body::bind_loc_step`): in a locator, a
+    `for` that is no native loop (`for e in bucket` over a container of the
+    program's own, or `for e in reversed(xs)`) renders through the walk its
+    subject's `iter` makes and the walk's own `next`, whatever they are
+    called: the maker is any fn of one parameter answering a walk rooted at
+    it, the step any fn handing out places in its walk
+    (`hands_out_places`). Each place a step hands out is recovered as its
+    index in the sequence holding the walked place's elements, the one path
+    the type definitions give from the subject's type to the element type
+    ([rs-path]) when it ends at its only index (`crate::seq::index_in`, from
+    the two addresses, O(1); no copy); the subject's handle, that path's
+    fields and the index are the element's position, which a `return e`
+    answers:
+    `let mut __pass__2_ = crate::iter(&map.buckets.items[__h1__]); loop { … let __li2__ = crate::seq::index_in(&map.buckets.items[__h1__].items, __emitted__4_); … return Some((__h1__, __li2__)); … }`.
+    So a container whose `iter` answers `reversed(list.items)` searches back
+    to front, as on Kotlin. The subject is evaluated once: a name or a
+    field path stands for its handle, and a locator's call (`for e in
+    get(m.buckets, i) ?: unreachable!()`) is bound first, as `let bucket =
+    …` would bind it. A walk over a list of positions is not searched so
+    (its steps answer positions), and an element whose path has another
+    shape (a container with two lists of its element type), a subject
+    indexed in place (`t.lists[i]`), or a name bound to the element and
+    assigned again or captured, is no position: answering it is refused
+    (`rs-loc:returns-non-anchor-handle`).
+  * **A local holding a position assigned whole is re-pointed**
+    (2026-11-26, D12; `rs-loc:handle-rebound` before, WP-X2): the local
+    is the position, and `best = x` with `x` another position in the same
+    sequence (a walk's element, `for x in list`, or a handle bound over the
+    same path) moves its index (`let mut __h3__: usize = …;` then `__h3__ =
+    __li4__;`; `ModuleEmitter::repoint_position`), read-only or writable, since
+    nothing borrows through it between uses. `largest` runs on both
+    backends. A position assigned anything else (a value of no known
+    position in that sequence, `best = get(list, 1) ?: return None`, or a
+    captured local, or one a `let` gave a second name, `let first =
+    best`, the same index) is still refused, `rs-loc:handle-rebound`: before
+    WP-X2 it rendered as a write into the container (`list[__h3__] = x`,
+    E0308).
+  * **Anchored handle parameters** ([proj-anchor], 2026-10-08, replacing
+    `canbe`'s covered positions): a parameter `a: Mut T in c` renders as a
     **`usize` position in its container parameter**, which the callee
     already takes —
-    `pub fn strike(c: &mut Vec<crate::Fighter>, __c1: usize, __c2: usize)`
-    — and the body indexes `c[__cN]`. The call site computes the positions
-    first (a bound handle's own path, or the mint's) and passes
+    `pub fn strike(c: &mut Vec<crate::Fighter>, __c1_: usize, __c2_: usize)`
+    — and the body indexes `c[__cN_]`. The call site computes the positions
+    first (a bound handle's own path, or the locator's) and passes
     the container `&mut` once:
-    `{ let __q7 = crate::std_core_list::at_platform(&squad, i).expect(…); let __c8 = __q7; …; crate::strike(&mut squad, __c8, __c10) };`.
-    The parameter's type is the path type [rs-path] (`a: ref(l) Mut Player`
-    over a `League` takes `__c1: crate::__Path_League__Player`), and an
+    `{ let __q7__ = crate::std_core_list::get_platform_(&squad, i).expect(…); let __c8__ = __q7__; …; crate::strike(&mut squad, __c8__, __c10__) };`.
+    The parameter's type is the path type [rs-path] (`a: Mut Player in l`
+    over a `League` takes `__c1_: crate::__Proj_League__Player_`), and an
     argument's path is taken relative to the container argument.
     Two `&mut` into one container cannot coexist, which is why sharing a
     container changes the *representation* rather than relaxing a check;
     aliasing is then exact (one storage), so the call behaves identically
     to Kotlin's native aliasing — including the case where both handles are
     the same element. The container may be a field path at the call:
-    `crate::rotate(&mut team.members, __c11, __c12)`. Reported, loudly: an
+    `crate::rotate(&mut team.members, __c11__, __c12__)`. Reported, loudly: an
     anchored argument whose position cannot be computed.
-  * **Maps** (2026-10-08): `std.core.map`'s `at` is the by-key mint (a platform primitive), and a map
-    position is its entry's **slot** in the insertion-ordered slab
-    (`platform_std_core_map::slot_of`; `Map` implements `Index<usize>` /
-    `IndexMut<usize>` over slots), so `at`'s position is
-    `slot_of(map, key, hash, eq)` and every list rendering above applies
-    unchanged — a handle chains through a map (`at(at(m, k) ?: unreachable!(), i) ?: unreachable!()`).
-    Slots are stable until an entry is added or removed, which poisons the
+  * **Maps** (2026-10-08; WP-I2, 2026-11-24): `std.core.map`'s and
+    `std.core.sorted`'s `get` are the by-key locators (platform fns whose
+    host answers the position, [rs-host-abi]), and a map position is its
+    entry's **slot** (in the map's insertion-ordered slab, the sorted map's
+    key order; both host types implement `Index<usize>` / `IndexMut<usize>`
+    over slots, `slot_key` for a key's place, [rs-path]'s `Slot` and `Key`
+    steps), so `get`'s position is the host's `get(map, key, hash, eq)` and
+    every list rendering above applies unchanged — a handle chains through
+    a map (`get(get(m, k) ?: unreachable!(), i) ?: unreachable!()`). Slots
+    are stable until an entry is added or removed, which poisons the
     handles [fate-poison].
   * **What remains cut, loud**: a lend whose anchor is not a plain place
     (a temporary has no storage to be a path into) and a recursive
@@ -1030,10 +2656,10 @@ the blanket rule:
 * [rs-opt-borrow] **A kept union is a union of borrows** (user decisions
   2026-10-10, with [proj-opt-slot]): a kept parameter of a union type
   renders each non-`Copy` value arm borrowed and takes the union by value —
-  `Option<&String>`, `Union2<&A, &B>`, `Union2<i32, &String>` (a `Copy`
+  `Option<&str>`, `Union2<&A, &B>`, `Union2<i32, &str>` (a `Copy`
   arm stays by value) — and a mutated one (`Mut T?`, `Mut A | Mut B`)
   borrows each arm mutably: `Option<&mut Entity>`, `Union2<&mut Vec<i32>,
-  &String>`. Nothing needs the `&mut Option<T>`: a parameter is never
+  &str>` (a read-only string arm; a `Mut Str` arm is `&mut String`). Nothing needs the `&mut Option<T>`: a parameter is never
   reassigned [fn-param-const]. On fns, effect members and handler members
   alike; the parameter is re-typed inside the emitter
   (`Shared::unalias_params`, `borrowed_arms`), so the signature, the body
@@ -1045,34 +2671,34 @@ the blanket rule:
     each `UnionN` has `as_ref` and `as_mut`, the union of borrows of itself.
   * **Arguments** (`lend_value`): the IR's `BorrowAs` says which arm lands
     where. An owned union lends whole with `(&x).as_ref()` (`as_mut`, and
-    `.as_ref().map(|__u| __u.as_ref())` for an optional of one); an owned
+    `.as_ref().map(|__u_| __u_.as_ref())` for an optional of one); an owned
     optional of one arm with `Option::as_ref`/`as_mut`; anything else is a
     per-arm `match` — `match &v { U1(__v) => U1(&**__v), U2(__v) =>
     U2(__v) }` — by value when every arm is already a borrow, so a
     temporary may go. A union bound ahead of its call
     [rs-mut-arg-hoist] binds what owns its arms and lends from the binding
     (`hoist_lend`). `None` is `None`; a wrap into one arm wraps the borrow.
-    A mutable binding is reborrowed (`&mut **__v`, `.as_deref_mut()`), an
+    A mutable binding is reborrowed (`&mut **__v_`, `.as_deref_mut()`), an
     optional handle walked mutably.
-  * [when-proj-subject] **A borrowed union** (`proj (A | B)`, an
+  * [when-proj-subject] **A borrowed union** (`(A | B) in _`, an
     `&UnionN<A, B>` — a `for` element, an entry's value) lends to a union of
     borrows as the owned union it refers to, `(v).as_ref()`: its arms are
-    owned, so the per-arm `&**__v` (which assumes `&UnionN<&A, &B>`) would
+    owned, so the per-arm `&**__v_` (which assumes `&UnionN<&A, &B>`) would
     dereference an `&A` twice. A `when` or `is` over one matches it in place
-    (`match v { U1(__v) => __v, … }` binds `&A`), and a `?.` over a borrowed
+    (`match v { U1(__v_) => __v_, … }` binds `&A`), and a `?.` over a borrowed
     optional (`&Option<A>`) walks `(o).as_ref().map(…)` — a kept parameter,
     stored as `Option<&A>` already, walks `o.map(…)`.
   * **The body**: a read of the parameter is stored as the union of
     borrows even where the IR types it as the owned union (`storage_ty`):
     another name for it copies it, a narrowing takes the borrow its arm
-    holds (`match x { U1(__v) => __v, … }`, `s.unwrap()`, a mutable one
+    holds (`match x { U1(__v_) => __v_, … }`, `s.unwrap()`, a mutable one
     through `match &mut x` or `.as_deref_mut()`), and `copy` of it clones
     arm by arm (`.cloned()` for an optional of one). Another name that is
     **reassigned** later owns its value from the start — it is cloned arm by
     arm into the IR's owned union (`let mut k: Option<String> = match key {
     Some(__v) => Some(__v.clone()), None => None }`), since an owned value is
     stored in it [rs-borrow-locals] (2026-10-20, ROADMAP §2d item 11).
-  * A single borrowed value (`proj X` into a kept `X`) is already `&X`:
+  * A single borrowed value (`X in _` into a kept `X`) is already `&X`:
     `salvo_core::ir::walk::unwrap_single_borrows` reduces its `BorrowAs` to the
     value (or a `DropMut`).
 * [rs-union-convert] **One primitive converts a value of any union type into
@@ -1092,6 +2718,13 @@ the blanket rule:
   (`unreachable!`). The checker never emits a nested union (`[type-union]`
   flattens), so the nested shape appears only at a generic call boundary,
   where the callee is monomorphised over `Union2<T, …>` with `T` one arm.
+  * **A `None` re-wrapped is the target's `None`** (2026-11-13): a
+    `Rewrap` of `MakeNone` into a union with a `None` arm is written
+    `None`, not the reshape's `match None { Some(__v_) => … }`, where
+    nothing tells rustc the source's payload type (E0282). The IR makes one
+    for a `?.`'s absent arm, re-wrapped from the subject's `T?` into the
+    call's optional result: `value?.to_json() ?: Json.Null {}` in a fn
+    generic over `T?`, which Kotlin ran.
 * Views of temporaries are refused by the checker [proj-anywhere]; the
   only thing this backend adds is that rustc would have said the same
   (E0716).
@@ -1111,19 +2744,35 @@ the blanket rule:
     path to text reaches — an interpolated part
     (`format!("{}", crate::strings::salvo_f64_text(d))`), and a container's
     or a struct's `to_str`, which are Salvo fns handed the element's `to_str`
-    (`crate::std_core_list::to_str::<f64>(&xs, &mut |__a0: &f64| crate::strings::salvo_f64_text(*__a0))`).
+    (`crate::std_core_list::to_str::<f64>(&xs, &mut |__a0_: &f64| crate::strings::salvo_f64_text(*__a0_))`).
+* [rs-loop-temp] **A string literal a call's result keeps a borrow of is the
+  `'static` literal** (WP-X): at a `Str` parameter the result's roots name
+  (`substr("zz", 0, 1)`), the argument is `"zz"`, not `&String::from("zz")`,
+  so a pick nested in another pick's default keeps no temporary (rustc's
+  E0716 before, where the hoist below did not reach the inner pick).
 * [rs-loop-temp] **A borrow of a temporary that outlives its statement is
-  hoisted.** A `for` over a pass *binds* the pass, and a `let` can keep a
+  hoisted.** Inside a block expression's value (a pick's block,
+  `println(substr("hello", 1, 3) ?: "")`) the hoisted temporary is an owner
+  of the body, declared at its top and assigned there (`__tmp1__ =
+  String::from("hello");`), since the block's value outlives the block
+  (2026-11-17, Q3b-2; was E0597). One owner per site: a loop runs its site
+  again and reassigns the owner, which rustc refuses while a local from
+  outside the loop still borrows the previous value (E0506), so a loop
+  (`loop` or `for`) whose body assigns a projection local declared outside
+  it refuses such an owner, `rs-loop-temp:loop-owner` (R3, 2026-11-18, the
+  guard ROADMAP §0ce agreed; `assigns_outer_proj`). Kotlin runs it. A `for` over a pass *binds* the pass, and a `let` can keep a
   borrow (a view, an optional projection), so a Rust temporary the value
   borrows would die at the end of the statement it was written in (E0716) —
   while the language allows the shape deliberately ("a view of a temporary
   may be *used* within its statement", [proj-anywhere], and a `for` is that
   use) and Kotlin's reference needs nothing. So the temporaries are bound to
   locals in front, which is rustc's own suggestion:
-  `let mut __tmp1 = vec![1i32, 2i32];`
-  `let mut __pass_3: crate::std_core_list::ListIter<'_, i32> = crate::std_core_list::iter::<i32>(&__tmp1);`.
+  `let mut __tmp1__ = vec![1i32, 2i32];`
+  `let mut __pass__3_: crate::std_core_list::ListIter<'_, i32> = crate::std_core_list::iter::<i32>(&__tmp1__);`.
   * **Which temporaries**: every argument of the call that is **lent and not
-    a place**, when the call's result holds a borrow. An owned (consumed)
+    a place**, when the call's result holds a borrow, and those of a view
+    the call moves into its result (`filtering(iter(List(…)), …)`'s list,
+    P5b). An owned (consumed)
     position needs nothing — a moved value is not borrowed from anywhere —
     and a native container loop needs no hoist at all (the temporary lives
     to the end of the `for` statement there, which includes the body).
@@ -1145,16 +2794,24 @@ the blanket rule:
   them:
   * **Interpolation**: when a part lends mutably, *every* non-literal part is
     evaluated into a temp, in order:
-    `{ let __part3 = b.n; let __part4 = crate::bumped(&mut b); format!("1. {} {}", __part3, __part4) }`
-    (and `{ let __part15 = crate::bumped(&mut b); let __part16 = b.n; format!(…) }`
+    `{ let __part3__ = b.n; let __part4__ = crate::bumped(&mut b); format!("1. {} {}", __part3__, __part4__) }`
+    (and `{ let __part15__ = crate::bumped(&mut b); let __part16__ = b.n; format!(…) }`
     when the mutation comes first).
   * **Call arguments**: when an argument (or a call nested in one) lends a
     root mutably, each *other* argument that reads that root is evaluated
-    into an `__argN` first — by value for a moved or Copy position, as an
+    into an `__argN_` first — by value for a moved or Copy position, as an
     owned copy lent for a lent one:
-    `{ let __arg9 = b.tag.clone(); let __arg10 = crate::bumped(&mut b); crate::label(&__arg9, __arg10) }`.
+    `{ let __arg9__ = b.tag.clone(); let __arg10__ = crate::bumped(&mut b); crate::label(&__arg9__, __arg10__) }`.
     A statement-position call whose arguments needed this is the same block
-    (`{ let __arg3 = …; crate::std_core_console::println__Str(&__handle_2, &__arg3) };`).
+    (`{ let __arg3__ = …; crate::std_core_console::println__Str_(&__handle__2_, &__arg3__) };`).
+  * **A fresh value holding a `Mut` field lent mutably beside its source**
+    (`both(t, copy(t))`, both parameters written into [rs-mut-field]) is
+    bound first into a temporary of its own, lent `&mut __argN_`.
+  * **One place lent mutably to two parameters** of a call (`both(t, t)`,
+    `heal(xs, xs)` over two `List<Mut Player>` parameters: one path a
+    prefix of the other) is refused (`rs-mut-arg-hoist:lent-mut-twice`):
+    Rust cannot take two `&mut` of it, and Kotlin hands one object to both.
+    Disjoint fields of one root (`f(a.x, a.y)`) are two places.
   * **What it will not do**: a read of **mutable data** before a later
     argument mutates it cannot be copied out of the way, because a snapshot
     on Rust against a live handle on Kotlin is exactly the divergence the
@@ -1168,7 +2825,7 @@ the blanket rule:
     standing.
   * **A lambda argument is not a mutable lend of what its body lends**
     (found with effectful implicits, 2026-10-30, [effect-var]): its body runs
-    later, over its own parameters, so the `next(&mut *__a0)` in a `?Next`
+    later, over its own parameters, so the `next(&mut *__a0_)` in a `?Next`
     fill's adapter does not make `taking(iter(xs), 2, |…| …)` hoist
     `iter(xs)` — hoisted, the closure is bound ahead of the call and loses
     the slot type rustc infers its borrowed return's lifetime from
@@ -1185,7 +2842,7 @@ the blanket rule:
   (`pub fn u1(&self) -> &T1`, `pub fn u1_mut(&mut self) -> &mut T1`,
   panicking on the wrong arm) for host code — generated code never calls
   them — a `Display` impl (bounded on every arm being `Display`), and an
-  `impl … crate::wire::__Wire` when the wire is mounted [rs-wire].
+  `impl … crate::wire::__Wire_` when the wire is mounted [rs-wire].
 * [type-union-arm-identity] Arm indices from the IR map 1:1 onto the `Ui`
   variants (positional over the runtime union's non-`None` arms,
   qualifiers erased; literals collapse [type-literal]).
@@ -1207,9 +2864,9 @@ the blanket rule:
     };
     ```
 
-    A nullable repr's pattern carries the `Some` (`Some(crate::unions::Union3::U1(__v))`).
-    A narrowed **field** binds `__narrowed_N`
-    (`let mut __narrowed_4 = match &h.result { crate::unions::Union2::U1(__v) => *__v, _ => unreachable!() };`)
+    A nullable repr's pattern carries the `Some` (`Some(crate::unions::Union3::U1(__v_))`).
+    A narrowed **field** binds `__narrowed__N_`
+    (`let mut __narrowed__4_ = match &h.result { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };`)
     [flow-place]. Unlike Kotlin, Rust also unwraps a `T?` narrowed to its
     value arm: `let mut n_1 = n.unwrap();` for a Copy scalar,
     `let mut s = o.as_ref().unwrap();` otherwise — there is no smart cast to
@@ -1218,9 +2875,9 @@ the blanket rule:
 * [rs-narrow-mut] A **mutable** use of a narrowed place binds the local
   through the mutable form instead, so it is a `&mut` *into the storage*:
   `let mut p_3 = p.as_mut().unwrap();` for a nullable repr,
-  `let mut q_4 = match &mut q { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };`
-  for a wrapper arm, `match &mut e { Some(crate::unions::Union2::U1(__v)) => __v, … }`
-  for the two composed, `__p.inner.as_mut().unwrap()` for a field. Every
+  `let mut q_4 = match &mut q { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`
+  for a wrapper arm, `match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, … }`
+  for the two composed, `__p_.inner.as_mut().unwrap()` for a field. Every
   site that mutates through the narrowing reads that binding: a `&mut`
   argument (`crate::std_core_list::add_platform::<i32>(&mut *a_5, 9i32)`), the
   base of an assignment target (`let mut r_5 = r.as_mut().unwrap();` then
@@ -1265,7 +2922,7 @@ the blanket rule:
     `subj.is_some()` when nullable, `true` otherwise; `is None` →
     `subj.is_none()`; nullable wrappers test `Some(UnionN::Ui(_))` patterns.
   * Re-wraps between reprs ([var-let-infer]): a `match` mapping arms by type
-    equality — `(match x.clone() { crate::unions::Union2::U1(__v) => crate::unions::Union3::U1(__v), …, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })`
+    equality — `(match x.clone() { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), …, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") })`
     — with `None => None` when both sides are nullable.
 * [when-union-subject] `when` over a subject lowers to the `if`/`else if`
   chain of its arms' tests, each branch opening with its narrowing binding as
@@ -1282,25 +2939,31 @@ the blanket rule:
 
 ## Control flow
 
+* [loop-do] [rs-do-while] Rust has no `do … while`, so a `do` loop is the
+  IR's flag loop as it stands: `let mut __first__N_: bool = true;` and a
+  `loop { if !(__first__N_) { if !(c) { break; } }; __first__N_ = false; … }`.
+  `continue` reaches the test at the top. The emitter does not use
+  `salvo_backend::do_while`; a `loop { body; if !c { break } }` would need
+  every `continue` rewritten.
 * [loop-while-value] [rs-loop-value] Rust `while`/`for` are statements, so a
   value-position loop lowers to a block expression with a
-  `let mut __loop_N: Option<T> = None;` result local assigned by the body's
+  `let mut __loop__N_: Option<T> = None;` result local assigned by the body's
   tail and by `break value`s (assign-then-`break`:
-  `__loop_10 = Some(x);` `break;`); an `else` uses a
-  `let mut __ran_N: bool = false;` flag tested after the loop
-  (`if !(__ran_4) { … }`). The block ends by binding its value,
-  `let mut __loop_value_N = __loop_N.unwrap();` when the checked join type
-  has no `None` arm, `let mut __loop_value_N = __loop_N;` when the join is
+  `__loop__10_ = Some(x);` `break;`); an `else` uses a
+  `let mut __ran__N_: bool = false;` flag tested after the loop
+  (`if !(__ran__4_) { … }`). The block ends by binding its value,
+  `let mut __loop_value__N_ = __loop__N_.unwrap();` when the checked join type
+  has no `None` arm, `let mut __loop_value__N_ = __loop__N_;` when the join is
   itself optional, and answering it.
-* [var-let-destructure] A **loop pattern** binds the element to an `__elem_N`
+* [var-let-destructure] A **loop pattern** binds the element to an `__elem__N_`
   local and opens the body with one binding per name, read off it:
-  `for mut __elem_3 in rows.iter() { let mut k = &__elem_3.0; let mut v: i32 = __elem_3.1; … }`
-  (`let mut who = &__elem_10.name;` for a struct pattern). A non-Copy part is
+  `for mut __elem__3_ in rows.iter() { let mut k = &__elem__3_.0; let mut v: i32 = __elem__3_.1; … }`
+  (`let mut who = &__elem__10_.name;` for a struct pattern). A non-Copy part is
   a reference binding [rs-borrow-locals] — the one shape that serves an owned
   element *and* a borrowed one — and a Copy part is copied out. A native Rust
   pattern in the header cannot do both: `mut k` opts out of match
   ergonomics, so it moves out of a shared reference (`E0507`). A name the
-  body **assigns to** takes a value of its own (`let mut a: i32 = __elem_14.0;`).
+  body **assigns to** takes a value of its own (`let mut a: i32 = __elem__14_.0;`).
 * [expr-if-else-none] `if` is an expression in both languages; a missing `else`
   on a value-position `if` emits `else { None }` (the branch values carry
   `WrapOption` coercions). Statement-position branches emit their tails as
@@ -1317,7 +2980,7 @@ the blanket rule:
 * [rs-inc-dec] Rust has neither `++` nor `--` [op-inc-dec], so both are
   blocks over a wrapping step [rs-op-wrap]:
   * postfix answers the old value:
-    `{ let mut __old_5: i32 = i; i = i32::wrapping_add(i, 1i32); __old_5 }`
+    `{ let mut __old__5_: i32 = i; i = i32::wrapping_add(i, 1i32); __old__5_ }`
     (also the statement form, whose value is discarded);
   * prefix answers the new one: `{ i = i32::wrapping_add(i, 1i32); i }`.
 * [rs-interp-to-str] A non-native interpolated value [interp-to-str] is
@@ -1328,23 +2991,23 @@ the blanket rule:
   fields one by one (`format!("x: {}", value.x)`) — *not* `{:?}`, which would
   quote strings and so disagree with Kotlin. A container's is std's Salvo
   `to_str`, handed the element's
-  (`crate::std_core_list::to_str::<String>(&names, &mut |__a0: &String| format!("{}", __a0))`).
+  (`crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &String| format!("{}", __a0_))`).
 * [qual-retype] [rs-widen-shadow] A re-typing emits nothing of its own
   (qualifiers are erased, and so is `Mut` on this backend, so `IntoMut`
   [var-drop-assign] renders the value). Where it *peels a wrapper arm* after
   an arm test (`if nested is Ok { nested := -Ok … }`), the branch opens with
   the test's ordinary narrowing binding of the subject
-  (`let mut nested_7 = match &nested { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };`),
+  (`let mut nested_7 = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
   a reference into the storage, so reads of the subject and any nested
   `when` see the inner value (`if matches!(nested_7, crate::unions::Union2::U1(_)) { … }`).
   * **When the peeled payload is mutated** the binding is the mutable form
-    (`let mut c_9 = match &mut c { crate::unions::Union2::U1(__v) => __v, _ => unreachable!() };`),
+    (`let mut c_9 = match &mut c { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
     so a mutation inside the branch reaches the storage and survives the
     branch, as Kotlin's cast of the storage does. [rs-narrow-mut] carries
     the whole set of mutable sites and the one shape still refused.
   * A re-typed *projection* (`h.result := -Ok` after `if h.result is Ok`)
     tests the field in place (`if matches!(h.result, crate::unions::Union2::U1(_))`)
-    and binds `__narrowed_N` (or the re-typing's `__retyped_N`) where the
+    and binds `__narrowed__N_` (or the re-typing's `__retyped__N_`) where the
     branch reads it [flow-place].
   * Without the narrowing the emitted code would compile and be **wrong**: a
     nested test would scrutinize the outer wrapper, whose arm 0 is the one
@@ -1352,27 +3015,27 @@ the blanket rule:
 * [fn-effects] [rs-fn-effect-params] A fn type's effects are **leading
   `&E` handle parameters** of the closure [rs-handle]: `(s: Str)
   [Logger] -> Str` renders as
-  `&mut dyn FnMut(&crate::Logger, &String) -> String`, a lambda takes the
-  handle as its first parameter (`&mut |mut __leff0, mut s| -> String { __leff0.log(…); … }`),
+  `&mut dyn FnMut(&crate::Logger, &str) -> String`, a lambda takes the
+  handle as its first parameter (`&mut |mut __leff0_, mut s| -> String { __leff0_.log(…); … }`),
   and the call passes the handle first. Nothing is captured, which is what
   lets the value cross a call that borrows the same effect value.
   * Inside a lambda body an effect resolves to the lambda's *own* parameter
-    (`__leff0`): a parameter shadows the enclosing fn's handle rather than
+    (`__leff0_`): a parameter shadows the enclosing fn's handle rather than
     capturing it.
   * [effect-member-overload] **An effect's member as a value** (an implicit
     it fills, or `m@E` written at a fn-typed position, R10 D3) is the one
     closure that captures a handle: the value carries its handler, so its
     type has no handle parameter, and the IR hands the emitter an ordinary
     `Lambda` calling the member through the captured instance —
-    `crate::render(p, &mut |mut __m0| -> String { fmt.to_str(__m0) })`, with
-    `fmt: &crate::Fmt` (or a `use`'s `__handle_N`) borrowed by the closure.
+    `crate::render(p, &mut |mut __m0_| -> String { fmt.to_str(__m0_) })`, with
+    `fmt: &crate::Fmt` (or a `use`'s `__handle__N_`) borrowed by the closure.
     A handle is a shared `&E`, so the borrow coexists with the callee's own
     use of the same effect. Nothing Rust-specific was needed.
   * A **named fn** passed by value gets an adapter closure taking the
     *expected* handles and forwarding the ones it declares
-    (`|__e0: &crate::Logger, __a0: &String| crate::shout(__e0, __a0)`) — a
+    (`|__e0_: &crate::Logger, __a0_: &str| crate::shout(__e0_, __a0_)`) — a
     pure fn is handed them and ignores them
-    (`|mut __fx0, mut __a0| -> String { crate::plain(__a0) }`, the variance
+    (`|mut __fx0_, mut __a0_| -> String { crate::plain(__a0_) }`, the variance
     rule).
 * [rs-exit-splice] **No code is owed at a block's exits** today, so nothing
   is spliced: the `defer` statement was removed from the language
@@ -1380,7 +3043,7 @@ the blanket rule:
   [linear-group]. A release the program writes is ordinary code before the
   exit it guards, and a throw re-raised after it needs nothing
   (`crate::close_file(console, h);` then
-  `let mut n: i32 = (match crate::parse(console, line) { … => return std::ops::ControlFlow::Break(__m) });`).
+  `let mut n: i32 = (match crate::parse(console, line) { … => return std::ops::ControlFlow::Break(__m_) });`).
   Were the compiler to owe exit code again, Rust has no `finally` and a
   `Drop` guard cannot stand in (a release consumes its handle, so the guard
   would have to own it for the rest of the block): it would be emitted at
@@ -1398,7 +3061,7 @@ the blanket rule:
     `return std::ops::ControlFlow::Continue(v);`, and a `None`-returning fn
     ends with `return std::ops::ControlFlow::Continue(());`.
   * A call that may throw is unwrapped by an explicit `match`, always:
-    `(match crate::parse_port(config) { std::ops::ControlFlow::Continue(__v) => __v, std::ops::ControlFlow::Break(__m) => return std::ops::ControlFlow::Break(__m) })`.
+    `(match crate::parse_port(config) { std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => return std::ops::ControlFlow::Break(__m_) })`.
     That is an *expression*, so it works in argument position with no
     hoisting, and the same shape serves inside a `try` (where the break
     arm transfers to the label) and where the message must be wrapped into
@@ -1417,9 +3080,9 @@ the blanket rule:
   trap; a labelled block captures nothing.
   * Every may-throw call in the body takes the `match` form above with the
     break arm leaving the label with the outcome's thrown arm
-    (`break 'try_1 crate::unions::Union2::U2(__m)`, wrapped further when the
+    (`break 'try_1 crate::unions::Union2::U2(__m_)`, wrapped further when the
     thrown arm is itself a union:
-    `break 'try_3 crate::unions::Union2::U2(crate::unions::Union2::U1(__m))`).
+    `break 'try_3 crate::unions::Union2::U2(crate::unions::Union2::U1(__m_))`).
     The body's tail is wrapped into the `Ok` arm (arm 0,
     `crate::unions::Union2::U1(…)`); a body that always leaves still needs a
     value for the block, which the checker made `Ok None` [throw-try].
@@ -1436,19 +3099,19 @@ the blanket rule:
   [rs-borrows] (`person: &crate::Person`, `mut int: i32`).
 * [qual-field-override] Field-override accesses read the value out of
   the declared representation, bound once where the claim applies:
-  `let mut __claimed_1 = person.surname.as_ref().unwrap();` for a `T?` field
+  `let mut __claimed__1_ = person.surname.as_ref().unwrap();` for a `T?` field
   claimed `T` (the cast-and-assert of [qual-field-override]; a wrong
   override panics on `unwrap`).
 * [rs-fn-mangling] Rust has no overloading: every overload a module emits
-  gets its own name by the shared rule [fn-emit-name] (`full_name__Person`,
-  `full_name__SurnamePerson`, `next__Countdown`), at its declaration and at
+  gets its own name by the shared rule [fn-emit-name] (`full_name__Person_`,
+  `full_name__SurnamePerson_`, `next__Countdown_`), at its declaration and at
   every call. Kotlin follows the same rule for a different reason — it *has*
   overloading, and would resolve by its own lattice [kt-fn-mangling].
 * [implicit-param] [implicit-resolve] An implicit parameter emits as an
   ordinary trailing parameter, rendered like any fn-typed one:
   `cmp: &mut dyn FnMut(&T, &T) -> i32` [fn-contract]. The call site passes
   what resolution found — a resolved default as an adapter closure with
-  typed parameters (`&mut |__a0: i32, __a1: i32| crate::plus(__a0, __a1)`,
+  typed parameters (`&mut |__a0_: i32, __a1_: i32| crate::plus(__a0_, __a1_)`,
   since a fn item is not a closure), an intrinsic default as its lowering
   inside the adapter [implicit-intrinsic], a forwarded one as a reborrow
   (`&mut *cmp`), an override as the written value (adapted the same way
@@ -1458,7 +3121,7 @@ the blanket rule:
     parameters like any implicit.
   * A **kept-`Mut`** parameter of an implicit position is rendered `&mut T`,
     and the adapter reborrows it into the callee
-    (`&mut |__a0: &mut Vec<i32>, __a1: i32| crate::std_core_list::add_platform(&mut *__a0, __a1)`).
+    (`&mut |__a0_: &mut Vec<i32>, __a1_: i32| crate::std_core_list::add_platform(&mut *__a0_, __a1_)`).
     A callee wanting `&T` takes the same value (`&mut T` coerces); one
     wanting it owned clones.
   * Every fn-typed parameter is `&mut dyn FnMut(..)` — **`dyn`,
@@ -1472,25 +3135,25 @@ the blanket rule:
     handle's forwarding method and the generated host skeleton all render
     through the same member-parameter code, so they cannot disagree.
   * [effect-args-hoisted] An argument that calls a fn value or implicit the
-    *same* call goes through is evaluated into an `__argN` first, or the two
+    *same* call goes through is evaluated into an `__argN_` first, or the two
     `&mut` borrows of the closure overlap (`E0499`):
-    `return { let __arg1 = f(x); f(__arg1) };`, and a recursive call
+    `return { let __arg1__ = f(x); f(__arg1__) };`, and a recursive call
     forwarding its own implicit
-    (`{ let __arg1 = crate::sum(&vec![1i32], &mut *add); add({ … }, __arg1) }`).
+    (`{ let __arg1__ = crate::sum(&vec![1i32], &mut *add); add({ … }, __arg1__) }`).
     Only that argument is hoisted, so it is evaluated ahead of the arguments
     written before it: an open divergence from left-to-right order when
     those have effects (`f(noisy(1), f(noisy(2), x))` prints `noisy 2`
     first here and `noisy 1` first on Kotlin).
 * [effect-handler-generics] A generic handler is constructed **at** a type:
   the `use` binds the instance with its instantiation written,
-  `let mut __use_1: crate::Drop<i32> = crate::Drop::new();`, from the type
+  `let mut __use__1_: crate::Drop<i32> = crate::Drop::new();`, from the type
   arguments the checker resolved for the site — written even where rustc
   could infer them, since the case that needs them most (a handler with no
   constructor argument) leaves nothing to infer from. The handler's type
   parameters are bounded `T: Clone + Send + Sync + 'static`, since the
   instance sits in an `Arc` [rs-handle].
   * A type parameter **no field mentions** gets a
-    `__phantom_T: std::marker::PhantomData<T>` field, initialized in `new`.
+    `__phantom_T_: std::marker::PhantomData<T>` field, initialized in `new`.
     A handler is a behaviour, and a generic one need hold nothing; Rust
     insists every parameter be used (`E0392`).
 * [rs-fn-param-convention] A lambda passed into a fn-typed parameter binds
@@ -1509,7 +3172,9 @@ the blanket rule:
     passes the references, and the adapter that fills the position bridges
     to the resolved fn's own mode (cloning out of the borrow where that fn
     owns its parameter, which is free for a scalar):
-    `crate::bigger::<String>(a, b, &mut |__a0: &String, __a1: &String| …)`.
+    `crate::bigger::<String>(&(a).to_string(), &(b).to_string(), &mut |__a0_: &String, __a1_: &String| …)`
+    (kept `Str` parameters are `&str`, which a `&T` at `T = Str` cannot
+    take without a copy [rs-str-borrow]).
     The same bridging applies to a value written at the call site
     [implicit-override]: a named fn gets the adapter, a lambda binds its
     parameters under the position's convention.
@@ -1539,7 +3204,7 @@ the blanket rule:
     `hash` in `std.core.compare`), not lowerings; `mix_hash` is Salvo too.
   * [cmp-hash-values] `hash` is a block expression holding its own
     `std::hash::DefaultHasher`:
-    `{ let mut __h = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(v), &mut __h); (std::hash::Hasher::finish(&__h) as i64) }`
+    `{ let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(v), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }`
     (`&s[..]` for a `Str`). One hasher per call, so a `hash` nested
     inside another one is still well-defined, and the value is this host's —
     Kotlin's `hashCode()` answers something else by design.
@@ -1547,23 +3212,23 @@ the blanket rule:
 ## Effects [rs-effects]
 
 * [effect-decl] An effect emits two traits and a handle struct
-  [rs-handle]: `__Stateless_E` (`&self` members, `Send + Sync`) and
-  `__Stateful_E` (`&mut self` members, `Send`), which handlers implement, and
+  [rs-handle]: `__Stateless_E_` (`&self` members, `Send + Sync`) and
+  `__Stateful_E_` (`&mut self` members, `Send`), which handlers implement, and
   `E`, which everything else receives. The throw effect is the exception:
   it emits nothing, since it has no handlers [rs-throw-controlflow].
 * [effect-args-hoisted] Two effectful calls in one expression need no hoist:
   a handle parameter is a shared `&E`, so both borrow it at once
-  (`crate::roll(&__handle_4), crate::roll(&__handle_4)`). The hoist that
+  (`crate::roll(&__handle__4_), crate::roll(&__handle__4_)`). The hoist that
   remains is the fn-value one in [implicit-param].
 * [effect-handler] Handlers emit as `pub struct H<..> { ctor-params,
   state, __dep0, … }` + `impl H { pub fn new(ctor-params, deps) -> Self }`
   (state fields initialized from their declared defaults) +
-  `impl crate::__Stateless_E for H` or `impl crate::__Stateful_E for H`.
+  `impl crate::__Stateless_E_ for H` or `impl crate::__Stateful_E_ for H`.
   Handler member bodies access ctor params, state and dependencies through
   `self.` (`self.t = i32::wrapping_add(self.t, 1i32);`,
-  `self.__dep0.log(…)`). An `intrinsic handler`'s member bodies come from
+  `self.__dep0_.log(…)`). An `intrinsic handler`'s member bodies come from
   `intrinsics::handler_member` instead, same shape. A *dependency* is a
-  `__depN: E` handle field and a trailing `new` parameter — see
+  `__depN_: E` handle field and a trailing `new` parameter — see
   [rs-handle].
 * [kt-effect-params]-equivalent: a fn's effects become leading parameters
   `name: &E<...>` [rs-handle], each **named for the effect** (`console`,
@@ -1571,9 +3236,9 @@ the blanket rule:
   `pub fn draw(random: &crate::Random<i32>, random__1: &crate::Random<String>) -> String`.
   Effect member calls dispatch through the parameter
   (`random.next_random()`, `logger.log(step)`), and callee dependencies
-  thread as arguments — the parameter as it is, `&__handle_N` for a handle
+  thread as arguments — the parameter as it is, `&__handle__N_` for a handle
   `use`d in the current scope
-  (`crate::draw(&__handle_4, &__handle_6, &__handle_2);`).
+  (`crate::draw(&__handle__4_, &__handle__6_, &__handle__2_);`).
   * [effect-var] **An effect variable is a type parameter** with the
     default `Clone` bound, and its one leading parameter is `e: &E`: `pub fn
     drain<T, E: Clone>(e: &E, list: Vec<T>, each: &mut dyn FnMut(&E, T))`.
@@ -1588,7 +3253,7 @@ the blanket rule:
   * [deduce-syntax] **Effect member parameters follow the member's own
     written deduction clause**: consumed (`=> !s`) is by value, kept `Mut`
     is `&mut T`, kept plain is `&T`, Copy scalars and variadics by value
-    (`fn log(&self, m: &String);`,
+    (`fn log(&self, m: &str);`,
     `fn report(&self, what: String, done: crate::scheduler::SalvoReply);`).
     A member has no body to infer from, so [decl-explicit] makes the clause
     mention every non-Copy parameter — the clause *is* the contract. The
@@ -1600,7 +3265,7 @@ the blanket rule:
     with their own generic parameters are a codegen error (`dyn` traits
     cannot have generic methods) [backend-never-wrong].
   * [effect-member-overload] **An overloaded member name is suffixed** by its
-    parameter types [fn-emit-name] (`close__InStream`, `close__OutStream`) —
+    parameter types [fn-emit-name] (`close__InStream_`, `close__OutStream_`) —
     Rust cannot overload a trait method at all. The name comes from
     `salvo_core::effect_member_name`, so the traits, every handler impl, the
     handle's forwarding method, the host skeletons and the call sites cannot
@@ -1633,8 +3298,8 @@ effects" keeps the history).
   parameter, `use` binding and dependency field:
 
   ```rust
-  pub trait __Stateless_Logger: Send + Sync { fn log(&self, m: &String); }
-  pub trait __Stateful_Logger: Send          { fn log(&mut self, m: &String); }
+  pub trait __Stateless_Logger: Send + Sync { fn log(&self, m: &str); }
+  pub trait __Stateful_Logger: Send          { fn log(&mut self, m: &str); }
 
   pub struct Logger { inner: __Inner_Logger }
   pub enum __Inner_Logger {
@@ -1647,7 +3312,7 @@ effects" keeps the history).
       pub fn share_shared(inner: std::sync::Arc<dyn __Stateless_Logger>) -> Self { … }
       pub fn locked<__H: __Stateful_Logger + 'static>(inner: __H) -> Self { … }
       pub fn share_locked(inner: std::sync::Arc<std::sync::Mutex<dyn __Stateful_Logger>>) -> Self { … }
-      pub fn log(&self, m: &String) {
+      pub fn log(&self, m: &str) {
           match &self.inner {
               __Inner_Logger::Shared(h) => h.log(m),
               __Inner_Logger::Locked(h) => h.lock().unwrap().log(m),
@@ -1672,22 +3337,28 @@ effects" keeps the history).
   table is state the mint writes); a fn-typed constructor parameter (a
   stored callback, and a lambda may mutate what it captured); a platform
   handler without `threadsafe`. An `intrinsic` handler is trusted stateless.
-  The generated actor fields (`__addr`, `__parked`) do not count: the actor
+  The generated actor fields (`__addr_`, `__parked_`) do not count: the actor
   body owns the instance and writes them itself, so an actor handler with no
   state fields is `Shared` like any other. A **stateless** handler
-  implements `__Stateless_E` with `&self` members and is shared as
-  `Arc<dyn …>` with no lock; a **stateful** one implements `__Stateful_E`
+  implements `__Stateless_E_` with `&self` members and is shared as
+  `Arc<dyn …>` with no lock; a **stateful** one implements `__Stateful_E_`
   with `&mut self` and sits behind `Arc<Mutex<_>>`. Stateless by
-  construction: the send stub `__Stub_E` (so a send through a `use addr`
+  construction: the send stub `__Stub_E_` (so a send through a `use addr`
   binding blocks only on the mailbox, never on a lock another sender holds
-  while blocked on that mailbox), the mixed handler's façade `__Fac_H` (so a
+  while blocked on that mailbox), the mixed handler's façade `__Fac_H_` (so a
   caller waiting on the servant holds nothing), intrinsic handlers,
   `threadsafe` hosts. A generic handler's parameters carry
   `Clone + Send + Sync + 'static`, since the instance sits in an `Arc`;
-  every Salvo type satisfies them.
+  every Salvo type satisfies them (a `use` at the enclosing fn's type
+  variable is refused, below; rustc's E0277 before, even at an owned `T`).
+* [rs-handle] **A `use` of a handler at the enclosing fn's type variable is
+  refused** (`rs-handle:generic-use`, WP-X): the handler's type arguments
+  must be `Send + Sync + 'static`, which a generic body's `T` is not known to
+  be (it may be a borrow of the caller's places). A handler whose generics
+  are erased is not concerned; the Kotlin backend runs it.
 * **A `use` is the handle**: the instance is bound, then wrapped —
-  `let mut __use_1: crate::std_core_console::__Platform_StdConsole = crate::std_core_console::__Platform_StdConsole::new();`
-  `let __handle_2 = crate::std_core_console::Console::shared(__use_1);` — and the
+  `let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();`
+  `let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);` — and the
   handle is what everything downstream receives. A multi-face handler is one
   `Arc` (of a `Mutex` when stateful) and one handle per face:
 
@@ -1699,18 +3370,18 @@ effects" keeps the history).
 
   so a **stateful multi-face handler is one lock behind several effect
   types**. A handler's `init` runs inside its `new`
-  (`let mut __s = Self { … }; __s.init(); __s`), before the handle wraps it;
+  (`let mut __s_ = Self { … }; __s_.init(); __s_`), before the handle wraps it;
   an actor's is its first message instead [rs-actor]. A `use addr` of a
   plain effect binds the value (an `eff[E]` *is* `E`); of an actor effect,
-  `crate::E::shared(crate::__Stub_E::new(addr))`.
+  `crate::E::shared(crate::__Stub_E_::new(addr))`.
 * **A fn declaring `[A, B]`** is `fn f(a: &A, b: &B, …)`, one parameter per
   effect in the order the IR lists the fn's effects — inherited effects
   (from fn-typed parameters, [fn-effects]) first, then the written list — and
-  a call passes `&__handle_N` for a local handle, `&self.__depN` for a
+  a call passes `&__handle__N_` for a local handle, `&self.__depN_` for a
   handler's dependency, the parameter itself for a parameter
   (`pub fn interception(logger: &crate::Logger, clock: &crate::Clock)`,
-  called `crate::interception(&__handle_6, &__handle_4);`).
-* **A dependent handler** ([effect-handler-deps]) holds one `__depN: E<…>`
+  called `crate::interception(&__handle__6_, &__handle__4_);`).
+* **A dependent handler** ([effect-handler-deps]) holds one `__depN_: E<…>`
   field per declared dependency, in declaration order and whatever the
   dependency's kind — plain, actor effect (a handle over the send stub), or
   generic instance (`Store<i64>`, or `<T>` for a generic handler) — taken as
@@ -1719,7 +3390,7 @@ effects" keeps the history).
   ```rust
   pub struct Stamped { __dep0: crate::Logger, __dep1: crate::Clock }
   impl crate::__Stateless_Logger for Stamped {
-      fn log(&self, m: &String) {
+      fn log(&self, m: &str) {
           self.__dep0.log(&format!("[t={}] {}", self.__dep1.now(), m));
       }
   }
@@ -1731,34 +3402,34 @@ effects" keeps the history).
   whether the effect arrived by a `use` in the same function or through the
   enclosing *signature* ([actor-spawn-inherit]: the parameter is the handle); a
   `with` item is a private instance behind its own handle
-  (`crate::Stamped::new(__handle_6.clone(), crate::Clock::shared(crate::FixedClock::new()))`,
+  (`crate::Stamped::new(__handle__6_.clone(), crate::Clock::shared(crate::FixedClock::new()))`,
   `locked` when stateful). **Interception** ([effect-intercept]) is the
   same shape: the previous handle is cloned into the interceptor before the
   new handle is bound
-  (`let mut __use_1: crate::Stamped = crate::Stamped::new(logger.clone(), clock.clone());`
-  `let __handle_2 = crate::Logger::shared(__use_1);`), which is "binds
+  (`let mut __use__1_: crate::Stamped = crate::Stamped::new(logger.clone(), clock.clone());`
+  `let __handle__2_ = crate::Logger::shared(__use__1_);`), which is "binds
   strictly outward" in emission.
-* **A spawn** hands the actor body the same struct: `__Actor_H { handler: H }`
-  with the handler's fields the handles, `__dispatch_H_E` calling
-  `crate::__Stateless_E::member(&mut *__handler, …)` (or
-  `crate::__Stateful_E::…`, by the handler's statefulness) for every handler,
+* **A spawn** hands the actor body the same struct: `__Actor_H_ { handler: H }`
+  with the handler's fields the handles, `__dispatch_H_E_` calling
+  `crate::__Stateless_E_::member(&mut *__handler_, …)` (or
+  `crate::__Stateful_E_::…`, by the handler's statefulness) for every handler,
   dependent or not; the clause's items and the inherited dependencies are
   trailing `new` arguments exactly as at a `use`
-  (`crate::Reporting::new(__handle_6.clone())`). A **mixed spawn** answers
-  `crate::E::shared(crate::__Fac_H { __addr: __a, … })`: the façade is
+  (`crate::Reporting::new(__handle__6_.clone())`). A **mixed spawn** answers
+  `crate::E::shared(crate::__Fac_H_ { __addr_: __a_, … })`: the façade is
   stateless, so its wait on the servant holds no lock [rs-mixed].
 * **A fn value with effects** is `&mut dyn FnMut(&A, …, args)`: a lambda
   takes each handle as a leading parameter, and the adapter for a named fn
-  forwards it (`|__e0: &crate::Logger, __a0: &String| crate::shout(__e0, __a0)`),
+  forwards it (`|__e0_: &crate::Logger, __a0_: &str| crate::shout(__e0_, __a0_)`),
   ignoring what the declaration does not need [fn-effects]. **A task body**
   takes its inherited effects as *owned* handles — cloned into a local before
-  the `move` closure (`let __e0 = console.clone();` …
-  `std::boxed::Box::new(move |__v| crate::report(&__e0, …))`) — and clones
+  the `move` closure (`let __e0_ = console.clone();` …
+  `std::boxed::Box::new(move |__v_| crate::report(&__e0_, …))`) — and clones
   them into nested mints.
 * **`threadsafe platform handler`** ([platform-threadsafe]) is the declared
   statefulness of a host the compiler cannot see: a `threadsafe` host
   implements `EPlatformSync` with `&self` receivers and the `use` binds
-  `crate::E::shared(__use_N)` — rustc checks the half of the contract it
+  `crate::E::shared(__use__N_)` — rustc checks the half of the contract it
   can, since a field that is not `Sync` does not compile — and an undeclared
   host implements `EPlatform` with `&mut self` behind `crate::E::locked(…)`
   [rs-platform-handler]. `lib/platform/std/net.rs` (`HostTcpTransport`) is
@@ -1795,12 +3466,12 @@ effects" keeps the history).
   an internal inconsistency, since the checker already rejects undeclared
   dot-calls ([call-resolve]).
 * [fn-member-call] A member call through a fn-typed field is the computed
-  callee `(x.f)(args)`: the IR binds the field read to a `__callee` local and
+  callee `(x.f)(args)`: the IR binds the field read to a `__callee_` local and
   calls that (an `Arc` bump of the stored `dyn Fn` [rs-fn-field]). A member call on an `eff[E]` is the send.
 * [fn-variadic] Non-spread trailing arguments collect into `vec![...]`
   (`crate::total(vec![4i32, 5i32])`); with a spread the vector is built in a
   block, each spread extending it with clones of its elements:
-  `crate::total({ let mut __v = Vec::new(); __v.push(1i32); __v.extend(rest.iter().cloned()); __v })`.
+  `crate::total({ let mut __v_ = Vec::new(); __v_.push(1i32); __v_.extend(rest.iter().cloned()); __v_ })`.
 * [fn-lambda] Lambdas emit as closures with a written return type
   (`&mut |mut a, mut b| -> i32 { … }`); fn-typed parameters emit as
   `&mut dyn FnMut(A, ..) -> R` [fn-contract]. Lambda parameters take their
@@ -1809,7 +3480,7 @@ effects" keeps the history).
 * [platform-intrinsic-fn] Every std lowering lives in this crate's `intrinsics.rs`
   (`fn_call`), keyed by the checker-resolved declaration (name + first
   parameter's base type name, so `size(Str)` / `size(List<T>)` /
-  `size(T[])` are distinct entries). It is the one place the emitter reads
+  `size(Array<T>)` are distinct entries). It is the one place the emitter reads
   the AST [rs-ir]. `copy` [rs-copy] is the exception: it dispatches on the
   argument's type, so the emitter lowers it itself. An intrinsic with no entry is a codegen error naming it.
   Most of std's surface is not intrinsic at all but **platform fns**,
@@ -1857,15 +3528,15 @@ effects" keeps the history).
     name.
 * [rs-wire] [net-wire-format] The wire runtime is `runtime/wire.rs`, mounted as
   `crate::wire` when a codec is generated or `encode`/`decode` lowered: a
-  `__Wire` trait (`__enc(&self, &mut Vec<u8>)`, `__dec(&mut __Reader) ->
+  `__Wire_` trait (`__enc_(&self, &mut Vec<u8>)`, `__dec(&mut __Reader) ->
   Option<Self>`) with impls for the scalars, `String`, `()`, `Vec<T>`
   (`List`, arrays **and** `Bytes` — one impl, since `u8` is one byte),
   `Option<T>`, and tuples to arity 8; `salvo_encode`/`salvo_decode` (the
   latter refusing trailing bytes). Unions get `impl<T1: __Wire, …> __Wire for
   UnionN` in the unions file when the wire is mounted. Every struct with a
-  wire form gets `impl __Wire for S` beside it (generic ones conditional on
-  `T: __Wire`), every actor protocol with one gets `impl __Wire for __Msg_E`
-  plus `pub const __PROTO_E: &str`. `encode(v)` lowers to
+  wire form gets `impl __Wire_ for S` beside it (generic ones conditional on
+  `T: __Wire_`), every actor protocol with one gets `impl __Wire_ for __Msg_E_`
+  plus `pub const __PROTO_E_: &str`. `encode(v)` lowers to
   `crate::wire::salvo_encode(&v)`, `decode<T>(b)` to
   `crate::wire::salvo_decode::<T>(&b)` with `T` from the call's checked type
   argument.
@@ -1877,19 +3548,19 @@ effects" keeps the history).
   targets, `Target::Task` holds its body behind `Arc<Mutex<Option<_>>>` (so a
   crossing token can move it into the exported table from a `&self` encoder)
   plus its answer's `ReplyDecoder`, and `Entry::ReplyRaw(slot, bytes)` carries
-  a wire reply until the activation decodes it. `impl __Wire for usize` and
+  a wire reply until the activation decodes it. `impl __Wire_ for usize` and
   `for SalvoReply` live in `wire.rs` and call the scheduler, so mounting one
   mounts the other. Generated code (all under `crate::scheduler::`):
-  `salvo_spawn(pool, bound, body, crate::__DECODE_H)`,
-  `salvo_send_wire(addr, crate::__Msg_E::Member(args), crate::__PROTO_E)` for
+  `salvo_spawn(pool, bound, body, crate::__DECODE_H_)`,
+  `salvo_send_wire(addr, crate::__Msg_E_::Member(args), crate::__PROTO_E_)` for
   every send on a protocol with a wire form — the message unboxed, the runtime
   boxes it — and `salvo_send(addr, std::boxed::Box::new(msg))` otherwise (a
   private message), `salvo_reply_wire::<T>(tok, v)` for a `send(reply, v)`
   whose payload has one (`(tok).send(std::boxed::Box::new(v))` otherwise),
-  `salvo_waiter_decoder(__wid, dec)` after every `salvo_waiter()`,
+  `salvo_waiter_decoder(__wid_, dec)` after every `salvo_waiter()`,
   `salvo_mint_task(pool, body, dec)`; the actor body implements
   `decode_reply`, and a free
-  `pub const __DECODE_H: Option<crate::scheduler::MsgDecoder>` sits beside it
+  `pub const __DECODE_H_: Option<crate::scheduler::MsgDecoder>` sits beside it
   (free, since a generic dependent body could not name an associated const;
   `None` when no protocol of the handler has a wire form).
   Frames staged under the lock go out through a thread-local outbox flushed
@@ -1912,13 +3583,13 @@ effects" keeps the history).
   hash }` literal from the per-protocol hash constant, for the written type
   argument at a direct call and for the **resolved position's** `E` when it
   fills an implicit `?protocol: () -> Protocol<E>` (the adapter is
-  `&mut || crate::…::Protocol { name: "E".to_string(), hash: crate::__PROTO_E.to_string() }`,
+  `&mut || crate::…::Protocol { name: "E".to_string(), hash: crate::__PROTO_E_.to_string() }`,
   a generic caller forwards `&mut *protocol`) [implicit-intrinsic] —
   `watch_control`, `send_control`,
   `control_frame`, `node_left`, `local_protocols`, `set_peer_protocols`,
   `peer_protocol`, `pending`, `node_of`, and `eq(Eff, Eff)` as `==` on the handle.
   `actor_group<E>` is ordinary Salvo since 2026-09-28 [actor-group] (two
-  overloads, `actor_group__Addr` and `actor_group__Str_Addr` in the output).
+  overloads, `actor_group__Addr_` and `actor_group__Str_Addr_` in the output).
 * [rs-wire] [actor-router] Runtime: the views live in the routing service
   (`runtime.routing`'s `view_set`, `view_members` sorted by `(node, actor)`,
   `view_version`, `view_refresh`, `view_wait`); `salvo_key_hash` (FNV-1a 64
@@ -1932,28 +3603,32 @@ effects" keeps the history).
   that tests first (`loop { if !(cond) { break; }; … }`), `while true`
   included.
 * [rs-actor] [handler-init] `init` is an inherent `fn init(&mut self)`. On an
-  actor handler it is one more private member, `__Priv_H::Init`, dispatched
-  by `__dispatch_priv_H` (`__handler.init();` in the `Init` arm): a spawn
-  emits `crate::scheduler::salvo_send(__a, std::boxed::Box::new(crate::…::__Priv_H::Init));`
+  actor handler it is one more private member, `__Priv_H_::Init`, dispatched
+  by `__dispatch_priv_H_` (`__handler_.init();` in the `Init` arm): a spawn
+  emits `crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::…::__Priv_H_::Init));`
   right after `salvo_spawn` and before the addr is answered. On any other
-  handler `new` runs it: `let mut __s = Self { … }; __s.init(); __s` — a
+  handler `new` runs it: `let mut __s_ = Self { … }; __s_.init(); __s_` — a
   dependent handler's dependencies are its own fields, so `init` is a plain
   method like every other member [rs-handle].
-  `self@Face` lowers to `self.__addr.expect("an actor's own addr")`; the
+  `self@Face` lowers to `self.__addr_.expect("an actor's own addr")`; the
   `watch_control` intrinsic builds a `__Priv_{current handler}::Control`
   variant
-  (`crate::scheduler::salvo_watch_control((channel).clone(), (sink).clone(), |__n, __d| std::boxed::Box::new(…::__Priv_H::Control(… { id: __n as i64 }, __d)))`),
+  (`crate::scheduler::salvo_watch_control((channel).clone(), (sink).clone(), |__n_, __d_| std::boxed::Box::new(…::__Priv_H_::Control(… { id: __n_ as i64 }, __d_)))`),
   since a control frame's payload arrives as the handler's own private member.
 * [rs-actor] [actor-private-send] A private send member is an **inherent
   method** on the handler struct (`impl H { fn k(…) }`) with owned
-  parameters (its written clause is all-consumed). `__Priv_H` is the
-  handler-keyed enum of its private messages; `__Actor_H::handle` tries it
-  after the faces' enums, `__dispatch_priv_H` calls the method, `resume`
-  rebuilds a `__Priv_H` for a continuation variant of `__Cont_H` that names
+  parameters (its written clause is all-consumed); a `Mut` one is bound
+  `mut t: T`, since the body writes the value it now owns
+  [actor-effect-kind]. A face member's impl takes the trait's signature,
+  which binds a consumed `Mut` parameter immutably, so its body opens with
+  `let mut p = p;`. `__Priv_H_` is the
+  handler-keyed enum of its private messages; `__Actor_H_::handle` tries it
+  after the faces' enums, `__dispatch_priv_H_` calls the method, `resume`
+  rebuilds a `__Priv_H_` for a continuation variant of `__Cont_H_` that names
   a private member, and `decode_reply` covers it by its answer type.
   `k@self(…)` evaluates the payload once and sends it or runs it inline,
-  by whether `__addr` is set:
-  `{ let __s0 = 1i32; match self.__addr { Some(__a) => crate::scheduler::salvo_send(__a, std::boxed::Box::new(crate::__Priv_Reporting::Twice(__s0))), None => self.twice(__s0) } };`.
+  by whether `__addr_` is set:
+  `{ let __s0_ = 1i32; match self.__addr_ { Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::__Priv_Reporting_::Twice(__s0_))), None => self.twice(__s0_) } };`.
 * [rs-abi] [platform-abi] **The Rust host crate** is `emit_abi`: the ordinary
   emission in ABI mode, with the crate layout the build has, so an
   implementation file's `crate::…` paths mean the same in both. Mod names are
@@ -1994,9 +3669,9 @@ effects" keeps the history).
   | a fn-typed parameter | lent: `&mut dyn FnMut(…)` (the wrapper hands it on as `&mut name`, which also fits a host's `&mut impl FnMut`); `once`: `impl FnOnce(…)`; **kept** (`=> !hook`) outside the runtime: the pointer `fn(…) -> R`, the call site's capture-free adapter coercing to it [platform-fn-value]; kept in the runtime: `Box<dyn FnOnce/FnMut + Send + 'static>` [runtime-kept-fn]; and a Salvo fn's `once` parameter it hands on to such a box is `impl FnOnce(…) + Send + 'static` (`forwards_to_kept`, 2026-11-05, for `trapped_by_once`) |
 
 * [rs-mod-use] [mod-use] A module-level `use` emits accessor fns over
-  `std::sync::OnceLock` statics: `pub fn __module_useN() -> &'static T` for
+  `std::sync::OnceLock` statics: `pub fn __module_useN_() -> &'static T` for
   the instance (`T` is the `Arc`, or `Arc<Mutex<_>>` when stateful), and one
-  `pub fn __module_useN_M() -> &'static crate::m::E` per face, whose
+  `pub fn __module_useN_M_() -> &'static crate::m::E` per face, whose
   initializer wraps the instance in the effect's handle:
 
   ```rust
@@ -2007,7 +3682,7 @@ effects" keeps the history).
   ```
 
   A call that uses the effect threads the accessor where a declared effect
-  threads its parameter (`crate::std_runtime::__module_use1_0().is_virtual()`).
+  threads its parameter (`crate::std_runtime::__module_use1_0_().is_virtual()`).
 * [rs-host-fields] A struct whose fields reach a host value — any platform
   type, or a `Reply` — derives what those support: no `Debug`/`PartialEq`
   (a hand-written `Debug` prints such a field as `<fn>`, as for a fn field),
@@ -2021,14 +3696,14 @@ effects" keeps the history).
 * [rs-platform-type] [platform-type] The declaring module re-exports the
   host's struct — `pub use crate::platform_<m>::Name;` — so every mention is
   the ordinary path, beside a static assertion of the kind's contract
-  (`const _: fn() = || { fn __contract<T: Send + 'static + Clone>() {} … }`,
+  (`const _: fn() = || { fn __contract_<T: Send + 'static + Clone>() {} … }`,
   `+ Sync` for `threadsafe`, no `Clone` for `linear`), which makes a host
   type breaking it rustc's error at that line. The skeleton is `pub struct
   Name {}` with `#[derive(Clone)]` for the copyable kinds.
   * [platform-iterable] A `for` over an `iterable platform type` is `for x in
     crate::platform_<m>::each(&xs)` (by reference), `each_mut(&mut xs)` when
     the body writes a field of the element, `into_each(xs)` for a move-mode
-    loop over a container, and `each(&xs).map(|__x| __x.clone())` for any
+    loop over a container, and `each(&xs).map(|__x_| __x_.clone())` for any
     other by-value loop, including a value-position one. The contract asserts
     each signature at a sample instantiation (`i32` for every parameter).
     The locator variant's indexed loop [rs-loc] stays `List`'s.
@@ -2052,6 +3727,21 @@ effects" keeps the history).
   a call as an escape, so a fn ending in one emits no `return`. The crate
   allows `unreachable_code`, which the `unreachable!()` after a host `!` would
   otherwise warn about.
+* [rs-derived-names] [backend-derived-names] **The trait names Rust derives,
+  against the program's types** (user decision 2026-11-14): a struct, union,
+  effect, handler or platform type of module `M` named like a host trait of
+  an effect `E` of `M` [rs-platform-handler] (`EPlatform` when a serialized
+  platform handler implements `E`, `EPlatformSync` when a `threadsafe` one
+  does) is `rs-derived-names:platform-trait` (rustc reported the name defined
+  twice). Names compare as Rust spells them, so a namespace's members, which
+  Rust flattens [name-dot], take part: `struct EnvCounterPlatform` meets
+  effect `Env.Counter`'s trait. Refused before any module is emitted (`ir_emit/derived_names.rs`),
+  at the type, with a note at the effect. A module emitted as a runtime file
+  (`wire.rs`) is the shared `backend-derived-names:runtime-file` (before, the
+  generic `backend-companion:duplicate-path`, which still catches two
+  runtime files). Skeletons are not checked, as on Kotlin. Mounted module names are deconflicted by appending `_`,
+  and generated names end in `_` [name-reserved], so neither can meet a
+  program's.
 * [rs-platform-factory] [platform-factory] A named union gets `pub type FsError =
   Union7<…>;` (Rust otherwise spells union aliases out) and `impl FsError {
   pub fn not_found(value: NotFound) -> Self { crate::unions::Union7::U1(value)
@@ -2065,7 +3755,7 @@ effects" keeps the history).
   builders build each under the canonical identity, the only one a host may
   return.
 * [rs-platform-check] [platform-check] A check renders as statements over a
-  reference (`let __c = &__r;`), panicking with `"salvo: … [platform-check]"`
+  reference (`let __c_ = &__r_;`), panicking with `"salvo: … [platform-check]"`
   and the value's `{:?}`: closed literals as `matches!(v.as_str(), "a" | "b")`
   (or `*v` for numbers and `Bool`), a state qualifier as a call of its
   `qualifies` by crate path (`*v` for a Copy subject), elements through
@@ -2078,16 +3768,16 @@ effects" keeps the history).
   platform handler implements, `E`'s module emits the host-facing traits —
   `EPlatform: Send` (`&mut self`) when a serialized handler needs it,
   `EPlatformSync: Send + Sync` (`&self`) when a `threadsafe` one does — and
-  the adapter `pub struct __Platform_E<T>(pub T)`, with `impl<T: EPlatform>
+  the adapter `pub struct __Platform_E_<T>(pub T)`, with `impl<T: EPlatform>
   __Stateful_E` and `impl<T: EPlatformSync> __Stateless_E` forwarding each
   member [platform-abi]. A `platform handler H for E` in module `M` emits
-  `pub type __Platform_H = <E path>::__Platform_E<crate::platform_<M>::H>`
+  `pub type __Platform_H_ = <E path>::__Platform_E_<crate::platform_<M>::H>`
   with an inherent `new(p: T)` building the host struct (an inherent impl on
   one instantiation of a local type, so several handlers of one effect each
   have their own), and the `use` site constructs `<M path>::__Platform_H::
   new(args)`, wrapped in the effect's handle like any construction
-  [rs-handle]: `let mut __use_3: crate::__Platform_HostRawClock = crate::__Platform_HostRawClock::new(35i32);`
-  `let __handle_4 = crate::RawClock::locked(__use_3);`. `M` is the module
+  [rs-handle]: `let mut __use__3_: crate::__Platform_HostRawClock_ = crate::__Platform_HostRawClock_::new(35i32);`
+  `let __handle__4_ = crate::RawClock::locked(__use__3_);`. `M` is the module
   that *declared* the handler. Emitted only when the host file exists (or
   in a host project).
   * The skeleton is `pub struct H { p: T, … }` with `impl H { pub fn new(p:
@@ -2108,7 +3798,7 @@ effects" keeps the history).
     than primitives arrived (`HostRawFs`, 2026-09-14).
   * **Sharing follows the declared contract** [platform-threadsafe]
     [rs-handle]: a `threadsafe` host implements `EPlatformSync` with `&self`
-    receivers and its `use` binds `E::shared(__use_N)` — no lock, and
+    receivers and its `use` binds `E::shared(__use__N_)` — no lock, and
     rustc refuses a host whose fields are not `Sync`; an undeclared host
     implements `EPlatform` with `&mut self` behind `E::locked(…)`, so a
     host that did not claim safety behaves identically on both backends and
@@ -2136,8 +3826,8 @@ effects" keeps the history).
   first); a lambda binds its parameters under it; a named fn passed by value
   wraps in an adapter closure with typed parameters bridging the contract's
   convention to the declaration's own modes
-  (`&mut |__a0: &Vec<crate::Person>| crate::count(__a0)`,
-  `&mut |__a0: &i32| crate::double(*__a0)`).
+  (`&mut |__a0_: &Vec<crate::Person>| crate::count(__a0_)`,
+  `&mut |__a0_: &i32| crate::double(*__a0_)`).
 * [fn-once] `once` fn parameters emit `impl FnOnce(…)`
   (`pub fn once_it(f: impl FnOnce(i32) -> i32) -> i32`), and a lambda filling
   one is a `move` closure with typed parameters
@@ -2164,8 +3854,8 @@ effects" keeps the history).
   [deduce-consume]. A written field that reads the base (`P {...p, name:
   p.name + "!"}`) is evaluated first into a temporary (`let mut __part_6 =
   …;`), ahead of the base's move: a literal reads before it stores. Several spreads each bind a base (`__spread_3`,
-  `__spread_4`), the later one supplying a field both have; a base no field
-  is taken from is bound by reference (`let mut __spread_3 = &p;`).
+  `__spread__4_`), the later one supplying a field both have; a base no field
+  is taken from is bound by reference (`let mut __spread__3_ = &p;`).
 
 ## Running the output [rs-run]
 
@@ -2224,14 +3914,16 @@ effects" keeps the history).
   over it, called through their wrappers like any other
   (`crate::std_core_deque::size_platform::<i32>(&dq)`,
   `crate::std_core_deque::remove_first_platform::<i32>(&mut q)`;
-  `deque_of(1, 2)` is `crate::std_core_deque::deque_of__T_TArray::<i32>(1i32, vec![2i32])`).
+  `deque_of(1, 2)` is `crate::std_core_deque::deque_of__T_TArray_::<i32>(1i32, vec![2i32])`).
 * [rs-collections] The keyed collections are **std's host types**
   (2026-10-06, ROADMAP §0j step 7): `Set<T>`/`Map<K, V>` in
   `lib/platform/std/core/{set,map}.rs`, an insertion-ordered slot vector of
   `(digest, entry)` with tombstones and a `HashMap<i64, Vec<usize>>` from a
   Salvo digest to its slots, compacted when the tombstones outgrow the live
-  entries; the sorted pair a sorted `Vec` searched with `binary_search_by`
-  (`sorted.rs`). They render as ordinary platform types (`crate::std_core_set::Set`
+  entries; the sorted pair a sorted `Vec` searched by a bisection written out
+  to probe as the Kotlin one does (`sorted.rs`; until 2026-11-14
+  `binary_search_by`, which meets a different tie under an ordering that is
+  no total order, such as the floats' `cmp`). They render as ordinary platform types (`crate::std_core_set::Set`
   re-exported from the host file) and need no runtime module.
   * **Every operation takes the identity as trailing lent fn parameters**
     (`hash: &mut dyn FnMut(&T) -> i64, eq: &mut dyn FnMut(&T, &T) -> bool`,
@@ -2248,19 +3940,19 @@ effects" keeps the history).
     `into_values() -> Vec<V>` (what `drain(map, each)` walks) are the
     obligation surface.
 * [rs-mailbox] [actor-mailbox] **The mailbox bound is a generated field on the
-  handler**, `__mailbox_capacity: i32`, initialised by `new` from the slot's
+  handler**, `__mailbox_capacity_: i32`, initialised by `new` from the slot's
   expression — which is exactly where a state field's initialiser is computed,
   and the reason the slot's expressions are confined to constructor parameters:
   in `new`'s scope they are simply in scope.
   * A spawn therefore reads the bound **off the instance**, before it moves
     into the actor body:
-    `({ let __h = crate::Reporting::new(__handle_6.clone()); let __cap = __h.__mailbox_capacity; let __a = crate::scheduler::salvo_spawn(crate::std_core_actor::pool(1i32), __cap as usize, std::boxed::Box::new(crate::__Actor_Reporting::new(__h)), crate::__DECODE_Reporting); __a })`.
+    `({ let __h_ = crate::Reporting::new(__handle__6_.clone()); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(crate::std_core_actor::pool(1i32), __cap_ as usize, std::boxed::Box::new(crate::__Actor_Reporting_::new(__h_)), crate::__DECODE_Reporting_); __a_ })`.
     The ordering is the point — the
     alternative (emitting the slot's expression at the spawn site) would need
     the constructor arguments in scope there, and would evaluate them twice.
 * [rs-is-hoist] [is-bind-once] **A non-place `is` subject becomes a
   temporary**, read by both the test and the binding:
-  `let mut __subject_13: Option<&String> = …;` before an `if`, and inside the
+  `let mut __subject__13_: Option<&str> = …;` before an `if`, and inside the
   `loop` for a `while`:
 
   ```rust
@@ -2335,12 +4027,12 @@ effects" keeps the history).
 * [rs-fn-value-nested] **`f(f(x))` evaluates the inner call first**: a fn
   value is called through `&mut`, so an argument calling the same value
   borrows it twice (E0499); that argument goes into a local first —
-  `{ let __arg1 = f(x); f(__arg1) }` — ahead of the arguments before it
+  `{ let __arg1__ = f(x); f(__arg1__) }` — ahead of the arguments before it
   ([effect-args-hoisted] records the order this costs).
 * **Generated code spells `std::boxed::Box`** (2026-10-04): a program's effect
   named `Box` made the generated `Box::new` resolve to its handle type.
-* [rs-mailbox] A handler's `__mailbox_capacity` field is **`pub`**
-  (`pub __mailbox_capacity: i32,`, initialised `__mailbox_capacity: 4i32`): the
+* [rs-mailbox] A handler's `__mailbox_capacity_` field is **`pub`**
+  (`pub __mailbox_capacity_: i32,`, initialised `__mailbox_capacity_: 4i32`): the
   spawn site need not be in the same module, and std's own `DefaultTimer` is
   spawned from user code [backend-never-wrong].
 * [rs-mixed] **The mixed lowering** [actor-mixed-handler] (SH-1, built
@@ -2348,38 +4040,38 @@ effects" keeps the history).
   servant's runtime parts:
 
   * **The handler struct is the servant alone**: state + ctor params + the
-    actor fields (`__mailbox_capacity`, `__addr`, and `__parked` when a
+    actor fields (`__mailbox_capacity_`, `__addr_`, and `__parked_` when a
     send member could be a continuation target); `send fn` members are
     **inherent methods** (`fn advance(&mut self, out: crate::scheduler::SalvoReply)`;
     no trait declares them), their parameter modes from their own written
     all-consumed clause, so payloads are owned exactly as the message enum
     carries them. Sync members are not emitted here at all.
-  * **`__Priv_H` + `__Cont_H` + `__Actor_H`**: the servant's messages are the
-    handler's private ones — `pub enum __Priv_CyclicRandom { Advance(crate::scheduler::SalvoReply) }`,
+  * **`__Priv_H_` + `__Cont_H_` + `__Actor_H_`**: the servant's messages are the
+    handler's private ones — `pub enum __Priv_CyclicRandom_ { Advance(crate::scheduler::SalvoReply) }`,
     one variant per `send fn` member — with the continuation enum and actor
-    body beside them: `handle` downcasts `__Priv_H` into `__dispatch_priv_H`,
-    which calls the inherent method (`__handler.advance(out);`),
+    body beside them: `handle` downcasts `__Priv_H_` into `__dispatch_priv_H_`,
+    which calls the inherent method (`__handler_.advance(out);`),
     and `resume` removes the parked continuation and calls the member with
     the downcast answer as its trailing argument [linear-defer].
-  * **`__Fac_H`**: `#[derive(Clone)]`, `pub __addr: usize` plus the ctor
-    params (owned), implementing each plain face's `__Stateless_E` with the
+  * **`__Fac_H_`**: `#[derive(Clone)]`, `pub __addr_: usize` plus the ctor
+    params (owned), implementing each plain face's `__Stateless_E_` with the
     sync member bodies — emitted with the ordinary handler-member code (ctor
     params resolve as self fields; state never resolves, the checker confined
     it). A façade send evaluates its payload and sends unconditionally:
-    `{ let __s0 = got; crate::scheduler::salvo_send(self.__addr, std::boxed::Box::new(crate::__Priv_CyclicRandom::Advance(__s0))) };`.
+    `{ let __s0_ = got; crate::scheduler::salvo_send(self.__addr_, std::boxed::Box::new(crate::__Priv_CyclicRandom_::Advance(__s0_))) };`.
   * **A servant send** [actor-self-send] — a bare sibling call or `k@self(…)`
     in a send member — is the ordinary self-send [rs-actor]:
-    `{ let __s0 = out; match self.__addr { Some(__a) => crate::scheduler::salvo_send(__a, std::boxed::Box::new(crate::__Priv_Chain::Relay(__s0))), None => self.relay(__s0) } };`.
+    `{ let __s0_ = out; match self.__addr_ { Some(__a_) => crate::scheduler::salvo_send(__a_, std::boxed::Box::new(crate::__Priv_Chain_::Relay(__s0_))), None => self.relay(__s0_) } };`.
     A façade `k@self(…)` lowers exactly as the bare façade send does.
-  * **The mixed spawn** evaluates ctor args once (`let __c0 = …;`), clones
+  * **The mixed spawn** evaluates ctor args once (`let __c0_ = …;`), clones
     them into the handler, moves them into the façade, reads the mailbox
-    bound off the instance, spawns `__Actor_H`, and answers the façade
+    bound off the instance, spawns `__Actor_H_`, and answers the façade
     behind the effect's handle, stateless so lock-free [rs-handle]:
-    `({ let __c0 = 12345i32; let __h = crate::CyclicRandom::new(__c0.clone()); let __cap = __h.__mailbox_capacity; let __a = crate::scheduler::salvo_spawn(crate::scheduler::salvo_current_pool(), __cap as usize, std::boxed::Box::new(crate::__Actor_CyclicRandom::new(__h)), None); crate::Random::shared(crate::__Fac_CyclicRandom { __addr: __a, seed: __c0 }) })`.
-  * **Dependencies** (2026-10-20) are the servant's `__depN` fields and
+    `({ let __c0_ = 12345i32; let __h_ = crate::CyclicRandom::new(__c0_.clone()); let __cap_ = __h_.__mailbox_capacity_; let __a_ = crate::scheduler::salvo_spawn(crate::scheduler::salvo_current_pool(), __cap_ as usize, std::boxed::Box::new(crate::__Actor_CyclicRandom_::new(__h_)), None); crate::Random::shared(crate::__Fac_CyclicRandom_ { __addr_: __a_, seed: __c0_ }) })`.
+  * **Dependencies** (2026-10-20) are the servant's `__depN_` fields and
     trailing `new()` parameters, exactly as on any handler [rs-handle]; the
     spawn passes each dependency's value after the cloned ctor args
-    (`crate::Counted::new(__c0.clone(), __handle_2.clone(), crate::Label::shared(crate::Hash::new()))`)
+    (`crate::Counted::new(__c0_.clone(), __handle__2_.clone(), crate::Label::shared(crate::Hash::new()))`)
     and the façade struct has no field for them.
 
 * [rs-actor] **Asynchronous effect handlers** lower to three generated
@@ -2387,60 +4079,60 @@ effects" keeps the history).
   [rs-runtime-source] — emitted, and mounted as
   `#[path = "scheduler.rs"] pub mod scheduler;`, only into a program that
   spawns:
-  * **The protocol's message enum**, `__Msg_E`, in the effect's module: one
+  * **The protocol's message enum**, `__Msg_E_`, in the effect's module: one
     variant per `send fn`, owning its payload (an IR `Decl::Enum`, rendered as
     a `pub enum` [rs-actor-ir]). It is the *effect's*,
     not a handler's, because a sender holds an `Eff` and knows only the effect
     it serves — the same reason an actor and a locally `use`d handler are
     interchangeable [actor-types].
-  * **The actor body**, `__Actor_H`, beside the handler: a struct owning the
-    handler instance (`pub struct __Actor_Reporting { handler: Reporting }` —
+  * **The actor body**, `__Actor_H_`, beside the handler: a struct owning the
+    handler instance (`pub struct __Actor_Reporting_ { handler: Reporting }` —
     an actor's state *is* the handler's) implementing
-    `crate::scheduler::SalvoActor`, whose `handle` writes `__addr`, downcasts
+    `crate::scheduler::SalvoActor`, whose `handle` writes `__addr_`, downcasts
     the message enum
-    (`let msg = *msg.downcast::<crate::__Msg_Reporter>().expect("message of this protocol");`)
+    (`let msg = *msg.downcast::<crate::__Msg_Reporter_>().expect("message of this protocol");`)
     and dispatches it.
     * Member invocation lives in **one** place per protocol, a free function
-      in the handler's module, `pub fn __dispatch_H_E(__handler: &mut crate::H, mut __msg: crate::__Msg_E)`
-      (generated IR, not part of `__Actor_H`). One arm per variant
+      in the handler's module, `pub fn __dispatch_H_E_(__handler_: &mut crate::H, mut __msg_: crate::__Msg_E_)`
+      (generated IR, not part of `__Actor_H_`). One arm per variant
       unpacks the payload and calls the member through its trait:
-      `if matches!(__msg, crate::__Msg_Reporter::Report(..)) { let crate::__Msg_Reporter::Report(what, done) = __msg else { unreachable!() }; crate::__Stateless_Reporter::report(&mut *__handler, what, done); }`.
-      `handle` calls it as `crate::__dispatch_H_E(&mut self.handler, msg)` and
+      `if matches!(__msg_, crate::__Msg_Reporter_::Report(..)) { let crate::__Msg_Reporter_::Report(what, done) = __msg_ else { unreachable!() }; crate::__Stateless_Reporter_::report(&mut *__handler_, what, done); }`.
+      `handle` calls it as `crate::__dispatch_H_E_(&mut self.handler, msg)` and
       `resume` rebuilds a message for the same function.
   * **The parked-continuation table, and the address, live on the handler.** A
     handler of an `actor effect` carries two generated fields, whichever way it
     is bound — a handler is compiled once:
-    * `__addr: Option<usize>` — written by `handle`/`resume` from the
+    * `__addr_: Option<usize>` — written by `handle`/`resume` from the
       activation's `SalvoCtx` before the member runs, and `None` when the
       instance was bound with `use` instead. That absence is the **self-send's
       discriminator** [actor-self-send].
-    * `__parked: HashMap<u64, __Cont_H>` — slot → continuation, emitted when
+    * `__parked_: HashMap<u64, __Cont_H_>` — slot → continuation, emitted when
       the protocol has any member that could be a target.
 
-    They sit on the *handler* rather than on `__Actor_H` because the **mint**
+    They sit on the *handler* rather than on `__Actor_H_` because the **mint**
     happens in a member body, which holds `self` on the handler and cannot see
     the actor struct; `resume` reaches them through `self.handler` (user
     decision 2026-09-15, D5-b). The alternative — a table in the runtime —
     would have changed `SalvoActor::resume`'s decided signature, and the two
     runtimes are the most exactly-mirrored code in the phase.
   * **[effect-handler-multi] A handler of several effects is one actor with one
-    dispatch function per protocol.** One `impl crate::__Stateful_E for H` (or
-    `__Stateless_E`) per face (a member that
+    dispatch function per protocol.** One `impl crate::__Stateful_E_ for H` (or
+    `__Stateless_E_`) per face (a member that
     implements a same-named member of two faces appears in both impls — Rust
     cannot share a method between two traits, and the signatures are identical
     wherever that is legal, so the body is emitted twice rather than
     forwarded); one `__dispatch_H_<Effect>` function
     per face; and a
     `handle` that asks each protocol in turn —
-    `match msg.downcast::<crate::__Msg_Timer>() { Ok(__m) => return …, Err(__m) => __m }`
+    `match msg.downcast::<crate::__Msg_Timer_>() { Ok(__m_) => return …, Err(__m_) => __m_ }`
     hands the box back on a miss, which is what makes the chain possible,
-    with `__Priv_H` asked last when the handler has private members. `spawn`
-    answers `(__a, __a)`: one scheduler index, one mailbox, one tuple element
+    with `__Priv_H_` asked last when the handler has private members. `spawn`
+    answers `(__a_, __a_)`: one scheduler index, one mailbox, one tuple element
     per face, so least authority costs nothing at run time.
     * A multi-face `use` is one `Arc<Mutex<H>>` and one handle per face
       [rs-handle], so a fn declaring `[A, B]` bound to one handler's two
       faces borrows two handles of one instance.
-  * **The continuation enum**, `__Cont_H` (an IR enum, rendered as a `pub enum`), emitted beside the **handler** whose
+  * **The continuation enum**, `__Cont_H_` (an IR enum, rendered as a `pub enum`), emitted beside the **handler** whose
     members it names — the handler, not the effect, because a mint is lexical
     ([effect-handler-multi]: with several faces a handler's members come from
     several protocols, and `replyto` targets the *handler's*). Its variants are
@@ -2453,16 +4145,16 @@ effects" keeps the history).
     whose only parameter is the answer gets a unit variant, `Advance`). A
     parameterless member gets no variant: there is no answer for a token to
     carry.
-  * **`resume`** writes `__addr`, pops the slot
-    (`let Some(__cont) = self.handler.__parked.remove(&slot) else { return; };`
+  * **`resume`** writes `__addr_`, pops the slot
+    (`let Some(__cont_) = self.handler.__parked_.remove(&slot) else { return; };`
     — a reply whose continuation is gone returns silently), matches the
     variant, downcasts `value` to the trailing parameter's type, and hands a
     rebuilt message to the dispatch function:
-    `__Cont_Reporting::Report(what) => crate::__dispatch_Reporting_Reporter(&mut self.handler, crate::__Msg_Reporter::Report(what, *value.downcast::<crate::scheduler::SalvoReply>().expect("the awaited answer")))`
-    (a `__Priv_H` to `__dispatch_priv_H` for a private member).
+    `__Cont_Reporting_::Report(what) => crate::__dispatch_Reporting_Reporter_(&mut self.handler, crate::__Msg_Reporter_::Report(what, *value.downcast::<crate::scheduler::SalvoReply>().expect("the awaited answer")))`
+    (a `__Priv_H_` to `__dispatch_priv_H_` for a private member).
   * **A dependent handler's child holds its handles** [rs-handle]: the
     dependency handles are the handler's own fields, so the actor body is the
-    same struct for every handler (`__Actor_H { handler: H }`), and the spawn
+    same struct for every handler (`__Actor_H_ { handler: H }`), and the spawn
     passes the clause's instances and the inherited handles as trailing `new`
     arguments — a construction behind its handle, a plain-effect addr as
     itself, an actor addr over its send stub — so a dependency can be a local
@@ -2480,12 +4172,12 @@ effects" keeps the history).
     cost, and where a real OS pid (a platform handler wrapping process
     management) could sit next to it.
   * **The forms** (runtime calls under `crate::scheduler::`): `spawn H(args) on P` →
-    `({ let __h = crate::H::new(args); let __cap = __h.__mailbox_capacity; let __a = salvo_spawn(P, __cap as usize, std::boxed::Box::new(crate::__Actor_H::new(__h)), crate::__DECODE_H); __a })`,
+    `({ let __h_ = crate::H::new(args); let __cap_ = __h_.__mailbox_capacity_; let __a_ = salvo_spawn(P, __cap_ as usize, std::boxed::Box::new(crate::__Actor_H_::new(__h_)), crate::__DECODE_H_); __a_ })`,
     whose value is the addr — the bound is read off the instance because it
     is the *handler's* [actor-mailbox], and a dependent handler's handles are
     trailing arguments of its own `new` [rs-handle];
     `addr.member(args)` →
-    `salvo_send_wire(addr, crate::__Msg_E::Member(args), crate::__PROTO_E)`
+    `salvo_send_wire(addr, crate::__Msg_E_::Member(args), crate::__PROTO_E_)`
     [rs-wire]; `waitfor out: Reply<T> { … }` → a block expression that mints
     a waiter, runs the block, then waits and downcasts to `T`:
 
@@ -2518,10 +4210,10 @@ effects" keeps the history).
     like every qualifier [qual-erasure], and what it buys is static.
   * **[rs-task] A task mint is a scheduled closure, and nothing else.**
     `replyto k(caps) on P` where `k` is a free `send fn` [actor-free-send-fn] →
-    `{ let __c0 = …; crate::scheduler::salvo_mint_task(P, std::boxed::Box::new(move |__v| crate::k(__c0, …, *__v.downcast::<Payload>().expect("the awaited answer"))), <decoder>) }`,
+    `{ let __c0_ = …; crate::scheduler::salvo_mint_task(P, std::boxed::Box::new(move |__v_| crate::k(__c0_, …, *__v_.downcast::<Payload>().expect("the awaited answer"))), <decoder>) }`,
     with `crate::scheduler::salvo_current_pool()` for an omitted `on`
     [task-pool-inherit]. No continuation enum, no slot, no
-    `__parked` entry: the closure *is* the continuation, which is why a task
+    `__parked_` entry: the closure *is* the continuation, which is why a task
     needs no dispatcher. The captures are bound to `let`s **outside** the
     closure so they are the values as they were at the mint, and the closure is
     `move` so it owns them.
@@ -2533,7 +4225,7 @@ effects" keeps the history).
     * A free `send fn` itself needs no special emission: it is an ordinary
       `pub fn` whose parameters are all moved and which returns `()`.
   * **[actor-pool-fault-sink] `pool(n, sink)`** →
-    `crate::scheduler::salvo_pool_with_sink(((n) as usize), Some((((sink) as usize), |__reason| std::boxed::Box::new(crate::std_core_actor::__Msg_Faults::Faulted(crate::std_core_actor::Fault { reason: __reason })))))`. The runtime holds a `String` and cannot
+    `crate::scheduler::salvo_pool_with_sink(((n) as usize), Some((((sink) as usize), |__reason_| std::boxed::Box::new(crate::std_core_actor::__Msg_Faults_::Faulted(crate::std_core_actor::Fault { reason: __reason_ })))))`. The runtime holds a `String` and cannot
     construct the `Faults` *message* (a generated enum no Salvo fn can name),
     so the *pool creation site* hands over the constructor. Dispatched on
     **arity**, since both `pool` overloads take an `Int` first and the
@@ -2562,37 +4254,37 @@ effects" keeps the history).
     delivery-before-pickup window. `report_deadlock` names the actors parked in
     a wait (`WaiterState::parked`) beside the gated ones.
   * **`replyto k(caps)`** → a block that mints, parks and answers the token:
-    `{ let (__r, __s) = crate::scheduler::salvo_mint(self.__addr.expect("a parking handler runs as an actor")); self.__parked.insert(__s, __Cont_Reporting::Reported(label.clone(), out)); __r }`.
+    `{ let (__r_, __s_) = crate::scheduler::salvo_mint(self.__addr_.expect("a parking handler runs as an actor")); self.__parked_.insert(__s_, __Cont_Reporting_::Reported(label.clone(), out)); __r_ }`.
     `replyto!` differs only in calling `salvo_mint_gated` — the gate is the
     runtime's business, not the emitter's. The `expect` cannot fire: a parking
     handler may only be spawned ([actor-replyto], checked), so its members run
-    as activations and `__addr` was written before the body did.
-  * **`k@self(args)`** evaluates the arguments once and picks by `__addr`:
-    `{ let __s0 = …; match self.__addr { Some(__a) => <send of crate::__Msg_E::K(__s0)>, None => crate::__Stateful_E::k(self, __s0) } }`
+    as activations and `__addr_` was written before the body did.
+  * **`k@self(args)`** evaluates the arguments once and picks by `__addr_`:
+    `{ let __s0_ = …; match self.__addr_ { Some(__a_) => <send of crate::__Msg_E_::K(__s0_)>, None => crate::__Stateful_E_::k(self, __s0_) } }`
     for a face member (the trait by the handler's statefulness), and the
-    `__Priv_H` form with the inherent call `self.k(__s0)` for a private one
+    `__Priv_H_` form with the inherent call `self.k(__s0_)` for a private one
     [rs-actor]. One field, both readings [actor-self-send].
-  * **The forwarding stub**, `__Stub_E`, beside the effect: a generated IR
+  * **The forwarding stub**, `__Stub_E_`, beside the effect: a generated IR
     handler (`stub`, constructor parameter `addr`) rendered by the ordinary
-    handler path, `#[derive(Clone)] pub struct __Stub_E { addr: usize }` with
-    `new(addr)`, implementing `__Stateless_E` by sending
-    (`crate::scheduler::salvo_send_wire(self.addr, crate::__Msg_Reporter::Report(what, done), crate::__PROTO_Reporter);`). `use addr` builds one and
+    handler path, `#[derive(Clone)] pub struct __Stub_E_ { addr: usize }` with
+    `new(addr)`, implementing `__Stateless_E_` by sending
+    (`crate::scheduler::salvo_send_wire(self.addr, crate::__Msg_Reporter_::Report(what, done), crate::__PROTO_Reporter_);`). `use addr` builds one and
     binds it behind the effect's handle exactly as a handler instance is
     bound [rs-handle]. That indifference is the point: a handler is compiled
     once and bound many ways [actor-use-addr]. A spawn clause's addr becomes
     the same stub, behind a handle in the child's fields.
   * [rs-actor-ir] **Which actor code is IR and which is the backend's**
     [actor-msg] [actor-dispatch]. The IR builder generates the enums
-    (`Decl::Enum`: `__Msg_E`, one variant per send member and carrying the
-    protocol hash; `__Priv_H`, `Init` plus one variant per private send fn;
-    `__Cont_H`), the dispatch functions (`__dispatch_H_E`, `__dispatch_priv_H`:
+    (`Decl::Enum`: `__Msg_E_`, one variant per send member and carrying the
+    protocol hash; `__Priv_H_`, `Init` plus one variant per private send fn;
+    `__Cont_H_`), the dispatch functions (`__dispatch_H_E_`, `__dispatch_priv_H_`:
     a switch whose arms `Unpack` the variant and make a `HandlerCall` — a
     face member through its trait with UFCS, `init` and private sends as
-    inherent methods) and the stub `__Stub_E`; the backend renders them
+    inherent methods) and the stub `__Stub_E_`; the backend renders them
     generically, enums at the end of their module. The backend keeps the
-    `SalvoActor` body `__Actor_H` (`handle`, `resume`, `decode_reply`,
-    `__parked`), the mixed façade `__Fac_H`, the wire codecs and
-    `__PROTO_E` (`impl __Wire for __Msg_E`), `__DECODE_H`, and the rendering
+    `SalvoActor` body `__Actor_H_` (`handle`, `resume`, `decode_reply`,
+    `__parked_`), the mixed façade `__Fac_H_`, the wire codecs and
+    `__PROTO_E_` (`impl __Wire_ for __Msg_E_`), `__DECODE_H_`, and the rendering
     of spawn, send, `replyto` and `waitfor`.
   * **Still refused** (each a diagnostic, none silent): spawning a **generic**
     handler and a **generic effect** as a protocol.

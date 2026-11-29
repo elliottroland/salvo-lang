@@ -689,6 +689,14 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             // [fn-rename] A callable's new name, not a binding.
             Stmt::Rename(_) => {}
+            // [alias] Its places, which the checker types where they are
+            // named; the names themselves are read nowhere (every use holds
+            // its place).
+            Stmt::Alias(a) => {
+                for b in &a.bound {
+                    self.expr(&b.place);
+                }
+            }
             Stmt::Expr(e) => self.expr(e),
             // Expanded before resolution.
             Stmt::Comp(_) => {}
@@ -707,7 +715,7 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             Pattern::Struct { fields, .. } => {
                 for f in fields {
-                    self.bind(&f.binding);
+                    self.pattern(&f.binding);
                 }
             }
         }
@@ -723,7 +731,7 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             Pattern::Struct { fields, .. } => {
                 for f in fields {
-                    out.push((f.binding.name.clone(), f.binding.span));
+                    Self::pattern_names(&f.binding, out);
                 }
             }
         }
@@ -884,6 +892,9 @@ impl<'b, 'p> Binder<'b, 'p> {
             Expr::WhyNot { test, .. } => self.expr(test),
             // [type-query] The place is a name like any other.
             Expr::TypeQuery { place, .. } => self.expr(place),
+            // [proj-query] [proj-assert] Likewise; a root named in `proj!` is
+            // the checker's to resolve.
+            Expr::ProjQuery { place, .. } | Expr::ProjAssert { place, .. } => self.expr(place),
             // [type-assert] And the type's place arguments, as an
             // annotation's.
             Expr::TypeAssert { place, ty, .. } => {
@@ -925,6 +936,12 @@ impl<'b, 'p> Binder<'b, 'p> {
                 }
                 self.pop();
             }
+            // [loop-do] The condition binds nothing the body could read
+            // (a binding there is refused by the checker).
+            Expr::DoWhile { body, cond, .. } => {
+                self.block(body);
+                let _ = self.cond(cond);
+            }
             Expr::While { cond, body, else_block, .. } => {
                 let bound = self.cond(cond);
                 self.bound_block(&bound, body);
@@ -962,7 +979,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.dynamic -= 1;
                 self.pop();
             }
-            Expr::Try { body, .. } => self.block(body),
+            Expr::Try { body, .. } | Expr::Block { body, .. } => self.block(body),
             Expr::Return { value, .. } | Expr::Break { value, .. } => {
                 if let Some(v) = value {
                     self.expr(v);
@@ -1043,6 +1060,11 @@ struct PlaceArgs(Vec<(usize, String, Span)>);
 impl salvo_syntax::visit::Visitor for PlaceArgs {
     fn visit_type_ref(&mut self, t: &TypeRef) {
         for a in &t.value_args {
+            // [proj-root-slot] Each place a one-of struct root may be
+            // (`Two(t | s)`).
+            for place in a.one_of_roots().unwrap_or_default() {
+                self.0.push((&place.name as *const Ident as usize, place.name.name.clone(), place.name.span));
+            }
             if let Type::Named { qualifiers, base } = a {
                 if qualifiers.is_empty() && !base.binder && crate::types::Const::parse(&base.name.name).is_none() {
                     self.0.push((&base.name as *const Ident as usize, base.name.name.clone(), base.name.span));

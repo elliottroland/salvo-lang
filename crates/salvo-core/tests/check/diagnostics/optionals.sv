@@ -1,23 +1,58 @@
-// [op-no-none] [interp-no-none] Optionals at operators and in interpolation
-// are errors (user decisions 2026-09-02).
+// [op-optional-operand] [interp-no-none] Optionals at operators and in
+// interpolation.
 
-// [op-no-none] Arithmetic, ordering, and equality all reject a
-// possibly-`None` operand; `None` itself is rejected outright.
+// [op-optional-operand] An operator is its call: with no function taking a
+// possibly-`None` operand (or `None` itself), the call has no overload, and
+// the refusal says to narrow it (or test it with `is None`). std's `eq` over
+// two optionals makes `==` legal when both sides are one type's optionals.
 fn optional_operands() -> None {
     let maybe: Int? = None
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     let _a = maybe + 1
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     let _b = maybe < 2
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     let _c = maybe == "x"
-    //~ error[op-no-none:optional-operand]
+    //~ error[call-resolve:no-overload]
     let _d = 1 - maybe
-    //~ error[op-no-none:none-operand]
+    //~ error[call-resolve:no-overload]
     let _e = None * 2
+    //~ error[call-resolve:no-overload]
+    let _f = -maybe
+    let _g = maybe == None
+    let s: Str? = None
+    let _h = "x" == s
+    let _i = s != None
 }
 
-// [op-no-none] Narrowing or asserting makes the operand legal.
+// [op-optional-operand] [op-unique-shape] A type of your own takes optional
+// operands by declaring the functions in its own file.
+struct Word {
+    text: Str
+}
+
+fn eq(a: Word, b: Str?) [] -> Bool => a, b {
+    if b is Str s {
+        return a.text == s
+    }
+    return false
+}
+
+fn plus(a: Word, b: Int?) [] -> Word => a {
+    return Word { text: a.text }
+}
+
+fn optional_operands_with_a_function() -> None {
+    let w = Word { text: "x" }
+    let s: Str? = None
+    let _a = w == s
+    let _b = w != s
+    let _c = w + None
+    let n: Int? = 2
+    let _d = w + n
+}
+
+// Narrowing or asserting makes the operand legal.
 fn narrowed_operands() -> None {
     let maybe: Int? = None
     if maybe is Int m {

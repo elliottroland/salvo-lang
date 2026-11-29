@@ -121,7 +121,9 @@ fn snapshot_std_seq() {
 /// Each `tests/corpus/<name>.sv` (examples as `docs/language/` writes them)
 /// parses without errors, and its tree is the snapshot
 /// `snapshot_corpus_<name>`: among them [type-query] [type-assert]
-/// `type?(place)` and `type!(place: T)` (`type_queries.sv`), and
+/// `type?(place)` and `type!(place: T)` (`type_queries.sv`), [proj-query]
+/// [proj-assert] `proj?(place)` and `proj!(place: roots)`
+/// (`proj_queries.sv`), and
 /// [type-union-body] a named union's body (`named_unions.sv`).
 #[test]
 fn every_corpus_file_parses_to_its_snapshot() {
@@ -369,6 +371,69 @@ fn canbe_opts_a_type_parameter_in() {
     assert_eq!(f.generic_canbe.len(), 1);
     assert_eq!(f.generic_canbe[0].0.name, "T");
     assert_eq!(f.generic_canbe[0].1.name.name, "linear");
+}
+
+// [generic-canbe-mut] `T !canbe Mut` is kept apart from the opt-ins, on a
+// fn, a struct and a type-named fn alike, and prints back as written.
+#[test]
+fn not_canbe_mut_parses_on_a_type_parameter() {
+    let source = "struct Keys<K !canbe Mut, V canbe linear> {\n    m: Map<K, V>\n}\n\nfn keyed<T !canbe Mut>(xs: List<T>) -> Int => xs {\n    return 0\n}\n\nfn Box<T !canbe Mut>() -> Box<T> {\n    return Box<T> {}\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let salvo_syntax::ast::Item::Struct(s) = &module.items[0] else {
+        panic!("expected a struct item");
+    };
+    assert_eq!(s.generic_not_canbe.len(), 1);
+    assert_eq!(s.generic_not_canbe[0].0.name, "K");
+    assert_eq!(s.generic_not_canbe[0].1.name.name, "Mut");
+    assert_eq!(s.generic_canbe.len(), 1);
+    for item in &module.items[1..] {
+        let salvo_syntax::ast::Item::Fn(f) = item else {
+            panic!("expected a fn item");
+        };
+        assert_eq!(f.generic_not_canbe.len(), 1, "{}", f.name.name);
+        assert!(f.generic_canbe.is_empty());
+    }
+    let printed = salvo_syntax::fmt::format(source).expect("formats");
+    assert!(printed.contains("struct Keys<K !canbe Mut, V canbe linear>"), "{printed}");
+    assert!(printed.contains("fn keyed<T !canbe Mut>("), "{printed}");
+    assert!(printed.contains("fn Box<T !canbe Mut>("), "{printed}");
+}
+
+// [generic-canbe-mut] An effect's and a handler's type parameters take
+// `!canbe Mut` (and still no `canbe`), and `salvo fmt` keeps it.
+#[test]
+fn not_canbe_mut_parses_on_effects_and_handlers() {
+    let source = "effect Registry<T !canbe Mut> {\n    fn all() -> Set<T>\n}\n\nhandler Mem<T !canbe Mut>(seed: Set<T>) for Registry<T> {\n    fn all() -> Set<T> {\n        return copy(seed)\n    }\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let salvo_syntax::ast::Item::Effect(e) = &module.items[0] else {
+        panic!("expected an effect item");
+    };
+    assert_eq!(e.generic_not_canbe.len(), 1);
+    assert_eq!(e.generic_not_canbe[0].0.name, "T");
+    let salvo_syntax::ast::Item::Handler(h) = &module.items[1] else {
+        panic!("expected a handler item");
+    };
+    assert_eq!(h.generic_not_canbe.len(), 1);
+    let printed = salvo_syntax::fmt::format(source).expect("formats");
+    assert!(printed.contains("effect Registry<T !canbe Mut> {"), "{printed}");
+    assert!(printed.contains("handler Mem<T !canbe Mut>(seed: Set<T>) for Registry<T> {"), "{printed}");
+    for refused in ["effect E<T canbe linear> {\n}\n", "handler H<T canbe linear> for E<T> {\n}\n"] {
+        let (_, diagnostics) = salvo_syntax::parse_module(refused);
+        assert!(diagnostics.iter().any(|d| d.id == Some("linear-generics:canbe-type-param-unsupported")), "{refused}: {diagnostics:?}");
+    }
+    let (_, diagnostics) = salvo_syntax::parse_module("effect E<T !canbe linear> {\n}\n");
+    assert!(diagnostics.iter().any(|d| d.id == Some("generic-canbe-mut:not-mut")), "{diagnostics:?}");
+}
+
+// [generic-canbe-mut] Only `Mut` follows `!canbe`.
+#[test]
+fn not_canbe_takes_only_mut() {
+    let (_, diagnostics) = salvo_syntax::parse_module("fn f<T !canbe linear>(x: T) -> None => x {}\n");
+    assert!(diagnostics.iter().any(|d| d.id == Some("generic-canbe-mut:not-mut")), "{diagnostics:?}");
 }
 
 // [qual-canbe-optin] [linear-generics] The clause is fn-only for now.
@@ -1161,7 +1226,7 @@ fn a_plain_handler_is_not_a_platform_handler() {
 /// 2026-10-01, ABI D1): checker data, `salvo-core/tests/check/syntax/`.
 #[test]
 fn platform_fn_parses_with_the_flag() {
-    let (module, diagnostics) = salvo_syntax::parse_module("export platform fn chars(s: Str) [] -> Char[] => s\n");
+    let (module, diagnostics) = salvo_syntax::parse_module("export platform fn chars(s: Str) [] -> Array<Char> => s\n");
     assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
     let salvo_syntax::ast::Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
     assert!(f.platform && f.exported && f.body.is_none(), "{f:?}");
@@ -1250,7 +1315,7 @@ fn a_named_argument_parses() {
 }
 
 /// [col-pairs] `k: v` arguments at a call site each become a 2-tuple `(k,
-/// v)`, filling a `...pairs: (K, V)[]` variadic — the sugar behind `Map("a":
+/// v)`, filling a `...pairs: Array<(K, V)>` variadic — the sugar behind `Map("a":
 /// 1)`. Kept as written by the parser [syntax-lowered].
 #[test]
 fn key_value_pair_arguments_parse_as_tuples() {
@@ -1513,15 +1578,15 @@ iter fn iter(c: Countdown) -> Emitted Int | Finished {
 /// [deduce-syntax] The `=>` clause: every entry form, a group scoped to a
 /// fn-typed parameter, and a clause continued on the next line. The bracket
 /// form after `->` is a plain parse error (no compatibility [decision
-/// 2026-09-03]). The opaque lends are the return-type annotation
-/// `-> T holds proj(a)` [proj-infer] (user decision 2026-09-24), which the
-/// parser synthesizes into the clause as a `DeductionTarget::Opaque` entry.
+/// 2026-09-03]). The opaque lends are the roots on the return type's nested
+/// positions (`-> Mut List<T in a>`) [proj-infer], which the parser
+/// synthesizes into the clause as a `DeductionTarget::Opaque` entry.
 #[test]
 fn the_deduction_clause_parses_every_entry_form() {
     use salvo_syntax::ast::{DeductionKind, DeductionTarget, Item, Type};
-    let src = "fn f<T, U>(a: List<T>, b: List<U>, c: Mut View, keep: (t: T) -> Bool, d: Q Int, e: Int) -> Pair<T, U> holds proj(a)\n\
+    let src = "fn f<T, U>(a: List<T>, b: List<U>, c: Mut View, keep: (t: T) -> Bool, d: Q Int, e: Int) -> Mut List<T in a>\n\
                =>[keep] !t\n\
-               => !a, b: None, c: Mut, d: -Q, .first: proj(a), .second: proj(a, b), c.items: proj(b) {\n\
+               => !a, b: None, c: Mut, d: -Q, .first: in a, .second: in (a | b), c.items: in b {\n\
                }\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     let errs: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
@@ -1605,8 +1670,8 @@ fn the_deduction_clause_parses_every_entry_form() {
 // `proj` still takes its `[from: …]` bracket.
 #[test]
 fn obligation_keywords_parse_in_type_positions() {
-    let source = "fn f(step: Emitted (proj Str) | Finished, g: once (Int) -> Str) \
-                  -> proj(step) Str => step, g {\n    return \"x\"\n}\n";
+    let source = "fn f(step: Emitted (Str in _) | Finished, g: once (Int) -> Str) \
+                  -> Str in step => step, g {\n    return \"x\"\n}\n";
     let (module, diagnostics) = salvo_syntax::parse_module(source);
     let errors: Vec<_> = diagnostics.iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
@@ -1618,7 +1683,7 @@ fn obligation_keywords_parse_in_type_positions() {
         panic!("expected a qualified fn type, got {:?}", f.params[1].ty);
     };
     assert_eq!(qualifiers[0].name.name, "once");
-    // The return type is `proj(step) Str`.
+    // The return type is `Str in step`.
     let Some(salvo_syntax::ast::Type::Named { qualifiers, .. }) = &f.return_type else {
         panic!("expected a named return type");
     };
@@ -2553,19 +2618,15 @@ fn test_stays_an_ordinary_name() {
     assert!(errors.is_empty(), "{errors:?}");
 }
 
-/// [proj-infer] The opaque projection annotation `-> T holds proj(a, b)`
-/// (user decision 2026-09-25, respelling the prefix `proj(a, b) in (T)` of
-/// the day before, which read as though the result *were* the projection):
-/// parses on fn declarations and on fn types, synthesizing the
-/// `DeductionTarget::Opaque` entry, reads the type first, needs no
-/// parentheses of its own (`proj(…)` carries them). Both older spellings are
-/// plain parse errors: checker data, `salvo-core/tests/check/syntax/`.
+/// [proj-infer] Roots written on a result's nested positions (`-> Mut
+/// List<(Int in a, Int in b)>`) synthesize the `DeductionTarget::Opaque`
+/// entry, on fn declarations and on fn types; the retired `holds proj(…)` is
+/// a plain parse error: checker data, `salvo-core/tests/check/syntax/`.
 #[test]
-fn the_opaque_projection_is_a_return_annotation() {
+fn nested_roots_are_the_results_lends() {
     use salvo_syntax::ast::{DeductionKind, DeductionTarget, Item, Type};
-    // On a fn declaration: sources synthesize into the clause, and the
-    // parenthesized type — a union here — is the return type.
-    let src = "fn view(a: List<Int>, b: List<Int>) -> Mut View | None holds proj(a, b)\n=> a, b {\n}\n";
+    // On a fn declaration: sources synthesize into the clause, in order.
+    let src = "fn view(a: List<Int>, b: List<Int>) -> Mut List<(Int in a, Int in b)> | None\n=> a, b {\n}\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
     let Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
@@ -2586,13 +2647,12 @@ fn the_opaque_projection_is_a_return_annotation() {
         f.return_type
     );
 
-    // On a fn type: the entry lands in the fn type's own contract list,
-    // where the old remote `=>[iter] proj(c)` group used to put it.
-    let src = "fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c)) -> Int => c {\n    return 0\n}\n";
+    // On a fn type: the entry lands in the fn type's own contract list.
+    let src = "fn total<T>(c: List<T>, ?pick: (c: List<T>) -> Mut List<T in c>) -> Int => c {\n    return 0\n}\n";
     let (module, diags) = salvo_syntax::parse_module(src);
     assert!(diags.iter().all(|d| !d.is_error()), "{diags:?}");
     let Item::Fn(f) = &module.items[0] else { panic!("expected a fn") };
-    let iter = f.params.iter().find(|p| p.name.name == "iter").unwrap();
+    let iter = f.params.iter().find(|p| p.name.name == "pick").unwrap();
     let Type::Fn { deductions: Some(group), ret, .. } = &iter.ty else {
         panic!("expected a fn type with a contract: {:?}", iter.ty)
     };
@@ -2853,8 +2913,8 @@ fn a_struct_literal_parses_inside_parentheses_in_a_condition() {
 }
 
 /// [struct-lit-shorthand] `P { x, y: e }`: a bare field name after a type
-/// name is `x: x`; a bare `{ x }` is an error [col-no-literal] (checker data,
-/// `salvo-core/tests/check/syntax/`).
+/// name is `x: x`; a bare `{ x }` is a block whose value is `x` [expr-block]
+/// (checker data, `salvo-core/tests/check/syntax/`).
 #[test]
 fn a_struct_literal_field_may_be_written_by_its_name_alone() {
     use salvo_syntax::ast::{Expr, Item, Stmt, StructLitFieldKind};
@@ -3455,8 +3515,8 @@ fn a_qualifier_may_stand_before_a_literal_type() {
 
 /// [comptime-inline] [comptime-fields] A binder's type spliced into a type
 /// position is bracketed, `[field.type]` (the CLI design record §13 (B), user decision
-/// 2026-10-20): in a `let`, a call's and a type's arguments, under `?` and
-/// `[]`, after a qualifier, and as a struct literal's head. Each is the ref
+/// 2026-10-20): in a `let`, a call's and a type's arguments, as an array's
+/// element, after a qualifier, and as a struct literal's head. Each is the ref
 /// named `field.type` the expansion substitutes, its span covering the
 /// brackets.
 #[test]
@@ -3467,7 +3527,7 @@ fn a_binder_type_is_spliced_in_brackets() {
                   let a: [field.type] = v.[field]\n        \
                   let b = take<[field.type]>(a)\n        \
                   let c: List<[field.type]?> = List()\n        \
-                  let d: Mut [field.type][] = make()\n        \
+                  let d: Array<Mut [field.type]> = make()\n        \
                   let e = [field.type] { x: 1 }\n    \
                   }\n    \
                   return 0\n}\n";
@@ -3672,4 +3732,103 @@ fn a_list_for_head_is_spelled_with_a_spread() {
     // A statement head after `{` is a block, not a literal.
     let block = salvo_syntax::parse_module("comptime fn f<T is Struct>(t: T) -> Int {\n    let g = () -> { [for p in T.fields] { h() }\n        return 1 }\n    return 0\n}\n");
     assert!(block.1.iter().all(|d| d.id != Some("comptime-list-for:needs-spread")), "{:?}", block.1);
+}
+
+// [proj-type] [proj-root-slot] A root that may be one of several places
+// names them with `|`: a projection's roots (a slot beside a place too),
+// and a struct root, a union of the places' names, beside the struct's
+// other roots. A comma between a projection's roots is refused.
+#[test]
+fn one_of_roots_are_separated_by_a_bar() {
+    use salvo_syntax::ast::{Item, Type};
+    let src = "fn f<T>(xs: Mut List<T in ?r>, squad: List<T>, t: Str, s: Str) -> T in (?r | squad) {\n    let p: Pair<Int, Int>(t | s, s) = make()\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(src);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let Some(Item::Fn(f)) = module.items.first() else { panic!("a fn") };
+    let Some(Type::Named { qualifiers, .. }) = &f.return_type else { panic!("a named result") };
+    let roots: Vec<&str> = qualifiers[0].from.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(roots, vec![format!("{}r", salvo_syntax::roots::SLOT_PREFIX).as_str(), "squad"]);
+    let printed = salvo_syntax::fmt::format(src).expect("formats");
+    assert!(printed.contains("-> T in (?r | squad)"), "{printed}");
+    assert!(printed.contains("Pair<Int, Int>(t | s, s)"), "{printed}");
+    let (_, diagnostics) = salvo_syntax::parse_module("fn f(xs: List<Str>, ys: List<Str>) -> (Str in (xs, ys))? {}\n");
+    assert_eq!(diagnostics.iter().map(|d| d.id).collect::<Vec<_>>(), vec![Some("proj-type:roots-comma")]);
+    for root in ["t | ?r", "?r | t", "t | None", "t, None | t"] {
+        let (_, diagnostics) = salvo_syntax::parse_module(&format!("fn f(t: Str) -> None {{\n    let p: Two({root}) = make()\n}}\n"));
+        assert!(diagnostics.iter().any(|d| d.id == Some("proj-root-slot:one-of-not-a-place")), "{root}: {diagnostics:?}");
+    }
+}
+
+/// [diag-parse-scope] A declaration the parser cannot build is recorded with
+/// the text recovery skipped and the names declared there, the last segment
+/// of a dotted one; the declarations around it parse as usual.
+#[test]
+fn a_dropped_declaration_records_its_names() {
+    let source = "fn before() {\n}\n\nstruct P {\n    y: = 3,\n}\n\nfn Json.to_str(j: Int -> Str {\n}\n\nfn after() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    assert!(diagnostics.iter().any(|d| d.is_error()));
+    let names: Vec<&str> = module.dropped.iter().flat_map(|d| d.names.iter().map(String::as_str)).collect();
+    assert_eq!(names, ["P", "to_str"], "{:?}", module.dropped);
+    let p = &module.dropped[0];
+    assert_eq!(&source[p.span.start as usize..p.span.start as usize + 8], "struct P");
+    let kept: Vec<String> = module
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            salvo_syntax::ast::Item::Fn(f) => Some(f.name.name.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept, ["before", "after"]);
+}
+
+/// [diag-parse-scope] A struct that does not parse is skipped to its closing
+/// brace: an attached fn after the broken field is not read as a top-level
+/// fn, and the brace is no stray item of its own.
+#[test]
+fn a_dropped_struct_keeps_its_members() {
+    let source = "struct P {\n    x: = 1,\n\n    fn get(p: P) -> Int {\n        return p.x\n    }\n}\n\nfn after() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(source);
+    assert_eq!(diagnostics.iter().filter(|d| d.is_error()).count(), 1, "{diagnostics:?}");
+    assert_eq!(module.items.len(), 1);
+    assert!(matches!(&module.items[0], salvo_syntax::ast::Item::Fn(f) if f.name.name == "after"));
+    assert_eq!(module.dropped.len(), 1);
+    assert_eq!(module.dropped[0].names, ["P", "get"]);
+    assert!(!module.dropped[0].import);
+}
+
+/// [diag-parse-scope] Recovery from a broken declaration ends at the brace
+/// closing it, or, with that brace missing, before the next declaration
+/// written at the start of a line: an unclosed struct does not swallow the
+/// declarations after it, a broken one last in a namespace leaves the
+/// namespace's `}` to it, and the next declaration keeps its modifiers.
+#[test]
+fn recovery_from_a_broken_declaration_ends_at_its_own_close() {
+    let fn_names = |module: &salvo_syntax::ast::Module| -> Vec<String> {
+        module
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                salvo_syntax::ast::Item::Fn(f) => Some(format!("{}{}", if f.exported { "export " } else { "" }, f.name.name)),
+                salvo_syntax::ast::Item::Struct(s) => Some(format!("struct {}", s.name.name)),
+                _ => None,
+            })
+            .collect()
+    };
+    let errors = |d: &[salvo_syntax::Diagnostic]| d.iter().filter(|d| d.is_error()).count();
+    let unclosed = "struct P {\n    x: Int,\n\nstruct Q {\n    y: Int\n}\n\nfn typed() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(unclosed);
+    assert_eq!(errors(&diagnostics), 1, "{diagnostics:?}");
+    assert_eq!(fn_names(&module), ["struct Q", "typed"]);
+    assert_eq!(module.dropped[0].names, ["P"]);
+
+    let modifiers = "struct P {\n    x: = 1,\n}\nexport fn g() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(modifiers);
+    assert_eq!(errors(&diagnostics), 1, "{diagnostics:?}");
+    assert_eq!(fn_names(&module), ["export g"]);
+
+    let nested = "namespace N {\n    fn a() {\n    }\n\n    struct P {\n        x: = 1,\n    }\n}\n\nfn after() {\n}\n";
+    let (module, diagnostics) = salvo_syntax::parse_module(nested);
+    assert_eq!(errors(&diagnostics), 1, "{diagnostics:?}");
+    assert!(fn_names(&module).contains(&"after".to_string()), "{:?}", fn_names(&module));
 }

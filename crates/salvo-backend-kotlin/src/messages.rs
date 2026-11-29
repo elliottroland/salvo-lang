@@ -96,6 +96,10 @@ salvo_syntax::messages! {
     );
 
     // [kt-ir]
+    /// A value of a type no Kotlin spelling exists for.
+    kt_ir_unrenderable_type = "kt-ir:unrenderable-type" (ty: &dyn std::fmt::Display) => format!(
+        "a value of type `{ty}` reached kotlin code generation"
+    );
     /// An IR node the builder left unsupported.
     kt_ir_unsupported_node = "kt-ir:unsupported-node" (what: &dyn std::fmt::Display) => format!(
         "unsupported IR node: {what}"
@@ -115,6 +119,17 @@ salvo_syntax::messages! {
     kt_monitor_several_plain_faces = "kt-monitor:several-plain-faces" (handler: &dyn std::fmt::Display) => format!(
         "handler `{handler}` implements several plain effects, and a shared instance behind several faces is not \
          supported yet"
+    );
+
+    // [kt-derived-names]
+    /// A type named like the host interface of an effect of its module.
+    kt_derived_names_platform_interface = "kt-derived-names:platform-interface" (ty: &dyn std::fmt::Display, effect: &dyn std::fmt::Display) => format!(
+        "`{ty}` is the name of the interface Kotlin generates for the host to implement effect \
+         `{effect}`'s platform handlers, in the same package: rename the type"
+    );
+    /// A type named like its file's facade class.
+    kt_derived_names_file_facade = "kt-derived-names:file-facade" (ty: &dyn std::fmt::Display, file: &dyn std::fmt::Display) => format!(
+        "`{ty}` is the name of the class Kotlin compiles `{file}`'s top-level functions into: rename the type"
     );
 
     // [kt-platform-factory]

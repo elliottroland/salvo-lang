@@ -111,9 +111,52 @@ async function restartClient(): Promise<void> {
   await restarting;
 }
 
+/** Shift+Enter: on a line that is only `//`, starts another `// ` line, so a
+ * comment block can hold a blank line where Enter would end it
+ * [lsp-comment-end]. Anywhere else it is Enter, comment continuation and
+ * indentation included. */
+async function shiftEnter(): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) {
+    return;
+  }
+  const blanks = editor.selections.map((selection) => {
+    const line = editor.document.lineAt(selection.active.line);
+    const match = /^(\s*)\/\/\s*$/.exec(line.text);
+    const slashesEnd = match ? match[1].length + 2 : 0;
+    return match && selection.isEmpty && selection.active.character >= slashesEnd
+      ? { line, indent: match[1], slashesEnd }
+      : undefined;
+  });
+  if (blanks.some((blank) => blank === undefined)) {
+    await vscode.commands.executeCommand("type", { text: "\n" });
+    return;
+  }
+  // One new line per `//` line, however many cursors sit on it.
+  const lines = [...new Map(blanks.map((blank) => [blank!.line.lineNumber, blank!])).values()].sort(
+    (a, b) => a.line.lineNumber - b.line.lineNumber,
+  );
+  const done = await editor.edit((edit) => {
+    for (const { line, indent, slashesEnd } of lines) {
+      edit.replace(
+        new vscode.Range(line.lineNumber, slashesEnd, line.lineNumber, line.text.length),
+        `\n${indent}// `,
+      );
+    }
+  });
+  if (done) {
+    // Each new line above shifts the ones below it down by one.
+    editor.selections = lines.map(({ line, indent }, i) => {
+      const at = new vscode.Position(line.lineNumber + i + 1, indent.length + 3);
+      return new vscode.Selection(at, at);
+    });
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   context.subscriptions.push(
     vscode.commands.registerCommand("salvo.restartServer", restartClient),
+    vscode.commands.registerCommand("salvo.shiftEnter", shiftEnter),
     // Repoint automatically when the configuration changes.
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (

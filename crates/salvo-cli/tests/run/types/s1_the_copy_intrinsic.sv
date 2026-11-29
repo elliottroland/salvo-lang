@@ -138,12 +138,12 @@ fn main() [use] {
     use StdConsole()
     let xs: List<Mut Counter> = List(Mut Counter { n: 1 })
     let ys = copy(xs)
-    let e = at(xs, 0) ?: unreachable!()
+    let e = get(xs, 0) ?: unreachable!()
     e.n = 5
     println("${(get(xs, 0) ?: unreachable!()).n} ${(get(ys, 0) ?: unreachable!()).n}")
     let ls = Mut List(Mut List(1))
     let ms = copy(ls)
-    add(at(ls, 0) ?: unreachable!(), 2)
+    add(get(ls, 0) ?: unreachable!(), 2)
     println("${size(get(ls, 0) ?: unreachable!())} ${size(get(ms, 0) ?: unreachable!())}")
 }
 //= stdout
@@ -262,7 +262,7 @@ fn eq<T>(a: Bag<T>, b: Bag<T>, ?Eq<T>) [] -> Bool => a, b {
     return true
 }
 
-fn contains_eq<T>(xs: proj List<T>, x: proj T, ?Eq<T>) [] -> Bool => xs, x {
+fn contains_eq<T>(xs: List<T> in ?root, x: T, ?Eq<T>) [] -> Bool => xs, x {
     for y in xs {
         if eq(x, y) {
             return true
@@ -341,7 +341,7 @@ fn main() [use] -> None {
 
 // [struct-slot] [cmp-binder] A struct with a fn slot, run on Rust: a
 // captured binder is a trailing reference parameter, which counts against
-// lifetime elision for `top`'s `proj(r)` return [proj-readonly-return].
+// lifetime elision for `top`'s `in r` return [proj-readonly-return].
 //--- struct_slot
 
 struct Ranked<T>(?cmp: (T, T) -> Int) canbe Mut {
@@ -364,7 +364,7 @@ fn push<T>(r: Mut Ranked<T>(?cmp), x: T) [] -> None => r: Mut, !x {
     insert_at(r.items, i, x)
 }
 
-fn top<T>(r: Ranked<T>(?cmp)) [] -> (proj(r) T)? => r {
+fn top<T>(r: Ranked<T>(?cmp)) [] -> (T in r)? => r {
     return get(r.items, 0)
 }
 

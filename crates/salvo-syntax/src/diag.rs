@@ -13,6 +13,10 @@ pub enum Severity {
     /// kind, so tests can assert it, and shown as a warning everywhere it is
     /// rendered (the CLI, the language server): it never fails a build.
     Type,
+    /// [proj-query] What a `proj?(place)` reports: the roots of the place's
+    /// value and whether each is live. Its own kind, like `Type`, and shown
+    /// as a warning everywhere.
+    Proj,
 }
 
 #[derive(Clone, Debug)]
@@ -63,8 +67,8 @@ pub fn ids_shown() -> bool {
 pub fn severity_label(severity: Severity, id: Option<&str>) -> String {
     let sev = match severity {
         Severity::Error => "error",
-        // [type-query] A type report renders as a warning.
-        Severity::Warning | Severity::Type => "warning",
+        // [type-query] [proj-query] A type or proj report renders as a warning.
+        Severity::Warning | Severity::Type | Severity::Proj => "warning",
     };
     match id.filter(|_| ids_shown()) {
         Some(id) => format!("{sev}[{id}]"),

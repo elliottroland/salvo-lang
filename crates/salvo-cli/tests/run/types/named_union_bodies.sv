@@ -11,7 +11,7 @@ export struct Square : ToStr<self> by auto { side: Int }
 export type Shape = Circle | Square : Ordered<self> by auto, ToStr<self> {
     fn to_str(value: Shape) -> Str by auto
 
-    fn area(shape: proj Shape) -> Int {
+    fn area(shape: Shape in ?root) -> Int {
         return when shape {
             is Circle { 3 * shape.r * shape.r }
             is Square { shape.side * shape.side }
@@ -60,7 +60,7 @@ namespace Shapes {
     struct Sq { side: Int }
     struct Ci { r: Int }
     type Shape = Shapes.Sq | Shapes.Ci {
-        fn area(s: proj Shapes.Shape) -> Int {
+        fn area(s: Shapes.Shape in ?root) -> Int {
             return when s {
                 is .Sq { s.side * s.side }
                 is .Ci { 3 * s.r * s.r }
@@ -79,13 +79,13 @@ type Opt<T> = Some<T> | Nothing {
 }
 
 type MaybeA = A? {
-    fn x_or(m: proj MaybeA, d: Int) -> Int {
+    fn x_or(m: MaybeA in ?root, d: Int) -> Int {
         return m?.x ?: d
     }
 }
 
 type SI = Str | Int {
-    fn describe(v: proj SI) -> Str {
+    fn describe(v: SI in ?root) -> Str {
         return when v {
             is Str { "s" }
             is Int { "i" }

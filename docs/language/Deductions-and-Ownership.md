@@ -58,7 +58,7 @@ that one Salvo program behaves the same on both backends, and they are
 checked on both.
 
 A function can also hand back a **borrow** of its argument rather than a
-copy. That is a *projection*, written `proj(x)` on the return type, and it is
+copy. That is a *projection*, written `in x` on the return type, and it is
 how std reads an element out of a list without copying it:
 
 ```salvo
@@ -79,10 +79,11 @@ a function that mutates a list may make a claim like `NonEmpty` false, so the
 clause says which claims survive the call.
 
 The rest of the page is the detail, in this order: the deduction clause and
-its entries; the defaults and how they are checked; moves; projections;
-shared fate and `copy`; field-precise mutation; and what `copy` costs on each
-backend. Handles you can write *through* (a mutable element of a list) have
-their own page, [Mutable handles](Mutable-Handles.md).
+its entries; the defaults and how they are checked; moves; shared fate and
+`copy`; field-precise mutation; and what `copy` costs on each backend.
+Projections, the borrows a function hands back and the values that hold
+them (a mutable element of a list you can write through included), have
+their own page, [Projections](Projections.md).
 
 ## Deductions
 
@@ -120,13 +121,13 @@ fn take_head<T>(list: Mut NonEmpty List<T>) -> T => list: Mut
 | `=> list: None` | exhaustive and empty: every qualifier stripped |
 | `=> list: -NonEmpty` | **delta**: drops `NonEmpty`, leaves everything else intact |
 | `=> list: +Sorted Mut` | exhaustive, and `Sorted` is **re-established by this function**, only in the file that declares it |
-| `=> .items: proj(list)` | the result's field `items` projects `list` (see [Projections](#projections-borrowing-without-copying)) |
-| `=> v.items: proj(other)` | the call re-points the parameter `v`'s field to project `other` |
+| `=> .items: in list` | the result's field `items` projects `list` (see [Projections](Projections.md#in-a-struct)) |
+| `=> v.items: in other` | the call re-points the parameter `v`'s field to project `other` |
 | `=>[keep] !t` | a group: these entries are about the fn-typed parameter `keep` (its own parameter `t` named in its type, `keep: (t: T) -> Bool`) |
 
 One projection statement is *not* a clause entry: a result that is owned but
-**holds** borrows somewhere inside says so after the return type,
-`-> T holds proj(list)` (see [Projections](#projections-borrowing-without-copying)).
+**holds** borrows names their root on the position that holds them,
+`-> Mut List<T in list>` (see [Projections](Projections.md#in-a-list)).
 
 ### Mutation and qualifiers
 
@@ -371,8 +372,8 @@ back when the body returns it owned: `=> x` with `return x` is a compile-time
 error.
 
 The way to give a caller access to a parameter's data *without* moving it is
-to return a **projection** of it, `-> proj(x) T`, which is a borrow,
-described next. This is purely a constraint of the Rust backend (the Kotlin
+to return a **projection** of it, `-> T in x`, which is a borrow (see
+[Projections](Projections.md#naming-the-root)). This is purely a constraint of the Rust backend (the Kotlin
 backend ignores deductions, since everything is a garbage-collected reference
 on the JVM), but one Salvo codebase must compile to both, so the checker
 enforces the stricter contract everywhere.
@@ -398,7 +399,11 @@ A parameter is a **constant binding**: `n = n + 1` inside a function is an
 error, whatever `n`'s type. Bind a local (`let next = n + 1`) instead. To
 change what the caller holds, assign a *field* of the parameter
 (`h.tags = …`), which is what
-[Which field a call mutates](#which-field-a-call-mutates) describes.
+[Which field a call mutates](#which-field-a-call-mutates) describes. A
+lambda's parameters are constant bindings too: `(x) -> { x = other }` is
+the same error. A local says the same thing of itself by being declared
+with `const` rather than `let`
+([Constant bindings](Qualifiers.md#constant-bindings-const)).
 
 ## Projections: borrowing without copying
 
@@ -410,187 +415,14 @@ behind it is that **a copy never happens without the program opting in**:
 `copy(x)` where you want one, a `_to` function that fills a destination you
 provide, and nothing else.
 
-### A projected value
-
-`proj(p) T` on a result says the value *is* a borrow of the parameter `p`: an
-element of it, a field, the whole of it. In Rust terms it is a returned
-`&'p T`. It may appear wherever a type does: the whole result
-(`-> proj(xs) Person`), a nullable (`-> (proj(list) T)?`), a union arm
-(`-> Emitted (proj(p) T) | Finished`), a tuple element. Several sources are
-written together, and a projection joined across branches is of all of them:
-
-```salvo
-fn either(a: List<Int>, b: List<Int>, flag: Bool) -> proj(a, b) List<Int> {
-    if flag { return a }
-    return b
-}
-```
-
-These rules follow from "it is a borrow":
-
-- **It is read-only, whatever its `Mut` says.** `proj Mut X` is a legal type
-  (the value came out of a mutable slot), but a `proj` value never satisfies a
-  `Mut` position: `Mut X` is usable where `proj Mut X` is expected, not the
-  reverse. `copy(x)` is the way out, and yields a `Mut X` of your own; a value
-  you can write through in place is a *handle*, `ref(c) Mut X`, minted by `at`
-  ([Mutable handles](Mutable-Handles.md)). For the same reason a *parameter*
-  cannot be written `proj Mut X` (the `proj` promises to accept borrows and
-  the `Mut` refuses every one of them), and the compiler says so at the
-  declaration; write `proj X` (which accepts `proj Mut X` arguments) or
-  `Mut X`.
-- **It shares fate with its source.** The caller's result is linked to the
-  argument: mutating or moving the source poisons the projection, and moving
-  the projection itself needs `copy`. A Copy scalar is excepted: an `Int` read
-  out of a list is the number itself on both backends, so it moves for free.
-- **A variable holding one stays a borrow.** `let k = get(xs, 0)` is a
-  `proj Str?`, so assigning it an owned value later (`k = up(k)`) is an error.
-  Decide where the variable is declared, and write `let k = copy(get(xs, 0))`
-  for one you will reassign. Handing an owned value *to* a `proj` parameter
-  needs nothing; only a variable has to be one or the other.
-- **The body must deliver it.** Every value the function returns must derive
-  from a named source (a projection, element or alias of it) or be `None`; a
-  source must be a kept parameter.
-
-### `proj` is part of the type
-
-A projected value's type says so (`proj Str`, `Mut List<proj Str>`,
-`Emitted (proj Str) | Finished`) in diagnostics, on hover, and through
-generics: matching `Emitted T` against an `Emitted (proj Str)` binds
-`T = proj Str`. An owned value satisfies a projected position (it can do
-strictly more), never the reverse, and the projection is never dropped
-silently.
-
-What a projection may be *passed to* follows from what the callee does with
-the parameter:
-
-* A callee that only reads a kept, non-`Mut` parameter accepts a top-level
-  projection even where the parameter is written owned: a borrow read in
-  place is indistinguishable from the value.
-* A callee that **consumes** the parameter, **mutates** it, or expects the
-  projection **nested** inside the type (a union arm, a type argument, where
-  the two are genuinely different types in Rust) refuses it, with an error
-  naming which of the three stood in the way and the remedies (write the
-  `proj`, or pass `copy(...)`).
-* The one exception is Copy scalars: `proj Int` *is* `Int`, since the number is
-  the value itself on both backends.
-
-In overloading, an owned position beats a projected one, the way one arm
-beats its union: `proj` accepts more, so it says less.
-
-A projection of a union, `proj (A | B)`, is matched by a `when` arm by arm,
-and each arm is still a projection (`proj A` inside `is A`), so a borrowed
-union is taken apart without copying (see
-[A borrowed subject](Control-Flow.md#a-borrowed-subject)).
-
-### A view: an owned value that holds borrows
-
-A struct may declare fields as `proj`, written without a source. The struct
-says *that* it projects, and each literal says *what*:
-
-```salvo
-struct ListIter<T> : Next<self, proj T> canbe Mut {
-    items: proj List<T>,   // borrows the list it walks
-    at: Int                // its own position
-}
-
-fn iter<T>(list: List<T>) -> Mut ListIter<T> {
-    return Mut ListIter<T> { items: list, at: 0 }
-}
-```
-
-Such a struct is an ordinary owned object: its `Mut` is real (a pass is
-advanced in place), its non-`proj` fields are its own, and it may be moved,
-stored, or passed on. What it may not do is outlive what it borrows. The
-compiler tracks this as shared fate too: `let p = iter(xs)` links `p` to `xs`,
-so `xs` cannot be moved or mutated while `p` is alive.
-
-Nothing had to be written on `iter` for that, because **a result that can
-hold a borrow lends every kept parameter** (Copy scalars aside, since they are
-copied in): `iter` has one, `list`. Where that is too much (a function taking
-two lists whose result borrows only one), the signature says which, after the
-type: `-> T holds proj(list)` reads "the result is a `T`, and it holds a
-borrow of `list` somewhere inside". The two forms are a pair, one word each:
-`proj(x) T` says the value **is** a borrow of `x`, and `T holds proj(x)` says
-it *holds* one. The same form sits on a fn type's own return
-(`?iter: (c: C) -> Mut It holds proj(c)`), and the per-field alternative
-stays in the clause, `=> .items: proj(list)`.
-
-* A written entry must name every lend the body performs; it may name more (a
-  generic body lends through opacity the analysis cannot see).
-* Returning a view rooted in a *local* is an error: the local dies with the
-  call.
-* The body is never consulted for the lends a caller sees: they are the
-  signature's, and the body is only checked against them.
-
-### Containers of borrows
-
-A container can hold borrows too: `List<proj T>` is a list of projected
-elements, and it is what
-[`filter`](../../lib/std/core/seq.sv#fn-filter) returns:
-
-```salvo
-fn filter<It, T>(it: Mut It, keep: (T) -> Bool, ?Next<It, T>) -> Mut List<proj T> holds proj(it) => it: Mut, keep
-```
-
-The result holds borrows of whatever the iterator walks (nothing is copied),
-and it lives no longer than the source. For a list of your own,
-`filter_to(dest, it, keep)` copies each kept element into `dest`, and it says
-so twice: in its `_to` name, and in the `?copy` implicit it takes so that the
-copy is the element type's own.
-
-### A view of a temporary
-
-A view's source must outlive it, so binding, returning or storing a view of a
-temporary is an error: `let p = iter(List(1, 2))` dies at the end of its
-statement (the diagnostic says to `let` the list first). *Using* one within
-the statement is fine (`map(iter(List(1, 2)), f)`, `for x in iter(List(1, 2))`):
-the temporary lives that long on both backends.
-
-### A capturing lambda is a view
-
-A lambda's body can hand out projections rooted in a *capture*:
-`indices.map((i) -> (all.get(i) ?: unreachable!()))` returns elements of
-`all`, and no function type can say so (`proj(…)` names parameters, and
-captures have no name). So the closure itself carries the fact: it holds a
-borrow of every non-Copy variable it reads from the enclosing scope, exactly
-as a struct holds its `proj` fields. Binding the lambda links it to those
-variables, a call result built from the lambda is linked through it, and
-moving or mutating a captured variable poisons the closure, the same
-discipline every view lives under.
-
-* A lambda that captures nothing holds nothing (`map(p, (w) -> w)` binds
-  freely).
-* A Copy scalar capture is the value itself.
-* A capture the body *consumes* is owned by the closure rather than borrowed:
-  that is the lambda that becomes `once` (see
-  [`once` values](#once-values)).
-
-### Iterators borrow
-
-An iterator struct that walks data declares `: Next<self, proj T>`, and its
-`next` returns `Emitted (proj(p) T) | Finished`: the element is a borrow of
-the iterator, which borrows the source. A generator (a countdown, a random
-stream) declares `: Next<self, T>` and emits owned values. The two must agree:
-an obligation at `proj T` with an owning `next`, or the reverse, is an error.
-Reading combinators accept both. An `iter fn`'s generated struct borrows its
-parameters the same way (`list: proj List<T>`), so nothing is copied at the
-mint; an `iter fn` that wants a snapshot writes `copy(...)` in a `state`
-initializer. [Iterators](Iterators.md) has the whole protocol.
-
-### Re-pointing
-
-A mutable view may be made to project something else. A function that does
-so says which field and from what, `=> v: Mut, v.items: proj(other)`, and the
-caller's variable at `v` becomes linked to `other` from the call on.
-
-### What Rust makes of it
-
-A projected value is `&T` (or `Option<&T>`, `Union2<&T, Finished>`); a view
-struct carries a lifetime (`ListIter<'s, T>`), and a lent parameter ties it
-(`iter<'a, T>(list: &'a Vec<T>) -> ListIter<'a, T>` when elision cannot);
-`List<proj T>` is `Vec<&T>`. Kotlin, where everything is a reference already,
-changes nothing: the rules are what keep the two backends printing the same
-thing.
+A projection is a deduction fact as much as a type: a result that projects a
+parameter keeps that parameter (a return under a projection is a borrow, not
+a move), and the caller's result shares fate with the argument, so changing
+the argument's shape or moving it poisons the result, and moving the
+result itself needs `copy`. Everything else about projections, from reading
+and writing through them to the values that hold them (iterators, views,
+lists of borrows, capturing lambdas) and what each backend makes of them, is
+[Projections](Projections.md).
 
 ## Shared fate and `copy`
 
@@ -654,21 +486,23 @@ add(zs, 6)           // fine, and ys is untouched
 
 The escape hatch is one word: the standard library's
 [`copy`](../../lib/std/core/basic.sv#fn-copy) duplicates a value, leaving the
-source untouched and producing a fresh value with no links. Its parameter
-says `proj T` because a projection is exactly what `copy` is *for*, and an
-owned value satisfies a projected position too, so `copy` of anything works.
-The result is un-projected one level with the rest kept: `copy` of a
-`proj Mut Str` is a `Mut Str` of your own.
+source untouched and producing a fresh value with no links (except a
+copy of a view, which is in the view's roots, since it holds the same
+borrows: see [Projections](Projections.md)). Its parameter
+says `T in ?root` because a projection is exactly what `copy` is *for*,
+and an owned value fits a root slot too (its `root` is then `None`), so
+`copy` of anything works. The slot takes one level off what it is given,
+the rest kept: `copy` of a `Mut Str in xs` is a `Mut Str` of your own.
 
 ```salvo
-fn copy<T>(value: proj T) -> T => value   // intrinsic: each backend implements it
+fn copy<T>(value: T in ?root) -> T => value   // intrinsic: each backend implements it
 ```
 
 Here is the discipline at work, together with the deduction contract. With a
 *written* entry that keeps `persons`, moving a derived value out is an error:
 
 ```salvo
-fn longest_name(persons: Person[]) -> Str => persons {
+fn longest_name(persons: Array<Person>) -> Str => persons {
     let longest = ""
     for person in persons {                       // `person` derived from `persons`
         if longest.size() < person.name.size() {
@@ -694,7 +528,7 @@ the argument moves in, the loop iterates by value, the field moves out, the
 result moves up):
 
 ```salvo
-fn longest_name(persons: Person[]) -> Str => !persons {   // persons is moved
+fn longest_name(persons: Array<Person>) -> Str => !persons {   // persons is moved
     let longest = ""
     for person in persons {
         if longest.size() < person.name.size() {
@@ -793,11 +627,11 @@ both parameters move, or `f(a, size(a))`, are errors at the second argument
 
 - **Values from calls are independent, unless they project.** `copy(x)` and
   most function results carry no links. A function that returns a
-  *projection* of a kept parameter (`fn first<T>(list: List<T>) -> proj(list) T?`),
+  *projection* of a kept parameter (`fn first<T>(list: List<T>) -> (T in list)?`),
   or a value that *holds* one (an iterator over a list), hands the caller
   something that shares fate with the argument: mutating the collection
   poisons it, and moving it out needs `copy`. See
-  [Projections](#projections-borrowing-without-copying); on the Rust backend
+  [Projections](Projections.md); on the Rust backend
   these are real borrows, which is what makes the standard library's `first`,
   `get`, `iter` and `filter` zero-copy.
 - **The analysis is flow-aware**, like consumption: links merge across
@@ -891,14 +725,16 @@ println("${size(rings)}")          // fine: the call touched `.hp`, not `.rings`
 |---|---|---|
 | `=> e: Mut` | mutated somewhere in `e` | falls, as does everything derived from `e` |
 | `=> e.hp: Mut` | the mutation lands on that field alone | a value derived from a *different* field survives |
-| `=> e.rings: Mut` | the field's *contents* change | a handle to that list **survives**; an element read out of it falls |
+| `=> e.rings: Mut` | the field's *contents* change | falls, the list and an element read out of it alike |
 | `=> !e.rings` | the field itself is **replaced** | falls |
 
-The difference between the last two is storage identity, and it decides what
-survives. After a call that only changes the *contents* of `e.rings`, a handle
-to that list is still a handle to that list (`let rings = e.rings` keeps
-working, and sees the change), while a value read *out* of it, an element,
-does not, because an element may be gone.
+Both of the last two end what was derived from `e.rings`: a call that writes a
+field through its owner ends every view of that field, whether it changes the
+list in place or replaces it, as `add(e.rings, r)` written in the caller does.
+What the entry buys is the other fields: a view of another field of `e`
+survives either call. The difference between the two is what the
+callee may do (change the list, or put another in its place), which the body
+is checked against.
 
 A written field entry is checked against the body, since every caller's
 precision rests on it: a function claiming `=> e.hp: Mut` that also assigns
@@ -912,9 +748,9 @@ This is also what lets a **qualifier hold about a field**:
 branch, it survives a call that only touches `h.n`, and it falls the moment
 `h.tags` itself is mutated.
 
-For the handles this precision exists to protect (mutable elements, the
-`update` family, proven-disjoint pairs and handles that share a container),
-see [Mutable handles and aliasing](Mutable-Handles.md).
+For the projections this precision exists to protect (mutable elements,
+`update`, proven-disjoint pairs and projections that share a root), see
+[Projections](Projections.md#two-projections-at-once).
 
 ## Copy semantics per backend
 

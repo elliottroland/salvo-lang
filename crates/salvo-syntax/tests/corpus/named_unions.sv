@@ -16,7 +16,7 @@ qualifier Grown<T> for T
 export type Shape = Circle | Square : ToStr<self> {
     fn to_str(value: Shape) -> Str by auto
 
-    fn area(shape: proj Shape) -> Int {
+    fn area(shape: Shape in ?root) -> Int {
         return when shape {
             is Circle {
                 3 * shape.radius * shape.radius

@@ -32,13 +32,20 @@ pub(crate) fn compute(decls: &HashMap<DeclId, &Decl>) -> HashMap<DeclId, HashSet
             _ => None,
         })
         .collect();
+    let all: HashMap<&DeclId, &FnDecl> = decls
+        .iter()
+        .filter_map(|(id, d)| match d {
+            Decl::Fn(f) => Some((id, f)),
+            _ => None,
+        })
+        .collect();
     let mut summaries: HashMap<DeclId, Summary> = HashMap::new();
     for (id, f) in &fns {
         let generics: HashSet<String> = f.type_params.iter().filter(|t| !t.effect).map(|t| t.name.clone()).collect();
         if generics.is_empty() {
             continue;
         }
-        summaries.insert((*id).clone(), summarize(f, &generics, &fns));
+        summaries.insert((*id).clone(), summarize(f, &generics, &fns, &all));
     }
     let mut out: HashMap<DeclId, HashSet<String>> = HashMap::new();
     loop {
@@ -65,7 +72,7 @@ pub(crate) fn compute(decls: &HashMap<DeclId, &Decl>) -> HashMap<DeclId, HashSet
     out
 }
 
-fn summarize(f: &FnDecl, generics: &HashSet<String>, fns: &HashMap<&DeclId, &FnDecl>) -> Summary {
+fn summarize(f: &FnDecl, generics: &HashSet<String>, fns: &HashMap<&DeclId, &FnDecl>, all: &HashMap<&DeclId, &FnDecl>) -> Summary {
     let mut f = f.clone();
     // Every local's type, for a capture's.
     let mut locals: HashMap<String, Ty> = f.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect();
@@ -100,9 +107,20 @@ fn summarize(f: &FnDecl, generics: &HashSet<String>, fns: &HashMap<&DeclId, &FnD
                 stored.extend(fields.iter().filter(|(_, v)| matches!(v.kind, ExprKind::Lambda { .. })).map(|(_, v)| v.clone()));
             }
             ExprKind::Call { target: FnRef::Decl(id), args, .. } => {
-                if let Some(callee) = fns.get(id) {
+                // A lambda at a bare type variable is stored as the `Arc`
+                // the variable is instantiated at, whatever the callee.
+                if let Some(callee) = all.get(id) {
                     for (p, a) in callee.params.iter().zip(args) {
-                        if p.mode == PassMode::Moved && matches!(p.ty.strip_quals(), Ty::Fn { .. }) && matches!(a.kind, ExprKind::Lambda { .. }) {
+                        if matches!(p.ty.strip_quals(), Ty::Var(_)) && matches!(a.ty.strip_quals(), Ty::Fn { .. }) && matches!(a.kind, ExprKind::Lambda { .. }) {
+                            stored.push(a.clone());
+                        }
+                    }
+                }
+                if let Some(callee) = fns.get(id) {
+                    // A fn returning a fn parameter takes them all owned.
+                    let keeps_all = matches!(callee.ret.strip_quals(), Ty::Fn { .. }) && super::decls::returns_a_fn_param(callee);
+                    for (p, a) in callee.params.iter().zip(args) {
+                        if (p.mode == PassMode::Moved || keeps_all) && matches!(p.ty.strip_quals(), Ty::Fn { .. }) && matches!(a.kind, ExprKind::Lambda { .. }) {
                             stored.push(a.clone());
                         }
                     }
@@ -135,12 +153,12 @@ fn summarize(f: &FnDecl, generics: &HashSet<String>, fns: &HashMap<&DeclId, &FnD
 /// Adds to `out` every one of `generics` that `t` mentions.
 fn mentions(t: &Ty, generics: &HashSet<String>, out: &mut HashSet<String>) {
     match t {
-        Ty::Var(v) => {
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } => {
             if generics.contains(&v.to_string()) {
                 out.insert(v.to_string());
             }
         }
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             if args.is_empty() && generics.contains(&name.to_string()) {
                 out.insert(name.to_string());
             }
@@ -161,6 +179,7 @@ fn mentions(t: &Ty, generics: &HashSet<String>, out: &mut HashSet<String>) {
             }
             mentions(ret, generics, out);
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => {},
         _ => {}
     }
 }

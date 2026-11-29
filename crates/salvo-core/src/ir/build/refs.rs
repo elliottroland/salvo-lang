@@ -1,7 +1,7 @@
-//! [ref-handle] [ir-types] Which container a `ref` handle is a position in,
+//! [proj-handle] [ir-types] Which container a `ref` handle is a position in,
 //! kept on the type: every `ref` qualifier in the IR carries the
-//! **container's storage type** as its one argument (`ref(League) Mut
-//! Player`). The checker's types drop the source (a `ref(c)`'s `c` is a fact
+//! **container's storage type** as its one argument (`Mut Player in
+//! league` carries `League`). The checker's types drop the source (an `in c`'s `c` is a fact
 //! about the value, carried by its fate links); the IR states it so a
 //! backend that renders a handle as a path into its container can name the
 //! path's type without chasing the mint. A garbage-collected backend ignores
@@ -10,9 +10,10 @@
 //! The pass runs after the program is built: a handle's container is the
 //! storage type of
 //! - a mint's lent parameter, for a fn's result (`FnDecl::borrows`);
-//! - the named container parameter, for a `ref(c)` parameter
-//!   (`FnDecl::ref_anchors`);
-//! - the lent argument, for a call's result;
+//! - the named container parameter, for an `in c` parameter
+//!   (`ir::sig::ref_anchors`);
+//! - the lent argument, for a call's result (the container it is a handle
+//!   into, when it is one);
 //! - the walked container, for a `for` element;
 //! - the source, for a binding, a narrowing, a read or a `!`.
 
@@ -27,6 +28,7 @@ pub fn has_ref(ty: &Ty) -> bool {
     match ty {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || has_ref(base),
         Ty::Union(arms) => arms.iter().any(has_ref),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
         _ => false,
     }
 }
@@ -36,6 +38,7 @@ pub fn ref_container(ty: &Ty) -> Option<&Ty> {
     match ty {
         Ty::Qualified { quals, base } => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
         Ty::Union(arms) => arms.iter().find_map(ref_container),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -47,9 +50,10 @@ pub fn storage(ty: &Ty) -> Ty {
         let next = match &t {
             Ty::Union(_) => t.without_none(),
             Ty::Qualified { .. } => t.strip_quals().clone(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return t,
             _ => return t,
         };
-        if next == t {
+        if crate::types::same_repr(&next, &t) {
             return t;
         }
         t = next;
@@ -65,6 +69,7 @@ fn set_container(ty: &mut Ty, c: &Ty) {
             set_container(base, c);
         }
         Ty::Union(arms) => arms.iter_mut().for_each(|a| set_container(a, c)),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -90,13 +95,43 @@ fn fix_fn_types(ty: &mut Ty) {
         Ty::Qualified { base, quals } => {
             fix_fn_types(base);
             for q in quals.iter_mut() {
-                q.args.iter_mut().for_each(fix_fn_types);
+                q.args.iter_mut().chain(q.links.iter_mut()).for_each(fix_fn_types);
             }
         }
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter_mut().for_each(fix_fn_types),
         Ty::Array(e) => fix_fn_types(e),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
+}
+
+/// Every fn's lend, by id: the parameter its result is lent from, and
+/// whether the result is that parameter's own place (`pick`'s `-> T in ?r`
+/// beside `a: T in ?r`).
+type Lends = HashMap<DeclId, (Option<usize>, bool)>;
+
+/// The slots a type's top projection names (`T in ?r`, `(T in ?r)?`).
+fn top_slots(ty: &Ty) -> Vec<String> {
+    match ty {
+        Ty::Qualified { quals, .. } => quals
+            .iter()
+            .filter(|q| crate::types::is_proj_name(&q.name))
+            .flat_map(|q| q.links.iter())
+            .flat_map(|l| match l {
+                Ty::Link(rs) => rs.iter().filter_map(|r| if let Ty::RootSlot(s) = r { Some(s.clone()) } else { None }).collect(),
+                _ => Vec::new(),
+            })
+            .collect(),
+        Ty::Union(arms) => arms.iter().flat_map(top_slots).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `f`'s result is its parameter `k`'s own place: both are a
+/// projection in one slot at their top.
+fn answers_own_place(f: &FnDecl, k: usize) -> bool {
+    let ret = top_slots(&f.ret);
+    !ret.is_empty() && top_slots(&f.params[k].ty).iter().any(|s| ret.contains(s)) && storage(&f.ret).same_with_links(&storage(&f.params[k].ty))
 }
 
 /// The parameter a fn's result is lent from, for its container.
@@ -109,11 +144,12 @@ fn lend_index(f: &FnDecl) -> Option<usize> {
 
 pub fn annotate(program: &mut Program) {
     // Every fn's lend index, by id (a call's container is its lent argument).
-    let mut lends: HashMap<DeclId, Option<usize>> = HashMap::new();
+    let mut lends: Lends = HashMap::new();
     for m in &program.modules {
         for d in &m.decls {
             if let Decl::Fn(f) = d {
-                lends.insert(f.id.clone(), lend_index(f));
+                let k = lend_index(f);
+                lends.insert(f.id.clone(), (k, k.is_some_and(|k| answers_own_place(f, k))));
             }
         }
     }
@@ -144,7 +180,7 @@ pub fn annotate(program: &mut Program) {
     }
 }
 
-fn fn_decl(f: &mut FnDecl, lends: &HashMap<DeclId, Option<usize>>) {
+fn fn_decl(f: &mut FnDecl, lends: &Lends) {
     for p in &mut f.params {
         fix_fn_types(&mut p.ty);
     }
@@ -155,7 +191,7 @@ fn fn_decl(f: &mut FnDecl, lends: &HashMap<DeclId, Option<usize>>) {
             set_container(&mut f.ret, &c);
         }
     }
-    for &(a, c) in &f.ref_anchors.clone() {
+    for (a, c) in crate::ir::sig::ref_anchors(crate::ir::sig::Sig::of(f)) {
         let ct = storage(&f.params[c].ty);
         set_container(&mut f.params[a].ty, &ct);
     }
@@ -165,7 +201,7 @@ fn fn_decl(f: &mut FnDecl, lends: &HashMap<DeclId, Option<usize>>) {
     }
 }
 
-fn block(b: &mut Block, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn block(b: &mut Block, env: &mut HashMap<String, Ty>, lends: &Lends) {
     for s in &mut b.stmts {
         stmt(s, env, lends);
     }
@@ -182,7 +218,7 @@ fn copy_container(to: &mut Ty, from: &Ty) {
     }
 }
 
-fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &Lends) {
     match s {
         Stmt::Loop { body, .. } => block(body, env, lends),
         Stmt::ForEach { local, ty, iterable, body, .. } => {
@@ -238,7 +274,7 @@ fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Opt
     }
 }
 
-fn place_exprs(p: &mut Place, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn place_exprs(p: &mut Place, env: &mut HashMap<String, Ty>, lends: &Lends) {
     for st in &mut p.steps {
         if let Step::Index(e) = st {
             expr(e, env, lends);
@@ -246,7 +282,7 @@ fn place_exprs(p: &mut Place, env: &mut HashMap<String, Ty>, lends: &HashMap<Dec
     }
 }
 
-fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Option<usize>>) {
+fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &Lends) {
     // Children first: a container is read off what the value came from.
     match &mut e.kind {
         ExprKind::Read { place, .. } => place_exprs(place, env, lends),
@@ -258,7 +294,7 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Opt
         ExprKind::MakeUnion { value, .. }
         | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
-        | ExprKind::IntoMut { value }
+        | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
         | ExprKind::BorrowAs { value, .. }
         | ExprKind::Widen { value }
@@ -341,14 +377,17 @@ fn expr(e: &mut Expr, env: &mut HashMap<String, Ty>, lends: &HashMap<DeclId, Opt
         ExprKind::Read { place, .. } if place.steps.is_empty() => env.get(&place.root.0).and_then(ref_container).cloned(),
         // A callee outside the built modules (a partial dump) lends from its
         // first non-scalar argument, the locator convention.
+        // A callee answering its lent argument's own place (`pick(a, b, c)`
+        // over two places in `squad`), given a handle there: the handle's
+        // container, which the result is a place in too.
         ExprKind::Call { target: FnRef::Decl(id), args, .. } => match lends.get(id) {
-            Some(k) => k.and_then(|k| args.get(k)).map(|a| storage(&a.ty)),
+            Some((k, own)) => k.and_then(|k| args.get(k)).map(|a| if *own { ref_container(&a.ty).cloned().unwrap_or_else(|| storage(&a.ty)) } else { storage(&a.ty) }),
             None => args.iter().find(|a| !is_scalar(&a.ty) && !matches!(a.ty.strip_quals(), Ty::Fn { .. })).map(|a| storage(&a.ty)),
         },
         ExprKind::Call { target: FnRef::Local(_), args, .. } | ExprKind::MemberCall { args, .. } => {
             args.iter().find(|a| !is_scalar(&a.ty) && !matches!(a.ty.strip_quals(), Ty::Fn { .. })).map(|a| storage(&a.ty))
         }
-        ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Rewrap { value, .. } => ref_container(&value.ty).cloned(),
+        ExprKind::Present { value } | ExprKind::Widen { value } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => ref_container(&value.ty).cloned(),
         ExprKind::Branch { arms, otherwise, .. } => arms
             .iter()
             .filter_map(|(_, b)| b.value.as_ref())

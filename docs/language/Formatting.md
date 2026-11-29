@@ -145,8 +145,7 @@ The standard library is formatted like any project: run `salvo fmt` in
 - **Spacing around parentheses**: an argument or parameter list touches its
   name (`f(x)`, `fn f(x: Int)`, `InRange(0, 100)`), and so does a type
   argument or type parameter list (`List<Int>`, `f<Int>(x)`, `fn f<T>`); a
-  qualifier is one space from what it qualifies (`Ok (1, 2)`, `proj(xs)
-  T`), and a keyword is one space from a group after it (`if(a)` prints `if
+  qualifier is one space from what it qualifies (`Ok (1, 2)`, `T in xs`), and a keyword is one space from a group after it (`if(a)` prints `if
   (a)`). These spaces are part of the language, not only of the layout: a
   space before an argument list or a type argument list, a space inside a
   form's name (`assert !(x)`) or inside an operator (`a ? : 0`, `b ! is

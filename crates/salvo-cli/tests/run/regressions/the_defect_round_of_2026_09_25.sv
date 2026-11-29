@@ -119,8 +119,8 @@ fn main() [use] -> None {
 
 struct Entity canbe Mut { hp: Int }
 
-fn front(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
-    return at(es, 0)
+fn front(es: List<Mut Entity>) -> (Mut Entity in es)? {
+    return get(es, 0)
 }
 
 fn main() [use] {
@@ -281,22 +281,25 @@ fn main() [use] {
     let d: Mut Deque<Mut Item> = mut_deque_of()
     add_first(d, Mut Item { n: 1 })
     add_last(d, Mut Item { n: 2 })
-    let h = at(d, 1) ?: unreachable!()
+    let h = get(d, 1) ?: unreachable!()
     h.n = h.n + 10
     println("${size(d)} ${h.n}")
-    bump(at(d, 0) ?: unreachable!())
+    bump(get(d, 0) ?: unreachable!())
     let i = 0
     if i is Idx(d) {
-        bump(at(d, i))
+        bump(get(d, i))
     }
-    println("${at(d, 7) is None} ${(get(d, 0) ?: unreachable!()).n} ${(get(d, 1) ?: unreachable!()).n}")
+    println("${get(d, 7) is None} ${(get(d, 0) ?: unreachable!()).n} ${(get(d, 1) ?: unreachable!()).n}")
     let m: Mut Map<Str, Mut Item> = Mut Map()
     put(m, "a", Mut Item { n: 5 })
     let k = "a"
     if k is KeyOf(m) {
-        let v = at(m, k)
+        let v = get(m, k)
         v.n = v.n * 3
-        bump(at(m, k))
+    }
+    // The write through `v` strips `KeyOf(m)`: prove it again.
+    if k is KeyOf(m) {
+        bump(get(m, k))
     }
     println("${(get(m, "a") ?: unreachable!()).n}")
 }
@@ -325,9 +328,9 @@ fn main() [use] {
         Mut Entity { hp: 20, energy: 8 })
     let i = 0
     let j = 1
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
+    if d is Disjoint(a) {
         attack(a, d)
         a.hp = a.hp + 1
         d.hp = d.hp + 1
@@ -345,16 +348,16 @@ struct Album canbe Mut { name: Str, tracks: List<Mut Track> }
 struct Library canbe Mut { albums: List<Mut Album> }
 
 // A mint reaching two levels into the library.
-fn track(lib: Library, i: Int, j: Int) -> ref(lib) Mut Track? {
-    let al = at(lib.albums, i)
+fn track(lib: Library, i: Int, j: Int) -> (Mut Track in lib)? {
+    let al = get(lib.albums, i)
     if al is Album {
-        return at(al.tracks, j)
+        return get(al.tracks, j)
     }
     return None
 }
 
 // Handles anywhere inside `lib`.
-fn swap_plays(lib: Library, a: ref(lib) Mut Track, b: ref(lib) Mut Track) -> None {
+fn swap_plays(lib: Library, a: Mut Track in lib, b: Mut Track in lib) -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
@@ -362,7 +365,7 @@ fn swap_plays(lib: Library, a: ref(lib) Mut Track, b: ref(lib) Mut Track) -> Non
 
 // A handle parameter anchored at another handle parameter: positions in
 // `al`, which is a position in `lib`.
-fn swap_in(lib: Library, al: ref(lib) Mut Album, a: ref(al) Mut Track, b: ref(al) Mut Track) -> None {
+fn swap_in(lib: Library, al: Mut Album in lib, a: Mut Track in al, b: Mut Track in al) -> None {
     let p = a.plays
     a.plays = b.plays
     b.plays = p
@@ -374,14 +377,14 @@ fn main() [use] {
     let lib = Mut Library { albums: List(
         Mut Album { name: "x", tracks: List(Mut Track { plays: 1 }, Mut Track { plays: 2 }) },
         Mut Album { name: "y", tracks: List(Mut Track { plays: 3 }) }) }
-    // Through a mint, inline nested `at`s, and a bound handle.
+    // Through a mint, inline nested `get`s, and a bound handle.
     swap_plays(lib, track(lib, 0, 1) ?: unreachable!(), track(lib, 1, 0) ?: unreachable!())
-    swap_plays(lib, at((at(lib.albums, 0) ?: unreachable!()).tracks, 0) ?: unreachable!(), at((at(lib.albums, 1) ?: unreachable!()).tracks, 0) ?: unreachable!())
-    let al = at(lib.albums, 0) ?: unreachable!()
-    swap_plays(lib, at(al.tracks, 0) ?: unreachable!(), track(lib, 1, 0) ?: unreachable!())
+    swap_plays(lib, get((get(lib.albums, 0) ?: unreachable!()).tracks, 0) ?: unreachable!(), get((get(lib.albums, 1) ?: unreachable!()).tracks, 0) ?: unreachable!())
+    let al = get(lib.albums, 0) ?: unreachable!()
+    swap_plays(lib, get(al.tracks, 0) ?: unreachable!(), track(lib, 1, 0) ?: unreachable!())
     // Self-strike is fine: one container, two positions that coincide.
-    swap_in(lib, al, at(al.tracks, 0) ?: unreachable!(), at(al.tracks, 1) ?: unreachable!())
-    swap_in(lib, al, at(al.tracks, 1) ?: unreachable!(), at(al.tracks, 1) ?: unreachable!())
+    swap_in(lib, al, get(al.tracks, 0) ?: unreachable!(), get(al.tracks, 1) ?: unreachable!())
+    swap_in(lib, al, get(al.tracks, 1) ?: unreachable!(), get(al.tracks, 1) ?: unreachable!())
     let a0 = get(lib.albums, 0) ?: unreachable!()
     let a1 = get(lib.albums, 1) ?: unreachable!()
     println("${a0.name} ${(get(a0.tracks, 0) ?: unreachable!()).plays} ${(get(a0.tracks, 1) ?: unreachable!()).plays} ${a1.name} ${(get(a1.tracks, 0) ?: unreachable!()).plays}")
@@ -561,7 +564,7 @@ fn next(s: Mut Steps) [] -> Emitted Int | Finished => s: Mut {
 
 rename fn advance = next(s: Mut Steps)
 
-fn iter(s: Steps) [] -> Mut ListIter<Int> => s {
+fn iter(s: Steps) [] -> Mut ListIter<Int>(s) => s {
     return iter(s.items)
 }
 
@@ -637,7 +640,7 @@ fn next(b: Mut Both) [] -> Emitted Int | Finished => b: Mut {
     return emitted(b.n)
 }
 
-fn iter(b: Both) [] -> Mut ListIter<Int> => b {
+fn iter(b: Both) [] -> Mut ListIter<Int>(b) => b {
     return iter(b.items)
 }
 
@@ -687,35 +690,35 @@ struct League canbe Mut {
     bench: List<Mut Player>
 }
 
-fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
-        return at(l.bench, -n - 1)
+        return get(l.bench, -n - 1)
     }
-    let t = at(l.teams, team)
+    let t = get(l.teams, team)
     if t is None {
         return None
     }
-    return at(t.roster, n)
+    return get(t.roster, n)
 }
 
 // Generic over the container: the handle's path is opaque here.
-fn bump<C>(c: C, a: ref(c) Mut Player) -> None {
+fn bump<C>(c: C, a: Mut Player in c) -> None {
     a.goals = a.goals + 1
 }
 
-fn swap_goals<C>(c: C, a: ref(c) Mut Player, b: ref(c) Mut Player) -> None {
+fn swap_goals<C>(c: C, a: Mut Player in c, b: Mut Player in c) -> None {
     let g = a.goals
     a.goals = b.goals
     b.goals = g
 }
 
 // A delegating mint: the accessor comes in through `?Ref`.
-fn borrow_via<C, L>(c: C, l: L, ?Ref<C, L, Player>) [] -> ref(c) Mut Player? => c, l {
-    return at(c, l)
+fn borrow_via<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) [] -> (Mut Player in c)? => c, l {
+    return get(c, l)
 }
 
-fn bump_at<C, L>(c: C, l: L, ?Ref<C, L, Player>) -> None {
-    let h = at(c, l) ?: unreachable!()
+fn bump_at<C, L>(c: C, l: L, ?Get<C, L, Mut Player>) -> None {
+    let h = get(c, l) ?: unreachable!()
     h.goals = h.goals + 10
     h.goals = h.goals + 1
 }
@@ -726,8 +729,8 @@ fn score(a: Mut Player, b: Mut Player) -> None => a: Mut, b: Mut {
 }
 
 // Two handles into a generic container, proven apart: one split, walked.
-fn score_both<C>(c: C, a: ref(c) Mut Player, b: ref(c) Mut Player) -> None {
-    if b is NotSame(a) {
+fn score_both<C>(c: C, a: Mut Player in c, b: Mut Player in c) -> None {
+    if b is Disjoint(a) {
         score(a, b)
     }
 }
@@ -739,15 +742,15 @@ export fn main() [use] -> None {
     let league = Mut League { teams: teams, bench: List(Mut Player { name: "Flo", goals: 9 }) }
     let squad: List<Mut Player> = List(Mut Player { name: "Ed", goals: 2 }, Mut Player { name: "Di", goals: 3 })
 
-    bump(league, at(league, "red", 1) ?: unreachable!())
-    bump(squad, at(squad, 0) ?: unreachable!())
-    swap_goals(league, at(league, "red", 0) ?: unreachable!(), at(league, "", -1) ?: unreachable!())
-    swap_goals(squad, at(squad, 0) ?: unreachable!(), at(squad, 1) ?: unreachable!())
+    bump(league, get(league, "red", 1) ?: unreachable!())
+    bump(squad, get(squad, 0) ?: unreachable!())
+    swap_goals(league, get(league, "red", 0) ?: unreachable!(), get(league, "", -1) ?: unreachable!())
+    swap_goals(squad, get(squad, 0) ?: unreachable!(), get(squad, 1) ?: unreachable!())
     let h = borrow_via(squad, 1) ?: unreachable!()
     h.goals = h.goals + 100
     bump_at(squad, 0)
-    score_both(league, at(league, "red", 0) ?: unreachable!(), at(league, "", -1) ?: unreachable!())
-    score_both(squad, at(squad, 0) ?: unreachable!(), at(squad, 0) ?: unreachable!())
+    score_both(league, get(league, "red", 0) ?: unreachable!(), get(league, "", -1) ?: unreachable!())
+    score_both(squad, get(squad, 0) ?: unreachable!(), get(squad, 0) ?: unreachable!())
     let red = get(league.teams, "red") ?: unreachable!()
     println("${(get(red.roster, 0) ?: unreachable!()).goals} ${(get(red.roster, 1) ?: unreachable!()).goals} ${(get(league.bench, 0) ?: unreachable!()).goals}")
     println("${(get(squad, 0) ?: unreachable!()).goals} ${(get(squad, 1) ?: unreachable!()).goals}")
@@ -762,18 +765,18 @@ struct Word canbe Mut { text: Str }
 struct B canbe Mut { c: List<Mut Word> }
 struct A canbe Mut { b: B, d: List<Mut Word> }
 
-fn at(a: A, index: Int) [] -> ref(a) Mut Word? => a, index {
+fn get(a: A, index: Int) [] -> (Mut Word in a)? => a, index {
     if index < 0 {
-        return a.d.at(-index)
+        return a.d.get(-index)
     }
-    return a.b.c.at(index)
+    return a.b.c.get(index)
 }
 
 fn print_one(w: Word) [Console] => w {
     println(w.text)
 }
 
-fn maybe_print(w: (proj Word)?) [Console] => w {
+fn maybe_print(w: (Word in ?root)?) [Console] => w {
     if w is Word {
         println(w.text)
     }
@@ -786,9 +789,9 @@ fn keep(w: Word) [] -> Word => !w {
 export fn main() [use] -> None {
     use StdConsole()
     let a = A { b: B { c: List(Mut Word { text: "something" }) }, d: List(Mut Word { text: "one" }, Mut Word { text: "two" }) }
-    let x = at(a, -1)
-    let y = at(a, 0)
-    let z = at(a, 5)
+    let x = get(a, -1)
+    let y = get(a, 0)
+    let z = get(a, 5)
     print_one(y ?: unreachable!())
     maybe_print(x)
     maybe_print(z)
@@ -1082,12 +1085,12 @@ fn main() [use] {
 struct Entity canbe Mut { hp: Int }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es
 }
 
 handler FirstLender for Lender {
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es {
-        return at(es, 0)
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es {
+        return get(es, 0)
     }
 }
 
@@ -1113,16 +1116,16 @@ fn main() [use] {
 struct Entity canbe Mut { hp: Int }
 struct Team canbe Mut { name: Str, members: List<Mut Entity> }
 
-fn pick(t: Team, i: Int) -> (ref(t) Mut Entity)? => t {
-    return at(t.members, i)
+fn pick(t: Team, i: Int) -> (Mut Entity in t)? => t {
+    return get(t.members, i)
 }
 
 effect Roster {
-    fn member(t: Team, i: Int) -> (ref(t) Mut Entity)? => t
+    fn member(t: Team, i: Int) -> (Mut Entity in t)? => t
 }
 
 handler Plain for Roster {
-    fn member(t: Team, i: Int) -> (ref(t) Mut Entity)? => t {
+    fn member(t: Team, i: Int) -> (Mut Entity in t)? => t {
         return pick(t, i)
     }
 }
@@ -1135,12 +1138,14 @@ fn heal(e: Mut Entity, by: Int) -> None => e: Mut {
 fn run(t: Mut Team) [Roster] -> None => t: Mut {
     let a = member(t, 0) ?: unreachable!()
     let b = member(t, 1) ?: unreachable!()
-    t.name = "renamed"
-    if b is NotSame(a) {
+    if b is Disjoint(a) {
         a.hp = a.hp + b.hp
         heal(b, 100)
     }
     heal(member(t, 0) ?: unreachable!(), 1000)
+    // A member's handle is a projection into `t`, as `pick`'s is: a write to
+    // `t` ends the handles bound before it, so it comes after them.
+    t.name = "renamed"
     return None
 }
 
@@ -1158,8 +1163,8 @@ fn main() [use] {
 
 struct Entity canbe Mut { hp: Int }
 
-fn front(es: List<Mut Entity>) -> (ref(es) Mut Entity)? {
-    return at(es, 0)
+fn front(es: List<Mut Entity>) -> (Mut Entity in es)? {
+    return get(es, 0)
 }
 
 fn heal(e: Mut Entity) -> None => e: Mut {
@@ -1185,15 +1190,15 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 }
 
 fn bump_at(es: List<Mut Entity>, i: Int,
-           at: (c: List<Mut Entity>, k: Int) -> ref(c) Mut Entity?) -> None {
-    heal(at(es, i) ?: unreachable!())
+           locate: (c: List<Mut Entity>, k: Int) -> (Mut Entity in c)?) -> None {
+    heal(locate(es, i) ?: unreachable!())
     return None
 }
 
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 5 }, Mut Entity { hp: 7 })
-    bump_at(es, 1, (c: List<Mut Entity>, k: Int) -> at(c, k))
+    bump_at(es, 1, (c: List<Mut Entity>, k: Int) -> get(c, k))
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp}")
 }
 //= stdout
@@ -1208,12 +1213,12 @@ fn heal(e: Mut Entity) -> None => e: Mut {
 }
 
 effect Lender {
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es
 }
 
 handler FirstLender for Lender {
-    fn lease(es: List<Mut Entity>) -> (ref(es) Mut Entity)? => es {
-        return at(es, 0)
+    fn lease(es: List<Mut Entity>) -> (Mut Entity in es)? => es {
+        return get(es, 0)
     }
 }
 
@@ -1264,8 +1269,8 @@ fn heal(e: Mut Entity) -> None => e: Mut {
     e.hp = e.hp + 10
 }
 
-fn heal_at<L>(c: List<Mut Entity>, l: L, ?Ref<List<Mut Entity>, L, Entity>) -> None {
-    heal(at(c, l) ?: unreachable!())
+fn heal_at<L>(c: List<Mut Entity>, l: L, ?Get<List<Mut Entity>, L, Mut Entity>) -> None {
+    heal(get(c, l) ?: unreachable!())
     return None
 }
 
@@ -1358,9 +1363,9 @@ export fn main() [use] -> None {
     let m: Mut Map<Str, Mut List<Mut Item>> = Mut Map()
     let l: Mut List<Mut Item> = Mut List(Mut Item { tag: "x" }, Mut Item { tag: "y" })
     put(m, "a", l)
-    let it = at(at(m, "a") ?: unreachable!(), 1) ?: unreachable!()
+    let it = get(get(m, "a") ?: unreachable!(), 1) ?: unreachable!()
     it.tag = "z"
-    let v = at(m, "a") ?: unreachable!()
+    let v = get(m, "a") ?: unreachable!()
     add(v, Mut Item { tag: "w" })
     println("${(get(get(m, "a") ?: unreachable!(), 1) ?: unreachable!()).tag} ${size(get(m, "a") ?: unreachable!())}")
 }
@@ -1393,17 +1398,17 @@ fn shout(s: Mut Str?) -> None => s: Mut {
 fn main() [use] {
     use StdConsole()
     let es: List<Mut Entity> = List(Mut Entity { hp: 3 }, Mut Entity { hp: 10 })
-    println("${heal(at(es, 0))} ${heal(at(es, 9))}")
-    let h = at(es, 1)
+    println("${heal(get(es, 0))} ${heal(get(es, 9))}")
+    let h = get(es, 1)
     heal(h)
     heal_twice(h)
-    heal_twice(at(es, 0))
+    heal_twice(get(es, 0))
     let own: Mut Entity? = Mut Entity { hp: 100 }
     heal(own)
     heal(None)
     let ws: List<Mut Str> = List(Mut Str("hey"))
-    shout(at(ws, 0))
-    shout(at(ws, 0))
+    shout(get(ws, 0))
+    shout(get(ws, 0))
     println("${(get(es, 0) ?: unreachable!()).hp} ${(get(es, 1) ?: unreachable!()).hp} ${(own ?: unreachable!()).hp} ${get(ws, 0) ?: unreachable!()}")
 }
 //= stdout
@@ -1437,7 +1442,7 @@ fn main() [use] {
 //= zero: none
 //= one: value
 
-//--- notsame_handles
+//--- disjoint_handles
 
 // A player lives on a team's roster (a map slot's list) or on the bench.
 struct Player canbe Mut { name: Str, goals: Int }
@@ -1449,18 +1454,18 @@ struct League canbe Mut {
 
 // A custom container's own accessor: the handle's path runs through a map
 // slot, or through a field.
-fn at(l: League, team: Str, n: Int) [] -> ref(l) Mut Player? => l, team, n {
+fn get(l: League, team: Str, n: Int) [] -> (Mut Player in l)? => l, team, n {
     if n < 0 {
-        return at(l.bench, -n - 1)
+        return get(l.bench, -n - 1)
     }
-    let t = at(l.teams, team)
+    let t = get(l.teams, team)
     if t is None {
         return None
     }
-    return at(t.roster, n)
+    return get(t.roster, n)
 }
 
-fn trade(l: League, a: ref(l) Mut Player, b: ref(l) Mut Player) -> None {
+fn trade(l: League, a: Mut Player in l, b: Mut Player in l) -> None {
     let g = copy(a.goals)
     a.goals = b.goals
     b.goals = g
@@ -1484,8 +1489,8 @@ struct Cell canbe Mut { v: Int }
 struct Inner canbe Mut { c: List<Mut Cell> }
 struct Outer canbe Mut { tag: Str, b: Inner }
 
-fn at(a: Outer, index: Int) [] -> ref(a) Mut Cell? => a, index {
-    return at(a.b.c, index)
+fn get(a: Outer, index: Int) [] -> (Mut Cell in a)? => a, index {
+    return get(a.b.c, index)
 }
 
 fn bump(x: Mut Cell, y: Mut Cell) -> None => x: Mut, y: Mut {
@@ -1495,23 +1500,23 @@ fn bump(x: Mut Cell, y: Mut Cell) -> None => x: Mut, y: Mut {
 
 fn shared_container() [Console] -> None {
     let l = league()
-    let star = at(l, "red", 1) ?: unreachable!()
+    let star = get(l, "red", 1) ?: unreachable!()
     star.goals = star.goals + 1
     println("bench ${size(l.bench)}")
     star.goals = star.goals + 1
-    trade(l, at(l, "red", 0) ?: unreachable!(), at(l, "blue", 0) ?: unreachable!())
+    trade(l, get(l, "red", 0) ?: unreachable!(), get(l, "blue", 0) ?: unreachable!())
     trade(l, star, star)
     println("${star.name} ${star.goals}")
     // The bench and a roster: the paths diverge at the first field.
-    let sub = at(l, "", -1) ?: unreachable!()
-    if sub is NotSame(star) {
+    let sub = get(l, "", -1) ?: unreachable!()
+    if sub is Disjoint(star) {
         score(star, sub)
         star.goals = star.goals + 10
         sub.goals = sub.goals + 100
     }
     // Two handles to one element: the test answers false at run time.
-    let same_one = at(l, "red", 1) ?: unreachable!()
-    if same_one is NotSame(star) {
+    let same_one = get(l, "red", 1) ?: unreachable!()
+    if same_one is Disjoint(star) {
         println("wrongly distinct")
     } else {
         println("same element")
@@ -1522,19 +1527,19 @@ fn shared_container() [Console] -> None {
 fn map_slots() [Console] -> None {
     let l = league()
     // Two map slots: the paths diverge at the slot.
-    let a = at(l, "red", 0) ?: unreachable!()
-    let b = at(l, "blue", 0) ?: unreachable!()
-    if b is NotSame(a) {
+    let a = get(l, "red", 0) ?: unreachable!()
+    let b = get(l, "blue", 0) ?: unreachable!()
+    if b is Disjoint(a) {
         score(a, b)
         println("${a.goals} ${b.goals}")
     }
     // One slot, two positions in its roster.
-    let c = at(l, "red", 1) ?: unreachable!()
-    if c is NotSame(a) {
+    let c = get(l, "red", 1) ?: unreachable!()
+    if c is Disjoint(a) {
         score(a, c)
     }
-    let d = at(l, "", -1) ?: unreachable!()
-    if d is NotSame(c) {
+    let d = get(l, "", -1) ?: unreachable!()
+    if d is Disjoint(c) {
         score(c, d)
     }
     println("${c.goals} ${d.goals}")
@@ -1542,15 +1547,15 @@ fn map_slots() [Console] -> None {
 
 fn nested() [Console] -> None {
     let a = Mut Outer { tag: "t", b: Inner { c: List(Mut Cell { v: 1 }, Mut Cell { v: 2 }) } }
-    let p = at(a, 0) ?: unreachable!()
-    let q = at(a, 1) ?: unreachable!()
-    if q is NotSame(p) {
+    let p = get(a, 0) ?: unreachable!()
+    let q = get(a, 1) ?: unreachable!()
+    if q is Disjoint(p) {
         bump(p, q)
         p.v = p.v + 100
         q.v = q.v + 200
     }
-    let r = at(a, 0) ?: unreachable!()
-    if r is NotSame(p) {
+    let r = get(a, 0) ?: unreachable!()
+    if r is Disjoint(p) {
         println("wrongly distinct")
     } else {
         println("same cell")
@@ -1598,7 +1603,7 @@ fn named(e: Entity?) -> Str {
     return "nobody"
 }
 
-fn view(s: Str?) -> (proj(s) Str)? => s {
+fn view(s: Str?) -> (Str in s)? => s {
     return s
 }
 
@@ -1624,12 +1629,12 @@ fn main() [use] {
     println(outer(None))
     let ws: List<Mut Str> = List(Mut Str("w"))
     println(outer(get(ws, 0)))
-    println(outer(at(ws, 0)))
+    println(outer(get(ws, 0)))
     let cw = copy(get(ws, 0))
     println(outer(cw))
     let es: List<Mut Entity> = List(Mut Entity { name: "e", hp: 3 })
-    println("${named(get(es, 0))} ${named(at(es, 0))} ${named(get(es, 4))} ${named(None)}")
-    let h = at(es, 0)
+    println("${named(get(es, 0))} ${named(get(es, 0))} ${named(get(es, 4))} ${named(None)}")
+    let h = get(es, 0)
     println(named(h))
     let ce = copy(get(es, 0))
     let hh = h ?: unreachable!()
@@ -1703,9 +1708,9 @@ fn main() [use] {
     let es: List<Mut Entity> = List(Mut Entity { hp: 1 }, Mut Entity { hp: 2 })
     let i = 0
     let j = 1
-    let a = at(es, i) ?: unreachable!()
-    let d = at(es, j) ?: unreachable!()
-    if d is NotSame(a) {
+    let a = get(es, i) ?: unreachable!()
+    let d = get(es, j) ?: unreachable!()
+    if d is Disjoint(a) {
         let x = poke(a, d)
         println("${x}")
     }
@@ -1795,7 +1800,7 @@ fn next(p: Mut Sib) -> Emitted Int | Finished => p: Mut {
     return emitted(p.at)
 }
 
-fn total<C, It>(c: C, ?iter: (c: C) -> Mut It holds proj(c), ?Next<It, Int>) -> Int => c {
+fn total<C, It>(c: C, ?iter: (c: C) -> Mut It(?i), ?Next<It, Int>) -> Int => c {
     let t = 0
     for x in iter(c) {
         t = t + x
@@ -1873,24 +1878,24 @@ fn main() [use] {
 //--- one_rendering_for_a_ref_result
 struct Counter canbe Mut { n: Int }
 
-fn head_of<T>(xs: List<T>) -> ref(xs) T? => xs {
-    return at(xs, 0)
+fn head_of<T>(xs: List<T>) -> (T in xs)? => xs {
+    return get(xs, 0)
 }
 
 fns Pick<C, L, T> {
-    fn pick(c: C, l: L) -> ref(c) T?
+    fn pick(c: C, l: L) -> (T in c)?
 }
 
-fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> ref(c) T? => c, l {
+fn pick_via<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> (T in c)? => c, l {
     return pick(c, l)
 }
 
-fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> ref(c) T? => c, l {
+fn pick2<C, L, T>(c: C, l: L, ?Pick<C, L, T>) -> (T in c)? => c, l {
     return pick_via(c, l)
 }
 
-fn pick<T>(c: List<T>, l: Int) -> ref(c) T? => c, l {
-    return at(c, l)
+fn pick<T>(c: List<T>, l: Int) -> (T in c)? => c, l {
+    return get(c, l)
 }
 
 fn bump(c: Mut Counter) -> None => c: Mut {
@@ -1927,7 +1932,7 @@ struct Squad canbe Mut {
     members: List<Mut Fighter>
 }
 
-fn trade(members: List<Mut Fighter>, one: ref(members) Mut Fighter, other: ref(members) Mut Fighter) -> None {
+fn trade(members: List<Mut Fighter>, one: Mut Fighter in members, other: Mut Fighter in members) -> None {
     one.energy = one.energy - 1
     other.energy = other.energy + 1
     return None
@@ -1940,9 +1945,9 @@ fn main() [use] {
         Mut Fighter { name: "Bo", hp: 8, energy: 9 }) }
     let i = 0
     let j = 1
-    trade(squad.members, at(squad.members, i) ?: unreachable!(), at(squad.members, j) ?: unreachable!())
-    // …and the aliasing case `ref(c)` exists for: one fighter, both roles.
-    trade(squad.members, at(squad.members, i) ?: unreachable!(), at(squad.members, i) ?: unreachable!())
+    trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, j) ?: unreachable!())
+    // …and the aliasing case `in c` exists for: one fighter, both roles.
+    trade(squad.members, get(squad.members, i) ?: unreachable!(), get(squad.members, i) ?: unreachable!())
     println("${(get(squad.members, 0) ?: unreachable!()).energy} ${(get(squad.members, 1) ?: unreachable!()).energy}")
 }
 //= stdout
@@ -1992,7 +1997,7 @@ fn bump(e: Mut E) -> None => e: Mut {
     e.hp = e.hp + 1
 }
 
-fn hit(c: List<Mut E>, a: ref(c) Mut E, b: ref(c) Mut E) -> None {
+fn hit(c: List<Mut E>, a: Mut E in c, b: Mut E in c) -> None {
     a.hp = a.hp - 1
     b.hp = b.hp - 2
 }
@@ -2006,16 +2011,24 @@ export fn main() [use] -> None {
     let xs: List<Mut E> = List(Mut E { hp: 10 }, Mut E { hp: 20 })
     let i = 0
     let j = 1
+    // Each write through an element strips the indices' `Idx(xs)`, so each
+    // step proves them again; `update` preserves them.
+    if i is Idx(xs) {
+        let a = get(xs, i)
+        a.hp = a.hp + 5
+    }
+    if j is Idx(xs) {
+        bump(get(xs, j))
+    }
+    if i is Idx(xs) {
+        hit(xs, get(xs, i), get(xs, i))
+    }
     if i is Idx(xs) {
         if j is Idx(xs) {
-            let a = at(xs, i)
-            a.hp = a.hp + 5
-            bump(at(xs, j))
-            hit(xs, at(xs, i), at(xs, i))
             update(xs, i, (e: Mut E) -> { e.hp = e.hp * 2 })
-            let p = at(xs, i)
-            let q = at(xs, j)
-            if q is NotSame(p) {
+            let p = get(xs, i)
+            let q = get(xs, j)
+            if q is Disjoint(p) {
                 merge(p, q)
             }
         }
@@ -2079,7 +2092,7 @@ fn main() [use] {
     let m: Mut A | Mut B = Mut B { s: "q" }
     bump(m)
     bump(m)
-    let h = at(xs, 0) ?: unreachable!()
+    let h = get(xs, 0) ?: unreachable!()
     let w: Mut A | Mut B = Mut A { n: 0 }
     bump(w)
     println("${describe(m)} ${describe(w)} ${(get(xs, 0) ?: unreachable!()).n}")
@@ -2200,13 +2213,14 @@ fn main() [use] {
     if i is Idx(es) {
         if j is Idx(es) {
             update(es, i, (e: Mut Entity) -> { e.hp = e.hp + 1 })
-            let a = at(es, i)
-            let b = at(es, j)
-            if b is NotSame(a) {
+            let a = get(es, i)
+            let b = get(es, j)
+            if b is Disjoint(a) {
                 a.hp = a.hp + 100
                 b.hp = b.hp + 200
             }
-            println("${get(es, i).hp} ${get(es, j).hp}")
+            // The writes strip `Idx(es)`, so the reads are the optional `get`.
+            println("${(get(es, i) ?: unreachable!()).hp} ${(get(es, j) ?: unreachable!()).hp}")
         }
     }
 }

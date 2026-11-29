@@ -37,7 +37,7 @@ fn label(n: Small Int) -> Str => n {
 // qualifier never ranks — so one of them takes a name of its own.
 //~ !emits: label_small
 // The renamed overload is called by its declaration's mangled name.
-//~ emits: crate::label__SmallInt(n)
+//~ emits: crate::label__SmallInt_(n)
 rename fn label_small = label(n: Small Int)
 
 fn main() [use] {
@@ -49,7 +49,7 @@ fn main() [use] {
     //~ !emits: @
     // `@core.list` is std's `size`, a platform fn's wrapper called by its
     // module's path.
-    //~ emits: crate::std_core_list::size_platform::<i32>(&xs)
+    //~ emits: crate::std_core_list::size_platform_::<i32>(&xs)
     println("core: ${size@core.list(xs)}")
     println("dot: ${xs.size@core.list()}")
     let n = 4

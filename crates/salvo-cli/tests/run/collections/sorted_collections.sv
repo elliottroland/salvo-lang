@@ -53,12 +53,19 @@ fn main() [use] -> None {
         println("took ${taken} left ${to_str(m)}")
     }
     let has3 = contains_key(m, "three")
-    println("keys ${to_str(keys(m))} has ${has3}")
+    let ks: Mut List<Str> = Mut List()
+    for k in m.keys() {
+        add(ks, k)
+    }
+    println("keys ${to_str(ks)} has ${has3}")
     for e in iter(ns) {
         println("e ${e}")
     }
-    for k in iter(m) {
+    for k in m.keys() {
         println("k ${k}")
+    }
+    for { key, value } in m {
+        println("entry ${key} ${value}")
     }
 }
 //= stdout
@@ -78,3 +85,5 @@ fn main() [use] -> None {
 //= e 33
 //= k three
 //= k two
+//= entry three 3
+//= entry two 2

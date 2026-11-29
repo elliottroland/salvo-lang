@@ -12,8 +12,8 @@ fn verdict@main(lent started: Tick, lent at: Tick, lent budget: Duration) -> Str
   return concat("in time, ", call to_str@std.time(call minus(Duration, Duration)@std.time(read budget, read took)), " to spare")
 }
 
-fn overdue@main(lent ticker: Ticker; lent started: Tick, lent budget: Duration) -> Bool {
-  return (call cmp(Duration, Duration)@std.time(call elapsed@std.time(read ticker, read started), read budget) > 0)
+fn overdue@main(lent ticker_: Ticker; lent started: Tick, lent budget: Duration) -> Bool {
+  return (call cmp(Duration, Duration)@std.time(call elapsed@std.time(read ticker_, read started), read budget) > 0)
 }
 
 impl SteppingTicker(lent step: Duration) for Ticker stateful {
@@ -34,7 +34,7 @@ impl Sessions() for Session@main deps [Timer] stateful {
   fn open(moved started: Tick, moved budget: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    member after@Timer(read __dep0, call plus(Duration, Duration)@std.time(read budget, call seconds@std.time(1L)), replyto expire(!read started, !read budget, !read out))
+    member after@Timer(read __dep0_, call plus(Duration, Duration)@std.time(read budget, call seconds@std.time(1L)), replyto expire(!read started, !read budget, !read out))
   }
   fn expire(moved started: Tick, moved budget: Duration, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
@@ -64,12 +64,12 @@ impl Napping() for Sleeper@main deps [Timer, Ticker] stateful {
   fn nap(moved wait: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    member after@Timer(read __dep0, !read wait, replyto woke(member tick@Ticker(read __dep1), !read out))
+    member after@Timer(read __dep0_, !read wait, replyto woke(member tick@Ticker(read __dep1_), !read out))
   }
   fn woke(moved started: Tick, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    call send(Reply<T>, T)@std.core.actor<Str>(!read out, concat("napped ", call to_str@std.time(call elapsed@std.time(read __dep1, read started))))
+    call send(Reply<T>, T)@std.core.actor<Str>(!read out, concat("napped ", call to_str@std.time(call elapsed@std.time(read __dep1_, read started))))
   }
 }
 
@@ -96,7 +96,7 @@ fn main@main() -> None {
   bind#13 let __destructured~9: (eff[Timer], eff[TimerCtl]) = spawn[(eff[Timer], eff[TimerCtl])](construct ManualTime { }, on: read p) serves [Timer, TimerCtl]
   bind#14 let timer: eff[Timer] = !read __destructured~9.0
   bind#15 let ctl: eff[TimerCtl] = !read __destructured~9.1
-  bind#16 let sessions: eff[Session@main] = spawn[eff[Session@main]](construct Sessions@main { __dep0: instance_at(read timer) }, on: read p) serves [Session@main]
+  bind#16 let sessions: eff[Session@main] = spawn[eff[Session@main]](construct Sessions@main { __dep0_: instance_at(read timer) }, on: read p) serves [Session@main]
   bind#17 let outcome: Str = waitfor answer: Reply<Str> {
     obligation gain [answer]
     obligation release [answer]
@@ -109,7 +109,7 @@ fn main@main() -> None {
     send advance@TimerCtl(read ctl, call millis@std.time(2500L))
   }
   call println(Str)@std.core.console(read __handle~2, concat("session: ", read outcome))
-  bind#18 let sleeper: eff[Sleeper@main] = spawn[eff[Sleeper@main]](construct Napping@main { __dep0: instance_at(read timer), __dep1: handle[Ticker](construct TestTicker@main { timer: !read timer }) }, on: call thread@std.core.actor()) serves [Sleeper@main]
+  bind#18 let sleeper: eff[Sleeper@main] = spawn[eff[Sleeper@main]](construct Napping@main { __dep0_: instance_at(read timer), __dep1_: handle[Ticker](construct TestTicker@main { timer: !read timer }) }, on: call thread@std.core.actor()) serves [Sleeper@main]
   bind#19 let napped: Str = waitfor answer: Reply<Str> {
     obligation gain [answer]
     obligation release [answer]
@@ -148,82 +148,82 @@ linear struct Sleeper.Woke wire {
   f: Fired
 }
 
-enum __Msg_Session [proto 7ed70285b7e6568c] {
+enum __Msg_Session_ [proto 7ed70285b7e6568c] {
   Open(started: Tick, budget: Duration, out: Reply<Str>)
   Expire(started: Tick, budget: Duration, out: Reply<Str>, f: Fired)
 }
 
-enum __Msg_Sleeper [proto 2385b53950dcbd9c] {
+enum __Msg_Sleeper_ [proto 2385b53950dcbd9c] {
   Nap(wait: Duration, out: Reply<Str>)
   Woke(started: Tick, out: Reply<Str>, f: Fired)
 }
 
-enum __Cont_Sessions {
+enum __Cont_Sessions_ {
   Open(started: Tick, budget: Duration)
   Expire(started: Tick, budget: Duration, out: Reply<Str>)
 }
 
-enum __Cont_Napping {
+enum __Cont_Napping_ {
   Nap(wait: Duration)
   Woke(started: Tick, out: Reply<Str>)
 }
 
-impl __Stub_Session(moved addr: eff[Session@main]) for Session@main {
+impl __Stub_Session_(moved addr_: eff[Session@main]) for Session@main {
   fn open(moved started: Tick, moved budget: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send open@Session(read addr, !read started, !read budget, !read out)
+    send open@Session(read addr_, !read started, !read budget, !read out)
   }
   fn expire(moved started: Tick, moved budget: Duration, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send expire@Session(read addr, !read started, !read budget, !read out, !read f)
+    send expire@Session(read addr_, !read started, !read budget, !read out, !read f)
   }
 }
 
-impl __Stub_Sleeper(moved addr: eff[Sleeper@main]) for Sleeper@main {
+impl __Stub_Sleeper_(moved addr_: eff[Sleeper@main]) for Sleeper@main {
   fn nap(moved wait: Duration, moved out: Reply<Str>) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send nap@Sleeper(read addr, !read wait, !read out)
+    send nap@Sleeper(read addr_, !read wait, !read out)
   }
   fn woke(moved started: Tick, moved out: Reply<Str>, moved f: Fired) -> None {
     obligation gain-params [out]
     obligation release [out]
-    send woke@Sleeper(read addr, !read started, !read out, !read f)
+    send woke@Sleeper(read addr_, !read started, !read out, !read f)
   }
 }
 
-fn __dispatch_Sessions_Session(lent_mut __handler: Sessions@main, moved __msg: __Msg_Session@main) -> None {
-  switch#1 read __msg {
+fn __dispatch_Sessions_Session_(lent_mut __handler_: Sessions@main, moved __msg_: __Msg_Session_@main) -> None {
+  switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 (started: Tick, budget: Duration, out: Reply<Str>) = __msg as variant 0
+      unpack#2 (started: Tick, budget: Duration, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call open@Session(read __handler, !read started, !read budget, !read out)
+      handler_call open@Session(read __handler_, !read started, !read budget, !read out)
     }
     arm#1 (arm 1) {
-      unpack#3 (started: Tick, budget: Duration, out: Reply<Str>, f: Fired) = __msg as variant 1
+      unpack#3 (started: Tick, budget: Duration, out: Reply<Str>, f: Fired) = __msg_ as variant 1
       obligation gain [out]
       obligation release [out]
-      handler_call expire@Session(read __handler, !read started, !read budget, !read out, !read f)
+      handler_call expire@Session(read __handler_, !read started, !read budget, !read out, !read f)
     }
   }
 }
 
-fn __dispatch_Napping_Sleeper(lent_mut __handler: Napping@main, moved __msg: __Msg_Sleeper@main) -> None {
-  switch#1 read __msg {
+fn __dispatch_Napping_Sleeper_(lent_mut __handler_: Napping@main, moved __msg_: __Msg_Sleeper_@main) -> None {
+  switch#1 read __msg_ {
     arm#0 (arm 0) {
-      unpack#2 (wait: Duration, out: Reply<Str>) = __msg as variant 0
+      unpack#2 (wait: Duration, out: Reply<Str>) = __msg_ as variant 0
       obligation gain [out]
       obligation release [out]
-      handler_call nap@Sleeper(read __handler, !read wait, !read out)
+      handler_call nap@Sleeper(read __handler_, !read wait, !read out)
     }
     arm#1 (arm 1) {
-      unpack#3 (started: Tick, out: Reply<Str>, f: Fired) = __msg as variant 1
+      unpack#3 (started: Tick, out: Reply<Str>, f: Fired) = __msg_ as variant 1
       obligation gain [out]
       obligation release [out]
-      handler_call woke@Sleeper(read __handler, !read started, !read out, !read f)
+      handler_call woke@Sleeper(read __handler_, !read started, !read out, !read f)
     }
   }
 }

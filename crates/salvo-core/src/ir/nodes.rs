@@ -6,6 +6,7 @@
 
 pub use crate::param_mode::PassMode;
 pub use crate::types::Ty;
+pub use crate::check::RootBinding;
 pub use crate::ModulePath;
 pub use salvo_syntax::Span;
 
@@ -14,8 +15,20 @@ pub use salvo_syntax::Span;
 pub use crate::decl_id::DeclId;
 
 /// A local variable, unique within its fn body.
+///
+/// [name-reserved] Its name is one the program wrote, or one the compiler
+/// made: a fixed name ending in `_` ([`Local::generated`]: `__handler_`) or a
+/// numbered one, `base~n` (the builder's `fresh`: `__first~1`, a narrowing
+/// `v~2`), which a backend spells `base__n_` (`salvo_backend::names`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Local(pub String);
+
+impl Local {
+    /// [name-reserved] A fixed local the compiler makes from `base`: `base_`.
+    pub fn generated(base: impl AsRef<str>) -> Local {
+        Local(salvo_syntax::generated_name(base.as_ref()))
+    }
+}
 
 /// A node id, unique within a fn body; what a `Narrow` names as its reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -145,6 +158,9 @@ pub struct StructDecl {
     pub name: String,
     pub exported: bool,
     pub type_params: Vec<TypeParam>,
+    /// [proj-root-slot] The struct's declared roots, in order
+    /// (`ListIter<T>(l)`'s `l`): what its fields' links name.
+    pub roots: Vec<String>,
     pub fields: Vec<Field>,
     pub linear: bool,
     pub opaque: bool,
@@ -204,10 +220,17 @@ pub struct Member {
     /// [effect-member-overload]; equal to `name` otherwise.
     pub emitted_name: String,
     pub type_params: Vec<TypeParam>,
+    /// The declared parameters, then the implicit ones [implicit-param].
     pub params: Vec<Param>,
+    /// How many trailing `params` are implicits.
+    pub implicit_params: usize,
     pub ret: Ty,
     /// [actor-send-fn] a message: asynchronous, answers nothing.
     pub send: bool,
+    /// [iter-hands-out] The index of the written parameter whose view's
+    /// roots the member's result hands out places in, as for a fn
+    /// (`check::hands_out_places`).
+    pub hands_out_places: Option<usize>,
     /// [platform-check] what a platform handler's answer is checked for.
     pub result_check: Option<crate::abi::BoundaryCheck>,
     /// [platform-factory] the factories of the result and of the `Reply<T>`
@@ -327,14 +350,16 @@ pub struct FnDecl {
     pub ret: Ty,
     /// [proj-infer] indices into `params` the result holds a view of.
     pub borrows: Vec<usize>,
-    /// [deduce-field] `p.f: proj(q)`: after the call, parameter `.0` holds a
+    /// [deduce-field] `p.f: in q`: after the call, parameter `.0` holds a
     /// view of parameter `.1` (indices into `params`).
     pub holds: Vec<(usize, usize)>,
-    /// [ref-anchor] `a: ref(c) Mut T`: parameter `.0` is a handle into the
-    /// container parameter `.1` (indices into `params`). Two parameters
-    /// anchored at one container may alias; a backend with ownership
-    /// passes the container once and each handle as a position in it.
-    pub ref_anchors: Vec<(usize, usize)>,
+    /// [iter-hands-out] The parameter (index into `params`) the fn hands
+    /// out places through, by its signature: one it advances that the
+    /// roots of an arm of the result lie in (`check::hands_out_places`).
+    /// Whether a call answers a place is the checker's, by what it is
+    /// called with; an effect member's call never does (its result holds
+    /// its declared lends, no view).
+    pub hands_out_places: Option<usize>,
     /// [throw] the message type this fn may throw, when it declares `[Throw<M>]`.
     pub throws: Option<Ty>,
     /// [platform-check] a platform fn's result check.
@@ -346,6 +371,12 @@ pub struct FnDecl {
     /// [fate-poison] Flow-only facts for `ir::flow`; no emitter reads them
     /// and the dump does not show them.
     pub fate: FateFacts,
+    /// [struct-field-canbe-mut] The locals (parameters included) the body
+    /// writes into: assigns below, or hands (or a place below them) to a
+    /// parameter that writes, and every local one of those was bound from
+    /// (`ir::mut_fields::written_locals`): which bindings a write in place
+    /// reaches, which a backend that copies a binding must keep it on.
+    pub writes: Vec<String>,
 }
 
 /// [fate-poison] What the IR flow pass needs to poison a derived value and
@@ -353,6 +384,9 @@ pub struct FnDecl {
 /// checker's tables, keyed by what the IR carries. Flow-only.
 #[derive(Clone, Default)]
 pub struct FateFacts {
+    /// [fate-mixed-arm] The struct types that are views, program-wide: an
+    /// arm of one may hold a projection though its type spells none.
+    pub view_structs: std::sync::Arc<std::collections::HashSet<String>>,
     /// A borrow-mode binding's fate links, by its statement's `NodeId` (a
     /// `Let`, an `Alias`, a `ForEach`): the roots it shares fate with, at
     /// the projection it came from [fate-link] [fate-field-disjoint].
@@ -360,6 +394,14 @@ pub struct FateFacts {
     /// The same for an assignment of a whole local, by the assigned value's
     /// span (an `Assign` has no id).
     pub assigns: std::collections::HashMap<Span, Vec<crate::check::FlowLink>>,
+    /// [fate-held] The links locals gain where a call runs, by the call's
+    /// span (`Checked::fate_gains`): a container or a `use`'s handler a
+    /// stored value holding borrows went into.
+    pub gains: std::collections::HashMap<Span, Vec<(String, Vec<crate::check::FlowLink>)>>,
+    /// [fate-held] The locals a `use H(…)` bound (its instance and its
+    /// handles): a use of one after a write it holds is a call through the
+    /// handler (`fate-poison:handler`).
+    pub handler_locals: std::collections::HashSet<String>,
     /// [fate-move-mode] A move-mode binding, by its statement's `NodeId`:
     /// its name, and the links it took ownership through — each root is
     /// consumed at the binding (named by it), what was derived from it is
@@ -387,6 +429,10 @@ pub struct FateFacts {
     /// [linear-obligation] A written loop's span, by its `Loop`/`ForEach`
     /// id: where a join over its exits points.
     pub loop_spans: std::collections::HashMap<u32, Span>,
+    /// [fate-poison] A `for`'s pass as a view of what it walks, by the
+    /// `Loop`/`ForEach` id: the links a change inside the loop poisons it
+    /// through, for the loop's next step to find.
+    pub pass_links: std::collections::HashMap<u32, Vec<crate::check::FlowLink>>,
     /// [linear-state] The fn's name, where "cannot end this member" points.
     pub name_span: Span,
     /// [linear-state] In a handler member: the state fields holding
@@ -425,6 +471,10 @@ pub struct FateFacts {
     /// [fate-move-mode] The reads that move data out of a projection, by
     /// span, each with the root local of the place it projects.
     pub projection_moves: std::collections::HashMap<Span, String>,
+    /// [fate-partial-move] The reads handing a copy of immutable data to a
+    /// consuming position (`Checked::copied_moves`), by span: the place as
+    /// written and the written copy the message names.
+    pub copied_moves: std::collections::HashMap<Span, (String, String)>,
     /// [fate-move-mode] An `is` or `when` binding's own links (the
     /// checker's), by the statement binding it: its `Narrow`, or the `Let`
     /// dropping the narrowed value's `Mut`. The binding is the subject's
@@ -433,6 +483,10 @@ pub struct FateFacts {
     /// through. Empty when it holds none: a use of it is never one of the
     /// subject's.
     pub narrow_binds: std::collections::HashMap<u32, Vec<crate::check::FlowLink>>,
+    /// [proj-anchor] An anchored parameter's links to its container (and
+    /// the containers its anchor is in), by its local: what a change to
+    /// the container poisons it by.
+    pub params: std::collections::HashMap<String, Vec<crate::check::FlowLink>>,
 }
 
 /// [fate-move-mode] A move or mutation of a derived local (`FateFacts::uses`):
@@ -446,6 +500,9 @@ pub struct DerivedUseAt {
     pub action: String,
     /// Where the checker placed the use: where the S1 error points.
     pub at: Span,
+    /// [proj-local-holder] The move carries the borrows the local holds
+    /// away with it (`DerivedUse::carries`).
+    pub carries: bool,
 }
 
 /// [fate-move-mode] What the IR flow pass decided over a program's first
@@ -460,6 +517,20 @@ pub struct Decision {
     pub decided: std::collections::HashSet<crate::check::Key>,
     pub modes: std::collections::HashSet<crate::check::Key>,
     pub virtual_binds: std::collections::HashMap<crate::check::Key, String>,
+    /// [fate-position] The fns where a read stands only because an event on a
+    /// root poisoned another position of the value read, or nothing in a
+    /// value derived from another position: a backend that renders such a
+    /// value as one borrow of every root refuses them.
+    pub spared: std::collections::HashSet<DeclId>,
+    /// [fate-position] Of those, the locals (by their storage) whose reads
+    /// stood so: what such a backend renders as positions.
+    pub spared_locals: std::collections::HashMap<DeclId, std::collections::BTreeSet<String>>,
+    /// [fate-link] The bindings that may take ownership in a declaration
+    /// the flow pass did not walk (it holds a parse error, its body has an
+    /// error, or its build failed), by stamp: nothing decided their mode,
+    /// so tooling presents none of their links (`ir::analyze`). Filled by
+    /// the analyses, never read by the builder.
+    pub undecided: std::collections::HashSet<crate::check::Key>,
 }
 
 #[derive(Clone)]
@@ -488,10 +559,26 @@ pub struct Block {
     pub span: Span,
 }
 
+/// [ir-loop] What a `Loop` was lowered from. Every kind is an ordinary
+/// `Loop`, and reading it as one is always right; the kind is a promise
+/// about its shape, for a backend that writes that shape natively.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopKind {
+    /// Any loop: a `while`, a `for` over an iterator.
+    Plain,
+    /// [loop-do] A `do { … } while c`, lowered with a first-pass flag: the
+    /// `Let` of a `Bool` local `true` just before the loop, and the loop's
+    /// body opening with `branch !(read flag) { …; branch !(c) { break } }`
+    /// then `assign flag = false`, then the `do` body
+    /// (`salvo_backend::do_while` reads it back).
+    DoWhile,
+}
+
 #[derive(Clone)]
 pub enum Stmt {
-    /// [ir-loop] unconditional; left by `break`.
-    Loop { id: NodeId, body: Block },
+    /// [ir-loop] unconditional; left by `break`. `kind` says what the
+    /// builder lowered it from, for a backend that has a loop of that shape.
+    Loop { id: NodeId, kind: LoopKind, body: Block },
     /// [iter-for-native] iteration over an intrinsic container (a list, an
     /// array, a `Str`), which the backends iterate natively; the only loop
     /// form with a subject.
@@ -596,6 +683,9 @@ pub enum Justification {
     /// [qual-field-override] A qualifier the subject carries refines the
     /// field read: the claim is the proof.
     Claim,
+    /// [loop-do] Inside the body of `Loop` `loop_`, a `do` loop: the loop's
+    /// entry and its condition's test (the back edge) both proved it.
+    DoBody { loop_: NodeId },
 }
 
 /// A storage location: a local and the steps into it.
@@ -641,9 +731,14 @@ pub enum ExprKind {
     Read { place: Place, consume: bool, moved: bool },
     /// [flow-use-after-move] `moved`: the call consumes its `FnRef::Local`
     /// target (a `once` fn called [fn-once]) — flow-only, like `Read`'s.
-    Call { target: FnRef, type_args: Vec<Ty>, args: Vec<Expr>, moved: bool },
-    /// A call of an interface member through an instance [effect-dispatch].
-    MemberCall { instance: Box<Expr>, member: MemberRef, type_args: Vec<Ty>, args: Vec<Expr> },
+    /// [proj-root-slot] `root_bindings`: what each of the callee's root
+    /// slots was bound to at the call, and from which arguments
+    /// (`Checked::root_bindings`, links naming the body's locals by their IR
+    /// names); empty for a callee that writes no slot.
+    Call { target: FnRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr>, moved: bool },
+    /// A call of an interface member through an instance [effect-dispatch];
+    /// `root_bindings` as for `Call`.
+    MemberCall { instance: Box<Expr>, member: MemberRef, type_args: Vec<Ty>, root_bindings: Vec<RootBinding>, args: Vec<Expr> },
     /// [ir-op] the host's operator on basic types [type-basic]: arithmetic,
     /// logic, ordering and equality. An operator on any other type (`Str`
     /// included) is a `Call` of the `cmp`/`eq` it resolved to; an ordering
@@ -660,6 +755,13 @@ pub enum ExprKind {
     /// [var-drop-assign] a plain value stored into `Mut` storage (`ty`, the
     /// storage's type): the reverse of `DropMut`.
     IntoMut { value: Box<Expr> },
+    /// [proj-type] an owned value with an owner (a literal, a named value,
+    /// [proj-mixed]) kept where a read-only projection `ty` is. A literal is
+    /// a constant place; a named value is `lent`: the slot is a projection
+    /// of the name, which is read, never moved, here. Nothing on Kotlin; on
+    /// Rust a borrow of the value. `composite`: the slot is a list's element
+    /// or a struct's field.
+    Held { value: Box<Expr>, composite: bool, lent: bool },
     /// [ir-coerce] a value placed into an optional's present arm (`ty` is
     /// the optional): Rust's `Some`, nothing on Kotlin.
     Present { value: Box<Expr> },
@@ -667,7 +769,7 @@ pub enum ExprKind {
     /// `ty`, at a kept position: `arms` pairs each value arm of `ty`, in
     /// order, with the arm of the value that lands there (`None`: no arm
     /// does). The pair says what the arm does — a handle read as its element
-    /// (`ref Mut A` → `Mut A`), a borrow read as the value (`proj Mut A` →
+    /// (`ref Mut A` → `Mut A`), a borrow read as the value (`Mut A in _` →
     /// `A`), an owned arm lent (`B` → `B`).
     BorrowAs { value: Box<Expr>, arms: Vec<BorrowArm> },
     /// [op-promote] a numeric operand widened within its class to `ty`
@@ -732,12 +834,29 @@ pub enum ExprKind {
     /// through a handle): a face's member, or one of the handler's own
     /// (`init`, a private `send fn`).
     HandlerCall { instance: Box<Expr>, member: HandlerMember, args: Vec<Expr> },
-    /// [interp-union] The text of a union value: the function of the arm it
-    /// holds is called on its payload. `arms[i]` is a value of type
-    /// `(arm i) -> Str`; the backend owns the dispatch (`UnionN`'s `to_str`).
-    UnionToStr { value: Box<Expr>, arms: Vec<Expr> },
     /// A construct the builder does not lower yet: never emitted silently.
     Unsupported(String),
+    /// [proj-query] [proj-assert] A `proj?` or `proj!`: flow-neutral (not a
+    /// read of its place), reported by the flow pass, and stripped before
+    /// emission (`build_program`), so no backend sees it; its value is
+    /// `None`.
+    ProjProbe(Box<ProjProbe>),
+}
+
+/// [proj-query] [proj-assert] What a [`ExprKind::ProjProbe`] asks about: the
+/// place as stored (never through a narrowing alias the builder would
+/// place for a read), as written, and for `proj!` the live roots it
+/// asserts (empty: none).
+#[derive(Clone)]
+pub struct ProjProbe {
+    pub place: Place,
+    pub shown: String,
+    pub expect: Option<Vec<String>>,
+    /// [proj-query] The roots the place's type names, by their IR names:
+    /// the roots the probe reports. `None` where the type cannot say them
+    /// (a projection of unsaid roots, a root slot of a generic body): the
+    /// fate links' roots are reported then.
+    pub roots: Option<Vec<String>>,
 }
 
 /// What a [`ExprKind::HandlerCall`] calls.

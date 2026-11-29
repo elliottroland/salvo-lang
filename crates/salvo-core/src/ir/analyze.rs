@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 
-use salvo_syntax::messages::Message;
+use salvo_syntax::messages::{self, Message};
 use salvo_syntax::Span;
 
 use crate::check::Checked;
@@ -172,10 +172,9 @@ fn analyze_with(
     parse: &[FileDiagnostic],
     mut cache: Option<(&[usize], &mut IrCache)>,
 ) -> (Vec<FileDiagnostic>, super::Decision) {
-    let mut gate = super::gate::Gate::new(program, &resolution.decls, &checked.errors);
-    for d in parse.iter().filter(|d| d.is_error()) {
-        gate.break_file(d.file);
-    }
+    // [diag-parse-scope] A parse error breaks the declaration it lies in, as
+    // a checker error does, not its whole file.
+    let gate = super::gate::Gate::new(program, &resolution.decls, checked.errors.iter().chain(parse));
     // Analyze only the user's own modules, and std's **on-disk** ones — the
     // files of std being developed [std-shadow], whose analyses are the
     // developer's to see (2026-10-30: a discharger with its `discard` taken
@@ -245,6 +244,34 @@ fn analyze_with(
             };
             // [flow-use-after-move] A use of a moved value, naming the move.
             for mut d in super::flow::check_one(decl) {
+                // [proj-query] [proj-assert] A probe's report, its events'
+                // lines counted where they land.
+                if let Some(probe) = d.probe.take() {
+                    let elsewhere = std::cell::Cell::new(false);
+                    let at = |s: Span| {
+                        let (f, s) = crate::origin::landing(&program.modules, file, s);
+                        elsewhere.set(elsewhere.get() || f != file);
+                        let text = program.files.get(f).map_or(content, |f| f.content.as_str());
+                        let line = salvo_syntax::span::span_line_col(text, s).0;
+                        let source = text.get(s.start as usize..s.end as usize).unwrap_or("");
+                        (line, super::flow::event_text(source))
+                    };
+                    match &probe.expect {
+                        None => {
+                            let m = messages::proj_query_roots(&probe.shown, &probe.report(&at));
+                            let mut found = report(d.span, m);
+                            found.severity = salvo_syntax::diag::Severity::Proj;
+                            out.push(found);
+                        }
+                        Some(_) => {
+                            if let Some(m) = probe.mismatch(&at) {
+                                out.push(report(d.span, m));
+                            }
+                        }
+                    }
+                    *own &= !elsewhere.get();
+                    continue;
+                }
                 // [node-origin] A move in copied code is named where it lands,
                 // its line counted in the file it lands in.
                 let (moved_file, moved_at) = crate::origin::landing(&program.modules, file, d.moved_at);
@@ -277,6 +304,15 @@ fn analyze_with(
     }
     let mut out: Vec<FileDiagnostic> = Vec::new();
     let mut decision = std::mem::take(&mut ir.decision);
+    // [fate-move-mode] The bindings no walk decided: in a declaration left
+    // out of the IR, a binding that may take ownership may or may not have.
+    decision.undecided = checked
+        .bind_facts
+        .values()
+        .filter(|f| f.eligible)
+        .filter(|f| resolution.decls.loc(f.stamp.decl).is_some_and(|loc| gate.body_broken(loc.file, loc.item) || failed.contains(&(loc.file, loc.item))))
+        .map(|f| f.stamp)
+        .collect();
     match cache {
         Some((_, cache)) => {
             // The built files' findings are kept for the next analysis; the
@@ -349,10 +385,12 @@ fn stamp_of<'p>(program: &'p Program, resolution: &Resolution, decl: &super::Dec
 
 /// [fate-link] [fate-move-mode] The presentation table without the links a
 /// binding that took ownership made: such a binding is the value's owner,
-/// and nothing derived from it shares fate with what it took.
+/// and nothing derived from it shares fate with what it took. Nor those of
+/// a binding no walk decided (`Decision::undecided`), which presents its
+/// type alone rather than a guess.
 pub fn drop_owned_fate_reads(checked: &mut Checked, decision: &super::Decision) {
     checked.fate_reads.retain(|_, reads| {
-        reads.retain(|r| !decision.decided.contains(&r.bind));
+        reads.retain(|r| !decision.decided.contains(&r.bind) && !decision.undecided.contains(&r.bind));
         !reads.is_empty()
     });
 }

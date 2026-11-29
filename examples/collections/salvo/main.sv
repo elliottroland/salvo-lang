@@ -183,16 +183,13 @@ fn main() [use] -> None {
 
     // ===== 7. iterating =====
     //
-    // A set yields its elements; a *map* yields its keys, and a value is
-    // reached with `get` — which borrows it rather than copying.
+    // A set yields its elements; a *map* yields its entries, each a key and
+    // a value borrowed from the map rather than copied.
     for v in iter(vowels) {
         print(v)
     }
     println("")
-    for name in iter(ages) {
-        let age = get(ages, name)
-        if age is Int {
-            println("7. ${name} is ${age}")
-        }
+    for { key: name, value: age } in ages {
+        println("7. ${name} is ${age}")
     }
 }

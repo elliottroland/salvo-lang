@@ -15,6 +15,7 @@ fn build() -> Person {
     let mutable_person = Mut Person {...person}
     let person3: Person = {name: "Roland", age: 36}
     let {name, age: their_age} = person
+    let {address: {street, number: (n, _)}, age: _} = person
     let (a, b, c) = ("String", -1, true)
     let pair = (1, ("two", 3))
     let one = pair.0
@@ -54,4 +55,17 @@ type Shape = Circle | Square : ToStr<self> {
     fn area(shape: Shape) -> Int by measure
 
     refn grow(shape: Mut Shape) => shape: +Grown
+}
+
+// [assign-tuple] A tuple of places is an assignment target, in the long form
+// and in the short form `p.(a, b)`, which the parser keeps as written.
+struct Span canbe Mut {
+    start: Int
+    end: Int
+}
+
+fn flip(s: Mut Span, xs: Array<Int>) => s: Mut {
+    (s.start, s.end) = (s.end, s.start)
+    s.(start, end) = (0, 1)
+    ((s.start, _), xs[0]) = ((2, 3), 4)
 }

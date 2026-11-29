@@ -8,7 +8,7 @@ fn spend(t: Ticket) [] -> None => !t {
 }
 
 // A loop may read a linear array…
-fn total(...ts: Ticket[]) [] -> Int => !ts {
+fn total(...ts: Array<Ticket>) [] -> Int => !ts {
     let n = 0
     for t in ts {
         n = n + t.id
@@ -18,7 +18,7 @@ fn total(...ts: Ticket[]) [] -> Int => !ts {
 }
 
 // …but not move its elements out: a loop can stop early.
-fn spend_each(...ts: Ticket[]) [] -> None => !ts {
+fn spend_each(...ts: Array<Ticket>) [] -> None => !ts {
     //~ error[ir-linear-check:array-for]
     for t in ts {
         spend(t)
@@ -27,17 +27,17 @@ fn spend_each(...ts: Ticket[]) [] -> None => !ts {
 
 // A consumed tail is owed like any linear parameter.
 //~ error[ir-linear-check:leak-at-exit]
-fn forgets(...ts: Ticket[]) [] -> None => !ts {
+fn forgets(...ts: Array<Ticket>) [] -> None => !ts {
 }
 
 // A kept one is the caller's: nothing is owed for it, and reading is all the
 // fn may do (no caller can hand it linear values).
-fn count(...ts: Ticket[]) [] -> Int => ts {
+fn count(...ts: Array<Ticket>) [] -> Int => ts {
     return size(ts)
 }
 
 // Moving into a list takes the whole array.
-fn gather(into: Mut List<Ticket>, ...ts: Ticket[]) [] -> None => into: Mut, !ts {
+fn gather(into: Mut List<Ticket>, ...ts: Array<Ticket>) [] -> None => into: Mut, !ts {
     into.append(ts)
 }
 

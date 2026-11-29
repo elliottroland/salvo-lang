@@ -1,15 +1,15 @@
-// [rs-proj-flat] a borrowed element read through a generic `proj T`
+// [rs-proj-flat] a borrowed element read through a generic `T in _`
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
 //--- borrowed_element_reads
 
-struct Bag {
-    names: List<proj Str>
+struct Bag(r) {
+    names: List<Str in r>
 }
 
 // A `proj` element list in a struct field.
-fn show(b: Bag) [use] -> None {
+fn show(b: Bag(?r)) [use] -> None {
     use StdConsole
     for n in iter(b.names) {
         println("field for ${n}")
@@ -55,7 +55,7 @@ fn main() [use] -> None {
     let mv = get(m, "def") ?: unreachable!()
     println("map get ${mv}")
     show(Bag {names: vs})
-    // Nested: a `List<proj List<Str>>`.
+    // Nested: a `List<List<Str> in _>`.
     let ls = List(List("p", "q"), List("r"))
     let big = filter(iter(ls), (x) -> size(x) > 0)
     let fst = get(big, 0) ?: unreachable!()

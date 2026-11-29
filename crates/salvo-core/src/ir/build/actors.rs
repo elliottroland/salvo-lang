@@ -5,7 +5,7 @@
 //! built, since a handler's faces live in other modules.
 
 use crate::naming::msg_variant_name;
-use crate::types::Ty;
+use crate::types::{same_repr_tys, Ty};
 use salvo_syntax::Span;
 use salvo_syntax::known;
 
@@ -95,13 +95,13 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 .iter()
                 .map(|x| Variant { name: msg_variant_name(&x.emitted_name), member: Some(x.emitted_name.clone()), fields: x.params.iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() })
                 .collect();
-            let id = next_id(&m.path, &format!("__Msg_{}", i.name));
+            let id = next_id(&m.path, &format!("__Msg_{}_", i.name));
             message_of.push((i.id.clone(), id.clone(), m.path.clone()));
-            made.push((mi, EnumDecl { id, name: format!("__Msg_{}", i.name), kind: EnumKind::Message { interface: i.id.clone() }, variants, protocol_hash: i.protocol_hash.clone(), span: i.span }));
+            made.push((mi, EnumDecl { id, name: format!("__Msg_{}_", i.name), kind: EnumKind::Message { interface: i.id.clone() }, variants, protocol_hash: i.protocol_hash.clone(), span: i.span }));
             // [actor-use-addr] The stub: the interface implemented by sending.
-            let face = Ty::Named { name: key_of(&i.id, &i.name), args: Vec::new() };
-            let addr_ty = Ty::Named { name: "Eff".into(), args: vec![face.clone()] };
-            let addr = Local("addr".into());
+            let face = Ty::named_plain(key_of(&i.id, &i.name), Vec::new());
+            let addr_ty = Ty::named_plain("Eff", vec![face.clone()]);
+            let addr = Local::generated("addr");
             let members: Vec<FnDecl> = i
                 .members
                 .iter()
@@ -112,7 +112,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                     let to = Expr { ty: addr_ty.clone(), span: x.span, kind: ExprKind::Read { place: Place { root: addr.clone(), steps: Vec::new() }, consume: false, moved: false } };
                     let send = Expr { ty: Ty::none(), span: x.span, kind: ExprKind::Send { addr: Box::new(to), member: MemberRef { interface: i.id.clone(), index }, args: reads } };
                     FnDecl {
-                        id: DeclId::generated(&m.path, &[&format!("__Stub_{}", i.name), &x.name]),
+                        id: DeclId::generated(&m.path, &[&format!("__Stub_{}_", i.name), &x.name]),
                         name: x.name.clone(),
                         exported: false,
                         kind: FnKind::Member { faces: 0 },
@@ -124,21 +124,22 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                         ret: Ty::none(),
                         borrows: Vec::new(),
                         holds: Vec::new(),
-                        ref_anchors: Vec::new(),
+                        hands_out_places: None,
                         throws: None,
                         result_check: None,
                         factories: None,
                         body: Some(Block { stmts: vec![Stmt::Expr(send)], value: None, span: x.span }),
                         span: x.span,
                         fate: FateFacts::default(),
+                        writes: Vec::new(),
                     }
                 })
                 .collect();
             stubs.push((
                 mi,
                 ImplDecl {
-                    id: next_id(&m.path, &format!("__Stub_{}", i.name)),
-                    name: format!("__Stub_{}", i.name),
+                    id: next_id(&m.path, &format!("__Stub_{}_", i.name)),
+                    name: format!("__Stub_{}_", i.name),
                     exported: false,
                     type_params: Vec::new(),
                     faces: vec![face],
@@ -192,8 +193,9 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 let union_ty = rparam.ty.clone();
                 // The arms the parameter holds, by name, in its order.
                 let held: Vec<String> = match union_ty.strip_quals() {
-                    Ty::Union(xs) => xs.iter().filter_map(|x| match x.strip_quals() { Ty::Named { name, .. } => Some(name.clone()), _ => None }).collect(),
+                    Ty::Union(xs) => xs.iter().filter_map(|x| match x.strip_quals() { Ty::Named { name, .. } => Some(name.clone()), Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None, _ => None }).collect(),
                     Ty::Named { name, .. } => vec![name.clone()],
+                    Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
                     _ => Vec::new(),
                 };
                 let single = !matches!(union_ty.strip_quals(), Ty::Union(_));
@@ -202,7 +204,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                     .faces
                     .iter()
                     .filter_map(|f| {
-                        let Ty::Named { name, args } = f.strip_quals() else { return None };
+                        let Ty::Named { name, args, .. } = f.strip_quals() else { return None };
                         let arms = ctx.symbols.message_arms.get(name.as_str())?;
                         (args.is_empty() && !arms.is_empty() && arms.iter().all(|a| held.iter().any(|x| x == a))).then(|| name.clone())
                     })
@@ -222,13 +224,13 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                         let Some(arm_key) = arms.get(k) else { continue };
                         let Some(arm) = ctx.symbols.structs.get(arm_key) else { continue };
                         let Some(pos) = held.iter().position(|a| a == arm_key) else { continue };
-                        let arm_ty = Ty::Named { name: (*arm_key).to_string(), args: Vec::new() };
+                        let arm_ty = Ty::named_plain((*arm_key).to_string(), Vec::new());
                         // Where `sent` takes the message: what a diagnostic
                         // about it names.
                         let span = rparam.span;
                         // Fresh parameter names: `sent`'s body is spliced
                         // after them.
-                        let params: Vec<Param> = x.params.iter().enumerate().map(|(j, p)| Param { local: Local(format!("__msg_p{j}")), ..p.clone() }).collect();
+                        let params: Vec<Param> = x.params.iter().enumerate().map(|(j, p)| Param { local: Local(format!("__msg_p{j}_")), ..p.clone() }).collect();
                         let fields: Vec<(String, Expr)> = arm
                             .fields
                             .iter()
@@ -252,13 +254,14 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                             ret: Ty::none(),
                             borrows: Vec::new(),
                             holds: Vec::new(),
-                            ref_anchors: Vec::new(),
+                            hands_out_places: None,
                             throws: receive.throws.clone(),
                             result_check: None,
                             factories: None,
                             body: Some(body),
                             span: receive.span,
                             fate: receive.fate.clone(),
+                            writes: Vec::new(),
                         });
                     }
                 }
@@ -323,20 +326,20 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                     Variant { name: msg_variant_name(&x.name), member: Some(x.name.clone()), fields: ps[..ps.len() - 1].iter().map(|p| (p.local.0.clone(), p.ty.clone())).collect() }
                 })
                 .collect();
-            made.push((mi, EnumDecl { id: next_id(&m.path, &format!("__Cont_{}", h.name)), name: format!("__Cont_{}", h.name), kind: EnumKind::Continuation { handler: h.id.clone() }, variants: cont, protocol_hash: None, span: h.span }));
-            let handler_ty = Ty::Named { name: key_of(&h.id, &h.name), args: Vec::new() };
+            made.push((mi, EnumDecl { id: next_id(&m.path, &format!("__Cont_{}_", h.name)), name: format!("__Cont_{}_", h.name), kind: EnumKind::Continuation { handler: h.id.clone() }, variants: cont, protocol_hash: None, span: h.span }));
+            let handler_ty = Ty::named_plain(key_of(&h.id, &h.name), Vec::new());
             let mut mine: Vec<Dispatch> = Vec::new();
             // One dispatcher per face with messages, one for the private ones.
             let mut targets: Vec<(String, DeclId, String, Option<usize>)> = Vec::new(); // fn name, enum id, enum key, face
             for i in &faces {
                 if let Some((_, eid, emod)) = message_of.iter().find(|(iid, _, _)| *iid == ifaces[*i].id) {
-                    targets.push((format!("__dispatch_{}_{}", h.name, ifaces[*i].name), eid.clone(), enum_key(&format!("__Msg_{}", ifaces[*i].name), emod), Some(*i)));
+                    targets.push((format!("__dispatch_{}_{}_", h.name, ifaces[*i].name), eid.clone(), enum_key(&format!("__Msg_{}_", ifaces[*i].name), emod), Some(*i)));
                 }
             }
             if !private.is_empty() {
-                let name = format!("__Priv_{}", h.name);
+                let name = format!("__Priv_{}_", h.name);
                 let eid = next_id(&m.path, &name);
-                targets.push((format!("__dispatch_priv_{}", h.name), eid.clone(), enum_key(&name, &m.path), None));
+                targets.push((format!("__dispatch_priv_{}_", h.name), eid.clone(), enum_key(&name, &m.path), None));
                 made.push((mi, EnumDecl { id: eid, name, kind: EnumKind::Private { handler: h.id.clone() }, variants: private, protocol_hash: None, span: h.span }));
             }
             for (fname, eid, ekey, face) in targets {
@@ -347,8 +350,8 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                     .map(|(_, e)| e.variants.iter().map(|v| (v.name.clone(), v.member.clone(), v.fields.clone())).collect())
                     .unwrap_or_default();
                 let fid = next_id(&m.path, &fname);
-                let enum_ty = Ty::Named { name: ekey, args: Vec::new() };
-                let (handler_l, msg_l) = (Local("__handler".into()), Local("__msg".into()));
+                let enum_ty = Ty::named_plain(ekey, Vec::new());
+                let (handler_l, msg_l) = (Local("__handler_".into()), Local("__msg_".into()));
                 let read = |l: &Local, ty: &Ty| Expr { ty: ty.clone(), span: h.span, kind: ExprKind::Read { place: Place { root: l.clone(), steps: Vec::new() }, consume: false, moved: false } };
                 let sw_id = NodeId(1);
                 let mut arms = Vec::new();
@@ -392,13 +395,14 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                         ret: Ty::none(),
                         borrows: Vec::new(),
                         holds: Vec::new(),
-                        ref_anchors: Vec::new(),
+                        hands_out_places: None,
                         throws: None,
                         result_check: None,
                         factories: None,
                         body: Some(Block { stmts: vec![Stmt::Expr(switch)], value: None, span: h.span }),
                         span: h.span,
                         fate: FateFacts::default(),
+                        writes: Vec::new(),
                     },
                 ));
                 names.push((fid.clone(), fname));
@@ -437,10 +441,12 @@ pub(crate) fn is_forward(decl: &DeclId) -> bool {
 /// concrete `E`.
 pub(crate) fn addr_effect_key(ty: &Ty) -> Option<String> {
     match ty.strip_quals() {
-        Ty::Named { name, args } if name == "Eff" && args.len() == 1 => match args[0].strip_quals() {
-            Ty::Named { name, args } if args.is_empty() => Some(name.clone()),
+        Ty::Named { name, args, .. } if name == "Eff" && args.len() == 1 => match args[0].strip_quals() {
+            Ty::Named { name, args, .. } if args.is_empty() => Some(name.clone()),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
             _ => None,
         },
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
 }
@@ -492,10 +498,12 @@ pub(crate) fn forward_stmts(
     // narrowing. Each is paired with its member's index in the protocol.
     let arm_of = |t: &Ty| match t.strip_quals() {
         Ty::Named { name, .. } => arms.iter().position(|a| a == name),
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     };
     let present: Vec<usize> = match union_ty.strip_quals() {
         Ty::Union(xs) => xs.iter().map(|x| arm_of(x).ok_or("`send` of a value that is not a message of its protocol")).collect::<Result<_, _>>()?,
+        other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
         other => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
     };
     if let [k] = present.as_slice() {
@@ -505,7 +513,7 @@ pub(crate) fn forward_stmts(
     let sw = id();
     let mut switch_arms = Vec::new();
     for (pos, &k) in present.iter().enumerate() {
-        let arm_ty = Ty::Named { name: arms[k].to_string(), args: Vec::new() };
+        let arm_ty = Ty::named_plain(arms[k].to_string(), Vec::new());
         let nar = fresh("__fwd_arm");
         let narrow = Stmt::Narrow { id: id(), local: nar.clone(), ty: arm_ty, from: Place { root: msg_l.clone(), steps: Vec::new() }, from_ty: union_ty.clone(), because: Justification::Arm { switch: sw, arm: pos } };
         let send = send_of(k, &nar).ok_or("`send` of an unknown message")?;
@@ -555,7 +563,7 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
 /// [actor-sent] Calls `f` on every named type in `t`, at any depth.
 fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
     match t {
-        Ty::Named { name, args } => {
+        Ty::Named { name, args, .. } => {
             f(name, args);
             for a in args {
                 each_named(a, f);
@@ -569,6 +577,7 @@ fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
             each_named(ret, f);
             effects.iter().for_each(|x| each_named(x, f));
         }
+        Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
         _ => {}
     }
 }
@@ -577,12 +586,12 @@ fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
 /// `Message<X>` it now names expanded to `X`'s arms.
 fn subst_ty(t: &Ty, map: &std::collections::HashMap<String, Ty>, rename: &dyn Fn(&str, &[Ty]) -> Option<String>) -> Ty {
     let out = match t {
-        Ty::Var(v) => map.get(v).cloned().unwrap_or_else(|| t.clone()),
-        Ty::Named { name, args } => {
+        Ty::Var(v) | Ty::RootedVar { name: v, .. } => map.get(v).cloned().unwrap_or_else(|| t.clone()),
+        Ty::Named { name, roots, args } => {
             let args: Vec<Ty> = args.iter().map(|a| subst_ty(a, map, rename)).collect();
             match rename(name, &args) {
-                Some(new) => Ty::Named { name: new, args: Vec::new() },
-                None => Ty::Named { name: name.clone(), args },
+                Some(new) => Ty::named_plain(new, Vec::new()),
+                None => Ty::Named { name: name.clone(), roots: roots.iter().map(|a| subst_ty(a, map, rename)).collect(), args },
             }
         }
         Ty::Qualified { base, quals } => Ty::Qualified { base: Box::new(subst_ty(base, map, rename)), quals: quals.clone() },
@@ -595,6 +604,8 @@ fn subst_ty(t: &Ty, map: &std::collections::HashMap<String, Ty>, rename: &dyn Fn
             contract: contract.clone(),
             effects: effects.iter().map(|x| subst_ty(x, map, rename)).collect(),
         },
+        Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_ty(x, map, rename)).collect()),
+        Ty::RootSlot(_) | Ty::RootParam(_) => t.clone(),
         other => other.clone(),
     };
     out
@@ -633,7 +644,7 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
                         return;
                     }
                     if let Some(g) = generic.iter().position(|(k, _, _)| k == name) {
-                        if !insts.iter().any(|(gi, a)| *gi == g && a.as_slice() == args) {
+                        if !insts.iter().any(|(gi, a)| *gi == g && same_repr_tys(a, args)) {
                             insts.push((g, args.to_vec()));
                         }
                     }
@@ -645,6 +656,7 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
         args.iter()
             .map(|a| match a.strip_quals() {
                 Ty::Named { name, .. } => crate::typekey::plain(name).replace('.', "_"),
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => format!("{other:?}").chars().filter(|c| c.is_alphanumeric()).collect(),
                 other => format!("{other:?}").chars().filter(|c| c.is_alphanumeric()).collect(),
             })
             .collect::<Vec<_>>()
@@ -663,19 +675,19 @@ fn instantiate_generic_faces(ctx: &Ctx<'_>, program: &mut Program) {
     for (g, args) in &insts {
         let (key, mi, di) = &generic[*g];
         let Decl::Impl(h) = &program.modules[*mi].decls[*di] else { continue };
-        let name = format!("{}__{}", h.name, mangle(args));
+        let name = format!("{}__{}_", h.name, mangle(args));
         let at = home(args, *mi);
         names.push((key.clone(), args.clone(), name.clone(), enum_key(&name, &program.modules[at].path), at));
     }
     let rename = |name: &str, args: &[Ty]| -> Option<String> {
-        names.iter().find(|(k, a, _, _, _)| k == name && a.as_slice() == args).map(|(_, _, _, key, _)| key.clone())
+        names.iter().find(|(k, a, _, _, _)| k == name && same_repr_tys(a, args)).map(|(_, _, _, key, _)| key.clone())
     };
     // The instantiations, made from the generic declarations.
     let mut made: Vec<(usize, ImplDecl)> = Vec::new();
     for (g, args) in &insts {
         let (_, mi, di) = &generic[*g];
         let Decl::Impl(h) = &program.modules[*mi].decls[*di] else { continue };
-        let Some((_, _, name, _, at)) = names.iter().find(|(k, a, _, _, _)| *k == generic[*g].0 && a == args) else { continue };
+        let Some((_, _, name, _, at)) = names.iter().find(|(k, a, _, _, _)| *k == generic[*g].0 && same_repr_tys(a, args)) else { continue };
         let at = *at;
         let map: std::collections::HashMap<String, Ty> = h.type_params.iter().map(|t| t.name.clone()).zip(args.iter().cloned()).collect();
         let mut inst = h.clone();

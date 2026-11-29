@@ -41,6 +41,10 @@ pub struct Ctx<'p> {
     /// [ir-analyze] What the program's errors broke: those declarations are
     /// built without their code, a broken file not at all.
     pub gate: &'p super::gate::Gate,
+    /// [fate-mixed-arm] The struct types that are views (declare roots, or
+    /// hold a `proj` field): an arm of one of them may hold a projection
+    /// though its type spells none.
+    pub view_structs: std::sync::Arc<std::collections::HashSet<String>>,
 }
 
 impl<'p> Ctx<'p> {
@@ -60,14 +64,35 @@ impl<'p> Ctx<'p> {
     /// whether it took ownership: the checker's facts (`bind_facts`), less
     /// the copies of links an ancestor binding that took ownership made
     /// (its descendant links to the owner, not to what the owner took),
-    /// one per root.
+    /// one per root. A binding that took ownership took it through its
+    /// links but the held ones, borrows the value holds
+    /// ([`Self::bind_held_kept`]).
     pub fn bind_links(&self, file_idx: usize, at: Span) -> Option<(bool, Vec<crate::check::FlowLink>)> {
+        let (decided, links) = self.bind_links_all(file_idx, at)?;
+        let links = if decided { links.into_iter().filter(|l| !l.holds_borrow()).collect() } else { links };
+        Some((decided, links))
+    }
+
+    /// [proj-local-holder] The held links of a binding that took ownership
+    /// (`let w = out` over a list of views into `mine`): the borrows the
+    /// value holds, which stay borrow-mode links. Empty for a borrow-mode
+    /// binding, whose links say it all.
+    pub fn bind_held_kept(&self, file_idx: usize, at: Span) -> Vec<crate::check::FlowLink> {
+        match self.bind_links_all(file_idx, at) {
+            Some((true, links)) => links.into_iter().filter(crate::check::FlowLink::holds_borrow).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn bind_links_all(&self, file_idx: usize, at: Span) -> Option<(bool, Vec<crate::check::FlowLink>)> {
         let hint = std::cell::Cell::new(0);
         let fact = self.checked.bind_facts.get(&self.checked.decls.key(file_idx, at, &hint))?;
         let decided = |s: crate::check::Key| self.decision.decided.contains(&s);
         let mut links: Vec<crate::check::FlowLink> = Vec::new();
         for l in &fact.links {
-            if l.stamp != fact.stamp && decided(l.stamp) {
+            // [proj-local-holder] A borrow an ancestor held is held still:
+            // the ancestor took no ownership through it.
+            if l.stamp != fact.stamp && decided(l.stamp) && !l.holds_borrow() {
                 continue;
             }
             if !links.iter().any(|e| e.root == l.root) {
@@ -75,6 +100,11 @@ impl<'p> Ctx<'p> {
             }
         }
         Some((decided(fact.stamp), links))
+    }
+    /// [fate-poison] A `for`'s pass as a view of what it walks, at its
+    /// subject's node (`Checker::record_pass_links`).
+    pub fn pass_links(&self, subject: crate::check::Key) -> Vec<crate::check::FlowLink> {
+        self.checked.bind_facts.get(&subject.synthetic(crate::check::Key::FOR_PASS)).map(|f| f.links.clone()).unwrap_or_default()
     }
     pub fn fn_by_key(&self, key: DeclId) -> Option<&'p ast::FnDecl> {
         self.resolution.decls.fn_decl(&self.program.modules, key)
@@ -191,7 +221,10 @@ pub fn build_program<'p>(
     modules: Option<&HashSet<&crate::ModulePath>>,
 ) -> (Program, Vec<String>) {
     let gate = super::gate::Gate::default();
-    let (ir, errors, _) = build_program_gated(program, symbols, resolution, checked, modules, &gate);
+    let (mut ir, errors, _) = build_program_gated(program, symbols, resolution, checked, modules, &gate);
+    // [proj-query] [proj-assert] The flow pass's probes are not the
+    // backends' (`ir::analyze` builds its own IR, and keeps them).
+    super::walk::strip_probes(&mut ir);
     (ir, errors)
 }
 
@@ -232,7 +265,8 @@ pub fn build_files_gated<'p>(
         v.sort_by_key(|f| f.stamp.span);
     }
     let decision = Decision::default();
-    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate };
+    let view_structs = std::sync::Arc::new(crate::check::view_struct_names(symbols));
+    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs };
     let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default() };
     let mut errors = Vec::new();
     let mut failed: HashSet<(usize, usize)> = HashSet::new();
@@ -283,13 +317,17 @@ pub fn build_files_gated<'p>(
         out.modules.push(mb.module);
     }
     let generated = actors::generate(&ctx, &mut out);
-    // [ref-handle] Every `ref` names its container's type.
+    // [proj-handle] Every `ref` names its container's type.
     refs::annotate(&mut out);
+    // [struct-field-canbe-mut] A parameter written into through a `Mut`
+    // field it holds is lent mutably.
+    super::mut_fields::promote(&mut out, &|s| symbols.key_of_id(s.id).unwrap_or(&s.name).to_string());
     out.names = ctx.names;
     out.names.extend(generated);
     out.decision = ctx.decision;
     (out, errors, failed)
 }
+
 
 pub(crate) fn unsupported(ty: Ty, span: Span, what: impl Into<String>) -> Expr {
     Expr { ty, span, kind: ExprKind::Unsupported(what.into()) }

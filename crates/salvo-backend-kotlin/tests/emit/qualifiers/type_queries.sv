@@ -5,7 +5,7 @@
 //--- type_queries_lower_to_nothing
 fn quiet(s: Str) [] -> Int => s {
     let i = size(s)
-    //~ emits: val i: Int = salvo.std.core.string.sizePlatform(s)
+    //~ emits: val i: Int = salvo.std.core.string.sizePlatform_(s)
     //~|     return i
     type?(i)
     type!(i: Int)

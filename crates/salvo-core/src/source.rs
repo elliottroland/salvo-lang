@@ -141,6 +141,11 @@ pub struct SourceFile {
     /// root); its `main` is never an entry point, its protocols are not the
     /// project's to lock, and it is std only if its own manifest says so.
     pub dependency: Option<String>,
+    /// [test-run] [name-reserved] True for the test harness `salvo test`
+    /// synthesizes (module `__salvo_test_main_`): the one file whose module
+    /// path may end in the compiler's `_`, known by where it came from rather
+    /// than by its name, which a program's file could also have.
+    pub is_harness: bool,
     /// [doc-example] Set on a file the analysis made from a code example in
     /// another file's doc comment: what it documents and where its lines
     /// came from. `None` for every file read from disk or embedded.
@@ -406,6 +411,7 @@ impl SourceSet {
             is_shadow: false,
             is_test: false,
             dependency: None,
+            is_harness: false,
             doc_example: None,
         });
     }
@@ -422,6 +428,7 @@ impl SourceSet {
             is_shadow: false,
             is_test: true,
             dependency: None,
+            is_harness: false,
             doc_example: None,
         });
     }

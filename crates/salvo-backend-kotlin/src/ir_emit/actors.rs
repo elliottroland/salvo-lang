@@ -21,7 +21,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match ty {
             Ty::Qualified { quals, base } => {
                 if quals.iter().any(|q| q.name == "Mut") {
-                    if let Ty::Named { name, args } = base.as_ref() {
+                    if let Ty::Named { name, args, .. } = base.as_ref() {
                         if name == "List" && args.len() == 1 {
                             let inner = self.codec(&args[0]);
                             return format!("salvo.MutListCodec({inner})");
@@ -33,8 +33,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 self.codec(base)
             }
-            Ty::Var(name) => format!("__c_{name}"),
-            Ty::Array(elem) => format!("salvo.ListCodec({})", self.codec(elem)),
+            Ty::Var(name) | Ty::RootedVar { name, .. } => format!("__c_{name}_"),
+            Ty::Array(elem) => format!("salvo.MutListCodec({})", self.codec(elem)),
             Ty::Tuple(elems) => {
                 let cs: Vec<String> = elems.iter().map(|e| self.codec(e)).collect();
                 match cs.len() {
@@ -58,7 +58,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 if ty.has_none_arm() { format!("salvo.OptCodec({inner})") } else { inner }
             }
-            Ty::Named { name, args } => match name.as_str() {
+            Ty::Named { name, args, .. } => match name.as_str() {
                 "Bool" => "salvo.BoolCodec".into(),
                 "Byte" => "salvo.ByteCodec".into(),
                 "Int" => "salvo.IntCodec".into(),
@@ -94,6 +94,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     "salvo.UnitCodec".to_string()
                 }
             },
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) => "salvo.UnitCodec".to_string(),
             _ => "salvo.UnitCodec".to_string(),
         }
     }
@@ -101,8 +102,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn struct_codec_name(&self, key: &str) -> String {
         let plain = salvo_core::typekey::plain(key).replace('.', "_");
         match self.s.symbols.key_modules.get(key) {
-            Some(m) if **m != self.module.path => format!("{}.__Codec_{plain}", kotlin_package(m)),
-            _ => format!("__Codec_{plain}"),
+            Some(m) if **m != self.module.path => format!("{}.__Codec_{plain}_", kotlin_package(m)),
+            _ => format!("__Codec_{plain}_"),
         }
     }
 
@@ -111,12 +112,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return "{ _: ByteArray -> kotlin.Pair(false, null) }".to_string();
         }
         let codec = self.codec(ty);
-        format!("{{ __b: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b), {codec}) }}")
+        format!("{{ __b_: ByteArray -> salvo.salvoDecodeChecked(salvo.SalvoBytes(__b_), {codec}) }}")
     }
 
     /// [kt-wire] `object __Codec_S : WireCodec<S>` for a struct with a wire form.
     pub(super) fn struct_codec(&mut self, s: &StructDecl) {
-        let codec_name = format!("__Codec_{}", s.name.replace('.', "_"));
+        let codec_name = format!("__Codec_{}_", s.name.replace('.', "_"));
         let mut enc = String::new();
         let mut dec: Vec<String> = Vec::new();
         for f in &s.fields {
@@ -132,7 +133,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ));
         } else {
             let params: Vec<String> = s.type_params.iter().map(|t| t.name.clone()).collect();
-            let cps: Vec<String> = params.iter().map(|g| format!("private val __c_{g}: salvo.WireCodec<{g}>")).collect();
+            let cps: Vec<String> = params.iter().map(|g| format!("private val __c_{g}_: salvo.WireCodec<{g}>")).collect();
             let ty = format!("{name}<{}>", params.join(", "));
             self.out.push_str(&format!(
                 "\nclass {codec_name}<{}>({}) : salvo.WireCodec<{ty}> {{\n    override fun enc(v: {ty}, out: salvo.WireOut) {{\n{enc}    }}\n    override fun dec(inp: salvo.WireIn): {ty} = {name}({ctor})\n}}\n",
@@ -191,13 +192,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 dec.push_str(&format!("            {tag} -> {msg}.{}({})\n", v.name, decs.join(", ")));
             }
             self.out.push_str(&format!(
-                "\nobject __Codec_{msg} : salvo.WireCodec<{msg}> {{\n    override fun enc(v: {msg}, out: salvo.WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    override fun dec(inp: salvo.WireIn): {msg} = when (inp.u8()) {{\n{dec}        else -> throw salvo.WireError()\n    }}\n}}\n"
+                "\nobject __Codec_{msg}_ : salvo.WireCodec<{msg}> {{\n    override fun enc(v: {msg}, out: salvo.WireOut) {{\n        when (v) {{\n{enc}        }}\n    }}\n    override fun dec(inp: salvo.WireIn): {msg} = when (inp.u8()) {{\n{dec}        else -> throw salvo.WireError()\n    }}\n}}\n"
             ));
             let iname = self.s.ir.modules.iter().flat_map(|m| &m.decls).find_map(|d| match d {
                 Decl::Interface(i) if i.id == *interface => Some(i.name.clone()),
                 _ => None,
             });
-            self.out.push_str(&format!("\nconst val __PROTO_{}: String = \"{hash}\"\n", iname.unwrap_or_default()));
+            self.out.push_str(&format!("\nconst val __PROTO_{}_: String = \"{hash}\"\n", iname.unwrap_or_default()));
         }
     }
 
@@ -226,6 +227,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .iter()
             .filter_map(|f| match f.strip_quals() {
                 Ty::Named { name, .. } => self.interface_by_key(name),
+                Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             })
             .filter(|i| i.actor)
@@ -266,7 +268,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             None => "0".to_string(),
         };
         format!(
-            "    val __mailboxCapacity: Int = {cap}\n    var __addr: Int? = null\n    val __parked: MutableMap<Long, __Cont_{}> = kotlin.collections.mutableMapOf()\n",
+            "    val __mailboxCapacity_: Int = {cap}\n    var __addr_: Int? = null\n    val __parked_: MutableMap<Long, __Cont_{}_> = kotlin.collections.mutableMapOf()\n",
             h.name
         )
     }
@@ -279,8 +281,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [kt-actor] `__Cont_H`, `__Priv_H` and `__Actor_H` beside an actor impl.
     pub(super) fn actor_body(&mut self, h: &ImplDecl, faces: &[&'p InterfaceDecl]) {
         let privs = Self::private_sends(h, faces);
-        let cont = format!("__Cont_{}", h.name);
-        let priv_cls = format!("__Priv_{}", h.name);
+        let cont = format!("__Cont_{}_", h.name);
+        let priv_cls = format!("__Priv_{}_", h.name);
         // Every send member, face or private, that parks: those with at
         // least one declared parameter (the answer is the last).
         let mut parking: Vec<&FnDecl> = Vec::new();
@@ -357,11 +359,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         self.out.push_str(&format!(
-            "\nclass __Actor_{h}(private val handler: {h}) : salvo.SalvoActor {{\n    \
-             override fun handle(ctx: salvo.SalvoCtx, msg: Any?) {{\n        handler.__addr = ctx.addr\n{handle}    }}\n{dispatchers}\n    \
-             override fun resume(ctx: salvo.SalvoCtx, slot: Long, value: Any?) {{\n        handler.__addr = ctx.addr\n        val c = handler.__parked.remove(slot) ?: return\n        when (c) {{\n{resume}{resume_else}        }}\n    }}\n\n    \
-             @Suppress(\"REDUNDANT_ELSE_IN_WHEN\")\n    override fun decodeReply(slot: Long, payload: ByteArray): Pair<Boolean, Any?> {{\n        val c = handler.__parked[slot] ?: return Pair(false, null)\n        return when (c) {{\n{decode}            else -> Pair(false, null)\n        }}\n    }}\n\n    \
-             companion object {{\n        val __DECODE: ((String, ByteArray) -> Pair<Boolean, Any?>)? = {{ proto, payload ->\n            when (proto) {{\n{proto_arms}                else -> Pair(false, null)\n            }}\n        }}\n    }}\n}}\n",
+            "\nclass __Actor_{h}_(private val handler: {h}) : salvo.SalvoActor {{\n    \
+             override fun handle(ctx: salvo.SalvoCtx, msg: Any?) {{\n        handler.__addr_ = ctx.addr\n{handle}    }}\n{dispatchers}\n    \
+             override fun resume(ctx: salvo.SalvoCtx, slot: Long, value: Any?) {{\n        handler.__addr_ = ctx.addr\n        val c = handler.__parked_.remove(slot) ?: return\n        when (c) {{\n{resume}{resume_else}        }}\n    }}\n\n    \
+             @Suppress(\"REDUNDANT_ELSE_IN_WHEN\")\n    override fun decodeReply(slot: Long, payload: ByteArray): Pair<Boolean, Any?> {{\n        val c = handler.__parked_[slot] ?: return Pair(false, null)\n        return when (c) {{\n{decode}            else -> Pair(false, null)\n        }}\n    }}\n\n    \
+             companion object {{\n        val __DECODE_: ((String, ByteArray) -> Pair<Boolean, Any?>)? = {{ proto, payload ->\n            when (proto) {{\n{proto_arms}                else -> Pair(false, null)\n            }}\n        }}\n    }}\n}}\n",
             h = h.name,
             resume_else = if parking.is_empty() { "            else -> {}\n" } else { "" }
         ));
@@ -375,7 +377,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let targs = tps.clone();
         let name = &i.name;
         self.out.push_str(&format!(
-            "\nclass __Mon_{name}{tps}(\n    private val inner: {name}{targs},\n    private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),\n) : {name}{targs} {{\n"
+            "\nclass __Mon_{name}_{tps}(\n    private val inner: {name}{targs},\n    private val lock: java.util.concurrent.locks.ReentrantLock = java.util.concurrent.locks.ReentrantLock(),\n) : {name}{targs} {{\n"
         ));
         for m in &i.members {
             let mtps = self.type_params(&m.type_params);
@@ -401,15 +403,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// `__Msg_E`, qualified from another module.
     pub(super) fn msg_class(&self, i: &InterfaceDecl) -> String {
-        format!("{}__Msg_{}", self.pkg_prefix(i.id.module()), i.name)
+        format!("{}__Msg_{}_", self.pkg_prefix(i.id.module()), i.name)
     }
 
     pub(super) fn msg_codec(&self, i: &InterfaceDecl) -> String {
-        format!("{}__Codec___Msg_{}", self.pkg_prefix(i.id.module()), i.name)
+        format!("{}__Codec___Msg_{}__", self.pkg_prefix(i.id.module()), i.name)
     }
 
     pub(super) fn proto_const(&self, i: &InterfaceDecl) -> String {
-        format!("{}__PROTO_{}", self.pkg_prefix(i.id.module()), i.name)
+        format!("{}__PROTO_{}_", self.pkg_prefix(i.id.module()), i.name)
     }
 
     // ------------------------------------------------- the primitives --
@@ -436,16 +438,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let fm = face.members.iter().find(|m| m.name == member).unwrap();
             let msg = self.msg_class(face);
             return format!(
-                "kotlin.run {{ val __a = __addr; if (__a != null) salvo.SalvoSched.send(__a, {msg}.{}({a})) else this.{kt}({a}) }}",
+                "kotlin.run {{ val __a_ = __addr_; if (__a_ != null) salvo.SalvoSched.send(__a_, {msg}.{}({a})) else this.{kt}({a}) }}",
                 variant(&fm.emitted_name)
             );
         }
-        let built = if a.is_empty() { format!("__Priv_{hname}.{}", variant(member)) } else { format!("__Priv_{hname}.{}({a})", variant(member)) };
+        let built = if a.is_empty() { format!("__Priv_{hname}_.{}", variant(member)) } else { format!("__Priv_{hname}_.{}({a})", variant(member)) };
         if self.in_facade {
             // [kt-mixed] the façade's addr is the servant's, always set.
-            return format!("salvo.SalvoSched.send(__addr, {built})");
+            return format!("salvo.SalvoSched.send(__addr_, {built})");
         }
-        format!("kotlin.run {{ val __a = __addr; if (__a != null) salvo.SalvoSched.send(__a, {built}) else this.{kt}({a}) }}")
+        format!("kotlin.run {{ val __a_ = __addr_; if (__a_ != null) salvo.SalvoSched.send(__a_, {built}) else this.{kt}({a}) }}")
     }
 
     /// [kt-actor] `spawn H(…) [on p] [in g]`: build the instance, spawn the
@@ -474,13 +476,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
             let mut lets = String::new();
             let mut all: Vec<String> = Vec::new();
-            let mut fac: Vec<String> = vec!["__a".to_string()];
+            let mut fac: Vec<String> = vec!["__a_".to_string()];
             for (i, (fname, v)) in fields.iter().enumerate() {
                 let code = self.expr(v, indent);
-                lets.push_str(&format!("val __c{i} = {code}; "));
-                all.push(format!("__c{i}"));
-                if !fname.starts_with("__dep") {
-                    fac.push(format!("__c{i}"));
+                lets.push_str(&format!("val __c{i}_ = {code}; "));
+                all.push(format!("__c{i}_"));
+                if !(salvo_syntax::is_reserved_name(fname) && fname.starts_with("__dep")) {
+                    fac.push(format!("__c{i}_"));
                 }
             }
             let pool_code = match pool {
@@ -488,11 +490,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 None => "salvo.SalvoSched.currentPool()".to_string(),
             };
             let ctor = self.construct_ty(&handler.ty);
-            let actor = self.handler_path(name, &format!("__Actor_{plain}"));
-            let facade = self.handler_path(name, &format!("__Fac_{plain}"));
-            let init = if decl.init.is_some() { format!("salvo.SalvoSched.send(__a, {}.Init); ", self.handler_path(name, &format!("__Priv_{plain}"))) } else { String::new() };
+            let actor = self.handler_path(name, &format!("__Actor_{plain}_"));
+            let facade = self.handler_path(name, &format!("__Fac_{plain}_"));
+            let init = if decl.init.is_some() { format!("salvo.SalvoSched.send(__a_, {}.Init); ", self.handler_path(name, &format!("__Priv_{plain}_"))) } else { String::new() };
             return format!(
-                "kotlin.run {{ {lets}val __h = {ctor}({}); val __a = salvo.SalvoSched.spawn({pool_code}, __h.__mailboxCapacity, {actor}(__h), {actor}.__DECODE); {init}{facade}({}) }}",
+                "kotlin.run {{ {lets}val __h_ = {ctor}({}); val __a_ = salvo.SalvoSched.spawn({pool_code}, __h_.__mailboxCapacity_, {actor}(__h_), {actor}.__DECODE_); {init}{facade}({}) }}",
                 all.join(", "),
                 fac.join(", ")
             );
@@ -517,10 +519,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Some(p) => self.expr(p, indent),
             None => "salvo.SalvoSched.currentPool()".to_string(),
         };
-        let actor = self.handler_path(name, &format!("__Actor_{plain}"));
+        let actor = self.handler_path(name, &format!("__Actor_{plain}_"));
         let init = if decl.init.is_some() {
-            let priv_cls = self.handler_path(name, &format!("__Priv_{plain}"));
-            format!("salvo.SalvoSched.send(__a, {priv_cls}.Init); ")
+            let priv_cls = self.handler_path(name, &format!("__Priv_{plain}_"));
+            format!("salvo.SalvoSched.send(__a_, {priv_cls}.Init); ")
         } else {
             String::new()
         };
@@ -535,22 +537,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return "kotlin.TODO()".to_string();
                 };
                 let g_code = self.expr(g, indent);
-                let built = format!("{}.{}(__a)", self.msg_class(group), variant(&group.members[idx].emitted_name));
+                let built = format!("{}.{}(__a_)", self.msg_class(group), variant(&group.members[idx].emitted_name));
                 format!("{}; ", self.send_call(group, &g_code, &built))
             }
             None => String::new(),
         };
         let result = match faces.len() {
-            1 => "__a".to_string(),
-            2 => "kotlin.Pair(__a, __a)".to_string(),
-            3 => "kotlin.Triple(__a, __a, __a)".to_string(),
+            1 => "__a_".to_string(),
+            2 => "kotlin.Pair(__a_, __a_)".to_string(),
+            3 => "kotlin.Triple(__a_, __a_, __a_)".to_string(),
             n => {
                 self.error(messages::kt_actor_spawn_too_many_faces(&plain, n));
                 return "kotlin.TODO()".to_string();
             }
         };
         let _ = e;
-        format!("kotlin.run {{ val __h = {h}; val __a = salvo.SalvoSched.spawn({pool_code}, __h.__mailboxCapacity, {actor}(__h), {actor}.__DECODE); {init}{joined}{result} }}")
+        format!("kotlin.run {{ val __h_ = {h}; val __a_ = salvo.SalvoSched.spawn({pool_code}, __h_.__mailboxCapacity_, {actor}(__h_), {actor}.__DECODE_); {init}{joined}{result} }}")
     }
 
     fn handler_path(&self, key: &str, class: &str) -> String {
@@ -564,12 +566,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub(super) fn monitor_for(&self, rendered: &str) -> String {
         match rendered.split_once('<') {
             Some((base, rest)) => match base.rsplit_once('.') {
-                Some((pkg, n)) => format!("{pkg}.__Mon_{n}<{rest}"),
-                None => format!("__Mon_{base}<{rest}"),
+                Some((pkg, n)) => format!("{pkg}.__Mon_{n}_<{rest}"),
+                None => format!("__Mon_{base}_<{rest}"),
             },
             None => match rendered.rsplit_once('.') {
-                Some((pkg, n)) => format!("{pkg}.__Mon_{n}"),
-                None => format!("__Mon_{rendered}"),
+                Some((pkg, n)) => format!("{pkg}.__Mon_{n}_"),
+                None => format!("__Mon_{rendered}_"),
             },
         }
     }
@@ -610,7 +612,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let caps = self.exprs(captures, indent);
                 let mint = if gated { "mintGated" } else { "mint" };
                 format!(
-                    "kotlin.run {{ val (__r, __s) = salvo.SalvoSched.{mint}(__addr!!); __parked[__s] = __Cont_{h}.{}({}); __r }}",
+                    "kotlin.run {{ val (__r_, __s_) = salvo.SalvoSched.{mint}(__addr_!!); __parked_[__s_] = __Cont_{h}_.{}({}); __r_ }}",
                     variant(member),
                     caps.join(", ")
                 )
@@ -635,20 +637,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let mut args = Vec::new();
                 for (i, e) in effects.iter().enumerate() {
                     let code = self.expr(e, indent);
-                    lets.push_str(&format!("val __e{i} = {code}; "));
-                    args.push(format!("__e{i}"));
+                    lets.push_str(&format!("val __e{i}_ = {code}; "));
+                    args.push(format!("__e{i}_"));
                 }
                 for (i, c) in captures.iter().enumerate() {
                     let code = self.expr(c, indent);
-                    lets.push_str(&format!("val __c{i} = {code}; "));
-                    args.push(format!("__c{i}"));
+                    lets.push_str(&format!("val __c{i}_ = {code}; "));
+                    args.push(format!("__c{i}_"));
                 }
-                args.push(format!("__v as {payload}"));
+                args.push(format!("__v_ as {payload}"));
                 let pool_code = match pool {
                     Some(p) => self.expr(p, indent),
                     None => "salvo.SalvoSched.currentPool()".to_string(),
                 };
-                format!("kotlin.run {{ {lets}salvo.SalvoSched.mintTask({pool_code}, {decoder}) {{ __v -> {name}({}) }} }}", args.join(", "))
+                format!("kotlin.run {{ {lets}salvo.SalvoSched.mintTask({pool_code}, {decoder}) {{ __v_ -> {name}({}) }} }}", args.join(", "))
             }
         }
     }
@@ -657,7 +659,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let pad = "    ".repeat(indent + 1);
         let close = "    ".repeat(indent);
         let payload_ty = match token_ty.strip_quals() {
-            Ty::Named { name, args } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Named { name, args, .. } if name == "Reply" && args.len() == 1 => args[0].clone(),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
+                self.error(messages::kt_actor_waitfor_not_reply());
+                return "kotlin.TODO()".to_string();
+            },
             _ => {
                 self.error(messages::kt_actor_waitfor_not_reply());
                 return "kotlin.TODO()".to_string();
@@ -669,7 +675,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.block_stmts(body, indent + 1);
         let stmts = std::mem::replace(&mut self.out, saved);
         format!(
-            "kotlin.run {{\n{pad}val ({}, __wid) = salvo.SalvoSched.waiter()\n{pad}salvo.SalvoSched.waiterDecoder(__wid, {decoder})\n{stmts}{pad}salvo.SalvoSched.awaitReply(__wid) as {payload}\n{close}}}",
+            "kotlin.run {{\n{pad}val ({}, __wid_) = salvo.SalvoSched.waiter()\n{pad}salvo.SalvoSched.waiterDecoder(__wid_, {decoder})\n{stmts}{pad}salvo.SalvoSched.awaitReply(__wid_) as {payload}\n{close}}}",
             kt_local(local)
         )
     }
@@ -684,7 +690,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         ifaces.sort_by(|a, b| a.name.cmp(&b.name));
         for iface in ifaces {
             let name = &iface.name;
-            pairs.push(format!("kotlin.Pair(\"{name}\", {}.__PROTO_{name})", kotlin_package(iface.id.module())));
+            pairs.push(format!("kotlin.Pair(\"{name}\", {}.__PROTO_{name}_)", kotlin_package(iface.id.module())));
         }
         if pairs.is_empty() {
             return String::new();
