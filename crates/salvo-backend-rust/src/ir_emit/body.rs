@@ -351,6 +351,13 @@ pub(crate) struct FnState {
     /// Block-local bindings of a place that a mutable borrow of their
     /// branch reaches through: bound `&mut`.
     pub mut_alias: HashSet<String>,
+    /// [rs-opt-borrow] Locals bound as a union of borrows where the IR holds
+    /// the owned union: a union narrowed to several arms, and other names
+    /// for one. A read of one in an owned position copies it there.
+    pub lent_narrows: HashSet<String>,
+    /// [rs-narrow-mut] Locals some narrowing of which (directly, or through a
+    /// chain of narrowings) is lent `Mut` or written through.
+    pub narrowed_mut: HashSet<String>,
     /// Locals a lambda or a `replyto` captures.
     pub captured: HashSet<String>,
     /// [rs-fn-field] Fn-typed locals bound to a stored fn value (a call's result, a
@@ -947,6 +954,11 @@ pub(crate) fn bare(e: &Expr) -> Option<&Local> {
     }
 }
 
+/// [rs-opt-borrow] Whether a union of borrows holds a mutable one.
+fn is_mut_borrow_union(t: &Ty) -> bool {
+    t.value_arms().into_iter().any(is_mut_borrow)
+}
+
 /// Two types alike once their qualifiers go (a narrowing's arm by type).
 pub(crate) fn alike(a: &Ty, b: &Ty) -> bool {
     strip_all(a) == strip_all(b)
@@ -1463,6 +1475,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut reassigned = HashSet::new();
         let mut written_through = HashSet::new();
         let mut captured = HashSet::new();
+        let mut mut_roots: HashSet<String> = HashSet::new();
         walk_block(b, &mut |s| {
             if let Stmt::Assign { place, .. } = s {
                 assigned.insert(place.root.0.clone());
@@ -1527,8 +1540,50 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         self.f.lent_mut.insert(r.0.clone());
                     }
                 }
+                // [rs-narrow-mut] [rs-opt-borrow] A local lent `Mut`, or given
+                // to a mutated kept union (a union of `&mut` borrows taken by
+                // value), re-wrapped on the way or not, is used mutably.
+                let lends_mut = p.mode == PassMode::LentMut || (p.mode == PassMode::Moved && super::is_borrowed_union(&p.ty) && p.ty.value_arms().into_iter().any(is_mut_borrow));
+                if lends_mut {
+                    let mut x = a;
+                    while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } = &x.kind {
+                        x = value;
+                    }
+                    if let Some(r) = bare(x) {
+                        mut_roots.insert(r.0.clone());
+                    }
+                }
             }
         }
+        // [rs-narrow-mut] A narrowing is used mutably when a narrowing of it,
+        // or another name for it, is: `when v { is A { add(v.xs, 9) } }` on a
+        // narrowed `v`, `let w = v` then `grow(w)`.
+        let mut narrows: Vec<(String, String)> = Vec::new();
+        walk_block(b, &mut |s| match s {
+            Stmt::Narrow { local, from, .. } | Stmt::Alias { local, place: from, .. } if from.steps.is_empty() => {
+                narrows.push((local.0.clone(), from.root.0.clone()));
+            }
+            // Another name for it: `let w = u`.
+            Stmt::Let { local, value, .. } => {
+                if let Some(r) = bare(value) {
+                    narrows.push((local.0.clone(), r.0.clone()));
+                }
+            }
+            _ => {}
+        }, &mut |_| {});
+        let mut used_mut: HashSet<String> = self.f.lent_mut.iter().chain(written_through.iter()).chain(mut_roots.iter()).cloned().collect();
+        loop {
+            let before = used_mut.len();
+            for (l, from) in &narrows {
+                if used_mut.contains(l) {
+                    used_mut.insert(from.clone());
+                }
+            }
+            if used_mut.len() == before {
+                break;
+            }
+        }
+        self.f.narrowed_mut.extend(used_mut);
         self.f.consumed.extend(consumed);
         self.f.assigned.extend(assigned);
         self.f.reassigned.extend(reassigned);
@@ -2321,7 +2376,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if bare(value).is_some() && !super::is_borrowed_union(ty) && reassigned {
             let st = self.storage_ty(value);
             if super::is_borrowed_union(&st) {
-                let src = self.value(value, indent);
+                // [rs-opt-borrow] A copy of `Mut` arms that is written
+                // through would leave the writes behind.
+                if self.f.narrowed_mut.contains(&local.0) && (is_mut_borrow_union(&st) || (bare(value).is_some_and(|r| self.f.lent_narrows.contains(&r.0)) && super::decls::ty_carries_mut(ty))) {
+                    let src = bare(value).map(|r| rs_local(&r.0)).unwrap_or_default();
+                    self.error(messages::rs_opt_borrow_mut_copy(&src));
+                }
+                let src = self.union_read(value, indent);
                 let sarms: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
                 let code = self.own_borrowed_union(&src, &sarms, st.has_none_arm(), ty);
                 self.f.kinds.insert(local.0.clone(), Kind::Owned);
@@ -2332,7 +2393,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if bare(value).is_some() && !super::is_borrowed_union(ty) && !reassigned {
             let st = self.storage_ty(value);
             if super::is_borrowed_union(&st) {
-                let code = self.value(value, indent);
+                let code = self.union_read(value, indent);
+                if bare(value).is_some_and(|r| self.f.lent_narrows.contains(&r.0)) {
+                    self.f.lent_narrows.insert(local.0.clone());
+                }
                 self.f.tys.insert(local.0.clone(), st);
                 self.f.kinds.insert(local.0.clone(), Kind::Owned);
                 return format!("{pad}let mut {n} = {code};\n");
@@ -3018,6 +3082,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let v = self.value(e, indent);
             return format!("&{v}");
         }
+        // [rs-opt-borrow] A union of borrows lent as the owned union its IR
+        // type is (a generic slot, `&Union2<T, S>`): a copy of it, lent.
+        if let (Some(st), Some(r)) = (self.stored_borrowed(e), bare(e)) {
+            let text = rs_local(&r.0);
+            let sarms: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
+            let v = self.own_borrowed_union(&text, &sarms, st.has_none_arm(), &e.ty);
+            return format!("&{v}");
+        }
         if let ExprKind::Read { place, .. } = &e.kind {
             let (text, kind) = self.place_text(place, indent);
             if place.steps.is_empty() {
@@ -3040,6 +3112,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         if diverges(e) {
             return self.value(e, indent);
+        }
+        // [rs-opt-borrow] A union of borrows cannot be lent mutably as the
+        // owned union its IR type is: a copy would leave the writes behind.
+        if let Some(r) = self.stored_borrowed(e).and(bare(e)) {
+            let n = rs_local(&r.0);
+            self.error(messages::rs_opt_borrow_mut_copy(&n));
+            return format!("&mut {n}");
         }
         // [rs-narrow-mut] A branch's value lent mutably (`add(xs!, 3)`): each
         // arm's tail is the storage reached `&mut`, never a clone of it.
@@ -3179,6 +3258,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else if super::is_str(&e.ty) && ((bare && kind == Kind::Ref) || (!bare && self.place_ty_raw(place).is_some_and(|t| is_proj(&t)))) {
                     // [rs-str-borrow] A borrowed string is a `&str`.
                     format!("{text}.to_string()")
+                } else if let Some(st) = self.stored_borrowed(e) {
+                    // [rs-opt-borrow] A union of borrows read as the owned
+                    // union its IR type is (a consuming position, a block's
+                    // value): copied arm by arm. A copy of a `Mut` arm is
+                    // refused: a write through it would not reach the
+                    // original, which Kotlin's shares.
+                    if super::decls::ty_carries_mut(&e.ty) {
+                        self.error(messages::rs_opt_borrow_mut_copy(&rs_local(&place.root.0)));
+                    }
+                    let sarms: Vec<Ty> = st.value_arms().into_iter().cloned().collect();
+                    self.own_borrowed_union(&text, &sarms, st.has_none_arm(), &e.ty)
                 } else {
                     format!("{text}.clone()")
                 }
@@ -3272,9 +3362,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let st = self.storage_ty(value);
                 let to = super::borrowed_arms(&e.ty, false);
                 if st == to {
-                    return self.value(value, indent);
+                    return self.union_read(value, indent);
                 }
-                let v = self.value(value, indent);
+                let v = self.union_read(value, indent);
                 self.lend_union(&format!("&({v})"), &st, &to, false)
             }
             ExprKind::Present { value } => {
@@ -4084,6 +4174,138 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [rs-opt-borrow] The union of borrows a bare read of `e` finds in its
+    /// local where `e`'s IR type is the owned union (a kept parameter, a
+    /// union narrowed to several arms): `None` otherwise.
+    fn stored_borrowed(&self, e: &Expr) -> Option<Ty> {
+        let r = bare(e)?;
+        if !self.f.lent_narrows.contains(&r.0) {
+            return None;
+        }
+        let t = self.f.tys.get(&r.0)?;
+        (super::is_borrowed_union(t) && !super::is_borrowed_union(&e.ty) && matches!(e.ty.strip_quals(), Ty::Union(_))).then(|| t.clone())
+    }
+
+    /// [rs-opt-borrow] `e` as stored: a union of borrows read where it
+    /// stands, anything else its value.
+    fn union_read(&mut self, e: &Expr, indent: usize) -> String {
+        let stored = bare(e).and_then(|r| self.f.tys.get(&r.0)).is_some_and(super::is_borrowed_union);
+        if stored && !super::is_borrowed_union(&e.ty) { self.raw(e, indent) } else { self.value(e, indent) }
+    }
+
+    /// [rs-opt-borrow] Whether a narrowing to several arms is bound as the
+    /// union of borrows of its arms: not when it is reassigned as a whole
+    /// (an `is` binding then owns its value), captured (a kept closure owns
+    /// its captures, which outlive the frame the borrows are of), or of
+    /// arms no borrow can hold.
+    fn lends_narrow(&self, local: &Local, from: &Place, ty: &Ty) -> bool {
+        // A lambda's capture names the narrowed root (`captures [u]`).
+        let captured = self.f.captured.contains(&local.0) || self.f.captured.contains(&from.root.0);
+        !self.f.reassigned.contains(&local.0) && !captured && Self::borrowable_union(ty)
+    }
+
+    /// [rs-opt-borrow] Whether a union of `t`'s arms can be held as a union
+    /// of borrows (the shape a kept parameter of it takes, `kept_union`):
+    /// some arm is not `Copy`, and none is a fn, a nested union or a type
+    /// variable.
+    fn borrowable_union(t: &Ty) -> bool {
+        let t = salvo_core::types::spread_union_quals(t);
+        let Ty::Union(arms) = &t else { return false };
+        let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
+        values.iter().any(|v| !is_copy_ty(v))
+            && !values.iter().any(|v| matches!(v.strip_quals(), Ty::Fn { .. } | Ty::Union(_)) || salvo_core::types::mentions_var(v))
+    }
+
+    /// [rs-opt-borrow] [rs-union-convert] `scrut`, a union whose value arms
+    /// are `fa` (and `None` when `fo`), re-wrapped into the union of borrows
+    /// `to` without copying an arm: each arm lands on the target arm of its
+    /// identity in `ident` (the IR's target type, whose arms `to` borrows, in
+    /// order): the same representation first, then the same type with borrow
+    /// and `Mut` erased; a source arm with none is unreachable.
+    ///
+    /// `by_ref`: `scrut` is a reference to the union (`&u`, or `&mut u` when
+    /// `Some(true)`), so each payload is reached through it — an owned arm is
+    /// borrowed where it stands, a borrow is copied out or reborrowed
+    /// (`&mut **__v_`). `None`: `scrut` is a union of shared borrows (or
+    /// `Copy` values), matched by value and its payloads moved.
+    fn borrow_rewrap(&mut self, scrut: &str, fa: &[Ty], fo: bool, ident: &Ty, to: &Ty, by_ref: Option<bool>) -> String {
+        let ta: Vec<Ty> = to.value_arms().into_iter().cloned().collect();
+        let ia: Vec<Ty> = salvo_core::types::spread_union_quals(ident).value_arms().into_iter().cloned().collect();
+        let ia = if ia.len() == ta.len() { ia } else { ta.clone() };
+        let topt = to.has_none_arm();
+        let mut drop = salvo_core::types::proj_names();
+        drop.insert("Mut".to_string());
+        let key = |t: &Ty| t.clone().remove_quals(&drop);
+        let pat = |s: &mut Self, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
+            let p = if arms.len() >= 2 {
+                s.s.union_sizes.insert(arms.len());
+                format!("crate::unions::Union{}::U{}({inner})", arms.len(), i + 1)
+            } else {
+                inner.to_string()
+            };
+            if opt { format!("Some({p})") } else { p }
+        };
+        let mut used = vec![false; ta.len()];
+        let mut lands: Vec<Option<usize>> = vec![None; fa.len()];
+        for (i, f) in fa.iter().enumerate() {
+            if let Some(j) = (0..ia.len()).find(|&j| !used[j] && salvo_core::types::same_repr(&ia[j], f)) {
+                used[j] = true;
+                lands[i] = Some(j);
+            }
+        }
+        for (i, f) in fa.iter().enumerate() {
+            if lands[i].is_some() {
+                continue;
+            }
+            let j = (0..ia.len()).find(|&j| !used[j] && key(&ia[j]) == key(f)).or_else(|| {
+                let same: Vec<usize> = (0..ia.len()).filter(|&j| !used[j] && alike(&ia[j], f)).collect();
+                (same.len() == 1).then(|| same[0])
+            });
+            if let Some(j) = j {
+                used[j] = true;
+                lands[i] = Some(j);
+            }
+        }
+        let mut arms = Vec::new();
+        for (i, f) in fa.iter().enumerate() {
+            let lhs = pat(self, fa, i, fo, "__v_");
+            let Some(j) = lands[i] else {
+                arms.push(format!("{lhs} => unreachable!(\"salvo: unreachable union arm\")"));
+                continue;
+            };
+            let t = &ta[j];
+            let val = if by_ref.is_none() {
+                "__v_"
+            } else if is_copy_ty(f) {
+                "*__v_"
+            } else if is_proj(f) {
+                if is_mut_borrow(f) && is_mut_borrow(t) {
+                    "&mut **__v_"
+                } else if is_mut_borrow(f) {
+                    "&**__v_"
+                } else {
+                    "*__v_"
+                }
+            } else if is_mut_borrow(t) {
+                "__v_"
+            } else if super::is_str_base(f) {
+                // [rs-str-borrow] A lent string is a `&str`.
+                "String::as_str(__v_)"
+            } else if by_ref == Some(true) {
+                "&*__v_"
+            } else {
+                "__v_"
+            };
+            let rhs = pat(self, &ta, j, topt, val);
+            arms.push(format!("{lhs} => {rhs}"));
+        }
+        if fo {
+            arms.push(if topt { "None => None".to_string() } else { "None => unreachable!(\"salvo: unreachable union arm\")".to_string() });
+        }
+        arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
+        format!("(match {scrut} {{ {} }})", arms.join(", "))
+    }
+
     /// [rs-opt-borrow] Own a stored union of borrows into the target union
     /// `to`, cloning each borrowed payload into its owned slot. A thin
     /// wrapper over [`Self::convert_union`] with `own = true`; `sarms`/`sopt`
@@ -4185,9 +4407,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let owns_arms = !is_proj(ty) && sarms.iter().any(is_proj);
                 let drops_arms = ty.strip_quals().value_arms().len() != sarms.len();
                 if !drops_none && !owns_arms && !drops_arms {
+                    if self.f.lent_narrows.contains(&from.root.0) {
+                        self.f.lent_narrows.insert(local.0.clone());
+                    }
                     self.f.tys.insert(local.0.clone(), st.clone());
                     self.f.kinds.insert(local.0.clone(), Kind::Owned);
                     return format!("{pad}let mut {n} = {src};\n");
+                }
+                // [rs-opt-borrow] Several arms kept: the union of borrows of
+                // the arms kept, the stored borrows moved into it (shared) or
+                // reborrowed out of it (`&mut **__v_`, so writes reach the
+                // original), as a kept parameter of that type holds them.
+                let mutable = self.f.narrowed_mut.contains(&local.0);
+                if self.lends_narrow(local, from, ty) {
+                    let to = super::borrowed_arms(ty, mutable && sarms.iter().any(is_mut_borrow));
+                    let any_mut = sarms.iter().any(is_mut_borrow);
+                    let code = if any_mut {
+                        let r = if mutable { "&mut " } else { "&" };
+                        self.borrow_rewrap(&format!("{r}{src}"), &sarms, sopt, ty, &to, Some(mutable))
+                    } else {
+                        self.borrow_rewrap(&src, &sarms, sopt, ty, &to, None)
+                    };
+                    let k = if is_mut_borrow_union(&to) { Kind::RefMut } else { Kind::Owned };
+                    self.f.lent_narrows.insert(local.0.clone());
+                    self.f.tys.insert(local.0.clone(), to);
+                    self.f.kinds.insert(local.0.clone(), k);
+                    return format!("{pad}let mut {n} = {code};\n");
+                }
+                if mutable {
+                    self.error(if self.f.reassigned.contains(&local.0) { messages::rs_narrow_mut_reassigned_alias(&n) } else { messages::rs_narrow_mut_sub_union(&n) });
                 }
                 let code = self.own_borrowed_union(&src, &sarms, sopt, ty);
                 self.f.tys.insert(local.0.clone(), ty.clone());
@@ -4266,6 +4514,29 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // A sub-union of the storage: rewrapped, owned.
         if nn >= 2 && arm.is_none() {
             let moving = root_kind == Kind::Owned && from.steps.is_empty() && self.f.consumed.contains(&local.0);
+            let mutable = self.f.narrowed_mut.contains(&local.0);
+            // [rs-opt-borrow] Only lent or read: the union of borrows of the
+            // arms kept, each borrowed where it stands in the storage
+            // (`match &u { U1(__v_) => Union2::U1(__v_), … }`, `&mut u` for
+            // a mutable use, so writes reach the storage). It is then held
+            // as a kept parameter of that type is.
+            if !moving && self.lends_narrow(local, from, ty) {
+                if mutable && root_kind == Kind::Ref {
+                    let r = rs_local(&from.root.0);
+                    self.error(messages::rs_narrow_mut_read_only_arm(&r));
+                }
+                let to = super::borrowed_arms(ty, mutable);
+                let r = if mutable { "&mut " } else { "&" };
+                let code = self.borrow_rewrap(&format!("{r}{src}"), &from_arms, opt, ty, &to, Some(mutable));
+                let k = if mutable { Kind::RefMut } else { Kind::Owned };
+                self.f.lent_narrows.insert(local.0.clone());
+                self.f.tys.insert(local.0.clone(), to);
+                self.f.kinds.insert(local.0.clone(), k);
+                return format!("{pad}let mut {n} = {code};\n");
+            }
+            if mutable && !moving {
+                self.error(if self.f.reassigned.contains(&local.0) { messages::rs_narrow_mut_reassigned_alias(&n) } else { messages::rs_narrow_mut_sub_union(&n) });
+            }
             // [actor-sent] A storage union holding an arm with no `Clone` (a
             // message with a `Reply`) cannot be cloned whole: when the arms
             // kept can, each kept payload is cloned out of a borrow of it
@@ -5304,6 +5575,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::MakeNone => return "None".to_string(),
             ExprKind::DropMut { value } => return self.lend_value(value, slot, indent),
             ExprKind::BorrowAs { value, .. } => return self.lend_value(value, slot, indent),
+            // [rs-opt-borrow] [rs-union-convert] A union re-wrapped into a
+            // wider kept slot: the slot's union of borrows built from the
+            // value where it stands, each arm moved (a union of shared
+            // borrows), reborrowed, or borrowed in place — never a copy of
+            // the value re-wrapped and then lent.
+            ExprKind::Rewrap { value, .. } if matches!(value.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. }) && Self::borrowable_union(&value.ty) && Self::borrowable_union(slot) => {
+                let st = self.storage_ty(value);
+                let src_arms: Vec<Ty> = if super::is_borrowed_union(&st) { st.value_arms().into_iter().cloned().collect() } else { st.strip_quals().value_arms().into_iter().cloned().collect() };
+                let fo = st.strip_quals().has_none_arm();
+                let all_borrowed = super::is_borrowed_union(&st) && st.value_arms().into_iter().all(|x| is_proj(x) || is_copy_ty(x));
+                if all_borrowed && !is_mut_borrow_union(&st) && !mutable {
+                    let v = if bare(value).is_some() { self.raw(value, indent) } else { self.value(value, indent) };
+                    return self.borrow_rewrap(&v, &src_arms, fo, &a.ty, slot, None);
+                }
+                let stored = bare(value).and_then(|r| self.f.tys.get(&r.0)).is_some_and(super::is_borrowed_union);
+                let r = if stored {
+                    let v = self.raw(value, indent);
+                    format!("{}{v}", if mutable { "&mut " } else { "&" })
+                } else if mutable {
+                    self.borrow_mut(value, indent)
+                } else {
+                    self.borrow(value, indent)
+                };
+                return self.borrow_rewrap(&r, &src_arms, fo, &a.ty, slot, Some(mutable));
+            }
             ExprKind::Present { value } if slot.has_none_arm() => {
                 let inner = Ty::union_of(slot.value_arms().into_iter().cloned().collect());
                 let v = if matches!(inner, Ty::Union(_)) { self.lend_value(value, &inner, indent) } else { self.lend_one(value, mutable, indent) };
@@ -5322,7 +5618,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let st = self.storage_ty(a);
         if !mutable && st == *slot && bare(a).is_some() {
-            return self.value(a, indent);
+            return self.union_read(a, indent);
         }
         let mut borrowed = false;
         walk_expr(a, &mut |_| {}, &mut |x| {
@@ -5362,12 +5658,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         if all_borrowed {
-            let v = self.value(a, indent);
+            let v = self.union_read(a, indent);
             self.f.place_mut = saved;
             return self.lend_union_by_value(&v, &st, slot, mutable);
         }
         let code = if super::is_borrowed_union(&st) || !matches!(a.kind, ExprKind::Read { .. }) {
-            let v = self.value(a, indent);
+            let v = self.union_read(a, indent);
             format!("{}({v})", if mutable { "&mut " } else { "&" })
         } else if mutable {
             self.borrow_mut(a, indent)
@@ -5397,7 +5693,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return (format!("let {t} = {code};"), t);
         }
         let mutable = matches!(slot, Ty::Union(arms) if arms.iter().any(|x| is_proj(x) && super::is_mut_borrow(x)));
-        let v = self.value(src, indent);
+        let v = self.union_read(src, indent);
         let r = if mutable { "&mut " } else { "&" };
         let u = self.lend_union(&format!("{r}{t}"), &st, slot, mutable);
         (format!("let mut {t} = {v};"), u)

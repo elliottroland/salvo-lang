@@ -2698,6 +2698,33 @@ the blanket rule:
     arm into the IR's owned union (`let mut k: Option<String> = match key {
     Some(__v) => Some(__v.clone()), None => None }`), since an owned value is
     stored in it [rs-borrow-locals] (2026-10-20, ROADMAP §2d item 11).
+  * **A narrowing to several arms is a union of borrows too** (2026-11-29):
+    `if u is A | B`, a `when` head `is A | B`, `if o !is None` on an `A | B |
+    None`, and a `?:`'s kept arms bind the narrowed name as the union of
+    borrows of the arms it keeps, held as a kept parameter of that type is.
+    From a union of shared borrows the references move (`match u { U1(__v_) =>
+    Union2::U1(__v_), …, U3(__v_) => unreachable!(…) }`); from one of `&mut`
+    borrows each is reborrowed (`match &mut u { U1(__v_) =>
+    Union2::U1(&mut **__v_), … }`), so a write through the narrowed name
+    reaches the original; an owned or borrowed union (a local, a field, a
+    `for` element) is matched by reference where it stands (`match &u { U1(__v_)
+    => Union2::U1(__v_), … }`, `&mut u` when the narrowed name, or a narrowing
+    of it, is lent `Mut` or written through). Nothing is copied
+    (`ModuleEmitter::borrow_rewrap`; it was a deep copy, and for `Mut` arms a
+    lost write). Exceptions: a narrowed name consumed from an owned root
+    moves its arms; an `is` binding reassigned as a whole is its own copy, as
+    for one arm [rs-narrow-mut]; and a narrowing a closure captures is an
+    owned copy, since a kept closure owns its captures past the frame the
+    borrows are of (`lends_narrow`; written through, it is refused).
+    * A read of the narrowed name where the IR needs the owned union (a
+      block's value bound as an owned `A | B`, a generic `&Union2<T, S>`
+      slot) copies it there, arm by arm, as a read of a kept parameter would;
+      a copy of `Mut` arms is **refused** (`rs-opt-borrow:mut-copy`), since a
+      write through it would not reach the original, and lending it mutably
+      as the owned union, or binding it to a reassigned name that is then
+      written through, is refused alike. A narrowing written through whose
+      arms cannot be held as borrows (a fn, a nested union, a type variable)
+      is refused (`rs-narrow-mut:sub-union`).
   * A single borrowed value (`X in _` into a kept `X`) is already `&X`:
     `salvo_core::ir::walk::unwrap_single_borrows` reduces its `BorrowAs` to the
     value (or a `DropMut`).
@@ -2718,6 +2745,18 @@ the blanket rule:
   (`unreachable!`). The checker never emits a nested union (`[type-union]`
   flattens), so the nested shape appears only at a generic call boundary,
   where the callee is monomorphised over `Union2<T, …>` with `T` one arm.
+  * **A re-wrap into a wider kept slot is built in place** (2026-11-29): a
+    `Rewrap` handed to a kept union parameter (`fn pass(v: A | B) { take(v)
+    }` with `take(v: A | B | C)`, `v: AB` alike) builds the slot's union of
+    borrows straight from the value (`borrow_rewrap`): a kept union of shared
+    borrows moves its references (`match v { U1(__v_) => Union3::U1(__v_), …
+    }`), a `Mut` one reborrows them (`match &mut v { U1(__v_) =>
+    Union3::U1(&mut **__v_), … }`), an owned union is matched by reference
+    (`match &w { … }`). It was the re-wrap of a clone, lent (`&(match v.clone()
+    { … }).as_ref()`), which failed rustc from a kept source (E0308,
+    `Union3<&&A, …>`). Arms land by representation first, then by identity
+    with borrow and `Mut` erased, so `Str | Str in xs` into `Str in ?root |
+    Str` keeps each arm its own.
   * **A `None` re-wrapped is the target's `None`** (2026-11-13): a
     `Rewrap` of `MakeNone` into a union with a `None` arm is written
     `None`, not the reshape's `match None { Some(__v_) => … }`, where

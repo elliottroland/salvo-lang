@@ -159,6 +159,75 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-29 — A union narrowed to several arms, and a kept union re-wrapped wider, borrow instead of cloning on Rust (P0; [rs-opt-borrow] [rs-union-convert] [rs-narrow-mut])
+
+The first fix of the implicit-cloning census (IMPLICIT_CLONING.md cases 1
+and 3; ROADMAP §0cf's "a write through a union narrowed to several of its
+arms is lost", "narrowing a union to several of its arms deep-copies it" and
+"re-wrapping a kept union fails rustc"). The user's direction: "I ultimately
+want absolutely all implicit cloning gone, but I'm happy to start with this
+one." A Rust emitter fix only [backend-core-layers]: no Salvo rule changed,
+Kotlin untouched (it re-wraps the same objects already).
+
+- **What was wrong.** `narrow` bound a sub-union (`if u is A | B`, a `when`
+  head `is A | B`, `if o !is None` on an `A | B | None`, a `?:`'s kept arms)
+  as an owned copy: `convert_union(…, own = true)` cloned each `&A` of a kept
+  parameter, an owned or borrowed source was cloned whole (`match u.clone()`),
+  and from a `Mut` kept parameter the clone was what `grow(u)` wrote, so the
+  write was lost (Rust printed 3 and 1 where Kotlin printed 6 and 2). A
+  re-wrap into a wider kept slot (`fn pass(v: A | B) { take(v) }`, `take(v: A
+  | B | C)`) lent a re-wrap of a clone, `&(match v.clone() { … }).as_ref()`,
+  which from a kept source failed rustc (E0308, `Union3<&&A, …>`).
+- **What it does now.** The narrowed name is the union of borrows of the arms
+  it keeps, held as a kept parameter of that type is (`lent_narrows`):
+  shared borrows move (`match u { U1(__v_) => Union2::U1(__v_), … }`), `&mut`
+  ones are reborrowed (`match &mut u { … => Union2::U1(&mut **__v_) }`), an
+  owned or borrowed source is matched by reference where it stands (`match &u`,
+  `&mut u` when the name or a narrowing of it is used mutably). A `Rewrap`
+  at a kept slot builds the slot's union of borrows the same way
+  (`lend_value`). One helper spells both, `ModuleEmitter::borrow_rewrap`;
+  arms land by representation first, then by identity with borrow and `Mut`
+  erased.
+- **Mutable use** is decided by the body scan, now `narrowed_mut`: a name
+  lent `Mut` or written through, or given to a kept `Mut` union (which takes
+  its `&mut` borrows by value, so it was not in `lent_mut`), re-wrapped on
+  the way or not, propagated back through chains of narrowings and other
+  names (`let w = u`). The reviewer found the re-wrap and the `let` missing
+  (rustc errors, not wrong code); both are run data now.
+- **Refused, never copied**: an owned copy of a narrowed union of `Mut` arms
+  (`let v = o ?: Mut Q { … }` then `bump(v)`; it compiled and lost the write
+  before) is `rs-opt-borrow:mut-copy`, as is lending such a name mutably as
+  the owned union and binding a union of `&mut` borrows to a reassigned name
+  written through (`let w = u; grow(w); w = …`); a narrowing written through
+  that no borrow can hold (an arm a fn, a nested union or a type variable, or
+  the narrowing captured by a closure) is `rs-narrow-mut:sub-union`.
+- **Kept, read-only, listed in IMPLICIT_CLONING.md case 1**: a narrowed name
+  read where the IR needs the owned union (`let v = o ?: B { … }` binds an
+  owned `A | B`), at a generic `&UnionN<T, S>` slot, and a narrowing a
+  closure captures (a kept closure owns its captures, which a union of
+  borrows would not outlive: the reviewer's probe, `Probe { f: () -> show(u)
+  }`, failed rustc's `'static` bound) are copies; the lent form removes the
+  second.
+- **What fell out.** Sites that read a stored union of borrows as it stands
+  (`union_read`) no longer clone it first (`examples/cli`'s `match key.clone()`
+  in std.args is `match key`). A pre-existing defect found and recorded, not
+  fixed (ROADMAP §0cf): a field of a `when` arm narrowed out of an owned local
+  lent `Mut` fails rustc (E0596), because the scan's sets miss a field lent
+  `Mut`, and they are keyed by IR local names two branches may share —
+  counting it changed `parker.as_ref()` into `as_mut()` in std.runtime, so
+  the fix was taken out again.
+- **Tests**: run data `crates/salvo-cli/tests/run/types/narrow_several_arms.sv`
+  (the lost writes from a parameter, an `is`, a `when` head, an optional, a
+  local and a chain; the reads from a parameter, a local, a `for` element, an
+  optional, a field, string and scalar arms, local and stored captures; the
+  re-wrap from kept, named, `Mut` and owned sources) on both backends; emit
+  data `crates/salvo-backend-rust/tests/emit/unions/narrow_several_arms.sv`
+  (no `.clone()`, the borrows spelled, the refusals). Suite: 833 tests (the new
+  cases are data), warm nextest 831 green in 3m39 after the emitter rebuild;
+  the 2 failures are the docs tests over the user's uncommitted
+  `docs/language/` draft (`Unions.md` not indexed, the wiki stale).
+  `modules/aws/check.sh` passes.
+
 ### 2026-11-27 — One view path for fields of parameters and locals; lists of views stored, hidden copies refused, owner writes end views (W3 of the 2026-11-27 batch; [proj-local] [let-in-roots] [proj-local-holder] [fate-partial-move] [deduce-field] [rs-mut-field] [rs-proj-lends])
 
 User decisions (batch 5, 2026-11-27), verbatim from the batch notes:

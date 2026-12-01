@@ -289,11 +289,26 @@ salvo_syntax::messages! {
          `Mut` use), and Rust holds it either as its own copy or as a borrow of the value it narrows, not both. \
          Bind a new name for the reassigned value."
     );
+    /// A union narrowed to several of its arms, written through, that cannot
+    /// be held as borrows of the storage.
+    rs_narrow_mut_sub_union = "rs-narrow-mut:sub-union" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower `{name}` on Rust: it narrows a union to several of its arms and is written through, but \
+         it cannot be held as a borrow of the value it narrows (an arm is a fn, a nested union or a type \
+         variable, or a closure captures it), and a copy would leave the writes behind. Narrow to one arm at \
+         a time."
+    );
 
     // [rs-opt-borrow]
     /// A union of borrows with no arm map onto the target union.
     rs_opt_borrow_cannot_lend = "rs-opt-borrow:cannot-lend" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "cannot lend a `{from}` as a `{to}`"
+    );
+    /// A union of `&mut` borrows needed as the owned union it borrows from.
+    rs_opt_borrow_mut_copy = "rs-opt-borrow:mut-copy" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower this use of `{name}` on Rust: `{name}` holds its `Mut` arms as borrows of the value it \
+         came from (a kept parameter, or a union narrowed to several arms), and this position needs the owned \
+         union, which would be a copy that writes do not reach. Pass it where a `Mut` union of the same arms is \
+         kept, or narrow it to one arm."
     );
 
     // [rs-view]

@@ -917,7 +917,7 @@ pub fn first_option(spec: &crate::std_args::Spec, key: &str) -> String {
 }
 
 pub fn live(spec: &crate::std_args::Spec, hits: &Vec<crate::std_args::Hit>, mut key: Option<&str>) -> bool {
-    let mut k: Option<String> = (match key.clone() { Some(__v_) => Some((__v_).to_string()), None => None, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+    let mut k: Option<String> = (match key { Some(__v_) => Some((__v_).to_string()), None => None, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
     loop {
         if !(!(k.is_none())) {
             break;
@@ -935,7 +935,7 @@ pub fn live(spec: &crate::std_args::Spec, hits: &Vec<crate::std_args::Hit>, mut 
 }
 
 pub fn unmet_group(spec: &crate::std_args::Spec, hits: &Vec<crate::std_args::Hit>, mut key: Option<&str>) -> Option<String> {
-    let mut k: Option<String> = (match key.clone() { Some(__v_) => Some((__v_).to_string()), None => None, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+    let mut k: Option<String> = (match key { Some(__v_) => Some((__v_).to_string()), None => None, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
     loop {
         if !(!(k.is_none())) {
             break;
