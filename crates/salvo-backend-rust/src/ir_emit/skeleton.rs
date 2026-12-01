@@ -135,6 +135,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             ("#[derive(Clone)]\n", "copied as a handle: `Clone` (cheaply — an `Arc` inside) and `Send`")
         };
+        // [rs-lent] The contract includes the lent form: lent as a borrow,
+        // owned by `clone` unless linear.
+        let lent = if t.linear { "lent_by_ref" } else { "lent_by_clone" };
         let sfx = salvo_core::naming::each_suffix(self.s.program, &self.module.path, &t.name);
         let generic = !t.type_params.is_empty();
         // [platform-iterable] The host's loop: what the contract assertion
@@ -163,7 +166,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         if !generic {
             let each = each(self, &name, "");
-            return format!("\n// `platform type {}`: {what} [platform-type].\n{derive}pub struct {name} {{\n}}\n{each}", t.name);
+            return format!("\n// `platform type {}`: {what} [platform-type].\n{derive}pub struct {name} {{\n}}\ncrate::lent::{lent}!([] {name});\n{each}", t.name);
         }
         // [platform-generic] [rs-host-abi] A type parameter is opaque: the
         // host may store and move one, so the skeleton carries it as a
@@ -175,8 +178,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let each = each(self, &format!("{name}<{}>", ps.join(", ")), &format!("<{bounded}>"));
         format!(
             "\n// `platform type {}`: {what}; its type parameters are opaque [platform-type].\n\
-             {derive}pub struct {name}<{bounded}> {{\n    _of: std::marker::PhantomData<fn() -> ({},)>,\n}}\n{each}",
+             {derive}pub struct {name}<{bounded}> {{\n    _of: std::marker::PhantomData<fn() -> ({},)>,\n}}\n\
+             crate::lent::{lent}!([{bounded}] {name}<{}>);\n{each}",
             t.name,
+            ps.join(", "),
             ps.join(", ")
         )
     }

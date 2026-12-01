@@ -19,12 +19,14 @@ pub struct GetItemInput {
     pub projection_expression: Option<String>,
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
 }
+crate::lent::lent_by_clone!([] GetItemInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GetItemOutput {
     pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
 }
+crate::lent::lent_by_clone!([] GetItemOutput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConsumedCapacity {
@@ -37,6 +39,7 @@ pub struct ConsumedCapacity {
     pub global_secondary_indexes: Option<crate::std_core_map::Map<String, crate::aws_ddb::Capacity>>,
     pub vector_indexes: Option<crate::std_core_map::Map<String, crate::aws_ddb::VectorCapacity>>,
 }
+crate::lent::lent_by_clone!([] ConsumedCapacity);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capacity {
@@ -44,6 +47,7 @@ pub struct Capacity {
     pub write_capacity_units: Option<f64>,
     pub capacity_units: Option<f64>,
 }
+crate::lent::lent_by_clone!([] Capacity);
 
 impl crate::wire::__Wire_ for Capacity {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -65,6 +69,7 @@ pub struct VectorCapacity {
     pub vector_search_request_bytes: Option<f64>,
     pub vector_write_request_bytes: Option<f64>,
 }
+crate::lent::lent_by_clone!([] VectorCapacity);
 
 impl crate::wire::__Wire_ for VectorCapacity {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -84,6 +89,7 @@ pub struct ThrottlingReason {
     pub reason: Option<String>,
     pub resource: Option<String>,
 }
+crate::lent::lent_by_clone!([] ThrottlingReason);
 
 impl crate::wire::__Wire_ for ThrottlingReason {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -112,6 +118,7 @@ pub struct PutItemInput {
     pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub return_values_on_condition_check_failure: Option<String>,
 }
+crate::lent::lent_by_clone!([] PutItemInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExpectedAttributeValue {
@@ -120,6 +127,7 @@ pub struct ExpectedAttributeValue {
     pub comparison_operator: Option<String>,
     pub attribute_value_list: Option<Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
 }
+crate::lent::lent_by_clone!([] ExpectedAttributeValue);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PutItemOutput {
@@ -127,12 +135,14 @@ pub struct PutItemOutput {
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
     pub item_collection_metrics: Option<crate::aws_ddb::ItemCollectionMetrics>,
 }
+crate::lent::lent_by_clone!([] PutItemOutput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemCollectionMetrics {
     pub item_collection_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub size_estimate_range_gb: Option<Vec<f64>>,
 }
+crate::lent::lent_by_clone!([] ItemCollectionMetrics);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteItemInput {
@@ -148,6 +158,7 @@ pub struct DeleteItemInput {
     pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub return_values_on_condition_check_failure: Option<String>,
 }
+crate::lent::lent_by_clone!([] DeleteItemInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteItemOutput {
@@ -155,6 +166,7 @@ pub struct DeleteItemOutput {
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
     pub item_collection_metrics: Option<crate::aws_ddb::ItemCollectionMetrics>,
 }
+crate::lent::lent_by_clone!([] DeleteItemOutput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryInput {
@@ -176,12 +188,14 @@ pub struct QueryInput {
     pub expression_attribute_names: Option<crate::std_core_map::Map<String, String>>,
     pub expression_attribute_values: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
 }
+crate::lent::lent_by_clone!([] QueryInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Condition {
     pub attribute_value_list: Option<Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub comparison_operator: String,
 }
+crate::lent::lent_by_clone!([] Condition);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryOutput {
@@ -191,6 +205,7 @@ pub struct QueryOutput {
     pub last_evaluated_key: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub consumed_capacity: Option<crate::aws_ddb::ConsumedCapacity>,
 }
+crate::lent::lent_by_clone!([] QueryOutput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreateTableInput {
@@ -213,6 +228,7 @@ pub struct CreateTableInput {
     pub global_table_settings_replication_mode: Option<String>,
     pub vector_indexes: Option<Vec<crate::aws_ddb::VectorIndex>>,
 }
+crate::lent::lent_by_clone!([] CreateTableInput);
 
 impl crate::wire::__Wire_ for CreateTableInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -264,6 +280,7 @@ pub struct AttributeDefinition {
     pub attribute_name: String,
     pub attribute_type: String,
 }
+crate::lent::lent_by_clone!([] AttributeDefinition);
 
 impl crate::wire::__Wire_ for AttributeDefinition {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -283,6 +300,7 @@ pub struct KeySchemaElement {
     pub attribute_name: String,
     pub key_type: String,
 }
+crate::lent::lent_by_clone!([] KeySchemaElement);
 
 impl crate::wire::__Wire_ for KeySchemaElement {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -303,6 +321,7 @@ pub struct LocalSecondaryIndex {
     pub key_schema: Vec<crate::aws_ddb::KeySchemaElement>,
     pub projection: crate::aws_ddb::Projection,
 }
+crate::lent::lent_by_clone!([] LocalSecondaryIndex);
 
 impl crate::wire::__Wire_ for LocalSecondaryIndex {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -324,6 +343,7 @@ pub struct Projection {
     pub projection_type: Option<String>,
     pub non_key_attributes: Option<Vec<String>>,
 }
+crate::lent::lent_by_clone!([] Projection);
 
 impl crate::wire::__Wire_ for Projection {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -347,6 +367,7 @@ pub struct GlobalSecondaryIndex {
     pub on_demand_throughput: Option<crate::aws_ddb::OnDemandThroughput>,
     pub warm_throughput: Option<crate::aws_ddb::WarmThroughput>,
 }
+crate::lent::lent_by_clone!([] GlobalSecondaryIndex);
 
 impl crate::wire::__Wire_ for GlobalSecondaryIndex {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -374,6 +395,7 @@ pub struct ProvisionedThroughput {
     pub read_capacity_units: i64,
     pub write_capacity_units: i64,
 }
+crate::lent::lent_by_clone!([] ProvisionedThroughput);
 
 impl crate::wire::__Wire_ for ProvisionedThroughput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -393,6 +415,7 @@ pub struct OnDemandThroughput {
     pub max_read_request_units: Option<i64>,
     pub max_write_request_units: Option<i64>,
 }
+crate::lent::lent_by_clone!([] OnDemandThroughput);
 
 impl crate::wire::__Wire_ for OnDemandThroughput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -412,6 +435,7 @@ pub struct WarmThroughput {
     pub read_units_per_second: Option<i64>,
     pub write_units_per_second: Option<i64>,
 }
+crate::lent::lent_by_clone!([] WarmThroughput);
 
 impl crate::wire::__Wire_ for WarmThroughput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -431,6 +455,7 @@ pub struct StreamSpecification {
     pub stream_enabled: bool,
     pub stream_view_type: Option<String>,
 }
+crate::lent::lent_by_clone!([] StreamSpecification);
 
 impl crate::wire::__Wire_ for StreamSpecification {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -451,6 +476,7 @@ pub struct SSESpecification {
     pub sse_type: Option<String>,
     pub kms_master_key_id: Option<String>,
 }
+crate::lent::lent_by_clone!([] SSESpecification);
 
 impl crate::wire::__Wire_ for SSESpecification {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -472,6 +498,7 @@ pub struct Tag {
     pub key: String,
     pub value: String,
 }
+crate::lent::lent_by_clone!([] Tag);
 
 impl crate::wire::__Wire_ for Tag {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -495,6 +522,7 @@ pub struct VectorIndex {
     pub dimensions: i64,
     pub distance_function: String,
 }
+crate::lent::lent_by_clone!([] VectorIndex);
 
 impl crate::wire::__Wire_ for VectorIndex {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -521,6 +549,7 @@ impl crate::wire::__Wire_ for VectorIndex {
 pub struct VectorAttributeDefinition {
     pub attribute_name: String,
 }
+crate::lent::lent_by_clone!([] VectorAttributeDefinition);
 
 impl crate::wire::__Wire_ for VectorAttributeDefinition {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -538,6 +567,7 @@ pub struct SearchSchemaElement {
     pub attribute_name: String,
     pub search_schema_element_type: String,
 }
+crate::lent::lent_by_clone!([] SearchSchemaElement);
 
 impl crate::wire::__Wire_ for SearchSchemaElement {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -556,6 +586,7 @@ impl crate::wire::__Wire_ for SearchSchemaElement {
 pub struct CreateTableOutput {
     pub table_description: Option<crate::aws_ddb::TableDescription>,
 }
+crate::lent::lent_by_clone!([] CreateTableOutput);
 
 impl crate::wire::__Wire_ for CreateTableOutput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -600,6 +631,7 @@ pub struct TableDescription {
     pub multi_region_consistency: Option<String>,
     pub vector_indexes: Option<Vec<crate::aws_ddb::VectorIndexDescription>>,
 }
+crate::lent::lent_by_clone!([] TableDescription);
 
 impl crate::wire::__Wire_ for TableDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -676,6 +708,7 @@ pub struct ProvisionedThroughputDescription {
     pub read_capacity_units: Option<i64>,
     pub write_capacity_units: Option<i64>,
 }
+crate::lent::lent_by_clone!([] ProvisionedThroughputDescription);
 
 impl crate::wire::__Wire_ for ProvisionedThroughputDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -701,6 +734,7 @@ pub struct BillingModeSummary {
     pub billing_mode: Option<String>,
     pub last_update_to_pay_per_request_date_time: Option<crate::std_time::Instant>,
 }
+crate::lent::lent_by_clone!([] BillingModeSummary);
 
 impl crate::wire::__Wire_ for BillingModeSummary {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -724,6 +758,7 @@ pub struct LocalSecondaryIndexDescription {
     pub item_count: Option<i64>,
     pub index_arn: Option<String>,
 }
+crate::lent::lent_by_clone!([] LocalSecondaryIndexDescription);
 
 impl crate::wire::__Wire_ for LocalSecondaryIndexDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -760,6 +795,7 @@ pub struct GlobalSecondaryIndexDescription {
     pub on_demand_throughput: Option<crate::aws_ddb::OnDemandThroughput>,
     pub warm_throughput: Option<crate::aws_ddb::GlobalSecondaryIndexWarmThroughputDescription>,
 }
+crate::lent::lent_by_clone!([] GlobalSecondaryIndexDescription);
 
 impl crate::wire::__Wire_ for GlobalSecondaryIndexDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -798,6 +834,7 @@ pub struct GlobalSecondaryIndexWarmThroughputDescription {
     pub write_units_per_second: Option<i64>,
     pub status: Option<String>,
 }
+crate::lent::lent_by_clone!([] GlobalSecondaryIndexWarmThroughputDescription);
 
 impl crate::wire::__Wire_ for GlobalSecondaryIndexWarmThroughputDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -830,6 +867,7 @@ pub struct ReplicaDescription {
     pub replica_table_class_summary: Option<crate::aws_ddb::TableClassSummary>,
     pub global_table_settings_replication_mode: Option<String>,
 }
+crate::lent::lent_by_clone!([] ReplicaDescription);
 
 impl crate::wire::__Wire_ for ReplicaDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -870,6 +908,7 @@ impl crate::wire::__Wire_ for ReplicaDescription {
 pub struct ProvisionedThroughputOverride {
     pub read_capacity_units: Option<i64>,
 }
+crate::lent::lent_by_clone!([] ProvisionedThroughputOverride);
 
 impl crate::wire::__Wire_ for ProvisionedThroughputOverride {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -886,6 +925,7 @@ impl crate::wire::__Wire_ for ProvisionedThroughputOverride {
 pub struct OnDemandThroughputOverride {
     pub max_read_request_units: Option<i64>,
 }
+crate::lent::lent_by_clone!([] OnDemandThroughputOverride);
 
 impl crate::wire::__Wire_ for OnDemandThroughputOverride {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -904,6 +944,7 @@ pub struct TableWarmThroughputDescription {
     pub write_units_per_second: Option<i64>,
     pub status: Option<String>,
 }
+crate::lent::lent_by_clone!([] TableWarmThroughputDescription);
 
 impl crate::wire::__Wire_ for TableWarmThroughputDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -927,6 +968,7 @@ pub struct ReplicaGlobalSecondaryIndexDescription {
     pub on_demand_throughput_override: Option<crate::aws_ddb::OnDemandThroughputOverride>,
     pub warm_throughput: Option<crate::aws_ddb::GlobalSecondaryIndexWarmThroughputDescription>,
 }
+crate::lent::lent_by_clone!([] ReplicaGlobalSecondaryIndexDescription);
 
 impl crate::wire::__Wire_ for ReplicaGlobalSecondaryIndexDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -950,6 +992,7 @@ pub struct TableClassSummary {
     pub table_class: Option<String>,
     pub last_update_date_time: Option<crate::std_time::Instant>,
 }
+crate::lent::lent_by_clone!([] TableClassSummary);
 
 impl crate::wire::__Wire_ for TableClassSummary {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -969,6 +1012,7 @@ pub struct GlobalTableWitnessDescription {
     pub region_name: Option<String>,
     pub witness_status: Option<String>,
 }
+crate::lent::lent_by_clone!([] GlobalTableWitnessDescription);
 
 impl crate::wire::__Wire_ for GlobalTableWitnessDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -990,6 +1034,7 @@ pub struct RestoreSummary {
     pub restore_date_time: crate::std_time::Instant,
     pub restore_in_progress: bool,
 }
+crate::lent::lent_by_clone!([] RestoreSummary);
 
 impl crate::wire::__Wire_ for RestoreSummary {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1015,6 +1060,7 @@ pub struct SSEDescription {
     pub kms_master_key_arn: Option<String>,
     pub inaccessible_encryption_date_time: Option<crate::std_time::Instant>,
 }
+crate::lent::lent_by_clone!([] SSEDescription);
 
 impl crate::wire::__Wire_ for SSEDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1039,6 +1085,7 @@ pub struct ArchivalSummary {
     pub archival_reason: Option<String>,
     pub archival_backup_arn: Option<String>,
 }
+crate::lent::lent_by_clone!([] ArchivalSummary);
 
 impl crate::wire::__Wire_ for ArchivalSummary {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1069,6 +1116,7 @@ pub struct VectorIndexDescription {
     pub item_count: Option<i64>,
     pub index_arn: Option<String>,
 }
+crate::lent::lent_by_clone!([] VectorIndexDescription);
 
 impl crate::wire::__Wire_ for VectorIndexDescription {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1105,6 +1153,7 @@ impl crate::wire::__Wire_ for VectorIndexDescription {
 pub struct DeleteTableInput {
     pub table_name: String,
 }
+crate::lent::lent_by_clone!([] DeleteTableInput);
 
 impl crate::wire::__Wire_ for DeleteTableInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1121,6 +1170,7 @@ impl crate::wire::__Wire_ for DeleteTableInput {
 pub struct DeleteTableOutput {
     pub table_description: Option<crate::aws_ddb::TableDescription>,
 }
+crate::lent::lent_by_clone!([] DeleteTableOutput);
 
 impl crate::wire::__Wire_ for DeleteTableOutput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1137,6 +1187,7 @@ impl crate::wire::__Wire_ for DeleteTableOutput {
 pub struct AttributeValueS {
     pub value: String,
 }
+crate::lent::lent_by_clone!([] AttributeValueS);
 
 impl crate::wire::__Wire_ for AttributeValueS {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1153,6 +1204,7 @@ impl crate::wire::__Wire_ for AttributeValueS {
 pub struct AttributeValueN {
     pub value: String,
 }
+crate::lent::lent_by_clone!([] AttributeValueN);
 
 impl crate::wire::__Wire_ for AttributeValueN {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1169,6 +1221,7 @@ impl crate::wire::__Wire_ for AttributeValueN {
 pub struct AttributeValueB {
     pub value: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] AttributeValueB);
 
 impl crate::wire::__Wire_ for AttributeValueB {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1185,6 +1238,7 @@ impl crate::wire::__Wire_ for AttributeValueB {
 pub struct AttributeValueSs {
     pub value: Vec<String>,
 }
+crate::lent::lent_by_clone!([] AttributeValueSs);
 
 impl crate::wire::__Wire_ for AttributeValueSs {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1201,6 +1255,7 @@ impl crate::wire::__Wire_ for AttributeValueSs {
 pub struct AttributeValueNs {
     pub value: Vec<String>,
 }
+crate::lent::lent_by_clone!([] AttributeValueNs);
 
 impl crate::wire::__Wire_ for AttributeValueNs {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1217,6 +1272,7 @@ impl crate::wire::__Wire_ for AttributeValueNs {
 pub struct AttributeValueBs {
     pub value: Vec<crate::std_core_bytes::Bytes>,
 }
+crate::lent::lent_by_clone!([] AttributeValueBs);
 
 impl crate::wire::__Wire_ for AttributeValueBs {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1233,16 +1289,19 @@ impl crate::wire::__Wire_ for AttributeValueBs {
 pub struct AttributeValueM {
     pub value: crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
 }
+crate::lent::lent_by_clone!([] AttributeValueM);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeValueL {
     pub value: Vec<crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>,
 }
+crate::lent::lent_by_clone!([] AttributeValueL);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeValueBool {
     pub value: bool,
 }
+crate::lent::lent_by_clone!([] AttributeValueBool);
 
 impl crate::wire::__Wire_ for AttributeValueBool {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1259,6 +1318,7 @@ impl crate::wire::__Wire_ for AttributeValueBool {
 pub struct AttributeValueNull {
     pub value: bool,
 }
+crate::lent::lent_by_clone!([] AttributeValueNull);
 
 impl crate::wire::__Wire_ for AttributeValueNull {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1316,6 +1376,7 @@ pub struct DdbError {
     pub item: Option<crate::std_core_map::Map<String, crate::unions::Union10<crate::aws_ddb::AttributeValueS, crate::aws_ddb::AttributeValueN, crate::aws_ddb::AttributeValueB, crate::aws_ddb::AttributeValueSs, crate::aws_ddb::AttributeValueNs, crate::aws_ddb::AttributeValueBs, crate::aws_ddb::AttributeValueM, crate::aws_ddb::AttributeValueL, crate::aws_ddb::AttributeValueBool, crate::aws_ddb::AttributeValueNull>>>,
     pub throttling_reasons: Option<Vec<crate::aws_ddb::ThrottlingReason>>,
 }
+crate::lent::lent_by_clone!([] DdbError);
 
 pub type DdbFailure = crate::unions::Union2<crate::aws_ddb::DdbError, crate::aws::AwsError>;
 
@@ -1415,9 +1476,11 @@ impl Ddb {
         }
     }
 }
+crate::lent::lent_by_clone!([] Ddb);
 
 /// The adapter a `use` of a platform handler of `Ddb` constructs [platform-abi].
 pub struct __Platform_Ddb_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_Ddb_<T>);
 
 /// What a `threadsafe platform handler` of `Ddb` implements [platform-abi].
 pub trait DdbPlatformSync: Send + Sync {

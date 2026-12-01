@@ -7,6 +7,7 @@
 pub struct Instant {
     pub nanos: i64,
 }
+crate::lent::lent_by_clone!([] Instant);
 
 impl crate::wire::__Wire_ for Instant {
     fn __enc_(&self, out: &mut Vec<u8>) {

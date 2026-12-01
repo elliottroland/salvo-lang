@@ -113,6 +113,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         out.push_str("}\n");
+        // [rs-lent] Lent as a borrow; never owned (it is not `Clone`).
+        out.push_str(&format!("crate::lent::lent_by_ref!([] {name});\n"));
         if let (salvo_core::ir::EnumKind::Message { interface }, Some(hash)) = (&e.kind, &e.protocol_hash) {
             let msg = &name;
             let mut enc = String::new();

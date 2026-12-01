@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -129,6 +131,7 @@ impl Counter {
         }
     }
 }
+crate::lent::lent_by_clone!([] Counter);
 
 pub struct Counting {
     sum: i32,
@@ -136,6 +139,7 @@ pub struct Counting {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Counting_>,
 }
+crate::lent::lent_by_ref!([] Counting);
 
 impl Counting {
     pub fn new() -> Self {
@@ -255,6 +259,7 @@ impl Ledger {
         }
     }
 }
+crate::lent::lent_by_clone!([] Ledger);
 
 pub struct Bookkeeping {
     __dep0_: crate::Counter,
@@ -262,6 +267,7 @@ pub struct Bookkeeping {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Bookkeeping_>,
 }
+crate::lent::lent_by_ref!([] Bookkeeping);
 
 impl Bookkeeping {
     pub fn new(__dep0_: crate::Counter) -> Self {
@@ -389,6 +395,7 @@ impl Desk {
         }
     }
 }
+crate::lent::lent_by_clone!([] Desk);
 
 pub struct Desking {
     room: i32,
@@ -397,6 +404,7 @@ pub struct Desking {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Desking_>,
 }
+crate::lent::lent_by_ref!([] Desking);
 
 impl Desking {
     pub fn new(room: i32) -> Self {
@@ -524,11 +532,13 @@ impl Fragile {
         }
     }
 }
+crate::lent::lent_by_clone!([] Fragile);
 
 pub struct Breaking {
     pub __mailbox_capacity_: i32,
     __addr_: Option<usize>,
 }
+crate::lent::lent_by_ref!([] Breaking);
 
 impl Breaking {
     pub fn new() -> Self {
@@ -677,6 +687,7 @@ pub fn main() {
 pub struct CounterBump {
     pub n: i32,
 }
+crate::lent::lent_by_clone!([] CounterBump);
 
 impl crate::wire::__Wire_ for CounterBump {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -692,6 +703,7 @@ impl crate::wire::__Wire_ for CounterBump {
 pub struct CounterTotal {
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] CounterTotal);
 
 impl std::fmt::Debug for CounterTotal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -716,6 +728,7 @@ pub struct LedgerReport {
     pub label: String,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] LedgerReport);
 
 impl std::fmt::Debug for LedgerReport {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -744,6 +757,7 @@ pub struct LedgerReported {
     pub out: crate::scheduler::SalvoReply,
     pub total: i32,
 }
+crate::lent::lent_by_ref!([] LedgerReported);
 
 impl std::fmt::Debug for LedgerReported {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -773,6 +787,7 @@ impl crate::wire::__Wire_ for LedgerReported {
 pub struct DeskTicket {
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] DeskTicket);
 
 impl std::fmt::Debug for DeskTicket {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -797,6 +812,7 @@ impl crate::wire::__Wire_ for DeskTicket {
 pub struct DeskServe {
     pub name: String,
 }
+crate::lent::lent_by_clone!([] DeskServe);
 
 impl crate::wire::__Wire_ for DeskServe {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -813,6 +829,7 @@ impl crate::wire::__Wire_ for DeskServe {
 pub struct DeskCloseUp {
     pub reason: String,
 }
+crate::lent::lent_by_clone!([] DeskCloseUp);
 
 impl crate::wire::__Wire_ for DeskCloseUp {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -828,6 +845,7 @@ impl crate::wire::__Wire_ for DeskCloseUp {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FragileCrash {
 }
+crate::lent::lent_by_clone!([] FragileCrash);
 
 impl crate::wire::__Wire_ for FragileCrash {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -842,6 +860,7 @@ pub enum __Msg_Counter_ {
     Bump(i32),
     Total(crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Counter_);
 
 impl crate::wire::__Wire_ for __Msg_Counter_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -872,6 +891,7 @@ pub enum __Msg_Ledger_ {
     Report(String, crate::scheduler::SalvoReply),
     Reported(String, crate::scheduler::SalvoReply, i32),
 }
+crate::lent::lent_by_ref!([] __Msg_Ledger_);
 
 impl crate::wire::__Wire_ for __Msg_Ledger_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -906,6 +926,7 @@ pub enum __Msg_Desk_ {
     Serve(String),
     CloseUp(String),
 }
+crate::lent::lent_by_ref!([] __Msg_Desk_);
 
 impl crate::wire::__Wire_ for __Msg_Desk_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -940,6 +961,7 @@ pub const __PROTO_Desk_: &str = "cb180ef2d1bfd753";
 pub enum __Msg_Fragile_ {
     Crash,
 }
+crate::lent::lent_by_ref!([] __Msg_Fragile_);
 
 impl crate::wire::__Wire_ for __Msg_Fragile_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -962,22 +984,26 @@ pub enum __Cont_Counting_ {
     Bump,
     Total,
 }
+crate::lent::lent_by_ref!([] __Cont_Counting_);
 
 pub enum __Cont_Bookkeeping_ {
     Report(String),
     Reported(String, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Cont_Bookkeeping_);
 
 pub enum __Cont_Desking_ {
     Ticket,
     Serve,
     CloseUp,
 }
+crate::lent::lent_by_ref!([] __Cont_Desking_);
 
 #[derive(Clone)]
 pub struct __Stub_Counter_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Counter_);
 
 impl __Stub_Counter_ {
     pub fn new(addr_: usize) -> Self {
@@ -1000,6 +1026,7 @@ impl crate::__Stateless_Counter_ for __Stub_Counter_ {
 pub struct __Stub_Ledger_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Ledger_);
 
 impl __Stub_Ledger_ {
     pub fn new(addr_: usize) -> Self {
@@ -1022,6 +1049,7 @@ impl crate::__Stateless_Ledger_ for __Stub_Ledger_ {
 pub struct __Stub_Desk_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Desk_);
 
 impl __Stub_Desk_ {
     pub fn new(addr_: usize) -> Self {
@@ -1047,6 +1075,7 @@ impl crate::__Stateless_Desk_ for __Stub_Desk_ {
 pub struct __Stub_Fragile_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Fragile_);
 
 impl __Stub_Fragile_ {
     pub fn new(addr_: usize) -> Self {

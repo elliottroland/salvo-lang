@@ -10,7 +10,7 @@ use crate::std_core_iterator::finished;
 
 /// [platform-type] The host's `SortedSet`.
 pub use crate::platform_std_core_sorted::SortedSet;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<SortedSet<i32>>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<SortedSet<i32>>(); };
 const _: fn() = || { fn __each_(x: &SortedSet<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_sorted::each(x).map(|e| e.clone()) } let _ = __each_; };
 const _: fn() = || { fn __each_ref_(x: &SortedSet<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_sorted::each(x) } fn __each_mut_(x: &mut SortedSet<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_sorted::each_mut(x) } fn __into_each_(x: SortedSet<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_sorted::into_each(x) } let _ = (__each_ref_, __each_mut_, __into_each_); };
 
@@ -92,7 +92,7 @@ pub fn iter__SortedSet_<T: Clone>(set: &crate::std_core_sorted::SortedSet<T>) ->
 
 /// [platform-type] The host's `SortedMap`.
 pub use crate::platform_std_core_sorted::SortedMap;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<SortedMap<i32, i32>>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<SortedMap<i32, i32>>(); };
 
 pub fn SortedMap_platform_<K: Clone, V: Clone>(mut entries: Vec<(K, V)>, cmp: &mut dyn FnMut(&K, &K) -> i32) -> crate::std_core_sorted::SortedMap<K, V> {
     let mut cmp = cmp;
@@ -224,6 +224,7 @@ pub struct SortedMapEntriesIter<'s_, K, V> {
     pub map: &'s_ crate::std_core_sorted::SortedMap<K, V>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, K, V] SortedMapEntriesIter<'s_, K, V>);
 
 pub fn next<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_sorted::SortedMapEntriesIter<'a_, K, V>) -> crate::unions::Union2<crate::std_core_map::MapEntry<'a_, K, V>, crate::std_core_iterator::Finished> {
     if (p.at >= crate::std_core_sorted::map_size_platform_::<K, V>(p.map)) {

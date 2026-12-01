@@ -22,6 +22,7 @@ use std::process::Command;
 /// this test complete rather than a sample.
 const RUNTIME_MODULES: &[&str] = &[
     "strings.rs",
+    "lent.rs",
     "seq.rs",
     "index.rs",
     "scheduler.rs",
@@ -56,7 +57,9 @@ fn compile_runtime_module(file: &str) {
         compile_in_example(file, &rustc.version);
         return;
     }
-    let source = runtime_source(file);
+    // [rs-lent] The lent form's macros name it as `$crate::lent`, so it
+    // compiles in the module it is part of a program as.
+    let source = if file == "lent.rs" { format!("pub mod lent {{\n{}}}\n", runtime_source(file)) } else { runtime_source(file) };
     let parts: Vec<&[u8]> = vec![
         b"rust-runtime-module",
         rustc.version.as_bytes(),

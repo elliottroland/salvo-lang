@@ -823,7 +823,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if k == 0 { vn } else { format!("{vn}({})", vec!["usize"; k].join(", ")) }
                 })
                 .collect();
-            out.push_str(&format!("\n/// [rs-path] The paths to a handle's element.\n#[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum {n} {{ {} }}\n", variants.join(", ")));
+            out.push_str(&format!("\n/// [rs-path] The paths to a handle's element.\n#[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum {n} {{ {} }}\ncrate::lent::lent_by_value!([] {n});\n", variants.join(", ")));
             // [rs-view] Erased to a view's carried path and back.
             if self.s.root_enums.contains(n) {
                 let mut to = Vec::new();

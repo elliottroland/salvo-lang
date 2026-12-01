@@ -11,7 +11,7 @@ use crate::std_core_iterator::finished;
 
 /// [platform-type] The host's `Set`.
 pub use crate::platform_std_core_set::Set;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<Set<i32>>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<Set<i32>>(); };
 const _: fn() = || { fn __each_(x: &Set<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_set::each(x).map(|e| e.clone()) } let _ = __each_; };
 const _: fn() = || { fn __each_ref_(x: &Set<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_set::each(x) } fn __each_mut_(x: &mut Set<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_set::each_mut(x) } fn __into_each_(x: Set<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_set::into_each(x) } let _ = (__each_ref_, __each_mut_, __into_each_); };
 
@@ -114,6 +114,7 @@ pub struct SetIter<T> {
     pub items: Vec<T>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!([T] SetIter<T>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for SetIter<T> {
     fn __enc_(&self, out: &mut Vec<u8>) {

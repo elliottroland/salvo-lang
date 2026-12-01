@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -84,10 +86,12 @@ impl Clock {
         }
     }
 }
+crate::lent::lent_by_clone!([] Clock);
 
 pub struct TickingClock {
     tick: i32,
 }
+crate::lent::lent_by_ref!([] TickingClock);
 
 impl TickingClock {
     pub fn new() -> Self {
@@ -159,11 +163,13 @@ impl Logger {
         }
     }
 }
+crate::lent::lent_by_clone!([] Logger);
 
 #[derive(Clone)]
 pub struct PlainLogger {
     __dep0_: crate::std_core_console::Console,
 }
+crate::lent::lent_by_clone!([] PlainLogger);
 
 impl PlainLogger {
     pub fn new(__dep0_: crate::std_core_console::Console) -> Self {
@@ -182,6 +188,7 @@ impl crate::__Stateless_Logger_ for PlainLogger {
 #[derive(Clone)]
 pub struct QuietLogger {
 }
+crate::lent::lent_by_clone!([] QuietLogger);
 
 impl QuietLogger {
     pub fn new() -> Self {
@@ -201,6 +208,7 @@ pub struct Stamped {
     __dep0_: crate::Logger,
     __dep1_: crate::Clock,
 }
+crate::lent::lent_by_clone!([] Stamped);
 
 impl Stamped {
     pub fn new(__dep0_: crate::Logger, __dep1_: crate::Clock) -> Self {
@@ -221,6 +229,7 @@ pub struct Numbered {
     __dep0_: crate::Logger,
     seen: i32,
 }
+crate::lent::lent_by_ref!([] Numbered);
 
 impl Numbered {
     pub fn new(__dep0_: crate::Logger) -> Self {
@@ -309,6 +318,7 @@ impl Audit {
         }
     }
 }
+crate::lent::lent_by_clone!([] Audit);
 
 pub trait __Stateless_Metrics_: Send + Sync {
     fn record(&self, what: &str);
@@ -356,11 +366,13 @@ impl Metrics {
         }
     }
 }
+crate::lent::lent_by_clone!([] Metrics);
 
 #[derive(Clone)]
 pub struct ConsoleAudit {
     __dep0_: crate::std_core_console::Console,
 }
+crate::lent::lent_by_clone!([] ConsoleAudit);
 
 impl ConsoleAudit {
     pub fn new(__dep0_: crate::std_core_console::Console) -> Self {
@@ -380,6 +392,7 @@ impl crate::__Stateless_Audit_ for ConsoleAudit {
 pub struct ConsoleMetrics {
     __dep0_: crate::std_core_console::Console,
 }
+crate::lent::lent_by_clone!([] ConsoleMetrics);
 
 impl ConsoleMetrics {
     pub fn new(__dep0_: crate::std_core_console::Console) -> Self {
@@ -450,11 +463,13 @@ impl<T: 'static> Setting<T> {
         }
     }
 }
+crate::lent::lent_by_clone!([T: 'static] Setting<T>);
 
 #[derive(Clone)]
 pub struct Fixed<T: Clone + Send + Sync + 'static> {
     value: T,
 }
+crate::lent::lent_by_clone!([T: Clone + Send + Sync + 'static] Fixed<T>);
 
 impl<T: Clone + Send + Sync + 'static> Fixed<T> {
     pub fn new(value: T) -> Self {

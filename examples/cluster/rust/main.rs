@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -172,6 +174,7 @@ impl Sequencer {
         }
     }
 }
+crate::lent::lent_by_clone!([] Sequencer);
 
 pub trait __Stateless_Inventory_: Send + Sync {
     fn reserve(&self, sku: String, qty: i32, out: crate::scheduler::SalvoReply);
@@ -219,6 +222,7 @@ impl Inventory {
         }
     }
 }
+crate::lent::lent_by_clone!([] Inventory);
 
 pub fn key(m: &crate::InventoryReserve) -> Option<i64> {
     return Some(crate::scheduler::salvo_key_hash(&crate::wire::salvo_encode(&m.sku)));
@@ -270,6 +274,7 @@ impl Search {
         }
     }
 }
+crate::lent::lent_by_clone!([] Search);
 
 pub trait __Stateless_Lookup_: Send + Sync {
     fn lookup(&self, key: String, out: crate::scheduler::SalvoReply);
@@ -317,6 +322,7 @@ impl Lookup {
         }
     }
 }
+crate::lent::lent_by_clone!([] Lookup);
 
 pub struct Sequencing {
     who: String,
@@ -325,6 +331,7 @@ pub struct Sequencing {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Sequencing_>,
 }
+crate::lent::lent_by_ref!([] Sequencing);
 
 impl Sequencing {
     pub fn new(who: String) -> Self {
@@ -394,6 +401,7 @@ pub struct Stocking {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Stocking_>,
 }
+crate::lent::lent_by_ref!([] Stocking);
 
 impl Stocking {
     pub fn new(shard: String) -> Self {
@@ -462,6 +470,7 @@ pub struct Indexing {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Indexing_>,
 }
+crate::lent::lent_by_ref!([] Indexing);
 
 impl Indexing {
     pub fn new(words: Vec<String>) -> Self {
@@ -534,6 +543,7 @@ pub struct Looking {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Looking_>,
 }
+crate::lent::lent_by_ref!([] Looking);
 
 impl Looking {
     pub fn new(who: String) -> Self {
@@ -601,6 +611,7 @@ pub struct SlowLooking {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_SlowLooking_>,
 }
+crate::lent::lent_by_ref!([] SlowLooking);
 
 impl SlowLooking {
     pub fn new(who: String, timer: usize) -> Self {
@@ -682,6 +693,7 @@ pub struct Scattering {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Scattering_>,
 }
+crate::lent::lent_by_ref!([] Scattering);
 
 impl Scattering {
     pub fn new(group: usize, gather: usize) -> Self {
@@ -795,6 +807,7 @@ impl Gather {
         }
     }
 }
+crate::lent::lent_by_clone!([] Gather);
 
 pub struct Gathering {
     pending: std::collections::VecDeque<crate::scheduler::SalvoReply>,
@@ -804,6 +817,7 @@ pub struct Gathering {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Gathering_>,
 }
+crate::lent::lent_by_ref!([] Gathering);
 
 impl Gathering {
     pub fn new() -> Self {
@@ -902,6 +916,7 @@ pub struct Hedging {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Hedging_>,
 }
+crate::lent::lent_by_ref!([] Hedging);
 
 impl Hedging {
     pub fn new(group: usize, racer: usize) -> Self {
@@ -1015,6 +1030,7 @@ impl Race {
         }
     }
 }
+crate::lent::lent_by_clone!([] Race);
 
 pub struct Racing {
     pending: std::collections::VecDeque<crate::scheduler::SalvoReply>,
@@ -1022,6 +1038,7 @@ pub struct Racing {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Racing_>,
 }
+crate::lent::lent_by_ref!([] Racing);
 
 impl Racing {
     pub fn new() -> Self {
@@ -1110,6 +1127,7 @@ pub struct LastHost {
     nodes: usize,
     me: crate::std_net::NodeEndpoint,
 }
+crate::lent::lent_by_clone!([] LastHost);
 
 impl LastHost {
     pub fn new(nodes: usize, me: crate::std_net::NodeEndpoint) -> Self {
@@ -1315,6 +1333,7 @@ impl Boot {
         }
     }
 }
+crate::lent::lent_by_clone!([] Boot);
 
 pub struct Booting {
     at: crate::std_net::NodeEndpoint,
@@ -1326,6 +1345,7 @@ pub struct Booting {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Booting_>,
 }
+crate::lent::lent_by_ref!([] Booting);
 
 impl Booting {
     pub fn new(at: crate::std_net::NodeEndpoint, all: Vec<crate::std_net::NodeEndpoint>, net: usize, __dep0_: crate::std_net::Transport) -> Self {
@@ -1497,6 +1517,7 @@ pub fn main() {
 pub struct SequencerNext {
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] SequencerNext);
 
 impl std::fmt::Debug for SequencerNext {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1522,6 +1543,7 @@ pub struct InventoryReserve {
     pub qty: i32,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] InventoryReserve);
 
 impl std::fmt::Debug for InventoryReserve {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1552,6 +1574,7 @@ pub struct SearchQuery {
     pub word: String,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] SearchQuery);
 
 impl std::fmt::Debug for SearchQuery {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1579,6 +1602,7 @@ pub struct LookupLookup {
     pub key: String,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] LookupLookup);
 
 impl std::fmt::Debug for LookupLookup {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1607,6 +1631,7 @@ pub struct GatherScatter {
     pub members: Vec<usize>,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] GatherScatter);
 
 impl std::fmt::Debug for GatherScatter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1638,6 +1663,7 @@ pub struct RaceRace {
     pub members: Vec<usize>,
     pub out: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] RaceRace);
 
 impl std::fmt::Debug for RaceRace {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1667,6 +1693,7 @@ impl crate::wire::__Wire_ for RaceRace {
 pub struct BootBoot {
     pub done: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] BootBoot);
 
 impl std::fmt::Debug for BootBoot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1690,6 +1717,7 @@ impl crate::wire::__Wire_ for BootBoot {
 pub struct BootStop {
     pub done: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] BootStop);
 
 impl std::fmt::Debug for BootStop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1720,6 +1748,7 @@ pub struct Elected__Sequencer_ {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Elected__Sequencer__>,
 }
+crate::lent::lent_by_ref!([] Elected__Sequencer_);
 
 impl Elected__Sequencer_ {
     pub fn new(group: usize, config: crate::std_net::RouteConfig, __dep0_: crate::std_net::Leader) -> Self {
@@ -1811,6 +1840,7 @@ pub struct Sharded__Inventory_ {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_Sharded__Inventory__>,
 }
+crate::lent::lent_by_ref!([] Sharded__Inventory_);
 
 impl Sharded__Inventory_ {
     pub fn new(group: usize, config: crate::std_net::RouteConfig, key: impl Fn(&crate::InventoryReserve) -> Option<i64> + Send + Sync + 'static) -> Self {
@@ -1907,6 +1937,7 @@ fn __decode_msg_Sharded__Inventory__(proto: &str, payload: &[u8]) -> Option<crat
 pub enum __Msg_Sequencer_ {
     Next(crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Sequencer_);
 
 impl crate::wire::__Wire_ for __Msg_Sequencer_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1931,6 +1962,7 @@ pub const __PROTO_Sequencer_: &str = "7a5334482e5247f7";
 pub enum __Msg_Inventory_ {
     Reserve(String, i32, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Inventory_);
 
 impl crate::wire::__Wire_ for __Msg_Inventory_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1957,6 +1989,7 @@ pub const __PROTO_Inventory_: &str = "d3482a697a944808";
 pub enum __Msg_Search_ {
     Query(String, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Search_);
 
 impl crate::wire::__Wire_ for __Msg_Search_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1982,6 +2015,7 @@ pub const __PROTO_Search_: &str = "ed817fc30774f01d";
 pub enum __Msg_Lookup_ {
     Lookup(String, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Lookup_);
 
 impl crate::wire::__Wire_ for __Msg_Lookup_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -2007,6 +2041,7 @@ pub const __PROTO_Lookup_: &str = "7c0f441570dc9a6f";
 pub enum __Msg_Gather_ {
     Scatter(String, Vec<usize>, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Gather_);
 
 impl crate::wire::__Wire_ for __Msg_Gather_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -2033,6 +2068,7 @@ pub const __PROTO_Gather_: &str = "0291bc402e333bd0";
 pub enum __Msg_Race_ {
     Race(String, Vec<usize>, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Race_);
 
 impl crate::wire::__Wire_ for __Msg_Race_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -2060,6 +2096,7 @@ pub enum __Msg_Boot_ {
     Boot(crate::scheduler::SalvoReply),
     Stop(crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Boot_);
 
 impl crate::wire::__Wire_ for __Msg_Boot_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -2089,71 +2126,87 @@ pub const __PROTO_Boot_: &str = "a5a2c563761bc205";
 pub enum __Cont_Sequencing_ {
     Next,
 }
+crate::lent::lent_by_ref!([] __Cont_Sequencing_);
 
 pub enum __Cont_Stocking_ {
     Reserve(String, i32),
 }
+crate::lent::lent_by_ref!([] __Cont_Stocking_);
 
 pub enum __Cont_Indexing_ {
     Query(String),
 }
+crate::lent::lent_by_ref!([] __Cont_Indexing_);
 
 pub enum __Cont_Looking_ {
     Lookup(String),
 }
+crate::lent::lent_by_ref!([] __Cont_Looking_);
 
 pub enum __Cont_SlowLooking_ {
     Lookup(String),
     Answer(String, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Cont_SlowLooking_);
 
 pub enum __Priv_SlowLooking_ {
     Answer(String, crate::scheduler::SalvoReply, crate::std_time::Fired),
 }
+crate::lent::lent_by_ref!([] __Priv_SlowLooking_);
 
 pub enum __Cont_Scattering_ {
     Query(String),
 }
+crate::lent::lent_by_ref!([] __Cont_Scattering_);
 
 pub enum __Cont_Gathering_ {
     Scatter(String, Vec<usize>),
     Partial,
 }
+crate::lent::lent_by_ref!([] __Cont_Gathering_);
 
 pub enum __Priv_Gathering_ {
     Partial(i32),
 }
+crate::lent::lent_by_ref!([] __Priv_Gathering_);
 
 pub enum __Cont_Hedging_ {
     Lookup(String),
 }
+crate::lent::lent_by_ref!([] __Cont_Hedging_);
 
 pub enum __Cont_Racing_ {
     Race(String, Vec<usize>),
     First,
 }
+crate::lent::lent_by_ref!([] __Cont_Racing_);
 
 pub enum __Priv_Racing_ {
     First(String),
 }
+crate::lent::lent_by_ref!([] __Priv_Racing_);
 
 pub enum __Cont_Booting_ {
     Boot,
     Stop,
 }
+crate::lent::lent_by_ref!([] __Cont_Booting_);
 
 pub enum __Cont_Elected__Sequencer__ {
     Next,
 }
+crate::lent::lent_by_ref!([] __Cont_Elected__Sequencer__);
 
 pub enum __Cont_Sharded__Inventory__ {
     Reserve(String, i32),
 }
+crate::lent::lent_by_ref!([] __Cont_Sharded__Inventory__);
 
 #[derive(Clone)]
 pub struct __Stub_Sequencer_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Sequencer_);
 
 impl __Stub_Sequencer_ {
     pub fn new(addr_: usize) -> Self {
@@ -2173,6 +2226,7 @@ impl crate::__Stateless_Sequencer_ for __Stub_Sequencer_ {
 pub struct __Stub_Inventory_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Inventory_);
 
 impl __Stub_Inventory_ {
     pub fn new(addr_: usize) -> Self {
@@ -2192,6 +2246,7 @@ impl crate::__Stateless_Inventory_ for __Stub_Inventory_ {
 pub struct __Stub_Search_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Search_);
 
 impl __Stub_Search_ {
     pub fn new(addr_: usize) -> Self {
@@ -2211,6 +2266,7 @@ impl crate::__Stateless_Search_ for __Stub_Search_ {
 pub struct __Stub_Lookup_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Lookup_);
 
 impl __Stub_Lookup_ {
     pub fn new(addr_: usize) -> Self {
@@ -2230,6 +2286,7 @@ impl crate::__Stateless_Lookup_ for __Stub_Lookup_ {
 pub struct __Stub_Gather_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Gather_);
 
 impl __Stub_Gather_ {
     pub fn new(addr_: usize) -> Self {
@@ -2249,6 +2306,7 @@ impl crate::__Stateless_Gather_ for __Stub_Gather_ {
 pub struct __Stub_Race_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Race_);
 
 impl __Stub_Race_ {
     pub fn new(addr_: usize) -> Self {
@@ -2268,6 +2326,7 @@ impl crate::__Stateless_Race_ for __Stub_Race_ {
 pub struct __Stub_Boot_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Boot_);
 
 impl __Stub_Boot_ {
     pub fn new(addr_: usize) -> Self {

@@ -3,6 +3,7 @@
 pub struct Checked<T> {
     pub value: T,
 }
+crate::lent::lent_by_ref!([T] Checked<T>);
 
 impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Checked<T> {
     fn __enc_(&self, out: &mut Vec<u8>) {

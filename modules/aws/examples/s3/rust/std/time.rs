@@ -11,6 +11,7 @@ use crate::std_core_list::size_platform_;
 pub struct Duration {
     pub nanos: i64,
 }
+crate::lent::lent_by_clone!([] Duration);
 
 impl crate::wire::__Wire_ for Duration {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -27,6 +28,7 @@ impl crate::wire::__Wire_ for Duration {
 pub struct Instant {
     pub nanos: i64,
 }
+crate::lent::lent_by_clone!([] Instant);
 
 impl crate::wire::__Wire_ for Instant {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -43,6 +45,7 @@ impl crate::wire::__Wire_ for Instant {
 pub struct Tick {
     pub nanos: i64,
 }
+crate::lent::lent_by_clone!([] Tick);
 
 impl crate::wire::__Wire_ for Tick {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -228,6 +231,7 @@ impl Ticker {
         }
     }
 }
+crate::lent::lent_by_clone!([] Ticker);
 
 pub trait __Stateless_Clock_: Send + Sync {
     fn now(&self) -> crate::std_time::Instant;
@@ -291,6 +295,7 @@ impl Clock {
         }
     }
 }
+crate::lent::lent_by_clone!([] Clock);
 
 pub fn elapsed(ticker_: &crate::std_time::Ticker, since: &crate::std_time::Tick) -> crate::std_time::Duration {
     return crate::std_time::between__Tick_Tick_(since, &ticker_.tick());
@@ -299,6 +304,7 @@ pub fn elapsed(ticker_: &crate::std_time::Ticker, since: &crate::std_time::Tick)
 #[derive(Clone)]
 pub struct DefaultTicker {
 }
+crate::lent::lent_by_clone!([] DefaultTicker);
 
 impl DefaultTicker {
     pub fn new() -> Self {
@@ -318,6 +324,7 @@ pub struct DefaultClock {
     base_tick: i64,
     base_epoch: i64,
 }
+crate::lent::lent_by_ref!([] DefaultClock);
 
 impl DefaultClock {
     pub fn new() -> Self {
@@ -352,6 +359,7 @@ pub fn epoch_nanos_platform_() -> i64 {
 pub struct Fired {
     pub at: crate::std_time::Tick,
 }
+crate::lent::lent_by_clone!([] Fired);
 
 impl crate::wire::__Wire_ for Fired {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -410,12 +418,14 @@ impl Timer {
         }
     }
 }
+crate::lent::lent_by_clone!([] Timer);
 
 pub struct DefaultTimer {
     pub __mailbox_capacity_: i32,
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_DefaultTimer_>,
 }
+crate::lent::lent_by_ref!([] DefaultTimer);
 
 impl DefaultTimer {
     pub fn new() -> Self {
@@ -521,6 +531,7 @@ impl TimerCtl {
         }
     }
 }
+crate::lent::lent_by_clone!([] TimerCtl);
 
 pub struct ManualTime {
     now: i64,
@@ -530,6 +541,7 @@ pub struct ManualTime {
     __addr_: Option<usize>,
     __parked_: std::collections::HashMap<u64, __Cont_ManualTime_>,
 }
+crate::lent::lent_by_ref!([] ManualTime);
 
 impl ManualTime {
     pub fn new() -> Self {
@@ -673,6 +685,7 @@ pub struct TimerAfter {
     pub wait: crate::std_time::Duration,
     pub done: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] TimerAfter);
 
 impl std::fmt::Debug for TimerAfter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -700,6 +713,7 @@ impl crate::wire::__Wire_ for TimerAfter {
 pub struct TimerCtlAdvance {
     pub by: crate::std_time::Duration,
 }
+crate::lent::lent_by_clone!([] TimerCtlAdvance);
 
 impl crate::wire::__Wire_ for TimerCtlAdvance {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -778,6 +792,7 @@ pub fn eq__Tick_Tick_(a: &crate::std_time::Tick, b: &crate::std_time::Tick) -> b
 pub enum __Msg_Timer_ {
     After(crate::std_time::Duration, crate::scheduler::SalvoReply),
 }
+crate::lent::lent_by_ref!([] __Msg_Timer_);
 
 impl crate::wire::__Wire_ for __Msg_Timer_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -803,6 +818,7 @@ pub const __PROTO_Timer_: &str = "d0432e460a159011";
 pub enum __Msg_TimerCtl_ {
     Advance(crate::std_time::Duration),
 }
+crate::lent::lent_by_ref!([] __Msg_TimerCtl_);
 
 impl crate::wire::__Wire_ for __Msg_TimerCtl_ {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -827,16 +843,19 @@ pub const __PROTO_TimerCtl_: &str = "93f92d20477305ad";
 pub enum __Cont_DefaultTimer_ {
     After(crate::std_time::Duration),
 }
+crate::lent::lent_by_ref!([] __Cont_DefaultTimer_);
 
 pub enum __Cont_ManualTime_ {
     After(crate::std_time::Duration),
     Advance,
 }
+crate::lent::lent_by_ref!([] __Cont_ManualTime_);
 
 #[derive(Clone)]
 pub struct __Stub_Timer_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_Timer_);
 
 impl __Stub_Timer_ {
     pub fn new(addr_: usize) -> Self {
@@ -856,6 +875,7 @@ impl crate::std_time::__Stateless_Timer_ for __Stub_Timer_ {
 pub struct __Stub_TimerCtl_ {
     addr_: usize,
 }
+crate::lent::lent_by_clone!([] __Stub_TimerCtl_);
 
 impl __Stub_TimerCtl_ {
     pub fn new(addr_: usize) -> Self {

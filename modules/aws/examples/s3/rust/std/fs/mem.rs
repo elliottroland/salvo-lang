@@ -56,6 +56,7 @@ pub struct MemRead {
     pub at: i32,
     pub failed: bool,
 }
+crate::lent::lent_by_clone!([] MemRead);
 
 impl crate::wire::__Wire_ for MemRead {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -79,6 +80,7 @@ pub struct MemWrite {
     pub path: String,
     pub buffer: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] MemWrite);
 
 impl crate::wire::__Wire_ for MemWrite {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -98,6 +100,7 @@ pub struct MemFs {
     reads: crate::std_core_map::Map<i64, crate::std_fs_mem::MemRead>,
     writes: crate::std_core_map::Map<i64, crate::std_fs_mem::MemWrite>,
 }
+crate::lent::lent_by_ref!([] MemFs);
 
 impl MemFs {
     pub fn new() -> Self {

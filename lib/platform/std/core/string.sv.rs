@@ -11,7 +11,7 @@ use crate::std_core_list::remove_back;
 
 /// [platform-type] The host's `Str`.
 pub use crate::platform_std_core_string::Str;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Str>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Str>(); };
 const _: fn() = || { fn __each_(x: &Str) -> impl Iterator<Item = char> + '_ { crate::platform_std_core_string::each(x).map(|e| e.clone()) } let _ = __each_; };
 
 pub fn Mut_Str(mut parts: Vec<String>) -> String {
@@ -54,6 +54,7 @@ pub struct StrIter<'s_> {
     pub text: &'s_ str,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_] StrIter<'s_>);
 
 pub fn next(p: &mut crate::std_core_string::StrIter<'_>) -> crate::unions::Union2<char, crate::std_core_iterator::Finished> {
     let mut chr: Option<char> = crate::std_core_string::char_at_platform_(p.text, p.at);
@@ -130,6 +131,7 @@ pub struct Span {
     pub start: i32,
     pub end: i32,
 }
+crate::lent::lent_by_clone!([] Span);
 
 impl crate::wire::__Wire_ for Span {
     fn __enc_(&self, out: &mut Vec<u8>) {

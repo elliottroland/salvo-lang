@@ -29,7 +29,7 @@ pub fn __module_use1_0_() -> &'static crate::std_runtime::SchedTable {
 
 /// [platform-type] The host's `Parker`.
 pub use crate::platform_std_runtime::Parker;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + Sync>() {} __contract_::<Parker>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + Sync>() {} __contract_::<Parker>(); };
 
 pub fn this_parker_platform_() -> crate::std_runtime::Parker {
     crate::platform_std_runtime::this_parker()
@@ -126,9 +126,11 @@ impl RuntimeHost {
         }
     }
 }
+crate::lent::lent_by_clone!([] RuntimeHost);
 
 /// The adapter a `use` of a platform handler of `RuntimeHost` constructs [platform-abi].
 pub struct __Platform_RuntimeHost_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_RuntimeHost_<T>);
 
 /// What a `threadsafe platform handler` of `RuntimeHost` implements [platform-abi].
 pub trait RuntimeHostPlatformSync: Send + Sync {
@@ -173,7 +175,7 @@ pub fn now_nanos() -> i64 {
 
 /// [platform-type] The host's `Dyn`.
 pub use crate::platform_std_runtime::Dyn;
-const _: fn() = || { fn __contract_<T: Send + 'static>() {} __contract_::<Dyn>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut>() {} __contract_::<Dyn>(); };
 
 pub fn erase_platform_<T: Send + 'static>(mut v: T) -> crate::std_runtime::Dyn {
     crate::platform_std_runtime::erase(v)
@@ -189,7 +191,7 @@ pub fn drop_dyn_platform_(mut d: crate::std_runtime::Dyn) {
 
 /// [platform-type] The host's `Body`.
 pub use crate::platform_std_runtime::Body;
-const _: fn() = || { fn __contract_<T: Send + 'static>() {} __contract_::<Body>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut>() {} __contract_::<Body>(); };
 
 pub fn body_of_platform_(f: std::boxed::Box<dyn FnMut(i32, i64, crate::std_runtime::Dyn) + Send + 'static>) -> crate::std_runtime::Body {
     crate::platform_std_runtime::body_of(f)
@@ -219,6 +221,7 @@ pub struct Ran {
     pub body: crate::std_runtime::Body,
     pub fault: Option<String>,
 }
+crate::lent::lent_by_ref!([] Ran);
 
 impl std::fmt::Debug for Ran {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -238,7 +241,7 @@ pub fn drop_ran(mut r: crate::std_runtime::Ran) {
 
 /// [platform-type] The host's `Slot`.
 pub use crate::platform_std_runtime::Slot;
-const _: fn() = || { fn __contract_<T: Send + 'static>() {} __contract_::<Slot<i32>>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut>() {} __contract_::<Slot<i32>>(); };
 
 pub fn slot_of_platform_<T: Send + 'static>(mut v: T) -> crate::std_runtime::Slot<T> {
     crate::platform_std_runtime::slot_of(v)
@@ -288,6 +291,7 @@ pub struct Delivered {
     pub msg: crate::std_runtime::Dyn,
     pub from: i64,
 }
+crate::lent::lent_by_ref!([] Delivered);
 
 impl std::fmt::Debug for Delivered {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -302,6 +306,7 @@ pub struct Answered {
     pub slot: i64,
     pub value: crate::std_runtime::Dyn,
 }
+crate::lent::lent_by_ref!([] Answered);
 
 impl std::fmt::Debug for Answered {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -316,6 +321,7 @@ impl std::fmt::Debug for Answered {
 pub struct Reported {
     pub reason: String,
 }
+crate::lent::lent_by_clone!([] Reported);
 
 impl crate::wire::__Wire_ for Reported {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -370,6 +376,7 @@ pub struct ActorRec {
     pub ready: bool,
     pub proxy: bool,
 }
+crate::lent::lent_by_ref!([] ActorRec);
 
 impl std::fmt::Debug for ActorRec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -428,6 +435,7 @@ pub struct WaiterRec {
     pub waiting_actor: i32,
     pub slot: i64,
 }
+crate::lent::lent_by_ref!([] WaiterRec);
 
 impl std::fmt::Debug for WaiterRec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -459,6 +467,7 @@ pub struct TaskRun {
     pub body: crate::std_runtime::Body,
     pub value: crate::std_runtime::Dyn,
 }
+crate::lent::lent_by_ref!([] TaskRun);
 
 impl std::fmt::Debug for TaskRun {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -486,6 +495,7 @@ pub struct PoolRec {
     pub dedicated: bool,
     pub retired: bool,
 }
+crate::lent::lent_by_ref!([] PoolRec);
 
 impl std::fmt::Debug for PoolRec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -519,6 +529,7 @@ pub fn drop_pool_rec(mut p: crate::std_runtime::PoolRec) {
 pub struct ToActor {
     pub addr: i32,
 }
+crate::lent::lent_by_clone!([] ToActor);
 
 impl crate::wire::__Wire_ for ToActor {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -535,6 +546,7 @@ impl crate::wire::__Wire_ for ToActor {
 pub struct ToWaiter {
     pub wid: i32,
 }
+crate::lent::lent_by_clone!([] ToWaiter);
 
 impl crate::wire::__Wire_ for ToWaiter {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -551,6 +563,7 @@ pub struct ToTask {
     pub pool: i32,
     pub body: crate::std_runtime::Body,
 }
+crate::lent::lent_by_ref!([] ToTask);
 
 impl std::fmt::Debug for ToTask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -573,6 +586,7 @@ pub struct Token {
     pub slot: i64,
     pub tracked: bool,
 }
+crate::lent::lent_by_ref!([] Token);
 
 impl std::fmt::Debug for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -592,6 +606,7 @@ pub struct WaiterMint {
     pub token: crate::std_runtime::Token,
     pub wid: i32,
 }
+crate::lent::lent_by_ref!([] WaiterMint);
 
 impl std::fmt::Debug for WaiterMint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -617,6 +632,7 @@ pub struct RunActor {
     pub value: crate::std_runtime::Dyn,
     pub body: crate::std_runtime::Body,
 }
+crate::lent::lent_by_ref!([] RunActor);
 
 impl std::fmt::Debug for RunActor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -636,6 +652,7 @@ pub struct RunTask {
     pub body: crate::std_runtime::Body,
     pub value: crate::std_runtime::Dyn,
 }
+crate::lent::lent_by_ref!([] RunTask);
 
 impl std::fmt::Debug for RunTask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -650,6 +667,7 @@ impl std::fmt::Debug for RunTask {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Retire {
 }
+crate::lent::lent_by_clone!([] Retire);
 
 impl crate::wire::__Wire_ for Retire {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -684,6 +702,7 @@ pub fn drop_run_task(mut t: crate::std_runtime::RunTask) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sent {
 }
+crate::lent::lent_by_clone!([] Sent);
 
 impl crate::wire::__Wire_ for Sent {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -697,6 +716,7 @@ impl crate::wire::__Wire_ for Sent {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dead {
 }
+crate::lent::lent_by_clone!([] Dead);
 
 impl crate::wire::__Wire_ for Dead {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -710,6 +730,7 @@ impl crate::wire::__Wire_ for Dead {
 pub struct Full {
     pub msg: crate::std_runtime::Dyn,
 }
+crate::lent::lent_by_ref!([] Full);
 
 impl std::fmt::Debug for Full {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -722,6 +743,7 @@ impl std::fmt::Debug for Full {
 pub struct Remote {
     pub msg: crate::std_runtime::Dyn,
 }
+crate::lent::lent_by_ref!([] Remote);
 
 impl std::fmt::Debug for Remote {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -747,6 +769,7 @@ pub struct IdleHook {
     pub pool: i32,
     pub token: crate::std_runtime::Token,
 }
+crate::lent::lent_by_ref!([] IdleHook);
 
 impl std::fmt::Debug for IdleHook {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -767,6 +790,7 @@ pub fn drop_idle_hook(mut h: crate::std_runtime::IdleHook) {
 pub struct Got {
     pub value: crate::std_runtime::Dyn,
 }
+crate::lent::lent_by_ref!([] Got);
 
 impl std::fmt::Debug for Got {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -779,6 +803,7 @@ impl std::fmt::Debug for Got {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sleep {
 }
+crate::lent::lent_by_clone!([] Sleep);
 
 impl crate::wire::__Wire_ for Sleep {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -792,6 +817,7 @@ impl crate::wire::__Wire_ for Sleep {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Again {
 }
+crate::lent::lent_by_clone!([] Again);
 
 impl crate::wire::__Wire_ for Again {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -806,6 +832,7 @@ impl crate::wire::__Wire_ for Again {
 pub struct Stuck {
     pub report: String,
 }
+crate::lent::lent_by_clone!([] Stuck);
 
 impl crate::wire::__Wire_ for Stuck {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -1118,6 +1145,7 @@ impl SchedTable {
         }
     }
 }
+crate::lent::lent_by_clone!([] SchedTable);
 
 pub struct Scheduler {
     actors: Vec<crate::std_runtime::ActorRec>,
@@ -1137,6 +1165,7 @@ pub struct Scheduler {
     rng_seeded: bool,
     clock_hooks: Vec<crate::std_runtime::Token>,
 }
+crate::lent::lent_by_ref!([] Scheduler);
 
 impl Scheduler {
     pub fn new() -> Self {
@@ -2341,6 +2370,7 @@ pub struct Exported {
     pub slot: i64,
     pub body: Option<crate::std_runtime::Body>,
 }
+crate::lent::lent_by_ref!([] Exported);
 
 impl std::fmt::Debug for Exported {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

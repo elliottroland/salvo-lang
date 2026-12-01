@@ -12,7 +12,7 @@ use crate::std_core_iterator::finished;
 
 /// [platform-type] The host's `Deque`.
 pub use crate::platform_std_core_deque::Deque;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Deque<i32>>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Deque<i32>>(); };
 const _: fn() = || { fn __each_(x: &Deque<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_deque::each(x).map(|e| e.clone()) } let _ = __each_; };
 const _: fn() = || { fn __each_ref_(x: &Deque<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_deque::each(x) } fn __each_mut_(x: &mut Deque<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_deque::each_mut(x) } fn __into_each_(x: Deque<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_deque::into_each(x) } let _ = (__each_ref_, __each_mut_, __into_each_); };
 
@@ -171,6 +171,7 @@ pub struct DequeIter<'s_, T> {
     pub items: &'s_ std::collections::VecDeque<T>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, T] DequeIter<'s_, T>);
 
 pub fn next__DequeIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
@@ -191,6 +192,7 @@ pub struct DequeReversedIter<'s_, T> {
     pub items: &'s_ std::collections::VecDeque<T>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, T] DequeReversedIter<'s_, T>);
 
 pub fn next__DequeReversedIter_<'a_, T: Clone>(p: &mut crate::std_core_deque::DequeReversedIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let __h1__: Option<usize> = crate::std_core_deque::get_platform_::<_, crate::seq::Owned>(p.items, p.at);

@@ -47,6 +47,9 @@ pub struct SortedMap<K, V> {
 
 pub type MutSortedMap<K, V> = SortedMap<K, V>;
 
+// [rs-lent] Lent as a borrow of the whole, owned by `clone`.
+crate::lent::lent_by_clone!([T] SortedSet<T>, [K, V] SortedMap<K, V>);
+
 impl<T> SortedSet<T> {
     /// The members, in order.
     pub fn iter(&self) -> impl Iterator<Item = &T> + '_ {

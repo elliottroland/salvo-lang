@@ -482,6 +482,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             "#[derive(Clone)]\n"
         };
         self.out.push_str(&format!("\n{derives}pub struct {name}{generics} {{\n{fields}}}\n"));
+        // [rs-lent] Lent as a borrow of the whole; owned by `clone` unless
+        // it is linear or holds something that cannot be cloned.
+        let by = if s.linear || no_clone { "lent_by_ref" } else { "lent_by_clone" };
+        self.out.push_str(&format!("crate::lent::{by}!([{}] {name}{generics});\n", tps.join(", ")));
         if !opaque_fields.is_empty() {
             let bounded: Vec<String> = tps.iter().map(|t| if t.starts_with('\'') || t == "__R0_" { t.clone() } else { format!("{t}: std::fmt::Debug") }).collect();
             let g = if tps.is_empty() { String::new() } else { format!("<{}>", bounded.join(", ")) };
@@ -762,6 +766,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ));
         }
         out.push_str("}\n");
+        // [rs-lent] A handle is lent as a borrow, owned by `clone`.
+        let bounded: Vec<String> = tps.iter().map(|t| format!("{t}: 'static")).collect();
+        out.push_str(&format!("crate::lent::lent_by_clone!([{}] {name}{g});\n", bounded.join(", ")));
         self.out.push_str(&out);
         if i.actor {
             self.actor_interface(i);
@@ -805,9 +812,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             format!("{name}<{}>", t.type_params.iter().map(|_| "i32").collect::<Vec<_>>().join(", "))
         };
-        let mut bounds = vec!["Send", "'static"];
+        let mut bounds = vec!["Send", "'static", "crate::lent::LentMut"];
         if !t.linear {
-            bounds.push("Clone");
+            bounds.extend(["Clone", "crate::lent::Own"]);
         }
         // [platform-value-type] A value type is printed, compared and hashed
         // as part of the structs holding it.
@@ -911,7 +918,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let Some(how) = self.s.platform_effects.get(&self.s.key_of(&i.id, &i.name)).cloned() else { return };
         let name = rs_ident(&i.name);
         let adapter = platform_adapter_name(&name);
-        let mut out = format!("\n/// The adapter a `use` of a platform handler of `{}` constructs [platform-abi].\npub struct {adapter}<T>(pub T);\n", i.name);
+        let mut out = format!("\n/// The adapter a `use` of a platform handler of `{}` constructs [platform-abi].\npub struct {adapter}<T>(pub T);\ncrate::lent::lent_by_ref!([T] {adapter}<T>);\n", i.name);
         let checking = !self.s.abi;
         let mut bodies: Vec<String> = Vec::new();
         for m in &i.members {
@@ -1073,6 +1080,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             out.push_str(&format!("    __phantom_{t}_: std::marker::PhantomData<{t}>,\n"));
         }
         out.push_str("}\n");
+        // [rs-lent] A handler value is lent as a borrow; one without state
+        // is owned by `clone`.
+        let bounds: Vec<String> = tps.iter().map(|t| format!("{t}: Clone + Send + Sync + 'static")).collect();
+        out.push_str(&format!("crate::lent::{}!([{}] {name}{g_args});\n", if shareable { "lent_by_clone" } else { "lent_by_ref" }, bounds.join(", ")));
         // The constructor: the parameters bound first, so state initializers
         // can read them.
         let mut new_body = String::new();

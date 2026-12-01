@@ -156,8 +156,8 @@ Conventions:
   `use crate::<mod>::<Name>;` per name its text mentions as
   `crate::<mod>::<Name>` from exactly one foreign module — not names it
   declares itself, not `__`-prefixed ones, and not the runtime modules
-  (`unions`, `scheduler`, `wire`, `seq`, `strings`, `hosttime`,
-  `hoststreams`) or host modules (`platform_*`). The runtime files carry no
+  (`unions`, `lent`, `scheduler`, `wire`, `seq`, `strings`, `index`,
+  `hosttime`, `hoststreams`) or host modules (`platform_*`). The runtime files carry no
   `use crate::…` at all. An aliased Salvo import changes nothing in the
   output: a call names the declaration's path, not the alias.
   Intrinsic lowerings name everything by absolute path [platform-intrinsic-fn].
@@ -2728,6 +2728,59 @@ the blanket rule:
   * A single borrowed value (`X in _` into a kept `X`) is already `&X`:
     `salvo_core::ir::walk::unwrap_single_borrows` reduces its `BorrowAs` to the
     value (or a `DropMut`).
+* [rs-lent] **Every type has a lent form** (user decisions 2026-11-29,
+  LENT_FORM.md): the shape a kept value of it takes, `Ref<'a, T>`, and a kept
+  `Mut` one, `Mut<'a, T>`, named by the traits of `runtime/lent.rs`, which is
+  part of every program as `crate::lent` (always, in the ABI crate too: every
+  emitted type implements it). For a concrete type `Ref` normalizes to
+  today's kept-parameter rendering, so it is [rs-opt-borrow] extended to type
+  variables: `Ref<'a, Union2<A, B>>` is `Union2<&'a A, &'a B>`.
+  * **The traits.** `LentAt<'a, _B = &'a Self>` (`type Ref: Copy`, `lend`),
+    `Lent: for<'a> LentAt<'a>` (`shorten`, since a lent `T` is invariant in
+    its lifetime), `Own: Lent + Clone` (`own`, what `copy` of a lent value
+    becomes), `LentMutAt<'a, _B = &'a Self>` (`type Mut`, `lend_mut`) and
+    `LentMut: Lent + for<'a> LentMutAt<'a>` (`reborrow`, `read`). The
+    default parameter `_B` is never written: it puts `Self: 'a` inside the
+    `for<'a>` binder, so an implicit over a lent `T` can be higher-ranked
+    without `T: 'static` (a lifetime GAT could not).
+  * **The impls.** Every declared type is lent as a borrow of the whole
+    (`Ref` is `&'a X`, `Mut` is `&'a mut X`), through the path-scoped macros
+    `crate::lent::lent_by_ref!` and `crate::lent::lent_by_clone!` (which adds
+    `Own` by `clone`, `where Self: Clone`), written on the line after the
+    declaration, over every type parameter (a borrowing struct's `'s_` and a
+    bundle's `__R0_` included). Owned by `clone`: a struct, a generic struct,
+    an effect handle, a stateless handler. Lent only: a `linear` struct, one
+    holding something that cannot be cloned, a message or continuation enum,
+    a stateful handler, a platform adapter. A
+    path enum ([rs-path]) is `Copy` and lent as itself
+    (`crate::lent::lent_by_value!`). Each `UnionN` lends, owns, lends
+    mutably, reborrows and reads arm by arm (`unions/unionN.rs`). In
+    `lent.rs`: the Copy scalars lent as themselves (`Mut` is `&'a mut i32`);
+    `String` as `&'a str` (`Mut` `&'a mut String`, `own` `to_string`);
+    `Vec<T>` and `VecDeque<T>` whole, as a kept `List` is (`&'a Vec<T>`);
+    tuples whole (`&'a (A, B)`, decision 8), to arity 12; `Option<T>` as
+    `Option<Ref<'a, T>>`; `&'x X`, a read-only projection binding, as itself
+    at its own lifetime; `Arc<F>`, a fn value, as `&'a Arc<F>`. The last
+    two have no `LentMut`: a `Mut`-bounded type variable must not be one
+    a fn value or a projection binding reaches. The
+    scheduler's `SalvoReply` is lent (never owned), by a line the emitter
+    appends to `scheduler.rs`.
+  * **Platform types** are the host's, and some are aliases of Rust types
+    (`List<T> = Vec<T>`, `Str = String`), so the emitter cannot write their
+    impls: the contract asserted beside the re-export ([platform-type])
+    includes `crate::lent::LentMut`, and `crate::lent::Own` unless the type is
+    `linear`, and the host writes the macro line beside its definition
+    (std's `Map`, `Set`, `SortedSet`, `SortedMap`, `Parker`, `Dyn`, `Body`,
+    `Slot`, `HostIn`, `HostOut`). A host whose type is an alias of one
+    `lent.rs` covers (`pub type Bytes = Vec<u8>;`) writes nothing: a second
+    impl would be E0119. `salvo platform generate` writes it into
+    a type's skeleton.
+  * **Nothing uses it yet** beyond the impls and `tests/lent_tests.rs`, which
+    drives the trait over an emitted program; signatures, bounds and bodies
+    still use `&T` and `T: Clone` (LENT_FORM.md packages 2–7).
+  * `lent` is a reserved module name, like `unions`: a project module of
+    that name is mounted as `lent_`, and a top-level `lent.sv` collides with
+    the runtime file ([backend-derived-names]).
 * [rs-union-convert] **One primitive converts a value of any union type into
   any other** (`ModuleEmitter::convert_union`, 2026-10-12): a `match` that
   maps each source arm to the target arm of the same **arm identity**
@@ -3735,10 +3788,12 @@ effects" keeps the history).
 * [rs-platform-type] [platform-type] The declaring module re-exports the
   host's struct — `pub use crate::platform_<m>::Name;` — so every mention is
   the ordinary path, beside a static assertion of the kind's contract
-  (`const _: fn() = || { fn __contract_<T: Send + 'static + Clone>() {} … }`,
-  `+ Sync` for `threadsafe`, no `Clone` for `linear`), which makes a host
+  (`const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own>() {} … }`,
+  `+ Sync` for `threadsafe`, no `Clone` or `Own` for `linear`; the lent form
+  is [rs-lent]'s), which makes a host
   type breaking it rustc's error at that line. The skeleton is `pub struct
-  Name {}` with `#[derive(Clone)]` for the copyable kinds.
+  Name {}` with `#[derive(Clone)]` for the copyable kinds, and the
+  `crate::lent::lent_by_clone!` (`lent_by_ref!` for `linear`) line.
   * [platform-iterable] A `for` over an `iterable platform type` is `for x in
     crate::platform_<m>::each(&xs)` (by reference), `each_mut(&mut xs)` when
     the body writes a field of the element, `into_each(xs)` for a move-mode
@@ -3935,6 +3990,12 @@ effects" keeps the history).
     into user output, where a warning is noise the user cannot fix.
   * The test's list of modules is what makes it complete rather than a
     sample, so a new runtime module belongs there the moment it exists.
+  * Two exceptions ([rs-lent]): `lent.rs` is written into **every**
+    program, and the test compiles it wrapped in `pub mod lent { … }`, since
+    its macros name it as `$crate::lent`; and the emitted `scheduler.rs` is
+    its source plus one line lending `SalvoReply`, kept out of the source
+    (which compiles without `crate::lent`) and out of `lent.rs` (which is
+    then the same text in every program).
 * [rs-runtime-host] **The scheduler itself is Salvo** (2026-10-03,
   [runtime-sched]): std's `runtime` module and its services, emitted like any
   module. What Rust writes by hand is in std's platform root:

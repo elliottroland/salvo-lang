@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -267,6 +269,7 @@ pub struct MemS3 {
     __dep0_: crate::std_stream::Streams,
     objects: crate::std_core_map::Map<String, crate::std_core_bytes::Bytes>,
 }
+crate::lent::lent_by_ref!([] MemS3);
 
 impl MemS3 {
     pub fn new(__dep0_: crate::std_stream::Streams) -> Self {

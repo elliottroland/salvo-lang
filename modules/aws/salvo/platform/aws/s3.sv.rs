@@ -60,6 +60,7 @@ pub struct PutObjectInput {
     pub object_lock_event_hold_duration_years: Option<i32>,
     pub expected_bucket_owner: Option<String>,
 }
+crate::lent::lent_by_ref!([] PutObjectInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PutObjectOutput {
@@ -86,6 +87,7 @@ pub struct PutObjectOutput {
     pub size: Option<i64>,
     pub request_charged: Option<String>,
 }
+crate::lent::lent_by_clone!([] PutObjectOutput);
 
 impl crate::wire::__Wire_ for PutObjectOutput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -164,6 +166,7 @@ pub struct GetObjectInput {
     pub expected_bucket_owner: Option<String>,
     pub checksum_mode: Option<String>,
 }
+crate::lent::lent_by_clone!([] GetObjectInput);
 
 impl crate::wire::__Wire_ for GetObjectInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -264,6 +267,7 @@ pub struct GetObjectOutput {
     pub object_lock_event_hold_duration_days: Option<i32>,
     pub object_lock_event_hold_duration_years: Option<i32>,
 }
+crate::lent::lent_by_ref!([] GetObjectOutput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct S3Error {
@@ -274,6 +278,7 @@ pub struct S3Error {
     pub storage_class: Option<String>,
     pub access_tier: Option<String>,
 }
+crate::lent::lent_by_clone!([] S3Error);
 
 impl crate::wire::__Wire_ for S3Error {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -362,9 +367,11 @@ impl S3 {
         }
     }
 }
+crate::lent::lent_by_clone!([] S3);
 
 /// The adapter a `use` of a platform handler of `S3` constructs [platform-abi].
 pub struct __Platform_S3_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_S3_<T>);
 
 /// What a `threadsafe platform handler` of `S3` implements [platform-abi].
 pub trait S3PlatformSync: Send + Sync {

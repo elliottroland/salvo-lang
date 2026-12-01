@@ -13,6 +13,7 @@ pub struct ArrayIter<'s_, T> {
     pub items: &'s_ [T],
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, T] ArrayIter<'s_, T>);
 
 pub fn next<'a_, T: Clone>(p: &mut crate::std_core_array::ArrayIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let mut elem: Option<&T> = p.items.get((p.at) as i64 as usize);
@@ -80,6 +81,7 @@ pub struct Split<T> {
     pub right: (usize, usize),
     pub __of_: std::marker::PhantomData<fn() -> (T,)>,
 }
+crate::lent::lent_by_clone!([T] Split<T>);
 
 pub fn split_at<T: Clone>(xs: &mut [T], mut at: i32) -> crate::std_core_array::Split<T> {
     let mut cut: i32 = if (at < 0i32) {

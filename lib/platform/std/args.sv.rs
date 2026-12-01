@@ -49,9 +49,11 @@ impl Args {
         }
     }
 }
+crate::lent::lent_by_clone!([] Args);
 
 /// The adapter a `use` of a platform handler of `Args` constructs [platform-abi].
 pub struct __Platform_Args_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_Args_<T>);
 
 /// What a `threadsafe platform handler` of `Args` implements [platform-abi].
 pub trait ArgsPlatformSync: Send + Sync {

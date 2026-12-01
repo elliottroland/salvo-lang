@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -107,6 +109,7 @@ pub struct Tool {
     pub verbose: bool,
     pub command: Option<crate::unions::Union2<crate::Serve, crate::Fetch>>,
 }
+crate::lent::lent_by_clone!([] Tool);
 
 impl crate::wire::__Wire_ for Tool {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -129,6 +132,7 @@ pub struct Serve {
     pub tls: Option<crate::Tls>,
     pub files: Vec<String>,
 }
+crate::lent::lent_by_clone!([] Serve);
 
 impl crate::wire::__Wire_ for Serve {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -154,6 +158,7 @@ pub struct Net {
     pub host: String,
     pub workers: Option<i32>,
 }
+crate::lent::lent_by_clone!([] Net);
 
 impl crate::wire::__Wire_ for Net {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -173,6 +178,7 @@ pub struct Tls {
     pub cert: String,
     pub key: String,
 }
+crate::lent::lent_by_clone!([] Tls);
 
 impl crate::wire::__Wire_ for Tls {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -192,6 +198,7 @@ pub struct Fetch {
     pub source: crate::unions::Union3<crate::FromUrl, crate::FromFile, crate::FromStdin>,
     pub header: Vec<String>,
 }
+crate::lent::lent_by_clone!([] Fetch);
 
 impl crate::wire::__Wire_ for Fetch {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -211,6 +218,7 @@ pub struct FromUrl {
     pub url: String,
     pub timeout: i32,
 }
+crate::lent::lent_by_clone!([] FromUrl);
 
 impl crate::wire::__Wire_ for FromUrl {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -229,6 +237,7 @@ impl crate::wire::__Wire_ for FromUrl {
 pub struct FromFile {
     pub file: String,
 }
+crate::lent::lent_by_clone!([] FromFile);
 
 impl crate::wire::__Wire_ for FromFile {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -244,6 +253,7 @@ impl crate::wire::__Wire_ for FromFile {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FromStdin {
 }
+crate::lent::lent_by_clone!([] FromStdin);
 
 impl crate::wire::__Wire_ for FromStdin {
     fn __enc_(&self, out: &mut Vec<u8>) {

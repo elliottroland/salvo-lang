@@ -2,6 +2,7 @@
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finished {
 }
+crate::lent::lent_by_clone!([] Finished);
 
 impl crate::wire::__Wire_ for Finished {
     fn __enc_(&self, out: &mut Vec<u8>) {

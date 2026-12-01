@@ -94,6 +94,7 @@ pub struct RestrictedFs {
     __dep0_: crate::std_fs::Fs,
     __dep1_: crate::std_stream::Streams,
 }
+crate::lent::lent_by_clone!([] RestrictedFs);
 
 impl RestrictedFs {
     pub fn new(root: crate::std_fs_path::Path, __dep0_: crate::std_fs::Fs, __dep1_: crate::std_stream::Streams) -> Self {

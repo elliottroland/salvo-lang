@@ -89,6 +89,7 @@ pub struct MsgFrame {
     pub proto: String,
     pub payload: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] MsgFrame);
 
 impl crate::wire::__Wire_ for MsgFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -120,6 +121,7 @@ pub struct AnswerFrame {
     pub bits: i64,
     pub payload: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] AnswerFrame);
 
 impl crate::wire::__Wire_ for AnswerFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -150,6 +152,7 @@ pub struct GrantFrame {
     pub bits: i64,
     pub n: i32,
 }
+crate::lent::lent_by_clone!([] GrantFrame);
 
 impl crate::wire::__Wire_ for GrantFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -177,6 +180,7 @@ pub struct OpenFrame {
     pub bits: i64,
     pub from: i64,
 }
+crate::lent::lent_by_clone!([] OpenFrame);
 
 impl crate::wire::__Wire_ for OpenFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -202,6 +206,7 @@ pub struct ControlFrame {
     pub channel: String,
     pub payload: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] ControlFrame);
 
 impl crate::wire::__Wire_ for ControlFrame {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -226,6 +231,7 @@ pub struct RemoteRef {
     pub actor: i64,
     pub bits: i64,
 }
+crate::lent::lent_by_clone!([] RemoteRef);
 
 impl crate::wire::__Wire_ for RemoteRef {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -250,6 +256,7 @@ pub struct ReplyParts {
     pub slot: i64,
     pub bits: i64,
 }
+crate::lent::lent_by_clone!([] ReplyParts);
 
 impl crate::wire::__Wire_ for ReplyParts {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -275,6 +282,7 @@ pub struct ControlKey {
     pub node: i64,
     pub channel: String,
 }
+crate::lent::lent_by_clone!([] ControlKey);
 
 impl crate::wire::__Wire_ for ControlKey {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -295,6 +303,7 @@ pub struct Parked {
     pub to: i64,
     pub frame: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] Parked);
 
 impl crate::wire::__Wire_ for Parked {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -317,6 +326,7 @@ pub struct Staged {
     pub to: crate::std_core_bytes::Bytes,
     pub frame: crate::std_core_bytes::Bytes,
 }
+crate::lent::lent_by_clone!([] Staged);
 
 impl crate::wire::__Wire_ for Staged {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -337,6 +347,7 @@ pub struct ExportedTask {
     pub pool: i32,
     pub body: crate::std_runtime::Body,
 }
+crate::lent::lent_by_ref!([] ExportedTask);
 
 impl std::fmt::Debug for ExportedTask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -358,6 +369,7 @@ pub fn drop_exported_task(mut t: crate::std_runtime_routing::ExportedTask) {
 pub struct Found {
     pub idx: i32,
 }
+crate::lent::lent_by_clone!([] Found);
 
 impl crate::wire::__Wire_ for Found {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -373,6 +385,7 @@ impl crate::wire::__Wire_ for Found {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MakeProxy {
 }
+crate::lent::lent_by_clone!([] MakeProxy);
 
 impl crate::wire::__Wire_ for MakeProxy {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -386,6 +399,7 @@ impl crate::wire::__Wire_ for MakeProxy {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MakeDead {
 }
+crate::lent::lent_by_clone!([] MakeDead);
 
 impl crate::wire::__Wire_ for MakeDead {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -730,6 +744,7 @@ impl RouteTable {
         }
     }
 }
+crate::lent::lent_by_clone!([] RouteTable);
 
 pub fn version_in(versions: &crate::std_core_map::Map<i32, i64>, mut group: i32) -> i64 {
     let mut v: Option<i64> = { match crate::std_core_map::get_platform_(versions, &group, &mut |__a0_: &i32| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&(*__a0_), &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &i32, __a1_: &i32| ((*__a0_) == (*__a1_))) { Some(__l1__) => Some(versions[__l1__]), None => None } };
@@ -781,6 +796,7 @@ pub struct ViewWaiter {
     pub id: i64,
     pub parker: crate::std_runtime::Parker,
 }
+crate::lent::lent_by_clone!([] ViewWaiter);
 
 impl std::fmt::Debug for ViewWaiter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -817,6 +833,7 @@ pub struct Routes {
     view_waiters: Vec<crate::std_runtime_routing::ViewWaiter>,
     next_waiter: i64,
 }
+crate::lent::lent_by_ref!([] Routes);
 
 impl Routes {
     pub fn new() -> Self {

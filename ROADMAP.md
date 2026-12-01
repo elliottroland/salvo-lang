@@ -656,6 +656,21 @@ section 4).
   keyed by the IR local's name, which two branches may share (`p` in `std.runtime`'s `put_value`
   turned `parker.as_ref()` into `as_mut()`), so the fix wants per-binding identities first.
 
+### 0cg — The lent form on Rust (LENT_FORM.md)
+
+Planned with the user 2026-11-28/29: a Rust trait giving each type the form a lent or lent-mutably
+value of it takes, so a generic body holds a kept `T` as `Ref<'a, T>` / `Mut<'a, T>` and never clones
+to lend one (IMPLICIT_CLONING.md's class-B cases). LENT_FORM.md has the design, the decisions and seven
+packages, the last giving `Array` its own Rust type, `SalvoArray`. The open defect it fixes beyond
+IMPLICIT_CLONING.md: **a generic called at `T = Array<X>` from a lent array fails rustc** (`fn
+measure<T>(x: T, ?sz: (v: T) -> Int)`, then `measure(a, sz = asize)` with `a: Array<Int>` emits
+`measure::<Vec<i32>>(a, …)` with `a: &[i32]`: E0308; Kotlin runs it).
+
+- **Package 1 is done** (2026-11-29, [rs-lent]): `runtime/lent.rs` in every program, the impls beside
+  every emitted type, platform types' contract asserting it (their hosts write the impl line).
+  Next: package 2, signatures and bounds (`T: Clone` becomes `T: crate::lent::Own`, kept type-variable
+  parameters `Ref<'_, T>`, `'i_` on implicits). Packages 3–7 as LENT_FORM.md lists them.
+
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)
 
 The roots-in-types build put a projection's roots into the checker's

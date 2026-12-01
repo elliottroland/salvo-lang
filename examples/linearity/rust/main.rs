@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -52,6 +54,7 @@ pub struct Ticket {
     pub id: i32,
     pub seat: String,
 }
+crate::lent::lent_by_ref!([] Ticket);
 
 impl crate::wire::__Wire_ for Ticket {
     fn __enc_(&self, out: &mut Vec<u8>) {

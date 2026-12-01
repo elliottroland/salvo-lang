@@ -28,6 +28,9 @@ pub struct Map<K, V> {
 
 pub type MutMap<K, V> = Map<K, V>;
 
+// [rs-lent] Lent as a borrow of the whole, owned by `clone`.
+crate::lent::lent_by_clone!([K, V] Map<K, V>);
+
 impl<K, V> Map<K, V> {
     fn new() -> Self {
         Map { slots: Vec::new(), digests: Vec::new(), index: vec![0; 16], live: 0 }

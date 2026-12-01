@@ -15,6 +15,7 @@ use crate::std_runtime::*;
 pub struct Parker {
     thread: std::thread::Thread,
 }
+crate::lent::lent_by_clone!([] Parker);
 
 pub fn this_parker() -> Parker {
     Parker { thread: std::thread::current() }
@@ -63,6 +64,7 @@ pub fn guarded(body: Box<dyn FnOnce() + Send + 'static>) -> Option<String> {
 pub struct Dyn {
     pub v: Box<dyn std::any::Any + Send>,
 }
+crate::lent::lent_by_ref!([] Dyn);
 
 pub fn erase<T: Send + 'static>(v: T) -> Dyn {
     Dyn { v: Box::new(v) }
@@ -80,6 +82,7 @@ pub fn drop_dyn(d: Dyn) {
 pub struct Body {
     pub f: Box<dyn FnMut(i32, i64, Dyn) + Send>,
 }
+crate::lent::lent_by_ref!([] Body);
 
 pub fn body_of(f: Box<dyn FnMut(i32, i64, Dyn) + Send + 'static>) -> Body {
     Body { f }
@@ -118,6 +121,7 @@ pub fn exit_process(code: i32) -> ! {
 pub struct Slot<T: Send + 'static> {
     v: Option<T>,
 }
+crate::lent::lent_by_ref!([T: Send + 'static] Slot<T>);
 
 pub fn slot_of<T: Send + 'static>(v: T) -> Slot<T> {
     Slot { v: Some(v) }

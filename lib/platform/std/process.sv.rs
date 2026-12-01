@@ -49,9 +49,11 @@ impl Process {
         }
     }
 }
+crate::lent::lent_by_clone!([] Process);
 
 /// The adapter a `use` of a platform handler of `Process` constructs [platform-abi].
 pub struct __Platform_Process_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_Process_<T>);
 
 /// What a `threadsafe platform handler` of `Process` implements [platform-abi].
 pub trait ProcessPlatformSync: Send + Sync {

@@ -133,9 +133,11 @@ impl RawFs {
         }
     }
 }
+crate::lent::lent_by_clone!([] RawFs);
 
 /// The adapter a `use` of a platform handler of `RawFs` constructs [platform-abi].
 pub struct __Platform_RawFs_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_RawFs_<T>);
 
 /// What a `platform handler` of `RawFs` implements [platform-abi].
 pub trait RawFsPlatform: Send {
@@ -305,6 +307,7 @@ pub struct DefaultFs {
     __dep0_: crate::std_fs_host::RawFs,
     __dep1_: crate::std_stream::Streams,
 }
+crate::lent::lent_by_clone!([] DefaultFs);
 
 impl DefaultFs {
     pub fn new(__dep0_: crate::std_fs_host::RawFs, __dep1_: crate::std_stream::Streams) -> Self {

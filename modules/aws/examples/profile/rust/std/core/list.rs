@@ -14,7 +14,7 @@ use crate::std_core_index::rev_indices;
 
 /// [platform-type] The host's `List`.
 pub use crate::platform_std_core_list::List;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<List<i32>>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<List<i32>>(); };
 const _: fn() = || { fn __each_(x: &List<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_list::each(x).map(|e| e.clone()) } let _ = __each_; };
 const _: fn() = || { fn __each_ref_(x: &List<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_list::each(x) } fn __each_mut_(x: &mut List<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_list::each_mut(x) } fn __into_each_(x: List<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_list::into_each(x) } let _ = (__each_ref_, __each_mut_, __into_each_); };
 
@@ -398,6 +398,7 @@ pub struct ListIter<'s_, T> {
     pub items: &'s_ Vec<T>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, T] ListIter<'s_, T>);
 
 pub fn next__ListIter_<'a_, T: Clone>(p: &mut crate::std_core_list::ListIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
@@ -418,6 +419,7 @@ pub struct ListReversedIter<'s_, T> {
     pub items: &'s_ Vec<T>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, T] ListReversedIter<'s_, T>);
 
 pub fn next__ListReversedIter_<'a_, T: Clone>(p: &mut crate::std_core_list::ListReversedIter<'a_, T>) -> crate::unions::Union2<&'a_ T, crate::std_core_iterator::Finished> {
     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);
@@ -434,6 +436,7 @@ pub struct Enumerated<'s_, T> {
     pub index: i32,
     pub elem: &'s_ T,
 }
+crate::lent::lent_by_clone!(['s_, T] Enumerated<'s_, T>);
 
 pub fn enumerate<T: Clone>(list: &Vec<T>) -> crate::std_core_list::ListEnumerateIter<'_, T> {
     return crate::std_core_list::ListEnumerateIter { items: list, at: 0i32, step: 1i32 };
@@ -449,6 +452,7 @@ pub struct ListEnumerateIter<'s_, T> {
     pub at: i32,
     pub step: i32,
 }
+crate::lent::lent_by_clone!(['s_, T] ListEnumerateIter<'s_, T>);
 
 pub fn next__ListEnumerateIter_<'a_, T: Clone>(p: &mut crate::std_core_list::ListEnumerateIter<'a_, T>) -> crate::unions::Union2<crate::std_core_list::Enumerated<'a_, T>, crate::std_core_iterator::Finished> {
     let __h1__: Option<usize> = crate::std_core_list::get_platform_::<_, crate::seq::Owned>(p.items, p.at);

@@ -34,6 +34,7 @@ impl StreamError {
 pub struct InvalidUtf8 {
     pub source: String,
 }
+crate::lent::lent_by_clone!([] InvalidUtf8);
 
 impl crate::wire::__Wire_ for InvalidUtf8 {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -51,6 +52,7 @@ pub struct StreamFailed {
     pub source: String,
     pub message: String,
 }
+crate::lent::lent_by_clone!([] StreamFailed);
 
 impl crate::wire::__Wire_ for StreamFailed {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -81,21 +83,25 @@ pub fn to_str(mut kind: crate::unions::Union2<&crate::std_stream::InvalidUtf8, &
 pub struct InStream {
     pub handle: i64,
 }
+crate::lent::lent_by_ref!([] InStream);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutStream {
     pub handle: i64,
 }
+crate::lent::lent_by_ref!([] OutStream);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Packet {
     pub bytes: crate::std_core_bytes::Bytes,
     pub stream: crate::std_stream::InStream,
 }
+crate::lent::lent_by_ref!([] Packet);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct End {
 }
+crate::lent::lent_by_clone!([] End);
 
 impl crate::wire::__Wire_ for End {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -279,6 +285,7 @@ impl Streams {
         }
     }
 }
+crate::lent::lent_by_clone!([] Streams);
 
 pub fn pipe(streams_: &crate::std_stream::Streams, mut from: crate::std_stream::InStream, mut to: crate::std_stream::OutStream, mut done: crate::scheduler::SalvoReply) {
     streams_.receive(from, ({ let __e0_ = streams_.clone(); let __c0_ = to; let __c1_ = done; let __c2_ = 0i64; crate::scheduler::salvo_mint_task(crate::scheduler::salvo_current_pool(), std::boxed::Box::new(move |__v_| crate::std_stream::pipe_step(&__e0_, __c0_, __c1_, __c2_, *__v_.downcast::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>().expect("the awaited answer"))), (|_| None)) }));
@@ -325,6 +332,7 @@ pub fn pipe_step(streams_: &crate::std_stream::Streams, mut to: crate::std_strea
 pub struct Lines {
     pub s: crate::std_stream::InStream,
 }
+crate::lent::lent_by_ref!([] Lines);
 
 pub fn lines(mut s: crate::std_stream::InStream) -> crate::std_stream::Lines {
     return crate::std_stream::Lines { s: s };
@@ -351,6 +359,7 @@ pub struct Chunks {
     pub s: crate::std_stream::InStream,
     pub size: i32,
 }
+crate::lent::lent_by_ref!([] Chunks);
 
 pub fn chunks(mut s: crate::std_stream::InStream, mut size: i32) -> crate::std_stream::Chunks {
     return crate::std_stream::Chunks { s: s, size: size };

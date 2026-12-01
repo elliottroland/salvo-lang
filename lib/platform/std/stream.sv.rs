@@ -19,6 +19,7 @@ impl StreamError {
 pub struct InvalidUtf8 {
     pub source: String,
 }
+crate::lent::lent_by_clone!([] InvalidUtf8);
 
 impl crate::wire::__Wire_ for InvalidUtf8 {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -36,6 +37,7 @@ pub struct StreamFailed {
     pub source: String,
     pub message: String,
 }
+crate::lent::lent_by_clone!([] StreamFailed);
 
 impl crate::wire::__Wire_ for StreamFailed {
     fn __enc_(&self, out: &mut Vec<u8>) {

@@ -1,0 +1,478 @@
+# The lent form: kept generic values on Rust
+
+A design document (2026-11-29), being built: package 1 is done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
+good. Let's proceed with them. If they become too cumbersome we can always evolve them later"; the
+backend already uses "view" for `[rs-view]`, so this is the **lent form**). It is the fix for the
+class-B cases of [IMPLICIT_CLONING.md](IMPLICIT_CLONING.md), and the user's rule behind it is: "if a
+parameter of type T is kept, and T ends up being a union, then we should treat that as every branch of
+the union being kept." When it lands it retires into COMPLETED.md (a "Design record" section) and
+BACKEND_SPEC.rust.md (`[rs-lent]`).
+
+**The problem.** On Rust a kept parameter is a borrow, and a kept union is a union of borrows
+(`Union2<&A, &B>`, `[rs-opt-borrow]`), so kept-ness already distributes over a union's arms. A kept `T`
+in a generic body is `&T`, though, so a generic called at `T = A | B` needs an owned `Union2<A, B>` to
+borrow. From a kept `Union3<&A, &B, &C>` there is none, and the call either fails rustc (today) or
+needs a clone (the implicit copy the user wants gone).
+
+**The idea.** Every type gets a *lent form*, the shape a kept value of it takes: `&A` for a struct,
+`&str` for a `Str`, the value itself for a `Copy` scalar, `Union2<&A, &B>` for a union, `Option<&A>` for
+an optional. A generic body holds a kept `T` as `Ref<'a, T>`; an owned `T` comes only from an explicit
+`copy`, which becomes `T::own`. For a concrete type, `Ref` normalizes to exactly today's kept-parameter
+rendering, so this extends `[rs-opt-borrow]` to type variables.
+
+**Status.** A hand-written prototype (8 tests, stable rustc 1.98, no clone anywhere) is kept in the
+gitignored `notes/lent-proto-files/` (`src/lib.rs`; `exp/` for the failing and passing probes). The
+design questions in the section below carry the agent's recommendations, decided by the user on 2026-11-29 (section "Decisions").
+
+**Terms.** *Kept* means a function does not consume a parameter; whether it may write is the type's
+`Mut`, not kept-ness. The backend's names: a kept parameter without `Mut` is *lent* (`&T`, `Ref<'a, T>`
+here), one with `Mut` (or `Mut` elements) is *lent mutably* (`&mut T`, `Mut<'a, T>` here).
+
+## Verdict
+
+The design holds on stable Rust. The trait cannot be the lifetime GAT from
+the brief, though: it has to be a lifetime-parameterized trait with an
+implied-bound default parameter. Nothing in cases 1–8 needs a clone. Four
+rustc constraints shape what the emitter writes:
+
+1. **GAT form fails under higher-ranked implicits.** With
+   `type Ref<'a>: Copy where Self: 'a`, an implicit `&mut dyn FnMut(T::Ref<'_>)`
+   is `dyn for<'b> FnMut(T::Ref<'b>)`. Proving that well-formed for every
+   `'b` needs `T: 'b` for every `'b`, which means `T: 'static`. Errors seen
+   (`errors-v1.txt`, `exp/g.rs`):
+   - inside a generic body calling `pair::<Union2<X, Y>, C>(…)`:
+     `` error: `X` does not live long enough `` (and the same for `Y`);
+   - at `T = &'x A` (a [rs-generic-proj] projection binding):
+     `error[E0521]: borrowed data escapes outside of function … argument requires that '1 must outlive 'static`.
+   The fix is Sabrina Jewson's "better alternative to lifetime GATs":
+   `trait LentAt<'a, _B = &'a Self>`. The default `&'a Self` puts
+   `Self: 'a` inside the `for<'a>` binder. With it both failures compile
+   (`exp/c.rs`, and `proj_binding` / `outer3` in the prototype).
+2. **A borrowed `dyn` over a projection needs a named lifetime.** If
+   `&mut dyn FnMut(Ref<'_, T>) -> i32` is written alone, rustc reports
+   `error[E0311]: the parameter type T may not live long enough … so that the reference type &mut dyn for<'a> FnMut(<T as LentAt<'a>>::Ref) -> i32 does not outlive the data it points at`.
+   This happens with either trait form. A plain `&T` inside the dyn gets an
+   implied bound, but a projection does not. The fix is one lifetime `'i_`
+   for the fn's implicit borrows plus `T: 'i_` on each variable they
+   mention: `fn pair<'a, 'i_, T: Own + 'i_, S: Own + 'i_>(…, f: &'i_ mut dyn FnMut(Ref<'_, T>) -> i32, …)`.
+   `&mut impl FnMut(Ref<'_, T>)` does not need it (`exp/d2.rs` `with_impl`).
+3. **A lent `T` is invariant in its lifetime inside a generic body.** It is
+   a projection, so it does not shrink the way `&T` does. When one slot
+   receives lends of two lifetimes, the longer one must be shortened by
+   hand with `T::shorten(x)`. Without it, a local `best` seeded from a
+   parameter, or a call handing a parameter and a local's lend to one
+   `'l`, fails with `error[E0597]: local does not live long enough … argument requires that local is borrowed for 'a`.
+   Implicits whose parameters each have their own elided lifetime
+   (`FnMut(Ref<'_, T>, Ref<'_, T>)`, e.g. `?eq`) mix lifetimes without
+   `shorten` (`index_in_copy`).
+4. **An implicit answering a kept `T` cannot be higher-ranked over a
+   projection.** `dyn for<'l> FnMut(Ref<'l, T>, Ref<'l, T>) -> Ref<'l, T>`
+   fails with `error[E0582]: binding for associated type Output references lifetime 'l, which does not appear in the trait input types`.
+   Two shapes work. (a) Tie the result to the caller's named lifetime, as
+   [rs-fn-lend]'s `self.f.tie` does today for `&T` (`choose_tied`). (b) Add
+   a witness parameter `&'l ()` last (`choose`). The witness costs a
+   `_: &()` parameter in every closure at the call site.
+
+## The trait (exact code, `notes/lent-proto-files/src/lib.rs` `mod lent`)
+
+```rust
+pub trait LentAt<'a, _B = &'a Self> {
+    type Ref: Copy;
+    fn lend(&'a self) -> Self::Ref;
+}
+pub trait Lent: for<'a> LentAt<'a> {
+    /// The same lent value at a shorter lifetime (a lent `T` is invariant).
+    fn shorten<'b, 'a: 'b>(r: Ref<'a, Self>) -> Ref<'b, Self>;
+}
+pub type Ref<'a, T> = <T as LentAt<'a>>::Ref;
+
+/// `copy`: where `T: Clone` is written today, `T: Own` is.
+pub trait Own: Lent + Clone {
+    fn own(r: Ref<'_, Self>) -> Self;
+}
+
+pub trait LentMutAt<'a, _B = &'a Self> {
+    type Mut;
+    fn lend_mut(&'a mut self) -> Self::Mut;
+}
+pub type Mut<'a, T> = <T as LentMutAt<'a>>::Mut;
+pub trait LentMut: Lent + for<'a> LentMutAt<'a> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut Mut<'a, Self>) -> Mut<'b, Self>;
+    fn read<'b, 'a: 'b>(m: &'b Mut<'a, Self>) -> Ref<'b, Self>;
+}
+```
+
+The impls are written by macros (`lent_by_ref!` for structs and host types,
+`lent_by_value!` for Copy scalars) or by hand (String, `Option`, `UnionN`,
+`&'x X`, `Arc<F>`):
+
+| type | `Ref<'a, _>` | `Mut<'a, _>` | `own` |
+|---|---|---|---|
+| struct `A`, generic `Box2<T>`, linear `Lin` | `&'a A` | `&'a mut A` | `clone` (none for linear) |
+| `String` | `&'a str` | `&'a mut String` | `to_string` |
+| `i32`, `bool`, … (Copy scalars) | itself | `&'a mut i32` | identity |
+| `Vec<T>`, `VecDeque<T>` | `&'a Vec<T>` (whole, as a kept `List` is today) | `&'a mut Vec<T>` | `clone` (`T: Clone`) |
+| `Option<T>` | `Option<Ref<'a, T>>` | `Option<Mut<'a, T>>` | `map(own)` |
+| `Union2<T1, T2>`, `Union3<…>` | `Union2<Ref<'a, T1>, Ref<'a, T2>>` | `Union2<Mut<'a, T1>, Mut<'a, T2>>` | per arm |
+| `&'x X` (read-only projection binding) | `&'x X` (its own lifetime) | — | identity |
+| `Arc<F>` (fn value) | `&'a Arc<F>` | — | `clone` |
+
+A concrete instance normalizes to today's kept-parameter rendering. For
+example, `Ref<'a, Union2<A, B>>` is `Union2<&'a A, &'a B>` and
+`Ref<'a, Option<String>>` is `Option<&'a str>`. The lent form therefore
+generalizes [rs-opt-borrow] to type variables and does not compete with it.
+
+## Call-site shapes (as tested)
+
+**2. `pair`**
+
+```rust
+pub fn pair<'a, 'i_, T: Own + 'i_, S: Own + 'i_>(
+    x: Union2<Ref<'a, T>, Ref<'a, S>>,
+    f: &'i_ mut dyn FnMut(Ref<'_, T>) -> i32,
+    g: &'i_ mut dyn FnMut(Ref<'_, S>) -> i32) -> i32 {
+    match x { Union2::U1(x__1_) => f(x__1_), Union2::U2(x__2_) => g(x__2_) }
+}
+// T = A | B, S = C, from a kept Union3<&A, &B, &C>: borrows moved, no clone
+pair::<Union2<A, B>, C>(
+    match u { Union3::U1(v) => Union2::U1(Union2::U1(v)), Union3::U2(v) => Union2::U1(Union2::U2(v)), Union3::U3(v) => Union2::U2(v) },
+    &mut |__a0_: Union2<&A, &B>| show(__a0_), &mut |__a0_: &C| cint(__a0_))
+// T = A, S = B from a kept Union2<&A, &B>: passed as is
+pair::<A, B>(u, &mut |__a0_: &A| fa(__a0_), &mut |__a0_: &B| fb(__a0_))
+// from an OWNED Union3<A, B, C> local: `match u.lend() { … }` (or `match &u { … }`); u stays owned
+// T = &A (projection binding): pair::<&A, B>(Union2::U1(a), &mut |__a0_: &A| fa(__a0_), …) — no `&&A`
+```
+
+The closure for an implicit is annotated with the normalized lent form of
+the binding. Today it is `&Union2<B, C>` followed by `.as_ref()`; with the
+lent form it is `Union2<&B, &C>` and nothing else.
+
+**3. Returning a kept `T`.** `pub fn first<'a, T: Own>(xs: &'a Vec<T>) -> Ref<'a, T> { xs[0].lend() }`.
+At `T = Union2<A, B>` over a `Vec<Union2<A, B>>` it answers
+`Union2<&A, &B>`, which goes straight to `show`.
+`pick<'a, T>(a: Ref<'a, T>, b: Ref<'a, T>, c) -> Ref<'a, T>` also works.
+Std's real `first` is a `Placed` locator (see the Placed section), so this
+shape applies to non-locator results (`-> T in a, b`).
+
+**4. Keep one `T`, own another, and `copy`.**
+`keep_or_take<'a, 'i_, T: Own + 'i_>(a: Ref<'a, T>, b: T, h, …) -> T { h(a); h(b.lend()); b }`
+works. The `canbe linear` variant uses `T: Lent` only. `copy(a)` becomes
+`T::own(a)`, and `copy` of a list element becomes `T::own(xs[0].lend())`.
+
+**5. Nested generics.**
+- `outer` → `inner::<T>(x, &mut *f)`.
+- A kept `T` passed where a kept `T?` is wanted is
+  `inner::<Option<T>>(Some(x), &mut *f)`; it normalizes.
+- `outer2<X, Y>` → `pair::<X, Y>(u, &mut *f, &mut *g)`.
+- `outer3<X, Y>` binds pair's `T` to `Union2<X, Y>` inside a generic body
+  and regroups `Union3<Ref<X>, Ref<Y>, &C>` by moving the lends.
+
+The bounds propagate. `Union2<X, Y>: Own` follows from `X: Own, Y: Own`
+through the impl, and `Ref<'b, Union2<X, Y>>` normalizes to
+`Union2<Ref<'b, X>, Ref<'b, Y>>` in the generic body. An implicit spelled
+with two binders (`dyn FnMut(Union2<Ref<'_, X>, Ref<'_, Y>>)`, or concrete
+`dyn FnMut(Union2<&A, &B>)`) forwards as `&mut *f` where
+`dyn for<'b> FnMut(Ref<'b, Union2<X, Y>>)` is wanted, because higher-ranked
+trait-object subtyping accepts it (`exp/d2.rs` `fwd_generic`, `fwd_concrete`).
+
+**6. `Mut T`.** A parallel `Mut<'a, T>` is required. `&mut T` cannot stay:
+`grow_old::<Union2<A, B>>(n, …)` from a narrowed `Union2<&mut A, &mut B>`
+is `error[E0308]: expected &mut Union2<A, B>, found Union2<&mut A, &mut B>`
+(`exp/d.rs`), because there is no owned `Union2<A, B>` to borrow. With the
+lent form:
+
+```rust
+pub fn grow<'a, 'i_, T: LentMut + 'i_>(mut v: Mut<'a, T>, f: &'i_ mut dyn FnMut(Mut<'_, T>)) {
+    f(T::reborrow(&mut v));   // every use but the last reborrows
+    f(v);
+}
+// wide_mut(u: Union3<&mut A, &mut B, &mut C>): narrowing MOVES the &mut arms
+let u__1_: Union2<&mut A, &mut B> = match u { Union3::U1(v) => Union2::U1(v), Union3::U2(v) => Union2::U2(v), Union3::U3(_) => unreachable!() };
+grow::<Union2<A, B>>(u__1_, &mut |__a0_: Union2<&mut A, &mut B>| grow_ab(__a0_));
+// when u is used again: match &mut u { Union3::U1(v) => Union2::U1(&mut **v), … }
+```
+
+The tests check that the write reaches the original owned `Union3`
+(`t6_mut`). They also cover reading through a mutable lend with
+`T::read(&v)`, `Mut T?`, a list element (`xs[0].lend_mut()`), and a generic
+body handing `Mut` down at `T = Union2<X, Y>`. Today's
+`wide_mut`/`when_mut`/`opt_mut` write `Union2::U1((__v_).clone())` on an
+`&mut A`, which clones the `A`, so the write is lost. That narrowing bug in
+`convert_union` exists apart from the generic case.
+
+**7. Trait objects and lifetimes.** The bodies tested:
+- calls an implicit on its parameter, on a kept list's elements and on a
+  local list's elements (`for<'b>` takes each);
+- builds a local closure over the implicit plus a captured lent value and
+  hands it down as another implicit;
+- stores an implicit in `Arc<dyn Fn(Ref<'_, T>) -> i32 + Send + Sync>` and
+  calls it twice.
+
+All of these work once the trait shape and `'i_` from constraints 1 and 2
+are in place. The struct field compiles without `T: 'static`
+(`exp/e.rs`). Implicits answering a kept `T` are covered by constraint 4.
+
+**8. `Copy`.** The trait requires `Ref: Copy`, and every impl satisfies it:
+borrows, Copy scalars, and `Option`/`UnionN` of Copy (the derive is
+conditional). `assert_copy::<Ref<'static, Union3<Box2<A>, Lin, i32>>>()`
+holds, and so does the linear struct (`&Lin`). `twice` reads a lent value
+twice with no clone. `Mut` is deliberately not Copy.
+
+Also checked: a struct holding a lent `T` (`struct Held<'s, T: Lent> { v: Ref<'s, T> }`)
+compiles. `==` on two lent values needs `where for<'x> Ref<'x, T>: PartialEq`
+(`exp/d2.rs` `same`), which generic bodies avoid because they use `?eq`.
+
+## Today's output, for contrast (`notes/lent-proto-files/sv-rs/main.rs`)
+
+```rust
+pub fn pair<T: Clone, S: Clone>(x: &Union2<T, S>, f: &mut dyn FnMut(&T) -> i32, g: &mut dyn FnMut(&S) -> i32) -> i32
+// call: pair::<A, Union2<B, C>>((match u.clone() { … }), …)   → E0308 expected &Union2<A, Union2<B, C>>, found Union2<A, _>
+// outer::<&A>(&xs[l], &mut |__a0_: &&A| { let __a0_ = *__a0_; fa(__a0_) })   → E0308 expected &&A, found &A
+```
+
+The lent form fixes both errors. The second becomes `outer::<&A>(&p, &mut |v: &A| fa(v))`
+(`t5_nested`).
+
+## Fit with `Placed` ([rs-place]) and [rs-generic-proj]
+
+- **`Placed<M>`** (`ir_emit/placed.rs`, `runtime/seq.rs` ~240) decides how a
+  locator answers a place of its `T`: a path for `Owned`, the element for
+  `Stored`. The lent form decides how a kept `T` value is held. The two are
+  independent, and a locator takes both bounds
+  (`T: crate::lent::Own + crate::seq::Placed<__M_>`).
+  - A caller resolving an `Owned` path gets `&xs[i]`, a borrowed
+    `&UnionN<…>` ([when-proj-subject]). It lends that with `.lend()`
+    (today `.as_ref()`).
+  - Inside a `Placed` body, an element handed to an implicit becomes
+    `T::read(c, &at).lend()`.
+  - `Stored` at a Copy or `&X` binding agrees with the lent form: both
+    `Ref<&X>` and `Ref<i32>` are the value itself.
+  - Neither replaces the other. Places exist so a body can write its
+    container while holding one, and a lend is a borrow.
+- **[rs-generic-proj]** (`ir_emit/generic_proj.rs`):
+  - **Read-only projection bindings** (`T = A in xs`, rendered `T = &'x A`)
+    become simpler. `impl LentAt for &'x X { type Ref = &'x X }` lends the
+    borrow at its own lifetime, so the `&&A` callbacks and the
+    `let __a0_ = *__a0_` deref in `free_callbacks` go away. The implied-bound
+    trick is what allows a non-`'static` `T` here (the GAT form failed with
+    E0521).
+  - **Position bindings** (`usize`, path structs) are Copy, so they lend as
+    themselves. Nothing changes.
+  - **The refusals** in `keeps_fn_over` (§7 clauses 1–2) are unaffected:
+    they concern keeping fn values, not how a value is lent.
+- **[rs-opt-borrow]** (`kept_union`, `borrowed_arms`): its exclusion
+  "a union mentioning a type variable keeps `&UnionN<…>`" is exactly what
+  the lent form removes. Its "a fn or nested-union arm" exclusion can also
+  go: `Arc<F>` lends as `&Arc<F>`, and a nested union lends per arm.
+- **One conflict.** A Salvo `Array<T>` and a `List<T>` are both `Vec<T>`.
+  A kept Array is `&[T]` and a kept List is `&Vec<T>`, but `Ref<Vec<T>>`
+  can only be one of them. I chose `&Vec<T>`. A kept `Array` handed to a
+  generic at `T = Array<X>` then cannot be lent, since there is no `&Vec`
+  behind a `&[T]`. Today's `&T` has the same problem, so this is not new.
+
+## Decisions (the user, 2026-11-29)
+
+The user accepted the recommendations of questions 1–6, 8 and 9 below ("I'm fine with all of these but
+(7)"). For question 7 the user chose **a Rust type of its own for `Array`**, named **`SalvoArray`** ("like
+we've done for SalvoMap and SalvoSet elsewhere"): a newtype over `Vec<T>` (converting a `Vec` into it is
+free, where `into_boxed_slice` reallocates a `Vec` with spare capacity). Its lent forms differ from
+`List`'s, which is why it needs its own type:
+
+| | lent (`Ref`) | lent mutably (`Mut`) |
+|---|---|---|
+| `Array<X>` (`SalvoArray<X>`) | `&[X]` | `&mut [X]` |
+| `List<X>` (`Vec<X>`) | `&Vec<X>` | `&mut Vec<X>` |
+
+An array can be a run of a list or of another array (`xs[a..b]`, `[col-slice]`), so there may be no
+`Vec` of its own to borrow, and a lent array is a slice; a `Mut List` must be `&mut Vec<X>`, since adding
+an element needs the `Vec`. With one Rust type for both, a generic at `T = Array<X>` could not lend a kept
+array (today it fails rustc E0308: `measure::<Vec<i32>>(a, …)` given `a: &[i32]`), and a lent-mutably `T`
+could not serve both. It is its own package, after the core lent-form packages: every array host
+function and the variadic boundary change type; lent parameters render as today. (On Rust std's map and
+set types are `Map`/`Set` in `lib/platform/std/core/{map,set}.rs`; `SalvoMap`/`SalvoSet` are the Kotlin
+host classes. `SalvoArray` follows the Kotlin naming.)
+
+## Design questions for the user
+
+1. **Trait spelling.**
+   - (a) The `LentAt<'a, _B = &'a Self>` trait plus the alias trait `Lent`
+     and the type aliases `crate::lent::Ref<'a, T>` / `Mut<'a, T>`.
+   - (b) The lifetime GAT from the brief.
+
+   (b) forces `T: 'static` on every higher-ranked implicit, which rules out
+   projection bindings and borrowing structs.
+   **Recommend (a).** It is the only shape that passed.
+2. **Implicit borrows: `'i_` + `T: 'i_` on dyn, or `&mut impl FnMut`?**
+   `impl` avoids `'i_` but monomorphizes each implicit. That multiplies
+   code size and risks unbounded instantiation when a recursive generic
+   fn passes a wrapping closure.
+   **Recommend dyn + `'i_`:** one lifetime per fn, added only when an
+   implicit mentions a type variable.
+3. **Implicits answering a kept `T` (`?pick: (a: T, b: T) -> T in a, b`).**
+   - (a) Tie to a named lifetime, as [rs-fn-lend] does today: not
+     higher-ranked, so a body cannot hand it a local's lend.
+   - (b) A witness `&'l ()` parameter: higher-ranked, but every closure
+     gains a `_: &()` parameter.
+
+   **Recommend (a)**, since it keeps today's behaviour. Use (b) only if a
+   std body needs to pass locals.
+4. **Where to spell `shorten`.**
+   - (a) At every use of a lent parameter that flows into a local or into a
+     call slot that shares a lifetime: needs a small analysis.
+   - (b) On every read of a lent parameter of a type-variable type: always
+     safe, since it is the identity and inference picks the lifetime, but
+     noisy.
+   - (c) Give each kept parameter its own lifetime unless the result
+     borrows it, and shorten only at local bindings and assignments.
+
+   **Recommend (c).** It mirrors `&T` elision, and the remaining sites are
+   syntactic.
+5. **Bound every type variable, or only those a fn keeps?** Every type that
+   can bind `T` then needs impls: structs, enums, host/platform types,
+   tuples, `TupleN`, borrowing structs (`'s_`), fn values, handles, `Dyn`,
+   `Slot`.
+   - (a) Always `Own` (`Lent` for `canbe linear`), replacing `Clone`.
+   - (b) Only on variables kept somewhere, transitively.
+
+   **Recommend (a).** It is simpler, and a missing impl is a loud E0277
+   rather than wrong code.
+6. **Concrete fn types with kept union parameters.** Today a fn value
+   `(v: A | B) -> Int` is `FnMut(&Union2<A, B>)` while a fn of that type
+   takes `Union2<&A, &B>`. A held fn value of this type cannot be passed
+   to `pair<A | B, C>` as an implicit, because nothing converts
+   `Union2<&A, &B>` back to `&Union2<A, B>` without a clone.
+   **Recommend rendering a kept parameter in a fn type as its lent form
+   everywhere** (fn types, struct fn fields, implicits), so fn types match
+   fns.
+7. **`Ref<Vec<T>>`: `&Vec<T>` or `&[T]`?** `&[T]` would also make kept
+   Arrays lendable, but every kept-List fn passed as an implicit would
+   break unless kept Lists render `&[T]` too, which is a larger change.
+   **Recommend `&Vec<T>` now.** Record the Array asymmetry, which exists
+   today.
+8. **Kept tuples:** whole (`&(A, B)`, as today) or per element
+   (`(Ref<A>, Ref<B>)`)? The user's rule is about unions only.
+   **Recommend whole**, unless tuples of unions turn out to need the same
+   no-clone regrouping.
+9. **Does "a kept `T` bound to a union keeps every arm" belong in
+   LANGUAGE_SPEC as a core rule?** Kotlin does nothing different, so by
+   [backend-core-layers] it is a Rust spelling. **Recommend an `rs-lent`
+   rule in BACKEND_SPEC.rust.md**, plus a sentence in the generics page
+   stating the semantics (no implicit copy at a union binding).
+
+## What the emitter change touches (estimate)
+
+**Runtime**
+- New `crates/salvo-backend-rust/runtime/lent.rs`: the trait,
+  `lent_by_ref!`, `lent_by_value!`, and the impls for String, scalars,
+  `Vec`/`VecDeque`, `Option`, `&X`, `Arc`.
+- Mount it as `generate_seq_file` (`emit.rs:192`) mounts `seq.rs`. (Built
+  without a `needs_lent` flag: it is part of every program, see package 1 below.)
+
+**Unions**
+- `emit.rs:217` `generate_unions_file`: per `UnionN`, emit
+  `LentAt`/`Lent`/`Own`/`LentMutAt`/`LentMut` (about 60 lines per arity,
+  generated).
+
+**Per-type impls**
+- `ir_emit/decls.rs:403` `struct_decl`: by-ref impls, including generic
+  parameters and borrowing structs' `'s_`. A linear struct gets no `Own`.
+- `ir_emit/actors.rs:92` `enum_decl`.
+- `decls.rs:797` `platform_type`: an impl per host type, added to the
+  asserted contract.
+- Tuples (`tuples/TupleN.rs` and Rust 2- and 3-tuples).
+
+**Bounds and signatures**
+- `decls.rs:343` `generics` and `decls.rs:1370` `fn_decl_mode`:
+  - `Clone` becomes `crate::lent::Own`, or `Lent` for `canbe linear`.
+  - Add `'i_` and `T: 'i_`.
+  - Platform `Send + 'static` bounds gain `Lent`.
+- `decls.rs:231` `param_ty`: a kept or `Mut` parameter whose type mentions
+  a type variable renders `crate::lent::Ref<'_, T>` / `Mut<'_, T>` by value.
+- `ir_emit/mod.rs:654` `unalias_params`, `mod.rs:682` `kept_union` (drop
+  the `mentions_var` and nested-union exclusions), and `mod.rs:1011`
+  `borrowed_arms`: a type-variable arm becomes its lent form, which needs
+  a new marker or rendering beside `proj`/`ref`.
+- `decls.rs:251` `fn_ty`:
+  - fn-type parameters in Lent or LentMut mode over type variables, and
+    concrete kept unions (question 6);
+  - the [rs-fn-lend] tie with `Ref`.
+- `decls.rs:681` `ret_lifetime`: `-> T in …` (non-locator) answers
+  `Ref<'a_, T>`.
+- `decls.rs:70` `ty`: renders the lent form of a variable.
+
+**Bodies** (`ir_emit/body.rs`, the largest part)
+- `storage_ty` :5280: a kept type-variable parameter, and a generic result
+  answering `Ref`, are stored as the lent form. A borrowed union can then
+  be stored two ways, as `&UnionN` from a path/for element or as
+  `UnionN<&…>` from a lend, and `storage_ty` must say which.
+- `lend_value` :5301, `lend_value_of` :5344, `hoist_lend` :5385:
+  `.lend()` / `.lend_mut()` for an owned value or an `&T`; a lent value
+  passes through.
+- `convert_union` :3686 / `rewrap` :3777: regroup lends by move, with no
+  `.clone()` on borrow arms, which also fixes the lost-write bug.
+- `copy` becomes `T::own`.
+- Reborrow every non-last use of a `Mut` lent value (`T::reborrow(&mut v)`),
+  and use `T::read` for reads through it.
+- `shorten` per question 4.
+- Implicit-argument closures are annotated with the normalized lent type.
+
+**Generic projections and callbacks**
+- `ir_emit/generic_proj.rs:577` `free_plan` / `:900` `free_callbacks`:
+  drop the `&&X` deref for read-only projection bindings.
+- `ir_emit/rooted.rs`, `slots.rs`, `bundle.rs`: callbacks over elements
+  (`elem(&*__r_)`) gain `.lend()`. These need an audit; they already
+  branch on `fn_ty_param_mode`.
+
+**Host code**
+- `lib/platform/std/core/{list,map,set,sorted,deque}.rs`: kept bare-`T`
+  parameters become `Ref<'_, T>`, and the `cmp`/`eq`/`hash` types become
+  `FnMut(Ref<'_, K>)`.
+  - Examples: `list.rs:167` `search_sorted_by(elem: &T, cmp: FnMut(&T, &T))`,
+    `map.rs:10` `HashFn`/`EqFn`, `map.rs:220` `get`, `:277` `contains_key`,
+    sorted-set `contains`/`remove_elem`, map `remove_key`.
+  - Each entry the host compares is lent with `k.lend()`.
+  - About 10 std platform fns keep a bare type variable.
+  - Then regenerate the ABI glue `lib/platform/**/*.sv.rs` (see the
+    `regen-std-host-project` memory).
+
+**Specs and tests**
+- Specs: rewrite BACKEND_SPEC.rust.md [rs-opt-borrow], add [rs-lent], and
+  touch [rs-generic-proj], [rs-place] and [rs-fn-lend].
+- Goldens: every generic fn's bounds and kept parameters change. There
+  are about 1,400 `: Clone`-bounded `pub fn`s across `examples/*/rust`
+  and `lib/platform` (142 files), all mechanical.
+- New run-data cases: the `pair`/`grow` programs (`notes/census-cases/copy-main.sv`).
+- The Kotlin backend is untouched.
+
+**Size:** a multi-package change under the AGENTS.md "Large changes"
+procedure:
+1. runtime and per-type impls, with byte-identical output apart from the
+   added impls;
+2. signatures and bounds;
+3. bodies (lend, convert, `own`, reborrow, `shorten`);
+4. fn types (question 6);
+5. host fns and glue regeneration;
+6. the projection-binding cleanup;
+7. `SalvoArray` (question 7's decision).
+
+**Package 1: done** (2026-11-29; BACKEND_SPEC.rust.md [rs-lent]). What it built, and what packages 2–7
+must know:
+- `runtime/lent.rs` is **always** part of a program (and of the ABI crate), as `crate::lent`; a
+  project module named `lent` is mounted as `lent_`.
+- The macros are **path-scoped**, `crate::lent::lent_by_ref!` / `lent_by_clone!` / `lent_by_value!`
+  (`pub(crate) use` in `lent.rs`), not `#[macro_export]`: the run data's batches rename each program's
+  `crate::x` to `crate::pN::x` unless `x` is a shared module (`run_data.rs` `rs_rebase`), which a
+  crate-root macro would not survive. `lent_by_clone!`'s `Own` is `where Self: Clone`, so a generic
+  struct is `Own` exactly where it is `Clone`.
+- The impls beyond the table above: tuples to arity 12 (whole, `&'a (A, B)`), `VecDeque` has `Own`,
+  all Rust integer and float scalars, effect handles (`T: 'static`), handler structs (`Own` only for
+  stateless ones), platform adapters, message/continuation enums (no `Own`), path enums (by value),
+  and `SalvoReply` (lent, appended to the emitted `scheduler.rs` so `lent.rs` is identical across
+  programs).
+- **Platform types**: the host defines them and several are aliases (`List<T> = Vec<T>`, `Str =
+  String`, `Bytes = Vec<u8>`), so the emitter cannot write their impls. The contract asserts
+  `crate::lent::LentMut` (+ `crate::lent::Own` unless linear) and the host writes the macro line
+  (std's hosts, the test hosts, and `salvo platform generate`'s skeletons do). A user host written
+  before this package fails the contract until it adds the line.
+- Nothing in a signature or body uses the trait yet; `tests/lent_tests.rs` drives it over an emitted
+  program, which is the shape package 2's goldens should be checked against.

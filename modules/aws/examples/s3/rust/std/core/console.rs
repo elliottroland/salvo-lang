@@ -61,9 +61,11 @@ impl Console {
         }
     }
 }
+crate::lent::lent_by_clone!([] Console);
 
 /// The adapter a `use` of a platform handler of `Console` constructs [platform-abi].
 pub struct __Platform_Console_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_Console_<T>);
 
 /// What a `threadsafe platform handler` of `Console` implements [platform-abi].
 pub trait ConsolePlatformSync: Send + Sync {

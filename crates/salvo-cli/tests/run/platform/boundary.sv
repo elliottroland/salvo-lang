@@ -208,6 +208,9 @@ pub struct Cursor {
     at: i32,
 }
 
+crate::lent::lent_by_clone!([] Tally, [] Shared);
+crate::lent::lent_by_ref!([] Cursor);
+
 pub fn new_tally(start: i32) -> Tally {
     Tally { n: Arc::new(Mutex::new(start)) }
 }
@@ -466,6 +469,7 @@ use crate::host::*;
 pub struct Bag {
     items: Vec<i32>,
 }
+crate::lent::lent_by_clone!([] Bag);
 
 pub fn bag_of(a: i32, b: i32) -> Bag {
     Bag { items: vec![a, b] }
@@ -548,6 +552,7 @@ pub struct Bag {
 pub struct Sack {
     items: Vec<i32>,
 }
+crate::lent::lent_by_clone!([] Bag, [] Sack);
 
 pub fn bag_of(a: i32, b: i32) -> Bag {
     Bag { items: vec![a, b] }
@@ -654,6 +659,7 @@ use crate::*;
 pub struct Cell<T> {
     v: T,
 }
+crate::lent::lent_by_ref!([T] Cell<T>);
 
 pub fn cell_of<T>(v: T) -> Cell<T> {
     Cell { v }

@@ -116,6 +116,7 @@ pub struct Mapping<It, T, U, E, __R0_> {
     pub step: std::sync::Arc<dyn Fn(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> + Send + Sync>,
     pub f: std::sync::Arc<dyn Fn(&E, &T, &__R0_) -> U + Send + Sync>,
 }
+crate::lent::lent_by_clone!([It, T, U, E, __R0_] Mapping<It, T, U, E, __R0_>);
 
 impl<It: std::fmt::Debug, T: std::fmt::Debug, U: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fmt::Debug for Mapping<It, T, U, E, __R0_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -154,6 +155,7 @@ pub struct Filtering<It, T, E, __R0_> {
     pub step: std::sync::Arc<dyn Fn(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> + Send + Sync>,
     pub keep: std::sync::Arc<dyn Fn(&E, &T, &__R0_) -> bool + Send + Sync>,
 }
+crate::lent::lent_by_clone!([It, T, E, __R0_] Filtering<It, T, E, __R0_>);
 
 impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fmt::Debug for Filtering<It, T, E, __R0_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -197,6 +199,7 @@ pub struct Taking<It, T, E, __R0_> {
     pub step: std::sync::Arc<dyn Fn(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> + Send + Sync>,
     pub left: i32,
 }
+crate::lent::lent_by_clone!([It, T, E, __R0_] Taking<It, T, E, __R0_>);
 
 impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fmt::Debug for Taking<It, T, E, __R0_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -232,6 +235,7 @@ pub struct TakingWhile<It, T, E, __R0_> {
     pub keep: std::sync::Arc<dyn Fn(&E, &T, &__R0_) -> bool + Send + Sync>,
     pub done: bool,
 }
+crate::lent::lent_by_clone!([It, T, E, __R0_] TakingWhile<It, T, E, __R0_>);
 
 impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fmt::Debug for TakingWhile<It, T, E, __R0_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -278,6 +282,7 @@ pub struct Skipping<It, T, E, __R0_> {
     pub step: std::sync::Arc<dyn Fn(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished> + Send + Sync>,
     pub left: i32,
 }
+crate::lent::lent_by_clone!([It, T, E, __R0_] Skipping<It, T, E, __R0_>);
 
 impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fmt::Debug for Skipping<It, T, E, __R0_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -320,6 +325,7 @@ pub struct SkippingWhile<It, T, E, __R0_> {
     pub skip: std::sync::Arc<dyn Fn(&E, &T, &__R0_) -> bool + Send + Sync>,
     pub started: bool,
 }
+crate::lent::lent_by_clone!([It, T, E, __R0_] SkippingWhile<It, T, E, __R0_>);
 
 impl<It: std::fmt::Debug, T: std::fmt::Debug, E: std::fmt::Debug, __R0_> std::fmt::Debug for SkippingWhile<It, T, E, __R0_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

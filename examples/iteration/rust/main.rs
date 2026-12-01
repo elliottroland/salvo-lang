@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -89,6 +91,7 @@ pub fn describe_container(console_: &crate::std_core_console::Console, xs: &Vec<
 pub struct Countdown {
     pub at: i32,
 }
+crate::lent::lent_by_clone!([] Countdown);
 
 impl crate::wire::__Wire_ for Countdown {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -146,6 +149,7 @@ pub struct Halving {
     pub start: i32,
     pub at: i32,
 }
+crate::lent::lent_by_clone!([] Halving);
 
 impl crate::wire::__Wire_ for Halving {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -181,6 +185,7 @@ pub fn halving_from_ten() -> crate::Halving {
 pub struct Bag {
     pub items: Vec<i32>,
 }
+crate::lent::lent_by_clone!([] Bag);
 
 impl crate::wire::__Wire_ for Bag {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -198,6 +203,7 @@ pub struct BagIter<'s_> {
     pub bag: &'s_ crate::Bag,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_] BagIter<'s_>);
 
 pub fn iter(bag: &crate::Bag) -> crate::BagIter<'_> {
     return crate::BagIter { bag: bag, at: 0i32 };
@@ -220,6 +226,7 @@ pub struct Fibs {
     pub b: i32,
     pub made: i32,
 }
+crate::lent::lent_by_clone!([] Fibs);
 
 impl crate::wire::__Wire_ for Fibs {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -260,6 +267,7 @@ pub struct Naturals {
     pub from: i32,
     pub at: i32,
 }
+crate::lent::lent_by_clone!([] Naturals);
 
 impl crate::wire::__Wire_ for Naturals {
     fn __enc_(&self, out: &mut Vec<u8>) {

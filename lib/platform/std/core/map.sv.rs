@@ -12,7 +12,7 @@ use crate::std_core_compare::mix_hash;
 
 /// [platform-type] The host's `Map`.
 pub use crate::platform_std_core_map::Map;
-const _: fn() = || { fn __contract_<T: Send + 'static + Clone + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<Map<i32, i32>>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<Map<i32, i32>>(); };
 
 pub fn Map_platform_<K: Clone, V>(mut entries: Vec<(K, V)>, hash: &mut dyn FnMut(&K) -> i64, eq: &mut dyn FnMut(&K, &K) -> bool) -> crate::std_core_map::Map<K, V> {
     let mut hash = hash;
@@ -189,6 +189,7 @@ pub struct MapKeyIter<K> {
     pub items: Vec<K>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!([K] MapKeyIter<K>);
 
 impl<K: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for MapKeyIter<K> {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -230,6 +231,7 @@ pub struct MapEntry<'s_, K, V> {
     pub key: &'s_ K,
     pub value: &'s_ V,
 }
+crate::lent::lent_by_clone!(['s_, K, V] MapEntry<'s_, K, V>);
 
 pub fn iter<K: Clone, V: Clone>(map: &crate::std_core_map::Map<K, V>) -> crate::std_core_map::MapEntriesIter<'_, K, V> {
     return crate::std_core_map::MapEntriesIter { map: map, at: 0i32 };
@@ -240,6 +242,7 @@ pub struct MapEntriesIter<'s_, K, V> {
     pub map: &'s_ crate::std_core_map::Map<K, V>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, K, V] MapEntriesIter<'s_, K, V>);
 
 pub fn next__MapEntriesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map::MapEntriesIter<'a_, K, V>) -> crate::unions::Union2<crate::std_core_map::MapEntry<'a_, K, V>, crate::std_core_iterator::Finished> {
     loop {
@@ -267,6 +270,7 @@ pub struct MapValuesIter<'s_, K, V> {
     pub map: &'s_ crate::std_core_map::Map<K, V>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_, K, V] MapValuesIter<'s_, K, V>);
 
 pub fn next__MapValuesIter_<'a_, K: Clone, V: Clone>(p: &mut crate::std_core_map::MapValuesIter<'a_, K, V>) -> crate::unions::Union2<&'a_ V, crate::std_core_iterator::Finished> {
     loop {

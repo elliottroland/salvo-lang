@@ -29,6 +29,9 @@ pub struct Set<T> {
 
 pub type MutSet<T> = Set<T>;
 
+// [rs-lent] Lent as a borrow of the whole, owned by `clone`.
+crate::lent::lent_by_clone!([T] Set<T>);
+
 impl<T> Set<T> {
     fn new() -> Self {
         Set { slots: Vec::new(), digests: Vec::new(), index: vec![0; 16], live: 0 }

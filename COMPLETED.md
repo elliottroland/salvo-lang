@@ -159,6 +159,77 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-11-29 — Every Rust type gets a lent form (LENT_FORM.md package 1; [rs-lent])
+
+**The user's decisions** (2026-11-29, LENT_FORM.md "Decisions"): the agent's
+recommendations on questions 1–6, 8 and 9 were accepted ("I'm fine with all of
+these but (7)"): the `LentAt<'a, _B = &'a Self>` trait with the `Lent`/`Own`/
+`LentMut` traits and the `Ref`/`Mut` aliases; implicits as `&'i_ mut dyn FnMut`
+with one `'i_` and `T: 'i_`; an implicit answering a kept `T` tied to the
+caller's named lifetime; `shorten` only at local bindings and assignments, each
+kept parameter with its own lifetime; every type variable bounded (`Own`, or
+`Lent` for `canbe linear`); a kept parameter in a fn type rendered as its lent
+form everywhere; tuples lent whole; an `rs-lent` rule in BACKEND_SPEC.rust.md
+(plus a sentence in the generics page, when bodies change). On question 7 the
+user chose **a Rust type of its own for `Array`, `SalvoArray`** (a newtype over
+`Vec<T>`, lent as `&[X]` / `&mut [X]` while a `List` stays `&Vec<X>` / `&mut
+Vec<X>`), as the last of the seven packages.
+
+**What package 1 built** (a Rust emitter and runtime change only; Kotlin
+untouched; no signature, bound or body changed):
+- `runtime/lent.rs`, the traits as prototyped (`notes/lent-proto-files`), the
+  macros `lent_by_ref!`, `lent_by_clone!` (adds `Own` by `clone`, `where Self:
+  Clone`) and `lent_by_value!`, and the impls for the Rust scalars, `String`,
+  `Vec`, `VecDeque`, tuples to arity 12, `Option`, `&'x X` and `Arc<F>`.
+  Always part of a program and of the ABI crate (`crate::lent`); `lent` is a
+  reserved module name.
+- Impls beside every emitted type: each `UnionN` (arm by arm), every struct
+  (generic, borrowing `'s_`, bundled `__R0_`; `Own` unless linear or holding
+  something uncloneable), effect handles, handler structs, platform adapters,
+  message and continuation enums (no `Own`), path enums (by value), and the
+  scheduler's `SalvoReply` (appended to the emitted `scheduler.rs`, so
+  `lent.rs` is the same text in every program and the run data's batches do
+  not split on it).
+- Platform types: the contract asserts `crate::lent::LentMut` (+ `Own` unless
+  linear); the hosts write the impl line, since several platform types are
+  aliases of Rust types the emitter cannot see through. std's hosts (`Map`,
+  `Set`, `SortedSet`, `SortedMap`, `Parker`, `Dyn`, `Body`, `Slot`, `HostIn`,
+  `HostOut`), the test hosts and the skeletons `salvo platform generate` writes
+  carry it.
+- Tests: `crates/salvo-backend-rust/tests/lent_tests.rs` emits a program
+  (structs, a union, an optional, a generic struct, a linear struct), appends
+  generic bodies written as package 2/3 will write them, and runs them under
+  `rustc --test` (lend a `Union2<A, B>` to `Union2<&A, &B>`, own it back,
+  regroup a kept union by moving its borrows, lend mutably and write through,
+  every `Ref` `Copy`), plus a compile that must fail with E0277 because a
+  linear struct is not `Own`. `lent.rs` is in `runtime_tests.rs`'s
+  warning-free list. Every rustc toolchain test compiles the new impls. The
+  five Rust goldens and every example changed by the added file, its mount
+  and the impl lines only (and the platform contract lines).
+
+**What fell out of building it.**
+- The macros are path-scoped (`pub(crate) use`, invoked as
+  `crate::lent::lent_by_ref!`), not `#[macro_export]`: `run_data.rs` batches
+  programs as modules of one crate and rewrites each program's `crate::x` to
+  `crate::pN::x` unless `x` is a shared module, which a crate-root macro path
+  does not survive. `lent` joined its shared runtime list.
+- A user host written before this change fails its platform type's contract
+  until it adds the one macro line; nothing outside the repository writes
+  hosts yet.
+
+- Two harness fixes the suite found: a macro's path resolves where it is
+  invoked, so a program's own `Clone` struct broke `where $t: Clone`
+  (now `::core::clone::Clone`); and `run_data.rs`'s batching took a program's
+  root fn `lent` (`crate::lent(…)`) for the shared module, so it now leaves
+  a shared name alone only before `::`.
+
+**Tests**: 834 under `cargo nextest` (one new, `lent_tests.rs`), 832 green and
+the two docs tests red only on the user's uncommitted `docs/language` draft;
+warm run 3m47, over the ~1m30 budget because every generated program changed,
+so every toolchain stamp missed. `modules/aws/check.sh` passes.
+
+`T: Clone` stays in every signature until package 2.
+
 ### 2026-11-29 — A union narrowed to several arms, and a kept union re-wrapped wider, borrow instead of cloning on Rust (P0; [rs-opt-borrow] [rs-union-convert] [rs-narrow-mut])
 
 The first fix of the implicit-cloning census (IMPLICIT_CLONING.md cases 1
@@ -57658,7 +57729,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 833 under `cargo nextest` on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 834 under `cargo nextest` on 2026-11-29, after the lent form's package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

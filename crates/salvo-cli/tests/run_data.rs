@@ -473,7 +473,7 @@ fn run_limited(mut cmd: Command, stdin: Option<&str>) -> Result<Ran, String> {
 
 /// Runtime files the Rust backend writes beside std's modules: the same
 /// text in every program that has them.
-const RS_RUNTIME: &[&str] = &["wire.rs", "strings.rs", "seq.rs", "index.rs", "scheduler.rs", "hoststreams.rs", "hosttime.rs"];
+const RS_RUNTIME: &[&str] = &["wire.rs", "lent.rs", "strings.rs", "seq.rs", "index.rs", "scheduler.rs", "hoststreams.rs", "hosttime.rs"];
 
 /// Whether a generated file is std's or the runtime's — shared by every
 /// program of a batch — rather than the program's own.
@@ -544,7 +544,9 @@ fn rs_rebase(content: &str, module: &str, shared: &BTreeMap<String, String>) -> 
             continue;
         }
         let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-        if !shared.contains_key(&name) {
+        // A shared module is named as a path (`crate::lent::Own`); the
+        // program's own item of the same name (`crate::lent(…)`) is not.
+        if !(shared.contains_key(&name) && rest[name.len()..].starts_with("::")) {
             out.push_str(module);
             out.push_str("::");
         }

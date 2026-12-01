@@ -65,6 +65,7 @@ pub struct PutObjectInput {
     pub object_lock_event_hold_duration_years: Option<i32>,
     pub expected_bucket_owner: Option<String>,
 }
+crate::lent::lent_by_ref!([] PutObjectInput);
 
 pub fn close__PutObjectInput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::PutObjectInput) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
     return streams_.close__InStream_(value.body);
@@ -95,6 +96,7 @@ pub struct PutObjectOutput {
     pub size: Option<i64>,
     pub request_charged: Option<String>,
 }
+crate::lent::lent_by_clone!([] PutObjectOutput);
 
 impl crate::wire::__Wire_ for PutObjectOutput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -173,6 +175,7 @@ pub struct GetObjectInput {
     pub expected_bucket_owner: Option<String>,
     pub checksum_mode: Option<String>,
 }
+crate::lent::lent_by_clone!([] GetObjectInput);
 
 impl crate::wire::__Wire_ for GetObjectInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -273,6 +276,7 @@ pub struct GetObjectOutput {
     pub object_lock_event_hold_duration_days: Option<i32>,
     pub object_lock_event_hold_duration_years: Option<i32>,
 }
+crate::lent::lent_by_ref!([] GetObjectOutput);
 
 pub fn close__GetObjectOutput_(streams_: &crate::std_stream::Streams, mut value: crate::aws_s3::GetObjectOutput) -> crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
     return streams_.close__InStream_(value.body);
@@ -287,6 +291,7 @@ pub struct S3Error {
     pub storage_class: Option<String>,
     pub access_tier: Option<String>,
 }
+crate::lent::lent_by_clone!([] S3Error);
 
 impl crate::wire::__Wire_ for S3Error {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -375,6 +380,7 @@ impl S3 {
         }
     }
 }
+crate::lent::lent_by_clone!([] S3);
 
 pub trait __Stateless_S3Calls_: Send + Sync {
     fn calls(&self) -> Vec<String>;
@@ -422,11 +428,13 @@ impl S3Calls {
         }
     }
 }
+crate::lent::lent_by_clone!([] S3Calls);
 
 pub struct FakeS3 {
     __dep0_: crate::std_stream::Streams,
     recorded: Vec<String>,
 }
+crate::lent::lent_by_ref!([] FakeS3);
 
 impl FakeS3 {
     pub fn new(__dep0_: crate::std_stream::Streams) -> Self {

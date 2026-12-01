@@ -18,6 +18,7 @@ pub struct IndicesIter<'s_, T> {
     pub at: i32,
     pub step: i32,
 }
+crate::lent::lent_by_clone!(['s_, T] IndicesIter<'s_, T>);
 
 pub fn next<T: Clone>(p: &mut crate::std_core_index::IndicesIter<'_, T>) -> crate::unions::Union2<i32, crate::std_core_iterator::Finished> {
     if ((p.at < 0i32) || (p.at >= crate::std_core_list::size_platform_::<T>(p.list))) {

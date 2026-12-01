@@ -109,6 +109,7 @@ pub(crate) fn module_mod_names(
     let mut mod_names: BTreeMap<ModulePath, String> = BTreeMap::new();
     let mut used: HashSet<String> = HashSet::new();
     used.insert("unions".to_string());
+    used.insert("lent".to_string());
     for module in emitted_modules.iter().copied().collect::<BTreeSet<_>>() {
         let mut name = module
             .0
@@ -193,15 +194,28 @@ pub(crate) fn generate_seq_file() -> String {
     include_str!("../runtime/seq.rs").to_string()
 }
 
+/// [rs-lent] The lent form: the traits a kept value's shape is spelled
+/// with, the macros each declared type's impls are written by, and the
+/// impls for Rust's own types. Part of every program, since each emitted
+/// type implements it. Source in `runtime/lent.rs`, included verbatim and
+/// compiled directly by `runtime_tests.rs`.
+pub(crate) fn generate_lent_file() -> String {
+    include_str!("../runtime/lent.rs").to_string()
+}
+
 /// [rs-actor] The actor scheduler asynchronous effect handlers run on:
 /// run-to-completion activations on pool threads, per-actor bounded queues,
 /// reply tokens, the gate, death by faulted activation, and the
 /// idle-with-parked-gates report. A **library**, not a runtime baked into
 /// generated code (user decision 2026-09-15) — emitted only when a program
-/// spawns. Source in `runtime/scheduler.rs`, included verbatim and compiled
-/// directly by `runtime_tests.rs`.
+/// spawns. Source in `runtime/scheduler.rs`, compiled directly by
+/// `runtime_tests.rs`, plus one line lending its reply token [rs-lent].
 pub(crate) fn generate_scheduler_file() -> String {
-    include_str!("../runtime/scheduler.rs").to_string()
+    // [rs-lent] The reply token is lent like any linear value. Here rather
+    // than in the runtime source, which compiles without `crate::lent`.
+    let mut out = include_str!("../runtime/scheduler.rs").to_string();
+    out.push_str("\n// [rs-lent] A reply token: linear, lent but never owned.\ncrate::lent::lent_by_ref!([] SalvoReply);\n");
+    out
 }
 
 /// [time-types] [rs-time] The two clock readings `time`'s effects are built
@@ -311,8 +325,41 @@ pub(crate) fn generate_unions_file(sizes: &BTreeSet<usize>, wire: bool) -> Strin
             ));
         }
         out.push_str("        }\n    }\n}\n");
+        out.push_str(&union_lent_impls(n));
     }
     out
+}
+
+/// [rs-lent] A union's lent forms are the union of its arms' (`Union2<&A,
+/// &B>`), and it is owned arm by arm.
+fn union_lent_impls(n: usize) -> String {
+    let ty = format!("Union{n}<{}>", (1..=n).map(|i| format!("T{i}")).collect::<Vec<_>>().join(", "));
+    let bounded = |b: &str| (1..=n).map(|i| format!("T{i}: crate::lent::{b}")).collect::<Vec<_>>().join(", ");
+    let assoc = |a: &str| format!("Union{n}<{}>", (1..=n).map(|i| format!("T{i}::{a}")).collect::<Vec<_>>().join(", "));
+    let arms = |each: &dyn Fn(usize) -> String| (1..=n).map(|i| format!("            Union{n}::U{i}(v) => Union{n}::U{i}({}),\n", each(i))).collect::<String>();
+    let body = |subject: &str, each: &dyn Fn(usize) -> String| format!("        match {subject} {{\n{}        }}\n", arms(each));
+    format!(
+        "\nimpl<'a, {lent_at}> crate::lent::LentAt<'a> for {ty} {{\n    type Ref = {refs};\n    fn lend(&'a self) -> Self::Ref {{\n{lend}    }}\n}}\n\
+         \nimpl<{lent}> crate::lent::Lent for {ty} {{\n    fn shorten<'b, 'a: 'b>(r: crate::lent::Ref<'a, Self>) -> crate::lent::Ref<'b, Self> {{\n{shorten}    }}\n}}\n\
+         \nimpl<{own}> crate::lent::Own for {ty} {{\n    fn own(r: crate::lent::Ref<'_, Self>) -> Self {{\n{owns}    }}\n}}\n\
+         \nimpl<'a, {mut_at}> crate::lent::LentMutAt<'a> for {ty} {{\n    type Mut = {muts};\n    fn lend_mut(&'a mut self) -> Self::Mut {{\n{lend_mut}    }}\n}}\n\
+         \nimpl<{lent_mut}> crate::lent::LentMut for {ty} {{\n    \
+         fn reborrow<'b, 'a: 'b>(m: &'b mut crate::lent::Mut<'a, Self>) -> crate::lent::Mut<'b, Self> {{\n{reborrow}    }}\n    \
+         fn read<'b, 'a: 'b>(m: &'b crate::lent::Mut<'a, Self>) -> crate::lent::Ref<'b, Self> {{\n{read}    }}\n}}\n",
+        lent_at = bounded("LentAt<'a>"),
+        refs = assoc("Ref"),
+        lend = body("self", &|_| "crate::lent::LentAt::lend(v)".to_string()),
+        lent = bounded("Lent"),
+        shorten = body("r", &|i| format!("T{i}::shorten(v)")),
+        own = bounded("Own"),
+        owns = body("r", &|i| format!("T{i}::own(v)")),
+        mut_at = bounded("LentMutAt<'a>"),
+        muts = assoc("Mut"),
+        lend_mut = body("self", &|_| "crate::lent::LentMutAt::lend_mut(v)".to_string()),
+        lent_mut = bounded("LentMut"),
+        reborrow = body("m", &|i| format!("T{i}::reborrow(v)")),
+        read = body("m", &|i| format!("T{i}::read(v)")),
+    )
 }
 
 /// [type-identity] A clashing name renders under its module

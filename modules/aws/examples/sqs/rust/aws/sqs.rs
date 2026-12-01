@@ -12,11 +12,13 @@ pub struct CreateQueueInput {
     pub attributes: Option<crate::std_core_map::Map<String, String>>,
     pub tags: Option<crate::std_core_map::Map<String, String>>,
 }
+crate::lent::lent_by_clone!([] CreateQueueInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CreateQueueOutput {
     pub queue_url: Option<String>,
 }
+crate::lent::lent_by_clone!([] CreateQueueOutput);
 
 impl crate::wire::__Wire_ for CreateQueueOutput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -34,6 +36,7 @@ pub struct GetQueueUrlInput {
     pub queue_name: String,
     pub queue_owner_aws_account_id: Option<String>,
 }
+crate::lent::lent_by_clone!([] GetQueueUrlInput);
 
 impl crate::wire::__Wire_ for GetQueueUrlInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -52,6 +55,7 @@ impl crate::wire::__Wire_ for GetQueueUrlInput {
 pub struct GetQueueUrlOutput {
     pub queue_url: Option<String>,
 }
+crate::lent::lent_by_clone!([] GetQueueUrlOutput);
 
 impl crate::wire::__Wire_ for GetQueueUrlOutput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -74,6 +78,7 @@ pub struct SendMessageInput {
     pub message_deduplication_id: Option<String>,
     pub message_group_id: Option<String>,
 }
+crate::lent::lent_by_clone!([] SendMessageInput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MessageAttributeValue {
@@ -83,6 +88,7 @@ pub struct MessageAttributeValue {
     pub binary_list_values: Option<Vec<crate::std_core_bytes::Bytes>>,
     pub data_type: String,
 }
+crate::lent::lent_by_clone!([] MessageAttributeValue);
 
 impl crate::wire::__Wire_ for MessageAttributeValue {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -111,6 +117,7 @@ pub struct MessageSystemAttributeValue {
     pub binary_list_values: Option<Vec<crate::std_core_bytes::Bytes>>,
     pub data_type: String,
 }
+crate::lent::lent_by_clone!([] MessageSystemAttributeValue);
 
 impl crate::wire::__Wire_ for MessageSystemAttributeValue {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -139,6 +146,7 @@ pub struct SendMessageOutput {
     pub message_id: Option<String>,
     pub sequence_number: Option<String>,
 }
+crate::lent::lent_by_clone!([] SendMessageOutput);
 
 impl crate::wire::__Wire_ for SendMessageOutput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -170,6 +178,7 @@ pub struct ReceiveMessageInput {
     pub wait_time_seconds: Option<i32>,
     pub receive_request_attempt_id: Option<String>,
 }
+crate::lent::lent_by_clone!([] ReceiveMessageInput);
 
 impl crate::wire::__Wire_ for ReceiveMessageInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -200,6 +209,7 @@ impl crate::wire::__Wire_ for ReceiveMessageInput {
 pub struct ReceiveMessageOutput {
     pub messages: Option<Vec<crate::aws_sqs::Message>>,
 }
+crate::lent::lent_by_clone!([] ReceiveMessageOutput);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Message {
@@ -211,12 +221,14 @@ pub struct Message {
     pub md5_of_message_attributes: Option<String>,
     pub message_attributes: Option<crate::std_core_map::Map<String, crate::aws_sqs::MessageAttributeValue>>,
 }
+crate::lent::lent_by_clone!([] Message);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeleteMessageInput {
     pub queue_url: String,
     pub receipt_handle: String,
 }
+crate::lent::lent_by_clone!([] DeleteMessageInput);
 
 impl crate::wire::__Wire_ for DeleteMessageInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -235,6 +247,7 @@ impl crate::wire::__Wire_ for DeleteMessageInput {
 pub struct DeleteQueueInput {
     pub queue_url: String,
 }
+crate::lent::lent_by_clone!([] DeleteQueueInput);
 
 impl crate::wire::__Wire_ for DeleteQueueInput {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -254,6 +267,7 @@ pub struct SqsError {
     pub status: i32,
     pub request_id: Option<String>,
 }
+crate::lent::lent_by_clone!([] SqsError);
 
 impl crate::wire::__Wire_ for SqsError {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -370,6 +384,7 @@ impl Sqs {
         }
     }
 }
+crate::lent::lent_by_clone!([] Sqs);
 
 pub trait __Stateless_SqsCalls_: Send + Sync {
     fn calls(&self) -> Vec<String>;
@@ -417,10 +432,12 @@ impl SqsCalls {
         }
     }
 }
+crate::lent::lent_by_clone!([] SqsCalls);
 
 pub struct FakeSqs {
     recorded: Vec<String>,
 }
+crate::lent::lent_by_ref!([] FakeSqs);
 
 impl FakeSqs {
     pub fn new() -> Self {

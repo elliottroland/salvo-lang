@@ -10,6 +10,7 @@ pub struct NodeEndpoint {
     pub host: String,
     pub port: i32,
 }
+crate::lent::lent_by_clone!([] NodeEndpoint);
 
 impl crate::wire::__Wire_ for NodeEndpoint {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -28,6 +29,7 @@ impl crate::wire::__Wire_ for NodeEndpoint {
 pub struct Unreachable {
     pub to: crate::std_net::NodeEndpoint,
 }
+crate::lent::lent_by_clone!([] Unreachable);
 
 impl crate::wire::__Wire_ for Unreachable {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -45,6 +47,7 @@ pub struct WireFailed {
     pub to: crate::std_net::NodeEndpoint,
     pub reason: String,
 }
+crate::lent::lent_by_clone!([] WireFailed);
 
 impl crate::wire::__Wire_ for WireFailed {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -117,6 +120,7 @@ impl Inbound {
         }
     }
 }
+crate::lent::lent_by_clone!([] Inbound);
 
 pub trait __Stateless_Transport_: Send + Sync {
     fn listen(&self, at: &crate::std_net::NodeEndpoint, sink: usize) -> crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>>;
@@ -188,9 +192,11 @@ impl Transport {
         }
     }
 }
+crate::lent::lent_by_clone!([] Transport);
 
 /// The adapter a `use` of a platform handler of `Transport` constructs [platform-abi].
 pub struct __Platform_Transport_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_Transport_<T>);
 
 /// What a `threadsafe platform handler` of `Transport` implements [platform-abi].
 pub trait TransportPlatformSync: Send + Sync {
@@ -250,6 +256,7 @@ impl __Platform_HostTcpTransport_ {
 pub enum __Msg_Inbound_ {
     ReceiveFrame(crate::std_net::NodeEndpoint, crate::std_core_bytes::Bytes),
 }
+crate::lent::lent_by_ref!([] __Msg_Inbound_);
 
 impl crate::wire::__Wire_ for __Msg_Inbound_ {
     fn __enc_(&self, out: &mut Vec<u8>) {

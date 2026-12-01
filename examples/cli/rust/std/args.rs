@@ -74,9 +74,11 @@ impl Args {
         }
     }
 }
+crate::lent::lent_by_clone!([] Args);
 
 /// The adapter a `use` of a platform handler of `Args` constructs [platform-abi].
 pub struct __Platform_Args_<T>(pub T);
+crate::lent::lent_by_ref!([T] __Platform_Args_<T>);
 
 /// What a `threadsafe platform handler` of `Args` implements [platform-abi].
 pub trait ArgsPlatformSync: Send + Sync {
@@ -101,6 +103,7 @@ impl __Platform_HostArgs_ {
 pub struct UnknownOption {
     pub option: String,
 }
+crate::lent::lent_by_clone!([] UnknownOption);
 
 impl crate::wire::__Wire_ for UnknownOption {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -117,6 +120,7 @@ impl crate::wire::__Wire_ for UnknownOption {
 pub struct MissingValue {
     pub option: String,
 }
+crate::lent::lent_by_clone!([] MissingValue);
 
 impl crate::wire::__Wire_ for MissingValue {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -133,6 +137,7 @@ impl crate::wire::__Wire_ for MissingValue {
 pub struct Missing {
     pub what: String,
 }
+crate::lent::lent_by_clone!([] Missing);
 
 impl crate::wire::__Wire_ for Missing {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -151,6 +156,7 @@ pub struct Invalid {
     pub value: String,
     pub reason: String,
 }
+crate::lent::lent_by_clone!([] Invalid);
 
 impl crate::wire::__Wire_ for Invalid {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -171,6 +177,7 @@ impl crate::wire::__Wire_ for Invalid {
 pub struct Unexpected {
     pub value: String,
 }
+crate::lent::lent_by_clone!([] Unexpected);
 
 impl crate::wire::__Wire_ for Unexpected {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -187,6 +194,7 @@ impl crate::wire::__Wire_ for Unexpected {
 pub struct Repeated {
     pub option: String,
 }
+crate::lent::lent_by_clone!([] Repeated);
 
 impl crate::wire::__Wire_ for Repeated {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -204,6 +212,7 @@ pub struct Requires {
     pub option: String,
     pub needs: String,
 }
+crate::lent::lent_by_clone!([] Requires);
 
 impl crate::wire::__Wire_ for Requires {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -223,6 +232,7 @@ pub struct Conflict {
     pub option: String,
     pub other: String,
 }
+crate::lent::lent_by_clone!([] Conflict);
 
 impl crate::wire::__Wire_ for Conflict {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -241,6 +251,7 @@ impl crate::wire::__Wire_ for Conflict {
 pub struct MissingOne {
     pub options: Vec<String>,
 }
+crate::lent::lent_by_clone!([] MissingOne);
 
 impl crate::wire::__Wire_ for MissingOne {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -257,6 +268,7 @@ impl crate::wire::__Wire_ for MissingOne {
 pub struct UnknownCommand {
     pub name: String,
 }
+crate::lent::lent_by_clone!([] UnknownCommand);
 
 impl crate::wire::__Wire_ for UnknownCommand {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -273,6 +285,7 @@ impl crate::wire::__Wire_ for UnknownCommand {
 pub struct HelpRequested {
     pub text: String,
 }
+crate::lent::lent_by_clone!([] HelpRequested);
 
 impl crate::wire::__Wire_ for HelpRequested {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -336,6 +349,7 @@ pub struct OptSpec {
     pub choices: Vec<String>,
     pub group: Option<String>,
 }
+crate::lent::lent_by_clone!([] OptSpec);
 
 impl crate::wire::__Wire_ for OptSpec {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -371,6 +385,7 @@ pub struct GroupSpec {
     pub required: bool,
     pub heading: Option<String>,
 }
+crate::lent::lent_by_clone!([] GroupSpec);
 
 impl crate::wire::__Wire_ for GroupSpec {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -396,6 +411,7 @@ pub struct ArgSpec {
     pub required: bool,
     pub many: bool,
 }
+crate::lent::lent_by_clone!([] ArgSpec);
 
 impl crate::wire::__Wire_ for ArgSpec {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -425,6 +441,7 @@ pub struct Spec {
     pub command_required: bool,
     pub command_fields: i32,
 }
+crate::lent::lent_by_clone!([] Spec);
 
 impl crate::wire::__Wire_ for Spec {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -456,6 +473,7 @@ pub struct CmdSpec {
     pub name: String,
     pub about: Option<String>,
 }
+crate::lent::lent_by_clone!([] CmdSpec);
 
 impl crate::wire::__Wire_ for CmdSpec {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -549,6 +567,7 @@ pub struct Hit {
     pub field: String,
     pub value: String,
 }
+crate::lent::lent_by_clone!([] Hit);
 
 impl crate::wire::__Wire_ for Hit {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -572,6 +591,7 @@ pub struct Found {
     pub rest: Vec<String>,
     pub path: String,
 }
+crate::lent::lent_by_clone!([] Found);
 
 impl crate::wire::__Wire_ for Found {
     fn __enc_(&self, out: &mut Vec<u8>) {

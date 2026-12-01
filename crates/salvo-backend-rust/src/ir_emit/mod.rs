@@ -14,7 +14,7 @@ use salvo_core::{ModulePath, Program};
 use salvo_core::ir::{Decl, DeclId, FnDecl, ImplDecl, InterfaceDecl, Module as IrModule, Program as IrProgram, StructDecl};
 
 use crate::emit::{
-    generate_scheduler_file, generate_seq_file, generate_strings_file, generate_time_file, generate_unions_file,
+    generate_lent_file, generate_scheduler_file, generate_seq_file, generate_strings_file, generate_time_file, generate_unions_file,
     host_mod_name, module_mod_names, relative_path, rs_ident, CRATE_ATTRS,
 };
 use crate::EmittedFile;
@@ -305,6 +305,11 @@ fn run(
     if needs_time {
         files.push(EmittedFile { rel_path: "hosttime.rs".into(), content: generate_time_file() });
     }
+    // [rs-lent] Every program's types implement the lent form (a program
+    // that emits no file gets none; the crate root below mounts it).
+    if !files.is_empty() {
+        files.push(EmittedFile { rel_path: "lent.rs".into(), content: generate_lent_file() });
+    }
     // [backend-companion] Companions, copied verbatim and mounted.
     let mut companion_mods: Vec<(String, std::path::PathBuf)> = Vec::new();
     for comp in &program.companions {
@@ -404,6 +409,7 @@ fn run(
         if !union_sizes.is_empty() {
             mounts.push(("unions".into(), if abi { runtime("unions") } else { "unions/mod.rs".into() }));
         }
+        mounts.push(("lent".into(), runtime("lent")));
         if needs_str {
             mounts.push(("strings".into(), runtime("strings")));
         }
@@ -871,7 +877,7 @@ fn host_imports(body: &str) -> String {
             continue;
         }
         let (m, name) = (parts[0], parts[1]);
-        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "unions" | "scheduler" | "wire" | "seq" | "strings" | "index" | "hosttime" | "hoststreams") {
+        if name.is_empty() || name.starts_with("__") || m.starts_with("__") || m.starts_with("platform_") || matches!(m, "unions" | "lent" | "scheduler" | "wire" | "seq" | "strings" | "index" | "hosttime" | "hoststreams") {
             continue;
         }
         if !name.chars().next().is_some_and(|c| c.is_alphabetic()) {

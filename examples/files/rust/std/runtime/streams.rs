@@ -28,17 +28,18 @@ pub fn __module_use0_0_() -> &'static crate::std_runtime_streams::StreamTable {
 
 /// [platform-type] The host's `HostIn`.
 pub use crate::platform_std_runtime_streams::HostIn;
-const _: fn() = || { fn __contract_<T: Send + 'static>() {} __contract_::<HostIn>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut>() {} __contract_::<HostIn>(); };
 
 /// [platform-type] The host's `HostOut`.
 pub use crate::platform_std_runtime_streams::HostOut;
-const _: fn() = || { fn __contract_<T: Send + 'static>() {} __contract_::<HostOut>(); };
+const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut>() {} __contract_::<HostOut>(); };
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct HostRead {
     pub data: crate::std_core_bytes::Bytes,
     pub error: Option<String>,
 }
+crate::lent::lent_by_clone!([] HostRead);
 
 impl crate::wire::__Wire_ for HostRead {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -86,6 +87,7 @@ pub struct Fault {
     pub utf8: bool,
     pub message: String,
 }
+crate::lent::lent_by_clone!([] Fault);
 
 impl crate::wire::__Wire_ for Fault {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -107,6 +109,7 @@ pub struct InEntry {
     pub ahead: crate::std_core_bytes::Bytes,
     pub failed: Option<crate::std_runtime_streams::Fault>,
 }
+crate::lent::lent_by_ref!([] InEntry);
 
 impl std::fmt::Debug for InEntry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -126,6 +129,7 @@ pub struct OutEntry {
     pub position: i64,
     pub failed: Option<crate::std_runtime_streams::Fault>,
 }
+crate::lent::lent_by_ref!([] OutEntry);
 
 impl std::fmt::Debug for OutEntry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -160,6 +164,7 @@ pub fn drop_out_entry(mut e: crate::std_runtime_streams::OutEntry) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Busy {
 }
+crate::lent::lent_by_clone!([] Busy);
 
 impl crate::wire::__Wire_ for Busy {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -173,6 +178,7 @@ impl crate::wire::__Wire_ for Busy {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unknown {
 }
+crate::lent::lent_by_clone!([] Unknown);
 
 impl crate::wire::__Wire_ for Unknown {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -187,6 +193,7 @@ pub struct Pending {
     pub handle: i64,
     pub done: crate::scheduler::SalvoReply,
 }
+crate::lent::lent_by_ref!([] Pending);
 
 impl std::fmt::Debug for Pending {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -319,6 +326,7 @@ impl StreamTable {
         }
     }
 }
+crate::lent::lent_by_clone!([] StreamTable);
 
 pub struct Streams {
     next: i64,
@@ -330,6 +338,7 @@ pub struct Streams {
     waiting: Vec<crate::std_runtime::Parker>,
     pending: Vec<crate::std_runtime_streams::Pending>,
 }
+crate::lent::lent_by_ref!([] Streams);
 
 impl Streams {
     pub fn new() -> Self {
@@ -615,6 +624,7 @@ pub struct Read {
     pub end: bool,
     pub fault: Option<crate::std_runtime_streams::Fault>,
 }
+crate::lent::lent_by_clone!([] Read);
 
 impl crate::wire::__Wire_ for Read {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -772,6 +782,7 @@ pub struct Chunk {
     pub fault: Option<crate::std_runtime_streams::Fault>,
     pub source: String,
 }
+crate::lent::lent_by_clone!([] Chunk);
 
 impl crate::wire::__Wire_ for Chunk {
     fn __enc_(&self, out: &mut Vec<u8>) {

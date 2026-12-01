@@ -1,6 +1,8 @@
 #![allow(non_snake_case, non_camel_case_types, unused_mut, unused_parens, unused_imports, dead_code, unreachable_code, unused_variables, path_statements, unused_must_use, suspicious_double_ref_op, non_upper_case_globals, unused_braces, unused_assignments)]
 #[path = "unions/mod.rs"]
 pub mod unions;
+#[path = "lent.rs"]
+pub mod lent;
 #[path = "seq.rs"]
 pub mod seq;
 #[path = "index.rs"]
@@ -62,6 +64,7 @@ pub struct Fighter {
     pub hp: i32,
     pub energy: i32,
 }
+crate::lent::lent_by_clone!([] Fighter);
 
 impl crate::wire::__Wire_ for Fighter {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -92,6 +95,7 @@ pub struct Window<'s_> {
     pub roster: &'s_ Vec<crate::Fighter>,
     pub at: i32,
 }
+crate::lent::lent_by_clone!(['s_] Window<'s_>);
 
 pub fn window(roster: &Vec<crate::Fighter>) -> crate::Window<'_> {
     return crate::Window { roster: roster, at: 0i32 };
@@ -146,6 +150,7 @@ pub struct Squad {
     pub banner: String,
     pub members: Vec<crate::Fighter>,
 }
+crate::lent::lent_by_clone!([] Squad);
 
 impl crate::wire::__Wire_ for Squad {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -171,6 +176,7 @@ pub struct Camp {
     pub supplies: i32,
     pub banners: Vec<String>,
 }
+crate::lent::lent_by_clone!([] Camp);
 
 impl crate::wire::__Wire_ for Camp {
     fn __enc_(&self, out: &mut Vec<u8>) {
