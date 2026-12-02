@@ -339,7 +339,7 @@ pub fn fn_call(
         }
         ("swap", Some("[]")) => format!("crate::index::salvo_swap(&mut ({})[..], {}, {}, {})", a(0), a(1), a(2), a(3)),
         ("sort_in_place", Some("[]")) => format!(
-            "{{ let mut __f_ = {}; crate::index::salvo_sort_by(&mut ({})[..], &mut |__x_, __y_| __f_(__x_, __y_)) }}",
+            "{{ let mut __f_ = {}; crate::index::salvo_sort_by(&mut ({})[..], &mut |__x_, __y_| __f_(crate::lent::LentAt::lend(__x_), crate::lent::LentAt::lend(__y_))) }}",
             a(1),
             a(0)
         ),

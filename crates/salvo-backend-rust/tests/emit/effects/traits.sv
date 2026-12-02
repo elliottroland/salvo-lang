@@ -3,13 +3,13 @@
 //--- effects_lower_to_traits_and_mut_dyn_params
 // [rs-effects] Effects are traits, deps are `&mut dyn` params, `use`
 // locals thread as `&mut local`.
-//~ emits: pub trait __Stateless_Random_<T>: Send + Sync {
+//~ emits: pub trait __Stateless_Random_<T: crate::lent::Lent>: Send + Sync {
 //~ emits: fn next_random(&self) -> T;
 effect Random<T> {
     fn next_random() -> T
 }
 
-//~ emits: impl<T: Clone + Send + Sync + 'static> crate::__Stateful_Random_<T> for CyclicRandom<T>
+//~ emits: impl<T: crate::lent::Own + Send + Sync + 'static> crate::__Stateful_Random_<T> for CyclicRandom<T>
 handler CyclicRandom<T>(values: List<T>, ?copy: (v: T) -> T) for Random<T> {
     state {
         i: Int = 0

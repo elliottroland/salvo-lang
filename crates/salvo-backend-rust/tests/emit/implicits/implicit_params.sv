@@ -11,13 +11,13 @@
 
 fn caller(a: Str, b: Str) -> Int => a, b {
     // …and the call from *above* it fills the position rather than omitting it.
-    //~ emits(main.rs): crate::bigger::<String>(&(a).to_string(), &(b).to_string(), &mut |__a0_: &String, __a1_: &String|
+    //~ emits(main.rs): crate::bigger::<String>(a, b, &mut |__a0_: &str, __a1_: &str|
     return bigger(a, b)
 }
 
 // Declared *after* its caller, and takes an implicit.
 // The callee takes the position…
-//~ emits(main.rs): pub fn bigger<T: Clone>(a: &T, b: &T, cmp: &mut dyn FnMut(&T, &T) -> i32)
+//~ emits(main.rs): pub fn bigger<'i_, T: crate::lent::Own + 'i_>(mut a: crate::lent::Ref<'_, T>, mut b: crate::lent::Ref<'_, T>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32)
 fn bigger<T>(a: T, b: T, ?Ordered<T>) -> Int => a, b {
     if cmp(a, b) > 0 {
         return 1
@@ -65,7 +65,7 @@ fn one() -> Int { return 1 }
 // position borrows — `&T` at a type variable, which is never known to
 // be Copy. By value it was a move, and a generic fn that compared two
 // values and then used one of them did not compile (2026-09-21).
-//~ emits(main.rs): pub fn total<T: Clone>(xs: &Vec<T>, add: &mut dyn FnMut(&T, &T) -> T, zero: &mut dyn FnMut() -> T)
+//~ emits(main.rs): pub fn total<'i_, T: crate::lent::Own + 'i_>(xs: &Vec<T>, add: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> T, zero: &mut dyn FnMut() -> T)
 fn total<T>(xs: List<T>, ?Field<T>) -> T => xs {
     let acc = zero()
     for x in xs {
@@ -93,11 +93,11 @@ fn main() [use] {
     // A resolved default is passed as an adapter closure over the fn,
     // which bridges the position's convention to the callee's own: `add`
     // takes its `Int`s by value, so the adapter derefs the borrows.
-    //~ emits(main.rs): &mut |__a0_: &i32, __a1_: &i32| crate::add(*__a0_, *__a1_)
+    //~ emits(main.rs): &mut |__a0_: i32, __a1_: i32| crate::add(__a0_, __a1_)
     println("total=${total(List(1, 2, 3))}")
     // The same bridging for an override written at the call site
     // [implicit-override].
-    //~ emits(main.rs): &mut |__a0_: &i32, __a1_: &i32| crate::multiply(*__a0_, *__a1_)
+    //~ emits(main.rs): &mut |__a0_: i32, __a1_: i32| crate::multiply(__a0_, __a1_)
     println("product=${total(List(2, 3, 4), add = multiply, zero = one)}")
     // [col-of-nonempty] Literals rather than constructor calls: the element
     // constructors claim `NonEmpty`, and a `List<NonEmpty List<Int>>` does not

@@ -99,6 +99,6 @@ pub fn println__Str_(console_: &crate::std_core_console::Console, message: &str)
     console_.print(&String::from("\n"));
 }
 
-pub fn println__T_<T: Clone>(console_: &crate::std_core_console::Console, value: &T, to_str: &mut dyn FnMut(&T) -> String) {
+pub fn println__T_<'i_, T: crate::lent::Own + 'i_>(console_: &crate::std_core_console::Console, mut value: crate::lent::Ref<'_, T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) {
     crate::std_core_console::println__Str_(console_, &to_str(value));
 }

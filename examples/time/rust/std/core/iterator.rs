@@ -13,7 +13,7 @@ impl crate::wire::__Wire_ for Finished {
     }
 }
 
-pub fn emitted<T>(mut value: T) -> T {
+pub fn emitted<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 

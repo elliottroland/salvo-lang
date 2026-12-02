@@ -57,8 +57,6 @@ inspection of the samples.
 | 13 | Handler constructor parameters stored in state | `ir_emit/decls.rs` 1079–1086 | A | no | 16 |
 | 14 | Mixed-spawn constructor arguments | `ir_emit/actors.rs` 318–327 | A | no | 0 seen |
 | 15 | Protocol names registered at start-up | `actors.rs` 583, 655 | A | no | 76 |
-| 16 | A generic over `T \| S` called at `T = A \| B` | parameter rendering, `convert_union` | B | fails rustc E0308 | 0 seen |
-| 17 | A kept `Str` at a generic `&T` slot | `body.rs` 5233–5241 | B | no | ≤ 7 (mostly explicit `copy`) |
 | 18 | Stored and thread closures own their captures | `body.rs` 6176–6187 | C | silently wrong with `Mut` elements (case 2); fails rustc for a kept `Str` capture (new) | 2 |
 | 19 | Immutable data given to a consuming position | [fate-partial-move] rendering, `body.rs` 3183 | C | no | mixed 12 |
 | 20 | Immutable data read before a later argument writes its root | `body.rs` `call_args` 4725 [rs-mut-arg-hoist] | C | no | 0 seen |
@@ -69,7 +67,9 @@ inspection of the samples.
 | H | Handle clones (`Arc`), section 3.5 | several | not a deep copy | no | 126 |
 
 Cases 1 and 3 were fixed on 2026-11-29; their sections below say what is
-left of them.
+left of them. Cases 16 and 17 (class B) were removed by the lent form on
+2026-12-02 (LENT_FORM.md packages 2 and 3, BACKEND_SPEC.rust.md [rs-lent]);
+their numbers are kept free.
 
 Not counted as implicit: 264 explicit `copy` spellings ([rs-copy], `body.rs`
 ~7640–7705), 45 `((a).clone()) as i32` of a `usize` address (a `Copy`
@@ -106,10 +106,8 @@ the arms it keeps, and the lost write is gone (COMPLETED.md's decision log,
   would not outlive the frame it borrows from (`Probe { f: () -> show(u) }`
   failed rustc's `'static` bound). Case 5 (`once` captures) and case 18
   (stored closures) are where it goes; a written one is refused.
-- **A narrowed name at a generic `&UnionN<T, S>` slot** (`pair(u)` with
-  `pair<T, S>(x: T | S, …)` at `T = A`, `S = B`) is copied there and the
-  copy lent: the monomorphised slot is a reference to an owned union. The
-  lent form ([LENT_FORM.md](LENT_FORM.md)) removes it (class B, as case 16).
+- *(A narrowed name at a generic `UnionN<T, S>` slot is no longer copied:
+  the slot takes the lent form, 2026-12-02.)*
 
 #### 2. A copy of a value whose `Mut` elements are written later (C, silently wrong)
 
@@ -625,72 +623,13 @@ runtime takes `&'static str`.
 
 ### 3.3 Class B: needs the lent form
 
-#### 16. A generic over `T | S` called at `T = A | B` (B, fails rustc)
-
-The user's known case 2.
-
-```salvo
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
-}
-fn f(v: A | B) -> Int { return 1 }
-fn g(v: C) -> Int { return v.n }
-fn wide(u: A | B | C) -> Int => u {
-    return pair<A | B, C>(u)
-}
-```
-
-```rust
-pub fn wide(mut u: crate::unions::Union3<&crate::A, &crate::B, &crate::C>) -> i32 {
-    return crate::pair::<crate::unions::Union2<crate::A, crate::B>, crate::C>((match u.clone() { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(crate::unions::Union2::U1(__v_)), … }), &mut |__a0_: &crate::unions::Union2<crate::A, crate::B>| crate::f((__a0_).as_ref()), &mut |__a0_: &crate::C| crate::g(__a0_));
-}
-```
-
-```text
-rust:   error[E0308]: expected `&Union2<Union2<A, B>, C>`, found `Union2<Union2<&A, _>, _>`
-kotlin: 1
-```
-
-**Why.** A kept parameter of a union that mentions a type variable renders as
-`&UnionN<…>` (`kept_union`, `ir_emit/mod.rs` ~682, excludes `mentions_var`),
-so `pair` takes `&Union2<T, S>`. At `T = A | B` the caller holds only borrows
-of `A` and `B`; an owned `Union2<Union2<A, B>, C>` to borrow from would need a
-deep copy of the `A`, which the emitter does not even attempt.
-
-**Removing it (B).** With the lent form `pair` takes
-`Union2<Ref<'a, T>, Ref<'a, S>>`, which at `T = Union2<A, B>` is
-`Union2<Union2<&A, &B>, &C>`, built by moving the borrows
-([LENT_FORM.md](LENT_FORM.md), "Call-site shapes", case 2). No copy, and the closure
-for `f` takes `Union2<&A, &B>` directly.
-
-#### 17. A kept `Str` at a generic `&T` slot (B)
-
-A generic body takes a kept `T` as `&T`; at `T = Str` that is `&String`, and a
-`&str` argument has no `&String` behind it, so it is copied.
-
-```salvo
-fn bigger<T>(a: T, b: T, ?gt: (x: T, y: T) -> Bool) -> Bool => a, b { return gt(a, b) }
-fn caller(a: Str, b: Str) -> Bool => a, b { return bigger(a, b) }
-```
-
-```rust
-return crate::bigger::<String>(&(a).to_string(), &(b).to_string(), &mut |__a0_: &String, __a1_: &String| crate::gt(__a0_, __a1_));
-```
-
-**Why.** [rs-str-borrow] (BACKEND_SPEC.rust.md ~790, "A generic `&T` at
-`T = Str` is still `&String`"; `body.rs` 5233–5241). ROADMAP §0ca has the
-`T = Str in _` retagging alternative. Of the 7 `&(x).to_string()` spellings
-in std, most lend an explicit `copy(…)` to a kept slot; `from_str(s)` in
-`lib/std/args.sv` 2010 is this case.
-
-**Removing it (B).** `Ref<'a, String>` is `&'a str`, so the slot takes the
-`&str` as it is ([LENT_FORM.md](LENT_FORM.md), the impl table).
-
-The generic half of case 12, and std's generic bodies in case 10, need the
-same trait.
+Cases 16 (a generic over `T | S` called at `T = A | B`, which failed rustc)
+and 17 (a kept `Str` at a generic `&T` slot, copied with `to_string`) are
+gone: a kept `T` is `Ref<'_, T>`, so `pair<A | B, C>(u)` lends
+`Union2<Union2<&A, &B>, &C>` by moving the borrows, and `bigger::<String>(a,
+b, …)` takes the `&str`s as they are (run data `types/lent_generics.sv`).
+What class B still covers: the generic half of case 12, and std's generic
+bodies in case 10.
 
 ### 3.4 Class C: needs a language decision
 

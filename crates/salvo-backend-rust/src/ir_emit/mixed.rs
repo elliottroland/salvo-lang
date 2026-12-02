@@ -124,6 +124,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// (`Some(…)`) where `opt`; a source with a `None` arm stays `None`.
     /// `None` when `src` is not a mixed union.
     fn mixed_view(&mut self, code: &str, src: &Ty, opt: bool) -> Option<String> {
+        self.mixed_view_held(code, src, opt, false)
+    }
+
+    /// `mixed_view`, of a value `held` as its union of borrows ([rs-lent]: a
+    /// closure's parameter arriving in its lent form), whose every arm is
+    /// already the borrow.
+    fn mixed_view_held(&mut self, code: &str, src: &Ty, opt: bool, held: bool) -> Option<String> {
+        self.mixed_view_at(code, src, opt, held, false)
+    }
+
+    /// `mixed_view_held`, `code` the union of borrows itself (matched by
+    /// value) where `by_value`.
+    fn mixed_view_at(&mut self, code: &str, src: &Ty, opt: bool, held: bool, by_value: bool) -> Option<String> {
         let st = salvo_core::types::spread_union_quals(src);
         if !is_mixed(&st) {
             return None;
@@ -149,7 +162,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             .iter()
             .enumerate()
             .map(|(i, a)| {
-                let x = if is_copy_ty(a) || (!erased && is_proj(a)) {
+                let x = if held && by_value {
+                    "__a_".to_string()
+                } else if held || is_copy_ty(a) || (!erased && is_proj(a)) {
                     "*__a_".to_string()
                 } else if erased && is_str(a) {
                     "&__a_[..]".to_string()
@@ -297,7 +312,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             let code = a[i].clone();
-            match self.mixed_view(&code, &args[i].ty, t.has_none_arm()) {
+            let inner = super::body::peel_wrappers(&args[i]).clone();
+            let st = super::body::bare(&inner).and_then(|r| self.f.tys.get(&r.0)).cloned().unwrap_or_else(|| self.storage_ty(&inner));
+            let held = super::is_borrowed_union(&st) && st.value_arms().iter().all(|x| is_proj(x) || is_copy_ty(x));
+            // [rs-lent] A lent slot takes the element by value: viewed from
+            // the argument itself, not from its rendering at the union.
+            let fp = self.fn_params(f);
+            let lent = fp.get(i).is_some_and(|p| super::is_lent(&p.ty) || (super::is_borrowed_union(&p.ty) && p.ty.value_arms().iter().any(|x| super::is_lent(x))));
+            if lent {
+                let code = if held { self.raw(&inner, 0) } else { self.borrow(&inner, 0) };
+                match self.mixed_view_at(&code, &inner.ty, t.has_none_arm(), held, held) {
+                    Some(v) => a[i] = v,
+                    None => self.error(crate::messages::rs_mixed_arg_arms(&f.name, &vars[0].1, "an argument at it is not one of its arms")),
+                }
+                continue;
+            }
+            match self.mixed_view_held(&code, &args[i].ty, t.has_none_arm(), held) {
                 Some(v) => a[i] = format!("&{v}"),
                 None => self.error(crate::messages::rs_mixed_arg_arms(&f.name, &vars[0].1, "an argument at it is not one of its arms")),
             }

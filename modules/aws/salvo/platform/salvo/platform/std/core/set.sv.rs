@@ -11,8 +11,11 @@
 
 use std::fmt;
 
-type HashFn<'a, T> = &'a mut dyn FnMut(&T) -> i64;
-type EqFn<'a, T> = &'a mut dyn FnMut(&T, &T) -> bool;
+use crate::lent::{Lent, LentAt, Ref};
+
+// [rs-lent] The identity's fns take each element in its lent form.
+type HashFn<'a, T> = &'a mut dyn FnMut(Ref<'_, T>) -> i64;
+type EqFn<'a, T> = &'a mut dyn FnMut(Ref<'_, T>, Ref<'_, T>) -> bool;
 
 /// Elements in first-insertion order (`None` where one was removed), the
 /// digest each was filed under, and an open-addressing index over a
@@ -63,11 +66,6 @@ impl<T> Set<T> {
         }
     }
 
-    fn find(&self, elem: &T, hash: HashFn<T>, eq: EqFn<T>) -> Option<usize> {
-        let digest = hash(elem);
-        self.find_by(digest, |e| eq(e, elem))
-    }
-
     fn place(&mut self, s: usize) {
         let mask = self.index.len() - 1;
         let mut i = self.home(self.digests[s]);
@@ -107,11 +105,10 @@ impl<T> Set<T> {
         self.place(self.slots.len() - 1);
     }
 
-    /// Adds `elem`, or overwrites an equal one in place: the last wins
-    /// [col-duplicate-keys].
-    fn put(&mut self, elem: T, hash: HashFn<T>, eq: EqFn<T>) {
-        let digest = hash(&elem);
-        match self.find_by(digest, |e| eq(e, &elem)) {
+    /// Adds `elem` filed under `digest`, or overwrites an equal one
+    /// (`same`) in place: the last wins [col-duplicate-keys].
+    fn put_by(&mut self, elem: T, digest: i64, mut same: impl FnMut(&T, &T) -> bool) {
+        match self.find_by(digest, |e| same(e, &elem)) {
             Some(i) => self.slots[i] = Some(elem),
             None => self.append(digest, elem),
         }
@@ -173,15 +170,34 @@ impl<T: fmt::Display> fmt::Display for Set<T> {
 /// library's `DefaultHasher` over the value, and `==`). A repeated element:
 /// the last wins.
 pub fn canonical_set<T: std::hash::Hash + PartialEq>(elems: Vec<T>) -> Set<T> {
-    Set(
-        elems,
-        &mut |e: &T| {
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            e.hash(&mut h);
-            std::hash::Hasher::finish(&h) as i64
-        },
-        &mut |a: &T, b: &T| a == b,
-    )
+    let mut s = Set::new();
+    for e in elems {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        e.hash(&mut h);
+        let digest = std::hash::Hasher::finish(&h) as i64;
+        s.put_by(e, digest, |a, b| a == b);
+    }
+    s
+}
+
+impl<T: Lent> Set<T> {
+    fn find<'i>(&self, elem: Ref<'_, T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Option<usize>
+    where
+        T: 'i,
+    {
+        let digest = hash(elem);
+        self.find_by(digest, |e| eq(e.lend(), elem))
+    }
+
+    /// Adds `elem`, or overwrites an equal one in place: the last wins
+    /// [col-duplicate-keys].
+    fn put<'i>(&mut self, elem: T, hash: HashFn<'i, T>, eq: EqFn<'i, T>)
+    where
+        T: 'i,
+    {
+        let digest = hash(elem.lend());
+        self.put_by(elem, digest, |a, b| eq(a.lend(), b.lend()))
+    }
 }
 
 // [platform-iterable] The host's loop over a set, in insertion order.
@@ -198,7 +214,7 @@ pub fn into_each<T>(set: Set<T>) -> std::vec::IntoIter<T> {
     set.slots.into_iter().flatten().collect::<Vec<T>>().into_iter()
 }
 
-pub fn Set<T>(elems: Vec<T>, hash: HashFn<T>, eq: EqFn<T>) -> Set<T> {
+pub fn Set<'i, T: Lent + 'i>(elems: Vec<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
     let mut s = Set::new();
     for e in elems {
         s.put(e, &mut *hash, &mut *eq);
@@ -206,11 +222,11 @@ pub fn Set<T>(elems: Vec<T>, hash: HashFn<T>, eq: EqFn<T>) -> Set<T> {
     s
 }
 
-pub fn Mut_Set<T>(elems: Vec<T>, hash: HashFn<T>, eq: EqFn<T>) -> Set<T> {
+pub fn Mut_Set<'i, T: Lent + 'i>(elems: Vec<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
     Set(elems, hash, eq)
 }
 
-pub fn set_by<T>(size: i32, init: &mut dyn FnMut(i32) -> T, hash: HashFn<T>, eq: EqFn<T>) -> Set<T> {
+pub fn set_by<'i, T: Lent + 'i>(size: i32, init: &mut dyn FnMut(i32) -> T, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
     let mut s = Set::new();
     for i in 0..size.max(0) {
         s.put(init(i), &mut *hash, &mut *eq);
@@ -218,24 +234,24 @@ pub fn set_by<T>(size: i32, init: &mut dyn FnMut(i32) -> T, hash: HashFn<T>, eq:
     s
 }
 
-pub fn mut_set_by<T>(size: i32, init: &mut dyn FnMut(i32) -> T, hash: HashFn<T>, eq: EqFn<T>) -> Set<T> {
+pub fn mut_set_by<'i, T: Lent + 'i>(size: i32, init: &mut dyn FnMut(i32) -> T, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
     set_by(size, init, hash, eq)
 }
 
-pub fn to_set<T: Clone>(list: &Vec<T>, hash: HashFn<T>, eq: EqFn<T>) -> Set<T> {
+pub fn to_set<'i, T: Clone + Lent + 'i>(list: &Vec<T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> Set<T> {
     Set(list.clone(), hash, eq)
 }
 
-pub fn add<T>(set: &mut Set<T>, elem: T, hash: HashFn<T>, eq: EqFn<T>) -> bool {
-    let digest = hash(&elem);
-    if set.find_by(digest, |e| eq(e, &elem)).is_some() {
+pub fn add<'i, T: Lent + 'i>(set: &mut Set<T>, elem: T, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> bool {
+    let digest = hash(elem.lend());
+    if set.find_by(digest, |e| eq(e.lend(), elem.lend())).is_some() {
         return false;
     }
     set.append(digest, elem);
     true
 }
 
-pub fn remove<T>(set: &mut Set<T>, elem: &T, hash: HashFn<T>, eq: EqFn<T>) -> bool {
+pub fn remove<'i, T: Lent + 'i>(set: &mut Set<T>, elem: Ref<'_, T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> bool {
     match set.find(elem, hash, eq) {
         Some(i) => {
             set.remove_at(i);
@@ -245,7 +261,7 @@ pub fn remove<T>(set: &mut Set<T>, elem: &T, hash: HashFn<T>, eq: EqFn<T>) -> bo
     }
 }
 
-pub fn contains<T>(set: &Set<T>, elem: &T, hash: HashFn<T>, eq: EqFn<T>) -> bool {
+pub fn contains<'i, T: Lent + 'i>(set: &Set<T>, elem: Ref<'_, T>, hash: HashFn<'i, T>, eq: EqFn<'i, T>) -> bool {
     set.find(elem, hash, eq).is_some()
 }
 

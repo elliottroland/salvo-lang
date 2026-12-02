@@ -65,6 +65,23 @@ pub trait LentMut: Lent + for<'a> LentMutAt<'a> {
     fn read<'b, 'a: 'b>(m: &'b Mut<'a, Self>) -> Ref<'b, Self>;
 }
 
+/// A borrow of a `T` one reference deep, or two (an element of a list of
+/// borrows, read through its place): the `&T` it comes to, which is what a
+/// generic body lends a kept `T` from.
+pub trait Peel<'a, T: ?Sized> {
+    fn peel(self) -> &'a T;
+}
+impl<'a, T: ?Sized> Peel<'a, T> for &'a T {
+    fn peel(self) -> &'a T {
+        self
+    }
+}
+impl<'a, 'b: 'a, T: ?Sized> Peel<'a, T> for &'a &'b T {
+    fn peel(self) -> &'a T {
+        *self
+    }
+}
+
 /// A struct, an enum, a handle, a list, a host type: lent as a borrow of the
 /// whole. `[generics] Type` pairs: `crate::lent::lent_by_ref!([] A, [T] Box2<T>)`.
 macro_rules! lent_by_ref {

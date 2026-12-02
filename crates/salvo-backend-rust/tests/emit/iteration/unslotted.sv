@@ -110,7 +110,7 @@ fn main() [use] {
     let hurt = filter(squad, (q) -> q.hp < 5)
     ueach(uiter(hurt), (p) -> { p.hp = 1 })
     //~ emits: &mut |__p0_, __p1_| { let __s_ = crate::next(&mut (*__p1_)); match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(*__e_), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }
-    //~ emits: crate::ueach__It_Fn_::<_, usize, ()>(
+    //~ emits: crate::ueach__It_Fn_::<crate::UIter<'_, usize>, usize, ()>(
 }
 
 //--- an_unslotted_consumer_over_a_walk_of_an_owned_list_takes_its_borrows

@@ -14,7 +14,7 @@ fn main() [use] -> None {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match &u { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }), &Some(match &w {
+    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(Some(match &u { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }), Some(match &w {
     println(eq(u, w))
 }
 
@@ -34,8 +34,9 @@ fn main() [use] -> None {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    //~ emits: crate::same::<crate::unions::Union2<&str, String>>(&u, &w, &mut |mut __i0_, mut __i1_| -> bool {
-    //~|         crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match __i0_ { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }), &Some(match __i1_ { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }), &mut |__a0_: &&str, __a1_: &&str| (&__a0_[..] == &__a1_[..]))
+    //~ emits: crate::same::<crate::unions::Union2<&str, String>>(match &(u) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(&**__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(&**__v_) }, match &(w) {
+    //~ emits: &mut |mut __i0_, mut __i1_| -> bool {
+    //~|         crate::std_core_basic::eq__TOpt_TOpt_::<&str>(Some(match __i0_ { crate::unions::Union2::U1(__a_) => __a_, crate::unions::Union2::U2(__a_) => __a_ }), Some(match __i1_ { crate::unions::Union2::U1(__a_) => __a_, crate::unions::Union2::U2(__a_) => __a_ }), &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))
     println(same(u, w))
 }
 
@@ -54,10 +55,10 @@ fn main() [use] -> None {
     let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, get(xs, 0) ?: unreachable!())
     let u = get(xs, 5) ?: label(3)
-    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, &u,
-    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(&Some(match __i0_ { crate::unions::Union2::U1(__a_) => *__a_, crate::unions::Union2::U2(__a_) => __a_.as_str() }),
+    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, match &(u) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(&**__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(&**__v_) },
+    //~ emits: crate::std_core_basic::eq__TOpt_TOpt_::<&str>(Some(match __i0_ { crate::unions::Union2::U1(__a_) => __a_, crate::unions::Union2::U2(__a_) => __a_ }),
     println(contains(ms, u))
-    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, &crate::unions::Union2::U2(crate::label(4i32)),
+    //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, crate::unions::Union2::U2(&crate::label(4i32)),
     println(contains(ms, label(4)))
 }
 
@@ -93,7 +94,7 @@ fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "b")
     let o = pick(xs, 0)
-    //~ emits: &(match &o { Some(crate::unions::Union2::U1(__a_)) => Some(*__a_), Some(crate::unions::Union2::U2(__a_)) => Some(__a_.as_str()), None => None })
+    //~ emits: (match &o { Some(crate::unions::Union2::U1(__a_)) => Some(*__a_), Some(crate::unions::Union2::U2(__a_)) => Some(__a_.as_str()), None => None })
     println(eq(o, pick(xs, 9)))
 }
 
@@ -113,9 +114,9 @@ fn main() [use] -> None {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(&&u, &&w,
+    //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(match &(u) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(&**__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(&**__v_) }, match &(w) {
     println(twin(u, w))
-    //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(&&u, &&crate::unions::Union2::U2(crate::label(4i32)),
+    //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(match &(u) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(&**__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(&**__v_) }, crate::unions::Union2::U2(&crate::label(4i32)),
     println(twin(u, label(4)))
 }
 

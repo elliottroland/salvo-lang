@@ -443,7 +443,7 @@ pub fn write_long(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
     return streams_.write_bytes(s, &crate::std_stream::fixed_bytes(v, 8i32));
 }
 
-pub fn write_value<T: Clone>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::OutStream, mut v: T, encode: &mut dyn FnMut(T) -> crate::std_core_bytes::Bytes) -> i64 {
+pub fn write_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::OutStream, mut v: T, encode: &mut dyn FnMut(T) -> crate::std_core_bytes::Bytes) -> i64 {
     let mut data: crate::std_core_bytes::Bytes = encode(v);
     let mut n: i64 = crate::std_stream::write_int(streams_, s, crate::std_core_bytes::size_platform_(&data));
     return i64::wrapping_add(n, streams_.write_bytes(s, &data));
@@ -469,7 +469,7 @@ pub fn read_long(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
     return crate::std_stream::read_fixed(streams_, s, 8i32);
 }
 
-pub fn read_value<T: Clone>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, decode: &mut dyn FnMut(&crate::std_core_bytes::Bytes) -> Option<T>) -> crate::unions::Union3<T, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
+pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, decode: &mut dyn FnMut(&crate::std_core_bytes::Bytes) -> Option<T>) -> crate::unions::Union3<T, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
     let mut len: crate::unions::Union3<i32, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::read_int(streams_, s);
     if matches!(len, crate::unions::Union3::U2(_)) {
         let mut len__1_ = match &len { crate::unions::Union3::U2(__v_) => __v_, _ => unreachable!() };

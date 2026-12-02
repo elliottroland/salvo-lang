@@ -687,7 +687,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             };
                             return Some(format!("{pad}let mut {n} = {step};\n"));
                         };
-                        let ps = self.s.unalias_params(&g.params);
+                        let ps = self.fn_params(g);
                         let (lets, mut a) = self.call_args(&ps[..effects], &args[..effects], indent);
                         a.push(format!("&mut {it}"));
                         let r = self.root_arg(&h, self.bundled_fn_mut(g));

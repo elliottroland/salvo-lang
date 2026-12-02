@@ -103,9 +103,11 @@ pub fn end_empty<T>(list: List<T>) {
 // an ordering that is no total order (a `NaN` ties with everything) sorts the
 // same on both backends; the host's own sort may order such a list its own
 // way, or panic.
-pub fn sort_by<T: Clone>(list: &List<T>, cmp: &mut dyn FnMut(&T, &T) -> i32) -> List<T> {
+//
+// [rs-lent] The ordering takes each element in its lent form.
+pub fn sort_by<'i, T: Clone + crate::lent::Lent + 'i>(list: &List<T>, cmp: &'i mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> List<T> {
     let mut out = list.clone();
-    merge_sort(&mut out, cmp);
+    merge_sort(&mut out, &mut |a: &T, b: &T| cmp(crate::lent::LentAt::lend(a), crate::lent::LentAt::lend(b)));
     out
 }
 
@@ -145,11 +147,12 @@ fn merge_sort<T: Clone>(items: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> i32) {
 // A **lower bound**: an equal run is entered from the front, and the probes
 // are the Kotlin `lowerBound`'s, so both backends land on the same index
 // under any ordering.
-fn lower_bound<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> usize {
+// `against` compares an element with the one sought.
+fn lower_bound<T>(list: &List<T>, against: &mut dyn FnMut(&T) -> i32) -> usize {
     let (mut lo, mut hi) = (0usize, list.len());
     while lo < hi {
         let mid = (lo + hi) / 2;
-        if cmp(&list[mid], elem) < 0 {
+        if against(&list[mid]) < 0 {
             lo = mid + 1;
         } else {
             hi = mid;
@@ -158,13 +161,13 @@ fn lower_bound<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) 
     lo
 }
 
-pub fn insert_sorted_by<T>(list: &mut List<T>, elem: T, cmp: &mut dyn FnMut(&T, &T) -> i32) {
-    let at = lower_bound(list, &elem, cmp);
+pub fn insert_sorted_by<'i, T: crate::lent::Lent + 'i>(list: &mut List<T>, elem: T, cmp: &'i mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) {
+    let at = lower_bound(list, &mut |x: &T| cmp(crate::lent::LentAt::lend(x), crate::lent::LentAt::lend(&elem)));
     list.insert(at, elem);
 }
 
 // Lower bound, then a tie in the same ordering [col-membership].
-pub fn search_sorted_by<T>(list: &List<T>, elem: &T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> Option<i32> {
-    let at = lower_bound(list, elem, cmp);
-    if at < list.len() && cmp(&list[at], elem) == 0 { Some(at as i32) } else { None }
+pub fn search_sorted_by<'i, T: crate::lent::Lent + 'i>(list: &List<T>, elem: crate::lent::Ref<'_, T>, cmp: &'i mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> Option<i32> {
+    let at = lower_bound(list, &mut |x: &T| cmp(crate::lent::LentAt::lend(x), elem));
+    if at < list.len() && cmp(crate::lent::LentAt::lend(&list[at]), elem) == 0 { Some(at as i32) } else { None }
 }

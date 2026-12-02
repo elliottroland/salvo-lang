@@ -27,6 +27,7 @@ mod bundle;
 mod decls;
 mod derived_names;
 mod generic_proj;
+mod lent;
 mod mixed;
 mod paths;
 mod placed;
@@ -124,6 +125,7 @@ fn run(
         needs_proj: false,
         send_bounds: HashMap::new(),
         keeps_fn_params: std::cell::RefCell::new(None),
+        plain_kept: HashSet::new(),
         view_writes: HashSet::new(),
         view_ret_steps: HashMap::new(),
         view_structs: HashSet::new(),
@@ -191,6 +193,7 @@ fn run(
         }
     }
     shared.send_bounds = send::compute(&shared.decls);
+    shared.plain_kept = lent::plain_kept_params(&shared.decls);
     shared.view_writes = views::compute_view_writes(&shared);
     shared.view_ret_steps = views::compute_view_ret_steps(&shared);
     shared.view_root_structs = views::compute_view_root_structs(&shared);
@@ -523,6 +526,10 @@ pub(crate) struct Shared<'p> {
     /// to something keeping it past the call: a whole-program fixpoint,
     /// computed at the first question (`decls::hands_on_a_fn_param`).
     pub keeps_fn_params: std::cell::RefCell<Option<HashSet<DeclId>>>,
+    /// [rs-lent] The kept type-variable parameters a fn hands to a fn value
+    /// it holds (a field's, a stored one's), which takes them as `&T`: they
+    /// stay plain borrows.
+    pub plain_kept: HashSet<(DeclId, usize)>,
     /// [rs-view] The view parameters whose root comes alongside `&mut`.
     pub view_writes: HashSet<(DeclId, usize)>,
     /// [rs-view] Per fn answering a view over a field of its root, per root
@@ -657,16 +664,42 @@ impl<'p> Shared<'p> {
         t.clone()
     }
 
+    /// [rs-lent] A fn's parameters as `unalias_params` holds them, but for
+    /// the kept ones `plain_kept` keeps plain borrows.
+    pub fn fn_params_plain(&self, f: &FnDecl, slotted: &[String]) -> Vec<salvo_core::ir::Param> {
+        let mut ps = self.unalias_params(&f.params);
+        // [rs-loc] A variable a locating callback takes is the container its
+        // paths are in: a plain borrow.
+        let located: Vec<&salvo_core::ir::Param> = f.params.iter().filter(|p| self.fn_ty_lends_mut(&p.ty)).collect();
+        // [rs-path] So is a container a handle parameter is a path in.
+        let containers: Vec<Ty> = ModuleEmitter::generic_path_pairs(f).into_iter().map(|(c, _)| c).collect();
+        for (i, p) in ps.iter_mut().enumerate() {
+            let held_lent = is_lent(&p.ty) || matches!(&p.ty, Ty::Union(arms) if arms.iter().any(is_lent));
+            let slotted_var = slotted.iter().any(|v| mentions_var(&f.params[i].ty, v.as_str()))
+                || f.type_params.iter().any(|t| mentions_var(&f.params[i].ty, &t.name) && (located.iter().any(|q| mentions_var(&q.ty, &t.name)) || containers.iter().any(|c| mentions_var(c, &t.name))));
+            if self.plain_kept.contains(&(f.id.clone(), i)) || (slotted_var && held_lent) {
+                *p = salvo_core::ir::Param { ty: self.unalias(&f.params[i].ty), ..f.params[i].clone() };
+            }
+        }
+        ps
+    }
+
     pub fn unalias_params(&self, ps: &[salvo_core::ir::Param]) -> Vec<salvo_core::ir::Param> {
         ps.iter()
             .map(|p| {
                 let ty = self.unalias(&p.ty);
+                // [rs-lent] An effect parameter (compiler-named, `console_`)
+                // is the handle pack its effect variable is bound to, lent
+                // as a plain borrow.
+                if lends_var(&ty) && p.local.0.ends_with('_') {
+                    return salvo_core::ir::Param { ty, ..p.clone() };
+                }
                 // [rs-opt-borrow] A kept union (an optional included) is
                 // read, never moved: it is the union *of borrows*,
                 // `Union2<&A, &B>` / `Option<&T>`, taken by value — what a
                 // `get` answers, and what an owned union lends arm by arm.
                 // A mutated one borrows each arm mutably.
-                if let Some(t) = self.kept_union(&ty, p) {
+                if let Some(t) = self.kept_as(&ty, p.mode, p.variadic) {
                     return salvo_core::ir::Param { ty: t, mode: salvo_core::ir::PassMode::Moved, ..p.clone() };
                 }
                 // [rs-view] A view is its positions, which writing through
@@ -680,23 +713,36 @@ impl<'p> Shared<'p> {
             .collect()
     }
 
+    /// [rs-opt-borrow] [rs-lent] A kept or mutated parameter of `ty` as it is
+    /// held, taken by value: a union as its union of borrows, a bare type
+    /// variable as its lent form (`Ref<'a, T>`, `Mut<'a, T>`). `None`: the
+    /// parameter is a plain borrow (or by value) as it was.
+    pub fn kept_as(&self, ty: &Ty, mode: salvo_core::ir::PassMode, variadic: bool) -> Option<Ty> {
+        if mode == salvo_core::ir::PassMode::Moved || variadic {
+            return None;
+        }
+        if lends_var(ty) {
+            return Some(lent_of(ty, mode == salvo_core::ir::PassMode::LentMut));
+        }
+        self.kept_union(ty, mode)
+    }
+
     /// [rs-opt-borrow] A kept or mutated parameter of a union type (`T?`
     /// among them) as the union of borrows it is rendered as: each
     /// non-`Copy` value arm borrowed (`proj`, or `ref` for a mutated one),
     /// `Copy` arms by value. A type variable's arm, a fn arm, or an arm
     /// that holds a borrow itself leaves the parameter as it was.
-    fn kept_union(&self, ty: &Ty, p: &salvo_core::ir::Param) -> Option<Ty> {
-        if p.mode == salvo_core::ir::PassMode::Moved || p.variadic {
-            return None;
-        }
-        let mutable = p.mode == salvo_core::ir::PassMode::LentMut;
+    fn kept_union(&self, ty: &Ty, mode: salvo_core::ir::PassMode) -> Option<Ty> {
+        let mutable = mode == salvo_core::ir::PassMode::LentMut;
         let ty = salvo_core::types::spread_union_quals(ty);
         let Ty::Union(arms) = &ty else { return None };
         let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
         if values.is_empty() || !values.iter().any(|v| !is_copy_ty(v)) {
             return None;
         }
-        if values.iter().any(|v| matches!(v.strip_quals(), Ty::Fn { .. } | Ty::Union(_)) || salvo_core::types::mentions_var(v) || (!is_proj(v) && self.holds_proj(v))) {
+        // [rs-lent] A type variable's arm is its lent form; an arm holding
+        // a variable keeps the union whole, as it was.
+        if values.iter().any(|v| matches!(v.strip_quals(), Ty::Fn { .. } | Ty::Union(_)) || (salvo_core::types::mentions_var(v) && !lends_var(v)) || (!is_proj(v) && self.holds_proj(v))) {
             return None;
         }
         if values.iter().any(|v| is_proj(v) && (mutable != is_mut_borrow(v))) {
@@ -1009,7 +1055,7 @@ pub(crate) fn is_ref(t: &Ty) -> bool {
 /// [rs-opt-borrow] Whether `t` is a union of borrows: some value arm a
 /// borrow (`Option<&T>`, `Union2<&A, B>`, `Option<&mut T>`).
 pub(crate) fn is_borrowed_union(t: &Ty) -> bool {
-    matches!(t, Ty::Union(arms) if arms.iter().any(is_proj))
+    matches!(t, Ty::Union(arms) if arms.iter().any(|a| is_proj(a) || is_lent(a)))
 }
 
 /// [rs-opt-borrow] A union with each non-`Copy`, owned value arm borrowed —
@@ -1020,9 +1066,74 @@ pub(crate) fn borrowed_arms(t: &Ty, mutable: bool) -> Ty {
     let q = if mutable { "ref" } else { "proj" };
     Ty::Union(
         arms.iter()
-            .map(|a| if a.is_none_ty() || is_copy_ty(a) || is_proj(a) { a.clone() } else { a.clone().qualify(vec![salvo_core::types::Qual::plain(q, Vec::new())]) })
+            .map(|a| {
+                if a.is_none_ty() || is_copy_ty(a) || is_proj(a) || is_lent(a) {
+                    a.clone()
+                } else if lends_var(a) {
+                    // [rs-lent] A type variable's arm is its lent form.
+                    lent_of(a, mutable)
+                } else {
+                    a.clone().qualify(vec![salvo_core::types::Qual::plain(q, Vec::new())])
+                }
+            })
             .collect(),
     )
+}
+
+/// [rs-lent] The backend's own qualifier on a kept parameter's type
+/// variable: the value is held in its lent form, `crate::lent::Ref<'a, T>`
+/// (`Mut<'a, T>` beside `Mut`), by value. Only this emitter writes it, on
+/// the types it re-types parameters to (`Shared::kept_as`).
+pub(crate) const LENT: &str = "lent";
+
+/// [rs-lent] Whether `t` mentions a type variable (no concrete lent form).
+pub(crate) fn has_type_var(t: &Ty) -> bool {
+    salvo_core::types::mentions_var(t)
+}
+
+/// [rs-lent] Whether `t` is held in its lent form (`Ref<'a, T>`, `Mut<'a, T>`).
+pub(crate) fn is_lent(t: &Ty) -> bool {
+    t.quals().iter().any(|q| q.name == LENT)
+}
+
+/// [rs-lent] `t` (a bare type variable) held in its lent form, lent
+/// mutably (`Mut<'a, T>`) when `mutable`.
+pub(crate) fn lent_of(t: &Ty, mutable: bool) -> Ty {
+    let mut q = vec![salvo_core::types::Qual::plain(LENT, Vec::new())];
+    if mutable && !is_mut(t) {
+        q.push(salvo_core::types::Qual::plain("Mut", Vec::new()));
+    }
+    t.clone().qualify(q)
+}
+
+/// [rs-lent] [rs-mut-arg-hoist] Whether a parameter (as `fn_params` types
+/// it) lends its argument mutably: its mode says so, or it is re-typed to a
+/// value of a mutable lent form (`Mut<'_, T>`, a union with one such arm or
+/// a `&mut` arm), which `kept_as` passes `Moved`.
+pub(crate) fn param_lends_mut(p: &salvo_core::ir::Param) -> bool {
+    p.mode == salvo_core::ir::PassMode::LentMut
+        || (is_lent(&p.ty) && is_mut(&p.ty))
+        || (p.mode == salvo_core::ir::PassMode::Moved && is_borrowed_union(&p.ty) && p.ty.value_arms().into_iter().any(|x| is_mut_borrow(x) || (is_lent(x) && is_mut(x))))
+}
+
+/// [rs-lent] [rs-mut-arg-hoist] `param_lends_mut` where the parameter's
+/// mode or its lent form says so: a concrete union of `&mut` borrows (which
+/// the hoist has never counted) is left out.
+pub(crate) fn lent_lends_mut(p: &salvo_core::ir::Param) -> bool {
+    p.mode == salvo_core::ir::PassMode::LentMut || (lent::holds_lent(&p.ty) && param_lends_mut(p))
+}
+
+/// [rs-lent] Whether a parameter lends its argument read-only: its mode, or
+/// a read-only lent form (a union of lent arms among them).
+pub(crate) fn param_lends(p: &salvo_core::ir::Param) -> bool {
+    p.mode == salvo_core::ir::PassMode::Lent || (lent::holds_lent(&p.ty) && !param_lends_mut(p))
+}
+
+/// [rs-lent] Whether a kept slot of type `t` takes the lent form: a bare
+/// type variable (`Mut` allowed), nothing else written on it.
+/// A compiler-made variable (`__E0_`, a rooted element) is a plain borrow.
+pub(crate) fn lends_var(t: &Ty) -> bool {
+    matches!(t.strip_quals(), Ty::Var(v) if !v.ends_with('_')) && t.quals().iter().all(|q| q.name == "Mut")
 }
 
 pub(crate) fn is_mut(t: &Ty) -> bool {

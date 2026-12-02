@@ -502,8 +502,8 @@ pub fn from_found__Found_OkServeOrErrsNonEmptyListArgError_(found: &crate::std_a
     let mut what: String = String::from("a valid value");
     what = String::from("an integer");
     crate::std_args::check_value::<i32>(&mut errors, found, &String::from("port"), &shown, &what, &mut |mut v| -> Option<String> {
-        if !(crate::std_core_range::InRange__Int_qualifies_(*v, 1i32, 65535i32)) {
-            Some(format!("{} is not in 1..65535", *v))
+        if !(crate::std_core_range::InRange__Int_qualifies_(v, 1i32, 65535i32)) {
+            Some(format!("{} is not in 1..65535", v))
         } else {
             None
         }

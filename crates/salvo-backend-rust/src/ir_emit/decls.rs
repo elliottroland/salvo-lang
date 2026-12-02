@@ -142,6 +142,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if a.is_empty() { base } else { format!("{base}<{}>", a.join(", ")) }
             }
             Ty::Qualified { quals, base } => {
+                // [rs-lent] A kept type variable is held in its lent form.
+                if quals.iter().any(|q| q.name == super::LENT) {
+                    let lt = self.f.lt.clone().unwrap_or_else(|| "'_".to_string());
+                    let saved = self.f.lt.take();
+                    let inner = self.ty(base);
+                    self.f.lt = saved;
+                    let form = if quals.iter().any(|q| q.name == "Mut") { "Mut" } else { "Ref" };
+                    if form == "Mut" {
+                        if let Ty::Var(v) = base.strip_quals() {
+                            self.f.lent_mut_vars.insert(v.clone());
+                        }
+                    }
+                    return format!("crate::lent::{form}<{lt}, {inner}>");
+                }
                 // [proj-type] A plain read-only `proj` renders as a borrow
                 // of its base, `Mut` riding along as part of the element
                 // type (never `&mut`): `Mut T in _` is `&T`, not a handle.
@@ -233,6 +247,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let pos = if p.mode == PassMode::Moved && pos == FnPos::Param { FnPos::Owned } else { pos };
             return self.fn_ty(&p.ty, pos);
         }
+        // [rs-lent] [rs-fn-lend] A lent form a callback's answer may borrow
+        // names the lifetime the two share.
+        if super::is_lent(&p.ty) && self.f.lt.is_none() {
+            if let Some((_, l)) = self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(&p.ty)).cloned() {
+                self.f.lt = Some(l);
+                let t = self.ty(&p.ty);
+                self.f.lt = None;
+                return t;
+            }
+        }
         let t = self.ty(&p.ty);
         if is_copy_ty(&p.ty) || is_proj(&p.ty) || p.variadic {
             return t;
@@ -281,6 +305,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 mode = PassMode::Lent;
             }
             let inner = if matches!(p.strip_quals(), Ty::Fn { .. }) { self.fn_ty(p, FnPos::DynParam) } else { self.ty(p) };
+            // [rs-lent] A kept type variable arrives in its lent form.
+            let rooted_var = matches!(p.strip_quals(), Ty::Var(v) if self.f.rooted_vars.contains(v));
+            if mode != PassMode::Moved && super::lends_var(p) && !rooted_var && !lends && matches!(pos, FnPos::Param | FnPos::DynParam | FnPos::Local) {
+                let tie = self.f.tie.iter().find(|(t, _)| *t == super::body::strip_all_pub(p)).map(|(_, l)| l.clone());
+                let lt = if hrtb { "'__l".to_string() } else { tie.unwrap_or_else(|| "'_".to_string()) };
+                let saved_lt = self.f.lt.replace(lt);
+                ps.push(self.ty(&super::lent_of(p, mode == PassMode::LentMut)));
+                self.f.lt = saved_lt;
+                continue;
+            }
             if is_copy_ty(p) || is_proj(p) || matches!(p.strip_quals(), Ty::Fn { .. }) {
                 ps.push(inner);
                 continue;
@@ -340,10 +374,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
-    fn generics(&self, tps: &[TypeParam], bound: &str) -> Vec<String> {
-        tps.iter()
-            .map(|t| if (t.canbe_linear && bound == "Clone") || bound.is_empty() { t.name.clone() } else { format!("{}: {bound}", t.name) })
-            .collect()
+    /// [rs-lent] A fn's type parameters, each bounded by its lent form:
+    /// `crate::lent::Own` (copied by `T::own`), or `crate::lent::Lent` for a
+    /// `canbe linear` one, which is never copied.
+    fn generics(&self, tps: &[TypeParam]) -> Vec<String> {
+        tps.iter().map(|t| format!("{}: crate::lent::{}", t.name, if t.canbe_linear { "Lent" } else { "Own" })).collect()
     }
 
     // ------------------------------------------------------------- decls --
@@ -710,7 +745,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let erased = self.s.erased.is_erased(&i.name);
         let tps: Vec<String> = if erased { Vec::new() } else { i.type_params.iter().map(|t| t.name.clone()).collect() };
         let g = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
-        let gs = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: 'static")).collect::<Vec<_>>().join(", ")) };
+        // [rs-lent] A member may take a type parameter's lent form.
+        let gs = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: 'static + crate::lent::Lent")).collect::<Vec<_>>().join(", ")) };
+        let gt = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: crate::lent::Lent")).collect::<Vec<_>>().join(", ")) };
         let name = rs_ident(&i.name);
         for m in &i.members {
             if !m.type_params.is_empty() {
@@ -729,11 +766,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let stateless = stateless_trait_name(&i.name);
         let stateful = stateful_trait_name(&i.name);
-        let mut out = format!("\npub trait {stateless}{g}: Send + Sync {{\n");
+        let mut out = format!("\npub trait {stateless}{gt}: Send + Sync {{\n");
         for s in &sigs {
             out.push_str(&format!("    {};\n", s.replace("&RECV", "&self")));
         }
-        out.push_str(&format!("}}\n\npub trait {stateful}{g}: Send {{\n"));
+        out.push_str(&format!("}}\n\npub trait {stateful}{gt}: Send {{\n"));
         for s in &sigs {
             out.push_str(&format!("    {};\n", s.replace("&RECV", "&mut self")));
         }
@@ -767,7 +804,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         out.push_str("}\n");
         // [rs-lent] A handle is lent as a borrow, owned by `clone`.
-        let bounded: Vec<String> = tps.iter().map(|t| format!("{t}: 'static")).collect();
+        let bounded: Vec<String> = tps.iter().map(|t| format!("{t}: 'static + crate::lent::Lent")).collect();
         out.push_str(&format!("crate::lent::lent_by_clone!([{}] {name}{g});\n", bounded.join(", ")));
         self.out.push_str(&out);
         if i.actor {
@@ -1023,7 +1060,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let name = rs_ident(&h.name);
         let tps: Vec<String> = if self.s.erased.is_erased(&h.name) { Vec::new() } else { h.type_params.iter().map(|t| t.name.clone()).collect() };
         let g_args = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
-        let g_bounded = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: Clone + Send + Sync + 'static")).collect::<Vec<_>>().join(", ")) };
+        let g_bounded = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: crate::lent::Own + Send + Sync + 'static")).collect::<Vec<_>>().join(", ")) };
         let mut fields: Vec<(String, String)> = Vec::new();
         let mut ctor: Vec<String> = Vec::new();
         let mut inits: Vec<String> = Vec::new();
@@ -1082,7 +1119,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         out.push_str("}\n");
         // [rs-lent] A handler value is lent as a borrow; one without state
         // is owned by `clone`.
-        let bounds: Vec<String> = tps.iter().map(|t| format!("{t}: Clone + Send + Sync + 'static")).collect();
+        let bounds: Vec<String> = tps.iter().map(|t| format!("{t}: crate::lent::Own + Send + Sync + 'static")).collect();
         out.push_str(&format!("crate::lent::{}!([{}] {name}{g_args});\n", if shareable { "lent_by_clone" } else { "lent_by_ref" }, bounds.join(", ")));
         // The constructor: the parameters bound first, so state initializers
         // can read them.
@@ -1378,12 +1415,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [rs-fn-field] A fn whose result holds its callbacks takes them owned.
         let stores = self.stores_callbacks(f);
-        let bound = "Clone";
         let erased_fn = self.s.ast_fn(&f.id).is_some_and(|af| {
             let fi = self.s.file_of(&f.id).unwrap_or(0);
             self.s.erased.fns.contains(&(fi, af.name.span))
         });
-        let mut tps = if erased_fn { Vec::new() } else { self.generics(&f.type_params, bound) };
+        let mut tps = if erased_fn { Vec::new() } else { self.generics(&f.type_params) };
         // [rs-host-abi] A platform fn's type parameters are bound as a Salvo
         // fn's are (the host may clone a `T` it answers; a `canbe linear`
         // one it may only move), but for std's runtime's, whose values it
@@ -1434,6 +1470,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // [rs-canbe-proj] A root alongside is one more borrowed parameter,
         // so a borrowed result names its lifetime.
         let rooted = if recv.is_none() && !loc { self.rooted_vars(f) } else { Vec::new() };
+        self.f.rooted_vars = self.plain_vars(f);
         let lt = if loc { None } else { self.ret_lifetime(&f.params, &f.ret, &f.borrows, recv.is_some() || !rooted.is_empty()) };
         if lt.is_some() {
             tps.insert(0, "'a_".to_string());
@@ -1441,7 +1478,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut ps: Vec<String> = recv.map(|r| vec![r.to_string()]).unwrap_or_default();
         let is_main = f.name == "main" && recv.is_none() && f.id.kind() != salvo_core::DeclKind::QualifierFn;
         let mutated = super::body::assigned_roots(f.body.as_ref());
-        let mut params = self.s.unalias_params(&f.params);
+        let mut params = self.fn_params(f);
         // [rs-canbe-proj] A slotted type parameter a list holds takes its
         // root alongside, and its callbacks take the element.
         let orig_params = params.clone();
@@ -1465,7 +1502,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // type variable, may answer a borrow of it: the two share a lifetime.
         if !loc {
             for p in params.iter().skip(f.effect_params) {
-                if p.mode != PassMode::Lent || is_copy_ty(&p.ty) || matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
+                let lent = super::is_lent(&p.ty) && !is_mut(&p.ty);
+                if (p.mode != PassMode::Lent && !lent) || is_copy_ty(&p.ty) || matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
                     continue;
                 }
                 let key = super::body::strip_all_pub(&p.ty);
@@ -1484,8 +1522,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         if let Some(a) = anchor {
-            // [rs-loc] The locator reads its anchor.
+            // [rs-loc] The locator reads its anchor, a borrow its places are
+            // paths in (never a lent form).
             params[a].mode = PassMode::Lent;
+            params[a].ty = self.s.unalias(&f.params[a].ty);
             let opt = f.ret.strip_quals().has_none_arm();
             self.f.loc = Some((params[a].local.0.clone(), opt));
             self.f.loc_pt = self.loc_path_ty(f, a);
@@ -1516,6 +1556,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let anchors: std::collections::HashMap<usize, usize> =
             if loc { std::collections::HashMap::new() } else { salvo_core::ir::sig::ref_anchors(self.s.slotted.of_fn(f)).into_iter().collect() };
         let rooted_in = if loc { vec![None; params.len()] } else { self.params_rooted_in(&params, &anchors, &f.holds, lt.as_ref().map(|(_, b)| b.as_slice()).unwrap_or(&[])) };
+        let mut needs_i = false;
+        let mut i_vars: Vec<String> = Vec::new();
         for (i, p) in params.iter().enumerate() {
             let n = rs_ident(&p.local.0);
             if let Some(&k) = anchors.get(&i) {
@@ -1587,6 +1629,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     format!("fn{sig}")
                 };
             }
+            // [rs-lent] A borrowed `dyn` over a lent form names its borrow:
+            // one lifetime for the fn's callbacks, which the variables they
+            // mention outlive (rustc gives a projection no implied bound).
+            if let Some(rest) = t.strip_prefix("&mut dyn ").filter(|_| t.contains("crate::lent::")) {
+                t = format!("&'i_ mut dyn {rest}");
+                for tp in &f.type_params {
+                    if mentions_word(&t, &tp.name) && !i_vars.contains(&tp.name) {
+                        i_vars.push(tp.name.clone());
+                    }
+                }
+                needs_i = true;
+            }
             self.f.lt = None;
             let mut kind = self.f.bind_param(&p.local.0, p);
             if pos == FnPos::Owned && matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
@@ -1598,6 +1652,25 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ps.push(format!("{mut_kw}{n}: {t}"));
         }
         let declared = ps.len();
+        // [rs-lent] The callbacks' lifetime, and the bounds of what a
+        // signature lends: a variable lent mutably is `LentMut`.
+        if needs_i {
+            tps.insert(0, "'i_".to_string());
+        }
+        for t in tps.iter_mut() {
+            let name = t.split(':').next().unwrap_or_default().trim().to_string();
+            let mut extra: Vec<&str> = Vec::new();
+            if self.f.lent_mut_vars.contains(&name) {
+                extra.push("crate::lent::LentMut");
+            }
+            if i_vars.contains(&name) {
+                extra.push("'i_");
+            }
+            for x in extra {
+                let sep = if t.contains(':') { " +" } else { ":" };
+                t.push_str(&format!("{sep} {x}"));
+            }
+        }
         // [rs-view] A view parameter's root comes alongside, after the
         // declared parameters.
         let view_anchors = if loc { Vec::new() } else { salvo_core::ir::sig::view_anchors(self.s.slotted.of_fn(f)) };

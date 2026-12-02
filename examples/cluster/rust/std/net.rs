@@ -1083,7 +1083,7 @@ impl GossipNodeGroup {
             seeds: seeds.clone(),
             __dep0_,
             known: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeId, crate::std_net::Node>(vec![], &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)),
-            dialed: crate::std_core_set::Mut_Set_platform_::<String>(vec![], &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])),
+            dialed: crate::std_core_set::Mut_Set_platform_::<String>(vec![], &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
             watchers: vec![],
             __mailbox_capacity_: 64i32,
             __addr_: None,
@@ -1123,7 +1123,7 @@ impl GossipNodeGroup {
                 };
             }
             crate::std_net::introduce(&(event__1_.node).clone(), &others);
-            crate::std_core_set::add_platform_::<String>(&mut self.dialed, crate::std_net::to_str__NodeEndpoint_(&event__1_.at), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
+            crate::std_core_set::add_platform_::<String>(&mut self.dialed, crate::std_net::to_str__NodeEndpoint_(&event__1_.at), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
             let mut n: crate::std_net::Node = crate::std_net::Node { id: (event__1_.node).clone(), at: (event__1_.at).clone() };
             crate::std_core_map::put_platform_::<crate::std_net::NodeId, crate::std_net::Node>(&mut self.known, (event__1_.node).clone(), (n).clone(), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_));
             for mut w in self.watchers.iter().copied() {
@@ -1233,14 +1233,14 @@ fn __decode_msg_GossipNodeGroup_(proto: &str, payload: &[u8]) -> Option<crate::s
 }
 
 pub fn dial(transport_: &crate::std_net::Transport, dialed: &mut crate::std_core_set::Set<String>, group: &str, mut e: crate::std_net::NodeEndpoint) {
-    if (crate::std_net::eq__NodeEndpoint_NodeEndpoint_(&e, &transport_.local_endpoint()) || crate::std_core_set::contains_platform_::<String>(&*dialed, &crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]))) {
+    if (crate::std_net::eq__NodeEndpoint_NodeEndpoint_(&e, &transport_.local_endpoint()) || crate::std_core_set::contains_platform_::<String>(&*dialed, &crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
         return;
     };
-    crate::std_core_set::add_platform_::<String>(&mut *dialed, crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
+    crate::std_core_set::add_platform_::<String>(&mut *dialed, crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     let mut sent: crate::unions::Union2<(), crate::unions::Union2<crate::std_net::Unreachable, crate::std_net::WireFailed>> = transport_.deliver(&(e).clone(), crate::std_net::hello_frame(transport_, group));
     if matches!(sent, crate::unions::Union2::U2(_)) {
         let mut sent__1_ = match &sent { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        let mut _forgot: bool = crate::std_core_set::remove_platform_::<String>(&mut *dialed, &crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
+        let mut _forgot: bool = crate::std_core_set::remove_platform_::<String>(&mut *dialed, &crate::std_net::to_str__NodeEndpoint_(&e), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     };
 }
 
@@ -2004,7 +2004,7 @@ impl MemNetwork {
     pub fn new() -> Self {
         Self {
             listeners: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeEndpoint, usize>(vec![], &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
-            cuts: crate::std_core_set::Mut_Set_platform_::<String>(vec![], &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..])),
+            cuts: crate::std_core_set::Mut_Set_platform_::<String>(vec![], &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
             dead: crate::std_core_set::Mut_Set_platform_::<crate::std_net::NodeEndpoint>(vec![], &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
             count: 0i32,
             __mailbox_capacity_: 64i32,
@@ -2023,7 +2023,7 @@ impl crate::std_net::__Stateful_MemNet_ for MemNetwork {
         crate::std_core_map::remove_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, &at, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_));
     }
     fn route(&mut self, from: crate::std_net::NodeEndpoint, to: crate::std_net::NodeEndpoint, out: crate::scheduler::SalvoReply) {
-        if (crate::std_core_set::contains_platform_::<crate::std_net::NodeEndpoint>(&self.dead, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)) || crate::std_core_set::contains_platform_::<String>(&self.cuts, &crate::std_net::cut_key(&from, &to), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]))) {
+        if (crate::std_core_set::contains_platform_::<crate::std_net::NodeEndpoint>(&self.dead, &to, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)) || crate::std_core_set::contains_platform_::<String>(&self.cuts, &crate::std_net::cut_key(&from, &to), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
             crate::scheduler::salvo_reply_wire::<Option<usize>>(out, None);
             return;
         };
@@ -2037,12 +2037,12 @@ impl crate::std_net::__Stateful_MemNet_ for MemNetwork {
         crate::scheduler::salvo_reply_wire::<Option<usize>>(out, Some(sink__1_));
     }
     fn partition(&mut self, a: crate::std_net::NodeEndpoint, b: crate::std_net::NodeEndpoint) {
-        crate::std_core_set::add_platform_::<String>(&mut self.cuts, crate::std_net::cut_key(&a, &b), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
-        crate::std_core_set::add_platform_::<String>(&mut self.cuts, crate::std_net::cut_key(&b, &a), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
+        crate::std_core_set::add_platform_::<String>(&mut self.cuts, crate::std_net::cut_key(&a, &b), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
+        crate::std_core_set::add_platform_::<String>(&mut self.cuts, crate::std_net::cut_key(&b, &a), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     }
     fn heal(&mut self, a: crate::std_net::NodeEndpoint, b: crate::std_net::NodeEndpoint) {
-        crate::std_core_set::remove_platform_::<String>(&mut self.cuts, &crate::std_net::cut_key(&a, &b), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
-        crate::std_core_set::remove_platform_::<String>(&mut self.cuts, &crate::std_net::cut_key(&b, &a), &mut |__a0_: &String| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &String, __a1_: &String| (&__a0_[..] == &__a1_[..]));
+        crate::std_core_set::remove_platform_::<String>(&mut self.cuts, &crate::std_net::cut_key(&a, &b), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
+        crate::std_core_set::remove_platform_::<String>(&mut self.cuts, &crate::std_net::cut_key(&b, &a), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));
     }
     fn kill(&mut self, node: crate::std_net::NodeEndpoint) {
         crate::std_core_map::remove_platform_::<crate::std_net::NodeEndpoint, usize>(&mut self.listeners, &node, &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_));

@@ -43,7 +43,7 @@ use crate::std_core_console::println__Str_;
 use crate::std_core_list::size_platform_;
 
 
-pub fn NonEmpty__List_qualifies_<T: Clone>(list: &Vec<T>) -> bool {
+pub fn NonEmpty__List_qualifies_<T: crate::lent::Own>(list: &Vec<T>) -> bool {
     return (crate::std_core_list::size_platform_::<T>(list) > 0i32);
 }
 

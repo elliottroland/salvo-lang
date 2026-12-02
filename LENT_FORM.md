@@ -1,6 +1,6 @@
 # The lent form: kept generic values on Rust
 
-A design document (2026-11-29), being built: package 1 is done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
+A design document (2026-11-29), being built: packages 1–3 are done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
 good. Let's proceed with them. If they become too cumbersome we can always evolve them later"; the
 backend already uses "view" for `[rs-view]`, so this is the **lent form**). It is the fix for the
 class-B cases of [IMPLICIT_CLONING.md](IMPLICIT_CLONING.md), and the user's rule behind it is: "if a
@@ -448,8 +448,9 @@ host classes. `SalvoArray` follows the Kotlin naming.)
 procedure:
 1. runtime and per-type impls, with byte-identical output apart from the
    added impls;
-2. signatures and bounds;
-3. bodies (lend, convert, `own`, reborrow, `shorten`);
+2. signatures and bounds (**done** 2026-12-02, with 3);
+3. bodies (lend, convert, `own`, reborrow, `shorten`) (**done** 2026-12-02, except `shorten` and
+   the `-> T in x` result, below);
 4. fn types (question 6);
 5. host fns and glue regeneration;
 6. the projection-binding cleanup;
@@ -476,3 +477,44 @@ must know:
   before this package fails the contract until it adds the line.
 - Nothing in a signature or body uses the trait yet; `tests/lent_tests.rs` drives it over an emitted
   program, which is the shape package 2's goldens should be checked against.
+
+**Packages 2 and 3: done** (2026-12-02, one change; BACKEND_SPEC.rust.md [rs-lent] "Bounds" to
+"Not yet"). What they built, and what packages 4–7 must know:
+- Bounds `crate::lent::Own` (`Lent` for `canbe linear`, platform wrappers and effect traits), plus
+  `LentMut` for a variable taken `Mut` (`FnState::lent_mut_vars`, filled while rendering types);
+  `'i_` + `T: 'i_` on a fn whose `&mut dyn` parameter mentions a lent form.
+- The marker is a `lent` qualifier on the parameter's type (`ir_emit/mod.rs` `LENT`, `is_lent`,
+  `lent_of`, `lends_var`), put on by `Shared::kept_as` from `unalias_params` and stripped by
+  `lent::unlent`; `ty()` renders it `Ref<'_, T>` / `Mut<'_, T>`. `ModuleEmitter::fn_params` is the
+  one place that decides which parameters are lent (`ir_emit/lent.rs`): **not** a variable held
+  rooted or bundled-slotted, a parameter handed as it is to a fn value the fn holds rather than
+  was handed (`plain_kept_params`, a fixpoint over every body), a locator's anchor, a container a
+  path walks. Those stay `&T`.
+- Fn types: the lent forms only at parameter and local positions (`FnPos::Param`, `DynParam`,
+  `Local`); a stored or owned fn type (`Arc<dyn Fn(&T)>`, a struct's field, a kept closure) keeps
+  `&T`, because a kept fn value is no lent form and a struct's bounds would have to carry `Lent`
+  (tried: it broke the rooted walks' closures). **Package 4** starts there.
+- Call sites: `lent_arg` lends at the call's instantiation (concrete: as a kept parameter of that
+  type; the caller's own variable: `LentAt::lend(&*x)`, `Peel` for a value one or two `&` deep, a
+  held `Ref` passed on); `lend_value` instantiates a slot of lent arms (`lent_union_slot`) and a
+  nested one (`lend_nested`: flat, then each arm moved into its group). A wrap's arm is the
+  `MakeUnion`'s own index where the union has the slot's arity (identity over borrows that look
+  alike picked the wrong arm).
+- Closures built for a lent parameter receive the normalized lent form (`lent::Arrival`): a
+  `Ref<'_, i32>` arrives as `i32`, a `Ref<'_, &str>` as `&str`; the old `let __a0_ = *__a0_;` peels
+  are gone.
+- Host fns: `map.rs`, `set.rs`, `sorted.rs` (`HashFn`/`EqFn`/`CmpFn` over `Ref<'_, K>`, key
+  parameters `Ref<'_, K>`, the canonical maps through `store_by`/`put_by`/`sorted_*_by`), `list.rs`
+  (`sort_by`, `insert_sorted_by`, `search_sorted_by`). `deque.rs` has no kept type-variable
+  parameter and is unchanged. The run data's test hosts (`run/platform/boundary.sv`) follow.
+- **Left, recorded in ROADMAP §0cg:** a generic result `-> T in x` that is no locator still answers
+  an owned `T` (`Own::own` of the lent argument; every binding seen is a borrow or a position, so
+  the copy is of a reference), not `Ref<'a_, T>` (point 4 / case 3); `Lent::shorten` is never
+  emitted (no local binding or assignment needed it: `Ref` is `Copy` and the locals take the
+  parameter's lifetime). Every use of a `Mut` reborrows, the last one too (harmless; a move would
+  do). A `Mut T` at a union `T` is reached only through the checker's per-arm dispatch (`touch(u,
+  …)` at `u: Mut A | Mut B` calls `touch::<A>` and `touch::<B>`); `Mut (A | B)` as one binding is
+  not a Salvo type today (`Mut` does not apply to a union). A fn-typed parameter over a union of
+  type variables (`?f: (v: T | S) -> R`) keeps `&UnionN<T, S>` (ROADMAP §0cg has the repro):
+  package 4's fn-type work should take it with the arrivals and fn-value adapters together.
+

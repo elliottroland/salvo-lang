@@ -120,7 +120,7 @@ pub fn wounded(squad: &Vec<crate::Fighter>) -> Option<usize> {
     return None;
 }
 
-pub fn rally_at<L: Clone>(squad: &mut Vec<crate::Fighter>, l: &L, get: &mut dyn FnMut(&Vec<crate::Fighter>, &L) -> Option<usize>) {
+pub fn rally_at<L: crate::lent::Own>(squad: &mut Vec<crate::Fighter>, l: &L, get: &mut dyn FnMut(&Vec<crate::Fighter>, &L) -> Option<usize>) {
     crate::heal({
         let __h1__: Option<usize> = get(&*squad, l);
         if __h1__.map(|__x_| &squad[__x_]).is_some() {
@@ -219,7 +219,7 @@ pub fn main() {
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. found {}, hp {}", ada.name, ada.hp));
     let mut names: Vec<String> = vec![];
     crate::std_core_list::add_platform_::<String>(&mut names, (ada.name).to_string());
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &String| format!("{}", __a0_))));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("1. copied out {}", crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &str| format!("{}", __a0_))));
     let mut w: crate::Window<'_> = crate::window(&roster);
     w.at = 1i32;
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. window at {}: {}", w.at, {
@@ -237,7 +237,6 @@ pub fn main() {
     let mut pass: crate::std_core_list::ListIter<'_, crate::Fighter> = crate::std_core_list::iter::<crate::Fighter>(&roster);
     let mut __tmp2__ = ();
     let mut standing: Vec<&crate::Fighter> = crate::std_core_seq::filter__It_Fn_::<crate::std_core_list::ListIter<'_, crate::Fighter>, &crate::Fighter, ()>(&__tmp2__, &mut pass, &mut |mut __leff0_, mut f| -> bool {
-        let f = *f;
         return (f.hp > 10i32);
     }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&crate::Fighter, crate::std_core_iterator::Finished> {
         crate::std_core_list::next__ListIter_(&mut *__a0_)
@@ -331,7 +330,7 @@ pub fn main() {
     }));
     let mut camp: crate::Camp = crate::Camp { supplies: 10i32, banners: crate::std_core_list::Mut_List::<String>(String::from("red"), vec![]) };
     crate::spend(&mut camp, 3i32);
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &String| format!("{}", __a0_))));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. supplies {}, banners {}", camp.supplies, crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &str| format!("{}", __a0_))));
     crate::hoist(&mut camp, String::from("blue"));
-    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. banners {}", crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &String| format!("{}", __a0_))));
+    crate::std_core_console::println__Str_(&__handle__2_, &format!("5. banners {}", crate::std_core_list::to_str::<String>(&camp.banners, &mut |__a0_: &str| format!("{}", __a0_))));
 }

@@ -272,7 +272,7 @@ fn main() [use] {
     // is deref'd for the cast — which goes through `i64`, so a negative
     // literal index stays an *answer* rather than rustc's E0600 [col-bounds].
     //~ emits: &mut |mut __leff0_, mut i| -> &str {
-    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&all, *i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
+    //~ emits: let mut __pick1_: Option<&str> = { match crate::std_core_list::get_platform_::<_, crate::seq::Owned>(&all, i) { Some(__l2__) => Some(&all[__l2__]), None => None } };
     //~ !emits: __pick1__3_.clone()
     let picked = map(indices, (i) -> (get(all, i) ?: unreachable!()))
     for w in picked {

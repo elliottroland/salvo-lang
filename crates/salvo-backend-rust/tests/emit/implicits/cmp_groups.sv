@@ -31,7 +31,7 @@
 // site fills it with the canonical overload for the type it instantiates.
 // [rs-fn-param-convention] A kept position borrows: the generic body
 // compares `a` and `b` and still owns them afterwards.
-//~ emits(main.rs): pub fn min_of<T: Clone>(mut a: T, mut b: T, cmp: &mut dyn FnMut(&T, &T) -> i32) -> T
+//~ emits(main.rs): pub fn min_of<'i_, T: crate::lent::Own + 'i_>(mut a: T, mut b: T, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> T
 fn min_of<T>(a: T, b: T, ?Ordered<T>) [] -> T
 => !a, !b {
     if cmp(a, b) <= 0 {

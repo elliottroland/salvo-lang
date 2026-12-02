@@ -20,17 +20,17 @@ impl<T: Clone + 'static + crate::wire::__Wire_> crate::wire::__Wire_ for Checked
     }
 }
 
-pub fn checked<T>(mut value: T) -> crate::std_core_checked::Checked<T> {
+pub fn checked<T: crate::lent::Lent>(mut value: T) -> crate::std_core_checked::Checked<T> {
     return crate::std_core_checked::Checked { value: value };
 }
 
-pub fn ignore<T: Clone>(mut checked: crate::std_core_checked::Checked<T>) {
+pub fn ignore<T: crate::lent::Own>(mut checked: crate::std_core_checked::Checked<T>) {
 }
 
-pub fn detach<T>(mut checked: crate::std_core_checked::Checked<T>) -> T {
+pub fn detach<T: crate::lent::Lent>(mut checked: crate::std_core_checked::Checked<T>) -> T {
     return checked.value;
 }
 
-pub fn to_str<T: Clone>(checked: &crate::std_core_checked::Checked<T>, to_str: &mut dyn FnMut(&T) -> String) -> String {
-    return to_str(&checked.value);
+pub fn to_str<'i_, T: crate::lent::Own + 'i_>(checked: &crate::std_core_checked::Checked<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
+    return to_str(crate::lent::LentAt::lend(&*&checked.value));
 }

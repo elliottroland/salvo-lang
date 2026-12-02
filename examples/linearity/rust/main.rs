@@ -102,7 +102,7 @@ pub fn read_a_field(console_: &crate::std_core_console::Console) {
     crate::redeem(console_, ticket);
 }
 
-pub fn hand_over<T>(console_: &crate::std_core_console::Console, mut value: T, to: impl FnOnce(&crate::std_core_console::Console, T)) {
+pub fn hand_over<T: crate::lent::Lent>(console_: &crate::std_core_console::Console, mut value: T, to: impl FnOnce(&crate::std_core_console::Console, T)) {
     to(console_, value);
 }
 

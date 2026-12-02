@@ -531,8 +531,8 @@ fn main() [use] {
 
 /// [platform-generic] [rs-host-abi] Generic platform types and fns: the
 /// host's `T` is opaque — Rust binds a `canbe linear` one as a Salvo fn's
-/// (no bound: not `Clone`, and not `Send + 'static`, which only std's
-/// runtime asks for) — as the skeletons say. The host storing, moving and
+/// (`crate::lent::Lent` only [rs-lent]: not `Clone`, and not `Send +
+/// 'static`, which only std's runtime asks for) — as the skeletons say. The host storing, moving and
 /// handing back a `T` (a linear `T`, a borrow) is run data
 /// (`tests/run/platform/boundary.sv#generic_platform_types_and_fns`).
 #[test]
@@ -551,7 +551,7 @@ fn main() [use] {
 "#;
     for (backend, sigs) in [
         ("kotlin", &["fun<T> take(c: salvo.platform.host.Cell<T>): T {"][..]),
-        ("rust", &["pub fn take<T>(c: crate::host::Cell<T>) -> T {", "pub struct Cell<T> {"][..]),
+        ("rust", &["pub fn take<T: crate::lent::Lent>(c: crate::host::Cell<T>) -> T {", "pub struct Cell<T> {"][..]),
     ] {
         let dir = work_dir(&format!("pgen_{backend}"));
         project(&dir);

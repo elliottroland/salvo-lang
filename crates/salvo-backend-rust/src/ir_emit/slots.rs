@@ -748,6 +748,9 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
     pub fn top_slot_args(&mut self, f: &FnDecl, args: &[salvo_core::ir::Expr], reps: &[(String, String, TopRep)], a: &mut [String]) {
         let tys: Vec<Ty> = self.s.slotted.of_fn(f).params.iter().map(|p| p.ty.clone()).collect();
         let mut root: Option<super::paths::Handle> = None;
+        // [rs-lent] A kept slot's variable is taken in its lent form: a borrow
+        // as itself, a position by value.
+        let lent: Vec<bool> = self.fn_params(f).iter().map(|p| super::lent::holds_lent(&p.ty)).collect();
         for (v, s, rep) in reps {
             for (i, t) in tys.iter().enumerate().take(args.len().min(a.len())) {
                 let t = self.s.unalias(t);
@@ -758,7 +761,7 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
                         // A projection argument is held as the element's
                         // borrow (`&X`) and lent one deeper; an owned one
                         // is already lent as the representation.
-                        if !optional && (at_slot || bare_at(&t, v)) && f.params[i].mode != PassMode::Moved && self.s.holds_proj(&args[i].ty) {
+                        if !optional && (at_slot || bare_at(&t, v)) && f.params[i].mode != PassMode::Moved && self.s.holds_proj(&args[i].ty) && !lent.get(i).copied().unwrap_or(false) {
                             let simple = a[i].starts_with('&') || a[i].chars().all(|c| c.is_alphanumeric() || c == '_');
                             a[i] = if simple { format!("&{}", a[i]) } else { format!("&({})", a[i]) };
                         }
@@ -786,7 +789,7 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
                         }
                         // A body never writes a position it is lent: a
                         // `Mut` one is lent as a copy.
-                        a[i] = if f.params[i].mode == PassMode::LentMut { format!("&mut {{ {code} }}") } else { format!("&{code}") };
+                        a[i] = if f.params[i].mode == PassMode::LentMut { format!("&mut {{ {code} }}") } else if lent.get(i).copied().unwrap_or(false) { code } else { format!("&{code}") };
                         root = Some(h);
                     }
                     TopRep::Position => {}

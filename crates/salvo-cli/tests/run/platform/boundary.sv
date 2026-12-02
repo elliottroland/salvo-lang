@@ -956,9 +956,9 @@ pub fn count<T, R: ?Sized>(xs: &Vec<T>, _root: &R) -> i32 {
 pub fn tally_by<T: Proj<R, E>, R: ?Sized, E: ?Sized>(xs: &Vec<T>, weight: &mut dyn FnMut(&E) -> i32, root: &R) -> i32 {
     xs.iter().map(|x| weight(x.elem(root))).sum()
 }
-pub fn each_of<T>(xs: &mut Vec<T>, f: &mut dyn FnMut(&mut T)) {
+pub fn each_of<'i, T: crate::lent::LentMut + 'i>(xs: &mut Vec<T>, f: &'i mut dyn FnMut(crate::lent::Mut<'_, T>)) {
     for x in xs.iter_mut() {
-        f(x)
+        f(crate::lent::LentMutAt::lend_mut(x))
     }
 }
 pub fn shown(f: &Fighter) -> i32 {
@@ -1028,10 +1028,10 @@ platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
 
-pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T> {
+pub fn heaviest<'i, T: Clone + crate::lent::Lent + 'i>(xs: &Vec<T>, weight: &'i mut dyn FnMut(crate::lent::Ref<'_, T>) -> i32) -> Option<T> {
     let mut best: Option<(&T, i32)> = None;
     for x in xs {
-        let k = weight(x);
+        let k = weight(crate::lent::LentAt::lend(x));
         if best.map_or(true, |(_, w)| k > w) {
             best = Some((x, k));
         }
@@ -1238,10 +1238,10 @@ platform = "platform"
 // FILE: platform/main.rs
 use crate::*;
 
-pub fn heaviest<T: Clone>(xs: &Vec<T>, weight: &mut dyn FnMut(&T) -> i32) -> Option<T> {
+pub fn heaviest<'i, T: Clone + crate::lent::Lent + 'i>(xs: &Vec<T>, weight: &'i mut dyn FnMut(crate::lent::Ref<'_, T>) -> i32) -> Option<T> {
     let mut best: Option<(&T, i32)> = None;
     for x in xs {
-        let k = weight(x);
+        let k = weight(crate::lent::LentAt::lend(x));
         if best.map_or(true, |(_, w)| k > w) {
             best = Some((x, k));
         }

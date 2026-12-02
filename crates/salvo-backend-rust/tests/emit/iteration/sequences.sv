@@ -48,20 +48,20 @@ fn main() [use] {
     use StdConsole()
     let xs = List(1, 2, 3, 4)
     //~ emits: map__List_Fn_::<i32, i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> i32 {
-    //~|         i32::wrapping_mul(*n, 2i32)
+    //~|         i32::wrapping_mul(n, 2i32)
     let doubled = map(xs, (n) -> n * 2)
     //~ emits: reduce__List_A_Fn_::<i32, i32, ()>(&(), &xs, 0i32, &mut |mut __leff0_, mut a, mut b| -> i32 {
-    //~|         i32::wrapping_add(*a, *b)
+    //~|         i32::wrapping_add(a, b)
     let sum = reduce(xs, 0, (a, b) -> a + b)
     //~ emits: filter__List_Fn_::<i32, ()>(&(), &xs, &mut |mut __leff0_, mut n| -> bool {
-    //~|         (*n > 2i32)
+    //~|         (n > 2i32)
     let big = filter(xs, (n) -> n > 2)
     println("list: ${size(doubled)} ${sum} ${size(big)}")
     // A named fn as the callback wraps in an adapter: a fn item's own
     // convention is by value, and `map` hands it `&T` [fn-contract]; the
     // adapter also takes the empty effect pack `map` passes [effect-var].
     //~ emits: (&(), &xs, &mut |mut __fx0_, mut __a0_| -> i32 {
-    //~|         crate::double(*__a0_)
+    //~|         crate::double(__a0_)
     let named = map(xs, double)
     println("named: ${size(named)}")
     let arr = array_of(10, 20, 30)
@@ -176,7 +176,7 @@ fn main() -> None {
 // over the element and wrapped to resolve each position in it.
 struct Player canbe Mut { name: Str, hp: Int }
 
-//~ emits(std/core/seq.rs): pub fn each_mut<It, T: Clone, E: Clone, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_), next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
+//~ emits(std/core/seq.rs): pub fn each_mut<It: crate::lent::Lent, T: crate::lent::Own, E: crate::lent::Own, __R0_>(e_: &E, it: &mut It, f: &mut dyn FnMut(&E, &mut T, &mut __R0_), next: &mut dyn FnMut(&E, &mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
     //~ emits: &mut |__f0_, __x0_, __b_| __wcb2__(__f0_, crate::seq::Path::resolve(&*__x0_, &mut *__b_)), &mut |__p0_, __p1_, __b_| { let mut __w_ = crate::std_core_list::ListIter { items: &*__b_, at: (*__p1_).at }; let __s_ = crate::std_core_list::next__ListIter_(&mut __w_); (*__p1_).at = __w_.at; match __s_ { crate::unions::Union2::U1(__e_) => crate::unions::Union2::U1(crate::seq::index_in(&*__b_, __e_)), crate::unions::Union2::U2(__f_) => crate::unions::Union2::U2(__f_) } }, &mut squad); __wv_ }
@@ -197,7 +197,7 @@ fn both<It, T>(it: Mut It(?i), f: (x: Mut T) -> None, g: (x: T) -> None, ?Next<I
 
 fn main() -> None {
     let squad = Mut List(Mut Player { name: "ada", hp: 1 })
-    //~ emits: pub fn both<It: Clone, T: Clone, __R0_>(it: &mut It, f: &mut dyn FnMut(&mut T, &mut __R0_), g: &mut dyn FnMut(&T, &__R0_), next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
+    //~ emits: pub fn both<It: crate::lent::Own, T: crate::lent::Own, __R0_>(it: &mut It, f: &mut dyn FnMut(&mut T, &mut __R0_), g: &mut dyn FnMut(&T, &__R0_), next: &mut dyn FnMut(&mut It, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, __r0_: &mut __R0_) {
     //~ emits: f(&mut x, &mut *__r0_);
     //~ emits: g(&x, &*__r0_);
     both(iter(squad), (p) -> { p.hp = 3 }, (p) -> {})
@@ -285,7 +285,7 @@ fn main() -> None {
 // above).
 struct Player canbe Mut { name: Str, hp: Int }
 
-//~ emits: pub fn two<I: Clone, J: Clone, T: Clone, U: Clone, __R0_, __R1_>(a: &mut I, b: &mut J, f: &mut dyn FnMut(&mut T, &mut __R0_), next: &mut dyn FnMut(&mut I, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, next__1: &mut dyn FnMut(&mut J, &__R1_) -> crate::unions::Union2<U, crate::std_core_iterator::Finished>, __r0_: &mut __R0_, __r1_: &__R1_) {
+//~ emits: pub fn two<I: crate::lent::Own, J: crate::lent::Own, T: crate::lent::Own, U: crate::lent::Own, __R0_, __R1_>(a: &mut I, b: &mut J, f: &mut dyn FnMut(&mut T, &mut __R0_), next: &mut dyn FnMut(&mut I, &__R0_) -> crate::unions::Union2<T, crate::std_core_iterator::Finished>, next__1: &mut dyn FnMut(&mut J, &__R1_) -> crate::unions::Union2<U, crate::std_core_iterator::Finished>, __r0_: &mut __R0_, __r1_: &__R1_) {
 //~ emits:             f(&mut x, &mut *__r0_);
 fn two<I, J, T, U>(a: Mut I(?i), b: Mut J(?j), f: (x: Mut T) -> None, ?Next<I, Mut T in ?e>, ?Next<J, U in ?g>) -> None => a: Mut, b: Mut {
     for x in a {

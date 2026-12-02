@@ -789,7 +789,7 @@ fn fill(w: Window<Mut Cell>(?d), v: Int) -> None {
     c.v = v
 }
 
-//~ emits: pub fn window_of<T: Clone>(w: &crate::Window<T>, mut from: i32, mut len: i32, __vr0_: &crate::Deque<T>) -> crate::Window<T> {
+//~ emits: pub fn window_of<T: crate::lent::Own>(w: &crate::Window<T>, mut from: i32, mut len: i32, __vr0_: &crate::Deque<T>) -> crate::Window<T> {
 fn window_of<T>(w: Window<T>(?d), from: Int, len: Int) -> Window<T>(w) {
     return Window { deque: w.deque, from: w.from + from, len: len }
 }
