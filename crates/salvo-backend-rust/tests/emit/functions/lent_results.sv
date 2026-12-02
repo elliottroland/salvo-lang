@@ -177,3 +177,76 @@ fn main() [use] -> None {
     q.n = 7
     println("${x.n}")
 }
+
+//--- a_lent_results_source_written_while_it_is_read_is_refused
+// `q` is a borrow of `x` on Rust, and `x` is written while `q` is still
+// read: Kotlin's `q` is `x`, so the read sees the write, and a borrow cannot
+// outlive the write: refused rather than copied. Read before the write, or in
+// another branch arm than the write, it renders (`fine`).
+struct A canbe Mut { n: Int }
+
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn fine() [Console] -> None {
+    let x = Mut A { n: 1 }
+    let y = Mut A { n: 3 }
+    //~ emits: let mut q = crate::pick::<crate::A>(&x, &y, true);
+    let q = pick(x, y, true)
+    println("${q.n}")
+    x.n = 2
+    println("${x.n}")
+    //~ emits: let mut r = crate::pick::<crate::A>(&x, &y, false);
+    let r = pick(x, y, false)
+    if r.n > 0 {
+        x.n = 4
+    }
+    let s = pick(x, y, true)
+    if x.n > 3 {
+        println("${s.n}")
+    } else {
+        x.n = 5
+    }
+    println("${x.n}")
+    //~ emits: let mut t = crate::pick::<crate::A>(&x, &y, true);
+    let t = pick(x, y, true)
+    if x.n > 9 {
+        x.n = 0
+        return
+    }
+    println("${t.n}")
+}
+
+fn bump(a: Mut A) -> Bool {
+    a.n = a.n + 1
+    return a.n > 1
+}
+
+fn guarded() [Console] -> None {
+    let x = Mut A { n: 1 }
+    let y = Mut A { n: 3 }
+    //~ refused[rs-lent:written-source]
+    let g = pick(x, y, true)
+    if bump(x) {
+        println("b")
+    }
+    println("${g.n}")
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    fine()
+    guarded()
+    let x = Mut A { n: 1 }
+    let y = Mut A { n: 3 }
+    //~ refused[rs-lent:written-source]
+    let q = pick(x, y, true)
+    if q.n > 0 {
+        x.n = 2
+    }
+    println("${q.n}")
+}

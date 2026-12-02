@@ -921,6 +921,39 @@ impl<'a, 'p> super::ModuleEmitter<'a, 'p> {
 }
 
 impl Shared<'_> {
+    /// [rs-root-bundle] The type arguments of a call of `f` where a
+    /// variable under one of its handed struct's roots has no binding from
+    /// the checker (`name_of(s: Swapping<It, T, U>(?i, ?e, ?u), x: T)`, whose
+    /// result names no slot, so the call binds none): the struct's value
+    /// holds the variable as the projection it was built over
+    /// (`Swapping<…, Player in squad, …>`), so the call spells it so too,
+    /// read off that argument's type. `None` when nothing changes.
+    pub(crate) fn handed_reps(&self, f: &FnDecl, args: &[salvo_core::ir::Expr], type_args: &[Ty]) -> Option<Vec<Ty>> {
+        let slots = self.slotted.handed.get(&f.id)?;
+        let over = self.slotted.over.get(&f.id)?;
+        let mut out = type_args.to_vec();
+        let mut changed = false;
+        for (_, ti) in over.iter().filter(|(s, _)| slots.contains(s)) {
+            let Some(tp) = f.type_params.get(*ti) else { continue };
+            if out.get(*ti).is_none_or(|t| t.is_proj() || t.is_unknown()) {
+                continue;
+            }
+            let found = f.params.iter().zip(args).find_map(|(p, a)| {
+                let (Ty::Named { name, args: pa, .. }, Ty::Named { name: an, args: aa, .. }) = (p.ty.strip_quals(), a.ty.strip_quals()) else { return None };
+                if name != an || pa.len() != aa.len() || self.slotted.structs.get(name).is_none() {
+                    return None;
+                }
+                let j = pa.iter().position(|x| matches!(x, Ty::Var(v) if *v == tp.name))?;
+                aa[j].is_proj().then(|| aa[j].clone())
+            });
+            if let Some(rep) = found {
+                out[*ti] = rep;
+                changed = true;
+            }
+        }
+        changed.then_some(out)
+    }
+
     /// [rs-canbe-proj] The type arguments of a call
     /// of `callee` as this backend spells them: each whose variable sits
     /// right under one of the callee's slots is the projection the slot

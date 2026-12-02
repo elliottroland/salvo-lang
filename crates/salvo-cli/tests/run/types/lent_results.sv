@@ -328,3 +328,74 @@ fn main() [use] -> None {
 //= stdout
 //= 1
 //= 2
+
+//--- a_lent_results_source_written_in_another_branch_arm
+// `pick` at `T = Mut A`: the answer, held as a borrow of `x` on Rust, is read
+// before `x` is written, or in another branch arm than the write, so it
+// renders (a write while it is still read is refused, `rs-lent:written-source`).
+struct A canbe Mut { n: Int }
+
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let x = Mut A { n: 1 }
+    let y = Mut A { n: 3 }
+    let q = pick(x, y, true)
+    println("${q.n}")
+    x.n = 2
+    println("${x.n}")
+    let r = pick(x, y, false)
+    if r.n > 0 {
+        x.n = 4
+    }
+    let s = pick(x, y, true)
+    if x.n > 3 {
+        println("${s.n}")
+    } else {
+        x.n = 5
+    }
+    println("${x.n}")
+}
+//= stdout
+//= 1
+//= 2
+//= 4
+//= 4
+
+//--- a_lent_results_source_written_in_an_arm_that_leaves
+// The arm writing `x` returns, so it reaches no later read of `t`: it renders.
+struct A canbe Mut { n: Int }
+
+fn pick<T>(a: T in ?r, b: T in ?r, first: Bool) -> T in ?r {
+    if first {
+        return a
+    }
+    return b
+}
+
+fn early(k: Int) [Console] -> None {
+    let x = Mut A { n: k }
+    let y = Mut A { n: 3 }
+    let t = pick(x, y, true)
+    if x.n > 9 {
+        x.n = 0
+        println("left ${x.n}")
+        return
+    }
+    println("${t.n}")
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    early(1)
+    early(10)
+}
+//= stdout
+//= 1
+//= left 0

@@ -474,7 +474,7 @@ fn collect_link_roots(t: &Ty, out: &mut Vec<String>) {
 }
 
 /// Whether `body` uses the local `local` (reads it, or assigns it).
-fn block_uses(body: &salvo_core::ir::Block, local: &str) -> bool {
+pub(crate) fn block_uses(body: &salvo_core::ir::Block, local: &str) -> bool {
     let hit = std::cell::Cell::new(false);
     super::body::walk_block(
         body,
@@ -577,6 +577,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub(crate) fn free_plan(&mut self, f: &FnDecl, flagged: &[(String, Ty)], args: &[Expr], pos_args: &[Option<String>], e_ty: &Ty, pos_ret: bool) -> Result<FreePlan, FreeRefusal> {
         let renders_positions = (f.kind == FnKind::Plain && f.body.is_some() || f.kind == FnKind::Platform) && !self.s.is_locator(f) && !self.stores_callbacks_pub(f) && self.rooted_vars(f).is_empty() && self.bundle_vars_of(f).is_none() && self.hidden_roots(f).is_empty();
         let tys: Vec<Ty> = f.params.iter().map(|p| self.s.unalias(&p.ty)).collect();
+        // [rs-lent] A lent parameter at a read-only projection binding takes
+        // the borrow as itself (`Ref<'_, &'x X>` is `&'x X`).
+        let lent: Vec<bool> = self.fn_params(f).iter().map(|p| super::lent::holds_lent(&p.ty)).collect();
         let mut plan = FreePlan::default();
         // Variables with no argument holding them, bound to a writable
         // projection: positions in the root their link names.
@@ -690,7 +693,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Some((h, code)) => adapt.push((i, h, code)),
                         None => {
                             borrow = true;
-                            if self.s.holds_proj(&args[i].ty) {
+                            if self.s.holds_proj(&args[i].ty) && !lent.get(i).copied().unwrap_or(false) {
                                 deeper.push(i);
                             }
                         }
@@ -1082,7 +1085,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// rooted at one, one lent to a parameter not read-only (or to an
     /// effect member, a handler member or a fn value), or a call of one.
     /// Anything else reads.
-    fn block_writes(&self, body: &salvo_core::ir::Block, local: &str) -> bool {
+    pub(crate) fn block_writes(&self, body: &salvo_core::ir::Block, local: &str) -> bool {
         use salvo_core::ir::Stmt;
         let mut set: HashSet<String> = HashSet::from([local.to_string()]);
         let rooted = |e: &Expr, set: &HashSet<String>| {

@@ -398,3 +398,53 @@ fn main() [use] {
 //= 3
 //= 4
 //= a
+
+//--- a_programs_own_adaptor_with_a_fn_field_over_its_element_read_by_a_generic
+// [rs-root-bundle] The adaptor above with a field over the element itself
+// (`label: (x: T)`), called by a generic fn handed the adaptor and an
+// element: the checker binds no slot there (the result names none), and the
+// adaptor holds `T` as the projection it was built over (`T = &Player` on
+// Rust), so the call spells that, the element is lent as its borrow and the
+// closure takes it so.
+struct Player canbe Mut { name: Str, hp: Int }
+
+struct Swapping<It, T, U, [E]>(i, e, u) : Next<self, U in u, [E]> canbe Mut {
+    src: It(i)
+    step: (s: Mut It(i)) [E] -> Emitted (T in e) | Finished
+    swap: (x: T in e) [E] -> U in u
+    label: (x: T) [E] -> Str
+}
+
+fn next<It, T, U, [E]>(s: Mut Swapping<It, T, U, [E]>(?i, ?e, ?u)) [E] -> Emitted (U in ?u) | Finished => s: Mut {
+    let step = s.step
+    let x = step(s.src)
+    if x is Finished {
+        return finished()
+    }
+    let swap = s.swap
+    return emitted(swap(x))
+}
+
+fn swapping<It, T, U, [E]>(it: It(?i), swap: (x: T in ?e) [E] -> U in ?u, label: (x: T) [E] -> Str, ?Next<It, T in ?e, [E]>) [] -> Mut Swapping<It, T, U, [E]>(?i, ?e, ?u) => !it, !swap, !label {
+    return Mut Swapping<It, T, U, [E]>(i, e, u) { src: it, step: copy(next), swap: swap, label: label }
+}
+
+fn name_of<It, T, U, [E]>(s: Swapping<It, T, U, [E]>(?i, ?e, ?u), x: T) [E] -> Str => s, x {
+    let l = s.label
+    return l(x)
+}
+
+fn main() [use] {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 }, Player { name: "b", hp: 0 })
+    let bench = List(Player { name: "z", hp: 9 }, Player { name: "y", hp: 8 })
+    let p0 = get(squad, 0) ?: return
+    println(name_of(swapping(iter(squad), (q) -> get(bench, q.hp) ?: q, (p) -> p.name), p0))
+    for p in swapping(iter(squad), (q) -> get(bench, q.hp) ?: q, (p) -> "${p.name}!") {
+        println(p.name)
+    }
+}
+//= stdout
+//= a
+//= y
+//= z

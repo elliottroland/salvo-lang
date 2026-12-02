@@ -377,7 +377,8 @@ Conventions:
   (`{ let __e_ = &(()); let __n_ = 3i32; let mut __f_ = |__e0_: &(), mut k: i32| -> i32 { … }; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<crate::lent::SalvoArray<_>>() }`,
   [col-by] [effect-var]); indexing casts the `i32` index (`v[(i) as usize]`).
 * [rs-array] **An array is a Rust type of its own** (user decision 2026-11-29,
-  LENT_FORM.md question 7; built 2026-12-02): `pub struct SalvoArray<T>(pub
+  the lent form's question 7, COMPLETED.md "Design record: the lent form";
+  built 2026-12-02): `pub struct SalvoArray<T>(pub
   Vec<T>)` in `runtime/lent.rs`, so it is part of every program and of the
   ABI crate as `crate::lent::SalvoArray`, with no runtime file or reserved
   module name of its own. Its lent forms are a slice, `&[T]` and `&mut [T]`,
@@ -2042,6 +2043,15 @@ the blanket rule:
   it. Platform fns take it as a Salvo fn of their signature would
   [rs-host-abi], and a list-rooted fn keeps its roots one per slot
   [rs-canbe-proj].
+  * **A variable under a handed struct's root the call binds no slot
+    for** (2026-12-02; `Shared::handed_reps`): a fn taking such a struct
+    and a value of its element (`name_of(s: Swapping<It, T, U>(?i, ?e, ?u),
+    x: T)`, whose result names no slot, so the checker binds `T := Player`)
+    spells the variable as the struct's argument holds it (`Swapping<…,
+    Player in squad, …>`: `T = &crate::Player`), a projection argument at
+    a plain bare `x: T` is lent one deeper (`&p0`), and a closure for a
+    plain slot `(x: T)` takes `&&Player`, whatever its own type says, as
+    the struct's fn field does.
   * **Positions in it** [rs-iter-place]: where a walk over a list's
     writable places is held as positions, the bundle is that list itself
     (`__R0_ = Vec<Player>`, passed `&squad` / `&mut squad`), one root,
@@ -2242,7 +2252,10 @@ the blanket rule:
     &__h1__, …)`), and all positions must be in one container.
     Otherwise the variable is what the caller holds (a borrow, as
     `count_owned::<&str>(&long)`), a projection argument at a bare lent
-    `T` lent one deeper (`&b`). A step fill over the variable gives it
+    `T` passed as the borrow it is ([rs-lent]: `Ref<'_, &X>` is `&X`, so
+    `two::<&crate::Player>(&fine, b, …)`), and lent one deeper (`&b`) only at
+    a bare `T` the callee holds as a plain borrow (`&T`: a bundled or rooted
+    variable, [rs-lent] "Parameters"). A step fill over the variable gives it
     the representation of the walk it steps: the position in the root of
     a walk of a list of positions, the borrow for a walk of a list of
     its own elements ([rs-iter-place]). A result `List<T in xs>` over
@@ -2802,8 +2815,8 @@ the blanket rule:
   * A single borrowed value (`X in _` into a kept `X`) is already `&X`:
     `salvo_core::ir::walk::unwrap_single_borrows` reduces its `BorrowAs` to the
     value (or a `DropMut`).
-* [rs-lent] **Every type has a lent form** (user decisions 2026-11-29,
-  LENT_FORM.md): the shape a kept value of it takes, `Ref<'a, T>`, and a kept
+* [rs-lent] **Every type has a lent form** (user decisions 2026-11-29;
+  COMPLETED.md "Design record: the lent form"): the shape a kept value of it takes, `Ref<'a, T>`, and a kept
   `Mut` one, `Mut<'a, T>`, named by the traits of `runtime/lent.rs`, which is
   part of every program as `crate::lent` (always, in the ABI crate too: every
   emitted type implements it). For a concrete type `Ref` normalizes to
@@ -2851,7 +2864,7 @@ the blanket rule:
     `lent.rs` covers (`pub type Bytes = Vec<u8>;`) writes nothing: a second
     impl would be E0119. `salvo platform generate` writes it into
     a type's skeleton.
-  * **Bounds** (2026-12-02, LENT_FORM.md packages 2 and 3): every type
+  * **Bounds** (2026-12-02, the lent form's packages 2 and 3): every type
     variable is bounded `crate::lent::Own` (`crate::lent::Lent` for `canbe
     linear`), plus `crate::lent::LentMut` where it is taken `Mut`; an effect
     trait's or handle's variable `'static + Lent`, `'static + LentMut` where
@@ -2879,7 +2892,7 @@ the blanket rule:
     lifetime** for them (`x: Union3<Ref<'u0_, T>, Ref<'u0_, S>, Ref<'u0_,
     U>>`): a lent form is invariant in its lifetime, and regrouping the arms
     into a nested slot (`pair<T | S, U>(x)`) needs them alike.
-  * **Fn types** (2026-12-02, LENT_FORM.md package 4): a kept parameter of a
+  * **Fn types** (2026-12-02, the lent form's package 4): a kept parameter of a
     fn type is its kept form at **every** position (`ModuleEmitter::fn_ty_kept`):
     a fn-typed parameter or implicit (`&'i_ mut dyn FnMut(Ref<'_, T>) ->
     R`), a stored one (`Arc<dyn Fn(Ref<'_, T>) + Send + Sync>`, a struct's
@@ -2921,7 +2934,7 @@ the blanket rule:
     mutably (`Mut T | Mut S`) is reborrowed arm by arm at every call
     (`match &mut x { U1(__v_) => U1(<T as LentMut>::reborrow(__v_)), … }`),
     and a handler member taking one rebinds it `mut`. Nothing is copied.
-  * **Lent results** (2026-12-02, LENT_FORM.md prototype case 3): a fn
+  * **Lent results** (2026-12-02, the lent form's prototype case 3): a fn
     answering a value it was lent, no locator (`fn pick<T>(a: T in ?r, b: T
     in ?r, first: Bool) -> T in ?r`), answers `crate::lent::Ref<'a_, T>`,
     the lent parameters the result's slots borrow at `'a_`
@@ -2941,9 +2954,16 @@ the blanket rule:
     before. A copy at a binding carrying `Mut` (`T = Mut A` over writable
     locals, the answer written) is refused, `rs-lent:mut-result`: Kotlin's
     answer is the value itself, so a write through the copy or to its source
-    would miss the other (it was copied silently before). A call whose
-    binding of the result's variable cannot be found is refused,
-    `rs-lent:result-binding`.
+    would miss the other (it was copied silently before). A local holding
+    the answer as a borrow of a source local that is written while the
+    local is still read (`let q = pick(x, y, c)`, `x.n = 2`, then `q.n`) is
+    refused, `rs-lent:written-source` (`ModuleEmitter::lent_written_sources`:
+    a write in one statement of the rest of the let's block and a read of
+    the local in a later one, a loop that writes it and reads the local,
+    a branch by its conditions and then arm by arm, an arm that leaves
+    reaching nothing after it; Kotlin's `q` is `x`, and the borrow cannot
+    outlive the write). A call whose binding of the
+    result's variable cannot be found is refused, `rs-lent:result-binding`.
   * **`Lent::shorten`** (decision 4): a lent form is invariant in its
     lifetime, and each kept parameter has its own. A call of a fn whose lent
     result borrows two or more parameters (one `'a_`) shortens each lent
@@ -2979,11 +2999,25 @@ the blanket rule:
     `put_by`, `bisect_by`, `sorted_*_by`; the runtime's `salvo_sort_by`, which
     `sort_in_place` hands lending closures): no generic body calls them.
     `deque.rs` takes no kept type-variable parameter, so it is unchanged.
-  * **Not yet** (LENT_FORM.md): a lent result over `T?` (`-> (T in ?r)?`),
+  * **Projection bindings** (2026-12-02, the lent form's package 6): a
+    read-only projection binding (`T = Player in squad`, spelled `T =
+    &'x X`, [rs-generic-proj]) is lent as itself (`Ref<'_, &'x X>` is `&'x
+    X`): an argument at a lent bare `T` is the caller's borrow as it is, and
+    closures for its fn types take `&X`. Position bindings (`usize`) are
+    their own lent form. Two places keep plain borrows, and so `&&X` at such
+    a binding: a kept fn type handed a bundle of roots ([rs-root-bundle]:
+    `mapping`'s `f`, `|q: &&Player| { let q = *q; … }`), since the bundled
+    walks hand `&T` and `&mut It` and lending there would change every std
+    adaptor's struct and body; and a callback over a rooted variable's
+    elements ([rs-canbe-proj], `elem(&*__r0_)`), whose element type is
+    `?Sized` (`str`), for which there is no lent form, and whose `&E` is
+    already the lent form of every element but a `Copy` scalar.
+  * **Not yet** (ROADMAP §0cg): a lent result over `T?` (`-> (T in ?r)?`),
     a mixed one (`-> T in ?s | T`) and one answering a fn value's result keep
     the owned `T`; the last use of a `Mut` lent value reborrows rather than
-    moves (harmless); the projection-binding cleanup (package 6).
-    `tests/lent_tests.rs` still drives the trait over an emitted program.
+    moves (harmless); a written source of a held lent answer is refused
+    rather than rendered. `tests/lent_tests.rs` still drives the trait over
+    an emitted program.
   * `lent` is a reserved module name, like `unions`: a project module of
     that name is mounted as `lent_`, and a top-level `lent.sv` collides with
     the runtime file ([backend-derived-names]).

@@ -215,6 +215,10 @@ pub(crate) struct FnState {
     /// [rs-lent] Locals bound and assigned only lent values of a type
     /// variable (`ModuleEmitter::lent_rebound_locals`): held as the lent form.
     pub lent_rebound: HashSet<String>,
+    /// [rs-lent] Locals bound to a lent result whose source is written
+    /// while they are read (`ModuleEmitter::lent_written_sources`): the
+    /// callee and the source, for the refusal.
+    pub lent_written: HashMap<String, (String, String)>,
     /// [rs-lent] The call being rendered takes several lent parameters at
     /// one lifetime: a lent value handed to one is shortened
     /// (`Lent::shorten`).
@@ -2508,6 +2512,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let written = self.f.lent_mut.contains(l) || self.f.writes.contains(l) || self.f.written_through.contains(l);
             let held = !is_proj(&inst) && !is_copy_ty(&inst) && !self.s.holds_proj(&inst) && !matches!(self.s.unalias(&inst).strip_quals(), Ty::Fn { .. });
             if held && !written && !self.f.assigned.contains(l) && !self.f.captured.contains(l) {
+                if let Some((callee, source)) = self.f.lent_written.get(l).cloned() {
+                    self.error(messages::rs_lent_written_source(&rs_local(l), &callee, &rs_local(&source)));
+                }
                 self.f.take_lent = true;
                 let code = self.value(call_value, indent);
                 self.f.take_lent = false;
@@ -6420,7 +6427,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 continue;
             }
             self.f.arrivals.push(None);
-            let inner = self.ty(&infer_nested_borrows(&ip[i]));
+            // [rs-root-bundle] A plain slot's bare variable the call binds to
+            // a projection (a handed struct's, `handed_reps`, or a slot's)
+            // takes a borrow of it, whatever the closure's own type says.
+            let at_slot = super::decls::subst_ty(p, &self.f.call_subst);
+            let ipi = if is_proj(&at_slot) && !is_proj(&ip[i]) && !is_proj(p) && matches!(p.strip_quals(), Ty::Var(_)) { at_slot } else { ip[i].clone() };
+            let inner = self.ty(&infer_nested_borrows(&ipi));
             let by_value = is_copy_ty(p) || is_proj(p) || matches!(p.strip_quals(), Ty::Fn { .. });
             // An array the slot lends is unsized, as `fn_ty` spells it.
             let inner = if !by_value && mode != PassMode::Moved && matches!(p.strip_quals(), Ty::Array(_)) { self.unsized_ty(&infer_nested_borrows(&ip[i])) } else { inner };
@@ -7465,10 +7477,30 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let mut handed_deeper: Vec<usize> = Vec::new();
         // [proj-root-slot] A variable under one of the callee's slots is
         // bound to the projection the slot bound.
         let reps = match (&e.kind, target) {
-            (ExprKind::Call { root_bindings, .. }, FnRef::Decl(id)) => self.s.slot_reps(id, type_args, root_bindings, &self.f.own_slots),
+            (ExprKind::Call { root_bindings, .. }, FnRef::Decl(id)) => {
+                let reps = self.s.slot_reps(id, type_args, root_bindings, &self.f.own_slots);
+                let base = reps.as_deref().unwrap_or(type_args);
+                match self.s.fn_decl(id).and_then(|f| self.s.handed_reps(f, args, base).map(|r| (f, r))) {
+                    Some((f, r)) => {
+                        // A projection argument at a plain kept `T` the
+                        // representation binds to the borrow is lent one deeper.
+                        let lent: Vec<bool> = self.fn_params(f).iter().map(|p| super::lent::holds_lent(&p.ty)).collect();
+                        for (i, p) in f.params.iter().enumerate() {
+                            let Ty::Var(v) = p.ty.strip_quals() else { continue };
+                            let Some(ti) = f.type_params.iter().position(|t| &t.name == v) else { continue };
+                            if p.mode == PassMode::Lent && !lent.get(i).copied().unwrap_or(false) && r.get(ti).is_some_and(|t| t.is_proj()) && !base.get(ti).is_some_and(|t| t.is_proj()) && args.get(i).is_some_and(|a| is_proj(&peel_wrappers(a).ty) || matches!(&a.kind, ExprKind::BorrowAs { value, .. } if is_proj(&value.ty))) {
+                                handed_deeper.push(i);
+                            }
+                        }
+                        Some(r)
+                    }
+                    None => reps,
+                }
+            }
             _ => None,
         };
         let type_args: &[Ty] = reps.as_deref().unwrap_or(type_args);
@@ -8042,7 +8074,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if !bare_mixed.is_empty() {
                     self.bare_mixed_args(f, args, &bare_mixed, &mut a);
                 }
-                for &i in &free.deeper {
+                for &i in free.deeper.iter().chain(&handed_deeper) {
                     if i < a.len() {
                         let simple = a[i].starts_with('&') || a[i].chars().all(|c| c.is_alphanumeric() || c == '_');
                         a[i] = if simple { format!("&{}", a[i]) } else { format!("&({})", a[i]) };

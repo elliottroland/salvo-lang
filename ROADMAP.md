@@ -656,53 +656,34 @@ section 4).
   keyed by the IR local's name, which two branches may share (`p` in `std.runtime`'s `put_value`
   turned `parker.as_ref()` into `as_mut()`), so the fix wants per-binding identities first.
 
-### 0cg — The lent form on Rust (LENT_FORM.md)
+### 0cg — What the lent form left on Rust (built 2026-11-29 to 2026-12-02)
 
-Planned with the user 2026-11-28/29: a Rust trait giving each type the form a lent or lent-mutably
-value of it takes, so a generic body holds a kept `T` as `Ref<'a, T>` / `Mut<'a, T>` and never clones
-to lend one (IMPLICIT_CLONING.md's class-B cases). LENT_FORM.md has the design, the decisions and seven
-packages, the last giving `Array` its own Rust type, `SalvoArray`.
+The lent form is built ([rs-lent]; COMPLETED.md "Design record: the lent form" has the problem, the
+user's rule and decisions, the trait and the seven packages): a generic body holds a kept `T` as
+`crate::lent::Ref<'a, T>` / `Mut<'a, T>` and never clones to lend one. What is open:
 
-- **Packages 1–3 are done** (2026-11-29 and 2026-12-02, [rs-lent]): the trait and impls; bounds
-  `crate::lent::Own`; kept type-variable parameters, implicits and fn-typed parameters in the lent
-  forms; bodies and call sites lending without copies (`pair<A | B, C>(u)` from a lent or owned
-  `A | B | C` regroups the borrows; run data `types/lent_generics.sv`).
-- **Package 5 is done** (2026-12-02, [rs-lent] "Lent results", "`Lent::shorten`", "Host fns"),
-  with what packages 2–4 left: a non-locator result `-> T in ?r` answers `Ref<'a_, T>` and the
-  caller holds the borrow; `Lent::shorten` is emitted at calls sharing a lifetime and for a local
-  seeded from a parameter and reassigned; `plain_kept_params` is kept only for a bundled struct's
-  field (run data `types/lent_results.sv`). Left from it:
-  - a lent result over `T?` (`-> (T in ?r)?`), a mixed one (`-> T in ?s | T`) and one answering a
-    fn value's result (`return f(x)`) keep the owned `T` (`Own::own` of the lent value, a copy of a
-    reference at every binding seen, a clone at an owned binding);
-  - every use of a `Mut` lent value reborrows, the last one too (a move needs a liveness pass;
-    harmless).
-  - *Open defect (found 2026-12-02 in review; silently wrong before package 5, now a rustc
-    error):* a lent result's source written while the answer is live fails rustc E0506: `let x =
-    Mut A { n: 1 }`, `let q = pick(x, y, true)`, `x.n = 2`, `println("${q.n}")` (Kotlin prints `2`;
-    Rust printed `1` from a copy before). Rust needs the answer as a position here, as
-    [rs-generic-proj] makes one for a writable binding; written through itself (`q.n = 7`) it is
-    refused, `rs-lent:mut-result`.
-  - *Open defect (found 2026-12-02, older than package 5: the same with the previous
-    `plain_kept_params`):* a user adaptor struct with roots holding a fn field over a kept `T`,
-    called through a generic fn with a kept `T`, fails rustc (E0631, E0308): `struct Swapping<It, T,
-    U, [E]>(i, e, u)` (as in run data `iteration/rooted_adaptors.sv`) plus a field `label: (x: T)
-    [E] -> Str`, `fn name_of<…>(s: Swapping<It, T, U, [E]>(?i, ?e, ?u), x: T) [E] -> Str => s, x
-    { let l = s.label; return l(x) }`, called `name_of(swapping(iter(squad), (q) -> get(bench, q.hp)
-    ?: q, (p) -> p.name), p0)`: the call binds `T = &Player` where the adaptor's `label` closure
-    takes `&Player` as `T = Player` would. Kotlin runs it (prints `a`).
-- **Package 4 is done** (2026-12-02, [rs-lent] "Fn types"): a fn type's kept parameter is its lent
-  form at every position (stored, owned, local, concrete kept unions), structs bound the variables
-  their fn fields lend, and the open defect recorded here (a fn-typed parameter over a union of type
-  variables forwarded into a slot bound to a union, `outer<T, S, U>` → `pair<T | S, U>`) runs (run
-  data `types/lent_fn_types.sv`).
-- *(The open defects packages 4 and 7 recorded here, an effect member over a union of its
-  variables, an effect member taking `Mut T`, and a writable run bound to a type variable, are
-  fixed: COMPLETED.md, 2026-12-02, "Lend effect members and writable runs without copies".)*
-- **Package 7 is done** (2026-12-02, [rs-array]): `Array<T>` is `crate::lent::SalvoArray<T>`, lent
-  as `&[T]` / `&mut [T]`, so a generic at `T = Array<X>` lends a kept array, an owned one and a
-  variadic tail without copying (run data `types/lent_arrays.sv`).
-- Next: package 6 (the projection-binding cleanup) as LENT_FORM.md lists it.
+- **Lent results that still answer an owned `T`**: a lent result over `T?` (`-> (T in ?r)?`), a
+  mixed one (`-> T in ?s | T`) and one answering a fn value's result (`h3`'s `return f(x)`) keep the
+  owned `T`, `Own::own` of the lent value: a copy of a reference at every binding seen, a clone at an
+  owned binding (IMPLICIT_CLONING.md §3.3).
+- **The last use of a `Mut` lent value reborrows** (`<T as LentMut>::reborrow(&mut v)`) where a move
+  would do: harmless, cosmetic; a move needs a liveness pass over loops, branches and captures.
+- **A held lent answer whose source is written while it is read is refused**, `rs-lent:written-source`
+  (2026-12-02; it failed rustc E0506 before, and was silently a copy before package 5): `let x = Mut A
+  { n: 1 }`, `let q = pick(x, y, true)`, `x.n = 2`, `println("${q.n}")` (Kotlin prints `2`). Rust
+  needs the answer as something re-resolved after the write (a choice among the source locals, as
+  [rs-generic-proj] makes a position for a writable binding) to render it. The analysis reads the let's
+  block statement by statement (a loop as a whole, a branch by its conditions and then arm by arm), so
+  a write through an alias bound earlier (`let z = x`, then `z.n = 2`) and a read and a write in one
+  plain statement are not caught: those stay rustc errors (E0506, E0502), never wrong output.
+- **Plain borrows at a read-only projection binding where fn types are handed a bundle of roots**
+  ([rs-root-bundle]): `mapping`'s `f` at `T = &Player` takes `&&Player` and its closure peels `let q
+  = *q;` (emit data `iteration/rooted_adaptors.sv#a_mapping_answering_places_of_another_list_takes_both_roots`).
+  Lending there means the bundled structs' fn fields and step callbacks take lent forms
+  (`Fn(&E, Ref<'_, T>, &__R0_)`, `Mut<'_, It>`) and std's adaptor bodies lend at each call; tried in
+  package 6 and left, as it changes every adaptor and the bundled walk protocol. Callbacks over a rooted
+  variable's elements (`elem(&*__r0_)`) keep `&E` too: the element is `?Sized` (`str`), which has no
+  lent form.
 
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)
 

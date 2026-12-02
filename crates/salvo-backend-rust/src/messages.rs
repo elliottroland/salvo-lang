@@ -327,6 +327,14 @@ salvo_syntax::messages! {
          value it came from would miss the other (the Kotlin backend shares it). Use the answer where it \
          is only read, or take a `copy` of it."
     );
+    /// A local holding a lent result as a borrow of the call's arguments,
+    /// one of which is written while the local is still read.
+    rs_lent_written_source = "rs-lent:written-source" (local: &dyn std::fmt::Display, callee: &dyn std::fmt::Display, source: &dyn std::fmt::Display) => format!(
+        "cannot lower this binding on Rust: `{local}` holds what `{callee}` answers, a value it was lent, \
+         which Rust holds as a borrow of `{source}`, and `{source}` is written while `{local}` is still \
+         read (the Kotlin backend shares the value, so the read sees the write). Read `{local}` before \
+         writing `{source}`, or take a `copy` of the answer."
+    );
     /// A call of a fn answering a lent result whose binding of the result's
     /// variable is not known.
     rs_lent_result_binding = "rs-lent:result-binding" (callee: &dyn std::fmt::Display) => format!(

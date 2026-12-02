@@ -1834,6 +1834,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let Some(b) = &f.body else { return String::new() };
         let _ = is_main;
         self.f.lent_rebound = self.lent_rebound_locals(b, &params);
+        self.f.lent_written = self.lent_written_sources(b);
         self.begin_writes(f);
         let mut body = self.fn_body(b, indent + 1);
         // [rs-proj-position] Every local read after a change to one of its

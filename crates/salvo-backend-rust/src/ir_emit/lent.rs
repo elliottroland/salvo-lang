@@ -641,6 +641,112 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.tys.insert(name.to_string(), ty);
     }
 
+    /// [rs-lent] The locals of `body` bound to a call answering a lent
+    /// result (`let q = pick(x, y, c)`) where a local the call lends at one of
+    /// the result's sources is written while the local is still read (`x.n =
+    /// 2`, then `q.n`): held as a borrow of `x` on Rust, which the write
+    /// cannot outlive. Read over the rest of the let's block
+    /// ([`Self::written_while_read`]): a write in one statement and a read
+    /// of the local in a later one, or in a loop that reads it.
+    pub(crate) fn lent_written_sources(&self, body: &salvo_core::ir::Block) -> HashMap<String, (String, String)> {
+        let blocks: std::cell::RefCell<Vec<&salvo_core::ir::Block>> = std::cell::RefCell::new(vec![body]);
+        super::body::walk_block(
+            body,
+            &mut |s| match s {
+                Stmt::Loop { body, .. } | Stmt::ForEach { body, .. } => blocks.borrow_mut().push(body),
+                _ => {}
+            },
+            &mut |e| match &e.kind {
+                ExprKind::Branch { arms, otherwise, .. } => {
+                    blocks.borrow_mut().extend(arms.iter().map(|(_, b)| b));
+                    blocks.borrow_mut().extend(otherwise.iter());
+                }
+                ExprKind::Switch { arms, .. } => blocks.borrow_mut().extend(arms.iter().map(|a| &a.body)),
+                ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => blocks.borrow_mut().push(body),
+                _ => {}
+            },
+        );
+        let mut out = HashMap::new();
+        for b in blocks.into_inner() {
+            for (i, s) in b.stmts.iter().enumerate() {
+                let Stmt::Let { local, value, .. } = s else { continue };
+                let mut call = value;
+                while let ExprKind::DropMut { value } = &call.kind {
+                    call = value;
+                }
+                let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &call.kind else { continue };
+                let Some(f) = self.s.fn_decl(id) else { continue };
+                let Some((_, sources)) = self.lent_result(f) else { continue };
+                let roots: Vec<String> = sources
+                    .iter()
+                    .filter_map(|src| f.params.iter().position(|p| &p.local.0 == src))
+                    .filter_map(|k| args.get(k))
+                    .filter_map(|a| match &super::body::peel_wrappers(a).kind {
+                        ExprKind::Read { place, .. } => Some(place.root.0.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                let rest = &b.stmts[i + 1..];
+                if let Some(root) = roots.iter().find(|root| self.written_while_read(rest, b.value.as_deref(), b.span, root, &local.0, false)) {
+                    out.insert(local.0.clone(), (f.name.clone(), root.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether, over `stmts` then `value` (a block's rest), `root` is written
+    /// at a point after which `local` is read; `live` says it is read after
+    /// them. Scanned backwards: a statement writing `root` while `local` is
+    /// read after it conflicts; a loop also when its own body reads `local`
+    /// (the back edge reads it after the write); a branch or a switch by its
+    /// conditions or subject (before every arm) and then arm by arm, each with
+    /// what follows the statement unless the arm leaves. A read and a write
+    /// in one other statement are left to rustc (the read may come first).
+    fn written_while_read(&self, stmts: &[Stmt], value: Option<&Expr>, span: salvo_syntax::Span, root: &str, local: &str, live: bool) -> bool {
+        let block = |stmts: Vec<Stmt>, value: Option<Box<Expr>>| salvo_core::ir::Block { stmts, value, span };
+        let mut live = live || value.is_some_and(|v| super::generic_proj::block_uses(&block(Vec::new(), Some(Box::new(v.clone()))), local));
+        for st in stmts.iter().rev() {
+            let one = block(vec![st.clone()], None);
+            // A branch's conditions or a switch's subject, then its arms.
+            let arms: Option<(Vec<&Expr>, Vec<&salvo_core::ir::Block>)> = match st {
+                Stmt::Expr(e) => match &e.kind {
+                    ExprKind::Branch { arms, otherwise, .. } => Some((arms.iter().map(|(c, _)| c).collect(), arms.iter().map(|(_, b)| b).chain(otherwise.iter()).collect())),
+                    ExprKind::Switch { subject, arms, .. } => Some((vec![subject.as_ref()], arms.iter().map(|a| &a.body).collect())),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let reads = super::generic_proj::block_uses(&one, local);
+            match (st, arms) {
+                (Stmt::Loop { .. } | Stmt::ForEach { .. }, _) => {
+                    if (live || reads) && self.block_writes(&one, root) {
+                        return true;
+                    }
+                }
+                (_, Some((heads, arms))) => {
+                    let arms_read = arms.iter().any(|a| super::generic_proj::block_uses(a, local));
+                    if (live || arms_read) && heads.iter().any(|h| self.block_writes(&block(Vec::new(), Some(Box::new((*h).clone()))), root)) {
+                        return true;
+                    }
+                    // An arm that leaves (`return`, `break`, `continue`) does
+                    // not reach what follows the statement.
+                    let leaves = |a: &salvo_core::ir::Block| a.value.is_none() && matches!(a.stmts.last(), Some(Stmt::Return(..) | Stmt::Break | Stmt::Continue));
+                    if arms.iter().any(|a| self.written_while_read(&a.stmts, a.value.as_deref(), a.span, root, local, live && !leaves(a))) {
+                        return true;
+                    }
+                }
+                _ => {
+                    if live && self.block_writes(&one, root) {
+                        return true;
+                    }
+                }
+            }
+            live |= reads;
+        }
+        false
+    }
+
     /// [rs-lent] The locals of `body` holding a lent value of a type
     /// variable they are assigned again (`let best = a`, then `best = b`):
     /// bound and assigned only lent values of that variable (a lent

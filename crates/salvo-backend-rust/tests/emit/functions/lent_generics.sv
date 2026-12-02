@@ -259,3 +259,25 @@ fn main() -> None {
     //~ !emits: clone()
     q(a, bump(a), (v) -> { add(v.xs, 7) })
 }
+
+//--- a_read_only_projection_binding_lends_as_itself
+// [rs-generic-proj] `T = Player in squad`, read-only, is `T = &Player`, and
+// `Ref<'_, &Player>` is the `&Player` itself: the caller's borrow is passed
+// as it is (not `&b`, a `&&Player`), and the callbacks take `&Player`.
+struct Player { name: Str, hp: Int }
+
+fn two<T>(xs: List<T>, x: T, f: (y: T) -> Int) -> Int {
+    let n = f(x)
+    for y in xs { n = n + f(y) }
+    return n
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let squad = List(Player { name: "a", hp: 1 }, Player { name: "b", hp: 9 }, Player { name: "c", hp: 2 })
+    let fine = filter(squad, (p) -> p.hp < 5)
+    let b = get(squad, 1) ?: unreachable!()
+    //~ emits: crate::two::<&crate::Player>(&fine, b, &mut |mut p| -> i32 {
+    //~ !emits: &b,
+    println(two(fine, b, (p) -> p.hp))
+}

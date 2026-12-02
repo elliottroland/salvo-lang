@@ -25,8 +25,9 @@ Each case is classified by what removing the clone would take:
   the form a kept value of it takes (`&A`, `&str`, the scalar itself,
   `Union2<&A, &B>` for a union, since kept-ness distributes over the arms),
   so a generic body holds a kept `T` as `Ref<'a, T>` instead of `&T`, and an
-  owned `T` comes only from an explicit `copy`. The prototype and its design
-  questions are in [LENT_FORM.md](LENT_FORM.md). (The lent form is unrelated to this
+  owned `T` comes only from an explicit `copy`. It is built ([rs-lent]); its design,
+  the user's decisions and the packages are COMPLETED.md's "Design record: the
+  lent form", and what it left is ROADMAP.md §0cg. (The lent form is unrelated to this
   backend's existing *views*, [rs-view].);
 - **(C)** a language decision, because Salvo's semantics currently require a
   copy at that point;
@@ -68,7 +69,7 @@ inspection of the samples.
 
 Cases 1 and 3 were fixed on 2026-11-29; their sections below say what is
 left of them. Cases 16 and 17 (class B) were removed by the lent form on
-2026-12-02 (LENT_FORM.md packages 2 and 3, BACKEND_SPEC.rust.md [rs-lent]);
+2026-12-02 (the lent form's packages 2 and 3, BACKEND_SPEC.rust.md [rs-lent]);
 their numbers are kept free.
 
 Not counted as implicit: 264 explicit `copy` spellings ([rs-copy], `body.rs`
