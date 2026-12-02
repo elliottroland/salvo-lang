@@ -14,12 +14,12 @@ const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + C
 const _: fn() = || { fn __each_(x: &SortedSet<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_sorted::each(x).map(|e| e.clone()) } let _ = __each_; };
 const _: fn() = || { fn __each_ref_(x: &SortedSet<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_sorted::each(x) } fn __each_mut_(x: &mut SortedSet<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_sorted::each_mut(x) } fn __into_each_(x: SortedSet<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_sorted::into_each(x) } let _ = (__each_ref_, __each_mut_, __into_each_); };
 
-pub fn SortedSet_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: Vec<T>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> crate::std_core_sorted::SortedSet<T> {
+pub fn SortedSet_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: crate::lent::SalvoArray<T>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> crate::std_core_sorted::SortedSet<T> {
     let mut cmp = cmp;
     crate::platform_std_core_sorted::SortedSet(elems, &mut cmp)
 }
 
-pub fn Mut_SortedSet_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: Vec<T>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> crate::std_core_sorted::SortedSet<T> {
+pub fn Mut_SortedSet_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: crate::lent::SalvoArray<T>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> i32) -> crate::std_core_sorted::SortedSet<T> {
     let mut cmp = cmp;
     crate::platform_std_core_sorted::Mut_SortedSet(elems, &mut cmp)
 }
@@ -73,7 +73,7 @@ pub fn to_list_platform_<T: crate::lent::Own>(set: &crate::std_core_sorted::Sort
 }
 
 pub fn to_str__SortedSet_<'i_, T: crate::lent::Own + 'i_>(set: &crate::std_core_sorted::SortedSet<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("{")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("{")]));
     let mut i: i32 = 0i32;
     for mut x in crate::platform_std_core_sorted::each(set).map(|__x_| __x_.clone()) {
         if (i > 0i32) {
@@ -94,12 +94,12 @@ pub fn iter__SortedSet_<T: crate::lent::Own>(set: &crate::std_core_sorted::Sorte
 pub use crate::platform_std_core_sorted::SortedMap;
 const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq>() {} __contract_::<SortedMap<i32, i32>>(); };
 
-pub fn SortedMap_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(mut entries: Vec<(K, V)>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> i32) -> crate::std_core_sorted::SortedMap<K, V> {
+pub fn SortedMap_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(mut entries: crate::lent::SalvoArray<(K, V)>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> i32) -> crate::std_core_sorted::SortedMap<K, V> {
     let mut cmp = cmp;
     crate::platform_std_core_sorted::SortedMap(entries, &mut cmp)
 }
 
-pub fn Mut_SortedMap_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(mut entries: Vec<(K, V)>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> i32) -> crate::std_core_sorted::SortedMap<K, V> {
+pub fn Mut_SortedMap_platform_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own>(mut entries: crate::lent::SalvoArray<(K, V)>, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> i32) -> crate::std_core_sorted::SortedMap<K, V> {
     let mut cmp = cmp;
     crate::platform_std_core_sorted::Mut_SortedMap(entries, &mut cmp)
 }
@@ -151,7 +151,7 @@ pub fn value_at_platform_<K: crate::lent::Own, V: crate::lent::Own>(map: &crate:
 }
 
 pub fn to_str__SortedMap_<'i_, K: crate::lent::Own + 'i_, V: crate::lent::Own + 'i_>(map: &crate::std_core_sorted::SortedMap<K, V>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>) -> String, to_str__1: &'i_ mut dyn FnMut(crate::lent::Ref<'_, V>) -> String, cmp: &'i_ mut dyn FnMut(crate::lent::Ref<'_, K>, crate::lent::Ref<'_, K>) -> i32) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("{")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("{")]));
     let mut i: i32 = 0i32;
     let mut __pass__1_: crate::std_core_sorted::SortedMapEntriesIter<'_, K, V> = crate::std_core_sorted::iter__SortedMap_(map);
     loop {

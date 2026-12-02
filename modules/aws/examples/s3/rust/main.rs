@@ -275,7 +275,7 @@ impl MemS3 {
     pub fn new(__dep0_: crate::std_stream::Streams) -> Self {
         Self {
             __dep0_,
-            objects: crate::std_core_map::Mut_Map_platform_::<String, crate::std_core_bytes::Bytes>(vec![], &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))
+            objects: crate::std_core_map::Mut_Map_platform_::<String, crate::std_core_bytes::Bytes>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))
         }
     }
 }
@@ -286,7 +286,7 @@ impl crate::aws_s3::__Stateful_S3_ for MemS3 {
         let mut bucket: String = __destructured__1_.bucket;
         let mut key: String = __destructured__1_.key;
         let mut body: crate::std_stream::InStream = __destructured__1_.body;
-        let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+        let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
         let mut filled: crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::fill_from(&self.__dep0_, &body, &mut buf);
         let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = self.__dep0_.close__InStream_(body);
         if matches!(closed, crate::unions::Union2::U2(_)) {

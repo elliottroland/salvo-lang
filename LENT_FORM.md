@@ -1,6 +1,6 @@
 # The lent form: kept generic values on Rust
 
-A design document (2026-11-29), being built: packages 1–4 are done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
+A design document (2026-11-29), being built: packages 1–4 and 7 are done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
 good. Let's proceed with them. If they become too cumbersome we can always evolve them later"; the
 backend already uses "view" for `[rs-view]`, so this is the **lent form**). It is the fix for the
 class-B cases of [IMPLICIT_CLONING.md](IMPLICIT_CLONING.md), and the user's rule behind it is: "if a
@@ -454,7 +454,7 @@ procedure:
 4. fn types (question 6) (**done** 2026-12-02);
 5. host fns and glue regeneration;
 6. the projection-binding cleanup;
-7. `SalvoArray` (question 7's decision).
+7. `SalvoArray` (question 7's decision) (**done** 2026-12-02).
 
 **Package 1: done** (2026-11-29; BACKEND_SPEC.rust.md [rs-lent]). What it built, and what packages 2–7
 must know:
@@ -549,3 +549,29 @@ built, and what packages 5–7 must know:
 - Found, older than package 4, recorded in ROADMAP §0cg: an effect member over a union of the
   effect's variables is refused (`rs-opt-borrow:cannot-lend`), and one taking `Mut T` fails rustc
   (the effect's traits bound `T` `Lent` only).
+
+**Package 7: done** (2026-12-02; BACKEND_SPEC.rust.md [rs-array], [rs-lent]'s impls). What it built,
+and what packages 5 and 6 must know:
+- `pub struct SalvoArray<T>(pub Vec<T>)` is in `runtime/lent.rs` (`crate::lent::SalvoArray`): part
+  of every program and of the ABI crate already, so no runtime file and no reserved module name
+  were added. `Ty::Array` renders it (`decls.rs` `ty`); `unsized_ty` still renders a borrowed array
+  `[T]`, so kept and `Mut` array parameters are unchanged (`&[T]`, `&mut [T]`).
+- Its lent forms are `&'a [T]` / `&'a mut [T]`, `Own` is `SalvoArray(r.to_vec())` (`T: Clone`).
+  A closure built for a slot bound to `Array<X>` takes `&[X]` / `&mut [X]` (`lent_arrival`), which
+  fixes ROADMAP §0cg's defect: `measure(a, sz = asize)` at `T = Array<Int>` lends `a: &[i32]` as
+  it is, from a kept array, an owned local and a variadic tail, and `Mut T` writes reach the array.
+- The emitted code relies on `Deref<Target = [T]>` / `DerefMut`: `.len()`, `.iter()`, `.get()`,
+  `.first()`, the `SalvoIx` subscript, runs `&xs[a..b]`, and deref coercion of `&a` / `&mut a` at a
+  `&[T]` / `&mut [T]` parameter. `IntoIterator` (owned, `&`, `&mut`) serves `for` and `extend`.
+- Constructors wrap their `Vec`: `array_of`, an array literal or variadic tail (`ExprKind::Array`,
+  `SalvoArray(__v_)` for one with spreads), `array_by` (`collect::<SalvoArray<_>>()`), `copy` of an
+  array. `wire.rs` codes it as its `Vec`.
+- Host fns taking an array take `crate::lent::SalvoArray<T>`: `list.rs` `append`, `deque.rs`
+  `deque_from`, `set.rs` `Set`/`Mut_Set`, `map.rs` `Map`/`Mut_Map`, `sorted.rs` `SortedSet`,
+  `SortedMap` and their `Mut` forms (`canonical_*`, host-facing builders, keep `Vec`). A user's
+  host written against `Vec<T>` for an array parameter fails rustc until it takes the new type.
+- Left (older than this package, recorded in ROADMAP §0cg): a writable run of a list or array bound
+  to a type variable (`poke(slice(xs, 2, 4), f = bump)` at `Mut T`) is spelled `T = &[X]` and fails
+  rustc E0277 (`&[X]: LentMut`); a read-only run binds `T = &[X]` and runs. Binding such a run to
+  `T = SalvoArray<X>` would lend it as `&mut xs[a..b]`, but breaks a callee taking a `T` by value,
+  so it was left.

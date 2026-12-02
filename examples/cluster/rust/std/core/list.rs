@@ -22,18 +22,18 @@ pub fn List<T: crate::lent::Lent>() -> Vec<T> {
     return vec![];
 }
 
-pub fn List__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: Vec<T>) -> Vec<T> {
+pub fn List__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> Vec<T> {
     return crate::std_core_list::Mut_List::<T>(first, rest);
 }
 
-pub fn Mut_List<T: crate::lent::Lent>(mut first: T, mut rest: Vec<T>) -> Vec<T> {
+pub fn Mut_List<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> Vec<T> {
     let mut list: Vec<T> = vec![];
     crate::std_core_list::add_platform_::<T>(&mut list, first);
     crate::std_core_list::append_platform_::<T>(&mut list, rest);
     return list;
 }
 
-pub fn append_platform_<T: crate::lent::Lent>(list: &mut Vec<T>, mut items: Vec<T>) {
+pub fn append_platform_<T: crate::lent::Lent>(list: &mut Vec<T>, mut items: crate::lent::SalvoArray<T>) {
     crate::platform_std_core_list::append(list, items)
 }
 
@@ -466,7 +466,7 @@ pub fn next__ListEnumerateIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_cor
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut i: i32 = 0i32;
     for mut x in list.iter() {
         if (i > 0i32) {

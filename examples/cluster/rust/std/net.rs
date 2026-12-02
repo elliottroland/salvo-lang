@@ -914,7 +914,7 @@ impl StaticNodeGroup {
             name: name.clone(),
             all: all.clone(),
             __dep0_,
-            known: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeId, crate::std_net::Node>(vec![], &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)),
+            known: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeId, crate::std_net::Node>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)),
             watchers: vec![],
             __mailbox_capacity_: 64i32,
             __addr_: None,
@@ -1082,8 +1082,8 @@ impl GossipNodeGroup {
             name: name.clone(),
             seeds: seeds.clone(),
             __dep0_,
-            known: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeId, crate::std_net::Node>(vec![], &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)),
-            dialed: crate::std_core_set::Mut_Set_platform_::<String>(vec![], &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
+            known: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeId, crate::std_net::Node>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeId| crate::std_net::hash__NodeId_(__a0_), &mut |__a0_: &crate::std_net::NodeId, __a1_: &crate::std_net::NodeId| crate::std_net::eq__NodeId_NodeId_(__a0_, __a1_)),
+            dialed: crate::std_core_set::Mut_Set_platform_::<String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
             watchers: vec![],
             __mailbox_capacity_: 64i32,
             __addr_: None,
@@ -1117,7 +1117,7 @@ impl GossipNodeGroup {
                         let mut n__5_ = n.unwrap();
                         crate::std_core_list::add_platform_::<crate::std_net::NodeEndpoint>(&mut others, (n__5_.at).clone());
                     };
-                    crate::std_net::introduce(&(id).clone(), &crate::std_core_list::List__T_TArray_::<crate::std_net::NodeEndpoint>((event__1_.at).clone(), vec![]));
+                    crate::std_net::introduce(&(id).clone(), &crate::std_core_list::List__T_TArray_::<crate::std_net::NodeEndpoint>((event__1_.at).clone(), crate::lent::SalvoArray(vec![])));
                 } else {
                     break;
                 };
@@ -1493,7 +1493,7 @@ impl crate::std_net::__Stateful_ActorGroup_ for ActorGrouping {
             crate::scheduler::salvo_send_wire(w, crate::std_net::__Msg_ActorGroupWatcher_::Joined(member), crate::std_net::__PROTO_ActorGroupWatcher_);
         }
         for mut p in self.peers.iter() {
-            crate::std_net::share_members(&self.name, &self.proto.hash, &(p).clone(), &crate::std_core_list::List__T_TArray_::<usize>(member, vec![]));
+            crate::std_net::share_members(&self.name, &self.proto.hash, &(p).clone(), &crate::std_core_list::List__T_TArray_::<usize>(member, crate::lent::SalvoArray(vec![])));
         }
     }
     fn leave(&mut self, member: usize) {
@@ -2003,9 +2003,9 @@ crate::lent::lent_by_ref!([] MemNetwork);
 impl MemNetwork {
     pub fn new() -> Self {
         Self {
-            listeners: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeEndpoint, usize>(vec![], &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
-            cuts: crate::std_core_set::Mut_Set_platform_::<String>(vec![], &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
-            dead: crate::std_core_set::Mut_Set_platform_::<crate::std_net::NodeEndpoint>(vec![], &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
+            listeners: crate::std_core_map::Mut_Map_platform_::<crate::std_net::NodeEndpoint, usize>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
+            cuts: crate::std_core_set::Mut_Set_platform_::<String>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])),
+            dead: crate::std_core_set::Mut_Set_platform_::<crate::std_net::NodeEndpoint>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &crate::std_net::NodeEndpoint| crate::std_net::hash__NodeEndpoint_(__a0_), &mut |__a0_: &crate::std_net::NodeEndpoint, __a1_: &crate::std_net::NodeEndpoint| crate::std_net::eq__NodeEndpoint_NodeEndpoint_(__a0_, __a1_)),
             count: 0i32,
             __mailbox_capacity_: 64i32,
             __addr_: None,

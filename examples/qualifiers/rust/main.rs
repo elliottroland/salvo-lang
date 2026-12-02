@@ -130,7 +130,7 @@ pub fn main() {
     let mut xs: Vec<i32> = vec![];
     crate::std_core_list::add_platform_::<i32>(&mut xs, 3i32);
     crate::std_core_console::println__Str_(&__handle__2_, &format!("1. head after add: {}", crate::head(&xs)));
-    let mut maybe_empty: Vec<i32> = crate::std_core_list::List__T_TArray_::<i32>(7i32, vec![8i32]);
+    let mut maybe_empty: Vec<i32> = crate::std_core_list::List__T_TArray_::<i32>(7i32, crate::lent::SalvoArray(vec![8i32]));
     if crate::NonEmpty__List_qualifies_::<i32>(&maybe_empty) {
         crate::std_core_console::println__Str_(&__handle__2_, &format!("2. checked at run time, head is {}", crate::head(&maybe_empty)));
     };

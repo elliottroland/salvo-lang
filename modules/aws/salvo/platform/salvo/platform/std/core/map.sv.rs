@@ -214,7 +214,7 @@ pub fn canonical_map<K: std::hash::Hash + PartialEq, V>(entries: Vec<(K, V)>) ->
 
 // A repeated key keeps the position of its first appearance and takes the
 // value of its last [col-duplicate-keys].
-pub fn Map<'i, K: Lent + 'i, V>(entries: Vec<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
+pub fn Map<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
     let mut m = Map::new();
     for (k, v) in entries {
         m.store(k, v, &mut *hash, &mut *eq);
@@ -222,7 +222,7 @@ pub fn Map<'i, K: Lent + 'i, V>(entries: Vec<(K, V)>, hash: HashFn<'i, K>, eq: E
     m
 }
 
-pub fn Mut_Map<'i, K: Lent + 'i, V>(entries: Vec<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
+pub fn Mut_Map<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
     Map(entries, hash, eq)
 }
 
@@ -240,7 +240,7 @@ pub fn mut_map_by<'i, K: Lent + 'i, V>(size: i32, init: &mut dyn FnMut(i32) -> (
 }
 
 pub fn to_map<'i, K: Clone + Lent + 'i, V: Clone>(pairs: &Vec<(K, V)>, hash: HashFn<'i, K>, eq: EqFn<'i, K>) -> Map<K, V> {
-    Map(pairs.clone(), hash, eq)
+    Map(crate::lent::SalvoArray(pairs.clone()), hash, eq)
 }
 
 // [rs-host-abi] [rs-loc] [proj-handle] `get`'s locator: a place in a map is

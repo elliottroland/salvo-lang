@@ -84,7 +84,7 @@ fn main() [use] {
     // The parts are borrowed, not moved: a variadic position is untracked by
     // the flow analysis, so an owned `vec![pa]` would move a variable the
     // checker still considers live.
-    //~ emits: let mut x: String = crate::std_core_string::Mut_Str(vec![pa.clone()]);
+    //~ emits: let mut x: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![pa.clone()]));
     let x = Mut Str(pa)
     let y = Mut Str(pa)
     println("equal: ${x == y}")

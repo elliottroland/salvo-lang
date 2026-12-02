@@ -126,7 +126,7 @@ impl crate::wire::__Wire_ for AwsError {
 }
 
 pub fn to_str(value: &crate::aws::ProfileCredentials) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("ProfileCredentials {")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("ProfileCredentials {")]));
     crate::std_core_string::append_platform_(&mut out, &String::from(" "));
     crate::std_core_string::append_platform_(&mut out, &format!("profile: {}", value.profile));
     crate::std_core_string::append_platform_(&mut out, &String::from(", "));

@@ -45,7 +45,7 @@ fn main() [use] {
     use StdConsole
     // [effect-handler-generics] The handler is constructed *at* a type: the
     // local's annotation says which.
-    //~ emits: let mut __use__3_: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray_::<i32>(10i32, vec![20i32, 30i32]), move |__a0_: i32| __a0_);
+    //~ emits: let mut __use__3_: crate::CyclicRandom<i32> = crate::CyclicRandom::new(crate::std_core_list::List__T_TArray_::<i32>(10i32, crate::lent::SalvoArray(vec![20i32, 30i32])), move |__a0_: i32| __a0_);
     //~ emits: let __handle__4_ = crate::Random::locked(__use__3_);
     use CyclicRandom(List(10, 20, 30))
     use CyclicRandom(List("a", "b"))

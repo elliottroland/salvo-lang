@@ -28,7 +28,7 @@ pub fn empty_deque<T>() -> Deque<T> {
     VecDeque::new()
 }
 
-pub fn deque_from<T>(first: T, rest: Vec<T>) -> Deque<T> {
+pub fn deque_from<T>(first: T, rest: crate::lent::SalvoArray<T>) -> Deque<T> {
     let mut d = VecDeque::with_capacity(rest.len() + 1);
     d.push_back(first);
     d.extend(rest);

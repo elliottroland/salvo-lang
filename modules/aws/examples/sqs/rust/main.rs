@@ -216,7 +216,7 @@ crate::lent::lent_by_ref!([] MemSqs);
 impl MemSqs {
     pub fn new() -> Self {
         Self {
-            queues: crate::std_core_map::Mut_Map_platform_::<String, Vec<String>>(vec![], &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))
+            queues: crate::std_core_map::Mut_Map_platform_::<String, Vec<String>>(crate::lent::SalvoArray(vec![]), &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))
         }
     }
 }

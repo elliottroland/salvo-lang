@@ -549,7 +549,7 @@ pub fn command_name(type_name: &str) -> String {
         let mut tail: String = __destructured__2_.1;
         last = tail.clone();
     };
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("")]));
     let mut first: bool = true;
     for mut c in last.chars() {
         let mut lower: String = crate::std_core_string::to_lower_platform_(&format!("{}", c));
@@ -1064,7 +1064,7 @@ pub fn values_of(found: &crate::std_args::Found, field: &str) -> Vec<String> {
 }
 
 pub fn usage(spec: &crate::std_args::Spec) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![format!("Usage: {}", spec.name)]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![format!("Usage: {}", spec.name)]));
     if !(crate::std_core_list::is_empty::<crate::std_args::OptSpec>(&spec.opts)) {
         crate::std_core_string::append_platform_(&mut out, &String::from(" [OPTIONS]"));
     };
@@ -1102,7 +1102,7 @@ pub fn value_name(field: &str) -> String {
 }
 
 pub fn help_text(spec: &crate::std_args::Spec) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("")]));
     if !(spec.about.is_none()) {
         let mut __narrowed__1_ = spec.about.as_ref().unwrap();
         crate::std_core_string::append_platform_(&mut out, &format!("{}\n\n", __narrowed__1_));
@@ -1134,18 +1134,18 @@ pub fn help_text(spec: &crate::std_args::Spec) -> String {
         crate::std_core_list::add_platform_::<String>(&mut section_of, heading);
     }
     for mut o in spec.opts.iter() {
-        let mut left: String = crate::std_core_string::Mut_Str(vec![if o.short.is_none() {
+        let mut left: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![if o.short.is_none() {
             String::from("    ")
         } else {
             let mut __narrowed__2_ = o.short.unwrap();
             format!("-{}, ", __narrowed__2_)
-        }]);
+        }]));
         crate::std_core_string::append_platform_(&mut left, &crate::std_args::long_name(&o.field));
         if o.takes_value {
             crate::std_core_string::append_platform_(&mut left, &format!(" <{}>", crate::std_args::value_name(&o.field)));
         };
         crate::std_core_list::add_platform_::<String>(&mut lefts, (left).clone());
-        let mut right: String = crate::std_core_string::Mut_Str(vec![crate::std_args::one_line((&o.help).as_deref())]);
+        let mut right: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![crate::std_args::one_line((&o.help).as_deref())]));
         if !(crate::std_core_list::is_empty::<String>(&o.choices)) {
             crate::std_core_string::append_platform_(&mut right, &format!(" [possible values: {}]", crate::std_core_string::join_platform_(&o.choices, &String::from(", "))));
         };

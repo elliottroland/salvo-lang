@@ -40,7 +40,7 @@ pub fn add<T>(list: &mut List<T>, elem: T) {
 
 // [linear-container] An array's elements moved onto the end, in order: the
 // array is spent.
-pub fn append<T>(list: &mut List<T>, items: Vec<T>) {
+pub fn append<T>(list: &mut List<T>, items: crate::lent::SalvoArray<T>) {
     list.extend(items);
 }
 

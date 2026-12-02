@@ -514,8 +514,10 @@ binding takes ownership), so no lost write.
 
 #### 12. Kept variadic tails (A; B for a generic element)
 
-Every variadic tail is passed as an owned `Vec`, so a part the caller keeps is
-cloned into it, even when the callee only reads the tail.
+Every variadic tail is passed as an owned array (a `Vec`, wrapped
+`crate::lent::SalvoArray(..)` since 2026-12-02, [rs-array]; the snippet below
+leaves the wrapper out), so a part the caller keeps is cloned into it, even
+when the callee only reads the tail.
 
 ```salvo
 fn varia(...parts: Array<Str>) -> Int => parts { … }

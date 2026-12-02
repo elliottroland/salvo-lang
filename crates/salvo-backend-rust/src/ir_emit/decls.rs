@@ -220,7 +220,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let a: Vec<String> = es.iter().map(|x| self.ty(x)).collect();
                 if a.len() == 1 { format!("({},)", a[0]) } else { format!("({})", a.join(", ")) }
             }
-            Ty::Array(e) => format!("Vec<{}>", self.ty(e)),
+            // [rs-array] An owned array is its own type; a borrowed one is a
+            // slice (`unsized_ty`).
+            Ty::Array(e) => format!("crate::lent::SalvoArray<{}>", self.ty(e)),
             Ty::Fn { .. } => self.fn_ty(t, FnPos::Stored),
             Ty::Var(v) => match self.f.render_subst.get(v).cloned() {
                 Some(t) => {

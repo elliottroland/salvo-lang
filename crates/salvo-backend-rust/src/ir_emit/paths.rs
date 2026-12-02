@@ -1337,8 +1337,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 _ => self.ty(&e),
             };
             let pr = self.path_rust(&pt);
-            // The runtime has a list's index for every element type.
-            if pr == "usize" && ct == format!("Vec<{et}>") {
+            // The runtime has a list's and an array's index for every
+            // element type.
+            if pr == "usize" && (ct == format!("Vec<{et}>") || ct == format!("crate::lent::SalvoArray<{et}>")) {
                 continue;
             }
             if !seen.insert((ct.clone(), et.clone(), pr.clone())) {

@@ -217,6 +217,99 @@ crate::lent::lent_by_clone!(
     [A, B, C, D, E, F, G, H, I, J, K, L] (A, B, C, D, E, F, G, H, I, J, K, L),
 );
 
+/// [type-array] [rs-array] A Salvo `Array<T>`: a `Vec` of its own type, so its
+/// lent forms can differ from a list's. A kept array is a slice (`&[T]`, `&mut
+/// [T]`), since it may be a run of a list or of another array with no `Vec` of
+/// its own; a kept list is `&Vec<T>`, since adding an element needs the `Vec`.
+/// Building one from a `Vec` moves it, and it reads as the slice it holds
+/// (`Deref`), so `xs.len()`, `xs[i]` and `&xs[a..b]` are a `Vec`'s.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SalvoArray<T>(pub Vec<T>);
+
+impl<T> std::ops::Deref for SalvoArray<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        &self.0
+    }
+}
+impl<T> std::ops::DerefMut for SalvoArray<T> {
+    fn deref_mut(&mut self) -> &mut [T] {
+        &mut self.0
+    }
+}
+impl<T: std::fmt::Debug> std::fmt::Debug for SalvoArray<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl<T> From<Vec<T>> for SalvoArray<T> {
+    fn from(v: Vec<T>) -> Self {
+        SalvoArray(v)
+    }
+}
+impl<T> From<SalvoArray<T>> for Vec<T> {
+    fn from(a: SalvoArray<T>) -> Self {
+        a.0
+    }
+}
+impl<T> FromIterator<T> for SalvoArray<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(it: I) -> Self {
+        SalvoArray(it.into_iter().collect())
+    }
+}
+impl<T> IntoIterator for SalvoArray<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+impl<'s, T> IntoIterator for &'s SalvoArray<T> {
+    type Item = &'s T;
+    type IntoIter = std::slice::Iter<'s, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+impl<'s, T> IntoIterator for &'s mut SalvoArray<T> {
+    type Item = &'s mut T;
+    type IntoIter = std::slice::IterMut<'s, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter_mut()
+    }
+}
+
+impl<'a, T> LentAt<'a> for SalvoArray<T> {
+    type Ref = &'a [T];
+    fn lend(&'a self) -> &'a [T] {
+        &self.0
+    }
+}
+impl<T> Lent for SalvoArray<T> {
+    fn shorten<'b, 'a: 'b>(r: &'a [T]) -> &'b [T] {
+        r
+    }
+}
+impl<T: Clone> Own for SalvoArray<T> {
+    fn own(r: &[T]) -> Self {
+        SalvoArray(r.to_vec())
+    }
+}
+impl<'a, T> LentMutAt<'a> for SalvoArray<T> {
+    type Mut = &'a mut [T];
+    fn lend_mut(&'a mut self) -> &'a mut [T] {
+        &mut self.0
+    }
+}
+impl<T> LentMut for SalvoArray<T> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut &'a mut [T]) -> &'b mut [T] {
+        &mut **m
+    }
+    fn read<'b, 'a: 'b>(m: &'b &'a mut [T]) -> &'b [T] {
+        &**m
+    }
+}
+
 // A fn value (`Arc<dyn Fn ..>`) is lent as a borrow of the `Arc`.
 impl<'a, F: ?Sized> LentAt<'a> for std::sync::Arc<F> {
     type Ref = &'a std::sync::Arc<F>;

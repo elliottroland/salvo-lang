@@ -159,6 +159,62 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — An array is a Rust type of its own, `SalvoArray` (LENT_FORM.md package 7; [rs-array] [rs-lent] [type-array] [fn-variadic] [col-slice])
+
+**What was decided.** Nothing new: package 7 builds the user's 2026-11-29 decision on LENT_FORM.md
+question 7 (a Rust type of its own for `Array`, named `SalvoArray`, a newtype over `Vec`). The
+agent's calls, within the brief: the type lives in `runtime/lent.rs` (`crate::lent::SalvoArray`),
+which every program and the ABI crate already mount, rather than in a new runtime file with a
+reserved module name of its own (std has no `array.rs` host: every array operation is an
+intrinsic); it reads as its slice through `Deref`/`DerefMut`, which keeps the emitted code as it was
+apart from the constructors; a writable run bound to a type variable was left as it was (below).
+
+**What it built** (Rust emitter, its runtime, std's hosts; Kotlin untouched):
+- `pub struct SalvoArray<T>(pub Vec<T>)`: `Clone`, `Default`, `Eq`, `Ord`, `Hash` derived, `Debug`
+  as the `Vec`, `Deref<Target = [T]>`, `DerefMut`, `From` both ways, `FromIterator`, `IntoIterator`
+  (owned, `&`, `&mut`), the wire codec as its `Vec`, and the position traits
+  (`Proj`/`ProjMut`/`Path<SalvoArray<E>, E> for usize`, beside the list's). Lent forms: `Ref` is
+  `&'a [T]`, `Mut` `&'a mut [T]`, `Own` `SalvoArray(r.to_vec())`.
+- `Ty::Array` renders `crate::lent::SalvoArray<T>`; a borrowed array stays `[T]` behind its
+  reference, so every kept and `Mut` array parameter is unchanged. Constructors wrap their `Vec`:
+  `array_of`, array literals and variadic tails (`SalvoArray(__v_)` with spreads), `array_by`
+  (`collect::<SalvoArray<_>>()`), and `copy` of an array.
+- A closure built for a slot bound to `Array<X>` takes `&[X]` / `&mut [X]` (`lent_arrival`). That
+  fixes ROADMAP §0cg's defect: `measure(a, sz = asize)` at `T = Array<Int>` lends a kept `a: &[i32]`
+  as it is (`measure::<SalvoArray<i32>>(a, &mut |__a0_: &[i32]| crate::asize(__a0_))`), and so an
+  owned local and a variadic tail; `Mut T` at `T = Array<Int>` writes the caller's array.
+- std's hosts taking an array take `SalvoArray<T>`: `list.rs` `append`, `deque.rs` `deque_from`,
+  `set.rs` `Set`, `map.rs` `Map`, `sorted.rs` `SortedSet`/`SortedMap` and their `Mut` forms (their
+  internal callers `to_set`/`to_map` wrap the copy they already made); the host-facing
+  `canonical_*` builders keep `Vec`. ABI glue regenerated in `lib/platform` and `modules/aws`.
+
+**What fell out of building it.**
+- The emitted code relies on the `Deref` in these places, now recorded in [rs-array]: `.len()`,
+  `.iter()`, `.get()`, `.first()`, the `SalvoIx` subscript, runs `&xs[a..b]` and `&mut (xs)[..]`,
+  and deref coercion of `&a` / `&mut a` at a `&[T]` / `&mut [T]` parameter.
+- The concrete position impls `proj_impls` writes skipped a list's pairs because the runtime has a
+  blanket one; arrays used to fall under it by rendering as `Vec`, so the array got its own blanket
+  impls and the skip names `SalvoArray` too (found in review).
+- `runtime/seq.rs` now names `crate::lent`, so `runtime_tests.rs` compiles it with `lent.rs`.
+- Older defect found and recorded (ROADMAP §0cg): a writable run bound to a type variable
+  (`poke(slice(xs, 2, 4), f = bump)` at `Mut T`) is spelled `T = &[i32]` and fails rustc E0277; a
+  read-only run binds `T = &[i32]` and runs. A list cannot be subscripted, so the brief's
+  `xs[1..3]` is `slice(xs, 1, 3)` in the tests.
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_arrays.sv` (5 programs, both backends: the
+§0cg `measure` from a lent array and an owned local; from a variadic tail; from a run of a list,
+with `T = List<Int>` beside it; `Mut T` at `T = Array<Int>` from an owned and a lent array, the
+writes visible; a generic answering a lent element of an array, and `copy` of an array) and emit
+data `crates/salvo-backend-rust/tests/emit/functions/lent_arrays.sv` (2 programs: `SalvoArray` in
+signatures, `&[i32]` / `&mut [i32]` lends and arrivals, `!emits: clone()`); the runtime `placed`
+program resolves and splits positions in an array. Emit-data annotations updated (7 lines, the
+constructor wrapper). Goldens (5): the type rename in signatures, constructors wrapped, the
+runtime's additions; no clone added. Examples and `modules/aws` recompiled: Rust only, the same
+categories, clone count unchanged (`modules/aws/check.sh` passes). 834 under `cargo nextest`, 832
+green and the two docs tests red only on the user's uncommitted `docs/language` draft; warm run 4m39
+(269s of tests), over the ~1m30 budget because the emitter, its runtime files and std's hosts
+changed, so every Rust toolchain stamp missed.
+
 ### 2026-12-02 — Fn types take their parameters' lent forms on Rust (LENT_FORM.md package 4; [rs-lent] [rs-fn-field] [rs-opt-borrow] [rs-root-bundle])
 
 **What was decided.** Nothing new: package 4 builds the user's 2026-11-29 decision 6 ("render a kept

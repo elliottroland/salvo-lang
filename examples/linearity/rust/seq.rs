@@ -202,6 +202,34 @@ impl<E> Path<Vec<E>, E> for usize {
     }
 }
 
+/// [rs-path] [rs-array] A position in an array is its index too.
+impl<E> Proj<crate::lent::SalvoArray<E>, E> for usize {
+    fn elem<'a>(&'a self, c: &'a crate::lent::SalvoArray<E>) -> &'a E {
+        &c[*self]
+    }
+}
+
+impl<E> ProjMut<crate::lent::SalvoArray<E>, E> for usize {
+    fn elem_mut<'a>(&'a mut self, c: &'a mut crate::lent::SalvoArray<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+}
+
+impl<E> Path<crate::lent::SalvoArray<E>, E> for usize {
+    fn resolve<'a>(&self, c: &'a mut crate::lent::SalvoArray<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+    fn resolve_ref<'a>(&self, c: &'a crate::lent::SalvoArray<E>) -> &'a E {
+        &c[*self]
+    }
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut crate::lent::SalvoArray<E>) -> Option<(&'a mut E, &'a mut E)> {
+        if self == other {
+            return None;
+        }
+        Some(salvo_pair_mut(&mut c[..], *self, *other).expect("salvo: a position out of its array"))
+    }
+}
+
 /// [rs-path] A position in a deque is its index, front first.
 impl<E> Proj<std::collections::VecDeque<E>, E> for usize {
     fn elem<'a>(&'a self, c: &'a std::collections::VecDeque<E>) -> &'a E {

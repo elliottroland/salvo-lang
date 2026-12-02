@@ -8,7 +8,7 @@ pub use crate::platform_std_core_bytes::Bytes;
 const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Bytes>(); };
 const _: fn() = || { fn __each_(x: &Bytes) -> impl Iterator<Item = u8> + '_ { crate::platform_std_core_bytes::each(x).map(|e| e.clone()) } let _ = __each_; };
 
-pub fn bytes_of(mut elems: Vec<u8>) -> crate::std_core_bytes::Bytes {
+pub fn bytes_of(mut elems: crate::lent::SalvoArray<u8>) -> crate::std_core_bytes::Bytes {
     let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::empty_bytes_platform_();
     for mut b in elems.iter().copied() {
         crate::std_core_bytes::add_platform_(&mut out, b);
@@ -16,7 +16,7 @@ pub fn bytes_of(mut elems: Vec<u8>) -> crate::std_core_bytes::Bytes {
     return out;
 }
 
-pub fn mut_bytes(mut parts: Vec<crate::std_core_bytes::Bytes>) -> crate::std_core_bytes::Bytes {
+pub fn mut_bytes(mut parts: crate::lent::SalvoArray<crate::std_core_bytes::Bytes>) -> crate::std_core_bytes::Bytes {
     let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::empty_bytes_platform_();
     for mut part in parts.iter().cloned() {
         crate::std_core_bytes::append_platform_(&mut out, &part);

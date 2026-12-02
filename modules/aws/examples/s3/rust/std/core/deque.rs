@@ -16,7 +16,7 @@ pub fn empty_deque_platform_<T: crate::lent::Lent>() -> std::collections::VecDeq
     crate::platform_std_core_deque::empty_deque()
 }
 
-pub fn deque_from_platform_<T: crate::lent::Lent>(mut first: T, mut rest: Vec<T>) -> std::collections::VecDeque<T> {
+pub fn deque_from_platform_<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> std::collections::VecDeque<T> {
     crate::platform_std_core_deque::deque_from(first, rest)
 }
 
@@ -32,7 +32,7 @@ pub fn deque_of<T: crate::lent::Lent>() -> std::collections::VecDeque<T> {
     return crate::std_core_deque::empty_deque_platform_::<T>();
 }
 
-pub fn deque_of__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: Vec<T>) -> std::collections::VecDeque<T> {
+pub fn deque_of__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> std::collections::VecDeque<T> {
     return crate::std_core_deque::deque_from_platform_::<T>(first, rest);
 }
 
@@ -40,7 +40,7 @@ pub fn mut_deque_of<T: crate::lent::Lent>() -> std::collections::VecDeque<T> {
     return crate::std_core_deque::empty_deque_platform_::<T>();
 }
 
-pub fn mut_deque_of__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: Vec<T>) -> std::collections::VecDeque<T> {
+pub fn mut_deque_of__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> std::collections::VecDeque<T> {
     return crate::std_core_deque::deque_from_platform_::<T>(first, rest);
 }
 
@@ -129,7 +129,7 @@ pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut d: std::coll
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(d: &std::collections::VecDeque<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut i: i32 = 0i32;
     for mut x in d.iter() {
         if (i > 0i32) {

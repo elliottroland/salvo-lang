@@ -21,7 +21,7 @@ pub fn Err<T: crate::lent::Lent>(mut value: T) -> T {
 }
 
 pub fn errs<E: crate::lent::Own>(mut first: E) -> Vec<E> {
-    return crate::std_core_list::List__T_TArray_::<E>(first, vec![]);
+    return crate::std_core_list::List__T_TArray_::<E>(first, crate::lent::SalvoArray(vec![]));
 }
 
 pub fn Errs<T: crate::lent::Lent>(mut value: T) -> T {

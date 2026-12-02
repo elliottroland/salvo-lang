@@ -74,12 +74,12 @@ pub fn describe_container(console_: &crate::std_core_console::Console, xs: &Vec<
         sum = i32::wrapping_add(sum, n);
     }
     crate::std_core_console::println__Str_(console_, &format!("1. list of {} sums to {}", crate::std_core_list::size_platform_::<i32>(xs), sum));
-    let mut letters: String = crate::std_core_string::Mut_Str(vec![]);
+    let mut letters: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![]));
     for mut c in String::from("salvo").chars() {
         crate::std_core_string::append_platform_(&mut letters, &format!("{}.", c));
     }
     crate::std_core_console::println__Str_(console_, &format!("1. string: {}", letters));
-    let mut arr: Vec<i32> = vec![10i32, 20i32, 30i32];
+    let mut arr: crate::lent::SalvoArray<i32> = crate::lent::SalvoArray(vec![10i32, 20i32, 30i32]);
     let mut from_array: i32 = 0i32;
     for mut n in arr.iter().copied() {
         from_array = i32::wrapping_add(from_array, n);
@@ -340,7 +340,7 @@ pub fn first<'i_, It: crate::lent::Own + crate::lent::LentMut + 'i_>(mut it: cra
 pub fn main() {
     let mut __use__1_: crate::std_core_console::__Platform_StdConsole_ = crate::std_core_console::__Platform_StdConsole_::new();
     let __handle__2_ = crate::std_core_console::Console::shared(__use__1_);
-    let mut xs: Vec<i32> = crate::std_core_list::List__T_TArray_::<i32>(1i32, vec![2i32, 3i32, 4i32]);
+    let mut xs: Vec<i32> = crate::std_core_list::List__T_TArray_::<i32>(1i32, crate::lent::SalvoArray(vec![2i32, 3i32, 4i32]));
     crate::describe_container(&__handle__2_, &xs);
     let mut p: crate::Countdown = crate::countdown(5i32);
     crate::take(&__handle__2_, &mut p, 2i32);
@@ -370,7 +370,7 @@ pub fn main() {
     let mut hp: crate::Halving = crate::halving(20i32);
     { let __arg6__ = { let __part5__ = crate::sum_of::<crate::Halving>(&mut hp, &mut |__a0_: &mut crate::Halving| crate::next__Halving_(&mut *__a0_)); format!("2b. summed from a held iterator: {}", __part5__) }; crate::std_core_console::println__Str_(&__handle__2_, &__arg6__) };
     crate::std_core_console::println__Str_(&__handle__2_, &{ let __part7__ = crate::first::<crate::Halving>(&mut crate::halving_from_ten(), &mut |__a0_: &mut crate::Halving| crate::next__Halving_(&mut *__a0_)); format!("2b. first from a fn returning one: {}", __part7__) });
-    let mut bag: crate::Bag = crate::Bag { items: crate::std_core_list::List__T_TArray_::<i32>(7i32, vec![8i32]) };
+    let mut bag: crate::Bag = crate::Bag { items: crate::std_core_list::List__T_TArray_::<i32>(7i32, crate::lent::SalvoArray(vec![8i32])) };
     let mut __pass__9_: crate::BagIter<'_> = crate::iter(&bag);
     loop {
         let mut __step__10_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::next__BagIter_(&mut __pass__9_);
@@ -418,7 +418,7 @@ pub fn main() {
         i32::wrapping_add(acc, n)
     });
     crate::std_core_console::println__Str_(&__handle__2_, &format!("5. list: {} doubled, {} odd, total {}", crate::std_core_list::size_platform_::<i32>(&doubled), crate::std_core_list::size_platform_::<i32>(&odd), total));
-    let mut words: Vec<String> = crate::std_core_list::List__T_TArray_::<String>(String::from("ann"), vec![String::from("bo"), String::from("carol")]);
+    let mut words: Vec<String> = crate::std_core_list::List__T_TArray_::<String>(String::from("ann"), crate::lent::SalvoArray(vec![String::from("bo"), String::from("carol")]));
     let mut lengths: Vec<i32> = crate::std_core_seq::map__It_Fn_::<crate::std_core_list::ListIter<'_, String>, &str, i32, ()>(&(), &mut crate::std_core_list::iter::<String>(&words), &mut |mut __leff0_, mut w| -> i32 {
         crate::std_core_string::size_platform_(w)
     }, &mut |mut __fx0_, mut __a0_| -> crate::unions::Union2<&str, crate::std_core_iterator::Finished> {
@@ -445,7 +445,7 @@ pub fn main() {
         i32::wrapping_mul(n, 10i32)
     }, &mut |__a0_: &mut Vec<i32>, __a1_: i32| crate::std_core_list::add_platform_(&mut *__a0_, __a1_), &mut |__a0_: &mut crate::Countdown| crate::next__Countdown_(&mut *__a0_));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("6. collected {}", crate::std_core_list::size_platform_::<i32>(&collected)));
-    let mut evens: String = crate::std_core_string::Mut_Str(vec![]);
+    let mut evens: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![]));
     let mut __pass__18_: crate::std_core_range::RangeIter = crate::std_core_range::range__Int_Int_Int_(0i32, 10i32, 2i32);
     loop {
         let mut __step__19_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_range::next(&mut __pass__18_);

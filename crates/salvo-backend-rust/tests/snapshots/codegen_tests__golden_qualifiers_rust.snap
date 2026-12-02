@@ -407,18 +407,18 @@ pub fn List<T: crate::lent::Lent>() -> Vec<T> {
     return vec![];
 }
 
-pub fn List__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: Vec<T>) -> Vec<T> {
+pub fn List__T_TArray_<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> Vec<T> {
     return crate::std_core_list::Mut_List::<T>(first, rest);
 }
 
-pub fn Mut_List<T: crate::lent::Lent>(mut first: T, mut rest: Vec<T>) -> Vec<T> {
+pub fn Mut_List<T: crate::lent::Lent>(mut first: T, mut rest: crate::lent::SalvoArray<T>) -> Vec<T> {
     let mut list: Vec<T> = vec![];
     crate::std_core_list::add_platform_::<T>(&mut list, first);
     crate::std_core_list::append_platform_::<T>(&mut list, rest);
     return list;
 }
 
-pub fn append_platform_<T: crate::lent::Lent>(list: &mut Vec<T>, mut items: Vec<T>) {
+pub fn append_platform_<T: crate::lent::Lent>(list: &mut Vec<T>, mut items: crate::lent::SalvoArray<T>) {
     crate::platform_std_core_list::append(list, items)
 }
 
@@ -851,7 +851,7 @@ pub fn next__ListEnumerateIter_<'a_, T: crate::lent::Own>(p: &mut crate::std_cor
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(list: &Vec<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut i: i32 = 0i32;
     for mut x in list.iter() {
         if (i > 0i32) {
@@ -986,7 +986,7 @@ pub fn Err<T: crate::lent::Lent>(mut value: T) -> T {
 }
 
 pub fn errs<E: crate::lent::Own>(mut first: E) -> Vec<E> {
-    return crate::std_core_list::List__T_TArray_::<E>(first, vec![]);
+    return crate::std_core_list::List__T_TArray_::<E>(first, crate::lent::SalvoArray(vec![]));
 }
 
 pub fn Errs<T: crate::lent::Lent>(mut value: T) -> T {
@@ -1076,7 +1076,7 @@ pub use crate::platform_std_core_string::Str;
 const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Str>(); };
 const _: fn() = || { fn __each_(x: &Str) -> impl Iterator<Item = char> + '_ { crate::platform_std_core_string::each(x).map(|e| e.clone()) } let _ = __each_; };
 
-pub fn Mut_Str(mut parts: Vec<String>) -> String {
+pub fn Mut_Str(mut parts: crate::lent::SalvoArray<String>) -> String {
     let mut out: String = crate::std_core_string::empty_str_platform_();
     for mut part in parts.iter().cloned() {
         crate::std_core_string::append_platform_(&mut out, &part);
@@ -1303,7 +1303,7 @@ pub fn is_empty(str: &str) -> bool {
 }
 
 pub fn repeat(str: &str, mut n: i32) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![]));
     let mut i: i32 = 0i32;
     loop {
         if !((i < n)) {
@@ -1852,6 +1852,16 @@ impl<T: __Wire_> __Wire_ for Vec<T> {
     }
 }
 
+/// [rs-array] An array is coded as the list it holds.
+impl<T: __Wire_> __Wire_ for crate::lent::SalvoArray<T> {
+    fn __enc_(&self, out: &mut Vec<u8>) {
+        self.0.__enc_(out)
+    }
+    fn __dec_(r: &mut __Reader_<'_>) -> Option<Self> {
+        Some(crate::lent::SalvoArray(Vec::<T>::__dec_(r)?))
+    }
+}
+
 /// An optional — `T?`, or any union with a `None` arm — is a presence byte.
 impl<T: __Wire_> __Wire_ for Option<T> {
     fn __enc_(&self, out: &mut Vec<u8>) {
@@ -2259,6 +2269,34 @@ impl<E> Path<Vec<E>, E> for usize {
     }
 }
 
+/// [rs-path] [rs-array] A position in an array is its index too.
+impl<E> Proj<crate::lent::SalvoArray<E>, E> for usize {
+    fn elem<'a>(&'a self, c: &'a crate::lent::SalvoArray<E>) -> &'a E {
+        &c[*self]
+    }
+}
+
+impl<E> ProjMut<crate::lent::SalvoArray<E>, E> for usize {
+    fn elem_mut<'a>(&'a mut self, c: &'a mut crate::lent::SalvoArray<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+}
+
+impl<E> Path<crate::lent::SalvoArray<E>, E> for usize {
+    fn resolve<'a>(&self, c: &'a mut crate::lent::SalvoArray<E>) -> &'a mut E {
+        &mut c[*self]
+    }
+    fn resolve_ref<'a>(&self, c: &'a crate::lent::SalvoArray<E>) -> &'a E {
+        &c[*self]
+    }
+    fn resolve_split<'a>(&self, other: &Self, c: &'a mut crate::lent::SalvoArray<E>) -> Option<(&'a mut E, &'a mut E)> {
+        if self == other {
+            return None;
+        }
+        Some(salvo_pair_mut(&mut c[..], *self, *other).expect("salvo: a position out of its array"))
+    }
+}
+
 /// [rs-path] A position in a deque is its index, front first.
 impl<E> Proj<std::collections::VecDeque<E>, E> for usize {
     fn elem<'a>(&'a self, c: &'a std::collections::VecDeque<E>) -> &'a E {
@@ -2588,6 +2626,99 @@ crate::lent::lent_by_clone!(
     [A, B, C, D, E, F, G, H, I, J, K, L] (A, B, C, D, E, F, G, H, I, J, K, L),
 );
 
+/// [type-array] [rs-array] A Salvo `Array<T>`: a `Vec` of its own type, so its
+/// lent forms can differ from a list's. A kept array is a slice (`&[T]`, `&mut
+/// [T]`), since it may be a run of a list or of another array with no `Vec` of
+/// its own; a kept list is `&Vec<T>`, since adding an element needs the `Vec`.
+/// Building one from a `Vec` moves it, and it reads as the slice it holds
+/// (`Deref`), so `xs.len()`, `xs[i]` and `&xs[a..b]` are a `Vec`'s.
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SalvoArray<T>(pub Vec<T>);
+
+impl<T> std::ops::Deref for SalvoArray<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        &self.0
+    }
+}
+impl<T> std::ops::DerefMut for SalvoArray<T> {
+    fn deref_mut(&mut self) -> &mut [T] {
+        &mut self.0
+    }
+}
+impl<T: std::fmt::Debug> std::fmt::Debug for SalvoArray<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl<T> From<Vec<T>> for SalvoArray<T> {
+    fn from(v: Vec<T>) -> Self {
+        SalvoArray(v)
+    }
+}
+impl<T> From<SalvoArray<T>> for Vec<T> {
+    fn from(a: SalvoArray<T>) -> Self {
+        a.0
+    }
+}
+impl<T> FromIterator<T> for SalvoArray<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(it: I) -> Self {
+        SalvoArray(it.into_iter().collect())
+    }
+}
+impl<T> IntoIterator for SalvoArray<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+impl<'s, T> IntoIterator for &'s SalvoArray<T> {
+    type Item = &'s T;
+    type IntoIter = std::slice::Iter<'s, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+impl<'s, T> IntoIterator for &'s mut SalvoArray<T> {
+    type Item = &'s mut T;
+    type IntoIter = std::slice::IterMut<'s, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter_mut()
+    }
+}
+
+impl<'a, T> LentAt<'a> for SalvoArray<T> {
+    type Ref = &'a [T];
+    fn lend(&'a self) -> &'a [T] {
+        &self.0
+    }
+}
+impl<T> Lent for SalvoArray<T> {
+    fn shorten<'b, 'a: 'b>(r: &'a [T]) -> &'b [T] {
+        r
+    }
+}
+impl<T: Clone> Own for SalvoArray<T> {
+    fn own(r: &[T]) -> Self {
+        SalvoArray(r.to_vec())
+    }
+}
+impl<'a, T> LentMutAt<'a> for SalvoArray<T> {
+    type Mut = &'a mut [T];
+    fn lend_mut(&'a mut self) -> &'a mut [T] {
+        &mut self.0
+    }
+}
+impl<T> LentMut for SalvoArray<T> {
+    fn reborrow<'b, 'a: 'b>(m: &'b mut &'a mut [T]) -> &'b mut [T] {
+        &mut **m
+    }
+    fn read<'b, 'a: 'b>(m: &'b &'a mut [T]) -> &'b [T] {
+        &**m
+    }
+}
+
 // A fn value (`Arc<dyn Fn ..>`) is lent as a borrow of the `Arc`.
 impl<'a, F: ?Sized> LentAt<'a> for std::sync::Arc<F> {
     type Ref = &'a std::sync::Arc<F>;
@@ -2746,7 +2877,7 @@ pub fn add<T>(list: &mut List<T>, elem: T) {
 
 // [linear-container] An array's elements moved onto the end, in order: the
 // array is spent.
-pub fn append<T>(list: &mut List<T>, items: Vec<T>) {
+pub fn append<T>(list: &mut List<T>, items: crate::lent::SalvoArray<T>) {
     list.extend(items);
 }
 

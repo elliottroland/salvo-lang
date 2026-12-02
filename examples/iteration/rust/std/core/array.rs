@@ -25,7 +25,7 @@ pub fn next<'a_, T: crate::lent::Own>(p: &mut crate::std_core_array::ArrayIter<'
     return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<&T>(elem__1_));
 }
 
-pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut items: Vec<T>, each: &mut dyn FnMut(&E, T)) {
+pub fn drain<T: crate::lent::Lent, E: crate::lent::Own>(e_: &E, mut items: crate::lent::SalvoArray<T>, each: &mut dyn FnMut(&E, T)) {
     let mut list: Vec<T> = vec![];
     crate::std_core_list::append_platform_::<T>(&mut list, items);
     crate::std_core_list::drain::<T, E>(e_, list, &mut *each);
@@ -98,7 +98,7 @@ pub fn split_at<T: crate::lent::Own>(xs: &mut [T], mut at: i32) -> crate::std_co
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(array: &[T], to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut i: i32 = 0i32;
     for mut x in array.iter().cloned() {
         if (i > 0i32) {

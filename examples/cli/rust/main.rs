@@ -339,15 +339,15 @@ pub fn main() {
     let __handle__4_ = crate::std_args::Args::shared(__use__3_);
     let mut __use__5_: crate::std_process::__Platform_HostProcess_ = crate::std_process::__Platform_HostProcess_::new();
     let __handle__6_ = crate::std_process::Process::shared(__use__5_);
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), vec![String::from("-p"), String::from("80"), String::from("index.html"), String::from("app.js")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("-v"), vec![String::from("serve"), String::from("--host=0.0.0.0"), String::from("--workers"), String::from("4"), String::from("--cert"), String::from("c.pem"), String::from("--key"), String::from("k.pem"), String::from("--output"), String::from("json"), String::from("site")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), vec![String::from("--url"), String::from("https://example.com"), String::from("--header"), String::from("Accept: text/html"), String::from("--header"), String::from("X-Id: 7")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), vec![String::from("--from-stdin")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), vec![String::from("-p"), String::from("0"), String::from("--output"), String::from("xml"), String::from("--cert"), String::from("c.pem")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), vec![String::from("--url"), String::from("u"), String::from("--file"), String::from("f")]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("deploy"), vec![]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("--help"), vec![]));
-    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), vec![String::from("--help")]));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("80"), String::from("index.html"), String::from("app.js")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("-v"), crate::lent::SalvoArray(vec![String::from("serve"), String::from("--host=0.0.0.0"), String::from("--workers"), String::from("4"), String::from("--cert"), String::from("c.pem"), String::from("--key"), String::from("k.pem"), String::from("--output"), String::from("json"), String::from("site")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("https://example.com"), String::from("--header"), String::from("Accept: text/html"), String::from("--header"), String::from("X-Id: 7")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--from-stdin")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("-p"), String::from("0"), String::from("--output"), String::from("xml"), String::from("--cert"), String::from("c.pem")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("fetch"), crate::lent::SalvoArray(vec![String::from("--url"), String::from("u"), String::from("--file"), String::from("f")])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("deploy"), crate::lent::SalvoArray(vec![])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("--help"), crate::lent::SalvoArray(vec![])));
+    crate::show(&__handle__2_, &crate::std_core_list::List__T_TArray_::<String>(String::from("serve"), crate::lent::SalvoArray(vec![String::from("--help")])));
     let mut tool: crate::Tool = crate::std_args::args_or_exit::<crate::Tool>(&__handle__2_, &__handle__6_, &__handle__4_.args(), &mut || crate::arg_spec__SpecTool_(), &mut |__a0_: &crate::std_args::Found| crate::from_found__Found_OkToolOrErrsNonEmptyListArgError_(__a0_));
     crate::std_core_console::println__Str_(&__handle__2_, &format!("argv: {}", crate::describe(&tool)));
 }

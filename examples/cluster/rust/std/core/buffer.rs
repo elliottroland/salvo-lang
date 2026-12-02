@@ -114,7 +114,7 @@ pub fn next__LongBufferIter_(p: &mut crate::std_core_buffer::LongBufferIter<'_>)
 }
 
 pub fn to_str__IntBuffer_(buf: &crate::std_core_buffer::IntBuffer) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut __pass__1_: crate::std_core_range::RangeIter = crate::std_core_range::range__Int_(crate::std_core_buffer::size__IntBuffer_(buf));
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_range::next(&mut __pass__1_);
@@ -134,7 +134,7 @@ pub fn to_str__IntBuffer_(buf: &crate::std_core_buffer::IntBuffer) -> String {
 }
 
 pub fn to_str__LongBuffer_(buf: &crate::std_core_buffer::LongBuffer) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("[")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("[")]));
     let mut __pass__1_: crate::std_core_range::RangeIter = crate::std_core_range::range__Int_(crate::std_core_buffer::size__LongBuffer_(buf));
     loop {
         let mut __step__2_: crate::unions::Union2<i32, crate::std_core_iterator::Finished> = crate::std_core_range::next(&mut __pass__1_);

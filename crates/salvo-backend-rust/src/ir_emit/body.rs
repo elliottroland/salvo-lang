@@ -3451,6 +3451,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if a.len() == 1 { format!("({},)", a[0]) } else { format!("({})", a.join(", ")) }
             }
             ExprKind::List(es) | ExprKind::Array(es) => {
+                // [rs-array] An array is its own type over the `Vec` built here.
+                let array = matches!(e.kind, ExprKind::Array(_)) || matches!(e.ty.strip_quals(), Ty::Array(_));
+                let wrap = |v: String| if array { format!("crate::lent::SalvoArray({v})") } else { v };
                 if es.iter().any(|x| matches!(x.kind, ExprKind::Spread { .. })) {
                     let mut parts = String::from("{ let mut __v_ = Vec::new(); ");
                     for x in es {
@@ -3472,7 +3475,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             }
                         }
                     }
-                    parts.push_str("__v_ }");
+                    parts.push_str(if array { "crate::lent::SalvoArray(__v_) }" } else { "__v_ }" });
                     return parts;
                 }
                 let elem = match e.ty.strip_quals() {
@@ -3482,7 +3485,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     _ => Ty::Unknown,
                 };
                 let a: Vec<String> = es.iter().map(|x| self.value_into(x, &elem, indent)).collect();
-                format!("vec![{}]", a.join(", "))
+                wrap(format!("vec![{}]", a.join(", ")))
             }
             ExprKind::Spread { value } => self.value(value, indent),
             ExprKind::Concat(parts) => self.concat(parts, indent),
@@ -8265,10 +8268,10 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let n = bare(peel_wrappers(&args[0])).map(|r| r.0.clone()).unwrap_or_default();
                 return self.own_lent(&v, &lt, &n, true);
             }
-            // [col-slice] An array may be borrowed as a slice (`&[T]`), whose
-            // owned copy is a `Vec`.
+            // [col-slice] [rs-array] An array may be borrowed as a slice
+            // (`&[T]`), whose owned copy is an array of its elements' copies.
             if matches!(salvo_core::ir::build::refs::storage(&args[0].ty), Ty::Array(_)) {
-                return format!("({v}).to_vec()");
+                return format!("crate::lent::SalvoArray(({v}).to_vec())");
             }
             // [proj-opt-slot] A union of borrows copies into an owned one,
             // arm by arm.

@@ -15,13 +15,13 @@ const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + C
 const _: fn() = || { fn __each_(x: &Set<i32>) -> impl Iterator<Item = i32> + '_ { crate::platform_std_core_set::each(x).map(|e| e.clone()) } let _ = __each_; };
 const _: fn() = || { fn __each_ref_(x: &Set<i32>) -> impl Iterator<Item = &i32> + '_ { crate::platform_std_core_set::each(x) } fn __each_mut_(x: &mut Set<i32>) -> impl Iterator<Item = &mut i32> + '_ { crate::platform_std_core_set::each_mut(x) } fn __into_each_(x: Set<i32>) -> impl Iterator<Item = i32> { crate::platform_std_core_set::into_each(x) } let _ = (__each_ref_, __each_mut_, __into_each_); };
 
-pub fn Set_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: Vec<T>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> bool) -> crate::std_core_set::Set<T> {
+pub fn Set_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: crate::lent::SalvoArray<T>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> bool) -> crate::std_core_set::Set<T> {
     let mut hash = hash;
     let mut eq = eq;
     crate::platform_std_core_set::Set(elems, &mut hash, &mut eq)
 }
 
-pub fn Mut_Set_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: Vec<T>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> bool) -> crate::std_core_set::Set<T> {
+pub fn Mut_Set_platform_<'i_, T: crate::lent::Own + 'i_>(mut elems: crate::lent::SalvoArray<T>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i64, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> bool) -> crate::std_core_set::Set<T> {
     let mut hash = hash;
     let mut eq = eq;
     crate::platform_std_core_set::Mut_Set(elems, &mut hash, &mut eq)
@@ -68,7 +68,7 @@ pub fn size_platform_<T: crate::lent::Own>(set: &crate::std_core_set::Set<T>) ->
 }
 
 pub fn to_str<'i_, T: crate::lent::Own + 'i_>(set: &crate::std_core_set::Set<T>, to_str: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> String) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![String::from("{")]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![String::from("{")]));
     let mut i: i32 = 0i32;
     for mut x in crate::platform_std_core_set::each(set).map(|__x_| __x_.clone()) {
         if (i > 0i32) {

@@ -155,8 +155,8 @@ pub fn into_each<T>(set: SortedSet<T>) -> std::vec::IntoIter<T> {
 }
 
 // A repeated member: the last wins, in the place they share.
-pub fn SortedSet<'i, T: Lent + 'i>(elems: Vec<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
-    sorted_set_by(elems, |a, b| cmp(a.lend(), b.lend()))
+pub fn SortedSet<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
+    sorted_set_by(elems.0, |a, b| cmp(a.lend(), b.lend()))
 }
 
 fn sorted_set_by<T>(elems: Vec<T>, mut cmp: impl FnMut(&T, &T) -> i32) -> SortedSet<T> {
@@ -170,7 +170,7 @@ fn sorted_set_by<T>(elems: Vec<T>, mut cmp: impl FnMut(&T, &T) -> i32) -> Sorted
     s
 }
 
-pub fn Mut_SortedSet<'i, T: Lent + 'i>(elems: Vec<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
+pub fn Mut_SortedSet<'i, T: Lent + 'i>(elems: crate::lent::SalvoArray<T>, cmp: CmpFn<'i, T>) -> SortedSet<T> {
     SortedSet(elems, cmp)
 }
 
@@ -214,8 +214,8 @@ pub fn to_list<T: Clone>(set: &SortedSet<T>) -> Vec<T> {
     set.items.clone()
 }
 
-pub fn SortedMap<'i, K: Lent + 'i, V>(entries: Vec<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
-    sorted_map_by(entries, |a, b| cmp(a.lend(), b.lend()))
+pub fn SortedMap<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
+    sorted_map_by(entries.0, |a, b| cmp(a.lend(), b.lend()))
 }
 
 fn sorted_map_by<K, V>(entries: Vec<(K, V)>, mut cmp: impl FnMut(&K, &K) -> i32) -> SortedMap<K, V> {
@@ -226,7 +226,7 @@ fn sorted_map_by<K, V>(entries: Vec<(K, V)>, mut cmp: impl FnMut(&K, &K) -> i32)
     m
 }
 
-pub fn Mut_SortedMap<'i, K: Lent + 'i, V>(entries: Vec<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
+pub fn Mut_SortedMap<'i, K: Lent + 'i, V>(entries: crate::lent::SalvoArray<(K, V)>, cmp: CmpFn<'i, K>) -> SortedMap<K, V> {
     SortedMap(entries, cmp)
 }
 

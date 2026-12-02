@@ -73,11 +73,12 @@ Conventions:
     name depends on the loader, and emitted output must not.
 * [col-index-trap] [rs-index-trap] An array subscript indexes by
   `crate::index::SalvoIx(i as usize, "<module>:<line>:<col>")`, whose
-  `Index`/`IndexMut` impls on `Vec<T>` check the position and panic with the
+  `Index`/`IndexMut` impls on `Vec<T>` and `[T]` check the position and panic with the
   Salvo text (`runtime/index.rs`, mounted when a program subscripts). A
   negative index becomes a huge position, out of range too. `Vec`'s own
   impl is generic over `SliceIndex`, which `SalvoIx` does not implement, so
-  coherence lets both stand; a `&Vec`/`&mut Vec` reaches it by auto-deref.
+  coherence lets both stand; a `&Vec`/`&mut Vec`, an owned array
+  (`SalvoArray`, [rs-array]) and a borrowed one (`&[T]`) reach it by auto-deref.
   A split borrow of two handles into one array compares and splits by the
   positions (`usize::from`), and two `SalvoIx` are equal by position.
 * [rs-index-hoist] **An index assignment whose index reads the indexed
@@ -358,8 +359,8 @@ Conventions:
   * String indexes are **characters**, not bytes: the host's `size` counts
     `chars()`, and `index_of`/`substr`/`set` convert. (Kotlin counts UTF-16
     code units — the divergence `size` already had.)
-  * `mut_str(parts)` is a Salvo fn over `Vec<String>`
-    (`crate::std_core_string::mut_str(vec![pa.clone()])`): its variadic
+  * `Mut Str(...parts)` is a Salvo fn over an array of strings
+    (`crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![pa.clone()]))`): its variadic
     position consumes, so a part the caller keeps is cloned into the vector
     [fn-variadic].
   * `strings.rs` holds only the float-text helpers [rs-float-text].
@@ -369,11 +370,46 @@ Conventions:
   `.is_none()`, `x ?: unreachable!()`→ the test-and-unwrap block [rs-assert-trap]. Optionals
   are *physical* in Rust, so the checker's `WrapOption` coercion emits
   `Some(code)` [type-nullable] (Kotlin ignores the same coercion).
-* [type-array] `Array<T>` maps to `Vec<T>`; `array_of` emits `vec![...]` and
+* [type-array] `Array<T>` maps to `crate::lent::SalvoArray<T>` [rs-array]; `array_of` emits
+  `crate::lent::SalvoArray(vec![...])` and
   `array_by(n, f)` an iterator-map-collect over a block binding the pack, the
   size and the callback
-  (`{ let __e_ = &(()); let __n_ = 3i32; let mut __f_ = |__e0_: &(), mut k: i32| -> i32 { … }; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<Vec<_>>() }`,
+  (`{ let __e_ = &(()); let __n_ = 3i32; let mut __f_ = |__e0_: &(), mut k: i32| -> i32 { … }; (0..(__n_)).map(|__i_| __f_(__e_, __i_)).collect::<crate::lent::SalvoArray<_>>() }`,
   [col-by] [effect-var]); indexing casts the `i32` index (`v[(i) as usize]`).
+* [rs-array] **An array is a Rust type of its own** (user decision 2026-11-29,
+  LENT_FORM.md question 7; built 2026-12-02): `pub struct SalvoArray<T>(pub
+  Vec<T>)` in `runtime/lent.rs`, so it is part of every program and of the
+  ABI crate as `crate::lent::SalvoArray`, with no runtime file or reserved
+  module name of its own. Its lent forms are a slice, `&[T]` and `&mut [T]`,
+  where a list's are `&Vec<T>` and `&mut Vec<T>`: an array may be a run of a
+  list or of another array ([col-slice]), with no `Vec` of its own to
+  borrow, and a `Mut List` must be `&mut Vec<T>`, since adding an element
+  needs the `Vec`. With one Rust type for both, a generic at `T = Array<X>`
+  could not lend a kept array (`Ref<'_, Vec<X>>` is `&Vec<X>`, the caller
+  holds `&[X]`).
+  * Building one from a `Vec` moves it (`SalvoArray(vec![..])`, a variadic
+    tail's `SalvoArray(__v_)`); `From` converts both ways and `FromIterator`
+    collects one. `Clone`, `Eq`, `Ord`, `Hash` and `Default` are derived and
+    `Debug` prints the `Vec`; the wire codes it as the `Vec` it holds.
+  * **It reads as its slice** (`Deref<Target = [T]>`, `DerefMut`), which the
+    emitted code relies on: `xs.len()`, `xs.iter()`, `xs.get(i)`,
+    `xs.first()`, the subscript `xs[SalvoIx(..)]` and the run `&xs[a..b]` /
+    `&mut (xs)[..]` (the `swap` and `sort_in_place` intrinsics) all reach
+    `[T]`'s by auto-deref, and an owned array passed where a kept one is
+    expected (`&a` at a `&[T]` parameter, `&mut a` at `&mut [T]`) by deref
+    coercion. `IntoIterator` (owned, `&`, `&mut`) serves `for` and `extend`.
+  * Its lent impls: `Ref<'a, SalvoArray<T>>` is `&'a [T]`, `Mut<'a, _>` is
+    `&'a mut [T]`, `Own` (`T: Clone`) is `SalvoArray(r.to_vec())`, the copy
+    `copy` of a kept array writes (`crate::lent::SalvoArray((v).to_vec())`).
+    A closure built for a slot bound to `Array<X>` takes `&[X]` / `&mut [X]`
+    (`lent_arrival`), so `measure::<SalvoArray<i32>>(a, &mut |v: &[i32]|
+    asize(v))` lends the caller's `a: &[i32]` and copies nothing.
+  * A read-only run of a list or an array bound to a type variable stays a
+    projection binding (`T = &[X]`, [rs-generic-proj]), lent as itself.
+  * Host fns taking an array take `crate::lent::SalvoArray<T>` (std's `append`,
+    `deque_from`, `Map`, `Set`, `SortedSet`, `SortedMap` and their `Mut`
+    forms); host helpers that build a collection from host code
+    (`canonical_map` and its kin) keep a `Vec`.
 * [rs-iter-pass] Iteration is **passes all the way down** [iter-protocol]:
   there is no iterator type and no runtime support module for one. A pass is a
   plain struct, `next` is a plain function, and a `for` over one is a `loop`
@@ -618,8 +654,8 @@ references; the Rust backend spells the modes mechanically:
     passed by value, qualified or not (`Idx(list) Int` is `mut i: i32`) — a
     borrow would be noise, and copying preserves the semantics of both kept
     and moved deductions.
-  * Variadic parameters are owned `Vec<T>` (the caller assembles a fresh
-    vector at the call site) [fn-variadic].
+  * Variadic parameters are owned arrays, `crate::lent::SalvoArray<T>` (the
+    caller assembles a fresh vector at the call site) [fn-variadic] [rs-array].
   * Qualifier `qualifies` fns and handler members follow the same modes
     (`pub fn Surname__Person_qualifies(person: &crate::Person) -> bool`,
     `pub fn Positive__Int_qualifies(mut int: i32) -> bool`); effect members
@@ -2425,8 +2461,9 @@ the blanket rule:
     so the turbofish's `&[E]` and a lambda reading `squad` beside it agree
     (rustc's E0308 before). **A borrowed array is `&[E]` / `&mut [E]`** wherever an array is
     borrowed (a kept parameter, a `Array<E> in _`, a fn type's parameter;
-    `decls::unsized_ty`), so a whole `Vec` and a run of one pass alike, and
-    an owned copy of one is `.to_vec()`. `b is Disjoint(a)` over arrays
+    `decls::unsized_ty`), so a whole array, a list and a run of either pass
+    alike, and an owned copy of one is `crate::lent::SalvoArray((v).to_vec())`
+    ([rs-array]). `b is Disjoint(a)` over arrays
     calls `crate::index::salvo_disjoint` on both, borrowed shared, rather
     than the generic `qualifies`, which would take each as a `&Vec`. So
     does a bound test over an array (`i is Idx(xs)`): a `qualifies` whose
@@ -2524,7 +2561,8 @@ the blanket rule:
     Placed<…>`): rustc prefers the where-clause, so the blanket impl's
     `Place` would stop normalizing (E0277).
   * A deque's position is its index: `Proj`/`ProjMut`/`Path<VecDeque<E>,
-    E>` for `usize`, beside the list's [rs-path].
+    E>` for `usize`, beside the list's [rs-path], and so is an array's
+    (`Path<crate::lent::SalvoArray<E>, E>`, [rs-array]).
 * [rs-loc] **Locators render as their path** (④a, 2026-09-24; re-based on
   [rs-path] and finished 2026-10-10 — "positions are preserved, never
   recovered"; refined by the user's Q2, 2026-11-15, docs/compiler/Projection-Rendering.md):
@@ -2782,6 +2820,8 @@ the blanket rule:
     `lent.rs`: the Copy scalars lent as themselves (`Mut` is `&'a mut i32`);
     `String` as `&'a str` (`Mut` `&'a mut String`, `own` `to_string`);
     `Vec<T>` and `VecDeque<T>` whole, as a kept `List` is (`&'a Vec<T>`);
+    `SalvoArray<T>`, an `Array`, as a slice (`&'a [T]`, `Mut` `&'a mut [T]`,
+    [rs-array]);
     tuples whole (`&'a (A, B)`, decision 8), to arity 12; `Option<T>` as
     `Option<Ref<'a, T>>`; `&'x X`, a read-only projection binding, as itself
     at its own lifetime; `Arc<F>`, a fn value, as `&'a Arc<F>`. The last
@@ -2876,7 +2916,7 @@ the blanket rule:
     argument; at every binding seen it is a borrow or a position, so the
     copy is of a reference), not `Ref<'a_, T>`; `Lent::shorten` is not
     emitted (no binding needed it); the host fns (package 5), the
-    projection-binding cleanup (6), `SalvoArray` (7). `tests/lent_tests.rs`
+    projection-binding cleanup (6). `tests/lent_tests.rs`
     still drives the trait over an emitted program.
   * `lent` is a reserved module name, like `unions`: a project module of
     that name is mounted as `lent_`, and a top-level `lent.sv` collides with
@@ -2959,7 +2999,7 @@ the blanket rule:
   may be *used* within its statement", [proj-anywhere], and a `for` is that
   use) and Kotlin's reference needs nothing. So the temporaries are bound to
   locals in front, which is rustc's own suggestion:
-  `let mut __tmp1__ = vec![1i32, 2i32];`
+  `let mut __tmp1__ = crate::std_core_list::List__T_TArray_::<i32>(1i32, crate::lent::SalvoArray(vec![2i32]));`
   `let mut __pass__3_: crate::std_core_list::ListIter<'_, i32> = crate::std_core_list::iter::<i32>(&__tmp1__);`.
   * **Which temporaries**: every argument of the call that is **lent and not
     a place**, when the call's result holds a borrow, and those of a view
@@ -3331,7 +3371,7 @@ the blanket rule:
     `&mut` borrows of the closure overlap (`E0499`):
     `return { let __arg1__ = f(x); f(__arg1__) };`, and a recursive call
     forwarding its own implicit
-    (`{ let __arg1__ = crate::sum(&vec![1i32], &mut *add); add({ … }, __arg1__) }`).
+    (`{ let __arg1__ = crate::sum(&crate::lent::SalvoArray(vec![1i32]), &mut *add); add({ … }, __arg1__) }`).
     Only that argument is hoisted, so it is evaluated ahead of the arguments
     written before it: an open divergence from left-to-right order when
     those have effects (`f(noisy(1), f(noisy(2), x))` prints `noisy 2`
@@ -3433,7 +3473,7 @@ the blanket rule:
   (`crate::draw(&__handle__4_, &__handle__6_, &__handle__2_);`).
   * [effect-var] **An effect variable is a type parameter** with the
     default `Clone` bound, and its one leading parameter is `e: &E`: `pub fn
-    drain<T, E: Clone>(e: &E, list: Vec<T>, each: &mut dyn FnMut(&E, T))`.
+    drain<T, E: Clone>(e: &E, items: crate::lent::SalvoArray<T>, each: &mut dyn FnMut(&E, T))`.
     A call names the pack type in the turbofish and passes the pack: `&()`
     for none, the handle for one, a tuple of handles (`&(console.clone(),
     tally.clone())`) for several. A closure's effect parameters are rendered
@@ -3660,10 +3700,11 @@ effects" keeps the history).
 * [fn-member-call] A member call through a fn-typed field is the computed
   callee `(x.f)(args)`: the IR binds the field read to a `__callee_` local and
   calls that (an `Arc` bump of the stored `dyn Fn` [rs-fn-field]). A member call on an `eff[E]` is the send.
-* [fn-variadic] Non-spread trailing arguments collect into `vec![...]`
-  (`crate::total(vec![4i32, 5i32])`); with a spread the vector is built in a
+* [fn-variadic] Non-spread trailing arguments collect into an array,
+  `crate::lent::SalvoArray(vec![...])` [rs-array]
+  (`crate::total(crate::lent::SalvoArray(vec![4i32, 5i32]))`); with a spread the vector is built in a
   block, each spread extending it with clones of its elements:
-  `crate::total({ let mut __v_ = Vec::new(); __v_.push(1i32); __v_.extend(rest.iter().cloned()); __v_ })`.
+  `crate::total({ let mut __v_ = Vec::new(); __v_.push(1i32); __v_.extend(rest.iter().cloned()); crate::lent::SalvoArray(__v_) })`.
 * [fn-lambda] Lambdas emit as closures with a written return type
   (`&mut |mut a, mut b| -> i32 { … }`); fn-typed parameters emit as
   `&mut dyn FnMut(A, ..) -> R` [fn-contract]. Lambda parameters take their
@@ -3681,7 +3722,7 @@ effects" keeps the history).
   * The arguments are rendered by the IR's pass mode for each parameter, as
     for any call [rs-read-mode]: a lent one as the place (or reference) the
     lowering borrows, a consumed one as a value, a variadic tail as values,
-    since it lands inside `vec![..]`.
+    since it lands inside `crate::lent::SalvoArray(vec![..])`.
   * Rust does not spell type arguments out the way Kotlin must: `vec![]`
     stays `vec![]`, since [call-type-args] guarantees the element type is
     either written or annotated, and both reach rustc through the rendered
@@ -3722,7 +3763,8 @@ effects" keeps the history).
   `crate::wire` when a codec is generated or `encode`/`decode` lowered: a
   `__Wire_` trait (`__enc_(&self, &mut Vec<u8>)`, `__dec(&mut __Reader) ->
   Option<Self>`) with impls for the scalars, `String`, `()`, `Vec<T>`
-  (`List`, arrays **and** `Bytes` — one impl, since `u8` is one byte),
+  (`List` **and** `Bytes` — one impl, since `u8` is one byte), an array
+  (`SalvoArray<T>`, coded as its `Vec`, [rs-array]),
   `Option<T>`, and tuples to arity 8; `salvo_encode`/`salvo_decode` (the
   latter refusing trailing bytes). Unions get `impl<T1: __Wire, …> __Wire for
   UnionN` in the unions file when the wire is mounted. Every struct with a
@@ -3846,6 +3888,7 @@ effects" keeps the history).
   | `Str`, `Bytes` | `String`, `Vec<u8>` (`Mut` erases) |
   | a literal, a union of one base's literals | its base (`"A" \| "B" \| Other Str` is a `String`) [type-literal] |
   | `List<T>` | `Vec<T>` |
+  | `Array<T>` | `crate::lent::SalvoArray<T>` (a newtype over `Vec<T>`, `.0`; reads as `[T]`); a kept one is `&[T]` [rs-array] |
   | `Map<K, V>`, `Set<T>` | `crate::std_core_map::Map` / `crate::std_core_set::Set` (std's host types, re-exported) — insertion-ordered; build the canonical one with `crate::platform_std_core_map::canonical_map(entries)` / `crate::platform_std_core_set::canonical_set(elems)` [rs-collections] [platform-check] |
   | `SortedSet<T>`, `SortedMap<K, V>` (canonical ordering) | `crate::std_core_sorted::SortedSet` / `SortedMap`; build one with `canonical_sorted_set` / `canonical_sorted_map` (Rust's `Ord`, which is Salvo's order for every type that may cross) [platform-check] |
   | `Deque<T>`, `Bytes` | `std::collections::VecDeque<T>`, `Vec<u8>` (std's host aliases) [rs-deque] [type-bytes] |
@@ -4114,7 +4157,7 @@ effects" keeps the history).
   over it, called through their wrappers like any other
   (`crate::std_core_deque::size_platform::<i32>(&dq)`,
   `crate::std_core_deque::remove_first_platform::<i32>(&mut q)`;
-  `deque_of(1, 2)` is `crate::std_core_deque::deque_of__T_TArray_::<i32>(1i32, vec![2i32])`).
+  `deque_of(1, 2)` is `crate::std_core_deque::deque_of__T_TArray_::<i32>(1i32, crate::lent::SalvoArray(vec![2i32]))`).
 * [rs-collections] The keyed collections are **std's host types**
   (2026-10-06, ROADMAP §0j step 7): `Set<T>`/`Map<K, V>` in
   `lib/platform/std/core/{set,map}.rs`, an insertion-ordered slot vector of

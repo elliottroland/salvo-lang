@@ -661,17 +661,12 @@ section 4).
 Planned with the user 2026-11-28/29: a Rust trait giving each type the form a lent or lent-mutably
 value of it takes, so a generic body holds a kept `T` as `Ref<'a, T>` / `Mut<'a, T>` and never clones
 to lend one (IMPLICIT_CLONING.md's class-B cases). LENT_FORM.md has the design, the decisions and seven
-packages, the last giving `Array` its own Rust type, `SalvoArray`. The open defect it fixes beyond
-IMPLICIT_CLONING.md: **a generic called at `T = Array<X>` from a lent array fails rustc** (`fn
-measure<T>(x: T, ?sz: (v: T) -> Int)`, then `measure(a, sz = asize)` with `a: Array<Int>` emits
-`measure::<Vec<i32>>(a, …)` with `a: &[i32]`: E0308; Kotlin runs it).
+packages, the last giving `Array` its own Rust type, `SalvoArray`.
 
 - **Packages 1–3 are done** (2026-11-29 and 2026-12-02, [rs-lent]): the trait and impls; bounds
   `crate::lent::Own`; kept type-variable parameters, implicits and fn-typed parameters in the lent
   forms; bodies and call sites lending without copies (`pair<A | B, C>(u)` from a lent or owned
-  `A | B | C` regroups the borrows; run data `types/lent_generics.sv`). The `Array` defect above
-  still fails the same way (`Ref<'_, Vec<i32>>` is `&Vec<i32>`, the caller holds `&[i32]`):
-  package 7.
+  `A | B | C` regroups the borrows; run data `types/lent_generics.sv`).
 - **Left from packages 2–3** (LENT_FORM.md "Packages 2 and 3: done"):
   - a generic result `-> T in x` that is no locator answers an owned `T` (`Own::own` of the lent
     argument, a copy of a reference at every binding seen) where the design has `Ref<'a_, T>`;
@@ -693,7 +688,19 @@ measure<T>(x: T, ?sz: (v: T) -> Int)`, then `measure(a, sz = asize)` with `a: Ar
     Poke<T> { fn poke(x: Mut T) -> None => x: Mut }`, `handler Poker for Poke<P> { … }`, `poke<P>(p)`.
     The effect's trait, its handle and its stateless/stateful traits bound `T` `Lent`, not `LentMut`
     (a handler's own variables are, since package 4, where a constructor fn lends them mutably).
-- Next: packages 5–7 as LENT_FORM.md lists them (5's host
+- **Package 7 is done** (2026-12-02, [rs-array]): `Array<T>` is `crate::lent::SalvoArray<T>`, lent
+  as `&[T]` / `&mut [T]`, so a generic at `T = Array<X>` lends a kept array, an owned one and a
+  variadic tail without copying (run data `types/lent_arrays.sv`).
+- **Open defect, older than package 7 (Kotlin runs it): a writable run bound to a type variable
+  fails rustc.** `fn poke<T>(x: Mut T, ?f: (v: Mut T) -> None) -> None => x: Mut { f(x) }`, `fn
+  bump(v: Mut Array<Int>) -> None { v[0] += 10 }`, then `let xs = Mut List(1, 2, 3, 4)` and
+  `poke(slice(xs, 2, 4), f = bump)` emits `poke::<&[i32]>(&mut xs[..], …)`: E0277, `&[i32]:
+  LentMut` not satisfied (the `Mut` projection binding renders as a read-only `&[X]`). Binding the
+  run to `T = SalvoArray<i32>` would lend it as it stands (`Mut<'_, SalvoArray<i32>>` is `&mut
+  [i32]`), but a callee taking a `T` by value would then need an owned array; the fix should spell
+  that binding only where the callee holds `T` lent, or refuse the rest with an `rs-…` diagnostic.
+  A read-only run (`measure(slice(xs, 1, 3), …)`) binds `T = &[i32]` and runs.
+- Next: packages 5 and 6 as LENT_FORM.md lists them (5's host
   fns are partly done: `map`, `set`, `sorted`, `list`'s sorting entry points).
 
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)

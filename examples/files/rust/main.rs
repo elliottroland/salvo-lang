@@ -256,7 +256,7 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
     if matches!(bin, crate::unions::Union2::U1(_)) {
         let mut bin__18_ = match bin { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         let mut w: crate::std_stream::OutStream = bin__18_;
-        let mut data: crate::std_core_bytes::Bytes = crate::std_core_bytes::bytes_of(vec![(((0i32) as i32) as u8), (((255i32) as i32) as u8), (((200i32) as i32) as u8)]);
+        let mut data: crate::std_core_bytes::Bytes = crate::std_core_bytes::bytes_of(crate::lent::SalvoArray(vec![(((0i32) as i32) as u8), (((255i32) as i32) as u8), (((200i32) as i32) as u8)]));
         let mut n: i64 = streams_.write_bytes(&w, &data);
         let mut m: i64 = streams_.write(&w, &String::from("hé"));
         crate::std_core_console::println__Str_(console_, &format!("wrote {} raw bytes and {} encoded", n, m));
@@ -340,7 +340,7 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
     if matches!(held, crate::unions::Union2::U1(_)) {
         let mut held__34_ = match held { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = held__34_;
-        let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+        let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
         let mut steps: i32 = 0i32;
         let mut moved: i32 = 0i32;
         let mut reading: bool = true;
@@ -383,7 +383,7 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
     if matches!(lined, crate::unions::Union2::U1(_)) {
         let mut lined__39_ = match lined { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         let mut s: crate::std_stream::InStream = lined__39_;
-        let mut line: String = crate::std_core_string::Mut_Str(vec![]);
+        let mut line: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![]));
         let mut longest: i32 = 0i32;
         let mut reading: bool = true;
         loop {
@@ -483,7 +483,7 @@ pub fn workflow(fs_: &crate::std_fs::Fs, console_: &crate::std_core_console::Con
     for mut kind in failures.iter() {
         crate::std_core_console::println__Str_(console_, &format!("  {}", crate::kind_name__FsError_((&((kind).clone())).as_ref())));
     }
-    for mut name in crate::std_core_list::List__T_TArray_::<String>(String::from("notes.txt"), vec![String::from("notes-copy.txt"), String::from("raw.bin")]).into_iter() {
+    for mut name in crate::std_core_list::List__T_TArray_::<String>(String::from("notes.txt"), crate::lent::SalvoArray(vec![String::from("notes-copy.txt"), String::from("raw.bin")])).into_iter() {
         let mut gone: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>> = fs_.delete(&crate::std_fs_path::path(&name));
         if matches!(gone, crate::unions::Union2::U2(_)) {
             let mut gone__56_ = match gone { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };

@@ -14,7 +14,7 @@ pub use crate::platform_std_core_string::Str;
 const _: fn() = || { fn __contract_<T: Send + 'static + crate::lent::LentMut + Clone + crate::lent::Own + std::fmt::Debug + PartialEq + Eq + std::hash::Hash>() {} __contract_::<Str>(); };
 const _: fn() = || { fn __each_(x: &Str) -> impl Iterator<Item = char> + '_ { crate::platform_std_core_string::each(x).map(|e| e.clone()) } let _ = __each_; };
 
-pub fn Mut_Str(mut parts: Vec<String>) -> String {
+pub fn Mut_Str(mut parts: crate::lent::SalvoArray<String>) -> String {
     let mut out: String = crate::std_core_string::empty_str_platform_();
     for mut part in parts.iter().cloned() {
         crate::std_core_string::append_platform_(&mut out, &part);
@@ -241,7 +241,7 @@ pub fn is_empty(str: &str) -> bool {
 }
 
 pub fn repeat(str: &str, mut n: i32) -> String {
-    let mut out: String = crate::std_core_string::Mut_Str(vec![]);
+    let mut out: String = crate::std_core_string::Mut_Str(crate::lent::SalvoArray(vec![]));
     let mut i: i32 = 0i32;
     loop {
         if !((i < n)) {

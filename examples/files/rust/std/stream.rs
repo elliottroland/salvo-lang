@@ -411,7 +411,7 @@ pub fn fill_from(streams_: &crate::std_stream::Streams, s: &crate::std_stream::I
 }
 
 pub fn copy_stream(streams_: &crate::std_stream::Streams, s: &crate::std_stream::InStream, w: &crate::std_stream::OutStream) -> crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> {
-    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut total: i64 = 0i64;
     let mut copying: bool = true;
     loop {
@@ -500,7 +500,7 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
 }
 
 pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
-    let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut out: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut rest: i64 = v;
     let mut i: i32 = 0i32;
     loop {
@@ -515,7 +515,7 @@ pub fn fixed_bytes(mut v: i64, mut width: i32) -> crate::std_core_bytes::Bytes {
         rest = i64::wrapping_div(i64::wrapping_sub(rest, low), 256i64);
         i = i32::wrapping_add(i, 1i32);
     }
-    let mut back: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut back: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut j: i32 = i32::wrapping_sub(width, 1i32);
     loop {
         if !((j >= 0i32)) {

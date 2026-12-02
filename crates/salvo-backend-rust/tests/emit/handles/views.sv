@@ -336,7 +336,7 @@ fn make(xs: Mut Array<Int>, ys: Mut Array<Int>, mk: (xs: Mut Array<Int>, ys: Mut
 }
 
 fn main() -> None {
-    //~ emits: crate::make(&mut vec![1i32], &mut vec![2i32], &mut |__a0_: &mut [i32], __a1_: &mut [i32]| crate::pair_up(&mut *__a0_, &mut *__a1_));
+    //~ emits: crate::make(&mut crate::lent::SalvoArray(vec![1i32]), &mut crate::lent::SalvoArray(vec![2i32]), &mut |__a0_: &mut [i32], __a1_: &mut [i32]| crate::pair_up(&mut *__a0_, &mut *__a1_));
     make(array_of(1), array_of(2), pair_up)
 }
 

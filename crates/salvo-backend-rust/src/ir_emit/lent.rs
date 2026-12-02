@@ -293,6 +293,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if mode == PassMode::Lent && copy_union(inst) {
             return (t, PassMode::Moved, Arrival::Plain);
         }
+        // [rs-array] An array arrives as the slice a kept array is.
+        let bound = match inst.strip_quals() {
+            Ty::Var(v) => self.f.render_subst.get(v).or_else(|| self.f.call_subst.get(v)).cloned().unwrap_or_else(|| inst.clone()),
+            _ => inst.clone(),
+        };
+        if matches!(bound.strip_quals(), Ty::Array(_)) && !is_proj(&bound) && !is_proj(inst) && mode != PassMode::Moved {
+            let u = self.unsized_ty(&bound);
+            return if mode == PassMode::LentMut { (format!("&mut {u}"), PassMode::LentMut, Arrival::Plain) } else { (format!("&{u}"), PassMode::Lent, Arrival::Plain) };
+        }
         if mode == PassMode::LentMut && !is_proj(inst) {
             return (format!("&mut {t}"), PassMode::LentMut, Arrival::Plain);
         }

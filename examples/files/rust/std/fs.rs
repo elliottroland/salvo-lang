@@ -444,7 +444,7 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
     };
     let mut opened__2_ = match opened { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     let mut s: crate::std_stream::InStream = opened__2_;
-    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(vec![]);
+    let mut buf: crate::std_core_bytes::Bytes = crate::std_core_bytes::mut_bytes(crate::lent::SalvoArray(vec![]));
     let mut filling: crate::unions::Union2<i64, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::fill_from(streams_, &s, &mut buf);
     if matches!(filling, crate::unions::Union2::U2(_)) {
         let mut filling__3_ = match filling { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
