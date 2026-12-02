@@ -319,6 +319,9 @@ is dead at the assignment (here it is not: `t` flows out of the `if`). The
 `is` binding can start as a borrow of the subject's payload and be shadowed
 by the owned value at the assignment.
 
+The generic shape, a local of a type variable seeded from a lent parameter
+and assigned only other lent values, is fixed (2026-12-02, §3.3).
+
 The shape `b = a` with `a` still live afterwards is **(D)**: `b` can borrow
 `a` only if nothing writes `a` while `b` is live. Find out whether the
 checker's links already say so; otherwise sharing needs a shared string
@@ -630,6 +633,15 @@ and 17 (a kept `Str` at a generic `&T` slot, copied with `to_string`) are
 gone: a kept `T` is `Ref<'_, T>`, so `pair<A | B, C>(u)` lends
 `Union2<Union2<&A, &B>, &C>` by moving the borrows, and `bigger::<String>(a,
 b, …)` takes the `&str`s as they are (run data `types/lent_generics.sv`).
+A generic answering a value it was lent (`pick<T>(a: T in ?r, b: T in ?r,
+c) -> T in ?r`, no locator) copied it with `Own::own` at each `return`, which
+at `T = A`, `A | B` or `Str` over owned locals cloned the struct, each arm or
+the string; it answers `crate::lent::Ref<'a_, T>` now, and the caller holds
+the borrow (2026-12-02, run data `types/lent_results.sv`). So does a generic
+local seeded from a lent parameter and assigned others (`let best = a`, then
+`best = b`): it holds the lent form, each value shortened to its lifetime
+(`Lent::shorten`), where it was `Own::own` at the `let` and at each
+assignment (case 6's generic shape).
 What class B still covers: the generic half of case 12, and std's generic
 bodies in case 10.
 

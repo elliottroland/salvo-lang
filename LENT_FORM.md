@@ -1,6 +1,6 @@
 # The lent form: kept generic values on Rust
 
-A design document (2026-11-29), being built: packages 1–4 and 7 are done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
+A design document (2026-11-29), being built: packages 1–5 and 7 are done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
 good. Let's proceed with them. If they become too cumbersome we can always evolve them later"; the
 backend already uses "view" for `[rs-view]`, so this is the **lent form**). It is the fix for the
 class-B cases of [IMPLICIT_CLONING.md](IMPLICIT_CLONING.md), and the user's rule behind it is: "if a
@@ -449,10 +449,10 @@ procedure:
 1. runtime and per-type impls, with byte-identical output apart from the
    added impls;
 2. signatures and bounds (**done** 2026-12-02, with 3);
-3. bodies (lend, convert, `own`, reborrow, `shorten`) (**done** 2026-12-02, except `shorten` and
-   the `-> T in x` result, below);
+3. bodies (lend, convert, `own`, reborrow, `shorten`) (**done** 2026-12-02; `shorten` and the
+   `-> T in x` result with package 5);
 4. fn types (question 6) (**done** 2026-12-02);
-5. host fns and glue regeneration;
+5. host fns and glue regeneration (**done** 2026-12-02, with the deferred lent results);
 6. the projection-binding cleanup;
 7. `SalvoArray` (question 7's decision) (**done** 2026-12-02).
 
@@ -588,3 +588,34 @@ and what packages 5 and 6 must know:
 - a writable run of a list bound to a `T` the callee holds only lent is spelled `T =
   SalvoArray<X>` (`&mut xs[a..b]` is its `Mut` form); otherwise the call is refused
   (`rs-lent:writable-run`). A read-only run keeps `T = &[X]`.
+
+**Package 5: done** (2026-12-02, with what packages 2–4 deferred; BACKEND_SPEC.rust.md [rs-lent]
+"Lent results", "`Lent::shorten`", "Parameters", "Host fns"). What it built, and what package 6 must
+know:
+- **Host fns.** The audit found every std host fn whose Salvo signature keeps a bare type variable
+  already lent by package 2 (map, set, sorted's key fns, list's `search_sorted_by`); the rest take
+  the value or a container of it. The private helpers behind the lending entry points keep `&T` (no
+  generic body calls them). `salvo platform generate` had nothing to regenerate. Run data: a generic
+  body hands its own lent value to `contains`, `contains_key` and `binary_search`'s host search.
+- **Lent results (case 3).** `ModuleEmitter::lent_result` (`ir_emit/lent.rs`, cached in
+  `Shared::lent_results`): a non-locator fn whose IR result is a bare `T` its slotted signature
+  writes `T in ?r`, with lent parameters on that slot, answers `crate::lent::Ref<'a_, T>`, those
+  parameters at `'a_`, when every `return` answers a lent value of `T` (a parameter, a local holding
+  one, a call of such a fn at `T`); otherwise it keeps the owned `T` (no refusal, no new copy). A
+  call (`lent_call_inst`) is held by a `let` as a kept parameter of the bound type
+  (`bind_kept_local`), passed raw to a slot keeping that type (`lent_call_arg`), and otherwise owned
+  at the call (`<X as Own>::own(call)`, the copy the callee made before). The `take_lent` flag
+  (`FnState`) says a value is wanted lent; `call()` now wraps `call_inner`. At `T = A`, `A | B`,
+  `Str` over owned locals the copies at each `return` are gone (run data `types/lent_results.sv`).
+- **`shorten`.** A call of a fn whose lent result has two or more sources shortens each lent value
+  it hands on, a held one or another call's answer (`FnState::shorten_lent`, `lend_to_var`,
+  `lent_call_arg`); a local bound and assigned only lent
+  values of a type variable (`lent_rebound_locals`) holds the lent form, every value shortened, where
+  it was `Own::own` at the `let` and each assignment (the prototype's "local `best`").
+- **`plain_kept_params`** now keeps a parameter `&T` only where it is handed to a fn value read out of
+  a struct with roots (a bundled struct's field) or to a plain callee parameter; with it empty every
+  test still passed, and the two parameters it held in the tests (`touch_twice`, `both`) are lent.
+- **Left:** a lent result over `T?`, a mixed `-> T in ?s | T`, or answering a fn value's result
+  (`h3`'s `return f(x)`) keeps the owned `T`; the last use of a `Mut` lent value still reborrows (a
+  move needs a liveness pass over loops, branches and captures; cosmetic). No golden or example
+  output changed (none declares such a fn).

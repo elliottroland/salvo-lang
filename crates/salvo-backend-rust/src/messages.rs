@@ -319,6 +319,21 @@ salvo_syntax::messages! {
          and `{name}` holds a generic value lent beside a plain borrow, which the backend cannot copy arm by \
          arm yet (the Kotlin backend runs it). Narrow `{name}` first, or capture a `copy` of it."
     );
+    /// A call answering a lent result (`-> T in ?r`) at a binding that carries
+    /// `Mut`, used where an owned value is wanted.
+    rs_lent_mut_result = "rs-lent:mut-result" (callee: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: `{callee}` answers a value it was lent, here a `{ty}`, and it is \
+         used where an owned value is wanted, so Rust would copy it, and a write through the copy or to the \
+         value it came from would miss the other (the Kotlin backend shares it). Use the answer where it \
+         is only read, or take a `copy` of it."
+    );
+    /// A call of a fn answering a lent result whose binding of the result's
+    /// variable is not known.
+    rs_lent_result_binding = "rs-lent:result-binding" (callee: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: `{callee}` answers a value it was lent, and the backend cannot tell \
+         what this call binds its type to, so it cannot spell the answer (the Kotlin backend runs it). Name \
+         the type arguments at the call."
+    );
     /// A writable run of a list (`slice(xs, a, b)` of a `Mut` list) bound to
     /// a type variable the callee does not hold only lent.
     rs_lent_writable_run = "rs-lent:writable-run" (callee: &dyn std::fmt::Display, var: &dyn std::fmt::Display) => format!(

@@ -127,6 +127,7 @@ fn run(
         keeps_fn_params: std::cell::RefCell::new(None),
         plain_kept: HashSet::new(),
         struct_lent: HashMap::new(),
+        lent_results: std::cell::RefCell::new(HashMap::new()),
         struct_lent_done: false,
         effect_lent: HashMap::new(),
         view_writes: HashSet::new(),
@@ -503,6 +504,10 @@ pub(crate) struct Shared<'p> {
     /// [rs-lent] Per struct: the type parameters its fn fields take in their
     /// lent forms, bounded `crate::lent::Lent` (`true`: `LentMut`).
     pub struct_lent: HashMap<String, BTreeMap<String, bool>>,
+    /// [rs-lent] Per fn: the variable its result is lent from and the
+    /// parameters it borrows (`ModuleEmitter::lent_result`), `None` for a fn
+    /// answering no lent result (and while one is being decided).
+    pub lent_results: std::cell::RefCell<HashMap<DeclId, Option<(String, Vec<String>)>>>,
     /// Whether `struct_lent` holds every struct's bounds yet.
     pub struct_lent_done: bool,
     /// [rs-lent] Per named type (by key): each type parameter of the effect

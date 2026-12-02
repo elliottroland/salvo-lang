@@ -853,8 +853,9 @@ the blanket rule:
   * **A kept `T` at `T = Str` is `&str`** ([rs-lent]: a kept `T` is
     `Ref<'_, T>`, and `Ref<'_, String>` is `&str`), so a `&str` argument at
     such a slot (a kept `Str` parameter passed to `bigger<T>(a: T, b: T)`, a
-    map key) is passed as it is, with no copy. A generic result `T` that is
-    a borrow (`-> T in xs`, still `&T`, LENT_FORM.md) is re-borrowed as
+    map key) is passed as it is, with no copy. A lent result (`-> T in ?r`,
+    [rs-lent] "Lent results") answers `Ref<'_, String>`, the `&str` itself.
+    A generic result `T` declared a borrow (`&T`) is re-borrowed as
     `&str` at the call (`String::as_str`, `.map(String::as_str)`, arm by
     arm, `.into_iter().map(String::as_str).collect()` for a `Vec`). At `T =
     Str in _` the lent form is the borrow itself (`Ref<'_, &str>` is
@@ -2868,11 +2869,12 @@ the blanket rule:
     `T?` `Option<Ref<'_, T>>`, a kept `T | S` the union of the arms' lent
     forms. Exceptions that stay `&T` (`lent::fn_params`): a variable the fn
     holds rooted or bundled-slotted ([rs-canbe-proj], [rs-root-bundle]), a
-    parameter handed as it is to a fn value the fn holds rather than was
-    handed (`plain_kept_params`, a fixpoint), a locator's anchor, and a
-    container a path walks. A parameter handed as it is to a fn value the
-    fn holds stays `&T` even now that a held fn type is lent (below): a
-    bundled struct's field is not.
+    parameter handed as it is to a fn value read out of a struct with roots
+    (a bundled struct's field, whose type keeps plain borrows;
+    `plain_kept_params`, a fixpoint through the callees' plain parameters),
+    a locator's anchor, and a container a path walks. One handed to any
+    other held fn value (a field of a struct without roots, a local) is
+    lent, since that fn type takes the lent forms (below).
   * A kept parameter that is a union of two or more lent arms names **one
     lifetime** for them (`x: Union3<Ref<'u0_, T>, Ref<'u0_, S>, Ref<'u0_,
     U>>`): a lent form is invariant in its lifetime, and regrouping the arms
@@ -2919,6 +2921,38 @@ the blanket rule:
     mutably (`Mut T | Mut S`) is reborrowed arm by arm at every call
     (`match &mut x { U1(__v_) => U1(<T as LentMut>::reborrow(__v_)), … }`),
     and a handler member taking one rebinds it `mut`. Nothing is copied.
+  * **Lent results** (2026-12-02, LENT_FORM.md prototype case 3): a fn
+    answering a value it was lent, no locator (`fn pick<T>(a: T in ?r, b: T
+    in ?r, first: Bool) -> T in ?r`), answers `crate::lent::Ref<'a_, T>`,
+    the lent parameters the result's slots borrow at `'a_`
+    (`ModuleEmitter::lent_result`), and returns them as they are. Only where
+    every `return` answers a lent parameter of `T`, a local holding one, or
+    a call answering such a result at `T`; a fn answering anything else (a
+    fn value's result, `-> T in ?s | T`) keeps an owned `T`, `Own::own` of
+    the lent value, as before. The caller holds the answer as a kept
+    parameter of the bound type is held (`let q = pick(x, y, c)` at `T = A`
+    is `&A`, at `A | B` `Union2<&A, &B>`, at `Str` `&str`, at its own `T` a
+    `Ref<'_, T>`; `bind_kept_local`), hands it as it is to a slot keeping
+    that type (`show(pick(k, l, c))`), and copies it only where an owned
+    value is wanted (`add(list, pick(x, y, c))` is `<A as
+    crate::lent::Own>::own(pick::<A>(…))`, the copy the callee used to make;
+    so does a fn value of it where a fn answering an owned value is wanted).
+    A binding to a projection or a `Copy` scalar is the value itself, as
+    before. A copy at a binding carrying `Mut` (`T = Mut A` over writable
+    locals, the answer written) is refused, `rs-lent:mut-result`: Kotlin's
+    answer is the value itself, so a write through the copy or to its source
+    would miss the other (it was copied silently before). A call whose
+    binding of the result's variable cannot be found is refused,
+    `rs-lent:result-binding`.
+  * **`Lent::shorten`** (decision 4): a lent form is invariant in its
+    lifetime, and each kept parameter has its own. A call of a fn whose lent
+    result borrows two or more parameters (one `'a_`) shortens each lent
+    value it hands them (`pick::<T>(<T as crate::lent::Lent>::shorten(a),
+    <T as crate::lent::Lent>::shorten(b), c)`, a call's answer among them),
+    and a local bound and assigned only lent values of a type variable (`let
+    best = a`, then `best = b` or `best = id(b)`; `lent_rebound_locals`)
+    holds the lent form, each value shortened to its lifetime, where it was
+    an owned copy.
   * **Bodies.** A lent parameter is stored as its lent form (`storage_ty`),
     passed on unchanged (`Ref` is `Copy`; another name for it, `let y = x`,
     is the `Ref` again), and a `Mut` one reborrowed at every use (`<T as
@@ -2932,16 +2966,24 @@ the blanket rule:
     of the place a later argument writes is refused or hoisted as for `&T`.
   * **Host fns** in `lib/platform/std/core/{list,map,set,sorted}.rs` take the
     lent forms where generic code lends to them: `HashFn`/`EqFn`/`CmpFn` take
-    `Ref<'_, K>`, key parameters are `Ref<'_, K>`, and the canonical maps go
-    through the `*_by` entry points with native comparisons. `deque.rs` takes
-    no kept type-variable parameter, so it is unchanged.
-  * **Not yet** (LENT_FORM.md): a generic result `-> T in x` that is no
-    locator still answers `T` (an owned value, `Own::own` of the lent
-    argument; at every binding seen it is a borrow or a position, so the
-    copy is of a reference), not `Ref<'a_, T>`; `Lent::shorten` is not
-    emitted (no binding needed it); the host fns (package 5), the
-    projection-binding cleanup (6). `tests/lent_tests.rs`
-    still drives the trait over an emitted program.
+    `Ref<'_, K>`, key parameters are `Ref<'_, K>` (map `get`, `get_present`,
+    `remove`, `contains_key`; set `contains`, `remove`; sorted `contains`,
+    `remove_elem`, `get`, `remove_key`, `contains_key`; list
+    `search_sorted_by`), and the canonical maps go through the `*_by` entry
+    points with native comparisons. Those are every std host fn whose Salvo
+    signature keeps a bare type variable (audited 2026-12-02): the others
+    take it by value (`add`, `put`, `replace`, `insert_sorted_by`, `slot_of`,
+    `erase`) or keep only a container of it (`&Vec<T>`, `&Deque<T>`, as a
+    kept `List` is). Private helpers keep `&T` behind a lending adapter at
+    the boundary (`merge_sort`, `lower_bound`, `find_by`, `store_by`,
+    `put_by`, `bisect_by`, `sorted_*_by`; the runtime's `salvo_sort_by`, which
+    `sort_in_place` hands lending closures): no generic body calls them.
+    `deque.rs` takes no kept type-variable parameter, so it is unchanged.
+  * **Not yet** (LENT_FORM.md): a lent result over `T?` (`-> (T in ?r)?`),
+    a mixed one (`-> T in ?s | T`) and one answering a fn value's result keep
+    the owned `T`; the last use of a `Mut` lent value reborrows rather than
+    moves (harmless); the projection-binding cleanup (package 6).
+    `tests/lent_tests.rs` still drives the trait over an emitted program.
   * `lent` is a reserved module name, like `unions`: a project module of
     that name is mounted as `lent_`, and a top-level `lent.sv` collides with
     the runtime file ([backend-derived-names]).

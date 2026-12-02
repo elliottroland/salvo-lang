@@ -1533,6 +1533,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let rooted = if recv.is_none() && !loc { self.rooted_vars(f) } else { Vec::new() };
         self.f.rooted_vars = self.plain_vars(f);
         let lt = if loc { None } else { self.ret_lifetime(&f.params, &f.ret, &f.borrows, recv.is_some() || !rooted.is_empty()) };
+        // [rs-lent] A result lent from kept parameters answers their lent
+        // form, at their lifetime.
+        let lent_ret = if loc || recv.is_some() { None } else { self.lent_result(f) };
+        let lt = match &lent_ret {
+            Some((_, sources)) if lt.is_none() => Some(("'a_".to_string(), sources.clone())),
+            _ => lt,
+        };
         if lt.is_some() {
             tps.insert(0, "'a_".to_string());
         }
@@ -1796,9 +1803,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let vt = if f.ret.is_none_ty() { "()".to_string() } else { self.ty(&f.ret) };
                     format!(" -> std::ops::ControlFlow<{mt}, {vt}>")
                 }
+                None if lent_ret.is_some() => {
+                    let t = self.ty(&f.ret);
+                    format!(" -> crate::lent::Ref<'a_, {t}>")
+                }
                 None => self.ret_ty(&f.ret),
             },
         };
+        self.f.lent_ret = lent_ret.is_some();
         self.f.throws = if loc { None } else { f.throws.clone() };
         self.f.lt = None;
         self.f.ret = Some(f.ret.clone());
@@ -1821,6 +1833,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let Some(b) = &f.body else { return String::new() };
         let _ = is_main;
+        self.f.lent_rebound = self.lent_rebound_locals(b, &params);
         self.begin_writes(f);
         let mut body = self.fn_body(b, indent + 1);
         // [rs-proj-position] Every local read after a change to one of its

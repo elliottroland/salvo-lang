@@ -159,6 +159,82 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — Lent results, `Lent::shorten`, and std's hosts in the lent form (LENT_FORM.md package 5 and what packages 2–4 deferred; [rs-lent] [rs-str-borrow])
+
+**What was decided.** Nothing new for the language: the package builds LENT_FORM.md's case 3 and
+decision 4 as approved. The agent's calls, within the brief: a fn answers a lent result only when
+every `return` answers a lent value of `T` (a lent parameter, a local holding one, a call answering a
+lent result at `T`); any other body keeps today's owned `T` rather than being refused, since those
+bodies (`h3`'s `return f(x)`, the mixed `-> T in ?s | T`) ran before and their copy is not new; a lent
+call where an owned value is wanted is copied at the call (`<X as Own>::own(call)`), the copy the
+callee made before, so no clone is added; `shorten` is spelled at calls of a fn whose lent result
+borrows two or more parameters and for reassigned locals, not at every read; the last use of a `Mut`
+lent value still reborrows (a move needs a liveness pass; recorded).
+
+**What it built** (Rust emitter only):
+- **Host fns (point 1).** The audit of `lib/platform/std/**/*.rs` found every host fn whose Salvo
+  signature keeps a bare type variable already lent (package 2: map, set and sorted's key fns,
+  list's `search_sorted_by`, every `cmp`/`eq`/`hash` fn type `Ref<'_, K>`); the rest take the value
+  or a container. Private helpers behind the lending entry points keep `&T` (no generic body calls
+  them). Nothing to regenerate (`salvo platform generate` in `lib/`).
+- **Lent results (point 2).** `ModuleEmitter::lent_result` (cached in `Shared::lent_results`, `None`
+  while being decided so a recursive fn terminates): a non-locator fn whose IR result is a bare `T`
+  and whose slotted signature writes `T in ?r` over lent parameters answers `crate::lent::Ref<'a_,
+  T>`, those parameters at `'a_`, returning them as they are (`FnState::take_lent`). A call
+  (`lent_call_inst`, the binding after `slot_reps`) is held by a `let` as a kept parameter of the
+  bound type (`bind_kept_local`: `&A`, `Union2<&A, &B>`, `&str`, a caller's `Ref<'_, T>`), handed
+  raw to a slot keeping that type (`lent_call_arg`), and owned at the call elsewhere; `call()` now
+  wraps `call_inner` to do that. A binding to a projection or a scalar is the value itself, as before.
+- **`Lent::shorten` (point 3).** `FnState::shorten_lent` shortens each held lent value handed to a
+  callee whose lent result has two or more sources (`lend_to_var`); `lent_rebound_locals` finds the
+  locals bound and assigned only lent values of a type variable, held as the lent form with every
+  value shortened (`let mut best = <T as crate::lent::Lent>::shorten(a)`), where each was
+  `Own::own`.
+- **`plain_kept_params` (point 5)** keeps a parameter `&T` only where it is handed to a fn value read
+  out of a struct with roots (a bundled struct's field) or to a plain callee parameter. Emptied
+  entirely, every test still passed; the two parameters it held in the tests (`touch_twice`'s `x`,
+  `both`'s `x`, `y` in `types/lent_fn_types.sv`) are now `Mut<'_, T>` / `Ref<'_, T>`.
+
+**What fell out of building it.**
+- The IR erases a free slot over a variable (`T in ?r` is `T` in the fn's IR signature): the
+  slotted signature (`Shared::slotted.of_fn`) is what says the result is lent.
+- At `T = A`, `A | B` and `Str` over owned locals, `pick` cloned the struct, each arm, or the string
+  at every `return` (`Own::own`); `lmeasure`-style bodies at their own `T` copied the same way. All
+  gone. A lent value of one lifetime handed to `pick` beside another fails rustc without `shorten`
+  (`argument requires that '1 must outlive '2`), as the prototype's constraint 3 said.
+- A program whose user struct with roots holds a `(x: T) -> Str` field and is called with a kept
+  `T` (tried for point 5) fails rustc for another reason (the closure's `T` is bound `&Player`
+  where the struct's is `Player`), with the previous `plain_kept_params` rule too: recorded in
+  ROADMAP §0cg with its repro.
+- **A pre-existing silent divergence, found in review.** At `T = Mut A` over writable locals
+  (`let q = pick(x, y, true)`), the old callee's `Own::own` gave `q` a copy: Rust printed the
+  value before a later `x.n = 2` and lost a write through `q`, where Kotlin's `q` is `x`. Now `q`
+  is a borrow when only read (and rustc refuses a write to `x` while it lives, E0506, recorded in
+  ROADMAP §0cg); a copy at a binding carrying `Mut` is refused, `rs-lent:mut-result` (new), and a
+  call whose binding cannot be found, `rs-lent:result-binding` (new).
+- Review found two shapes the first cut broke (both now in the tests): a lent-result fn used as a fn
+  value, whose forwarding call carries no type arguments (`lent_call_inst` binds them from the
+  arguments, as `call_inner` does, so the answer is owned there), and one source's answer meeting
+  another lifetime (`best = id(b)`, `pick(id(a), b, c)`), which is shortened too. The decision is
+  read with the callee's own slots, so it does not depend on which caller asks first, and a
+  lambda's `return`s are its own.
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_results.sv` (7 programs, both backends:
+`pick` at a struct, a union and `Str` over owned locals, read, passed on and kept by a list; over
+list elements and a user locator `head` at the three; inside generic bodies (`outer`, `measure`);
+the shortened local `best`; a generic body handing its lent value to `contains`, `contains_key`
+and `binary_search`'s host search; `pick` as a fn value, one source's answer shortened, callers
+declared first, a lambda inside a lent-result fn; `pick` at `T = Mut A`, only read). Emit data `crates/salvo-backend-rust/tests/emit/functions/
+lent_results.sv` (5 programs: the `Ref<'a_, T>` signature and returns with `!emits: clone()`, the
+caller's borrow, the copy at an owning slot, the `shorten`s, one source's answer shortened and a
+fn value's copy, the `rs-lent:mut-result` refusal) and `lent_fn_types.sv` +1 (a parameter
+handed to a field's fn value stays lent). No golden, example or host glue changed: the lines spelling a copy (`.clone()`, `Own>::own`,
+`.to_string()`, `.cloned()`, `to_vec()`) in `examples/*/rust`, the snapshots and `lib/platform` are
+399 before and after. 834 under `cargo nextest`, 832 green and the two docs tests red only on
+the user's uncommitted `docs/language` draft; warm run 5m22 (315s of tests), over the ~1m30 budget
+because the Rust emitter changed, so every Rust toolchain stamp missed. `modules/aws/check.sh` passes
+(nothing there changed).
+
 ### 2026-12-02 — Lend effect members and writable runs without copies (the lent form's open defects; [rs-lent] [rs-array] [rs-effects] [rs-opt-borrow])
 
 **What was decided.** Nothing new: the package fixes the three defects ROADMAP §0cg recorded from the
@@ -57972,7 +58048,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

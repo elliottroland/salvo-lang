@@ -667,25 +667,42 @@ packages, the last giving `Array` its own Rust type, `SalvoArray`.
   `crate::lent::Own`; kept type-variable parameters, implicits and fn-typed parameters in the lent
   forms; bodies and call sites lending without copies (`pair<A | B, C>(u)` from a lent or owned
   `A | B | C` regroups the borrows; run data `types/lent_generics.sv`).
-- **Left from packages 2–3** (LENT_FORM.md "Packages 2 and 3: done"):
-  - a generic result `-> T in x` that is no locator answers an owned `T` (`Own::own` of the lent
-    argument, a copy of a reference at every binding seen) where the design has `Ref<'a_, T>`;
-  - `Lent::shorten` is never emitted (nothing needed it yet);
-  - every use of a `Mut` lent value reborrows, the last one too (a move would do);
+- **Package 5 is done** (2026-12-02, [rs-lent] "Lent results", "`Lent::shorten`", "Host fns"),
+  with what packages 2–4 left: a non-locator result `-> T in ?r` answers `Ref<'a_, T>` and the
+  caller holds the borrow; `Lent::shorten` is emitted at calls sharing a lifetime and for a local
+  seeded from a parameter and reassigned; `plain_kept_params` is kept only for a bundled struct's
+  field (run data `types/lent_results.sv`). Left from it:
+  - a lent result over `T?` (`-> (T in ?r)?`), a mixed one (`-> T in ?s | T`) and one answering a
+    fn value's result (`return f(x)`) keep the owned `T` (`Own::own` of the lent value, a copy of a
+    reference at every binding seen, a clone at an owned binding);
+  - every use of a `Mut` lent value reborrows, the last one too (a move needs a liveness pass;
+    harmless).
+  - *Open defect (found 2026-12-02 in review; silently wrong before package 5, now a rustc
+    error):* a lent result's source written while the answer is live fails rustc E0506: `let x =
+    Mut A { n: 1 }`, `let q = pick(x, y, true)`, `x.n = 2`, `println("${q.n}")` (Kotlin prints `2`;
+    Rust printed `1` from a copy before). Rust needs the answer as a position here, as
+    [rs-generic-proj] makes one for a writable binding; written through itself (`q.n = 7`) it is
+    refused, `rs-lent:mut-result`.
+  - *Open defect (found 2026-12-02, older than package 5: the same with the previous
+    `plain_kept_params`):* a user adaptor struct with roots holding a fn field over a kept `T`,
+    called through a generic fn with a kept `T`, fails rustc (E0631, E0308): `struct Swapping<It, T,
+    U, [E]>(i, e, u)` (as in run data `iteration/rooted_adaptors.sv`) plus a field `label: (x: T)
+    [E] -> Str`, `fn name_of<…>(s: Swapping<It, T, U, [E]>(?i, ?e, ?u), x: T) [E] -> Str => s, x
+    { let l = s.label; return l(x) }`, called `name_of(swapping(iter(squad), (q) -> get(bench, q.hp)
+    ?: q, (p) -> p.name), p0)`: the call binds `T = &Player` where the adaptor's `label` closure
+    takes `&Player` as `T = Player` would. Kotlin runs it (prints `a`).
 - **Package 4 is done** (2026-12-02, [rs-lent] "Fn types"): a fn type's kept parameter is its lent
   form at every position (stored, owned, local, concrete kept unions), structs bound the variables
   their fn fields lend, and the open defect recorded here (a fn-typed parameter over a union of type
   variables forwarded into a slot bound to a union, `outer<T, S, U>` → `pair<T | S, U>`) runs (run
-  data `types/lent_fn_types.sv`). Left from it: a parameter handed as it is to a held fn value stays
-  `&T` (`plain_kept_params`; no copy, but no longer needed except for a bundled struct's fields).
+  data `types/lent_fn_types.sv`).
 - *(The open defects packages 4 and 7 recorded here, an effect member over a union of its
   variables, an effect member taking `Mut T`, and a writable run bound to a type variable, are
   fixed: COMPLETED.md, 2026-12-02, "Lend effect members and writable runs without copies".)*
 - **Package 7 is done** (2026-12-02, [rs-array]): `Array<T>` is `crate::lent::SalvoArray<T>`, lent
   as `&[T]` / `&mut [T]`, so a generic at `T = Array<X>` lends a kept array, an owned one and a
   variadic tail without copying (run data `types/lent_arrays.sv`).
-- Next: packages 5 and 6 as LENT_FORM.md lists them (5's host
-  fns are partly done: `map`, `set`, `sorted`, `list`'s sorting entry points).
+- Next: package 6 (the projection-binding cleanup) as LENT_FORM.md lists it.
 
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)
 

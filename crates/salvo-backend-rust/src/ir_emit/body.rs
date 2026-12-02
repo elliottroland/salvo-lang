@@ -203,6 +203,22 @@ pub(crate) struct FnState {
     pub cur_let: Option<u32>,
     /// Rendering a value the fn returns.
     pub in_return: bool,
+    /// [rs-lent] The fn answers a lent result (`Ref<'a_, T>`,
+    /// `ModuleEmitter::lent_result`).
+    pub lent_ret: bool,
+    /// [rs-lent] The value being rendered is wanted in its lent form: a lent
+    /// value is passed on as it is, not copied, and a call answering a lent
+    /// result is not owned. Cleared below a call and a statement.
+    pub take_lent: bool,
+    /// [rs-lent] `take_lent` handed to the call being rendered.
+    pub call_take_lent: bool,
+    /// [rs-lent] Locals bound and assigned only lent values of a type
+    /// variable (`ModuleEmitter::lent_rebound_locals`): held as the lent form.
+    pub lent_rebound: HashSet<String>,
+    /// [rs-lent] The call being rendered takes several lent parameters at
+    /// one lifetime: a lent value handed to one is shortened
+    /// (`Lent::shorten`).
+    pub shorten_lent: bool,
     /// [rs-loop-temp] Inside a loop whose body assigns a projection local
     /// declared outside it.
     pub loop_keeps_outer: bool,
@@ -1883,6 +1899,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn stmt(&mut self, s: &Stmt, indent: usize) -> String {
+        // [rs-lent] A statement's values are its own: a lent form wanted
+        // around it is not wanted inside.
+        let take = std::mem::take(&mut self.f.take_lent);
+        let out = self.stmt_inner(s, indent);
+        self.f.take_lent = take;
+        out
+    }
+
+    fn stmt_inner(&mut self, s: &Stmt, indent: usize) -> String {
         let pad = Self::pad(indent);
         match s {
             Stmt::Loop { body, .. } => {
@@ -2031,6 +2056,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_mut_field_shared_borrow(&rs_local(&place.root.0)));
                     return String::new();
                 }
+                // [rs-lent] A local holding a lent value takes another.
+                if place.steps.is_empty() && self.f.lent_rebound.contains(&place.root.0) && self.f.tys.get(&place.root.0).is_some_and(super::is_lent) {
+                    if let Some((code, _)) = self.lent_rebound_value(value, indent) {
+                        return format!("{pad}{} = {code};\n", rs_local(&place.root.0));
+                    }
+                }
                 // [rs-view] An element of a list of views written: its root.
                 let text = rs_local(&place.root.0);
                 if !place.steps.is_empty() && self.f.views.contains_key(&text) && self.s.view_in(&value.ty).is_some() {
@@ -2071,6 +2102,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Stmt::Return(Some(e), _) if self.f.loc.is_some() => {
                 let opt = self.f.loc.as_ref().is_some_and(|(_, o)| *o);
                 let code = self.loc_expr(e, opt, indent);
+                format!("{pad}return {code};\n")
+            }
+            // [rs-lent] A lent result is answered as it was lent.
+            Stmt::Return(Some(e), _) if self.f.lent_ret => {
+                self.f.take_lent = true;
+                let code = self.value(e, indent);
+                self.f.take_lent = false;
                 format!("{pad}return {code};\n")
             }
             Stmt::Return(Some(e), _) => {
@@ -2446,6 +2484,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         return format!("{pad}let mut {n}{annot} = {code};\n");
                     }
                 }
+            }
+        }
+        // [rs-lent] A local assigned again holds a lent value as it is,
+        // each value shortened to the local's lifetime.
+        if self.f.lent_rebound.contains(&local.0) && !self.f.captured.contains(&local.0) && !is_mut(ty) {
+            if let Some((code, lt)) = self.lent_rebound_value(value, indent) {
+                self.f.tys.insert(local.0.clone(), lt);
+                self.f.kinds.insert(local.0.clone(), Kind::Owned);
+                return format!("{pad}let mut {n} = {code};\n");
+            }
+        }
+        // [rs-lent] A call answering a lent result is held as it answers, as
+        // a kept parameter of the type it lends is (`&A`, `Union2<&A, &B>`,
+        // `&str`, a `Ref<'_, T>`): passed on as it is, copied where an owned
+        // value is wanted.
+        let call_value = match &value.kind {
+            ExprKind::DropMut { value } => value.as_ref(),
+            _ => value,
+        };
+        if let Some(inst) = self.lent_call_inst(call_value) {
+            let l = &local.0;
+            let written = self.f.lent_mut.contains(l) || self.f.writes.contains(l) || self.f.written_through.contains(l);
+            let held = !is_proj(&inst) && !is_copy_ty(&inst) && !self.s.holds_proj(&inst) && !matches!(self.s.unalias(&inst).strip_quals(), Ty::Fn { .. });
+            if held && !written && !self.f.assigned.contains(l) && !self.f.captured.contains(l) {
+                self.f.take_lent = true;
+                let code = self.value(call_value, indent);
+                self.f.take_lent = false;
+                self.bind_kept_local(l, &inst);
+                return format!("{pad}let mut {n} = {code};\n");
             }
         }
         // [rs-lent] Another name for a read-only lent value is the lent value
@@ -3287,8 +3354,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 if let Some(lt) = self.lent_storage(e).filter(|_| bare) {
                     // [rs-lent] A lent value read where an owned one is
-                    // wanted: its copy, as `copy` makes.
-                    self.own_lent(&text, &lt, &place.root.0, false)
+                    // wanted: its copy, as `copy` makes; where its lent form
+                    // is, itself.
+                    if self.f.take_lent && !is_mut(&lt) {
+                        text
+                    } else {
+                        self.own_lent(&text, &lt, &place.root.0, false)
+                    }
                 } else if (*consume || self.uncloneable(&e.ty)) && kind == Kind::Owned && !self.through_ref(place) {
                     text
                 } else if *consume && kind == Kind::SelfField && bare {
@@ -3341,7 +3413,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         self.error(messages::rs_iter_place_unsupported());
                     }
                 }
-                self.call(e, target, type_args, args, indent)
+                // [rs-lent] The arguments are wanted as their slots say.
+                let take = std::mem::take(&mut self.f.take_lent);
+                self.f.call_take_lent = take;
+                let code = self.call(e, target, type_args, args, indent);
+                self.f.take_lent = take;
+                code
             }
             ExprKind::MemberCall { instance, member, args, type_args, .. } => {
                 let inst = self.raw(instance, indent);
@@ -5572,6 +5649,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         // [rs-lent] A kept type variable's slot: the argument's lent form.
+        // A call answering a lent result of the slot's type is that already.
+        // A plain `&T` over a variable (a rooted or bundled one) or a union
+        // kept whole takes no lent form.
+        let kept_plain = p.mode == PassMode::Lent && !super::has_type_var(&p.ty) && !matches!(salvo_core::types::spread_union_quals(&p.ty), Ty::Union(_));
+        if p.mode != PassMode::LentMut && (kept_plain || super::is_lent(&p.ty) || super::is_borrowed_union(&p.ty)) {
+            let slot = super::decls::subst_ty(&Self::unlent(&p.ty), &self.f.call_subst);
+            let slot = super::lent::unlent_arms(&slot);
+            if let Some(code) = self.lent_call_arg(a, &slot, indent) {
+                return code;
+            }
+        }
         if super::is_lent(&p.ty) {
             return self.lent_arg(a, p, fn_pos, indent);
         }
@@ -6367,6 +6455,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             self.f.ref_handles.remove(&p.local.0);
         }
         let saved_ret = self.f.ret.replace(ret.clone());
+        // [rs-lent] A lambda answers its own result, never the fn's lent one.
+        let saved_lent_ret = (std::mem::take(&mut self.f.lent_ret), std::mem::take(&mut self.f.take_lent));
         // [rs-throw-controlflow] A closure throws only where its slot's fn
         // type says it may: it answers a `ControlFlow`, as a named fn that
         // may throw does, and a throw in it leaves it with `Break`.
@@ -6702,6 +6792,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.kept_closure = saved_kept;
         self.f.walk_args = saved_wa;
         self.f.ret = saved_ret;
+        (self.f.lent_ret, self.f.take_lent) = saved_lent_ret;
         self.f.ret_lt = saved_lt;
         self.f.throws = saved_throws;
         self.f.tries = saved_tries;
@@ -7339,6 +7430,41 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     pub(crate) fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let take_lent = std::mem::take(&mut self.f.call_take_lent);
+        // [rs-lent] A callee answering a result lent from several parameters
+        // takes them at one lifetime: each lent value is shortened to it.
+        let shared = matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).and_then(|f| self.lent_result(f)).is_some_and(|(_, s)| s.len() > 1));
+        let saved_shorten = std::mem::replace(&mut self.f.shorten_lent, shared);
+        let code = self.call_inner(e, target, type_args, args, indent);
+        self.f.shorten_lent = saved_shorten;
+        // [rs-lent] A call answering a lent result (`Ref<'_, X>`) where an
+        // owned `X` is wanted: its copy, the one the callee made before it
+        // answered the lent form. A borrow or a scalar is its own copy.
+        match self.lent_call_inst(e) {
+            Some(inst) if !take_lent && !is_proj(&inst) && !is_copy_ty(&inst) => {
+                // A copy of a writable value would part from it: Kotlin's
+                // answer is the value itself.
+                if super::decls::ty_carries_mut(&inst) {
+                    let name = match target {
+                        FnRef::Decl(id) => id.name().to_string(),
+                        FnRef::Local(l) => l.0.clone(),
+                    };
+                    self.error(messages::rs_lent_mut_result(&name, &inst));
+                }
+                let t = self.ty(&inst);
+                format!("<{t} as crate::lent::Own>::own({code})")
+            }
+            None if matches!(target, FnRef::Decl(id) if self.s.fn_decl(id).is_some_and(|f| self.lent_result(f).is_some())) => {
+                if let FnRef::Decl(id) = target {
+                    self.error(messages::rs_lent_result_binding(&id.name()));
+                }
+                code
+            }
+            _ => code,
+        }
+    }
+
+    fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         // [proj-root-slot] A variable under one of the callee's slots is
         // bound to the projection the slot bound.
         let reps = match (&e.kind, target) {
@@ -8491,7 +8617,7 @@ fn lit_code(l: &Lit) -> String {
 /// at a `Mut ListIter<Str in _>` binds `T` to `Str in _`, and `T in _` at
 /// a `Str in _` binds it to `Str` (the parameter's own qualifiers are not
 /// the variable's).
-fn call_subst_of(f: &salvo_core::ir::FnDecl, type_args: &[Ty], args: &[Expr]) -> HashMap<String, Ty> {
+pub(crate) fn call_subst_of(f: &salvo_core::ir::FnDecl, type_args: &[Ty], args: &[Expr]) -> HashMap<String, Ty> {
     if !type_args.is_empty() {
         if type_args.len() != f.type_params.len() {
             return HashMap::new();

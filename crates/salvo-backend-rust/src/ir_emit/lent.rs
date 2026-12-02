@@ -13,10 +13,12 @@ use super::decls::FnPos;
 use super::{is_copy_ty, is_lent, is_mut, is_proj, ModuleEmitter};
 
 /// [rs-lent] The kept type-variable parameters (by fn and index) that stay
-/// plain borrows (`&T`): a fn hands one, as it is, to a fn value it holds
-/// rather than was handed (a field's, a let's), whose type takes `&T`
-/// (a kept fn value is no lent form, [rs-fn-field]), or to a callee's
-/// parameter that is plain itself. A fixpoint over every fn's body.
+/// plain borrows (`&T`): a fn hands one, as it is, to a fn value it reads
+/// out of a struct with roots (a bundled struct's field, whose type keeps
+/// plain borrows, [rs-root-bundle]), or to a callee's parameter that is
+/// plain itself. Every other held fn value's type takes the lent forms
+/// ([rs-lent] "Fn types"), so a parameter handed to one stays lent. A
+/// fixpoint over every fn's body.
 pub(crate) fn plain_kept_params(decls: &HashMap<DeclId, &Decl>) -> HashSet<(DeclId, usize)> {
     let fns: Vec<&salvo_core::ir::FnDecl> = decls.values().filter_map(|d| if let Decl::Fn(f) = d { Some(f) } else { None }).filter(|f| f.body.is_some()).collect();
     let mut plain: HashSet<(DeclId, usize)> = HashSet::new();
@@ -35,25 +37,38 @@ pub(crate) fn plain_kept_params(decls: &HashMap<DeclId, &Decl>) -> HashSet<(Decl
                 continue;
             }
             let params: HashSet<&str> = f.params.iter().map(|p| p.local.0.as_str()).collect();
+            let mut types: HashMap<&str, &Ty> = f.params.iter().map(|p| (p.local.0.as_str(), &p.ty)).collect();
             let mut lambdas: HashSet<String> = HashSet::new();
+            let mut fields: HashMap<String, String> = HashMap::new();
             super::body::walk_block(
                 body,
                 &mut |st| {
-                    if let Stmt::Let { local, value, .. } = st {
-                        if matches!(super::body::peel_wrappers(value).kind, ExprKind::Lambda { .. }) {
-                            lambdas.insert(local.0.clone());
+                    if let Stmt::Let { local, value, ty, .. } = st {
+                        types.insert(local.0.as_str(), ty);
+                        match &super::body::peel_wrappers(value).kind {
+                            ExprKind::Lambda { .. } => {
+                                lambdas.insert(local.0.clone());
+                            }
+                            ExprKind::Read { place, .. } if !place.steps.is_empty() => {
+                                fields.insert(local.0.clone(), place.root.0.clone());
+                            }
+                            _ => {}
                         }
                     }
                 },
                 &mut |_| {},
             );
+            // A fn value read out of a struct with roots: a bundled
+            // struct's field, whose type keeps plain borrows
+            // ([rs-root-bundle]). Every other held fn value's type lends.
+            let bundled_field = |l: &str| fields.get(l).and_then(|root| types.get(root.as_str())).is_some_and(|t| matches!(t.strip_quals(), Ty::Named { roots, .. } if !roots.is_empty()));
             let mut hits: Vec<usize> = Vec::new();
             super::body::walk_block(body, &mut |_| {}, &mut |e| {
                 let ExprKind::Call { target, args, .. } = &e.kind else { return };
                 for (j, a) in args.iter().enumerate() {
                     let Some(&i) = bare(super::body::peel_wrappers(a)).and_then(|r| kept.get(r.0.as_str())) else { continue };
                     let held = match target {
-                        FnRef::Local(l) => !params.contains(l.0.as_str()) && !lambdas.contains(&l.0),
+                        FnRef::Local(l) => !params.contains(l.0.as_str()) && !lambdas.contains(&l.0) && bundled_field(&l.0),
                         FnRef::Decl(id) => plain.contains(&(id.clone(), j)),
                     };
                     if held {
@@ -450,6 +465,276 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.s.fn_params_plain(f, &plain)
     }
 
+    /// [rs-lent] A fn answering a kept `T` it was lent, no locator (`fn
+    /// pick<T>(a: T in ?r, b: T in ?r) -> T in ?r`): the variable and the
+    /// lent parameters the result's slots borrow. It answers
+    /// `crate::lent::Ref<'a_, T>`, those parameters at `'a_`. Only where
+    /// every answer is spelled so: a lent parameter of `T`, a binding of
+    /// one, or a call of such a fn at `T`; a fn answering anything else
+    /// (a fn value's result, a computed value) keeps an owned `T`.
+    pub(crate) fn lent_result(&self, f: &salvo_core::ir::FnDecl) -> Option<(String, Vec<String>)> {
+        if let Some(r) = self.s.lent_results.borrow().get(&f.id) {
+            return r.clone();
+        }
+        // A fn answering its own call decides on `None` first.
+        self.s.lent_results.borrow_mut().insert(f.id.clone(), None);
+        let r = self.lent_result_of(f);
+        self.s.lent_results.borrow_mut().insert(f.id.clone(), r.clone());
+        r
+    }
+
+    fn lent_result_of(&self, f: &salvo_core::ir::FnDecl) -> Option<(String, Vec<String>)> {
+        if f.kind != salvo_core::ir::FnKind::Plain || f.throws.is_some() || self.s.is_locator(f) || self.s.ast_fn(&f.id).is_none_or(|af| af.intrinsic) {
+            return None;
+        }
+        let body = f.body.as_ref()?;
+        let Ty::Var(v) = &f.ret else { return None };
+        if !f.type_params.iter().any(|t| &t.name == v && !t.effect) {
+            return None;
+        }
+        let sig = self.s.slotted.of_fn(f);
+        let Ty::Qualified { quals, .. } = sig.ret else { return None };
+        if is_mut(sig.ret) || !quals.iter().any(|q| q.name == "proj") {
+            return None;
+        }
+        let slots: Vec<Ty> = sig.ret.roots_of().into_iter().filter(|r| matches!(r, Ty::RootSlot(_))).collect();
+        if slots.is_empty() {
+            return None;
+        }
+        let ps = self.fn_params(f);
+        let declared = f.effect_params..f.params.len().saturating_sub(f.implicit_params);
+        let lent_var = |p: &Param| is_lent(&p.ty) && !is_mut(&p.ty) && matches!(p.ty.strip_quals(), Ty::Var(x) if x == v);
+        let sources: Vec<String> = declared
+            .filter(|&i| ps.get(i).is_some_and(lent_var) && sig.params.get(i).is_some_and(|sp| sp.ty.roots_of().iter().any(|r| slots.contains(r))))
+            .map(|i| ps[i].local.0.clone())
+            .collect();
+        if sources.is_empty() {
+            return None;
+        }
+        // Every answer is a lent value of `T`: a lent parameter, a binding
+        // of a lent value, or a call answering one at `T`.
+        // A lambda's own `return`s answer the lambda; a local a lambda
+        // captures, or one that is assigned or writable, is held owned.
+        let mut lent: HashSet<String> = ps.iter().filter(|p| lent_var(p)).map(|p| p.local.0.clone()).collect();
+        let mut held_owned: HashSet<String> = HashSet::new();
+        let mut lets: Vec<(String, Expr)> = Vec::new();
+        let mut answers: Vec<&Expr> = Vec::new();
+        let mut lambda_answers: HashSet<usize> = HashSet::new();
+        let mut captured: HashSet<String> = HashSet::new();
+        super::body::walk_block(
+            body,
+            &mut |s| match s {
+                Stmt::Let { local, value, ty, .. } => {
+                    if is_mut(ty) {
+                        held_owned.insert(local.0.clone());
+                    }
+                    lets.push((local.0.clone(), value.clone()));
+                }
+                Stmt::Assign { place, .. } => {
+                    held_owned.insert(place.root.0.clone());
+                }
+                Stmt::Return(Some(e), _) => answers.push(e),
+                _ => {}
+            },
+            &mut |e| {
+                if let ExprKind::Lambda { body, captures, .. } = &e.kind {
+                    captured.extend(captures.iter().map(|c| c.local.0.clone()));
+                    super::body::walk_block(
+                        body,
+                        &mut |s| {
+                            if let Stmt::Return(Some(r), _) = s {
+                                lambda_answers.insert(r as *const Expr as usize);
+                            }
+                        },
+                        &mut |_| {},
+                    );
+                }
+            },
+        );
+        answers.retain(|e| !lambda_answers.contains(&(*e as *const Expr as usize)));
+        held_owned.extend(captured);
+        let own_slots = self.s.slotted.own_slots(&f.id);
+        let answers_lent = |me: &Self, e: &Expr, lent: &HashSet<String>| -> bool {
+            let e = super::body::peel_wrappers(e);
+            match &e.kind {
+                ExprKind::Read { place, .. } => place.steps.is_empty() && lent.contains(&place.root.0),
+                ExprKind::Call { .. } => me.lent_call_inst_in(e, &own_slots).is_some_and(|t| matches!(&t, Ty::Var(x) if x == v)),
+                _ => false,
+            }
+        };
+        loop {
+            let before = lent.len();
+            for (l, value) in &lets {
+                if !held_owned.contains(l) && !lent.contains(l) && answers_lent(self, value, &lent) {
+                    lent.insert(l.clone());
+                }
+            }
+            if lent.len() == before {
+                break;
+            }
+        }
+        if answers.is_empty() || !answers.iter().all(|e| answers_lent(self, e, &lent)) {
+            return None;
+        }
+        Some((v.clone(), sources))
+    }
+
+    /// [rs-lent] A call answering a lent result handed to a slot keeping a
+    /// value of the type it lends (`show(pick(k, l, c))`): the lent form as
+    /// it is, which is what a kept parameter of that type takes.
+    pub(crate) fn lent_call_arg(&mut self, a: &Expr, slot: &Ty, indent: usize) -> Option<String> {
+        let mut inner = a;
+        while let ExprKind::DropMut { value } = &inner.kind {
+            inner = value;
+        }
+        let inst = self.lent_call_inst(inner)?;
+        if is_proj(&inst) || is_copy_ty(&inst) || self.s.holds_proj(&inst) || is_mut(slot) || matches!(self.s.unalias(&inst).strip_quals(), Ty::Fn { .. }) || !super::body::alike(slot, &inst) {
+            return None;
+        }
+        // The slot may share its lifetime with another (a callee's lent
+        // result of several sources): a lent form of the caller's own
+        // variables is shortened to it, as a held one is.
+        let shorten = self.f.shorten_lent && super::has_type_var(&inst);
+        self.f.take_lent = true;
+        let code = self.value(inner, indent);
+        self.f.take_lent = false;
+        if shorten {
+            let t = self.ty(&inst);
+            return Some(format!("<{t} as crate::lent::Lent>::shorten({code})"));
+        }
+        Some(code)
+    }
+
+    /// [rs-lent] The type a call of a fn answering a lent `T`
+    /// ([`Self::lent_result`]) binds `T` to (a projection a slot bound
+    /// included): the call answers `Ref<'_, that>`.
+    pub(crate) fn lent_call_inst(&self, e: &Expr) -> Option<Ty> {
+        self.lent_call_inst_in(e, &self.f.own_slots)
+    }
+
+    /// [`Self::lent_call_inst`] in a fn whose own slots are `own_slots`. A
+    /// call the IR gives no type arguments (a fn value's forwarding call)
+    /// binds them from its arguments, as `call_inner` does.
+    fn lent_call_inst_in(&self, e: &Expr, own_slots: &[String]) -> Option<Ty> {
+        let ExprKind::Call { target: FnRef::Decl(id), type_args, root_bindings, args, .. } = &e.kind else { return None };
+        let f = self.s.fn_decl(id)?;
+        let (v, _) = self.lent_result(f)?;
+        if type_args.is_empty() {
+            return super::body::call_subst_of(f, &[], args).get(&v).cloned();
+        }
+        let reps = self.s.slot_reps(id, type_args, root_bindings, own_slots);
+        let type_args: &[Ty] = reps.as_deref().unwrap_or(type_args);
+        let k = f.type_params.iter().position(|t| t.name == v)?;
+        type_args.get(k).cloned()
+    }
+
+    /// [rs-lent] Binds the local `name` to a lent value of `inst`, as a kept
+    /// parameter of that type is bound: a variable's lent form, a union of
+    /// borrows, or a borrow of the value.
+    pub(crate) fn bind_kept_local(&mut self, name: &str, inst: &Ty) {
+        let (ty, kind) = match self.s.kept_as(inst, PassMode::Lent, false) {
+            Some(t) => (t, super::body::Kind::Owned),
+            None if is_copy_ty(inst) => (inst.clone(), super::body::Kind::Owned),
+            None => (inst.clone(), super::body::Kind::Ref),
+        };
+        self.f.kinds.insert(name.to_string(), kind);
+        self.f.tys.insert(name.to_string(), ty);
+    }
+
+    /// [rs-lent] The locals of `body` holding a lent value of a type
+    /// variable they are assigned again (`let best = a`, then `best = b`):
+    /// bound and assigned only lent values of that variable (a lent
+    /// parameter, another such local, a call answering a lent result at the
+    /// variable), never written through. Each is held as the lent form,
+    /// every value shortened to the local's lifetime (a lent form is
+    /// invariant in its own), so no value is copied.
+    pub(crate) fn lent_rebound_locals(&self, body: &salvo_core::ir::Block, params: &[Param]) -> HashSet<String> {
+        let mut lent: HashMap<String, String> = params
+            .iter()
+            .filter(|p| is_lent(&p.ty) && !is_mut(&p.ty))
+            .filter_map(|p| if let Ty::Var(v) = p.ty.strip_quals() { Some((p.local.0.clone(), v.clone())) } else { None })
+            .collect();
+        let mut lets: Vec<(String, Expr)> = Vec::new();
+        let mut assigns: HashMap<String, Vec<Expr>> = HashMap::new();
+        let mut written: HashSet<String> = HashSet::new();
+        let mut captured: HashSet<String> = HashSet::new();
+        super::body::walk_block(
+            body,
+            &mut |s| match s {
+                Stmt::Let { local, ty, .. } if is_mut(ty) => {
+                    written.insert(local.0.clone());
+                }
+                Stmt::Let { local, value, .. } => lets.push((local.0.clone(), value.clone())),
+                Stmt::Assign { place, value } if place.steps.is_empty() => assigns.entry(place.root.0.clone()).or_default().push(value.clone()),
+                Stmt::Assign { place, .. } => {
+                    written.insert(place.root.0.clone());
+                }
+                _ => {}
+            },
+            &mut |e| {
+                if let ExprKind::Lambda { captures, .. } = &e.kind {
+                    captured.extend(captures.iter().map(|c| c.local.0.clone()));
+                }
+            },
+        );
+        written.extend(captured);
+        // Peeled as `lent_rebound_value` peels it.
+        let var_of = |me: &Self, e: &Expr, lent: &HashMap<String, String>| -> Option<String> {
+            let mut e = e;
+            while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &e.kind {
+                e = value;
+            }
+            match &e.kind {
+                ExprKind::Read { place, .. } if place.steps.is_empty() => lent.get(&place.root.0).cloned(),
+                ExprKind::Call { .. } => match me.lent_call_inst(e) {
+                    Some(Ty::Var(v)) => Some(v),
+                    _ => None,
+                },
+                _ => None,
+            }
+        };
+        let mut out: HashSet<String> = HashSet::new();
+        loop {
+            let mut changed = false;
+            for (l, value) in &lets {
+                if lent.contains_key(l) || written.contains(l) {
+                    continue;
+                }
+                let Some(v) = var_of(self, value, &lent) else { continue };
+                if assigns.get(l).is_some_and(|vs| vs.iter().all(|x| var_of(self, x, &lent).as_ref() == Some(&v))) {
+                    lent.insert(l.clone(), v);
+                    out.insert(l.clone());
+                    changed = true;
+                }
+            }
+            if !changed {
+                return out;
+            }
+        }
+    }
+
+    /// [rs-lent] A lent value of a type variable for a local of
+    /// [`Self::lent_rebound_locals`]: a lent value shortened to the local's
+    /// lifetime, or a call answering one (whose lifetime is inferred).
+    /// Answers the code and the lent form the local holds.
+    pub(crate) fn lent_rebound_value(&mut self, value: &Expr, indent: usize) -> Option<(String, Ty)> {
+        let mut inner = value;
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } = &inner.kind {
+            inner = value;
+        }
+        if let Some(lt) = self.lent_storage(inner).filter(|t| !is_mut(t)) {
+            let var = self.ty(lt.strip_quals());
+            let x = self.raw(inner, indent);
+            return Some((format!("<{var} as crate::lent::Lent>::shorten({x})"), lt));
+        }
+        let Some(t @ Ty::Var(_)) = self.lent_call_inst(inner) else { return None };
+        self.f.take_lent = true;
+        let code = self.value(inner, indent);
+        self.f.take_lent = false;
+        let var = self.ty(&t);
+        Some((format!("<{var} as crate::lent::Lent>::shorten({code})"), super::lent_of(&t, false)))
+    }
+
     /// The variables of `f` whose fn types stay plain borrows: rooted, or a
     /// bundled fn's slotted ones.
     pub(crate) fn plain_vars(&self, f: &salvo_core::ir::FnDecl) -> HashSet<String> {
@@ -551,6 +836,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 inner = value;
             }
             let x = self.raw(inner, indent);
+            // A lent value is invariant in its lifetime: one handed to a
+            // slot sharing its lifetime with another is shortened to it.
+            if !mutable && self.f.shorten_lent {
+                return format!("<{var} as crate::lent::Lent>::shorten({x})");
+            }
             return if mutable { format!("<{var} as crate::lent::LentMut>::reborrow(&mut {x})") } else { x };
         }
         if is_copy_ty(&a.ty) && !mutable {

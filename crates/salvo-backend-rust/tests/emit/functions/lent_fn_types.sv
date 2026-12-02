@@ -249,3 +249,42 @@ fn main() [use] -> None {
     let k = mix<Int>(3, w = wai)
     println("${k()}")
 }
+
+//--- a_parameter_handed_to_a_fields_fn_value_stays_lent
+// A field's fn type takes its parameters' lent forms, so a parameter handed
+// to it as it is is lent too (`Mut<'_, T>`, `Ref<'_, T>`), reborrowed or
+// passed on: no plain `&T` is kept for it.
+struct P canbe Mut { n: Int }
+
+struct Toucher<T> { touch: (x: Mut T) -> None }
+
+struct Weigher<T> { weigh: (x: T) -> Int }
+
+fn bump(p: Mut P) -> None {
+    p.n = p.n + 1
+}
+
+fn weight(p: P) -> Int {
+    return p.n
+}
+
+//~ emits: pub fn touch_twice<T: crate::lent::Own + crate::lent::LentMut>(mut x: crate::lent::Mut<'_, T>, t: &crate::Toucher<T>) {
+//~ emits: __callee__1_(<T as crate::lent::LentMut>::reborrow(&mut x))
+//~ emits: __callee__2_(<T as crate::lent::LentMut>::reborrow(&mut x))
+fn touch_twice<T>(x: Mut T, t: Toucher<T>) -> None => x: Mut, t {
+    t.touch(x)
+    t.touch(x)
+}
+
+//~ emits: pub fn weigh_twice<T: crate::lent::Own>(mut x: crate::lent::Ref<'_, T>, w: &crate::Weigher<T>) -> i32 {
+//~ emits: __callee__2_(x)
+fn weigh_twice<T>(x: T, w: Weigher<T>) -> Int => x, w {
+    return w.weigh(x) + w.weigh(x)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let p = Mut P { n: 1 }
+    touch_twice(p, Toucher<P> { touch: bump })
+    println("${p.n} ${weigh_twice(p, Weigher<P> { weigh: weight })}")
+}
