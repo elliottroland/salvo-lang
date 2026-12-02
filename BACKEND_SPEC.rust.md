@@ -434,7 +434,8 @@ Conventions:
   * An implicit's fn type renders its parameters through the **contract**
     [fn-contract]: a kept `Mut` position is `&mut T`, a kept non-Copy one
     `&T`, a consumed or Copy one by value
-    (`add: &mut dyn FnMut(&mut D, U)`).
+    (`add: &mut dyn FnMut(&mut D, U)`), and a kept type variable or union
+    its lent form ([rs-lent] "Fn types").
   * An implicit a callee **keeps** follows the same convention a written stored
     callback does [rs-fn-field]: owned `impl Fn(…) + Send + Sync + 'static` in
     the signature, `Arc`-held once stored, and passed by a `move` adapter at
@@ -460,6 +461,21 @@ Conventions:
   * `Fn`, not `FnMut`, because it is reached through a shared `Arc`; `Send +
     Sync` because a struct may cross a spawn, and a Salvo lambda captures by
     value, so every value the program can build satisfies them;
+  * its kept parameters are their lent forms, as at every position of a fn
+    type ([rs-lent], 2026-12-02): `(v: A | B) -> Int` is `Fn(Union2<&A, &B>)
+    -> i32`, `(x: T) -> Int` `Fn(crate::lent::Ref<'_, T>) -> i32`, `(x: Mut
+    T)` `Fn(crate::lent::Mut<'_, T>)`. A struct whose fn field lends a type
+    parameter bounds it by the lent form (`pub struct Weigher<T:
+    crate::lent::Lent>`, `LentMut` for a `Mut<'_, T>`; through another
+    struct's field too, `ModuleEmitter::struct_lent_bounds`, to a fixpoint
+    over structs naming one another), and so do its
+    lent macro line, its `Debug` and its codec; a fn naming a struct that
+    needs `LentMut` of a variable bounds it so. A handler's constructor fn
+    parameter (a `Box<dyn Fn>` field) is lent the same way, and the handler
+    bounds a variable it lends mutably `crate::lent::LentMut` beside `Own +
+    Send + Sync + 'static`. A bundled struct's fn fields
+    ([rs-root-bundle]) take plain borrows (`&T`), as the bundled walks hand
+    them;
   * a **store** wraps in `std::sync::Arc::new(…)`, in a struct literal and in
     an inlined default alike — a named fn through a `move` adapter
     (`f: std::sync::Arc::new(move |__a0_: i32| crate::twice(__a0_))`), a
@@ -2671,7 +2687,10 @@ the blanket rule:
   (`Shared::unalias_params`, `borrowed_arms`), so the signature, the body
   and the call sites agree. A type-variable arm is taken in its lent form
   ([rs-lent]: `T | S` is `Union2<Ref<'_, T>, Ref<'_, S>>`); a union with a
-  fn or nested-union arm keeps `&UnionN<…>`.
+  fn or nested-union arm keeps `&UnionN<…>`. A fn type's kept union
+  parameter is the union of borrows too, wherever the fn type is written
+  ([rs-lent] "Fn types": `(v: A | B) -> Int` is `Fn(Union2<&A, &B>)`), so a
+  fn and a fn value of its type agree.
   * **Unions are `Copy`** where their payloads are (the derive is
     conditional), so a union of shared borrows is read any number of times;
     each `UnionN` has `as_ref` and `as_mut`, the union of borrows of itself.
@@ -2793,12 +2812,40 @@ the blanket rule:
     holds rooted or bundled-slotted ([rs-canbe-proj], [rs-root-bundle]), a
     parameter handed as it is to a fn value the fn holds rather than was
     handed (`plain_kept_params`, a fixpoint), a locator's anchor, and a
-    container a path walks. A stored or owned fn type keeps `&T` (a kept fn
-    value is no lent form, [rs-fn-field]).
-  * **Fn-typed parameters and implicits** over a type variable take the lent
-    forms (`&'i_ mut dyn FnMut(Ref<'_, T>) -> R`); a closure built for one
-    receives its parameters normalized (`Arrival`: a `Ref<'_, i32>` is an
-    `i32`, a `Ref<'_, &str>` the `&str`, so no `*` peels).
+    container a path walks. A parameter handed as it is to a fn value the
+    fn holds stays `&T` even now that a held fn type is lent (below): a
+    bundled struct's field is not.
+  * A kept parameter that is a union of two or more lent arms names **one
+    lifetime** for them (`x: Union3<Ref<'u0_, T>, Ref<'u0_, S>, Ref<'u0_,
+    U>>`): a lent form is invariant in its lifetime, and regrouping the arms
+    into a nested slot (`pair<T | S, U>(x)`) needs them alike.
+  * **Fn types** (2026-12-02, LENT_FORM.md package 4): a kept parameter of a
+    fn type is its kept form at **every** position (`ModuleEmitter::fn_ty_kept`):
+    a fn-typed parameter or implicit (`&'i_ mut dyn FnMut(Ref<'_, T>) ->
+    R`), a stored one (`Arc<dyn Fn(Ref<'_, T>) + Send + Sync>`, a struct's
+    field, [rs-fn-field]), an owned one (`impl Fn(Ref<'_, T>) + Send + Sync
+    + 'static`), a local fn value, and a concrete kept union (`(v: A | B) ->
+    Int` is `FnMut(Union2<&A, &B>)`, a `T | S` `FnMut(Union2<Ref<'_, T>,
+    Ref<'_, S>>)`), so a fn of that type fits it as it is and a held fn value
+    passes where a fn of its type is expected with no copy. A `Mut`
+    parameter is its lent-mutably form (`Mut<'_, T>`, `Union2<&mut A, &mut
+    B>`). Plain borrows (`&T`) stay in a lending (locator) callback, over a
+    rooted variable ([rs-canbe-proj]), and in a kept fn type handed a bundle
+    of roots ([rs-root-bundle]: a bundled struct's field, a bundled fn's
+    owned callback; `fn_ty_handed_roots`, `slot_handed_roots`).
+  * **Closures and adapters** built for a fn type receive its parameters in
+    the same forms, at concrete and generic sites, kept or not
+    (`closure_params_at`'s `Arrival`): a `Ref<'_, i32>` arrives as an `i32`,
+    a `Ref<'_, &str>` as the `&str`, a union of borrows as itself, so no `*`
+    peels and no `.as_ref()`. A call through a held fn value (a local, a
+    field, a handler's constructor parameter) hands its arguments in those
+    forms. A kept closure's lent capture is its own copy (`Own::own`) and an
+    owned value inside it; a captured union of lent arms is owned arm by arm
+    (`match x { U1(__v_) => U1(<T as Own>::own(__v_)), … }`), and one with a
+    plain borrow beside its lent arms is refused (`rs-lent:kept-capture`). A
+    `Mut` arm makes a fn type's union parameter lent mutably (`(v: Mut A |
+    Mut B)` is `Fn(Union2<&mut A, &mut B>)`), as a fn's parameter of that
+    type is.
   * **Call sites** (`lent_arg`): an argument at a lent slot is lent at the
     call's instantiation: as a kept parameter of that concrete type
     (`Union2<&A, &B>`, `&str`, `i32`), or, at the caller's own variable, with
@@ -2824,17 +2871,13 @@ the blanket rule:
     `Ref<'_, K>`, key parameters are `Ref<'_, K>`, and the canonical maps go
     through the `*_by` entry points with native comparisons. `deque.rs` takes
     no kept type-variable parameter, so it is unchanged.
-  * **Not yet** (LENT_FORM.md): a fn-typed parameter over a union of type
-    variables (`?f: (v: T | S) -> R`) keeps `&UnionN<T, S>`, so a generic
-    body forwarding it to a slot at `T = T | S` fails rustc (ROADMAP §0cg);
-    a generic result `-> T in x` that is no
+  * **Not yet** (LENT_FORM.md): a generic result `-> T in x` that is no
     locator still answers `T` (an owned value, `Own::own` of the lent
     argument; at every binding seen it is a borrow or a position, so the
     copy is of a reference), not `Ref<'a_, T>`; `Lent::shorten` is not
-    emitted (no binding needed it); concrete fn types with lent union
-    parameters (package 4), the projection-binding cleanup (6), `SalvoArray`
-    (7). `tests/lent_tests.rs` still drives the trait over an emitted
-    program.
+    emitted (no binding needed it); the host fns (package 5), the
+    projection-binding cleanup (6), `SalvoArray` (7). `tests/lent_tests.rs`
+    still drives the trait over an emitted program.
   * `lent` is a reserved module name, like `unions`: a project module of
     that name is mounted as `lent_`, and a top-level `lent.sv` collides with
     the runtime file ([backend-derived-names]).

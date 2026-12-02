@@ -159,6 +159,68 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — Fn types take their parameters' lent forms on Rust (LENT_FORM.md package 4; [rs-lent] [rs-fn-field] [rs-opt-borrow] [rs-root-bundle])
+
+**What was decided.** Nothing new: package 4 builds the user's 2026-11-29 decision 6 ("render a kept
+parameter in a fn type as its lent form everywhere"). The agent's calls, within the brief: a kept fn
+type handed a bundle of roots keeps plain borrows (it serves the bundled walks, which hand `&T`); a
+parameter handed to a held fn value stays `&T` (`plain_kept_params`, no copy) rather than retiring
+that rule in this package; `-> T in x` answering `Ref` and `shorten` stay open (they did not fall
+out).
+
+**What it built** (Rust emitter and tests; Kotlin untouched):
+- One rule for a fn type's kept parameter, `ModuleEmitter::fn_ty_kept` (`ir_emit/lent.rs`), used by
+  `fn_ty` at every position and by `closure_params_at`: its kept form (`Shared::kept_as`), so `(v: A |
+  B) -> Int` is `Fn(Union2<&A, &B>)` stored, owned, local or lent, `(x: T)` `Ref<'_, T>`, `(v: T | S)`
+  `Union2<Ref<'_, T>, Ref<'_, S>>`, `Mut` ones their lent-mutably forms (a union with a `Mut` arm
+  included). Plain borrows stay for locator callbacks, rooted variables, and kept fn types handed a
+  bundle (`fn_ty_handed_roots`, `slot_handed_roots`, `FnState::slot_stored`).
+- Struct bounds: a struct whose fn fields lend a variable bounds it `crate::lent::Lent` (`LentMut`
+  for `Mut<'_, T>`), transitively through struct fields (`struct_lent_bounds`: every struct's bounds
+  computed once, to a fixpoint, into `Shared::struct_lent`), on its definition, lent macro line, `Debug` and codec; a fn naming one bounds
+  the variable `LentMut` where the struct needs it; a handler bounds a variable its constructor fn
+  parameters lend mutably.
+- The ROADMAP §0cg defect is fixed: `outer<T, S, U>(x: T | S | U, ?f: (v: T | S) -> Int, …)`
+  forwarding to `pair<T | S, U>(x)` runs, the `f` passed as `&mut *f`. A union parameter of two or
+  more lent arms names one lifetime (`'u{i}_`, not on a trait member's impl), since regrouping its
+  arms into a nested slot needs them alike.
+- Calls through a held fn value (a local, a field, a handler's constructor parameter, now in
+  `f.tys`) hand the arguments in its type's forms; fn-value adapters forward a union of borrows as
+  it is (`|__a0_: Union2<&A, &B>| crate::fab(__a0_)`, no `.as_ref()`).
+- Kept closures: a lent capture is typed as its owned copy inside the closure (so the closure's own
+  lent parameters are seen as lent); a captured union of lent arms is owned arm by arm
+  (`own_lent_union`), one with a plain borrow beside them refused (`rs-lent:kept-capture`, new).
+
+**What fell out of building it.**
+- Making every stored fn type lent broke std's adaptors at first (`Mapping<It, T, …>`'s
+  `Arc<dyn Fn(&E, Mut<'_, It>, &__R0_)>` needed struct bounds, and its owned callbacks are plain in
+  the bundled `mapping`): the bundle rule above is what keeps them consistent. Applying it to a
+  bundled fn's `&mut dyn` callbacks too broke `count`/`total` (their lent `c` cannot give `&C`), so
+  it is for kept fn types only.
+- A union parameter's lent arms each took their own elided lifetime, and a lent form is invariant:
+  regrouping them failed with "lifetime may not live long enough".
+- A handler's constructor fn parameters had no type in `f.tys`, so a call through one passed every
+  argument `&` by default; harmless while the field was `&T`, wrong once it is `Ref<'_, T>`.
+- `(v: Mut A | Mut B)` in a fn type was lent read-only (`fn_ty_param_mode` read `Mut` only at the
+  top), which could not reach `fix`'s `Union2<&mut A, &mut B>`.
+- Older defects found and recorded (ROADMAP §0cg): an effect member over `T | S` is refused, and one
+  taking `Mut T` fails rustc (the effect's traits bound `T` `Lent` only).
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_fn_types.sv` (8 programs, both backends:
+a union fn value in a local, a field and a list passed to `pair`; the §0cg program; a struct fn field
+over a lent `T` and a kept closure capturing a lent value; `Mut` parameters in stored fn types, the
+write reaching the original; transitive struct bounds and a kept closure owning lent union arms; a
+handler's lent constructor fns; kept closures owning `T?`, `T | S | None` and `T | Int`; structs
+naming each other) and emit data `crates/salvo-backend-rust/tests/emit/functions/lent_fn_types.sv`
+(7 programs: the fn-type signatures, bounds (to a fixpoint over structs naming each other), closures,
+`!emits: clone()`, and the `rs-lent:kept-capture` refusal). Goldens: one category,
+`golden_effects_rust`'s `CyclicRandom` (its `copy` field and constructor `Ref<'_, T>`, the call lent
+through `Peel`, the closures `|__a0_: i32| __a0_` and `|__a0_: &str|` with the `*` peel gone); no
+clone added. Examples recompiled: no change; `lib/platform` and `modules/aws` unchanged (`modules/aws/check.sh`
+passes). 834 under `cargo nextest`, 832 green and the two docs tests red only on the user's uncommitted
+`docs/language` draft; warm run 3m42 (210s of tests), over the ~1m30 budget because the emitter
+changed, so every Rust toolchain stamp missed.
+
 ### 2026-12-02 — Generic code lends its values without cloning them on Rust (LENT_FORM.md packages 2 and 3; [rs-lent] [rs-opt-borrow] [rs-mut-arg-hoist] [generic-union-span])
 
 **What was decided.** Nothing new: packages 2 (signatures and bounds) and 3 (bodies) build the
@@ -57794,7 +57856,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's packages 2 and 3, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's packages 2 and 3 and again after its package 4, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -59106,6 +59168,12 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A fn type's Rust spelling depends on where it is rendered** (2026-12-02, LENT_FORM.md package
+   4): a kept fn type handed a bundle of roots takes plain borrows, any other its lent forms. The
+   signature (`fn_ty`), a closure built for a slot and a call through a held fn value
+   (`closure_params_at`) must ask the same question, `ModuleEmitter::fn_ty_kept`, with the same bundle
+   (`fn_ty_handed_roots` for this scope's fn values, `slot_handed_roots` for a callee's slot): a
+   mismatch is an E0308 between `&T` and `Ref<'_, T>`, or an unbounded `Mut<'_, It>` in a struct.
 - **A lent parameter is `Moved` in `fn_params`** (2026-12-02, LENT_FORM.md packages 2–3): the
   re-typing puts the lending in the type (`Ref<'_, T>`, `Mut<'_, T>`, a union of lent arms), so a
   check that reads `p.mode == PassMode::LentMut` misses a `Mut T` one and treats its argument as a

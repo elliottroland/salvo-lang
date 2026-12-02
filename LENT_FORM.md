@@ -1,6 +1,6 @@
 # The lent form: kept generic values on Rust
 
-A design document (2026-11-29), being built: packages 1–3 are done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
+A design document (2026-11-29), being built: packages 1–4 are done (see "Size"). The user approved the direction on 2026-11-28 ("Views look
 good. Let's proceed with them. If they become too cumbersome we can always evolve them later"; the
 backend already uses "view" for `[rs-view]`, so this is the **lent form**). It is the fix for the
 class-B cases of [IMPLICIT_CLONING.md](IMPLICIT_CLONING.md), and the user's rule behind it is: "if a
@@ -451,7 +451,7 @@ procedure:
 2. signatures and bounds (**done** 2026-12-02, with 3);
 3. bodies (lend, convert, `own`, reborrow, `shorten`) (**done** 2026-12-02, except `shorten` and
    the `-> T in x` result, below);
-4. fn types (question 6);
+4. fn types (question 6) (**done** 2026-12-02);
 5. host fns and glue regeneration;
 6. the projection-binding cleanup;
 7. `SalvoArray` (question 7's decision).
@@ -518,3 +518,34 @@ must know:
   type variables (`?f: (v: T | S) -> R`) keeps `&UnionN<T, S>` (ROADMAP §0cg has the repro):
   package 4's fn-type work should take it with the arrivals and fn-value adapters together.
 
+**Package 4: done** (2026-12-02; BACKEND_SPEC.rust.md [rs-lent] "Fn types", [rs-fn-field]). What it
+built, and what packages 5–7 must know:
+- A fn type's kept parameter is its kept form at every position (`ModuleEmitter::fn_ty_kept` in
+  `ir_emit/lent.rs`, the one place, used by `fn_ty` and `closure_params_at`): `Shared::kept_as` of the
+  parameter, so a bare variable is `Ref<'_, T>` / `Mut<'_, T>`, a union (concrete or of variables) its
+  union of borrows. Plain borrows stay in a locator callback, over a rooted variable, and in a **kept**
+  fn type handed a bundle of roots (a bundled struct's fields, a bundled fn's owned callbacks:
+  `fn_ty_handed_roots` where the fn type is rendered, `slot_handed_roots` for a callee's slot,
+  `FnState::slot_stored` for "kept"). A bundled fn's `&mut dyn` callbacks keep package 2's lent forms.
+- Structs bound the variables their fn fields lend (`struct_lent_bounds`: every struct's, to a
+  fixpoint, in `Shared::struct_lent`; transitive through struct fields): `T: crate::lent::Lent`, `LentMut` for a
+  `Mut<'_, T>`, on the definition, the lent macro line, `Debug` and the codec; `ty()` marks a variable
+  `lent_mut_vars` where it renders a struct needing `LentMut` of it, so fns naming the struct bound it.
+  No std struct needed one (std's adaptors are bundled).
+- A union parameter with two or more lent arms names one lifetime `'u{i}_` for them
+  (`fn_decl_mode`): needed to regroup the arms into a nested slot (the §0cg defect, now fixed).
+- Calls through a held fn value use its type's forms; a handler's constructor fn parameters are in
+  `f.tys` now (they were called as `&T` from an unknown type), and a handler bounds a variable such a
+  parameter lends mutably `LentMut`. A union with a `Mut` arm in a fn type is lent mutably
+  (`fn_ty_param_mode` reads the arms' `Mut`, `elem_mut`), as a fn's parameter is. A kept closure's
+  captured union of lent arms is owned arm by arm (`own_lent_union`); with a plain borrow beside
+  them it is refused (`rs-lent:kept-capture`, new). A kept closure's lent captures are
+  typed unlent inside it (the closure's `Own::own` copy), so `lent_storage` no longer special-cases
+  kept closures and a kept closure's own lent parameters work.
+- Left: `plain_kept_params` still keeps a parameter handed to a held fn value `&T` (correct, no
+  copy; retiring it needs knowing which held fn values are a bundled struct's); the `-> T in x` result
+  and `shorten` (point 4 of the brief) did not fall out and stay as package 3 recorded them. Golden
+  diffs were one handler (`CyclicRandom`'s `copy`); no example's output changed.
+- Found, older than package 4, recorded in ROADMAP §0cg: an effect member over a union of the
+  effect's variables is refused (`rs-opt-borrow:cannot-lend`), and one taking `Mut T` fails rustc
+  (the effect's traits bound `T` `Lent` only).

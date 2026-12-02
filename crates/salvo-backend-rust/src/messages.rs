@@ -311,6 +311,15 @@ salvo_syntax::messages! {
          kept, or narrow it to one arm."
     );
 
+    // [rs-lent]
+    /// A kept closure capturing a union holding lent arms beside a plain
+    /// borrow: no `Own` makes the closure's own copy of it.
+    rs_lent_kept_capture = "rs-lent:kept-capture" (name: &dyn std::fmt::Display) => format!(
+        "cannot lower this closure on Rust: it is kept past the call, so it owns a copy of what it captures, \
+         and `{name}` holds a generic value lent beside a plain borrow, which the backend cannot copy arm by \
+         arm yet (the Kotlin backend runs it). Narrow `{name}` first, or capture a `copy` of it."
+    );
+
     // [rs-view]
     /// A writable view (a struct holding a `Mut … in d` field) in a
     /// shape or a use the backend does not render as positions.

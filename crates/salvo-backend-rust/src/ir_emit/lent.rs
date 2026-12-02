@@ -3,7 +3,7 @@
 //! from an owned value or a borrow with `LentAt::lend`, passed on as it is,
 //! reborrowed for each mutable use, and copied with `Own::own`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use salvo_core::ir::{Decl, DeclId, Expr, ExprKind, FnRef, Param, PassMode, Stmt};
 use salvo_core::types::Ty;
@@ -118,7 +118,164 @@ pub(crate) fn positions_spelled(t: &Ty) -> Ty {
     }
 }
 
+/// The type variables a kept form can lend: `p` itself, or a union's arms.
+fn mentioned_vars(p: &Ty) -> Vec<String> {
+    let p = salvo_core::types::spread_union_quals(p);
+    let arms: Vec<&Ty> = match &p {
+        Ty::Union(arms) => arms.iter().collect(),
+        other => vec![other],
+    };
+    arms.into_iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }).collect()
+}
+
+/// [rs-lent] The type variables whose lent form `t`'s lent form needs: `t`
+/// itself, or a union's (an optional's) arms, which lend arm by arm. A
+/// struct, a list or a tuple is lent whole, whatever its arguments.
+pub(crate) fn lent_needs(t: &Ty, out: &mut Vec<String>) {
+    match t.strip_quals() {
+        Ty::Var(v) => out.push(v.clone()),
+        Ty::Union(arms) => arms.iter().for_each(|a| lent_needs(a, out)),
+        _ => {}
+    }
+}
+
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
+    /// [rs-lent] [rs-opt-borrow] The form a fn type's parameter `p`, passed
+    /// in `mode`, arrives in when it is kept: its lent form (a type
+    /// variable's, a union's of borrows), what a fn's own kept parameter of
+    /// that type is taken as, so a fn fits a fn type of its own signature.
+    /// `None` where it is a plain borrow or by value: moved, a fn, in a fn
+    /// type that takes plain borrows (`plain`: a lending (locator)
+    /// callback's, one handed a bundle of roots, [rs-root-bundle]), or over
+    /// a variable held rooted (`rooted`, [rs-canbe-proj]), whose walks take
+    /// plain borrows.
+    pub(crate) fn fn_ty_kept(&self, p: &Ty, mode: PassMode, plain: bool, rooted: &dyn Fn(&str) -> bool) -> Option<Ty> {
+        if mode == PassMode::Moved || plain || matches!(p.strip_quals(), Ty::Fn { .. }) {
+            return None;
+        }
+        if mentioned_vars(p).iter().any(|v| rooted(v)) {
+            return None;
+        }
+        self.s.kept_as(p, mode, false)
+    }
+
+    /// [rs-root-bundle] [rs-slot-root] Whether the fn type `t`, rendered
+    /// here, is handed a bundle of roots (the declaration's being rendered,
+    /// or a further group's): such a callback takes plain borrows, as the
+    /// walks it serves hand them.
+    pub(crate) fn fn_ty_handed_roots(&self, t: &Ty) -> bool {
+        self.fn_ty_takes_bundle(t, &self.f.bundle_vars) || (self.f.callee_bundle.is_none() && self.f.extra_roots.iter().any(|r| self.fn_ty_takes_bundle(t, &r.vars)))
+    }
+
+    /// [rs-root-bundle] Whether a closure for the callee's fn-typed `slot`
+    /// is handed the callee's bundle (and so takes plain borrows).
+    pub(crate) fn slot_handed_roots(&self, slot: &Ty) -> bool {
+        self.f.callee_bundle.as_ref().is_some_and(|(vars, _)| self.fn_ty_takes_bundle(slot, vars))
+    }
+
+    /// [rs-lent] The type parameters of the struct `key` its fn fields take
+    /// in their lent forms (`Arc<dyn Fn(Ref<'_, T>)>`), directly or through
+    /// another struct's field: the struct bounds each `crate::lent::Lent`
+    /// (`true`: `LentMut`, for a `Mut<'_, T>`), since the lent form of a
+    /// variable is a projection of its impl. A bundled struct's fn fields
+    /// take plain borrows ([rs-root-bundle]), as the fns over its bundle do.
+    pub(crate) fn struct_lent_bounds(&mut self, key: &str) -> BTreeMap<String, bool> {
+        if !self.s.struct_lent_done {
+            self.compute_struct_lent();
+        }
+        self.s.struct_lent.get(key).cloned().unwrap_or_default()
+    }
+
+    /// Every struct's bounds, to a fixpoint: a struct's field naming
+    /// another struct takes that struct's bounds as they stand, and the
+    /// walk repeats until none grows (structs may name one another).
+    fn compute_struct_lent(&mut self) {
+        let structs: Vec<(String, &'p salvo_core::ir::StructDecl)> = self
+            .s
+            .ir
+            .modules
+            .iter()
+            .flat_map(|m| &m.decls)
+            .filter_map(|d| match d {
+                Decl::Struct(s) => Some((self.s.key_of(&s.id, &s.name), s)),
+                _ => None,
+            })
+            .collect();
+        loop {
+            let mut changed = false;
+            for (key, s) in &structs {
+                if self.s.erased.is_erased(&s.name) || s.type_params.is_empty() {
+                    continue;
+                }
+                let bundled = self.bundled_struct(key);
+                let mut out = BTreeMap::new();
+                for f in &s.fields {
+                    self.lent_vars_in(&f.ty, bundled, &mut out);
+                }
+                out.retain(|v, _| s.type_params.iter().any(|t| &t.name == v));
+                for k in [key.clone(), s.name.clone()] {
+                    if self.s.struct_lent.get(&k) != Some(&out) {
+                        self.s.struct_lent.insert(k, out.clone());
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        self.s.struct_lent_done = true;
+    }
+
+    fn lent_vars_in(&self, t: &Ty, plain: bool, out: &mut BTreeMap<String, bool>) {
+        let t = self.s.unalias(t);
+        match t.strip_quals() {
+            Ty::Fn { params, ret, .. } => {
+                let lends = self.s.fn_ty_lends_mut(&t);
+                for (i, p) in params.iter().enumerate() {
+                    let mut mode = super::decls::fn_ty_param_mode(&t, i);
+                    if lends && mode == PassMode::LentMut {
+                        mode = PassMode::Lent;
+                    }
+                    match self.fn_ty_kept(p, mode, lends || plain, &|_| false) {
+                        Some(k) => {
+                            let arms: Vec<Ty> = match &k {
+                                Ty::Union(arms) => arms.clone(),
+                                other => vec![other.clone()],
+                            };
+                            for a in arms.iter().filter(|a| is_lent(a)) {
+                                if let Ty::Var(v) = a.strip_quals() {
+                                    *out.entry(v.clone()).or_insert(false) |= is_mut(a);
+                                }
+                            }
+                        }
+                        None => self.lent_vars_in(p, plain, out),
+                    }
+                }
+                self.lent_vars_in(ret, plain, out);
+            }
+            Ty::Named { name, args, .. } => {
+                if let (Some(s), Some(inner)) = (self.s.struct_decl(name), self.s.struct_lent.get(name.as_str())) {
+                    for (tp, a) in s.type_params.iter().zip(args.iter()) {
+                        if let Some(m) = inner.get(&tp.name) {
+                            let mut vs = Vec::new();
+                            lent_needs(a, &mut vs);
+                            for v in vs {
+                                *out.entry(v).or_insert(false) |= *m;
+                            }
+                        }
+                    }
+                }
+                for a in args {
+                    self.lent_vars_in(a, plain, out);
+                }
+            }
+            Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| self.lent_vars_in(a, plain, out)),
+            Ty::Array(e) => self.lent_vars_in(e, plain, out),
+            _ => {}
+        }
+    }
+
     /// [rs-lent] A closure's parameter for a kept type variable's slot at
     /// `inst`: its Rust type, the mode it arrives in, and how it is held.
     pub(crate) fn lent_arrival(&mut self, inst: &Ty, mode: PassMode) -> (String, PassMode, Arrival) {
@@ -175,10 +332,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             inner = value;
         }
         let r = bare(inner)?;
-        // Inside a kept closure a lent capture is the closure's own copy.
-        if self.f.kept_closure {
-            return None;
-        }
         self.f.tys.get(&r.0).filter(|t| is_lent(t)).cloned()
     }
 
@@ -295,6 +448,37 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return format!("<{var} as crate::lent::Own>::own(<{var} as crate::lent::LentMut>::read(&{code}))");
         }
         format!("<{var} as crate::lent::Own>::own({code})")
+    }
+
+    /// [rs-lent] A union of lent arms (`Union2<Ref<'_, T>, Ref<'_, S>>`,
+    /// `Option<Ref<'_, T>>`) owned arm by arm, `Own::own` each lent arm, a
+    /// `Copy` arm as it is: the owned union it lends, and that union's type.
+    /// `None` where an arm is neither (a plain borrow, which no `Own`
+    /// covers).
+    pub(crate) fn own_lent_union(&mut self, code: &str, t: &Ty, name: &str) -> Option<(String, Ty)> {
+        let Ty::Union(arms) = t else { return None };
+        let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
+        if values.is_empty() || !values.iter().all(|a| is_lent(a) || is_copy_ty(a)) || !values.iter().any(|a| is_lent(a)) {
+            return None;
+        }
+        let owned = Ty::Union(arms.iter().map(Self::unlent).collect());
+        let own_arm = |me: &mut Self, a: &Ty| if is_lent(a) { me.own_lent("__v_", a, name, false) } else { "__v_".to_string() };
+        if values.len() == 1 {
+            let o = own_arm(self, values[0]);
+            return Some((format!("({code}).map(|__v_| {o})"), owned));
+        }
+        let n = values.len();
+        self.s.union_sizes.insert(n);
+        let mut out = Vec::new();
+        for (k, a) in values.iter().enumerate() {
+            let o = own_arm(self, a);
+            let u = format!("crate::unions::Union{n}::U{}", k + 1);
+            out.push(if t.has_none_arm() { format!("Some({u}(__v_)) => Some({u}({o}))") } else { format!("{u}(__v_) => {u}({o})") });
+        }
+        if t.has_none_arm() {
+            out.push("None => None".to_string());
+        }
+        Some((format!("match {code} {{ {} }}", out.join(", ")), owned))
     }
 
     /// [rs-lent] A kept union's slot holding lent arms (`Option<Ref<'_, T>>`),

@@ -126,6 +126,8 @@ fn run(
         send_bounds: HashMap::new(),
         keeps_fn_params: std::cell::RefCell::new(None),
         plain_kept: HashSet::new(),
+        struct_lent: HashMap::new(),
+        struct_lent_done: false,
         view_writes: HashSet::new(),
         view_ret_steps: HashMap::new(),
         view_structs: HashSet::new(),
@@ -497,6 +499,11 @@ pub(crate) struct Shared<'p> {
     /// Per module: the path prefix of its items (`crate::std_core_list::`).
     pub prefixes: HashMap<ModulePath, String>,
     pub union_sizes: BTreeSet<usize>,
+    /// [rs-lent] Per struct: the type parameters its fn fields take in their
+    /// lent forms, bounded `crate::lent::Lent` (`true`: `LentMut`).
+    pub struct_lent: HashMap<String, BTreeMap<String, bool>>,
+    /// Whether `struct_lent` holds every struct's bounds yet.
+    pub struct_lent_done: bool,
     pub needs_str: bool,
     pub needs_seq: bool,
     /// [rs-index-trap] An array was subscripted: `index.rs` is mounted.

@@ -11,7 +11,7 @@ struct A { n: Int }
 struct B { s: Str }
 struct C { n: Int }
 
-//~ emits: pub fn pair<'i_, T: crate::lent::Own + 'i_, S: crate::lent::Own + 'i_>(mut x: crate::unions::Union2<crate::lent::Ref<'_, T>, crate::lent::Ref<'_, S>>, f: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i32, g: &'i_ mut dyn FnMut(crate::lent::Ref<'_, S>) -> i32) -> i32 {
+//~ emits: pub fn pair<'i_, 'u0_, T: crate::lent::Own + 'i_, S: crate::lent::Own + 'i_>(mut x: crate::unions::Union2<crate::lent::Ref<'u0_, T>, crate::lent::Ref<'u0_, S>>, f: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i32, g: &'i_ mut dyn FnMut(crate::lent::Ref<'_, S>) -> i32) -> i32 {
 //~ !emits: clone()
 fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {

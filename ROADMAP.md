@@ -677,15 +677,23 @@ measure<T>(x: T, ?sz: (v: T) -> Int)`, then `measure(a, sz = asize)` with `a: Ar
     argument, a copy of a reference at every binding seen) where the design has `Ref<'a_, T>`;
   - `Lent::shorten` is never emitted (nothing needed it yet);
   - every use of a `Mut` lent value reborrows, the last one too (a move would do);
-  - stored and owned fn types (`Arc<dyn Fn(&T)>`, a struct's fn field) keep `&T`: package 4;
-  - **open defect (rustc fails, Kotlin runs it):** a fn-typed parameter over a union of type
-    variables keeps `&UnionN<T, S>` (`fn_ty` lends only a bare variable), so forwarding it into a
-    slot bound at a union fails E0308/E0631. Repro: `fn outer<T, S, U>(x: T | S | U, ?f: (v: T | S)
-    -> Int, ?g: (v: U) -> Int) -> Int => x { return pair<T | S, U>(x) }` with the census's `pair`,
-    called `outer<A, B, C>(u)`. Rendering the parameter `Union2<Ref<'_, T>, Ref<'_, S>>` needs the
-    closures built for it (`closure_params_at`'s arrivals, the fn-value adapters) to take that form
-    too; tried in this package and backed out (it broke the concrete callers' closures).
-- Next: package 4 (fn types, LENT_FORM.md question 6), then 5–7 as LENT_FORM.md lists them (5's host
+- **Package 4 is done** (2026-12-02, [rs-lent] "Fn types"): a fn type's kept parameter is its lent
+  form at every position (stored, owned, local, concrete kept unions), structs bound the variables
+  their fn fields lend, and the open defect recorded here (a fn-typed parameter over a union of type
+  variables forwarded into a slot bound to a union, `outer<T, S, U>` → `pair<T | S, U>`) runs (run
+  data `types/lent_fn_types.sv`). Left from it: a parameter handed as it is to a held fn value stays
+  `&T` (`plain_kept_params`; no copy, but no longer needed except for a bundled struct's fields).
+- **Open defects found by package 4, both from packages 2–3, not fn types (Kotlin runs both):**
+  - an effect member over a union of the effect's variables is refused on Rust: `effect Measure<T,
+    S> { fn measure(x: T | S) -> Int => x }`, `handler Sizes for Measure<A, B> { fn measure(x: A |
+    B) -> Int { … } }`, `use Sizes()`, `measure<A, B>(B { s: "four" })` reports "cannot lend a `lent
+    T | lent S` as a `A in _ | B in _`" and the converse (`rs-opt-borrow:cannot-lend`): the trait's
+    lent-armed parameter and the impl's union of borrows are not converted between;
+  - an effect member taking `Mut T` fails rustc E0277 (`T: LentMutAt<'_>` not satisfied): `effect
+    Poke<T> { fn poke(x: Mut T) -> None => x: Mut }`, `handler Poker for Poke<P> { … }`, `poke<P>(p)`.
+    The effect's trait, its handle and its stateless/stateful traits bound `T` `Lent`, not `LentMut`
+    (a handler's own variables are, since package 4, where a constructor fn lends them mutably).
+- Next: packages 5–7 as LENT_FORM.md lists them (5's host
   fns are partly done: `map`, `set`, `sorted`, `list`'s sorting entry points).
 
 ### 0ce — Roots in types: what is left (the roots-in-types build, 2026-11-21 to 2026-11-25)

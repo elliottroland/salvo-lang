@@ -66,9 +66,12 @@ pub(crate) struct FnState {
     /// [rs-lent] The type variables a signature lends mutably
     /// (`Mut<'a, T>`), which are bounded `crate::lent::LentMut`.
     pub lent_mut_vars: HashSet<String>,
-    /// [rs-lent] While `closure_params_at` types a fn kept past the call
-    /// (`Arc<dyn Fn>`, `impl Fn + 'static`), whose kept type variables are
-    /// plain borrows: a struct holding one is not bounded by the lent form.
+    /// [rs-lent] While `closure_params` types a fn value of this scope (not
+    /// a callee's slot): its bundle is this scope's.
+    pub own_scope_fn: bool,
+    /// [rs-lent] [rs-root-bundle] While `closure_params_at` types a fn kept
+    /// past the call (`Arc<dyn Fn>`, `impl Fn + 'static`): handed a bundle of
+    /// roots, it takes plain borrows, as the bundled struct's field does.
     pub slot_stored: bool,
     /// [rs-lent] [rs-canbe-proj] The fn's rooted type variables: its
     /// callbacks over them take the elements, plain borrows.
@@ -5682,9 +5685,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     if super::is_borrowed_union(t) && all_lent(t) && !all_lent(&e.ty) && matches!(e.ty.strip_quals(), Ty::Union(_)) {
                         return t.clone();
                     }
-                    // [rs-lent] A local held in its lent form (in a kept
-                    // closure, a capture of one is the closure's own copy).
-                    if super::is_lent(t) && !self.f.kept_closure {
+                    // [rs-lent] A local held in its lent form.
+                    if super::is_lent(t) {
                         return t.clone();
                     }
                 }
@@ -6270,8 +6272,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// The parameter names and Rust types a closure of fn type `t` takes.
+    /// It is rendered here: a callback handed this scope's bundle takes
+    /// plain borrows ([rs-root-bundle]).
     fn closure_params(&mut self, t: &Ty) -> (Vec<(String, String)>, Vec<PassMode>) {
-        self.closure_params_at(t, t)
+        let saved = std::mem::replace(&mut self.f.own_scope_fn, true);
+        let r = self.closure_params_at(t, t);
+        self.f.own_scope_fn = saved;
+        r
     }
 
     /// The parameters of a closure for the fn-typed slot `slot` (whose
@@ -6294,16 +6301,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             modes.push(PassMode::Lent);
         }
         let lends = self.s.fn_ty_lends_mut(slot);
+        let handed = self.f.slot_stored && if self.f.own_scope_fn { self.fn_ty_handed_roots(&self.s.unalias(slot)) } else { self.slot_handed_roots(slot) };
         self.f.arrivals = vec![None; out.len()];
         for (i, p) in sp.iter().enumerate() {
             let mut mode = fn_ty_param_mode(slot, i);
             if lends && mode == PassMode::LentMut {
                 mode = PassMode::Lent;
             }
-            // [rs-lent] A kept type variable arrives in the lent form of
-            // the type the call binds it to.
-            let rooted_var = matches!(p.strip_quals(), Ty::Var(v) if self.f.callee_rooted.contains(v) || self.f.rooted_vars.contains(v));
-            if mode != PassMode::Moved && super::lends_var(p) && !self.f.slot_stored && !rooted_var && !lends {
+            // [rs-lent] [rs-opt-borrow] A kept parameter arrives in the kept
+            // form of the type the call binds it to, as `fn_ty` spells it.
+            let rooted = |v: &str| self.f.callee_rooted.contains(v) || self.f.rooted_vars.contains(v);
+            if self.fn_ty_kept(p, mode, lends || handed, &rooted).is_some() {
                 let (rt, m, arrival) = self.lent_arrival(&ip[i], mode);
                 out.push((format!("__a{i}_"), rt));
                 modes.push(m);
@@ -6568,6 +6576,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             }
         }
         let mut caps: Vec<String> = Vec::new();
+        let mut lent_caps: Vec<(String, Ty)> = Vec::new();
         let mut handle_caps: HashMap<String, String> = HashMap::new();
         if !mv.is_empty() {
             walk_block(body, &mut |_| {}, &mut |e| {
@@ -6580,6 +6589,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             let own: HashSet<String> = params.iter().map(|p| p.local.0.clone()).collect();
             caps.retain(|c| !own.contains(c) && saved_kinds.contains_key(c) && !from_bundle.contains(c));
             for c in &caps {
+                // [rs-lent] A lent capture is the closure's own copy (below):
+                // inside it, an owned value.
+                if let Some(lt) = self.f.tys.get(c).filter(|t| super::lent::holds_lent(t)).cloned() {
+                    let owned = match &lt {
+                        Ty::Union(arms) => Ty::Union(arms.iter().map(Self::unlent).collect()),
+                        other => Self::unlent(other),
+                    };
+                    self.f.tys.insert(c.clone(), owned);
+                    lent_caps.push((c.clone(), lt));
+                }
                 if saved_kinds[c] == Kind::Ref {
                     self.f.kinds.insert(c.clone(), Kind::Owned);
                 }
@@ -6661,6 +6680,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.f.ret_root_paths = saved_rp;
         let lambda_pt = std::mem::replace(&mut self.f.loc_pt, saved_pt);
         self.f.kinds = saved_kinds;
+        for (c, lt) in lent_caps {
+            self.f.tys.insert(c, lt);
+        }
         self.f.callee_bundle = saved_cb;
         (self.f.bundle, self.f.bundle_mut, self.f.bundle_val) = saved_bundle;
         (self.f.call_tuple, self.f.tuple_scope) = saved_tuple;
@@ -6696,10 +6718,21 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 pre.push_str(&format!("let mut {n} = {v}; "));
                 continue;
             }
-            // [rs-lent] A lent capture is owned by the closure: its copy.
+            // [rs-lent] A lent capture is owned by the closure: its copy (a
+            // union of lent arms arm by arm).
             if let Some(lt) = self.f.tys.get(&c).filter(|t| super::is_lent(t)).cloned() {
                 let own = self.own_lent(&n, &lt, &c, false);
                 pre.push_str(&format!("let mut {n} = {own}; "));
+                continue;
+            }
+            if let Some(lt) = self.f.tys.get(&c).filter(|t| super::lent::holds_lent(t)).cloned() {
+                match self.own_lent_union(&n, &lt, &c) {
+                    Some((own, owned)) => {
+                        let t = self.ty(&owned);
+                        pre.push_str(&format!("let mut {n}: {t} = {own}; "));
+                    }
+                    None => self.error(messages::rs_lent_kept_capture(&n)),
+                }
                 continue;
             }
             match k {
@@ -6905,7 +6938,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut ps: Vec<(String, String)> = if concrete && matches!(pos, FnPos::Param | FnPos::DynParam) { self.closure_params_at(slot, &inst_slot).0 } else { ps };
         self.f.arrivals.clear();
         ps.extend(roots);
-        let typed: Vec<String> = ps.iter().map(|(n, t)| if annotate { format!("{n}: {t}") } else { n.clone() }).collect();
+        // [rs-opt-borrow] A union of `&mut` borrows arriving by value is
+        // reborrowed arm by arm for the call, which needs it `mut`.
+        let held_mut: HashSet<String> = ps.iter().zip(&arrivals).filter_map(|((n, _), a)| match a {
+            Some(super::lent::Arrival::Held(h)) if super::param_lends_mut(&Param { local: Local(String::new()), ty: h.clone(), mode: PassMode::Moved, variadic: false, check: None, span: e.span }) => Some(n.clone()),
+            _ => None,
+        }).collect();
+        let typed: Vec<String> = ps.iter().map(|(n, t)| {
+            let m = if held_mut.contains(n) { "mut " } else { "" };
+            if annotate { format!("{m}{n}: {t}") } else { format!("{m}{n}") }
+        }).collect();
         let mv = if matches!(pos, FnPos::Owned | FnPos::Stored) { "move " } else { "" };
         if peel.is_empty() {
             format!("{mv}|{}| {body}", typed.join(", "))
@@ -7357,8 +7399,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             FnRef::Local(l) => {
                 let ty = self.s.unalias(&self.f.tys.get(&l.0).cloned().unwrap_or(Ty::Unknown));
                 let lends = self.s.fn_ty_lends_mut(&ty);
-                // [rs-lent] A fn kept past its call (a stored `Arc`, an owned
-                // `impl Fn` parameter, a field) takes plain borrows.
+                // [rs-root-bundle] A fn kept past its call (a stored `Arc`, an
+                // owned `impl Fn` parameter, a field) handed the bundle takes
+                // plain borrows.
                 let stored = self.f.arc_fns.contains(&l.0)
                     || matches!(self.f.kinds.get(&l.0), Some(Kind::SelfField))
                     || (self.f.param_names.contains(&l.0) && self.f.kinds.get(&l.0) == Some(&Kind::Owned));
