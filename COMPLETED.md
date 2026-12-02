@@ -162,6 +162,49 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — A narrowed union reaches an optional parameter on both backends (DISPATCH_OVER.md package 2; [type-nullable] [op-safe-nav] [kt-fn-value-adapt] [kt-union-convert])
+
+**What was decided.** Nothing new to the language. Section 9 item 2's repro (`if u is Json { return
+f(u) } return f(u)` with `f(s: Str?)`) already ran on both backends after package 1's `rewrap` fix;
+this package verifies it with run data and fixes three neighbouring defects found while looking for
+other paths that turn a narrowed union into an optional (agent's call: they are the same family, each
+a compile error on one backend, and each fix is small).
+
+**What it took.** (1) **A union into its own optional** (`Json` into `Json?`, a `(Json | Str)?`
+narrowed to `Json` into a `Json?` parameter, `let o: Json? = j`, `(Int | Str)` into `(Int | Str)?`)
+recorded no conversion: `coerce_repr`'s wrapper-union branch returned early on "same value arms", so
+Rust passed a `Union3` where an `Option<Union3>` was wanted (E0308; Kotlin's nullability hid it). It
+now records `WrapOption`, as a single arm into its optional always did ([type-nullable]). (2) **`?.`
+on a narrowed wider union** (`x?.s` with `x: Box | Num | None` narrowed by `if x is Box | None`):
+the `when __nav = x` subject is read as stored, and `match_safe_nav` still answered a native chain, so
+Kotlin wrote `x?.s` and Rust `.and_then(|n| n.s)` over the wrapper (both compilers refused). The
+recognizer now answers nothing for a receiver of more than one value arm ([op-safe-nav]); the switch
+over the wrapper's tags stays. (3) **Kotlin fn values over a union parameter**: `::show` with `show(j:
+Json)` filling a `(v: Num) -> Str` (an implicit `?show` at `T := Num`, also under an arm dispatch of
+`(Json | Int)?`), and ROADMAP's R7 item (`to_str(s: Int | Str)` filling a slot over `"a" | Int`, runtime
+`Str | Int`), were callable references of the wrong Kotlin type; they are now lambdas that wrap the arm
+into the union or rewrap it (`fn_value_adapter`, `into_param`; [kt-fn-value-adapt]). Rust's fn values
+already called through a closure.
+
+**What fell out.** A search of the Kotlin emitter's casts (`narrow_code`, `Held`, `mixed_value`,
+`rewrap`'s `to_arms.len() < 2` cast, the `Some(ArmTest::Arm(i))` narrow) found no other path that casts
+a wrapper to an optional of one arm: the remaining casts read an arm's payload or apply to a source of
+fewer than two value arms. Narrowing through `?:`, `!is`, a field of a narrowed union, a local and a
+result all ran correctly on both backends.
+
+**Tests.** Run data `types/union_to_optional.sv` (the complement of a part into an optional
+parameter; a part into an optional parameter, with a union into its own optional; the narrowed value
+used in a `when` arm; a narrowed value as a local, a field and a result; a field through `?.` on a
+narrowed wider union) and `functions/fn_values_over_union_parameters.sv` (an arm into the union
+parameter of an implicit fill; a union parameter ordered differently; an optional arm into an optional
+union parameter), both backends, and a `?.` link dispatched over several arms into an optional result
+(the typed dump of `the_ir_of_a_dispatched_call_has_an_arm_per_arm` now shows that link's `#{as Int |
+Str | None}`, and its IR a `present(…)` around the per-arm switch). A defect left for package 3 is in
+ROADMAP §0cf (an implicit fill under the arm dispatch of a `Json?`, `T` unbound in the `None` arm, on
+Rust). No golden or generated example changed. Warm `cargo nextest run --no-fail-fast`: 835 tests, 835
+green, 3m05 wall (181s of tests) at load average ~50–90, over the ~1m30 budget after a `salvo-core`
+rebuild; `modules/aws/check.sh` passes.
+
 ### 2026-12-02 — A `when` head that lists `None` keeps its other arms (DISPATCH_OVER.md package 1; [when-union-head] [kt-union-convert] [call-union-arms])
 
 **What was decided.** Nothing new to the language: `is Str | None { … }` in a `when` was always meant to
@@ -58297,7 +58340,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 835 under `cargo nextest` on 2026-12-02, after DISPATCH_OVER.md package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 835 under `cargo nextest` on 2026-12-02, after DISPATCH_OVER.md package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -59609,6 +59652,13 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **Kotlin's nullability hides a missing `WrapOption`** (2026-12-02, DISPATCH_OVER.md package 2): a
+  conversion into an optional that only a physical optional needs (Rust's `Some`) shows up on one
+  backend alone; a wrapper-union case of `coerce_repr` returned early and only rustc noticed. When a
+  coercion branch returns "no conversion", ask whether `None` is being added.
+- **A `when` subject reads its storage, not the narrowed type** (2026-12-02, package 2): `expr_subject`
+  reads a narrowed name at its stored type, so a lowered form that matches on the subject (the `?.`
+  recognizer, `match_safe_nav`) must check the subject's own type, not the checker's narrowed one.
 - **The checker's binding of a type variable can differ from what a handed struct holds** (2026-12-02,
    the lent form's package 6): `name_of(s: Swapping<It, T, U>(?i, ?e, ?u), x: T)` with a result naming
    no slot gets no root binding, so the IR binds `T := Player`, while the struct value (built over

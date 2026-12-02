@@ -80,6 +80,17 @@ Conventions:
   qualified names go through — is emitted as `__l_<name>`, since it would
   otherwise capture every qualified name in its scope (kotlinc refused
   `salvo.main.f(salvo)`).
+* [kt-fn-value-adapt] **A fn value whose parameter type differs in Kotlin
+  from what its slot hands is a lambda that converts** (2026-12-02): `show(j:
+  Json)` filling a `(v: Num) -> Str` (an implicit `?show` at `T := Num`,
+  including one under an arm dispatch of a `(Json | Int)?`) or a `to_str(s:
+  Int | Str)` filling a slot over the same arms in another order (`"a" |
+  Int`, runtime `Str | Int`) is `{ __a0_: Num -> salvo.main.show(salvo.Union2.U1<Num, Txt>(__a0_)) }`,
+  an arm wrapped into its union (`null` kept through `?.let`) or a union
+  rewrapped [kt-union-convert]. A callable reference `::show` has the fn's
+  own Kotlin type, which kotlinc refused for the slot. Non-generic,
+  effect-free fns only; others keep the reference. Rust's fn values are
+  closures that call through already ([rs-fn-param-convention]).
 * [kt-stdlib-qualified] **The Kotlin stdlib the emitter calls is written
   qualified too** (2026-10-20, ROADMAP §2d item 14): `kotlin.run { … }` for a
   block in value position, `kotlin.error`, `kotlin.check`, `kotlin.TODO`,
@@ -152,6 +163,9 @@ Conventions:
   if less idiomatic. So does a link dispatched arm by arm [call-union-arms]
   (a field link included): its kept arm carries no `SafeNav` justification,
   and holds the dispatch's own `when`, one `is` test per kept wrapper arm.
+  So does a receiver stored as a wrapper of several value arms (a narrowed
+  `Box | Num | None` read as stored, [op-safe-nav]): it is a `when` over the
+  wrapper's tags.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   `Switch` shape as `?.`, but its present arm wraps an arbitrary pipe
   expression (`Present{…}`), not a `SafeNav`-justified field read, so the

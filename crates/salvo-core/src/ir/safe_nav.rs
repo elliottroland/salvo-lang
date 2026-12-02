@@ -94,6 +94,13 @@ pub fn match_safe_nav(e: &Expr) -> Option<SafeNav<'_>> {
         return None;
     };
     let value = present_arm.body.value.as_deref()?;
+    // [op-safe-nav] A native chain reads the receiver as an optional of the
+    // one kept arm. A receiver stored as a wider union (`x?.s` on an `x: Box
+    // | Num | None` narrowed to `Box?`, whose subject is read as stored) is
+    // a wrapper, so the switch stays.
+    if receiver.ty.strip_quals().value_arms().len() != 1 {
+        return None;
+    }
     // A `Present` wrapper means the link was lifted into the optional; peel it
     // so the caller sees the raw link, and remember it was not already
     // optional.

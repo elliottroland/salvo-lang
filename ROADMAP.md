@@ -670,6 +670,12 @@ designs the conversion fix; the copying the earlier investigation found (DISPATC
   (`written_through`), not a field lent `Mut`; counting it there is right but the scan's sets are
   keyed by the IR local's name, which two branches may share (`p` in `std.runtime`'s `put_value`
   turned `parker.as_ref()` into `as_mut()`), so the fix wants per-binding identities first.
+- **On Rust, an implicit fill under the arm dispatch of a `Json?` binds the `None` arm's `T` to
+  nothing** (found 2026-12-02, DISPATCH_OVER.md package 2; loud, not wrong): with `show(j: Json?)` and
+  `pick<T>(x: T?, ?show: (v: T?) -> Str)`, `fn whole(x: Json?) -> Str { return pick(x) }` dispatches
+  over `Num`, `Txt` and `None`, and the `None` arm's call is `pick<?>`: Rust stops at "a value of type
+  `?` reached rust code generation" (Kotlin compiles `pick(null, ::show)`). The same family as
+  DISPATCH_OVER.md section 9 item 3 (`T?` over a multi-arm union), package 3's.
 
 ### 0cg — What the lent form left on Rust (built 2026-11-29 to 2026-12-02)
 
@@ -2413,16 +2419,9 @@ R7's agent's calls, to confirm (2026-11-18; COMPLETED.md's R7 entry):
   is not adapted to pass a pack on, so such a position keeps its refusal
   rather than risk wrong code.
 
-R7 left (2026-11-18; COMPLETED.md's R7 entry):
-
-- **A fn value whose union parameter is ordered differently is passed
-  without an adapter** (pre-existing): with `type Shape = Int | Str` and
-  `fn to_str(s: Shape)`, `println(c)` for `c: "a" | Int` (runtime `Str |
-  Int`) fills `?to_str` with `to_str@main` taking `Int | Str`, and kotlinc
-  refuses `::toStr` for the position (`inapplicable candidate(s): fun
-  toStr(s: Union2<Int, String>)`). An interpolation of the same value is
-  rewrapped since R7 (`Key::INTERP_TEXT`'s conversion); a fn value needs a
-  lambda that rewraps its argument.
+R7 left (2026-11-18; COMPLETED.md's R7 entry): its one item, a fn value
+whose union parameter is ordered differently passed without an adapter on
+Kotlin, was fixed 2026-12-02 ([kt-fn-value-adapt]).
 
 Q3b-1's agent's calls, to confirm (COMPLETED.md's Q3b-1 entry):
 

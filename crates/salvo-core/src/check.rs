@@ -39811,6 +39811,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if effective.value_arms() == expected.value_arms()
                     && (!effective.has_none_arm() || expected.has_none_arm())
                 {
+                    // [type-nullable] A union into its own optional (`Json`
+                    // into `Json?`) is the present value: a physical
+                    // optional wraps it, as it does a single arm.
+                    if !effective.has_none_arm() && expected.has_none_arm() {
+                        self.out.converts.insert(
+                            self.key(span),
+                            Convert::one(ConvertStep::WrapOption { target: expected.clone() }),
+                        );
+                    }
                     return;
                 }
                 self.out.converts.insert(

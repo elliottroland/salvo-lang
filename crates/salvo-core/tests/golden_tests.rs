@@ -516,12 +516,14 @@ fn the_ir_of_a_dispatched_call_has_an_arm_per_arm() {
         assert!(k.contains(want), "missing `{want}` in:\n{k}");
     }
     // [dump-type-check] The typed dump lists each arm, its callee and type.
+    // [type-nullable] The `?.` link's `Int | Str` into the optional result
+    // is the present value, a recorded conversion.
     let symbols = salvo_core::Symbols::collect(&program);
     let resolution = salvo_core::resolve(&program);
     let checked = salvo_testkit::front::check_with("kt", &program, &resolution, &symbols);
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
-    for want in [".f()#{per arm: A@main f@main: Int, B@main f@main: Str}", "f(u)#{per arm: A@main f@main: Int, B@main f@main: Str}"] {
+    for want in [".f()#{as Int | Str | None}#{per arm: A@main f@main: Int, B@main f@main: Str}", "f(u)#{per arm: A@main f@main: Int, B@main f@main: Str}"] {
         assert!(typed.contains(want), "missing `{want}` in:\n{typed}");
     }
 }

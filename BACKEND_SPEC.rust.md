@@ -249,7 +249,9 @@ Conventions:
   rendering of the common case. A link dispatched arm by arm
   [call-union-arms] (a field link included) carries no `SafeNav`
   justification, so it is the generic `if matches!(..)` chain with the
-  dispatch's own chain inside, one test per kept arm.
+  dispatch's own chain inside, one test per kept arm. So does a receiver
+  stored as a wrapper of several value arms ([op-safe-nav]): an
+  `Option<UnionN<…>>` has no field to chain to.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction
   block as `?.`, but its present arm wraps an arbitrary pipe expression, not a
   `SafeNav`-justified field read, so the combinator-chain matcher never fires:

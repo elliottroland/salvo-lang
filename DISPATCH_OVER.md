@@ -1785,8 +1785,8 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
 |---|---|---|
 | baseline suite | red only in two docs tests (the superseded draft); green at package 0's exit | |
 | 0 docs-first | done (corrections folded into sections 7 and 17) | 6bd4badf |
-| 1 when-none-arms (with arm tests) | not started | |
-| 2 nullable-narrowing-kotlin | not started | |
+| 1 when-none-arms (with arm tests) | done; also fixed package 2's Kotlin `rewrap` cast (a single target arm reads the arm's payload) | b5d7aee0 |
+| 2 nullable-narrowing-kotlin | next: the repro already prints correctly after b5d7aee0; verify, add its tests, look for other paths | |
 | 3 optional-pair-equality | not started | |
 | 4 union-placement-rule | not started | |
 | 5 arm-identity-and-anonymous-stamps | not started | |

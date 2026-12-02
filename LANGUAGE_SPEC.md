@@ -490,6 +490,16 @@ Conventions:
     item 2, a [backend-never-wrong] hole).
 * [type-nullable] There is no null value: `T?` is shorthand for
   `T | None`.
+  * **A value into an optional is the present value** (2026-12-02): a single arm (`Str` into `Str?`) and a union of
+    several arms into the same arms with `None` (`Json` into `Json?`, a `(Json
+    | Str)?` narrowed to `Json` into a `Json?` parameter) record a
+    `WrapOption` conversion, which a physical optional (Rust's `Some`) spells
+    and Kotlin's nullability ignores. A value narrowed to some arms and `None`
+    (`u is Str | None`, the complement left after `if u is Json { return … }`)
+    goes to `Str?` through the re-wrap [type-rewrap], which reads the arm's
+    payload and keeps `None`. Before 2026-12-02
+    the union case recorded nothing and rustc refused `Union3` for an
+    `Option<Union3>` parameter.
 * [assert-op] **There is no postfix `!`** (user decision 2026-10-20: "non-null
   assertions are dangerous and should therefore not be 'easy' to do"). Until
   then `expr!` asserted presence and answered the value without its `None`
@@ -1389,7 +1399,13 @@ Conventions:
     Rust; `ir::safe_nav::match_safe_nav`). A general union keeps the switch
     (no native reconstruction), and so does a link dispatched per arm
     [call-union-arms]: its kept arm holds the dispatch's own switch, and
-    carries the plain `Arm` justification. The
+    carries the plain `Arm` justification. So does a receiver **stored** as
+    a wider union than one arm and `None` (2026-12-02): `x?.s` on an `x: Box
+    | Num | None` narrowed by `if x is Box | None` binds the receiver as
+    stored (a `when` subject reads its storage), so `match_safe_nav` answers
+    nothing for a receiver of more than one value arm; before it both
+    backends wrote a native chain over the wrapper, which neither compiler
+    took. The
     linear check, narrowing and effects are the `when`'s.
 * [type-none-unit] **A lambda answering `None` into an optional slot answers
   the slot's type** (2026-10-20): `(v: Int) -> None` passed as a `(v: Int)

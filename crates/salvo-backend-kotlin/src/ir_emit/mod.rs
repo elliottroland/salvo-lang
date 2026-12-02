@@ -1786,6 +1786,15 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             return format!("{{ {} -> {body} }}", names.join(", "));
                         }
                     }
+                    // [kt-fn-value-adapt] A fn whose parameter is a union
+                    // taken where the slot hands one of its arms, or the
+                    // same arms in another order (`show(j: Json)` filling a
+                    // `(v: Num) -> Str`): a lambda wrapping each argument
+                    // into the fn's own parameter type. A callable reference
+                    // would not fit the slot's Kotlin type.
+                    if let Some(adapted) = self.fn_value_adapter(id, &e.ty) {
+                        return adapted;
+                    }
                     // A callable reference cannot name a package, so a foreign
                     // fn is a lambda forwarding to it. `::name` is the
                     // package's fun even beside a local of that name, but
@@ -2514,6 +2523,67 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
             }
         }
+    }
+
+    /// [kt-fn-value-adapt] The lambda adapting fn `id`, taken as a value of
+    /// type `slot`, when an argument the slot hands is not of the Kotlin type
+    /// the fn's own parameter is: a single arm of the fn's union parameter
+    /// (wrapped into it), or a union of the same arms in another order or
+    /// fewer of them (rewrapped). `None` when every argument fits as it is,
+    /// or for a generic or effectful fn, which keep the plain reference.
+    fn fn_value_adapter(&mut self, id: &DeclId, slot: &Ty) -> Option<String> {
+        let Ty::Fn { params: sp, effects, .. } = slot.strip_quals() else { return None };
+        let f = self.ir_fn(id)?;
+        if !f.type_params.is_empty() || f.effect_params != 0 || !effects.is_empty() || f.params.len() != sp.len() {
+            return None;
+        }
+        let own: Vec<Ty> = f.params.iter().map(|p| p.ty.clone()).collect();
+        let mut adapted = false;
+        let mut names = Vec::new();
+        let mut args = Vec::new();
+        for (i, (from, to)) in sp.iter().zip(&own).enumerate() {
+            let n = format!("__a{i}_");
+            let arg = self.into_param(&n, from, to);
+            adapted |= arg.is_some();
+            args.push(arg.unwrap_or_else(|| n.clone()));
+            names.push(if salvo_core::types::mentions_var(from) { n } else { format!("{n}: {}", self.ty(from)) });
+        }
+        if !adapted {
+            return None;
+        }
+        let callee = self.fn_name(id);
+        Some(format!("{{ {} -> {callee}({}) }}", names.join(", "), args.join(", ")))
+    }
+
+    /// [kt-fn-value-adapt] `code`, a value of type `from`, as the fn
+    /// parameter type `to` when the two differ in Kotlin: an arm wrapped into
+    /// its union (`null` kept), or a union rewrapped. `None` when `code`
+    /// already fits.
+    fn into_param(&mut self, code: &str, from: &Ty, to: &Ty) -> Option<String> {
+        if self.ty(from) == self.ty(to) {
+            return None;
+        }
+        let to_arms: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
+        let from_arms: Vec<Ty> = from.strip_quals().value_arms().into_iter().cloned().collect();
+        if to_arms.len() < 2 {
+            return None;
+        }
+        if from_arms.len() >= 2 {
+            // Only `None` differing is no conversion: a Kotlin parameter
+            // takes its non-null type.
+            let r = self.rewrap(code, from, to);
+            return (r != code).then_some(r);
+        }
+        let [a] = from_arms.as_slice() else { return None };
+        let i = to_arms
+            .iter()
+            .position(|b| salvo_core::types::same_repr(b, a))
+            .or_else(|| {
+                let same: Vec<usize> = to_arms.iter().enumerate().filter(|(_, b)| erase_eq(b, a)).map(|(j, _)| j).collect();
+                (same.len() == 1).then(|| same[0])
+            })?;
+        let (ctor, _) = self.union_arm(to, i)?;
+        Some(if from.strip_quals().has_none_arm() { format!("{code}?.let {{ {ctor}(it) }}") } else { format!("{ctor}({code})") })
     }
 
     /// The IR `FnDecl` a `DeclId` names, if it is a plain fn.
