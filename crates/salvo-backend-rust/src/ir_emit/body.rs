@@ -3371,7 +3371,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.error(messages::rs_pos_list_unsupported("passed to an effect member"));
                 }
                 let ps = self.s.unalias_params(&m.params);
+                // [rs-lent] A lent slot over the effect's variables is lent
+                // at the instance's arguments (`Measure<A, B>`'s `T | S`
+                // is `Union2<&A, &B>`), as a generic fn's is at its call.
+                let saved_subst = std::mem::take(&mut self.f.call_subst);
+                if let (Some(i), Ty::Named { args: targs, .. }) = (self.s.interface_by_id(&member.interface), instance.ty.strip_quals()) {
+                    if i.type_params.len() == targs.len() {
+                        self.f.call_subst = i.type_params.iter().map(|t| t.name.clone()).zip(targs.iter().cloned()).collect();
+                    }
+                }
                 let a = self.args(&ps, args, FnPos::DynParam, indent);
+                self.f.call_subst = saved_subst;
                 format!("{inst}.{}({})", rs_ident(&m.emitted_name), a.join(", "))
             }
             ExprKind::Op { op, args } => self.op(e, *op, args, indent),
@@ -5720,7 +5730,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         } else {
             slot
         };
-        let mutable = matches!(slot, Ty::Union(arms) if arms.iter().any(|x| is_proj(x) && super::is_mut_borrow(x)));
+        let mutable = super::union_lends_mut(slot);
         match &a.kind {
             ExprKind::MakeNone => return "None".to_string(),
             ExprKind::DropMut { value } => return self.lend_value(value, slot, indent),
@@ -5867,7 +5877,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !owns || matches!(src.kind, ExprKind::MakeNone) {
             return (format!("let {t} = {code};"), t);
         }
-        let mutable = matches!(slot, Ty::Union(arms) if arms.iter().any(|x| is_proj(x) && super::is_mut_borrow(x)));
+        let mutable = super::union_lends_mut(slot);
         let v = self.union_read(src, indent);
         let r = if mutable { "&mut " } else { "&" };
         let u = self.lend_union(&format!("{r}{t}"), &st, slot, mutable);
@@ -8137,6 +8147,19 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     self.refuse_recursive_callback(f, args);
                 }
                 let spell = |s: &mut Self, t: &Ty| s.ty(t);
+                // [rs-lent] [rs-array] A variable bound to a writable run of
+                // a list is spelled as the array whose `Mut` form the run is
+                // (`Mut<'_, SalvoArray<i32>>` is `&mut [i32]`), where the
+                // callee holds it only lent; elsewhere it would be owned.
+                let mut runs: Vec<Option<Ty>> = vec![None; type_args.len()];
+                for (i, (tp, t)) in f.type_params.iter().zip(type_args).enumerate() {
+                    let Some(run) = super::lent::list_run(t) else { continue };
+                    match self.var_lent_use(f, &tp.name) {
+                        (true, true) => runs[i] = Some(run),
+                        (true, false) => self.error(messages::rs_lent_writable_run(&f.name, &tp.name)),
+                        _ => {}
+                    }
+                }
                 // [rs-lent] A lent form does not let rustc infer the type it
                 // lends: a walk holding positions is spelled over them.
                 let lent_callee = ps.iter().any(|p| super::lent::holds_lent(&p.ty));
@@ -8165,7 +8188,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else if !erased && tps > 0 && type_args.len() == tps && type_args.iter().all(|t| !t.is_unknown() && !super::body::foreign_var(t, &self.f.generics) && (f.kind != FnKind::Platform || !self.s.holds_proj(t))) && (!impl_params || lent_callee) {
                     // [rs-iter-place] A type holding the positions beside them
                     // (a walk of them, `ListIter<'_, usize>`) is inferred.
-                    let mut ts: Vec<String> = type_args.iter().enumerate().map(|(i, t)| if free_pos_tis.contains(&i) { "usize".to_string() } else if top_pos_tis.contains(&i) { self.type_arg(t) } else if !free_pos_tis.is_empty() && super::generic_proj::holds_mut_proj(t) { if lent_callee { spell(self, &super::lent::positions_spelled(t)) } else { "_".to_string() } } else { spell(self, t) }).collect();
+                    let mut ts: Vec<String> = type_args.iter().enumerate().map(|(i, t)| if let Some(run) = runs.get(i).cloned().flatten() { spell(self, &run) } else if free_pos_tis.contains(&i) { "usize".to_string() } else if top_pos_tis.contains(&i) { self.type_arg(t) } else if !free_pos_tis.is_empty() && super::generic_proj::holds_mut_proj(t) { if lent_callee { spell(self, &super::lent::positions_spelled(t)) } else { "_".to_string() } } else { spell(self, t) }).collect();
                     // [rs-path] The path type parameters are inferred.
                     ts.extend(std::iter::repeat_n("_".to_string(), Self::generic_path_pairs(f).len()));
                     // [rs-root-bundle] The bundle's type, last.

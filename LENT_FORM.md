@@ -575,3 +575,16 @@ and what packages 5 and 6 must know:
   rustc E0277 (`&[X]: LentMut`); a read-only run binds `T = &[X]` and runs. Binding such a run to
   `T = SalvoArray<X>` would lend it as `&mut xs[a..b]`, but breaks a callee taking a `T` by value,
   so it was left.
+
+**The open defects of packages 2–4 and 7: fixed** (2026-12-02, after package 7; BACKEND_SPEC.rust.md
+[rs-lent] "Bounds" and "Call sites", [rs-array] "A run of a list bound to a type variable"):
+- an effect member over a union of the effect's variables (`measure(x: T | S)` at `Measure<A, B>`)
+  lends at the instance's arguments, as a generic fn's call does (`Union2<&A, &B>`, no copy); a
+  union of lent arms lent mutably (`Mut T | Mut S`) is reborrowed arm by arm at each call, for
+  effect members and generic fns alike;
+- an effect member taking `Mut T` bounds `T` `LentMut` in the effect's traits, handle and lent
+  impl (`effect_lent_bounds`), and so does a fn naming the handle; the traits are `'static` like
+  the handle;
+- a writable run of a list bound to a `T` the callee holds only lent is spelled `T =
+  SalvoArray<X>` (`&mut xs[a..b]` is its `Mut` form); otherwise the call is refused
+  (`rs-lent:writable-run`). A read-only run keeps `T = &[X]`.

@@ -398,6 +398,17 @@ Conventions:
     `[T]`'s by auto-deref, and an owned array passed where a kept one is
     expected (`&a` at a `&[T]` parameter, `&mut a` at `&mut [T]`) by deref
     coercion. `IntoIterator` (owned, `&`, `&mut`) serves `for` and `extend`.
+  * **A run of a list bound to a type variable** (2026-12-02): the checker
+    binds `T` to the run's read-only type (`Array<X> in xs`), spelled
+    `&[X]`, which is right for a kept `T` (`Ref<'_, &[X]>` is `&[X]`). A
+    writable run at a `Mut T` (`poke(slice(xs, 2, 4), f = bump)`) is `&mut
+    xs[a..b]`, which no `Mut<'_, &[X]>` is: where the callee holds `T` only
+    lent (every parameter mentioning it, implicits and fn types' parameters
+    included, is its lent form, and no result names it;
+    `ModuleEmitter::var_lent_use`), `T` is spelled `SalvoArray<X>`, whose
+    `Mut` form is the run where it stands. Elsewhere the callee could take
+    or answer a `T` by value, which would need an owned array, so the call
+    is refused (`rs-lent:writable-run`) rather than copied.
   * Its lent impls: `Ref<'a, SalvoArray<T>>` is `&'a [T]`, `Mut<'a, _>` is
     `&'a mut [T]`, `Own` (`T: Clone`) is `SalvoArray(r.to_vec())`, the copy
     `copy` of a kept array writes (`crate::lent::SalvoArray((v).to_vec())`).
@@ -2842,9 +2853,16 @@ the blanket rule:
   * **Bounds** (2026-12-02, LENT_FORM.md packages 2 and 3): every type
     variable is bounded `crate::lent::Own` (`crate::lent::Lent` for `canbe
     linear`), plus `crate::lent::LentMut` where it is taken `Mut`; an effect
-    trait's or handle's variable `Lent`, a handler's `Own + Send + Sync +
-    'static`. A fn with a `&mut dyn FnMut` parameter over a lent form names
-    one lifetime `'i_` for its fn parameters and bounds each variable `'i_`.
+    trait's or handle's variable `'static + Lent`, `'static + LentMut` where
+    a member takes it lent mutably (`fn poke(x: Mut T)`, a fn-typed
+    parameter's `(v: Mut T)`; `effect_lent_bounds`), and a fn naming such a
+    handle (`[Poke<T>]`) bounds its own variable `LentMut` too, as for a
+    struct's fn fields; a handler's `Own + Send + Sync + 'static`, plus
+    `LentMut` where its face or a dependency is such an effect at it
+    (`handler Twice<X> for Poke<X>`) or a constructor fn parameter lends
+    it mutably. A fn with a `&mut dyn FnMut` parameter over a lent form
+    names one lifetime `'i_` for its fn parameters and bounds each
+    variable `'i_`.
   * **Parameters.** A kept parameter whose type is a type variable is
     `crate::lent::Ref<'_, T>` by value (`Mut<'_, T>` lent mutably), a kept
     `T?` `Option<Ref<'_, T>>`, a kept `T | S` the union of the arms' lent
@@ -2894,7 +2912,13 @@ the blanket rule:
     `Ref` passed on as it is. A variable bound to a union makes the slot
     nested ([generic-union-span]: `T | S` at `T = A | B` is
     `Union2<Union2<&A, &B>, &C>`): the argument is lent flat and each lent
-    arm moved into its group (`lend_nested`). Nothing is copied.
+    arm moved into its group (`lend_nested`). A call of an effect member
+    lends at the instance's arguments the same way (`Measure<A, B>`'s `x: T
+    | S` takes `Union2<&A, &B>`), which is the handler's own parameter type
+    once its trait's lent forms normalize. A union of lent arms lent
+    mutably (`Mut T | Mut S`) is reborrowed arm by arm at every call
+    (`match &mut x { U1(__v_) => U1(<T as LentMut>::reborrow(__v_)), … }`),
+    and a handler member taking one rebinds it `mut`. Nothing is copied.
   * **Bodies.** A lent parameter is stored as its lent form (`storage_ty`),
     passed on unchanged (`Ref` is `Copy`; another name for it, `let y = x`,
     is the `Ref` again), and a `Mut` one reborrowed at every use (`<T as

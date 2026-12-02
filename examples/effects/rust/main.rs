@@ -417,11 +417,11 @@ pub fn audit_and_measure(audit_: &crate::Audit, metrics_: &crate::Metrics, what:
     metrics_.record(what);
 }
 
-pub trait __Stateless_Setting_<T: crate::lent::Lent>: Send + Sync {
+pub trait __Stateless_Setting_<T: 'static + crate::lent::Lent>: Send + Sync {
     fn setting(&self, copy: &mut dyn FnMut(crate::lent::Ref<'_, T>) -> T) -> T;
 }
 
-pub trait __Stateful_Setting_<T: crate::lent::Lent>: Send {
+pub trait __Stateful_Setting_<T: 'static + crate::lent::Lent>: Send {
     fn setting(&mut self, copy: &mut dyn FnMut(crate::lent::Ref<'_, T>) -> T) -> T;
 }
 
@@ -486,8 +486,8 @@ impl<T: crate::lent::Own + Send + Sync + 'static> crate::__Stateless_Setting_<T>
 }
 
 pub fn settings(setting_: &crate::Setting<i32>, setting_1_: &crate::Setting<String>, console_: &crate::std_core_console::Console) {
-    let mut retries: i32 = setting_.setting(&mut |__a0_| __a0_);
-    let mut region: String = setting_1_.setting(&mut |__a0_| (__a0_).to_string());
+    let mut retries: i32 = setting_.setting(&mut |__a0_: i32| __a0_);
+    let mut region: String = setting_1_.setting(&mut |__a0_: &str| (__a0_).to_string());
     crate::std_core_console::println__Str_(console_, &format!("   retries={} region={}", retries, region));
 }
 

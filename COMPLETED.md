@@ -159,6 +159,66 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — Lend effect members and writable runs without copies (the lent form's open defects; [rs-lent] [rs-array] [rs-effects] [rs-opt-borrow])
+
+**What was decided.** Nothing new: the package fixes the three defects ROADMAP §0cg recorded from the
+lent form's packages 2–4 and 7 (Kotlin ran all three programs; Rust refused or failed rustc). The
+agent's calls, within the brief: an effect's traits are `'static` like its handle (a member with a
+fn-typed `Mut T` parameter needed it, E0311); a writable run of a list binds `T = SalvoArray<X>` only
+where the callee lends `T` mutably and holds it only lent, and the read-only run keeps `T = &[X]`
+(unchanged); every other writable-run binding is refused, not copied.
+
+**What it built** (Rust emitter only):
+- **An effect member over a union of the effect's variables.** A member call now lends at the
+  instance's arguments: `call_subst` is the interface's variables at the instance type's
+  (`Measure<A, B>`), so `measure(x: T | S)`'s slot `Union2<Ref<'_, T>, Ref<'_, S>>` is
+  `Union2<&A, &B>` at the call, which is the handler's own parameter once the lent forms
+  normalize (`measure(Union2::U2(&B { … }))`, no copy). A union of lent arms lent mutably (`Mut
+  T | Mut S`) is reborrowed arm by arm at each call (`lend_value`/`hoist_lend` count a `Mut<'_,
+  T>` arm as mutable; it was moved, E0382 at the second use, for generic fns too), and a handler
+  member taking one rebinds it `let mut x = x`.
+- **An effect member taking `Mut T`.** `effect_lent_bounds` (cached in `Shared::effect_lent`) names
+  the effect's variables its members lend (mutably), from the members' kept forms and fn types;
+  the stateless and stateful traits, the handle, its inner enum and its lent impl bound those
+  `LentMut`. A fn naming the handle (`fn twice<T>(x: Mut T) [Poke<T>]`) bounds its own variable
+  `LentMut` (`mark_effect_lent_mut`, from `ty()`, as for a struct's fn fields), and so does a
+  generic handler whose face or dependency is such an effect at it (`handler Twice<X> for
+  Poke<X>`).
+- **A writable run bound to a type variable.** The IR binds the run's read-only type (`T =
+  Array<Int> in xs`), spelled `&[i32]`, and `Mut<'_, &[i32]>` does not exist. Where the callee lends
+  `T` mutably and holds it only lent (`var_lent_use`: every parameter, implicit and fn type's
+  parameter mentioning `T` is its lent form, and no result names it), the call spells `T =
+  SalvoArray<i32>`, whose `Mut` form is `&mut [i32]`, the run as it stands: `poke::<SalvoArray<i32>>(&mut
+  xs[a..b], &mut |__a0_: &mut [i32]| bump(&mut *__a0_))`. Elsewhere the callee could take or answer a
+  `T` by value, which would need an owned array: `rs-lent:writable-run` refuses the call.
+
+**What fell out of building it.**
+- Member calls passed their arguments with no substitution at all, so an enclosing fn call's
+  `call_subst` could reach a member call nested in its arguments; the member call now takes its
+  own. Closures built for a member's fn-typed parameter take their parameters typed
+  (`|__a0_: i32|` in `examples/effects`).
+- `ty()` asks every named type for its effect bounds; `Shared::effect_lent` caches the answer per
+  name, each type parameter in order and empty for a type that is no effect, so the declaration
+  scan runs once per name (found in review).
+- A refusal program is hard to write: the checker refuses most ways of handing a callee an owned
+  `T` bound to a projection. The one in the emit data answers `List<T>` (an empty one).
+
+**Tests**: run data `crates/salvo-cli/tests/run/types/lent_effects.sv` (7 programs, both backends:
+the §0cg `Measure` repro; `Mut T | Mut S` through a member and generic fns that pass it on twice;
+the same reborrow at a plain generic call; the §0cg `Poke` repro; a stateful handler whose writes
+are the caller's, from a generic fn over `[Poke<T>]` and through a member's fn-typed `Mut T`
+parameter; a generic handler `Twice<X> for Poke<X>`, and one depending on it, `Relay<X> [Poke<X>]
+for Bump<X>`), `lent_arrays.sv` +1 (the §0cg writable run
+and the read-only one beside it); emit data `crates/salvo-backend-rust/tests/emit/functions/
+lent_effects.sv` (7 programs: the traits' and handle's bounds, the member call's lend, a generic
+handler's bound from its face and from a dependency alone, the reborrows, the `SalvoArray<i32>` / `&[i32]` spellings, and the
+`rs-lent:writable-run` refusal). Emit annotation `effects/traits.sv` (the traits' `'static`),
+golden `golden_effects_rust` (the same, 2 lines), `examples/effects/rust` (the same, and the
+typed closure parameters); no clone added. 834 under `cargo nextest`, 832 green and the two docs
+tests red only on the user's uncommitted `docs/language` draft; warm run 4m35 (267s of tests), over
+the ~1m30 budget because the Rust emitter changed, so every Rust toolchain stamp missed.
+`modules/aws/check.sh` passes (nothing there changed).
+
 ### 2026-12-02 — An array is a Rust type of its own, `SalvoArray` (LENT_FORM.md package 7; [rs-array] [rs-lent] [type-array] [fn-variadic] [col-slice])
 
 **What was decided.** Nothing new: package 7 builds the user's 2026-11-29 decision on LENT_FORM.md
@@ -57912,7 +57972,7 @@ run are superseded by the build: the lowering and rootless locals are
 gone, `copy` keeps its slot (user, 2026-11-20), and its collapse call is
 FL6's open item above.
 
-## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's packages 2 and 3 and again after its package 4, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

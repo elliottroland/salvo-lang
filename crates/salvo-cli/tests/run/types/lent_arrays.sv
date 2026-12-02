@@ -114,3 +114,34 @@ fn main() [use] -> None {
 }
 //= stdout
 //= bo z x 3
+
+//--- a_writable_run_of_a_list_bound_to_a_type_variable
+// `T` bound to a writable run of a list where `poke` holds it only lent is
+// `SalvoArray<i32>` on Rust, whose `Mut` form is the run where it stands
+// (`&mut [i32]`); a read-only run is `&[i32]`.
+fn poke<T>(x: Mut T, ?f: (v: Mut T) -> None) -> None => x: Mut {
+    f(x)
+}
+
+fn measure<T>(x: T, ?f: (v: T) -> Int) -> Int => x {
+    return f(x)
+}
+
+fn bump(v: Mut Array<Int>) -> None {
+    v[0] += 10
+}
+
+fn asize(v: Array<Int>) -> Int {
+    return size(v) + v[0]
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs = Mut List(1, 2, 3, 4)
+    poke(slice(xs, 2, 4), f = bump)
+    println("${xs}")
+    println("${measure(slice(xs, 1, 3), f = asize)}")
+}
+//= stdout
+//= [1, 2, 13, 4]
+//= 4

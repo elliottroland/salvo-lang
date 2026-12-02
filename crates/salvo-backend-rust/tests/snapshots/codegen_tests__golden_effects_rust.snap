@@ -1326,11 +1326,11 @@ use crate::std_core_console::println__Str_;
 use crate::std_core_list::size_platform_;
 
 
-pub trait __Stateless_Random_<T: crate::lent::Lent>: Send + Sync {
+pub trait __Stateless_Random_<T: 'static + crate::lent::Lent>: Send + Sync {
     fn next_random(&self) -> T;
 }
 
-pub trait __Stateful_Random_<T: crate::lent::Lent>: Send {
+pub trait __Stateful_Random_<T: 'static + crate::lent::Lent>: Send {
     fn next_random(&mut self) -> T;
 }
 

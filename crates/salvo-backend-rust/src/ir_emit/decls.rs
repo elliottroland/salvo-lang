@@ -146,6 +146,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                             }
                         }
                     }
+                    // [rs-lent] So does an effect's handle (and its traits)
+                    // whose member lends the variable mutably.
+                    self.mark_effect_lent_mut(name, &args);
                 }
                 let base = if self.s.symbols.handlers.get(name.as_str()).is_some_and(|h| h.platform) {
                     let plain = salvo_core::typekey::plain(name);
@@ -774,9 +777,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let erased = self.s.erased.is_erased(&i.name);
         let tps: Vec<String> = if erased { Vec::new() } else { i.type_params.iter().map(|t| t.name.clone()).collect() };
         let g = if tps.is_empty() { String::new() } else { format!("<{}>", tps.join(", ")) };
-        // [rs-lent] A member may take a type parameter's lent form.
-        let gs = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: 'static + crate::lent::Lent")).collect::<Vec<_>>().join(", ")) };
-        let gt = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: crate::lent::Lent")).collect::<Vec<_>>().join(", ")) };
+        // [rs-lent] A member may take a type parameter's lent form; one it
+        // lends mutably is `LentMut`.
+        let lent_bounds = if tps.is_empty() { std::collections::BTreeMap::new() } else { self.effect_lent_bounds(i) };
+        let bound = |t: &String| if lent_bounds.get(t) == Some(&true) { "crate::lent::LentMut" } else { "crate::lent::Lent" };
+        // The traits are `'static` as the handle is: a member's `&mut dyn
+        // FnMut(Ref<'_, T>)` needs `T` to outlive the borrow.
+        let gs = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(|t| format!("{t}: 'static + {}", bound(t))).collect::<Vec<_>>().join(", ")) };
         let name = rs_ident(&i.name);
         for m in &i.members {
             if !m.type_params.is_empty() {
@@ -795,11 +802,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let stateless = stateless_trait_name(&i.name);
         let stateful = stateful_trait_name(&i.name);
-        let mut out = format!("\npub trait {stateless}{gt}: Send + Sync {{\n");
+        let mut out = format!("\npub trait {stateless}{gs}: Send + Sync {{\n");
         for s in &sigs {
             out.push_str(&format!("    {};\n", s.replace("&RECV", "&self")));
         }
-        out.push_str(&format!("}}\n\npub trait {stateful}{gt}: Send {{\n"));
+        out.push_str(&format!("}}\n\npub trait {stateful}{gs}: Send {{\n"));
         for s in &sigs {
             out.push_str(&format!("    {};\n", s.replace("&RECV", "&mut self")));
         }
@@ -833,7 +840,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         out.push_str("}\n");
         // [rs-lent] A handle is lent as a borrow, owned by `clone`.
-        let bounded: Vec<String> = tps.iter().map(|t| format!("{t}: 'static + crate::lent::Lent")).collect();
+        let bounded: Vec<String> = tps.iter().map(|t| format!("{t}: 'static + {}", bound(t))).collect();
         out.push_str(&format!("crate::lent::lent_by_clone!([{}] {name}{g});\n", bounded.join(", ")));
         self.out.push_str(&out);
         if i.actor {
@@ -1110,15 +1117,22 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 inits.push(n);
             }
         }
-        let lent_mut = std::mem::replace(&mut self.f.lent_mut_vars, saved_lm);
-        let bound_of = |t: &String| format!("{t}: crate::lent::Own{} + Send + Sync + 'static", if lent_mut.contains(t) { " + crate::lent::LentMut" } else { "" });
-        let g_bounded = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(bound_of).collect::<Vec<_>>().join(", ")) };
+        // So does a dependency on (`[Poke<X>]`) or a face of (`for
+        // Poke<X>`) an effect whose member lends its variable mutably.
         for (i, d) in h.deps.iter().enumerate() {
             let t = self.ty(d);
             fields.push((format!("__dep{i}_"), t.clone()));
             ctor.push(format!("__dep{i}_: {t}"));
             inits.push(format!("__dep{i}_"));
         }
+        for face in &h.faces {
+            if let Ty::Named { name: fname, args, .. } = face.strip_quals() {
+                self.mark_effect_lent_mut(fname, args);
+            }
+        }
+        let lent_mut = std::mem::replace(&mut self.f.lent_mut_vars, saved_lm);
+        let bound_of = |t: &String| format!("{t}: crate::lent::Own{} + Send + Sync + 'static", if lent_mut.contains(t) { " + crate::lent::LentMut" } else { "" });
+        let g_bounded = if tps.is_empty() { String::new() } else { format!("<{}>", tps.iter().map(bound_of).collect::<Vec<_>>().join(", ")) };
         // State initializers see the constructor parameters as locals.
         self.f = super::body::FnState::default();
         for p in &h.ctor_params {
@@ -1398,7 +1412,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         let mut owned: std::collections::HashSet<String> = std::collections::HashSet::new();
         for (p, tp) in own.iter().zip(&tparams) {
-            if self.f.bind_param(&p.local.0, tp) == super::body::Kind::Owned && super::is_mut(&tp.ty) && !is_copy_ty(&tp.ty) {
+            let lent_mut = super::is_mut(&tp.ty) || (super::lent::holds_lent(&tp.ty) && super::param_lends_mut(tp));
+            if self.f.bind_param(&p.local.0, tp) == super::body::Kind::Owned && lent_mut && !is_copy_ty(&tp.ty) {
                 owned.insert(p.local.0.clone());
             }
         }

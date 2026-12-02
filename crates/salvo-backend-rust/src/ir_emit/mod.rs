@@ -128,6 +128,7 @@ fn run(
         plain_kept: HashSet::new(),
         struct_lent: HashMap::new(),
         struct_lent_done: false,
+        effect_lent: HashMap::new(),
         view_writes: HashSet::new(),
         view_ret_steps: HashMap::new(),
         view_structs: HashSet::new(),
@@ -504,6 +505,10 @@ pub(crate) struct Shared<'p> {
     pub struct_lent: HashMap<String, BTreeMap<String, bool>>,
     /// Whether `struct_lent` holds every struct's bounds yet.
     pub struct_lent_done: bool,
+    /// [rs-lent] Per named type (by key): each type parameter of the effect
+    /// it is, in order, and whether its members take it in its lent form
+    /// (`Some(true)`: `LentMut`); empty for a type that is no effect.
+    pub effect_lent: HashMap<String, Vec<(String, Option<bool>)>>,
     pub needs_str: bool,
     pub needs_seq: bool,
     /// [rs-index-trap] An array was subscripted: `index.rs` is mounted.
@@ -1121,6 +1126,13 @@ pub(crate) fn param_lends_mut(p: &salvo_core::ir::Param) -> bool {
     p.mode == salvo_core::ir::PassMode::LentMut
         || (is_lent(&p.ty) && is_mut(&p.ty))
         || (p.mode == salvo_core::ir::PassMode::Moved && is_borrowed_union(&p.ty) && p.ty.value_arms().into_iter().any(|x| is_mut_borrow(x) || (is_lent(x) && is_mut(x))))
+}
+
+/// [rs-opt-borrow] [rs-lent] Whether a union-of-borrows slot lends its
+/// argument mutably: an arm is a `&mut` borrow or a lent form lent mutably
+/// (`Mut<'_, T>`).
+pub(crate) fn union_lends_mut(slot: &Ty) -> bool {
+    matches!(slot, Ty::Union(arms) if arms.iter().any(|x| (is_proj(x) && is_mut_borrow(x)) || (is_lent(x) && is_mut(x))))
 }
 
 /// [rs-lent] [rs-mut-arg-hoist] `param_lends_mut` where the parameter's

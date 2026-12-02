@@ -678,28 +678,12 @@ packages, the last giving `Array` its own Rust type, `SalvoArray`.
   variables forwarded into a slot bound to a union, `outer<T, S, U>` → `pair<T | S, U>`) runs (run
   data `types/lent_fn_types.sv`). Left from it: a parameter handed as it is to a held fn value stays
   `&T` (`plain_kept_params`; no copy, but no longer needed except for a bundled struct's fields).
-- **Open defects found by package 4, both from packages 2–3, not fn types (Kotlin runs both):**
-  - an effect member over a union of the effect's variables is refused on Rust: `effect Measure<T,
-    S> { fn measure(x: T | S) -> Int => x }`, `handler Sizes for Measure<A, B> { fn measure(x: A |
-    B) -> Int { … } }`, `use Sizes()`, `measure<A, B>(B { s: "four" })` reports "cannot lend a `lent
-    T | lent S` as a `A in _ | B in _`" and the converse (`rs-opt-borrow:cannot-lend`): the trait's
-    lent-armed parameter and the impl's union of borrows are not converted between;
-  - an effect member taking `Mut T` fails rustc E0277 (`T: LentMutAt<'_>` not satisfied): `effect
-    Poke<T> { fn poke(x: Mut T) -> None => x: Mut }`, `handler Poker for Poke<P> { … }`, `poke<P>(p)`.
-    The effect's trait, its handle and its stateless/stateful traits bound `T` `Lent`, not `LentMut`
-    (a handler's own variables are, since package 4, where a constructor fn lends them mutably).
+- *(The open defects packages 4 and 7 recorded here, an effect member over a union of its
+  variables, an effect member taking `Mut T`, and a writable run bound to a type variable, are
+  fixed: COMPLETED.md, 2026-12-02, "Lend effect members and writable runs without copies".)*
 - **Package 7 is done** (2026-12-02, [rs-array]): `Array<T>` is `crate::lent::SalvoArray<T>`, lent
   as `&[T]` / `&mut [T]`, so a generic at `T = Array<X>` lends a kept array, an owned one and a
   variadic tail without copying (run data `types/lent_arrays.sv`).
-- **Open defect, older than package 7 (Kotlin runs it): a writable run bound to a type variable
-  fails rustc.** `fn poke<T>(x: Mut T, ?f: (v: Mut T) -> None) -> None => x: Mut { f(x) }`, `fn
-  bump(v: Mut Array<Int>) -> None { v[0] += 10 }`, then `let xs = Mut List(1, 2, 3, 4)` and
-  `poke(slice(xs, 2, 4), f = bump)` emits `poke::<&[i32]>(&mut xs[..], …)`: E0277, `&[i32]:
-  LentMut` not satisfied (the `Mut` projection binding renders as a read-only `&[X]`). Binding the
-  run to `T = SalvoArray<i32>` would lend it as it stands (`Mut<'_, SalvoArray<i32>>` is `&mut
-  [i32]`), but a callee taking a `T` by value would then need an owned array; the fix should spell
-  that binding only where the callee holds `T` lent, or refuse the rest with an `rs-…` diagnostic.
-  A read-only run (`measure(slice(xs, 1, 3), …)`) binds `T = &[i32]` and runs.
 - Next: packages 5 and 6 as LENT_FORM.md lists them (5's host
   fns are partly done: `map`, `set`, `sorted`, `list`'s sorting entry points).
 

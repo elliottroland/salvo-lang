@@ -128,6 +128,15 @@ fn mentioned_vars(p: &Ty) -> Vec<String> {
     arms.into_iter().filter_map(|a| if let Ty::Var(v) = a.strip_quals() { Some(v.clone()) } else { None }).collect()
 }
 
+/// [rs-lent] [rs-array] The array a type argument that is a run of a list
+/// (`Array<X> in xs`, what `slice` of a list answers) names.
+pub(crate) fn list_run(t: &Ty) -> Option<Ty> {
+    if !is_proj(t) || is_mut(t) {
+        return None;
+    }
+    matches!(t.strip_top_proj().strip_quals(), Ty::Array(_)).then(|| t.strip_top_proj().strip_quals().clone())
+}
+
 /// [rs-lent] The type variables whose lent form `t`'s lent form needs: `t`
 /// itself, or a union's (an optional's) arms, which lend arm by arm. A
 /// struct, a list or a tuple is lent whole, whatever its arguments.
@@ -227,6 +236,78 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.s.struct_lent_done = true;
     }
 
+    /// [rs-lent] [rs-effects] The type parameters of the effect `i` its
+    /// members take in their lent forms (`x: Mut<'_, T>`, a fn-typed
+    /// parameter's `FnMut(Ref<'_, T>)`): its traits and its handle bound
+    /// each `crate::lent::Lent`, `true` for `LentMut`, as a struct does for
+    /// its fn fields.
+    pub(crate) fn effect_lent_bounds(&mut self, i: &salvo_core::ir::InterfaceDecl) -> BTreeMap<String, bool> {
+        let key = self.s.key_of(&i.id, &i.name);
+        let flags = match self.s.effect_lent.get(&key) {
+            Some(f) => f.clone(),
+            None => self.compute_effect_lent(&key, i),
+        };
+        flags.into_iter().filter_map(|(v, m)| m.map(|m| (v, m))).collect()
+    }
+
+    /// Per type parameter of `i`, in order: whether a member lends it
+    /// (`Some(true)`: mutably). Cached by the effect's key.
+    fn compute_effect_lent(&mut self, key: &str, i: &salvo_core::ir::InterfaceDecl) -> Vec<(String, Option<bool>)> {
+        if !self.s.struct_lent_done {
+            self.compute_struct_lent();
+        }
+        let mut out = BTreeMap::new();
+        for m in i.members.iter().filter(|_| !i.type_params.is_empty()) {
+            for p in self.s.unalias_params(&m.params) {
+                let arms: Vec<Ty> = match salvo_core::types::spread_union_quals(&p.ty) {
+                    Ty::Union(arms) => arms,
+                    other => vec![other],
+                };
+                let mut lent = false;
+                for a in arms.iter().filter(|a| is_lent(a)) {
+                    if let Ty::Var(v) = a.strip_quals() {
+                        lent = true;
+                        *out.entry(v.clone()).or_insert(false) |= is_mut(a);
+                    }
+                }
+                if !lent {
+                    self.lent_vars_in(&p.ty, false, &mut out);
+                }
+            }
+            self.lent_vars_in(&m.ret, false, &mut out);
+        }
+        let flags: Vec<(String, Option<bool>)> = i.type_params.iter().map(|t| (t.name.clone(), out.get(&t.name).copied())).collect();
+        self.s.effect_lent.insert(key.to_string(), flags.clone());
+        flags
+    }
+
+    /// [rs-lent] The variables `args` (an instance of the type named `key`)
+    /// needs `LentMut` for, added to the ones the fn being rendered bounds:
+    /// those a member of the effect `key` names lends mutably. Every named
+    /// type asks, so the answer is cached for one that is no effect too.
+    pub(crate) fn mark_effect_lent_mut(&mut self, key: &str, args: &[Ty]) {
+        if args.is_empty() {
+            return;
+        }
+        let flags = match self.s.effect_lent.get(key) {
+            Some(f) => f.clone(),
+            None => match self.s.interface(key) {
+                Some(i) => self.compute_effect_lent(key, i),
+                None => {
+                    self.s.effect_lent.insert(key.to_string(), Vec::new());
+                    Vec::new()
+                }
+            },
+        };
+        for ((_, m), x) in flags.iter().zip(args) {
+            if *m == Some(true) {
+                let mut vs = Vec::new();
+                lent_needs(x, &mut vs);
+                self.f.lent_mut_vars.extend(vs);
+            }
+        }
+    }
+
     fn lent_vars_in(&self, t: &Ty, plain: bool, out: &mut BTreeMap<String, bool>) {
         let t = self.s.unalias(t);
         match t.strip_quals() {
@@ -274,6 +355,53 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Ty::Array(e) => self.lent_vars_in(e, plain, out),
             _ => {}
         }
+    }
+
+    /// [rs-lent] [rs-array] How the fn `f` holds its type variable `var`:
+    /// `(lends_mut, only_lent)`. `lends_mut`: some parameter (an implicit,
+    /// a fn type's parameter) takes it lent mutably, `Mut<'_, T>`.
+    /// `only_lent`: every parameter mentioning it is a lent form of it (a
+    /// union's lent arms among them), or a fn type whose parameters
+    /// mentioning it are, and neither the result nor a fn type's does.
+    pub(crate) fn var_lent_use(&self, f: &salvo_core::ir::FnDecl, var: &str) -> (bool, bool) {
+        // Whether every arm of the kept form `t` mentioning `var` is its
+        // lent form, and whether one is lent mutably.
+        fn lent_of_var(t: &Ty, var: &str, lends_mut: &mut bool) -> bool {
+            let t = salvo_core::types::spread_union_quals(t);
+            let arms: Vec<&Ty> = match &t {
+                Ty::Union(arms) => arms.iter().collect(),
+                other => vec![other],
+            };
+            // Every arm is visited: a `Mut T` after a `List<T>` still lends.
+            let lent: Vec<bool> = arms
+                .into_iter()
+                .filter(|a| super::mentions_var(a, var))
+                .map(|a| {
+                    let lent = is_lent(a) && matches!(a.strip_quals(), Ty::Var(v) if v == var);
+                    *lends_mut |= lent && is_mut(a);
+                    lent
+                })
+                .collect();
+            lent.into_iter().all(|l| l)
+        }
+        let mut lends_mut = false;
+        let mut only = !super::mentions_var(&f.ret, var);
+        for p in self.fn_params(f).iter().filter(|p| super::mentions_var(&p.ty, var)) {
+            let t = self.s.unalias(&p.ty);
+            only &= match t.strip_quals() {
+                Ty::Fn { params, ret, .. } => {
+                    let plain = self.s.fn_ty_lends_mut(&t);
+                    let mut ok = !super::mentions_var(ret, var);
+                    for (i, x) in params.iter().enumerate().filter(|(_, x)| super::mentions_var(x, var)) {
+                        let mode = super::decls::fn_ty_param_mode(&t, i);
+                        ok &= self.fn_ty_kept(x, mode, plain, &|_| false).is_some_and(|k| lent_of_var(&k, var, &mut lends_mut));
+                    }
+                    ok
+                }
+                _ => p.mode == PassMode::Moved && lent_of_var(&p.ty, var, &mut lends_mut),
+            };
+        }
+        (lends_mut, only)
     }
 
     /// [rs-lent] A closure's parameter for a kept type variable's slot at
@@ -495,6 +623,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// of the bound type takes.
     pub(crate) fn lent_union_slot(&self, slot: &Ty) -> Ty {
         let Ty::Union(arms) = slot else { return slot.clone() };
+        // Wider than `union_lends_mut`: a declared `Mut A` arm, not yet a
+        // borrow, lends mutably too.
         let mutable = arms.iter().any(|x| super::is_mut_borrow(x) || (is_lent(x) && is_mut(x)));
         let decl = Ty::Union(arms.iter().map(|x| if is_lent(x) { Self::unlent(x) } else { x.strip_top_proj() }).collect());
         let inst = super::decls::subst_ty(&decl, &self.f.call_subst);

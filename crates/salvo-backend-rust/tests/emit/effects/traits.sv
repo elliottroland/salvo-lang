@@ -3,7 +3,7 @@
 //--- effects_lower_to_traits_and_mut_dyn_params
 // [rs-effects] Effects are traits, deps are `&mut dyn` params, `use`
 // locals thread as `&mut local`.
-//~ emits: pub trait __Stateless_Random_<T: crate::lent::Lent>: Send + Sync {
+//~ emits: pub trait __Stateless_Random_<T: 'static + crate::lent::Lent>: Send + Sync {
 //~ emits: fn next_random(&self) -> T;
 effect Random<T> {
     fn next_random() -> T

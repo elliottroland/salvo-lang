@@ -319,6 +319,15 @@ salvo_syntax::messages! {
          and `{name}` holds a generic value lent beside a plain borrow, which the backend cannot copy arm by \
          arm yet (the Kotlin backend runs it). Narrow `{name}` first, or capture a `copy` of it."
     );
+    /// A writable run of a list (`slice(xs, a, b)` of a `Mut` list) bound to
+    /// a type variable the callee does not hold only lent.
+    rs_lent_writable_run = "rs-lent:writable-run" (callee: &dyn std::fmt::Display, var: &dyn std::fmt::Display) => format!(
+        "cannot lower this call on Rust: it binds `{var}` of `{callee}` to a writable run of a list, which \
+         Rust lends as the run where it stands (`&mut [T]`), and `{callee}` holds a `{var}` other than lent \
+         (takes or answers one by value, or holds it in another type), which would need an owned array \
+         (the Kotlin backend runs it). Have `{callee}` take `{var}` only as a kept or `Mut` parameter, \
+         itself or in a fn type's parameters."
+    );
 
     // [rs-view]
     /// A writable view (a struct holding a `Mut … in d` field) in a
