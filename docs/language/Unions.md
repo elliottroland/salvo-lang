@@ -1,0 +1,804 @@
+# Unions
+
+> **Draft for review (2026-12-02).** This page describes unions as they will be once the union work
+> now being built has landed; parts of it are not built yet. The sections and paragraphs that are not
+> built are marked *(new)*; the rest moved here from [Data and Types](Data-and-Types.md) and
+> [Functions](Functions.md) with small edits. This note goes when the work lands.
+
+## Overview
+
+A union `A | B | C` holds a value of exactly one of its **arms**. It is how Salvo says "one of these":
+a parse that answers a number or an error, a shape that is a circle or a rectangle, a value that may be
+absent (`Int?` is `Int | None`; there is no `null`). You find out which arm a value is in with `is`
+and `when`, and the compiler checks that a `when` handles every arm:
+
+```salvo
+struct Circle { radius: Double }
+struct Rect { w: Double, h: Double }
+type Shape = Circle | Rect
+
+fn area(c: Circle) -> Double { return 3.14159 * c.radius * c.radius }
+fn area(r: Rect) -> Double { return r.w * r.h }
+
+fn describe(s: Shape) -> Str {
+    let a = area(s)                    // the `area` for whichever arm `s` is in
+    return when s {
+        is Circle { "a circle of area ${a}" }
+        is Rect { "a rectangle of area ${a}" }
+    }
+}
+```
+
+`area(s)` shows the other half of unions: a call whose argument is a union runs the function for the
+arm the value is in, so you write a function per arm rather than one that takes the union apart. Where
+you want to say yourself how a union is split for a call, `over` writes the `when` for you:
+`eq(a, b) over Json | Str else { false }` compares two `Json`s with `Json`'s `eq`, two strings with
+`Str`'s, and anything else as unequal.
+
+If you know TypeScript, a union is close to a TypeScript union type: written inline, its arms in any
+order, one union fitting where a wider one is expected. A name (`type Shape = Circle | Rect`) is a name
+for the union, as a TypeScript type alias is, and can carry functions as a Kotlin `sealed` class
+does. Unlike a Rust `enum` or a sealed class, the arms are ordinary types declared elsewhere, a call over
+a union is a `switch` on the arm rather than a virtual call, and the same type may appear twice under
+different [qualifiers](Qualifiers.md) (`NonEmpty Str | Str`).
+
+The sections below are, in order: testing arms; which unions fit where; named unions; converting a
+union to another type; calling a function with a union; carving a union with `over`; comparing and
+hashing unions; tags that never meet; writing an operator for a union; unions of literals; and what is
+not there yet.
+
+## Testing an arm: `is` and `when`
+
+Unions are tested with `is`, in `if` conditions and `while` loops, with syntax similar to type tests in
+C#:
+
+```salvo
+let string_or_number: Str | Int = func()
+if string_or_number is Str s {
+    // The type of `string_or_number` is `Str` in this block
+}
+
+while string_or_number is Int i {
+    // The type of `string_or_number` is `Int`
+    string_or_number = func()
+}
+```
+
+`is Str s` both tests and binds: `s` names the value as a `Str`. The `when` expression ([Control
+flow](Control-Flow.md#when-expressions)) takes a union apart arm by arm and checks that every arm is
+handled.
+
+It makes no sense to have duplicate types in a union, unless they are qualified (see
+[Qualifiers](Qualifiers.md)): `Str | Str` is equivalent to `Str`, and simplified to it.
+
+The type of a variable can never get more general (although its qualifiers can change; see
+[Qualifiers](Qualifiers.md)), and Salvo does not support variable shadowing. In the example above,
+`string_or_number` can move between `Str` and `Int` only because its type *started* as a union.
+
+### Testing a call
+
+The subject of `is` can be a call rather than a variable, and then it is evaluated **exactly once**:
+once per iteration, for a `while`. That is what makes the take-until-empty loop the natural way to
+drain a collection:
+
+```salvo
+while remove_first(queue) is Ticket next {
+    redeem(next)                    // one `remove_first` per turn
+}
+```
+
+Because the binding and the test are two reads of one subject, a call subject is allowed only where
+that single evaluation has somewhere to live: as the whole condition of a `while`, or of an `if`'s
+first branch. Inside a `&&` chain or an `elif` condition it is an error naming the remedy, which is to
+bind it with `let` first, since hoisting it there would run it when short-circuiting says it should
+not. A variable or a field chain is unrestricted, because reading one twice costs nothing.
+
+### Testing several arms at once
+
+`is` with several types tests several arms of a union in one go: on an `Int | Str | Bool`, `x is Int |
+Str` narrows `x` to `Int | Str`. It means the tests joined with `||`, which narrows the same way, so it
+is written over a variable or a field (bind a call's result first), and it binds nothing.
+
+## Which unions fit where *(new)*
+
+One union fits where another is expected when **every arm of the first fits some arm of the second**.
+A type that is not a union counts as a union of one arm. So:
+
+```salvo
+let a: Int | Str = 3                      // `Int` fits the `Int` arm
+let b: Str | Int | Bool = a               // each of `a`'s arms has a home
+let c: Int | Str = b                      // error: `Bool` has nowhere to go
+let d: Str | Int = a                      // arm order never matters
+let e: Str | Int = (n: Positive Int)      // `Positive Int` fits the `Int` arm
+```
+
+An arm fits another the way any value fits a type: by dropping qualifiers it does not need (a
+`Positive Int` is an `Int`), a literal fitting its base (`"a"` is a `Str`), `None` fitting an optional.
+Two unions can each fit the other without being the same type: `Positive Int | Int` and `Int` do.
+
+**A value goes into its most specific arm.** When a value fits several arms of the target, it goes
+into the one every other fitting arm is wider than: a `NonEmpty Str` given to a `NonEmpty Str | Str`
+is in the `NonEmpty Str` arm, so it stays non-empty. When no arm is the most specific, the conversion is
+an error rather than a guess: a `P Q Str` (two qualifiers) given to `P Str | Q Str` could go into
+either.
+
+**Inside a type argument nothing widens.** A `List<Int>` is not a `List<Int | Str>`, as a Kotlin
+`MutableList<Int>` is not a `MutableList<Any>`: something could add a `Str` to it. And until unions
+have one layout each, a union inside a type argument fits only the same union written the same way:
+`List<Int | Str>` is not a `List<Str | Int>` (see [Not there yet](#not-there-yet)).
+
+## Named unions
+
+A union with a name, `type Shape = Circle | Square`, can declare functions in a body after the alias,
+exactly as a struct does in its body:
+
+```salvo
+struct Circle { radius: Int }
+struct Square { side: Int }
+
+type Shape = Circle | Square : ToStr<self> {
+    fn to_str(shape: Shape) -> Str {
+        return when shape {
+            is Circle { "a circle of ${shape.radius}" }
+            is Square { "a square of ${shape.side}" }
+        }
+    }
+
+    fn area(shape: Shape in _) -> Int {
+        return when shape {
+            is Circle { 3 * shape.radius * shape.radius }
+            is Square { shape.side * shape.side }
+        }
+    }
+}
+```
+
+Each one is an ordinary function, called bare or with dot notation (`area(s)`, `s.area()`), that is
+**declared on the union**: it travels with the type wherever it is imported, takes the type's
+visibility (an exported union's functions are exported, and writing `export` on one is an error), and
+`area@Shape` names it at a call or as a value. The obligation clause, when there is one, stands between
+the alias and the body, and the body is one way of meeting it, as for a struct ([Comparison and
+hashing](Comparison-and-Hashing.md#declaring-them-on-your-own-type)). A function on an arm's own type
+is a separate overload: above, a `Circle` passed to `to_str` would still reach `Circle`'s own `to_str`
+if it had one, and a `Shape` reaches the union's.
+
+An operator in the body (`to_str` above, `eq`, `cmp`, …) follows the same rule as any operator on a
+union *(new)*: it is allowed because `Circle` and `Square` are declared in this file
+([Writing an operator for a union](#writing-an-operator-for-a-union-new)). A name does not make the
+union the home of its own operators.
+
+The body holds functions and [refinements](Qualifiers.md#where-refinements-live) only, since a union's
+data is in its arms. Only a union has one: an alias that names one type (`type Id = Int`) is another
+name for that type, with no functions of its own, and a body on it is an error.
+
+The name is an alias ([Type aliases](Generics-and-Aliases.md#type-aliases)): two named unions of the
+same arms are one type, so a function declared on one is a function of the other too, and `Shape` is
+`Circle | Square` wherever either is written. **A type of its own is a struct**: when a union needs an
+identity (equality or text that its arms' functions should not decide, or a type two other unions with
+the same arms must not be mistaken for), wrap it, `struct Shape { value: Circle | Square }`.
+
+### A named union inside another
+
+Inside another union, a named union's arms are spelled out: `Json?` is `Json`'s arms and `None`, and
+`code is Kms` on a `Code` tests for any of `Kms`'s arms. A function over the named union is still
+reached from the wider one, because each of its arms fits it: with `show(j: Json)` and `show(s: Str)`,
+`show(u)` on a `Json | Str` runs `show(Json)` for every `Json` arm and `show(Str)` for the `Str` arm
+([Calling a function with a union](#calling-a-function-with-a-union)), as `when u { is Json { show(u) }
+is Str { show(u) } }` would.
+
+## Converting a union *(new)*
+
+A conversion that keeps every arm apart (each arm into an arm of its own) is allowed anywhere: `Str |
+Int` into `Int | Str`, `NonEmpty Str | Positive Int` into `Str | Int`, `Ok Int | None` into `Int?`.
+
+A **collapse** sends two arms into one: `NonEmpty Str | Str` into `Str`, `Ok Int | Err Int` into `Int`. A
+collapse loses which arm the value was in, so it happens **only where the target type is written for the
+value**:
+
+```salvo
+fn read() -> Ok Int | Err Int { … }
+
+let n: Int = read()               // a `let` with a type: collapses
+fn first() -> Int {
+    return read()                 // a declared return type: collapses
+}
+let p = Pair { left: read() }     // a struct field `left: Int`: collapses
+let m := Int                      // re-typing a local `m: Ok Int | Err Int`: collapses
+takes((read(): Int))              // re-typing an expression: collapses before the call
+```
+
+The other places are a typed local assigned to, a default value, a lambda's return against its return
+type, and a branch (`if`, `when`, `?:`) whose value meets one of these: the branches join first, and the
+join converts. Unions of literals collapse everywhere, since their arms are one arm at run time.
+
+**A call never collapses its argument.** `takes(read())` with only `takes(Int)` is not a conversion: it
+runs `takes` for each arm, which reaches `takes(Int)` both times, since a single value still drops its
+qualifiers into a parameter (an `Err Int` is an `Int`). The difference shows when there is more than
+one overload: with `takes(Int)` and `takes(Ok Int)`, the `Ok` arm reaches `takes(Ok Int)`. Where a
+function value is fitted (passed by name, filling an implicit, a lambda's parameter) there is no call to
+run per arm, so a collapse there is an error.
+
+**Re-typing** with `:=` (a local) or `(e: T)` (an expression) converts explicitly, collapsing or
+reordering: `s := Str` makes a `s: NonEmpty Str | Str` a `Str`. A union type
+in `(e: T)` is parenthesised: `(e: (Int | Str))`. A later write to a re-typed local is at its new type.
+
+**What cannot be converted:** a place (a `Mut` or borrowed union, or what a locator answers), since a
+place cannot change shape; a union inside a type argument; and an arm of a [linear](Linear-Types.md) or
+non-copyable type at a parameter the function keeps. Each is an error saying which.
+
+## Calling a function with a union
+
+When no function takes a union argument as a whole, a call **runs the overload for whichever arm the
+argument is**. With an `f` for each of two structs, `f(u)` on an `A | B` is the `when` you would
+otherwise write by hand, and its result is the join of the arms' results:
+
+```salvo
+struct A { x: Int }
+struct B { x: Str }
+
+fn f(a: A) -> Int {
+    return a.x
+}
+
+fn f(b: B) -> Str {
+    return b.x.copy()
+}
+
+fn short(u: A | B) -> Int | Str {
+    return f(u)
+}
+
+fn long(u: A | B) -> Int | Str {
+    return when u {
+        is A { f(u) }
+        is B { f(u) }
+    }
+}
+
+fn dot(u: A | B) -> Int | Str {
+    return u.f()              // the same: a dot call is a call
+}
+
+fn field(u: A | B) -> Int | Str {
+    return u.x                // `x` read on each struct
+}
+```
+
+It is the overload rule applied once per arm, not a new kind of function: there is no "union method"
+to declare, and nothing like Kotlin's `sealed` dispatch or a Rust trait object is involved. The
+dispatch is a `switch` on the argument's arm, the same one a `when` compiles to.
+
+- **A function that takes the union wins.** The call is resolved as written first. A function over `A |
+  B`, a generic `T`, or a named union's own function takes the whole value, and the arms are never
+  tried; a program that resolved without the dispatch means exactly what it did (see [below](#when-a-function-takes-the-whole-union)).
+- **Each arm is an ordinary call** at the narrowed type, so the most specific overload wins there and
+  qualifiers drop into parameters. An arm reaches a function over a sub-union that holds it: a `Json`
+  arm of a `Json | Str` reaches `show(Json)`.
+- **Operators take part**, since an operator is the call it names: `l + 1` on an `Int | Long` is
+  `plus(Int, Int)` or `plus(Long, Int)`, by the arm. `&&`, `||` and `!` work on `Bool` alone and do
+  not.
+- **Every arm must resolve.** When some do not, one error names them. An optional is the exception:
+  with only `f(Int)`, `f(o)` on an `Int?` is the ordinary "no `f` takes `Int?`" error, with its hint to
+  narrow first, since `None` is an arm nobody meant to dispatch on.
+- **One argument at a time.** With two union arguments (`two(u, v)`) the combinations are not tried,
+  and the error says so: narrow all but one. *(new)* [`over`](#carving-a-union-over-new) says how
+  to split several.
+- **Order is kept.** The argument has to be read before the call, to know its arm. So it must be the
+  first argument (the receiver of a dot call, which may be any expression, like `make().f()`), or a
+  variable (or a field of one) after arguments that are variables, fields or number, `Bool` and `Char`
+  literals. `f(next(), u)` is refused rather than reading `u` before `next()` runs.
+- **A field read this way is a value**, not a place: `u.x` can be read, or passed on, but `u.x = 1` is
+  still an error, since a union has no fields.
+- **Implicits are dispatched too**, since an implicit is the call written as a lambda: with no `show`
+  over `A | B`, `?show: (A | B) -> Str` is filled with `(x) -> when x { is A { show(x) } is B { show(x)
+  } }` ([Implicit parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)). An interpolated
+  union is the call `to_str(u)`, so it is dispatched the same way. A function value written by name
+  (`apply(u, show)`) is found by its type and is not; `apply(u, show over A | B)` is the carved form
+  ([Passing a carved function](#passing-a-carved-function-f-over-p-new)).
+
+`?.` is the same dispatch over the arms it keeps ([reaching
+through](Data-and-Types.md#reaching-through-)), and so is a `?>` whose right side calls a function on
+`_`.
+
+**In a generic function** the same rule holds, with a type variable as an arm: in `fn describe<T>(v: T |
+Str, ?label: (x: T) -> Str)`, `label(v)` reaches the implicit `?label` for the `T` arm and a
+`label(Str)` in scope for the `Str` arm.
+
+### When a function takes the whole union
+
+Because a function that takes the union whole always wins, adding one can stop a call from reaching the
+arms' functions:
+
+```salvo
+type Json = Num | Txt | Nul
+
+fn show(j: Json) -> Str { return "json" }
+fn show(s: Str) -> Str { return "str" }
+
+fn print_it(u: Json | Str) [Console] {
+    println(show(u))          // "json" or "str", by the arm
+}
+```
+
+Add `fn show<T>(x: T) -> Str { return "generic" }` anywhere in scope, and `show(u)` prints `generic`
+for every value: the generic takes `Json | Str` whole, so the arms are never tried. A plain `show(j)`
+on a `Json` is unaffected, since `show(Json)` is more specific there. The same happens to `==`: a
+generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`.
+
+A hand-written `when` does not have the problem, since each branch is a call at the narrowed type,
+where the most specific function wins. [`over`](#carving-a-union-over-new) is that `when`, written once:
+`show(u) over Json | Str` prints `json` and `str` whatever generics are in scope.
+
+### Promotion at a call *(new)*
+
+When no candidate fits a call's arguments as they are, the arguments are promoted within their
+number class and the candidates tried again: passing an `Int` to a function with only a `Long`
+overload promotes it to a `Long`. It is a last step, so a candidate that fits exactly always beats one
+that needs promotion. Promotion is never between an integer and a float, never of a union's own arms,
+and never of a function value passed by name, an implicit fill, or a `Mut` or borrowed argument (a
+promoted value is a copy). A type variable bound by two arguments promotes the same way: `max(i, l)`
+with an `Int` and a `Long` binds `T = Long`.
+
+### Two bare type variables *(new)*
+
+Two bare type variables cannot split a union: `fn f<T, S>(x: T | S)` given a `Str | Int` could bind
+`T = Str, S = Int` or the reverse, and the compiler refuses to guess. Write the type arguments,
+`f<Str, Int>(u)`. The same goes for `fn f<T, S>(x: T | ...S)` when nothing else binds `T`.
+
+## Carving a union: `over` *(new)*
+
+`over` says, at a call, how its union arguments are split, and runs the call once per part:
+
+```salvo
+f(u) over Json | Str | None                        // three parts of one union argument
+eq(a, b) over Json | Str else { false }            // two arguments, the same parts for each; cross-part is false
+eq(a, b) over Json | * else { false }              // Json as one part, every other arm as it is
+f(a, b) over (Json, Str) | (Str, Json) else { v }  // a type per argument, positionally
+pad(u, 2) over Int | Str                           // `2` is not a union: one position
+part_cmp(a, b) over (*, *)                         // every pair of arms, one call each
+```
+
+An `over` call means exactly the `when` you could have written by hand, with each branch's call spelled
+once. For `eq(a, b) over Json | Str else { false }` on `a, b: Json | Str`, that is:
+
+```salvo
+when {
+    a is Json && b is Json { eq(a, b) }     // Json's `eq`, at `(Json, Json)`
+    a is Str && b is Str { eq(a, b) }       // Str's
+    else { false }                          // a Json against a Str, either way round
+}
+```
+
+Each branch is an ordinary call at the narrowed types, so the most specific overload wins there, and a
+bare generic binds its `T` to the part, never to the whole union: the problem of [a function that takes
+the whole union](#when-a-function-takes-the-whole-union) cannot occur inside an `over`. Nothing else
+about overloading changes, and a call without `over` is dispatched as before.
+
+### Positions
+
+The **positions** of an `over` call are its arguments whose type is a union, receiver of a dot call
+first: a union, an optional, `Any`, or a type variable whose bound does not exclude unions (`T is Struct
+| Tuple` excludes them). An argument that is not a union (`2` in `pad(u, 2)`) is not a position and
+needs no entry. A type variable or `Any` is an **opaque** position: it is not tested, it has one arm,
+"the value as it is", and only `*` or its own type is accepted there. An `over` call with no union
+argument at all is an error.
+
+### Alternatives and parts
+
+`|` separates **alternatives**, and each alternative is a **part list**: a type per position, written
+as a tuple `(T1, T2)`, or one bare type `T` that applies to every position (`over Json | Str` is `over
+(Json, Json) | (Str, Str)`). A listed type selects the arms of its position that fit it, as `is T` does,
+so it may be a sub-union (`Json`, `Str?`, `Ok T`). A listed type that selects no arm is an error, since
+it is a typo. A tuple's length is the number of positions; a wrong one is an error naming which
+arguments counted.
+
+Inside parentheses `|` is the union type operator, so `(Str | None)` is one part; at the top level it
+separates alternatives. A parenthesized list with a top-level comma gives a type per position; without
+one it groups a type. A tuple-typed arm takes an extra pair of parentheses, `((Int, Int))`.
+
+### `*`, claims and `else`
+
+Think of the positions as the axes of a grid whose cells are one arm per position. Each alternative
+**claims cells**, and the call runs for a claimed cell.
+
+1. **Alternatives with no `*`** claim first, in written order, each the rectangle of the arms it selects
+   at each position, with **one call** for the whole rectangle at those types (`f(Json, Json)` once, with
+   a `Json` at each position). A cell two of them claim is an error naming it: they may not overlap.
+2. **Alternatives with a `*`** then claim what is left, in written order. A typed position selects its
+   arms; a `*` position takes **each arm exactly as it is**, one call per arm, with no grouping
+   (`NonEmpty Str` and `Str` are two arms; write the part `Str` to take them together). An
+   unparenthesized `*` is the **diagonal**: one call per arm that every position holds, at that arm
+   everywhere; an opaque position has no diagonal, so `*` alone over one is an error. `(*, *)` is every
+   pair of arms. A call whose cells are all claimed already is dropped; one partly claimed is kept, and
+   its claimed cells never reach it. An alternative that ends up claiming nothing is an error.
+3. **Unclaimed cells** go to `else { … }`, a brace block as every `else` in the language. With
+   unclaimed cells and no `else`, the call is an error naming up to five of them; an `else` with nothing
+   left to cover is an error too.
+
+With `a`, `b: Json | Str` and `Json` three arms `Num | Txt | Nul`, each position has four arms:
+
+| written | what runs | calls |
+|---|---|---|
+| `f(a, b) over Json \| Str else { v }` | `(Json, Json)` once, `(Str, Str)`; the six cross cells go to `else` | 2 and the `else` |
+| `f(a, b) over (Json, Json) \| (*, *)` | `(Json, Json)` once; of the 16 arm pairs, the 9 inside it are dropped and 7 kept | 8 |
+| `f(a, b) over (Json, *) \| (*, Json) \| (Str, Str)` | `(Str, Str)` first; then `(Json, Num)`, `(Json, Txt)`, `(Json, Nul)`, `(Json, Str)`; then `(Str, Json)` | 6, none unclaimed |
+| `f(a, b) over (*, *)` | the 16 arm pairs | 16 |
+| `f(a, b) over Json \| *`, no `else` | `(Json, Json)`, then the diagonal `(Str, Str)`; the six cross cells unclaimed | error |
+| `pad(u, 2) over Int \| Str` | one position: `Int`, `Str` | 2 |
+
+An ordering across parts can be written either way: `part_cmp(a, b) over (Json, Json) | (Str, Str) |
+(Json, Str) | (Str, Json)` makes four calls, and `part_cmp(a, b) over (*, *)` sixteen, each reaching
+`part_cmp(Json, …)` for a `Json` arm. `else { 0 }` is allowed for a `cmp`-like function too: an ordering
+that is wrong is yours to get right, as a hand-written `cmp` is.
+
+### What an `over` call may be
+
+- **A call.** The callee is a name (`f`), a name with its module (`f@module(u) over …`), an effect's
+  member (`m@Effect(u) over …`; effect members are treated as functions), a function in a namespace
+  (`Geo.area(s) over …`; the namespace is not an argument), or a dot call, with or without explicit
+  type arguments. A call that is a message send is refused: no send goes through `over`. A value
+  (`x over …`) is not a call, except as the function-value form at a call argument
+  ([below](#passing-a-carved-function-f-over-p-new)), and neither is an operator expression: write
+  `eq(a, b) over …`, not `a == b over …`. A call whose receiver is a `?.` link is refused.
+- **Arguments.** No named, default or implicit argument is written at an `over` call; a parameter with a
+  default may be left out. A variadic call takes only the unparenthesized form (`over Json | Str`).
+- **Evaluation order.** The union arguments are read once, in written order. A local (or a field of
+  one) is tested where it is; any other union argument is computed and bound before the test, and must
+  then be the first argument. An argument before a union argument must be a variable, a field or a
+  literal. The same variable at two positions (`f(u, u)`) is refused: bind a copy first. Each refusal
+  names what to bind.
+- **Result.** The type is the join of the calls' results and the `else` block's. After the `over`,
+  narrowing is what an `if` would leave: `f(u) over Json else { return }` leaves `u` a `Json`. Inside
+  the `else` block the arguments are not narrowed, since it covers whatever no call took.
+- **Limits.** At most 63 calls (`(*, *)` over two unions of eight arms is 64 and is refused), at most 32
+  positions, and nesting at most three levels deep, counting an enclosing call run over a union's
+  arms, and an `f over P` as a level of its own.
+
+### Writing it
+
+`over` follows a call on the same line, and ends a whole expression: a statement, an initializer, a
+`return` value, a call argument, a branch body or a lambda body. It is never an operand of an operator
+or the receiver of a dot, so `a + f(x) over A | B` and `f(x) over A | B.g()` are errors that say to
+parenthesize: `(f(x) over A | B).g()`. In an argument list the clause ends at `,` or `)`, so `g(f(u) over
+A | B, x)` has `x` as the next argument. `over` is not a keyword: a field named `over` is fine.
+
+Across lines, as for `is A | B`, a line may not start with `|`, `over` or `else` outside brackets.
+Parenthesize the whole expression, and inside it break anywhere:
+
+```salvo
+return (part_cmp(a, b)
+    over (Json, Json)
+       | (Str, Str)
+       | (Json, Str)
+       | (Str, Json)
+    else { 0 })
+```
+
+### Named part lists
+
+A part list can be given a name, so that functions which must agree on the parts (a `hash` and an `eq`
+for one key type) cannot drift apart:
+
+```salvo
+over Key = Json | *
+
+fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
+fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }
+```
+
+`over Key = …` is a declaration at top level, as `effects IO = [...]` is. Its name is
+capitalized and shares the names of types and effects (one name cannot be both); `export over` exports
+it, and it is imported as any declaration is. Its types are resolved where it is declared. Written in a
+clause, the name is replaced by its alternatives, in place and in written order, so they take part in
+the claim order as if written there: `over Key | (Str, Json)`. A list may name other lists, which expand
+in turn; a cycle is an error. A list of bare types fits any number of positions, and a list of tuples
+fixes the number. Its types are concrete (no type variables), and `else` is never part of a list.
+
+### Passing a carved function: `f over P` *(new)*
+
+As a call argument, a function name followed by an `over` clause stands for a lambda that calls it:
+
+```salvo
+same(t1, t2, eq = eq over Json | Str else { false })
+// is
+same(t1, t2, eq = (x, y) -> eq(x, y) over Json | Str else { false })
+
+apply(u, show over Json | Str)                 // apply<T, R>(x: T, g: (v: T) -> R)
+group(xs, eq = eq over Key else { false })     // an implicit, and a named part list
+```
+
+It is how a carved function reaches an implicit parameter, or any parameter of a function type, without
+writing the lambda.
+
+- **It is typed as the lambda it stands for.** Its number of parameters and their types come from the
+  parameter it is passed to, exactly as an untyped lambda's do, and its positions are those parameters
+  of a union type: `pad over Int | Str` passed where `(x: Int | Str, n: Int) -> Str` is wanted has one
+  position. The clause is the call form's in everything else: alternatives, `*`, `else`, named lists,
+  limits.
+- **The parameter's function type must be known when the argument is checked.** Where it is not (no
+  candidate gives one, a type variable of the callee is not bound yet, or the parameter is a bare `T` or
+  `Any`), the form is refused, with the remedy to write the lambda: `apply2(show over A | B, u)` with
+  `apply2<T, R>(g: (v: T) -> R, x: T)` is refused, since `T` is bound only by the later `u`, and with
+  the parameters the other way round it is accepted. Inside a generic function, its own `T` is known: it
+  is an opaque position, where `show over *` works.
+- **Only at a call argument**, positional or named, implicit or not. Elsewhere (`let h = f over Json |
+  Str`, a default value) it is an error: write the lambda.
+- **`f` is a function name**: a name, `f@module`, an effect's `m@Effect`, or a namespaced `Geo.area`,
+  standing for whatever the call `f(…)` written at that point would reach, implicit parameters, effect
+  members and function-typed locals included. A local of a function type hides every function of its
+  name, as at a call; an implicit parameter is used where the arguments fit it, so different calls may
+  reach the implicit and other functions. A send is refused, as in the call form. Any other expression
+  before `over` (a call, a lambda, a parenthesized expression) is an error, since a lambda can write
+  `over` itself; so are explicit type arguments (`f<Int> over …`): write the lambda.
+- **Where candidates disagree on the parameter's type**, the form is refused as an untyped lambda is,
+  with a message that says to write the lambda with typed parameters.
+- **At an identity slot**, a `Set`'s or `Map`'s `hash` and `eq` or a sorted structure's `cmp`, it is
+  refused as a lambda is, since a lambda has no identity: declare a function whose body is the `over`
+  call (`fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }`)
+  and pass it by name.
+
+**It is not passing `f` by name.** By name, one function is chosen for the parameter's whole type.
+With `over`, each call chooses `f` again at its narrowed types. With only `eq(a: Json, b: Json)` and
+`eq(a: Str, b: Str)` in scope, at a parameter `(x: Json | Str, y: Json | Str) -> Bool`:
+
+```salvo
+same(t1, t2, eq = eq)                                  // error: no one `eq` takes `Json | Str`
+same(t1, t2, eq = eq over Json | Str else { false })   // Json's `eq` for two Jsons, Str's for two strings
+```
+
+And with an `eq` that takes the whole union in scope as well (or a generic `eq<T>`), `eq = eq` chooses
+that one for every pair, while the `over` form still calls `eq(Json, Json)` and `eq(Str, Str)`, which
+are the more specific functions for each part.
+
+## Comparing unions
+
+`==` is the call `eq(a, b)` ([Comparison and hashing](Comparison-and-Hashing.md)), so comparing unions
+is a matter of which `eq` a comparison reaches. **Equality on a union is opt-in**, as on a struct: the
+standard library compares and hashes optionals (`eq<T>(a: T?, b: T?)`, `hash<T>(value: T?)`: two `None`s
+are equal, a `None` equals nothing else, and two values compare with `T`'s own), and nothing else.
+Two values of `Json | Str` have no `==` until you give them one, and neither does a `Set<Json | Str>`.
+
+There are three ways to give one:
+
+- **An operator over the union**, declared in the file that declares every arm *(new)*: `json.sv`
+  may declare `eq(a: Json, b: Json)` over its three structs, or `eq(a: Ok Json.Number | Err
+  Json.ParseError, b: Ok Json.Number | Err Json.ParseError)`, but not an `eq` over `Json | Str`, since
+  it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union-new)).
+- **A function of your own, by hand, with `over`** *(new)*: it says which parts compare and with whose
+  `eq`, and is passed where it is wanted.
+- **A function of your own, stamped** with `by eq@auto` and `by hash@auto`: each arm compares with that
+  arm's own `eq` ([Stamping at a union](#stamping-at-a-union)).
+
+A keyed collection over a union with the second way, `Json`'s `eq` deciding for the `Json` arms and
+every other arm as it is:
+
+```salvo
+over Key = Json | *
+
+fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
+fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }
+
+let seen: Mut Set<Json | Str>(key_hash, key_eq) = Mut Set(hash = key_hash, eq = key_eq)
+```
+
+Equal values must hash alike, so `key_hash` uses the same parts as `key_eq` and the same functions in
+each: the named list is what keeps them together. Without `over`, the same functions are two nested
+`when`s.
+
+### Stamping at a union
+
+`by auto` and `by eq@auto` stamp a union's `eq`, `hash`, `cmp` and `to_str` from `std.core.auto`'s
+templates, which take a value apart arm by arm and call each arm's own function. A named union stamps
+through its clause (`type Source = Manual | Imported : Ordered<self> by auto`), or through one function
+declared under a name of your own:
+
+```salvo
+type Key = Json | Str
+fn key_eq(a: Key, b: Key) -> Bool by eq@auto
+fn key_hash(value: Key) -> Long by hash@auto
+```
+
+The parameters keep the template's names (`a` and `b`, `value`). As the stamps will be *(new)*:
+
+- **A union written out can be stamped at**, with no alias: `fn key_eq(a: Json | Str, b: Json | Str) ->
+  Bool by eq@auto`. In the template, the [`Union`](../../lib/std/core/comptime.sv#struct-union) kind's
+  `name` is a `Str?`, `None` for a union written out, and `T is Union` matches both.
+- **A stamp sees the union in the order it is spelled where it is stamped**, for a named union and a
+  union written out alike. So `cmp`, which orders values of different arms by their position, orders
+  `Manual | Imported` with `Manual` first. A stamped declaration that spells one union twice (`a`, `b`,
+  a return type) must spell it the same way, arms in the same order, or the error names both spellings.
+- **A stamp flattens**: a named union inside the one stamped at is spelled out in its own order, so
+  `Json | Str` stamps as `Num | Txt | Nul | Str`, and each of those arms compares with its own `eq`.
+  `Json`'s `eq` is not called; where you want it to decide for the `Json` arms, write the function with
+  `over Json | *` instead.
+- **`eq` and `hash` identify an arm by its type, not its position**, so `Str | Int` and `Int | Str`
+  compare and hash alike (hash values are unspecified, so this changes nothing a program may rely on).
+- **The arms must be yours**: `by auto` on a union with an arm declared elsewhere (`type Key = Json |
+  Str : Hashed<self> by auto`) is refused, as an operator over it would be. Stamp under a name of your
+  own and pass it, as above.
+
+### When a stamp reaches itself *(new)*
+
+A stamped union function calls each arm's own function. When an arm has none, the call it makes in
+the template is resolved like any call and reaches the stamp itself, which takes the arm as a value of
+the union, with the same values: it would never end. No rule drops the stamp from that call. The
+compiler warns instead, where the function is stamped, naming the arm:
+
+```text
+warning: in `eq` from `auto` for `U`'s arm `A`: this call reaches `eq` itself with the same values;
+         `A` has no `eq` of its own
+```
+
+The compiler looks for possible infinite recursion in any function, stamped or written, and warns
+about three things: a call to the function itself with its own parameters, each passed back in its own
+position (`f(x)` inside `f(x: Int)`, but not `gcd(b, a)`), with no argument of a `Mut` or function
+type and no effects, since any of those may change between the calls; a cycle of such calls between
+functions; and a function every path of which calls itself before it can return. A call the compiler
+already knows cannot run is not counted, and neither is an `iter fn` calling itself, which only builds
+an iterator. A recursive struct stamped `by auto` (`struct Tree { kids: List<Tree> } : Eq<self> by
+auto`) is not warned about: it calls itself on the elements of a field, not with its own values.
+
+### Ordering
+
+Ordering a union is up to its declaration: `cmp` `by auto` orders values of different arms by the
+position of their arms, as spelled where it is stamped, and two values of one arm by that arm's own
+`cmp`. A union with no `cmp` declared for it has none: compare its values after narrowing, or write a
+function with `over` (the `part_cmp` example [above](#carving-a-union-over-new)).
+
+## Tags that never meet *(new)*
+
+`std.core.result` declares its tags apart:
+
+```salvo
+export provenance qualifier Ok<T> for T !canbe Err
+```
+
+`!canbe Err` after the subject makes `Ok` and `Err` **incompatible**, both ways round (one side says
+it). Incompatible tags never stack, so `Ok Err Int` is an error, and `ok` given an `Err Str` makes an
+`Ok (Err Str)`. Nothing else changes: incompatible tags still drop into an untagged parameter (`Err Int`
+passes to `f(Int)`), and never decide which arm a value goes into. `Ok`, `Err` and `Errs` are mutually
+incompatible; std's other provenance qualifiers are compatible with each other.
+
+## Writing an operator for a union *(new)*
+
+An operator is declared once per shape ([Comparison and
+hashing](Comparison-and-Hashing.md#one-per-type-where-an-operator-is-declared)), in the file that
+declares the type. A union is declared nowhere as a whole, so the rule is per arm: **an operator (`eq`,
+`cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`, `neg`, `to_str`, `iter`, `next`) may be declared
+on a union in a file only if every arm is defined in that file.** An arm is defined in a file when its
+base type is declared there, or when its base is built from type variables and its qualifier is
+declared there (`Ok T` and `Ok List<T>` are `Ok`'s, so `std.core.result`'s). A bare type variable arm is
+defined nowhere, and neither is an arm carrying qualifiers from several files.
+
+**`None` is neutral**: it neither makes nor breaks a home, so `eq(a: Json?, b: Json?)` belongs in
+`json.sv`. The one operator it rules out is one taking nothing but `None`. `std.core.union` is the one
+module the rule does not apply to; it holds the optional's `eq<T>(a: T?, b: T?)` and `hash<T>(value:
+T?)`. Tuples' and function types' operators stay in `std.core.basic`, arrays' in `std.core.array`.
+
+| declaration | where | allowed |
+|---|---|---|
+| `to_str(j: Json)`, `Json = Num \| Txt \| Nul` | `json.sv`, which declares the three structs | yes |
+| `eq` over `Ok T \| Err S` | `std.core.result`, which declares `Ok` and `Err` (std declares none) | yes |
+| `eq` over `Ok Json.Number \| Err Json.ParseError` | `json.sv`: the bases are its | yes |
+| `eq(a: Json?, b: Json?)` | `json.sv`: `None` is neutral | yes |
+| `eq` over `Str \| Int`, or on `type StrOrInt = Str \| Int` | a file of yours: `Str` and `Int` are std's | no |
+| `eq` over `Json \| Str` | `json.sv`: `Str` is not its | no |
+| `eq(a: None, b: None)` | a file of yours | no |
+| `eq` over `Ok Int \| Err Str` | `std.core.result`: `Int` and `Str` are declared elsewhere | no |
+| `type Key = Json \| Str : Hashed<self> by auto` | `json.sv` | no: a stamp is a declaration too |
+
+**Why a name is not enough.** Named unions are structural: `type StrOrInt = Str | Int` is the union
+`Str | Int`, so an `eq` declared on it is an `eq` on every `Str | Int`. If naming the arms were enough to
+declare one, any module could change what `==` means on `Str | Int` for every file that imports it.
+A custom identity for a union of other people's types is a function under a name of your own,
+passed where it is wanted (see [Comparing unions](#comparing-unions)).
+
+## Unions of literals
+
+A literal is a type too: the type whose one value is that literal. A union of them names a set of
+values, like a TypeScript string-literal union or an enum without the ceremony:
+
+```salvo
+type Direction = "north" | "south" | "east" | "west"
+type Retries = 0 | 1 | 3
+```
+
+Strings, integers (negative ones too), `Long`s (`3L`) and `Bool`s can be literal types. A float cannot:
+equality on floats does not name a value.
+
+A literal takes its literal type from where it is used and nowhere else. `let d: Direction = "north"`
+is a `Direction`, a `"north"` passed to a `Direction` parameter is one, and `let s = "north"` is a plain
+`Str`. A literal the union does not list is an error that names the listed values, so a typo is caught
+where it is written. A plain `Str` is not a `Direction` either, since it could hold anything: narrow it
+first. `is` with several literals does that in one test, comparing the value:
+
+```salvo
+fn direction(s: Str) [] -> Direction? => !s {
+    if s is "north" | "south" | "east" | "west" {
+        return s                         // a `Direction` here
+    }
+    return None
+}
+```
+
+`is` tests a literal, and `when` over a union of literals is exhaustive, as over any union:
+
+```salvo
+fn arrow(d: Direction) [] -> Str => d {
+    when d {
+        is "north" { return "↑" }
+        is "south" { return "↓" }
+        is "east" { return "→" }
+        is "west" { return "←" }
+    }
+}
+```
+
+A union of literals widens to their base type wherever the base is expected: a `Direction` passes
+where a `Str` is wanted, interpolates, and compares with `==` against a literal. Unions compose, so a
+named sub-union is a group you can test in one go:
+
+```salvo
+type Kms = "KmsDisabled" | "KmsThrottled"
+type Code = Kms | "QueueDoesNotExist" | Other Str
+
+if code is Kms { … }
+```
+
+### Open sets: `Other`
+
+Many sets of values are open: a service may add a code this program has never heard of.
+[`Other`](../../lib/std/core/other.sv#qualifier-other), a qualifier in `std.core`, is the open arm:
+`"A" | "B" | Other Str` is the listed values and any other string. A value reaches the `Other` arm only
+by being built with [`other("…")`](../../lib/std/core/other.sv#fn-other), so everything else still has
+to be one of the listed literals; `is Other` narrows to the rest.
+
+### Literals at run time
+
+**At run time a literal is its base.** A union of one base type's literals is that base type on both
+backends (`Direction` is a `String`), and the `Other` arm, being a `Str` too, collapses with them. In a
+union that mixes bases, each base's literals share one arm: `"name" | 3 | "other" | Person` is a `Str |
+Int | Person` at run time, its arms in the order they first appear.
+
+Two consequences follow. Since two literals of one base are the same host type, two overloads that
+differ only in literal types (`fn pick(x: "A")` and `fn pick(x: "B")`) are refused; take the union in
+one function and `when` over it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
+warning points at `Other Str`.
+
+### Qualified literals
+
+A literal can carry a qualifier like any other type: `Short "port" | Short "verbose" | "host"`. The
+qualifier erases, so at run time this is still one `Str`, and `is Short` is the test "the value is
+`"port"` or `"verbose"`". Because the value alone decides, a union may not list one literal twice under
+different qualifiers (`Short "port" | "port"`); that is an error naming both arms.
+
+## Not there yet
+
+**One layout per union type.** `Int | Str` and `Str | Int` are one type, but at run time each is laid
+out in its written order. A union value converts between them, but a container cannot: a
+`List<Int | Str>` is not a `List<Str | Int>`. Giving each union type one layout, in a canonical order, is the next piece of work on
+unions.
+
+**Optionals inside generic code.** An optional of an optional is the optional: `Int??` is `Int?`. That
+is right where you write it, but generic code can make one without meaning to:
+
+```salvo
+fn drain<T>(xs: Mut List<T>, ?eat: (x: T) -> None) -> None {
+    while true {
+        let x = remove_last(xs) ?: break   // `remove_last` answers a `T?`
+        eat(x)
+    }
+}
+```
+
+At `T = Int?`, a stored `None` and an empty list must stay apart, or the loop stops at the first stored
+`None`. Rust keeps them apart (`Option<Option<T>>`); a Kotlin `T?` cannot nest, so the Kotlin
+backend will need a sentinel value for "absent" at each level of nesting. Until then, generic code that
+stores optionals in an optional-answering container should not rely on telling the two apart on Kotlin.
+
+**Imports and operators.** A named union's functions travel with it by import, so in a file that uses a
+`Json` value without importing `Json`, `"${j}"` does not reach `Json`'s own `to_str`. Whether an import
+should be able to change what an operator means is still open.
+
+**`over` on operators, and the function-value form elsewhere.** `a == b over …` is not allowed (write
+`eq(a, b) over …`), and `f over P` works only as a call argument. Neither is designed further yet.

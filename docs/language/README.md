@@ -69,7 +69,8 @@ fn main() [use] {
 `salvo run --backend rust` and `salvo run --backend kotlin` print the same
 line. Calling `share(total, size(shapes))` without the test is a compile
 error: nothing has shown that the size is positive. The pages below explain
-each piece: [Data and Types](Data-and-Types.md) for structs and unions,
+each piece: [Data and Types](Data-and-Types.md) for structs,
+[Unions](Unions.md) for `Shape` and `when`,
 [Qualifiers](Qualifiers.md) for `Positive`, [Effects and
 Handlers](Effects-and-Handlers.md) for `use`, and
 [Collections](Collections.md) and [Iteration](Iteration.md) for `List` and
@@ -148,6 +149,7 @@ Start at the top; each page stands on its own, so jumping in is fine too.
 | Page | What it covers |
 |---|---|
 | [Data and Types](Data-and-Types.md) | primitives, strings, tuples, unions, structs, and optional values without `null` |
+| [Unions](Unions.md) | testing arms, named unions, calls over a union's arms, carving a union with `over`, comparing unions, operators on unions, unions of literals (a draft: parts are not built yet) |
 | [Collections](Collections.md) | `List`, `Set`, `Map` and their sorted kin, deques, buffers, arrays, `Any` and `Never` |
 | [Qualifiers](Qualifiers.md) | claims in a type: `Mut`, predicates, constructive qualifiers, state versus provenance, refinements |
 | [Dependent Qualifiers](Dependent-Qualifiers.md) | claims about one value's relation to another (`Idx`, `KeyOf`, `Disjoint`), and the total operations that consume them |

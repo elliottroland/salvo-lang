@@ -354,7 +354,7 @@ an error at the call.
 A union is interpolated by the same call, `to_str(u)`. A `to_str` that takes
 the union whole is used (a named union may declare one); otherwise the call
 runs on whichever arm the value holds
-([a call over a union's arms](Functions.md#a-call-over-a-unions-arms)), so
+([a call over a union's arms](Unions.md#calling-a-function-with-a-union)), so
 the union has a text form when every arm has one (a scalar, `Str`, or a type
 with a `to_str`), and an arm without one is an error naming it. `println(u)`
 fills its `?to_str` the same way, so `println(u)` and `println("${u}")` both
@@ -470,198 +470,23 @@ instead.
 
 ## Unions
 
-A union `A | B | C` holds a value of exactly one of its *arms*. Unions are
-tested with `is`, in `if` conditions and `while` loops, with syntax similar to
-type tests in C#:
+A union `A | B | C` holds a value of exactly one of its *arms*: `Int?` is
+`Int | None`, and `type Shape = Circle | Rect` names a union of two structs.
+Unions are tested with `is`, which narrows, and taken apart with `when`,
+which checks that every arm is handled:
 
 ```salvo
 let string_or_number: Str | Int = func()
 if string_or_number is Str s {
     // The type of `string_or_number` is `Str` in this block
 }
-
-while string_or_number is Int i {
-    // The type of `string_or_number` is `Int`
-    string_or_number = func()
-}
 ```
 
-`is Str s` both tests and binds: `s` names the value as a `Str`. The `when`
-expression ([Control flow](Control-Flow.md#when-expressions)) takes a union
-apart arm by arm and checks that every arm is handled.
-
-It makes no sense to have duplicate types in a union, unless they are
-qualified (see [Qualifiers](Qualifiers.md)): `Str | Str` is equivalent to
-`Str`, and simplified to it.
-
-The type of a variable can never get more general (although its qualifiers can
-change; see [Qualifiers](Qualifiers.md)), and Salvo does not support variable
-shadowing. In the example above, `string_or_number` can move between `Str` and
-`Int` only because its type *started* as a union.
-
-### Testing a call
-
-The subject of `is` can be a call rather than a variable, and then it is
-evaluated **exactly once**: once per iteration, for a `while`. That is what
-makes the take-until-empty loop the natural way to drain a collection:
-
-```salvo
-while remove_first(queue) is Ticket next {
-    redeem(next)                    // one `remove_first` per turn
-}
-```
-
-Because the binding and the test are two reads of one subject, a call subject
-is allowed only where that single evaluation has somewhere to live: as the
-whole condition of a `while`, or of an `if`'s first branch. Inside a `&&`
-chain or an `elif` condition it is an error naming the remedy, which is to
-bind it with `let` first, since hoisting it there would run it when
-short-circuiting says it should not. A variable or a field chain is
-unrestricted, because reading one twice costs nothing.
-
-### Testing several arms at once
-
-`is` with several types tests several arms of a union in one go: on an
-`Int | Str | Bool`, `x is Int | Str` narrows `x` to `Int | Str`. It means the
-tests joined with `||`, which narrows the same way, so it is written over a
-variable or a field (bind a call's result first), and it binds nothing.
-
-### A named union's functions
-
-A union with a name, `type Shape = Circle | Square`, is a declaration of its
-own, and it can declare functions in a body after the alias, exactly as a
-struct does in its body:
-
-```salvo
-struct Circle { radius: Int }
-struct Square { side: Int }
-
-type Shape = Circle | Square : ToStr<self> {
-    fn to_str(shape: Shape) -> Str {
-        return when shape {
-            is Circle { "a circle of ${shape.radius}" }
-            is Square { "a square of ${shape.side}" }
-        }
-    }
-
-    fn area(shape: Shape in _) -> Int {
-        return when shape {
-            is Circle { 3 * shape.radius * shape.radius }
-            is Square { shape.side * shape.side }
-        }
-    }
-}
-```
-
-Each one is an ordinary function, called bare or with dot notation
-(`area(s)`, `s.area()`), that is **declared on the union**: it travels with
-the type wherever it is imported, takes the type's visibility (an exported
-union's functions are exported, and writing `export` on one is an error), and
-`area@Shape` names it at a call or as a value. The obligation clause, when
-there is one, stands between the alias and the body, and the body is one way
-of meeting it, as for a struct ([Comparison and
-hashing](Comparison-and-Hashing.md#declaring-them-on-your-own-type)). A
-function on an arm's own type is a separate overload: above, a `Circle`
-passed to `to_str` would still reach `Circle`'s own `to_str` if it had one,
-and a `Shape` reaches the union's.
-
-The body holds functions and [refinements](Qualifiers.md#where-refinements-live)
-only, since a union's data is in its arms. Only a union has one: an alias
-that names one type (`type Id = Int`) is another name for that type, with no
-functions of its own, and a body on it is an error.
-
-The name is still an alias ([Type aliases](Generics-and-Aliases.md#type-aliases)):
-two named unions of the same arms are one type, so a function declared on one
-is a function of the other too.
-
-### Unions of literals
-
-A literal is a type too: the type whose one value is that literal. A union of
-them names a set of values, like a TypeScript string-literal union or an enum
-without the ceremony:
-
-```salvo
-type Direction = "north" | "south" | "east" | "west"
-type Retries = 0 | 1 | 3
-```
-
-Strings, integers (negative ones too), `Long`s (`3L`) and `Bool`s can be
-literal types. A float cannot: equality on floats does not name a value.
-
-A literal takes its literal type from where it is used and nowhere else.
-`let d: Direction = "north"` is a `Direction`, a `"north"` passed to a
-`Direction` parameter is one, and `let s = "north"` is a plain `Str`. A
-literal the union does not list is an error that names the listed values, so a
-typo is caught where it is written. A plain `Str` is not a `Direction` either,
-since it could hold anything: narrow it first. `is` with several literals does
-that in one test, comparing the value:
-
-```salvo
-fn direction(s: Str) [] -> Direction? => !s {
-    if s is "north" | "south" | "east" | "west" {
-        return s                         // a `Direction` here
-    }
-    return None
-}
-```
-
-`is` tests a literal, and `when` over a union of literals is exhaustive, as
-over any union:
-
-```salvo
-fn arrow(d: Direction) [] -> Str => d {
-    when d {
-        is "north" { return "↑" }
-        is "south" { return "↓" }
-        is "east" { return "→" }
-        is "west" { return "←" }
-    }
-}
-```
-
-A union of literals widens to their base type wherever the base is expected: a
-`Direction` passes where a `Str` is wanted, interpolates, and compares with
-`==` against a literal. Unions compose, so a named sub-union is a group you can
-test in one go:
-
-```salvo
-type Kms = "KmsDisabled" | "KmsThrottled"
-type Code = Kms | "QueueDoesNotExist" | Other Str
-
-if code is Kms { … }
-```
-
-### Open sets: `Other`
-
-Many sets of values are open: a service may add a code this program has never
-heard of. [`Other`](../../lib/std/core/other.sv#qualifier-other), a qualifier in
-`std.core`, is the open arm: `"A" | "B" | Other Str` is the listed values and
-any other string. A value reaches the `Other` arm only by being built with
-[`other("…")`](../../lib/std/core/other.sv#fn-other), so everything else still
-has to be one of the listed literals; `is Other` narrows to the rest.
-
-### Literals at run time
-
-**At run time a literal is its base.** A union of one base type's literals is
-that base type on both backends (`Direction` is a `String`), and the `Other`
-arm, being a `Str` too, collapses with them. In a union that mixes bases, each
-base's literals share one arm: `"name" | 3 | "other" | Person` is a
-`Str | Int | Person` at run time, its arms in the order they first appear.
-
-Two consequences follow. Since two literals of one base are the same host type,
-two overloads that differ only in literal types (`fn pick(x: "A")` and
-`fn pick(x: "B")`) are refused; take the union in one function and `when` over
-it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
-warning points at `Other Str`.
-
-### Qualified literals
-
-A literal can carry a qualifier like any other type:
-`Short "port" | Short "verbose" | "host"`. The qualifier erases, so at run time
-this is still one `Str`, and `is Short` is the test "the value is `"port"` or
-`"verbose"`". Because the value alone decides, a union may not list one
-literal twice under different qualifiers (`Short "port" | "port"`); that is an
-error naming both arms.
+[Unions](Unions.md) is their page: testing arms (a call as the subject,
+several arms at once), named unions and the functions declared on them, a
+call over a union's arms, carving a union for a call with `over`, comparing
+and hashing unions, and unions of literals (`"north" | "south"`) with the
+open arm `Other`.
 
 ## Structs
 
@@ -1087,7 +912,7 @@ function wins whenever there is one.
 
 Otherwise the link is applied to **each kept arm on its own**, as any call or
 field read on a union is ([a call over a union's
-arms](Functions.md#a-call-over-a-unions-arms)): the call resolves for each
+arms](Unions.md#calling-a-function-with-a-union)): the call resolves for each
 arm's type as the receiver, by the ordinary overload rules (implicits and
 effects included), and the field is read on each struct. So
 with `f(a: A) -> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None`

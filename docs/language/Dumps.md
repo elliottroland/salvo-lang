@@ -313,7 +313,7 @@ Salvo can spell `f() ?: 0` but not its arms.
 
 A call, an operator or a field read that no one function takes a union
 argument whole for runs on each arm of it
-([Functions](Functions.md#a-call-over-a-unions-arms)), a `?.` link over
+([Unions](Unions.md#calling-a-function-with-a-union)), a `?.` link over
 several kept arms included. A `#{per arm: …}` mark after it lists each
 arm, what its copy called, and the copy's type: `f(u)#{per arm: A@main
 f@main: Int, B@main f@main: Str}` for an `f(a: A) -> Int` and an `f(b: B)

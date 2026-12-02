@@ -162,6 +162,47 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — Unions and `over` described in the language docs (DISPATCH_OVER.md package 0, docs-first)
+
+**What was decided.** Nothing new: the package writes down, ahead of the code, what the user decided for
+unions and `over` (DISPATCH_OVER.md Part A and section 24), as the user directed ("`Unions.md` is
+rewritten to the new direction … as the first step"; a documents-only commit by that direction, item 4
+and the assumptions under it). The superseded draft `docs/language/Unions.md` and its six pages' link
+edits (another agent's, uncommitted) were the input, and the three earlier design documents
+(UNION_DISPATCH.md, UNION_DISPATCH2.md, SUB_UNION_DISPATCH.md, never committed) are deleted, their
+content kept in DISPATCH_OVER.md sections 4 to 12 (the user's OK, section 24 item 13).
+
+**What it wrote.** `Unions.md` is rewritten and indexed (`README.md`'s reading order): every-combination
+dispatch and "the dispatch is a function" are gone; "Calling a function with a union" is today's
+one-operand rule, with the case where a function over the whole union hides the arms' functions; a new
+"Carving a union: `over`" (forms, positions, part lists, `*` and claims, `else`, what a call may be,
+evaluation order, limits, writing it across lines, named part lists `over Key = Json | *`, and `f over P`
+at a call argument with how it differs from passing `f` by name); "Comparing unions" is opt-in
+equality with three ways to give it (an operator where every arm is yours, a function with `over`, a
+stamp under a name of your own), stamps seen in the spelled order and flattened, and the
+self-reaching-stamp warning; "Writing an operator for a union" is the per-arm placement rule with
+`None` neutral and `std.core.union` exempt. The parked sections (which unions fit where, converting a
+union, tags that never meet, promotion at a call, two bare type variables) stay as *(new)* drafts and
+are listed in ROADMAP §0ch. The draft's claim that its built sections "moved here" is made true:
+Data-and-Types.md's union subsections and Functions.md's "A call over a union's arms" are now short
+pointers, so no rule is stated twice. Functions.md, Lambdas-and-Variadics.md, Comparison-and-Hashing.md
+and Compile-Time-Functions.md gain *(new)* pointers (the `f over P` difference, a union as a key, the
+stamp-site rules). No LANGUAGE_SPEC.md rule changes: rules land with their code.
+
+**What fell out.** The draft said a function over a named union is reached from a wider union only by
+narrowing first; experiment E1 (DISPATCH_OVER.md section 10) shows arm dispatch reaches it, and the page
+now says so. The draft's `Functions.md#promotion-at-a-call` link pointed at no section; promotion is
+now a *(new)* subsection of `Unions.md`. The draft's std `eq` family (the union `eq` by common type,
+`None` functions, `std.core.result`'s `eq`) was rejected (DISPATCH_OVER.md section 12) and is gone from
+the page.
+
+**Tests.** No code changed. Warm `cargo nextest run --no-fail-fast`: 834 tests, 834 green (the two
+docs tests the draft had turned red, `every_language_page_is_indexed` and
+`the_wiki_is_current_when_present`, green again), 3m18 wall (190s of tests) on a machine at load
+average ~210, over the ~1m10 budget for an unchanged compiler; `run_data every_program_runs` alone
+took 122s. `salvo docs --check`, `salvo analyze` in `lib/` and `tools/check-doc-examples.py
+--code-unchanged` are clean.
+
 ### 2026-12-02 — Projection bindings lend as themselves, the last lent defects, and LENT_FORM.md retired (the lent form's package 6; [rs-lent] [rs-generic-proj] [rs-root-bundle])
 
 **What was decided.** Nothing new for the language: the package builds the lent form's last package

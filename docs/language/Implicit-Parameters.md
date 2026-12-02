@@ -221,7 +221,7 @@ effects and ignores them.
   refused the same way.
 - **A position over a union is filled arm by arm** when no function takes
   the union whole, as a call is
-  ([a call over a union's arms](Functions.md#a-call-over-a-unions-arms)): an
+  ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)): an
   implicit is a lambda the compiler writes for you, so `println(u)` on a
   `u: Int | Point` fills `?to_str: (x: Int | Point) -> Str` with
 

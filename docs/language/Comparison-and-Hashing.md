@@ -210,7 +210,12 @@ export type Source = Manual | Imported : Ordered<self> by auto, Hashed<self> by 
 
 Arms order by their declared position, and two values in one arm by that
 arm's own `cmp`, so each arm has to have one (and an `eq` and a `hash` for
-`Hashed`).
+`Hashed`). *(new)* The position is the arm's as spelled where the union is
+stamped, a named union inside it is spelled out in place (flattened), and
+`eq` and `hash` tell arms apart by their type rather than their position. A
+union with an arm declared in another file cannot be stamped this way: stamp
+a function under a name of your own instead
+([Unions](Unions.md#stamping-at-a-union)).
 
 A named union also has a body, after the clause, in which its functions are
 declared on it as a struct's are: a hand-written member there meets the
@@ -354,13 +359,20 @@ stripped: `eq(a: NonEmpty List<T>, b: List<T>)` is on `List`, and
   arrays' in [`std.core.array`](../../lib/std/core/array.sv), an anonymous
   union's (and `T?`'s) in `std.core.basic`, and an `eff[E]` handle's in
   [`std.core.actor`](../../lib/std/core/actor.sv). A program gives none of
-  them new operators; it passes a named function instead.
+  them new operators; it passes a named function instead. *(new)* A union's
+  home is decided per arm instead: an operator on a union is declared in a
+  file that defines every arm, `None` aside, and only the optional's `eq` and
+  `hash` stay in std, in `std.core.union`
+  ([Writing an operator for a union](Unions.md#writing-an-operator-for-a-union-new)).
 * **A type parameter has no home**, so `fn to_str<T>(x: T)`, a catch-all that
   would be every type's text form, is refused.
 * **A declared union is its own home**: `type Shape = Circle | Square` may
   declare `to_str(s: Shape)` in its file. Any other alias names the type it
   stands for, so `type Grid = List<Int>` gives `to_str(g: Grid)` no home of
-  its own: that is `List`'s.
+  its own: that is `List`'s. *(new)* A union's name stops being a home: the
+  `to_str` above is allowed because `Circle` and `Square` are declared in the
+  file, and an alias of other files' types (`type StrOrInt = Str | Int`)
+  gets no operators.
 * **A test annex is a file of its own**: `person.test.sv` may declare shapes
   for the types it declares, not for `Person`.
 
@@ -556,6 +568,38 @@ and `cmp` beside the types (the tuples', up to six parts, in
 any other set. A **set or a map** is a key the same way: their `hash` and
 `eq` ignore order, so `Set(1, 2)` and `Set(2, 1)` are one member of a
 `Set<Set<Int>>`.
+
+### A union as a key
+
+A union has no `hash` or `eq` unless it is given one, so `Mut Set<Json |
+Str>()` is refused: nothing hashes a `Json | Str`. Give the set an identity of
+its own, under names of your own. *(new)* Written by hand, `over` says which
+parts compare and with whose functions, and a named part list keeps the
+`hash` and the `eq` on the same parts:
+
+```salvo
+over Key = Json | *
+
+fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
+fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }
+
+let seen: Mut Set<Json | Str>(key_hash, key_eq) = Mut Set(hash = key_hash, eq = key_eq)
+```
+
+Here `Json`'s own `eq` decides between two `Json`s, `Str`'s between two
+strings, and a `Json` never equals a `Str`. Stamped instead, each arm
+compares with its own function (*(new)* `Json`'s arms are spelled out, so
+`Json`'s `eq` is not called):
+
+```salvo
+type Key = Json | Str
+fn key_eq(a: Key, b: Key) -> Bool by eq@auto
+fn key_hash(value: Key) -> Long by hash@auto
+```
+
+The function is passed explicitly in both cases, and a lambda will not do,
+since an identity names a declaration. [Comparing
+unions](Unions.md#comparing-unions) has the rest.
 
 ### Optionals
 

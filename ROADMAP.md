@@ -628,11 +628,26 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0cf — Open defects in union conversions (found 2026-11-28, reviewing UNION_DISPATCH.md)
+### 0ch — Unions and `over` (DISPATCH_OVER.md, being built from 2026-12-02)
 
-Most are [backend-never-wrong] violations today. UNION_DISPATCH.md 6.4 designs the conversion fix;
-the copying ones are being investigated first (UNION_DISPATCH.md section 14, SUB_UNION_DISPATCH.md
-section 4).
+DISPATCH_OVER.md is the working document: the design (Part A), the plan and its packages (Part B), and
+its section 23 is the live status. It builds `over` (with named part lists and the `f over P`
+function-value form), the per-arm placement rule for operators on unions, order-independent arm
+identity and stamps at an anonymous union, warnings for possible infinite recursion, and three
+defects. `docs/language/Unions.md` describes the result, with *(new)* on what is not built yet.
+
+**Parked, not built by that work** (decided in the earlier union design, kept with its full text in
+DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where
+(union subtyping, the most specific arm, nothing widening inside a type argument; 11.5 6.1, 6.4 and 6.7), converting a union and where a collapse
+is allowed (11.5 6.3 to 6.5; it fixes §0cf below), tags that never meet (`Ok !canbe Err`; 11.3),
+promotion at a call (11.4; answers P11), and two bare type variables splitting a union (11.5 6.6).
+Also parked, with no section in `Unions.md`: common types and groups (11.2). They move here as items of their own when DISPATCH_OVER.md retires.
+
+### 0cf — Open defects in union conversions (found 2026-11-28)
+
+Most are [backend-never-wrong] violations today. DISPATCH_OVER.md section 11.5 (its 6.4, parked)
+designs the conversion fix; the copying the earlier investigation found (DISPATCH_OVER.md sections
+11.8 and 11.9) is gone since commit 880f5daf and the lent form.
 
 - **A union collapsed into a non-union fails to compile on both backends.** `fn rr() -> Ok Int | Err
   Int`, then `let e: Int = rr()`, `c = rr()` or `b.add(rr())`: the checker accepts it and the IR passes
@@ -5373,7 +5388,7 @@ nor hides this.
 ## Recorded, not scheduled
 
 - **Excluding non-transitive equality by construction** (user, 2026-11-28, from the union
-  dispatch design, UNION_DISPATCH.md): with incompatible provenance tags (`provenance qualifier
+  dispatch design, now DISPATCH_OVER.md section 11.7): with incompatible provenance tags (`provenance qualifier
   Ok<T> for T !canbe Err`), equality over a union holding an untagged arm and two incompatible
   tagged arms of one base is not transitive (`eq(ok(1), 1)` and `eq(1, err(1))` are `true`,
   `ok(1)` and `err(1)` unequal), so a `Set<Ok Int | Err Int | Int>` misbehaves. No rule is

@@ -466,7 +466,7 @@ return branch#4 cond#0 true {
 ```
 
 A call that no one function takes a union argument whole for runs on each
-arm of it (see [Functions](Functions.md#a-call-over-a-unions-arms)): a
+arm of it (see [Unions](Unions.md#calling-a-function-with-a-union)): a
 switch with one arm per arm of the argument, each narrowing it to its arm
 and calling that arm's overload, with the plain `arm` reason. A `?.` link
 over several kept arms is that switch inside the kept arm; `ab?.f()` over

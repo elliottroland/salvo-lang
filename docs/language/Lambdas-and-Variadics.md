@@ -179,6 +179,26 @@ List<Int>, i: Idx(xs) Int)`) still names it by name, so there the names
 are part of the type. See
 [Projections](Projections.md#function-types-and-callbacks).
 
+### A carved function: `f over P` *(new)*
+
+As a call argument, a function name followed by an
+[`over`](Unions.md#carving-a-union-over-new) clause is shorthand for a lambda
+whose body is that call:
+
+```salvo
+same(t1, t2, eq = eq over Json | Str else { false })
+// is
+same(t1, t2, eq = (x, y) -> eq(x, y) over Json | Str else { false })
+```
+
+It is typed exactly as that untyped lambda would be, by the function type of
+the parameter it is passed to, so that type must be known when the argument
+is checked; and it is allowed only as a call argument. It differs from
+passing `eq` by name: by name, one `eq` is chosen for the parameter's whole
+type, while each part of the `over` chooses its own `eq` at its narrowed
+types. [Passing a carved
+function](Unions.md#passing-a-carved-function-f-over-p-new) has the rules.
+
 ## Effects on function types
 
 A function *value* that performs an effect says so in its type, and the

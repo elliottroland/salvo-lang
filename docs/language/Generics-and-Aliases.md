@@ -262,7 +262,7 @@ and `Ok Int | Err Str` are the same type.
 
 An alias of a **union** is also a declaration of its own: it may state
 obligations and have a body of functions declared on it
-([A named union's functions](Data-and-Types.md#a-named-unions-functions)).
+([A named union's functions](Unions.md#named-unions)).
 An alias of any other type has no body.
 
 Type aliases need to be imported like everything else

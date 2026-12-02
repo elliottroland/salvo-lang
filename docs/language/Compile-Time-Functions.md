@@ -135,6 +135,32 @@ in an arm is handled by that arm's own one (see [Unions](#unions)). A free union
 own; a comptime fn over a struct that holds one reaches its arms through the
 field (below).
 
+*(new)* What a stamp at a union sees, as it will be
+([Unions](Unions.md#stamping-at-a-union)):
+
+- **The order spelled at the stamp site.** A comptime fn sees the union's
+  arms in the order they are spelled where it is stamped, for a named union
+  (`type Source = Manual | Imported : Ordered<self> by auto`) and for one
+  written out (`fn cmp(a: Manual | Imported, b: Manual | Imported) -> Int by
+  auto`) alike. A stamped declaration that spells one union more than once
+  must spell it the same way each time, arms in the same order; otherwise
+  the error names both spellings.
+- **Flattened arms.** A named union inside the union stamped at is spelled
+  out in place, in its own order: `Json | Str` is stamped as `Num | Txt |
+  Nul | Str`.
+- **A union written out** can be stamped at, with no alias (`fn key_eq(a:
+  Json | Str, b: Json | Str) -> Bool by eq@auto`): `Union.name` is a `Str?`,
+  `None` for it.
+- **Only your arms.** `by auto` on a union with an arm declared in another
+  file is refused, as an operator over it would be.
+- **A warning when a stamp reaches itself**: an arm with no function of its
+  own makes the template's call at that arm reach the stamp itself, with the
+  same values. The compiler warns where the function is stamped, naming the
+  arm (``in `eq` from `auto` for `U`'s arm `A`: this call reaches `eq` itself
+  with the same values; `A` has no `eq` of its own``). A recursive struct
+  (`struct Tree { kids: List<Tree> } : Eq<self> by auto`) calls itself on its
+  field's elements, and is not warned about.
+
 **One function at a time.** `by` also works on one function, keeping its full
 signature, which is how a type mixes stamped and hand-written members. Here
 `Person` is equal by all its fields, and hashes by its name alone, which still
@@ -565,8 +591,10 @@ export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
 ```
 
 `T.arms` walks them as a sequence, and `arm.index` is the arm's declared
-position, which is how the union `cmp` orders across arms. A union field of a
-struct is reached the same way, through `value.[field]`.
+position, which is how the union `cmp` orders across arms (*(new)* the
+position as spelled where the union is stamped, its named unions flattened;
+`eq` and `hash` compare an arm's type instead, so they do not depend on it).
+A union field of a struct is reached the same way, through `value.[field]`.
 
 **Building an arm.** In the copy for each arm, a struct arm is a struct
 literal headed by the arm's type, a qualified arm is a call to its claim's
