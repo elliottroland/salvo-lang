@@ -614,3 +614,31 @@ fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        retur
     assert!(errors.is_empty(), "{errors:?}");
     insta::assert_snapshot!("ir_do_loop", text);
 }
+
+/// [when-union-head] A head that lists `None` with other arms is one
+/// `none or …` test over the arms it lists, values on a literal arm kept
+/// (DISPATCH_OVER.md section 9, item 1: it was a `None` test alone).
+#[test]
+fn a_when_head_with_none_tests_its_other_arms_too() {
+    let src = "\
+fn kind(x: Str | None | Int) -> Str {
+    return when x {
+        is Str | None { \"sn\" }
+        is Int { \"i\" }
+    }
+}
+
+fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
+    return when x {
+        is None | \"debug\" { \"quiet\" }
+        is \"info\" { \"info\" }
+        is Int { \"n\" }
+    }
+}
+";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(text.contains("(none or arm 0)"), "{text}");
+    insta::assert_snapshot!("ir_when_union_head_with_none", text);
+}

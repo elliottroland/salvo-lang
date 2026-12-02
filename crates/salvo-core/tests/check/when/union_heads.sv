@@ -58,3 +58,38 @@ fn missing(v: A | B | Int) [] -> Int {
         is A | B { 0 }
     }
 }
+
+// A head may list `None` with other arms, first or not: the arm takes
+// `None` too, and the subject is narrowed to the listed arms and `None`.
+fn with_none(v: Str | None | Int) [] -> Int {
+    return when v {
+        is Str | None {
+            //~ type[Str | None]
+            type?(v)
+            0
+        }
+        is Int { v }
+    }
+}
+
+fn none_first(v: Str | None | Int) [] -> Int {
+    return when v {
+        is None | Str {
+            //~ type[Str | None]
+            type?(v)
+            0
+        }
+        is Int { v }
+    }
+}
+
+fn two_and_none(v: A | Str | None | Int) [] -> Int {
+    return when v {
+        is Str | None | Int {
+            //~ type[Str | Int | None]
+            type?(v)
+            0
+        }
+        is A { v.n }
+    }
+}

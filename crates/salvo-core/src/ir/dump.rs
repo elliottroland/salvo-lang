@@ -636,13 +636,7 @@ impl<'a> Dumper<'a> {
                 self.out.push_str(" {\n");
                 let pad = "  ".repeat(indent + 1);
                 for (i, arm) in arms.iter().enumerate() {
-                    let test = match &arm.test {
-                        ArmTest::Arm(a) => format!("arm {a}"),
-                        ArmTest::Arms(a) => format!("arms {a:?}"),
-                        ArmTest::None => "none".to_string(),
-                        ArmTest::Lit(ls) => format!("lit {}", ls.iter().map(|a| format!("{}{}{:?}", a.arm, if a.negate { " not " } else { " " }, a.lits)).collect::<Vec<_>>().join(" | ")),
-                        ArmTest::Else => "else".to_string(),
-                    };
+                    let test = arm_test_text(&arm.test);
                     let _ = write!(self.out, "{pad}arm#{i} ({test}) ");
                     self.block(&arm.body, indent + 1);
                     self.out.push('\n');
@@ -650,13 +644,7 @@ impl<'a> Dumper<'a> {
                 let _ = write!(self.out, "{}}}", "  ".repeat(indent));
             }
             ExprKind::Test { id, subject, test } => {
-                let t = match test {
-                    ArmTest::Arm(a) => format!("arm {a}"),
-                    ArmTest::Arms(a) => format!("arms {a:?}"),
-                    ArmTest::None => "none".to_string(),
-                    ArmTest::Lit(ls) => format!("lit {}", ls.iter().map(|a| format!("{}{}{:?}", a.arm, if a.negate { " not " } else { " " }, a.lits)).collect::<Vec<_>>().join(" | ")),
-                    ArmTest::Else => "else".to_string(),
-                };
+                let t = arm_test_text(test);
                 let _ = write!(self.out, "check#{} (", id.0);
                 self.expr(subject, indent);
                 let _ = write!(self.out, " is {t})");
@@ -821,5 +809,18 @@ fn dump_stmt_span(s: &Stmt) -> Span {
     match s {
         Stmt::Return(Some(e), _) | Stmt::Expr(e) | Stmt::Let { value: e, .. } | Stmt::Assign { value: e, .. } => e.span,
         _ => Span::default(),
+    }
+}
+
+/// An arm test as the dump prints it.
+fn arm_test_text(test: &ArmTest) -> String {
+    match test {
+        ArmTest::Arm(a) => format!("arm {a}"),
+        ArmTest::Arms(a) => format!("arms {a:?}"),
+        ArmTest::None => "none".to_string(),
+        ArmTest::Lit(ls) => format!("lit {}", ls.iter().map(|a| format!("{}{}{:?}", a.arm, if a.negate { " not " } else { " " }, a.lits)).collect::<Vec<_>>().join(" | ")),
+        // [when-union-head]
+        ArmTest::OrNone(inner) => format!("none or {}", arm_test_text(inner)),
+        ArmTest::Else => "else".to_string(),
     }
 }

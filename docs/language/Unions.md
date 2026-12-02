@@ -99,6 +99,10 @@ not. A variable or a field chain is unrestricted, because reading one twice cost
 Str` narrows `x` to `Int | Str`. It means the tests joined with `||`, which narrows the same way, so it
 is written over a variable or a field (bind a call's result first), and it binds nothing.
 
+A `when` arm's head takes the same form, `is Int | Str { … }`, and `None` may be one of the types it
+lists: on a `Str | None | Int`, the arm `is Str | None { … }` (or `is None | Str`) takes both, and the
+subject inside it is a `Str?`.
+
 ## Which unions fit where *(new)*
 
 One union fits where another is expected when **every arm of the first fits some arm of the second**.

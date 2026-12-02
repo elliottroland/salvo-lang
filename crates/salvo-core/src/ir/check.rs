@@ -773,12 +773,18 @@ fn negative_arm_test(cond: &Expr) -> Option<(Key, Vec<usize>)> {
 fn positive_arm_test(cond: &Expr) -> Option<(Key, Vec<usize>)> {
     let ExprKind::Test { subject, test, .. } = &cond.kind else { return None };
     let ExprKind::Read { place, .. } = &subject.kind else { return None };
-    let arms = match test {
-        ArmTest::Arm(k) => vec![*k],
-        ArmTest::Arms(ks) => ks.clone(),
-        _ => return None,
-    };
-    Some((place_key(place), arms))
+    Some((place_key(place), tested_arms(test)?))
+}
+
+/// The value arms a positive test admits: `Arm` and `Arms` tests, and either
+/// of them with `None` [when-union-head].
+fn tested_arms(test: &ArmTest) -> Option<Vec<usize>> {
+    match test {
+        ArmTest::Arm(k) => Some(vec![*k]),
+        ArmTest::Arms(ks) => Some(ks.clone()),
+        ArmTest::OrNone(inner) => tested_arms(inner),
+        _ => None,
+    }
 }
 
 /// The union arms a switch arm's test admits (`None` admits no value arm);
@@ -789,6 +795,7 @@ fn held_arms(test: &ArmTest) -> Option<Vec<usize>> {
         ArmTest::Arms(ks) => Some(ks.clone()),
         ArmTest::None => Some(Vec::new()),
         ArmTest::Lit(arms) => Some(arms.iter().map(|a| a.arm).collect()),
+        ArmTest::OrNone(inner) => held_arms(inner),
         ArmTest::Else => None,
     }
 }
@@ -798,6 +805,7 @@ fn held_arms(test: &ArmTest) -> Option<Vec<usize>> {
 fn covers_whole_arms(test: &ArmTest) -> bool {
     match test {
         ArmTest::Lit(arms) => arms.iter().all(|a| a.lits.is_empty() && !a.negate),
+        ArmTest::OrNone(inner) => covers_whole_arms(inner),
         _ => true,
     }
 }

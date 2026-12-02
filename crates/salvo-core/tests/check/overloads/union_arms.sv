@@ -217,3 +217,47 @@ fn owned_fields(u: Mut O1 | Mut O2, one: Mut O1) [] -> None {
     //~ error[call-resolve:no-overload]
     grow(one.items)
 }
+
+// An arm that is itself a declared union reaches that union's function: on
+// `Json | Str`, `seen(Json)` takes every `Json` arm and `seen(Str)` the rest
+// (DISPATCH_OVER.md section 10, E1). A bare generic `seen_any<T>` beside the
+// same two takes the union whole, so the arms' functions are not reached
+// (E2); a hand-written `when` still reaches them. Today's behavior, recorded.
+struct Num { n: Int }
+struct Txt { t: Str }
+type Json = Num | Txt
+
+fn seen(j: Json) [] -> Int {
+    return 1
+}
+
+fn seen(s: Str) [] -> Str {
+    return s.copy()
+}
+
+fn seen_any(j: Json) [] -> Int {
+    return 1
+}
+
+fn seen_any(s: Str) [] -> Str {
+    return s.copy()
+}
+
+fn seen_any<T>(x: T) [] -> Bool {
+    return true
+}
+
+fn sub_union_arms(u: Json | Str) [] -> None {
+    let _r = seen(u)
+    //~ type[Int | Str]
+    type?(_r)
+    let _g = seen_any(u)
+    //~ type[Bool]
+    type?(_g)
+    let _h = when u {
+        is Json { seen_any(u) }
+        is Str { seen_any(u) }
+    }
+    //~ type[Int | Str]
+    type?(_h)
+}

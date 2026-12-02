@@ -2513,8 +2513,28 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     /// The type a successful test narrows the subject to.
     pub(crate) fn narrowed_ty_of_test(&self, subject: &Ty, test: &UnionTest) -> Option<Ty> {
-        if test.match_none {
+        if test.match_none && test.arms.is_empty() && test.values.is_empty() {
             return Some(Ty::none());
+        }
+        // [when-union-head] `None` with other arms: their union with `None`,
+        // in the subject's order.
+        if test.match_none {
+            let rest = UnionTest { match_none: false, ..test.clone() };
+            let arms = self.narrowed_ty_of_test(subject, &rest)?;
+            let picked = match arms {
+                Ty::Union(v) => v,
+                one => vec![one],
+            };
+            let ordered: Vec<Ty> = match subject.strip_quals() {
+                Ty::Union(all) => all.iter().filter(|a| a.is_none_ty() || picked.contains(a)).cloned().collect(),
+                _ => Vec::new(),
+            };
+            let parts = if ordered.iter().filter(|a| !a.is_none_ty()).count() == picked.len() && ordered.iter().any(|a| a.is_none_ty()) {
+                ordered
+            } else {
+                picked.into_iter().chain(std::iter::once(Ty::none())).collect()
+            };
+            return Some(Ty::Union(parts));
         }
         let arms: Vec<&Ty> = subject.strip_quals().value_arms();
         if test.size <= 1 && !subject.strip_quals().is_wrapper_union() {
@@ -3883,8 +3903,13 @@ pub(crate) enum Callee<'p> {
 pub(crate) fn arm_test(t: &UnionTest) -> ArmTest {
     // A `None` test, whatever declared arm the checker counted it under
     // (`is Ok` on `Ok None | Err E` is one).
-    if t.match_none {
+    if t.match_none && t.arms.is_empty() && t.values.is_empty() {
         return ArmTest::None;
+    }
+    // [when-union-head] `None` with other arms (`is Str | None`): both.
+    if t.match_none {
+        let rest = UnionTest { match_none: false, ..t.clone() };
+        return ArmTest::OrNone(Box::new(arm_test(&rest)));
     }
     if !t.values.is_empty() {
         let lit = |l: &ast::TypeLit| match l {

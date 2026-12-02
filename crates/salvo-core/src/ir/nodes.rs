@@ -920,6 +920,10 @@ pub enum ArmTest {
     /// [type-literal] The subject is in one of these arms, each possibly
     /// under a value condition (literals collapsed into a base's arm).
     Lit(Vec<LitArm>),
+    /// [when-union-head] The subject is `None` or passes the wrapped test
+    /// (an `Arm`, `Arms` or `Lit` test): a head that lists `None` with
+    /// other arms, `is Str | None`.
+    OrNone(Box<ArmTest>),
     Else,
 }
 

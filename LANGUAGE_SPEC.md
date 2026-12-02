@@ -5116,6 +5116,12 @@ Conventions:
     (`when-union-head:mixed-values`) rather than guessed. The IR's
     `ArmTest::Arms` already carried a multi-arm test (an alias head), so the
     backends needed nothing.
+  * A head that lists `None` with other arms (`is Str | None`, `is None |
+    Str`, `is "debug" | None`) is `ArmTest::OrNone` over the test of the
+    arms (or values) it lists, and the arm narrows the subject to their
+    union with `None`; `ArmTest::None` stays the test of `None` alone (`is
+    Ok` on `Ok None | Err E` is one). Until 2026-12 the head lowered to a
+    `None` test alone and the other arms stopped at "unhandled union arm".
   * The lowered `?:`, `?.` and `?>` use it: the arms a pick keeps are one
     head [when-lowered].
 * [syntax-lowered] **The parser's tree is the source as written; its sugar

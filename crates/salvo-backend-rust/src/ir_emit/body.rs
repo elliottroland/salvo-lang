@@ -4295,6 +4295,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         match test {
             ArmTest::None => format!("{subject}.is_none()"),
+            // [when-union-head] `None` or the arms it lists with it.
+            ArmTest::OrNone(inner) => {
+                let rest = self.test_code(subject, st, inner);
+                format!("({subject}.is_none() || {rest})")
+            }
             ArmTest::Else => "true".to_string(),
             ArmTest::Arm(i) => {
                 if n < 2 {

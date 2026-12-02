@@ -2558,6 +2558,31 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if !permuted && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
             return code.to_string();
         }
+        // Where source arm `a` lands directly in the target.
+        let land = |ta: &[Ty], a: &Ty| -> Option<usize> {
+            ta.iter().position(|b| salvo_core::types::same_repr(b, a)).or_else(|| {
+                let same: Vec<usize> = ta.iter().enumerate().filter(|(_, b)| erase_eq(b, a)).map(|(j, _)| j).collect();
+                (same.len() == 1).then(|| same[0])
+            })
+        };
+        // [kt-union-convert] [when-union-head] A wrapper union into one of
+        // its arms with or without `None` (`Str | None | Int` narrowed to
+        // `Str?`): that arm's payload, `null` kept. A cast of the wrapper
+        // would fail at run time.
+        if to_arms.len() == 1 && from_arms.len() >= 2 {
+            if let Some(i) = land(&from_arms, &to_arms[0]) {
+                let n = from_arms.len();
+                let stars = vec!["*"; n].join(", ");
+                let t = self.ty(&to_arms[0]);
+                let mut arms = Vec::new();
+                if from.strip_quals().has_none_arm() && to.strip_quals().has_none_arm() {
+                    arms.push("null -> null".to_string());
+                }
+                arms.push(format!("is salvo.Union{n}.U{}<{stars}> -> (it.value as {t})", i + 1));
+                arms.push("else -> throw IllegalStateException(\"salvo: unreachable union arm\")".to_string());
+                return format!("{code}.let {{ when (it) {{ {} }} }}", arms.join("; "));
+            }
+        }
         if to_arms.len() < 2 {
             return format!("({code} as {})", self.ty(to));
         }
@@ -2576,13 +2601,6 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             } else {
                 ("else".to_string(), "it".to_string())
             }
-        };
-        // Where source arm `a` lands directly in the target.
-        let land = |ta: &[Ty], a: &Ty| -> Option<usize> {
-            ta.iter().position(|b| salvo_core::types::same_repr(b, a)).or_else(|| {
-                let same: Vec<usize> = ta.iter().enumerate().filter(|(_, b)| erase_eq(b, a)).map(|(j, _)| j).collect();
-                (same.len() == 1).then(|| same[0])
-            })
         };
         let mut arms = Vec::new();
         // With a single value arm the match is on nullability, so the
@@ -2699,6 +2717,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let n = subj_ty.strip_quals().value_arms().len();
         match test {
             ArmTest::None => format!("({subject} == null)"),
+            // [when-union-head] `None` or the arms it lists with it.
+            ArmTest::OrNone(inner) => {
+                let rest = self.test_code(subject, subj_ty, inner);
+                format!("({subject} == null || {rest})")
+            }
             ArmTest::Else => "true".to_string(),
             ArmTest::Arm(a) => {
                 if n < 2 {

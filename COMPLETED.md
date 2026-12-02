@@ -162,6 +162,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — A `when` head that lists `None` keeps its other arms (DISPATCH_OVER.md package 1; [when-union-head] [kt-union-convert] [call-union-arms])
+
+**What was decided.** Nothing new to the language: `is Str | None { … }` in a `when` was always meant to
+take `None` and `Str` ([when-union-head]); the package fixes its lowering (DISPATCH_OVER.md section 9 item 1)
+and records two behaviors of arm dispatch as tests (item 5).
+
+**What it took.** The checker's merged head test was right (`arms = [Str]`, `match_none`), but
+`ir::build::arm_test` returned `ArmTest::None` for any test with `match_none`, dropping the arms and
+any literal values, so `when x { is Str | None { … } is Int { … } }` stopped at "unhandled union arm"
+for a `Str`. The IR gains `ArmTest::OrNone(Box<ArmTest>)`, built when `None` comes with arms or values
+(`ArmTest::None` stays the test of `None` alone); `narrowed_ty_of_test` answers the listed arms and
+`None`; the IR linear check reads the wrapped arms (`tested_arms`, `held_arms`, `covers_whole_arms`);
+the dump prints `none or arm 0`; both backends' `test_code` emit `None` or the wrapped test. `if x is
+Str | None` was never affected: it lowers to two tests joined by `||`.
+
+**What fell out.** The arm's narrowing (`x~1: Str? = x`) is emitted whether or not the arm reads `x`,
+and Kotlin's `rewrap` turned a wrapper union into a single-arm target by a cast of the wrapper (`(x as
+String?)`), a `ClassCastException`. That is the line behind package 2's defect too
+(`parts(u: (Json | Str)?)`, `(u as String?)`), so it is fixed here: one target arm is that arm's payload,
+`null` kept ([kt-union-convert]). Package 2's repro now runs on both backends; package 2 verifies it
+and adds its tests. No existing golden or generated example changed.
+
+**Tests.** Run data `control/when_union_heads.sv` (six programs: a type and `None`, `None` first, a
+later arm and `None`, three arms in the head, a literal arm and `None`, the `is` expression) and `functions/union_arm_dispatch.sv`
+(E1: `show(Json)` reached from `Json | Str`; E2: a bare `show<T>` takes the union whole); check data
+in `when/union_heads.sv` (the narrowed types) and `overloads/union_arms.sv` (E1/E2 by type); the IR
+golden `ir_when_union_head_with_none`. Warm `cargo nextest run --no-fail-fast`: 835 tests (one new: the
+golden), 835 green, 4m25 wall (239s of tests) at load average ~216, over the ~1m30 budget after a
+`salvo-core` rebuild; `modules/aws/check.sh` passes.
+
 ### 2026-12-02 — Unions and `over` described in the language docs (DISPATCH_OVER.md package 0, docs-first)
 
 **What was decided.** Nothing new: the package writes down, ahead of the code, what the user decided for
@@ -58267,7 +58297,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 834 under `cargo nextest` on 2026-12-02, after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 835 under `cargo nextest` on 2026-12-02, after DISPATCH_OVER.md package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

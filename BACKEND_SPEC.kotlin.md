@@ -505,6 +505,11 @@ Conventions:
   wrapper renders identically to its inner union). The mirror of Rust's
   [rs-union-convert]; both backends emit the same shape so a span generic
   runs identically.
+  * [when-union-head] A wrapper union into **one** arm, with or without
+    `None` (`Str | None | Int` narrowed to `Str?` by `is Str | None`), is
+    that arm's payload, `null` kept: `x.let { when (it) { null -> null; is
+    UnionN.Ui<*…> -> (it.value as T); else -> throw … } }`. It was a cast of
+    the wrapper (`(x as String?)`), a `ClassCastException` at run time.
 * [kt-union-nullable] A `None` arm becomes outer nullability
   (`Union2<..>?`); exactly one non-`None` arm stays plain `T?` (no
   wrapper).
