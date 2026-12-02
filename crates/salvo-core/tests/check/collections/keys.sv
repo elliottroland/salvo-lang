@@ -102,15 +102,18 @@ fn count<K !canbe Mut>(m: Map<K, Str>) -> Int => m {
 }
 
 // [type-slot-resolve] A named union with the structural pair is a key, and a
-// sorted container of floats is legal: std declares `cmp(Double)`.
-type Shape = Int | Str : Hashed<self> by auto, Ordered<self> by auto
+// sorted container of floats is legal: std declares `cmp(Double)`. Its arms
+// are this file's own [union-arm-home].
+struct Round : Hashed<self> by auto, Ordered<self> by auto { r: Int }
+struct Square : Hashed<self> by auto, Ordered<self> by auto { side: Str }
+type Shape = Round | Square : Hashed<self> by auto, Ordered<self> by auto
 
 fn union_and_float_keys(a: Set<Shape>, b: SortedSet<Shape>, c: SortedSet<Double>, d: SortedMap<Float, Str>) -> Int => a, b, c, d {
     return size(a) + size(b) + size(c) + size(d)
 }
 
-// An anonymous union has no `hash` (`Int | Str` would be `Shape`, the same
-// type).
+// An anonymous union has no `hash` (`Round | Square` would be `Shape`, the
+// same type).
 //~ error[type-slot-resolve:no-fit]
 fn anonymous_union(a: Set<Int | Bool>) -> Int => a {
     return size(a)

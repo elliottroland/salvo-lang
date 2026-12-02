@@ -7,16 +7,6 @@ pub fn to_str__TupleABC_<'i_, A: crate::lent::Own + 'i_, B: crate::lent::Own + '
     return format!("({}, {}, {})", to_str(crate::lent::LentAt::lend(&*&value.0)), to_str__1(crate::lent::LentAt::lend(&*&value.1)), to_str__2(crate::lent::LentAt::lend(&*&value.2)));
 }
 
-pub fn eq__TOpt_TOpt_<'i_, T: crate::lent::Own + 'i_>(mut a: Option<crate::lent::Ref<'_, T>>, mut b: Option<crate::lent::Ref<'_, T>>, eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>, crate::lent::Ref<'_, T>) -> bool) -> bool {
-    return ((a.is_none() && b.is_none()) || if (!(a.is_none()) && !(b.is_none())) {
-        let mut a__1_ = a.unwrap();
-        let mut b__2_ = b.unwrap();
-        eq(a__1_, b__2_)
-    } else {
-        false
-    });
-}
-
 pub fn eq__TupleAB_TupleAB_<'i_, A: crate::lent::Own + 'i_, B: crate::lent::Own + 'i_>(a: &(A, B), b: &(A, B), eq: &'i_ mut dyn FnMut(crate::lent::Ref<'_, A>, crate::lent::Ref<'_, A>) -> bool, eq__1: &'i_ mut dyn FnMut(crate::lent::Ref<'_, B>, crate::lent::Ref<'_, B>) -> bool) -> bool {
     return (eq(crate::lent::LentAt::lend(&*&a.0), crate::lent::LentAt::lend(&*&b.0)) && eq__1(crate::lent::LentAt::lend(&*&a.1), crate::lent::LentAt::lend(&*&b.1)));
 }

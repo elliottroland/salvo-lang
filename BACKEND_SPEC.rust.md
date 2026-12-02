@@ -2300,7 +2300,7 @@ the blanket rule:
     over the union (a fn by name such as std's `eq@std.core.string`; a
     lambda or a fill the checker typed over the arms keeps the union,
     below; `ModuleEmitter::mixed_borrow`):
-    `T` is the element as a projection of no root (`eq__TOpt_TOpt_::<&str>`,
+    `T` is the element as a projection of no root (`std_core_union::eq::<&str>`,
     `&crate::P` for a struct), and each argument that is a mixed union is
     lent first as the union (`mixed_params`) and then as its arm's value,
     `Some(…)` at an optional parameter, a `None` arm kept (a single arm's

@@ -356,23 +356,20 @@ stripped: `eq(a: NonEmpty List<T>, b: List<T>)` is on `List`, and
 * **The built-in and structural types** have their home in std: the scalars'
   and tuples' and fn types' operators are in `std.core.basic`, `Str`'s in
   `std.core.string`, `List`'s in [`std.core.list`](../../lib/std/core/list.sv),
-  arrays' in [`std.core.array`](../../lib/std/core/array.sv), an anonymous
-  union's (and `T?`'s) in `std.core.basic`, and an `eff[E]` handle's in
-  [`std.core.actor`](../../lib/std/core/actor.sv). A program gives none of
-  them new operators; it passes a named function instead. *(new)* A union's
-  home is decided per arm instead: an operator on a union is declared in a
-  file that defines every arm, `None` aside, and only the optional's `eq` and
-  `hash` stay in std, in `std.core.union`
-  ([Writing an operator for a union](Unions.md#writing-an-operator-for-a-union-new)).
+  arrays' in [`std.core.array`](../../lib/std/core/array.sv), and an `eff[E]`
+  handle's in [`std.core.actor`](../../lib/std/core/actor.sv). A program
+  gives none of them new operators; it passes a named function instead.
+* **A union's home is decided per arm**: an operator on a union is declared
+  in a file that defines every arm, `None` aside, and only the optional's
+  `eq` and `hash` are std's, in [`std.core.union`](../../lib/std/core/union.sv)
+  ([Writing an operator for a union](Unions.md#writing-an-operator-for-a-union)).
 * **A type parameter has no home**, so `fn to_str<T>(x: T)`, a catch-all that
   would be every type's text form, is refused.
-* **A declared union is its own home**: `type Shape = Circle | Square` may
-  declare `to_str(s: Shape)` in its file. Any other alias names the type it
-  stands for, so `type Grid = List<Int>` gives `to_str(g: Grid)` no home of
-  its own: that is `List`'s. *(new)* A union's name stops being a home: the
-  `to_str` above is allowed because `Circle` and `Square` are declared in the
-  file, and an alias of other files' types (`type StrOrInt = Str | Int`)
-  gets no operators.
+* **An alias is no home of its own**: `type Shape = Circle | Square` may
+  declare `to_str(s: Shape)` in a file because `Circle` and `Square` are
+  declared there, and an alias of other files' types (`type StrOrInt = Str |
+  Int`) gets no operators. Any other alias names the type it stands for, so
+  `type Grid = List<Int>` gives `to_str(g: Grid)` `List`'s home.
 * **A test annex is a file of its own**: `person.test.sv` may declare shapes
   for the types it declares, not for `Person`.
 
@@ -604,10 +601,10 @@ unions](Unions.md#comparing-unions) has the rest.
 ### Optionals
 
 An optional compares and hashes through its type. Std's
-[`eq`](../../lib/std/core/basic.sv#fn-eq) over two `T?`s says two `None`s
+[`eq`](../../lib/std/core/union.sv#fn-eq) over two `T?`s says two `None`s
 are equal, a `None` equals nothing else, and two present values are equal
 when `T`'s own `eq` says so; its
-[`hash`](../../lib/std/core/compare.sv#fn-hash) over a `T?` is `0` for
+[`hash`](../../lib/std/core/union.sv#fn-hash) over a `T?` is `0` for
 `None` and `T`'s `hash` otherwise. So `==` takes a possibly-absent operand on
 either side, and an `Int?` or a `Str?` is a `Set` element or a `Map` key:
 

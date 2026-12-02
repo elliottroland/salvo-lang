@@ -11,14 +11,6 @@ pub fn hash__List_<'i_, T: crate::lent::Own + 'i_>(value: &Vec<T>, hash: &'i_ mu
     return h;
 }
 
-pub fn hash__TOpt_<'i_, T: crate::lent::Own + 'i_>(mut value: Option<crate::lent::Ref<'_, T>>, hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, T>) -> i64) -> i64 {
-    if value.is_none() {
-        return 0i64;
-    };
-    let mut value__1_ = value.unwrap();
-    return hash(value__1_);
-}
-
 pub fn hash__TupleAB_<'i_, A: crate::lent::Own + 'i_, B: crate::lent::Own + 'i_>(value: &(A, B), hash: &'i_ mut dyn FnMut(crate::lent::Ref<'_, A>) -> i64, hash__1: &'i_ mut dyn FnMut(crate::lent::Ref<'_, B>) -> i64) -> i64 {
     return crate::std_core_compare::mix_hash(crate::std_core_compare::mix_hash(7i64, hash(crate::lent::LentAt::lend(&*&value.0))), hash__1(crate::lent::LentAt::lend(&*&value.1)));
 }

@@ -23,12 +23,12 @@ fn main() [use] {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    //~ emits: salvo.std.core.basic.eq__TOpt_TOpt_((((u) as salvo.Union2<*, *>).value as String), (((w) as salvo.Union2<*, *>).value as String),
+    //~ emits: salvo.std.core.union.eq((((u) as salvo.Union2<*, *>).value as String), (((w) as salvo.Union2<*, *>).value as String),
     println(eq(u, w))
     //~ emits: salvo.main.same(u, w, fun(__i0_: salvo.Union2<String, String>, __i1_: salvo.Union2<String, String>): Boolean {
-    //~|         return salvo.std.core.basic.eq__TOpt_TOpt_((((__i0_) as salvo.Union2<*, *>).value as String), (((__i1_) as salvo.Union2<*, *>).value as String),
+    //~|         return salvo.std.core.union.eq((((__i0_) as salvo.Union2<*, *>).value as String), (((__i1_) as salvo.Union2<*, *>).value as String),
     println(same(u, w))
-    //~ emits: salvo.std.core.basic.eq__TOpt_TOpt_((((o) as salvo.Union2<*, *>?)?.value as String?),
+    //~ emits: salvo.std.core.union.eq((((o) as salvo.Union2<*, *>?)?.value as String?),
     let o = pick(xs, 0)
     println(eq(o, pick(xs, 9)))
 }

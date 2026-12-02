@@ -20,11 +20,16 @@
 //!   the type and is checked as a written fn there), and a handler's members
 //!   (each implements its effect's member, which is the declaration checked).
 //! * Structural types have a std home (D-5): tuples and fn types
-//!   `std.core.basic`, arrays `std.core.array`, anonymous unions (and `T?`)
-//!   `std.core.basic`; an `eff[E]` handle is the type `Eff` and lives where
-//!   `Eff` is declared. A literal type is on its base. A non-union alias
-//!   names the type it expands to ([type-alias]: aliases are structural); a
-//!   union alias is a declared union, its own home (O4).
+//!   `std.core.basic`, arrays `std.core.array`; an `eff[E]` handle is the
+//!   type `Eff` and lives where `Eff` is declared. A literal type is on its
+//!   base. A non-union alias names the type it expands to ([type-alias]:
+//!   aliases are structural).
+//! * [union-arm-home] A union, anonymous or named, has a home **per arm**
+//!   (user decision 2026-11-29): a shape on it is declared only in a file
+//!   that defines every arm, `None` neutral, and `std.core.union` is the one
+//!   exempt file (`eq<T>(T?, T?)`). A `by` clause on a named union stamps
+//!   its members as fns declared there, so it is refused the same way, at
+//!   its `by` site.
 //! * A bare type parameter has no home, so a shape on one is refused: the
 //!   catch-all `fn to_str<T>(x: T)`.
 
@@ -127,15 +132,111 @@ enum Home {
     File(usize, String, bool),
     /// A bare type parameter: nowhere.
     Nowhere(String),
+    /// [union-arm-home] A union: its arms, flattened (a named component
+    /// expanded in place), each with its own home.
+    Union(Vec<UnionArm>),
     /// Not resolvable here (an unresolved name is reported elsewhere, and a
     /// program without std has no structural homes): not checked.
     Unknown,
 }
 
-/// The std files structural types live in [op-unique-shape] (D-5).
+/// [union-arm-home] Where one arm of a union is defined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArmHome {
+    /// The file that defines it: its base type's, or, for an arm built from
+    /// type variables (`Ok T`, `Ok List<T>`), its qualifier's.
+    File(usize),
+    /// `None`, which neither gives nor denies a home.
+    Neutral,
+    /// No file, and why, as the message says it.
+    Nowhere(&'static str),
+}
+
+/// [union-arm-home] One arm of a union, as a message names it, and its home.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct UnionArm {
+    text: String,
+    home: ArmHome,
+}
+
+/// [union-arm-home] Where a type is read: its file, the type parameters in
+/// scope there, and the alias parameters bound to the arguments written
+/// where the alias was used (each read in the scope of that use).
+#[derive(Clone, Default)]
+struct Env {
+    file: usize,
+    generics: Vec<String>,
+    subst: Vec<Bound>,
+}
+
+/// [union-arm-home] An alias's type parameter and its argument.
+#[derive(Clone)]
+struct Bound {
+    name: String,
+    arg: Type,
+    env: Env,
+}
+
+impl Env {
+    fn new(file: usize, generics: &[&str]) -> Env {
+        Env { file, generics: generics.iter().map(|g| g.to_string()).collect(), subst: Vec::new() }
+    }
+
+    fn bound(&self, name: &str) -> Option<&Bound> {
+        self.subst.iter().find(|b| b.name == name)
+    }
+
+    fn is_var(&self, name: &str) -> bool {
+        self.bound(name).is_none() && self.generics.iter().any(|g| g == name)
+    }
+
+    /// The scope of alias `t`'s right-hand side, in its file, its parameters
+    /// bound to `args` read here.
+    fn enter(&self, t: &TypeDecl, alias_file: usize, args: &[Type]) -> Env {
+        Env {
+            file: alias_file,
+            generics: t.generics.iter().map(|g| g.name.clone()).collect(),
+            subst: t
+                .generics
+                .iter()
+                .zip(args)
+                .map(|(g, a)| Bound { name: g.name.clone(), arg: a.clone(), env: self.clone() })
+                .collect(),
+        }
+    }
+
+    /// [union-arm-home] Whether `ty` mentions a type variable: a parameter in
+    /// scope, or an alias parameter bound to an argument that does.
+    fn mentions_var(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Named { base, .. } => {
+                let name = base.name.name.as_str();
+                if let Some(b) = self.bound(name) {
+                    return b.env.mentions_var(&b.arg);
+                }
+                self.is_var(name) || base.args.iter().any(|a| self.mentions_var(a))
+            }
+            Type::QualifiedGroup { base, .. } => self.mentions_var(base),
+            Type::Union { arms, .. } => arms.iter().any(|a| self.mentions_var(a)),
+            Type::Spread { .. } => true,
+            Type::Literal { .. } => false,
+            Type::Tuple { elems, .. } => elems.iter().any(|a| self.mentions_var(a)),
+            Type::Array { elem, .. } => self.mentions_var(elem),
+            Type::Nullable { inner, .. } => self.mentions_var(inner),
+            Type::Fn { params, ret, .. } => params.iter().any(|a| self.mentions_var(a)) || self.mentions_var(ret),
+        }
+    }
+}
+
+/// The qualifiers that are the language's own and no file's.
+const LANGUAGE_QUALIFIERS: &[&str] = &["Mut", "once", "proj"];
+
+/// The std files structural types live in [op-unique-shape] (D-5), and the
+/// one file exempt from [union-arm-home].
 struct StdHomes {
     basic: Option<usize>,
     array: Option<usize>,
+    union: Option<usize>,
 }
 
 struct Ctx<'a, 'p> {
@@ -147,7 +248,8 @@ struct Ctx<'a, 'p> {
 
 impl Ctx<'_, '_> {
     /// [op-unique-shape] The home of `ty` written in `file` with the type
-    /// parameters `generics` in scope (D-2, D-5).
+    /// parameters `generics` in scope (D-2, D-5); a union's is per arm
+    /// [union-arm-home].
     fn home(&self, ty: &Type, file: usize, generics: &[&str], depth: u8) -> Home {
         let at = |f: Option<usize>, what: &str| match f {
             Some(f) => Home::File(f, what.to_string(), false),
@@ -164,7 +266,7 @@ impl Ctx<'_, '_> {
                 // (`lower_base_ref`), so a file's own alias beside an
                 // imported struct of its name is the alias.
                 if let Some(t) = scope.type_aliases.get(name) {
-                    return self.alias_home(t, name, depth);
+                    return self.alias_home(t, name, &base.args, &Env::new(file, generics), depth);
                 }
                 if let Some(f) = scope.struct_files.get(name) {
                     return Home::File(*f, format!("`{name}`"), true);
@@ -177,7 +279,17 @@ impl Ctx<'_, '_> {
                     }
                     return Home::File(*f, format!("`{name}`"), true);
                 }
+                // [union-arm-home] `None` is the language's, an arm with no
+                // home of its own.
+                if name == "None" && base.args.is_empty() {
+                    return Home::Union(vec![UnionArm { text: "`None`".to_string(), home: ArmHome::Neutral }]);
+                }
                 Home::Unknown
+            }
+            // [union-arm-home] Qualifiers over a union (`Good (T | S)`) are
+            // read as the arm they make, as inside a union.
+            Type::QualifiedGroup { base, .. } if matches!(**base, Type::Union { .. } | Type::Nullable { .. }) => {
+                self.union_home(ty, &Env::new(file, generics), depth)
             }
             Type::QualifiedGroup { base, .. } => self.home(base, file, generics, depth),
             Type::Literal { value, .. } => {
@@ -191,33 +303,188 @@ impl Ctx<'_, '_> {
             Type::Tuple { .. } => at(self.homes.basic, "tuples"),
             Type::Fn { .. } => at(self.homes.basic, "fn types"),
             Type::Array { .. } => at(self.homes.array, "arrays (`Array<T>`)"),
-            Type::Union { .. } | Type::Nullable { .. } => at(self.homes.basic, "anonymous unions"),
+            Type::Union { .. } | Type::Nullable { .. } => self.union_home(ty, &Env::new(file, generics), depth),
             Type::Spread { .. } => Home::Unknown,
         }
     }
 
-    /// A union alias is a declared union, its own home (O4); any other alias
-    /// is structural [type-alias] and names what it expands to, resolved in
-    /// the alias's own file.
-    fn alias_home(&self, t: &TypeDecl, name: &str, depth: u8) -> Home {
+    /// [union-arm-home] A named union is not its own home: its arms are,
+    /// read in the alias's own file with its parameters bound to `args`
+    /// (read in `env`). Any other alias is structural [type-alias] and names
+    /// what it expands to, its parameters bound the same way.
+    fn alias_home(&self, t: &TypeDecl, name: &str, args: &[Type], env: &Env, depth: u8) -> Home {
         // [node-file] A declaration's file is its name's.
         let Some(alias_file) = self.decls.file_of(t.name.span) else {
             return Home::Unknown;
         };
+        if depth >= 8 {
+            return Home::Unknown;
+        }
+        let inner = env.enter(t, alias_file, args);
         match &t.alias {
-            Some(Type::Union { .. } | Type::Nullable { .. }) | None => {
-                Home::File(alias_file, format!("`{name}`"), true)
-            }
-            Some(target) if depth < 8 => {
-                let generics: Vec<&str> = t.generics.iter().map(|g| g.name.as_str()).collect();
-                match self.home(target, alias_file, &generics, depth + 1) {
-                    // `type Id<T> = T`: what it names depends on the use.
-                    Home::Nowhere(_) => Home::Unknown,
-                    h => h,
+            Some(target @ (Type::Union { .. } | Type::Nullable { .. })) => self.union_home(target, &inner, depth + 1),
+            None => Home::File(alias_file, format!("`{name}`"), true),
+            Some(target) => match self.home_in(target, &inner, depth + 1) {
+                // Unbound (`Id` with no argument): depends on the use.
+                Home::Nowhere(n) if inner.is_var(&n) => Home::Unknown,
+                h => h,
+            },
+        }
+    }
+
+    /// [union-arm-home] [`Ctx::home`] of `ty` read in `env`, whose alias
+    /// parameters are bound to the arguments at their uses: a bound
+    /// parameter is its argument, an alias is entered with its own bound.
+    fn home_in(&self, ty: &Type, env: &Env, depth: u8) -> Home {
+        if depth >= 16 {
+            return Home::Unknown;
+        }
+        let generics: Vec<&str> = env.generics.iter().map(String::as_str).collect();
+        if env.subst.is_empty() {
+            return self.home(ty, env.file, &generics, depth);
+        }
+        match ty {
+            Type::Named { base, .. } => {
+                let name = base.name.name.as_str();
+                if let Some(b) = env.bound(name) {
+                    return self.home_in(&b.arg, &b.env, depth + 1);
+                }
+                if env.is_var(name) {
+                    return Home::Nowhere(name.to_string());
+                }
+                match self.scopes[env.file].type_aliases.get(name) {
+                    Some(t) => self.alias_home(t, name, &base.args, env, depth + 1),
+                    None => self.home(ty, env.file, &generics, depth),
                 }
             }
-            Some(_) => Home::Unknown,
+            Type::Union { .. } | Type::Nullable { .. } => self.union_home(ty, env, depth),
+            Type::QualifiedGroup { base, .. } if matches!(**base, Type::Union { .. } | Type::Nullable { .. }) => {
+                self.union_home(ty, env, depth)
+            }
+            Type::QualifiedGroup { base, .. } => self.home_in(base, env, depth + 1),
+            _ => self.home(ty, env.file, &generics, depth),
         }
+    }
+
+    /// [union-arm-home] The arms of a union and their homes, or `Unknown`
+    /// when one cannot be told here.
+    fn union_home(&self, ty: &Type, env: &Env, depth: u8) -> Home {
+        let mut arms = Vec::new();
+        if self.union_arms(ty, env, depth, &mut arms) {
+            Home::Union(arms)
+        } else {
+            Home::Unknown
+        }
+    }
+
+    /// [union-arm-home] Push each arm of `ty` (read in `env`) with its home,
+    /// flattening named components and aliases; false when an arm's home
+    /// cannot be told (an unresolved name, reported elsewhere; a program
+    /// without std).
+    fn union_arms(&self, ty: &Type, env: &Env, depth: u8, out: &mut Vec<UnionArm>) -> bool {
+        if depth >= 16 {
+            return false;
+        }
+        let arm = |home: ArmHome| UnionArm { text: format!("`{ty}`"), home };
+        match ty {
+            Type::Union { arms, .. } => arms.iter().all(|a| self.union_arms(a, env, depth + 1, out)),
+            Type::Nullable { inner, .. } => {
+                if !self.union_arms(inner, env, depth + 1, out) {
+                    return false;
+                }
+                out.push(UnionArm { text: "`None`".to_string(), home: ArmHome::Neutral });
+                true
+            }
+            Type::Spread { .. } => {
+                out.push(arm(ArmHome::Nowhere("a spread of a type parameter")));
+                true
+            }
+            Type::Named { qualifiers, base } => {
+                let name = base.name.name.as_str();
+                if let Some(b) = env.bound(name) {
+                    if !qualifiers.is_empty() && b.env.mentions_var(&b.arg) {
+                        return self.qualified_arm(ty, qualifiers, env, out);
+                    }
+                    return self.union_arms(&b.arg, &b.env, depth + 1, out);
+                }
+                if env.mentions_var(ty) {
+                    if !qualifiers.is_empty() {
+                        return self.qualified_arm(ty, qualifiers, env, out);
+                    }
+                    if env.is_var(name) {
+                        out.push(arm(ArmHome::Nowhere("a bare type parameter")));
+                        return true;
+                    }
+                }
+                let scope = &self.scopes[env.file];
+                if let Some(t) = scope.type_aliases.get(name) {
+                    let Some(alias_file) = self.decls.file_of(t.name.span) else { return false };
+                    let Some(target) = &t.alias else {
+                        out.push(arm(ArmHome::File(alias_file)));
+                        return true;
+                    };
+                    return self.union_arms(target, &env.enter(t, alias_file, &base.args), depth + 1, out);
+                }
+                if name == "None" && qualifiers.is_empty() && base.args.is_empty() && !scope.struct_files.contains_key(name) {
+                    out.push(arm(ArmHome::Neutral));
+                    return true;
+                }
+                let bare = Type::Named { qualifiers: vec![], base: base.clone() };
+                self.base_arm(&bare, ty, env, depth, out)
+            }
+            Type::QualifiedGroup { qualifiers, base, .. } => {
+                if env.mentions_var(base) {
+                    self.qualified_arm(ty, qualifiers, env, out)
+                } else {
+                    self.union_arms(base, env, depth + 1, out)
+                }
+            }
+            Type::Literal { .. } | Type::Tuple { .. } | Type::Fn { .. } | Type::Array { .. } => {
+                self.base_arm(ty, ty, env, depth, out)
+            }
+        }
+    }
+
+    /// [union-arm-home] An arm whose base names a concrete type (not an
+    /// alias): that type's home, whatever its qualifiers.
+    fn base_arm(&self, bare: &Type, written: &Type, env: &Env, depth: u8, out: &mut Vec<UnionArm>) -> bool {
+        let text = format!("`{written}`");
+        let generics: Vec<&str> = env.generics.iter().map(String::as_str).collect();
+        match self.home(bare, env.file, &generics, depth + 1) {
+            Home::File(f, ..) => out.push(UnionArm { text, home: ArmHome::File(f) }),
+            Home::Union(arms) => out.extend(arms),
+            Home::Nowhere(_) => out.push(UnionArm { text, home: ArmHome::Nowhere("a bare type parameter") }),
+            Home::Unknown => return false,
+        }
+        true
+    }
+
+    /// [union-arm-home] An arm built from type variables (`Ok T`, `Ok
+    /// List<T>`): its qualifiers' file, when they are all declared in one;
+    /// the language's own (`Mut`) are nobody's. An unresolved qualifier is
+    /// reported elsewhere, so the arm is not judged.
+    fn qualified_arm(&self, ty: &Type, qualifiers: &[salvo_syntax::ast::TypeRef], env: &Env, out: &mut Vec<UnionArm>) -> bool {
+        let scope = &self.scopes[env.file];
+        let mut homes: Vec<usize> = Vec::new();
+        for q in qualifiers {
+            let name = q.name.name.as_str();
+            if LANGUAGE_QUALIFIERS.contains(&name) {
+                continue;
+            }
+            let Some(decls) = scope.qualifiers.get(name) else { return false };
+            for f in decls.iter().filter_map(|d| self.decls.file_of(d.name.span)) {
+                if !homes.contains(&f) {
+                    homes.push(f);
+                }
+            }
+        }
+        let home = match homes.as_slice() {
+            [one] => ArmHome::File(*one),
+            [] => ArmHome::Nowhere("built from type parameters with no declared qualifier"),
+            _ => ArmHome::Nowhere("built from type parameters with qualifiers declared in several files"),
+        };
+        out.push(UnionArm { text: format!("`{ty}`"), home });
+        true
     }
 
     /// Whether a written return type is std's scalar `name`.
@@ -270,10 +537,64 @@ impl Ctx<'_, '_> {
                 )
             }
             Home::Nowhere(param) => messages::op_unique_shape_bare_type_param(&sig, shape, &param, ops, plural),
+            Home::Union(arms) => {
+                let what = format!("`{}`", first.ty);
+                let Some(refusal) = self.union_refusal(&arms, file) else { return };
+                // [obligation-by] A clause's member is declared at the `by`
+                // site (`member_decl` gives it that span; a written `fn … by`
+                // keeps its own): the remedy is a stamp of another name, not
+                // a rename of a fn nobody wrote.
+                let from_clause = f.stamped.as_ref().is_some_and(|st| st.site == f.span);
+                match refusal {
+                    r if from_clause => {
+                        let why = match r {
+                            Refusal::OnlyNone => "it takes nothing but `None`".to_string(),
+                            Refusal::Foreign(arm, home) => format!("its arm {arm} is defined in {}", self.file_text(home)),
+                            Refusal::NoHome(arm, why) => format!("its arm {arm} is {why}, which no file defines"),
+                        };
+                        messages::union_arm_home_by_clause(&sig, shape, &what, ops, plural, &why)
+                    }
+                    Refusal::OnlyNone => messages::union_arm_home_only_none(&sig, shape, ops, plural),
+                    Refusal::Foreign(arm, home) => {
+                        messages::union_arm_home_foreign_arm(&sig, shape, &what, ops, plural, &arm, &self.file_text(home))
+                    }
+                    Refusal::NoHome(arm, why) => messages::union_arm_home_no_home(&sig, shape, &what, ops, plural, &arm, why),
+                }
+            }
         };
-        out.push(FileDiagnostic::error(file, f.name.span, message));
+        // A clause's member is reported at its `by` site, where it is declared
+        // (at a generic target its name keeps the group member's span).
+        let at = if f.stamped.as_ref().is_some_and(|st| st.site == f.span) { f.span } else { f.name.span };
+        out.push(FileDiagnostic::error(file, at, message));
         refused.insert(f as *const FnDecl as usize);
     }
+
+    /// [union-arm-home] Why a shape on a union with these arms may not be
+    /// declared in `file`, if it may not: an arm defined elsewhere, an arm
+    /// with no home, or nothing but `None`. `std.core.union` is exempt.
+    fn union_refusal(&self, arms: &[UnionArm], file: usize) -> Option<Refusal> {
+        if self.homes.union == Some(file) {
+            return None;
+        }
+        if arms.iter().all(|a| a.home == ArmHome::Neutral) {
+            return Some(Refusal::OnlyNone);
+        }
+        arms.iter().find_map(|a| match a.home {
+            ArmHome::File(h) if h != file => Some(Refusal::Foreign(a.text.clone(), h)),
+            ArmHome::Nowhere(why) => Some(Refusal::NoHome(a.text.clone(), why)),
+            _ => None,
+        })
+    }
+}
+
+/// [union-arm-home] Why a union's shape is refused in a file.
+enum Refusal {
+    /// An arm, as the message names it, and the file that defines it.
+    Foreign(String, usize),
+    /// An arm with no home, and why.
+    NoHome(String, &'static str),
+    /// Nothing but `None`.
+    OnlyNone,
 }
 
 /// [op-unique-shape] Every declaration of a unique shape outside its type's
@@ -298,6 +619,7 @@ pub fn check_program<'p>(
         homes: StdHomes {
             basic: home_of(ModulePath::std(&["core", "basic"])),
             array: home_of(ModulePath::std(&["core", "array"])),
+            union: home_of(ModulePath::std(&["core", "union"])),
         },
     };
     for (file, ast) in modules.iter().enumerate() {

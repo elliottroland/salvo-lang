@@ -2083,10 +2083,12 @@ Conventions:
     `hash`/`eq` over each take the parts' own; a set's and a map's hash ignore
     order, as their `==` does), and `List` and tuples sorted keys too. A struct
     or a **named union** is a key when it has the functions, hand-written or
-    `: Hashed<self> by auto` / `: Ordered<self> by auto` [obligation-by]. An
+    `: Hashed<self> by auto` / `: Ordered<self> by auto` [obligation-by]
+    (a union's only where its file defines every arm [union-arm-home]). An
     **optional** `T?` is a hash key when `T` is: std's `hash<T>(T?)` (`0` for
-    `None`) in `std.core.compare` and `eq<T>(T?, T?)` [op-optional-operand]
-    (2026-11-14), so `Set<Int?>` and `Map<Str?, V>` hold `None` as one key.
+    `None`) and `eq<T>(T?, T?)` [op-optional-operand] in `std.core.union`
+    [union-arm-home] (2026-11-14; `std.core.compare` and `std.core.basic`
+    until 2026-12-02), so `Set<Int?>` and `Map<Str?, V>` hold `None` as one key.
     It is no sorted key: std declares no `cmp` over optionals. Any other
     anonymous union, a function value and `Bytes` (one mutable object on
     Kotlin [kt-bytes]) have no `hash`, so they are not hash keys.
@@ -4284,8 +4286,8 @@ Conventions:
     exists. Under [op-unique-shape] such a function lives with its first
     operand's type, so `"x" == maybe` (`eq(Str, Str?)`) needs one in std.
   * **std's `eq` over optionals** (user decision 2026-11-14): `eq<T>(a: T?,
-    b: T?, ?eq: (T, T) -> Bool)` in `std.core.basic` (an optional's home
-    [op-unique-shape]) — both `None`, or both present and equal by `T`'s
+    b: T?, ?eq: (T, T) -> Bool)` in `std.core.union` (the one file exempt
+    from [union-arm-home]; `std.core.basic` until 2026-12-02) — both `None`, or both present and equal by `T`'s
     `eq` — so `==` and `!=` take a possibly-absent operand on either side
     (`"false" == maybe`, `maybe == None`, two `Int?`s). Where both operands
     are certainly present `T`'s own `eq` is more specific [fn-overload-rank],
@@ -8332,21 +8334,66 @@ Conventions:
     members (each implements its effect's member, which is the declaration
     checked). The last exemption and the qualifier fns' coverage are readings
     to confirm (P10, ROADMAP 0ah).
-  * **Structural types have a std home (D-5)**: tuples, fn types and
-    anonymous unions (`T?` included) `std.core.basic`; arrays `Array<T>`
-    `std.core.array`; an `eff[E]` handle is the type `Eff`, whose home is
-    `std.core.actor`, where it is declared. These were the doc's obvious
-    candidates; the anonymous unions' home was not named and is
-    `std.core.basic` (2026-10-27, recorded in the pipeline record §II.12). A
-    program without std (a test fixture) has no structural homes and the
-    check skips them. **A bare type parameter has no home**, so a shape on `T`
-    is refused: the catch-all `fn to_str<T>(x: T)`.
-  * **Aliases** (O4, [type-alias]): a union alias is a declared union, its own
-    home (`type Shape = A | B` may declare `to_str(s: Shape)` in its file);
-    any other alias names the type it expands to, so `type Grid = List<Int>`
-    gives `to_str(g: Grid)` `List`'s home. **DECISION** (open, the pipeline record
-    §II.10 P10, ROADMAP 0ah): built as the reading of D-2's "base type",
-    recorded for confirmation with the two below.
+  * **Structural types have a std home (D-5)**: tuples and fn types
+    `std.core.basic`; arrays `Array<T>` `std.core.array`; an `eff[E]` handle
+    is the type `Eff`, whose home is `std.core.actor`, where it is declared.
+    A union's home is per arm [union-arm-home] (until 2026-12-02 anonymous
+    unions, `T?` included, had `std.core.basic`). A program without std (a
+    test fixture) has no structural homes and the check skips them. **A bare
+    type parameter has no home**, so a shape on `T` is refused: the
+    catch-all `fn to_str<T>(x: T)`.
+  * **Aliases** ([type-alias]): a non-union alias names the type it expands
+    to, so `type Grid = List<Int>` gives `to_str(g: Grid)` `List`'s home. A
+    union alias is not its own home: its arms are [union-arm-home] (until
+    2026-12-02 a named union was its own home, O4). **DECISION** (open, the
+    pipeline record §II.10 P10, ROADMAP 0ah): the non-union reading is built
+    as the reading of D-2's "base type", recorded for confirmation with the
+    two below.
+* [union-arm-home] **An operator on a union is declared only in a file that
+  defines every arm** (user decisions 2026-11-29, DISPATCH_OVER.md §7). The
+  shapes of [op-unique-shape] whose first explicit parameter is a union,
+  anonymous or named (`T?` included), are checked arm by arm, the union
+  flattened (a named component expanded in place, read in its own file):
+  * **An arm's home**: an arm built from type variables that carries a
+    qualifier (`Ok T`, `Ok List<T>`) is its qualifier's file; otherwise the
+    file of its base type, whatever its qualifiers (`Ok Json.Number` is
+    `Json.Number`'s; std's for the builtin and std types; tuples and fn
+    types `std.core.basic`, arrays `std.core.array`). A bare type variable
+    arm (`T`, `...T`, `Mut T`) has no home, nor has an arm built from type
+    variables whose qualifiers are declared in several files, or that has
+    only the language's own (`Mut`, `once`, `proj`, nobody's). Qualifiers
+    over a group (`Good (T | S)`) make one such arm, alone or in a union. An
+    alias, of a union or of one type, is read in its own file with its
+    parameters bound to the arguments written where it is used, through any
+    depth of aliases (`R<Int>` with `type R<T> = Ok T | Err T` is `Ok Int |
+    Err Int`; `Id<Str>` with `type Id<T> = T` is `Str`). An arm whose
+    qualifier does not resolve is the resolver's error, and not judged.
+  * **`None` is neutral** (user, 2026-11-29): it neither gives nor denies a
+    home, so `eq(a: Json?, b: Json?)` belongs with `Json`'s arms; the one
+    declaration it cannot support is an operator taking nothing but `None`
+    (`union-arm-home:only-none`).
+  * **`std.core.union` is the one exempt file**: it holds `eq<T>(a: T?, b:
+    T?, ?eq)` and `hash<T>(value: T?, ?hash)`, the optional's own equality
+    and hash. Unions are opt-in: std declares no structural `eq` or `hash`
+    for a union.
+  * **A named union is no longer its own home**, which closed a back door:
+    a named union is structural, so `type StrOrInt = Str | Int : Eq<self> by
+    auto`, or an `eq` in its body, was the `eq` of the anonymous `Str | Int`
+    in every file that merely imported `StrOrInt`. A custom identity is
+    stamped under another name (`fn key_eq(a: Key, b: Key) -> Bool by
+    eq@auto`) and passed explicitly.
+  * **A stamp is a declaration too**: a `by` clause on a named union stamps
+    its members as fns declared in the union's file before resolution, so
+    `type Key = Json | Str : Hashed<self> by auto` is refused at its `by`
+    site (`union-arm-home:by-clause`, naming the stamp-of-another-name
+    remedy), and a written `fn eq(a: Key, b: Key) -> Bool by auto` like any
+    `eq(Key, Key)`. `hash` is no operator, so `Hashed`'s stamped `hash`
+    stays (it keys nothing without an `eq`).
+  * Refusals: `union-arm-home:foreign-arm` (an arm defined in another file,
+    named with that file), `union-arm-home:no-home` (saying what the arm
+    is), `union-arm-home:only-none`, `union-arm-home:by-clause`.
+    A refused declaration is a candidate nowhere, as [op-unique-shape]'s.
+    The check is `salvo_core::unique_shape` (`Ctx::union_arms`).
   * **std follows it (D-7)**: `cmp`/`eq` for the scalars and the tuples are in
     `std.core.basic`, `Str`'s (and its `to_str`) in `std.core.string`,
     `List`'s in `std.core.list`; `std.core.compare` keeps the groups, the

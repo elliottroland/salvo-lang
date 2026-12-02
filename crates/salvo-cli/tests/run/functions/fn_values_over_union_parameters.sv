@@ -48,25 +48,33 @@ fn main() [use] {
 //= int
 
 //--- a union parameter ordered differently
-type Shape = Int | Str
+// `to_str(Shape)` fills `println`'s `?to_str` over `B | A`, the same union
+// laid out in another order. Its arms are this file's own, so the union may
+// have a `to_str` [union-arm-home] (until 2026-12-02 this was `Int | Str`
+// against `"a" | Int`). Kotlin only: on Rust the fill passes the `B | A`
+// value unconverted (E0308), ROADMAP §0ch.
+// BACKENDS: kotlin
+struct A { n: Int }
+struct B { s: Str }
+type Shape = A | B
 
 fn to_str(s: Shape) -> Str {
     return when s {
-        is Int { "int" }
-        is Str { "str" }
+        is A { "a" }
+        is B { "b" }
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let c: "a" | Int = "a"
+    let c: B | A = B { s: "x" }
     println(c)
-    let d: "a" | Int = 3
+    let d: B | A = A { n: 3 }
     println(d)
 }
 //= stdout
-//= str
-//= int
+//= b
+//= a
 
 //--- an optional arm into an optional union parameter
 struct Num { n: Int }

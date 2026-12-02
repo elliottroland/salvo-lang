@@ -33,17 +33,22 @@ fn main() [use] -> None {
 
 //--- a_named_union_key
 // A named union with the structural pair is a `Set` element, a `Map` key and
-// a sorted key.
+// a sorted key. Its arms are this file's own structs: an operator on a union
+// is declared where every arm is [union-arm-home].
 struct Circle : Hashed<self> by auto, Ordered<self> by auto {
     r: Int
 }
 
-type Shape = Circle | Int : Hashed<self> by auto, Ordered<self> by auto
+struct Count : Hashed<self> by auto, Ordered<self> by auto {
+    n: Int
+}
+
+type Shape = Circle | Count : Hashed<self> by auto, Ordered<self> by auto
 
 fn label(s: Shape) [] -> Str => s {
     return when s {
         is Circle { "circle ${s.r}" }
-        is Int { "int ${s}" }
+        is Count { "count ${s.n}" }
     }
 }
 
@@ -51,21 +56,21 @@ fn main() [use] -> None {
     use StdConsole()
     let seen: Mut Set<Shape> = Mut Set()
     add(seen, Circle { r: 1 })
-    add(seen, 3)
+    add(seen, Count { n: 3 })
     add(seen, Circle { r: 1 })
-    add(seen, 3)
+    add(seen, Count { n: 3 })
     println("${size(seen)}")
-    println("${contains(seen, Circle { r: 1 })} ${contains(seen, 4)}")
+    println("${contains(seen, Circle { r: 1 })} ${contains(seen, Count { n: 4 })}")
     let names: Mut Map<Shape, Str> = Mut Map()
-    put(names, 7, "seven")
+    put(names, Count { n: 7 }, "seven")
     put(names, Circle { r: 2 }, "two")
-    put(names, 7, "SEVEN")
-    let seven = get(names, 7)
+    put(names, Count { n: 7 }, "SEVEN")
+    let seven = get(names, Count { n: 7 })
     if seven is Str {
         println("${size(names)} ${seven}")
     }
     let ranked: Mut SortedSet<Shape> = Mut SortedSet()
-    add(ranked, 5)
+    add(ranked, Count { n: 5 })
     add(ranked, Circle { r: 9 })
     add(ranked, Circle { r: 1 })
     for s in ranked {
@@ -78,7 +83,7 @@ fn main() [use] -> None {
 //= 2 SEVEN
 //= circle 1
 //= circle 9
-//= int 5
+//= count 5
 
 //--- composite_keys
 // Sets, maps and six-part tuples are keys through std's `hash` and `eq` over

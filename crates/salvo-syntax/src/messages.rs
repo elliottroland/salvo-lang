@@ -2289,6 +2289,43 @@ messages! {
         if plural { "call" } else { "calls" }
     );
 
+    // [union-arm-home]
+    /// A unique-shape fn on a union with an arm defined in another file.
+    union_arm_home_foreign_arm = "union-arm-home:foreign-arm" (sig: &str, shape: &str, union: &str, ops: &str, plural: bool, arm: &str, home: &str) => format!(
+        "`{sig}` has the shape of `{shape}` on the union {union}, which {ops} {}, but its \
+         arm {arm} is defined in {home}: an operator on a union is declared only in a file \
+         that defines every arm, so nothing elsewhere changes what {ops} {} on those arms. \
+         Give this one another name and pass it explicitly where it is wanted (`{shape} = by_name`)",
+        if plural { "call" } else { "calls" },
+        if plural { "mean" } else { "means" }
+    );
+    /// A unique-shape fn on a union with an arm no file defines; `why` says
+    /// what the arm is (a bare type parameter, qualifiers in several files…).
+    union_arm_home_no_home = "union-arm-home:no-home" (sig: &str, shape: &str, union: &str, ops: &str, plural: bool, arm: &str, why: &str) => format!(
+        "`{sig}` has the shape of `{shape}` on the union {union}, which {ops} {}, but its \
+         arm {arm} is {why}, which no file defines: an operator on a union is declared only \
+         in a file that defines every arm. Give this one another name and pass it explicitly \
+         where it is wanted (`{shape} = by_name`)",
+        if plural { "call" } else { "calls" }
+    );
+    /// A unique shape a `by` clause on a named union would stamp where the
+    /// union's arms are not all this file's; `why` names the arm.
+    union_arm_home_by_clause = "union-arm-home:by-clause" (sig: &str, shape: &str, union: &str, ops: &str, plural: bool, why: &str) => format!(
+        "this `by` clause stamps `{sig}`, the `{shape}` of the union {union}, which {ops} {}, \
+         but {why}: an operator on a union is declared only in a file that defines every arm, \
+         and a stamp is a declaration too. Stamp it under another name with the member's \
+         signature (`fn my_{shape}(…) by {shape}@auto`) and pass it explicitly where it is \
+         wanted (`{shape} = my_{shape}`)",
+        if plural { "call" } else { "calls" }
+    );
+    /// A unique-shape fn taking nothing but `None`.
+    union_arm_home_only_none = "union-arm-home:only-none" (sig: &str, shape: &str, ops: &str, plural: bool) => format!(
+        "`{sig}` has the shape of `{shape}` on `None` alone, which {ops} {}: `None` is no \
+         file's own, and its operators are `std.core.union`'s. Give this one another name \
+         and pass it explicitly where it is wanted (`{shape} = by_name`)",
+        if plural { "call" } else { "calls" }
+    );
+
     // ===== refine =====
 
     // [qual-depend]

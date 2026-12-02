@@ -542,7 +542,7 @@ Conventions:
   occurrence of a type variable (`(T in ?r)?`, `T`) is unwrapped,
   `(((u) as salvo.Union2<*, *>).value as String)` (`?.value as String?`
   where it has a `None` arm), when the call binds that variable to one
-  type (`eq__TOpt_TOpt_` for `eq<Str>(u, w)`, and `u == w`), or, for the
+  type (`salvo.std.core.union.eq` for `eq<Str>(u, w)`, and `u == w`), or, for the
   call a fill for an implicit makes (no type arguments: `same`'s `?eq`
   filled with std's `eq`, `contains`'s inside), when the callee's result
   does not mention it. Either way not where a fn value over the variable

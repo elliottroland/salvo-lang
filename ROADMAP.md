@@ -632,9 +632,31 @@ salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 
 DISPATCH_OVER.md is the working document: the design (Part A), the plan and its packages (Part B), and
 its section 23 is the live status. It builds `over` (with named part lists and the `f over P`
-function-value form), the per-arm placement rule for operators on unions, order-independent arm
-identity and stamps at an anonymous union, warnings for possible infinite recursion, and three
-defects. `docs/language/Unions.md` describes the result, with *(new)* on what is not built yet.
+function-value form), the per-arm placement rule for operators on unions (built: package 4,
+[union-arm-home]), order-independent arm identity and stamps at an anonymous union, warnings for
+possible infinite recursion, and three defects. `docs/language/Unions.md` describes the result, with
+*(new)* on what is not built yet.
+
+**Left by the placement rule** (package 4, 2026-12-02):
+- **The `==` refusal names the wrong remedy on a union.** `a == b` over `Str | Int` says "declare a
+  `eq` for it, or ask for the structural one with `: …<self> by auto` where the type is declared"
+  (`call-resolve:no-overload`); for a union of other files' arms neither is possible. The remedy there
+  is a named function passed explicitly, or (once built) `over`. Repro:
+  `tests/check/unique_shape/union_homes.sv`, case `an_imported_named_union_carries_no_operator_by_auto`.
+- **A fn value over a union, at a slot over the same union in another order, is not converted on
+  Rust**: `fn to_str(s: A | B)` filling `println`'s `?to_str` for a `B | A` value calls
+  `to_str(__a0_)` with the `Union2<&B, &A>` unconverted (rustc E0308; Kotlin runs). Passed **explicitly**
+  (`println(c, to_str = show)` with `show(s: Int | Str)` and `c: "a" | Int`), it fails on both
+  backends (rustc E0308; kotlinc "inapplicable candidate" for `::show`). Loud, not wrong. Repro: run
+  data `functions/fn_values_over_union_parameters.sv`, case `a union parameter ordered differently`
+  (Kotlin only until fixed; drop its `// BACKENDS: kotlin`), and the explicit form above. Package 2's
+  `fn_value_adapter` covers the Kotlin implicit fill only.
+- **A refused stamp's body is still checked** (one mistake, two diagnostics). `type Key = Json | Str
+  : Eq<self> by auto` with no `eq(Json, Json)` reports `union-arm-home:by-clause` and also the stamped
+  body's `call-resolve:no-overload` for `eq(Num | Txt | Nul, …)` (`Json`'s component; the union's own
+  `eq`, the old fallback, is a candidate nowhere now). Repro: drop `export fn eq(a: Json, b: Json)`
+  from case `refused_where_an_arm_is_another_files` of `tests/check/unique_shape/union_homes.sv`.
+  Fix: skip the body of a stamp `unique_shape` refused, as the checker skips a refused fn's uses.
 
 **Parked, not built by that work** (decided in the earlier union design, kept with its full text in
 DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where
@@ -1129,7 +1151,7 @@ and Kotlin runs; the ids are the BACKEND_SPEC.rust.md rules'):
   `rs-mixed-arg:arms` (a bare lent `T` beside a slot bound arm by arm,
   `hp_or(u, w, f)`; a mixed value at a `(T in ?r)?` while `T` is the
   union, `longer(u, w)`, whose body `eq(a, b)` renders
-  `eq__TOpt_TOpt_::<&T>(&Some(a.clone()), b, …)`, E0308). No remover.
+  `std_core_union::eq::<&T>(&Some(a.clone()), b, …)`, E0308). No remover.
 - **Kept closures over the caller's places** (`rs-generic-proj:shape`,
   WP-Q's second commit): `keeper(hurt, …)`, `shower(hurt)`,
   `later(get(xs, 0) ?: …)`, `stash(…)` and a rootless adaptor of the
@@ -3345,9 +3367,10 @@ Found landing the user's `println<T>(value: T, ?to_str: (T) -> Str)`
 - **DECISION: `println(u)` of a union whose arms each have a text form.**
   `"${u}"` renders an `Int | Str` arm by arm [interp-to-str], but
   `println(u)` is `implicit-fit:no-fill`: an implicit `?to_str: (Int | Str)
-  -> Str` is filled by a function of that name and type, and an anonymous
-  union (`T?` included) cannot have one outside std [op-unique-shape]; a
-  named union prints through the `to_str` it declares. The options: leave it
+  -> Str` is filled by a function of that name and type, and a union has
+  one only in a file that defines every arm [union-arm-home] (since
+  2026-12-02; an anonymous union's was `std.core.basic`'s before), so a
+  union of std's types never has one. The options: leave it
   (documented in `docs/language/Data-and-Types.md` and the doc comment), or
   have an implicit `to_str` position over a union take the arm-by-arm
   rendering interpolation uses, which would make `println(u)` say what

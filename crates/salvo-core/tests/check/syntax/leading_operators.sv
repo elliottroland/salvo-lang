@@ -204,9 +204,12 @@ type Shape = (
     | Str
 )
 
+struct Pin : ToStr<self> by auto {}
+struct Flag : ToStr<self> by auto {}
+
 type Mark = (
-    Holder
-    | Bool
+    Pin
+    | Flag
 ) : ToStr<self> by auto
 
 type Body = (Int

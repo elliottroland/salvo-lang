@@ -1786,8 +1786,8 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
 | baseline suite | red only in two docs tests (the superseded draft); green at package 0's exit | |
 | 0 docs-first | done (corrections folded into sections 7 and 17) | 6bd4badf |
 | 1 when-none-arms (with arm tests) | done; also fixed package 2's Kotlin `rewrap` cast (a single target arm reads the arm's payload) | b5d7aee0 |
-| 2 nullable-narrowing-kotlin | next: the repro already prints correctly after b5d7aee0; verify, add its tests, look for other paths | |
-| 3 optional-pair-equality | not started | |
+| 2 nullable-narrowing-kotlin | done; also a union into its own optional on Rust (`coerce_repr` `WrapOption`), `?.` on a narrowed wider union, Kotlin fn values over a union parameter (`[kt-fn-value-adapt]`) | 259057be |
+| 3 optional-pair-equality | **stopped for the user** (stop rule: the fix changes `[type-union-spread]`); question Q14 of section 24; parked, the other packages proceed (none depends on its answer); investigation in `notes/DO-3.md` | |
 | 4 union-placement-rule | not started | |
 | 5 arm-identity-and-anonymous-stamps | not started | |
 | 6 over-syntax | not started | |
@@ -1871,3 +1871,21 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
     the DISPATCH_OVER.md as a working document so that agents can pick up from where you left off if context is
     cleared." The docs review before code (decision 4, package 0) is folded into the run: package 0 lands first, and
     the user reviews the docs with the rest.
+
+**Open question** (for the user; raised by package 3, which is parked until it is answered):
+
+- **Q14. `T?` against an optional multi-arm union.** `struct Num { value: Int }`, `struct Txt { value: Str }`, `struct
+  Nul {}`, `type Json = Num | Txt | Nul`, a user `fn eq(a: Json, b: Json) -> Bool`, `let j1: Json? = Txt { value: "a"
+  }`, then `j1 == j2`. Refused today because `eq<T>(a: T?, b: T?)` is `T | None`, and a bare variable arm captures
+  exactly one arm (`[type-union-spread]`, LANGUAGE_SPEC ~2224, user decision 2026-10-14); `T = Num`, then `Txt`
+  fails. The same cause gives ROADMAP §0cf's `pick<?>` (with `show(j: Json?)`, `pick(None)` leaves `T` unbound, and
+  Rust fails in code generation). (1) **`T?` takes every non-`None` arm**: a pattern that is exactly one bare
+  variable plus `None` binds the variable to all the other arms when one arm will not do (unique, since `None` is
+  matched alone; the plain one-arm match tried first, so mixed `Str in xs | Str | None` keeps its meaning); fixes
+  `==`, `eq`, a generic `?eq`, `hash<T>(T?)` for `Set<Json?>` and `pick<?>`; `f(x)` over `(A | B)?` with `f<T>(T?)`
+  then resolves as one call (`T = A | B`) instead of per arm; Rust needs a lend of a flat optional union into a
+  multi-arm `T` (`rs-opt-borrow:cannot-lend` today). (2) std writes `eq<T>(a: ...T | None, b: ...T | None)` and the
+  same for `hash`, the rule stays; needs `...T` to match a non-union argument and the same Rust work; `pick` with
+  `T?` stays broken. (3) No rule change: `Json?` equality stays refused, a user may declare `eq(a: Json?, b: Json?)`
+  in Json's file (package 4 allows it), the diagnostic names that remedy and `over`, and `pick<?>` becomes a checker
+  error ("`T` is not determined"). Package 3's agent recommends (1).

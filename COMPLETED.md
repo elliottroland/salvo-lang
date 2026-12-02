@@ -162,6 +162,60 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-02 — An operator on a union is declared only where every arm is defined (DISPATCH_OVER.md package 4; [union-arm-home] [op-unique-shape])
+
+**What was decided** (the user, 2026-11-29, DISPATCH_OVER.md section 7). A unique shape (`eq`, `cmp`,
+the arithmetic, `to_str`, `iter`, `next`) whose first explicit parameter is a union, anonymous or
+named, is allowed in a file only if every arm is defined there: an arm built from type variables with a
+qualifier (`Ok T`, `Ok List<T>`) is its qualifier's file's, any other arm its base type's file's,
+whatever its qualifiers; a bare type variable arm, or one whose qualifiers come from several files,
+has no home. `None` is neutral, and an operator on `None` alone is refused. A named union is no longer
+its own home, which closes the back door of section 10 (an `eq` on `type StrOrInt = Str | Int`, by
+auto or in its body, was the `eq` of every `Str | Int` in a file that merely imported the name).
+`std.core.union` is the one exempt module and holds the optional's `eq<T>(T?, T?)` and `hash<T>(T?)`,
+moved out of `std.core.basic` and `std.core.compare`.
+
+**What it took.** `unique_shape.rs` computes a union's home per arm (`Home::Union`, `ArmHome`,
+`Ctx::union_arms`, `qualified_arm`, `union_refusal`), flattening named components and every alias in
+their own files with their parameters bound to the arguments at the use, through any depth (`Env`,
+`Bound`; the reviewer found a first one-level version accepting `Id<Str> | Id<Int>` and refusing a
+valid nested alias), with `StdHomes.union` the exempt file. Four refusals:
+`union-arm-home:foreign-arm`, `:no-home`, `:only-none` and `:by-clause` (a clause's stamp, told by
+its name standing at the `by` site, gets the stamp-of-another-name remedy). **The plan was wrong about stamps** (DISPATCH_OVER.md sections 16 and 17 said
+`unique_shape` sees only written items, so a `by` clause had to be refused in the checker's
+obligation code): the comptime expansion runs before resolution, so a clause's stamped members are
+ordinary `Item::Fn`s there and `type Key = Json | Str : Eq<self> by auto` is refused at its `by` site
+by the same check, no checker code. The move changed generated code by deletion only: std's Kotlin
+and Rust modules `basic` and `compare` lose the two functions in every golden and example (no example
+calls them, so none gains a `union` module), and a call is now `salvo.std.core.union.eq` /
+`crate::std_core_union::eq` (no overload mangling in a module with one `eq`).
+
+**What fell out.** Seven test programs relied on the old homes and were rewritten with arms of their
+own file (the first list came from the build, as the plan asked; it was seven, not four):
+`check/collections/keys.sv` (`Int | Str`), `check/module_imports/
+clause_beside_a_same_named_struct.sv` (`Str | Int`), `check/syntax/leading_operators.sv` (`Holder |
+Bool`, which also hid the recursion defect: the stamp's `to_str(Holder)` had resolved to the union's
+own `to_str`), run data `collections/keys_defined_by_implicits.sv` (`Circle | Int`) and
+`types/values.sv` (`Box<A> | Int`, now printed by arm dispatch), `types/union_text.sv` (`Int | Str`'s
+own `to_str` becomes `Circle | Square`'s; the `"a" | Int` line now prints arm by arm, `4`), and
+`functions/fn_values_over_union_parameters.sv` (package 2's `Int | Str` against `"a" | Int` becomes
+`A | B` against `B | A`, which exposed a Rust defect: the case runs on Kotlin only, ROADMAP §0ch). `implicit_parameters.sv`'s `Manual |
+Imported | None` stays valid. Left in ROADMAP §0ch: the `==` refusal's remedy text on a union, and a
+refused stamp's body still being checked (a second diagnostic when a component has no `eq`).
+
+**Tests.** Check data `unique_shape/union_homes.sv` (allowed: own arms, a named union of them,
+`Json?`, `Ok Json.Number | Err Json.ParseError`, `Good T | Bad S`, `Good List<T>` and `Good (T | S)`
+beside their qualifiers, generic and nested aliases, a `pair_eq … by eq@auto` stamp; refused: `Json |
+Str`, `Eq` and `Hashed` clauses and a written `by auto` on foreign arms, `Okish<V>`, `Twice<Str>`,
+`Good T | Ok T`, `T | Nul`, `Good Ok T | Nul`, `Mut T | Nul`, `None` alone, `Str | Int`, `StrOrInt`,
+`Result<Int>`, `Id<Str> | Id<Int>`, `Ok T | Err S` and each allowed row's twin outside its file; the
+two back-door programs as negative controls; a misspelled qualifier reported once), `std_homes.sv`'s two union rows renamed,
+`unique_shape_tests.rs` counting `union-arm-home` refusals in std (none). Warm `cargo nextest run
+--no-fail-fast`: 835 tests (the new cases are data in existing
+areas), 835 green, 3m09 wall (187s of tests) at load average ~250–290, over the ~1m30 budget; the
+first full run, which recompiled every run-data program after the std edit, took 6m23. `modules/aws/
+check.sh` passes after its examples and host project were regenerated (deletions only).
+
 ### 2026-12-02 — A narrowed union reaches an optional parameter on both backends (DISPATCH_OVER.md package 2; [type-nullable] [op-safe-nav] [kt-fn-value-adapt] [kt-union-convert])
 
 **What was decided.** Nothing new to the language. Section 9 item 2's repro (`if u is Json { return
@@ -58340,7 +58394,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 835 under `cargo nextest` on 2026-12-02, after DISPATCH_OVER.md package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 835 under `cargo nextest` on 2026-12-02, after DISPATCH_OVER.md package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -59652,6 +59706,10 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A `by` clause's stamps are already fns at resolution** (2026-12-02, DISPATCH_OVER.md package 4): the
+  comptime expansion runs before `resolve`, so `unique_shape::check_program` sees a clause's members as
+  `Item::Fn`s (named at the `by` site) and checks them like written ones. A rule about what a stamp may
+  declare belongs there, not in the checker's obligation validation.
 - **Kotlin's nullability hides a missing `WrapOption`** (2026-12-02, DISPATCH_OVER.md package 2): a
   conversion into an optional that only a physical optional needs (Rust's `Some`) shows up on one
   backend alone; a wrapper-union case of `coerce_repr` returned early and only rustc noticed. When a

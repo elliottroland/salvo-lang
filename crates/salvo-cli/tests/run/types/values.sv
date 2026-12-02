@@ -87,13 +87,15 @@ fn main() [use] -> None {
 // [is-narrowing] A scalar arm of a union, narrowed and handed to an intrinsic
 // (`to_str(value)`), reads through the arm rather than the whole union: a
 // generic union with a generic struct arm used to render `*value` and need
-// `Box<A>: Display` (closed 2026-10-06).
+// `Box<A>: Display` (closed 2026-10-06). The union has no `to_str` of its
+// own (its `Int` arm is not this file's [union-arm-home]), so interpolation
+// dispatches over the arms [call-union-arms].
 //--- a_generic_union_with_a_scalar_arm_prints
 struct Box<A> : ToStr<self> by auto {
     v: A
 }
 
-type Either<A> = Box<A> | Int : ToStr<self> by auto
+type Either<A> = Box<A> | Int
 
 fn main() [use] {
     use StdConsole()

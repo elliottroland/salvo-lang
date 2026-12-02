@@ -58,7 +58,21 @@ fn main() [use] {
 //= P(5)
 
 //--- a_named_union_s_own_to_str_wins
-type Shape = Int | Str
+// Its arms are this file's own, so the union may have a `to_str`
+// [union-arm-home], and it wins over the arms' own. A union of other arms
+// (`"a" | Int`) prints arm by arm.
+struct Circle { r: Int }
+struct Square { side: Int }
+
+fn to_str(c: Circle) [] -> Str => c {
+    return "circle"
+}
+
+fn to_str(q: Square) [] -> Str => q {
+    return "square"
+}
+
+type Shape = Circle | Square
 
 fn to_str(s: Shape) [] -> Str => s {
     return "shape"
@@ -71,7 +85,7 @@ fn code(b: Bool) [] -> "a" | Bool {
 
 fn main() [use] {
     use StdConsole()
-    let s: Shape = 3
+    let s: Shape = Circle { r: 3 }
     println(s)
     println("${s}")
     println("${code(true)} ${code(false)}")
@@ -84,7 +98,7 @@ fn main() [use] {
 //= shape
 //= a false
 //= false
-//= shape
+//= 4
 
 //--- a_mixed_value_prints
 fn label(n: Int) [] -> Str {

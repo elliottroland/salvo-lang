@@ -167,8 +167,8 @@ is a separate overload: above, a `Circle` passed to `to_str` would still reach `
 if it had one, and a `Shape` reaches the union's.
 
 An operator in the body (`to_str` above, `eq`, `cmp`, …) follows the same rule as any operator on a
-union *(new)*: it is allowed because `Circle` and `Square` are declared in this file
-([Writing an operator for a union](#writing-an-operator-for-a-union-new)). A name does not make the
+union: it is allowed because `Circle` and `Square` are declared in this file
+([Writing an operator for a union](#writing-an-operator-for-a-union)). A name does not make the
 union the home of its own operators.
 
 The body holds functions and [refinements](Qualifiers.md#where-refinements-live) only, since a union's
@@ -564,10 +564,10 @@ Two values of `Json | Str` have no `==` until you give them one, and neither doe
 
 There are three ways to give one:
 
-- **An operator over the union**, declared in the file that declares every arm *(new)*: `json.sv`
+- **An operator over the union**, declared in the file that declares every arm: `json.sv`
   may declare `eq(a: Json, b: Json)` over its three structs, or `eq(a: Ok Json.Number | Err
   Json.ParseError, b: Ok Json.Number | Err Json.ParseError)`, but not an `eq` over `Json | Str`, since
-  it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union-new)).
+  it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union)).
 - **A function of your own, by hand, with `over`** *(new)*: it says which parts compare and with whose
   `eq`, and is passed where it is wanted.
 - **A function of your own, stamped** with `by eq@auto` and `by hash@auto`: each arm compares with that
@@ -663,7 +663,7 @@ it). Incompatible tags never stack, so `Ok Err Int` is an error, and `ok` given 
 passes to `f(Int)`), and never decide which arm a value goes into. `Ok`, `Err` and `Errs` are mutually
 incompatible; std's other provenance qualifiers are compatible with each other.
 
-## Writing an operator for a union *(new)*
+## Writing an operator for a union
 
 An operator is declared once per shape ([Comparison and
 hashing](Comparison-and-Hashing.md#one-per-type-where-an-operator-is-declared)), in the file that
@@ -800,9 +800,11 @@ At `T = Int?`, a stored `None` and an empty list must stay apart, or the loop st
 backend will need a sentinel value for "absent" at each level of nesting. Until then, generic code that
 stores optionals in an optional-answering container should not rely on telling the two apart on Kotlin.
 
-**Imports and operators.** A named union's functions travel with it by import, so in a file that uses a
-`Json` value without importing `Json`, `"${j}"` does not reach `Json`'s own `to_str`. Whether an import
-should be able to change what an operator means is still open.
+**Imports and operators.** An operator on a union is declared where its arms are, so no import can
+change what an operator means on a union whose arms the importing file does not declare. A named
+union's functions still travel with it by import, so in a file that uses a `Json` value without
+importing `Json`, `"${j}"` does not reach `Json`'s own `to_str`. Whether an operator should travel with
+its arms' types instead is still open.
 
 **`over` on operators, and the function-value form elsewhere.** `a == b over …` is not allowed (write
 `eq(a, b) over …`), and `f over P` works only as a call argument. Neither is designed further yet.

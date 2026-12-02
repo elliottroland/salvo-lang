@@ -8,16 +8,6 @@ fun<A, B, C> toStr__TupleABC_(value: kotlin.Triple<A, B, C>, toStr: (A) -> Strin
     return "(${toStr(value.first)}, ${toStr__1(value.second)}, ${toStr__2(value.third)})"
 }
 
-fun<T> eq__TOpt_TOpt_(a: T?, b: T?, eq: (T, T) -> Boolean): Boolean {
-    return (((a == null) && (b == null)) || (if ((!((a == null)) && !((b == null)))) {
-        val a__1_: T = a!!
-        val b__2_: T = b!!
-        eq(a__1_, b__2_)
-    } else {
-        false
-    }))
-}
-
 fun<A, B> eq__TupleAB_TupleAB_(a: kotlin.Pair<A, B>, b: kotlin.Pair<A, B>, eq: (A, A) -> Boolean, eq__1: (B, B) -> Boolean): Boolean {
     return (eq(a.first, b.first) && eq__1(a.second, b.second))
 }

@@ -294,30 +294,6 @@ export intrinsic fn eq(a: Byte, b: Byte) [] -> Bool => a, b
 export intrinsic fn eq(a: Char, b: Char) [] -> Bool => a, b
 export intrinsic fn eq(a: Bool, b: Bool) [] -> Bool => a, b
 
-// Whether two possibly-absent values are equal: both `None`, or both
-// present and equal by their type's own `eq`. What `a == b` calls when an
-// operand can be `None`.
-//
-// A `None` equals only `None`, so comparing a `Str?` with a `Str` needs no
-// narrowing first. When both operands are certainly present, the type's own
-// `eq` is the more specific overload and is what `==` calls.
-//
-// ```
-// let text = "a false start"
-// let word = substr(text, 2, 7)                       // a slice of text
-// let found = "false" == word                          // true
-// let none: Int? = None
-// let both = none == None                              // true
-// let mixed = none == 3                                // false
-// ```
-//
-// @param eq  found at the call site: the equality of present values
-// @compilerrules [op-equality, op-optional-operand, op-unique-shape]
-export fn eq<T>(a: T?, b: T?, ?eq: (T, T) -> Bool) -> Bool
-=> a, b, eq {
-    return (a is None && b is None) || (a !is None && b !is None && a == b)
-}
-
 // ===== arithmetic: the operators `+ - * / %`, unary `-`, and `**` =====
 //
 // What `a + b` (`plus(a, b)`), `a - b` (`minus`), `a * b` (`times`),
