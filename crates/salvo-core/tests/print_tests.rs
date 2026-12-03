@@ -604,7 +604,8 @@ const DOCS_ON_A_SHARED_LINE: &[&str] = &[
 ///   (`do_loops`), a tuple of places in both its forms (`tuple_assign`),
 ///   the places a root may be one of (`one_of_roots`), an `over` clause
 ///   on one line and broken, in parentheses of the printer's outside
-///   brackets (`over_clauses`);
+///   brackets (`over_clauses`), a named part list on its line
+///   (`over_parts`);
 /// - the example of `docs/language/Formatting.md` (its first two `salvo`
 ///   fences) formats as the page shows.
 #[test]

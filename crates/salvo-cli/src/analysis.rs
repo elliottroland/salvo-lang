@@ -86,6 +86,8 @@ pub enum TypeKind {
     Handler,
     Qualifier,
     Type,
+    /// [call-over] A named part list.
+    Parts,
 }
 
 /// [lsp-completion] One function a file can call, as completion offers it.
@@ -551,6 +553,9 @@ fn type_completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bo
             }
             for n in scope.type_aliases.keys().chain(scope.opaque_types.keys()) {
                 add(n, TypeKind::Type);
+            }
+            for n in scope.over_parts.keys() {
+                add(n, TypeKind::Parts);
             }
             out.sort();
             out.dedup();

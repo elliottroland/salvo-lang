@@ -1528,6 +1528,11 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 v::walk_effect_ref(c, r);
             }
         }
+        Item::OverParts(ast::OverPartsDecl { docs: _, exported: _, name: _, alts, span: _ }) => {
+            for a in alts {
+                v::walk_over_alt(c, a);
+            }
+        }
         Item::Namespace(ast::NamespaceDecl { docs: _, exported: _, name: _, items, terminal: _, span: _ }) => {
             for i in items {
                 walk_item(c, i);

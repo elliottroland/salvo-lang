@@ -637,9 +637,17 @@ function-value form), the per-arm placement rule for operators on unions (built:
 [comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for
 possible infinite recursion (built: package 11, [fn-recursion-same] [fn-recursion-cycle]
 [fn-recursion-always]), the `over` clause's syntax (built: package 6, [call-over]), its checking
-(built: package 7, [call-over-cells]) and its lowering to a condition chain (built: package 8), and
+(built: package 7, [call-over-cells]), its lowering to a condition chain (built: package 8), named
+part lists (built: package 9), and
 three defects. `docs/language/Unions.md` describes the result, with
 *(new)* on what is not built yet.
+
+**Found by the named part lists** (package 9, 2026-12-03):
+- **One name may be two kinds of type in a module.** `struct Foo {}` beside `type Foo = Int | Str` (or
+  beside `effects Foo = [Console]`) checks clean: each kind has its own collision key in
+  `resolve.rs` `non_fn_names`, and which declaration a use means depends on the table read first
+  ([type-name-shadow] handles only a `std.core` one). A part list is refused beside any of them
+  (`mod-collision:part-list`); the types and effects among themselves are not.
 
 **Left by the placement rule** (package 4, 2026-12-02):
 - **The `==` refusal names the wrong remedy on a union.** `a == b` over `Str | Int` says "declare a

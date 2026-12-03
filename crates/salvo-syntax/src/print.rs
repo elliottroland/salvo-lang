@@ -171,6 +171,13 @@ pub fn type_text(t: &Type) -> String {
     p.out
 }
 
+/// [ast-print] [call-over] One `over` alternative as source.
+pub fn over_alt_text(alt: &OverAlt) -> String {
+    let mut p = Printer::new(&NoNotes, Reading::Source);
+    p.over_alt(alt);
+    p.out
+}
+
 /// [when-lowered] The mark a dump prints for an arm hole: `kept`, `last`
 /// (inside `#{…}`).
 pub fn hole_mark(hole: ArmHole) -> &'static str {
@@ -1626,6 +1633,21 @@ impl<'n> Printer<'n> {
                 self.decl_name(&a.name, strip);
                 self.push(" = ");
                 self.effect_list(&a.effects);
+            }
+            Item::OverParts(o) => {
+                self.docs(&o.docs, o.span);
+                if o.exported {
+                    self.push("export ");
+                }
+                self.push("over ");
+                self.decl_name(&o.name, strip);
+                self.push(" = ");
+                for (i, alt) in o.alts.iter().enumerate() {
+                    if i > 0 {
+                        self.push(" | ");
+                    }
+                    self.over_alt(alt);
+                }
             }
             Item::Namespace(n) => {
                 self.docs(&n.docs, n.span);
@@ -4730,7 +4752,7 @@ impl Top<'_> {
         let no_fns = |name: &str| attached.get(name).is_none_or(|v| v.is_empty());
         match item {
             Item::Import(_) => true,
-            Item::EffectAlias(_) | Item::Rename(_) | Item::Refn(_) => true,
+            Item::EffectAlias(_) | Item::OverParts(_) | Item::Rename(_) | Item::Refn(_) => true,
             Item::Type(t) => t.fns.is_empty() && t.refns.is_empty() && no_fns(&t.name.name),
             Item::Struct(st) => {
                 st.message_arm.is_none() && st.fields.is_empty() && st.fns.is_empty() && st.refns.is_empty() && no_fns(&st.name.name)
@@ -4832,6 +4854,7 @@ fn item_name(item: &Item) -> Option<&str> {
         Item::Fns(g) => &g.name.name,
         Item::Fn(f) => &f.name.name,
         Item::EffectAlias(a) => &a.name.name,
+        Item::OverParts(o) => &o.name.name,
         _ => return None,
     })
 }

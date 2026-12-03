@@ -142,6 +142,9 @@ pub enum Item {
     /// [effect-alias] `effects IO = [Console, Fs, Streams]` — a named effect
     /// group, expanded to its members before resolution.
     EffectAlias(EffectAliasDecl),
+    /// [call-over] `over Key = Json | *`: a named part list, expanded in
+    /// place wherever an `over` clause names it.
+    OverParts(OverPartsDecl),
     /// [mod-namespace] `namespace X { … }` — a nestable grouping of top-level
     /// declarations. Its body is itself a list of items (any declaration, and
     /// nested namespaces). Flattened to dotted names [name-dot] before
@@ -174,6 +177,7 @@ impl Item {
             Item::Fns(g) => g.span,
             Item::Fn(f) => f.span,
             Item::EffectAlias(a) => a.span,
+            Item::OverParts(o) => o.span,
             Item::Namespace(n) => n.span,
             Item::Refn(r) => r.span,
             Item::Rename(r) => r.span,
@@ -358,6 +362,23 @@ pub struct EffectAliasDecl {
     /// The effects it stands for, as an effect list (named effects and other
     /// aliases; `use`/`spawn`/`any` rejected by the expansion).
     pub effects: Vec<EffectRef>,
+    pub span: Span,
+}
+
+/// [call-over] `over Key = Json | *`: a named list of `over` alternatives,
+/// so functions that must carve a union alike (a `hash` and an `eq` for one
+/// key type) name the parts once. A clause naming it takes its alternatives
+/// in place, in written order; its types resolve where it is declared.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OverPartsDecl {
+    /// The `//` comment block directly above the declaration [doc-comment].
+    pub docs: Vec<String>,
+    /// [mod-export] `export`: visible to other modules.
+    pub exported: bool,
+    /// The list's name, capitalized like a type [name-casing].
+    pub name: Ident,
+    /// The alternatives, as an `over` clause writes them (no `else`).
+    pub alts: Vec<OverAlt>,
     pub span: Span,
 }
 

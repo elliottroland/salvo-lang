@@ -496,7 +496,7 @@ return (part_cmp(a, b)
     else { 0 })
 ```
 
-### Named part lists *(new)*
+### Named part lists
 
 A part list can be given a name, so that functions which must agree on the parts (a `hash` and an `eq`
 for one key type) cannot drift apart:
@@ -508,13 +508,33 @@ fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
 fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }
 ```
 
-`over Key = …` is a declaration at top level, as `effects IO = [...]` is. Its name is
-capitalized and shares the names of types and effects (one name cannot be both); `export over` exports
-it, and it is imported as any declaration is. Its types are resolved where it is declared. Written in a
-clause, the name is replaced by its alternatives, in place and in written order, so they take part in
-the claim order as if written there: `over Key | (Str, Json)`. A list may name other lists, which expand
-in turn; a cycle is an error. A list of bare types fits any number of positions, and a list of tuples
-fixes the number. Its types are concrete (no type variables), and `else` is never part of a list.
+`over Key = …` is a declaration at top level, as `effects IO = [...]` is, and its alternatives are
+written as a clause's. Written in a clause, the name is replaced by the list's alternatives, in place
+and in written order, so they take part in the claims exactly as if written there: `over Key | (Str,
+Json)` is `over Json | * | (Str, Json)`. A list may name other lists, which expand in turn:
+
+```salvo
+over Cross = (Json, Str) | (Str, Json)
+over All = Key | Cross
+
+fn same(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over All }
+```
+
+A list stands for alternatives, so it is written as an alternative of its own, never inside a part:
+`over (Key, Str)` is an error. A list of bare types fits any number of positions; a list of tuples fixes
+the number, and a call with another number is an error naming the list. A list that names itself,
+directly or through others, is an error.
+
+- **Names.** The name is capitalized and shares the names of types and effects: a list and a type, or
+  a list and an effect, of one name in a module, or one beside a standard-library type such as `Int`, or
+  two that meet through imports, are an error. `export over` exports a list, and it is imported as any
+  declaration is (`import keys.Key`). A list cannot be declared inside a `namespace`.
+- **Its types are its own.** They are resolved where the list is declared, so a module using an imported
+  list does not need to import the types it names. They are concrete types: a list has no type variables
+  (`over K = T | Str` is an error), so carve a generic position at the call.
+- **No `else`.** `else` is never part of a list: it is written at each call, where the result is known.
+- An unused list is no error, and an error in a list is reported once, at the list, not at each call
+  that names it.
 
 ### Passing a carved function: `f over P` *(new)*
 

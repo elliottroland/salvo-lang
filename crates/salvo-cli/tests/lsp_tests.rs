@@ -5679,3 +5679,52 @@ fn padded(u: Int | Str) -> Str {
     assert_eq!(refs.len(), 1, "{refs:?}");
     assert_eq!(refs[0]["range"]["start"]["line"], json!(3), "{refs:?}");
 }
+
+/// [call-over] [lsp-definition] [lsp-rename] A named part list's name, in a
+/// clause and in another list: hovering shows the declaration, and renaming
+/// it from a use renames the declaration and every use.
+#[test]
+fn a_part_list_hovers_and_renames() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_over_parts");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    // Line numbers matter below; keep this source in sync with them.
+    let text = "\
+struct Num { value: Int }
+// The parts keys are compared by.
+over Key = Num | *
+over More = Key | (Str, Num)
+fn same(a: Num, b: Num) [] -> Bool { return true }
+fn same(a: Str, b: Str) [] -> Bool { return a == b }
+fn same(a: Str, b: Num) [] -> Bool { return false }
+fn key_eq(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over More else { false } }
+fn plain(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over Key else { false } }
+";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
+    let value = hover(&mut lsp, 2, &uri, 8, 75);
+    assert!(value.contains("over Key = Num | *") && value.contains("The parts keys are compared by."), "unexpected hover: {value}");
+    let value = hover(&mut lsp, 3, &uri, 3, 12);
+    assert!(value.contains("over Key = Num | *"), "unexpected hover in a list: {value}");
+    // [lsp-completion] The lists are offered with the type names.
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 8, "character": 75}}
+        }),
+    );
+    let response = expect_response(&lsp.rx, 9);
+    let items = response["result"].as_array().unwrap_or_else(|| panic!("no completion list: {response}"));
+    assert!(items.iter().any(|i| i["label"] == json!("More") && i["kind"] == json!(13)), "no `More` part list in {items:?}");
+    let result = rename_at(&mut lsp, 4, &uri, 8, 75, "Parts");
+    let edits = result["result"]["changes"][&uri].as_array().unwrap_or_else(|| panic!("{result}"));
+    let renamed = apply_edits(text, edits);
+    assert!(renamed.contains("over Parts = Num | *"), "{renamed}");
+    assert!(renamed.contains("over More = Parts | (Str, Num)"), "{renamed}");
+    assert!(renamed.contains("over Parts else"), "{renamed}");
+    let diags = set_text(&mut lsp, &uri, 2, &renamed);
+    assert!(diags.iter().all(|d| d["severity"] != json!(1)), "the renamed program checks: {diags:?}\n{renamed}");
+}

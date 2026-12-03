@@ -1759,6 +1759,10 @@ fn prefix_item_name(
             reject!(d.span, "effects alias");
             Some(Item::EffectAlias(d))
         }
+        Item::OverParts(d) => {
+            reject!(d.span, "part list");
+            Some(Item::OverParts(d))
+        }
     }
 }
 

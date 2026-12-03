@@ -130,6 +130,17 @@ pub fn walk_retype<V: Visitor>(v: &mut V, r: &Retype) {
     }
 }
 
+/// [call-over] One `over` alternative: its span, then each part.
+pub fn walk_over_alt<V: Visitor>(v: &mut V, alt: &OverAlt) {
+    v.visit_span(&alt.span);
+    for part in &alt.parts {
+        match part {
+            OverPart::Star(s) => v.visit_span(s),
+            OverPart::Type(t) => walk_type(v, t),
+        }
+    }
+}
+
 pub fn walk_effect_ref<V: Visitor>(v: &mut V, e: &EffectRef) {
     match e {
         EffectRef::Use(s) | EffectRef::Spawn(s) => v.visit_span(s),
@@ -992,13 +1003,7 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             v.visit_span(span);
             walk_expr(v, call);
             for alt in alts {
-                v.visit_span(&alt.span);
-                for part in &alt.parts {
-                    match part {
-                        OverPart::Star(s) => v.visit_span(s),
-                        OverPart::Type(t) => walk_type(v, t),
-                    }
-                }
+                walk_over_alt(v, alt);
             }
             if let Some(b) = else_block {
                 walk_block(v, b);

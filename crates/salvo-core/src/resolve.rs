@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use salvo_syntax::ast::{
-    Obligation, FnsDecl, EffectAliasDecl,
+    Obligation, FnsDecl, EffectAliasDecl, OverPartsDecl,
     EffectDecl, FnDecl, HandlerDecl, ImportDecl, Item, QualifierDecl, RefnDecl, RenameDecl,
     StructDecl, TypeDecl,
 };
@@ -127,6 +127,9 @@ pub struct ModuleScope<'p> {
     /// each is declared in: an alias's members resolve where it is written,
     /// like a type alias's target.
     pub effect_aliases: HashMap<&'p str, (&'p EffectAliasDecl, usize)>,
+    /// [call-over] `over Key = …` part lists visible here, with the file each
+    /// is declared in: a list's types resolve where it is written.
+    pub over_parts: HashMap<&'p str, (&'p OverPartsDecl, usize)>,
     /// `intrinsic type` declarations visible here.
     pub opaque_types: HashMap<&'p str, &'p TypeDecl>,
     /// The file index each visible opaque type was declared in — what the
@@ -179,6 +182,7 @@ impl<'p> ModuleScope<'p> {
             || self.type_aliases.contains_key(name)
             || self.opaque_types.contains_key(name)
             || self.effect_aliases.contains_key(name)
+            || self.over_parts.contains_key(name)
     }
 
 }
@@ -276,6 +280,7 @@ fn stamp_scope<'p>(site: &ModuleScope<'p>, template: &ModuleScope<'p>) -> Module
     fill(&mut out.qualifiers, &site.qualifiers);
     fill(&mut out.type_aliases, &site.type_aliases);
     fill(&mut out.effect_aliases, &site.effect_aliases);
+    fill(&mut out.over_parts, &site.over_parts);
     fill(&mut out.opaque_types, &site.opaque_types);
     fill(&mut out.opaque_type_files, &site.opaque_type_files);
     fill(&mut out.name_origins, &site.name_origins);
@@ -414,6 +419,8 @@ struct ModuleItems<'p> {
     opaque_types: Vec<(usize, &'p TypeDecl)>,
     /// [effect-alias] `effects X = […]` declarations.
     effect_aliases: Vec<(usize, &'p EffectAliasDecl)>,
+    /// [call-over] `over Key = …` part lists.
+    over_parts: Vec<(usize, &'p OverPartsDecl)>,
     /// [mod-namespace] The dotted namespace paths declared anywhere in this
     /// module's files (`AttributeValue`, `Outer`, `Outer.Inner`). A whole-
     /// namespace import (`import mod.X`) brings every member under one of
@@ -461,6 +468,7 @@ impl<'p> ModuleItems<'p> {
                 .effect_aliases
                 .iter()
                 .any(|(_, a)| hit(&a.name.name, a.exported))
+            || self.over_parts.iter().any(|(_, o)| hit(&o.name.name, o.exported))
     }
 
     /// The declaration's own `&'p str` for `name`, so a synthesized
@@ -500,6 +508,7 @@ impl<'p> ModuleItems<'p> {
                     .iter()
                     .find_map(|(_, a)| hit(a.name.name.as_str()))
             })
+            .or_else(|| self.over_parts.iter().find_map(|(_, o)| hit(o.name.name.as_str())))
     }
 
     /// `(kind, name, file, span)` of every non-fn item, for collision
@@ -546,7 +555,26 @@ impl<'p> ModuleItems<'p> {
         for (f, a) in &self.effect_aliases {
             out.push((NameKind::Effect, a.name.name.as_str(), None, *f, a.name.span));
         }
+        for (f, o) in &self.over_parts {
+            out.push((NameKind::OverParts, o.name.name.as_str(), None, *f, o.name.span));
+        }
         out
+    }
+
+    /// [call-over] The declaration of another kind that shares a part
+    /// list's name in this module: a type or an effect (a part list shares
+    /// their names), described for `mod-collision:part-list`.
+    fn beside_part_list(&self, name: &str) -> Option<String> {
+        let hit = |n: &str| n == name;
+        if self.structs.iter().any(|(_, s)| hit(&s.name.name)) {
+            Some("a struct".to_string())
+        } else if self.type_aliases.iter().chain(&self.opaque_types).any(|(_, t)| hit(&t.name.name)) {
+            Some("a type".to_string())
+        } else if self.effects.iter().any(|(_, e)| hit(&e.name.name)) || self.effect_aliases.iter().any(|(_, a)| hit(&a.name.name)) {
+            Some("an effect".to_string())
+        } else {
+            None
+        }
     }
 }
 
@@ -562,6 +590,8 @@ enum NameKind {
     TypeAlias,
     OpaqueType,
     FnGroup,
+    /// [call-over] A named part list.
+    OverParts,
 }
 
 impl NameKind {
@@ -574,6 +604,7 @@ impl NameKind {
             NameKind::Qualifier => "qualifier",
             NameKind::TypeAlias => "type alias",
             NameKind::OpaqueType => "type",
+            NameKind::OverParts => "part list",
         }
     }
 }
@@ -834,6 +865,7 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 }
                 Item::Type(t) => items.type_aliases.push((file_idx, t)),
                 Item::EffectAlias(a) => items.effect_aliases.push((file_idx, a)),
+                Item::OverParts(o) => items.over_parts.push((file_idx, o)),
                 _ => {}
             }
         }
@@ -900,6 +932,9 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
         for (_, a) in &items.effect_aliases {
             record(&a.name.name, &a.name.name, a.exported);
         }
+        for (_, o) in &items.over_parts {
+            record(&o.name.name, &o.name.name, o.exported);
+        }
     }
 
     let mut errors = unexpanded_iter_fns;
@@ -929,6 +964,17 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                     continue;
                 }
                 module_seen.insert((kind, name, subject.clone()), span);
+                // [call-over] A part list shares the names of types and
+                // effects: one of each kind in a module is a collision.
+                if kind == NameKind::OverParts {
+                    // Its own module's, then `std.core`'s, which every file sees.
+                    let beside = std::iter::once(*module)
+                        .chain(core_modules.iter().copied().filter(|m| !is_core && *m != *module))
+                        .find_map(|m| by_module.get(m).and_then(|i| i.beside_part_list(name)).map(|o| format!("{o} in module `{m}`")));
+                    if let Some(other) = beside {
+                        errors.push(FileDiagnostic::error(file, span, messages::mod_collision_part_list(name, &other)));
+                    }
+                }
                 if is_core {
                     if let Some((other, _, _)) = core_seen.get(&(kind, name, subject.clone())) {
                         errors.push(FileDiagnostic::error(
@@ -1547,6 +1593,35 @@ impl<'e, 'p> AddCtx<'e, 'p> {
         }
     }
 
+    /// [call-over] [mod-collision] Whether an imported entry may land beside
+    /// what the scope holds of another module under its name: a part list
+    /// shares the names of types and effects, so a list meeting one (or one
+    /// meeting a list) is `mod-collision:part-list` at the import, and
+    /// silently left out by a whole-module import, which never fights.
+    /// Declarations of the file's own module are the global pass's.
+    fn part_list_room(&mut self, kind: NameKind, name: &'p str, module: &'p ModulePath, level: Level, import_span: Option<Span>) -> bool {
+        let Some(span) = import_span else { return true };
+        let describe = |k: NameKind| match k {
+            NameKind::Struct => "a struct",
+            NameKind::Effect => "an effect",
+            NameKind::OverParts => "a part list",
+            _ => "a type",
+        };
+        let other = |k: NameKind| self.provenance.get(&(k, name, None)).filter(|(_, m)| **m != *module).map(|(_, m)| (k, *m));
+        let clash = if kind == NameKind::OverParts {
+            [NameKind::Struct, NameKind::TypeAlias, NameKind::OpaqueType, NameKind::Effect].into_iter().find_map(other).map(|(k, m)| format!("{} from `{m}`", describe(k)))
+        } else if matches!(kind, NameKind::Struct | NameKind::TypeAlias | NameKind::OpaqueType | NameKind::Effect) {
+            other(NameKind::OverParts).map(|_| format!("{} imported from `{module}`", describe(kind)))
+        } else {
+            None
+        };
+        let Some(clash) = clash else { return true };
+        if level != Level::ModuleImport {
+            self.errors.push(FileDiagnostic::error(self.file_idx, span, messages::mod_collision_part_list(name, &clash)));
+        }
+        false
+    }
+
     /// Decides whether a non-fn entry may land in the scope
     /// [mod-collision]. Own-module declarations and explicit imports
     /// override implicit `std.core.*` visibility; an import colliding with an
@@ -1816,7 +1891,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&s.name.name);
-            if ctx.admit(NameKind::Struct, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::Struct, name, module, level, import_span) && ctx.admit(NameKind::Struct, name, module, level, import_span) {
                 ctx.shadow_core_type(scope, NameKind::Struct, name, level);
                 scope.structs.insert(name, s);
                 scope.struct_files.insert(name, *file);
@@ -1831,7 +1906,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&e.name.name);
-            if ctx.admit(NameKind::Effect, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::Effect, name, module, level, import_span) && ctx.admit(NameKind::Effect, name, module, level, import_span) {
                 scope.effects.insert(name, e);
                 scope.effect_files.insert(name, *file);
                 origin(name, scope);
@@ -1927,7 +2002,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&t.name.name);
-            if ctx.admit(NameKind::TypeAlias, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::TypeAlias, name, module, level, import_span) && ctx.admit(NameKind::TypeAlias, name, module, level, import_span) {
                 ctx.shadow_core_type(scope, NameKind::TypeAlias, name, level);
                 scope.type_aliases.insert(name, t);
                 origin(name, scope);
@@ -1941,7 +2016,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&t.name.name);
-            if ctx.admit(NameKind::OpaqueType, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::OpaqueType, name, module, level, import_span) && ctx.admit(NameKind::OpaqueType, name, module, level, import_span) {
                 ctx.shadow_core_type(scope, NameKind::OpaqueType, name, level);
                 scope.opaque_types.insert(name, t);
                 scope.opaque_type_files.insert(name, *file);
@@ -1958,10 +2033,24 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&a.name.name);
-            if ctx.admit(NameKind::Effect, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::Effect, name, module, level, import_span) && ctx.admit(NameKind::Effect, name, module, level, import_span) {
                 scope.effect_aliases.insert(name, (a, *file));
                 origin(name, scope);
                 def_site(name, *file, a.name.span, scope);
+            }
+        }
+    }
+    // [call-over] A part list, resolved like an effect alias.
+    for (file, o) in &items.over_parts {
+        if want(&o.name.name) {
+            if !visible(o.exported) {
+                continue;
+            }
+            let name = visible_as(&o.name.name);
+            if ctx.part_list_room(NameKind::OverParts, name, module, level, import_span) && ctx.admit(NameKind::OverParts, name, module, level, import_span) {
+                scope.over_parts.insert(name, (o, *file));
+                origin(name, scope);
+                def_site(name, *file, o.name.span, scope);
             }
         }
     }

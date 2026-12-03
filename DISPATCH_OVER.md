@@ -1825,7 +1825,7 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
 | 5 arm-identity-and-anonymous-stamps | done; the order check is in `comptime.rs` `Stamper::stamp_into`; `Arm.type_hash`; `fn-by:union-order`, `fn-by:generic-union` | 2b4c0a28 |
 | 6 over-syntax | done; ids are `call-over:*` (a `[call-over]` rule; this document's `over:*` ids were renamed); parts use the ordinary type parser (`OverPart::Type(Type)`); stub `check_over` in check.rs ~34306, IR builder error arm in `ir/build/body/exprs.rs` ~564 | 9630006a |
 | 7 over-checker | done; a bare `*` over one opaque position is accepted (its one arm); the trap at the callee's span at copy 0; new `call-over:too-many-combinations` (grid > 65536); IR builder error arm `ir/build/body/exprs.rs` ~566; expansion `OverPlan::when_of` | ee009621 |
-| 8 over-lowering | not started | |
+| 8 over-lowering | done; `call-over:unlowered` retired, `call-over:no-plan` (internal); open (ROADMAP §0ch): an `is` after `let v = m` on a several-arm narrowing tests the declared union (Kotlin, rustc E0308); `grow(v); grow(u)` after `let v = u` on a `Mut` narrowing fails rustc E0382 | e8233226 |
 | 9 over-named-parts | not started | |
 | 11 recursion-warnings (runs between 5 and 6) | done; `note_self_call` in check.rs, `recursion.rs`, `flow::always_recurses`; open: the stamp warning's prefix reads "for `A \| B arm `A``" (ROADMAP §0ch) | 298aff86 |
 | 10 over-fn-values | not started | |

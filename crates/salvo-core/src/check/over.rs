@@ -23,6 +23,32 @@ enum Sel {
     Arms(Vec<usize>),
 }
 
+/// [call-over] One alternative an `over` clause takes, a part list's in
+/// the list's place: the alternative, where the clause writes it (the list's
+/// name, for one of a list's), and the list it came from.
+#[derive(Clone, Copy)]
+struct Written<'p> {
+    alt: &'p ast::OverAlt,
+    site: Span,
+    list: Option<&'p str>,
+}
+
+/// [call-over] The names a part's type writes that are not a type's: part
+/// lists (which stand for alternatives), and names nothing declares, a
+/// type parameter's look among them (`call-over:parts-generic` in a list).
+#[derive(Default)]
+struct PartNames {
+    lists: Vec<(Span, String)>,
+    unknown: Vec<(Span, String)>,
+}
+
+/// [call-over] Whether an undeclared name is spelled as a type parameter
+/// is: one capital letter, digits after it (`T`, `K2`).
+fn looks_generic(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_uppercase()) && chars.all(|c| c.is_ascii_digit())
+}
+
 /// The most cells an `over` call's grid is enumerated over.
 const MAX_GRID: usize = 1 << 16;
 
@@ -154,15 +180,28 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
 
+        // The alternatives as written, a part list's in its place, each with
+        // where the clause writes it and the list it came from.
+        let mut written: Vec<Written<'p>> = Vec::new();
+        for alt in alts {
+            self.over_list_ref(alt);
+            if !self.over_expand(alt, alt.span, None, &mut Vec::new(), &mut written) {
+                failed = true;
+            }
+        }
         // The alternatives: what each selects per position.
         let which = positions.iter().map(|p| Self::over_arg_name(call, p.operand)).collect::<Vec<_>>().join(", ");
-        let mut chosen: Vec<(&'p ast::OverAlt, Vec<Sel>, bool)> = Vec::new();
-        for alt in alts {
+        let mut chosen: Vec<(Written<'p>, Vec<Sel>, bool)> = Vec::new();
+        let mut arity_told: Vec<Span> = Vec::new();
+        for w in written {
+            let alt = w.alt;
             if alt.tuple && alt.parts.len() != positions.len() {
                 // [type-unknown-lenient] An operand of unknown type was not
-                // counted: the count says nothing then.
-                if unknown == 0 {
-                    self.error(alt.span, messages::call_over_arity(&alt.parts.len(), &positions.len(), &which));
+                // counted: the count says nothing then. A list is told once,
+                // however many of its alternatives miscount.
+                if unknown == 0 && !(w.list.is_some() && arity_told.contains(&w.site)) {
+                    arity_told.push(w.site);
+                    self.error(w.site, messages::call_over_arity(&alt.parts.len(), &positions.len(), &which, w.list));
                 }
                 failed = true;
                 continue;
@@ -171,7 +210,26 @@ impl<'p, 'r> Checker<'p, 'r> {
             for part in &alt.parts {
                 lowered.push(match part {
                     OverPart::Star(_) => None,
-                    OverPart::Type(t) => Some(self.lower_type(t)),
+                    // A list's types are its declaration's to report on.
+                    OverPart::Type(t) if w.list.is_some() => Some(self.lower_type(t)),
+                    OverPart::Type(t) => {
+                        // [name-resolve] A part's names resolve as a type's
+                        // anywhere, and a part list stands for alternatives,
+                        // never for a part.
+                        let lists = self.over_part_names(t).lists;
+                        for (at, name) in &lists {
+                            self.error(*at, messages::call_over_parts_in_part(name));
+                        }
+                        let e0 = self.out.errors.len();
+                        if lists.is_empty() {
+                            self.validate_type(t);
+                        }
+                        if lists.is_empty() && !self.out.errors[e0..].iter().any(|d| d.is_error()) {
+                            Some(self.lower_type(t))
+                        } else {
+                            Some(Ty::Unknown)
+                        }
+                    }
                 });
             }
             let mut sels = Vec::new();
@@ -196,14 +254,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                         };
                         if sel.is_empty() {
                             let ty = pos.ty.clone();
-                            self.error(part.span(), messages::call_over_no_such_arm(t, &Self::over_arg_name(call, pos.operand), &ty));
+                            let at = if w.list.is_some() { w.site } else { part.span() };
+                            self.error(at, messages::call_over_no_such_arm(t, &Self::over_arg_name(call, pos.operand), &ty));
                             failed = true;
                         }
                         sels.push(Sel::Arms(sel));
                     }
                 }
             }
-            chosen.push((alt, sels, star));
+            chosen.push((w, sels, star));
         }
 
         // [call-over-cells] The leaves: explicit alternatives first, then
@@ -216,23 +275,23 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut claimed: HashSet<Vec<usize>> = HashSet::new();
         let mut leaves: Vec<Vec<Vec<usize>>> = Vec::new();
         if !failed {
-            for (alt, sels, _) in chosen.iter().filter(|(_, _, star)| !star) {
+            for (w, sels, _) in chosen.iter().filter(|(_, _, star)| !star) {
                 let sets: Vec<Vec<usize>> = sels.iter().map(|s| match s { Sel::Arms(a) => a.clone(), Sel::Star => Vec::new() }).collect();
                 let mut reported = false;
                 for cell in product(&sets) {
                     if !claimed.insert(cell.clone()) && !reported {
                         let text = self.over_cell_text(&positions, &cell.iter().map(|&a| vec![a]).collect::<Vec<_>>());
-                        self.error(alt.span, messages::call_over_overlap(&text));
+                        self.error(w.site, messages::call_over_overlap(&text));
                         failed = true;
                         reported = true;
                     }
                 }
                 leaves.push(sets);
             }
-            for (alt, sels, _) in chosen.iter().filter(|(_, _, star)| *star) {
-                let candidates: Vec<Vec<Vec<usize>>> = if !alt.tuple {
+            for (w, sels, _) in chosen.iter().filter(|(_, _, star)| *star) {
+                let candidates: Vec<Vec<Vec<usize>>> = if !w.alt.tuple {
                     if positions.len() > 1 && positions.iter().any(|p| p.opaque) {
-                        self.error(alt.span, messages::call_over_no_diagonal());
+                        self.error(w.site, messages::call_over_no_diagonal());
                         failed = true;
                         continue;
                     }
@@ -265,7 +324,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     kept = true;
                 }
                 if !kept {
-                    self.error(alt.span, messages::call_over_dead_alternative());
+                    self.error(w.site, messages::call_over_dead_alternative());
                     failed = true;
                 }
             }
@@ -429,8 +488,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(at, messages::call_over_argument());
             return Ty::Unknown;
         }
-        if let Some(alt) = alts.iter().find(|a| a.tuple).filter(|_| variadic) {
-            self.error(alt.span, messages::call_over_variadic());
+        if let Some((w, _, _)) = chosen.iter().find(|(w, _, _)| w.alt.tuple).filter(|_| variadic) {
+            self.error(w.site, messages::call_over_variadic());
             return Ty::Unknown;
         }
         if refused.iter().any(|r| *r) {
@@ -595,6 +654,159 @@ impl<'p, 'r> Checker<'p, 'r> {
             copy /= Span::COPY_ARMS + 1;
         }
         copy / (Span::COPY_ARMS + 1) == over.copy && (first..first + leaves).contains(&(copy % (Span::COPY_ARMS + 1)))
+    }
+
+    /// [call-over] The part list an alternative names, when it is one bare
+    /// name that resolves to one.
+    fn over_list_of(&self, alt: &ast::OverAlt) -> Option<&'p ast::OverPartsDecl> {
+        if alt.tuple {
+            return None;
+        }
+        let [OverPart::Type(ast::Type::Named { qualifiers, base })] = alt.parts.as_slice() else { return None };
+        if !qualifiers.is_empty() || !base.args.is_empty() || !base.value_args.is_empty() {
+            return None;
+        }
+        self.named(base).over_parts.map(|(o, _)| o)
+    }
+
+    /// [lsp-definition] An alternative naming a part list refers to its
+    /// declaration.
+    fn over_list_ref(&mut self, alt: &ast::OverAlt) {
+        if self.over_list_of(alt).is_none() {
+            return;
+        }
+        let [OverPart::Type(ast::Type::Named { base, .. })] = alt.parts.as_slice() else { return };
+        if let Some(site) = self.named(base).def {
+            self.record_ref(base.name.span, Ref::Def(site));
+        }
+    }
+
+    /// [call-over] Adds `alt` to `out`, or, when it names a part list, the
+    /// list's alternatives in its place, in written order, each expanded in
+    /// turn. `false` when a list cannot be expanded: one that names itself
+    /// (`stack` holds the lists being expanded) or whose names do not
+    /// resolve, which its declaration reports.
+    fn over_expand(&self, alt: &'p ast::OverAlt, site: Span, list: Option<&'p str>, stack: &mut Vec<&'p ast::OverPartsDecl>, out: &mut Vec<Written<'p>>) -> bool {
+        let Some(decl) = self.over_list_of(alt) else {
+            out.push(Written { alt, site, list });
+            return true;
+        };
+        // Lists are told apart by declaration: an import alias can give
+        // another module's list this one's name.
+        if stack.iter().any(|d| std::ptr::eq(*d, decl)) || !self.over_list_sound(decl) {
+            return false;
+        }
+        stack.push(decl);
+        let mut ok = true;
+        for a in &decl.alts {
+            ok &= self.over_expand(a, site, Some(decl.name.name.as_str()), stack, out);
+        }
+        stack.pop();
+        ok
+    }
+
+    /// [call-over] The names `ty` writes that are part lists, or that nothing
+    /// declares where they are written.
+    fn over_part_names(&self, ty: &ast::Type) -> PartNames {
+        struct Walk<'c, 'p, 'r> {
+            checker: &'c Checker<'p, 'r>,
+            out: PartNames,
+            // A type's value arguments (`Set<Int>(h, e)`'s identities,
+            // `Idx(xs)`'s root) name values, not types.
+            values: Vec<Span>,
+        }
+        impl salvo_syntax::visit::Visitor for Walk<'_, '_, '_> {
+            fn visit_type_ref(&mut self, r: &TypeRef) {
+                self.values.extend(r.value_args.iter().map(|a| a.span()));
+                if self.values.iter().any(|v| v.start <= r.span.start && r.span.end <= v.end) {
+                    return;
+                }
+                let name = r.name.name.as_str();
+                let m = self.checker.named(r);
+                if m.over_parts.is_some() {
+                    self.out.lists.push((r.span, name.to_string()));
+                } else if !(names_type(name, &m)
+                    || names_qualifier(name, &m)
+                    || self.checker.names_generic(r)
+                    || name.starts_with('.')
+                    || matches!(name, "Never" | "Any" | "self")
+                    || ast::TypeLit::from_ref_name(name).is_some())
+                {
+                    self.out.unknown.push((r.span, name.to_string()));
+                }
+            }
+        }
+        let mut walk = Walk { checker: self, out: PartNames::default(), values: Vec::new() };
+        salvo_syntax::visit::walk_type(&mut walk, ty);
+        walk.out
+    }
+
+    /// [call-over] Whether every name a part list writes resolves, a list
+    /// only where it stands for alternatives: what its declaration's check
+    /// requires, so a clause naming a broken list adds nothing to it.
+    fn over_list_sound(&self, decl: &ast::OverPartsDecl) -> bool {
+        decl.alts.iter().filter(|a| self.over_list_of(a).is_none()).flat_map(|a| &a.parts).all(|p| match p {
+            OverPart::Star(_) => true,
+            OverPart::Type(t) => {
+                let names = self.over_part_names(t);
+                names.lists.is_empty() && names.unknown.is_empty()
+            }
+        })
+    }
+
+    /// [call-over] A part list's declaration: its parts are concrete types
+    /// that resolve where it is written (a name spelled as a type parameter
+    /// is `call-over:parts-generic`), a list stands only for alternatives
+    /// (`call-over:parts-in-part`), and it does not name itself
+    /// (`call-over:cyclic-parts`, at the alternative that starts the cycle).
+    pub(super) fn check_over_parts(&mut self, decl: &'p ast::OverPartsDecl) {
+        for alt in &decl.alts {
+            if let Some(inner) = self.over_list_of(alt) {
+                self.over_list_ref(alt);
+                let mut chain = vec![decl];
+                if self.over_cycle(decl, inner, &mut chain) {
+                    let names: Vec<&str> = chain.iter().map(|d| d.name.name.as_str()).collect();
+                    self.error(alt.span, messages::call_over_cyclic_parts(&decl.name.name, &names.join(" -> ")));
+                }
+                continue;
+            }
+            for part in &alt.parts {
+                let OverPart::Type(t) = part else { continue };
+                let names = self.over_part_names(t);
+                for (at, name) in &names.lists {
+                    self.error(*at, messages::call_over_parts_in_part(name));
+                }
+                let generic: Vec<&(Span, String)> = names.unknown.iter().filter(|(_, n)| looks_generic(n)).collect();
+                for (at, name) in &generic {
+                    self.error(*at, messages::call_over_parts_generic(name));
+                }
+                if names.lists.is_empty() && generic.is_empty() {
+                    self.validate_type(t);
+                }
+            }
+        }
+    }
+
+    /// [call-over] Whether expanding `list` comes back to `own`; `chain`
+    /// holds the lists on the way, and the way back on `true`.
+    fn over_cycle(&self, own: &'p ast::OverPartsDecl, list: &'p ast::OverPartsDecl, chain: &mut Vec<&'p ast::OverPartsDecl>) -> bool {
+        if std::ptr::eq(list, own) {
+            chain.push(list);
+            return true;
+        }
+        if chain.iter().any(|d| std::ptr::eq(*d, list)) {
+            return false;
+        }
+        chain.push(list);
+        for alt in &list.alts {
+            if let Some(inner) = self.over_list_of(alt) {
+                if self.over_cycle(own, inner, chain) {
+                    return true;
+                }
+            }
+        }
+        chain.pop();
+        false
     }
 
     fn over_link_spans(call: &Expr, n: u32) -> Vec<Span> {

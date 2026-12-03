@@ -200,6 +200,7 @@ fn declared_names(module: &salvo_syntax::ast::Module) -> HashSet<NodeKey> {
                 Item::Qualifier(q) => &q.name,
                 Item::Fns(g) => &g.name,
                 Item::EffectAlias(a) => &a.name,
+                Item::OverParts(o) => &o.name,
                 Item::Namespace(n) => {
                     items(&n.items, out);
                     continue;
@@ -251,6 +252,9 @@ fn type_decls(program: &Program, resolution: &Resolution<'_>, symbols: &Symbols<
     }
     if let Some((a, _)) = m.effect_alias {
         out.push(decl(&a.name, None));
+    }
+    if let Some((o, _)) = m.over_parts {
+        out.push(decl(&o.name, None));
     }
     out
 }

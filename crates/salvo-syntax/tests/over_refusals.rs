@@ -143,3 +143,44 @@ fn an_else_after_a_block_is_the_ifs() {
     assert!(matches!(&branches[0].0, Expr::Over { else_block: None, .. }));
     assert!(else_block.is_some());
 }
+
+/// The ids of the errors a module's source reports.
+fn module_errors(source: &str) -> Vec<&'static str> {
+    let (_, diagnostics) = salvo_syntax::parse_module(source);
+    diagnostics.iter().filter(|d| d.is_error()).map(|d| d.id.unwrap_or("<no id>")).collect()
+}
+
+/// [call-over] A named part list is `over` at item level before a
+/// capitalized name and an `=`; `export` exports it, and an `else` is never
+/// part of one.
+#[test]
+fn a_part_list_is_declared_at_item_level() {
+    let (module, diagnostics) = salvo_syntax::parse_module("export over Key = Json | *\nover Cross = (Json, Str) | (Str, Json)\n");
+    assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
+    let lists: Vec<(bool, &str, usize)> = module
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::OverParts(o) => Some((o.exported, o.name.name.as_str(), o.alts.len())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lists, [(true, "Key", 2), (false, "Cross", 2)]);
+    assert_eq!(module_errors("over Key = Str else { 1 }\n"), ["call-over:parts-else"]);
+    // Contextual: before a lowercase name `over` is an identifier.
+    assert!(module_errors("over key = Str\n").contains(&"syntax-expected:item"));
+}
+
+/// [diag-parse-scope] `over` among the declaration words: recovery from a
+/// broken declaration stops at a list, and a type before `over` at the
+/// start of a statement is still a refused clause, not a declaration;
+/// `over` as a field or a variable's name still parses.
+#[test]
+fn over_as_a_declaration_word_leaves_expressions_alone() {
+    let (module, diagnostics) = salvo_syntax::parse_module("struct S { x: }\nover Key = Json | *\n");
+    assert!(diagnostics.iter().any(|d| d.is_error()));
+    assert!(module.items.iter().any(|i| matches!(i, Item::OverParts(o) if o.name.name == "Key")), "{:?}", module.items);
+    assert_eq!(errors("    let a = Json over A | B"), ["call-over:not-call"]);
+    assert_eq!(errors("    Json over A | B"), ["call-over:not-call"]);
+    assert_eq!(errors("    let s = S { over: 1 }\n    let over = s.over"), Vec::<&str>::new());
+}

@@ -1057,10 +1057,32 @@ messages! {
         "the union arguments of this `over` call have more than {count} combinations of arms: \
          carve fewer arguments at once"
     );
-    /// A parenthesized alternative with the wrong number of parts.
-    call_over_arity = "call-over:arity" (parts: &usize, positions: &usize, which: &str) => format!(
-        "this alternative has {parts} part(s), and the call has {positions} union position(s) \
-         ({which}): write one part per position, or one part without parentheses for every position"
+    /// A parenthesized alternative with the wrong number of parts; `list`
+    /// names the part list it came from, when a list wrote it.
+    call_over_arity = "call-over:arity" (parts: &usize, positions: &usize, which: &str, list: Option<&str>) => format!(
+        "{} has {parts} part(s), and the call has {positions} union position(s) \
+         ({which}): write one part per position, or one part without parentheses for every position",
+        match list {
+            Some(l) => format!("an alternative of the part list `{l}`"),
+            None => "this alternative".to_string(),
+        }
+    );
+    /// An `else` written in a named part list.
+    call_over_parts_else = "call-over:parts-else" () =>
+        "an `else` is not part of a part list: write it at the call, `f(a, b) over Key else { … }`";
+    /// A part list that names itself, directly or through others.
+    call_over_cyclic_parts = "call-over:cyclic-parts" (list: &str, chain: &str) => format!(
+        "the part list `{list}` names itself ({chain}), so it never ends: remove one of the names"
+    );
+    /// A type variable in a named part list.
+    call_over_parts_generic = "call-over:parts-generic" (name: &str) => format!(
+        "`{name}` is not a type here: a part list's types are concrete, resolved where the list \
+         is declared, so it cannot have type variables; write the part at the call"
+    );
+    /// A part list named inside a part, where a type goes.
+    call_over_parts_in_part = "call-over:parts-in-part" (name: &str) => format!(
+        "`{name}` is a part list, which stands for alternatives: write it as an alternative of \
+         its own (`over {name} | (Str, Json)`), not inside a part"
     );
     /// A listed type that selects no arm at a position.
     call_over_no_such_arm = "call-over:no-such-arm" (part: &dyn std::fmt::Display, position: &str, ty: &dyn std::fmt::Display) => format!(
@@ -2248,6 +2270,12 @@ messages! {
     mod_collision_core_modules = "mod-collision:core-modules" (kind: &str, name: &str, other: &dyn std::fmt::Display, module: &dyn std::fmt::Display) => format!(
         "{kind} `{name}` is declared in multiple implicitly visible core modules: \
          `{other}` and `{module}`"
+    );
+    /// [call-over] A part list with the name of a type or an effect
+    /// visible beside it (`other` says which, and whose).
+    mod_collision_part_list = "mod-collision:part-list" (name: &str, other: &str) => format!(
+        "the part list `{name}` has the name of {other}: a part list shares the names of types \
+         and effects, so rename one of them (or import it with `as`)"
     );
     /// An imported name that conflicts with a declaration (`existing` `None`) or another import.
     mod_collision_import_conflict = "mod-collision:import-conflict" (kind: &str, name: &str, module: &dyn std::fmt::Display, existing: Option<&dyn std::fmt::Display>) => format!(

@@ -1513,6 +1513,7 @@ impl Server<'_> {
             DeclAt::Fns(g) => Some(g.name.name.clone()),
             DeclAt::Handler(h) => Some(h.name.name.clone()),
             DeclAt::Type(t) => Some(t.name.name.clone()),
+            DeclAt::OverParts(o) => Some(o.name.name.clone()),
         };
         // [lsp-hover-ref-name] A reference hover must land on a declaration
         // whose name is the token under the cursor. A built-in auto-qualifier
@@ -1619,6 +1620,10 @@ impl Server<'_> {
             DeclAt::Type(t) => {
                 let scope = scope(Vec::new());
                 (type_signature(t), docs::render(&t.docs, &scope), None)
+            }
+            DeclAt::OverParts(o) => {
+                let scope = scope(Vec::new());
+                (over_parts_signature(o), docs::render(&o.docs, &scope), None)
             }
             // A field: its own declaration line, who declares it, its docs
             // [doc-struct-fields], and — when its type is a struct — that
@@ -1780,6 +1785,7 @@ impl Server<'_> {
                     DeclAt::Fns(g) => format!("fns {}", g.name.name),
                     DeclAt::Handler(h) => handler_signature(h),
                     DeclAt::Type(t) => type_signature(t),
+                    DeclAt::OverParts(o) => over_parts_signature(o),
                 }
             };
             let module = analysis
@@ -2561,6 +2567,7 @@ impl Server<'_> {
                     TypeKind::Handler => CompletionItemKind::CLASS,
                     TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
                     TypeKind::Type => CompletionItemKind::CLASS,
+                    TypeKind::Parts => CompletionItemKind::ENUM,
                 };
                 items.push(CompletionItem {
                     label: name.clone(),
@@ -3429,6 +3436,7 @@ fn doc_ref_completions(analysis: &Analysis, view_file: usize, cursor: u32) -> Ve
                 TypeKind::Handler => CompletionItemKind::CLASS,
                 TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
                 TypeKind::Type => CompletionItemKind::CLASS,
+                TypeKind::Parts => CompletionItemKind::ENUM,
             };
             out.push(CompletionItem {
                 label: name.clone(),
@@ -3553,6 +3561,7 @@ fn type_kind_item(kind: crate::analysis::TypeKind) -> CompletionItemKind {
         TypeKind::Handler => CompletionItemKind::CLASS,
         TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
         TypeKind::Type => CompletionItemKind::CLASS,
+        TypeKind::Parts => CompletionItemKind::ENUM,
     }
 }
 
@@ -3998,6 +4007,8 @@ enum DeclAt<'a> {
     Type(&'a salvo_syntax::ast::TypeDecl),
     /// [doc-comment] A `fns` group — the obligation/spread bundle.
     Fns(&'a salvo_syntax::ast::FnsDecl),
+    /// [call-over] A named part list, `over Key = Json | *`.
+    OverParts(&'a salvo_syntax::ast::OverPartsDecl),
     /// A struct field, handler state field, or qualifier field override.
     Field {
         owner: String,
@@ -4128,6 +4139,11 @@ fn decl_at<'a>(items: &'a [Item], hit: &dyn Fn(Span) -> bool) -> Option<DeclAt<'
                     return Some(DeclAt::Type(t));
                 }
             }
+            Item::OverParts(o) => {
+                if hit(o.name.span) {
+                    return Some(DeclAt::OverParts(o));
+                }
+            }
             Item::Fns(g) => {
                 if hit(g.name.span) {
                     return Some(DeclAt::Fns(g));
@@ -4157,10 +4173,17 @@ fn decl_name_span_at(items: &[Item], hit: &dyn Fn(Span) -> bool) -> Option<Span>
         DeclAt::Effect(e) => e.name.span,
         DeclAt::Handler(h) => h.name.span,
         DeclAt::Type(t) => t.name.span,
+        DeclAt::OverParts(o) => o.name.span,
         DeclAt::Fns(g) => g.name.span,
         DeclAt::Field { decl, .. } => decl.name.span,
         DeclAt::Member { decl, .. } => decl.name.span,
     })
+}
+
+/// [call-over] A part list as hover shows it: `over Key = Json | *`.
+pub(crate) fn over_parts_signature(o: &salvo_syntax::ast::OverPartsDecl) -> String {
+    let alts: Vec<String> = o.alts.iter().map(salvo_syntax::print::over_alt_text).collect();
+    format!("over {} = {}", o.name.name, alts.join(" | "))
 }
 
 /// [alias] The hover on an alias's name: `parsing.pos: Int`, at the
@@ -4434,6 +4457,7 @@ fn module_exports_section(
             Item::Effect(e) if e.exported || all => types.push(&e.name.name),
             Item::Handler(h) if h.exported || all => types.push(&h.name.name),
             Item::Type(t) if t.exported || all => types.push(&t.name.name),
+            Item::OverParts(o) if o.exported || all => types.push(&o.name.name),
             _ => {}
         }
     }

@@ -59,7 +59,7 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
     // first of all the modifiers, so the lookahead is every word that can
     // start a declaration (including the other contextual ones).
     (
-        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace)\\\\b)",
+        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\\\b)",
         "keyword.declaration.salvo",
         "the export modifier",
     ),
@@ -143,6 +143,14 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "\\\\beffects(?=\\\\s+[A-Z])",
         "keyword.declaration.salvo",
         "the effect-alias grouping",
+    ),
+    // [call-over] `over Key = Json | *`: a named part list, recognised
+    // before a capitalized name and an `=`, as the parser recognises it;
+    // ahead of the clause's pattern, which would take it as a clause.
+    (
+        "\\\\bover(?=\\\\s+[A-Z][A-Za-z0-9_]*\\\\s*=(?!=))",
+        "keyword.declaration.salvo",
+        "the part-list declaration",
     ),
     // [platform-threadsafe] `threadsafe platform handler H for E`: only
     // `platform` may follow it, mirroring the parser's own lookahead.
@@ -727,7 +735,7 @@ mod tests {
         for word in [
             "fn", "struct", "effect", "effects", "handler", "qualifier", "type", "fns", "intrinsic",
             "linear", "platform", "provenance", "actor", "iter", "send", "comptime",
-            "noremote", "threadsafe", "iterable",
+            "noremote", "threadsafe", "iterable", "over",
         ] {
             assert!(
                 regex.contains(word),

@@ -321,7 +321,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.block(&t.body);
                 self.pop();
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
         }
     }
 

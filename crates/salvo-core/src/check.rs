@@ -6935,6 +6935,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 // [effect-alias] Its own list: only named effects, and it closes.
                 Item::EffectAlias(a) if iface => self.check_effect_alias(a),
+                // [call-over] A part list's names, checked where it is written.
+                Item::OverParts(o) if iface => self.check_over_parts(o),
                 // An effect is all header: its members have no bodies.
                 Item::Effect(e) if iface => {
                     self.check_effect_prereqs(e);
@@ -30188,6 +30190,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     fns(&p.fns, &mut visit);
                 }
                 Item::EffectAlias(a) => visit(&a.docs, &a.name, Owner::Other),
+                Item::OverParts(o) => visit(&o.docs, &o.name, Owner::Other),
                 Item::Refn(r) => visit(&r.docs, &r.name, Owner::Fn(&r.params, false)),
                 _ => {}
             }

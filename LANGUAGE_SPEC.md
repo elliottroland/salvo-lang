@@ -6379,6 +6379,34 @@ Conventions:
     listed type selects the arms an `is` of it would (a `None` among them
     the `None` arm), and none is `call-over:no-such-arm`; a variadic call
     takes no tuple (`call-over:variadic`).
+  * **Named part lists** (user decision 2026-11-29): `over Key = Json | *`
+    is a declaration at item level (`Item::OverParts`), `over` contextual
+    before a capitalized name and an `=` (and among the words recovery stops
+    at); `export over` exports it, imported like any declaration; refused in
+    a namespace (`mod-namespace:not-a-declaration`). Its alternatives are a
+    clause's, with no `else` (`call-over:parts-else`). It shares the names of
+    types and effects: a list and a struct, type or effect of one name in a
+    module, beside `std.core`'s, or meeting through an import is
+    `mod-collision:part-list` (a whole-module import leaves the entry out);
+    qualifiers and handlers keep their own names, since a bare name in a
+    clause is a list or a type and never either of those.
+    Its names resolve where it is declared (the name table); a name spelled
+    as a type parameter that nothing declares is `call-over:parts-generic`
+    (the types are concrete), another unknown name `name-resolve:unknown-type`,
+    and a list where a part goes, in a list or a clause, is
+    `call-over:parts-in-part`; a list naming itself, directly or through
+    others, is `call-over:cyclic-parts` at the alternative starting the
+    cycle (lists are told apart by declaration, so an imported list renamed
+    `as` a local list's name is no cycle). An alternative that is one bare name resolving to a list is
+    replaced, in a clause, by the list's alternatives in place and in written
+    order, a list in a list expanding in turn, so they claim exactly as if
+    written there (`check/over.rs` `over_expand`); a clause naming a list its
+    declaration refuses adds no diagnostic of its own. A list of bare parts
+    fits any number of positions; a tuple's mismatch is `call-over:arity`
+    naming the list, and every diagnostic about a list's alternative at a
+    call lands at the name in the clause. An unused list is no error. A
+    clause's own part types are checked as written types
+    ([name-resolve]).
   * The leaves, the expansion and the evaluation order are
     [call-over-cells]'s.
 * [call-over-cells] **An `over` call is a condition chain of leaves**, built

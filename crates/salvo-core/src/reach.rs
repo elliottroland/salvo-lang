@@ -304,6 +304,7 @@ fn claim_only_names(program: &Program) -> HashSet<(&ModulePath, &str)> {
                 Item::Fns(d) => d.name.name.as_str(),
                 Item::Fn(d) => d.name.name.as_str(),
                 Item::EffectAlias(d) => d.name.name.as_str(),
+                Item::OverParts(d) => d.name.name.as_str(),
                 _ => continue,
             };
             let claim = matches!(item, Item::Qualifier(q) if matches!(&q.of, Type::Named { qualifiers, base }
@@ -450,6 +451,14 @@ pub fn used_names(module: &Module) -> HashSet<&str> {
                 for m in &a.effects {
                     if let EffectRef::Effect(r) | EffectRef::Claimed { effect: r, .. } = m {
                         type_ref_names(r, &mut used);
+                    }
+                }
+            }
+            // [call-over] A part list's types are its module's to reach.
+            Item::OverParts(o) => {
+                for part in o.alts.iter().flat_map(|a| &a.parts) {
+                    if let OverPart::Type(t) = part {
+                        type_names(t, &mut used);
                     }
                 }
             }

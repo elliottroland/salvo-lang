@@ -180,6 +180,7 @@ pub fn extract(file: &SourceFile, host: usize, module: &Module) -> Vec<SourceFil
                     fns(&g.name.name, &g.fns, g.exported, &mut add);
                 }
                 Item::EffectAlias(a) => add(a.name.span, a.name.name.clone(), a.exported),
+                Item::OverParts(o) => add(o.name.span, o.name.name.clone(), o.exported),
                 _ => {}
             }
         }
@@ -387,5 +388,15 @@ mod tests {
         assert!(ex[1].doc_example.as_ref().unwrap().own);
         assert_eq!(ex[1].content, "struct P {}\n");
         assert!(ex[2].is_test);
+    }
+
+    /// [doc-example] [call-over] A part list's doc comment owns its examples.
+    #[test]
+    fn a_part_list_owns_its_examples() {
+        let src = "// The keys.\n//\n// ```\n// let a = 1\n// ```\nexport over Key = Str | *\n";
+        let (f, m) = file(src);
+        let ex = extract(&f, 0, &m);
+        let names: Vec<String> = ex.iter().map(|e| e.module.to_string()).collect();
+        assert_eq!(names, ["shapes.#Key.0"]);
     }
 }

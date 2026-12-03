@@ -118,6 +118,46 @@ fn main() [use] {
 //= 2
 //= -1 1 0 -1 1 0
 
+//--- a_keyed_set_by_a_named_part_list
+// `hash` and `eq` carve the keys by one named list, declared and exported
+// beside `Json`: `Json` as one part, so its two keys are one, and every
+// other arm as it is.
+// FILE: keys.sv
+export struct Num { value: Int }
+export struct Txt { value: Str }
+export type Json = Num | Txt
+
+export fn eq(a: Json, b: Json) [] -> Bool { return true }
+export fn hash(j: Json) [] -> Long { return 7 }
+
+export over Key = Json | *
+
+// FILE: main.sv
+import keys.Json
+import keys.Num
+import keys.Txt
+import keys.eq
+import keys.hash
+import keys.Key
+
+fn key_hash(k: Json | Str | Int) [] -> Long { return hash(k) over Key }
+fn key_eq(a: Json | Str | Int, b: Json | Str | Int) [] -> Bool { return eq(a, b) over Key else { false } }
+
+fn main() [use] {
+    use StdConsole()
+    let keys = Mut Set<Json | Str | Int>(hash = key_hash, eq = key_eq)
+    add(keys, Num { value: 1 })
+    add(keys, Txt { value: "t" })
+    add(keys, "a")
+    add(keys, "a")
+    add(keys, 3)
+    add(keys, 3)
+    add(keys, 4)
+    println("${size(keys)}")
+}
+//= stdout
+//= 4
+
 //--- operands_are_read_once_and_typed_in_the_leaves
 // A computed operand after the last subject runs once, in the leaf; an
 // operand checked at the leaf's parameter type (`Mut List()`, a lambda) is

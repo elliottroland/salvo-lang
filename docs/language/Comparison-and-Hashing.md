@@ -569,7 +569,7 @@ any other set. A **set or a map** is a key the same way: their `hash` and
 
 A union has no `hash` or `eq` unless it is given one, so `Mut Set<Json |
 Str>()` is refused: nothing hashes a `Json | Str`. Give the set an identity of
-its own, under names of your own. *(new)* Written by hand, `over` says which
+its own, under names of your own. Written by hand, `over` says which
 parts compare and with whose functions, and a named part list keeps the
 `hash` and the `eq` on the same parts:
 

@@ -304,7 +304,7 @@ pub const OVER_WORD: &str = "over";
 
 /// [diag-parse-scope] The contextual words a declaration may start with: where
 /// recovery from a broken declaration stops, at the start of a line.
-const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns"];
+const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns", OVER_WORD];
 
 impl<'s> Parser<'s> {
     pub fn new(source: &'s str, tokens: Vec<Token>, comments: Vec<Comment>) -> Self {
@@ -1071,6 +1071,10 @@ impl<'s> Parser<'s> {
                 d.exported = true;
                 Some(Item::EffectAlias(d))
             }
+            Item::OverParts(mut d) => {
+                d.exported = true;
+                Some(Item::OverParts(d))
+            }
             Item::Import(_) => {
                 self.error(messages::mod_export_export_import(), span);
                 Some(item)
@@ -1210,6 +1214,16 @@ impl<'s> Parser<'s> {
                     && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase())) =>
             {
                 self.parse_effect_alias().map(Item::EffectAlias)
+            }
+            // [call-over] `over Key = Json | *` — a named part list. Contextual:
+            // only before a capitalized name and an `=`, so `over` stays an
+            // ordinary identifier.
+            TokenKind::Ident(name)
+                if name == OVER_WORD
+                    && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()))
+                    && matches!(self.peek_at(2).kind, TokenKind::Eq) =>
+            {
+                self.parse_over_parts().map(Item::OverParts)
             }
             // [mod-namespace] `namespace X { … }` or `namespace X ...` — a
             // grouping of declarations, flattened to dotted names before
@@ -6791,18 +6805,7 @@ impl<'s> Parser<'s> {
         }
         self.bump(); // `over`
         self.refuse_trailing(OVER_WORD, word);
-        let mut alts = vec![self.parse_over_alt()?];
-        // A `|` beginning the next line, outside brackets, is refused and
-        // read on, as an `is` head's is.
-        while self.at(&TokenKind::Pipe) && (self.same_line() || self.group_depth == 0) {
-            if !self.same_line() {
-                let span = self.peek().span;
-                self.error(messages::expr_wrap_tier3_leading("|"), span);
-            }
-            let bar = self.bump().span;
-            self.refuse_trailing("|", bar);
-            alts.push(self.parse_over_alt()?);
-        }
+        let alts = self.parse_over_alts()?;
         let mut else_block = None;
         if self.at(&TokenKind::KwElse) {
             if !self.same_line() {
@@ -6870,6 +6873,44 @@ impl<'s> Parser<'s> {
             return self.parse_binary_from(e, 0);
         }
         Some(expr)
+    }
+
+    /// [call-over] The alternatives of a clause or a part list, separated
+    /// by `|`. A `|` beginning the next line, outside brackets, is refused
+    /// and read on, as an `is` head's is.
+    fn parse_over_alts(&mut self) -> Option<Vec<OverAlt>> {
+        let mut alts = vec![self.parse_over_alt()?];
+        while self.at(&TokenKind::Pipe) && (self.same_line() || self.group_depth == 0) {
+            if !self.same_line() {
+                let span = self.peek().span;
+                self.error(messages::expr_wrap_tier3_leading("|"), span);
+            }
+            let bar = self.bump().span;
+            self.refuse_trailing("|", bar);
+            alts.push(self.parse_over_alt()?);
+        }
+        Some(alts)
+    }
+
+    /// [call-over] `over Key = Json | *`, a named part list; the caller is
+    /// positioned on `over`. The alternatives are a clause's; an `else` is
+    /// never part of a list (`call-over:parts-else`, the block read and
+    /// dropped).
+    fn parse_over_parts(&mut self) -> Option<OverPartsDecl> {
+        let docs = self.docs_here();
+        let start = self.bump().span; // `over`
+        let name = self.ident_type("part list")?;
+        self.expect(&TokenKind::Eq)?;
+        let alts = self.parse_over_alts()?;
+        if self.at(&TokenKind::KwElse) && self.same_line() {
+            let at = self.bump().span;
+            self.error(messages::call_over_parts_else(), at);
+            if self.at(&TokenKind::LBrace) {
+                self.parse_block()?;
+            }
+        }
+        let end = alts.last().map_or(name.span, |a| a.span);
+        Some(OverPartsDecl { docs, exported: false, name, alts, span: start.to(end) })
     }
 
     /// [call-over] One alternative: `*`, a type, or a part per position in

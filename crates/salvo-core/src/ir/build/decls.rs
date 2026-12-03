@@ -212,6 +212,8 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::Namespace(_) => {}
             // [effect-alias] Expanded away before the IR is built.
             Item::EffectAlias(_) => {}
+            // [call-over] Expanded where a clause names it, by the checker.
+            Item::OverParts(_) => {}
         }
     }
     out

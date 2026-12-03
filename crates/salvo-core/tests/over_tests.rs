@@ -40,6 +40,26 @@ fn five(u: Int | Str) [] -> Str {{ return pad(u, 2) over Int | Str }}
     assert_eq!(plans(&src), vec![(2, false), (8, true), (6, true), (16, true), (2, true)]);
 }
 
+/// [call-over] A named part list makes the calls its alternatives would,
+/// written in its place: alone, beside a written alternative (which keeps
+/// its place in the claim order), and named by another list.
+#[test]
+fn part_lists_make_the_calls_written_in_their_place() {
+    let src = format!(
+        "{JSON}
+over Pairs = (Json, *) | (*, Json)
+over Every = (*, *)
+over Again = Every
+fn g(a: Json, b: Json) [] -> Int {{ return 1 }}
+fn g<A, B>(a: A, b: B) [] -> Int {{ return 3 }}
+fn three(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over Pairs | (Str, Str) }}
+fn four(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over Again }}
+fn two(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, Json) | Every }}
+"
+    );
+    assert_eq!(plans(&src), vec![(6, true), (16, true), (8, true)]);
+}
+
 /// [call-over-cells] The typed dump prints each leaf: its cell, the function
 /// its call reached and its type, then the trap.
 #[test]

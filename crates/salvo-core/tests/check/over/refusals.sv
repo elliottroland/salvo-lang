@@ -130,7 +130,7 @@ fn refused_else(u: Json | Str) [] -> Int {
     let v = 1
     //~ error[call-over:dead-else]
     let a = only(u) over Json | Str else { v }
-    //~ error[call-over:no-such-arm]
+    //~ error[name-resolve:unknown-type]
     let b = only(u) over Jsn | Str else {
         //~ error[name-ident-resolve:unknown]
         missing

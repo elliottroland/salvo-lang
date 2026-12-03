@@ -386,6 +386,8 @@ impl<'p> Symbols<'p> {
                     Item::Test(_) => {}
                     // [effect-alias] Expanded away before symbol collection.
                     Item::EffectAlias(_) => {}
+                    // [call-over] Resolved by name, like an effect alias.
+                    Item::OverParts(_) => {}
                 }
             }
         }

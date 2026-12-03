@@ -74,15 +74,17 @@ impl Scenarios {
 const UNFORMATTED: &str = "fn main( ) -> Int {\n  let x = 1\n\n\n  return x\n}\n";
 const FORMATTED: &str = "fn main() -> Int {\n    let x = 1\n\n    return x\n}\n";
 
-/// [call-over] `over` clauses as the formatter writes them, beside a field
-/// named `over`.
+/// [call-over] `over` clauses and a named part list as the formatter writes
+/// them, beside a field named `over`.
 const OVER_FORMATTED: &str = "\
 struct S {
     over: Int
 }
 
+over Key = Int | (Str, *) | ((Int, Int))
+
 fn f(a: Int | Str, b: Int | Str, s: S) -> Int {
-    let same = eq(a, b) over Int | Str else {
+    let same = eq(a, b) over Key else {
         false
     }
     let n = s.over

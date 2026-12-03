@@ -163,6 +163,58 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-03 — Name `over` part lists (DISPATCH_OVER.md package 9; [call-over])
+
+**What was decided** (the user, 2026-11-29, DISPATCH_OVER.md section 6 and decision 5): `over Key = Json
+| *` names a list of alternatives, declared at item level as `effects IO = [...]` is, exported and
+imported like any declaration; a clause naming it takes its alternatives in place, in written order, a
+list in a list expanding in turn; its types resolve where it is declared, are concrete, and an `else` is
+never part of one; a list and a type share one namespace.
+
+**What it took.** `Item::OverParts(OverPartsDecl)`, parsed by `parse_over_parts` (`over` contextual
+before a capitalized name and an `=`, and one of the words recovery stops at) with the clause's own
+`parse_over_alts`; the effect alias's plumbing for the rest (node numbering, the visitors'
+`walk_over_alt`, printing and `salvo fmt`, the namespace flattening, which refuses one as it refuses an
+alias, `ModuleScope::over_parts` and its id view, `Meaning::over_parts`, `DeclKind::OverParts`, the
+check cache's walk, module reachability). The checker expands in `check/over.rs` `over_expand` before
+the alternatives are read, so the claims, the arity and every later rule see exactly the written
+alternatives; a diagnostic about a list's alternative lands at the clause's name. The declaration is
+checked once (`check_over_parts`): cycles, a name spelled as a type parameter, a list inside a part,
+and every other name as a written type. The LSP hovers and renames a list through the reference the
+checker records at each name (`DeclAt::OverParts`), and completion offers it beside the type names;
+a list's doc examples are checked like any declaration's; `salvo docs` lists exported lists under "Part
+lists"; the TextMate grammar colours the declaration's `over` as a declaration word.
+
+**Implementation calls.** (1) `call-over:parts-generic` is an undeclared name spelled as a type parameter
+is (one capital letter, digits after it): no type parameter is in scope at item level, so the
+declaration cannot tell a variable from a typo otherwise; any other unknown name is
+`name-resolve:unknown-type`. (2) One name cannot be a list and a type or an effect anywhere it is
+visible: beside a struct, type or effect of its module, beside `std.core`'s (`over Int = …`), or
+meeting one through an import is the new `mod-collision:part-list`; a whole-module import leaves the
+clashing entry out, as it never fights. (3) A clause's own part types are now checked as written types,
+so a typo there is `name-resolve:unknown-type` (and an unexported list "not exported") rather than
+`call-over:no-such-arm`; `over/refusals.sv`'s `Jsn` case changed with it. New ids: `call-over:parts-else`
+(an `else` in a list, a parse error), `call-over:cyclic-parts`, `call-over:parts-generic`,
+`call-over:parts-in-part` (a list where a part goes), `mod-collision:part-list`; `call-over:arity` names
+the list its alternative came from.
+
+**What fell out.** The checker never refuses one name declared as two kinds of type in a module (`struct
+Foo {}` beside `type Foo = Int | Str`, or beside `effects Foo = [Console]`): each kind has its own
+collision key (ROADMAP §0ch, with the repro).
+
+**Tests.** Check data `over/parts.sv` (a list alone, beside a written alternative, in a list, claiming
+like what it stands for, a tuple list's arity, a list inside a part, the declaration errors, a broken
+list said once, a part with value arguments (`Set<Int>(h, e)`), an `else` in a list, a list imported from a second file and an unexported one, its types resolved where it is declared, a
+renamed import that is no cycle, a whole-module import giving way, a list
+and a type of one name in a module and across imports, a list in a namespace); `over_tests.rs`
+`part_lists_make_the_calls_written_in_their_place`; `over_refusals.rs`
+`a_part_list_is_declared_at_item_level`, `over_as_a_declaration_word_leaves_expressions_alone`; parser
+corpus `over_parts.sv`; print fixture `canonical/over_parts`; `fmt_tests.rs`'s `over` scenario; run data
+`functions/over.sv` `a_keyed_set_by_a_named_part_list` (both backends; the list imported beside `Json`);
+`lsp_tests.rs` `a_part_list_hovers_and_renames` (hover, rename, completion); `doc_examples.rs`
+`a_part_list_owns_its_examples`. No golden or generated code changed. Warm `cargo
+nextest run --no-fail-fast`: 854 tests green in 250s (load averages 90–190); `modules/aws/check.sh` green.
+
 ### 2026-12-03 — Lower `over` clauses to condition chains (DISPATCH_OVER.md package 8; [call-over-cells])
 
 **What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 15 and 17): an
@@ -58694,7 +58746,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 849 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER.md package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 854 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER.md package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER.md package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
