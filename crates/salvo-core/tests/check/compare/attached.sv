@@ -374,6 +374,10 @@ struct Up {}
 
 struct Down {}
 
+// [fn-recursion-same] Neither arm has a `to_str` of its own: the stamp's
+// call at each comes back to the stamp.
+//~ warning[fn-recursion-same:same-values]
+//~ warning[fn-recursion-same:same-values]
 type Mark = Dot | Line : Hashed<self>, ToStr<self> {
     fn hash(m: Mark) [] -> Long => m {
         return 1
@@ -386,6 +390,11 @@ type Mark = Dot | Line : Hashed<self>, ToStr<self> {
     fn to_str(value: Mark) -> Str by auto
 }
 
+// [fn-recursion-same] Nor `cmp` and `eq`, for either arm.
+//~ warning[fn-recursion-same:same-values]
+//~ warning[fn-recursion-same:same-values]
+//~ warning[fn-recursion-same:same-values]
+//~ warning[fn-recursion-same:same-values]
 type Beat = Tick | Tock : Ordered<self> by auto, Eq<self> by auto
 
 //~ error[group-obligation:no-member]

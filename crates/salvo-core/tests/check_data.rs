@@ -103,3 +103,4 @@ area!(ownership);
 area!(fate);
 area!(syntax);
 area!(flow);
+area!(functions);

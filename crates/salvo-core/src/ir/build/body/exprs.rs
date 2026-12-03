@@ -1068,7 +1068,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             let v = self.call_fill(fill, arg, &ret, &mut stmts, span);
             out.push(SwitchArm { test: ArmTest::None, body: Block { stmts, value: Some(Box::new(v)), span } });
         }
-        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str("unhandled union arm".into()) })), at: self.location(span) } };
+        let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(crate::ir::nodes::DEAD_ELSE.into()) })), at: self.location(span) } };
         out.push(SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } });
         let switch = Expr { ty: ret, span, kind: ExprKind::Switch { id: sid, subject: Box::new(read(&place, &uty)), arms: out } };
         if prelude.is_empty() {
@@ -3199,7 +3199,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // arm above; `non_null`, pass-loops and actor dispatch supply their
         // own, so this is the one else-less `Switch` shape.)
         if self.ctx.checked.when_missing.get(&self.key(span)).is_some_and(|m| m.is_empty()) && !arms.iter().any(|a| matches!(a.test, ArmTest::Else)) {
-            let msg = "unhandled union arm".to_string();
+            let msg = crate::ir::nodes::DEAD_ELSE.to_string();
             let trap = Expr { ty: Ty::Never, span, kind: ExprKind::Unreachable { message: Some(Box::new(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Str(msg) })), at: self.location(span) } };
             arms.push(SwitchArm { test: ArmTest::Else, body: Block { stmts: vec![Stmt::Expr(trap)], value: None, span } });
         }

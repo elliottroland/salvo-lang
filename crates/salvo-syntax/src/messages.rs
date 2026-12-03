@@ -3728,6 +3728,34 @@ messages! {
     expr_dead_code_unreachable = "expr-dead-code:unreachable" () =>
         "this code is unreachable: an earlier statement never returns";
 
+    // [fn-recursion-same]
+    /// A call that reaches the enclosing fn with its own values (a warning):
+    /// directly, or `through` a call whose implicit it fills; `arm` adds,
+    /// in a stamp, why the copy came back to the stamp.
+    fn_recursion_same_same_values = "fn-recursion-same:same-values" (name: &str, through: Option<&str>, arm: &str) => match through {
+        None => format!(
+            "this call reaches `{name}` itself with the same values, so if it is reached it never ends{arm}"
+        ),
+        Some(via) => format!(
+            "this call to `{via}` reaches `{name}` itself with the same values, as the function its implicit \
+             is filled with, so if it is reached it never ends{arm}"
+        ),
+    };
+
+    // [fn-recursion-cycle]
+    /// A cycle of calls that hand each other their own values (a warning).
+    fn_recursion_cycle_same_values = "fn-recursion-cycle:same-values" (path: &str) => format!(
+        "these functions call each other with the same values, so if this call is reached it never \
+         ends: {path}"
+    );
+
+    // [fn-recursion-always]
+    /// A fn every path of which calls the fn itself (a warning).
+    fn_recursion_always_every_path = "fn-recursion-always:every-path" (name: &str, calls: &str) => format!(
+        "every path through `{name}` calls `{name}` again before it can return, so a call to it never \
+         ends ({calls})"
+    );
+
     // [expr-escape]
     /// `break` outside a loop.
     expr_escape_break_outside_loop = "expr-escape:break-outside-loop" () =>

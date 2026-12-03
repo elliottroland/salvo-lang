@@ -96,6 +96,64 @@ If a function's return type is not written, it is `None`. When the return
 type is exactly `None`, `return` may be written without a value, and
 returning is not required at all.
 
+## Calls that never end
+
+A function may call itself, directly or through others. The compiler warns
+(it never refuses) where such a call can be seen to never end, much as
+Rust's `unconditional_recursion` lint does, in written and stamped functions
+alike:
+
+```salvo
+fn f(x: Int) -> Int {
+    if x > 0 {
+        return f(x)          // warns: the same values, so nothing has changed
+    }
+    return 0
+}
+
+fn even(n: Int) -> Bool {
+    if n > 0 {
+        return odd(n)        // warns: `even` -> `odd` -> `even`, with `n` unchanged
+    }
+    return true
+}
+
+fn odd(n: Int) -> Bool {
+    return even(n)
+}
+
+fn h(x: Int) -> Int {        // warns: every path calls `h` before it can return
+    return h(x - 1)
+}
+```
+
+- **A call with the function's own values.** Each argument is the function's
+  parameter of the same position, as written (`f(x)` in `f(x: Int)`; a
+  named argument in its own place counts too). A function with no parameters
+  calling itself is one. Operators and interpolation are calls: an `eq(a: Pt,
+  b: Pt)` whose body is `a == b` warns, and so does a call whose implicit is
+  filled with the function itself and given its values.
+- **Values that may have changed are not the same.** A `Mut` argument
+  (`drain(xs: Mut List<Int>)`), a function value (a lambda may hold state of
+  its own), a function that takes effects (`repl() [Console]` reads a new
+  line each time) and parameters in other places (`gcd(b, a)`) keep the call
+  silent. So do a value through a `let`, a `copy` or a lambda: the rule
+  reads what is written.
+- **A cycle of such calls** warns once, at its first call, naming the cycle,
+  when the parameters come back to their own places around it (swapping two
+  of them twice does).
+- **A function every path of which calls itself** warns at its name,
+  whatever the arguments: `h` above. A path that returns, throws or reaches
+  a `Never` first silences it, and a loop may not run.
+- **What is not counted**: a call the compiler already knows is unreachable
+  (after a `return` or a loop that never ends), a call inside a lambda, a
+  send (`tick@self(n)` is a message for later), and an `iter fn` calling
+  itself, which only builds an iterator.
+
+A stamp whose arm has no function of its own reaches itself the same way;
+[Compile-time functions](Compile-Time-Functions.md#by-stamping) shows the
+warning there.
+
 ## Dot calls
 
 Like Koka, Salvo supports "dot notation" for calling functions: the first

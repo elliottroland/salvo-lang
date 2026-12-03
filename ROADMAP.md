@@ -635,7 +635,8 @@ its section 23 is the live status. It builds `over` (with named part lists and t
 function-value form), the per-arm placement rule for operators on unions (built: package 4,
 [union-arm-home]), order-independent arm identity and stamps at an anonymous union (built: package 5,
 [comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for
-possible infinite recursion, and three defects. `docs/language/Unions.md` describes the result, with
+possible infinite recursion (built: package 11, [fn-recursion-same] [fn-recursion-cycle]
+[fn-recursion-always]), and three defects. `docs/language/Unions.md` describes the result, with
 *(new)* on what is not built yet.
 
 **Left by the placement rule** (package 4, 2026-12-02):
@@ -664,6 +665,15 @@ possible infinite recursion, and three defects. `docs/language/Unions.md` descri
   V | Int, b: V | Int) -> Int by cmp@auto` is refused (`fn-by:generic-union`). Supporting it needs what a
   generic struct target has ([comptime-generic]): the implicits the copies call at `V`, written in the
   declaration. Repro: `tests/check/comptime/union_name.sv`, `over_generic`.
+
+**Left by the recursion warnings** (package 11, 2026-12-03):
+- **A stamp's arm label quotes badly.** A diagnostic in an arm's copy reads "in `eq` from `auto` for
+  `A | B arm `A``: …" (the label `A | B arm `A`` inside the prefix's own backticks, and the union
+  spelled out where it has a name); "for `U`'s arm `A`" was meant. `comptime.rs` builds the label
+  (`format!("{} arm `{}`", …)`, twice) and `origin::render` wraps every label in backticks, some of
+  which carry their own. Repro: `tests/check/functions/recursion.sv`, case `stamps`, with `-v`.
+- **The unconditional-recursion warning has no notes**: diagnostics carry none, so it names the lines
+  of the recursive calls in its text instead of a note at each.
 
 **Parked, not built by that work** (decided in the earlier union design, kept with its full text in
 DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where
@@ -3497,22 +3507,11 @@ Found building [type-union-body] (COMPLETED.md); none is new with the body
 ### 0bd — Defects the std documentation rewrite found (2026-10-30)
 
 Writing and checking an example for every std module ([doc-example]) turned
-these up. Repros are as found; the first three
-are wrong behaviour, the rest rough edges.
+these up. Repros are as found; the first two
+are wrong behaviour, the rest rough edges. (The first one found, a union's
+`by auto` recursing forever at an arm with no function of its own, is now a
+warning: COMPLETED.md, 2026-12-03.)
 
-- **A union's `Ordered<self> by auto` recurses forever when an arm has no
-  `cmp`** [backend-never-wrong]. Accepted without a word, and the stamped
-  `cmp` calls itself for two values of the same arm (a stack overflow on
-  Rust; Kotlin's output has `cmp(Union2.U1(a), Union2.U1(b))` inside `cmp`).
-  `Eq<self> by auto` and `ToStr<self> by auto` do the same over arms with no
-  `eq`/`to_str`. It should be the missing-member error a struct field gets.
-  ```
-  struct Manual { note: Str }
-  struct Imported { feed: Str, n: Int }
-  type Source = Manual | Imported : Ordered<self> by auto
-  fn f(a: Source, b: Source) [] -> Bool => a, b { return a < b }
-  // f(Manual { note: "b" }, Manual { note: "a" }) never returns
-  ```
 - **A host stream's short read ends a fixed-width read** (`std.stream`). The
   host's `read_bytes` may answer fewer bytes than asked before the end (the
   read-ahead alone, or one host read), and `read_int`/`read_long`/`read_value`

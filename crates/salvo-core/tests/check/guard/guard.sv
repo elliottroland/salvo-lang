@@ -52,6 +52,7 @@ fn count_continue(s: Str?) -> Int => s {
 // [type-any-never] A diverging *call* is an exit too: nothing after it
 // runs, so the branch cannot fall through.
 fn give_up(reason: Str) -> Never => !reason {
+    //~ warning[fn-recursion-same:same-values]
     return give_up(reason)
 }
 

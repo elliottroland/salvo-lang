@@ -624,7 +624,7 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   Str : Hashed<self> by auto`) is refused, as an operator over it would be. Stamp under a name of your
   own and pass it, as above.
 
-### When a stamp reaches itself *(new)*
+### When a stamp reaches itself
 
 A stamped union function calls each arm's own function. When an arm has none, the call it makes in
 the template is resolved like any call and reaches the stamp itself, which takes the arm as a value of
@@ -632,18 +632,18 @@ the union, with the same values: it would never end. No rule drops the stamp fro
 compiler warns instead, where the function is stamped, naming the arm:
 
 ```text
-warning: in `eq` from `auto` for `U`'s arm `A`: this call reaches `eq` itself with the same values;
-         `A` has no `eq` of its own
+warning: in `eq` from `auto` for …: this call reaches `eq` itself with the same values, so if it is
+         reached it never ends; `A` has no `eq` of its own
 ```
 
-The compiler looks for possible infinite recursion in any function, stamped or written, and warns
-about three things: a call to the function itself with its own parameters, each passed back in its own
+The compiler looks for possible infinite recursion in any function, stamped or written (see
+[Functions](Functions.md#calls-that-never-end)), and warns about three things: a call to the function itself with its own parameters, each passed back in its own
 position (`f(x)` inside `f(x: Int)`, but not `gcd(b, a)`), with no argument of a `Mut` or function
 type and no effects, since any of those may change between the calls; a cycle of such calls between
 functions; and a function every path of which calls itself before it can return. A call the compiler
 already knows cannot run is not counted, and neither is an `iter fn` calling itself, which only builds
-an iterator. A recursive struct stamped `by auto` (`struct Tree { kids: List<Tree> } : Eq<self> by
-auto`) is not warned about: it calls itself on the elements of a field, not with its own values.
+an iterator. A recursive struct stamped `by auto` (`struct Tree : Eq<self> by auto { kids:
+List<Tree> }`) is not warned about: it calls itself on the elements of a field, not with its own values.
 
 ### Ordering
 

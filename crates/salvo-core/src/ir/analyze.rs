@@ -209,6 +209,14 @@ fn analyze_with(
     let file_of: HashMap<&str, usize> = program.files.iter().enumerate().map(|(i, f)| (f.name.as_str(), i)).collect();
 
     let mut throws = super::check::throws_map(&ir);
+    // [fn-recursion-always] The calls already warned as reaching their fn
+    // with its own values [fn-recursion-same].
+    let same_calls: std::collections::HashSet<(crate::DeclId, u32, u32, u32)> = checked
+        .self_calls
+        .iter()
+        .filter(|(_, c)| c.same)
+        .map(|(k, _)| (k.decl, k.span.expn, k.span.start, k.span.end))
+        .collect();
     if let Some((_, cache)) = cache.as_ref() {
         for e in cache.entries.values() {
             throws.extend(e.throws.iter().cloned());
@@ -279,6 +287,38 @@ fn analyze_with(
                 d.moved_at = moved_at;
                 let moved_content = program.files.get(moved_file).map_or(content, |f| f.content.as_str());
                 out.push(report(d.span, d.render(moved_content)));
+            }
+            // [fn-recursion-always] A fn every path of which calls itself,
+            // at its name, naming the calls; not when each of them is
+            // already warned as passing the fn its own values.
+            if let super::Decl::Fn(f) = decl {
+                if let Some(calls) = super::flow::always_recurses(f, &throws) {
+                    if !calls.iter().all(|s| same_calls.contains(&(f.id, s.expn, s.start, s.end))) {
+                        let lines: Vec<String> = calls
+                            .iter()
+                            .map(|s| {
+                                let (lf, ls) = crate::origin::landing(&program.modules, file, *s);
+                                let text = program.files.get(lf).map_or(content, |f| f.content.as_str());
+                                let line = salvo_syntax::span::span_line_col(text, ls).0;
+                                // A call a stamp copied from another file's
+                                // template is named with its module; the finding
+                                // is then not this file's alone.
+                                match program.files.get(lf) {
+                                    Some(other) if lf != file => {
+                                        *own = false;
+                                        format!("{}:{line}", other.module)
+                                    }
+                                    _ => format!("line {line}"),
+                                }
+                            })
+                            .collect();
+                        let name = f.id.name();
+                        let message = messages::fn_recursion_always_every_path(name, &format!("it calls itself at {}", lines.join(", ")));
+                        let mut d = report(f.fate.name_span, message);
+                        d.severity = salvo_syntax::diag::Severity::Warning;
+                        out.push(d);
+                    }
+                }
             }
             let linear_diags = if linear {
                 super::check::check_one(decl, &throws)

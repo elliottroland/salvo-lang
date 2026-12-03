@@ -36,6 +36,7 @@ pub mod printed;
 pub mod platform;
 pub mod program;
 pub mod reach;
+pub mod recursion;
 pub mod refine;
 pub mod resolve;
 pub mod round_trip;

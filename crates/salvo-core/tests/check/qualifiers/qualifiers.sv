@@ -90,6 +90,7 @@ export fn pos() [] -> Pos Int {
     if n is Pos {
         return n
     }
+    //~ warning[fn-recursion-same:same-values]
     return pos()
 }
 // FILE: main.sv

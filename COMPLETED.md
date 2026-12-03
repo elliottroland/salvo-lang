@@ -162,6 +162,58 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-03 — Warn about calls that can recurse forever (DISPATCH_OVER.md package 11; [fn-recursion-same] [fn-recursion-cycle] [fn-recursion-always])
+
+**What was decided** (the user, 2026-12-02, DISPATCH_OVER.md section 24, items 10 to 14). The recursion
+defect (ROADMAP §0bd: a union's `Ordered<self> by auto`, `Eq<self> by auto` or `ToStr<self> by auto`
+over an arm with no function of its own calls itself forever) gets no resolution rule: its old "should
+be the missing-member error a struct field gets" and the Q9/Q10 rules are replaced by warnings for
+possible infinite recursion in written and stamped functions alike. Three detectors (Q11): (a) a call
+reaching the enclosing fn, as callee or as the fn an implicit of the call is filled with, with its own
+values; (b) cycles of such calls; (c) a fn every path of which calls itself. "Its own values" (Q12,
+option (2), with Q13): each argument the parameter of its position as written, nothing `Mut` or a fn
+in its type, no implicit forwarded, and no effects, so `drain(xs: Mut List<Int>)`, `repl() [Console]`,
+`gcd(b, a)` and `loop_until(f)` stay silent.
+
+**What it took.** (a) is the checker's, a fact about a call: `note_self_call`, called from
+`resolve_named_call` once the implicits are filled, checks the arguments against the enclosing fn
+item's parameters (`own_decl`), skips a call in dead code (`in_dead_code`, kept by
+`check_branch_block` beside `diverged`, which resets at its warning), in a lambda, of or in an `iter
+fn` or a `send fn`, and records every call that hands a declared fn the enclosing fn's values in the
+new keyed table `Checked::self_calls` (`SelfCall { callee, map, same }`, in every `partition.rs`
+list). A warning in a stamp goes through `warn`, so it lands on the arm with its "in `eq` from `auto`
+for …" prefix; `diag::drop_repeated` makes it one per written call across dispatch copies and loop
+rewalks. (b) is `recursion.rs`, run from `program_checks` after `deadlock::check` over the merged
+rows (so a check cache never holds it), with `deadlock::cycles` made generic over its nodes and
+edges: the parameter maps are composed around each cycle and only an identity warns. (c) is
+`flow::always_recurses`, a must-walk of its own over the IR (`Ends`: falls, leaves, jumps, caught),
+reported by `ir/analyze.rs` as a warning at the fn's name, naming the calls' lines (diagnostics have no
+notes), and not for a fn whose calls of itself all carry an (a) warning.
+
+**What fell out.** The reviewers found three ways to warn wrongly, all fixed: a `Mut` or a fn deeper
+than a parameter's top level (a tuple's element, a union's arm, an optional, a type argument, a
+struct's declared field: a `Mut` field stays writable in a read-only value), an `assert!` whose failure
+traps, and, found by the `every_arm` case, the `Else` trap the IR adds to an exhaustive `when`, which
+read as a way out (now `ir::nodes::DEAD_ELSE`, shared by the two builder sites and the walk). A cycle
+through two stamps is not reachable by resolution today (two stamped unions sharing an arm are
+ambiguous there, and a narrower union resolves to itself), so the test is a stamp and a fn passing
+values through `eq@V(a, b)`. The stamp prefix reads "for `A | B arm `A``", not the planned "for `U`'s
+arm `A`" (ROADMAP §0ch). The known fallout, annotated: `compare/attached.sv`'s `Mark` (`to_str` at both
+arms) and `Beat` (`cmp` and `eq` at both), `guard.sv`'s `give_up` and `qualifiers.sv`'s `pos()`. The
+user's `demo/json.sv` (`eq` by auto over `Json`, whose arms have no `eq`) now warns nine times; it is not
+in the repository. std analyses clean; run data, which ignores warnings, is unchanged.
+
+**Tests.** Check data `functions/recursion.sv` (new area): each detector warning and silent, Q12's and
+Q13's silent cases written as conditional recursions, a trailing call after a loop that only returns,
+aliasing, an operator, an interpolation, an implicit filled with the fn, a narrowed parameter, a
+`Mut` or fn inside a tuple, union, optional and struct, two cycles and one that does not compose to the
+identity, loops, throws (caught and not), an assertion, an unwrap, `when` arms, `&&`, a lambda, an
+`iter fn`, a self-send; case `stamps`: a union by auto at arms with no `eq`, `to_str`, `cmp` and
+`hash`, a recursive `Tree` silent, the stamp-and-fn cycle. Warm `cargo nextest run --no-fail-fast`:
+836 tests, 836 green, 4m26 wall (239s of tests) at load average ~75–190, over the ~1m30 budget (the
+slowest: `run_data every_program_runs`, 124s, its stamps missing after the checker change);
+`modules/aws/check.sh` passes; `salvo analyze` in `lib/` is clean.
+
 ### 2026-12-03 — A stamp sees a union as spelled, flattened, and tells its arms apart by type (DISPATCH_OVER.md package 5; [comptime-union-flat] [comptime-union-order] [comptime-union-identity] [comptime-union-anonymous])
 
 **What was decided** (the user, 2026-11-29, DISPATCH_OVER.md sections 8 and 24, decisions 1 and 3). A

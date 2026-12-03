@@ -5603,6 +5603,58 @@ Conventions:
     zero times).
   * Next-based iterator fns are exempt — their body produces elements,
     not a return value.
+* [fn-recursion-same] **A call that hands a fn its own values warns**
+  (the user, 2026-12-02, replacing a resolution rule for stamps): a call,
+  in a fn item's body, that can run and reaches the enclosing fn itself —
+  as its callee, or as the fn an implicit of the call is filled with —
+  with the same values: each argument (positional, or named in its own
+  place) is the enclosing fn's parameter of that position as written (an
+  `Ident` naming it, narrowed or not), none whose type holds a `Mut` or a
+  fn anywhere (a tuple's element, a union's arm, an optional, a type
+  argument: such a value may be another state though it is the same
+  value), no implicit forwarded or written at the call, and the fns involved take no
+  effects (an empty effective list; an effect variable is not empty).
+  Nothing about the state has changed, so the call never ends if it is
+  reached. Overload resolution is unchanged and nothing is refused.
+  `fn f(x: Int) -> Int { if x > 0 { return f(x) } return 0 }` warns; `f(x - 1)`,
+  `gcd(b, a)`, `drain(xs: Mut List<Int>)`, `repl() [Console]` and
+  `loop_until(f)` passing its own `f` do not.
+  * Calls only: an operator and an interpolated part are calls; a send,
+    an effect member, a spawn, a call inside a lambda and a call of or in
+    an `iter fn` (which builds a lazy iterator) are not. A call the checker
+    knows is unreachable (after a diverging statement of its block or an
+    enclosing one) is not.
+  * Syntactic: a parameter through a `let`, a `copy` or a lambda is not
+    seen.
+  * In a stamp the warning lands where its diagnostics do [node-origin],
+    on the arm or field the copy is for, and says that arm has no function
+    of its own: a union's `Eq<self> by auto` over an arm with no `eq`.
+    std is not exempt.
+  * Once per written call: copies of it (a dispatch's, a loop walked
+    twice) report it once.
+  * The call is recorded (`Checked::self_calls`), with every other call
+    that hands a declared fn the enclosing fn's values in the same sense,
+    for [fn-recursion-cycle] and [fn-recursion-always].
+* [fn-recursion-cycle] **A cycle of such calls warns**: over the whole
+  program (beside the deadlock graph, with its cycle search), a cycle of
+  two or more fns each calling the next with its own values in the sense
+  of [fn-recursion-same], whose parameters come back to their own places
+  around it (`even(n)` → `odd(n)` → `even(n)`; two swaps). Once per cycle,
+  at its first call in source order, naming the cycle (`f` -> `g` -> `f`,
+  with parameter types where a name repeats). A stamp may be on it.
+* [fn-recursion-always] **A fn every path of which calls itself warns**
+  (Rust's `unconditional_recursion`): in the flow pass, which owns paths,
+  every path from the fn's entry reaches a call of the fn itself, whatever
+  its arguments, before any `return`, `throw`, trap (a failed `assert!`,
+  an `unreachable!()`) or `Never` that is not the call. A loop may not
+  run; the `Else` arm the IR adds to a `when` the checker proved
+  exhaustive is not a path [ir-switch]; a call through a fn value or an effect member
+  in a fn that may throw, or of a fn that may throw, may end the path; a
+  call inside a lambda is not on it. At the fn's name, naming the lines of
+  the calls (one diagnostic: there are no notes). Not for a fn whose calls
+  of itself all carry a [fn-recursion-same] warning, nor for handler
+  members, qualifier fns or `send fn`s. It runs where the flow pass runs: on
+  the user's modules and stamps, and on std under `salvo analyze` in `lib/`.
 * [fn-overload] Functions overload by parameter types (including
   qualifiers: `full_name(Person)` vs `full_name(Surname Person)`). One rule
   decides every call, in three steps — `@module`, then the most specific

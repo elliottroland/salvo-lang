@@ -2507,3 +2507,278 @@ fn is_mixed(t: &Ty, views: &HashSet<String>) -> bool {
         _ => false,
     }
 }
+
+// ================= [fn-recursion-always] =================
+
+/// [fn-recursion-always] How the paths through a node can end, from its
+/// start, when they do not call the fn itself first: each flag is one way;
+/// none set is every path calling it.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Ends {
+    /// Reaching the node's end: the next one runs.
+    falls: bool,
+    /// Leaving the fn: a `return`, a `throw` no `try` here catches, a
+    /// `Never` that is not the call, a call that may throw.
+    leaves: bool,
+    /// A `break` or `continue`: the enclosing loop goes on.
+    jumps: bool,
+    /// A throw the enclosing `try` catches.
+    caught: bool,
+}
+
+impl Ends {
+    const FALLS: Ends = Ends { falls: true, leaves: false, jumps: false, caught: false };
+    const LEAVES: Ends = Ends { falls: false, leaves: true, jumps: false, caught: false };
+
+    /// Either path.
+    fn or(self, o: Ends) -> Ends {
+        Ends { falls: self.falls || o.falls, leaves: self.leaves || o.leaves, jumps: self.jumps || o.jumps, caught: self.caught || o.caught }
+    }
+
+    /// This, then `next` on the paths that reach the end.
+    fn then(self, next: impl FnOnce() -> Ends) -> Ends {
+        if !self.falls {
+            return self;
+        }
+        Ends { falls: false, ..self }.or(next())
+    }
+}
+
+/// [fn-recursion-always] The must-walk: from the fn's entry, does every path
+/// call the fn itself before it can end? Calls by `FnRef::Decl`, whatever
+/// their arguments; a loop may not run; a lambda's body is not on the path.
+struct Always<'a> {
+    id: crate::DeclId,
+    throws: &'a HashMap<crate::DeclId, bool>,
+    /// The fn may throw: a call through a fn value or a member may.
+    own_throws: bool,
+    in_try: usize,
+    /// The calls of the fn itself the walk reached.
+    calls: Vec<Span>,
+}
+
+impl Always<'_> {
+    fn exits(&self) -> Ends {
+        if self.in_try > 0 {
+            Ends { caught: true, ..Ends::default() }
+        } else {
+            Ends::LEAVES
+        }
+    }
+
+    fn all(&mut self, es: &[Expr]) -> Ends {
+        let mut out = Ends::FALLS;
+        for e in es {
+            out = out.then(|| self.expr(e));
+        }
+        out
+    }
+
+    fn block(&mut self, b: &Block) -> Ends {
+        let mut out = Ends::FALLS;
+        for s in &b.stmts {
+            out = out.then(|| self.stmt(s));
+        }
+        match &b.value {
+            Some(v) => out.then(|| self.expr(v)),
+            None => out,
+        }
+    }
+
+    /// A loop: its body may not run, and its breaks and continues are its own.
+    fn looped(body: Ends) -> Ends {
+        Ends { falls: true, jumps: false, ..body }
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> Ends {
+        match s {
+            Stmt::Loop { body, .. } => Self::looped(self.block(body)),
+            Stmt::ForEach { iterable, body, .. } => {
+                let first = self.expr(iterable);
+                first.then(|| Self::looped(self.block(body)))
+            }
+            Stmt::Let { value, .. } | Stmt::Expr(value) => self.expr(value),
+            Stmt::Assign { place, value } => self.place(place).then(|| self.expr(value)),
+            Stmt::Return(value, _) => {
+                let before = match value {
+                    Some(v) => self.expr(v),
+                    None => Ends::FALLS,
+                };
+                before.then(|| Ends::LEAVES)
+            }
+            Stmt::Break | Stmt::Continue => Ends { jumps: true, ..Ends::default() },
+            Stmt::Alias { .. } | Stmt::Narrow { .. } | Stmt::Unpack { .. } | Stmt::Obligation(_) => Ends::FALLS,
+        }
+    }
+
+    fn place(&mut self, p: &Place) -> Ends {
+        let mut out = Ends::FALLS;
+        for step in &p.steps {
+            if let Step::Index(i) = step {
+                out = out.then(|| self.expr(i));
+            }
+        }
+        out
+    }
+
+    /// After a call's operands: a call that may throw may leave, and one
+    /// typed `Never` does.
+    fn called(&self, may_throw: bool, ty: &Ty) -> Ends {
+        if matches!(ty, Ty::Never) {
+            return Ends::LEAVES;
+        }
+        if may_throw {
+            return Ends::FALLS.or(self.exits());
+        }
+        Ends::FALLS
+    }
+
+    fn expr(&mut self, e: &Expr) -> Ends {
+        match &e.kind {
+            ExprKind::Int(_)
+            | ExprKind::Long(_)
+            | ExprKind::Float(_)
+            | ExprKind::Double(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Char(_)
+            | ExprKind::Str(_)
+            | ExprKind::Unit
+            | ExprKind::MakeNone
+            | ExprKind::SelfAddr
+            | ExprKind::FnValue(_)
+            | ExprKind::Lambda { .. }
+            | ExprKind::ProjProbe(_) => Ends::FALLS,
+            ExprKind::Read { place, .. } => self.place(place),
+            ExprKind::Call { target, args, .. } => {
+                let before = self.all(args);
+                before.then(|| match target {
+                    FnRef::Decl(d) if *d == self.id => {
+                        self.calls.push(e.span);
+                        Ends::default()
+                    }
+                    FnRef::Decl(d) => self.called(self.throws.get(d).copied().unwrap_or(true), &e.ty),
+                    FnRef::Local(_) => self.called(self.own_throws, &e.ty),
+                })
+            }
+            ExprKind::MemberCall { instance, args, .. } | ExprKind::HandlerCall { instance, args, .. } => {
+                let before = self.expr(instance).then(|| self.all(args));
+                before.then(|| self.called(self.own_throws, &e.ty))
+            }
+            ExprKind::Op { op: Op::And | Op::Or, args } => match args.split_first() {
+                Some((first, rest)) => self.expr(first).then(|| {
+                    let maybe = self.all(rest);
+                    maybe.or(Ends::FALLS)
+                }),
+                None => Ends::FALLS,
+            },
+            ExprKind::Op { args, .. }
+            | ExprKind::Tuple(args)
+            | ExprKind::List(args)
+            | ExprKind::Array(args)
+            | ExprKind::Concat(args)
+            | ExprKind::SelfSend { args, .. } => self.all(args),
+            ExprKind::Construct { fields } => {
+                let mut out = Ends::FALLS;
+                for (_, v) in fields {
+                    out = out.then(|| self.expr(v));
+                }
+                out
+            }
+            ExprKind::MakeUnion { value, .. }
+            | ExprKind::Rewrap { value, .. }
+            | ExprKind::DropMut { value }
+            | ExprKind::IntoMut { value }
+            | ExprKind::Held { value, .. }
+            | ExprKind::Present { value }
+            | ExprKind::BorrowAs { value, .. }
+            | ExprKind::Widen { value }
+            | ExprKind::Spread { value }
+            | ExprKind::Handle { instance: value }
+            | ExprKind::AddrInstance { addr: value } => self.expr(value),
+            ExprKind::Test { subject, .. } => self.expr(subject),
+            ExprKind::Branch { arms, otherwise, .. } => {
+                // Each arm's path runs the conditions before it and its own;
+                // the last path runs them all, then `otherwise`.
+                let mut paths = Ends::default();
+                let mut conds = Ends::FALLS;
+                for (cond, body) in arms {
+                    conds = conds.then(|| self.expr(cond));
+                    if !conds.falls {
+                        return paths.or(conds);
+                    }
+                    let arm = Ends { falls: false, ..conds }.or(self.block(body));
+                    paths = paths.or(arm);
+                }
+                let last = conds.then(|| match otherwise {
+                    Some(b) => self.block(b),
+                    None => Ends::FALLS,
+                });
+                paths.or(last)
+            }
+            ExprKind::Switch { subject, arms, .. } => self.expr(subject).then(|| {
+                let mut out = Ends::default();
+                for arm in arms.iter().filter(|a| !dead_else(a)) {
+                    out = out.or(self.block(&arm.body));
+                }
+                if arms.is_empty() {
+                    out = Ends::FALLS;
+                }
+                out
+            }),
+            ExprKind::Try { body } => {
+                self.in_try += 1;
+                let inside = self.block(body);
+                self.in_try -= 1;
+                // A caught throw goes on after the `try`.
+                Ends { caught: false, falls: inside.falls || inside.caught, ..inside }
+            }
+            ExprKind::Throw { message } => self.expr(message).then(|| self.exits()),
+            // A failed assertion traps: that path ends the program.
+            ExprKind::Assert { cond, .. } => self.expr(cond).then(|| Ends::FALLS.or(Ends::LEAVES)),
+            ExprKind::Unreachable { .. } | ExprKind::Unsupported(_) => Ends::LEAVES,
+            ExprKind::Spawn { handler, deps, pool, join, .. } => {
+                let mut out = self.expr(handler).then(|| self.all(deps));
+                for x in pool.iter().chain(join.iter()) {
+                    out = out.then(|| self.expr(x));
+                }
+                out
+            }
+            ExprKind::Send { addr, args, .. } => self.expr(addr).then(|| self.all(args)),
+            ExprKind::ReplyTo { captures, pool, .. } => {
+                let out = self.all(captures);
+                match pool {
+                    Some(p) => out.then(|| self.expr(p)),
+                    None => out,
+                }
+            }
+            ExprKind::WaitFor { body, .. } => self.block(body),
+        }
+    }
+}
+
+/// [ir-switch] The `Else` arm the builder adds where the arms cover every
+/// runtime arm: never taken, so not a path.
+fn dead_else(arm: &SwitchArm) -> bool {
+    matches!(arm.test, ArmTest::Else)
+        && arm.body.value.is_none()
+        && matches!(arm.body.stmts.as_slice(), [Stmt::Expr(Expr { kind: ExprKind::Unreachable { message: Some(m), .. }, .. })]
+            if matches!(&m.kind, ExprKind::Str(t) if t == DEAD_ELSE))
+}
+
+/// [fn-recursion-always] When every path through `f` calls `f` itself before
+/// it can return or throw (Rust's `unconditional_recursion`): the calls,
+/// for the warning to name. `None` for a fn with a path that ends without
+/// it. Plain fns only (not a handler's members, not a `send fn`).
+pub fn always_recurses(f: &FnDecl, throws: &HashMap<crate::DeclId, bool>) -> Option<Vec<Span>> {
+    if f.kind != FnKind::Plain || f.send {
+        return None;
+    }
+    let body = f.body.as_ref()?;
+    let mut w = Always { id: f.id, throws, own_throws: f.throws.is_some(), in_try: 0, calls: Vec::new() };
+    if w.block(body) != Ends::default() || w.calls.is_empty() {
+        return None;
+    }
+    w.calls.sort_by_key(|s| s.order_key());
+    w.calls.dedup_by_key(|s| s.order_key());
+    Some(w.calls)
+}

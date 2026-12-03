@@ -903,6 +903,12 @@ pub struct BorrowArm {
     pub to: Ty,
 }
 
+/// [ir-switch] The message of the `Else` arm the builder adds to a `Switch`
+/// whose arms the checker proved cover every runtime arm (and to a
+/// dispatch's): it traps as unreachable and never runs, which a reader of
+/// paths (the recursion walk, [fn-recursion-always]) tells by this text.
+pub const DEAD_ELSE: &str = "unhandled union arm";
+
 #[derive(Clone)]
 pub struct SwitchArm {
     pub test: ArmTest,

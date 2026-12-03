@@ -1647,6 +1647,12 @@ pub struct Checked {
     /// when the body ends, once its linear fields are moved out (user
     /// decision 2026-10-30, replacing `discard`). Keys [type-identity].
     pub discharges: KeyMap<Vec<String>>,
+    /// [fn-recursion-same] [fn-recursion-cycle] Every reachable call (or
+    /// implicit fill) that hands a declared fn the enclosing fn's own
+    /// values: each argument one of its parameters, none `Mut` or
+    /// fn-typed, the fns involved taking no effects. At the call's key,
+    /// whose `decl` is the caller.
+    pub self_calls: KeyMap<SelfCall>,
     /// [backend-core-layers] std's declarations, at their names, that *are*
     /// a primitive the backends spell natively (the pipeline record D3.3(a), (b)):
     /// recomputed every check.
@@ -1979,6 +1985,21 @@ pub struct ImplicitAdapt {
     /// parameter, where the value has effect variables of its own (a lazy
     /// adaptor's `next`); empty when each effect is one.
     pub packs: Vec<usize>,
+}
+
+/// [fn-recursion-same] [fn-recursion-cycle] A call that passes a declared fn
+/// the caller's own values (`Checked::self_calls`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelfCall {
+    /// The fn the values reach: the callee, or the fn an implicit of the
+    /// call is filled with.
+    pub callee: DeclId,
+    /// For each of the callee's parameters (implicits aside), in order, the
+    /// index of the caller's parameter it is given.
+    pub map: Vec<usize>,
+    /// The call reaches the caller itself with its values in place: warned
+    /// at the call [fn-recursion-same].
+    pub same: bool,
 }
 
 /// What a call site puts in an implicit parameter [implicit-resolve].
@@ -3389,6 +3410,9 @@ fn program_checks(program: &Program, symbols: &Symbols<'_>, out: &mut Checked, p
     // (`actor_gates`, `actor_sends`).
     out.parking_handlers = parking_handlers.clone();
     crate::deadlock::check(program, symbols, out);
+    // [fn-recursion-cycle] Cycles of calls that hand each other their own
+    // values, over what the bodies recorded (`self_calls`).
+    crate::recursion::check(program, out);
 }
 
 /// [platform-intrinsic-std-only] `intrinsic` marks a declaration the *compiler*
@@ -4619,6 +4643,12 @@ struct Checker<'p, 'r> {
     /// The fn currently being checked, when it is a top-level `fn` item
     /// (member fns have no key).
     own_fn: Option<DeclId>,
+    /// [fn-recursion-same] The fn item whose body is being checked, beside
+    /// `own_fn`: its parameters are what a call hands back unchanged.
+    own_decl: Option<&'p FnDecl>,
+    /// [fn-recursion-same] The statement being checked follows a diverging
+    /// one in its block or an enclosing one: it never runs.
+    in_dead_code: bool,
     /// [lsp-completion] The body span of the fn whose body is being checked,
     /// recorded with every local it declares so the language server can offer
     /// the locals visible at a cursor inside that body. `None` outside a body.
@@ -5323,6 +5353,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             parking_handlers,
             param_mutations,
             own_fn: None,
+            own_decl: None,
+            in_dead_code: false,
             cur_fn_body: None,
             in_comptime_decl: false,
             in_struct_lit_ty: false,
@@ -5626,6 +5658,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [fate-move-mode] The fn's own effective contract
         // decides whether a parameter root is owned.
         self.own_fn = Some(key);
+        self.own_decl = Some(f);
         self.own_stamp = f.stamped.as_ref();
         self.splice = crate::origin::SpliceScopes::of(self.own_stamp);
         self.site_hidden = match self.own_stamp {
@@ -5725,6 +5758,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.scope = saved_scope;
         self.own_task = None;
         self.own_fn = None;
+        self.own_decl = None;
         self.own_stamp = None;
         self.splice = Default::default();
         self.site_hidden.clear();
@@ -31793,6 +31827,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // `todo!()` — all `Never`-typed) is unreachable. Warn once per block,
         // on that first dead statement; std is exempt, like other smells.
         let mut diverged = false;
+        // [fn-recursion-same] What follows a diverging statement never runs,
+        // to the end of the block (`diverged` resets at its warning).
+        let outer_dead = self.in_dead_code;
+        let mut block_dead = false;
         // [fn-overload-return] R-3: a value branch's tail is where the value
         // goes, so its call may be chosen by the branch's expected type.
         let tail_hint = self.tail_hint.take();
@@ -31803,6 +31841,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.warn(stmt.span(), messages::expr_dead_code_unreachable());
                 diverged = false; // one warning per run of dead code
             }
+            self.in_dead_code = outer_dead || block_dead;
             // [comptime-scope] An unrolled copy or a kept body spliced here
             // is a scope of its own: what it declares ends with it.
             for _ in 0..self.splice.opens(stmt.span()) {
@@ -31823,6 +31862,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.tail_lambda = None;
             if matches!(value, Ty::Never) {
                 diverged = true;
+                block_dead = true;
             }
             // [fate-link] A tail that may hold a projection: its links now,
             // while the block's locals are in scope, for a join (or a block
@@ -31849,6 +31889,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // [ir-analyze] The linear-obligation leak check moved to the IR.
+        self.in_dead_code = outer_dead;
         self.warn_unused_locals();
         self.locals.pop();
         self.effect_env.truncate(effect_depth);
@@ -46436,6 +46477,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let outer = std::mem::replace(&mut self.implicit_sources, sources);
         self.resolve_implicits(decl, best_key, &mut subst, &callee_generics, named, span);
         self.implicit_sources = outer;
+        if let (Some(key), false) = (best_key, stand_in) {
+            self.note_self_call(decl, key, args, named, span);
+        }
         self.call_fixed_params = HashSet::new();
         self.sync_root_bindings(span, &mut subst);
         self.refuse_owned_fn_answers(decl, args, &subst, &callee_generics);
@@ -47956,6 +48000,153 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn record_callee(&mut self, key: Key, callee: Callee) {
         let dot = self.dot_keys.contains(&key);
         self.out.calls.insert(key, Call { callee, dot });
+    }
+
+    /// [fn-recursion-same] [fn-recursion-cycle] A call to the declared fn
+    /// `callee` (`key`), resolved at `span`, in the body of a fn item: when
+    /// it can run and hands `callee` the enclosing fn's own values — every
+    /// argument one of its parameters, as written (an alias, a `copy` or a
+    /// lambda is not seen), none whose type carries `Mut` or is a fn, no
+    /// implicit forwarded or written, and both fns taking no effects — it
+    /// is recorded in `self_calls`. It reaches the enclosing fn itself, as
+    /// the callee or as the fn an implicit of the call is filled with, with
+    /// each parameter in its own place: a warning here, since nothing about
+    /// the call's state has changed and it can never end. Sends, member
+    /// calls and spawns are other callees, and an `iter fn`'s call builds
+    /// a lazy iterator: neither is seen.
+    fn note_self_call(&mut self, callee: &'p FnDecl, key: DeclId, args: &[&'p Expr], named: &'p [ast::NamedArg], span: Span) {
+        let (Some(own), Some(own_decl)) = (self.own_fn, self.own_decl) else { return };
+        if self.in_dead_code || self.in_lambda() || own_decl.is_iter || own_decl.is_send || callee.is_iter || callee.is_send {
+            return;
+        }
+        // [fn-recursion-same] Q13: an implicit forwarded or written at the
+        // call is a fn value, which may carry state of its own.
+        let at = self.key(span);
+        let fills: Vec<DeclId> = match self.out.implicit_args.get(&at) {
+            Some(filled) => {
+                let mut fills = Vec::new();
+                for arg in filled {
+                    match arg {
+                        ImplicitArg::Resolved { key, .. } => fills.push(*key),
+                        ImplicitArg::Forwarded { .. } | ImplicitArg::Given { .. } => return,
+                        _ => {}
+                    }
+                }
+                fills
+            }
+            None => Vec::new(),
+        };
+        let reached = if key == own {
+            Some(own)
+        } else {
+            fills.iter().copied().find(|f| *f == own)
+        };
+        if reached.is_none() && callee.params.iter().any(|p| p.implicit) {
+            return;
+        }
+        let own_params: Vec<&ast::Param> = own_decl.params.iter().filter(|p| !p.implicit).collect();
+        let takes: Vec<&ast::Param> = callee.params.iter().filter(|p| !p.implicit).collect();
+        if takes.iter().chain(&own_params).any(|p| p.variadic) || args.len() > takes.len() {
+            return;
+        }
+        if named.iter().any(|a| !takes.iter().any(|p| p.name.name == a.name.name)) {
+            return;
+        }
+        let mut map = Vec::with_capacity(takes.len());
+        for (j, p) in takes.iter().enumerate() {
+            let value = match args.get(j) {
+                Some(a) => *a,
+                None => match named.iter().find(|a| a.name.name == p.name.name) {
+                    Some(a) => &a.value,
+                    // A default is not the caller's value.
+                    None => return,
+                },
+            };
+            let Expr::Ident(id) = value else { return };
+            let Some(local) = self.lookup(&id.name) else { return };
+            if !local.is_param || self.may_hold_state(&local.declared) {
+                return;
+            }
+            let Some(k) = own_params.iter().position(|q| q.name.span == local.decl_span) else { return };
+            map.push(k);
+        }
+        let pure = |d: DeclId| self.out.effects_taken.get(&Key::name_of(d)).is_some_and(|e| e.is_empty());
+        if !pure(own) || !pure(key) {
+            return;
+        }
+        let same = reached.is_some() && map.len() == own_params.len() && map.iter().enumerate().all(|(i, k)| i == *k);
+        if same {
+            // [comptime-instantiate] In a stamp, the arm the copy is for has
+            // no function of its own: the call came back to the stamp.
+            let arm = match (self.own_stamp, args.first()) {
+                (Some(_), Some(Expr::Ident(id))) => self
+                    .lookup(&id.name)
+                    .filter(|l| l.narrowed != l.declared)
+                    .map(|l| format!("; `{}` has no `{}` of its own", l.narrowed, own_decl.name.name)),
+                _ => None,
+            };
+            let through = (key != own).then(|| callee.name.name.clone());
+            let shown = match &self.for_site {
+                Some(site) if site.at == span => site.loc,
+                _ => span,
+            };
+            self.warn(shown, messages::fn_recursion_same_same_values(&own_decl.name.name, through.as_deref(), arm.as_deref().unwrap_or("")));
+        } else if key == own || reached.is_some() {
+            return;
+        }
+        self.out.self_calls.insert(at, SelfCall { callee: reached.unwrap_or(key), map, same });
+    }
+
+    /// [fn-recursion-same] Whether a value of `ty` may be a different state
+    /// though it is the same value: anything in it `Mut` or a fn (which may
+    /// capture state of its own), at any depth — a tuple's element, a
+    /// union's arm, a type argument, a struct's declared field (a `Mut`
+    /// field stays writable inside a read-only value
+    /// [struct-field-canbe-mut]).
+    fn may_hold_state(&self, ty: &Ty) -> bool {
+        self.holds_state(ty, &mut Vec::new())
+    }
+
+    fn holds_state(&self, ty: &Ty, seen: &mut Vec<String>) -> bool {
+        match ty {
+            Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || self.holds_state(base, seen),
+            Ty::Fn { .. } | Ty::FnName(_) => true,
+            Ty::Union(tys) | Ty::Tuple(tys) => tys.iter().any(|t| self.holds_state(t, seen)),
+            Ty::Array(e) => self.holds_state(e, seen),
+            Ty::Named { name, args, .. } => {
+                args.iter().any(|a| self.holds_state(a, seen)) || self.struct_holds_state(name, seen)
+            }
+            _ => false,
+        }
+    }
+
+    /// [fn-recursion-same] A struct's declared fields, as written: a field
+    /// with no written type may be anything.
+    fn struct_holds_state(&self, name: &str, seen: &mut Vec<String>) -> bool {
+        if seen.iter().any(|s| s == name) {
+            return false;
+        }
+        seen.push(name.to_string());
+        let Some(decl) = self.symbols.structs.get(name) else { return false };
+        decl.fields.iter().any(|f| f.ty.as_ref().is_none_or(|t| self.written_holds_state(t, seen)))
+    }
+
+    fn written_holds_state(&self, t: &ast::Type, seen: &mut Vec<String>) -> bool {
+        let muts = |qs: &[ast::TypeRef]| qs.iter().any(|q| q.name.name == "Mut");
+        match t {
+            ast::Type::Named { qualifiers, base } => {
+                muts(qualifiers)
+                    || base.args.iter().any(|a| self.written_holds_state(a, seen))
+                    || self.struct_holds_state(&base.name.name, seen)
+            }
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => muts(qualifiers) || self.written_holds_state(base, seen),
+            ast::Type::Union { arms: ts, .. } | ast::Type::Tuple { elems: ts, .. } => ts.iter().any(|a| self.written_holds_state(a, seen)),
+            ast::Type::Spread { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } => {
+                self.written_holds_state(inner, seen)
+            }
+            ast::Type::Fn { .. } => true,
+            ast::Type::Literal { .. } => false,
+        }
     }
 
     /// [effect-member-call] A call whose selection chose an effect's member

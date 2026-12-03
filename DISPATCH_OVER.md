@@ -1789,7 +1789,7 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
 | 2 nullable-narrowing-kotlin | done; also a union into its own optional on Rust (`coerce_repr` `WrapOption`), `?.` on a narrowed wider union, Kotlin fn values over a union parameter (`[kt-fn-value-adapt]`) | 259057be |
 | 3 optional-pair-equality | **stopped for the user** (stop rule: the fix changes `[type-union-spread]`); question Q14 of section 24; parked, the other packages proceed (none depends on its answer); investigation in `notes/DO-3.md` | |
 | 4 union-placement-rule | done; seven refused programs rewritten (not four); the `by auto` refusal sits in `unique_shape` (stamps are fns before resolve); open Rust defect: a fn value over `A \| B` into a `B \| A` slot (ROADMAP §0ch) | 9b4de42c |
-| 5 arm-identity-and-anonymous-stamps | not started | |
+| 5 arm-identity-and-anonymous-stamps | done; the order check is in `comptime.rs` `Stamper::stamp_into`; `Arm.type_hash`; `fn-by:union-order`, `fn-by:generic-union` | 2b4c0a28 |
 | 6 over-syntax | not started | |
 | 7 over-checker | not started | |
 | 8 over-lowering | not started | |

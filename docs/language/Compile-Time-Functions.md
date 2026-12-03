@@ -154,13 +154,24 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
   where the function is declared, and a type parameter has none.
 - **Only your arms.** `by auto` on a union with an arm declared in another
   file is refused, as an operator over it would be.
-- *(new)* **A warning when a stamp reaches itself**: an arm with no function of its
+- **A warning when a stamp reaches itself**: an arm with no function of its
   own makes the template's call at that arm reach the stamp itself, with the
-  same values. The compiler warns where the function is stamped, naming the
-  arm (``in `eq` from `auto` for `U`'s arm `A`: this call reaches `eq` itself
-  with the same values; `A` has no `eq` of its own``). A recursive struct
-  (`struct Tree { kids: List<Tree> } : Eq<self> by auto`) calls itself on its
-  field's elements, and is not warned about.
+  same values, so the call would never end. Resolution is unchanged, so the
+  program still compiles: the compiler warns at the arm, where the stamp's
+  errors land (``in `eq` from `auto` for …: this call reaches `eq` itself
+  with the same values, so if it is reached it never ends; `A` has no `eq` of
+  its own``). Give the arm its function, or stamp it too:
+
+  ```salvo
+  struct A { v: Int }
+  struct B : Eq<self> by auto { w: Int }
+  type U = A | B : Eq<self> by auto     // warns at `A`, which has no `eq`
+  ```
+
+  A recursive struct (`struct Tree : Eq<self> by auto { kids: List<Tree> }`)
+  calls itself on its field's elements, which are other values, and is not
+  warned about. The same warnings cover written functions
+  ([Functions](Functions.md#calls-that-never-end)).
 
 **One function at a time.** `by` also works on one function, keeping its full
 signature, which is how a type mixes stamped and hand-written members. Here
