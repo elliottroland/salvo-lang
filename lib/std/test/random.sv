@@ -548,10 +548,12 @@ export comptime fn gen<T is Struct>() [] -> Gen<T> {
     } }
 }
 
-// The generator of a named union, from its arms' own: an arm chosen evenly,
-// then drawn by [draw] at its type. `None` for a `None` arm. The first arm
-// for a zero draw, and more and more often the deeper the value is nested,
-// so a recursive type whose first arm is its base case stays finite.
+// The generator of a union, from its arms' own: an arm chosen evenly among
+// the arms as spelled where it is stamped (a named union among them spelled
+// out in place), then drawn by [draw] at its type. `None` for a `None` arm.
+// The first arm for a zero draw, and more and more often the deeper the
+// value is nested, so a recursive type whose first arm is its base case
+// stays finite.
 // @compilerrules [prop-derive, fn-by]
 export comptime fn gen<T is Union>() [] -> Gen<T> {
     return Gen<T> { run: (rng: Mut Rng) -> {

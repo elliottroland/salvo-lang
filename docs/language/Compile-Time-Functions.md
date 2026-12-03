@@ -135,8 +135,7 @@ in an arm is handled by that arm's own one (see [Unions](#unions)). A free union
 own; a comptime fn over a struct that holds one reaches its arms through the
 field (below).
 
-*(new)* What a stamp at a union sees, as it will be
-([Unions](Unions.md#stamping-at-a-union)):
+What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
 
 - **The order spelled at the stamp site.** A comptime fn sees the union's
   arms in the order they are spelled where it is stamped, for a named union
@@ -149,11 +148,13 @@ field (below).
   out in place, in its own order: `Json | Str` is stamped as `Num | Txt |
   Nul | Str`.
 - **A union written out** can be stamped at, with no alias (`fn key_eq(a:
-  Json | Str, b: Json | Str) -> Bool by eq@auto`): `Union.name` is a `Str?`,
-  `None` for it.
+  Json | Str, b: Json | Str) -> Bool by eq@auto`, or `Point?`): `Union.name`
+  is a `Str?`, `None` for it. One that mentions the declaration's own type
+  parameters (`fn f<V>(a: V | Int) … by …`) is refused: its arms are read
+  where the function is declared, and a type parameter has none.
 - **Only your arms.** `by auto` on a union with an arm declared in another
   file is refused, as an operator over it would be.
-- **A warning when a stamp reaches itself**: an arm with no function of its
+- *(new)* **A warning when a stamp reaches itself**: an arm with no function of its
   own makes the template's call at that arm reach the stamp itself, with the
   same values. The compiler warns where the function is stamped, naming the
   arm (``in `eq` from `auto` for `U`'s arm `A`: this call reaches `eq` itself
@@ -590,10 +591,13 @@ export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
 }
 ```
 
-`T.arms` walks them as a sequence, and `arm.index` is the arm's declared
-position, which is how the union `cmp` orders across arms (*(new)* the
-position as spelled where the union is stamped, its named unions flattened;
-`eq` and `hash` compare an arm's type instead, so they do not depend on it).
+`T.arms` walks them as a sequence, and `arm.index` is the arm's position as
+the union is spelled where it is stamped, its named unions flattened, which is
+how the union `cmp` orders across arms. `eq` and `hash` tell arms apart by
+type instead, so they do not depend on it: each arm is walked once, so the same
+position is the same type, and `arm.type_hash` is a `Long` constant of the
+arm's type, the same wherever that type is an arm, which the union `hash`
+mixes in.
 A union field of a struct is reached the same way, through `value.[field]`.
 
 **Building an arm.** In the copy for each arm, a struct arm is a struct

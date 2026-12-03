@@ -2003,7 +2003,21 @@ messages! {
     /// A `fn … by` whose first parameter names no struct or union.
     fn_by_first_param_not_target = "fn-by:first-param-not-target" (name: &str) => format!(
         "`fn {name}` is stamped at the type of its first parameter, which has to be a \
-         struct, a declared union type or a tuple"
+         struct, a union or a tuple"
+    );
+    /// [comptime-union-anonymous] A `fn … by` at a union written out over one
+    /// of the declaration's type parameters.
+    fn_by_generic_union = "fn-by:generic-union" (name: &str, target: &str, param: &str) => format!(
+        "`fn {name}` is stamped at `{target}`, which mentions its type parameter `{param}`: \
+         a stamp at a union written out reads its arms where it is declared, and is not \
+         supported over a type parameter yet; write the function by hand"
+    );
+    /// [comptime-union-order] A stamped declaration that spells the union it is
+    /// stamped at twice, differently.
+    fn_by_union_order = "fn-by:union-order" (what: &str, place: &str, declared: &str, stamped: &str) => format!(
+        "{what} spells its union `{stamped}` as `{declared}` at {place}: a stamp sees a \
+         union's arms in the order they are spelled, so every place it is spelled must \
+         spell the same arms in the same order"
     );
     /// A `fn … by` stamped at a type that is opaque here.
     fn_by_opaque_target = "fn-by:opaque-target" (name: &str, target: &str) => format!(

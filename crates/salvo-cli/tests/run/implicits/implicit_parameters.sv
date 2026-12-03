@@ -313,7 +313,8 @@ fn main() [use] {
     println("${to_str(a)} ${to_str(b)} ${to_str(c)}")
     println("union cmp: ${cmp(a, b)} ${cmp(b, a)} ${cmp(a, a)} ${cmp(c, a)}")
     println("union eq: ${eq(a, b)} ${eq(a, Manual { note: "m" })} ${eq(c, c)}")
-    println("union hash: ${hash(a) == hash(Manual { note: "m" })}")
+    let m: Source = Manual { note: "m" }
+    println("union hash: ${hash(a) == hash(m)}")
     println("${Imported2 { feed: "x", n: 1 }}")
     println("reading: ${hash(Reading { sensor: "s", value: 1 }) == hash(Reading { sensor: "s", value: 1 })}")
 }

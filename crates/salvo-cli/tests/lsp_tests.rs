@@ -4623,7 +4623,7 @@ fn comptime_bodies_hover_from_the_models_declarations() {
     let value = hover_at(&mut lsp, "T is Struct", 0, 7);
     assert!(value.contains("struct Struct") && value.contains("A struct type"), "{value}");
     let value = hover_at(&mut lsp, "is Union", 0, 4);
-    assert!(value.contains("Union") && value.contains("named union type"), "{value}");
+    assert!(value.contains("Union") && value.contains("A union type"), "{value}");
     let value = hover_at(&mut lsp, "is Opaque", 0, 4);
     assert!(value.contains("Opaque"), "{value}");
     // The binder and a call with a selector.

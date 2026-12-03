@@ -8592,7 +8592,8 @@ Conventions:
   property-test record §6.2): each kind's template of the name is tried, its
   parameters and then its return type matched structurally against the
   declaration's (`bound_match`), and the type found must be a struct, a
-  declared union or a tuple of that kind [comptime-tuple] — so `fn gen() -> Gen<Point> by random`
+  union (declared, or written out [comptime-union-anonymous]) or a tuple of
+  that kind [comptime-tuple] — so `fn gen() -> Gen<Point> by random`
   against `gen<T is Struct>() -> Gen<T>` stamps at `Point`. When nothing
   matches, the **first parameter's** type, which was the whole rule until
   then and what every template with `T` first still gives. The written
@@ -8728,7 +8729,7 @@ Conventions:
 
   ```
   comptime struct Struct  { name: Str, fields: List<Field>, mutable: Bool, docs: Str? }
-  comptime struct Union   { name: Str, arms: List<Arm>, docs: Str? }
+  comptime struct Union   { name: Str?, arms: List<Arm>, docs: Str? }
   comptime struct Tuple   { elems: List<Type>, indices: List<Index> }
   comptime struct FnType  {}
   comptime struct Basic   { name: Str }      // declared `intrinsic type`
@@ -8740,13 +8741,15 @@ Conventions:
   comptime struct Field { name: Str, type: Type, index: Int, first: Bool, last: Bool,
                           default: Value?, docs: Str? }
   comptime struct Arm   { name: Str, type: Type, index: Int, first: Bool, last: Bool,
-                          docs: Str? }
+                          docs: Str?, type_hash: Long }
   comptime struct Index { index: Int, first: Bool, last: Bool, type: Type }
   ```
 
   Inside a body the bound `T` is a `Struct`, `Union` or `Tuple` by its bound,
-  `T.fields` / `T.arms` / `T.indices` [comptime-tuple] the sequence a `[for …]` walks (arms in declaration order, `None`
-  included [type-union-arm-identity]), `T.name` and `T.mutable` its projections; a
+  `T.fields` / `T.arms` / `T.indices` [comptime-tuple] the sequence a `[for …]` walks (arms as spelled where the fn is stamped, a
+  named union among them spelled out in place [comptime-union-flat], `None`
+  included), `T.name` and `T.mutable` its projections (`T.name` is `None` for a
+  union written out [comptime-union-anonymous]); a
   binder is a `Field` or `Arm` with its five projections; `field.type` is
   spliced **as a type** wherever one is written inside the body, in brackets
   (`[field.type]`, [comptime-inline]), `field.type.kind`
@@ -8814,6 +8817,47 @@ Conventions:
   expansion names it per copy; the checker sees the ordinary call.
   * Several qualifiers on one arm call the fn named for the run
     (`A_B(value)`), which exists only where someone declared it.
+* [comptime-union-flat] **A stamp sees a union as it is spelled where it is
+  stamped, flattened** (user decisions 2026-11-29):
+  `T.arms` and a `[when value]` dispatch walk the arms in the order the stamp
+  site spells them, for a named union (`type Source = Manual | Imported :
+  Ordered<self> by auto`, its declared order) and a union written out (`fn
+  cmp(a: Imported | Manual, b: Imported | Manual) -> Int by auto`) alike, so
+  `arm.index` is that position and the structural `cmp` orders different arms
+  by it. A named union among the arms (with no qualifiers or type arguments)
+  is spelled out in place, in its own declared order: `type Key = Json | Str`
+  stamps as `Num | Txt | Nul | Str`, each arm calling its own function, and
+  `Json`'s own `eq` is never called (the non-flattened identity is written by
+  hand, with `over`). An arm spelled twice is walked once, where it is first
+  spelled. `World::flat_arms` in `comptime.rs`; the checker's own view of the
+  union is unchanged [type-union-arm-identity].
+* [comptime-union-order] **A stamped declaration spells its union one way**:
+  every parameter and the return type that the template's bound union takes
+  must spell the same flattened arms in the same order as the type stamped
+  at, else `fn-by:union-order` names both spellings. A named union and its
+  arms written out in its order are one spelling (`fn f(a: Source, b: Manual
+  | Imported)` is accepted). Checked with the rest of the signature in
+  `Stamper::stamp_into`, before the body is expanded.
+* [comptime-union-identity] **The union `eq` and `hash` tell arms apart by
+  type, not by position**: two values are in the same arm when the arm is the
+  same type (within one stamp each arm is spelled once, so the same position
+  is the same type), and `hash` mixes `arm.type_hash`, a `Long` constant the
+  compiler derives from the arm's type (an FNV-1a hash, kept non-negative, of
+  its declaring module and declared name for a named type, a renamed import
+  and an alias read as what they name, and of its text with aliases expanded
+  otherwise), in place of the position. So `Str | Int` and
+  `Int | Str` stamps compare and hash alike. Where arms overlap (`"a" | Str`)
+  the first arm spelled that holds a value takes it, so there the order still
+  decides the arm. Hash values changed with this rule; they are unspecified
+  [cmp-hash-values].
+* [comptime-union-anonymous] **A union written out can be stamped at**: `fn
+  key_eq(a: Json | Str, b: Json | Str) -> Bool by eq@auto`, and `Point?` (the
+  union `Point | None`), are union targets with no name: `T is Union` matches
+  them, and `T.name` is `None` in a head and in a body (`Union.name` is a
+  `Str?`). A union written out that mentions one of the declaration's type
+  parameters is refused (`fn-by:generic-union`): its arms would be read at no
+  instance. The placement rule still decides who may stamp an operator name
+  there [union-arm-home].
 * [comptime-literals] **`[for lit in X.literals]` walks a literal union's
   members** (the CLI design record X3, Q8; built 2026-10-20): `X` is a binder's type
   (`field.type`), the bound `T`, or a named alias (`Level`). The members are

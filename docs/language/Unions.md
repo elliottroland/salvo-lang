@@ -602,21 +602,24 @@ fn key_eq(a: Key, b: Key) -> Bool by eq@auto
 fn key_hash(value: Key) -> Long by hash@auto
 ```
 
-The parameters keep the template's names (`a` and `b`, `value`). As the stamps will be *(new)*:
+The parameters keep the template's names (`a` and `b`, `value`). What a stamp sees:
 
 - **A union written out can be stamped at**, with no alias: `fn key_eq(a: Json | Str, b: Json | Str) ->
   Bool by eq@auto`. In the template, the [`Union`](../../lib/std/core/comptime.sv#struct-union) kind's
-  `name` is a `Str?`, `None` for a union written out, and `T is Union` matches both.
+  `name` is a `Str?`, `None` for a union written out, and `T is Union` matches both. A union written
+  out over the declaration's own type parameters is not stamped at yet.
 - **A stamp sees the union in the order it is spelled where it is stamped**, for a named union and a
   union written out alike. So `cmp`, which orders values of different arms by their position, orders
   `Manual | Imported` with `Manual` first. A stamped declaration that spells one union twice (`a`, `b`,
   a return type) must spell it the same way, arms in the same order, or the error names both spellings.
 - **A stamp flattens**: a named union inside the one stamped at is spelled out in its own order, so
   `Json | Str` stamps as `Num | Txt | Nul | Str`, and each of those arms compares with its own `eq`.
-  `Json`'s `eq` is not called; where you want it to decide for the `Json` arms, write the function with
-  `over Json | *` instead.
+  `Json`'s `eq` is not called; where you want it to decide for the `Json` arms, *(new)* write the
+  function with `over Json | *` instead.
 - **`eq` and `hash` identify an arm by its type, not its position**, so `Str | Int` and `Int | Str`
   compare and hash alike (hash values are unspecified, so this changes nothing a program may rely on).
+  Where arms overlap (`"a" | Str`), a value is taken by the first arm spelled that holds it, so there
+  the order still decides which arm, and which hash, a value gets.
 - **The arms must be yours**: `by auto` on a union with an arm declared elsewhere (`type Key = Json |
   Str : Hashed<self> by auto`) is refused, as an operator over it would be. Stamp under a name of your
   own and pass it, as above.

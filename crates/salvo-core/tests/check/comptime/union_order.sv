@@ -1,0 +1,39 @@
+// [comptime-union-order] A stamp sees a union in the order it is spelled, so
+// a stamped declaration that spells the union twice must spell the same arms
+// in the same order each time: a parameter or the return type spelled
+// otherwise is refused, naming both spellings. A named union and its arms
+// written out in its order are one spelling.
+struct Manual : Ordered<self> by auto { note: Str }
+struct Imported : Ordered<self> by auto { feed: Str }
+struct Extra : Ordered<self> by auto { x: Int }
+type Source = Manual | Imported
+type Wide = Source | Extra
+
+fn same(a: Manual | Imported, b: Manual | Imported) [] -> Int => a, b by cmp@auto
+fn named_and_written(a: Source, b: Manual | Imported) [] -> Int => a, b by cmp@auto
+fn flattened(a: Wide, b: Manual | Imported | Extra) [] -> Int => a, b by cmp@auto
+
+//~ error[fn-by:union-order]
+fn swapped(a: Manual | Imported, b: Imported | Manual) [] -> Int => a, b by cmp@auto
+//~ error[fn-by:union-order]
+fn other_arms(a: Manual | Imported, b: Manual | Extra) [] -> Int => a, b by cmp@auto
+//~ error[fn-by:union-order]
+fn named_swapped(a: Source, b: Imported | Manual) [] -> Int => a, b by cmp@auto
+
+comptime fn pick<T is Union>(a: T, b: T) [] -> T => !a, !b {
+    return a
+}
+
+fn picked(a: Manual | Imported, b: Manual | Imported) [] -> Manual | Imported => !a, !b by pick
+//~ error[fn-by:union-order]
+fn picked_swapped(a: Manual | Imported, b: Manual | Imported) [] -> Imported | Manual => !a, !b by pick
+
+// A union the template's `T` does not stand for is compared as any other
+// type: written otherwise, it is the parameter's type that is wrong.
+comptime fn tagged<T is Union>(value: T, extra: Int | Str) [] -> Int => value, extra {
+    return 0
+}
+
+fn tag_ok(value: Source, extra: Int | Str) [] -> Int => value, extra by tagged
+//~ error[fn-by:param-type]
+fn tag_swapped(value: Source, extra: Str | Int) [] -> Int => value, extra by tagged

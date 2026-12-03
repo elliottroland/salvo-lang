@@ -633,7 +633,8 @@ salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 DISPATCH_OVER.md is the working document: the design (Part A), the plan and its packages (Part B), and
 its section 23 is the live status. It builds `over` (with named part lists and the `f over P`
 function-value form), the per-arm placement rule for operators on unions (built: package 4,
-[union-arm-home]), order-independent arm identity and stamps at an anonymous union, warnings for
+[union-arm-home]), order-independent arm identity and stamps at an anonymous union (built: package 5,
+[comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for
 possible infinite recursion, and three defects. `docs/language/Unions.md` describes the result, with
 *(new)* on what is not built yet.
 
@@ -657,6 +658,12 @@ possible infinite recursion, and three defects. `docs/language/Unions.md` descri
   `eq`, the old fallback, is a candidate nowhere now). Repro: drop `export fn eq(a: Json, b: Json)`
   from case `refused_where_an_arm_is_another_files` of `tests/check/unique_shape/union_homes.sv`.
   Fix: skip the body of a stamp `unique_shape` refused, as the checker skips a refused fn's uses.
+
+**Left by the stamps at a union** (package 5, 2026-12-03):
+- **A union written out over the declaration's own type parameter is not a stamp target**: `fn f<V>(a:
+  V | Int, b: V | Int) -> Int by cmp@auto` is refused (`fn-by:generic-union`). Supporting it needs what a
+  generic struct target has ([comptime-generic]): the implicits the copies call at `V`, written in the
+  declaration. Repro: `tests/check/comptime/union_name.sv`, `over_generic`.
 
 **Parked, not built by that work** (decided in the earlier union design, kept with its full text in
 DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where

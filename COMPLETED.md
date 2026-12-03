@@ -162,6 +162,59 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-03 — A stamp sees a union as spelled, flattened, and tells its arms apart by type (DISPATCH_OVER.md package 5; [comptime-union-flat] [comptime-union-order] [comptime-union-identity] [comptime-union-anonymous])
+
+**What was decided** (the user, 2026-11-29, DISPATCH_OVER.md sections 8 and 24, decisions 1 and 3). A
+comptime fn stamped at a union sees its arms in the order spelled at the stamp site, for a named union
+and a union written out alike, so `cmp` orders different arms by that position; a named union among
+the arms is spelled out in place in its own declared order (stamps flatten: `type Key = Json | Str`
+stamps as `Num | Txt | Nul | Str`, and `Json`'s own `eq` is never called); `eq` and `hash` tell arms
+apart by type, not position; a stamped declaration that spells its union twice must spell it the same
+way (`fn-by:union-order`); and a union written out is a target (`Union.name: Str?`, `None` for it).
+
+**What it took.** All in the comptime expansion (`comptime.rs`), which runs before resolution: the
+plan put the order check in `check.rs`'s `fn_by_*` validation, but the fn-by signature check is
+`Stamper::stamp_into`'s. `World::flat_arms` (spelled order, bare union aliases expanded, each arm once
+by `arm_identity`: a bare name by the declaration it names where it is written, anything else by its
+normalized text) feeds `arms_of_type`, so `T.arms`, `field.type.arms`, `X.literals` and `[when value]`
+all flatten; `peel` and `generic_needs` keep `arms_of`. `target_of_type` accepts a written union or
+optional (`Target::anonymous`), which also lets a comptime call stamp at one; `T.name` is `None` there
+in a head and in a body. `Arm.type_hash: Long`, new in `std.core.comptime`, is an FNV-1a hash, kept
+non-negative, of the arm's identity (a named type's declaring module and name, so a renamed import
+hashes as what it renames; otherwise its text with aliases expanded), and `std.core.auto`'s union `hash` mixes it where it
+mixed `arm.index`; its `eq` keeps comparing positions, which within one stamp is type identity since
+each arm is walked once (no comptime type equality was added). `union_spelling` compares flattened
+arm identities at a parameter or return type where the template has its bound `T` itself, so a
+named union and its arms written out in order are one spelling, and any other union mismatch stays
+`fn-by:param-type`. A union written out that mentions the declaration's own type parameters is
+refused, `fn-by:generic-union` (ROADMAP §0ch).
+
+**What fell out.** The reviewer found that flattening another file's named union put that file's arm
+names into the stamping file's scope (`is Num` read where the function is stamped, unknown there, or
+a local `Num` of the same name): a `[when value]` arm's check is now retagged as a splice of the file
+the arm is written in (`Expander::splice_ref`), as `[field.type]` splices always were, which also fixes
+a named target declared in another file. Hash values of every stamped union hash changed (none is
+printed, [cmp-hash-values]); run data `implicits/implicit_parameters.sv` compared a `Source`'s hash
+with its `Manual` arm's own `hash`, equal only because the first arm's position, 0, mixed to nothing
+(`0 * 31 + h`), and now compares two `Source` values. `std.test.random`'s union `gen` now draws evenly over the flattened arms,
+and `[for lit in X.literals]` over `Level | "mid"` walks `Level`'s literals too. Where arms overlap
+(`"a" | Str`) the first spelled arm takes a value, so there order still decides which arm a value
+hashes as. No checked-in generated code stamps a union, so std, the examples and modules/aws emit as
+before.
+
+**Tests.** Run data `comptime/union_identity.sv` (both backends: `cmp` at `Manual | Imported` and
+`Imported | Manual` orders opposite ways and `Source` keeps its order; `Str | Int` and `Int | Str`
+stamps hash alike; `Key = Json | Str`, the flat spelling and the anonymous `Json | Str` stamp give a set
+of 3; `T.name` in a head and a body; `Point?`, a literal alias component and a comptime call at a
+union written out; a component from another file beside a same-named local struct, and the same
+type under a renamed import hashing alike). Check data
+`comptime/union_name.sv` (`[if T.name !is None]`, `fn-by:generic-union`) and `comptime/union_order.sv`
+(swapped arms, other arms, a named union against its arms swapped, a swapped return type, refused; a
+named union against its arms in order, a flattened component, accepted; a non-bound union parameter
+stays `fn-by:param-type`). Warm `cargo nextest run --no-fail-fast`: 835 tests (the new cases are data in existing
+areas), 835 green, 3m12 wall (190s of tests) at load average ~130–290, over the ~1m30 budget; the run
+before it, the first after the std edit, took 3m54 and found the `implicit_parameters.sv` case.
+
 ### 2026-12-02 — An operator on a union is declared only where every arm is defined (DISPATCH_OVER.md package 4; [union-arm-home] [op-unique-shape])
 
 **What was decided** (the user, 2026-11-29, DISPATCH_OVER.md section 7). A unique shape (`eq`, `cmp`,
@@ -58394,7 +58447,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 835 under `cargo nextest` on 2026-12-02, after DISPATCH_OVER.md package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 835 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -59706,6 +59759,13 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A struct named `Other` is not an arm in an `is` test** (2026-12-03, DISPATCH_OVER.md package 5): `is
+  Other` is the open-set word of a literal union, so a stamped `when` over a union with a struct `Other`
+  reports a dead branch and a missing arm. Name test structs otherwise.
+- **A type a stamp puts in its copy is read where it was written** (2026-12-03, package 5): anything
+  taken from another file's declaration (a field's type, a flattened union's arms) has to be retagged as a
+  splice of that file (`Expander::splice`, `splice_ref`), not as a made node, which resolves in the
+  stamping file's scope and finds nothing there, or a different type of the same name.
 - **A `by` clause's stamps are already fns at resolution** (2026-12-02, DISPATCH_OVER.md package 4): the
   comptime expansion runs before `resolve`, so `unique_shape::check_program` sees a clause's members as
   `Item::Fn`s (named at the `by` site) and checks them like written ones. A rule about what a stamp may
