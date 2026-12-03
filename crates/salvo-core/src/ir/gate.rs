@@ -281,12 +281,19 @@ impl<'g> Checkable<'g> {
 
     /// Whether the flow and linear checks run on `decl`.
     pub fn check(&self, decl: &Decl) -> bool {
+        let addr = self.addr(decl.id());
+        // A declaration the builder could not build whole (a construct it
+        // refuses, such as an `over` call before its lowering) has no IR to
+        // check: what a check found of the part built would be wrong.
+        if addr.is_some_and(|a| self.failed.contains(&a)) {
+            return false;
+        }
         // A program with no errors checks everything, as before gating.
         if self.gate.is_clean() {
             return true;
         }
-        let Some((file, item)) = self.addr(decl.id()) else { return true };
-        if self.gate.body_broken(file, item) || self.failed.contains(&(file, item)) {
+        let Some((file, item)) = addr else { return true };
+        if self.gate.body_broken(file, item) {
             return false;
         }
         let ok = std::cell::Cell::new(true);

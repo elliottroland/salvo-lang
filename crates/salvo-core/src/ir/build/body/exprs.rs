@@ -561,10 +561,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::If { branches, else_block, .. } => self.if_expr(branches, else_block.as_ref(), span, true),
             AExpr::When { binding, subject, branches, origin, .. } => self.when_expr(binding.as_ref(), subject, branches, *origin, span, true),
             AExpr::WhenCond { branches, else_block, .. } => self.when_cond_expr(branches, Some(else_block), span, true),
-            // [call-over] Never reached: the checker refuses every `over`
-            // call until its expansion is built.
+            // [call-over] The expansion is checked, not yet lowered.
             AExpr::Over { .. } => {
-                self.error(span, messages::call_over_unchecked());
+                self.error(span, messages::call_over_unlowered());
                 unsupported(Ty::Unknown, span, "over call")
             }
             AExpr::While { cond, body, else_block, .. } => {

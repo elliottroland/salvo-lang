@@ -368,7 +368,9 @@ anyway.
 Specificity can never exceed what the caller knows: a value whose type is
 `Int | Str` does not fit `f(Int)` at all, and once narrowed with `is`, it
 does. (With an `f(Str)` as well, the call is run on each arm instead: see
-[a call over a union's arms](Unions.md#calling-a-function-with-a-union).)
+[a call over a union's arms](Unions.md#calling-a-function-with-a-union). To
+say yourself how the union is split, write the call with an
+[`over` clause](Unions.md#carving-a-union-over-new), `f(u) over Int | Str`.)
 
 A candidate wins only by being at least as specific in *every* argument and
 more specific in at least one. Nothing else takes part (not effects, not

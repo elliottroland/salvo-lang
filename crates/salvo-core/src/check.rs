@@ -19,6 +19,8 @@
 //! cascading errors. Hard errors are reserved for union/`when` misuse,
 //! shadowing, widening assignments, and unresolvable overloads.
 
+mod over;
+
 use std::collections::{HashMap, HashSet};
 
 use salvo_syntax::ast::{self, *};
@@ -643,6 +645,36 @@ impl CallArms {
     /// The `when` the node `e` (the one this row is at) stands for.
     pub fn when_of(&self, e: &Expr) -> Option<Expr> {
         salvo_syntax::desugar::dispatch_when(e, self.operand as usize, self.arms as u32, self.first as u32, self.binds)
+    }
+}
+
+/// [call-over-cells] An `over` call's expansion: its leaves (copies `first`
+/// to `first + leaves - 1`, in chain order), the operands each leaf tests
+/// (`desugar::over_operands`' indices), the one operand bound to a name
+/// before the chain (a computed subject), and whether the chain's `else`
+/// is a trap that cannot run (no `else` written and no cell left over).
+/// `cells` holds, per leaf and per tested operand, the arms its test
+/// selects. `desugar::over_when` is the expansion it stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OverPlan {
+    pub first: u8,
+    pub leaves: u8,
+    pub tested: Vec<u8>,
+    pub bound: Option<u8>,
+    pub trap: bool,
+    pub cells: Vec<Vec<Vec<Ty>>>,
+}
+
+impl OverPlan {
+    /// The expansion the `over` node `e` (the one this row is at) stands for.
+    pub fn when_of(&self, e: &Expr) -> Option<Expr> {
+        let tested: Vec<usize> = self.tested.iter().map(|&i| i as usize).collect();
+        salvo_syntax::desugar::over_when(e, self.first as u32, self.leaves as u32, &tested, self.bound.map(|b| b as usize), self.trap)
+    }
+
+    /// The highest copy number the expansion uses.
+    pub fn last_copy(&self) -> u32 {
+        self.first as u32 + self.leaves as u32 - 1
     }
 }
 
@@ -1384,6 +1416,11 @@ pub struct Checked {
     /// facts are keyed by the copy's nodes and its arm test is at its
     /// branch. Absent where the node takes its operands as they are.
     pub call_arms: KeyMap<CallArms>,
+    /// [call-over-cells] For each `over` call (keyed by the `Expr::Over`
+    /// node): the leaves of its condition chain, as `desugar::over_when`
+    /// builds them. Each leaf's call is keyed by its copy, each hole test by
+    /// its own node.
+    pub over_plans: KeyMap<OverPlan>,
     /// [call-resolve] What each call resolved to, by the call (the pipeline record D2,
     /// calls): one [`Callee`] — a declared fn at its type arguments, an
     /// effect's member, a qualifier's fn, a fn value (a local, a field, a
@@ -4980,6 +5017,9 @@ struct Checker<'p, 'r> {
     /// node is not dispatched again (two union operands are not tried in
     /// combination).
     no_dispatch: HashSet<Span>,
+    /// [call-over-cells] The arms each hole test of an `over` expansion being
+    /// checked selects, by the test's node.
+    over_holes: HashMap<Key, Vec<Ty>>,
     /// [call-union-arms] Where a refusal to resolve a name was reported, as
     /// the checker reported it (before a stamp's origin moved it): what a
     /// dispatch reads to tell whether its node, or one arm's copy, resolved.
@@ -5439,6 +5479,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             for_site: None,
             nav_site: None,
             no_dispatch: HashSet::new(),
+            over_holes: HashMap::new(),
             refusals: Vec::new(),
             pending_typed_only: false,
             for_stand_in: false,
@@ -23905,14 +23946,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [call-over] The checking of an `over` call, until its expansion is
-    /// built: one error at the call, so a program using it cannot pass on
-    /// to lowering, and an unknown value. Nothing inside is checked.
-    fn check_over(&mut self, span: Span) -> Ty {
-        self.error(span, messages::call_over_unchecked());
-        Ty::Unknown
-    }
-
     fn check_try(&mut self, body: &'p Block, span: Span) -> Ty {
         let (Some(ok_qual), Some(thrown_qual)) = (
             self.core_qualifier(span, OK_QUALIFIER),
@@ -34317,9 +34350,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.value_expected = saved;
                 t
             }
-            // [call-over] Parsed, not yet expanded: one error at the call, and
-            // the value unknown so nothing cascades [type-unknown-lenient].
-            Expr::Over { span, .. } => self.check_over(*span),
+            // [call-over] [call-over-cells] Checked as the condition chain it
+            // stands for (`check::over`).
+            Expr::Over { .. } => self.check_over(expr, expected),
             // [throw-try] The throw delimiter: an intrinsic, not an effect.
             Expr::Try { body, span } => self.check_try(body, *span),
             // [expr-block] A block expression: its statements in order, in a
@@ -37854,7 +37887,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.out.expr_ty.insert(self.key(cond.span()), Ty::named("Bool"));
         }
         match cond {
-            Expr::Is { .. } => {
+            Expr::Is { hole, .. } => {
                 let info = self.is_info(cond);
                 self.out
                     .expr_ty
@@ -37866,7 +37899,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         narrowed: info.matched.clone(),
                         declared: info.subject_repr.clone(),
                     });
-                    if let Some(rem) = &info.remaining {
+                    // [call-over-cells] An `over` leaf's test narrows only
+                    // where it holds: a later leaf, or the `else`, may be
+                    // reached by cells it did not select.
+                    if let Some(rem) = info.remaining.as_ref().filter(|_| hole.is_none()) {
                         out.else_narrows.push(Narrow {
                             place: place.clone(),
                             narrowed: rem.clone(),
@@ -38289,6 +38325,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             subject,
             check,
             binding,
+            hole,
             span,
             ..
         } = is_expr
@@ -38297,8 +38334,27 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let subj_ty = self.check_expr(subject, None);
         let repr = self.repr_of(subject, &subj_ty);
-        let pat = self.parse_check(check, Some(&subj_ty));
-        let pat = self.expand_implied_tests(pat, &subj_ty, *span);
+        let pat = match hole {
+            // [call-over-cells] An `over` leaf's test: the arms the checker
+            // chose for it, matched by identity as a lowered `when`'s are.
+            Some(_) => CheckPat {
+                quals: Vec::new(),
+                qual_args: Vec::new(),
+                base: None,
+                is_none: false,
+                unresolved: false,
+                exact: Some({
+                    let arms = self.over_holes.get(&self.key(*span)).cloned();
+                    debug_assert!(arms.is_some(), "[call-over-cells] an `over` hole test with no arms held for its key");
+                    arms.unwrap_or_default()
+                }),
+                roots: Vec::new(),
+            },
+            None => {
+                let pat = self.parse_check(check, Some(&subj_ty));
+                self.expand_implied_tests(pat, &subj_ty, *span)
+            }
+        };
 
         // A qualifier check on a non-union subject is a predicate test
         // [is-qualifies]: it calls each qualifier's `qualifies` function at
@@ -39526,17 +39582,21 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [call-union-arms] The highest copy number a dispatch inside `e` (at copy
     /// `base`, as `e` is) gave its copies: 0 when none did.
     fn copies_used_in(&self, e: &Expr, base: u32) -> u32 {
-        if self.out.call_arms.is_empty() {
+        if self.out.call_arms.is_empty() && self.out.over_plans.is_empty() {
             return 0;
         }
         let mut nodes = NodeRun::default();
         salvo_syntax::visit::walk_expr(&mut nodes, e);
         let decl = self.key(e.span()).decl;
+        let inside = |k: &Key| k.decl == decl && k.span.copy == base && nodes.runs.iter().any(|(at, lo, hi)| at.file == k.span.file && (*lo..=*hi).contains(&k.span.node));
+        // [call-over-cells] An `over` call's leaves number their copies too.
+        let overs = self.out.over_plans.iter().filter(|(k, _)| inside(k)).map(|(_, p)| p.last_copy());
         self.out
             .call_arms
             .iter()
-            .filter(|(k, _)| k.decl == decl && k.span.copy == base && nodes.runs.iter().any(|(at, lo, hi)| at.file == k.span.file && (*lo..=*hi).contains(&k.span.node)))
+            .filter(|(k, _)| inside(k))
             .map(|(_, d)| d.first as u32 + d.arms as u32 - 1)
+            .chain(overs)
             .max()
             .unwrap_or(0)
     }

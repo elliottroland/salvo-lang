@@ -1,0 +1,81 @@
+//! [call-over] [call-over-cells] What the checker records of an `over` call
+//! beyond its diagnostics: how many leaves its condition chain has, what each
+//! leaf's call reached, and the dump that shows them. The diagnostics are test
+//! data, `tests/check/over/` (TESTS.md T1).
+
+const JSON: &str = "struct Num { value: Int }\nstruct Txt { value: Str }\nstruct Nul {}\ntype Json = Num | Txt | Nul\n";
+
+/// The leaves of each `over` call in `src`'s own file, in source order, and
+/// whether its `else` is the trap.
+fn plans(src: &str) -> Vec<(usize, bool)> {
+    let out = salvo_testkit::front::check_main(src);
+    let errors = out.errors();
+    assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let mut rows: Vec<(u32, usize, bool)> =
+        out.checked.over_plans.iter().filter(|(k, _)| k.file() == user && k.copy == 0).map(|(k, p)| (k.span.start, p.leaves as usize, p.trap)).collect();
+    rows.sort();
+    rows.into_iter().map(|(_, n, t)| (n, t)).collect()
+}
+
+/// [call-over-cells] The worked examples: each alternative's leaves, the
+/// cells already claimed dropped, a partly claimed leaf kept whole.
+#[test]
+fn worked_examples_make_their_calls() {
+    let src = format!(
+        "{JSON}
+fn f(a: Json, b: Json) [] -> Int {{ return 1 }}
+fn f(a: Str, b: Str) [] -> Int {{ return 2 }}
+fn g(a: Json, b: Json) [] -> Int {{ return 1 }}
+fn g<A, B>(a: A, b: B) [] -> Int {{ return 3 }}
+fn pad(s: Int, n: Int) [] -> Str {{ return \"int\" }}
+fn pad(s: Str, n: Int) [] -> Str {{ return \"str\" }}
+fn one(a: Json | Str, b: Json | Str, v: Int) [] -> Int {{ return f(a, b) over Json | Str else {{ v }} }}
+fn two(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, Json) | (*, *) }}
+fn three(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, *) | (*, Json) | (Str, Str) }}
+fn four(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (*, *) }}
+fn five(u: Int | Str) [] -> Str {{ return pad(u, 2) over Int | Str }}
+"
+    );
+    assert_eq!(plans(&src), vec![(2, false), (8, true), (6, true), (16, true), (2, true)]);
+}
+
+/// [call-over-cells] The typed dump prints each leaf: its cell, the function
+/// its call reached and its type, then the trap.
+#[test]
+fn the_dump_prints_the_leaves() {
+    let src = format!(
+        "{JSON}
+fn show(j: Json) [] -> Str {{ return \"json\" }}
+fn show(s: Str) [] -> Str {{ return \"str\" }}
+fn show<T>(x: T) [] -> Str {{ return \"generic\" }}
+fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
+"
+    );
+    let out = salvo_testkit::front::check_main(&src);
+    assert!(out.errors().is_empty(), "{:#?}", out.errors());
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let symbols = salvo_core::Symbols::collect(&out.program);
+    let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
+    assert!(dump.contains("#{over: (Num@main | Txt@main | Nul@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+}
+
+/// [call-over] Until `over` is lowered, a checked `over` call stops at the IR
+/// builder with one error, `call-over:unlowered`.
+#[test]
+fn the_ir_refuses_a_checked_over_once() {
+    let src = format!(
+        "{JSON}
+fn show(j: Json) [] -> Str {{ return \"json\" }}
+fn show(s: Str) [] -> Str {{ return \"str\" }}
+fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
+"
+    );
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", &src)]);
+    let errors = match salvo_testkit::front::dump_ir("kt", &program, false, None) {
+        Ok((_, errors)) => errors,
+        Err(errors) => errors,
+    };
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert!(errors[0].contains(&salvo_syntax::messages::call_over_unlowered().text), "{errors:#?}");
+}

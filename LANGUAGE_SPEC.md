@@ -6317,9 +6317,84 @@ Conventions:
   * `Expr::Is` carries `hole: Option<ArmHole>`, `ArmHole::Over { leaf, pos }`
     being the test of an `over` expansion's leaf at a position, never parsed;
     one in a `when` head is the compiler's mistake, `call-over:hole-in-when`.
-  * **Checking is not built yet**: the checker reports every `over` call as
-    `call-over:unchecked` and types it unknown [type-unknown-lenient], and
-    the IR builder refuses one if it ever reaches it [backend-never-wrong].
+  * **Checking** (`check/over.rs` `check_over`): named arguments, an
+    implicit's override included, and a positional argument filling a
+    parameter that has a default, are `call-over:argument`; a send
+    (`k@self`, an actor effect's send member, a `send fn`) is
+    `call-over:send`. Each operand but a lambda is checked once where it is
+    written (the probe); an operand whose type is a union (an optional, a
+    union under `proj` or `ref` alone read as its union; any other qualified
+    union has no test that narrows it, and is none), `Any` or a type variable is a
+    **position**, receiver of a dot call first (`desugar::over_operands`; a
+    namespace path, `Geo.area(s)`, is no operand). `Any` and a type variable
+    are opaque: one arm, the value as it is, never tested; there only `*` or
+    the type itself fits. A comptime fn's `T is Struct`/`Tuple` is never a
+    position (the stamped body is what is checked). An operand of unknown
+    type is no position; when every operand is unknown the clause says
+    nothing [type-unknown-lenient]; no position is `call-over:no-subjects`.
+    Only a subject keeps what its probe reported; every other operand's
+    probe is forgotten (`Checked::forget_checked`) and it is checked in each
+    leaf at the parameter's type there. A tuple alternative has a part per
+    position (`call-over:arity`, naming the arguments that counted); a
+    listed type selects the arms an `is` of it would (a `None` among them
+    the `None` arm), and none is `call-over:no-such-arm`; a variadic call
+    takes no tuple (`call-over:variadic`).
+  * The leaves, the expansion and the evaluation order are
+    [call-over-cells]'s.
+* [call-over-cells] **An `over` call is a condition chain of leaves**, built
+  from the checker's plan (`Checked::over_plans`, `OverPlan`) by one
+  definition, `desugar::over_when`, which the checker, and the IR builder,
+  the deductions and the typed dump after it, share. The design record is
+  DISPATCH_OVER.md section 15.
+  * **Grid**: one arm per position, the arms of the operand's type at the
+    call. **Leaves**, in chain order: each alternative with no `*` in
+    written order, its whole rectangle one leaf (a cell already claimed is
+    `call-over:overlap`); then each alternative with a `*` in written order,
+    a `*` position giving one leaf per arm, a bare `*` the diagonal (one leaf
+    per arm every position holds, by `Ty` identity; alone, an opaque
+    position's one arm; beside another position, `call-over:no-diagonal`). A leaf whose cells are all
+    claimed is dropped, one partly claimed is kept at its whole rectangle,
+    its call typed there; an alternative left with no leaf is
+    `call-over:dead-alternative`. Cells no leaf claims go to the written
+    `else`; with none and no `else`, `call-over:unclaimed` (up to five
+    named); an `else` with none left, `call-over:dead-else`; with every cell
+    claimed and no `else`, the chain ends in a trap (`Expr::Unreachable`,
+    `Never`), never run.
+  * **Expansion**: `when { s1 is #{over} && s2 is #{over} { call } … else {
+    … } }`, each test an `Expr::Is` with `hole: ArmHole::Over { leaf, pos }`
+    whose arms the checker holds by the test's node and matches by identity
+    (`CheckPat::exact`); it narrows where it holds and never where it fails,
+    so a leaf's call is typed at its whole rectangle and the `else` sees the
+    subjects whole; after the chain, narrowing is what the paths that fall
+    through join (`f(u) over Json else { return }` leaves `u` a `Json`). The
+    value is the join of the leaves' and the `else`'s [when-value]. Each
+    leaf's call is an ordinary call at its head's types, not dispatched
+    again [call-union-arms]; one that resolves nothing is reported once, as
+    `call-over:no-call` naming the leaf, and a diagnostic every leaf's copy
+    of a node raises alike once.
+  * **Keys**: leaf `j`'s call is the written call at copy `first + j`
+    (`first` past the copies a dispatch or `over` inside the call numbered,
+    `copies_used_in`); the `p`-th test at the call's span in copy `(first +
+    j, p)`, its subject the operand marked alike, and the `&&` joining up to
+    test `p + 1` at `(first + j, k + p)`; the trap at the callee's span (copy
+    0; the written call is never checked, so nothing else is keyed there).
+    The chain is at the `over`'s span, or, with a computed
+    subject, at the call's span inside a block at the `over`'s span that
+    binds the subject first (`desugar::over_subject_name`). An `over` whose
+    copy depth exceeds 3 is `call-over:too-deep`; more leaves than copies
+    left (`first + leaves - 1 > 63`) `call-over:too-many-cells`; a grid of
+    more than 65536 cells `call-over:too-many-combinations`; more than 32
+    tested positions
+    `call-over:too-many-subjects`.
+  * **Evaluation order**: a subject is tested in place when it is a local's
+    narrowable place; any other subject is computed, must be the first
+    operand, and is bound once before the chain; an operand before a subject
+    is a place or a literal (`desugar::is_inert`); otherwise
+    `call-over:order`. The same place at two positions is
+    `call-over:same-subject`.
+  * **Not lowered yet**: the IR builder refuses an `over` call,
+    `call-over:unlowered`, and the IR analyses skip a declaration the
+    builder could not build whole [backend-never-wrong].
 * [struct-field-resolve] Only structs have fields, and only the ones they declare
   (predicate-qualifier overrides refine them [qual-field-override]). A
   struct pattern's field is a field read too [var-let-destructure].

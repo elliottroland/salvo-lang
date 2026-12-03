@@ -1023,10 +1023,87 @@ messages! {
     /// compiler's mistake.
     call_over_hole_in_when = "call-over:hole-in-when" () =>
         "internal: an `over` call's arm test reached a `when` head, where nothing selects its arms";
-    /// An `over` call reaching the checker before its expansion is built.
-    call_over_unchecked = "call-over:unchecked" () =>
-        "internal: `over` calls are parsed but not yet checked by this compiler: write the \
-         `when` over the arguments by hand";
+    /// An `over` call reaching the IR builder before its lowering is built.
+    call_over_unlowered = "call-over:unlowered" () =>
+        "`over` calls are checked but not yet compiled by this compiler: write the `when` over \
+         the arguments by hand";
+    /// A named argument (an implicit's override included) at an `over` call.
+    call_over_argument = "call-over:argument" () =>
+        "an `over` call takes its arguments by position: a named or implicit argument is not \
+         carved, so pass it in a call of its own (`f(x, n = 2)` inside a `when`), or leave it out";
+    /// An `over` call that resolves as a message send.
+    call_over_send = "call-over:send" () =>
+        "a message send cannot be carved with `over`: write the `when` over the arguments by \
+         hand, one send per branch";
+    /// An `over` call none of whose operands is a union.
+    call_over_no_subjects = "call-over:no-subjects" () =>
+        "no argument of this call is a union, an optional, `Any` or a type variable, so `over` \
+         has nothing to carve: remove it";
+    /// An `over` nested too deep in copies.
+    call_over_too_deep = "call-over:too-deep" () =>
+        "this `over` call is nested too deeply inside other `over` calls or calls dispatched over \
+         a union's arms (at most three levels): bind the inner result to a name first";
+    /// More tested positions than the copy numbering holds.
+    call_over_too_many_subjects = "call-over:too-many-subjects" (count: &usize) => format!(
+        "this `over` call tests {count} arguments, and at most 32 can be tested"
+    );
+    /// More leaves than the copy numbering holds.
+    call_over_too_many_cells = "call-over:too-many-cells" (count: &usize, room: &usize) => format!(
+        "this `over` call makes {count} calls, and {room} fit here: name larger parts (`Json` \
+         rather than `*`), or split it"
+    );
+    /// A grid with more cells than are enumerated.
+    call_over_too_many_combinations = "call-over:too-many-combinations" (count: &usize) => format!(
+        "the union arguments of this `over` call have more than {count} combinations of arms: \
+         carve fewer arguments at once"
+    );
+    /// A parenthesized alternative with the wrong number of parts.
+    call_over_arity = "call-over:arity" (parts: &usize, positions: &usize, which: &str) => format!(
+        "this alternative has {parts} part(s), and the call has {positions} union position(s) \
+         ({which}): write one part per position, or one part without parentheses for every position"
+    );
+    /// A listed type that selects no arm at a position.
+    call_over_no_such_arm = "call-over:no-such-arm" (part: &dyn std::fmt::Display, position: &str, ty: &dyn std::fmt::Display) => format!(
+        "`{part}` selects no arm of {position}, whose type is `{ty}`"
+    );
+    /// A cell claimed by two explicit alternatives.
+    call_over_overlap = "call-over:overlap" (cell: &str) => format!(
+        "this alternative claims {cell}, which an earlier one already claims: each cell is \
+         claimed by one alternative written without `*`"
+    );
+    /// `*` alone with an opaque position.
+    call_over_no_diagonal = "call-over:no-diagonal" () =>
+        "a `*` alone takes every arm the positions share, and a value of a type variable or \
+         `Any` shares none: write a part per position, `(*, T)`";
+    /// An alternative with `*` none of whose leaves is left.
+    call_over_dead_alternative = "call-over:dead-alternative" () =>
+        "the alternatives before this one already claim every cell it would: remove it";
+    /// Cells no alternative claims, and no `else`.
+    call_over_unclaimed = "call-over:unclaimed" (cells: &str) => format!(
+        "no alternative claims {cells}: add an alternative, or an `else {{ … }}` for the rest"
+    );
+    /// An `else` with no cell left for it.
+    call_over_dead_else = "call-over:dead-else" () =>
+        "the alternatives claim every cell, so this `else` can never run: remove it";
+    /// An evaluation-order rule an `over` call breaks.
+    call_over_order = "call-over:order" (what: &str) => format!(
+        "an `over` call tests its union arguments before the call runs, which would evaluate \
+         {what} out of the order it is written in: bind it to a name first (`let v = …`)"
+    );
+    /// The same place at two positions.
+    call_over_same_subject = "call-over:same-subject" (place: &str) => format!(
+        "`{place}` is at two union positions of this `over` call, and the second test would see \
+         the first one's narrowing: bind a copy to a name first"
+    );
+    /// A part per position at a variadic call.
+    call_over_variadic = "call-over:variadic" () =>
+        "this call is variadic, so its union positions are as many as its arguments: write one \
+         part for them all, without parentheses (`over Json | Str`)";
+    /// A leaf's call that resolves no function.
+    call_over_no_call = "call-over:no-call" (name: &str, cell: &str) => format!(
+        "no `{name}` takes {cell}, which this `over` call carves out: declare one, or name a \
+         part that one takes"
+    );
 
     // [iter-fn]
     /// An `iter fn` whose body does not begin with its `state` block.

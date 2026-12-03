@@ -692,6 +692,28 @@ impl<'a, 'p> Writer<'a, 'p> {
                 text.push_str(&format!("#{{per arm: {}}}", arms.join(", ")));
             }
         }
+        // [call-over-cells] An `over` call: each leaf, what its call called,
+        // and the leaf's type; then the `else` (or the trap).
+        if let Some(plan) = self.checked.over_plans.get(&key).cloned() {
+            let mut leaves = Vec::new();
+            for (j, cells) in plan.cells.iter().enumerate() {
+                let at = match e {
+                    Expr::Over { call, .. } => Some(self.key(call.span().in_copy(plan.first as u32 + j as u32))),
+                    _ => None,
+                };
+                let callee = at.and_then(|k| self.checked.call(k)).and_then(|c| self.callee_text(&c.callee));
+                let result = at.and_then(|k| self.checked.expr_ty.get(&k)).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
+                let cell = cells.iter().map(|arms| if arms.len() == 1 { arms[0].to_string() } else { Ty::Union(arms.clone()).to_string() }).collect::<Vec<_>>().join(", ");
+                leaves.push(match callee {
+                    Some(c) => format!("({cell}) {c}: {result}"),
+                    None => format!("({cell}): {result}"),
+                });
+            }
+            if plan.trap {
+                leaves.push("else: unreachable".to_string());
+            }
+            text.push_str(&format!("#{{over: {}}}", leaves.join(", ")));
+        }
         if let Mode::Dump { expr_types: true } = self.mode {
             if let Some(t) = self.checked.expr_ty.get(&key) {
                 text.push_str(&format!("#{{: {t}}}"));

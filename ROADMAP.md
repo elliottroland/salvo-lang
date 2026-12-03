@@ -636,8 +636,9 @@ function-value form), the per-arm placement rule for operators on unions (built:
 [union-arm-home]), order-independent arm identity and stamps at an anonymous union (built: package 5,
 [comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for
 possible infinite recursion (built: package 11, [fn-recursion-same] [fn-recursion-cycle]
-[fn-recursion-always]), the `over` clause's syntax (built: package 6, [call-over]; the checker
-refuses every `over` call as `call-over:unchecked` until package 7), and three defects. `docs/language/Unions.md` describes the result, with
+[fn-recursion-always]), the `over` clause's syntax (built: package 6, [call-over]) and its checking
+(built: package 7, [call-over-cells]; the IR builder refuses an `over` call as `call-over:unlowered`
+until package 8), and three defects. `docs/language/Unions.md` describes the result, with
 *(new)* on what is not built yet.
 
 **Left by the placement rule** (package 4, 2026-12-02):
@@ -676,9 +677,18 @@ refuses every `over` call as `call-over:unchecked` until package 7), and three d
 - **The unconditional-recursion warning has no notes**: diagnostics carry none, so it names the lines
   of the recursive calls in its text instead of a note at each.
 
-**Left by the `over` syntax** (package 6, 2026-12-03):
-- **The `check_over` stub checks nothing inside the call**, so its operands' locals read as unused
-  (`` `u` is never used ``) beside `call-over:unchecked`. Package 7 replaces the stub.
+**Left by the `over` checker** (package 7, 2026-12-03):
+- **`salvo analyze` reports no IR builder error**, so a checked program using `over` analyzes clean and
+  only `salvo build`/`run` say `call-over:unlowered` (the builder's errors were never reported by the
+  analyses, `ir/analyze.rs` `_build_errors`). Package 8 lowers `over`; the gap stays for other refusals.
+  Since package 7 the flow and linear checks also skip a declaration the builder could not build whole
+  (`ir/gate.rs` `Checkable::check`, in a clean program too), so `salvo analyze` and the LSP say nothing
+  at all of such a declaration, its flow and linear mistakes included, until it builds.
+- **The written tree's walkers do not see the expansion**: `expr_exits` says an `over` never exits
+  (a chain whose every leaf diverges is typed `Never`, so `fn-must-return` holds, but the code after it
+  is not dead code); the LSP's hover finds no type on a non-subject operand (its probe is forgotten;
+  the leaves' copies hold it). Package 6's wildcard sites (`refuse_lent_elem_answer`'s `answered`,
+  comptime.rs `template_expr_returns`, positions.rs's part types) still skip an `over`.
 
 **Parked, not built by that work** (decided in the earlier union design, kept with its full text in
 DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where

@@ -2287,8 +2287,14 @@ fn dispatch_operand_mut(e: &mut Expr, i: usize) -> Option<&mut Expr> {
 /// read after operands that are places or literals (reads, with no effect).
 pub fn dispatch_keeps_order(e: &Expr, i: usize, binds: bool) -> bool {
     let operands = dispatch_operands(e);
-    let inert = |o: &Expr| is_pick_place(o) || matches!(o, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. });
-    i == 0 || (!binds && i < operands.len() && operands[..i].iter().all(|o| inert(o)))
+    i == 0 || (!binds && i < operands.len() && operands[..i].iter().all(|o| is_inert(o)))
+}
+
+/// [call-union-arms] [call-over-cells] Whether evaluating an operand has no
+/// effect, so it may be read after an operand written later: a place, or
+/// a number, `Bool` or `Char` literal.
+pub fn is_inert(o: &Expr) -> bool {
+    is_pick_place(o) || matches!(o, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. })
 }
 
 /// [call-union-arms] Whether the dispatched form needs the operand bound to
@@ -2341,6 +2347,154 @@ pub fn dispatch_when(e: &Expr, i: usize, arms: u32, first: u32, binds: bool) -> 
         });
     }
     Some(Expr::When { binding: name, subject: Box::new(operand.clone()), branches, origin: Some(WhenOrigin::Dispatch), span })
+}
+
+/// [call-over] Whether `e` is a namespace path (`Geo`, `Outer.Inner`): a
+/// chain of capitalized names, which a dot call's receiver can be without
+/// being a value.
+pub fn is_namespace_path(e: &Expr) -> bool {
+    let cap = |s: &str| s.chars().next().is_some_and(|c| c.is_uppercase());
+    match e {
+        Expr::Ident(id) => cap(&id.name),
+        Expr::Field { base, field, .. } => cap(&field.name) && is_namespace_path(base),
+        _ => false,
+    }
+}
+
+/// [call-over] The operands of an `over` call, in the order they are
+/// evaluated: a dot call's receiver (unless it is a namespace path,
+/// `Geo.area(s)`) and then the positional arguments. A `@`-scoped callee
+/// (`f@module(x)`, `m@Effect(x)`) counts like a name, its dot receiver
+/// (`x.f@module()`) like a dot call's. Empty for anything else.
+pub fn over_operands(call: &Expr) -> Vec<&Expr> {
+    let Expr::Call { callee, args, .. } = call else { return Vec::new() };
+    let mut out: Vec<&Expr> = Vec::new();
+    match &**callee {
+        Expr::Field { base, grouped: false, .. } => {
+            if !is_namespace_path(base) {
+                out.push(base);
+            }
+        }
+        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => out.extend(base.as_deref()),
+        Expr::Ident(_) => {}
+        _ => return Vec::new(),
+    }
+    out.extend(args.iter());
+    out
+}
+
+/// [call-over] Operand `i` of an `over` call, as `over_operands` counts them.
+fn over_operand_mut(call: &mut Expr, i: usize) -> Option<&mut Expr> {
+    let Expr::Call { callee, args, .. } = call else { return None };
+    let receiver = match &mut **callee {
+        Expr::Field { base, grouped: false, .. } if !is_namespace_path(base) => Some(&mut **base),
+        Expr::Scoped { base, .. } | Expr::EffectScoped { base, .. } => base.as_deref_mut(),
+        Expr::Field { grouped: false, .. } | Expr::Ident(_) => None,
+        _ => return None,
+    };
+    match receiver {
+        Some(r) if i == 0 => Some(r),
+        Some(_) => args.get_mut(i - 1),
+        None => args.get_mut(i),
+    }
+}
+
+/// [call-over-cells] The generated name a computed `over` subject (operand
+/// `pos`) is bound to, by the node's place so every builder names it alike.
+pub fn over_subject_name(over: Span, pos: usize) -> String {
+    crate::generated_name(&format!("__over{}x{}f{}e{}p{}", over.start, over.end, over.file, over.expn, pos))
+}
+
+/// [call-over-cells] The condition chain an `over` call (`over`, the written
+/// `Expr::Over`) stands for: one branch per leaf, in chain order, its head
+/// the `&&` of one hole test per tested position (operands `tested`,
+/// `over_operands`' indices) and its body the call copied at copy `first +
+/// j`; then the written `else` block, or with `trap` a dead `else` that
+/// cannot run. The tests are at the call's span one copy deeper, `(first +
+/// j, p)` for the `p`-th tested position (its subject the operand marked
+/// alike) and `(first + j, k + p)` for the `&&` joining up to test `p + 1`.
+/// With `bound`, that operand (only ever the first) is evaluated once into
+/// a generated name before the chain, in a block at the `over`'s span, and
+/// the chain is at the call's span; otherwise the chain is at the
+/// `over`'s. The trap is at the callee's span, which no check of the
+/// written call reaches, since the call is never checked as written. With
+/// no tested position the one leaf's call stands alone. The checker, the
+/// deductions, the typed dump and the IR builder each build it with this
+/// one definition.
+pub fn over_when(over: &Expr, first: u32, leaves: u32, tested: &[usize], bound: Option<usize>, trap: bool) -> Option<Expr> {
+    struct Mark(u32);
+    impl crate::visit_mut::MutVisitor for Mark {
+        fn visit_span(&mut self, span: &mut Span) {
+            *span = span.in_copy(self.0);
+        }
+    }
+    let marked = |e: &Expr, copies: &[u32]| {
+        let mut e = e.clone();
+        for &c in copies {
+            crate::visit_mut::walk_expr(&mut Mark(c), &mut e);
+        }
+        e
+    };
+    let Expr::Over { call, else_block, span: over_span, .. } = over else { return None };
+    let operands = over_operands(call);
+    let call_span = call.span();
+    let bound = match bound {
+        Some(b) => Some((b, *operands.get(b)?, over_subject_name(*over_span, b))),
+        None => None,
+    };
+    let read = |at: Span, name: &str| Expr::Ident(Ident { name: name.to_string(), span: at });
+    let k = tested.len() as u32;
+    let mut branches: Vec<(Expr, Block)> = Vec::new();
+    for j in 0..leaves {
+        let n = first + j;
+        let mut copy = marked(call, &[n]);
+        if let Some((b, operand, name)) = &bound {
+            *over_operand_mut(&mut copy, *b)? = read(operand.span().in_copy(n), name);
+        }
+        if k == 0 {
+            return (leaves == 1 && bound.is_none()).then_some(copy);
+        }
+        let mut head: Option<Expr> = None;
+        for (p, &i) in tested.iter().enumerate() {
+            let p = p as u32 + 1;
+            let operand = *operands.get(i)?;
+            let subject = match &bound {
+                Some((b, _, name)) if *b == i => read(operand.span().in_copy(n).in_copy(p), name),
+                _ => marked(operand, &[n, p]),
+            };
+            let at = call_span.in_copy(n).in_copy(p);
+            let test = Expr::Is {
+                subject: Box::new(subject),
+                check: Vec::new(),
+                binding: None,
+                hole: Some(ArmHole::Over { leaf: u8::try_from(j).ok()?, pos: u8::try_from(p).ok()? }),
+                head: at.ungrouped(),
+                span: at,
+            };
+            head = Some(match head {
+                None => test,
+                Some(lhs) => Expr::Binary { op: BinaryOp::And, lhs: Box::new(lhs), rhs: Box::new(test), span: call_span.in_copy(n).in_copy(k + p - 1) },
+            });
+        }
+        let at = call_span.in_copy(n);
+        branches.push((head?, Block { stmts: vec![Stmt::Expr(copy)], span: at, terminal: false }));
+    }
+    let else_block = match (else_block, trap) {
+        (Some(b), false) => b.clone(),
+        (None, true) => {
+            let Expr::Call { callee, .. } = call.as_ref() else { return None };
+            let at = callee.span();
+            Block { stmts: vec![Stmt::Expr(Expr::Unreachable { message: None, span: at })], span: at, terminal: false }
+        }
+        _ => return None,
+    };
+    let Some((_, operand, name)) = bound else {
+        return Some(Expr::WhenCond { branches, else_block, span: *over_span });
+    };
+    let chain = Expr::WhenCond { branches, else_block, span: call_span };
+    let at = operand.span();
+    let bind = Stmt::Let { constant: false, pattern: Pattern::Ident(Ident { name, span: at }), ty: None, value: operand.clone(), span: at };
+    Some(Expr::Block { body: Block { stmts: vec![bind, Stmt::Expr(chain)], span: *over_span, terminal: false }, comptime: false, span: *over_span })
 }
 
 /// [when-lowered] A subject a lowered pick matches where it is: a variable,

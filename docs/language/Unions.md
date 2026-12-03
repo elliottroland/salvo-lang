@@ -387,6 +387,14 @@ needs no entry. A type variable or `Any` is an **opaque** position: it is not te
 "the value as it is", and only `*` or its own type is accepted there. An `over` call with no union
 argument at all is an error.
 
+The other arguments are not carved: each is checked in every call at the type its parameter gives it
+there, as in the hand-written `when`, so `takes(u, Mut List()) over Int | Str` builds the list each
+call needs, and a lambda argument is typed by each call's parameter. A position is found from the
+argument's type where the call is written: a variable narrowed there is carved at its narrowed type.
+The same variable again inside one of the calls is narrowed as by hand, so `f(a, g(a) over A | B) over
+A | B` is refused: in the first branch `a` is already an `A`, so the inner `B` selects nothing, and in
+the second it is a `B`, no union to carve. Carve the inner call over another variable.
+
 ### Alternatives and parts
 
 `|` separates **alternatives**, and each alternative is a **part list**: a type per position, written
@@ -412,12 +420,18 @@ Think of the positions as the axes of a grid whose cells are one arm per positio
    arms; a `*` position takes **each arm exactly as it is**, one call per arm, with no grouping
    (`NonEmpty Str` and `Str` are two arms; write the part `Str` to take them together). An
    unparenthesized `*` is the **diagonal**: one call per arm that every position holds, at that arm
-   everywhere; an opaque position has no diagonal, so `*` alone over one is an error. `(*, *)` is every
+   everywhere; an opaque position shares its arm with no other, so `*` alone over one beside another
+   position is an error (alone, it is that position's one arm: `show(x) over *`). `(*, *)` is every
    pair of arms. A call whose cells are all claimed already is dropped; one partly claimed is kept, and
-   its claimed cells never reach it. An alternative that ends up claiming nothing is an error.
+   its claimed cells never reach it. Its call is still made at its whole rectangle, so it must resolve
+   there: with `g(Num, Num)`, `g(Num, Txt | Nul)` and `g(Txt | Nul, Json)`, `g(a, b) over (Num, Num) |
+   (*, Json)` is refused, since its `(Num, Json)` call reaches no `g`, though only `(Num, Txt)` and
+   `(Num, Nul)` would reach it; write those parts out. An alternative that ends up claiming nothing is
+   an error.
 3. **Unclaimed cells** go to `else { … }`, a brace block as every `else` in the language. With
    unclaimed cells and no `else`, the call is an error naming up to five of them; an `else` with nothing
-   left to cover is an error too.
+   left to cover is an error too. With every cell claimed and no `else`, nothing else can run, and the
+   calls' results are the value.
 
 With `a`, `b: Json | Str` and `Json` three arms `Num | Txt | Nul`, each position has four arms:
 
@@ -454,9 +468,10 @@ that is wrong is yours to get right, as a hand-written `cmp` is.
 - **Result.** The type is the join of the calls' results and the `else` block's. After the `over`,
   narrowing is what an `if` would leave: `f(u) over Json else { return }` leaves `u` a `Json`. Inside
   the `else` block the arguments are not narrowed, since it covers whatever no call took.
-- **Limits.** At most 63 calls (`(*, *)` over two unions of eight arms is 64 and is refused), at most 32
-  positions, and nesting at most three levels deep, counting an enclosing call run over a union's
-  arms, and an `f over P` as a level of its own.
+- **Limits.** At most 63 calls (`(*, *)` over two unions of eight arms is 64 and is refused; fewer
+  where calls run over a union's arms inside the arguments take some of the 63), at most 32 tested
+  positions, at most 65536 combinations of arms, and nesting at most three levels deep, counting an
+  enclosing call run over a union's arms, and an `f over P` as a level of its own.
 
 ### Writing it
 

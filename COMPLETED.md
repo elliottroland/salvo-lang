@@ -162,6 +162,61 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-03 — Check `over` clauses as hand-written condition chains (DISPATCH_OVER.md package 7; [call-over] [call-over-cells])
+
+**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 5, 15 and 24):
+`f(a, b) over Json | Str else { … }` means the `when` written by hand, each branch the call again at the
+narrowed types; explicit alternatives claim cells first, `*` alternatives what is left, the `else` the
+rest. This package builds the checking; the IR builder refuses an `over` call (`call-over:unlowered`)
+until package 8 lowers it.
+
+**What it took.** `check/over.rs` (a child module of `check.rs`) replaces the stub: the operands are
+probed once where written (a lambda never), their types give the positions (`Position`: a union, an
+optional, a union under `proj`/`ref` alone, or an opaque `Any`/type variable), the alternatives become
+leaves (explicit first, then `*` ones, a partly claimed leaf kept whole, the grid enumerated up to 65536
+cells), the evaluation-order rules are checked, and the plan (`Checked::over_plans`, `OverPlan`, in every
+`partition.rs` list) becomes the expansion through `desugar::over_when`, checked as written code is: each
+leaf's call kept from dispatching again (`no_dispatch`), each hole test's arms held by its node
+(`Checker::over_holes`) and matched by identity in `is_info`, which then-narrows only (`analyze_bool`).
+Every operand but an in-place subject has its probe forgotten (`Checked::forget_checked`, copy 0 and
+under) and is checked in each leaf at its parameter's type. A leaf that resolves nothing is one
+`call-over:no-call` naming its cell; a diagnostic every leaf's copy raises alike is said once, and a
+warning at a node of the written call once whatever each leaf says (that a `@` is not needed, only when
+no leaf needs it; the one recursion warning included). A refused call still checks its `else` block once
+as written (`over_refused`), so its mistakes are said and what it reads is used. `copies_used_in` reads the plans, so an `over` inside an operand numbers
+past them. The typed dump prints `#{over: (cell) callee: type, …, else: unreachable}`. Ids:
+`call-over:{argument, send, no-subjects, too-deep, too-many-subjects, too-many-cells,
+too-many-combinations, arity,
+no-such-arm, overlap, no-diagonal, dead-alternative, unclaimed, dead-else, order, same-subject, no-call,
+variadic, unlowered}`; `call-over:unchecked` is gone.
+
+**Implementation calls** (each recorded for the orchestrator to fold into DISPATCH_OVER.md):
+- *Keys differ from section 15*: with a computed subject the block binding it is at the `over`'s span
+  and the chain at the call's (copy 0; the written call is never checked), so no two nodes share a key;
+  the trap is at the callee's span (copy 0), so it costs no copy and 63 leaves fit with it.
+- *A bare `*` over a single opaque position* is that position's one arm (`show(x) over *`, which
+  section 6 relies on); `call-over:no-diagonal` is for an opaque position beside another. Section 15 and
+  Unions.md said "an opaque position has no diagonal"; Unions.md now says what is built.
+- *A qualified union* other than under `proj`/`ref` is no position: no test narrows it (`is_info`), and
+  the IR would read the missing test as passing. `Mut A | Mut B` is a union of qualified arms, carved.
+- *A positional argument filling a defaulted parameter* is `call-over:argument`, checked once the leaves
+  resolve; a variadic call with a tuple alternative is `call-over:variadic` (a new id).
+- *An operand of unknown type* is not counted, and the arity refusal is then not said.
+- *The grid is enumerated up to 65536 cells*; more is `call-over:too-many-combinations` (a new id), and
+  the copy budget is checked before the unclaimed cells, since an `else` would not help.
+- *The IR analyses skip a declaration the builder could not build whole* (`ir/gate.rs`
+  `Checkable::check`), in a clean program too: the flow and linear checks ran on the half-built body of
+  an `over` and reported a leak that was the builder's gap.
+
+**What fell out.** A nested `over` over the same variable is refused, as by hand: inside a leaf the
+variable is narrowed, so the inner clause finds no arm or no union (`nested.sv` `narrowed`). A nested
+`over` cleared the outer one's hole arms while being checked (found by `nested.sv`; each now removes only
+its own). `salvo analyze` never reported IR builder errors, so a checked `over` program analyzes clean
+(ROADMAP §0ch). **Tests.** Check data `tests/check/over/` (new area: `claims`, `positions`, `refusals`,
+`types`, `nested`, `subjects`), `tests/over_tests.rs` (the worked examples' leaf counts, the dump, the
+IR's one `call-over:unlowered`). No golden or generated code changed. Warm `cargo nextest run
+--no-fail-fast`: 848 tests, 848 green, 4m00 wall (220s of tests) at load average ~80–110.
+
 ### 2026-12-03 — Parse `over` clauses on calls (DISPATCH_OVER.md package 6; [call-over])
 
 **What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 5.5, 6 and 24):
@@ -58550,7 +58605,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 844 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 848 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

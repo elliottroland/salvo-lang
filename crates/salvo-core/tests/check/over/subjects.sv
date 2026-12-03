@@ -1,0 +1,171 @@
+// [call-over] [call-over-cells] What an `over` call's subjects and other
+// operands are, and how they are read: each subject once, in written order,
+// tested in place when it is a local's place and bound to a name first when
+// it is computed; every other operand checked in each leaf, at the type the
+// leaf's parameter gives it, exactly as in the hand-written `when`.
+
+//--- subjects
+struct Num { value: Int }
+struct Txt { value: Str }
+struct Nul {}
+type Json = Num | Txt | Nul
+struct Holder { j: Json | Str }
+struct PA { x: Json | Str }
+struct PB { x: Json | Str }
+
+fn show(j: Json) [] -> Str { return "json" }
+fn show(s: Str) [] -> Str { return "str" }
+fn show(n: None) [] -> Str { return "none" }
+fn show<T>(x: T) [] -> Str { return "generic" }
+fn takes(u: Int, xs: Mut List<Int>) [] -> Int { return 1 }
+fn takes(u: Str, xs: Mut List<Int>) [] -> Int { return 2 }
+fn apply(u: Json, g: (x: Json) -> Str) [] -> Str { return g(u) }
+fn apply(u: Str, g: (x: Str) -> Str) [] -> Str { return g(u) }
+fn pick() [] -> Json | Str { return "x" }
+fn lit(s: "a" | "b") [] -> Int { return 1 }
+fn lit(n: Int) [] -> Int { return 2 }
+fn pair(a: Json | Str, b: Json | Str) [] -> Str { return "p" }
+
+// The operands that are not subjects take the leaf's parameter type.
+fn typed_in_leaves(u: Int | Str, j: Json | Str) [] -> Int {
+    let a = takes(u, Mut List()) over Int | Str
+    let b = apply(j, (x) -> show(x)) over Json | Str
+    return a + b.size()
+}
+
+// A function on the named `Json` is reached from the leaf narrowed to its
+// arms, though a generic `show<T>` is in scope.
+fn named_union(u: Json | Str) [] -> Str {
+    return show(u) over Json | Str
+}
+
+// `None` is an arm like any other.
+fn none_arm(u: Json | Str | None) [] -> Str {
+    return show(u) over Json | Str | None
+}
+
+// A narrowed operand is carved at its narrowed type.
+fn narrowed(u: Json | Str | None) [] -> Str {
+    if u is None {
+        return ""
+    }
+    return show(u) over Json | Str
+}
+
+// A fn-typed local as the callee.
+fn local(u: Json | Str, h: (x: Json | Str) -> Str) [] -> Str {
+    return h(u) over Json | Str
+}
+
+// A field place is tested in place.
+fn field(b: Holder) [] -> Str {
+    return show(b.j) over Json | Str
+}
+
+// A field read dispatched over its base's arms is computed: bound once.
+fn dispatched_field(p: PA | PB) [] -> Str {
+    return show(p.x) over Json | Str
+}
+
+// A computed subject is bound once before the chain.
+fn computed() [] -> Str {
+    return show(pick()) over Json | Str
+}
+
+// A literal-arm union.
+fn literals(s: "a" | "b" | Int) [] -> Int {
+    return lit(s) over "a" | "b" | Int
+}
+
+// `else { return }` leaves the subject narrowed after the call, as `if … else
+// { return }` does; the `else` sees it un-narrowed.
+fn after(u: Json | Str) [] -> Str {
+    show(u) over Json else {
+        //~ type[Json | Str]
+        type?(u)
+        return "early"
+    }
+    //~ type[Json]
+    type?(u)
+    return "late"
+}
+
+// [fn-recursion-same] A leaf reaching the enclosing function warns once.
+fn recurse(j: Json | Str) [] -> Str {
+    //~ warning[fn-recursion-same:same-values]
+    return recurse(j) over Json | Str
+}
+
+// The evaluation-order rules: a computed subject must come first, and
+// what precedes a subject is a place or a literal.
+fn order(u: Json | Str) [] -> Str {
+    //~ error[call-over:order]
+    let a = pair(u, pick()) over Json | Str else { "" }
+    return a
+}
+
+//--- callees
+// [effect-at] A `@`-scoped callee and an effect member, and a namespaced
+// function (the namespace is not an operand).
+namespace Geo {
+    fn area(s: Int) [] -> Int { return s }
+    fn area(s: Str) [] -> Int { return 0 }
+}
+
+effect Pipe {
+    fn shut(handle: Int) -> Str => handle
+    fn shut(handle: Str) -> Str => handle
+}
+
+fn text(i: Int) [] -> Str { return "i" }
+fn text(s: Str) [] -> Str { return "s" }
+
+// A `@` no leaf needs is said once.
+fn scoped(u: Int | Str) [] -> Str {
+    //~ warning[fn-overload-at:not-needed]
+    return text@main(u) over Int | Str
+}
+
+// One said of the `else`, checked once, is said.
+fn scoped_else(u: Int | Str | None) [] -> Str {
+    return text(u) over Int | Str else {
+        //~ warning[fn-overload-at:not-needed]
+        text@main(1)
+    }
+}
+
+fn member(u: Int | Str) [Pipe] -> Str {
+    return shut@Pipe(u) over Int | Str
+}
+
+fn spaced(u: Int | Str) [] -> Int {
+    return Geo.area(u) over Int | Str
+}
+
+//--- linear
+// [linear-union-arm] A linear subject consumed in one leaf and kept in
+// another settles as the hand-written `when` does; consumed in every leaf,
+// the trap `else` (which cannot run) owes nothing.
+linear struct Lines { name: Str }
+
+fn close_or(l: Ok Lines) -> None => !l {}
+fn close_or(e: Err Str) -> None {}
+fn spend(l: Ok Lines) -> None => !l {}
+fn spend(l: Err Lines) -> None => !l {}
+
+fn settle(r: Ok Lines | Err Str) -> None => !r {
+    close_or(r) over Ok Lines | Err Str
+}
+
+fn spent(r: Ok Lines | Err Lines) -> None => !r {
+    spend(r) over Ok Lines | Err Lines
+}
+
+// [fn-must-return] A chain whose every leaf diverges, its trap included,
+// diverges.
+fn stop(j: Int) [] -> Never { unreachable!() }
+fn stop(s: Str) [] -> Never { unreachable!() }
+
+fn stops(u: Int | Str) [] -> Int {
+    stop(u) over Int | Str
+}
