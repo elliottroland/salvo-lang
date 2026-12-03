@@ -330,6 +330,15 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             };
         }
+        // [call-over-cells] An `over` call is the condition chain its plan
+        // expands to: a `when` of hole tests, one leaf call each.
+        if let AExpr::Over { .. } = e {
+            let Some(when) = self.ctx.checked.over_plans.get(&self.key(span)).and_then(|p| p.when_of(e)) else {
+                self.error(span, messages::call_over_no_plan());
+                return unsupported(self.ty_of(span), span, "over call");
+            };
+            return self.expr_raw(&when);
+        }
         match e {
             AExpr::Int { value, long, .. } => {
                 // [type-lit-numeric] an `Int` literal the checker typed as `Long`
@@ -561,11 +570,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::If { branches, else_block, .. } => self.if_expr(branches, else_block.as_ref(), span, true),
             AExpr::When { binding, subject, branches, origin, .. } => self.when_expr(binding.as_ref(), subject, branches, *origin, span, true),
             AExpr::WhenCond { branches, else_block, .. } => self.when_cond_expr(branches, Some(else_block), span, true),
-            // [call-over] The expansion is checked, not yet lowered.
-            AExpr::Over { .. } => {
-                self.error(span, messages::call_over_unlowered());
-                unsupported(Ty::Unknown, span, "over call")
-            }
+            AExpr::Over { .. } => unreachable!("an over call is lowered through its plan"),
             AExpr::While { cond, body, else_block, .. } => {
                 let ty = self.ty_of(span);
                 // [loop-never] A `while true` with no `break` is typed

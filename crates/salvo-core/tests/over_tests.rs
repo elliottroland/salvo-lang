@@ -60,10 +60,10 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
     assert!(dump.contains("#{over: (Num@main | Txt@main | Nul@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
 }
 
-/// [call-over] Until `over` is lowered, a checked `over` call stops at the IR
-/// builder with one error, `call-over:unlowered`.
+/// [call-over-cells] The IR is the condition chain: one arm test per leaf,
+/// each leaf's call, and the trap; no node of its own.
 #[test]
-fn the_ir_refuses_a_checked_over_once() {
+fn the_ir_is_the_condition_chain() {
     let src = format!(
         "{JSON}
 fn show(j: Json) [] -> Str {{ return \"json\" }}
@@ -72,10 +72,14 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
 "
     );
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", &src)]);
-    let errors = match salvo_testkit::front::dump_ir("kt", &program, false, None) {
-        Ok((_, errors)) => errors,
-        Err(errors) => errors,
+    let (dump, errors) = match salvo_testkit::front::dump_ir("kt", &program, false, None) {
+        Ok(out) => out,
+        Err(errors) => panic!("{errors:#?}"),
     };
-    assert_eq!(errors.len(), 1, "{errors:#?}");
-    assert!(errors[0].contains(&salvo_syntax::messages::call_over_unlowered().text), "{errors:#?}");
+    assert!(errors.is_empty(), "{errors:#?}");
+    let shown = &dump[dump.find("fn shown").expect("shown")..];
+    let shown = &shown[..shown.find("\n}").expect("end")];
+    assert_eq!(shown.matches(" is arm").count(), 2, "{shown}");
+    assert!(shown.contains("call show(Json)@main") && shown.contains("call show(Str)@main"), "{shown}");
+    assert!(shown.contains("unreachable"), "{shown}");
 }

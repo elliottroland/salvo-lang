@@ -578,6 +578,9 @@ Conventions:
   as `else -> { throw AssertionError(...) }`; the emitter's own fallback
   `else` is now a safety net for any future else-less value-`when`, not the
   normal path.
+  * An `over` call ([call-over-cells]) arrives as a condition chain of
+    `Test`s, printed as any subject-less `when`; its trap `else` is an
+    `Unreachable`, as above. Nothing in the emitter knows of `over`.
   * A nullable (`T?`) subject has no wrappers to match on, so it lowers to
     a *subject-less* Kotlin `when` on null tests with the last branch as
     `else` — the same construct [when-condition] uses, reached from the

@@ -636,9 +636,9 @@ function-value form), the per-arm placement rule for operators on unions (built:
 [union-arm-home]), order-independent arm identity and stamps at an anonymous union (built: package 5,
 [comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for
 possible infinite recursion (built: package 11, [fn-recursion-same] [fn-recursion-cycle]
-[fn-recursion-always]), the `over` clause's syntax (built: package 6, [call-over]) and its checking
-(built: package 7, [call-over-cells]; the IR builder refuses an `over` call as `call-over:unlowered`
-until package 8), and three defects. `docs/language/Unions.md` describes the result, with
+[fn-recursion-always]), the `over` clause's syntax (built: package 6, [call-over]), its checking
+(built: package 7, [call-over-cells]) and its lowering to a condition chain (built: package 8), and
+three defects. `docs/language/Unions.md` describes the result, with
 *(new)* on what is not built yet.
 
 **Left by the placement rule** (package 4, 2026-12-02):
@@ -678,17 +678,34 @@ until package 8), and three defects. `docs/language/Unions.md` describes the res
   of the recursive calls in its text instead of a note at each.
 
 **Left by the `over` checker** (package 7, 2026-12-03):
-- **`salvo analyze` reports no IR builder error**, so a checked program using `over` analyzes clean and
-  only `salvo build`/`run` say `call-over:unlowered` (the builder's errors were never reported by the
-  analyses, `ir/analyze.rs` `_build_errors`). Package 8 lowers `over`; the gap stays for other refusals.
-  Since package 7 the flow and linear checks also skip a declaration the builder could not build whole
-  (`ir/gate.rs` `Checkable::check`, in a clean program too), so `salvo analyze` and the LSP say nothing
-  at all of such a declaration, its flow and linear mistakes included, until it builds.
-- **The written tree's walkers do not see the expansion**: `expr_exits` says an `over` never exits
-  (a chain whose every leaf diverges is typed `Never`, so `fn-must-return` holds, but the code after it
-  is not dead code); the LSP's hover finds no type on a non-subject operand (its probe is forgotten;
-  the leaves' copies hold it). Package 6's wildcard sites (`refuse_lent_elem_answer`'s `answered`,
-  comptime.rs `template_expr_returns`, positions.rs's part types) still skip an `over`.
+- **`salvo analyze` reports no IR builder error** (the builder's errors were never reported by the
+  analyses, `ir/analyze.rs` `_build_errors`). Since package 8 lowers `over`, only an internal error
+  (`call-over:no-plan`) or another refusal of the builder is unseen. Since package 7 the flow and linear
+  checks also skip a declaration the builder could not build whole (`ir/gate.rs` `Checkable::check`, in
+  a clean program too), so `salvo analyze` and the LSP say nothing at all of such a declaration, its flow
+  and linear mistakes included, until it builds.
+
+**Left by the `over` lowering** (package 8, 2026-12-03):
+- **The copy budget** (`Span::COPY_ARMS` = 63 copies of a node, `COPY_DEPTH` = 5 levels): an `over` of
+  more than 63 leaves is `call-over:too-many-cells` (`(*, *)` over two unions of eight arms is 64), and
+  one nested deeper than three levels `call-over:too-deep`. Widening the copy numbering (its bits in
+  `Span`) lifts both.
+- **A test on a name after its narrowing binding is read reads that binding at the declared union's
+  type** (both backends; hand-written `when`s too, so not `over`'s). After `let v = m` reads `m`
+  narrowed to several arms, the IR binds the narrowing (`narrow m~4: Mut P | Mut Q = m`), and a later
+  `when { m is P { … } … }` tests `read m~4` with the declared union's arm indices and type
+  (`expr_subject` takes `flow_stored`'s type but the current binding's local): kotlinc "check for
+  instance is always 'false'" (reported as an error, so `salvo run` stops), rustc E0308. Loud on both,
+  never run. Reading the storage instead conflicts with the binding's
+  live borrows on Rust; remapping the indices onto the binding's union is the likely fix. Repro: `struct
+  P canbe Mut { n: Int }`, `struct Q canbe Mut { s: Str }`, `fn keep(v: Mut P | Mut Q) {}`, `fn show(p:
+  P) -> Str`, and in `main`: `let m: Mut P | Mut Q | Int = Mut P { n: 1 }`, `if m is Int { return }`,
+  `let v = m`, `keep(v)`, `println(when { m is P { show(m) } else { "?" } })`.
+- **Two uses of one `Mut` narrowing fail rustc** (hand-written too): with `u: Mut P | Mut Q | Int` a
+  kept parameter narrowed by `if u is Int { return }` (or `bump(u) over Mut P | Mut Q else { return }`),
+  `let v = u`, `grow(v)`, `grow(u)` moves the narrowing's borrows into `v` and then reads them again:
+  rustc E0382 (Kotlin runs, `v` and `u` one value). A `Mut` narrowing read twice after a `let` needs a
+  reborrow, or `rs-opt-borrow:mut-copy` when `v` must own (it is when reassigned).
 
 **Parked, not built by that work** (decided in the earlier union design, kept with its full text in
 DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where

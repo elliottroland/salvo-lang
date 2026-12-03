@@ -6432,9 +6432,19 @@ Conventions:
     is a place or a literal (`desugar::is_inert`); otherwise
     `call-over:order`. The same place at two positions is
     `call-over:same-subject`.
-  * **Not lowered yet**: the IR builder refuses an `over` call,
-    `call-over:unlowered`, and the IR analyses skip a declaration the
-    builder could not build whole [backend-never-wrong].
+  * **Lowering**: the IR builder (`expr_raw`, and `expr_stmt` for a
+    statement), the deductions' body walk (`deduce.rs`) and the checker's
+    exit and return analyses (`expr_exits`, `expr_returns`) read the plan
+    and walk the chain `OverPlan::when_of` builds; the IR is that chain, an
+    ordinary condition chain of `Test`s ([ir-test]) ending in the `else`
+    block or the trap's `Unreachable` ([ir-switch]). No IR node, emitter
+    or runtime change: the backends test exactly the checker's arms
+    [backend-never-wrong], and a leaf's write through a `Mut` arm reaches
+    the caller's value (how Rust holds a narrowing without copying it is
+    BACKEND_SPEC.rust.md's). An `over` node with no plan reaching the
+    builder is the compiler's mistake, `call-over:no-plan`. The lends
+    inference ([proj-infer]) reads the written call (overloads are joined
+    there anyway) and the `else` block.
 * [struct-field-resolve] Only structs have fields, and only the ones they declare
   (predicate-qualifier overrides refine them [qual-field-override]). A
   struct pattern's field is a field read too [var-let-destructure].

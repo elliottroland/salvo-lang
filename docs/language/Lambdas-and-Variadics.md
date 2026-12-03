@@ -182,7 +182,7 @@ are part of the type. See
 ### A carved function: `f over P` *(new)*
 
 As a call argument, a function name followed by an
-[`over`](Unions.md#carving-a-union-over-new) clause is shorthand for a lambda
+[`over`](Unions.md#carving-a-union-over) clause is shorthand for a lambda
 whose body is that call:
 
 ```salvo

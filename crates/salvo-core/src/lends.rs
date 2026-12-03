@@ -399,9 +399,16 @@ impl<'p> Walk<'_, '_, 'p> {
                 out.extend(self.lends_of_block(else_block)?);
                 Some(out)
             }
-            // [call-over] What it lends is its expansion's, which the checker
-            // has not built (it refuses the call): not known.
-            Expr::Over { .. } => None,
+            // [call-over] Every leaf calls the written call's name with its
+            // arguments, and overloads are joined here anyway: the written
+            // call's lends, and the `else` block's.
+            Expr::Over { call, else_block, .. } => {
+                let mut out = self.lends_of_expr(call)?;
+                if let Some(b) = else_block {
+                    out.extend(self.lends_of_block(b)?);
+                }
+                Some(out)
+            }
             Expr::When { branches, .. } => {
                 let mut out = HashSet::new();
                 for b in branches {

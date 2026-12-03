@@ -186,6 +186,7 @@ pub(crate) fn infer<'p>(
         .collect();
     let expr_ty = &checked.expr_ty;
     let call_arms = &checked.call_arms;
+    let over_plans = &checked.over_plans;
 
     // [deduce-default] The contract of every fn is a function of its
     // signature alone (user decision 2026-10-11): the per-parameter default
@@ -242,6 +243,7 @@ pub(crate) fn infer<'p>(
             &proj_fields,
             expr_ty,
             call_arms,
+            over_plans,
             &checked.converts,
             decls,
         );
@@ -287,6 +289,7 @@ pub(crate) fn infer<'p>(
                     &proj_fields,
                     expr_ty,
                     call_arms,
+                    over_plans,
                     &checked.converts,
                     decls,
                 );
@@ -621,6 +624,7 @@ fn infer_body<'a, 'p>(
     proj_fields: &'a HashMap<String, HashSet<String>>,
     expr_ty: &'a crate::check::KeyMap<Ty>,
     call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
     decls: &'a crate::decl_id::DeclIndex,
 ) -> Vec<ParamDeduction> {
@@ -642,6 +646,7 @@ fn infer_body<'a, 'p>(
         proj_fields,
         expr_ty,
         call_arms,
+        over_plans,
         converts,
     };
     walk.block(body);
@@ -779,6 +784,9 @@ struct Walk<'a, 'p> {
     /// [call-union-arms] The nodes dispatched over an operand's arms: the
     /// `when` they stand for is what runs, so it is what is walked.
     call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
+    /// [call-over-cells] The `over` calls: the chain each expands to is
+    /// what runs.
+    over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
     /// [proj-mixed] The checker's conversions: a named value lent to a
     /// projection slot a callee stores is kept, not moved.
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
@@ -1108,6 +1116,11 @@ impl<'p> Walk<'_, 'p> {
         if let Some(when) = self.call_arms.get(&self.key(e.span())).and_then(|d| d.when_of(e)) {
             return self.expr(&when);
         }
+        if let Expr::Over { span, .. } = e {
+            if let Some(when) = self.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(e)) {
+                return self.expr(&when);
+            }
+        }
         match e {
             Expr::Assert { cond, message, .. } => {
                 self.expr(cond);
@@ -1252,8 +1265,7 @@ impl<'p> Walk<'_, 'p> {
                 }
                 self.cond_block(else_block);
             }
-            // [call-over] Its deductions are its expansion's, which the
-            // checker has not built: the checker refused the call.
+            // [call-over] A refused call has no plan, and nothing to deduce.
             Expr::Over { .. } => {}
             // [loop-do] The body may run more than once, and the condition
             // not at all (the body may leave the loop).

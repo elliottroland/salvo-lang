@@ -1,0 +1,277 @@
+// [call-over] [call-over-cells] An `over` call runs as the condition chain it
+// expands to: each subject tested once, in written order, and each leaf an
+// ordinary call at the arms its head selects. What the checker accepts and
+// refuses is check data (`salvo-core/tests/check/over/`).
+
+//--- the_carved_parts_reach_their_own_functions
+// A generic `show<T>` takes the whole union as written; `over` reaches the
+// functions on each part. A part with no call of its own goes to `else`.
+struct Num { value: Int }
+struct Txt { value: Str }
+struct Nul {}
+type Json = Num | Txt | Nul
+
+fn show(j: Json) [] -> Str { return "json" }
+fn show(s: Str) [] -> Str { return "str" }
+fn show<T>(x: T) [] -> Str { return "generic" }
+
+fn pad(s: Int, n: Int) [] -> Str { return "int ${s + n}" }
+fn pad(s: Str, n: Int) [] -> Str { return "str ${s}${n}" }
+
+fn label(j: Json) [] -> Str { return "json" }
+fn label(s: Str) [] -> Str { return "str" }
+
+fn desc(x: Json) [] -> Str { return "json" }
+fn desc(x: Str?) [] -> Str { return "str?" }
+
+fn main() [use] {
+    use StdConsole()
+    let u: Json | Str = Num { value: 1 }
+    let s: Json | Str = "x"
+    println("${show(u) over Json | Str} ${show(s) over Json | Str} ${show(u)}")
+    println(show(u) over Json else { "else" })
+    println(show(s) over Json else { "else" })
+    // `2` is not a union: one position.
+    let i: Int | Str = 3
+    println(pad(i, 2) over Int | Str)
+    // A dot call: the receiver is the first position.
+    println("${u.label() over Json | Str} ${s.label() over Json | Str}")
+    // A `Str?` part takes `None` with `Str`.
+    let o: Json | Str | None = None
+    let p: Json | Str | None = Nul {}
+    println("${desc(o) over Json | Str?} ${desc(p) over Json | Str?}")
+}
+//= stdout
+//= json str generic
+//= json
+//= else
+//= int 5
+//= json str
+//= str? json
+
+//--- an_implicit_lambda_carves_its_arguments
+// The `eq` a generic is given compares the `Json` parts with `Json`'s own
+// `eq`, and different parts as unequal.
+struct Num { value: Int }
+struct Txt { value: Str }
+struct Nul {}
+type Json = Num | Txt | Nul
+
+fn eq(a: Json, b: Json) [] -> Bool { return true }
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool { return eq(a, b) }
+
+fn main() [use] {
+    use StdConsole()
+    let u: Json | Str = Num { value: 1 }
+    let n: Json | Str = Nul {}
+    let s: Json | Str = "x"
+    let t: Json | Str = "x"
+    let by = (x: Json | Str, y: Json | Str) -> eq(x, y) over Json | Str else { false }
+    println("${same(u, n, eq = by)} ${same(u, s, eq = by)} ${same(s, t, eq = by)}")
+    println("${same(u, n, eq = (x, y) -> eq(x, y) over Json | Str else { false })}")
+}
+//= stdout
+//= true false true
+//= true
+
+//--- a_keyed_set_and_an_ordering_by_parts
+// The keys' `hash` and `eq` carve `Json` as one part, so its two keys are
+// one; the ordering takes every pair of arms, `(*, *)`.
+struct Num { value: Int }
+struct Txt { value: Str }
+struct Nul {}
+type Json = Num | Txt | Nul
+
+fn eq(a: Json, b: Json) [] -> Bool { return true }
+fn hash(j: Json) [] -> Long { return 7 }
+
+fn key_hash(k: Json | Str) [] -> Long { return hash(k) over Json | Str }
+fn key_eq(a: Json | Str, b: Json | Str) [] -> Bool { return eq(a, b) over Json | Str else { false } }
+
+fn rank(x: Num) [] -> Int { return 0 }
+fn rank(x: Txt) [] -> Int { return 1 }
+fn rank(x: Nul) [] -> Int { return 2 }
+fn rank(x: Str) [] -> Int { return 3 }
+fn kc(a: Num, b: Num) [] -> Int { return cmp(a.value, b.value) }
+fn kc(a: Str, b: Str) [] -> Int { return cmp(a, b) }
+fn kc<A, B>(a: A, b: B, ?rank: (x: A) -> Int, ?rank: (x: B) -> Int) [] -> Int { return cmp(rank(a), rank(b)) }
+fn key_cmp(a: Json | Str, b: Json | Str) [] -> Int { return kc(a, b) over (*, *) }
+
+fn main() [use] {
+    use StdConsole()
+    let keys = Mut Set<Json | Str>(hash = key_hash, eq = key_eq)
+    add(keys, Num { value: 1 })
+    add(keys, Txt { value: "t" })
+    add(keys, "a")
+    add(keys, "a")
+    println("${size(keys)}")
+    let a: Json | Str = Num { value: 1 }
+    let b: Json | Str = Txt { value: "t" }
+    let c: Json | Str = Num { value: 2 }
+    let d: Json | Str = "a"
+    let e: Json | Str = "b"
+    let f: Json | Str = Nul {}
+    println("${key_cmp(a, b)} ${key_cmp(b, a)} ${key_cmp(c, c)} ${key_cmp(d, e)} ${key_cmp(e, f)} ${key_cmp(f, f)}")
+}
+//= stdout
+//= 2
+//= -1 1 0 -1 1 0
+
+//--- operands_are_read_once_and_typed_in_the_leaves
+// A computed operand after the last subject runs once, in the leaf; an
+// operand checked at the leaf's parameter type (`Mut List()`, a lambda) is
+// built there.
+struct Num { value: Int }
+struct Txt { value: Str }
+struct Nul {}
+type Json = Num | Txt | Nul
+
+fn label(j: Json) [] -> Str { return "json" }
+fn label(s: Str) [] -> Str { return "str" }
+
+fn both(a: Int, n: Int) [] -> Str { return "int ${a} ${n}" }
+fn both(a: Str, n: Int) [] -> Str { return "str ${a} ${n}" }
+fn next() [Console] -> Int {
+    println("next")
+    return 5
+}
+
+fn takes(u: Int, xs: Mut List<Int>) [] -> Int {
+    add(xs, u)
+    return size(xs)
+}
+fn takes(u: Str, xs: Mut List<Int>) [] -> Int { return 10 + size(xs) }
+fn apply(u: Json, g: (x: Json) -> Str) [] -> Str { return g(u) }
+fn apply(u: Str, g: (x: Str) -> Str) [] -> Str { return g(u) }
+
+fn main() [use] {
+    use StdConsole()
+    let i: Int | Str = 4
+    println(both(i, next()) over Int | Str)
+    let a: Json | Str = Num { value: 1 }
+    let s: Json | Str = "s"
+    println("${takes(i, Mut List()) over Int | Str} ${apply(a, (x) -> label(x)) over Json | Str} ${apply(s, (x) -> label(x)) over Json | Str}")
+}
+//= stdout
+//= next
+//= int 4 5
+//= 1 json str
+
+//--- a_computed_subject_is_bound_once
+// A subject that is no variable is bound before the tests, so the call
+// making it runs once; an inner `over` is such a subject of the outer one.
+struct Num { value: Int }
+struct Txt { value: Str }
+struct Nul {}
+type Json = Num | Txt | Nul
+
+fn show(j: Json) [] -> Str { return "json" }
+fn show(s: Str) [] -> Str { return "str" }
+fn pick(n: Int) [Console] -> Json | Str {
+    println("pick ${n}")
+    if n > 0 {
+        return Num { value: n }
+    }
+    return "s"
+}
+fn wrap(j: Json) [] -> Json | Str => !j { return j }
+fn wrap(s: Str) [] -> Json | Str { return "${s}!" }
+
+fn main() [use] {
+    use StdConsole()
+    println(show(pick(1)) over Json | Str)
+    println(show(pick(0)) over Json | Str)
+    let a: Json | Str = "x"
+    let n: Json | Str = Nul {}
+    println("${show(wrap(a) over Json | Str) over Json | Str} ${show(wrap(n) over Json | Str) over Json | Str}")
+}
+//= stdout
+//= pick 1
+//= json
+//= pick 0
+//= str
+//= str json
+
+//--- a_mut_operand_is_written_in_its_leaf
+// A leaf's write through a `Mut` arm reaches the caller's value; `else {
+// return }` leaves the subject narrowed after the call.
+struct P canbe Mut { n: Int }
+struct Q canbe Mut { s: Str }
+
+fn bump(p: Mut P) [] -> None { p.n = p.n + 1 }
+fn bump(q: Mut Q) [] -> None { q.s = "${q.s}!" }
+fn bump(n: Int) [] -> None {}
+
+fn grow(u: Mut P | Mut Q | Int) [] -> None {
+    bump(u) over Mut P | Mut Q else { return }
+    bump(u) over Mut P | Mut Q
+}
+
+fn show(p: P) [] -> Str { return "P ${p.n}" }
+fn show(q: Q) [] -> Str { return "Q ${q.s}" }
+fn show(n: Int) [] -> Str { return "Int ${n}" }
+
+fn main() [use] {
+    use StdConsole()
+    let m: Mut P | Mut Q | Int = Mut P { n: 1 }
+    bump(m) over Mut P | Mut Q | Int
+    grow(m)
+    println(show(m) over P | Q | Int)
+    let k: Mut P | Mut Q | Int = Mut Q { s: "q" }
+    bump(k) over Mut P | Mut Q | Int
+    println(show(k) over P | Q | Int)
+    let z: Mut P | Mut Q | Int = 3
+    grow(z)
+    println(show(z) over P | Q | Int)
+}
+//= stdout
+//= P 4
+//= Q q!
+//= Int 3
+
+//--- a_linear_subject_and_an_else_with_an_effect
+// A linear subject consumed in one leaf and kept in another; the `else`
+// block runs once, for the cells no alternative claims.
+linear struct Lines { name: Str }
+
+fn close_or(l: Ok Lines) [use] -> None => !l {
+    use StdConsole()
+    println("closed ${l.name}")
+}
+fn close_or(e: Err Str) [use] -> None {
+    use StdConsole()
+    println("kept ${e}")
+}
+
+fn settle(r: Ok Lines | Err Str) [] -> None => !r {
+    close_or(r) over Ok Lines | Err Str
+}
+
+struct P { n: Int }
+struct Q { s: Str }
+
+fn show(p: P) [] -> Str { return "P ${p.n}" }
+fn show(q: Q) [] -> Str { return "Q ${q.s}" }
+
+fn side(u: P | Q | Int) [use] -> Str {
+    use StdConsole()
+    return show(u) over P | Q else {
+        println("else ran")
+        "none"
+    }
+}
+
+fn main() [use] {
+    use StdConsole()
+    settle(Ok(Lines { name: "a" }))
+    settle(Err("b"))
+    println(side(3))
+    println(side(P { n: 2 }))
+}
+//= stdout
+//= closed a
+//= kept b
+//= else ran
+//= none
+//= P 2

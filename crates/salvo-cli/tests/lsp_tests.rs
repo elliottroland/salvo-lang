@@ -5634,3 +5634,48 @@ fn visit(c: eff[Clinic]) [Kitchen] -> None => c {
     let help = signature_help(&mut lsp, 3, &uri, 4, 12);
     assert_eq!(help["signatures"][0]["activeParameter"], json!(0), "{help}");
 }
+
+/// [call-over-cells] An operand of an `over` call that is not a subject is
+/// checked in each leaf, not at the call: hover finds its type there, and
+/// each leaf's call is a reference at the written call.
+#[test]
+fn an_over_call_hovers_and_references_through_its_leaves() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_over_operand");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // Line numbers matter below; keep this source in sync with them.
+    let source = "\
+fn pad(s: Int, n: Long) -> Str { return \"int\" }
+fn pad(s: Str, n: Long) -> Str { return \"str\" }
+fn padded(u: Int | Str) -> Str {
+    return pad(u, 40) over Int | Str
+}
+";
+    std::fs::write(root.join("main.sv"), source).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {
+                "uri": uri, "languageId": "salvo", "version": 1, "text": source
+            }}
+        }),
+    );
+    let params = expect_diagnostics(&lsp.rx);
+    assert_eq!(params["diagnostics"].as_array().unwrap().len(), 0, "diagnostics: {params}");
+    let value = hover(&mut lsp, 2, &uri, 3, 19);
+    assert!(value.contains("Long"), "unexpected hover: {value}");
+    // [lsp-references] Each leaf's call is the written call, once: the
+    // second `pad` is referenced by the `over` call.
+    send(
+        &mut lsp.stdin,
+        json!({"jsonrpc": "2.0", "id": 3, "method": "textDocument/references",
+               "params": {"textDocument": {"uri": uri}, "position": {"line": 1, "character": 4},
+                          "context": {"includeDeclaration": false}}}),
+    );
+    let refs = expect_response(&lsp.rx, 3)["result"].as_array().cloned().unwrap_or_default();
+    assert_eq!(refs.len(), 1, "{refs:?}");
+    assert_eq!(refs[0]["range"]["start"]["line"], json!(3), "{refs:?}");
+}

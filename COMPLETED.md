@@ -12,7 +12,8 @@ documents replaced PROGRESS.md (2026-09-09); nothing was dropped in the split.
 What is built, in one paragraph: both backends (Kotlin, Rust) work end to end,
 verified by compiling and running the emitted code with `kotlinc` and `rustc` to
 byte-identical stdout. The language has structs, tuples, arrays, unions with
-flow-sensitive narrowing, qualifiers (state and provenance, with predicates,
+flow-sensitive narrowing (a call over a union runs per arm, and `f(a, b) over Json | Str
+else { … }` says how its union arguments are carved), qualifiers (state and provenance, with predicates,
 constructors, refinements, deductions — and **dependent claims**: value slots
 binding a claim to another value's identity, `KeyOf(m)`/`Idx(xs)`/`SpanOf(s)`
 with total `get`/`swap`/`substr` overloads, `preserve` entries, claim-minting
@@ -161,6 +162,46 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-12-03 — Lower `over` clauses to condition chains (DISPATCH_OVER.md package 8; [call-over-cells])
+
+**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 15 and 17): an
+`over` call runs as the chain the checker built for it, a subject-less `when` of `is` tests, with no IR
+node, emitter or runtime change of its own; where a leaf cannot be spelled on Rust without a copy it is
+refused, never cloned (the user, 2026-12-03).
+
+**What it took.** The IR builder's `expr_raw` reads `Checked::over_plans` beside `call_arms` and lowers
+`OverPlan::when_of`'s chain (`expr_stmt` does so for a statement, so a statement `over` builds no value
+slot); the deductions' body walk (`deduce.rs`, a new `over_plans` field on its walker) and the checker's
+`expr_exits`/`expr_returns` walk the same chain, so code after an `over` whose every path diverges is
+dead code; the lends inference reads the written call (it joins overloads anyway) and the `else`, so
+a written root is checked against an `over` body (it was skipped, the body not followed);
+`refuse_lent_elem_answer` sees the `else` block's tail. The IR builder's `call-over:unlowered` is gone;
+an `Over` node with no plan is the internal `call-over:no-plan`. The LSP needed nothing: hover finds a
+non-subject operand's type in the leaves' copies, and references count each leaf's call once, at the
+written call (a test of each). comptime's `template_expr_returns` and the positions pass's annotations
+needed nothing either: a leaf is a call, which a template's syntactic return analysis never counts, and
+an `is` head's types are not lowered as positions, so an `over` part is not.
+
+**What fell out.** A pre-existing defect, hand-written `when`s included: after `let v = m` reads a
+narrowed multi-arm `m`, a later `is` on `m` reads the narrowing binding at the declared union's type
+(kotlinc "check for instance is always 'false'", rustc E0308; ROADMAP §0ch with its repro). The Rust
+`rs-opt-borrow:mut-copy` refusal applies to an `over`'s narrowing as to any: the emit-data case reassigns
+the copy (`let v = u` of a kept parameter narrowed by `else { return }`), since a plain `let v = u` moves
+the borrows and is not a copy (a second use of `u` after it fails rustc, hand-written too: ROADMAP
+§0ch). A linear arm cannot be kept by one leaf and consumed by another, as by hand (the linear check
+refuses the join), so the run case keeps a non-linear arm. **Tests.** Run data `tests/run/functions/over.sv` (both backends: the
+generic `show<T>` beside the parts' own, an implicit lambda, the keyed set giving 2, `key_cmp` by `(*,
+*)` printing `-1 1 0 -1 1 0`, `pad(u, 2)`, a dot call, a `Str?` part, `f(u, next())`, operands typed in
+the leaves, a computed subject and an inner `over` as one, bound once, a `Mut` write seen after the
+call, a linear subject, an `else` with an effect running once); Rust emit data
+`tests/emit/unions/over.sv` (no `.clone()` for a one-arm `Mut` leaf, a rectangle, `(*, *)` pairs and
+consuming leaves; the `mut-copy` refusal); check data `over/subjects.sv` (`tag(count(), u)` refused,
+`tag(u, count())` accepted, dead code after a diverging chain and none after one that may return, an
+`if` branch ending in each), `slots/callback_written_apart.sv` (an `else` answering a lent element) and
+`places/nested_roots.sv` (a written root checked against an `over`'s call and its `else`); `over_tests.rs` `the_ir_is_the_condition_chain`; `lsp_tests.rs`
+`an_over_call_hovers_and_references_through_its_leaves`. No golden or generated code changed. Warm `cargo
+nextest run --no-fail-fast`: 849 tests, 849 green, 4m18 wall (229s of tests) at load average ~90–330.
 
 ### 2026-12-03 — One bare type variable takes the arms a union's other arms leave (DISPATCH_OVER.md package 3; [type-union-spread] [generic-union-span] [rs-lent])
 
@@ -58653,7 +58694,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 848 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 849 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER.md package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -59964,6 +60005,18 @@ the emitter output, rerun with `INSTA_UPDATE=always` and review the
 snapshot diffs.
 
 ## Gotchas / lessons learned
+
+- **An `over` is a chain, not a tree of `when`s** (2026-12-03, DISPATCH_OVER.md package 8): a nested
+  `when` consumes arms in order and cannot test a subject again once narrowed, nor make one call for a
+  rectangle that spans several earlier branches; the condition chain of hole tests, first match wins,
+  can. Every pass after the checker walks the plan's chain (`OverPlan::when_of`), never the written
+  `Over` node, which holds the call unchecked.
+- **A head that lists `None` with other arms needs `ArmTest::OrNone`** (2026-12-03, package 8, found by
+  package 1): `arm_test` used to return `ArmTest::None` for any test with `match_none`, dropping the
+  other arms, so an `over` part `Str?` (or a hand-written `is Str | None`) tested `None` alone.
+- **`over`'s copy budget is the dispatch copy numbering** (2026-12-03, package 8): leaves take copies
+  `first..first + leaves - 1` of at most 63 (`Span::COPY_ARMS`), the trap and the `else` none; `(*, *)`
+  over two unions of eight arms is 64 leaves and is refused (`call-over:too-many-cells`).
 
 - **A struct named `Other` is not an arm in an `is` test** (2026-12-03, DISPATCH_OVER.md package 5): `is
   Other` is the open-set word of a literal union, so a stamped `when` over a union with a struct `Other`

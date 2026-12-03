@@ -370,7 +370,7 @@ Specificity can never exceed what the caller knows: a value whose type is
 does. (With an `f(Str)` as well, the call is run on each arm instead: see
 [a call over a union's arms](Unions.md#calling-a-function-with-a-union). To
 say yourself how the union is split, write the call with an
-[`over` clause](Unions.md#carving-a-union-over-new), `f(u) over Int | Str`.)
+[`over` clause](Unions.md#carving-a-union-over), `f(u) over Int | Str`.)
 
 A candidate wins only by being at least as specific in *every* argument and
 more specific in at least one. Nothing else takes part (not effects, not
@@ -505,8 +505,8 @@ for whichever arm the argument is: `f(u)` on an `A | B` with an `f(A)` and
 an `f(B)` is the `when` you would otherwise write by hand. A function that
 takes the union whole (one over `A | B`, or a generic `T`) wins instead, and
 the arms are never tried. Where you want to say how a union is split,
-`f(a, b) over Json | Str else { v }` writes that `when` for you *(new)*.
+`f(a, b) over Json | Str else { v }` writes that `when` for you.
 [Calling a function with a union](Unions.md#calling-a-function-with-a-union)
-has the rules, and [carving a union](Unions.md#carving-a-union-over-new) the
+has the rules, and [carving a union](Unions.md#carving-a-union-over) the
 `over` form, including `f over P`, which passes a carved function where a
 function value is wanted and differs from passing `f` by name.

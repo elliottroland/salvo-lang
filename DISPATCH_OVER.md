@@ -1820,7 +1820,7 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
 | 0 docs-first | done (corrections folded into sections 7 and 17) | 6bd4badf |
 | 1 when-none-arms (with arm tests) | done; also fixed package 2's Kotlin `rewrap` cast (a single target arm reads the arm's payload) | b5d7aee0 |
 | 2 nullable-narrowing-kotlin | done; also a union into its own optional on Rust (`coerce_repr` `WrapOption`), `?.` on a narrowed wider union, Kotlin fn values over a union parameter (`[kt-fn-value-adapt]`) | 259057be |
-| 3 optional-pair-equality | rescoped by Q14 (decided); runs after package 7 (both edit check.rs) | |
+| 3 optional-pair-equality | done; `type-union-spread:ambiguous`; calls: "exactly one" includes concrete arms (`T \| Str` at `NonEmpty Str \| Str \| Int` is ambiguous); an unclaimed `None` goes to the bare arm; open (ROADMAP §0cf): a dispatched arm call leaving a variable unbound fails rustc E0283, a kept span slot copies on Rust | d2816477 |
 | 4 union-placement-rule | done; seven refused programs rewritten (not four); the `by auto` refusal sits in `unique_shape` (stamps are fns before resolve); open Rust defect: a fn value over `A \| B` into a `B \| A` slot (ROADMAP §0ch) | 9b4de42c |
 | 5 arm-identity-and-anonymous-stamps | done; the order check is in `comptime.rs` `Stamper::stamp_into`; `Arm.type_hash`; `fn-by:union-order`, `fn-by:generic-union` | 2b4c0a28 |
 | 6 over-syntax | done; ids are `call-over:*` (a `[call-over]` rule; this document's `over:*` ids were renamed); parts use the ordinary type parser (`OverPart::Type(Type)`); stub `check_over` in check.rs ~34306, IR builder error arm in `ir/build/body/exprs.rs` ~564 | 9630006a |

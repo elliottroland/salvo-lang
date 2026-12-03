@@ -285,7 +285,7 @@ dispatch is a `switch` on the argument's arm, the same one a `when` compiles to.
   with only `f(Int)`, `f(o)` on an `Int?` is the ordinary "no `f` takes `Int?`" error, with its hint to
   narrow first, since `None` is an arm nobody meant to dispatch on.
 - **One argument at a time.** With two union arguments (`two(u, v)`) the combinations are not tried,
-  and the error says so: narrow all but one. *(new)* [`over`](#carving-a-union-over-new) says how
+  and the error says so: narrow all but one. [`over`](#carving-a-union-over) says how
   to split several.
 - **Order is kept.** The argument has to be read before the call, to know its arm. So it must be the
   first argument (the receiver of a dot call, which may be any expression, like `make().f()`), or a
@@ -333,7 +333,7 @@ the others leave ([Generic union arms](Generics-and-Aliases.md#generic-union-arm
 `fn show<T>(x: T | Str)` in scope, `show(u)` binds `T = Num | Txt | Nul` and prints `generic`.
 
 A hand-written `when` does not have the problem, since each branch is a call at the narrowed type,
-where the most specific function wins. [`over`](#carving-a-union-over-new) is that `when`, written once:
+where the most specific function wins. [`over`](#carving-a-union-over) is that `when`, written once:
 `show(u) over Json | Str` prints `json` and `str` whatever generics are in scope.
 
 ### Promotion at a call *(new)*
@@ -352,7 +352,7 @@ Two bare type variables cannot split a union: `fn f<T, S>(x: T | S)` given a `St
 `T = Str, S = Int` or the reverse, and the compiler refuses to guess. Write the type arguments,
 `f<Str, Int>(u)`. The same goes for `fn f<T, S>(x: T | ...S)` when nothing else binds `T`.
 
-## Carving a union: `over` *(new)*
+## Carving a union: `over`
 
 `over` says, at a call, how its union arguments are split, and runs the call once per part:
 
@@ -496,7 +496,7 @@ return (part_cmp(a, b)
     else { 0 })
 ```
 
-### Named part lists
+### Named part lists *(new)*
 
 A part list can be given a name, so that functions which must agree on the parts (a `hash` and an `eq`
 for one key type) cannot drift apart:
@@ -592,7 +592,7 @@ There are three ways to give one:
   may declare `eq(a: Json, b: Json)` over its three structs, or `eq(a: Ok Json.Number | Err
   Json.ParseError, b: Ok Json.Number | Err Json.ParseError)`, but not an `eq` over `Json | Str`, since
   it does not declare `Str` ([Writing an operator for a union](#writing-an-operator-for-a-union)).
-- **A function of your own, by hand, with `over`** *(new)*: it says which parts compare and with whose
+- **A function of your own, by hand, with `over`**: it says which parts compare and with whose
   `eq`, and is passed where it is wanted.
 - **A function of your own, stamped** with `by eq@auto` and `by hash@auto`: each arm compares with that
   arm's own `eq` ([Stamping at a union](#stamping-at-a-union)).
@@ -638,7 +638,7 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   a return type) must spell it the same way, arms in the same order, or the error names both spellings.
 - **A stamp flattens**: a named union inside the one stamped at is spelled out in its own order, so
   `Json | Str` stamps as `Num | Txt | Nul | Str`, and each of those arms compares with its own `eq`.
-  `Json`'s `eq` is not called; where you want it to decide for the `Json` arms, *(new)* write the
+  `Json`'s `eq` is not called; where you want it to decide for the `Json` arms, write the
   function with `over Json | *` instead.
 - **`eq` and `hash` identify an arm by its type, not its position**, so `Str | Int` and `Int | Str`
   compare and hash alike (hash values are unspecified, so this changes nothing a program may rely on).
@@ -674,7 +674,7 @@ List<Tree> }`) is not warned about: it calls itself on the elements of a field, 
 Ordering a union is up to its declaration: `cmp` `by auto` orders values of different arms by the
 position of their arms, as spelled where it is stamped, and two values of one arm by that arm's own
 `cmp`. A union with no `cmp` declared for it has none: compare its values after narrowing, or write a
-function with `over` (the `part_cmp` example [above](#carving-a-union-over-new)).
+function with `over` (the `part_cmp` example [above](#carving-a-union-over)).
 
 ## Tags that never meet *(new)*
 

@@ -20619,6 +20619,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
                 Expr::Block { body, .. } => tail(body, out),
+                // [call-over] Each leaf answers a call; the `else` block
+                // answers what its tail does.
+                Expr::Over { else_block: Some(b), .. } => tail(b, out),
                 _ => {}
             }
         }
@@ -24113,9 +24116,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             } => self.block_exits(else_block) && branches.iter().all(|(_, b)| self.block_exits(b)),
             // [expr-block] A block runs whole: it exits when its body does.
             Expr::Block { body, .. } => self.block_exits(body),
-            // [call-over] Not yet expanded by this checker (its stub reports
-            // the call), so nothing is known to exit.
-            Expr::Over { .. } => false,
+            // [call-over-cells] It exits when the chain it expands to does; a
+            // refused call (no plan) is not known to.
+            Expr::Over { span, .. } => self.out.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(expr)).is_some_and(|w| self.expr_exits(&w)),
             // Nothing else exits its enclosing block by itself. Loops are
             // deliberately excluded (they may run zero times), a lambda
             // owns its own control flow, and a `try` body's exits are
@@ -24226,8 +24229,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [expr-block] A block runs whole: it returns when its body does.
             Expr::Block { body, .. } => self.block_returns(body),
-            // [call-over] As in `expr_exits`.
-            Expr::Over { .. } => false,
+            // [call-over-cells] As in `expr_exits`.
+            Expr::Over { span, .. } => self.out.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(expr)).is_some_and(|w| self.expr_returns(&w)),
             // Nothing else returns from the enclosing fn by itself — see
             // `expr_exits` for why each is listed rather than defaulted.
             Expr::While { .. }

@@ -3279,6 +3279,13 @@ the blanket rule:
   (`let mut w: i32 = if matches!(v, …) { … 1i32 } else if … { … } else { panic!(…) };`).
   The emitter's own `else { unreachable!() }` fallback remains only for a
   future else-less value-switch the IR does not close.
+  * An `over` call ([call-over-cells]) arrives as a condition chain of
+    `Test`s, the same `if`/`else if` chain; a leaf narrowed to one `Mut` arm
+    reborrows it and one narrowed to several holds the arms as borrows
+    ([rs-narrow-mut]), so no leaf clones its subject. An owned copy of such
+    a narrowing after the call (`let v = u`, `v` reassigned, after `f(u)
+    over Mut A | Mut B else { return }`) is `rs-opt-borrow:mut-copy`, as
+    for any narrowing.
 
 ## Control flow
 

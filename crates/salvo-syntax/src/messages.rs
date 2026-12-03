@@ -1023,10 +1023,10 @@ messages! {
     /// compiler's mistake.
     call_over_hole_in_when = "call-over:hole-in-when" () =>
         "internal: an `over` call's arm test reached a `when` head, where nothing selects its arms";
-    /// An `over` call reaching the IR builder before its lowering is built.
-    call_over_unlowered = "call-over:unlowered" () =>
-        "`over` calls are checked but not yet compiled by this compiler: write the `when` over \
-         the arguments by hand";
+    /// An `over` call reaching the IR builder with no plan: the compiler's
+    /// mistake (the checker records one for every `over` it accepts).
+    call_over_no_plan = "call-over:no-plan" () =>
+        "internal: an `over` call reached code generation without the checker's expansion";
     /// A named argument (an implicit's override included) at an `over` call.
     call_over_argument = "call-over:argument" () =>
         "an `over` call takes its arguments by position: a named or implicit argument is not \

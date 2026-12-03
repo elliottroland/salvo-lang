@@ -104,6 +104,21 @@ fn order(u: Json | Str) [] -> Str {
     return a
 }
 
+fn count() [] -> Int { return 1 }
+fn tag(n: Int, j: Json) [] -> Str { return "json" }
+fn tag(n: Int, s: Str) [] -> Str { return "str" }
+fn tag(j: Json, n: Int) [] -> Str { return "json" }
+fn tag(s: Str, n: Int) [] -> Str { return "str" }
+
+// A call before the subject would run before the test reads it: refused.
+// After the last subject it runs in the leaf, after the tests, as written.
+fn order_call(u: Json | Str) [] -> Str {
+    //~ error[call-over:order]
+    let a = tag(count(), u) over Json | Str
+    let b = tag(u, count()) over Json | Str
+    return "${a}${b}"
+}
+
 //--- callees
 // [effect-at] A `@`-scoped callee and an effect member, and a namespaced
 // function (the namespace is not an operand).
@@ -168,4 +183,40 @@ fn stop(s: Str) [] -> Never { unreachable!() }
 
 fn stops(u: Int | Str) [] -> Int {
     stop(u) over Int | Str
+}
+
+// [expr-dead-code] What follows a chain that always diverges never runs.
+fn stops_early(u: Int | Str) [] -> Int {
+    stop(u) over Int | Str
+    //~ warning[expr-dead-code:unreachable]
+    return 1
+}
+
+fn stop_or(j: Int) [] -> Never { unreachable!() }
+fn stop_or(s: Str) [] -> None {}
+
+// A chain with a leaf that returns is no exit: the code after it runs.
+fn stops_partly(u: Int | Str) [] -> Int {
+    stop_or(u) over Int | Str
+    return 1
+}
+
+// A branch ending in a chain that always diverges leaves the condition's
+// narrowing after the `if`; one ending in a chain that may return does not.
+fn exits_narrow(p: Int | Str, u: Int | Str) [] -> Int {
+    if p is Int {
+        stop(u) over Int | Str
+    }
+    //~ type[Str]
+    type?(p)
+    return 0
+}
+
+fn exits_not(p: Int | Str, u: Int | Str) [] -> Int {
+    if p is Int {
+        stop_or(u) over Int | Str
+    }
+    //~ type[Int | Str]
+    type?(p)
+    return 0
 }

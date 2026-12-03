@@ -638,6 +638,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let x = self.block_of(body, *span, false);
                 vec![Stmt::Expr(x)]
             }
+            // [call-over-cells] As a statement, the chain it expands to.
+            AExpr::Over { span, .. } => {
+                match self.ctx.checked.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(e)) {
+                    Some(when) => self.expr_stmt(&when),
+                    None => vec![Stmt::Expr(self.expr(e))],
+                }
+            }
             other => {
                 let x = self.expr(other);
                 vec![Stmt::Expr(x)]
