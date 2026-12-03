@@ -2929,7 +2929,16 @@ the blanket rule:
     `Ref` passed on as it is. A variable bound to a union makes the slot
     nested ([generic-union-span]: `T | S` at `T = A | B` is
     `Union2<Union2<&A, &B>, &C>`): the argument is lent flat and each lent
-    arm moved into its group (`lend_nested`). A call of an effect member
+    arm moved into its group (`lend_nested`). An optional slot nests the same
+    way, its `None` beside the groups; `T?` at `T = A | B` is
+    `Option<Union2<&A, &B>>`, the flat `A | B | None`'s kept form, so the
+    flat lend is passed as it is, and a closure for a `(v: T?) -> R` slot
+    takes that form (`lent_arrival`). A call the IR gives no type arguments
+    (an implicit's forwarding lambda) binds a union pattern's one bare
+    variable arm to the arms its other arms leave (`bind_type_vars`), as the
+    checker did ([type-union-spread]). A span slot that is kept but not lent
+    (`x: T | Box<C>`, a plain `&Union2<T, Box<C>>`) takes a borrow of the
+    regrouped copy: the nested union owns its arms. A call of an effect member
     lends at the instance's arguments the same way (`Measure<A, B>`'s `x: T
     | S` takes `Union2<&A, &B>`), which is the handler's own parameter type
     once its trait's lent forms normalize. A union of lent arms lent

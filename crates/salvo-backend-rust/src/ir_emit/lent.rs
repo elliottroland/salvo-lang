@@ -163,6 +163,19 @@ pub(crate) fn lent_needs(t: &Ty, out: &mut Vec<String>) {
     }
 }
 
+/// [generic-union-span] An optional whose one other arm is a union (`T?`
+/// instantiated at `T = A | B`), flat: in Rust both are `Option<UnionN<…>>`.
+pub(crate) fn opt_group_flat(t: &Ty) -> Option<Ty> {
+    let Ty::Union(arms) = t else { return None };
+    let (some, none): (Vec<&Ty>, Vec<&Ty>) = arms.iter().partition(|a| !a.is_none_ty());
+    match (some.as_slice(), none.is_empty()) {
+        ([Ty::Union(inner)], false) if inner.iter().all(|a| !matches!(a, Ty::Union(_)) && !a.is_none_ty()) => {
+            Some(Ty::Union(inner.iter().cloned().chain(std::iter::once(Ty::none())).collect()))
+        }
+        _ => None,
+    }
+}
+
 impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-lent] [rs-opt-borrow] The form a fn type's parameter `p`, passed
     /// in `mode`, arrives in when it is kept: its lent form (a type
@@ -422,6 +435,16 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// [rs-lent] A closure's parameter for a kept type variable's slot at
     /// `inst`: its Rust type, the mode it arrives in, and how it is held.
     pub(crate) fn lent_arrival(&mut self, inst: &Ty, mode: PassMode) -> (String, PassMode, Arrival) {
+        // [generic-union-span] `T?` at `T = A | B` is `Option<Union2<&A,
+        // &B>>`, the flat `A | B | None`'s kept form.
+        let flat;
+        let inst = match opt_group_flat(inst) {
+            Some(t) => {
+                flat = t;
+                &flat
+            }
+            None => inst,
+        };
         if let Some(t) = self.s.kept_as(inst, mode, false) {
             let saved = self.f.lt.take();
             let r = self.ty(&t);
@@ -1031,21 +1054,28 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     /// [rs-lent] [generic-union-span] `a` lent at the nested union of borrows
     /// `slot` (an arm bound to a union: `T | S` at `T = A | B` is
-    /// `Union2<Union2<&A, &B>, &C>`): lent as the flat union first, then each
+    /// `Union2<Union2<&A, &B>, &C>`, and `T?` at `T = A | B` is
+    /// `Option<Union2<&A, &B>>`): lent as the flat union first, then each
     /// lent arm moved into its group. `None` where `slot` is not nested.
     pub(crate) fn lend_nested(&mut self, a: &Expr, slot: &Ty, indent: usize) -> Option<String> {
         let Ty::Union(arms) = slot else { return None };
-        if slot.has_none_arm() || !arms.iter().any(|x| matches!(x.strip_quals(), Ty::Union(_))) {
+        let opt = slot.has_none_arm();
+        let arms: Vec<&Ty> = arms.iter().filter(|x| !x.is_none_ty()).collect();
+        if !arms.iter().any(|x| matches!(x.strip_quals(), Ty::Union(_))) {
             return None;
         }
         let groups: Vec<Vec<Ty>> = arms.iter().map(|x| match x.strip_quals() {
             Ty::Union(inner) => inner.clone(),
-            _ => vec![x.clone()],
+            _ => vec![(*x).clone()],
         }).collect();
         if groups.iter().flatten().any(|x| matches!(x.strip_quals(), Ty::Union(_)) || x.is_none_ty()) {
             return None;
         }
-        let flat = Ty::Union(groups.concat());
+        let mut flat = groups.concat();
+        if opt {
+            flat.push(Ty::none());
+        }
+        let flat = Ty::Union(flat);
         // The flat union's kept form: the union of borrows a kept
         // parameter of it takes (a nested union has none of its own).
         let mode = if groups.iter().flatten().any(|x| is_mut(x) || super::is_mut_borrow(x)) { PassMode::LentMut } else { PassMode::Lent };
@@ -1057,9 +1087,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let saved = std::mem::take(&mut self.f.call_subst);
         let v = self.lend_value(a, &flat, indent);
         self.f.call_subst = saved;
+        // One group beside `None`: `Option<UnionN<…>>` both ways.
+        if groups.len() == 1 {
+            return Some(v);
+        }
         let n = groups.iter().map(Vec::len).sum::<usize>();
         self.s.union_sizes.insert(n);
         self.s.union_sizes.insert(groups.len());
+        let some = |p: String| if opt { format!("Some({p})") } else { p };
         let mut out = Vec::new();
         let mut k = 0;
         for (g, inner) in groups.iter().enumerate() {
@@ -1071,8 +1106,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     "__v_".to_string()
                 };
-                out.push(format!("crate::unions::Union{n}::U{k}(__v_) => crate::unions::Union{}::U{}({leaf})", groups.len(), g + 1));
+                out.push(format!("{} => {}", some(format!("crate::unions::Union{n}::U{k}(__v_)")), some(format!("crate::unions::Union{}::U{}({leaf})", groups.len(), g + 1))));
             }
+        }
+        if opt {
+            out.push("None => None".to_string());
         }
         Some(format!("match {v} {{ {} }}", out.join(", ")))
     }

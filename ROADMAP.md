@@ -724,12 +724,18 @@ designs the conversion fix; the copying the earlier investigation found (DISPATC
   (`written_through`), not a field lent `Mut`; counting it there is right but the scan's sets are
   keyed by the IR local's name, which two branches may share (`p` in `std.runtime`'s `put_value`
   turned `parker.as_ref()` into `as_mut()`), so the fix wants per-binding identities first.
-- **On Rust, an implicit fill under the arm dispatch of a `Json?` binds the `None` arm's `T` to
-  nothing** (found 2026-12-02, DISPATCH_OVER.md package 2; loud, not wrong): with `show(j: Json?)` and
-  `pick<T>(x: T?, ?show: (v: T?) -> Str)`, `fn whole(x: Json?) -> Str { return pick(x) }` dispatches
-  over `Num`, `Txt` and `None`, and the `None` arm's call is `pick<?>`: Rust stops at "a value of type
-  `?` reached rust code generation" (Kotlin compiles `pick(null, ::show)`). The same family as
-  DISPATCH_OVER.md section 9 item 3 (`T?` over a multi-arm union), package 3's.
+- **On Rust, an arm of a dispatched call that leaves a type variable unbound fails rustc** (found
+  2026-12-03, DISPATCH_OVER.md package 3; loud, not wrong). `fn two<T, S>(x: T | S) -> Str` and `t: A
+  | B | Str`: `two(t)` dispatches over the three arms (two bare variable arms take one arm each), and
+  the `A` arm's call `two(A)` binds `T = A` and leaves `S` unbound; Kotlin runs, rustc stops at E0283
+  "cannot infer type of the type parameter `S`". The checker should either bind an unbound variable of
+  a union parameter to `Never` or refuse the call.
+- **On Rust, a span slot that is kept but not lent copies its argument** (found 2026-12-03, package
+  3). `fn g<T, C>(x: T | Box<C>)` (or `...T | Box<C>`) kept, called with `w: Str | Int | Box<A>`: the
+  callee takes `&Union2<Union2<T>, Box<C>>`, which owns its arms, so the caller regroups a clone of `w`
+  and lends that (`&(match w.clone() { … })`). Correct for a read; a `Mut` slot is passed the regrouped
+  value unborrowed (not tried; the emitter does not lend it `&mut`, so rustc should refuse it rather
+  than lose writes). Lending each arm needs the slot in a lent form of its own.
 
 ### 0cg — What the lent form left on Rust (built 2026-11-29 to 2026-12-02)
 

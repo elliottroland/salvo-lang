@@ -1203,7 +1203,7 @@ backends. *Exit*: green, no unrelated golden changes. If the cause is the Kotlin
 representation, stop and write the notes: a language-surface question.
 
 ### 3. optional-pair-equality (rescoped by Q14: one bare variable arm takes the arms the others leave)
-*Entry*: package 7 merged (it edits `check.rs` too; the first attempt, before Q14, is in `notes/DO-3.md` "Run 1").
+*Entry*: package 7 merged (it edits `check.rs` too; the first attempt, before Q14, is summarized in section 24 Q14).
 *Decided* (the user, Q14 of section 24 and its refinement, 2026-12-03): **the only ambiguity is two or more bare
 type variable arms.** In a union parameter with at most one bare variable arm:
 - every other arm (concrete, like `Str` or `None`; or structured with variables, like `Box<C>` or `Ok T`) is matched
@@ -1824,7 +1824,7 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
 | 4 union-placement-rule | done; seven refused programs rewritten (not four); the `by auto` refusal sits in `unique_shape` (stamps are fns before resolve); open Rust defect: a fn value over `A \| B` into a `B \| A` slot (ROADMAP §0ch) | 9b4de42c |
 | 5 arm-identity-and-anonymous-stamps | done; the order check is in `comptime.rs` `Stamper::stamp_into`; `Arm.type_hash`; `fn-by:union-order`, `fn-by:generic-union` | 2b4c0a28 |
 | 6 over-syntax | done; ids are `call-over:*` (a `[call-over]` rule; this document's `over:*` ids were renamed); parts use the ordinary type parser (`OverPart::Type(Type)`); stub `check_over` in check.rs ~34306, IR builder error arm in `ir/build/body/exprs.rs` ~564 | 9630006a |
-| 7 over-checker | not started | |
+| 7 over-checker | done; a bare `*` over one opaque position is accepted (its one arm); the trap at the callee's span at copy 0; new `call-over:too-many-combinations` (grid > 65536); IR builder error arm `ir/build/body/exprs.rs` ~566; expansion `OverPlan::when_of` | ee009621 |
 | 8 over-lowering | not started | |
 | 9 over-named-parts | not started | |
 | 11 recursion-warnings (runs between 5 and 6) | done; `note_self_call` in check.rs, `recursion.rs`, `flow::always_recurses`; open: the stamp warning's prefix reads "for `A \| B arm `A``" (ROADMAP §0ch) | 298aff86 |

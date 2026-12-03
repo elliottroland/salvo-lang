@@ -40884,17 +40884,17 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
 /// [type-union-spread] Unify a union *parameter* against a union *argument*. A
 /// parameter arm written `...T` (an explicit spread, [`Ty::as_spread_marker`])
 /// binds its variable to a **span** of ≥1 argument arms; every other
-/// parameter arm — concrete, or a bare type variable — captures exactly one
-/// argument arm. So `detach<T, C>(...T | Box2<C>)` meeting
-/// `Str | Int | Box2<Bool>` binds `T = Str | Int`, `C = Bool`; a bare `T | S`
-/// (no spread) captures one arm each.
+/// parameter arm captures exactly one argument arm. So `detach<T, C>(...T |
+/// Box2<C>)` meeting `Str | Int | Box2<Bool>` binds `T = Str | Int`, `C =
+/// Bool`. With no spread arm, the plain match (each argument arm meeting a
+/// parameter arm) is tried first and [`unify_union_split`] second, where one
+/// bare `T` takes the arms the others leave; a bare `T | S` captures one arm
+/// each.
 ///
-/// The split is: match each argument arm against the parameter's *non-spread*
-/// arms first; the argument arms none of them claims are the residual, which
-/// goes to the lone `...T` spread arm. At most one spread per union (enforced
-/// where the type is written), so there is never an ambiguous partition. With
-/// no spread arm every argument arm must match some non-spread parameter arm
-/// one-to-one.
+/// The spread's split is: match each argument arm against the parameter's
+/// *non-spread* arms first; the argument arms none of them claims are the
+/// residual, which goes to the lone `...T` spread arm. At most one spread
+/// per union (enforced where the type is written).
 fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>) -> bool {
     // A parameter arm is a *span slot* when it is an explicit `...T` spread
     // whose variable the callee has not already bound to a concrete type.
@@ -40915,14 +40915,25 @@ fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>)
         })
     };
     let span_slots: Vec<&Ty> = parms.iter().filter(|p| is_span_slot(p)).collect();
-    // No span slot: the classic all-concrete union — every argument arm must
-    // match some parameter arm.
+    // No span slot: the plain one-arm match first, each argument arm meeting
+    // some parameter arm; then, if that fails, the split with a bare variable
+    // arm taking the arms the others leave.
     if span_slots.is_empty() {
-        return one_to_one(subst);
+        let mut trial = subst.clone();
+        let ok = one_to_one(&mut trial) && {
+            *subst = trial;
+            true
+        };
+        // A fit says nothing ambiguous: what a trial inside it recorded
+        // must not be reported for a later failure.
+        if ok || unify_union_split(parms, aarms, subst) {
+            take_union_ambiguity();
+            return true;
+        }
+        return false;
     }
-    // The residual: argument arms no non-spread parameter arm claims. A `None`
-    // argument arm is never part of a span (optionality is positional, not an
-    // arm a variable absorbs), so it must be matched by a non-spread arm.
+    // The residual: argument arms no non-spread parameter arm claims, a
+    // `None` among them when no parameter arm is `None`.
     let concrete: Vec<Ty> = parms.iter().filter(|p| !is_span_slot(p)).map(strip_spread).collect();
     // More than one spread is refused where the type is written; defensively,
     // if two reach here the partition is ambiguous, so fall back to one-to-one
@@ -40947,6 +40958,99 @@ fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>)
     }
     let span = Ty::union_of(residual);
     unify(&Ty::Var(g.clone()), &span, subst)
+}
+
+thread_local! {
+    /// [type-union-spread] The last ambiguity [`unify_union_split`] found:
+    /// the parameter arms and the argument arms they fit. The candidate loop
+    /// clears it before fitting a candidate and takes it when the candidate
+    /// fails, so a call no candidate fits reports it instead of the plain
+    /// refusal. A side channel because `unify` answers a `bool` everywhere it
+    /// recurses (a union nested in a type argument splits there too).
+    static UNION_AMBIGUITY: std::cell::RefCell<Option<(Vec<Ty>, Vec<Ty>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// [type-union-spread] Takes the ambiguity [`unify_union_split`] last
+/// recorded, clearing it.
+fn take_union_ambiguity() -> Option<(Vec<Ty>, Vec<Ty>)> {
+    UNION_AMBIGUITY.with(|a| a.borrow_mut().take())
+}
+
+/// [type-union-spread] The split of a union argument over a union parameter
+/// with no `...` arm, once the plain one-arm match has failed (user decision
+/// Q14, 2026-12-03). With two or more bare type variable arms nothing
+/// changes: each takes one arm, which has already failed. Otherwise every
+/// other arm (`None`, `Str`, `Box<C>`, `Ok T`) takes **exactly one** of the
+/// argument arms it fits: one fitting several, or an argument arm several
+/// fit, is an ambiguity (recorded for the call's diagnostic; tags never
+/// spread over a union). The one bare variable arm, if any, takes every
+/// argument arm left, as `...T` does: `T?` at `Num | Txt | Nul | None` binds
+/// `T = Num | Txt | Nul`; bound by an earlier argument, it must take them as
+/// any later argument does.
+fn unify_union_split(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>) -> bool {
+    // Counted as written: `T | S` keeps one arm each even once an earlier
+    // argument has bound `T`.
+    let vars: Vec<usize> = (0..parms.len()).filter(|&i| var_arm(&parms[i])).collect();
+    let bare = match vars.as_slice() {
+        [] => None,
+        // A projection over the variable (`T in ?r`) binds roots arm by arm:
+        // it keeps the one-arm match.
+        [i] if matches!(parms[*i], Ty::Var(_)) => Some(*i),
+        _ => return false,
+    };
+    let ambiguous = |arms: Vec<Ty>, fits: Vec<Ty>| {
+        UNION_AMBIGUITY.with(|u| *u.borrow_mut() = Some((arms, fits)));
+        false
+    };
+    // Each other arm against each argument arm, from the bindings so far.
+    // With no variable to bind (no bare arm, and the arms fitting twice bind
+    // nothing) there is nothing to be ambiguous about: the call does not fit
+    // whole, and is dispatched over the arms as before.
+    let mut owner: Vec<Option<usize>> = vec![None; aarms.len()];
+    let mut binds: Vec<bool> = vec![false; parms.len()];
+    for p in (0..parms.len()).filter(|i| Some(*i) != bare) {
+        let mut fits: Vec<usize> = Vec::new();
+        for a in 0..aarms.len() {
+            let mut s = subst.clone();
+            if unify(&parms[p], &aarms[a], &mut s) {
+                binds[p] |= s != *subst;
+                fits.push(a);
+            }
+        }
+        if fits.len() > 1 {
+            if bare.is_none() && !binds[p] {
+                return false;
+            }
+            return ambiguous(vec![parms[p].clone()], fits.iter().map(|&a| aarms[a].clone()).collect());
+        }
+        if let Some(&a) = fits.first() {
+            if let Some(q) = owner[a] {
+                if bare.is_none() && !binds[p] && !binds[q] {
+                    return false;
+                }
+                return ambiguous(vec![parms[q].clone(), parms[p].clone()], vec![aarms[a].clone()]);
+            }
+            owner[a] = Some(p);
+        }
+    }
+    let mut trial = subst.clone();
+    for (a, p) in owner.iter().enumerate() {
+        if let Some(p) = p {
+            if !unify(&parms[*p], &aarms[a], &mut trial) {
+                return false;
+            }
+        }
+    }
+    let residual: Vec<Ty> = (0..aarms.len()).filter(|&a| owner[a].is_none()).map(|a| aarms[a].clone()).collect();
+    let ok = match bare {
+        _ if residual.is_empty() => true,
+        Some(i) => unify(&parms[i], &Ty::union_of(residual), &mut trial),
+        None => false,
+    };
+    if ok {
+        *subst = trial;
+    }
+    ok
 }
 
 /// [call-type-args] [proj-root-slot] Whether a union pattern's arm is a bare
@@ -45558,6 +45662,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         let mut proj_blocked: Vec<(String, String, usize, ProjBlock, Ty)> = Vec::new();
         let mut consumed_blocked: Option<String> = None;
+        let mut ambiguous_split: Option<(Vec<Ty>, Vec<Ty>)> = None;
         for entry in candidates {
             let (key, decl) = (entry.key(), entry.decl());
             // [implicit-param] Implicits are never passed positionally, so
@@ -45803,6 +45908,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => None,
                 })
                 .collect();
+            take_union_ambiguity();
             let first_pass = patterns.iter().zip(arg_tys).enumerate().all(|(i, (p, a))| {
                 (a.is_proj() && matches!(p, Ty::Var(_))) || joined_place(i).is_some() || {
                     // [proj-type-var] A lambda's written parameter type does
@@ -45838,6 +45944,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             });
             if !ok {
+                // [type-union-spread] A union argument whose split over a
+                // parameter is ambiguous is what kept the candidate out.
+                if let Some(amb) = take_union_ambiguity() {
+                    ambiguous_split.get_or_insert(amb);
+                }
                 // [fn-kept-borrow] Remember when a fn argument's consumed
                 // parameter is what kept it out: unify again with that
                 // parameter kept, and see whether the position hands it a
@@ -46024,6 +46135,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     span,
                     messages::implicit_fit_no_fill(&name, &shown.join(", "), &module, &missing),
                 );
+                return None;
+            }
+            if let Some((arms, fits)) = ambiguous_split {
+                let shown = |ts: &[Ty]| ts.iter().map(|a| format!("`{a}`")).collect::<Vec<_>>().join(" and ");
+                self.error(span, messages::type_union_spread_ambiguous(&name, &shown(&arms), arms.len() > 1, &shown(&fits)));
                 return None;
             }
             if let Some(hint) = consumed_blocked {

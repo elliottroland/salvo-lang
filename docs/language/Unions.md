@@ -327,7 +327,10 @@ fn print_it(u: Json | Str) [Console] {
 Add `fn show<T>(x: T) -> Str { return "generic" }` anywhere in scope, and `show(u)` prints `generic`
 for every value: the generic takes `Json | Str` whole, so the arms are never tried. A plain `show(j)`
 on a `Json` is unaffected, since `show(Json)` is more specific there. The same happens to `==`: a
-generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`.
+generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`. A generic whose
+parameter is a union with one bare type variable arm takes it whole too, the variable taking the arms
+the others leave ([Generic union arms](Generics-and-Aliases.md#generic-union-arms-and-spreads)): with
+`fn show<T>(x: T | Str)` in scope, `show(u)` binds `T = Num | Txt | Nul` and prints `generic`.
 
 A hand-written `when` does not have the problem, since each branch is a call at the narrowed type,
 where the most specific function wins. [`over`](#carving-a-union-over-new) is that `when`, written once:
@@ -576,6 +579,12 @@ is a matter of which `eq` a comparison reaches. **Equality on a union is opt-in*
 standard library compares and hashes optionals (`eq<T>(a: T?, b: T?)`, `hash<T>(value: T?)`: two `None`s
 are equal, a `None` equals nothing else, and two values compare with `T`'s own), and nothing else.
 Two values of `Json | Str` have no `==` until you give them one, and neither does a `Set<Json | Str>`.
+
+An optional union compares through the optional's functions as soon as the union has its own: with
+`eq(a: Json, b: Json)` declared, `j1 == j2` over two `Json?` binds `eq<T>(a: T?, b: T?)`'s `T` to `Num |
+Txt | Nul` (the arms other than `None`) and calls `Json`'s `eq` when both are present, and a
+`Set<Json?>` hashes with `hash<T>(value: T?)` and `Json`'s `hash`. A generic `same<T>(a: T, b: T, ?eq:
+(T, T) -> Bool)` over two `Json?` is filled the same way.
 
 There are three ways to give one:
 

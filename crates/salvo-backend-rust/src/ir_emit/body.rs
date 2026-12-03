@@ -5682,7 +5682,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if let Some(nested) = self.span_nested_slot(&p.ty) {
             let flat = a.ty.strip_quals().clone();
             let v = self.value(a, indent);
-            return self.convert_union(&v, &flat, &nested, false);
+            let conv = self.convert_union(&v, &flat, &nested, false);
+            // A kept slot borrows the regrouped copy (a copy: the callee's
+            // nested union owns its arms). One lent `Mut` stays refused by
+            // rustc, since writes would not reach the argument.
+            return if p.mode == PassMode::Lent { format!("&({conv})") } else { conv };
         }
         if matches!(p.ty.strip_quals(), Ty::Fn { .. }) {
             let pos = if p.mode == PassMode::Moved && fn_pos == FnPos::Param { FnPos::Owned } else { fn_pos };
@@ -8697,6 +8701,53 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
         (Ty::Union(ps), Ty::Union(cs)) | (Ty::Tuple(ps), Ty::Tuple(cs)) if ps.len() == cs.len() => {
             for (p, c) in ps.iter().zip(cs) {
                 bind_type_vars(p, c, tps, map);
+            }
+        }
+        // [type-union-spread] A union pattern's one bare variable arm takes
+        // the arms its other arms leave (`T?` at `A | B | None` is `T = A |
+        // B`), as the checker bound it; each other arm meets the argument
+        // arm of its own name.
+        (Ty::Union(ps), Ty::Union(cs)) => {
+            let is_var = |p: &Ty| match p {
+                Ty::Var(v) => tps.contains(v),
+                Ty::Named { name, args, .. } => args.is_empty() && tps.contains(name),
+                _ => false,
+            };
+            let [v] = ps.iter().filter(|p| is_var(p)).collect::<Vec<_>>()[..] else { return };
+            let (Ty::Var(v) | Ty::Named { name: v, .. }) = v else { return };
+            // An arm is met by its tags and its type's name; any other arm
+            // (a tuple, a fn, a qualified variable) is not matched here.
+            let key = |t: &Ty| match t.strip_quals() {
+                Ty::Named { name, args, .. } if args.is_empty() && tps.contains(name) => None,
+                Ty::Named { name, .. } => {
+                    let mut tags: Vec<&str> = t.quals().iter().map(|q| q.name.as_str()).filter(|q| *q != "Mut" && !salvo_core::types::is_proj_name(q)).collect();
+                    tags.sort();
+                    Some((tags.join(" "), name.clone()))
+                }
+                _ => None,
+            };
+            let others: Vec<&Ty> = ps.iter().filter(|p| !is_var(p)).collect();
+            if others.iter().any(|p| key(p).is_none()) {
+                return;
+            }
+            let mut rest: Vec<Ty> = Vec::new();
+            for c in cs {
+                match others.iter().find(|p| key(c).is_some() && key(p) == key(c)) {
+                    Some(p) => bind_type_vars(p, c, tps, map),
+                    None => rest.push(c.clone()),
+                }
+            }
+            // An arm the checker may have matched by subtyping (`Str` taking
+            // a `NonEmpty Str`) is not guessed at: the call keeps no binding.
+            let named = |t: &Ty| match t.strip_quals() {
+                Ty::Named { name, .. } => Some(name.clone()),
+                _ => None,
+            };
+            if rest.iter().any(|c| named(c).is_some() && others.iter().any(|p| named(p) == named(c))) {
+                return;
+            }
+            if !rest.is_empty() {
+                map.entry(v.clone()).or_insert_with(|| Ty::union_of(rest));
             }
         }
         (Ty::Array(p), Ty::Array(c)) => bind_type_vars(p, c, tps, map),

@@ -6070,6 +6070,15 @@ messages! {
     /// A spread outside a union.
     type_union_spread_alone = "type-union-spread:alone" () =>
         "a `...` spread is only a union arm (`...T | Bool`): it has no meaning on its own";
+    /// A union parameter arm other than a bare type variable that fits several
+    /// of the argument's arms, or two that fit one: `name` the callee, `arms`
+    /// the parameter's arms (several: `both`), `fits` the argument's.
+    type_union_spread_ambiguous = "type-union-spread:ambiguous" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, both: bool, fits: &dyn std::fmt::Display) => format!(
+        "this call to `{name}` is ambiguous: {}, and an arm other than a bare type variable \
+         takes exactly one of the argument's arms; write the type arguments (`{name}<…>(…)`), \
+         or carve the union with `over`",
+        if both { format!("its parameter's arms {arms} both fit {fits}") } else { format!("its parameter's arm {arms} fits {fits}") }
+    );
 
     // [var-let-destructure]
     /// A tuple pattern of the wrong arity.

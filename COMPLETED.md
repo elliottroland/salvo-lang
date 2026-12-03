@@ -162,6 +162,54 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-03 — One bare type variable takes the arms a union's other arms leave (DISPATCH_OVER.md package 3; [type-union-spread] [generic-union-span] [rs-lent])
+
+**What was decided** (the user, Q14 of DISPATCH_OVER.md section 24 and its refinement, 2026-12-03):
+"the only ambiguity is two or more bare type variable arms". In a union parameter with at most one bare
+variable arm, every other arm takes exactly one argument arm (several fitting is an ambiguity error;
+tags never spread over a union), and the bare arm takes every arm left, as `...T` does. It fixes
+section 9 item 3: `j1 == j2` over `Json?` (with a user `eq(a: Json, b: Json)`) binds `eq<T>(a: T?, b:
+T?)`'s `T = Num | Txt | Nul`, and so do `eq(j1, j3)`, a generic `?eq` over `Json?`, `Set<Json?>`
+through `hash<T>(T?)`, and ROADMAP §0cf's `pick<?>` (`pick(x)` and `pick(None)` with `show(j: Json?)`
+now resolve whole).
+
+**What it took.** `check.rs` `unify_union_arms` tries the one-arm match on a copy of the bindings first
+(Run 1 of the package found that mixed `Str in xs | Str | None` values change meaning otherwise) and,
+when it fails and the union has no `...` arm, `unify_union_split`: every other arm takes exactly one
+argument arm (one fitting several, or an argument arm two arms fit, is an ambiguity), the one bare
+`Ty::Var` arm the rest. An ambiguity is left in a thread-local (`UNION_AMBIGUITY`) that the call's resolution reads
+when no candidate fits: `type-union-spread:ambiguous` (a new id), which is no resolution refusal, so the
+call is not dispatched over the arms. Rust: `lend_nested` takes an optional slot (`T?` at `T = A | B` is
+`Option<Union2<&A, &B>>`, the flat argument's lent form as it is), `lent_arrival` gives a closure for a
+`(v: T?) -> R` slot that form (`opt_group_flat`), `bind_type_vars` binds a union pattern's bare arm to
+what the others leave for a call the IR states no type arguments for (an implicit's forwarding lambda),
+and a span slot that is kept but not lent takes a borrow of the regrouped argument.
+
+**Implementation calls.** "Exactly one" is read literally, concrete arms included: `T | Str` at
+`NonEmpty Str | Str | Int` is ambiguous (its `Str` fits two arms), and so is an argument arm two
+parameter arms fit (`Box<C> | Box<D> | T` at `Box<A> | Str`); both refuse rather than guess. With
+nothing to bind (no bare arm, and the arms fitting twice bind no variable: `fn h(x: Str | Int)` at
+`NonEmpty Str | Str | Bool`) nothing is ambiguous, and the call is dispatched over the arms as before.
+A fitting union clears any ambiguity a trial inside it recorded. The bare
+arms are counted as written (`T | S` with `T` bound by an earlier argument still takes one arm each),
+and a bare arm an earlier argument bound takes the rest as any later argument does (it may widen); a
+bare variable written as a projection (`T in ?r`) keeps the plain match; an explicit `...T` keeps its
+own split, unchanged; the bare arm takes a `None` arm no other arm claims (`T | Str` at `Int | Str |
+None` binds `T = Int?`), as `...T` does; an ambiguity is reported only when no candidate fits, through a
+thread-local the candidate loop clears and takes (`unify` answers a `bool` wherever it recurses).
+
+**Meaning changes.** A call over a union that used to fail whole and dispatch over the arms may resolve
+whole to such a generic: with `f<T>(x: T | Str)`, `f(x: A)`, `f(x: B)`, `f(u)` over `A | B | Str` now
+takes the generic (`T = A | B`), as `f(v)` over `A | Str` did. `T | Box<C>` at `Str | Box<A> | Box<B>`
+and `Ok T | Err S` at `Ok A | Ok B | Err Str` used to dispatch per arm and are now ambiguous. The suite
+showed no other instance: every program, golden and generated file is unchanged.
+
+**What fell out.** Two Rust defects, recorded in ROADMAP §0cf: a dispatched arm call leaving a type
+variable unbound (`two<T, S>(x: T | S)` over a three-arm union) fails rustc, and a kept span slot copies
+its argument. **Tests.** Check data `tests/check/overloads/optional_union.sv`, run data
+`tests/run/operators/optional_union_eq.sv` (both backends). Warm `cargo nextest run --no-fail-fast`: 848
+tests, 848 green, 4m39 wall (248s of tests) at load average ~135–230.
+
 ### 2026-12-03 — Check `over` clauses as hand-written condition chains (DISPATCH_OVER.md package 7; [call-over] [call-over-cells])
 
 **What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 5, 15 and 24):
@@ -58605,7 +58653,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 848 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 848 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
