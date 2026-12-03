@@ -1252,6 +1252,9 @@ impl<'p> Walk<'_, 'p> {
                 }
                 self.cond_block(else_block);
             }
+            // [call-over] Its deductions are its expansion's, which the
+            // checker has not built: the checker refused the call.
+            Expr::Over { .. } => {}
             // [loop-do] The body may run more than once, and the condition
             // not at all (the body may leave the loop).
             Expr::DoWhile { body, cond, .. } => {

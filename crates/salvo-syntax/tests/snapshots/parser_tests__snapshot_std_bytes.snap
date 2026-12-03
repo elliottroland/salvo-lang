@@ -3212,6 +3212,7 @@ Module {
                                                     },
                                                 ],
                                                 binding: None,
+                                                hole: None,
                                                 head: 8878..8882,
                                                 span: 8873..8882,
                                             },

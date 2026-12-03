@@ -162,6 +162,57 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-03 — Parse `over` clauses on calls (DISPATCH_OVER.md package 6; [call-over])
+
+**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 5.5, 6 and 24):
+`over` is a contextual word ending a whole expression, a `|`-separated list of alternatives after a
+call whose callee is a name, a `@`-scoped name (`f@module`, `m@Effect`), a namespaced fn or a dot
+call, with an optional `else { … }` on its line; a top-level comma in parentheses gives a part per
+position. This package builds the syntax only; the checker refuses every `over` call until package 7.
+
+**What it took.** `Expr::Over { call, alts, else_block }` with `OverAlt { parts, tuple }` and `OverPart
+{ Star, Type(Type) }` (a full `Type`, not the plan's `TypeRef`: a part is `Str?`, `(A | B)`, `Ok T` or
+a tuple type); `Expr::Is` gains `hole: Option<ArmHole>` and `ArmHole::Over { leaf, pos }`, never
+parsed, which the expansion's tests will carry. The parser reads the clause in `parse_expr` after the
+infix and continuation loop (`at_over_clause`, `parse_over`, `parse_over_alt`, `parse_over_tuple`):
+`over` on the expression's line, or anywhere inside brackets, starts it; a line-leading `over` after a
+call outside brackets is read as a refused clause only when a part follows on its line (`over(` touching
+stays a call of a fn named `over`). Refused: `call-over:not-call`, `-callee`, `-safe-nav`, `-operand`,
+`-trailing` (an operator, `.`, `?.`, `[` or `:` after the clause, or an operator that may lead a line
+on the next one; read on as if parenthesized, so one slip is one error), `-part`, `-star-grouped`, and
+the `expr-wrap:tier3-*` pair for a line-leading or line-ending `over`, `|` or `else` outside brackets.
+`k@self(u) over …` parses, for the checker to refuse as a send. The
+printer writes a clause at the loosest level (parenthesized as an operand), on one line, or broken
+before `over`, each `|` (aligned under the first alternative) and `else` where the author broke it or
+the width does, adding the parentheses outside brackets. Every walker of `Expr` takes the variant:
+the written-tree ones walk the call, the part types and the `else` block (visitors, so node numbering
+and comptime substitution; desugar, names, reach, the assigned/mentions/arg-site walkers, lends'
+syntactic collectors, the comptime docs walker), the post-check ones answer nothing (`expr_exits`,
+`expr_returns`, deductions, `lends_of_expr`); the checker's stub `check_over` reports
+`call-over:unchecked` and types the call unknown, and the IR builder refuses one with the same id. The
+TextMate grammar learns `over` before a part.
+
+**What fell out.** The plan's diagnostic ids are `over:*`, which `every_diagnostic_id_names_a_defined_rule`
+would refuse without a `[over]` rule; this package's ids are `call-over:*` under the new `[call-over]`,
+and package 7 should follow. The plan's "refs-only type parser" for parts would read `Name (…)` as a
+value-argument block; parts use the ordinary type parser. A type's `?` postfix is greedy, so `f(u)
+over A | B ?: 0` reads `B?` and a `:`, which `parse_over` recognises as the pick and refuses as
+`call-over:trailing`, inside a call of `key: value` pairs too (where a plain `:` is the pair's,
+and `Unions.md` now says the clause ends there). The review found that the visitors skipped a `*` part's span, which every
+span-keyed pass (node numbering, comptime retagging, dispatch copy marks) reaches through them: a
+`*` is now visited, and the node-id test holds an `over`. Walkers that keep a wildcard and that packages 7 and 8
+must revisit: `refuse_lent_elem_answer`'s tail walk, `template_expr_returns`, the IR builder's statement
+match, and `positions.rs` (a part's type is not lowered as an annotation).
+
+**Tests.** `crates/salvo-syntax/tests/over_refusals.rs` (each refusal id, the tuple/grouping rule, `over`
+as a field, variable and fn name, every callee form); parser corpus `over_calls.sv` and
+`over_clauses.sv` with their snapshots (the other snapshots gained only `hole: None`); print fixture
+`tests/print/canonical/over_clauses.{in,out}.sv`; an `over` scenario in `fmt_tests.rs`; an `over`
+in `node_id_tests.rs`. Warm `cargo nextest run --no-fail-fast`: 844 tests, 844 green, 4m40 wall (243s
+of tests) at load average ~65–130, over the ~1m30 budget (the slowest: `test_command_tests`'
+`std_tests_pass_on_kotlin`, 47s, and the run data, its stamps missing after the checker change);
+`modules/aws/check.sh` passes; `salvo analyze` in `lib/` is clean.
+
 ### 2026-12-03 — Warn about calls that can recurse forever (DISPATCH_OVER.md package 11; [fn-recursion-same] [fn-recursion-cycle] [fn-recursion-always])
 
 **What was decided** (the user, 2026-12-02, DISPATCH_OVER.md section 24, items 10 to 14). The recursion
@@ -58499,7 +58550,7 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 835 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 844 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

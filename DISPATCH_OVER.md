@@ -1794,7 +1794,7 @@ status` / `git diff --stat` first and back the diff up to `notes/DO-<n>-run<k>.d
 | 7 over-checker | not started | |
 | 8 over-lowering | not started | |
 | 9 over-named-parts | not started | |
-| 11 recursion-warnings (runs between 5 and 6) | not started | |
+| 11 recursion-warnings (runs between 5 and 6) | done; `note_self_call` in check.rs, `recursion.rs`, `flow::always_recurses`; open: the stamp warning's prefix reads "for `A \| B arm `A``" (ROADMAP §0ch) | 298aff86 |
 | 10 over-fn-values | not started | |
 
 ## 24. Decisions (the user, 2026-11-29 and 2026-12-02)

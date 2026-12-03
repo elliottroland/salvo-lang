@@ -682,6 +682,7 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             subject,
             check,
             binding,
+            hole: _,
             head,
             span,
         } => {
@@ -984,6 +985,24 @@ pub fn walk_expr<V: Visitor>(v: &mut V, e: &Expr) {
             walk_type(v, owner);
             v.visit_ident(field);
             walk_type(v, ty);
+        }
+        // [call-over] The written call, then each alternative's part types,
+        // then the `else` block, in source order.
+        Expr::Over { call, alts, else_block, span } => {
+            v.visit_span(span);
+            walk_expr(v, call);
+            for alt in alts {
+                v.visit_span(&alt.span);
+                for part in &alt.parts {
+                    match part {
+                        OverPart::Star(s) => v.visit_span(s),
+                        OverPart::Type(t) => walk_type(v, t),
+                    }
+                }
+            }
+            if let Some(b) = else_block {
+                walk_block(v, b);
+            }
         }
         Expr::Error { span } => v.visit_span(span),
         Expr::Sugar(sugar) => walk_sugar(v, sugar),

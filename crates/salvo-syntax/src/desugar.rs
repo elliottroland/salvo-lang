@@ -1045,6 +1045,12 @@ impl Rewrite {
                 }
                 self.block(else_block);
             }
+            Expr::Over { call, else_block, .. } => {
+                self.expr(call);
+                if let Some(block) = else_block {
+                    self.block(block);
+                }
+            }
             Expr::When {
                 subject, branches, ..
             } => {
@@ -1274,6 +1280,12 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
                     walk_block(block, reserved, out);
                 }
                 walk_block(else_block, reserved, out);
+            }
+            Expr::Over { call, else_block, .. } => {
+                walk_expr(call, reserved, out);
+                if let Some(block) = else_block {
+                    walk_block(block, reserved, out);
+                }
             }
             Expr::When { subject, branches, .. } => {
                 walk_expr(subject, reserved, out);
@@ -2000,13 +2012,13 @@ fn lower_is(subject: Expr, mut checks: Vec<Vec<TypeRef>>, binding: Option<Ident>
         let mut tests = checks.into_iter().map(|c| {
             let s = c.last().map(|r| at.to(r.span)).unwrap_or(span);
             let head = check_span(&c).unwrap_or(head.ungrouped());
-            Expr::Is { subject: Box::new(subject.clone()), check: c, binding: None, head, span: s }
+            Expr::Is { subject: Box::new(subject.clone()), check: c, binding: None, hole: None, head, span: s }
         });
         let first = tests.next().expect("a union has tests");
         tests.fold(first, |out, t| Expr::Binary { op: BinaryOp::Or, lhs: Box::new(out), rhs: Box::new(t), span })
     } else {
         end = binding.as_ref().map(|b| b.span).unwrap_or(end);
-        Expr::Is { subject: Box::new(subject), check: checks.pop().unwrap_or_default(), binding, head, span }
+        Expr::Is { subject: Box::new(subject), check: checks.pop().unwrap_or_default(), binding, hole: None, head, span }
     };
     match not {
         Some(n) => Expr::Unary { op: UnaryOp::Not, operand: Box::new(test), span: n.to(end) },
@@ -2041,7 +2053,7 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
     if trap {
         let bind = Stmt::Let { constant: false, pattern: Pattern::Ident(Ident { name: name.clone(), span: decl_at }), ty: None, value: lhs, span };
         let head = check_span(&check).unwrap_or(mark);
-        let test = Expr::Is { subject: Box::new(var(test_at)), check, binding: None, head, span };
+        let test = Expr::Is { subject: Box::new(var(test_at)), check, binding: None, hole: None, head, span };
         let assertion = Stmt::Expr(Expr::Assert { cond: Box::new(test), message: None, span });
         let then = block(vec![bind, assertion, Stmt::Expr(var(tail_at))]);
         let never = block(vec![Stmt::Expr(Expr::Unreachable { message: None, span })]);
@@ -2051,7 +2063,7 @@ fn lower_as_qual(lhs: Expr, check: Vec<TypeRef>, trap: bool, as_span: Span, mark
     let end = check.last().map(|r| r.span).unwrap_or(mark);
     let bind_at = end.at(end.end, end.end);
     let head = check_span(&check).unwrap_or(mark);
-    let test = Expr::Is { subject: Box::new(lhs), check, binding: Some(Ident { name: name.clone(), span: bind_at }), head, span };
+    let test = Expr::Is { subject: Box::new(lhs), check, binding: Some(Ident { name: name.clone(), span: bind_at }), hole: None, head, span };
     let then = block(vec![Stmt::Expr(var(tail_at))]);
     let none = block(vec![Stmt::Expr(Expr::Ident(Ident { name: "None".to_string(), span }))]);
     Expr::If { branches: vec![(test, then)], else_block: Some(none), span }

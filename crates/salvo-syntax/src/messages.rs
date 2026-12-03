@@ -989,6 +989,45 @@ messages! {
         "an `is` over several tests reads its subject once per test, so the subject is a \
          variable or a field: bind the value first (`let v = …`)";
 
+    // [call-over]
+    /// `over` after an expression that is not a call.
+    call_over_not_call = "call-over:not-call" () =>
+        "`over` carves the union arguments of a call, so it follows one: `f(u) over A | B`";
+    /// `over` after a call whose callee is not a function's name.
+    call_over_callee = "call-over:callee" () =>
+        "the call before `over` names its function: `f(x)`, `f@module(x)`, `m@Effect(x)`, \
+         `x.f()` or `Ns.f(x)`; call a function value through a local named for it, or write \
+         the `when` over the arguments by hand";
+    /// `over` after an operator expression, or as an operand.
+    call_over_operand = "call-over:operand" () =>
+        "an `over` clause ends the whole expression, so the call it carves cannot be an \
+         operand: put the call and its clause in parentheses, `a + (f(x) over A | B)`, or call \
+         the operator's function, `eq(a, b) over A | B`";
+    /// `over` after a `?.` call.
+    call_over_safe_nav = "call-over:safe-nav" () =>
+        "`over` cannot carve a call made through `?.`: narrow the receiver first (`if r is \
+         T { … }`), or call the function with the receiver as its first argument";
+    /// An operator, `.`, `?.` or `[` after an `over` clause.
+    call_over_trailing = "call-over:trailing" () =>
+        "an `over` clause ends the expression: to go on, put the call and its clause in \
+         parentheses, `(f(x) over A | B).g()`";
+    /// Something that is neither `*` nor a type where a part goes.
+    call_over_part = "call-over:part" (found: &str) => format!(
+        "expected a type or `*` here in the `over` clause, found {found}"
+    );
+    /// `(*)`: a `*` grouped alone.
+    call_over_star_grouped = "call-over:star-grouped" () =>
+        "a `*` alone is written without parentheses (every arm the positions share, `over *`); \
+         parentheses with a comma give a part per position, `(*, *)`";
+    /// An `over` expansion's test where only a `when` head may be: the
+    /// compiler's mistake.
+    call_over_hole_in_when = "call-over:hole-in-when" () =>
+        "internal: an `over` call's arm test reached a `when` head, where nothing selects its arms";
+    /// An `over` call reaching the checker before its expansion is built.
+    call_over_unchecked = "call-over:unchecked" () =>
+        "internal: `over` calls are parsed but not yet checked by this compiler: write the \
+         `when` over the arguments by hand";
+
     // [iter-fn]
     /// An `iter fn` whose body does not begin with its `state` block.
     iter_fn_missing_state = "iter-fn:missing-state" () =>

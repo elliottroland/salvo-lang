@@ -282,6 +282,11 @@
           "match": "\\breplyto!?(?=\\s+[A-Za-z_])"
         },
         {
+          "comment": "the over clause of a call — a keyword by position, not a reserved word",
+          "name": "keyword.control.salvo",
+          "match": "\\bover(?=\\s+[A-Z(*.\\[])"
+        },
+        {
           "comment": "a capability effect in an effect list — a keyword by position, not a reserved word",
           "name": "keyword.other.salvo",
           "match": "(?<=[\\[,])\\s*(spawn)\\b(?=\\s*[,\\]])"

@@ -1234,6 +1234,13 @@ impl HoverRecorder<'_> {
                 }
                 self.block(else_block);
             }
+            // [call-over] The written call and the `else` block.
+            Expr::Over { call, else_block, .. } => {
+                self.expr(call);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
+            }
             Expr::While { cond, body, else_block, .. } => {
                 self.expr(cond);
                 self.block(body);

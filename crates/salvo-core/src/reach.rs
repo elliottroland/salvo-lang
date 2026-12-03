@@ -32,7 +32,7 @@
 use std::collections::HashSet;
 
 use salvo_syntax::ast::{
-    Block, EffectRef, Expr, FnDecl, Item, LambdaBody, Module, SafeAccess, Stmt, StrExprPart,
+    Block, EffectRef, Expr, FnDecl, Item, LambdaBody, Module, OverPart, SafeAccess, Stmt, StrExprPart,
     StructLitFieldKind, Type, TypeRef,
 };
 
@@ -812,6 +812,18 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
                 block_names(body, used);
             }
             block_names(else_block, used);
+        }
+        // [call-over] The written call, the part types and the `else` block.
+        Expr::Over { call, alts, else_block, .. } => {
+            expr_names(call, used);
+            for part in alts.iter().flat_map(|a| &a.parts) {
+                if let OverPart::Type(t) = part {
+                    type_names(t, used);
+                }
+            }
+            if let Some(b) = else_block {
+                block_names(b, used);
+            }
         }
         Expr::DoWhile { body, cond, .. } => {
             block_names(body, used);

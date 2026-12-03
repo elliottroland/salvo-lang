@@ -6271,6 +6271,55 @@ Conventions:
     A f@main: Int, …}`) build the same `when` from the tree. No IR node or
     backend change: the arms are ordinary switch arms ([ir-switch]), so the
     backends test exactly the checker's arms [backend-never-wrong].
+* [call-over] **`over` carves a call's union arguments explicitly** (user
+  decisions 2026-11-27 to 2026-12-02, docs/language/Unions.md "Carving a
+  union: `over`"): `f(a, b) over Json | Str else { false }` is the `when`
+  the user would write by hand, each branch the call again at the narrowed
+  types. Syntax, as built:
+  * `over` is a **contextual** word: an identifier `over` after an
+    expression on its line (or anywhere inside brackets) starts the clause;
+    elsewhere it is a name (`s.over`, `S { over: 1 }`, a fn `over(y)` on a
+    line of its own, `over * 2`). Leading the line after a call outside
+    brackets it is read as a clause, and refused, only when what follows on
+    its line can only be a part: an uppercase name, a `(` with a space
+    before it, or a `*` that ends the line, an alternative or a block. The
+    clause is `Expr::Over { call, alts, else_block }`.
+  * **Alternatives** are separated by a top-level `|`. An alternative is
+    `*`, a type (`Json`, `Str?`, `Ok T`, `(Str | None)`), or parentheses
+    with a top-level comma, a part per position (`(Json, *)`, `OverAlt {
+    tuple: true }`); parentheses without a comma group a type, so a tuple
+    type takes its own pair, `((Int, Int))`, and `(*)` is refused
+    (`call-over:star-grouped`). A part that is neither is `call-over:part`.
+    Inside parentheses `|` is the union type's.
+  * **`else`** is followed by a brace block, on the clause's line.
+  * **The call**: an `Expr::Call` whose callee is a name, a `@`-scoped name
+    (`f@module`, `m@Effect`, and `k@self`, a send the checker refuses) or an
+    ungrouped field (a dot call, a namespaced fn `Geo.area`), type arguments
+    allowed. Anything else is refused:
+    `call-over:not-call` (a value, `x over …`), `call-over:callee` (`(g())(x)`,
+    `(x.f)(a)`), `call-over:safe-nav` (a `?.` call), `call-over:operand` (an
+    operator expression, `a + f(x) over …`: the clause ends the whole
+    expression). Named arguments parse; whether one may be written is the
+    checker's.
+  * **It ends the whole expression** [expr-wrap]: valid wherever a full
+    expression is (a statement, an initializer, a `return` value, a call
+    argument, a lambda body, a condition, an `else` block), never an operand;
+    an operator, `.`, `?.`, `[` or `:` after it (an operator that may lead a
+    line, `|>`, `?:`, `||`, from the next line too) is `call-over:trailing`,
+    read on as if parenthesized, so `(f(x) over A | B).g()` is the chaining
+    form. A part's type takes a `?` before a `:` (`B ?: 0` is `B?` then `:`),
+    which the refusal names all the same, a call's pair included. In a call
+    of pairs [col-pairs] the clause also ends at the pair's `:`.
+    Outside brackets `over`, `|` and `else` neither begin nor end a line
+    (`expr-wrap:tier3-leading` / `-trailing`); inside parentheses the clause
+    breaks anywhere, and the formatter breaks a long one before `over`, each
+    `|` and `else`, adding the parentheses outside brackets.
+  * `Expr::Is` carries `hole: Option<ArmHole>`, `ArmHole::Over { leaf, pos }`
+    being the test of an `over` expansion's leaf at a position, never parsed;
+    one in a `when` head is the compiler's mistake, `call-over:hole-in-when`.
+  * **Checking is not built yet**: the checker reports every `over` call as
+    `call-over:unchecked` and types it unknown [type-unknown-lenient], and
+    the IR builder refuses one if it ever reaches it [backend-never-wrong].
 * [struct-field-resolve] Only structs have fields, and only the ones they declare
   (predicate-qualifier overrides refine them [qual-field-override]). A
   struct pattern's field is a field read too [var-let-destructure].

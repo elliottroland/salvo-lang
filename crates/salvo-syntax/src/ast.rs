@@ -2481,6 +2481,10 @@ pub enum Expr {
         /// base type, e.g. `Str`, `Err Str`, `Surname`.
         check: Vec<TypeRef>,
         binding: Option<Ident>,
+        /// [call-over] A test the type checker fills (`check` is then
+        /// empty): only in the condition chain an `over` call expands to.
+        /// Never parsed.
+        hole: Option<ArmHole>,
         /// [expr-group] The head: the test and its binding, with the
         /// parentheses written around them counted, `x is (Str s)`.
         head: Span,
@@ -2883,6 +2887,20 @@ pub enum Expr {
     /// declared and lowered in that file's scope, as every applied default is
     /// [struct-defaults].
     FieldDefault { owner: Type, field: Ident, ty: Type, span: Span },
+    /// [call-over] `f(a, b) over Json | Str else { false }`: the call made
+    /// once per carved part of its union arguments, the `when` a user would
+    /// write by hand with each branch's call spelled once. `call` is the
+    /// written call (an `Expr::Call` whose callee is a name, a `@`-scoped
+    /// name or an ungrouped field), `alts` the alternatives in written
+    /// order, and `else_block` the block that covers the cells no
+    /// alternative claims. The checker expands it; the written `call` is
+    /// never checked as a call of its own.
+    Over {
+        call: Box<Expr>,
+        alts: Vec<OverAlt>,
+        else_block: Option<Block>,
+        span: Span,
+    },
     /// [syntax-lowered] A piece of surface syntax as written, which the
     /// parser keeps so a printer can write it back (`salvo fmt`), and which
     /// `desugar::lower_sugar` lowers to the constructs it stands for before
@@ -2939,6 +2957,35 @@ impl Sugar {
     fn span_mut(&mut self) -> &mut Span {
         match self {
             Sugar::AsQual { span, .. } | Sugar::Is { span, .. } | Sugar::Pair { span, .. } | Sugar::UseOn { span, .. } | Sugar::TrailingReply { span, .. } | Sugar::Fields { span, .. } => span,
+        }
+    }
+}
+
+/// [call-over] One alternative of an `over` clause: a part per position,
+/// `(Json, *)` (`tuple`, the parentheses written with a top-level comma), or
+/// one part for every position, `Json` or `*` (the diagonal). `span` covers
+/// the alternative, its parentheses included.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OverAlt {
+    pub parts: Vec<OverPart>,
+    pub tuple: bool,
+    pub span: Span,
+}
+
+/// [call-over] One part of an `over` alternative: `*`, every arm as it is,
+/// or a type selecting the arms that fit it (`Json`, `Str?`, `(Str | None)`,
+/// `Ok T`, a tuple type in its own parentheses `((Int, Int))`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum OverPart {
+    Star(Span),
+    Type(Type),
+}
+
+impl OverPart {
+    pub fn span(&self) -> Span {
+        match self {
+            OverPart::Star(span) => *span,
+            OverPart::Type(ty) => ty.span(),
         }
     }
 }
@@ -3037,11 +3084,15 @@ pub enum WhenOrigin {
 /// [when-lowered] An arm head the type checker fills: every arm of the
 /// subject but its last, or the last arm the branch before it left.
 /// [call-union-arms] `Arm(j)`: the subject's `j`th arm alone.
+/// [call-over] `Over { leaf, pos }`: the arms leaf `leaf` of an `over`
+/// call's expansion selects at its `pos`th tested position, held by the
+/// checker's plan; only an `Expr::Is` test carries it, never a `when` head.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmHole {
     Kept,
     Last,
     Arm(u8),
+    Over { leaf: u8, pos: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -3191,6 +3242,7 @@ impl Expr {
             | Expr::WaitFor { span, .. }
             | Expr::Spread { span, .. }
             | Expr::FieldDefault { span, .. }
+            | Expr::Over { span, .. }
             | Expr::Error { span } => *span,
             Expr::Ident(ident) => ident.span,
             Expr::Sugar(s) => s.span(),
@@ -3254,6 +3306,7 @@ impl Expr {
             | Expr::WaitFor { span, .. }
             | Expr::Spread { span, .. }
             | Expr::FieldDefault { span, .. }
+            | Expr::Over { span, .. }
             | Expr::Error { span } => span,
             Expr::Ident(ident) => &mut ident.span,
             Expr::Sugar(s) => s.span_mut(),

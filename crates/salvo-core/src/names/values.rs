@@ -924,6 +924,14 @@ impl<'b, 'p> Binder<'b, 'p> {
                 }
                 self.block(else_block);
             }
+            // [call-over] The written call and the `else` block; a part is a
+            // type, which names no value.
+            Expr::Over { call, else_block, .. } => {
+                self.expr(call);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
+            }
             Expr::When { binding, subject, branches, .. } => {
                 self.expr(subject);
                 self.push();

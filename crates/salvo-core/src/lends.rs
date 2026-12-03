@@ -399,6 +399,9 @@ impl<'p> Walk<'_, '_, 'p> {
                 out.extend(self.lends_of_block(else_block)?);
                 Some(out)
             }
+            // [call-over] What it lends is its expansion's, which the checker
+            // has not built (it refuses the call): not known.
+            Expr::Over { .. } => None,
             Expr::When { branches, .. } => {
                 let mut out = HashSet::new();
                 for b in branches {
@@ -609,6 +612,12 @@ fn collect_defs<'e>(block: &'e Block, out: &mut HashMap<String, Vec<&'e Expr>>) 
                 }
                 collect_defs(else_block, out);
             }
+            Expr::Over { call, else_block, .. } => {
+                expr(call, out);
+                if let Some(b) = else_block {
+                    collect_defs(b, out);
+                }
+            }
             Expr::When {
                 subject, branches, ..
             } => {
@@ -708,6 +717,14 @@ fn collect_returns<'e>(block: &'e Block, out: &mut Vec<&'e Expr>, tail: bool) {
                     collect_returns(b, out, false);
                 }
                 collect_returns(else_block, out, false);
+            }
+            // [call-over] A `return` may sit in the call's arguments or the
+            // `else` block.
+            Expr::Over { call, else_block, .. } => {
+                expr(call, out);
+                if let Some(b) = else_block {
+                    collect_returns(b, out, false);
+                }
             }
             Expr::When {
                 subject, branches, ..

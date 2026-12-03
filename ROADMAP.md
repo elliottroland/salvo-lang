@@ -636,7 +636,8 @@ function-value form), the per-arm placement rule for operators on unions (built:
 [union-arm-home]), order-independent arm identity and stamps at an anonymous union (built: package 5,
 [comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for
 possible infinite recursion (built: package 11, [fn-recursion-same] [fn-recursion-cycle]
-[fn-recursion-always]), and three defects. `docs/language/Unions.md` describes the result, with
+[fn-recursion-always]), the `over` clause's syntax (built: package 6, [call-over]; the checker
+refuses every `over` call as `call-over:unchecked` until package 7), and three defects. `docs/language/Unions.md` describes the result, with
 *(new)* on what is not built yet.
 
 **Left by the placement rule** (package 4, 2026-12-02):
@@ -674,6 +675,10 @@ possible infinite recursion (built: package 11, [fn-recursion-same] [fn-recursio
   which carry their own. Repro: `tests/check/functions/recursion.sv`, case `stamps`, with `-v`.
 - **The unconditional-recursion warning has no notes**: diagnostics carry none, so it names the lines
   of the recursive calls in its text instead of a note at each.
+
+**Left by the `over` syntax** (package 6, 2026-12-03):
+- **The `check_over` stub checks nothing inside the call**, so its operands' locals read as unused
+  (`` `u` is never used ``) beside `call-over:unchecked`. Package 7 replaces the stub.
 
 **Parked, not built by that work** (decided in the earlier union design, kept with its full text in
 DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where

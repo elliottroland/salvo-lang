@@ -298,6 +298,10 @@ pub const MAILBOX_SLOT: &str = "mailbox";
 /// names, types, defaults and diagnostics for free.
 pub const MAILBOX_TYPE: &str = crate::known::MAILBOX_TYPE;
 
+/// [call-over] The contextual word that starts an `over` clause after a
+/// call.
+pub const OVER_WORD: &str = "over";
+
 /// [diag-parse-scope] The contextual words a declaration may start with: where
 /// recovery from a broken declaration stops, at the start of a line.
 const DECLARATION_WORDS: &[&str] = &["export", "linear", "comptime", "iter", "send", "actor", "test", "namespace", "effects", "fns"];
@@ -6720,6 +6724,12 @@ impl<'s> Parser<'s> {
                 break;
             }
         }
+        // [call-over] `f(a, b) over A | B else { … }`: ends the whole
+        // expression, so it is read after every infix operator and postfix
+        // continuation, and nothing but the expression's end follows it.
+        if self.at_over_clause(&e) {
+            return self.parse_over(e);
+        }
         // [qual-retype] `e: -Ok`, `e: NonEmpty List`: the loosest-binding
         // postfix, so `(x: -Ok) is Int` needs its parentheses. At the top of a
         // call argument the `:` is a key-value pair's [col-pairs].
@@ -6730,6 +6740,218 @@ impl<'s> Parser<'s> {
             return Some(Expr::Retype { subject: Box::new(e), retype, span });
         }
         Some(e)
+    }
+
+    /// [call-over] Whether the word at the cursor starts an `over` clause
+    /// after `e`: `over` on `e`'s line, or anywhere inside brackets, or
+    /// leading the next line after a call outside brackets, which
+    /// `parse_over` refuses and reads on, when what follows on its line can
+    /// only be a part: an uppercase name, a `(` not touching it (touching,
+    /// it calls a function named `over`), or a `*` that ends the line, an
+    /// alternative or a block (not a product, `over * 2`). Anything else is
+    /// left to the next statement.
+    fn at_over_clause(&self, e: &Expr) -> bool {
+        if !self.at_word(OVER_WORD) {
+            return false;
+        }
+        if self.same_line() {
+            return true;
+        }
+        if !matches!(e, Expr::Call { .. } | Expr::SafeNav { .. }) {
+            return false;
+        }
+        let word = self.peek();
+        let next = self.peek_at(1);
+        if next.newline_before {
+            return false;
+        }
+        match &next.kind {
+            // `over * 2`, a product, has an operand after its `*`; a part
+            // `*` ends the clause, its alternative or its line.
+            TokenKind::Star => {
+                let after = self.peek_at(2);
+                after.newline_before || matches!(after.kind, TokenKind::Pipe | TokenKind::KwElse | TokenKind::RBrace | TokenKind::Eof)
+            }
+            TokenKind::LParen => word.span.end != next.span.start,
+            TokenKind::Ident(n) => n.starts_with(|c: char| c.is_uppercase()),
+            _ => false,
+        }
+    }
+
+    /// [call-over] The clause after `call`, at its `over`: the alternatives,
+    /// separated by `|`, then an `else` block on the same line. The clause
+    /// ends the expression: an operator, a `.` or a `?.` after it is
+    /// refused (and read on, as if the `over` were in parentheses, so the
+    /// slip is reported once). An `over` after anything but a call whose
+    /// callee names its function is refused, and the clause dropped.
+    fn parse_over(&mut self, call: Expr) -> Option<Expr> {
+        let word = self.peek().span;
+        if !self.same_line() {
+            self.error(messages::expr_wrap_tier3_leading(OVER_WORD), word);
+        }
+        self.bump(); // `over`
+        self.refuse_trailing(OVER_WORD, word);
+        let mut alts = vec![self.parse_over_alt()?];
+        // A `|` beginning the next line, outside brackets, is refused and
+        // read on, as an `is` head's is.
+        while self.at(&TokenKind::Pipe) && (self.same_line() || self.group_depth == 0) {
+            if !self.same_line() {
+                let span = self.peek().span;
+                self.error(messages::expr_wrap_tier3_leading("|"), span);
+            }
+            let bar = self.bump().span;
+            self.refuse_trailing("|", bar);
+            alts.push(self.parse_over_alt()?);
+        }
+        let mut else_block = None;
+        if self.at(&TokenKind::KwElse) {
+            if !self.same_line() {
+                let span = self.peek().span;
+                self.error(messages::expr_wrap_tier3_leading("else"), span);
+            }
+            self.bump();
+            else_block = Some(self.parse_block()?);
+        }
+        let end = else_block.as_ref().map_or_else(|| alts.last().map_or(word, |a| a.span), |b| b.span);
+        let span = call.span().to(end);
+        let refusal = match &call {
+            Expr::Call { callee, .. } if over_callee(callee) => None,
+            Expr::Call { .. } => Some(messages::call_over_callee()),
+            Expr::SafeNav { access: SafeAccess::Call { .. }, .. } => Some(messages::call_over_safe_nav()),
+            Expr::Binary { .. }
+            | Expr::Unary { .. }
+            | Expr::Is { .. }
+            | Expr::Elvis { .. }
+            | Expr::Pipe { .. }
+            | Expr::SafePipe { .. }
+            | Expr::Spread { .. }
+            | Expr::Sugar(_) => Some(messages::call_over_operand()),
+            _ => Some(messages::call_over_not_call()),
+        };
+        let expr = match refusal {
+            Some(m) => {
+                self.error(m, call.span());
+                call
+            }
+            None => Expr::Over { call: Box::new(call), alts, else_block, span },
+        };
+        // A `?:` after a part ending in a type reads as that type's `?` and
+        // a `:`, at any depth (a pair's key ending in an optional part is
+        // parenthesized, `(k(u) over Str?): 0`); a `:` alone starts a
+        // re-typing, except where it is a pair's [col-pairs]. Either
+        // continues the expression: refused, its right side read and dropped.
+        let elvis = matches!(self.tokens[self.pos - 1].kind, TokenKind::Question);
+        if self.at(&TokenKind::Colon) && self.same_line() && (elvis || self.pair_depth != Some(self.group_depth)) {
+            let prev = self.tokens[self.pos - 1].clone();
+            self.error(messages::call_over_trailing(), if elvis { prev.span } else { self.peek().span });
+            self.bump(); // `:`
+            if elvis {
+                self.parse_expr()?;
+            } else {
+                self.parse_retype()?;
+            }
+            return Some(expr);
+        }
+        // An operator that may lead a line ([expr-wrap]: `|>`, `?:`, `||`,
+        // …) continues the expression from the next one too.
+        let continued = self.infix_bp().is_some()
+            || (self.same_line()
+                && (self.at(&TokenKind::Dot)
+                    || self.at(&TokenKind::LBracket)
+                    || (self.at(&TokenKind::Question) && matches!(self.peek_at(1).kind, TokenKind::Dot))));
+        let leading_dot = self.group_depth == 0
+            && !self.same_line()
+            && self.at(&TokenKind::Dot)
+            && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_lowercase()));
+        if continued || leading_dot {
+            let at = self.peek().span;
+            self.error(messages::call_over_trailing(), at);
+            let e = if leading_dot { self.newline_postfix(expr)? } else { self.parse_postfix_from(expr)? };
+            return self.parse_binary_from(e, 0);
+        }
+        Some(expr)
+    }
+
+    /// [call-over] One alternative: `*`, a type, or a part per position in
+    /// parentheses with a top-level comma, `(Json, *)`. Parentheses without
+    /// one group a type (`(Str | None)`, `((Int, Int))`, a tuple type).
+    fn parse_over_alt(&mut self) -> Option<OverAlt> {
+        if self.at(&TokenKind::Star) {
+            let span = self.bump().span;
+            return Some(OverAlt { parts: vec![OverPart::Star(span)], tuple: false, span });
+        }
+        if self.at(&TokenKind::LParen) {
+            if let Some(alt) = self.parse_over_tuple()? {
+                return Some(alt);
+            }
+        }
+        if !self.at_over_part_start() {
+            let span = self.peek().span;
+            self.error(messages::call_over_part(&self.kind().describe()), span);
+            return None;
+        }
+        let ty = self.parse_union_arm()?;
+        let span = ty.span();
+        Some(OverAlt { parts: vec![OverPart::Type(ty)], tuple: false, span })
+    }
+
+    /// [call-over] A part per position, `(A, *, B)`, at its `(`: `Some(None)`,
+    /// with nothing read, when the parentheses hold no top-level comma (they
+    /// group a type then), and `None` when a part fails to parse. `(*)` is
+    /// refused: a `*` alone is the diagonal.
+    fn parse_over_tuple(&mut self) -> Option<Option<OverAlt>> {
+        let snap = self.snapshot();
+        let depth = self.group_depth;
+        let start = self.bump().span; // `(`
+        self.group_depth += 1;
+        let first = self.parse_over_part();
+        if first.is_none() || !self.at(&TokenKind::Comma) {
+            if let (Some(OverPart::Star(star)), true) = (&first, self.at(&TokenKind::RParen)) {
+                let star = *star;
+                self.group_depth = depth;
+                let end = self.bump().span;
+                self.error(messages::call_over_star_grouped(), star);
+                return Some(Some(OverAlt { parts: vec![OverPart::Star(star)], tuple: false, span: start.to(end) }));
+            }
+            self.rollback(snap);
+            self.group_depth = depth;
+            return Some(None);
+        }
+        let mut parts = first.into_iter().collect::<Vec<_>>();
+        while self.eat(&TokenKind::Comma).is_some() {
+            let Some(part) = self.parse_over_part() else {
+                self.group_depth = depth;
+                return None;
+            };
+            parts.push(part);
+        }
+        self.group_depth = depth;
+        let end = self.expect(&TokenKind::RParen)?.span;
+        Some(Some(OverAlt { parts, tuple: true, span: start.to(end) }))
+    }
+
+    /// [call-over] Whether a part may begin at the cursor: anything but what
+    /// ends a list or opens a block (a type's own parser says what else it
+    /// refuses).
+    fn at_over_part_start(&self) -> bool {
+        !matches!(
+            self.kind(),
+            TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace | TokenKind::LBrace | TokenKind::Comma | TokenKind::Pipe | TokenKind::KwElse | TokenKind::Eof
+        )
+    }
+
+    /// [call-over] One part of a per-position tuple: `*`, or a type, where
+    /// inside the parentheses `|` is the union type's.
+    fn parse_over_part(&mut self) -> Option<OverPart> {
+        if self.at(&TokenKind::Star) {
+            return Some(OverPart::Star(self.bump().span));
+        }
+        if !self.at_over_part_start() {
+            let span = self.peek().span;
+            self.error(messages::call_over_part(&self.kind().describe()), span);
+            return None;
+        }
+        self.parse_type().map(OverPart::Type)
     }
 
     /// [qual-retype] The list after a re-typing's `:` or `:=`: `-A -B` (drop
@@ -7250,7 +7472,7 @@ impl<'s> Parser<'s> {
         let span = lhs.span().to(end);
         if checks.len() == 1 && not.is_none() {
             let check = checks.pop()?;
-            return Some(Expr::Is { subject: Box::new(lhs), check, binding, head, span });
+            return Some(Expr::Is { subject: Box::new(lhs), check, binding, hole: None, head, span });
         }
         Some(Expr::Sugar(Box::new(Sugar::Is { subject: lhs, checks, binding, not, head, span })))
     }
@@ -9855,6 +10077,19 @@ pub fn type_fn_key(ty: &Type) -> (String, Vec<Ident>) {
         // type-fn name; a later check reports it, so the key only needs to
         // be stable and non-colliding.
         _ => ("<type-fn>".to_string(), Vec::new()),
+    }
+}
+
+/// [call-over] A callee an `over` call may have: a name, a `@`-scoped name
+/// (`f@module`, `m@Effect`, `k@self`), or an ungrouped field (a dot call, or
+/// a namespaced function, `Geo.area`).
+fn over_callee(callee: &Expr) -> bool {
+    match callee {
+        // [actor-self-send] `k@self(u)` too: no send goes through `over`,
+        // which the checker says, knowing it for a send.
+        Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => true,
+        Expr::Field { grouped: false, .. } => callee.parens() == 0,
+        _ => false,
     }
 }
 

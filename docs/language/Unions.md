@@ -463,8 +463,8 @@ that is wrong is yours to get right, as a hand-written `cmp` is.
 `over` follows a call on the same line, and ends a whole expression: a statement, an initializer, a
 `return` value, a call argument, a branch body or a lambda body. It is never an operand of an operator
 or the receiver of a dot, so `a + f(x) over A | B` and `f(x) over A | B.g()` are errors that say to
-parenthesize: `(f(x) over A | B).g()`. In an argument list the clause ends at `,` or `)`, so `g(f(u) over
-A | B, x)` has `x` as the next argument. `over` is not a keyword: a field named `over` is fine.
+parenthesize: `(f(x) over A | B).g()`. In an argument list the clause ends at `,` or `)` (and at a
+key's `:` in a call of `key: value` pairs), so `g(f(u) over A | B, x)` has `x` as the next argument. `over` is not a keyword: a field named `over` is fine.
 
 Across lines, as for `is A | B`, a line may not start with `|`, `over` or `else` outside brackets.
 Parenthesize the whole expression, and inside it break anywhere:

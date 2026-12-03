@@ -1,5 +1,6 @@
 //! [node-id] Numbering: every span a module holds is a node, numbered once,
-//! and each declaration's nodes are one run of the file's ordinals.
+//! and each declaration's nodes are one run of the file's ordinals: an
+//! `over` clause's parts, `*` included, among them [call-over].
 
 use salvo_syntax::ast::{Item, NodeRange};
 use salvo_syntax::span::{Span, NO_NODE};
@@ -16,6 +17,7 @@ handler Quiet(level: Int) for Log {
 }
 qualifier Small for Int { fn qualifies(v: Int) -> Bool { return v < 10 } }
 fn area(p: Point, k: Int = 2) -> Int => p { return p.x * p.y * k }
+fn carve(s: Shape, t: Shape) -> Int { return area(s, t) over (Point, *) | * else { 0 } }
 ";
 
 struct Collect(Vec<u32>);

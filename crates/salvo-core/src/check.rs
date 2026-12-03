@@ -23905,6 +23905,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [call-over] The checking of an `over` call, until its expansion is
+    /// built: one error at the call, so a program using it cannot pass on
+    /// to lowering, and an unknown value. Nothing inside is checked.
+    fn check_over(&mut self, span: Span) -> Ty {
+        self.error(span, messages::call_over_unchecked());
+        Ty::Unknown
+    }
+
     fn check_try(&mut self, body: &'p Block, span: Span) -> Ty {
         let (Some(ok_qual), Some(thrown_qual)) = (
             self.core_qualifier(span, OK_QUALIFIER),
@@ -24072,6 +24080,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             } => self.block_exits(else_block) && branches.iter().all(|(_, b)| self.block_exits(b)),
             // [expr-block] A block runs whole: it exits when its body does.
             Expr::Block { body, .. } => self.block_exits(body),
+            // [call-over] Not yet expanded by this checker (its stub reports
+            // the call), so nothing is known to exit.
+            Expr::Over { .. } => false,
             // Nothing else exits its enclosing block by itself. Loops are
             // deliberately excluded (they may run zero times), a lambda
             // owns its own control flow, and a `try` body's exits are
@@ -24182,6 +24193,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [expr-block] A block runs whole: it returns when its body does.
             Expr::Block { body, .. } => self.block_returns(body),
+            // [call-over] As in `expr_exits`.
+            Expr::Over { .. } => false,
             // Nothing else returns from the enclosing fn by itself — see
             // `expr_exits` for why each is listed rather than defaulted.
             Expr::While { .. }
@@ -31036,6 +31049,14 @@ fn collect_binder_arg_sites<'p>(
                 }
                 block_walk(else_block, name, out);
             }
+            // [call-over] The written call is a call of its callee with
+            // these arguments, in every leaf.
+            Expr::Over { call, else_block, .. } => {
+                expr(call, name, out);
+                if let Some(b) = else_block {
+                    block_walk(b, name, out);
+                }
+            }
             Expr::While { cond, body, .. } => {
                 expr(cond, name, out);
                 block_walk(body, name, out);
@@ -31207,6 +31228,13 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
                 collect_assigned(b, out);
             }
             collect_assigned(else_block, out);
+        }
+        // [call-over] The written call and the `else` block.
+        Expr::Over { call, else_block, .. } => {
+            collect_assigned_expr(call, out);
+            if let Some(b) = else_block {
+                collect_assigned(b, out);
+            }
         }
         // [throw-try] The delimiter's body is ordinary code.
         Expr::Try { body, .. } | Expr::Block { body, .. } => collect_assigned(body, out),
@@ -31435,6 +31463,10 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
                 .iter()
                 .any(|(c, b)| expr_mentions(c, name) || block_mentions(b))
                 || block_mentions(else_block)
+        }
+        // [call-over] The written call and the `else` block.
+        Expr::Over { call, else_block, .. } => {
+            expr_mentions(call, name) || else_block.as_ref().is_some_and(block_mentions)
         }
         Expr::DoWhile { body, cond, .. } => block_mentions(body) || expr_mentions(cond, name),
         Expr::While {
@@ -34285,6 +34317,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.value_expected = saved;
                 t
             }
+            // [call-over] Parsed, not yet expanded: one error at the call, and
+            // the value unknown so nothing cascades [type-unknown-lenient].
+            Expr::Over { span, .. } => self.check_over(*span),
             // [throw-try] The throw delimiter: an intrinsic, not an effect.
             Expr::Try { body, span } => self.check_try(body, *span),
             // [expr-block] A block expression: its statements in order, in a
@@ -39129,6 +39164,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         ast::ArmHole::Last => remaining.clone(),
                         // [call-union-arms] A dispatched node's copy for one arm.
                         ast::ArmHole::Arm(j) => all_arms.get(j as usize).filter(|a| remaining.contains(a)).cloned().into_iter().collect(),
+                        // [call-over] Only an `is` test carries one, never a
+                        // `when` head: one that got here is the compiler's
+                        // mistake, said, and selects nothing.
+                        ast::ArmHole::Over { .. } => {
+                            debug_assert!(false, "[call-over] an `over` hole in a `when` head");
+                            self.error(branch.span, messages::call_over_hole_in_when());
+                            Vec::new()
+                        }
                     };
                     CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new() }
                 }

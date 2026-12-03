@@ -178,6 +178,7 @@ pub fn hole_mark(hole: ArmHole) -> &'static str {
         ArmHole::Kept => "kept",
         ArmHole::Last => "last",
         ArmHole::Arm(_) => "arm",
+        ArmHole::Over { .. } => "over",
     }
 }
 
@@ -935,6 +936,99 @@ impl<'n> Printer<'n> {
         self.group -= u32::from(parens);
         for _ in 0..parens {
             self.push(")");
+        }
+    }
+
+    /// [call-over] [fmt-width] [fmt-author-breaks] `call over A | B else {
+    /// … }`: on one line, or, where the author broke it or the width does,
+    /// with `over`, each `|` and `else` beginning a line one level in, the
+    /// `|`s under the first alternative. Outside brackets, where the parser
+    /// needs a pair to read the break, it gets one of the printer's.
+    fn over(&mut self, call: &Expr, alts: &[OverAlt], else_block: Option<&Block>, span: Span) {
+        let n = self.construct();
+        let mut gaps = Vec::new();
+        if let Some(first) = alts.first() {
+            gaps.push((call.span().end, first.span.start));
+        }
+        gaps.extend(alts.windows(2).map(|w| (w[0].span.end, w[1].span.start)));
+        if let (Some(last), Some(b)) = (alts.last(), else_block) {
+            gaps.push((last.span.end, b.span.start));
+        }
+        let broken = self.written_broken(span, &gaps) || self.width_breaks(n);
+        let added = broken && self.group == 0;
+        let start = self.at();
+        if added {
+            self.push("(");
+            self.group += 1;
+        }
+        self.expr(call, POSTFIX);
+        self.indent += usize::from(broken);
+        if broken {
+            self.newline();
+            self.push("over ");
+        } else {
+            self.push(" over ");
+        }
+        for (i, alt) in alts.iter().enumerate() {
+            if i > 0 {
+                if broken {
+                    self.newline();
+                    self.push("   | ");
+                } else {
+                    self.push(" | ");
+                }
+            }
+            self.over_alt(alt);
+        }
+        if let Some(b) = else_block {
+            if broken {
+                self.newline();
+            } else {
+                self.push(" ");
+            }
+            self.push("else ");
+            self.block(b);
+        }
+        self.indent -= usize::from(broken);
+        if added {
+            self.group -= 1;
+            self.push(")");
+        }
+        if !broken {
+            self.printed_flat(n, start);
+        }
+    }
+
+    /// [call-over] One alternative of an `over` clause. A union or a tuple
+    /// type standing alone gets the parentheses the parser needs to read it
+    /// as one part, when none are written.
+    fn over_alt(&mut self, alt: &OverAlt) {
+        let part = |p: &mut Self, part: &OverPart, alone: bool| match part {
+            OverPart::Star(_) => p.push("*"),
+            OverPart::Type(t) => {
+                let bare = alone && t.parens() == 0 && matches!(t, Type::Union { .. } | Type::Spread { .. } | Type::Tuple { .. });
+                if bare {
+                    p.push("(");
+                }
+                p.ty(t);
+                if bare {
+                    p.push(")");
+                }
+            }
+        };
+        if alt.tuple {
+            self.push("(");
+            self.group += 1;
+            for (i, p) in alt.parts.iter().enumerate() {
+                if i > 0 {
+                    self.push(", ");
+                }
+                part(self, p, false);
+            }
+            self.group -= 1;
+            self.push(")");
+        } else if let Some(p) = alt.parts.first() {
+            part(self, p, true);
         }
     }
 
@@ -3211,7 +3305,7 @@ impl<'n> Printer<'n> {
     /// The precedence an expression prints at.
     fn level(&self, e: &Expr) -> u8 {
         match e {
-            Expr::Lambda { .. } | Expr::Retype { .. } => 0,
+            Expr::Lambda { .. } | Expr::Retype { .. } | Expr::Over { .. } => 0,
             Expr::Pipe { .. } | Expr::SafePipe { .. } => PIPE,
             Expr::When { origin: Some(WhenOrigin::SafePipe { .. }), .. } if self.reading == Reading::Source => PIPE,
             Expr::Binary { op, .. } => binary_level(*op),
@@ -3530,13 +3624,22 @@ impl<'n> Printer<'n> {
                 }
                 self.frozen -= frozen;
             }
-            Expr::Is { subject, check, binding, head, span } => {
+            Expr::Is { subject, check, binding, hole, head, span } => {
                 self.frozen += 1;
                 self.expr(subject, COMPARE);
                 self.push(" is ");
-                // [expr-as-qual] `as?`'s binder is the compiler's name;
-                // written, it is a binder like any other.
-                self.is_tests(&[check.as_slice()], binding.as_ref(), *head, *span);
+                match hole {
+                    // [call-over] A test the checker fills, as a dump shows
+                    // a `when` head's hole.
+                    Some(hole) => {
+                        self.push("#{");
+                        self.push(hole_mark(*hole));
+                        self.push("}");
+                    }
+                    // [expr-as-qual] `as?`'s binder is the compiler's name;
+                    // written, it is a binder like any other.
+                    None => self.is_tests(&[check.as_slice()], binding.as_ref(), *head, *span),
+                }
                 self.frozen -= 1;
             }
             Expr::Retype { subject, retype, .. } => {
@@ -3653,6 +3756,7 @@ impl<'n> Printer<'n> {
                 self.newline();
                 self.push("}");
             }
+            Expr::Over { call, alts, else_block, span } => self.over(call, alts, else_block.as_ref(), *span),
             Expr::While { cond, body, else_block, .. } => {
                 self.push("while ");
                 self.condition(cond);
@@ -4525,12 +4629,12 @@ fn field_tuple_origin(elems: &[Expr], span: Span) -> Option<Sugar> {
 /// none for a union).
 fn union_tests(e: &Expr) -> Option<(Expr, Vec<Vec<TypeRef>>, Span)> {
     let Expr::Binary { op: BinaryOp::Or, lhs, rhs, span } = e else { return None };
-    let Expr::Is { subject: last, check, binding: None, head: end, span: at } = rhs.as_ref() else { return None };
+    let Expr::Is { subject: last, check, binding: None, hole: None, head: end, span: at } = rhs.as_ref() else { return None };
     if at.start != span.start {
         return None;
     }
     let (subject, mut checks, head) = match lhs.as_ref() {
-        Expr::Is { subject, check, binding: None, head, .. } => ((**subject).clone(), vec![check.clone()], *head),
+        Expr::Is { subject, check, binding: None, hole: None, head, .. } => ((**subject).clone(), vec![check.clone()], *head),
         other => union_tests(other)?,
     };
     if subject != **last {

@@ -243,6 +243,15 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "keyword.control.salvo",
         "a reply-token mint",
     ),
+    // [call-over] `f(u) over A | B`: a part follows (a type, a tuple of
+    // parts, `*`, a `.S`, `...T` or `[splice]`). A variable named `over` in
+    // a product (`over * 2`)
+    // colours as the keyword too; the parser tells them apart.
+    (
+        "\\\\bover(?=\\\\s+[A-Z(*.\\\\[])",
+        "keyword.control.salvo",
+        "the over clause of a call",
+    ),
     // `[use, spawn]`: the lowercase capability effects, which sit in
     // an effect list beside uppercase effect names. A comma or a bracket on
     // each side is the shape, and `use` needs no entry — it is a real keyword.
@@ -689,6 +698,7 @@ mod tests {
             salvo_syntax::parser::BY_WORD,
             salvo_syntax::parser::REFUSE_FORM,
             salvo_syntax::parser::ALIAS_WORD,
+            salvo_syntax::parser::OVER_WORD,
         ] {
             assert!(
                 CONTEXTUAL_PATTERNS.iter().any(|(regex, _, _)| regex.contains(word)),
