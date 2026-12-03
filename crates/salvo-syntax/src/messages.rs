@@ -990,9 +990,12 @@ messages! {
          variable or a field: bind the value first (`let v = …`)";
 
     // [call-over]
-    /// `over` after an expression that is not a call.
-    call_over_not_call = "call-over:not-call" () =>
-        "`over` carves the union arguments of a call, so it follows one: `f(u) over A | B`";
+    /// [over-fn-value] `over` after an expression that is neither a call nor a
+    /// function's name.
+    call_over_fn_value_callee = "call-over:fn-value-callee" () =>
+        "`over` follows a call, `f(u) over A | B`, or, as a call's argument, a function's name \
+         (`f`, `f@module`, `m@Effect`, `Ns.f`), which stands for a lambda calling it: for \
+         anything else write the lambda, `(x) -> g(x) over A | B`";
     /// `over` after a call whose callee is not a function's name.
     call_over_callee = "call-over:callee" () =>
         "the call before `over` names its function: `f(x)`, `f@module(x)`, `m@Effect(x)`, \
@@ -1117,6 +1120,31 @@ messages! {
         "`{place}` is at two union positions of this `over` call, and the second test would see \
          the first one's narrowing: bind a copy to a name first"
     );
+    /// [over-fn-value] `f over P` anywhere but as a call's argument.
+    call_over_fn_value_place = "call-over:fn-value-place" () =>
+        "`f over P` stands for a lambda, and only as a call's argument, where the parameter it is \
+         passed to types it: elsewhere write the lambda, `(x) -> f(x) over A | B`";
+    /// [over-fn-value] `f over P` at a parameter whose function type is not
+    /// known when the argument is checked; `why` says what is missing.
+    call_over_fn_value_untyped = "call-over:fn-value-untyped" (why: &dyn std::fmt::Display) => format!(
+        "cannot tell how many parameters `f over P` takes, or their types: {why}; pass the \
+         argument that binds the types before it, or write the lambda with its parameter types, \
+         `(x: A | B) -> f(x) over A | B`"
+    );
+    /// [over-fn-value] `f over P` whose call consumes an argument the slot's
+    /// function type keeps.
+    call_over_fn_value_consumes = "call-over:fn-value-consumes" (index: &usize) => format!(
+        "the function this `f over P` calls consumes its argument {index}, and the parameter it \
+         is passed to keeps its arguments (the caller retains them): write the lambda, passing \
+         a `copy(…)` of it, or take a function type that consumes it (`(v: T) => !v -> R`)"
+    );
+    /// [over-fn-value] `f over P` at a position that carries a function's
+    /// identity.
+    call_over_fn_value_identity = "call-over:fn-value-identity" () =>
+        "this position carries the function's identity in a type, and `f over P` is a lambda, \
+         which has none: declare a function whose body is the `over` call (`fn key_eq(a: Json | \
+         Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }`) and pass it by \
+         name";
     /// A part per position at a variadic call.
     call_over_variadic = "call-over:variadic" () =>
         "this call is variadic, so its union positions are as many as its arguments: write one \

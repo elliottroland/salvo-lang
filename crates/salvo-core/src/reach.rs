@@ -822,6 +822,19 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
             }
             block_names(else_block, used);
         }
+        // [over-fn-value] The function's name, the part types and the
+        // `else` block.
+        Expr::OverFn { callee, alts, else_block, .. } => {
+            expr_names(callee, used);
+            for part in alts.iter().flat_map(|a| &a.parts) {
+                if let OverPart::Type(t) = part {
+                    type_names(t, used);
+                }
+            }
+            if let Some(b) = else_block {
+                block_names(b, used);
+            }
+        }
         // [call-over] The written call, the part types and the `else` block.
         Expr::Over { call, alts, else_block, .. } => {
             expr_names(call, used);

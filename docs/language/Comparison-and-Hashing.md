@@ -584,7 +584,7 @@ let seen: Mut Set<Json | Str>(key_hash, key_eq) = Mut Set(hash = key_hash, eq = 
 
 Here `Json`'s own `eq` decides between two `Json`s, `Str`'s between two
 strings, and a `Json` never equals a `Str`. Stamped instead, each arm
-compares with its own function (*(new)* `Json`'s arms are spelled out, so
+compares with its own function (`Json`'s arms are spelled out, so
 `Json`'s `eq` is not called):
 
 ```salvo

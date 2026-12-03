@@ -187,6 +187,7 @@ pub(crate) fn infer<'p>(
     let expr_ty = &checked.expr_ty;
     let call_arms = &checked.call_arms;
     let over_plans = &checked.over_plans;
+    let over_fn_arity = &checked.over_fn_arity;
 
     // [deduce-default] The contract of every fn is a function of its
     // signature alone (user decision 2026-10-11): the per-parameter default
@@ -244,6 +245,7 @@ pub(crate) fn infer<'p>(
             expr_ty,
             call_arms,
             over_plans,
+            over_fn_arity,
             &checked.converts,
             decls,
         );
@@ -290,6 +292,7 @@ pub(crate) fn infer<'p>(
                     expr_ty,
                     call_arms,
                     over_plans,
+                    over_fn_arity,
                     &checked.converts,
                     decls,
                 );
@@ -625,6 +628,7 @@ fn infer_body<'a, 'p>(
     expr_ty: &'a crate::check::KeyMap<Ty>,
     call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
     over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
+    over_fn_arity: &'a crate::check::KeyMap<u8>,
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
     decls: &'a crate::decl_id::DeclIndex,
 ) -> Vec<ParamDeduction> {
@@ -647,6 +651,7 @@ fn infer_body<'a, 'p>(
         expr_ty,
         call_arms,
         over_plans,
+        over_fn_arity,
         converts,
     };
     walk.block(body);
@@ -787,6 +792,9 @@ struct Walk<'a, 'p> {
     /// [call-over-cells] The `over` calls: the chain each expands to is
     /// what runs.
     over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
+    /// [over-fn-value] The arity each `f over P` was checked at: the lambda
+    /// it stands for is what runs.
+    over_fn_arity: &'a crate::check::KeyMap<u8>,
     /// [proj-mixed] The checker's conversions: a named value lent to a
     /// projection slot a callee stores is kept, not moved.
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
@@ -1121,6 +1129,11 @@ impl<'p> Walk<'_, 'p> {
                 return self.expr(&when);
             }
         }
+        if let Expr::OverFn { span, .. } = e {
+            if let Some(lambda) = self.over_fn_arity.get(&self.key(*span)).and_then(|n| salvo_syntax::desugar::over_fn_lambda(e, *n as usize)) {
+                return self.expr(&lambda);
+            }
+        }
         match e {
             Expr::Assert { cond, message, .. } => {
                 self.expr(cond);
@@ -1266,7 +1279,7 @@ impl<'p> Walk<'_, 'p> {
                 self.cond_block(else_block);
             }
             // [call-over] A refused call has no plan, and nothing to deduce.
-            Expr::Over { .. } => {}
+            Expr::Over { .. } | Expr::OverFn { .. } => {}
             // [loop-do] The body may run more than once, and the condition
             // not at all (the body may leave the loop).
             Expr::DoWhile { body, cond, .. } => {

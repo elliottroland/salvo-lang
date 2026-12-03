@@ -1000,6 +1000,17 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
                 walk_block(v, b);
             }
         }
+        // [over-fn-value] The written name, the parts, the `else` block.
+        Expr::OverFn { callee, alts, else_block, span, .. } => {
+            v.visit_span(span);
+            walk_expr(v, callee);
+            for alt in alts {
+                walk_over_alt(v, alt);
+            }
+            if let Some(b) = else_block {
+                walk_block(v, b);
+            }
+        }
         Expr::Error { span } => v.visit_span(span),
         Expr::Sugar(sugar) => walk_sugar(v, sugar),
     }

@@ -5728,3 +5728,40 @@ fn plain(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over Key els
     let diags = set_text(&mut lsp, &uri, 2, &renamed);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "the renamed program checks: {diags:?}\n{renamed}");
 }
+
+/// [over-fn-value] The name in `f over P` is the call its lambda makes in
+/// each leaf: a reference to each function a leaf reaches, at the name, and
+/// hovering it shows the function.
+#[test]
+fn a_carved_function_value_references_its_leaves_functions() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_over_fn_value");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    // Line numbers matter below; keep this source in sync with them.
+    let text = "\
+fn pad(s: Int) -> Str { return \"int\" }
+fn pad(s: Str) -> Str { return \"str\" }
+fn apply<T, R>(x: T, g: (v: T) -> R) -> R { return g(x) }
+fn padded(u: Int | Str) -> Str {
+    return apply(u, pad over Int | Str)
+}
+";
+    let diags = set_text(&mut lsp, &uri, 1, text);
+    assert!(diags.is_empty(), "{diags:?}");
+    for (id, line) in [(2, 0), (3, 1)] {
+        send(
+            &mut lsp.stdin,
+            json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/references",
+                   "params": {"textDocument": {"uri": uri}, "position": {"line": line, "character": 4},
+                              "context": {"includeDeclaration": false}}}),
+        );
+        let refs = expect_response(&lsp.rx, id)["result"].as_array().cloned().unwrap_or_default();
+        assert_eq!(refs.len(), 1, "pad at line {line}: {refs:?}");
+        assert_eq!(refs[0]["range"]["start"]["line"], json!(4), "{refs:?}");
+        assert_eq!(refs[0]["range"]["start"]["character"], json!(20), "{refs:?}");
+    }
+    let value = hover(&mut lsp, 4, &uri, 4, 21);
+    assert!(value.contains("fn pad"), "unexpected hover: {value}");
+}

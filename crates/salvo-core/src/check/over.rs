@@ -87,7 +87,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let r0 = self.refusals.len();
         let mut probed: Vec<Option<(Ty, Vec<FileDiagnostic>)>> = Vec::new();
         for op in &operands {
-            if matches!(op, Expr::Lambda { .. }) {
+            if lambda_like(op) {
                 probed.push(None);
                 continue;
             }
@@ -819,5 +819,111 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => {}
         }
         at
+    }
+    /// [over-fn-value] Checks `f over P`, a call's argument, as the lambda
+    /// `(x1, …, xn) -> f(x1, …, xn) over P` it stands for (Unions.md,
+    /// "Passing a carved function"), `n` and the parameter types the
+    /// function type of the parameter it is passed to (`expected`), exactly
+    /// as an untyped lambda is typed there. Refused elsewhere
+    /// (`call-over:fn-value-place`), before a callee that names no function
+    /// (`call-over:fn-value-callee`), and where the slot's function type is
+    /// not known yet (`call-over:fn-value-untyped`).
+    pub(super) fn check_over_fn(&mut self, e: &'p Expr, expected: Option<&Ty>) -> Ty {
+        let Expr::OverFn { callee, else_block, arg, span, .. } = e else { unreachable!("check_over_fn on another expression") };
+        let span = *span;
+        // A check before this one (a probe, another overload's) may have
+        // made one at another arity.
+        self.over_fn_lambdas.remove(&self.key(span));
+        self.out.over_fn_arity.remove(&self.key(span));
+        let refusal = if !*arg {
+            Some((span, messages::call_over_fn_value_place()))
+        } else {
+            match callee.as_ref() {
+                Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => None,
+                Expr::Field { base, .. } if desugar::is_namespace_path(base) => None,
+                other => Some((other.span(), messages::call_over_fn_value_callee())),
+            }
+        };
+        if let Some((at, msg)) = refusal {
+            self.error(at, msg);
+            return self.over_fn_refused(else_block.as_ref());
+        }
+        let why = match expected.map(|t| t.strip_quals()) {
+            None | Some(Ty::Unknown) => Some("nothing gives this argument a type".to_string()),
+            Some(Ty::Fn { params, .. }) => params
+                .iter()
+                .find(|p| ty_mentions_unknown(p) || mentions_unknown_var(p, &self.generics))
+                .map(|p| format!("the parameter it is passed to takes `{p}`, which no argument before it has bound")),
+            Some(t) => Some(format!("the parameter it is passed to is `{t}`, not a function type")),
+        };
+        if let Some(why) = why {
+            // [type-unknown-lenient] An expected type nothing inferred is
+            // another mistake's.
+            if !expected.is_some_and(|t| t.is_unknown()) {
+                self.error(span, messages::call_over_fn_value_untyped(&why));
+            }
+            return self.over_fn_refused(else_block.as_ref());
+        }
+        let Some(Ty::Fn { params, .. }) = expected.map(|t| t.strip_quals()) else { unreachable!() };
+        let arity = params.len();
+        let Some(lambda) = desugar::over_fn_lambda(e, arity) else {
+            if span.copy_depth() >= Span::COPY_DEPTH {
+                self.error(span, messages::call_over_too_deep());
+            } else {
+                self.error(span, messages::call_over_too_many_subjects(&arity));
+            }
+            return self.over_fn_refused(else_block.as_ref());
+        };
+        // The checker reads the tree it checks for the program's lifetime;
+        // the lambda is made here, so it is kept for as long.
+        let lambda: &'p Expr = Box::leak(Box::new(lambda));
+        let key = self.key(span);
+        self.over_fn_lambdas.insert(key, lambda);
+        self.out.over_fn_arity.insert(key, arity as u8);
+        self.check_expr_inner(lambda, expected)
+    }
+
+    /// [over-fn-value] What is left to check of a refused `f over P`: its
+    /// `else` block, once, so its mistakes are said and the locals it reads
+    /// are used [var-unused].
+    pub(super) fn over_fn_refused(&mut self, else_block: Option<&'p Block>) -> Ty {
+        if let Some(b) = else_block {
+            let entry = self.snapshot_narrows();
+            self.check_block_value(b);
+            self.restore_narrows(&entry);
+        }
+        Ty::Unknown
+    }
+
+    /// [over-fn-value] What a pass over a call's arguments reads where it
+    /// reads a lambda: for `f over P`, the lambda it was checked as (the
+    /// same span, so every lambda table keyed by it finds it), and any other
+    /// argument as it is.
+    pub(super) fn lambda_view(&self, e: &'p Expr) -> &'p Expr {
+        match e {
+            Expr::OverFn { span, .. } => self.over_fn_lambdas.get(&self.key(*span)).copied().unwrap_or(e),
+            _ => e,
+        }
+    }
+
+}
+
+/// [over-fn-value] A lambda as a call's argument, written or as `f over P`
+/// stands for one: what may take its parameter types from the slot.
+pub(super) fn lambda_like(e: &Expr) -> bool {
+    matches!(e, Expr::Lambda { .. } | Expr::OverFn { .. })
+}
+
+/// [over-fn-value] Whether `t` mentions a type variable that is not one of
+/// `known` (the enclosing declaration's): a callee's variable no argument
+/// has bound yet.
+fn mentions_unknown_var(t: &Ty, known: &HashSet<String>) -> bool {
+    match t {
+        Ty::Var(name) | Ty::RootedVar { name, .. } => !known.contains(name),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_unknown_var(a, known)),
+        Ty::Qualified { base, .. } => mentions_unknown_var(base, known),
+        Ty::Array(e) => mentions_unknown_var(e, known),
+        Ty::Fn { params, ret, .. } => params.iter().any(|p| mentions_unknown_var(p, known)) || mentions_unknown_var(ret, known),
+        _ => false,
     }
 }

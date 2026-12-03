@@ -470,10 +470,10 @@ name exactly as `tag(1)` picks it, and a `tag(v: Int)` of your own beside
 the imported one is ambiguous by name as it is at a call: write
 `apply(tag@main, 1)` or `apply(tag@lib, 1)`, or rename one.
 
-*(new)* `f over P` at a call argument is not passing `f` by name: it stands
+`f over P` at a call argument is not passing `f` by name: it stands
 for a lambda whose body is the call `f(…) over P`, so each part chooses its
 own `f` at its narrowed types ([Passing a carved
-function](Unions.md#passing-a-carved-function-f-over-p-new)).
+function](Unions.md#passing-a-carved-function-f-over-p)).
 
 **Filling an implicit parameter** is the same query against a type rather
 than an argument list, so it follows the same rule: every visible overload

@@ -27,7 +27,7 @@ fn first_value(body: &str) -> Expr {
 
 #[test]
 fn over_follows_a_call_that_names_its_function() {
-    assert_eq!(errors("    let a = u over Int | Str"), ["call-over:not-call"]);
+    assert_eq!(errors("    let a = 1 over Int | Str"), ["call-over:fn-value-callee"]);
     assert_eq!(errors("    let a = (g())(u) over Int | Str"), ["call-over:callee"]);
     assert_eq!(errors("    let a = (u.f)(v) over Int | Str"), ["call-over:callee"]);
     assert_eq!(errors("    let a = r?.f(u) over Int | Str"), ["call-over:safe-nav"]);
@@ -180,7 +180,32 @@ fn over_as_a_declaration_word_leaves_expressions_alone() {
     let (module, diagnostics) = salvo_syntax::parse_module("struct S { x: }\nover Key = Json | *\n");
     assert!(diagnostics.iter().any(|d| d.is_error()));
     assert!(module.items.iter().any(|i| matches!(i, Item::OverParts(o) if o.name.name == "Key")), "{:?}", module.items);
-    assert_eq!(errors("    let a = Json over A | B"), ["call-over:not-call"]);
-    assert_eq!(errors("    Json over A | B"), ["call-over:not-call"]);
+    assert!(matches!(first_value("    let a = Json over A | B"), Expr::OverFn { .. }));
+    assert!(matches!(first_value("    Json over A | B"), Expr::OverFn { .. }));
     assert_eq!(errors("    let s = S { over: 1 }\n    let over = s.over"), Vec::<&str>::new());
+}
+
+/// [over-fn-value] A function's name before `over` is the function-value
+/// form, a call's argument or not (the place is the checker's to judge);
+/// anything else before it that is not a call is refused.
+#[test]
+fn a_function_name_before_over_is_the_function_value_form() {
+    for body in ["    let a = u over Int | Str", "    g(show over A | B)", "    g(x, eq = eq over A | B else { false })", "    g(f@m over A)", "    g(m@E over A)", "    g(Geo.area over A)", "    g(x.f over A)"] {
+        let e = first_value(body);
+        let arg = match &e {
+            Expr::OverFn { arg, .. } => *arg,
+            Expr::Call { args, named, .. } => match (args.last(), named.first()) {
+                (_, Some(n)) => matches!(n.value, Expr::OverFn { arg: true, .. }),
+                (Some(a), None) => matches!(a, Expr::OverFn { arg: true, .. }),
+                _ => false,
+            },
+            _ => panic!("{body}: {e:?}"),
+        };
+        assert_eq!(arg, body.contains("g("), "{body}");
+    }
+    assert_eq!(errors("    g((show) over A | B)"), ["call-over:fn-value-callee"]);
+    assert_eq!(errors("    g(xs[0] over A | B)"), ["call-over:fn-value-callee"]);
+    assert_eq!(errors("    g(((x) -> show(x)) over A | B)"), ["call-over:fn-value-callee"]);
+    assert_eq!(errors("    g(f(x).h over A | B)"), ["call-over:fn-value-callee"]);
+    assert_eq!(errors("    g(show over A | B, u)"), Vec::<&str>::new());
 }

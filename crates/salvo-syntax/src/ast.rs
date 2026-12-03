@@ -2922,6 +2922,22 @@ pub enum Expr {
         else_block: Option<Block>,
         span: Span,
     },
+    /// [over-fn-value] `eq over Json | Str else { false }` as a call
+    /// argument: the lambda `(x, y) -> eq(x, y) over Json | Str else { false
+    /// }`, its arity the function type of the parameter it is passed to
+    /// (`desugar::over_fn_lambda` builds it, the checker records the arity).
+    /// `callee` is the function's name as written (a name, `f@module`,
+    /// `m@Effect`, or a field chain the checker requires to be a namespace
+    /// path, `Geo.area`); the clause is a call form's. `arg` says the parser
+    /// read it as a call's argument, positional or named, the one place it
+    /// may be (`call-over:fn-value-place`, the checker's).
+    OverFn {
+        callee: Box<Expr>,
+        alts: Vec<OverAlt>,
+        else_block: Option<Block>,
+        arg: bool,
+        span: Span,
+    },
     /// [syntax-lowered] A piece of surface syntax as written, which the
     /// parser keeps so a printer can write it back (`salvo fmt`), and which
     /// `desugar::lower_sugar` lowers to the constructs it stands for before
@@ -3264,6 +3280,7 @@ impl Expr {
             | Expr::Spread { span, .. }
             | Expr::FieldDefault { span, .. }
             | Expr::Over { span, .. }
+            | Expr::OverFn { span, .. }
             | Expr::Error { span } => *span,
             Expr::Ident(ident) => ident.span,
             Expr::Sugar(s) => s.span(),
@@ -3328,6 +3345,7 @@ impl Expr {
             | Expr::Spread { span, .. }
             | Expr::FieldDefault { span, .. }
             | Expr::Over { span, .. }
+            | Expr::OverFn { span, .. }
             | Expr::Error { span } => span,
             Expr::Ident(ident) => &mut ident.span,
             Expr::Sugar(s) => s.span_mut(),

@@ -6817,7 +6817,17 @@ impl<'s> Parser<'s> {
         }
         let end = else_block.as_ref().map_or_else(|| alts.last().map_or(word, |a| a.span), |b| b.span);
         let span = call.span().to(end);
+        // [over-fn-value] A function's name before the clause is the
+        // function-value form, wherever it is written: whether it is a call's
+        // argument, and a namespace path when it is a field chain, are the
+        // checker's to say.
+        let fn_name = match &call {
+            Expr::Ident(_) | Expr::Scoped { .. } | Expr::EffectScoped { .. } | Expr::SelfScoped { .. } => call.parens() == 0,
+            Expr::Field { grouped: false, .. } => call.parens() == 0 && over_fn_chain(&call),
+            _ => false,
+        };
         let refusal = match &call {
+            _ if fn_name => None,
             Expr::Call { callee, .. } if over_callee(callee) => None,
             Expr::Call { .. } => Some(messages::call_over_callee()),
             Expr::SafeNav { access: SafeAccess::Call { .. }, .. } => Some(messages::call_over_safe_nav()),
@@ -6829,13 +6839,14 @@ impl<'s> Parser<'s> {
             | Expr::SafePipe { .. }
             | Expr::Spread { .. }
             | Expr::Sugar(_) => Some(messages::call_over_operand()),
-            _ => Some(messages::call_over_not_call()),
+            _ => Some(messages::call_over_fn_value_callee()),
         };
         let expr = match refusal {
             Some(m) => {
                 self.error(m, call.span());
                 call
             }
+            None if fn_name => Expr::OverFn { callee: Box::new(call), alts, else_block, arg: false, span },
             None => Expr::Over { call: Box::new(call), alts, else_block, span },
         };
         // A `?:` after a part ending in a type reads as that type's `?` and
@@ -8476,10 +8487,11 @@ impl<'s> Parser<'s> {
                     self.group_depth -= 1;
                     return None;
                 };
-                let Some(value) = self.parse_expr() else {
+                let Some(mut value) = self.parse_expr() else {
                     self.group_depth -= 1;
                     return None;
                 };
+                mark_over_fn_arg(&mut value);
                 let span = name.span.to(value.span());
                 named.push(NamedArg { name, value, span });
             } else {
@@ -8498,6 +8510,8 @@ impl<'s> Parser<'s> {
                     return None;
                 }
                 saw_plain = true;
+                let mut arg = arg;
+                mark_over_fn_arg(&mut arg);
                 args.push(arg);
             }
             if self.eat(&TokenKind::Comma).is_none() {
@@ -10118,6 +10132,24 @@ pub fn type_fn_key(ty: &Type) -> (String, Vec<Ident>) {
         // type-fn name; a later check reports it, so the key only needs to
         // be stable and non-colliding.
         _ => ("<type-fn>".to_string(), Vec::new()),
+    }
+}
+
+/// [over-fn-value] The function-value form written as a call's argument,
+/// positional or named, says so: the one place it may be.
+fn mark_over_fn_arg(e: &mut Expr) {
+    if let Expr::OverFn { arg, .. } = e {
+        *arg = true;
+    }
+}
+
+/// [over-fn-value] Whether a field read before `over` is a chain of names
+/// (`Geo.area`, `x.f`), which may name a function in a namespace.
+fn over_fn_chain(e: &Expr) -> bool {
+    match e {
+        Expr::Ident(_) => e.parens() == 0,
+        Expr::Field { base, grouped: false, .. } => e.parens() == 0 && over_fn_chain(base),
+        _ => false,
     }
 }
 

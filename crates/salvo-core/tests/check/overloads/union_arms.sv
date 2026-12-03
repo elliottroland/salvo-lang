@@ -220,7 +220,7 @@ fn owned_fields(u: Mut O1 | Mut O2, one: Mut O1) [] -> None {
 
 // An arm that is itself a declared union reaches that union's function: on
 // `Json | Str`, `seen(Json)` takes every `Json` arm and `seen(Str)` the rest
-// (DISPATCH_OVER.md section 10, E1). A bare generic `seen_any<T>` beside the
+// (COMPLETED.md "Design record: unions and `over`", section 10, E1). A bare generic `seen_any<T>` beside the
 // same two takes the union whole, so the arms' functions are not reached
 // (E2); a hand-written `when` still reaches them. Today's behavior, recorded.
 struct Num { n: Int }

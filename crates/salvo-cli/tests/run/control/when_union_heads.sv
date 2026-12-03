@@ -2,7 +2,7 @@
 // | None`, takes `None` and every arm it lists: the IR test is
 // `ArmTest::OrNone` over the other arms' test. Before it, the head lowered to
 // a `None` test alone and a `Str` stopped at "unhandled union arm"
-// (DISPATCH_OVER.md section 9, item 1). None of these reads the narrowed value
+// (COMPLETED.md "Design record: unions and `over`", section 9, item 1). None of these reads the narrowed value
 // inside the arm.
 //
 // Compile-and-run data ([test-run-data]).

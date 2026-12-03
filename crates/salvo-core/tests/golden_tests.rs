@@ -619,7 +619,7 @@ fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        retur
 
 /// [when-union-head] A head that lists `None` with other arms is one
 /// `none or …` test over the arms it lists, values on a literal arm kept
-/// (DISPATCH_OVER.md section 9, item 1: it was a `None` test alone).
+/// (COMPLETED.md "Design record: unions and `over`", section 9, item 1: it was a `None` test alone).
 #[test]
 fn a_when_head_with_none_tests_its_other_arms_too() {
     let src = "\

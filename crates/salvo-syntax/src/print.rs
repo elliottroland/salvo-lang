@@ -3327,7 +3327,7 @@ impl<'n> Printer<'n> {
     /// The precedence an expression prints at.
     fn level(&self, e: &Expr) -> u8 {
         match e {
-            Expr::Lambda { .. } | Expr::Retype { .. } | Expr::Over { .. } => 0,
+            Expr::Lambda { .. } | Expr::Retype { .. } | Expr::Over { .. } | Expr::OverFn { .. } => 0,
             Expr::Pipe { .. } | Expr::SafePipe { .. } => PIPE,
             Expr::When { origin: Some(WhenOrigin::SafePipe { .. }), .. } if self.reading == Reading::Source => PIPE,
             Expr::Binary { op, .. } => binary_level(*op),
@@ -3779,6 +3779,8 @@ impl<'n> Printer<'n> {
                 self.push("}");
             }
             Expr::Over { call, alts, else_block, span } => self.over(call, alts, else_block.as_ref(), *span),
+            // [over-fn-value] As written: the name, then the clause.
+            Expr::OverFn { callee, alts, else_block, span, .. } => self.over(callee, alts, else_block.as_ref(), *span),
             Expr::While { cond, body, else_block, .. } => {
                 self.push("while ");
                 self.condition(cond);

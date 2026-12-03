@@ -122,7 +122,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         // [effect-var] A fn value the callee calls with an effect variable's
         // pack, which it does not take as it is: adapted. A lambda takes the
         // slots itself.
-        if !matches!(e, AExpr::Lambda { .. }) {
+        if !matches!(e, AExpr::Lambda { .. } | AExpr::OverFn { .. }) {
             let key = self.key(e.span());
             if let (Some(slots), Some(at)) = (self.ctx.checked.effect_slots.get(&key).cloned(), self.ctx.checked.effect_adapted.get(&key).cloned()) {
                 return self.pack_adapter(raw, &slots, &at, e.span());
@@ -338,6 +338,14 @@ impl<'a, 'p> Lower<'a, 'p> {
                 return unsupported(self.ty_of(span), span, "over call");
             };
             return self.expr_raw(&when);
+        }
+        // [over-fn-value] `f over P` is the lambda it was checked as.
+        if let AExpr::OverFn { .. } = e {
+            let Some(lambda) = self.ctx.checked.over_fn_arity.get(&self.key(span)).and_then(|n| salvo_syntax::desugar::over_fn_lambda(e, *n as usize)) else {
+                self.error(span, messages::call_over_no_plan());
+                return unsupported(self.ty_of(span), span, "over fn value");
+            };
+            return self.expr_raw(&lambda);
         }
         match e {
             AExpr::Int { value, long, .. } => {
@@ -571,6 +579,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::When { binding, subject, branches, origin, .. } => self.when_expr(binding.as_ref(), subject, branches, *origin, span, true),
             AExpr::WhenCond { branches, else_block, .. } => self.when_cond_expr(branches, Some(else_block), span, true),
             AExpr::Over { .. } => unreachable!("an over call is lowered through its plan"),
+            AExpr::OverFn { .. } => unreachable!("an `f over P` is lowered as its lambda"),
             AExpr::While { cond, body, else_block, .. } => {
                 let ty = self.ty_of(span);
                 // [loop-never] A `while true` with no `break` is typed

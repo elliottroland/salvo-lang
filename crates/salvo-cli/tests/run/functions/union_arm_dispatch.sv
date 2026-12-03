@@ -3,7 +3,7 @@
 // | Str`) reaches that union's own function: `show(Json)` runs for every
 // `Json` value. A bare `show<T>` takes the whole union, so it is chosen and
 // the arms' functions are not reached; a hand-written `when` still reaches
-// them. This records today's behavior (DISPATCH_OVER.md section 10, E1 and
+// them. This records today's behavior (COMPLETED.md "Design record: unions and `over`", section 10, E1 and
 // E2; section 9 item 5); `over` is the way to ask for the arms explicitly.
 //
 // Compile-and-run data ([test-run-data]).

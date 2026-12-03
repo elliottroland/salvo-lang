@@ -315,3 +315,59 @@ fn main() [use] {
 //= else ran
 //= none
 //= P 2
+
+//--- a_carved_function_value_reaches_each_parts_function
+// [over-fn-value] `f over P` as an argument is the lambda calling `f` per
+// part. It is not `f` passed by name: by name the whole-union `alike` is
+// selected for every pair; carved, each pair reaches its part's own.
+struct Num { value: Int }
+struct Txt { value: Str }
+struct Nul {}
+type Json = Num | Txt | Nul
+
+fn eq(a: Json, b: Json) [] -> Bool { return a is Txt && b is Txt }
+fn alike(a: Json, b: Json) [] -> Bool { return true }
+fn alike(a: Str, b: Str) [] -> Bool { return a == b }
+fn alike(a: Json | Str, b: Json | Str) [] -> Bool { return false }
+fn show(j: Json) [] -> Str { return "json" }
+fn show(s: Str) [] -> Str { return "str" }
+fn text(i: Int) [] -> Str { return "int" }
+fn text(s: Str) [] -> Str { return "str" }
+
+namespace Geo {
+    fn area(s: Int) [] -> Int { return s * s }
+    fn area(s: Str) [] -> Int { return 0 }
+}
+
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool { return eq(a, b) }
+fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R { return g(x) }
+
+// An implicit of the enclosing fn takes the leaves its arguments fit; the
+// others reach the visible functions.
+fn some(u: Int | Str, ?text: (x: Str) -> Str) [] -> Str { return apply(u, text over Int | Str) }
+fn loud(s: Str) [] -> Str { return "loud" }
+
+// The `else` is the lambda's: its `return` answers the lambda.
+fn early(u: Json | Str) [] -> Str { return "${apply(u, show over Json else { return "early" })}!" }
+
+fn main() [use] {
+    use StdConsole()
+    let t1: Json | Str = Txt { value: "a" }
+    let t2: Json | Str = Txt { value: "b" }
+    let s1: Json | Str = "x"
+    println("${same(t1, t2, eq = eq over Json | Str else { false })} ${same(s1, s1, eq = eq over Json | Str else { false })} ${same(t1, s1, eq = eq over Json | Str else { false })}")
+    println("${same(t1, t2, eq = alike)} ${same(t1, t2, eq = alike over Json | Str else { false })}")
+    println("${apply(t1, show over Json | Str)} ${apply(s1, show over Json | Str)}")
+    let n: Int | Str = 3
+    println("${apply(n, Geo.area over Int | Str)} ${some(n, text = loud)} ${some("s", text = loud)}")
+    let h: (x: Int | Str) -> Str = (x) -> "local"
+    println(apply(n, h over Int | Str))
+    println("${early(t1)} ${early(s1)}")
+}
+//= stdout
+//= true true false
+//= false true
+//= json str
+//= 9 int loud
+//= local
+//= json! early!

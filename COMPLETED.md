@@ -163,9 +163,84 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
-### 2026-12-03 — Name `over` part lists (DISPATCH_OVER.md package 9; [call-over])
+### 2026-12-03 — Pass a function carved by `over` as an argument, and retire DISPATCH_OVER.md (DISPATCH_OVER package 10; [over-fn-value])
 
-**What was decided** (the user, 2026-11-29, DISPATCH_OVER.md section 6 and decision 5): `over Key = Json
+**What was decided** (the user, 2026-12-02, DISPATCH_OVER section 6 and decision 6, the answers Q1 to Q7
+of section 24): as a call's argument, `f over P` stands for the lambda `(x1, …, xn) -> f(x1, …, xn)
+over P`, typed by the function type of the parameter it is passed to exactly as that untyped lambda is,
+`f` a function's name standing for whatever the call `f(…)` there would reach (implicit parameters,
+effect members, fn-typed locals and namespaced fns included); refused elsewhere, at a slot whose
+function type is not known yet (Q3), at an identity slot (Q1), and through a send (Q7); the docs say how
+it differs from passing `f` by name.
+
+**What it took.** `Expr::OverFn { callee, alts, else_block, arg }`: `parse_over` makes one of a name,
+`f@module`, `m@Effect`, `k@self` or an ungrouped chain of names before the clause, and
+`parse_call_arg_list` marks the one written as a positional or named argument (`arg`), so the place is
+the checker's to refuse. One definition of the lambda, `desugar::over_fn_lambda(e, n)`, keys every node
+it adds at the written node's span one copy deeper (parameter `i` at copy `i`, argument `i` at `n + i`,
+the call at `2n + 1`, the `over` at `2n + 2`; section 15's leaf keys under the call), with generated
+parameter names. The checker (`check/over.rs` `check_over_fn`) builds it at the slot's arity, records
+the arity (`Checked::over_fn_arity`, in every `partition.rs` route) and checks it as a lambda; the call
+argument loop treats the form as an untyped lambda before the arity is known (`lambda_like`: the
+`could_hold_fn` pool filter, the lead's return binding), types it by the lead's substituted parameter
+type or the candidates' agreed one, and refuses a slot whose parameter types still mention a variable of
+the lead's no argument bound (and a bare `T` or `Any` slot); the passes after the arguments read the
+lambda it was checked as (`lambda_view`, the lambda tables being keyed by the same span). The IR
+builder, the deductions and the typed dump build the lambda again from the arity (the dump prints the
+leaves at the written node); `lends`, `reach`, `names/values`, `comptime` and the syntactic walkers
+take the form as a lambda over its name and its `else` block. An `over` call does not probe an `f over
+P` operand, as it does not probe a lambda (the review found the probe reporting the form untyped and
+hiding the call's own mistake); the form's `else` is the lambda's, so a `return` there answers the
+lambda. The LSP needed nothing: hover and
+references reach the name through each leaf's copy of the call, as for the call form.
+
+**Implementation calls.** (1) Anything before `over` that is neither a call nor a function's name is
+`call-over:fn-value-callee` from the parser (a literal, an index, a lambda, a parenthesized name), and
+from the checker for a chain of names that is no namespace path (`x.f over …`); it retires
+`call-over:not-call`. (2) A slot whose candidates disagree is `call-over:fn-value-untyped` with the
+reason, not a second id. (3) A leaf consuming an argument the slot keeps is
+`call-over:fn-value-consumes` (the lambda's `fn-contract:consume-kept`, naming the argument, since
+the parameter's name is generated); a send through the form therefore reports it beside
+`call-over:send` (ROADMAP §0ch). (4) More than 30 parameters (the copy numbering) is
+`call-over:too-many-subjects`, a shorthand at the deepest copy `call-over:too-deep`. New ids:
+`call-over:fn-value-place`, `-callee`, `-untyped`, `-identity`, `-consumes`.
+
+**Corrections to DISPATCH_OVER.** Package 10's acceptance list asked for "a shorthand whose leaves
+reach the enclosing function gives one recursion warning": none arises, since the leaves are a lambda's
+calls with the lambda's own parameters (`note_self_call` skips lambdas) and the outer call passes a fn
+value, which Q13 silences; `over/fn_values.sv` asserts none. Named non-implicit arguments exist only
+for defaulted parameters, so "a named non-implicit argument" is one of those. Unions.md's whole-union
+`eq` example contradicted the placement rule (package 4: `eq(Json | Str)` cannot be declared outside
+std); it now uses a function named `alike`.
+
+**The retirement.** DISPATCH_OVER.md's design (Part A but section 11), section 15, the review record,
+the final status and the decisions are COMPLETED.md "Design record: unions and `over`", under the
+document's own section numbers; section 11 (the earlier documents' parked design) moved verbatim to
+ROADMAP §0ch, which now lists what the work left; the decision-log entries, LANGUAGE_SPEC.md, ROADMAP
+§0cf and the test comments cite "DISPATCH_OVER section N" or the record. Unions.md lost its draft note
+and the *(new)* markers on what was built (Comparison-and-Hashing.md's and Functions.md's too); what
+stays marked is the parked design. IMPLICIT_CLONING.md gained case 25 (a kept span slot `x: T |
+Box<C>` regroups a clone of its argument on Rust, package 3's finding), with its repro.
+
+**Tests.** Check data `over/fn_values.sv` (an implicit, a defaulted parameter named, a positional
+argument, one position, the recursion case, generated names beside locals `x`, `y`, `x1`, an enclosing
+fn's own `T`, `f@module`, `m@Effect`, `Geo.area`, an implicit of the enclosing fn fitting every leaf
+and only some, a fn-typed local, a shorthand beside an overload that takes no fn value, the form as an
+`over` call's operand and a mistake in that call said once, each refusal
+(place, callee, untyped from a later argument, a bare `T` and disagreeing candidates, identity slots,
+a send)); `over_tests.rs` `a_carved_function_value_reaches_each_leafs_function`,
+`a_carved_function_value_is_not_the_function_by_name`; `over_refusals.rs`
+`a_function_name_before_over_is_the_function_value_form` (and the `not-call` assertions rewritten);
+parser corpus `over_fn_values.sv`; print fixture `canonical/over_fn_values`; run data
+`functions/over.sv` `a_carved_function_value_reaches_each_parts_function` (both backends: an implicit,
+the by-name difference, a positional generic slot, `Geo.area`, an enclosing implicit fitting one leaf, a
+fn-typed local, `else { return … }` answering the lambda); `lsp_tests.rs` `a_carved_function_value_references_its_leaves_functions`. No golden or
+generated code changed. Warm `cargo nextest run --no-fail-fast`: 858 tests green in 240s (load averages 15–28; 4m42 wall with the build);
+`modules/aws/check.sh` green.
+
+### 2026-12-03 — Name `over` part lists (DISPATCH_OVER package 9; [call-over])
+
+**What was decided** (the user, 2026-11-29, DISPATCH_OVER section 6 and decision 5): `over Key = Json
 | *` names a list of alternatives, declared at item level as `effects IO = [...]` is, exported and
 imported like any declaration; a clause naming it takes its alternatives in place, in written order, a
 list in a list expanding in turn; its types resolve where it is declared, are concrete, and an `else` is
@@ -215,9 +290,9 @@ corpus `over_parts.sv`; print fixture `canonical/over_parts`; `fmt_tests.rs`'s `
 `a_part_list_owns_its_examples`. No golden or generated code changed. Warm `cargo
 nextest run --no-fail-fast`: 854 tests green in 250s (load averages 90–190); `modules/aws/check.sh` green.
 
-### 2026-12-03 — Lower `over` clauses to condition chains (DISPATCH_OVER.md package 8; [call-over-cells])
+### 2026-12-03 — Lower `over` clauses to condition chains (DISPATCH_OVER package 8; [call-over-cells])
 
-**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 15 and 17): an
+**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER sections 15 and 17): an
 `over` call runs as the chain the checker built for it, a subject-less `when` of `is` tests, with no IR
 node, emitter or runtime change of its own; where a leaf cannot be spelled on Rust without a copy it is
 refused, never cloned (the user, 2026-12-03).
@@ -255,9 +330,9 @@ consuming leaves; the `mut-copy` refusal); check data `over/subjects.sv` (`tag(c
 `an_over_call_hovers_and_references_through_its_leaves`. No golden or generated code changed. Warm `cargo
 nextest run --no-fail-fast`: 849 tests, 849 green, 4m18 wall (229s of tests) at load average ~90–330.
 
-### 2026-12-03 — One bare type variable takes the arms a union's other arms leave (DISPATCH_OVER.md package 3; [type-union-spread] [generic-union-span] [rs-lent])
+### 2026-12-03 — One bare type variable takes the arms a union's other arms leave (DISPATCH_OVER package 3; [type-union-spread] [generic-union-span] [rs-lent])
 
-**What was decided** (the user, Q14 of DISPATCH_OVER.md section 24 and its refinement, 2026-12-03):
+**What was decided** (the user, Q14 of DISPATCH_OVER section 24 and its refinement, 2026-12-03):
 "the only ambiguity is two or more bare type variable arms". In a union parameter with at most one bare
 variable arm, every other arm takes exactly one argument arm (several fitting is an ambiguity error;
 tags never spread over a union), and the bare arm takes every arm left, as `...T` does. It fixes
@@ -303,9 +378,9 @@ its argument. **Tests.** Check data `tests/check/overloads/optional_union.sv`, r
 `tests/run/operators/optional_union_eq.sv` (both backends). Warm `cargo nextest run --no-fail-fast`: 848
 tests, 848 green, 4m39 wall (248s of tests) at load average ~135–230.
 
-### 2026-12-03 — Check `over` clauses as hand-written condition chains (DISPATCH_OVER.md package 7; [call-over] [call-over-cells])
+### 2026-12-03 — Check `over` clauses as hand-written condition chains (DISPATCH_OVER package 7; [call-over] [call-over-cells])
 
-**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 5, 15 and 24):
+**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER sections 5, 15 and 24):
 `f(a, b) over Json | Str else { … }` means the `when` written by hand, each branch the call again at the
 narrowed types; explicit alternatives claim cells first, `*` alternatives what is left, the `else` the
 rest. This package builds the checking; the IR builder refuses an `over` call (`call-over:unlowered`)
@@ -331,7 +406,7 @@ too-many-combinations, arity,
 no-such-arm, overlap, no-diagonal, dead-alternative, unclaimed, dead-else, order, same-subject, no-call,
 variadic, unlowered}`; `call-over:unchecked` is gone.
 
-**Implementation calls** (each recorded for the orchestrator to fold into DISPATCH_OVER.md):
+**Implementation calls** (each recorded for the orchestrator to fold into DISPATCH_OVER):
 - *Keys differ from section 15*: with a computed subject the block binding it is at the `over`'s span
   and the chain at the call's (copy 0; the written call is never checked), so no two nodes share a key;
   the trap is at the callee's span (copy 0), so it costs no copy and 63 leaves fit with it.
@@ -358,9 +433,9 @@ its own). `salvo analyze` never reported IR builder errors, so a checked `over` 
 IR's one `call-over:unlowered`). No golden or generated code changed. Warm `cargo nextest run
 --no-fail-fast`: 848 tests, 848 green, 4m00 wall (220s of tests) at load average ~80–110.
 
-### 2026-12-03 — Parse `over` clauses on calls (DISPATCH_OVER.md package 6; [call-over])
+### 2026-12-03 — Parse `over` clauses on calls (DISPATCH_OVER package 6; [call-over])
 
-**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER.md sections 5.5, 6 and 24):
+**What was decided** (the user, 2026-11-27 to 2026-12-02, DISPATCH_OVER sections 5.5, 6 and 24):
 `over` is a contextual word ending a whole expression, a `|`-separated list of alternatives after a
 call whose callee is a name, a `@`-scoped name (`f@module`, `m@Effect`), a namespaced fn or a dot
 call, with an optional `else { … }` on its line; a top-level comma in parentheses gives a part per
@@ -409,9 +484,9 @@ of tests) at load average ~65–130, over the ~1m30 budget (the slowest: `test_c
 `std_tests_pass_on_kotlin`, 47s, and the run data, its stamps missing after the checker change);
 `modules/aws/check.sh` passes; `salvo analyze` in `lib/` is clean.
 
-### 2026-12-03 — Warn about calls that can recurse forever (DISPATCH_OVER.md package 11; [fn-recursion-same] [fn-recursion-cycle] [fn-recursion-always])
+### 2026-12-03 — Warn about calls that can recurse forever (DISPATCH_OVER package 11; [fn-recursion-same] [fn-recursion-cycle] [fn-recursion-always])
 
-**What was decided** (the user, 2026-12-02, DISPATCH_OVER.md section 24, items 10 to 14). The recursion
+**What was decided** (the user, 2026-12-02, DISPATCH_OVER section 24, items 10 to 14). The recursion
 defect (ROADMAP §0bd: a union's `Ordered<self> by auto`, `Eq<self> by auto` or `ToStr<self> by auto`
 over an arm with no function of its own calls itself forever) gets no resolution rule: its old "should
 be the missing-member error a struct field gets" and the Q9/Q10 rules are replaced by warnings for
@@ -461,9 +536,9 @@ identity, loops, throws (caught and not), an assertion, an unwrap, `when` arms, 
 slowest: `run_data every_program_runs`, 124s, its stamps missing after the checker change);
 `modules/aws/check.sh` passes; `salvo analyze` in `lib/` is clean.
 
-### 2026-12-03 — A stamp sees a union as spelled, flattened, and tells its arms apart by type (DISPATCH_OVER.md package 5; [comptime-union-flat] [comptime-union-order] [comptime-union-identity] [comptime-union-anonymous])
+### 2026-12-03 — A stamp sees a union as spelled, flattened, and tells its arms apart by type (DISPATCH_OVER package 5; [comptime-union-flat] [comptime-union-order] [comptime-union-identity] [comptime-union-anonymous])
 
-**What was decided** (the user, 2026-11-29, DISPATCH_OVER.md sections 8 and 24, decisions 1 and 3). A
+**What was decided** (the user, 2026-11-29, DISPATCH_OVER sections 8 and 24, decisions 1 and 3). A
 comptime fn stamped at a union sees its arms in the order spelled at the stamp site, for a named union
 and a union written out alike, so `cmp` orders different arms by that position; a named union among
 the arms is spelled out in place in its own declared order (stamps flatten: `type Key = Json | Str`
@@ -514,9 +589,9 @@ stays `fn-by:param-type`). Warm `cargo nextest run --no-fail-fast`: 835 tests (t
 areas), 835 green, 3m12 wall (190s of tests) at load average ~130–290, over the ~1m30 budget; the run
 before it, the first after the std edit, took 3m54 and found the `implicit_parameters.sv` case.
 
-### 2026-12-02 — An operator on a union is declared only where every arm is defined (DISPATCH_OVER.md package 4; [union-arm-home] [op-unique-shape])
+### 2026-12-02 — An operator on a union is declared only where every arm is defined (DISPATCH_OVER package 4; [union-arm-home] [op-unique-shape])
 
-**What was decided** (the user, 2026-11-29, DISPATCH_OVER.md section 7). A unique shape (`eq`, `cmp`,
+**What was decided** (the user, 2026-11-29, DISPATCH_OVER section 7). A unique shape (`eq`, `cmp`,
 the arithmetic, `to_str`, `iter`, `next`) whose first explicit parameter is a union, anonymous or
 named, is allowed in a file only if every arm is defined there: an arm built from type variables with a
 qualifier (`Ok T`, `Ok List<T>`) is its qualifier's file's, any other arm its base type's file's,
@@ -533,7 +608,7 @@ their own files with their parameters bound to the arguments at the use, through
 `Bound`; the reviewer found a first one-level version accepting `Id<Str> | Id<Int>` and refusing a
 valid nested alias), with `StdHomes.union` the exempt file. Four refusals:
 `union-arm-home:foreign-arm`, `:no-home`, `:only-none` and `:by-clause` (a clause's stamp, told by
-its name standing at the `by` site, gets the stamp-of-another-name remedy). **The plan was wrong about stamps** (DISPATCH_OVER.md sections 16 and 17 said
+its name standing at the `by` site, gets the stamp-of-another-name remedy). **The plan was wrong about stamps** (DISPATCH_OVER sections 16 and 17 said
 `unique_shape` sees only written items, so a `by` clause had to be refused in the checker's
 obligation code): the comptime expansion runs before resolution, so a clause's stamped members are
 ordinary `Item::Fn`s there and `type Key = Json | Str : Eq<self> by auto` is refused at its `by` site
@@ -568,7 +643,7 @@ areas), 835 green, 3m09 wall (187s of tests) at load average ~250–290, over th
 first full run, which recompiled every run-data program after the std edit, took 6m23. `modules/aws/
 check.sh` passes after its examples and host project were regenerated (deletions only).
 
-### 2026-12-02 — A narrowed union reaches an optional parameter on both backends (DISPATCH_OVER.md package 2; [type-nullable] [op-safe-nav] [kt-fn-value-adapt] [kt-union-convert])
+### 2026-12-02 — A narrowed union reaches an optional parameter on both backends (DISPATCH_OVER package 2; [type-nullable] [op-safe-nav] [kt-fn-value-adapt] [kt-union-convert])
 
 **What was decided.** Nothing new to the language. Section 9 item 2's repro (`if u is Json { return
 f(u) } return f(u)` with `f(s: Str?)`) already ran on both backends after package 1's `rewrap` fix;
@@ -611,10 +686,10 @@ Rust). No golden or generated example changed. Warm `cargo nextest run --no-fail
 green, 3m05 wall (181s of tests) at load average ~50–90, over the ~1m30 budget after a `salvo-core`
 rebuild; `modules/aws/check.sh` passes.
 
-### 2026-12-02 — A `when` head that lists `None` keeps its other arms (DISPATCH_OVER.md package 1; [when-union-head] [kt-union-convert] [call-union-arms])
+### 2026-12-02 — A `when` head that lists `None` keeps its other arms (DISPATCH_OVER package 1; [when-union-head] [kt-union-convert] [call-union-arms])
 
 **What was decided.** Nothing new to the language: `is Str | None { … }` in a `when` was always meant to
-take `None` and `Str` ([when-union-head]); the package fixes its lowering (DISPATCH_OVER.md section 9 item 1)
+take `None` and `Str` ([when-union-head]); the package fixes its lowering (DISPATCH_OVER section 9 item 1)
 and records two behaviors of arm dispatch as tests (item 5).
 
 **What it took.** The checker's merged head test was right (`arms = [Str]`, `match_none`), but
@@ -641,15 +716,15 @@ golden `ir_when_union_head_with_none`. Warm `cargo nextest run --no-fail-fast`: 
 golden), 835 green, 4m25 wall (239s of tests) at load average ~216, over the ~1m30 budget after a
 `salvo-core` rebuild; `modules/aws/check.sh` passes.
 
-### 2026-12-02 — Unions and `over` described in the language docs (DISPATCH_OVER.md package 0, docs-first)
+### 2026-12-02 — Unions and `over` described in the language docs (DISPATCH_OVER package 0, docs-first)
 
 **What was decided.** Nothing new: the package writes down, ahead of the code, what the user decided for
-unions and `over` (DISPATCH_OVER.md Part A and section 24), as the user directed ("`Unions.md` is
+unions and `over` (DISPATCH_OVER Part A and section 24), as the user directed ("`Unions.md` is
 rewritten to the new direction … as the first step"; a documents-only commit by that direction, item 4
 and the assumptions under it). The superseded draft `docs/language/Unions.md` and its six pages' link
 edits (another agent's, uncommitted) were the input, and the three earlier design documents
 (UNION_DISPATCH.md, UNION_DISPATCH2.md, SUB_UNION_DISPATCH.md, never committed) are deleted, their
-content kept in DISPATCH_OVER.md sections 4 to 12 (the user's OK, section 24 item 13).
+content kept in DISPATCH_OVER sections 4 to 12 (the user's OK, section 24 item 13).
 
 **What it wrote.** `Unions.md` is rewritten and indexed (`README.md`'s reading order): every-combination
 dispatch and "the dispatch is a function" are gone; "Calling a function with a union" is today's
@@ -669,10 +744,10 @@ and Compile-Time-Functions.md gain *(new)* pointers (the `f over P` difference, 
 stamp-site rules). No LANGUAGE_SPEC.md rule changes: rules land with their code.
 
 **What fell out.** The draft said a function over a named union is reached from a wider union only by
-narrowing first; experiment E1 (DISPATCH_OVER.md section 10) shows arm dispatch reaches it, and the page
+narrowing first; experiment E1 (DISPATCH_OVER section 10) shows arm dispatch reaches it, and the page
 now says so. The draft's `Functions.md#promotion-at-a-call` link pointed at no section; promotion is
 now a *(new)* subsection of `Unions.md`. The draft's std `eq` family (the union `eq` by common type,
-`None` functions, `std.core.result`'s `eq`) was rejected (DISPATCH_OVER.md section 12) and is gone from
+`None` functions, `std.core.result`'s `eq`) was rejected (DISPATCH_OVER section 12) and is gone from
 the page.
 
 **Tests.** No code changed. Warm `cargo nextest run --no-fail-fast`: 834 tests, 834 green (the two
@@ -58746,7 +58821,865 @@ it, keeping plain borrows in kept fn types handed a bundle). Lending kept fn typ
 6: it rewrites every std adaptor's struct, the step callbacks' `&mut It` and the bundled walk
 protocol). A move instead of a reborrow at a `Mut` lent value's last use (needs liveness).
 
-## Test inventory (all green: 854 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER.md package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER.md package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER.md package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Design record: unions and `over` (DISPATCH_OVER.md, retired 2026-12-03)
+
+DISPATCH_OVER.md was the working document of the union work of 2026-11-27 to 2026-12-03: the design of
+`over` (explicit carving of a call's union arguments, with named part lists and the `f over P` function
+value), the rules around it (who may declare an operator on a union, how a stamp sees a union, the
+recursion warnings) and three defects the experiments found, then the plan that built them in twelve
+packages (0 to 11). It replaced UNION_DISPATCH.md, UNION_DISPATCH2.md and SUB_UNION_DISPATCH.md (deleted by
+package 0). Each package's decision-log entry above ("… (DISPATCH_OVER package N; …)") is its record:
+what it built, its ids, its tests, its suite time; this section does not repeat them. The rules are
+LANGUAGE_SPEC.md's [call-over], [call-over-cells], [over-fn-value], [union-arm-home], [comptime-union-flat],
+[comptime-union-order], [comptime-union-identity], [comptime-union-anonymous], [fn-recursion-same],
+[fn-recursion-cycle], [fn-recursion-always], [type-union-spread] and [when-union-head]; the user's view
+of them is `docs/language/Unions.md`. What it left open is ROADMAP §0ch, which also holds its section 11
+(the parked design of the earlier union documents, verbatim).
+
+What is kept below, under the document's own section numbers (which the decision-log entries and code
+comments cite as "DISPATCH_OVER section N"): Part A, the design (sections 2 to 10 and 12; 11 moved to
+ROADMAP §0ch), section 15 (the design of the expansion), the review record (22), the final status (23)
+and the user's decisions (24). Part B's plan sections (13, 14 and 16 to 21: preconditions, the
+traceability table, the code map, the package briefs, the graph, the transitional list, the risks and
+the standing rules) did their job and are not kept; their corrections are in the packages' entries. In
+the kept text, "built by N" and "package N" name those packages, and "this file" is DISPATCH_OVER.md
+as it was.
+
+
+### 2. The problem
+
+**The user's JSON test does not check:**
+
+```salvo
+test "next_number parses ints and double" {
+    expect_eq(next_number(parsing("123")), Ok(Json.Number { value: 123 }))
+}
+```
+
+`expect_eq<T>(actual: T, expected: T, ?Eq<T>, ?ToStr<T>)` binds `T` to `Ok Json.Number | Err Json.ParseError`, and
+no `eq` exists for that type. What lies under it:
+
+1. **Two union values cannot be compared.** Only `std.core.basic` may declare an `eq` on an anonymous union
+   (`[op-unique-shape]`), and it declares only `eq<T>(a: T?, b: T?)`. `[call-union-arms]` dispatches a call over
+   the arms of **one** union operand at a time.
+2. **A struct with a union-typed field cannot have an `eq` `by auto`** when the union has no `eq`.
+3. **The recursion defect.** A union's structural `eq` `by auto` whose arms have no `eq` recurses forever
+   (reproduced as a stack overflow on Rust): the arm's `eq@[site](a, b)` resolves back to the union's own `eq`,
+   which takes the arm by subtyping. `to_str`, `cmp` and `hash` `by auto` have the same shape. Section 9.
+4. The structural union functions decide "same arm" by declared position, so `NonEmpty Str | Str` never sees
+   `"a"` in one arm equal to `"a"` in the other. (Under this work, arms are compared as they are; a user who
+   wants them together names a part that holds both: section 5.)
+5. **Conversions between unions have no correct lowering in places** (ROADMAP §0cf): `let e: Int = rr()` with
+   `fn rr() -> Ok Int | Err Int` is accepted and fails to compile on both backends; a re-wrap across tags traps
+   at run time. Parked: section 11.
+
+**What dispatch does today, and the shadowing problem.** With `show(Json)` and `show(Str)`, `show(u)` on
+`u: Json | Str` resolves no candidate whole, so it dispatches arm by arm, and every `Json` arm reaches
+`show(Json)` (an arm of `Json` fits `Json`; experiment E1, section 10). The earlier text that said
+`show(Json)` was "never reached" was wrong. The real problem is this: add a generic `show<T>(x: T)` to scope and
+`show(u)` now resolves, as written, to the generic with `T = Json | Str`, because a function that takes the union
+whole **always wins** and a bare `T` fits everything. Dispatch never starts, so `show(Json)` and `show(Str)` stop
+being reached for a call that reached them a moment before (E2). `show(j)` on a plain `Json` is unaffected. The
+same shape is `eq`: a generic over any union compares arm by arm and never calls `Json`'s own `eq`. A
+generalization of today's single-operand arm dispatch to several operands would inherit the problem.
+
+**The answer this work chose** is not a new dispatch or ranking rule. Where the user cares how a union is carved,
+the call says so: `f(a, b) over Json | Str`, which means exactly the `when` the user could have written by hand
+(E3), at one call per carved part. Everything else about overloading is unchanged.
+
+### 3. How overloading works today (the baseline)
+
+- **Candidates.** Every visible function of the name that *fits* the arguments competes. Scope (std core,
+  imports, the module itself) decides visibility only, never the winner `[fn-overload-scope]`. Before ranking, a
+  candidate drops if its implicits cannot be filled `[implicit-fit]` or would fill its own implicit with itself
+  `[implicit-needs-itself]`.
+- **Ranking** `[fn-overload-rank]`, per argument slot, a partial order: a type variable says least (whatever its
+  qualifiers), then `Any`; a wider union says less than a narrower one or one of its arms (`Int` beats `Int | Str`
+  beats `Int?`); more qualifiers say more, and kinds of qualifier never rank against each other; with the slots
+  equal, a fixed parameter list beats a variadic one. A candidate wins only if it is at least as specific in
+  every slot and strictly more in one. No sums.
+- **No single winner is an error** `[fn-overload-ambiguous]`; the user settles it with `f@module(x)`, `rename fn g
+  = f(a: Int)`, `import … as`, an annotation, or narrowing.
+- **Return type** separates candidates only when their parameter types are identical, and only by the expected
+  type `[fn-overload-return]`.
+- **Union operands** `[call-union-arms]`: the call is resolved *as written* first, and a candidate that takes the
+  union whole (a function over it, a bare generic `T`, a named union's own function) always wins. Only if the call
+  is refused to resolve is it re-checked as a `when` over one union operand, each arm an ordinary call at the
+  narrowed type, results joined. One operand at most; evaluation order must be preserved; implicits get the same
+  treatment as an auto-lambda.
+- A hand-written `when` over a union narrows a variable to a *sub-union* in an arm (`is Json { f(u) }` reaches
+  `f(Json)`), and `is A | B` in one arm covers several arms; the subject-less `when { cond { … } else { … } }`
+  form (`[when-condition]`) is an ordered chain with a mandatory `else`.
+- **`std` today**: `eq<T>(a: T?, b: T?, ?eq)` in `lib/std/core/basic.sv:316` and `hash<T>(value: T?, ?hash)` in
+  `lib/std/core/compare.sv:191` are the only operators declared on anonymous unions; `std.core.auto`'s union
+  templates (`eq`, `hash`, `cmp`, `to_str`) compare arms by declared position.
+- `docs/language/Unions.md` is a draft that already describes, marked *(new)*, features this work does not
+  build (section 17, package 0 rewrites it).
+
+### 4. Every decision
+
+All decisions are the user's, 2026-11-27 to 2026-11-29, unless a row says otherwise. "Built by" refers to the
+packages of section 17; "parked" means decided in an earlier design, not built by this work, kept in section 11.
+
+| Area | Decision | Status |
+|---|---|---|
+| **Carving** | The user says how a union is carved at the call: `over`, a postfix on a call; it is the `when` written by hand, no new dispatch or ranking rule | built: 6, 7, 8 |
+| | `over` is a contextual word; `\|` separates alternatives; a parenthesized tuple with a top-level comma gives a type per position; a bare type applies to every position | built: 6, 7 |
+| | `*` takes arms exactly as they are (no processing, no grouping); unparenthesized `*` is the diagonal (identical arm at every position), `(*, *)` every arm pair | built: 7 |
+| | Explicit alternatives claim cells first and may not overlap; alternatives with `*` then take what is left, in written order | built: 7 |
+| | `else { EXPR }` (a brace block) covers unclaimed cells; an error if nothing is unclaimed; an alternative that claims nothing is an error | built: 6, 7 |
+| | Positions are the union-kind arguments after lowering, receiver first; a non-union argument is not a position; generics count unless a kind bound excludes unions | built: 7 |
+| | No named, default or implicit arguments written at an `over` call; a variadic call takes only the unparenthesized form | built: 7 |
+| | `over` ends a whole expression, attaches to the last call of the chain, is not allowed on operator expressions, long clauses are parenthesized | built: 6 |
+| | A function-value shorthand at a call argument: `f over P` stands for `(x1, …, xn) -> f(x1, …, xn) over P`, typed by the parameter it is passed to; `f` is a function name (user, 2026-12-02) | built: 10 |
+| | A named part list: `over Key = Json \| *`, usable wherever an alternative can be, expanded in place | built: 9 |
+| **Operators** | An operator may be declared on a union in a file only if every arm is defined there (base type, or a type-variable-built base with the file's qualifier; `Ok List<T>` is `Ok`'s) | built: 4 |
+| | `None` is neutral; the only operator not allowed is one taking nothing but `None` | built: 4 |
+| | `std.core.union` is the only exempt module, holding `eq<T>(T?, T?)` and `hash<T>(T?)`; unions are opt-in (no structural `eq`/`hash` for a union in std) | built: 4 |
+| | `by auto` on a union with foreign arms is refused; a custom identity is stamped under another name and passed explicitly | built: 4 |
+| **Stamps** | A comptime function sees a union in the order spelled at the stamp site, for a named union and an anonymous stamp alike | built: 5 |
+| | A stamped declaration spelling one union type twice must spell it the same (order and shape): `fn-by:union-order` | built: 5 |
+| | Stamps flatten (a named component expands in place); the non-flattened identity is reached with `over` | built: 5 |
+| | `eq`/`hash` identify an arm by its type, not its position; `Union.name: Str?`, `None` for an anonymous union; stamps at anonymous unions | built: 5 |
+| | The shorthand at an identity slot is refused like a lambda (Q1); its callee is any name a call would resolve, implicit parameters, effect members, fn-typed locals and namespaced fns included (Q2, Q4, Q6); a slot not yet typed is refused (Q3) | built: 10 |
+| | `@`-scoped callees (`f@module`, `m@Effect`) and namespaced fns in the call form (Q4, Q6); no message send through `over` (Q7) | built: 6, 7, 10 |
+| **Defects** | `when` with `None` in a multi-arm `is`; Kotlin narrowing to `Str?`; `Json?` pair equality; tests for sub-union arm dispatch | built: 1, 2, 3 |
+| | The recursion defect: no resolution rule; warnings for possible infinite recursion in every function: a call with the function's own values, cycles of them, unconditional recursion (Q11) | built: 11 |
+| **Process** | Docs first: `Unions.md` is rewritten to the new direction as the first step (a documents-only commit, by the user's direction) | built: 0 |
+| **Earlier design** | Union subtyping `U <: V` iff every arm of `U` fits an arm of `V`; one type for a generic's bare variable (first applicable); `A \| B` is `B \| A`; containers invariant; named unions structural; no collapse at dispatch; qualifiers select overloads, not dispatch; two bare variable arms refused; incompatible tags (`Ok !canbe Err`); promotion at calls | parked (11) |
+| | Every combination of several union operands automatic dispatch (D21); dispatch stamped as functions (D20); the common-type-group `eq`/`hash` family and callable generics over a kind | rejected (12) |
+
+### 5. The `over` expression
+
+#### 5.1 Forms
+
+```salvo
+f(u) over Json | Str | None                        // three parts of one union argument
+eq(a, b) over Json | Str else { false }            // two arguments, the same parts for each; cross-part is false
+eq(a, b) over Json | * else { false }              // Json as one part, every other arm as it is
+f(a, b) over (Json, Str) | (Str, Json) else { v }  // a type per position, positionally
+pad(u, 2) over Int | Str                           // `2` is not a union: one position
+part_cmp(a, b) over (*, *)                         // every pair of arms, one call each
+```
+
+`over` is the `when` written by hand, with each branch's call spelled once. The call in each branch is an ordinary
+call at the narrowed types, so the most specific overload wins there, and a bare generic binds `T` to the part,
+never to the whole union (the shadowing problem of section 2 cannot occur inside an `over`). Today's automatic
+`[call-union-arms]` is untouched.
+
+#### 5.2 Positions
+
+The positions of an `over` call are its **union-kind arguments after lowering, receiver of a dot call first**: an
+argument whose checked type is a union, an optional, `Any`, or a type variable whose kind bound does not exclude
+unions (`T is Struct | Tuple` excludes). An argument that is not a union (`2` in `pad(u, 2)`) is not a position
+and needs no entry. A type variable or `Any` is an **opaque** position: it is not tested, it has one arm "the
+value as it is", and only `*` or its own type is accepted there. The arity of a parenthesized alternative is the
+number of positions, so it depends on the argument types the checker sees (`call-over:arity` names which arguments
+counted). An argument whose type could not be inferred suppresses the check for that call (one mistake, one
+diagnostic). No position at all is `call-over:no-subjects`.
+
+#### 5.3 Alternatives and parts
+
+An alternative is a **part list**: a type per position, written `(T1, T2)`, or one bare type `T` that applies to
+every position (`over Json | Str` is `over (Json, Json) | (Str, Str)`). A listed type selects the arms of the
+position that fit it (as `is T` does); it may be a sub-union (`Json`, `Str?`, `Ok T`). A listed type that selects no
+arm is `call-over:no-such-arm` (a typo). Inside parentheses `|` is the union type operator (`(Str | None)` is one part);
+at the top level it separates alternatives. A parenthesized list with a top-level comma is a per-position tuple;
+without one it groups a type; a tuple-typed arm takes an extra pair of parentheses, `((Int, Int))`.
+
+#### 5.4 `*`, claims and `else`
+
+Think of the positions as the axes of a grid whose cells are one arm per position. Each alternative **claims
+cells**; the call runs for a claimed cell.
+
+1. **Explicit alternatives** (no `*`) claim first, in written order. A rectangle (the selected arms at each
+   position). One call is made for the whole selection, at those types (`f(Json, Json)` once, with a `Json`). A
+   cell claimed twice is `call-over:overlap`, naming it.
+2. **Alternatives containing `*`** then claim what is left, **in written order**. A typed position selects its
+   arms; a `*` position contributes **one leaf per arm, arms exactly as they are** (no grouping; `NonEmpty Str`
+   and `Str` are different arms, and a user who wants them together writes the part `Str`). Unparenthesized `*` is
+   the **diagonal**: one leaf per arm that every position holds identically (`Ty` equality); an arm some position
+   lacks makes no leaf, and an opaque position has no diagonal (`call-over:no-diagonal`). `(*, *)` is every arm pair.
+   A leaf wholly claimed already is dropped; one partly claimed is kept at its whole rectangle (earlier leaves are
+   earlier in the chain, so claimed cells never reach it). An alternative none of whose leaves survives is
+   `call-over:dead-alternative`.
+3. **Unclaimed cells** (the grid minus all leaves): with no `else` they are `call-over:unclaimed` (up to five cells
+   named); with an `else` the block covers exactly them; an `else` with nothing unclaimed is `call-over:dead-else`.
+   `else` is a brace block, `else { false }`, as every `else` in the language.
+
+**Examples** (`a`, `b: Json | Str`; `Json` is three arms `Num Txt Nul`, so each position has four arms):
+
+| written | leaves | calls |
+|---|---|---|
+| `f(a, b) over Json \| Str else { v }` | `Json,Json` (one call at `(Json, Json)`), `Str,Str`; the six cross cells go to `else` | 2 + the `else` |
+| `f(a, b) over (Json, Json) \| (*, *)` | `Json,Json`; the 16 arm pairs, 9 dropped as claimed, 7 kept | 8 |
+| `f(a, b) over (Json, *) \| (*, Json) \| (Str, Str)` | explicit `Str,Str`; `Json x {Num}`, `{Txt}`, `{Nul}`, `{Str}`; then `{Str} x Json` (the other three `{arm} x Json` dropped) | 6, none unclaimed |
+| `f(a, b) over (*, *)` | 16 arm pairs | 16 |
+| `f(a, b) over Json \| *`, no `else` | `Json,Json`, the `Str,Str` diagonal; six cross cells unclaimed | `call-over:unclaimed` |
+| `pad(u, 2) over Int \| Str` | one position; `Int`, `Str` | 2 |
+
+`part_cmp(a, b) over (Json, Json) | (Str, Str) | (Json, Str) | (Str, Json)` and `part_cmp(a, b) over (*, *)` are two
+correct bodies for an ordering across parts (`part_cmp` forwards to `cmp` for the same-part pairs and orders the
+parts for the others); the second makes 16 calls where the first makes 4. `else { 0 }` is allowed for a `cmp`-like
+function too: a wrong ordering is the user's to get right, as a wrong hand-written `cmp` is.
+
+#### 5.5 What an `over` call may be
+
+- **A call**: callee an identifier, a `@`-scoped name (`f@module(u) over …`, and an effect member's `m@Effect(u) over …`:
+  effect members are treated like functions, Q4 of section 24), a namespaced function (`Geo.area(s) over …`, Q6;
+  the namespace is not an operand), or an ungrouped field (a dot call), explicit type arguments allowed; a call that
+  resolves as a message send is `call-over:send` (Q7). Not a bare
+  name or value (`x over …`) except as a call argument, where a function name before `over` is the shorthand of
+  section 6; not an operator expression (`a == b over …`; write `eq(a, b) over …`), not a call
+  whose receiver is a `?.`.
+- **No named, default or implicit arguments written** at the call (`call-over:argument`); a defaulted parameter left
+  out is fine. A **variadic** call takes only the unparenthesized form.
+- **Evaluation order**: subjects are read in written order, once. A subject is tested in place when it is a
+  narrowable local place; any other subject is **computed** and bound by a `let` before the chain, and must be
+  operand 0. Every non-subject operand preceding a subject must be inert (a place or a literal). Else
+  `call-over:order`, naming what to bind first. The same place at two positions (`f(u, u)`) is `call-over:same-subject`.
+- **Result type**: the join of the leaves' types and the `else`'s; the generated dead-else trap is `Never`.
+- Narrowing after an `over` is what `if`/`else` joins (`f(u) over Json else { return }` leaves `u` narrowed to the
+  `Json` arms); inside the `else` block the subjects are not narrowed.
+- **Limits** (from the existing copy numbering, `Span::COPY_ARMS` = 63, `COPY_DEPTH` = 5): more than 63 leaves is
+  `call-over:too-many-cells` (`(*, *)` over two 8-arm unions is 64 and is refused), more than 32 positions
+  `call-over:too-many-subjects`, an `over` nested deeper than three levels `call-over:too-deep`.
+
+### 6. Syntax of `over`, delimiting, and named part lists
+
+- `over` is a **contextual** word: after an expression whose last node is a call, on the same line, an identifier
+  `over` starts the clause. No `.sv` source uses `over` as an identifier today (it appears as a struct field name
+  in tests; that keeps parsing).
+- `over` **ends a whole expression**: valid where a full expression is (a statement, an initializer, a `return`
+  value, a call argument, a branch or arm body, a lambda body, an `else` expression), not as an operand of an
+  operator or the receiver of a dot. `a + f(x) over A | B` and `f(x) over A | B.g()` are errors with the hint to
+  parenthesize; `(f(x) over A | B).g()` chains. In an argument list the expression ends at `,` or `)`, so
+  `g(f(u) over A | B, x)` parses with `x` the next argument (a top-level comma can only end the clause, since tuple
+  commas are inside parentheses).
+- **`else { EXPR }`** is a brace block, as every `else` in the language. A terminal-scope `if … ...` `else` is a
+  different construct.
+- **Multi-line**: as for `is A | B`, outside brackets a leading `|`, `over` or `else` is refused (the existing
+  `expr_wrap_tier3_leading` message shape); parenthesize the whole expression, inside which it breaks anywhere:
+
+  ```salvo
+  return (part_cmp(a, b)
+      over (Json, Json)
+         | (Str, Str)
+         | (Json, Str)
+         | (Str, Json)
+      else { 0 })
+  ```
+
+- **The function-value shorthand** (user, 2026-12-02: "an `over` shorthand for lambdas, which can be used to
+  more easily pass in implicits, etc."). As a **call argument** (positional or named, implicit or not), a function
+  name followed by an `over` clause stands for a lambda calling it:
+
+  ```salvo
+  same(t1, t2, eq = eq over Json | Str else { false })
+  // is
+  same(t1, t2, eq = (x, y) -> eq(x, y) over Json | Str else { false })
+
+  apply(u, show over Json | Str)          // apply<T, R>(x: T, g: (v: T) -> R)
+  group(xs, eq = eq over Key else { false })   // an ordinary fn-typed implicit
+  ```
+
+  - **Typed as the lambda it stands for, at a slot whose fn type is known.** Its arity and parameter types come
+    from the parameter it is passed to, exactly where an untyped lambda argument gets them (see package 10: the
+    dominant candidate's substituted parameter type, or the type every candidate agrees on, or, for an implicit
+    override, the winner's). The positions are the lambda's union-typed parameters, as for a call (`pad over Int |
+    Str` at `(x: Int | Str, n: Int) -> Str` has one position). Everything else is the call form's: `else`, named
+    part lists, the claim rules, the limits; the lambda's effects are its leaves' calls'. **If the slot's fn type
+    is not known when the argument is checked** (no candidate gives one, a parameter type is still `Unknown` or an
+    unbound type variable of the callee's not yet substituted, or the slot is a bare `T` or `Any`; the enclosing
+    function's own `T` is not unbound, it is an opaque position where `show over *` works), the shorthand is refused, `call-over:fn-value-untyped`,
+    with the remedy to pass the argument that binds the types first or to write the lambda (the user, Q3 of
+    section 24; checking fn-valued arguments after the arguments that bind their types is a ROADMAP item). Example: `apply2(show over A | B, u)` with `apply2<T, R>(g: (v: T) -> R, x: T)`
+    is refused, `apply2r(u, show over A | B)` with the parameters swapped is accepted.
+  - **Only at a call argument.** Elsewhere (`let h = f over Json | Str`, a default value) it is an error
+    (`call-over:fn-value-place`, reported by the checker, since the parser reads the form in any expression position
+    where a name is followed by `over` on the same line); write the lambda.
+  - **`f` is a function name** (user, 2026-12-02): an identifier, `f@module`, or an effect member's `m@Effect`,
+    standing for whatever a call `f(…)` written at that point would resolve, **implicit parameters, effect
+    members and fn-typed locals included** (the user, Q2 and Q4 of section 24). It resolves exactly as that call
+    would: a fn-typed local hides every function of its name (check.rs ~42963 to 42986), while an implicit
+    parameter is used only where the arguments fit it and the visible functions otherwise (`[implicit-resolve-body]`,
+    check.rs ~42925 to 42958), so different leaves may reach the implicit and other functions; a namespaced fn
+    (`Geo.area over …`, `Geo.area(s) over …`) is accepted, the namespace not being an operand, as
+    `namespace_path_of` decides for calls (the user, Q6). **No send goes through `over`** (the user, Q7: "exclude
+    all sends through over for now"): a call the checker resolves as a message send (`k@self(u)`, an actor
+    address's member, a send fn), in the call form or as the shorthand, is `call-over:send`. So the shorthand is always
+    exactly the lambda it stands for. Inside `fn same(a: Json | Str, b: Json | Str, ?eq: (x: Json | Str, y: Json | Str) -> Bool)`, `check(a, b,
+    eq = eq over Json | Str else { false })` calls the implicit `eq` in each leaf, as `(x, y) -> eq(x, y) over …`
+    would. Any other expression before `over` (a field read that is not a namespace path, a call, a lambda, a
+    parenthesized expression) is `call-over:fn-value-callee`, since a lambda can write `over` itself. Explicit type arguments (`f<Int> over …`)
+    have no expression form for a fn value today (only a call carries `type_args`), so they are not part of
+    the shorthand; write the lambda. Because the lambda the shorthand stands for calls `f@module(…)`, the call
+    form of `over` accepts a `@`-scoped callee too (section 5.5).
+  - **Arity.** An untyped lambda's parameter count does not filter overloads today: a lambda argument is typed
+    once, against one candidate's (or the agreed) fn type, and a call whose candidates disagree on that slot is
+    refused ("cannot type this lambda … write the lambda's parameter types"). The shorthand behaves the same,
+    with a message that names the shorthand and suggests writing the lambda with typed parameters.
+  - **At an identity slot** (a `Set`/`Map` `hash`/`eq`, `[cmp-carry]`) a lambda is refused ("a lambda or local
+    has no identity"); the shorthand is refused the same way, with a message that suggests a named fn whose body
+    is the `over` call (`fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false }
+    }`) (the user, Q1 of section 24).
+  - **It is not passing `f` by name; the docs must say so** (user, 2026-12-02: "it makes sense to explain this in
+    the docs"). By name, one function is selected for the slot's whole fn type; with `over`, each leaf resolves
+    `f` again at its narrowed types. With only `eq(Json, Json)` and `eq(Str, Str)`, `eq = eq` at a `(x: Json |
+    Str, y: Json | Str) -> Bool` slot is refused (no single `eq` takes the union) while `eq = eq over Json | Str
+    else { false }` works. With a whole-union `eq(a: Json | Str, b: Json | Str)` (or a generic `eq<T>`) also in
+    scope, `eq = eq` selects that one for every pair, while the `over` form calls `eq(Json, Json)` and `eq(Str,
+    Str)`, which are more specific in their leaves (the shadowing problem of section 2, avoided).
+  - **Copy depth.** A shorthand inside an outer call that `[call-union-arms]` dispatches is copied per arm with
+    that call, so its leaves count against `call-over:too-deep` from the outer copy's depth.
+- **Named part lists**, spelled `over Key = Json | *` (a declaration at item level, modelled on `effects IO =
+  [...]`). The point: `hash` and `eq` for a keyed collection must agree on the parts, and a list named once cannot
+  drift:
+
+  ```salvo
+  over Key = Json | *
+
+  fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
+  fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key else { false } }
+  ```
+
+  Rules: the name is capitalized and shares the namespace of types and effects (one name cannot be both); `export
+  over` exports it, imported like any declaration; its types resolve where it is declared; a name in a clause
+  that resolves to a list is replaced by the list's alternatives in place, in written order, so it takes part in
+  the claim order as if written there (`over Key | (Str, Json)`); a list may name other lists, which expand in
+  turn (`call-over:cyclic-parts` on a cycle); an unparenthesized list fits any number of positions, a tuple fixes the
+  arity (a mismatch is `call-over:arity` naming the declaration); concrete types only (`call-over:parts-generic`); `else`
+  is never part of a list.
+
+### 7. Who may declare an operator on a union
+
+**The rule.** An operator (the shapes of `[op-unique-shape]`: `eq`, `cmp`, `plus`, `minus`, `times`, `divide`,
+`rem`, `pow`, `neg`, `to_str`, `iter`, `next`) may be declared on a union in a file only if **every arm is
+defined in that file**. An arm is defined in a file when (1) its base type is declared there, or (2) its base is
+built from type variables and its qualifier is declared there (`Ok T`, `Ok List<T>`: the arm's home is `Ok`'s
+file). A bare type variable arm has no home; an arm with qualifiers from several files has none. **`None` is
+neutral**: it neither gives nor denies a home, and the one declaration it cannot support is an operator taking
+nothing but `None`. `std.core.union` is the one exempt module (it holds `eq<T>(T?, T?)` and `hash<T>(T?)`, the
+optional's own equality and hash). Tuples and fn types keep `std.core.basic`, arrays `std.core.array`.
+
+| declaration | arms' homes | allowed |
+|---|---|---|
+| `to_str(Json)` in `json.sv`, `Json = Num \| Txt \| Nul`, all structs of `json.sv` | json.sv x3 | yes |
+| `eq(Ok T \| Err S)` in `std.core.result` | `Ok`, `Err` are result's qualifiers over variables | yes |
+| `eq(Ok Json.Number \| Err Json.ParseError)` in `json.sv` | rule 1, whatever the qualifiers | yes |
+| `eq(Json?, Json?)` in `json.sv` | `Json`'s arms; `None` neutral | yes |
+| `eq(Str \| Int)`, or `type StrOrInt = Str \| Int` with an `eq`, in a user file | Str: `std.core.string`, Int: `std.core.basic` | no |
+| `eq(Json \| Str)` in `json.sv` | `Str` is not json.sv's | no |
+| `eq(None, None)` in a user file | nothing but `None` | no (`std.core.union`) |
+| `eq(Ok Int \| Err Str)` in `std.core.result` | base `Int`, `Str` are concrete and elsewhere | no (std declares no `eq` over `Ok T \| Err S` today either; corrected after package 0) |
+| `type Key = Json \| Str : Hashed<self> by auto` | foreign arms | no (a stamp is a declaration too) |
+
+A named union is no longer its own home; `Unions.md`'s draft of "a named union's operators are declared in its
+body" goes. **Why** (the back door found by experiment, section 10): `type StrOrInt = Str | Int : Eq<self> by
+auto`, or a hand-written `eq` in the alias's body, makes `a == b` and a generic's `?eq` work on an *anonymous* `Str
+| Int` in any file that merely imports `StrOrInt`, because a named union is structural, so the function is one on
+the arm set. That let anyone who can name the arms change what `==` means on a union for every file importing the
+name. A user who wants a custom identity stamps it under another name and passes it explicitly.
+
+**Programs the rule refuses** (to be rewritten in package 4; the first step lists all from the build):
+`crates/salvo-cli/tests/run/types/values.sv:96` (`Box<A> | Int`), `run/collections/keys_defined_by_implicits.sv:41`
+(`Circle | Int`), `crates/salvo-core/tests/check/collections/keys.sv:106` (`Int | Str`),
+`check/module_imports/clause_beside_a_same_named_struct.sv:16` (`Str | Int`). Stays valid:
+`run/implicits/implicit_parameters.sv:279`, `Manual | Imported | None`.
+
+### 8. Stamping (`by auto`) and arm identity
+
+- **The opt-in route.** A custom identity for a union key is two named functions, not `eq`/`hash`: `type Key =
+  Json | Str`, `fn key_eq(a: Key, b: Key) -> Bool by eq@auto`, `fn key_hash(value: Key) -> Long by hash@auto`
+  ("Stamping for one call", Compile-Time-Functions.md; the template's parameter names are kept), then
+  `Mut Set(hash = key_hash, eq = key_eq)` and `Set<Key>(key_hash, key_eq)` in types. It works today (section 10,
+  K3). With this work the alias is not needed: the stamp may be written at an anonymous union (`fn key_eq(a: Json |
+  Str, b: Json | Str) -> Bool by eq@auto`), because the `Union` kind gains `name: Str?`, `None` for an anonymous
+  union, and `T is Union` matches both (today `fn-by:first-param-not-target` refuses it).
+- **Order.** A comptime function sees a union **in the order spelled at the stamp site**, whether stamped at a
+  named union (`type Source = Manual | Imported : Ordered<self> by auto`) or an anonymous one (`fn cmp(a: Manual |
+  Imported, b: Manual | Imported) -> Int by auto`). `cmp` orders different arms by that position (so the std doc
+  example and the `Beat` and `Shape` tests keep their results; under section 9 item 4 those two gain a warning,
+  since their arms have no `cmp` of their own). A stamped declaration that spells the same union
+  type more than once (`a` and `b`, a return type) must spell the same arms in the same order, or
+  `fn-by:union-order` names both spellings (today's check compares types, which `A | B` and `B | A` satisfy).
+- **Flatten.** Stamps see the flattened arms: `type Key = Json | Str` is `Num Txt Nul Str`, a named component
+  expanded in place in its own declared order. So `Key` and `type KeyB = Num | Txt | Nul | Str` stamp alike (a
+  set holding `Txt "a"`, `Nul` and `"a"` has 3 elements under `Json`'s `eq` saying `Txt` equals `Nul`, because the
+  stamp never calls `Json`'s cross-arm `eq`). Today a stamp at `Json | Str` splits by the declared component and
+  calls `Json`'s own `eq` (2 elements): that goes. The non-flattened identity is written with `over` (K2 and
+  the `Key` list of section 6).
+- **`eq` and `hash` do not depend on position**: `eq` compares an arm's type (`Ty` equality), `hash` mixes a
+  compile-time constant derived from the arm's type text, so hash values change and two spellings of one union
+  hash alike (hash values are unspecified, so this is internal). The templates use `x.index` at `lib/std/core/
+  auto.sv` lines 158, 166, 181, 202 and 204 today.
+- **The recursion defect** is not fixed by a rule; package 11 warns about it (section 9 item 4).
+
+### 9. Defects to fix
+
+1. **`when` with `None` in a multi-arm `is`** (package 1). `when x { is Str | None { "sn" } is Int { "i" } }` on a
+   `Str | None | Int` compiles, and `x = "a"` stops with "salvo: unhandled union arm"; `is None | Str` does the
+   same; `is Str | Int` followed by `is Bool` works, and `if x is Str | None` works. Cause: `union_test_for` yields
+   `arms = [Str]` with `match_none = true`; `merge_union_tests` ORs both; but `ir::build::arm_test`
+   (`crates/salvo-core/src/ir/build/body/exprs.rs`) returns `ArmTest::None` for **any** test with `match_none`,
+   dropping the arms and any literal `values`, and `narrowed_ty_of_test` returns `None`'s type. The IR dump shows
+   `arm#0 (none)` with no `Str` arm. Fix: `ArmTest::OrNone(Box<ArmTest>)`.
+2. **Kotlin: a narrowed `Str | None` passed to `f(s: Str?)`** (package 2). `fn parts(u: (Json | Str)?) -> Str {
+   if u is Json { return f(u) } return f(u) }` resolves, then throws `ClassCastException: Union3$U3 cannot be
+   cast to String` on Kotlin; Rust is correct.
+3. **`Json?` pair equality** (package 3). With a user `eq(a: Json, b: Json)`, `j1 == j2` over `Json?`, `eq(j1,
+   j2)` and a generic `?eq` over `Json?` are refused ("no `eq` in scope takes `(Num | Txt | Nul | None, …)`"),
+   although a `Json` pair works. The claim in the earlier design that `eq<T>(T?, T?)` binds `T` to the non-`None`
+   part does not hold for a multi-arm union. Investigate first; a rule change stops the package for the user.
+4. **The recursion defect** (package 11): **no resolution rule: a warning for possible infinite recursion, for ordinary and stamped functions alike**
+   (the user, 2026-12-02, replacing Q9 and Q10: "both this and the previous point apply equally to normal functions.
+   This makes me think we shouldn't create a rule for either, but rather detect possible infinite recursions and emit
+   them as warnings in the compiler, for both normal and stamped functions"). Overload resolution is unchanged, so
+   std's union template's arm call (`eq@[site](a, b)`) at an arm with no `eq` of its own still resolves to the stamp;
+   the compiler warns that the call reaches the function itself with the same values and never ends if reached. A
+   stamp's warning is reported where it is stamped (`fn eq(a: U, b: U) -> Bool by auto`), naming the arm and the
+   template line ("in `eq` from `auto` for `U`'s arm `A`: this call reaches `eq` itself with the same values; `A`
+   has no `eq` of its own"). It detects three things (the user, Q11): a call with the function's own values, cycles
+   of such calls, and unconditional recursion (package 11).
+5. **A test gap**: nothing covers `show(Json)` reached from a `Json | Str` by arm dispatch, nor its loss when a
+   bare `show<T>` joins (package 1).
+6. **Known, unscheduled here**: ROADMAP §0cf (a collapse into a non-union does not compile on Rust; a re-wrap
+   across tags traps; `if v is A | B` does not narrow a borrowed `for` element). `over` leaves can hit them;
+   package 8 adds run cases that make them visible. (The Rust narrowing to several arms no longer copies or loses
+   `Mut` writes since commit 880f5daf, and generic code lends since the lent form; section 11.8.)
+
+### 10. Evidence
+
+Experiments run with the prebuilt compiler on 2026-11-29 (Kotlin; Rust where noted). The programs were scratch
+files (`tmp/`), so the snippets here are the record. `Json` below is `type Json = Num | Txt | Nul` over three
+structs.
+
+- **E1 (arm dispatch reaches a sub-union's function; both backends).** `fn show(j: Json)`, `fn show(s: Str)`,
+  `show(u)` over `u: Json | Str`: a `Json` value prints `json`, a `Str` prints `str`; the hand-written `when u { is
+  Json { show(u) } is Str { show(u) } }` agrees.
+- **E2 (a generic shadows it).** Add `fn show<T>(x: T)`: `show(u)` prints `generic` for both values; the
+  hand-written `when` still prints `json` and `str`.
+- **E3 (the long form works for an implicit with two operands; both backends).** With a deliberately
+  non-structural `eq(a: Json, b: Json)` (any two `Txt` equal) and `fn same<T>(a: T, b: T, ?eq: (T, T) -> Bool)`,
+  passing `eq = (x, y) -> when x { is Json { when y { is Json { eq(x, y) } is Str { false } } } is Str { when y {
+  is Json { false } is Str { eq(x, y) } } } }` gives `true` for two different `Txt`, `false` for two different
+  strings, `false` across parts.
+- **E4 (nothing reaches `Json`'s `eq` without the override).** `same(t1, t2)` and `t1 == t2` over `Json | Str` are
+  refused ("no `eq` fits …", "2 of its operands are unions, and a call is dispatched over the arms of one of them
+  at most"); `k1 == k2` over plain `Json` works; **`j1 == j2` over `Json?` is refused** (defect 3).
+- **E5 (two bugs in the long form; section 9 items 1 and 2).** Both reproduced on both backends except the
+  Kotlin cast, which is Kotlin only.
+- **K1.** `Mut Set<Json | Str> = Mut Set()` is refused: "no `hash` fits `?hash: (Num | Txt | Nul | Str) -> Long`".
+- **K2 (the long form for a keyed collection; both backends).** `fn key_hash(k: Json | Str) -> Long { return when k {
+  is Json { hash(k) } is Str { hash(k) } } }` and a `key_eq` of two nested `when`s, used as `Set<Json |
+  Str>(key_hash, key_eq)` with `Mut Set(hash = key_hash, eq = key_eq)`: with `Json`'s `eq` saying `Txt` equals
+  `Nul`, a set of `Txt "a"`, `Nul`, `"a"` has 2 elements.
+- **K3 (a stamp at a declared union).** `type Key = Json | Str`, `fn key_eq(a: Key, b: Key) -> Bool by eq@auto`,
+  `fn key_hash(value: Key) -> Long by hash@auto`: 2 elements; the dump shows branches `is Json` and `is Str`, so
+  the stamp splits by declared component. `type Key = Num | Txt | Nul | Str` (the same type, written flat): 3.
+  `fn key_eq(a: Json | Str, b: Json | Str) -> Bool by eq@auto` is refused (`fn-by:first-param-not-target`).
+- **The back door (section 7).** With `lib.sv`: `export type StrOrInt = Str | Int : Eq<self> by auto` and `main.sv`:
+  `import lib.StrOrInt` (never naming it again), `fn same(a: Str | Int, b: Str | Int) -> Bool { return a == b }`
+  prints `true false true`; without the import it is refused. A hand-written `fn eq` in the alias's body travels
+  the same way and makes `1 == "x"` print `true`; a top-level `fn eq` in `lib` beside the type does not travel with
+  `import lib.StrOrInt`. A generic call's `?eq` is filled from the imported function too. Two imports of unions
+  over the same arms (`Str | Int` in one module, `Int | Str` in another), each `Eq by auto`, make `a == b`
+  ambiguous with the remedy `eq@lib(...)`.
+- **The `(*, *)` expansion (both backends).** `part_cmp(Json, Json)`, `(Str, Str)`, `(Json, Str)` (-1) and `(Str,
+  Json)` (1), and `key_cmp` as 16 hand-written cells `when a { is Num { when b { is Num { part_cmp(a, b) } … } … }
+  … }` gives `-1 1 0 -1 1 0` for `(Num, Txt)`, `(Txt, Num)`, `(Txt, Txt)`, `(Nul, Str)`, `(Str, Nul)`, `(Str,
+  Str)`: each `Json` arm reaches `part_cmp(Json, …)` because it is an arm of `Json`.
+
+### 12. Rejected designs, and why
+
+Each was designed, reviewed or tried during this work, and decided against by the user (2026-11-27 to 2026-11-29)
+or by the reviews. They are listed so they are not reopened by accident.
+
+| Design | Why not |
+|---|---|
+| **Automatic dispatch over every combination of several union operands** (`UNION_DISPATCH.md` D21, 7.2) | The user wants control of the grouping; `over` carves explicitly. A generic that takes the union whole still wins in automatic dispatch, so the shadowing problem (section 2) returns |
+| **Dispatch stamped as real functions** (D20, 7.3) | The expansion is an ordinary `when` chain; no new function kind, memo or implicit-resolution path |
+| **Dispatch as a synthetic candidate in the overload pool** (a candidate `f(x: <the argument's union>)` ranked beside the real ones) | With a bare generic in scope every arm resolves, so the candidate always exists and always outranks the generic; a bare `T` could then never bind a union (`wrap<T>(x: T) -> List<T>` on `A \| B` would give `List<A> \| List<B>` instead of `List<A \| B>`). Options to limit it (only when an arm reaches something more specific; per-arm comparison) change every program with a catch-all generic |
+| **Automatic "parts"**: dispatching first over the largest sub-unions some candidate takes whole (`SUB_UNION_DISPATCH.md` section 2), and grouping a union comparison the same way | The user chose to give the grouping, not infer it: the groups depend on which functions are visible, and overlapping parts are an error. (The Rust conversion cost first cited, 11.9, has since been removed, 11.8; the other reasons stand.) |
+| **A std `eq`/`hash` for any union grouped by common type; `eq<T is Union>`; the pair `eq<T, S>(a: T, b: T \| ...S)` and `None` functions; `eq_union`/`hash_union`; the fixed two-to-five-arm `eq<T, S>(…)` family** (`UNION_DISPATCH.md` 9.1, 10, 14) | Unions are opt-in: a user who wants `Set<Json \| Str>` stamps or writes an identity under another name. `std.core.union` holds only the optional's `eq`/`hash` |
+| **Named unions as the home of their own operators**, and nominal named unions (revisions 7 to 9 of the earlier design) | The named-union carve-out is a back door (section 7); named unions stay structural and a type that needs identity is a struct wrapping the union |
+| **Per-arm identity by declared position** for `eq`/`hash` | `Str \| Int` and `Int \| Str` are one type; `eq` and `hash` identify an arm by its type, and `cmp` orders by the position spelled at the stamp site (section 8) |
+| **Stamps that split by declared component** (today's behavior at `Json \| Str`) | The same type then stamps two ways by spelling; stamps flatten, and `over` carves explicitly |
+| **Refusing `cmp` over unions, or sorting arms by type name** | The first removes a working feature (`Ordered<self> by auto` on declared unions) and the second reorders existing results; the stamp-site order keeps both |
+| **`over` on operators** | Deferred; an operator's own precedence would decide what `over` binds to. (The function-value form, deferred with it at first, is now decided: section 6, package 10.) |
+| **Expanding `over` into nested `when`s over subjects** (plan revision 1) | A nested `when` consumes arms in order and cannot test one subject again once narrowed, so it cannot build `(Json, Json) \| (*, *)`; the ordered chain of leaves can |
+| **`over` with `,` as the divider** | `g(f(u) over A, B)` is ambiguous in an argument list; `\|` (with tuples in parentheses) is not |
+| **A mask of arm indices for a hole test** | Indices address the declared representation, not the operand's current (possibly narrowed) type; the hole test carries arm types |
+| **Inferring the position count from the callee's parameters** | The user's rule: only union-kind arguments after lowering are positions |
+
+### 15. Design of the expansion
+
+An `over` call is not turned into nested `when`s over subjects (a nested `when` consumes arms sequentially,
+cannot test one subject again once narrowed, and cannot emit a call whose selection spans several earlier
+branches). It becomes **an ordered chain of leaves**, the existing subject-less `when { cond { … } … else { … }
+}` form `[when-condition]`, each head a conjunction of arm-set tests, first match wins:
+
+```
+{                                         // only if some subject is not a place
+    let __o1 = <subject 1>               // each computed subject, bound once, in written order
+    when {
+        <s1 in {..} && s2 in {..}> { <call copy 1> }     // leaf 1: each test an `is` with a hole
+        <s1 in {..} && s2 in {..}> { <call copy 2> }     // leaf 2
+        else { <the user's else block, or a trap when no cell is unclaimed> }
+    }
+}
+```
+
+**Grid.** Positions `P1..Pk` (the union-kind operands, section 16 step 1) each have the runtime arms of their
+type `A_i` (declared representation, `None` an arm). A cell is one arm per position. A position whose operand
+is opaque (an unbounded type variable, `Any`) has the single arm "the value as it is" and is **not tested**.
+
+**Leaves, in chain order.**
+1. *Explicit alternatives* (no `*`) in written order: the rectangle `S_1 x … x S_k`, `S_i` the arms of `A_i`
+   that fit the listed type (`arm_matches_among`, as `is` does). A cell already in an earlier explicit
+   alternative is `call-over:overlap`, naming the cell. A listed type matching no arm is `call-over:no-such-arm`.
+2. *Alternatives containing `*`*, in written order. A typed position selects its `S_i`; a `*` position
+   contributes **one leaf per arm** (the arms exactly as they are, no grouping). The unparenthesized `*` is
+   the diagonal: one leaf per arm that every position holds identically (`Ty` equality); an arm some position lacks makes no leaf
+   (its cells stay unclaimed), and an opaque position has no diagonal, so an unparenthesized `*` over one is
+   `call-over:no-diagonal`. `(*, *)` is every
+   arm pair. A leaf whose rectangle is already wholly claimed is dropped; a leaf partly claimed is kept at its
+   **whole rectangle** (earlier leaves are earlier in the chain, so the claimed cells never reach it) and its
+   call is typed at that rectangle. An alternative none of whose leaves survives is `call-over:dead-alternative`.
+3. *Unclaimed cells* (the grid minus the union of all leaves): none and no `else` is fine; some and no `else`
+   is `call-over:unclaimed` (up to five cells named); none and an `else` is `call-over:dead-else`; some and an `else`:
+   the `else` block, **once**, as the chain's `else`. With no unclaimed cell and no `else`, the chain's `else`
+   is a trap (`unreachable`, the IR's dead-else, `[ir-switch]`), never emitted code that can run.
+
+**Keys.** Every synthesized node takes **the call's own numbered span** (so it has a real node id: an
+unnumbered span trips `Checker::key`'s debug assertion) with copy marks, and no two synthesized nodes share a
+key. Leaf `j` (numbered from `copies_used_in(operands, copy) + 1`, so a dispatch inside an operand keeps its own
+numbers; in chain order): the call copy and everything inside it at copy `j`
+(`Span::in_copy(j)`); the head's nodes one level deeper, at copy `(j, p)`: the test for the `p`-th tested
+position, its subject clone included (`p` from 1; the subject expression is the operand marked `(j, p)`
+throughout), and the `&&` nodes joining the tests at `(j, k + p)`, `k` the number of tested positions. The
+head's subject read and the call's operand read are therefore never one key, and every leaf's facts are its
+own. The shell (`WhenCond`) is the `Over` node's own span at copy 0 (its type is the node's, as `call_arms`
+does for its `when`). The computed-subject `let`s take the operand's span at copy 0 with a generated name that
+includes the position (`__over<start>x<end>f<file>e<expn>p<pos>`, so `f(g(), h())` cannot clash). The `else`
+block is the written block itself at copy 0, checked once through the expansion: the written `Over` node's
+children are walked by the pre-check passes only, and by no post-check pass (the written `call` is never
+checked as a call; its operands are checked once, as written). Heads sit two levels below the `over`'s own
+copy depth, so an `over` whose copy depth exceeds 3 (`Span::COPY_DEPTH` is 5) is `call-over:too-deep`.
+
+**Each leaf's call** is checked as an ordinary call at the types its head narrows to (`no_dispatch` set so
+`[call-union-arms]` does not re-dispatch it); a leaf that does not resolve is one `call-over:no-call` naming the
+cell. The chain's type is the join of the leaves' and the `else`'s `[when-value]`; the trap `else` is `Never`
+and drops out. **Budget**: `first + leaves - 1` <= `Span::COPY_ARMS` (63; the `else` is copy 0), else `call-over:too-many-cells`
+(transitional item 2): `(*, *)` over two unions of eight arms is 64 leaves and is refused. The head numbers `p` and
+`k + p` must stay <= 63 too, so `2k - 1 > 63` tested positions is `call-over:too-many-subjects`. An `over` inside an
+operand or an `else` numbers its own copies past this one's (`copies_used_in` reads `over_plans`).
+
+**Narrowing.** A hole test gives **then-narrows only, never else-narrows** (its case in `analyze_bool` says so),
+so a leaf's call is typed at its **whole rectangle** whatever the number of tested positions (`&&` has none
+either), the written `else` block sees the subjects un-narrowed (it covers cells any leaf may have left), and
+after the chain narrowing is what `check_if` joins: `f(u) over Json else { return }` leaves `u` narrowed to the
+`Json` arms, as `if u is Json { … } else { return }` would. **The same place at two positions** (`f(u, u)`) is
+`call-over:same-subject` in this iteration (the second test would see the first's narrowing); bind a copy first. The
+trap `else` is `Expr::Unreachable` at the call's span, and a test shows it draws no dead-code warning.
+
+**Tests.** `Expr::Is` gains `hole: Option<ArmHole>`, with a new `ArmHole::Over { leaf: u8, pos: u8 }` (never
+parsed; `check` is empty then, as for the lowered `when`s' heads), so every walker that handles `Expr::Is`
+handles it. The exact arms of a hole test are **types, not indices**: a `Vec<Ty>`, the arms of the operand's type
+at the call, held by the checker while it builds the plan and matched by `Ty` identity as `CheckPat { exact }`
+does for `ArmHole::Arm`. `is_info` is split so it takes a ready `CheckPat`, and `analyze_bool` (which matches
+only `Expr::Is` and treats anything else as a plain expression) gets the hole case. Once checked, the test is
+recorded like any `is` (`tests[key]` = `Test::Arms(UnionTest)`, whose indices are whatever `union_test_for`
+computes against the declared representation, literal unions included), so the IR builder and the emitters read
+facts and need no arm list. A test whose arms include `None` and others is what package 1's `OrNone` lowers.
+
+**Evaluation order.** Subjects are read in written order, once. Three rules, all `call-over:order` when broken, naming
+what to bind first. (1) A subject is **tested in place** exactly when `dispatch_binds` is false and `place_of` is
+`Some`, narrowable and rooted at a local (the head otherwise narrows nothing and the leaf call would be typed at
+the wide union); any other subject is **computed** and bound by a `let` before the chain. (2) A computed subject
+must be operand 0 (as `dispatch_keeps_order` requires today: `i == 0` when it binds), so no read can precede it;
+`f(u, g())` with `g()` a subject is refused, not reordered. (3) Every non-subject operand that precedes a subject
+must be inert (a place or a literal). A computed operand after the last subject is evaluated in the leaf call,
+after the tests, as written.
+
+**Worked examples** (all must be acceptance cases of package 7). With `a`, `b: Json | Str`, `Json` three arms
+`Num Txt Nul`, so `A = [Num, Txt, Nul, Str]` for each:
+- `f(a, b) over Json | Str else { v }`: leaves `Json,Json` (one call at `(Json, Json)`) and `Str,Str`; the
+  `else` covers the six cross-part cells (`Json` x `Str` and `Str` x `Json`, three arms each way); two calls and
+  the `else` block.
+- `f(a, b) over (Json, Json) | (*, *)`: leaf 1 `Json,Json`; then the 16 arm pairs, 9 dropped (claimed), 7 kept:
+  `(Num,Str) (Txt,Str) (Nul,Str) (Str,Num) (Str,Txt) (Str,Nul) (Str,Str)`; 8 calls.
+- `f(a, b) over (Json, *) | (*, Json) | (Str, Str)`: explicit first: `Str,Str`; then `(Json, *)`: leaves
+  `Json x {Num}`, `{Txt}`, `{Nul}`, `{Str}` (4); then `(*, Json)`: `{Num}xJson`, `{Txt}xJson`, `{Nul}xJson`
+  dropped (wholly claimed), `{Str}xJson` kept; 6 calls, none unclaimed.
+- `f(a, b) over (*, *)`: 16 calls (the hand expansion of section 10).
+- `pad(u, 2) over Int | Str`: one position (`2` is not a union); leaves `Int`, `Str`.
+- `f(a, b) over Json | *` with no `else`: `Json,Json`, then the diagonal of the rest (`Str,Str`); cross cells
+  unclaimed: `call-over:unclaimed`.
+
+
+### 22. Review record
+
+**Round 1** (independent reviewer, read-only, 2026-11-29): REJECT, 16 findings. Dispositions in revision 2:
+
+| Finding | Disposition |
+|---|---|
+| 1 expansion cannot build the plan's cases (blocker) | Redesigned: ordered leaf chain, section 15; worked examples listed as acceptance cases; copy budget on leaves |
+| 2 span keys for nested whens | No nested whens; every node of a leaf marked with its copy; shell and else keep copy 0 (section 15) |
+| 3 copy upkeep sites, partition sites, `Copy` | Added to the code map and package 7 (`copies_used_in`, `forget_*`, `keyed_clone`, 516/533, non-`Copy` plan) |
+| 4 positions unspecified, opaque positions | Package 7 step 1: operands checked once, opaque positions, `call-over:no-subjects` |
+| 5 `ArmTest` consumers; entanglement with package 2 | Package 1 lists every consumer, the `is` expression path, and keeps its tests off the narrowed value; package 2 owns that |
+| 6 five existing tests refused | Listed in package 4 and rewritten there |
+| 7 `unique_shape` underspecified | Package 4: rule order, qualifier files, `None`, recursion, where the `by auto` refusal fires |
+| 8 `Received` is not an example | Removed |
+| 9 by-component split and `Union.name` consumers | Package 5: `comptime.rs` `T.arms`, every `name` reader, hash values change |
+| 10 move fallout | Package 4: selector grep, full suite first, regeneration, host project test |
+| 11 test-runner edits | `check_data.rs` `area!` line; existing `when/union_heads.sv`; run data `//=` lines |
+| 12 visitor sites | Added to the code map; written-tree vs post-check classification in package 6 |
+| 13 parser details | Package 6: refs-only parser, `*` entry, `over` as a field name, terminal `else`, type arguments, `?.` receiver |
+| 14 plan vs decisions | Braces and "dead else is an error" are the user's (2026-11-29); else block now emitted once; the decision text updated |
+| 15 stale precondition; package 10 and 4 as own commits | Preconditions updated; docs folded into 4, 7 and 8; tests-only package folded into 1; timelog and report added |
+| 16 graph | 8 needs 4; doc edits serialized |
+
+**Round 2** (independent reviewer, read-only, 2026-11-29): REJECT, with the worked examples confirmed correct.
+Dispositions in revision 3:
+
+| Finding | Disposition |
+|---|---|
+| 1 (blocker) head subject and call operand share a key | Section 15 "Keys": leaf `j`'s call at copy `j`, head nodes at `(j, p)`, the `&&` nodes at `(j, k + p)` |
+| 2 (blocker) synthesized nodes have no node id | Every synthesized node takes the call's numbered span; `let`s the operand's; generated names include the position; trap is `Expr::Unreachable` at the call's span |
+| 3 `ArmIs` cannot be checked as an `is` | `Expr::Is` gains `hole` (no new variant); `is_info` split; `analyze_bool` case; walker list in the code map and package 7 step 3 |
+| 4 masks as indices mismatch the checker | Hole tests carry `Vec<Ty>` matched by `Ty`; indices exist only in the recorded `UnionTest`; tests for a narrowed operand and a literal-arm union |
+| 5 `f(u, u)` | `call-over:same-subject` |
+| 6 trap `else`, narrowing after the chain | Documented: `check_if`'s join; the trap is `Expr::Unreachable`; a test that it draws no warning |
+| 7 else-narrows at one tested position | Hole tests give then-narrows only, so a leaf is typed at its whole rectangle uniformly |
+| 8 part-list plumbing and `DECLARATION_WORDS` | Own package 9 with the file checklist |
+| 9 budget arithmetic | leaves <= 63, the else is copy 0; `call-over:too-deep` |
+| 10 `implicit_parameters.sv:279` | Refused only if `None` is unowned |
+| 11 literal `values` with `None` | `ArmTest::OrNone(Box<ArmTest>)` |
+| 12 generated `let` names | Include the position |
+| Could not verify: a leaf narrowed to a union of arms reaches a function on the named union | Observed earlier (`is Json { f(u) }` reached `f(Json)` on both backends); an acceptance case in package 7 |
+
+**Round 3** (independent reviewer, read-only, 2026-11-29): APPROVE WITH CHANGES; the key scheme, the hole test,
+`OrNone`, `call-over:same-subject` and the worked examples were confirmed. Dispositions in revision 4:
+
+| Finding | Disposition |
+|---|---|
+| 1 (blocker) a place subject before a computed one is reordered | Section 15 "Evaluation order": three rules; a computed subject must be operand 0 |
+| 2 which subjects are "places" | Rule (1): tested in place exactly when `dispatch_binds` is false and `place_of` is `Some`, narrowable, rooted at a local |
+| 3 leaf numbering must start past the operands' own copies | "Keys": from `copies_used_in(operands, copy) + 1`; budget on `first + leaves - 1` |
+| 4 operands are checked twice | Package 7 step 1: `snapshot_narrows`, errors stand, `forget_copies` before the re-check |
+| 5 package 6 cannot run beside 1 to 5 | Serialized; graph and lanes rewritten (only 2 and 3 run in parallel) |
+| 6 head copies vs nested dispatches | Test in `subjects.sv`; bind by `let` if they collide; risk recorded |
+| 7 diagonal and opaque positions | Diagonal covers the arms every position holds; `call-over:no-diagonal` for an opaque position |
+| 8 number of positions | `call-over:too-many-subjects` for `2k - 1 > 63` |
+| 9 package 1 byte-identical gate | Existing output that changes was wrong and is listed in the notes |
+| 10 stale Rust risk | Rewritten from ROADMAP §0cf and commit 880f5daf; package 8 run cases named |
+| 11 `call-over:no-call` collapsing | Package 7 step 3: the `split_off` / restore discipline |
+| 12 test registration | `area!(over)` is required (already stated); `print_tests` / `parser_tests` for the contextual word |
+| 13 `WhenCond` branches are pairs | Package 7 step 3 says so |
+| 14 `Json over` vs the modifier test | Package 9 test |
+| Trap `else` and `block_exits` / `fn-must-return` | Package 7 step 3: a test of this package |
+
+**Round 4** (independent reviewer, read-only, 2026-12-02, on revision 5 with the function-value shorthand):
+CHANGES NEEDED; the round-3 dispositions still hold in the tree (the lent-form commits touched no file of
+salvo-core, salvo-syntax, the Kotlin backend or std), except the Rust risk. Dispositions in revision 6:
+
+| Finding | Disposition |
+|---|---|
+| B1 package 0 cannot end green; stale preconditions | Section 13 rewritten for the tree of 2026-12-02; package 0 takes the superseded draft with the user's OK and its exit is the green baseline; package 1 starts from it |
+| B2 package 8 retires the document before 9 and 10 | Retirement moved to package 10; package 8 keeps its docs |
+| B3 `f@module` in the shorthand vs the call form's callee | The call form accepts `Expr::Scoped` (an `over_operands` helper, `[call-union-arms]` unchanged); parser and checker tests; `m@Effect` too (the user, Q4) |
+| B4 package 10 lacks node keys and post-check visibility | Package 10: `desugar::over_fn_lambda`, a key scheme from section 15, `Checked::over_fn_arity`, every post-check pass rebuilds through it, an `as_lambda` view at every syntactic `Expr::Lambda` site |
+| B5 an untyped slot is accepted and emitted wrongly | `call-over:fn-value-untyped` (the user, Q3); the IR builder errors, never skips, on an `Over`/`OverFn` without a plan; a reversed-argument test |
+| NB1 contents and the round-4 line | Fixed |
+| NB2 stale Rust claims | 9.6, 11.8 (a "resolved since" note; 11.9 kept as the record), 12, 14, 20 and package 8 rewritten; the new Rust refusals in the risks |
+| NB3 arity does not filter overloads | Section 6's bullet rewritten (a lambda is typed once; disagreement is refused) |
+| NB4 how lambda arguments are typed | Package 10 states it, with file:line |
+| NB5 identity slots | Section 6: refused like a lambda, a message suggesting a named fn (the user, Q1); the `mk_set` example replaced |
+| NB6 which phase reports the place error; type arguments | The checker; `f<Int> over …` is not part of the shorthand (no expression form) |
+| NB7 package 10's hand-off | Sections 21 and package 10 |
+| NB8 deleting the untracked earlier documents | Only with the user's OK (section 13); ROADMAP §0cf's references swept at the retirement |
+| NB9 code-map drift | Updated |
+| NB10 copy depth through an outer dispatch | Section 6 |
+| NB11 a named argument before a positional one | Not a defect of this design (an existing parse rule) |
+| NB12 no rule label | `[over-fn-value]` |
+
+**Round 5** (independent reviewer, read-only, 2026-12-02, on revision 6): CHANGES NEEDED, converging. B1, B3,
+B5 and most non-blocking findings of round 4 resolved; B2 and B4 partly. Dispositions in revision 7:
+
+| Finding | Disposition |
+|---|---|
+| 1 (blocking) operands checked without context refuse what the hand-written `when` accepts (`takes(u, Mut List()) over …`, a lambda operand, a shorthand operand) | Package 7 step 1: the copy-0 check is a probe for every non-subject operand (diagnostics dropped, nodes forgotten); lambda and `OverFn` operands are never positions and are not probed; an `Unknown` probe is not a position; the programs added to `subjects.sv` and package 8 |
+| 2 (blocking) the recursion-defect rule claimed without the user's confirmation | Asked as Q5, answered, revoked, and settled as Q9: a stamp cannot call itself with its own parameters (sections 9 and 17) |
+| 3 (blocking) stale text (package 8 retiring; three rounds; revision 5) | Fixed |
+| B4 rest: the key scheme not written | Package 10 states it (child copy marks one level deeper) |
+| generated lambda parameter names | `__of{i}_`; a test with locals `x`, `y`, `x1` |
+| `as_lambda` before the arity | Package 10: counts as an untyped lambda of unknown arity; a test |
+| "unbound type variable" | The callee's, not the enclosing fn's own `T` (section 6) |
+| Q2's implicit-parameter nuance | Section 6: resolves exactly as the call (a local hides functions; an implicit is used where the arguments fit it); tests |
+| phase of `call-over:argument` | The checker (package 7); package 6 parses named arguments |
+| namespaced and `k@self` callees | Questions Q6, Q7 (answered: namespaced accepted; no sends through `over`, `call-over:send`) |
+| `PROJ_TODO.md`; ROADMAP ~5376 | Never-stage list; swept with the earlier documents |
+| section 14 row for `@`-scoped call callees; section 24's date | Added |
+
+**Round 6** (independent reviewer, read-only, 2026-12-02, on revision 7 with the answers Q5 to Q9): CHANGES NEEDED,
+three small blocking findings; Q9 judged implementable (the checker knows a stamped body, `own_stamp` and
+`site_hidden`, check.rs ~4697, and the filter beside `[implicit-needs-itself]`, ~45826, is the place). Probes: a
+recursive `Tree` by auto reaches its stamp as a fill on a part; `a_union_reaching_itself` keeps working; the Json
+demo shape works with its arms by auto. Dispositions in revision 8:
+
+| Finding | Disposition |
+|---|---|
+| 1 (blocking) the rule misses a fill of an implicit with the stamp at the stamp's own parameters (`same@[site](a, b)` with `?eq` filled by the stamp) | Asked as Q10; the user replaced Q9 and Q10 by a warning in every function (section 24 item 10); its scope is Q11 |
+| 2 (blocking) package 5 claims `Beat` and `Shape` keep their results, but Q9 refuses them (arms without `cmp`) | Moot after the user replaced Q9 by a warning: they keep their results and gain the warning; package 5 lists them |
+| 3 (blocking) Q6's shorthand `Geo.area over …` decided but not built | Package 10's parser takes an identifier chain, the checker a namespace path; tests; Q6 and Q7 handed to package 10 |
+| non-blocking: argument order, syntactic limits, operators and interpolation, `[implicit-needs-itself]` reliance | Package 5 then; package 11 now |
+| non-blocking: status line, package 8's title, sections 4 and 14 rows, `call-over:send` in 5.5, `namespace_path_of` lines | Fixed |
+
+**Round 7** (independent reviewer, read-only, 2026-12-02, on revision 8 with the recursion warnings): CHANGES
+NEEDED, one blocking finding and a question; round 6's findings resolved; the three detectors judged buildable where
+the package puts them and their phases right. Dispositions in revision 9:
+
+| Finding | Disposition |
+|---|---|
+| B1 (blocking) std's four trailing unreachable self-calls (`streams.sv`) would warn, conflicting with "std warning-free" and "no golden changes" | Package 11: a call the checker knows is unreachable (`diverged`) is skipped; std not exempt; the four sites named |
+| Q12 what "its own values" means (false positives: `drain` with a `Mut` list, `repl` with effects, `gcd` swapping) | Asked as Q12; the user chose option (2) (section 24 item 12) |
+| stale text: section 8 "fixed here", Part B revision, section 13, ROADMAP §0bd | Fixed |
+| anchors (`own_fn`, `Callee::Fn`, `implicit_args`, `warn`, `render_origin`); sends, members, spawns; `iter fn`; template-line claim; cross-phase dedupe and where (c) reports; (b)'s home and table; one warning per written call; labels; hand-off; `Shape` is run data; COMPLETED note | Package 11 rewritten with each; packages 7 and 10 gain a one-warning case |
+
+**Round 8** (independent reviewer, read-only, 2026-12-02, on revision 9 with the answers to Q12 and package 0's
+inputs): **AGREE**, no blocking finding; one question. Dispositions in revision 10: package 11 states the effects
+condition as the effective effect list (`effects_taken`) and the `Mut` condition by the argument's type, keeps its own
+dead-code state, makes `deadlock::cycles` reusable; packages 7 and 10 carry the one-warning case; section 20's count
+fixed (four); package 10's sweep repoints references to this file; section 1 and 21 updated; the fn-typed argument
+case is question Q13.
+
+
+### 23. Status (final)
+
+**What each package built** (the orchestrator ran them in the graph's order, 0, 1, 2, 4, 5, 11, 6, 7, then 3,
+which waited for Q14, then 8, 9, 10, one sub-agent per package; each package's decision-log entry above is its
+record: what it built, its ids, its tests, its corrections to this document).
+
+| package | state | commit |
+|---|---|---|
+| baseline suite | red only in two docs tests (the superseded draft); green at package 0's exit | |
+| 0 docs-first | done (corrections folded into sections 7 and 17) | 6bd4badf |
+| 1 when-none-arms (with arm tests) | done; also fixed package 2's Kotlin `rewrap` cast (a single target arm reads the arm's payload) | b5d7aee0 |
+| 2 nullable-narrowing-kotlin | done; also a union into its own optional on Rust (`coerce_repr` `WrapOption`), `?.` on a narrowed wider union, Kotlin fn values over a union parameter (`[kt-fn-value-adapt]`) | 259057be |
+| 3 optional-pair-equality | done; `type-union-spread:ambiguous`; calls: "exactly one" includes concrete arms (`T \| Str` at `NonEmpty Str \| Str \| Int` is ambiguous); an unclaimed `None` goes to the bare arm; open (ROADMAP §0cf): a dispatched arm call leaving a variable unbound fails rustc E0283, a kept span slot copies on Rust | d2816477 |
+| 4 union-placement-rule | done; seven refused programs rewritten (not four); the `by auto` refusal sits in `unique_shape` (stamps are fns before resolve); open Rust defect: a fn value over `A \| B` into a `B \| A` slot (ROADMAP §0ch) | 9b4de42c |
+| 5 arm-identity-and-anonymous-stamps | done; the order check is in `comptime.rs` `Stamper::stamp_into`; `Arm.type_hash`; `fn-by:union-order`, `fn-by:generic-union` | 2b4c0a28 |
+| 6 over-syntax | done; ids are `call-over:*` (a `[call-over]` rule; this document's `over:*` ids were renamed); parts use the ordinary type parser (`OverPart::Type(Type)`); stub `check_over` in check.rs ~34306, IR builder error arm in `ir/build/body/exprs.rs` ~564 | 9630006a |
+| 7 over-checker | done; a bare `*` over one opaque position is accepted (its one arm); the trap at the callee's span at copy 0; new `call-over:too-many-combinations` (grid > 65536); IR builder error arm `ir/build/body/exprs.rs` ~566; expansion `OverPlan::when_of` | ee009621 |
+| 8 over-lowering | done; `call-over:unlowered` retired, `call-over:no-plan` (internal); open (ROADMAP §0ch): an `is` after `let v = m` on a several-arm narrowing tests the declared union (Kotlin, rustc E0308); `grow(v); grow(u)` after `let v = u` on a `Mut` narrowing fails rustc E0382 | e8233226 |
+| 9 over-named-parts | done; expansion `check/over.rs` `over_expand` (package 10 reuses it); `mod-collision:part-list`; open (ROADMAP §0ch): one name declared as two kinds of type in a module is never refused | f591b82f |
+| 11 recursion-warnings (runs between 5 and 6) | done; `note_self_call` in check.rs, `recursion.rs`, `flow::always_recurses`; open: the stamp warning's prefix reads "for `A \| B arm `A``" (ROADMAP §0ch) | 298aff86 |
+| 10 over-fn-values | done; `call-over:fn-value-place`, `-callee` (which retired `call-over:not-call`), `-untyped`, `-identity`, `-consumes`; the shorthand's leaves never warn of recursion (a lambda's calls); retired this document | the commit that retired DISPATCH_OVER.md |
+
+
+### 24. Decisions (the user, 2026-11-29 and 2026-12-02)
+
+1. **`cmp` across arms**: the comptime function sees a union in the order spelled at the stamp site, for a named
+   union (`type Source = Manual | Imported : Ordered<self> by auto`) and for an anonymous stamp (`fn cmp(a:
+   Manual | Imported, b: Manual | Imported) -> Int by auto`) alike. A comptime function declared at two
+   instances of one type must see the same ordering and shape in each. (Package 5; `fn-by:union-order`.)
+2. **`None`** is neutral in a union. The only declaration that is not allowed is an operator that takes nothing
+   but `None`. (Package 4.) `implicit_parameters.sv:279` stays valid.
+3. **Stamps flatten**; the non-flattened identity is reached with `over`. (Package 5.)
+4. **`Unions.md`** is rewritten to the new direction once everything is final, as the first step. (Package 0.)
+5. **A named part list** is spelled `over Key = Json | *`, with the rules of section 6. (Package 9.)
+6. **A function-value shorthand** at a call argument (2026-12-02): `f over P` stands for `(x1, …, xn) -> f(x1, …,
+   xn) over P`, typed by the parameter it is passed to (positional or named, implicit or not); `f` is a function
+   name; the docs explain how it differs from passing `f` by name. (Package 10.)
+
+**Small points taken as assumptions; say if any is wrong:**
+- The sections of `Unions.md` that this plan neither builds nor contradicts (union subtyping, conversions, tags
+  that never meet, promotion at a call, two bare type variables) stay as *(new)* drafts and are recorded in
+  ROADMAP.md, rather than being deleted.
+- Package 0 is a documents-only commit, which AGENTS.md otherwise forbids, because the user directed docs first.
+- `hash` mixes a constant derived from each arm's type text. Hash values are unspecified, so this is internal.
+
+7. **Review round 4's questions** (the user, 2026-12-02):
+   - **Q1, the shorthand at an identity slot** (`Mut Set<Json | Str>(hash = hash over Key, eq = eq over Key else {
+     false })`): **refused like a lambda**, with a message suggesting a named fn whose body is the `over` call.
+   - **Q2, what counts as a function name**: **any name a call `f(…)` at that point would resolve**, implicit
+     parameters, effect members and fn-typed locals included, so the shorthand is exactly its lambda.
+   - **Q3, a slot not yet typed** (`apply2(show over A | B, u)` with `apply2<T, R>(g: (v: T) -> R, x: T)`):
+     **refused**, `call-over:fn-value-untyped`; checking fn-valued arguments after their binding arguments is a ROADMAP
+     item.
+   - **Q4, effect members**: "we should treat effect members like functions": `m@Effect(u) over …` and `m@Effect
+     over …` are accepted.
+
+8. **Review round 5's questions** (the user, 2026-12-02):
+   - **Q5, the recursion defect**: first answered "stamps should in general not see themselves" with an explicit
+     spelling to recurse (Q8), then **revoked by the user** on seeing that a recursive struct (`struct Tree { kids:
+     List<Tree> } : Eq<self> by auto`) would need that spelling ("it seems more natural that you wouldn't need to
+     specify recursion in that case"). The union case was reconsidered as Q9 (item 9). Q8 is withdrawn.
+   - **Q6, a namespaced callee**: accepted (`Geo.area(s) over …`, `Geo.area over …`).
+   - **Q7, sends**: "We should probably exclude all sends through over for now": `call-over:send`, call form and
+     shorthand.
+
+9. **Q9, the recursion defect, reconsidered** (**replaced by item 10**; the user, 2026-12-02, first chose option (a): "I like the generality"): **a stamp
+   cannot call itself with its own parameters**, narrowed or not; calls on parts of them may reach it. Rejected:
+   the earlier design's rule (drop any stamped union function that accepts a narrowed arm only by widening it),
+   which also caught a loop through a second union but explains the defect by widening rather than by values not
+   getting smaller. Recorded in `Compile-Time-Functions.md` when package 5 lands.
+
+10. **Q9 and Q10 replaced** (the user, 2026-12-02): "I'm realizing that both this and the previous point apply equally
+    to normal functions. This makes me think we shouldn't create a rule for either, but rather detect possible
+    infinite recursions and emit them as warnings in the compiler, for both normal and stamped functions." No
+    candidate is ever dropped for recursion; Q9's rule and Q10 are withdrawn.
+
+11. **Q11, what the recursion warning detects** (the user, 2026-12-02: "let's do all three as part of this. We already
+    have flow and deadlock analysis in the compiler, so it shouldn't be too much work"): (a) a call reaching the
+    enclosing function, as callee or implicit fill, with its own parameters unchanged; (b) cycles of such calls
+    across functions, stamps included; (c) unconditional recursion, every path calling the function itself, in the
+    flow pass. Package 11.
+
+12. **Q12, what "with its own values" means** (the user, 2026-12-02, option (2)): the same parameter in the same
+    position at every argument, no argument whose type carries `Mut`, an empty effective effect list; `drain`,
+    `repl` and `gcd(b, a)` stay silent. It governs detectors (a) and (b); (c) is unchanged.
+13. **Package 0's inputs** (the user, 2026-12-02: "we can just add them to the sequence of work for this current
+    project"): package 0 stages the superseded draft (`docs/language/Unions.md`, the six pages' link edits) as its
+    input and deletes `UNION_DISPATCH.md`, `UNION_DISPATCH2.md` and `SUB_UNION_DISPATCH.md`, sweeping the ROADMAP
+    references to them (section 13).
+
+14. **Q13, a fn-typed argument and the recursion warning** (the user, 2026-12-02, option (i)): a fn-typed argument,
+    or an implicit fn parameter forwarded to the call, counts like a `Mut` argument, so `loop_until(f)` passing its
+    own `f` back stays silent (a lambda may carry mutable captured state).
+15. **Go-ahead** (the user, 2026-12-02): "You may start with implementation and proceed without stopping. Just use
+    the DISPATCH_OVER.md as a working document so that agents can pick up from where you left off if context is
+    cleared." The docs review before code (decision 4, package 0) is folded into the run: package 0 lands first, and
+    the user reviews the docs with the rest.
+
+**Question raised by package 3** (answered 2026-12-03, item 16 below):
+
+- **Q14. `T?` against an optional multi-arm union.** `struct Num { value: Int }`, `struct Txt { value: Str }`, `struct
+  Nul {}`, `type Json = Num | Txt | Nul`, a user `fn eq(a: Json, b: Json) -> Bool`, `let j1: Json? = Txt { value: "a"
+  }`, then `j1 == j2`. Refused today because `eq<T>(a: T?, b: T?)` is `T | None`, and a bare variable arm captures
+  exactly one arm (`[type-union-spread]`, LANGUAGE_SPEC ~2224, user decision 2026-10-14); `T = Num`, then `Txt`
+  fails. The same cause gives ROADMAP §0cf's `pick<?>` (with `show(j: Json?)`, `pick(None)` leaves `T` unbound, and
+  Rust fails in code generation). (1) **`T?` takes every non-`None` arm**: a pattern that is exactly one bare
+  variable plus `None` binds the variable to all the other arms when one arm will not do (unique, since `None` is
+  matched alone; the plain one-arm match tried first, so mixed `Str in xs | Str | None` keeps its meaning); fixes
+  `==`, `eq`, a generic `?eq`, `hash<T>(T?)` for `Set<Json?>` and `pick<?>`; `f(x)` over `(A | B)?` with `f<T>(T?)`
+  then resolves as one call (`T = A | B`) instead of per arm; Rust needs a lend of a flat optional union into a
+  multi-arm `T` (`rs-opt-borrow:cannot-lend` today). (2) std writes `eq<T>(a: ...T | None, b: ...T | None)` and the
+  same for `hash`, the rule stays; needs `...T` to match a non-union argument and the same Rust work; `pick` with
+  `T?` stays broken. (3) No rule change: `Json?` equality stays refused, a user may declare `eq(a: Json?, b: Json?)`
+  in Json's file (package 4 allows it), the diagnostic names that remedy and `over`, and `pick<?>` becomes a checker
+  error ("`T` is not determined"). Package 3's agent recommends (1).
+
+16. **Q14 answered** (the user, 2026-12-03), a generalization of option (1): "when a parameter is written as a union
+    between one type variable and one or more concrete types, then the type variable can take unions"; refined:
+    "cases like `T | Box<C>` and `Ok T | Err S` are unambiguous as well … The main problem is when there are only
+    type variables in the union", and "Let's _not_ spread tags over a union, but just complain about the ambiguity,
+    like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
+    exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
+
+## Test inventory (all green: 858 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -60058,7 +60991,7 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
-- **An `over` is a chain, not a tree of `when`s** (2026-12-03, DISPATCH_OVER.md package 8): a nested
+- **An `over` is a chain, not a tree of `when`s** (2026-12-03, DISPATCH_OVER package 8): a nested
   `when` consumes arms in order and cannot test a subject again once narrowed, nor make one call for a
   rectangle that spans several earlier branches; the condition chain of hole tests, first match wins,
   can. Every pass after the checker walks the plan's chain (`OverPlan::when_of`), never the written
@@ -60070,18 +61003,18 @@ snapshot diffs.
   `first..first + leaves - 1` of at most 63 (`Span::COPY_ARMS`), the trap and the `else` none; `(*, *)`
   over two unions of eight arms is 64 leaves and is refused (`call-over:too-many-cells`).
 
-- **A struct named `Other` is not an arm in an `is` test** (2026-12-03, DISPATCH_OVER.md package 5): `is
+- **A struct named `Other` is not an arm in an `is` test** (2026-12-03, DISPATCH_OVER package 5): `is
   Other` is the open-set word of a literal union, so a stamped `when` over a union with a struct `Other`
   reports a dead branch and a missing arm. Name test structs otherwise.
 - **A type a stamp puts in its copy is read where it was written** (2026-12-03, package 5): anything
   taken from another file's declaration (a field's type, a flattened union's arms) has to be retagged as a
   splice of that file (`Expander::splice`, `splice_ref`), not as a made node, which resolves in the
   stamping file's scope and finds nothing there, or a different type of the same name.
-- **A `by` clause's stamps are already fns at resolution** (2026-12-02, DISPATCH_OVER.md package 4): the
+- **A `by` clause's stamps are already fns at resolution** (2026-12-02, DISPATCH_OVER package 4): the
   comptime expansion runs before `resolve`, so `unique_shape::check_program` sees a clause's members as
   `Item::Fn`s (named at the `by` site) and checks them like written ones. A rule about what a stamp may
   declare belongs there, not in the checker's obligation validation.
-- **Kotlin's nullability hides a missing `WrapOption`** (2026-12-02, DISPATCH_OVER.md package 2): a
+- **Kotlin's nullability hides a missing `WrapOption`** (2026-12-02, DISPATCH_OVER package 2): a
   conversion into an optional that only a physical optional needs (Rust's `Some`) shows up on one
   backend alone; a wrapper-union case of `coerce_repr` returned early and only rustc noticed. When a
   coercion branch returns "no conversion", ask whether `None` is being added.

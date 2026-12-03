@@ -1421,6 +1421,12 @@ pub struct Checked {
     /// builds them. Each leaf's call is keyed by its copy, each hole test by
     /// its own node.
     pub over_plans: KeyMap<OverPlan>,
+    /// [over-fn-value] For each `f over P` (keyed by the `Expr::OverFn`
+    /// node): the number of parameters of the lambda it stands for, the
+    /// arity of the function type it was checked against, from which
+    /// `desugar::over_fn_lambda` builds the lambda again. Absent where it was
+    /// refused.
+    pub over_fn_arity: KeyMap<u8>,
     /// [call-resolve] What each call resolved to, by the call (the pipeline record D2,
     /// calls): one [`Callee`] — a declared fn at its type arguments, an
     /// effect's member, a qualifier's fn, a fn value (a local, a field, a
@@ -5020,6 +5026,10 @@ struct Checker<'p, 'r> {
     /// [call-over-cells] The arms each hole test of an `over` expansion being
     /// checked selects, by the test's node.
     over_holes: HashMap<Key, Vec<Ty>>,
+    /// [over-fn-value] The lambda each `f over P` was last checked as, by
+    /// its node: what a pass over the call's arguments reads where it reads
+    /// a lambda (`lambda_view`).
+    over_fn_lambdas: HashMap<Key, &'p Expr>,
     /// [call-union-arms] Where a refusal to resolve a name was reported, as
     /// the checker reported it (before a stamp's origin moved it): what a
     /// dispatch reads to tell whether its node, or one arm's copy, resolved.
@@ -5480,6 +5490,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             nav_site: None,
             no_dispatch: HashSet::new(),
             over_holes: HashMap::new(),
+            over_fn_lambdas: HashMap::new(),
             refusals: Vec::new(),
             pending_typed_only: false,
             for_stand_in: false,
@@ -10913,6 +10924,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 module: None,
                 qualify: false,
             }),
+            // [over-fn-value] A lambda, so no identity either: the remedy
+            // is a named fn whose body is the `over` call.
+            Expr::OverFn { span, .. } => {
+                self.error(*span, messages::call_over_fn_value_identity());
+                None
+            }
             other => {
                 self.error(other.span(), messages::cmp_carry_no_identity());
                 None
@@ -15093,7 +15110,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|&(i, a)| {
                 let expected = param_tys
                     .get(i)
-                    .filter(|t| matches!(a, Expr::Lambda { .. }) && !ty_mentions_vars(t, &own_generics));
+                    .filter(|t| over::lambda_like(a) && !ty_mentions_vars(t, &own_generics));
                 self.check_expr(a, expected)
             })
             .collect();
@@ -16678,7 +16695,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// receives it, which may hand it its roots (a slot): its captures are
     /// its links.
     fn add_fn_held_links(&self, value: &Expr, bind_span: Span, links: &mut Vec<FateLink>) {
-        if matches!(value, Expr::Lambda { .. }) {
+        if over::lambda_like(value) {
             return;
         }
         let Some(ty) = self.out.ty_of(self.file_idx, value.span()) else { return };
@@ -17122,7 +17139,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [fate-lambda-view] A lambda value is a *view* of its non-Copy read
         // captures [fate-lambda]: binding it carries those held links (the
         // direct ones restamped to this bind event).
-        if let Expr::Lambda { span, .. } = value {
+        if let Expr::Lambda { span, .. } | Expr::OverFn { span, .. } = value {
             return self
                 .lambda_links
                 .get(span)
@@ -17841,7 +17858,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 t.push((l.root_id, l.root_name.clone(), None, Take::Mut, Via::FnWrites));
             }
             // [fate-lambda] A lambda mutating a capture took it at creation.
-            if let Expr::Lambda { span, .. } = a {
+            if let Expr::Lambda { span, .. } | Expr::OverFn { span, .. } = a {
                 let caps = self.out.lambda_captures.get(&self.key(*span)).cloned().unwrap_or_default();
                 for c in caps.iter().filter(|c| c.mutated) {
                     if let Some(v) = self.lookup(&c.name) {
@@ -17859,7 +17876,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .is_some_and(|t| t.is_ref() && Self::carries_mut(t))
         };
         let fn_valued = |me: &Self, i: usize| {
-            matches!(args[i], Expr::Lambda { .. }) || me.out.ty_of(me.file_idx, args[i].span()).is_some_and(|t| me.ty_holds_fn(t, 0))
+            over::lambda_like(args[i]) || me.out.ty_of(me.file_idx, args[i].span()).is_some_and(|t| me.ty_holds_fn(t, 0))
         };
         let mut reported: HashSet<(usize, usize)> = HashSet::new();
         for j in 0..args.len() {
@@ -19053,7 +19070,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // capturing one is a view whose links pass *through* to the
         // captured variables, and a capture-free one holds nothing a
         // result could borrow.
-        if matches!(arg, Expr::Lambda { .. }) {
+        if over::lambda_like(arg) {
             return false;
         }
         // [proj-root-temp] A join is a temporary where one of its tails is:
@@ -19503,7 +19520,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn consume_kept_lambda_param(&mut self, name: &str, span: Span) -> bool {
         let kept = self.lookup(name).is_some_and(|v| v.lambda_kept);
         if kept {
-            self.error(span, messages::fn_contract_consume_kept(&name));
+            match salvo_syntax::desugar::over_fn_param_index(name) {
+                // [over-fn-value] No name was written: say which argument.
+                Some(i) => self.error(span, messages::call_over_fn_value_consumes(&i)),
+                None => self.error(span, messages::fn_contract_consume_kept(&name)),
+            }
         }
         kept
     }
@@ -20676,6 +20697,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             let Some(arg) = args.get(i).copied() else { break };
+            let arg = self.lambda_view(arg);
             if matches!(arg, Expr::Lambda { .. }) && self.answers_judged.contains(&arg.span()) {
                 continue;
             }
@@ -24131,6 +24153,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::DoWhile { .. }
             | Expr::For { .. }
             | Expr::Lambda { .. }
+            | Expr::OverFn { .. }
             | Expr::Try { .. }
             // [actor-spawn-expr] [actor-replyto] [actor-waitfor] Each has a
             // value and none transfers control out of the enclosing block: a
@@ -24239,6 +24262,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::DoWhile { .. }
             | Expr::For { .. }
             | Expr::Lambda { .. }
+            | Expr::OverFn { .. }
             | Expr::Try { .. }
             // [actor-spawn-expr] [actor-replyto] [actor-waitfor] Each has a
             // value and none transfers control out of the enclosing block: a
@@ -25231,7 +25255,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A lambda writes what its body writes through; a fn value what
             // its type says it may.
             let lambda = match arg {
-                Expr::Lambda { span, .. } => Some(self.lambda_writes.get(span).cloned().unwrap_or_default()),
+                Expr::Lambda { span, .. } | Expr::OverFn { span, .. } => Some(self.lambda_writes.get(span).cloned().unwrap_or_default()),
                 _ => None,
             };
             for (k, t) in params.iter().enumerate() {
@@ -31096,6 +31120,12 @@ fn collect_binder_arg_sites<'p>(
                     block_walk(b, name, out);
                 }
             }
+            // [over-fn-value] The lambda's call takes its own parameters.
+            Expr::OverFn { else_block, .. } => {
+                if let Some(b) = else_block {
+                    block_walk(b, name, out);
+                }
+            }
             Expr::While { cond, body, .. } => {
                 expr(cond, name, out);
                 block_walk(body, name, out);
@@ -31271,6 +31301,12 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
         // [call-over] The written call and the `else` block.
         Expr::Over { call, else_block, .. } => {
             collect_assigned_expr(call, out);
+            if let Some(b) = else_block {
+                collect_assigned(b, out);
+            }
+        }
+        // [over-fn-value] The lambda's body: its `else` block.
+        Expr::OverFn { else_block, .. } => {
             if let Some(b) = else_block {
                 collect_assigned(b, out);
             }
@@ -31506,6 +31542,11 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
         // [call-over] The written call and the `else` block.
         Expr::Over { call, else_block, .. } => {
             expr_mentions(call, name) || else_block.as_ref().is_some_and(block_mentions)
+        }
+        // [over-fn-value] The lambda captures the callee (a fn-typed local)
+        // and what its `else` block reads.
+        Expr::OverFn { callee, else_block, .. } => {
+            expr_mentions(callee, name) || else_block.as_ref().is_some_and(block_mentions)
         }
         Expr::DoWhile { body, cond, .. } => block_mentions(body) || expr_mentions(cond, name),
         Expr::While {
@@ -34359,6 +34400,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [call-over] [call-over-cells] Checked as the condition chain it
             // stands for (`check::over`).
             Expr::Over { .. } => self.check_over(expr, expected),
+            // [over-fn-value] Checked as the lambda it stands for.
+            Expr::OverFn { .. } => self.check_over_fn(expr, expected),
             // [throw-try] The throw delimiter: an intrinsic, not an effect.
             Expr::Try { body, span } => self.check_try(body, *span),
             // [expr-block] A block expression: its statements in order, in a
@@ -43204,7 +43247,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .any(|p| p.name == id.name && spans_overlap(p.span, var.decl_span));
             if is_implicit
                 && !self.overloads_of(&id.name).is_empty()
-                && !all.iter().any(|a| matches!(**a, Expr::Lambda { .. } | Expr::Spread { .. }))
+                && !all.iter().any(|a| matches!(**a, Expr::Lambda { .. } | Expr::OverFn { .. } | Expr::Spread { .. }))
             {
                 if let Ty::Fn { params, .. } = var.narrowed.strip_quals().clone() {
                     let tys: Vec<Ty> = match implicit_typed.take() {
@@ -45403,7 +45446,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // the running before the lambda is typed, so it neither leads
             // nor keeps another candidate from leading. (Its argument would
             // drop it from the pool below anyway; the lead is chosen first.)
-            if matches!(a, Expr::Lambda { .. }) {
+            if over::lambda_like(a) {
                 pool.retain(|c| c.rank.patterns.get(i).is_none_or(could_hold_fn));
             }
             let lead = Self::dominant_lead(&pool);
@@ -45432,7 +45475,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // from the expected type before the lambda is typed, as
                     // it is for the winner below, so a block body is
                     // checked against it rather than against nothing.
-                    if let (Expr::Lambda { .. }, Some(exp), CallCand::Fn(entry)) = (a, expected, &candidates[pool[pi].index]) {
+                    if let (Expr::Lambda { .. } | Expr::OverFn { .. }, Some(exp), CallCand::Fn(entry)) = (a, expected, &candidates[pool[pi].index]) {
                         if !exp.is_unknown() && *exp != Ty::Never {
                             let decl = entry.decl;
                             let saved = self.enter_generics(&decl.generics);
@@ -45472,7 +45515,30 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Only lambda literals benefit; other expressions keep
             // the historical untyped probe (expected types can
             // trigger coercion recording).
+            // [over-fn-value] A slot whose parameter types still mention a
+            // type variable of the lead's that no argument has bound gives
+            // `f over P` no arity: refused, never typed against the
+            // variable (the lambda it stands for would be left unchecked).
+            let over_fn_unbound: Option<String> = match (a, lead) {
+                (Expr::OverFn { .. }, Some(pi)) => {
+                    let unbound = |g: &String| !pool[pi].subst.get(g).is_some_and(|t| !t.is_unknown());
+                    pool[pi].rank.patterns.get(i).and_then(|p| match p.strip_quals() {
+                        Ty::Fn { params, .. } => params
+                            .iter()
+                            .find(|q| pool[pi].generics.iter().any(|g| unbound(g) && ty_mentions_var(q, g)))
+                            .map(|q| format!("the parameter it is passed to takes `{q}`, which no argument before it has bound")),
+                        Ty::Var(g) if pool[pi].generics.contains(g) && unbound(g) => Some(format!("the parameter it is passed to is a bare `{g}`, which says nothing of a function's parameters")),
+                        Ty::Any => Some("the parameter it is passed to is `Any`, which says nothing of a function's parameters".to_string()),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            };
             let ty = match a {
+                Expr::OverFn { span: at, else_block, .. } if over_fn_unbound.is_some() => {
+                    self.error(*at, messages::call_over_fn_value_untyped(&over_fn_unbound.unwrap_or_default()));
+                    self.over_fn_refused(else_block.as_ref())
+                }
                 // [fn-overload-rank] [type-unknown-lenient] No candidate leads
                 // (overloads none of which is more specific), and the lambda
                 // leaves a parameter type unwritten: the candidates' common
@@ -45480,9 +45546,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // does, and the lambda is refused rather than typed `Unknown`
                 // and the first overload taken — which was checker-clean and
                 // refused by both target compilers (found 2026-10-27 beside
-                // B1 census D16).
-                Expr::Lambda { params, .. }
-                    if exp.is_none() && pool.len() > 1 && params.iter().any(|p| p.ty.is_none()) =>
+                // B1 census D16). [over-fn-value] `f over P` is such a lambda.
+                Expr::Lambda { .. } | Expr::OverFn { .. }
+                    if exp.is_none() && pool.len() > 1 && match a { Expr::Lambda { params, .. } => params.iter().any(|p| p.ty.is_none()), _ => true } =>
                 {
                     let at: Vec<Ty> = pool
                         .iter()
@@ -45502,15 +45568,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                             } else {
                                 format!("take different types at this position ({}) and none is more specific", shown.join(", "))
                             };
-                            self.error(
-                                a.span(),
-                                messages::fn_overload_rank_lambda_untyped(&name, &why),
-                            );
-                            self.check_expr(a, None)
+                            match a {
+                                Expr::OverFn { else_block, .. } => {
+                                    self.error(a.span(), messages::call_over_fn_value_untyped(&format!("the overloads of `{name}` {why}")));
+                                    self.over_fn_refused(else_block.as_ref())
+                                }
+                                _ => {
+                                    self.error(a.span(), messages::fn_overload_rank_lambda_untyped(&name, &why));
+                                    self.check_expr(a, None)
+                                }
+                            }
                         }
                     }
                 }
-                Expr::Lambda { .. } => {
+                Expr::Lambda { .. } | Expr::OverFn { .. } => {
                     // [iter-yield-proj] A walk over a list of borrows hands
                     // out no places, so neither does a callback over its
                     // elements.
@@ -45919,7 +45990,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 (a.is_proj() && matches!(p, Ty::Var(_))) || joined_place(i).is_some() || {
                     // [proj-type-var] A lambda's written parameter type does
                     // not bind a `T` an argument bound to a projection of it.
-                    let lent = matches!(args.get(i), Some(Expr::Lambda { .. })).then(|| lambda_lent_written(p, a, &subst)).flatten();
+                    let lent = args.get(i).is_some_and(|a| over::lambda_like(a)).then(|| lambda_lent_written(p, a, &subst)).flatten();
                     unify(p, lent.as_ref().unwrap_or(a), &mut subst)
                 }
             });
@@ -46010,7 +46081,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // bare `T` (Q-G1) is given as its place: kept, never moved.
                 let at_place = at_places.get(i).cloned().flatten().filter(|_| sp.is_proj());
                 let kept = kept || at_place.is_some();
-                let lent_written = || matches!(args.get(i), Some(Expr::Lambda { .. })).then(|| lambda_lent_written(p, &arg_tys[i], &subst)).flatten().is_some_and(|lw| self.arg_fits_param(&lw, &sp, kept));
+                let lent_written = || args.get(i).is_some_and(|a| over::lambda_like(a)).then(|| lambda_lent_written(p, &arg_tys[i], &subst)).flatten().is_some_and(|lw| self.arg_fits_param(&lw, &sp, kept));
                 let fits = lambda_place || at_place.as_ref().is_some_and(|at| self.arg_fits_param(at, &sp, kept)) || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits() || lent_written();
                 if !fits {
                     // Remember when *only* the projection stood in the way,
@@ -46538,7 +46609,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let facts: Option<Vec<crate::deduce::ParamDeduction>> =
                 self.effective_contract(best_key, decl);
             for (i, arg) in args.iter().enumerate() {
-                if !matches!(arg, Expr::Lambda { .. }) {
+                if !over::lambda_like(arg) {
                     continue;
                 }
                 let stored = decl.params.get(i).is_some_and(|p| {
@@ -47967,7 +48038,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn slot_value(&mut self, arg: &'p Expr, arg_ty: Option<&Ty>, slots: Vec<EffectSlot>, at: Ty) {
         let flat: Vec<Ty> = slots.iter().flat_map(|s| s.effects().to_vec()).collect();
         let key = self.key(arg.span());
-        if let Expr::Lambda { .. } = arg {
+        if over::lambda_like(arg) {
             let throws: Vec<Ty> = self
                 .out
                 .effects_taken

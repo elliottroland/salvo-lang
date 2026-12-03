@@ -1051,6 +1051,12 @@ impl Rewrite {
                     self.block(block);
                 }
             }
+            Expr::OverFn { callee, else_block, .. } => {
+                self.expr(callee);
+                if let Some(block) = else_block {
+                    self.block(block);
+                }
+            }
             Expr::When {
                 subject, branches, ..
             } => {
@@ -1283,6 +1289,12 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
             }
             Expr::Over { call, else_block, .. } => {
                 walk_expr(call, reserved, out);
+                if let Some(block) = else_block {
+                    walk_block(block, reserved, out);
+                }
+            }
+            Expr::OverFn { callee, else_block, .. } => {
+                walk_expr(callee, reserved, out);
                 if let Some(block) = else_block {
                     walk_block(block, reserved, out);
                 }
@@ -2499,6 +2511,70 @@ pub fn over_when(over: &Expr, first: u32, leaves: u32, tested: &[usize], bound: 
     let at = operand.span();
     let bind = Stmt::Let { constant: false, pattern: Pattern::Ident(Ident { name, span: at }), ty: None, value: operand.clone(), span: at };
     Some(Expr::Block { body: Block { stmts: vec![bind, Stmt::Expr(chain)], span: *over_span, terminal: false }, comptime: false, span: *over_span })
+}
+
+/// [over-fn-value] The most parameters the lambda of an `f over P` can take:
+/// its nodes are numbered up to copy `2n + 2` of the written node.
+pub const OVER_FN_MAX_ARITY: usize = ((Span::COPY_ARMS - 2) / 2) as usize;
+
+/// [over-fn-value] The name of parameter `i` (from 1) of the lambda an `f
+/// over P` at `at` stands for: generated, so it never hides a local the
+/// callee could be, nor repeats one [var-no-shadow].
+pub fn over_fn_param_name(at: Span, i: usize) -> String {
+    crate::generated_name(&format!("__of{i}s{}e{}f{}x{}", at.start, at.end, at.file, at.expn))
+}
+
+/// [over-fn-value] Which parameter (from 1) of an `f over P`'s lambda a
+/// name is, if it is one's ([`over_fn_param_name`]).
+pub fn over_fn_param_index(name: &str) -> Option<usize> {
+    let rest = name.strip_prefix("__of")?;
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if !rest[digits.len()..].starts_with('s') || !name.ends_with('_') {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// [over-fn-value] Where the call the lambda of an `f over P` at `at` makes
+/// is, at `arity` parameters ([`over_fn_lambda`]'s key scheme).
+pub fn over_fn_call_span(at: Span, arity: usize) -> Span {
+    at.in_copy(2 * arity as u32 + 1)
+}
+
+/// [over-fn-value] Where the `over` of the lambda of an `f over P` at `at`
+/// is, at `arity` parameters ([`over_fn_lambda`]'s key scheme).
+pub fn over_fn_over_span(at: Span, arity: usize) -> Span {
+    at.in_copy(2 * arity as u32 + 2)
+}
+
+/// [over-fn-value] The lambda `f over P` (`e`, an `Expr::OverFn`) stands
+/// for at `arity` parameters: `(x1, …, xn) -> f(x1, …, xn) over P`, the
+/// clause as written. The lambda is at the written node's span; every node
+/// it adds at that span one copy deeper, so none meets a written node's
+/// key: parameter `i` at copy `i`, the call's argument `i` at copy `n + i`,
+/// the call at `2n + 1` and the `over` at `2n + 2` (whose leaves and tests
+/// are the call's copies, [call-over-cells]). `None` past
+/// [`OVER_FN_MAX_ARITY`] or at the deepest copy. The checker and every pass
+/// after it build it with this one definition, from the arity the checker
+/// recorded.
+pub fn over_fn_lambda(e: &Expr, arity: usize) -> Option<Expr> {
+    let Expr::OverFn { callee, alts, else_block, span, .. } = e else { return None };
+    let at = *span;
+    if arity > OVER_FN_MAX_ARITY || at.copy_depth() >= Span::COPY_DEPTH {
+        return None;
+    }
+    let n = arity as u32;
+    let mut params = Vec::with_capacity(arity);
+    let mut args = Vec::with_capacity(arity);
+    for i in 1..=n {
+        let name = over_fn_param_name(at, i as usize);
+        let p = at.in_copy(i);
+        params.push(LambdaParam { name: Ident { name: name.clone(), span: p }, ty: None, span: p });
+        args.push(Expr::Ident(Ident { name, span: at.in_copy(n + i) }));
+    }
+    let call = Expr::Call { callee: callee.clone(), type_args: Vec::new(), args, named: Vec::new(), span: over_fn_call_span(at, arity) };
+    let over = Expr::Over { call: Box::new(call), alts: alts.clone(), else_block: else_block.clone(), span: over_fn_over_span(at, arity) };
+    Some(Expr::Lambda { params, effects: None, deductions: None, ret: None, body: LambdaBody::Expr(Box::new(over)), span: at })
 }
 
 /// [when-lowered] A subject a lowered pick matches where it is: a variable,

@@ -1,9 +1,8 @@
 # Unions
 
-> **Draft for review (2026-12-02).** This page describes unions as they will be once the union work
-> now being built has landed; parts of it are not built yet. The sections and paragraphs that are not
-> built are marked *(new)*; the rest moved here from [Data and Types](Data-and-Types.md) and
-> [Functions](Functions.md) with small edits. This note goes when the work lands.
+> The sections marked *(new)* describe design that is decided but not built yet: which unions fit
+> where, converting a union, promotion at a call, two bare type variables, and tags that never meet.
+> Everything else on this page is built.
 
 ## Overview
 
@@ -298,7 +297,7 @@ dispatch is a `switch` on the argument's arm, the same one a `when` compiles to.
   } }` ([Implicit parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)). An interpolated
   union is the call `to_str(u)`, so it is dispatched the same way. A function value written by name
   (`apply(u, show)`) is found by its type and is not; `apply(u, show over A | B)` is the carved form
-  ([Passing a carved function](#passing-a-carved-function-f-over-p-new)).
+  ([Passing a carved function](#passing-a-carved-function-f-over-p)).
 
 `?.` is the same dispatch over the arms it keeps ([reaching
 through](Data-and-Types.md#reaching-through-)), and so is a `?>` whose right side calls a function on
@@ -459,7 +458,7 @@ that is wrong is yours to get right, as a hand-written `cmp` is.
   (`Geo.area(s) over …`; the namespace is not an argument), or a dot call, with or without explicit
   type arguments. A call that is a message send is refused: no send goes through `over`. A value
   (`x over …`) is not a call, except as the function-value form at a call argument
-  ([below](#passing-a-carved-function-f-over-p-new)), and neither is an operator expression: write
+  ([below](#passing-a-carved-function-f-over-p)), and neither is an operator expression: write
   `eq(a, b) over …`, not `a == b over …`. A call whose receiver is a `?.` link is refused.
 - **Arguments.** No named, default or implicit argument is written at an `over` call; a parameter with a
   default may be left out. A variadic call takes only the unparenthesized form (`over Json | Str`).
@@ -536,7 +535,7 @@ directly or through others, is an error.
 - An unused list is no error, and an error in a list is reported once, at the list, not at each call
   that names it.
 
-### Passing a carved function: `f over P` *(new)*
+### Passing a carved function: `f over P`
 
 As a call argument, a function name followed by an `over` clause stands for a lambda that calls it:
 
@@ -563,6 +562,8 @@ writing the lambda.
   `apply2<T, R>(g: (v: T) -> R, x: T)` is refused, since `T` is bound only by the later `u`, and with
   the parameters the other way round it is accepted. Inside a generic function, its own `T` is known: it
   is an opaque position, where `show over *` works.
+- **Its `else` is the lambda's.** `return` in `f over P else { return … }` leaves the lambda, as it
+  would in the lambda written by hand, not the function the argument is written in.
 - **Only at a call argument**, positional or named, implicit or not. Elsewhere (`let h = f over Json |
   Str`, a default value) it is an error: write the lambda.
 - **`f` is a function name**: a name, `f@module`, an effect's `m@Effect`, or a namespaced `Geo.area`,
@@ -570,8 +571,12 @@ writing the lambda.
   members and function-typed locals included. A local of a function type hides every function of its
   name, as at a call; an implicit parameter is used where the arguments fit it, so different calls may
   reach the implicit and other functions. A send is refused, as in the call form. Any other expression
-  before `over` (a call, a lambda, a parenthesized expression) is an error, since a lambda can write
-  `over` itself; so are explicit type arguments (`f<Int> over …`): write the lambda.
+  before `over` that is not a call (a field of a value, `b.f`, a lambda, a parenthesized expression) is
+  an error, since a lambda can write `over` itself; so are explicit type arguments (`f<Int> over …`):
+  write the lambda.
+- **What the parameter keeps, the calls keep.** Its parameters are the lambda's, so a call that
+  consumes one is refused where the parameter's function type keeps its arguments (a `(v: T) -> R`
+  rather than a `(v: T) => !v -> R`): write the lambda and pass a `copy(…)`.
 - **Where candidates disagree on the parameter's type**, the form is refused as an untyped lambda is,
   with a message that says to write the lambda with typed parameters.
 - **At an identity slot**, a `Set`'s or `Map`'s `hash` and `eq` or a sorted structure's `cmp`, it is
@@ -588,9 +593,19 @@ same(t1, t2, eq = eq)                                  // error: no one `eq` tak
 same(t1, t2, eq = eq over Json | Str else { false })   // Json's `eq` for two Jsons, Str's for two strings
 ```
 
-And with an `eq` that takes the whole union in scope as well (or a generic `eq<T>`), `eq = eq` chooses
-that one for every pair, while the `over` form still calls `eq(Json, Json)` and `eq(Str, Str)`, which
-are the more specific functions for each part.
+And with a function that takes the whole union in scope as well, passing it by name chooses that one
+for every pair, while the `over` form still calls the ones on each part, which are the more specific
+there. `eq` itself cannot take `Json | Str` outside the standard library (its arm `Str` is not your
+file's, [below](#writing-an-operator-for-a-union)), so take another name, `alike`:
+
+```salvo
+fn alike(a: Json, b: Json) -> Bool { return true }
+fn alike(a: Str, b: Str) -> Bool { return a == b }
+fn alike(a: Json | Str, b: Json | Str) -> Bool { return false }
+
+same(t1, t2, eq = alike)                                  // the whole-union `alike`, for every pair
+same(t1, t2, eq = alike over Json | Str else { false })   // `alike(Json, Json)`, `alike(Str, Str)`
+```
 
 ## Comparing unions
 

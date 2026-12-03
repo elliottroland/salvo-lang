@@ -6335,8 +6335,10 @@ Conventions:
   * **The call**: an `Expr::Call` whose callee is a name, a `@`-scoped name
     (`f@module`, `m@Effect`, and `k@self`, a send the checker refuses) or an
     ungrouped field (a dot call, a namespaced fn `Geo.area`), type arguments
-    allowed. Anything else is refused:
-    `call-over:not-call` (a value, `x over …`), `call-over:callee` (`(g())(x)`,
+    allowed. A function's name before `over` (a name, `f@module`,
+    `m@Effect`, a chain of names) is the function-value form,
+    [over-fn-value]. Anything else is refused:
+    `call-over:fn-value-callee` (a value, `xs[0] over …`, `(f) over …`), `call-over:callee` (`(g())(x)`,
     `(x.f)(a)`), `call-over:safe-nav` (a `?.` call), `call-over:operand` (an
     operator expression, `a + f(x) over …`: the clause ends the whole
     expression). Named arguments parse; whether one may be written is the
@@ -6413,7 +6415,7 @@ Conventions:
   from the checker's plan (`Checked::over_plans`, `OverPlan`) by one
   definition, `desugar::over_when`, which the checker, and the IR builder,
   the deductions and the typed dump after it, share. The design record is
-  DISPATCH_OVER.md section 15.
+  COMPLETED.md "Design record: unions and `over`".
   * **Grid**: one arm per position, the arms of the operand's type at the
     call. **Leaves**, in chain order: each alternative with no `*` in
     written order, its whole rectangle one leaf (a cell already claimed is
@@ -6473,6 +6475,62 @@ Conventions:
     builder is the compiler's mistake, `call-over:no-plan`. The lends
     inference ([proj-infer]) reads the written call (overloads are joined
     there anyway) and the `else` block.
+* [over-fn-value] **`f over P` as a call's argument is the lambda `(x1, …,
+  xn) -> f(x1, …, xn) over P`** (user decisions 2026-12-02, the answers Q1
+  to Q7 in COMPLETED.md "Design record: unions and `over`";
+  docs/language/Unions.md "Passing a carved function"):
+  * **Syntax**: `Expr::OverFn { callee, alts, else_block, arg }`, parsed
+    wherever a name, `f@module`, `m@Effect` (`k@self` too, a send the
+    checker refuses) or an ungrouped chain of names is followed by an
+    `over` clause; the clause is the call form's, `else` included. `arg`
+    says the parser read it as a call's argument, positional or named
+    (`parse_call_arg_list`). `salvo fmt` prints it as written.
+  * **Place**: only as a call's argument (an implicit's override, a
+    defaulted parameter named, a positional argument); anywhere else is
+    `call-over:fn-value-place`, the checker's. A chain of names that is not
+    a namespace path (`x.f over …`) is `call-over:fn-value-callee`. No type
+    arguments: a fn value has no expression form for them.
+  * **Typing**: as the untyped lambda it stands for, at the slot's function
+    type: the dominant candidate's substituted parameter type, the type
+    every candidate agrees on, or an implicit override's `want`. The arity
+    is that type's parameter count and the positions its union-typed
+    parameters. A slot whose function type is not known when the argument
+    is checked (no candidate gives one, a parameter type a callee's type
+    variable no earlier argument bound, a bare `T` or `Any`, candidates
+    disagreeing) is `call-over:fn-value-untyped` (Q3; the enclosing fn's own
+    `T` is known, an opaque position). Before the arity is known it counts
+    as an untyped lambda (`check::over::lambda_like`: the pool filter
+    `could_hold_fn`, the lead's return binding; an `over` call's probe,
+    which skips it as it skips a lambda, so it is never a position). Its
+    `else` block is the lambda's: a `return` there answers the lambda. At an identity slot
+    [cmp-carry] it is refused as a lambda is, `call-over:fn-value-identity`
+    (Q1); a leaf consuming an argument the slot's type keeps is
+    `call-over:fn-value-consumes` (the lambda's `fn-contract:consume-kept`,
+    naming the argument, since no name was written).
+  * **Callee**: whatever the call `f(…)` there would resolve, leaf by leaf
+    (Q2, Q4, Q6): a fn-typed local hides the functions of its name, an
+    implicit parameter of the enclosing fn takes the leaves whose arguments
+    fit it [implicit-resolve-body], effect members and namespaced fns are
+    functions; a send is `call-over:send` (Q7). It is not the function by
+    name [fn-value-select]: by name one function is selected for the
+    slot's whole type, while each leaf selects `f` again at its narrowed
+    types.
+  * **One definition of the lambda**, `desugar::over_fn_lambda(e, n)`: at
+    the written node's span, every node it adds at that span one copy
+    deeper (parameter `i` at copy `i`, the call's argument `i` at `n + i`,
+    the call at `2n + 1`, the `over` at `2n + 2`), so no key meets a written
+    node's; parameter names are generated (`over_fn_param_name`), so none
+    hides a callee or repeats a local [var-no-shadow]. At most
+    `OVER_FN_MAX_ARITY` (30) parameters; the lambda's copies count against
+    `call-over:too-deep`. The checker records the arity
+    (`Checked::over_fn_arity`) and keeps the lambda it checked
+    (`lambda_view`, read where a call's argument is read as a lambda: the
+    lambda tables are keyed by the same span); the IR builder, the
+    deductions and the typed dump (which prints the leaves, `#{over: …}`, at
+    the written node) build it again from the arity, and an `f over P`
+    without one reaching the IR builder is `call-over:no-plan`.
+  * **No recursion warning** [fn-recursion-same]: its leaves are a lambda's
+    calls, with the lambda's own parameters.
 * [struct-field-resolve] Only structs have fields, and only the ones they declare
   (predicate-qualifier overrides refine them [qual-field-override]). A
   struct pattern's field is a field read too [var-let-destructure].
@@ -8604,7 +8662,7 @@ Conventions:
     as the reading of D-2's "base type", recorded for confirmation with the
     two below.
 * [union-arm-home] **An operator on a union is declared only in a file that
-  defines every arm** (user decisions 2026-11-29, DISPATCH_OVER.md §7). The
+  defines every arm** (user decisions 2026-11-29, COMPLETED.md "Design record: unions and `over`" §7). The
   shapes of [op-unique-shape] whose first explicit parameter is a union,
   anonymous or named (`T?` included), are checked arm by arm, the union
   flattened (a named component expanded in place, read in its own file):

@@ -628,19 +628,37 @@ The star-import item (Kotlin naming its runtime bare under `import
 salvo.*`) was closed 2026-11-14 by qualifying every runtime name
 (COMPLETED.md, "The union wrappers are `UnionN` again").
 
-### 0ch — Unions and `over` (DISPATCH_OVER.md, being built from 2026-12-02)
+### 0ch — What unions and `over` left (built 2026-12-02 to 2026-12-03)
 
-DISPATCH_OVER.md is the working document: the design (Part A), the plan and its packages (Part B), and
-its section 23 is the live status. It builds `over` (with named part lists and the `f over P`
-function-value form), the per-arm placement rule for operators on unions (built: package 4,
-[union-arm-home]), order-independent arm identity and stamps at an anonymous union (built: package 5,
-[comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for
-possible infinite recursion (built: package 11, [fn-recursion-same] [fn-recursion-cycle]
-[fn-recursion-always]), the `over` clause's syntax (built: package 6, [call-over]), its checking
-(built: package 7, [call-over-cells]), its lowering to a condition chain (built: package 8), named
-part lists (built: package 9), and
-three defects. `docs/language/Unions.md` describes the result, with
-*(new)* on what is not built yet.
+The union work is built: `over` with named part lists and the `f over P` function value ([call-over],
+[call-over-cells], [over-fn-value]), the per-arm placement rule for operators on unions
+([union-arm-home]), order-independent arm identity and stamps at an anonymous union
+([comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]), warnings for possible
+infinite recursion ([fn-recursion-same] [fn-recursion-cycle] [fn-recursion-always]), and three defects.
+Its record is COMPLETED.md "Design record: unions and `over`" (the design, the user's decisions Q1 to
+Q14, the review rounds, what each package built); `docs/language/Unions.md` describes the result, with
+*(new)* on the parked design below. What is open:
+
+**Left by the function-value form** (package 10, 2026-12-03):
+- **`f over P` outside a call's argument** (`let h = f over Json | Str`, a default value) is refused,
+  `call-over:fn-value-place`: write the lambda. Not designed further.
+- **`over` on operators** (`a == b over …`) is refused: write `eq(a, b) over …`. Deferred, since an
+  operator's own precedence would decide what `over` binds to.
+- **A fn-valued argument checked before the argument that binds its slot's types**
+  (`apply2(show over A | B, u)` with `apply2<T, R>(g: (v: T) -> R, x: T)`) is
+  `call-over:fn-value-untyped` (the user, Q3). Checking fn-valued arguments after the arguments that
+  bind their types would accept it, and would also close the lambda defect below ("A lambda checked
+  before the argument that binds its slot is not checked at all").
+- **A send through the form says two things**: `poke_with(u, bump over Int | Str)` with `bump` a send
+  member reports `call-over:send` and, since a send consumes its argument and the slot keeps it,
+  `call-over:fn-value-consumes` (one mistake, two diagnostics; the lambda written by hand says the same).
+  Repro: `tests/check/over/fn_values.sv`, case `sends`.
+- **An enclosing type variable spelled like the callee's**: a named argument's slot (an implicit's
+  override) whose parameter type is a callee variable no argument bound, spelled like one of the
+  enclosing fn's own (`T` in both), is typed against the enclosing `T` instead of refused
+  (`check/over.rs` `mentions_unknown_var` tells them apart by name; the positional path, which knows
+  the lead's generics, is exact). As an untyped lambda is there, so not wrong code: the call's own
+  unification then refuses a mismatch.
 
 **Found by the named part lists** (package 9, 2026-12-03):
 - **One name may be two kinds of type in a module.** `struct Foo {}` beside `type Foo = Int | Str` (or
@@ -715,18 +733,428 @@ three defects. `docs/language/Unions.md` describes the result, with
   rustc E0382 (Kotlin runs, `v` and `u` one value). A `Mut` narrowing read twice after a `let` needs a
   reborrow, or `rs-opt-borrow:mut-copy` when `v` must own (it is when reassigned).
 
-**Parked, not built by that work** (decided in the earlier union design, kept with its full text in
-DISPATCH_OVER.md section 11; `Unions.md` keeps each as a *(new)* draft): which unions fit where
-(union subtyping, the most specific arm, nothing widening inside a type argument; 11.5 6.1, 6.4 and 6.7), converting a union and where a collapse
-is allowed (11.5 6.3 to 6.5; it fixes §0cf below), tags that never meet (`Ok !canbe Err`; 11.3),
-promotion at a call (11.4; answers P11), and two bare type variables splitting a union (11.5 6.6).
-Also parked, with no section in `Unions.md`: common types and groups (11.2). They move here as items of their own when DISPATCH_OVER.md retires.
+#### The parked union design (DISPATCH_OVER section 11, moved here when it retired)
+
+Everything in this section is design from `UNION_DISPATCH.md` and `SUB_UNION_DISPATCH.md` that this work does not
+build and does not contradict. It was copied into DISPATCH_OVER.md so those files could be deleted, and moved here, verbatim, when
+that document retired; `Unions.md` keeps the pieces users would see as *(new)* drafts: which unions fit
+where (11.5 6.1, 6.4 and 6.7), converting a union and where a collapse is allowed (11.5 6.3 to 6.5; it
+fixes §0cf below), tags that never meet (11.3), promotion at a call (11.4; answers P11) and two bare
+type variables splitting a union (11.5 6.6). Common types and groups (11.2) have no section there. **Reading notes.** Section numbers inside the copied text (for example "section 7", "10.1",
+"D21") refer to `UNION_DISPATCH.md` as it was, and are kept so the text stays as written; they do not refer to
+DISPATCH_OVER. Where the copied text speaks of dispatching over every combination of arms, of stamped dispatch
+functions, or of the common-type `eq` family, those parts were **rejected** (DISPATCH_OVER section 12, in COMPLETED.md's design record); `over` replaces them.
+Where it speaks of groups by common type, this work compares arms exactly as they are.
+
+##### 11.1 The earlier design's decisions (was UNION_DISPATCH.md section 2)
+
+*Status: the union-type, qualifier, promotion and compile-time-function decisions are parked; the ones about
+dispatch (D21, D20), `std`'s `eq` family and operators on named unions were superseded by DISPATCH_OVER sections 4 to 8 (COMPLETED.md's design record).*
+
+The user's calls, 2026-11-27/28 (quoted where the wording matters).
+
+**Union types**
+
+- **D1 subtyping:** "Given union types U and V, we have U <: V iff for every arm u of U there is an
+  arm v of V such that u <: v. A singular type is treated as a trivial union." Arms may be reordered,
+  widened, and duplicated by qualifier; mutual subtypes need not be the same type.
+- **D2 one type for `eq`:** "we will accept unions on any param so long as we can generalize all params
+  to one of the param types", never to a third type that covers both. **D3:** on a tie, the first
+  applicable argument's type.
+- **D4** `A | B` and `B | A` are the same type; `?:` reads "the order in the declaration". (Inside type
+  arguments, places and borrows this waits for the representation item.)
+- **D6** containers stay invariant: no union subtyping inside type arguments.
+- **Named unions stay structural** (2026-11-28, superseding the nominal design of revisions 7–9): a
+  named union is an alias of its arms with a body of functions, as today, and two named unions of the
+  same arms are one type. "If a user needs something nominal, they should wrap the union in a struct of
+  their own." Explicit re-typing is allowed (`s := Shape`).
+- **Sub-union dispatch is deferred** (2026-11-28): reaching `f(Json)` from a `Json | Str` by dispatching
+  over the largest sub-unions some candidate takes whole ("parts"), and grouping a union comparison the
+  same way, are written up in SUB_UNION_DISPATCH.md (deleted; its content is 11.8 and 11.9 here) and are not this piece:
+  "there is promise in this approach, but I also think we should defer it, largely because the
+  rewrapping seems to require a copy()".
+- **No collapse at dispatch:** "we shouldn't ever collapse a union, but rather rely on the per-arm
+  dispatch … We will still happily drop qualifiers, so that Err Int can be given to f(Int). But we
+  won't collapse unions anymore." Collapse happens where the target type is written: "explicit typing
+  (like `let s: Str = u`) and retyping can safely collapse"; lambda returns follow function returns;
+  for a branch "the join should collapse"; defaults collapse ("like a 'let'"); `throw` is a function and
+  follows call rules. Literal unions keep collapsing.
+- **Two bare variable arms** (`f<T, S>(x: T | S)` given `Str | Int`) are refused, asking for explicit
+  type arguments: "We should always refuse to guess and force the user to specify."
+
+**Qualifiers and tags**
+
+- **Qualifiers select overloads; they do not steer dispatch:** "when there is an eq(Int, Int), then we're
+  saying that the equality of ints doesn't depend on the tags … Qualifiers still play a role in overload
+  selection, but not in dispatch."
+- **`Ok !canbe Err`:** a common type keeps apart incompatible tags only, "reintroducing the `Ok !canbe
+  Err` behavior rather than applying to all provenance qualifiers". std's union `hash` refuses unions
+  whose arms do not split into common type groups.
+- **Homes:** an unnamed union's operator may be declared in a file that is the home of every arm,
+  including "the modules which define the qualifiers"; a single tagged variable (`Mine T`) gets its
+  qualifier's home too.
+
+**Dispatch**
+
+- **D21 every combination of arms needs a function:** "there must be f(A, C), f(A, D), f(B, C), f(B,
+  D)"; no `NoCase`. `f(Ok Json | Err ParseError, Ok Json)` needs `f(Err ParseError, Ok Json)` too.
+- **D9 promotion:** within a class, also at function calls ("passing an int to a function with no int
+  overloads can promote it to a long").
+- **D20** dispatch functions are stamped as real functions ("really just auto-generated functions"),
+  including in generic bodies. A linear operand consumed in one combination and kept in another is
+  refused: "I want dispatches to compile in a predictable way".
+
+**Compile-time functions**
+
+- **Three forms:** `comptime fn` with a kind bound is a template, only available at compile time
+  (through `by`); a plain `fn` with a kind-bounded type parameter is a callable generic ("the fn with
+  the kind bound is a natural way of spelling a callable function"); a plain `fn` with bracketed
+  constructs in its body replaces the unbounded `comptime fn`, "so that `comptime fn` always means
+  something only available at compile time" (as Zig marks constructs, not functions). `std.core.auto`
+  stays in core.
+- **Callable forms resolve where they are written:** "callable comptime fns (of both types) are really
+  just 'functions' with extra capabilities, and so it stands to reason that they should be stamped out
+  into a single place which shares what it can 'see' with where the comptime version was written. This
+  is how 'normal' functions work … if some module wants to expose an implementation of eq for its
+  privately visible types, it will need to stamp out a version of a function and export it, or the
+  target comptime function will need to expose implicit parameters which the caller can provide." An
+  identity that depends on what a body happened to call is ruled out ("dependent upon things the user
+  can't see"). Implicits per arm group use the existing `[...for …] { … }` form over
+  `T.common_type_groups`.
+- **`Union.name: Str?`**, `None` for a union written out ("we should have that in the comptime to be
+  able to distinguish between anon vs named unions"; wanted "regardless of the rest"). With structural
+  unions it is the alias the type was spelled with, for messages and generated text, never identity.
+
+**Operators and std**
+
+- **Operators are their functions' whole shape**, return type included.
+- **std's `eq` family:** a callable `fn eq<T is Union>(a: T, b: T)` retiring `eq<T>(a: T?, b: T?)`; the
+  user's pair `eq<T, S>(a: T, b: T | ...S, …)` and its mirror, `T` possibly a whole union; `limit == cap`
+  with `cap: Positive Int | None` should work; `eq<T>(a: T, b: None)` and its mirror, and `eq(None,
+  None)` always `true`; `std.core.result`'s `eq` over `Ok T | Err S` (the user's sketch). A union
+  operator and an arm's operator that both apply stay ambiguous.
+- **`None`:** `eq`, `hash`, `cmp`, not `to_str`; interpolating an optional stays refused.
+- **Terms:** **common type** (`has_common_type`, `common_type`) and **common type group**. Joins are
+  unchanged.
+
+**Round 8's questions** (the agent's recommendations, adopted 2026-11-28 for the docs draft; the user
+confirms or changes them when reviewing it)
+
+- **Q1 and Q3** (named unions at run time; their `==`) are moot: named unions are structural. A named
+  union compares as any union does (10.1), and declares an exact `eq` when it wants another.
+- **Q2: the `None` functions are bounded to non-union kinds** and answer `false` without a test (10.1); a
+  bare `T` compared with `None` in generic code is refused.
+- **Q4: process:** no further whole-document review round; then the `docs/language/` draft for the
+  user's review; then the build, a step at a time, with a focused review per step.
+
+##### 11.2 Common types and groups (was UNION_DISPATCH.md section 3)
+
+*Status: parked. This work compares arms exactly as they are and gives the user the grouping (`over`), so
+common-type groups are not used by `over`, `eq` or `hash`.*
+
+Two types (or two arms of unions) **have a common type** when:
+
+- **their bases are equal**, counting the numeric types of one class as one base (`Int` with `Long` at
+  `Long`; `Float` with `Double` at `Double`; never an integer with a float; `Byte` with neither) and a
+  literal as its base (`"a"` with `Str` at `Str`). Type arguments stay invariant (`Box<Int>` and
+  `Box<Long>` have none). A tag's payload is one base: two
+  payloads have a common type when they are the same type or one converts into the other (section 6),
+  at the wider;
+- **no two of their tags are incompatible** (section 4); the common type keeps the tags both carry and
+  drops the rest;
+- **state qualifiers drop minimally**: the common type keeps the claims both imply (`[qual-imply]`; a
+  qualifier with arguments only where they are equal);
+- **their roots join** (`Str in xs` with `Str in ys` at `Str in (xs | ys)`); where no join is defined, the
+  roots must be equal.
+
+In one union, the **common type groups** are the sets of arms that have a common type with each other.
+They **split** the union when every arm is in exactly one group, which holds unless one arm relates two
+that do not relate to each other: `Ok Int | Err Int | Int` (`Int` with both tags, the tags not with
+each other), or overlapping payload unions. Common types are used only by std's structural functions
+(section 9), through compile-time `has_common_type`, `common_type` and `T.common_type_groups` (8.4).
+
+##### 11.3 Tags (was UNION_DISPATCH.md section 4)
+
+*Status: parked.*
+
+`provenance qualifier Ok<T> for T !canbe Err` declares `Ok` and `Err` **incompatible**, in both
+directions (writing it on one side is enough). The clause follows the subject (`for T`), so it is told
+apart from a generic bound (`K !canbe Mut`) by position; it names provenance qualifiers only; a
+qualifier's own file declares it. An incompatible pair:
+
+- **never stacks** (`Ok Err Int` is refused at the type; `ok<T>` at `T = Err Str` gives the payload `Ok
+  (Err Str)`, not a stack);
+- **has no common type** (section 3), so std's structural functions keep `Ok 1` and `Err 1` apart.
+
+Nothing else: tags never steer dispatch or conversions. std declares `Ok`, `Err` and `Errs` mutually
+incompatible (`std.core.result`); `Emitted` needs nothing (`Finished` is a struct); `Thrown`, `Other`,
+`Authenticated`, `EnvironmentId`, `Ordered`, `ShardKeyOrdered` and `Dedicated` stay compatible. This
+amends `[qual-subject]`'s "Composes without `with`" bullet for declared pairs.
+
+##### 11.4 Promotion at calls (was UNION_DISPATCH.md section 5)
+
+*Status: parked.*
+
+A call's arguments are promoted within their class **only when no candidate fits without promotion**: a
+fourth step after `[fn-overload]`'s three, so ranking never compares an exact candidate with a promoted
+one; promoted candidates that both fit rank as usual, and are ambiguous when neither is more specific. A
+single value promotes into a union parameter's arm the same way (`i == ml` with `i: Int`, `ml: Long?`,
+accepted today, stays accepted). Promotion is never between the integer and the float classes, never of
+a union's own arms (dispatch promotes per combination), and never applies to a function value passed by
+name, an implicit fill, or a `Mut` or borrowed argument (a promoted value is a copy). Binding a shared
+type variable (6.6) promotes the same way: `max(i, l)` binds `T = Long`. Kotlin renders a promoted
+argument with an explicit `.toLong()`/`.toDouble()`, as `[kt-op-promote]` does an operator's operand.
+This amends `[op-promote]` (the operator's "lowering before the call" is replaced by the call's
+fallback), `[op-pow]` (`Float ** Int` reaches `pow(Double, Int)`), `[fn-overload]` and `[kt-op-promote]`,
+and answers ROADMAP's open item P11.
+
+##### 11.5 Union types and conversions (was UNION_DISPATCH.md section 6)
+
+*Status: parked. Its mentions of dispatch ("the call is dispatched over the arms instead") read as today's
+`[call-union-arms]` or an explicit `over`; the conversion, collapse, re-typing and type-variable binding rules
+are unchanged.*
+
+###### 6.1 Subtyping
+
+`U <: V` iff every arm of `U` is a subtype of some arm of `V` (D1); a non-union type is a one-arm union.
+Arm subtyping is the existing relation (dropping droppable qualifiers, tags included; widening roots; a
+literal into its base; `None` into an optional), with one refinement: each arm of `U` has a **unique
+most specific** accepting arm in `V` (6.4). (This makes subtyping non-transitive in a corner, `P Q Str
+<: P Str <: P Str | Q Str` while `P Q Str` into `P Str | Q Str` is ambiguous: the cost of never
+guessing an arm.)
+
+###### 6.2 Named unions
+
+Unchanged, and structural: `type S = A | B` names the union `A | B` (`[type-alias]`), and may declare
+functions in a body (`[type-union-body]`); inside another union it contributes its arms
+(`[op-elvis-last]`), so `Json?` is `Json`'s six arms and `None`. Its functions are found as today, by the
+arm set; a call over a union that holds those arms and more dispatches arm by arm (reaching them from
+a wider union is SUB_UNION_DISPATCH.md).
+A type that needs an identity of its own is a struct wrapping the union.
+
+###### 6.3 Where a union may collapse
+
+A **collapse** is a conversion of a union that sends two of its arms into one arm of the target
+(`NonEmpty Str | Str` into `Str`; `Ok Int | Err Int` into `Int`).
+
+- **Allowed where the user writes the target type for the value:** a `let`/`const` annotation, an
+  assignment to a local with a written type, a `return` against the declared return type (a lambda's
+  return against its written or expected return type), a field of a written type (a struct literal's
+  field, an assignment to a typed field), a default, and a re-typing (6.5). A branch value (`if`,
+  `when`, `?:`) under such a type collapses **at the join**: the join is computed as today and then
+  converted.
+- **Never at a call** (an argument against a parameter, `throw`'s included): the call is dispatched
+  over the arms instead (section 7). A single value still drops its qualifiers into a parameter (`Err
+  Int` passes to `f(Int)`).
+- **Refused where a function value is fitted** (a function passed by name, an implicit fill, a lambda's
+  parameter): there is no call to dispatch.
+- **Literal unions keep collapsing** everywhere, as `[type-literal]` says today (their arms share one
+  runtime arm).
+
+A conversion that is not a collapse (each arm into an arm of its own: `Str | Int` into `Int | Str`,
+`NonEmpty Str | Positive Int` into `Str | Int`, `Ok Int | None` into `Int?`) is allowed everywhere.
+
+###### 6.4 Converting a value
+
+A converted value goes into its **most specific accepting arm**, the accepting arm every other
+accepting arm is a supertype of. `NonEmpty Str` into `NonEmpty Str | Str` goes into the `NonEmpty Str`
+arm (today it goes into the `Str` arm, or is the error "matches multiple arms", ROADMAP §0cf); `A B Str`
+into `A Str | B Str` has no unique arm, so no conversion. `[qual-arm-infer]` is unchanged: it applies
+only where no arm accepts the value by subtyping.
+
+**The conversion is computed in core**: the checker records, for each converted value, the **arm map**
+(each source arm's target arm, by 6.4's rule, tags included) as a conversion step (`ConvertStep::Rewrap`
+carrying the map, and a `Collapse` step for a collapse into a non-union), under `[ir-coerce]`; each
+backend spells the map (`[rs-union-convert]`, `[kt-union-convert]`). This fixes ROADMAP §0cf (a collapse
+into `Int` passed the union through; a re-wrap matched arms with tags erased). A conversion copies one
+value. It is done for a value passed, returned or bound, and refused (with its own id) for a place (a
+`Mut` union, a borrowed union, a locator's answer), for a union inside a type argument, for a linear or
+non-copyable arm at a kept parameter (Rust would clone; a copyable arm re-wraps, fixing the rustc
+failure ROADMAP §0cf records), and at a kept parameter whose root reaches the result.
+
+###### 6.5 Re-typing
+
+`:=` re-types a local (`[qual-retype]`) and `(e: T)` re-types an expression; a union type there is
+parenthesised (`(e: (Int | Str))`). Both may collapse (6.3) and reorder: `s := Shape` re-types `s: "a" |
+Int` to the named union `Shape`; `takes((r: Int))` collapses `r: Ok Int | Err Int` instead of
+dispatching. A later write to a collapsed local is at its new type. A re-typing that collapses or
+reorders a `Mut` or borrowed union is refused (a place cannot be re-wrapped). This retires
+`qual-retype:union-base`, `:arms-merge` and `:base-mismatch` for values, and amends `[qual-retype]`'s
+"at run time: nothing".
+
+###### 6.6 Binding type variables
+
+A type variable several parameters mention **bare** (`eq<T>(a: T, b: T)`) binds, in this order:
+
+1. **from an invariant position**, if one mentions it (`List<T>`, `Ok T` inside a union, a fn
+   parameter's type): that fixes `T` exactly, and every bare argument must then convert into it
+   (`add(list, narrowed)` binds `T` from `list` and converts `narrowed`);
+2. otherwise to the **first argument's type, in parameter order, that every other bare argument
+   converts into** at a call (no collapse; D2, D3; parameter order, so a named argument does not change
+   it). "Converts" includes `[qual-arm-infer]`'s wrapping. If none does, it binds by promotion (section
+   5); otherwise the candidate does not fit.
+
+Then the binding is substituted into the union positions, and a spread takes the arms the fixed arms do
+not (`[type-union-spread]`: each fixed arm captures one argument arm, the spread one or more). A
+candidate whose binding fails at any step does not fit (an error only when it is the lone candidate).
+This amends the call rules' `unify` bullet (LANGUAGE_SPEC ~5602): between mutual subtypes, the first in
+parameter order. Two bare variable arms (`f<T, S>(x: T | S)` given `Str | Int`) have two bindings (D4):
+refused, asking for explicit type arguments (this changes
+`run/regressions/the_defect_round_of_2026_09_25.sv` `two_generic_union_arms`). So is a lone variable arm
+beside a spread with nothing else binding it (`f<T, S>(x: T | ...S)` given `Str | Int`); in the pair
+(10.1) `T` is bound bare by the other parameter first.
+
+###### 6.7 Inside type arguments
+
+Unchanged (D6): type arguments are invariant (the variance DECISION stays open, ROADMAP §7); a read-only
+container's element roots widen (`[var-local-widen]`); a union inside a type argument fits only the same
+spelling until the representation item.
+
+##### 11.6 Compile-time function forms (was UNION_DISPATCH.md section 8)
+
+*Status: parked, except that `Union.name: Str?` (8.4) is adopted (section 8). The callable generic over a kind
+and spliced parameter lists were not adopted; the `std.core.auto` templates stay templates.*
+
+###### 8.1 Three forms
+
+| declared as | is | resolves names |
+|---|---|---|
+| `comptime fn cmp<T is Struct>(…)`, or with a compile-time typed parameter (`comptime fn plain(test: Test, …)`, `[test-kind]`) | a **template**: only at compile time, stamped at a `by` (or a compile-time call inside another template, or per `test` block); never a call candidate | at the stamping site (`[comptime-hygiene]`: `name@[site]`) |
+| `fn eq<T is Union>(…)` | a **callable generic over a kind**, stamped per type arguments at each call and implicit fill | where it is written |
+| `fn reading_columns()` with `[…]` in its body | an **ordinary function**, its brackets expanded once where it is declared | where it is written |
+
+`comptime fn` always means "only available at compile time", as `comptime struct` and `comptime type`
+(std's `Field`, `Union`, `Kind`) do. A `comptime fn` with neither a kind bound nor a compile-time typed
+parameter (today's "expanded in place" form) becomes a plain `fn`; every such declaration in the
+repository is rewritten (no compatibility). Bracketed constructs (`[for]`, `[if]`, `[when]`, splices)
+become legal in any function body; a bracket whose root is not known where it is expanded is an error at
+the bracket. This amends `[comptime-bound]`, `[comptime-generic-fn]` ("any `<…>` that is not a kind bound
+is an ordinary generics list"), `[comptime-inline]` (`name@[site]` only in templates; the `site-in-place`
+and `outside-compfn` diagnostics), `[comptime-call]`, `[comptime-instantiate]` and `[implicit-fn-only]`.
+
+###### 8.2 Callable generics over a kind
+
+- **They resolve where they are written**, as any function does, and are **stamped in their own
+  module**: `eq@basic` names the stamp. What they cannot see comes in through **implicit parameters**,
+  filled at the call site. A module exposing an operation for its private types exports a function, or
+  the generic declares an implicit its callers fill.
+- **Identity**: a stamp is its declaration and its type arguments (as spelled, until the representation
+  item), a new `FnId` variant; it may fill identity slots, so `Set<Int?>`'s `?eq`/`?hash` is the union
+  `eq`'s stamp at `Int?` with its implicit fills (`eq(Int, Int)`, `None`'s `eq`), all functions the user
+  can see.
+- **Fit**: it fits a position only if its stamp succeeds, probed as implicits are (`[implicit-fit]`), so
+  a `refuse!` or a missing implicit inside it makes it not fit; past the probe's depth limit the fit is an
+  **error**, not a non-fit. This amends `[implicit-fit]`'s "by shape only".
+- **Ranking**: a kind-bounded type variable ranks above an unbounded one in the same slot (`show<T is
+  Union>(x: T)` over `show<T>(x: T, ?to_str)` for a union), amending `[fn-overload-rank]` rule 1.
+- **Inside a generic body** a call to one is stamped generic, its implicits filled by the body's
+  (`[implicit-resolve-body]`); `has_common_type` between type-variable arms is true only for the same
+  variable.
+- **Where a stamp is emitted** (std is built once as a library; a stamp at a user's type is emitted with
+  the program but resolves in std's module) is a step-4 question (section 12).
+
+###### 8.3 Spliced parameter lists
+
+A kind-bounded function's signature may compute parameters from its type argument with the existing
+list form, `[...for …] { … }` (`[comptime-list-for]`, today in struct literals and argument lists):
+
+```salvo
+export fn eq<T is Union>(
+    a: T, b: T,
+    [...for group in T.common_type_groups] {
+        ?eq: (x: [group.common_type], y: [group.common_type]) -> Bool
+    },
+) [] -> Bool => a, b
+```
+
+Each spliced implicit is filled at the call site like any implicit; inside the body, a call at one
+group's common type reaches that group's implicit. A callable generic calling another at its own `T`
+(`hash` calling `eq`, or a wrapper forwarding to `eq<T is Union>`) fills the callee's spliced implicits
+from its own, group by group, since both splice over the same `T.common_type_groups`. This extends
+`[comptime-list-for]` to parameter lists.
+
+###### 8.4 What compile-time code knows about unions
+
+The `Union` kind (`std.core.comptime`) gains `name: Str?`, `None` for an anonymous union (today `name:
+Str`, documented as "a named union type"); `T is Union` matches both. `T.common_type_groups` lists the
+groups (section 3), each with its `arms` and its `common_type`; arm binders gain `[if
+x.has_common_type(y)]` and `[x.common_type(y)]`; a value converts to the common type implicitly at the
+call of the common type's function (an explicit `as!` if a need appears). Inside `refuse!`, `${T.name}`
+is read under an `[if T.name !is None]` that narrows it. `name` is the alias the union was spelled with
+where the template or generic was reached (`by auto` in `Json`'s body sees `"Json"`); a union written out
+has `None`. It is for messages and generated text: two spellings of one union type are one type.
+
+##### 11.7 Not in this work (was UNION_DISPATCH.md section 13)
+
+- **The union representation**: one layout per union type, so `List<A | B>` and `List<B | A>` are one
+  type (a canonical runtime arm order; a state qualifier making a runtime arm only for same-base
+  duplicates, keeping `Sorted`/`Heap` claims; untagged variable arms in generic code; the wire codecs). "We can tackle it next, after this first piece is in."
+- **Nested optionals in generic code**: `T?` at an optional `T` stays flat at the boundary, as today;
+  inside generic code it must be two levels (a loop over `remove_last(xs) ?: break` at `T = Int?` must
+  not stop at a stored `None`), which Rust does and Kotlin does not (`list.sv:326`). The boundary, the
+  Kotlin encoding (depth-indexed sentinels) and the Kotlin hosts answering a `T?` are that item's design.
+  "That example illustrates nicely why we need the sentinel value. We should keep it somewhere in the
+  docs."
+- **Imports changing what an operator means**: an attached function travels by import, so `"${mk()}"`
+  uses a named union's own `to_str` only where its type is imported (verified).
+- **Excluding non-transitive equality by construction** (already in ROADMAP).
+
+##### 11.8 The copying of a sub-union (was UNION_DISPATCH.md section 14, second item)
+
+**Resolved since (2026-11-29 to 2026-12-02; kept below as the record).** Commit 880f5daf holds a union narrowed
+to several arms as a union of borrows on Rust (no clone; `Mut` writes reach the original; run data
+`crates/salvo-cli/tests/run/types/narrow_several_arms.sv`), and the lent form (COMPLETED.md "Design record: the lent
+form", BACKEND_SPEC.rust.md `[rs-lent]`) lends a generic `T | S` slot bound at `T = A | B` without a copy. So an
+`over` leaf at a multi-arm part (`f(Json)` from a `Json | Str`) copies nothing on either backend. What remains on
+Rust are refusals, not copies: `rs-narrow-mut:sub-union`, `rs-opt-borrow:mut-copy` (for example `let v = u` after
+`f(u) over Json else { return }` with `u` a `Mut` union), and ROADMAP §0cg's open items. 11.9 is the analysis from
+before the fix.
+
+- **Copying a sub-union** (the user, 2026-11-28: "let's dig into this copying problem because I didn't
+  realize it was that pervasive"): under the flat layout, a value of a wider union handed to a function
+  over a sub-union of it (`show(Json)` from a `Json | Str`, by narrowing, by parts, or through a generic
+  `T | S`) must be rebuilt in the sub-union's layout; on Rust, for a borrowed parameter, that is a
+  clone. Investigated 2026-11-28 (SUB_UNION_DISPATCH.md section 4, ROADMAP §0cf): Kotlin re-wraps
+  shallowly; Rust deep-copies every narrowing to several arms today, and loses writes through a `Mut`
+  one, though none of those needs a copy (a union of borrows re-wraps by moving its references). What
+  needs a design is a plain generic whose type variable binds a union of several arms at a borrowed
+  position. The fix comes before the pieces above that depend on it.
+
+##### 11.9 What the Rust conversion costs (was SUB_UNION_DISPATCH.md section 4)
+
+Investigated 2026-11-28 with a scratch program (structs `A`, `B`, `C`, `A` holding a `Mut List<Int>`;
+`show(v: A | B)`, `grow(v: Mut A | Mut B)`), on both backends. ROADMAP §0cf has the repros.
+
+- **Kotlin re-wraps shallowly**: a new union wrapper around the same arm object. Correct and cheap in
+  every case tried, writes included.
+- **Rust deep-copies every narrowing to several arms today**, and the copy is the emitter's, not the
+  language's. The narrowed name is bound by `convert_union(…, own = true)`, which clones each arm into
+  an owned union, and the call then lends the clone: a kept parameter (`Union3<&A, &B, &C>`, each `&A`
+  cloned), an owned local (`match u.clone()`), a borrowed `for` element (the whole union cloned), and an
+  optional (`Option<Union2<&A, &B>>` cloned into `Union2<A, B>`; the earlier note here that optionals
+  cost nothing was wrong).
+- **For `Mut` it is silently wrong**: the write goes to the clone. `if u is Mut A | Mut B { grow(u) }`,
+  the same `when` head, and `if o !is None { grow(o) }` all leave the original unchanged on Rust.
+- **None of those needs a copy.** A kept union is already a union of borrows (`[rs-opt-borrow]`), so the
+  narrowed value re-wraps by moving its references (`Union3::U1(__v_) => Union2::U1(__v_)`, `&mut`s
+  reborrowed); an owned or borrowed union is matched by reference into a union of borrows. That is a
+  Rust spelling fix, under no new language rule.
+- **What does need one, or a design:** a generic `T | S` whose `T` binds a union of several arms at a
+  borrowed position. `[rs-opt-borrow]` keeps such a parameter `&Union2<T, S>`, so the call needs an
+  owned `Union2<Union2<A, B>, C>` to borrow; today it fails rustc E0308 instead. The ways out: clone
+  (correct, slow); instantiate the Rust `T` at the view type `Union2<&A, &B>` where the body only
+  borrows `T`; or stamp such calls in Salvo, so the body is not generic in Rust. Storing the narrowed
+  value somewhere owned copies, as for any borrowed value.
+
+So parts (section 2) and named groups (`eq<Json, Str>`) cost a copy only through a plain generic, once
+the narrowing is fixed.
+
 
 ### 0cf — Open defects in union conversions (found 2026-11-28)
 
-Most are [backend-never-wrong] violations today. DISPATCH_OVER.md section 11.5 (its 6.4, parked)
-designs the conversion fix; the copying the earlier investigation found (DISPATCH_OVER.md sections
-11.8 and 11.9) is gone since commit 880f5daf and the lent form.
+Most are [backend-never-wrong] violations today. §0ch's parked design, 11.5 (its 6.4), designs the
+conversion fix; the copying the earlier investigation found (§0ch, 11.8 and 11.9) is gone since commit
+880f5daf and the lent form.
 
 - **A union collapsed into a non-union fails to compile on both backends.** `fn rr() -> Ok Int | Err
   Int`, then `let e: Int = rr()`, `c = rr()` or `b.add(rr())`: the checker accepts it and the IR passes
@@ -750,7 +1178,7 @@ designs the conversion fix; the copying the earlier investigation found (DISPATC
   keyed by the IR local's name, which two branches may share (`p` in `std.runtime`'s `put_value`
   turned `parker.as_ref()` into `as_mut()`), so the fix wants per-binding identities first.
 - **On Rust, an arm of a dispatched call that leaves a type variable unbound fails rustc** (found
-  2026-12-03, DISPATCH_OVER.md package 3; loud, not wrong). `fn two<T, S>(x: T | S) -> Str` and `t: A
+  2026-12-03, DISPATCH_OVER package 3; loud, not wrong). `fn two<T, S>(x: T | S) -> Str` and `t: A
   | B | Str`: `two(t)` dispatches over the three arms (two bare variable arms take one arm each), and
   the `A` arm's call `two(A)` binds `T = A` and leaves `S` unbound; Kotlin runs, rustc stops at E0283
   "cannot infer type of the type parameter `S`". The checker should either bind an unbound variable of
@@ -5462,7 +5890,7 @@ nor hides this.
 ## Recorded, not scheduled
 
 - **Excluding non-transitive equality by construction** (user, 2026-11-28, from the union
-  dispatch design, now DISPATCH_OVER.md section 11.7): with incompatible provenance tags (`provenance qualifier
+  dispatch design, now §0ch's parked design, 11.7): with incompatible provenance tags (`provenance qualifier
   Ok<T> for T !canbe Err`), equality over a union holding an untagged arm and two incompatible
   tagged arms of one base is not transitive (`eq(ok(1), 1)` and `eq(1, err(1))` are `true`,
   `ok(1)` and `err(1)` unequal), so a `Set<Ok Int | Err Int | Int>` misbehaves. No rule is

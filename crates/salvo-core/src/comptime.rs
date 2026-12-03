@@ -1241,6 +1241,13 @@ impl HoverRecorder<'_> {
                     self.block(b);
                 }
             }
+            // [over-fn-value] The function's name and the `else` block.
+            Expr::OverFn { callee, else_block, .. } => {
+                self.expr(callee);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
+            }
             Expr::While { cond, body, else_block, .. } => {
                 self.expr(cond);
                 self.block(body);

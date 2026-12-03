@@ -932,6 +932,18 @@ impl<'b, 'p> Binder<'b, 'p> {
                     self.block(b);
                 }
             }
+            // [over-fn-value] The lambda it stands for: the callee and the
+            // `else` block, inside a lambda.
+            Expr::OverFn { callee, else_block, .. } => {
+                self.push();
+                self.dynamic += 1;
+                self.expr(callee);
+                if let Some(b) = else_block {
+                    self.block(b);
+                }
+                self.dynamic -= 1;
+                self.pop();
+            }
             Expr::When { binding, subject, branches, .. } => {
                 self.expr(subject);
                 self.push();

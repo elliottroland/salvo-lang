@@ -447,6 +447,7 @@ impl<'p> Walk<'_, '_, 'p> {
             | Expr::Unary { .. }
             | Expr::IncDec { .. }
             | Expr::Lambda { .. }
+            | Expr::OverFn { .. }
             | Expr::While { .. }
             | Expr::DoWhile { .. }
             | Expr::For { .. } => Some(HashSet::new()),

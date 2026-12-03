@@ -605,7 +605,8 @@ const DOCS_ON_A_SHARED_LINE: &[&str] = &[
 ///   the places a root may be one of (`one_of_roots`), an `over` clause
 ///   on one line and broken, in parentheses of the printer's outside
 ///   brackets (`over_clauses`), a named part list on its line
-///   (`over_parts`);
+///   (`over_parts`), a function value carved by `over` as written
+///   (`over_fn_values`);
 /// - the example of `docs/language/Formatting.md` (its first two `salvo`
 ///   fences) formats as the page shows.
 #[test]

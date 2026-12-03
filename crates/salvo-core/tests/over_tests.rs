@@ -103,3 +103,57 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
     assert!(shown.contains("call show(Json)@main") && shown.contains("call show(Str)@main"), "{shown}");
     assert!(shown.contains("unreachable"), "{shown}");
 }
+
+/// [over-fn-value] The typed dump of `f over P` prints the leaves of the
+/// lambda it stands for: what each leaf's call reached, the visible
+/// function where the leaf's arguments do not fit an implicit of the
+/// enclosing fn, and the implicit (a local, so no function's name) where
+/// they do.
+#[test]
+fn a_carved_function_value_reaches_each_leafs_function() {
+    let src = format!(
+        "{JSON}
+fn show(j: Json) [] -> Str {{ return \"json\" }}
+fn show(s: Str) [] -> Str {{ return \"str\" }}
+fn show<T>(x: T) [] -> Str {{ return \"generic\" }}
+fn text(i: Int) [] -> Str {{ return \"i\" }}
+fn text(s: Str) [] -> Str {{ return \"s\" }}
+fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R {{ return g(x) }}
+fn shown(u: Json | Str) [] -> Str {{ return apply(u, show over Json | Str) }}
+fn some(u: Int | Str, ?text: (x: Str) -> Str) [] -> Str {{ return apply(u, text over Int | Str) }}
+"
+    );
+    let out = salvo_testkit::front::check_main(&src);
+    assert!(out.errors().is_empty(), "{:#?}", out.errors());
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let symbols = salvo_core::Symbols::collect(&out.program);
+    let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
+    assert!(dump.contains("show over Json | Str#{over: (Num@main | Txt@main | Nul@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+    let some = &dump[dump.find("fn some").expect("some")..];
+    assert!(some.contains("#{over: (Int) text@main: Str, (Str): Str, else: unreachable}"), "{some}");
+}
+
+/// [over-fn-value] It is not the function passed by name: by name one
+/// function is selected for the slot's whole type (here the whole-union
+/// `eq`), while each leaf of `eq over …` selects its own.
+#[test]
+fn a_carved_function_value_is_not_the_function_by_name() {
+    let src = format!(
+        "{JSON}
+fn alike(a: Json, b: Json) [] -> Bool {{ return true }}
+fn alike(a: Str, b: Str) [] -> Bool {{ return true }}
+fn alike(a: Json | Str, b: Json | Str) [] -> Bool {{ return false }}
+fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool {{ return eq(a, b) }}
+fn by_name(a: Json | Str, b: Json | Str) [] -> Bool {{ return same(a, b, eq = alike) }}
+fn carved(a: Json | Str, b: Json | Str) [] -> Bool {{ return same(a, b, eq = alike over Json | Str else {{ false }}) }}
+"
+    );
+    let out = salvo_testkit::front::check_main(&src);
+    assert!(out.errors().is_empty(), "{:#?}", out.errors());
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let symbols = salvo_core::Symbols::collect(&out.program);
+    let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
+    let carved = &dump[dump.find("fn carved").expect("carved")..];
+    assert!(carved.contains("#{over: (Num@main | Txt@main | Nul@main, Num@main | Txt@main | Nul@main) alike@main: Bool, (Str, Str) alike@main: Bool}"), "{carved}");
+    assert_eq!(out.checked.over_fn_arity.iter().filter(|(k, _)| k.file() == user).map(|(_, n)| *n).collect::<Vec<_>>(), vec![2]);
+}

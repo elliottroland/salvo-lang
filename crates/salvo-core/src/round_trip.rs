@@ -693,14 +693,20 @@ impl<'a, 'p> Writer<'a, 'p> {
             }
         }
         // [call-over-cells] An `over` call: each leaf, what its call called,
-        // and the leaf's type; then the `else` (or the trap).
-        if let Some(plan) = self.checked.over_plans.get(&key).cloned() {
+        // and the leaf's type; then the `else` (or the trap). [over-fn-value]
+        // An `f over P`'s are its lambda's call's.
+        let over = match e {
+            Expr::Over { call, .. } => self.checked.over_plans.get(&key).cloned().map(|p| (p, call.span())),
+            Expr::OverFn { span, .. } => self.checked.over_fn_arity.get(&key).map(|n| *n as usize).and_then(|n| {
+                let inner = self.key(salvo_syntax::desugar::over_fn_over_span(*span, n));
+                self.checked.over_plans.get(&inner).cloned().map(|p| (p, salvo_syntax::desugar::over_fn_call_span(*span, n)))
+            }),
+            _ => None,
+        };
+        if let Some((plan, call_span)) = over {
             let mut leaves = Vec::new();
             for (j, cells) in plan.cells.iter().enumerate() {
-                let at = match e {
-                    Expr::Over { call, .. } => Some(self.key(call.span().in_copy(plan.first as u32 + j as u32))),
-                    _ => None,
-                };
+                let at = Some(self.key(call_span.in_copy(plan.first as u32 + j as u32)));
                 let callee = at.and_then(|k| self.checked.call(k)).and_then(|c| self.callee_text(&c.callee));
                 let result = at.and_then(|k| self.checked.expr_ty.get(&k)).map(|t| t.to_string()).unwrap_or_else(|| "?".to_string());
                 let cell = cells.iter().map(|arms| if arms.len() == 1 { arms[0].to_string() } else { Ty::Union(arms.clone()).to_string() }).collect::<Vec<_>>().join(", ");
