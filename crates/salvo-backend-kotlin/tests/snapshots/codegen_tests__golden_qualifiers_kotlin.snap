@@ -113,6 +113,56 @@ fun<A, B, C, D, E, F> cmp__TupleABCDEF_TupleABCDEF_(a: salvo.Tuple6<A, B, C, D, 
     return cmp__5(a.v5, b.v5)
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun eq__Number_Number_(a: salvo.Union4<Int, Long, Double, Float>, b: salvo.Union4<Int, Long, Double, Float>): Boolean {
+    val eqDiag: Boolean? = (if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U1<*, *, *, *>))) {
+        val a__1_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__2_: Int = ((b as salvo.Union4.U1<*, *, *, *>).value as Int)
+        ((a__1_) == (b__2_))
+    } else if (((a is salvo.Union4.U2<*, *, *, *>) && (b is salvo.Union4.U2<*, *, *, *>))) {
+        val a__3_: Long = ((a as salvo.Union4.U2<*, *, *, *>).value as Long)
+        val b__4_: Long = ((b as salvo.Union4.U2<*, *, *, *>).value as Long)
+        ((a__3_) == (b__4_))
+    } else if (((a is salvo.Union4.U3<*, *, *, *>) && (b is salvo.Union4.U3<*, *, *, *>))) {
+        val a__5_: Double = ((a as salvo.Union4.U3<*, *, *, *>).value as Double)
+        val b__6_: Double = ((b as salvo.Union4.U3<*, *, *, *>).value as Double)
+        ((a__5_) == (b__6_))
+    } else if (((a is salvo.Union4.U4<*, *, *, *>) && (b is salvo.Union4.U4<*, *, *, *>))) {
+        val a__7_: Float = ((a as salvo.Union4.U4<*, *, *, *>).value as Float)
+        val b__8_: Float = ((b as salvo.Union4.U4<*, *, *, *>).value as Float)
+        ((a__7_) == (b__8_))
+    } else {
+        null
+    })
+    if (!((eqDiag == null))) {
+        val eqDiag__9_: Boolean = eqDiag!!
+        return eqDiag__9_
+    }
+    return if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U3<*, *, *, *>))) {
+        val a__10_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__11_: Double = ((b as salvo.Union4.U3<*, *, *, *>).value as Double)
+        return ((a__10_).toDouble() == b__11_)
+    } else if (((a is salvo.Union4.U2<*, *, *, *>) && (b is salvo.Union4.U3<*, *, *, *>))) {
+        val a__12_: Long = ((a as salvo.Union4.U2<*, *, *, *>).value as Long)
+        val b__13_: Double = ((b as salvo.Union4.U3<*, *, *, *>).value as Double)
+        return ((a__12_).toDouble() == b__13_)
+    } else if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U4<*, *, *, *>))) {
+        val a__14_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__15_: Float = ((b as salvo.Union4.U4<*, *, *, *>).value as Float)
+        return ((a__14_).toFloat() == b__15_)
+    } else if (((a is salvo.Union4.U2<*, *, *, *>) && (b is salvo.Union4.U4<*, *, *, *>))) {
+        val a__16_: Long = ((a as salvo.Union4.U2<*, *, *, *>).value as Long)
+        val b__17_: Float = ((b as salvo.Union4.U4<*, *, *, *>).value as Float)
+        return ((a__16_).toFloat() == b__17_)
+    } else if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U2<*, *, *, *>))) {
+        val a__18_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__19_: Long = ((b as salvo.Union4.U2<*, *, *, *>).value as Long)
+        return ((a__18_).toLong() == b__19_)
+    } else {
+        return salvo.std.core.basic.eq__Number_Number_(b, a)
+    }
+}
+
 
 // ===== std/core/checked.kt =====
 package salvo.std.core.checked
@@ -912,6 +962,21 @@ fun<T> Err(value: T): T {
     return value
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun<T, E> eq(a: salvo.Union2<T, E>, b: salvo.Union2<T, E>, eq: (T, T) -> Boolean, eq__1: (E, E) -> Boolean): Boolean {
+    return (if (((a is salvo.Union2.U1<*, *>) && (b is salvo.Union2.U1<*, *>))) {
+        val a__1_: T = ((a as salvo.Union2.U1<*, *>).value as T)
+        val b__2_: T = ((b as salvo.Union2.U1<*, *>).value as T)
+        eq(a__1_, b__2_)
+    } else if (((a is salvo.Union2.U2<*, *>) && (b is salvo.Union2.U2<*, *>))) {
+        val a__3_: E = ((a as salvo.Union2.U2<*, *>).value as E)
+        val b__4_: E = ((b as salvo.Union2.U2<*, *>).value as E)
+        eq__1(a__3_, b__4_)
+    } else {
+        false
+    })
+}
+
 fun<E> errs(first: E): List<E> {
     return salvo.std.core.list.List__T_TArray_(first, mutableListOf<E>())
 }
@@ -935,7 +1000,7 @@ fun<A, B, E> both(a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, copy
                     return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(b__3_))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:197:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:205:13"))
                 }
             }
         }
@@ -951,12 +1016,12 @@ fun<A, B, E> both(a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, copy
                     return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:207:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:215:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:195:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:203:5"))
         }
     }
 }
@@ -976,7 +1041,7 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: salvo.Union2<A, List<E>>, b: salvo.Union2<B
                     return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(b__3_))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:238:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:246:13"))
                 }
             }
         }
@@ -992,12 +1057,12 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: salvo.Union2<A, List<E>>, b: salvo.Union2<B
                     return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Errs(salvo.std.core.result.joined(a__4_, b__6_, copy)))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:248:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:256:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:236:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:244:5"))
         }
     }
 }
@@ -1013,7 +1078,7 @@ fun<X> joined(a: List<X>, b: List<X>, copy: (X) -> X): List<X> {
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return errors
     }
-    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std.core.result:275:5"))
+    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std.core.result:283:5"))
 }
 
 
@@ -1385,6 +1450,40 @@ class Union2Codec<T1, T2>(private val c1: WireCodec<T1>, private val c2: WireCod
     override fun dec(inp: WireIn): Union2<T1, T2> = when (inp.u8()) {
             0 -> Union2.U1(c1.dec(inp))
             1 -> Union2.U2(c2.dec(inp))
+            else -> throw WireError()
+        }
+}
+
+// ===== unions/Union4.kt =====
+// Generated by the Salvo compiler: sealed wrappers for union types.
+package salvo
+
+sealed interface Union4<out T1, out T2, out T3, out T4> {
+    val value: Any?
+    data class U1<out T1, out T2, out T3, out T4>(override val value: T1) : Union4<T1, T2, T3, T4>
+    data class U2<out T1, out T2, out T3, out T4>(override val value: T2) : Union4<T1, T2, T3, T4>
+    data class U3<out T1, out T2, out T3, out T4>(override val value: T3) : Union4<T1, T2, T3, T4>
+    data class U4<out T1, out T2, out T3, out T4>(override val value: T4) : Union4<T1, T2, T3, T4>
+}
+
+// ===== unions/Union4Codec.kt =====
+// Generated by the Salvo compiler: the codec of `Union4` [kt-wire].
+package salvo
+
+class Union4Codec<T1, T2, T3, T4>(private val c1: WireCodec<T1>, private val c2: WireCodec<T2>, private val c3: WireCodec<T3>, private val c4: WireCodec<T4>) : WireCodec<Union4<T1, T2, T3, T4>> {
+    override fun enc(v: Union4<T1, T2, T3, T4>, out: WireOut) {
+        when (v) {
+            is Union4.U1 -> { out.u8(0); c1.enc(v.value, out) }
+            is Union4.U2 -> { out.u8(1); c2.enc(v.value, out) }
+            is Union4.U3 -> { out.u8(2); c3.enc(v.value, out) }
+            is Union4.U4 -> { out.u8(3); c4.enc(v.value, out) }
+        }
+    }
+    override fun dec(inp: WireIn): Union4<T1, T2, T3, T4> = when (inp.u8()) {
+            0 -> Union4.U1(c1.dec(inp))
+            1 -> Union4.U2(c2.dec(inp))
+            2 -> Union4.U3(c3.dec(inp))
+            3 -> Union4.U4(c4.dec(inp))
             else -> throw WireError()
         }
 }

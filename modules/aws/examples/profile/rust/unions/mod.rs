@@ -3,3 +3,5 @@ mod union2;
 pub use union2::*;
 mod union3;
 pub use union3::*;
+mod union4;
+pub use union4::*;

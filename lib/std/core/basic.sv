@@ -64,7 +64,22 @@ export intrinsic type Any
 export intrinsic type Never
 
 // Any of the four numeric types.
-export type Number = Int | Long | Double | Float
+export type Number = Int | Long | Double | Float {
+    fn eq(a: Number, b: Number) -> Bool => a, b {
+        let eq_diag = eq(a, b) over * else { None }
+        if eq_diag !is None {
+            return eq_diag
+        }
+        when {
+            a is Int && b is Double { return a.to_double() == b }
+            a is Long && b is Double { return a.to_double() == b }
+            a is Int && b is Float { return a.to_float() == b }
+            a is Long && b is Float { return a.to_float() == b }
+            a is Int && b is Long { return a == b }
+            else { return eq(b, a) }
+        }
+    }
+}
 
 // Converts a number to an `Int`. This and [to_long], [to_double] and
 // [to_float] are the explicit conversions the operators ask for where they

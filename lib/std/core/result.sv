@@ -137,6 +137,14 @@ export fn Err<T canbe linear>(value: T) [] -> +Err T => !value {
     return value
 }
 
+export fn eq<T, E>(a: Ok T | Err E, b: Ok T | Err E, ?eq: (T, T) -> Bool, ?eq: (E, E) -> Bool) -> Bool => a, b {
+    return when {
+        a is Ok && b is Ok { eq(a, b) }
+        a is Err && b is Err { eq(a, b) }
+        else { false }
+    }
+}
+
 // The failure arm of an accumulating outcome: `Errs NonEmpty List<E>` holds
 // every error found, at least one, in the order they were found. Made by
 // [errs] or [Errs].

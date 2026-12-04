@@ -108,3 +108,53 @@ fun<A, B, C, D, E, F> cmp__TupleABCDEF_TupleABCDEF_(a: salvo.Tuple6<A, B, C, D, 
     return cmp__5(a.v5, b.v5)
 }
 
+@Suppress("UNCHECKED_CAST", "USELESS_CAST", "UNNECESSARY_SAFE_CALL")
+fun eq__Number_Number_(a: salvo.Union4<Int, Long, Double, Float>, b: salvo.Union4<Int, Long, Double, Float>): Boolean {
+    val eqDiag: Boolean? = (if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U1<*, *, *, *>))) {
+        val a__1_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__2_: Int = ((b as salvo.Union4.U1<*, *, *, *>).value as Int)
+        ((a__1_) == (b__2_))
+    } else if (((a is salvo.Union4.U2<*, *, *, *>) && (b is salvo.Union4.U2<*, *, *, *>))) {
+        val a__3_: Long = ((a as salvo.Union4.U2<*, *, *, *>).value as Long)
+        val b__4_: Long = ((b as salvo.Union4.U2<*, *, *, *>).value as Long)
+        ((a__3_) == (b__4_))
+    } else if (((a is salvo.Union4.U3<*, *, *, *>) && (b is salvo.Union4.U3<*, *, *, *>))) {
+        val a__5_: Double = ((a as salvo.Union4.U3<*, *, *, *>).value as Double)
+        val b__6_: Double = ((b as salvo.Union4.U3<*, *, *, *>).value as Double)
+        ((a__5_) == (b__6_))
+    } else if (((a is salvo.Union4.U4<*, *, *, *>) && (b is salvo.Union4.U4<*, *, *, *>))) {
+        val a__7_: Float = ((a as salvo.Union4.U4<*, *, *, *>).value as Float)
+        val b__8_: Float = ((b as salvo.Union4.U4<*, *, *, *>).value as Float)
+        ((a__7_) == (b__8_))
+    } else {
+        null
+    })
+    if (!((eqDiag == null))) {
+        val eqDiag__9_: Boolean = eqDiag!!
+        return eqDiag__9_
+    }
+    return if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U3<*, *, *, *>))) {
+        val a__10_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__11_: Double = ((b as salvo.Union4.U3<*, *, *, *>).value as Double)
+        return ((a__10_).toDouble() == b__11_)
+    } else if (((a is salvo.Union4.U2<*, *, *, *>) && (b is salvo.Union4.U3<*, *, *, *>))) {
+        val a__12_: Long = ((a as salvo.Union4.U2<*, *, *, *>).value as Long)
+        val b__13_: Double = ((b as salvo.Union4.U3<*, *, *, *>).value as Double)
+        return ((a__12_).toDouble() == b__13_)
+    } else if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U4<*, *, *, *>))) {
+        val a__14_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__15_: Float = ((b as salvo.Union4.U4<*, *, *, *>).value as Float)
+        return ((a__14_).toFloat() == b__15_)
+    } else if (((a is salvo.Union4.U2<*, *, *, *>) && (b is salvo.Union4.U4<*, *, *, *>))) {
+        val a__16_: Long = ((a as salvo.Union4.U2<*, *, *, *>).value as Long)
+        val b__17_: Float = ((b as salvo.Union4.U4<*, *, *, *>).value as Float)
+        return ((a__16_).toFloat() == b__17_)
+    } else if (((a is salvo.Union4.U1<*, *, *, *>) && (b is salvo.Union4.U2<*, *, *, *>))) {
+        val a__18_: Int = ((a as salvo.Union4.U1<*, *, *, *>).value as Int)
+        val b__19_: Long = ((b as salvo.Union4.U2<*, *, *, *>).value as Long)
+        return ((a__18_).toLong() == b__19_)
+    } else {
+        return salvo.std.core.basic.eq__Number_Number_(b, a)
+    }
+}
+
