@@ -1,0 +1,152 @@
+// Pins of today's union conversion and dispatch behaviour, before the
+// declared-tags work changes it: each outcome below is what the checker
+// does now, not what it should do. A later change that moves one of them
+// rewrites the case with the change.
+
+//--- bare_value_into_a_tagged_union
+// [qual-arm-infer] A bare value is not given an arm at a call argument, an
+// annotated `let` or a typed-local assignment.
+fn takes_r(r: Ok Int | Err Str) [] -> Int { return 1 }
+
+fn at_a_call() [] -> Int {
+    //~ error[call-resolve:no-overload]
+    return takes_r(3)
+}
+
+fn at_a_let_and_an_assignment() [] -> None {
+    //~ error[var-let-infer:annotation-mismatch]
+    let _r: Ok Int | Err Str = 3
+    let _s: Ok Int | Err Str = err("x")
+    //~ error[var-no-widen:assign-mismatch]
+    _s = 4
+    //~ type[Ok Int | Err Str]
+    type?(_r)
+    //~ type[Ok Int | Err Str]
+    type?(_s)
+}
+
+//--- a_tag_over_the_same_tag
+// [qual-arm-infer] A provenance qualifier is a flat sorted list:
+// `ok(ok(1))` is an `Ok Int`.
+fn nested() [] -> None {
+    let _o = ok(ok(1))
+    //~ type[Ok Int]
+    type?(_o)
+}
+
+//--- over_a_tagged_union
+// [call-over] A union under a provenance qualifier is no subject.
+fn g(e: Str) [] -> Int { return 1 }
+fn g(e: Bool) [] -> Int { return 2 }
+
+fn carve(e: Err (Str | Bool)) [] -> Int {
+    //~ error[call-over:no-subjects]
+    return g(e) over Str | Bool
+}
+
+//--- a_union_into_a_non_union
+// [ir-coerce] [call-union-arms] A union collapsed into a non-union is
+// accepted at an annotated `let`, a typed-local assignment and a generic
+// argument (nothing converts it); a call whose parameter is the plain
+// `Int` dispatches over the arms. The assigned local reads at the union's
+// type afterwards, and a call then cannot tell its two `Int` arms apart.
+fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn takes(n: Int) [] -> Int { return n }
+
+fn collapses() [] -> Int {
+    let n: Int = read()
+    //~ type[Int]
+    type?(n)
+    let _c: Int = 0
+    _c = read()
+    //~ type[Ok Int | Err Int]
+    type?(_c)
+    let b = Mut List<Int>()
+    b.add(read())
+    return takes(read()) + n
+}
+
+fn the_assigned_local_reads_at_the_union() [use] -> None {
+    use StdConsole
+    let c: Int = 0
+    c = read()
+    //~ error[type-union:ambiguous-arm]
+    println(c)
+}
+
+//--- a_rewrap_across_tags_and_a_claim_arm
+// [ir-coerce] A union re-wrapped into one whose tags are in another order is
+// accepted, and a narrowed `NonEmpty Str` is accepted into a union with a
+// `NonEmpty Str` arm (the run data shows which arms they enter).
+fn y_of(b: Bool) [] -> Ok Int | Str {
+    if b { return ok(1) }
+    return "s"
+}
+
+fn rewrap() [] -> None {
+    let y = y_of(true)
+    let _x: Err Int | Ok Int | Str = y
+}
+
+fn claim(s: Str) [] -> None {
+    if s is NonEmpty {
+        let _u: NonEmpty Str | Str = s
+    }
+}
+
+//--- every_kind_of_automatic_dispatch
+// [call-union-arms] [op-safe-nav] [expr-safe-pipe] [interp-to-str] Each kind
+// of per-arm dispatch the checker does on its own today: a call, a field
+// read, an operator, a `?.` and a `?>` link, an interpolated union, an
+// implicit fill, and an interpolation and a `println` of a union whose arms
+// one `to_str(Int)` takes. A fn value over such a union is refused.
+struct A { x: Int }
+struct B { x: Int }
+
+fn f(a: A) [] -> Int { return 1 }
+fn f(b: B) [] -> Int { return 2 }
+fn shout(a: A) [] -> Str { return "a" }
+fn shout(b: B) [] -> Str { return "b" }
+fn show(a: A) [] -> Str { return "A" }
+fn show(b: B) [] -> Str { return "B" }
+fn show(n: Int) [] -> Str { return "int ${n}" }
+fn label<T>(v: T, ?show: (T) -> Str) [] -> Str { return show(v) }
+fn to_str(a: A) [] -> Str { return "A${a.x}" }
+fn to_str(b: B) [] -> Str { return "B${b.x}" }
+fn read(n: Int) [] -> Ok Int | Err Int {
+    if n > 0 { return ok(n) }
+    return err(n)
+}
+fn pick(b: Bool) [] -> Str | Int {
+    if b { return "s" }
+    return 3
+}
+
+fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
+    use StdConsole
+    let _i = f(u)
+    //~ type[Int]
+    type?(_i)
+    let _x = u.x
+    //~ type[Int]
+    type?(_x)
+    let _s = l + 1
+    //~ type[Int | Long]
+    type?(_s)
+    let _t = m?.shout()
+    //~ type[Str?]
+    type?(_t)
+    let _w = m ?> shout(_)
+    //~ type[Str?]
+    type?(_w)
+    let _text = "${u}"
+    let _shown = label(u)
+    let r = read(5)
+    let _fit = "${r}"
+    let xs: List<Str | Int> = List(pick(true), pick(false))
+    let _list = "${xs}"
+    println(r)
+    let rs: List<Ok Int | Err Int> = List(read(1), read(-2))
+    //~ error[fn-value-select:no-fit]
+    let _m = rs.map(show)
+}

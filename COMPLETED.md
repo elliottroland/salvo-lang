@@ -163,6 +163,70 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-04 — Pin union conversion and dispatch before the declared-tags work (UNION_TAGS.md package 0; [ir-coerce] [call-union-arms] [qual-arm-infer] [call-over])
+
+**What was built** (UNION_TAGS.md, approved by the user, package 0: baseline and measurements, no
+behaviour change). Tests that pin what the checker, the IR and both emitters do today with union
+conversions and per-arm dispatch, the outcome pinned being today's, not the desired one; a permanent
+site map for conversions; a permanent-until-package-4d set of `?.`/`?>` link keys; and transitional
+listing hooks, whose output is the per-kind counts the user approves packages 4b, 4c and 4e on.
+
+- **The pins.** Check data `check/conversions/baseline.sv` (a new area): a bare `3` into `Ok Int | Err
+  Str` is `call-resolve:no-overload` at a call, `var-let-infer:annotation-mismatch` at an annotated
+  `let` and `var-no-widen:assign-mismatch` at an assignment; `ok(ok(1))` is `Ok Int`; `g(e) over Str |
+  Bool` with `e: Err (Str | Bool)` is `call-over:no-subjects`; `let n: Int = read()` (with `read() -> Ok
+  Int | Err Int`), `c = read()` and `b.add(read())` are accepted, `c` then reads at the union's type and
+  `println(c)` is `type-union:ambiguous-arm`, and `takes(read())` with `takes(Int)` dispatches per arm;
+  each automatic dispatch kind is accepted (a call, a field read, an operator on `Int | Long`, `?.`, `?>`,
+  an interpolated union, an implicit `?show` fill, `"${r}"` and `println(r)` of an `r: Ok Int | Err Int`
+  with only `to_str(Int)`, `"${xs}"` of `List<Str | Int>`), and `rs.map(show)` over `List<Ok Int | Err Int>`
+  with `show(Int)` is `fn-value-select:no-fit`. Run data `run/unions/baseline.sv` (a new area): every
+  dispatch kind runs arm by arm on both backends, the re-wrap of `Ok Int | Str` into `Err Int | Ok Int |
+  Str` traps `unreachable union arm` on both, and a narrowed `NonEmpty Str` enters the `Str` arm of
+  `NonEmpty Str | Str`. Emit data `emit/unions/baseline.sv` for each backend pins the emitted text of
+  the three ROADMAP 0cf repros, and `golden_tests.rs`'s `union_conversions_lower_as_before_the_tags_work`
+  pins their IR (`let e: Int = call rr@main()`, `rewrap[Int | Str -> Err Int | Ok Int | Str]`,
+  `make_union[NonEmpty Str | Str]#1`).
+- **`Checker::site_of` and `CoerceSite`** (check.rs): `maybe_coerce` and `coerce_repr` take the position
+  a value is converted at (argument, handler construction, send payload, typed local, return, field,
+  element, default, annotated `let`, join, expression, re-typing), read from a map keyed by the file-aware node
+  key and written by the path that checks the value (`note_site`; the four argument paths before they
+  type an argument (`select_among_typed`, with `arg_site` telling a send's payload apart, and the
+  handler construction) and again at their selected pairing; arguments that arrive typed (an
+  operator's, a `for`'s) are named only at the pairing, `Stmt::Assign` and tuple assignment, `return`, an annotated `let`, a struct-literal field, `check_default`
+  and `check_retype_expr`; a re-typing entry is not overwritten by the argument path). The three direct
+  `coerce_repr` callers pass theirs; `dispatch_try` copies a node's entry to its copies. Nothing reads
+  the site yet beyond passing it on: package 4a does.
+- **`Checker::link_keys`**: the node of each lowered `?.` and `?>` link, recorded in `check_when` where
+  the `when`'s origin is known (a two-arm `?.` and every `?>` included), the gate packages 4b and 4c use.
+- **The listing** (`salvo-core/src/ut_list.rs`, transitional): with `SALVO_UT_LIST=<path>` the checker
+  appends a tab-separated record per site; unset, nothing is computed. Widenings of a union into a larger
+  one (`add-none` on its own line) and arm-wise fits at the four selected pairings and typed-place
+  assignment; arm-wise fits at the capture, send-capture and fn-value-result fits, the fn-value
+  contract check and every call line of `arg_fits_fn_value` (each with its own kind); every dispatch
+  attempt at the exits of `check_dispatching` (`ok`, `unresolved`, `no-field`, `order`, `several`,
+  `own-refusal`) and at both `arm_dispatch_fill` callers (`fill`, `fill-in-interp`, `interp`), with the
+  call kind, operand index and arm count; at the end of `check_program` the dispatches the checked tables
+  keep (`call_arms`, `ImplicitArg::Arms`) are listed too (`final … kept`), so a successful attempt an
+  overload probe made and dropped is told from a kept one (the post-processor, `notes/UT-0-list.py`,
+  reports an `ok` attempt with no `final` record at its site as `ok-dropped`). A failed attempt is often a probe's as well (a lead
+  candidate typing `get(d, i) + 1` against the partial `get` before the total one wins). A fresh nextest and `salvo analyze` over std, `modules/aws`
+  and every example wrote `notes/UT-0-widenings.txt` (47 records), `notes/UT-0-collapses.txt` (6, all
+  from the pins) and `notes/UT-0-dispatch.txt` (213); every run-data and check program mentioning
+  `call-union-arms` has a record, and the 11 annotations of a failed dispatch each match a failed attempt.
+
+**What fell out of building it.** Arm-wise fits are rarer than the plan feared: outside the pins
+nothing in the corpus fits a non-union arm by arm at a pairing, an own implicit or a fn value, because
+a concrete parameter refuses the union (`call-resolve:no-overload`) and the call is then dispatched;
+only a generic parameter bound by another argument (`b.add(read())`, `T = Int`) and a typed-local
+assignment let one through. std itself dispatches nothing automatically and widens only in two doc
+examples. Generated code is byte-identical (every example and `modules/aws` example recompiled with no
+diff); 860 tests, the 2 new ones the golden IR pin and the `conversions` area.
+
+**Measured** (the machine loaded, load averages 110 to 170): a fresh `cargo nextest run` with the
+listing on, 860/860 in 373s (6m47 wall with the build), the run-data test 260s of it; warm runs with
+the listing on 271s and 477s; `.rcgu.o` count 2809 before and after.
+
 ### 2026-12-03 — Pass a function carved by `over` as an argument, and retire DISPATCH_OVER.md (DISPATCH_OVER package 10; [over-fn-value])
 
 **What was decided** (the user, 2026-12-02, DISPATCH_OVER section 6 and decision 6, the answers Q1 to Q7
@@ -59679,7 +59743,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 858 under `cargo nextest` on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 860 under `cargo nextest` on 2026-12-04, after UNION_TAGS package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

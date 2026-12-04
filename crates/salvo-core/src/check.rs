@@ -533,6 +533,66 @@ pub struct Convert {
     pub steps: Vec<ConvertStep>,
 }
 
+/// [ir-coerce] The position a value is converted at: what the statement or
+/// call path that checks the value says it is (`Checker::site_of`), read by
+/// the coercion for the value's node. A node no path names is an
+/// `Expression`, or a `Join` for a branch's tail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CoerceSite {
+    /// A call's argument at the selected pairing.
+    Argument,
+    /// A handler construction's argument.
+    HandlerConstruction,
+    /// An actor send's payload argument.
+    SendPayload,
+    /// A value assigned to a typed local (`x = v`, a step's write-back).
+    TypedLocal,
+    /// A function's or a lambda's returned value.
+    Return,
+    /// A struct literal's field value, or a value assigned to a field.
+    Field,
+    /// A value assigned to an element (`xs[i] = v`).
+    Element,
+    /// A `= default` of a field, a parameter or a handler's state.
+    Default,
+    /// The value of an annotated `let`.
+    AnnotatedLet,
+    /// A branch's tail joined into the branches' union.
+    Join,
+    /// Any other expression with an expected type.
+    Expression,
+    /// The subject of a re-typing.
+    Retype,
+}
+
+impl CoerceSite {
+    /// The position of a value assigned to `place`.
+    fn of_place(place: &Expr) -> CoerceSite {
+        match place {
+            Expr::Ident(_) => CoerceSite::TypedLocal,
+            Expr::Index { .. } => CoerceSite::Element,
+            _ => CoerceSite::Field,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            CoerceSite::Argument => "argument",
+            CoerceSite::HandlerConstruction => "handler-construction",
+            CoerceSite::SendPayload => "send-payload",
+            CoerceSite::TypedLocal => "typed-local",
+            CoerceSite::Return => "return",
+            CoerceSite::Field => "field",
+            CoerceSite::Element => "element",
+            CoerceSite::Default => "default",
+            CoerceSite::AnnotatedLet => "annotated-let",
+            CoerceSite::Join => "join",
+            CoerceSite::Expression => "expression",
+            CoerceSite::Retype => "re-typing",
+        }
+    }
+}
+
 /// One representation change of a [`Convert`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConvertStep {
@@ -2605,6 +2665,7 @@ pub fn check_program<'p>(
     let mut out = check_program_walk(program, resolution, symbols, None, None);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
+    ut_list_final(program, &out);
     out
 }
 
@@ -2623,7 +2684,51 @@ pub fn check_program_cached<'p>(
     let mut out = check_program_walk(program, resolution, symbols, Some(check_cache), annotations);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
+    ut_list_final(program, &out);
     out
+}
+
+/// The transitional listing (`ut_list`) of the dispatches a program's
+/// checked tables keep: what a listed dispatch attempt that ended well left
+/// behind, as opposed to one an overload probe made and dropped.
+fn ut_list_final(program: &Program, out: &Checked) {
+    if !crate::ut_list::enabled() {
+        return;
+    }
+    let at = |key: &Key| {
+        let source = program.files.get(key.file())?;
+        let (line, col) = salvo_syntax::span::line_col(&source.content, key.span.start);
+        let text = source.content.lines().nth(line as usize - 1).unwrap_or("").trim().replace('\t', " ");
+        Some(crate::ut_list::At { file: source.name.clone(), line, col, copy: key.span.copy != 0, stamped: key.span.expn != 0, text })
+    };
+    fn fills<'a>(args: &'a [ImplicitArg], found: &mut Vec<(&'a str, usize)>) {
+        for a in args {
+            match a {
+                ImplicitArg::Arms { name, arms, .. } => {
+                    found.push((name, arms.len()));
+                    for (_, arm) in arms {
+                        fills(std::slice::from_ref(arm), found);
+                    }
+                }
+                ImplicitArg::Resolved { nested, .. } | ImplicitArg::Member { nested, .. } => fills(nested, found),
+                _ => {}
+            }
+        }
+    }
+    for (key, arms) in out.call_arms.iter() {
+        if let Some(at) = at(key) {
+            crate::ut_list::record("final", &at, "call-arms", arms.operand as usize, arms.arms as usize, "kept", "");
+        }
+    }
+    for (key, args) in out.implicit_args.iter() {
+        let mut found = Vec::new();
+        fills(args, &mut found);
+        if let Some(at) = at(key).filter(|_| !found.is_empty()) {
+            for (name, arms) in found {
+                crate::ut_list::record("final", &at, "fill-arms", 0, arms, "kept", name);
+            }
+        }
+    }
 }
 
 /// [deduce-std-explicit] In a `std = true` tree, every exported bodied `fn`
@@ -5023,6 +5128,25 @@ struct Checker<'p, 'r> {
     /// node is not dispatched again (two union operands are not tried in
     /// combination).
     no_dispatch: HashSet<Span>,
+    /// [ir-coerce] The position each value is converted at, by its node:
+    /// written by the statement or call path before (or as) it coerces the
+    /// value, read and never consumed by the coercion. A dispatch's copies
+    /// of a node take the node's entry.
+    site_of: HashMap<Key, CoerceSite>,
+    /// [ir-coerce] The position the arguments a selection types are at:
+    /// `Argument`, or `SendPayload` while a send's member is selected.
+    arg_site: CoerceSite,
+    /// [op-safe-nav] [expr-safe-pipe] The links of the lowered `?.` and `?>`
+    /// expressions, by the link's node (a call or a field read that is the
+    /// kept branch's one statement): `"link-?."` or `"link-?>"`.
+    link_keys: HashMap<Key, &'static str>,
+    /// How many interpolations (or `assert!` subject texts) are being
+    /// checked around the current node: read by the transitional listing
+    /// only (`ut_list`).
+    ut_interp: u32,
+    /// The node a `to_str` probe of an interpolation is for, while the
+    /// probe runs: read by the transitional listing only (`ut_list`).
+    ut_probe: Option<Span>,
     /// [call-over-cells] The arms each hole test of an `over` expansion being
     /// checked selects, by the test's node.
     over_holes: HashMap<Key, Vec<Ty>>,
@@ -5489,6 +5613,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             for_site: None,
             nav_site: None,
             no_dispatch: HashSet::new(),
+            site_of: HashMap::new(),
+            arg_site: CoerceSite::Argument,
+            link_keys: HashMap::new(),
+            ut_interp: 0,
+            ut_probe: None,
             over_holes: HashMap::new(),
             over_fn_lambdas: HashMap::new(),
             refusals: Vec::new(),
@@ -10221,7 +10350,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // A binder's fill is an identity a container carries
                     // [cmp-carry], which a dispatching lambda is not.
                     if !imp.binder && matches!(why, ImplicitMiss::Unknown | ImplicitMiss::NearMiss(_)) {
-                        match self.arm_dispatch_fill(&imp.name, callee, &want, subst, span) {
+                        let filled = self.arm_dispatch_fill(&imp.name, callee, &want, subst, span);
+                        self.ut_fill(span, if self.ut_interp > 0 { "fill-in-interp" } else { "fill" }, &imp.name, &want, &filled);
+                        match filled {
                             Ok(arg) => return Some((arg, None)),
                             Err(ArmsMiss::Missing(missing)) => {
                                 self.report_arms_unresolved(&imp.name, &want, &missing, span);
@@ -10412,6 +10543,22 @@ impl<'p, 'r> Checker<'p, 'r> {
         let some_resolve = fills.iter().any(|(a, _)| !a.is_none_ty());
         let only_none = missing.iter().all(|a| a.is_none_ty());
         Err(if some_resolve && !only_none { ArmsMiss::Missing(missing) } else { ArmsMiss::Silent })
+    }
+
+    /// The transitional listing (`ut_list`) of one per-arm fill: an implicit
+    /// (inside an interpolation's chain or not) or an interpolated part's
+    /// text, the arms of its parameter, and how it ended.
+    fn ut_fill(&self, span: Span, kind: &str, name: &str, want: &Ty, filled: &Result<ImplicitArg, ArmsMiss>) {
+        let Some(at) = self.ut_at(span) else { return };
+        let Some(arms) = Self::dispatch_arms_of(want) else { return };
+        let outcome = match filled {
+            Ok(_) => "ok",
+            Err(ArmsMiss::Missing(_)) => "unresolved",
+            Err(ArmsMiss::Reported) => "reported",
+            Err(ArmsMiss::Silent) => "silent",
+        };
+        let detail = format!("{name}: {want}");
+        crate::ut_list::record("dispatch", &at, kind, 0, arms.len(), outcome, &detail);
     }
 
     /// [call-union-arms] The refusal of a dispatched implicit or text form
@@ -11285,6 +11432,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let (Ty::Fn { ret: own, .. }, Ty::Fn { ret: wanted, .. }) = (value.strip_quals(), want.strip_quals()) else { return None };
+        Self::ut_fit(self.ut_at(at).as_ref(), "fn-value-result", 0, own, wanted);
         let own: Ty = if answers_slotted_var_bare(decl) { own.strip_top_proj() } else { (**own).clone() };
         if !wanted.is_wrapper_union() || own == **wanted || ty_mentions_unknown(&own) || crate::types::mentions_var(&own) {
             return None;
@@ -11292,7 +11440,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let key = self.key(at);
         let saved = self.out.converts.remove(&key);
         let errors = self.out.errors.len();
-        self.coerce_repr(at, &own, &own, wanted);
+        self.coerce_repr(at, &own, &own, wanted, CoerceSite::Return);
         let failed = self.out.errors.len() > errors;
         self.out.errors.truncate(errors);
         let found = self.out.converts.remove(&key);
@@ -15111,6 +15259,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let expected = param_tys
                     .get(i)
                     .filter(|t| over::lambda_like(a) && !ty_mentions_vars(t, &own_generics));
+                self.note_site(a.span(), CoerceSite::HandlerConstruction);
                 self.check_expr(a, expected)
             })
             .collect();
@@ -15196,7 +15345,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             let sp = substitute_vars(p, &subst, &generic_set);
             let logical = logical.clone();
             let repr = self.repr_of(arg, &logical);
-            self.maybe_coerce(arg.span(), &logical, &repr, &sp);
+            let site = self.note_site(arg.span(), CoerceSite::HandlerConstruction);
+            self.ut_pairing(arg.span(), i, &logical, &sp, site);
+            self.maybe_coerce(arg.span(), &logical, &repr, &sp, site);
             // A constructor argument has to *fit* its parameter, exactly as a
             // call's argument does — a handler has no overload set, so nothing
             // else was reporting it and a claim the parameter demands
@@ -17384,9 +17535,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // borrow or a qualifier on it does not stand in the way of a
         // `to_str` of the base type (the call ranks the exact one).
         let ty = &ty.strip_quals().clone();
+        let at = self.ut_probe.and_then(|s| self.ut_at(s));
         let fits = |p: &ImplicitParam| {
             matches!(p.ty.strip_quals(), Ty::Fn { params, .. }
-                if params.len() == 1 && Self::arg_fits_fn_value(ty, &params[0]))
+                if params.len() == 1 && Self::arg_fits_fn_value_at(at.as_ref(), "interp-own-implicit", 0, ty, &params[0]))
         };
         if !matches!(self.pick_own_implicit("to_str", &fits), Ok(None)) {
             return true;
@@ -17412,9 +17564,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let span = expr.span();
         let key = self.key(span).synthetic(Key::INTERP_TEXT);
         let at = span.at(span.end, span.end);
+        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| {
             matches!(p.ty.strip_quals(), Ty::Fn { params, .. }
-                if params.len() == 1 && Self::arg_fits_fn_value(ty, &params[0]))
+                if params.len() == 1 && Self::arg_fits_fn_value_at(listed.as_ref(), "interp-own-implicit", 0, ty, &params[0]))
         };
         let site = ForSite { at, key, loc: span, call: format!("to_str({ty})"), subject: ty.clone(), interp: true };
         match self.pick_own_implicit("to_str", &fits) {
@@ -17471,6 +17624,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn check_interpolable(&mut self, expr: &'p Expr, ty: &Ty) {
+        self.ut_interp += 1;
+        let probe = self.ut_probe.replace(expr.span());
+        self.check_interpolable_part(expr, ty);
+        self.ut_probe = probe;
+        self.ut_interp -= 1;
+    }
+
+    fn check_interpolable_part(&mut self, expr: &'p Expr, ty: &Ty) {
         if ty.is_unknown() || matches!(ty, Ty::Never) {
             return;
         }
@@ -17481,7 +17642,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let want = Ty::Fn { params: vec![ty.clone()], ret: Box::new(Ty::named("Str")), contract: None, effects: Vec::new() };
         if !self.interp_has_text(ty) && Self::dispatch_arms_of(&want).is_some() {
             let span = expr.span();
-            match self.arm_dispatch_fill("to_str", "to_str", &want, &HashMap::new(), span) {
+            let filled = self.arm_dispatch_fill("to_str", "to_str", &want, &HashMap::new(), span);
+            self.ut_fill(span, "interp", "to_str", &want, &filled);
+            match filled {
                 Ok(arg) => {
                     let key = self.key(span).synthetic(Key::INTERP_TEXT);
                     self.out.implicit_args.insert(key, vec![arg]);
@@ -20963,8 +21126,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // 1. [implicit-resolve-body] The enclosing fn's own implicit of the
         // name, when the operands fit it — by its name in the body, as the
         // call `cmp(a, b)` asks [cmp-binder].
+        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
-            Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).all(|(a, q)| Self::arg_fits_fn_value(a, q)),
+            Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).enumerate().all(|(i, (a, q))| Self::arg_fits_fn_value_at(listed.as_ref(), "operator-own-implicit", i, a, q)),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
@@ -21154,8 +21318,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let tys = vec![lt.clone(), rt.clone()];
         // 1. [implicit-resolve-body] The enclosing fn's own implicit of the
         // name, when the operands fit it.
+        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
-            Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).all(|(a, q)| Self::arg_fits_fn_value(a, q)),
+            Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).enumerate().all(|(i, (a, q))| Self::arg_fits_fn_value_at(listed.as_ref(), "operator-own-implicit", i, a, q)),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
@@ -21195,8 +21360,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             return tb;
         }
         let tys = vec![tw.clone()];
+        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
-            Ty::Fn { params, .. } => params.len() == 1 && Self::arg_fits_fn_value(&tys[0], &params[0]),
+            Ty::Fn { params, .. } => params.len() == 1 && Self::arg_fits_fn_value_at(listed.as_ref(), "operator-own-implicit", 0, &tys[0], &params[0]),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
@@ -22530,7 +22696,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|d| CallCand::Member { effect, decl: d, instance: Some(instance.strip_quals().clone()) })
             .collect();
         let arg_refs: Vec<&'p Expr> = args.iter().collect();
-        let Some((best, arg_tys)) = self.select_among(&member.name, &cands, &[], &arg_refs, named, expected, None, None, span) else {
+        let site = std::mem::replace(&mut self.arg_site, CoerceSite::SendPayload);
+        let selected = self.select_among(&member.name, &cands, &[], &arg_refs, named, expected, None, None, span);
+        self.arg_site = site;
+        let Some((best, arg_tys)) = selected else {
             return Ty::none();
         };
         let target = best.decl;
@@ -23152,7 +23321,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let cands: Vec<CallCand<'p>> = targets.iter().map(|d| CallCand::Own { handler: h, decl: d }).collect();
-        let (best, arg_tys) = self.select_among(name, &cands, &[], args, named, None, None, None, span)?;
+        let site = std::mem::replace(&mut self.arg_site, CoerceSite::SendPayload);
+        let selected = self.select_among(name, &cands, &[], args, named, None, None, None, span);
+        self.arg_site = site;
+        let (best, arg_tys) = selected?;
         let target = best.decl;
         self.send_payload(target, &best, args, &arg_tys, named, "sending it onward", span);
         Some(target)
@@ -23194,7 +23366,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (i, pt) in best.pairings.clone() {
             let (Some(a), Some(logical)) = (args.get(i), arg_tys.get(i)) else { continue };
             let repr = self.repr_of(a, logical);
-            self.maybe_coerce(a.span(), logical, &repr, &pt);
+            let site = self.note_site(a.span(), CoerceSite::SendPayload);
+            self.ut_pairing(a.span(), i, logical, &pt, site);
+            self.maybe_coerce(a.span(), logical, &repr, &pt, site);
         }
         for a in args {
             self.reply_escape(a, how);
@@ -23583,6 +23757,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             if !got.is_unknown() && !self.arg_fits_param(&got, want, false) {
                 self.error(c.span(), messages::actor_replyto_capture_mismatch(&want, &got));
+            } else {
+                Self::ut_fit(self.ut_at(c.span()).as_ref(), "capture", i, &got, want);
             }
             // [actor-sendable] A capture crosses to another thread at the
             // crossing site, exactly as a spawn argument does.
@@ -23779,6 +23955,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [fn-overload-rank] A stored capture takes a consumed position's fit.
             if !got.is_unknown() && !self.arg_fits_param(&got, want, false) {
                 self.error(c.span(), messages::actor_replyto_capture_mismatch(&want, &got));
+            } else {
+                Self::ut_fit(self.ut_at(c.span()).as_ref(), "send-capture", i, &got, want);
             }
             // A capture travels with the continuation, so it is stored, not
             // borrowed [deduce-consume] — the same rule a `use` argument has.
@@ -25876,6 +26054,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // full (one over `Array<T>` needing a `to_str` for an opaque `T`) is
         // no text form: the message says "the value", never an error, so an
         // `assert!(right is Disjoint(left))` over a generic `T` checks.
+        self.ut_interp += 1;
+        let probe = self.ut_probe.replace(subject.span());
         if shows && self.interp_has_text(&ty) {
             let (e0, r0) = (self.out.errors.len(), self.refusals.len());
             self.interp_call(subject, &ty);
@@ -25886,6 +26066,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.out.calls.remove(&key);
             }
         }
+        self.ut_probe = probe;
+        self.ut_interp -= 1;
     }
 
     fn check_assert_message(&mut self, message: &'p Expr) {
@@ -27122,6 +27304,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// as `x!` does ([default-predicate], user decision 2026-10-20, the CLI design record
     /// round 2 Q2). Any other mismatch is an error.
     fn check_default(&mut self, default: &'p ast::Expr, expected: &Ty) {
+        self.note_site(default.span(), CoerceSite::Default);
         let got = self.check_expr(default, Some(expected));
         if got.is_unknown() || expected.is_unknown() || is_subtype(&got, expected) {
             return;
@@ -31826,6 +32009,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// earlier re-typing left the type without it — is a conversion here
     /// [str-drop-mut].
     fn check_retype_expr(&mut self, subject: &'p Expr, retype: &'p Retype, span: Span) -> Ty {
+        self.note_site(span, CoerceSite::Retype);
         let ty = self.check_expr(subject, None);
         let stored = self.repr_of(subject, &ty);
         let Some((logical, _)) = self.retype_of(&ty, retype) else {
@@ -32078,6 +32262,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let annotated = annotated.map(|a| if Self::ty_has_value_ref(&a) { self.root_annotation(&a) } else { a });
                 let ann_refused = self.out.errors.len() > errors_before;
                 let mut struct_roots_mismatch = false;
+                if annotated.is_some() {
+                    self.note_site(value.span(), CoerceSite::AnnotatedLet);
+                }
                 let value_ty = self.check_expr(value, annotated.as_ref());
                 // [proj-local] An annotation writing a projection over a field
                 // (`let j: Mut List<Int> in t = t.cells`) makes the binding a
@@ -32158,7 +32345,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // type becomes
                         // the declared type; re-wrap narrowed unions physically.
                         let repr = self.repr_of(value, &value_ty);
-                        self.maybe_coerce(value.span(), &value_ty, &repr, &value_ty.clone());
+                        let site = self.site_at(value.span(), CoerceSite::Expression);
+                        self.maybe_coerce(value.span(), &value_ty, &repr, &value_ty.clone(), site);
                         value_ty.clone()
                     });
                 // [proj-anywhere] A view of a temporary cannot be kept.
@@ -32385,6 +32573,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // `local` is refused, not typed into both).
                 let inferred_target = matches!(target, Expr::Ident(id) if self.inferred_local(&id.name));
                 let expect = if inferred_target { unsay_links(&target_ty) } else { target_ty.clone() };
+                let site = self.note_site(value.span(), CoerceSite::of_place(target));
                 let value_ty = self.check_expr(value, Some(&expect));
                 // [var-no-widen] A call given nothing that borrows nothing
                 // and links to nothing (`b = Mut List()`) holds nothing of its
@@ -32411,6 +32600,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Expr::Ident(id) => self.widen_const_rooted(&id.name, &value_ty, &target_ty).unwrap_or(target_ty),
                     _ => target_ty,
                 };
+                self.ut_pairing(value.span(), 0, &value_ty, &target_ty, site);
                 // [var-drop-assign] A variable takes a value with fewer
                 // qualifiers than it was declared with, and reads without them
                 // until a value gives them back (user decisions 2026-09-23,
@@ -33163,6 +33353,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.links_for_value(e, span)
             }));
         }
+        for (path, leaf) in &leaves {
+            if let Some(e) = tuple_elem(value, path) {
+                self.note_site(e.span(), CoerceSite::of_place(leaf));
+            }
+        }
         let value_ty = self.check_expr(value, Some(&expected));
         self.assign_borrow_slots.clear();
         // [assign-tuple] What a place expects, where it is written: a
@@ -33184,6 +33379,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             let at = tuple_elem(value, path).map(|e| e.span()).unwrap_or(value.span());
+            let site = CoerceSite::of_place(leaf);
+            self.ut_pairing(if tuple_elem(value, path).is_some() { at } else { leaf.span() }, k, value_ty, target_ty, site);
             // [var-drop-assign] As for one assignment: a variable takes a
             // value with fewer qualifiers than declared.
             let ident = match leaf {
@@ -33205,7 +33402,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // representation where the place takes it, keyed by the place:
             // one written out was converted where it was checked.
             if tuple_elem(value, path).is_none() {
-                self.coerce_repr(leaf.span(), value_ty, value_ty, target_ty);
+                self.coerce_repr(leaf.span(), value_ty, value_ty, target_ty, site);
             }
             let Some(id) = ident else { continue };
             // [proj-local] [proj-mixed] A read-only projection variable takes
@@ -33670,7 +33867,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.body_expr_keys.push(self.key(expr.span()));
         if let Some(exp) = expected {
             let repr = self.repr_of(expr, &ty);
-            self.maybe_coerce(expr.span(), &ty, &repr, exp);
+            let site = self.site_at(expr.span(), CoerceSite::Expression);
+            self.maybe_coerce(expr.span(), &ty, &repr, exp, site);
         }
         ty
     }
@@ -34339,7 +34537,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if repr != ty && !repr.is_unknown() {
                     let key = self.key(*span);
                     let own = self.out.converts.remove(&key);
-                    self.coerce_repr(*span, &stepped, &stepped, &repr);
+                    self.coerce_repr(*span, &stepped, &stepped, &repr, CoerceSite::TypedLocal);
                     match self.out.converts.remove(&key) {
                         Some(c) => {
                             self.out.step_writes.insert(key, c);
@@ -34501,6 +34699,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 }
                             }
                         }
+                        self.note_site(v.span(), CoerceSite::Return);
                         let vty = self.check_expr(v, Some(&expected));
                         self.lending_ctor = saved_lending;
                         let mut owned_refused = false;
@@ -35977,7 +36176,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn for_fits(&mut self, name: &str, ty: &Ty) -> bool {
         let arg = crate::literal::widen(ty).strip_quals().clone();
         let shaped = |ret: &Ty| name != "next" || ret.is_unknown() || emitted_arm_ty(ret.strip_quals()).is_some();
-        if self.own_implicits.iter().any(|p| Self::own_for_fit(p, name, ty)) {
+        let listed = self.ut_probe.and_then(|s| self.ut_at(s));
+        if self.own_implicits.iter().any(|p| Self::own_for_fit(listed.as_ref(), p, name, ty)) {
             return true;
         }
         for m in self.available_members(name) {
@@ -36036,14 +36236,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// implicit `p` takes the `for`'s call `name(ty)`: named so, one
     /// parameter the value fits, and for `next` the `Emitted T | Finished`
     /// result.
-    fn own_for_fit(p: &ImplicitParam, name: &str, ty: &Ty) -> bool {
+    fn own_for_fit(at: Option<&crate::ut_list::At>, p: &ImplicitParam, name: &str, ty: &Ty) -> bool {
         if p.name != name {
             return false;
         }
         match p.ty.strip_quals() {
             Ty::Fn { params, ret, .. } => {
                 params.len() == 1
-                    && Self::arg_fits_fn_value(ty, &params[0])
+                    && Self::arg_fits_fn_value_at(at, "for-own-implicit", 0, ty, &params[0])
                     && (name != "next" || emitted_arm_ty(ret.strip_quals()).is_some())
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -36062,7 +36262,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     #[allow(clippy::too_many_arguments)]
     fn for_call(&mut self, name: &'static str, subject: &'p Expr, ty: &Ty, key: Key, at: Span, call: String, shown: &Ty) -> Ty {
         let loc = subject.span();
-        match self.pick_own_implicit(name, &|p: &ImplicitParam| Self::own_for_fit(p, name, ty)) {
+        let listed = self.ut_at(loc);
+        match self.pick_own_implicit(name, &|p: &ImplicitParam| Self::own_for_fit(listed.as_ref(), p, name, ty)) {
             Ok(Some(own)) => {
                 self.record_callee(key, Callee::Local { local: own.local.clone(), contract: Vec::new() });
                 let (ret, effects) = match self.lookup(&own.local).map(|v| v.narrowed.strip_quals().clone()) {
@@ -36164,6 +36365,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// a backend walks natively (an array, an `iterable platform type`), when
     /// both calls went to declarations, records neither [iter-for-native].
     fn for_subject(&mut self, iter_ty: &Ty, iterable: &'p Expr, for_span: Span) -> Ty {
+        let probe = self.ut_probe.replace(iterable.span());
+        let ty = self.for_subject_at(iter_ty, iterable, for_span);
+        self.ut_probe = probe;
+        ty
+    }
+
+    fn for_subject_at(&mut self, iter_ty: &Ty, iterable: &'p Expr, for_span: Span) -> Ty {
         let span = iterable.span();
         let ty = crate::literal::widen(iter_ty);
         let subject = ty.strip_quals().clone();
@@ -36576,6 +36784,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let saved_ret = std::mem::replace(&mut self.ret_ty, block_ret.clone().or_else(|| exp_ret.clone()).unwrap_or(Ty::Unknown));
         let saved_ret_refused = std::mem::replace(&mut self.ret_refused, false);
+        let saved_ut = (std::mem::take(&mut self.ut_interp), self.ut_probe.take());
         // [fn-effects] The body performs the effects the fn *type* declares
         // — the call site supplies them, so nothing is captured. With no
         // expected type the set is *inferred* from the body, which is what
@@ -36675,6 +36884,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_handler = saved_own_handler;
         self.ret_ty = saved_ret;
         self.ret_refused = saved_ret_refused;
+        (self.ut_interp, self.ut_probe) = saved_ut;
         // [ir-analyze] A lambda parameter's linear-obligation leak check
         // moved to the IR analysis.
         self.locals.pop();
@@ -37204,6 +37414,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             } else {
                                 fty
                             };
+                            self.note_site(value.span(), CoerceSite::Field);
                             self.check_expr(value, Some(&fty));
                             let vty = self.out.expr_ty[&self.key(value.span())].clone();
                             // [proj-type] A `T in _` field given an owned
@@ -39127,6 +39338,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => None,
         };
         let saved_nav = std::mem::replace(&mut self.nav_site, nav);
+        // [op-safe-nav] [expr-safe-pipe] The link of a lowered `?.` or `?>`
+        // is known by its node from here on.
+        if let Some(link) = branches.first().and_then(|b| nav_link(&b.body)) {
+            match origin {
+                Some(ast::WhenOrigin::SafeNav) => {
+                    self.link_keys.insert(self.key(link.span()), "link-?.");
+                }
+                Some(ast::WhenOrigin::SafePipe { .. }) => {
+                    self.link_keys.insert(self.key(link.span()), "link-?>");
+                }
+                _ => {}
+            }
+        }
         let result = self.check_when_body(binding, subject, &subject_place, &subj_ty, branches, span);
         self.nav_site = saved_nav;
         if scoped {
@@ -39563,6 +39787,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Some(i) if tries.is_empty() => Some(messages::call_union_arms_order(i + 1)),
                 _ => None,
             };
+            if crate::ut_list::enabled() {
+                let outcome = match out_of_order {
+                    _ if unions.len() > 1 => "several",
+                    Some(_) if tries.is_empty() => "order",
+                    _ => "own-refusal",
+                };
+                let (i, arms) = &unions[0];
+                self.ut_dispatch(expr, *i, arms, outcome);
+            }
             for mut d in attempt {
                 if let Some(note) = &note {
                     if resolution_refusal(d.id) && at.contains(&d.span) {
@@ -39603,6 +39836,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         if t.refused.iter().all(|r| !r) {
+            self.ut_dispatch(expr, t.operand, &t.arms, "ok");
             self.out.call_arms.insert(self.key(span), CallArms { operand: t.operand as u8, arms: t.arms.len() as u8, first: t.first as u8, binds: t.binds });
             return t.ty;
         }
@@ -39611,6 +39845,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let union = self.mk_union(t.arms.clone());
         // Said of the node as a whole, not reworded as a `?.` link's refusal.
         let site = self.nav_site.take();
+        self.ut_dispatch(expr, t.operand, &t.arms, if matches!(expr, Expr::Field { .. }) { "no-field" } else { "unresolved" });
         match expr {
             Expr::Field { field, .. } => {
                 // The refusal a missing field always had, its id kept, said
@@ -39626,6 +39861,30 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.nav_site = site;
         // [type-unknown-lenient] One mistake, one diagnostic.
         Ty::Unknown
+    }
+
+    /// The transitional listing (`ut_list`) of one dispatch attempt: the
+    /// node's kind (a call by name, a dot call, a call of a computed callee,
+    /// an operator, a field read, or a `?.` or `?>` link), the operand tried,
+    /// its arms and how the attempt ended.
+    fn ut_dispatch(&self, expr: &Expr, operand: usize, arms: &[Ty], outcome: &str) {
+        let span = expr.span();
+        let Some(at) = self.ut_at(span) else { return };
+        let kind = match self.link_keys.get(&self.key(span)) {
+            Some(link) => link,
+            None => match expr {
+                Expr::Call { callee, .. } => match &**callee {
+                    Expr::Ident(_) => "call",
+                    Expr::Field { .. } => "dot-call",
+                    _ => "call-computed",
+                },
+                Expr::Binary { .. } | Expr::Unary { .. } => "operator",
+                Expr::Field { .. } => "field",
+                _ => "other",
+            },
+        };
+        let detail = format!("{} over {}", dispatch_name(expr), arms.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" | "));
+        crate::ut_list::record("dispatch", &at, kind, operand, arms.len(), outcome, &detail);
     }
 
     /// [call-union-arms] The highest copy number a dispatch inside `e` (at copy
@@ -39668,6 +39927,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         let when: &'p Expr = Box::leak(Box::new(when));
         let Expr::When { branches, .. } = when else { unreachable!() };
         let copies: Vec<&'p Expr> = branches.iter().filter_map(|b| nav_link(&b.body)).collect();
+        // [ir-coerce] Each copy is converted where the node is.
+        if let Some(site) = self.site_of.get(&self.key(expr.span())).copied() {
+            for c in &copies {
+                self.site_of.insert(self.key(c.span()), site);
+            }
+        }
         for c in &copies {
             self.no_dispatch.insert(c.span());
         }
@@ -39742,7 +40007,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.out.converts.insert(self.key(tail.span), Convert::one(ConvertStep::NoneUnit));
             return;
         }
-        self.maybe_coerce(tail.span, &tail.logical, &tail.repr, join);
+        let site = self.site_at(tail.span, CoerceSite::Join);
+        self.maybe_coerce(tail.span, &tail.logical, &tail.repr, join, site);
         self.note_held(tail.span, &tail.logical, join);
     }
 
@@ -39766,6 +40032,73 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [ir-coerce] Names the position the value at `span` is converted at,
+    /// and answers the position its coercion is to read. A re-typing written
+    /// at the node stays: the subject of a re-typing in an argument position
+    /// is converted as a re-typing.
+    fn note_site(&mut self, span: Span, site: CoerceSite) -> CoerceSite {
+        let key = self.key(span);
+        match self.site_of.get(&key) {
+            Some(CoerceSite::Retype) => CoerceSite::Retype,
+            _ => {
+                self.site_of.insert(key, site);
+                site
+            }
+        }
+    }
+
+    /// [ir-coerce] The position the value at `span` is converted at, as its
+    /// path named it, else `default`.
+    fn site_at(&self, span: Span, default: CoerceSite) -> CoerceSite {
+        if self.site_of.is_empty() {
+            return default;
+        }
+        self.site_of.get(&self.key(span)).copied().unwrap_or(default)
+    }
+
+    /// Where the transitional listing (`ut_list`) says a node is: `None`
+    /// when the listing is off.
+    fn ut_at(&self, span: Span) -> Option<crate::ut_list::At> {
+        if !crate::ut_list::enabled() {
+            return None;
+        }
+        let file = self.out.decls.file_of(span).unwrap_or(self.file_idx);
+        let source = self.files.get(file)?;
+        let (line, col) = salvo_syntax::span::line_col(&source.content, span.start);
+        let text = source.content.lines().nth(line as usize - 1).unwrap_or("").trim().replace('\t', " ");
+        Some(crate::ut_list::At { file: source.name.clone(), line, col, copy: span.copy != 0, stamped: span.expn != 0, text })
+    }
+
+    /// The transitional listing (`ut_list`) of a selected pairing or an
+    /// assignment to a typed place: a union widened into a larger union, or
+    /// fitting a non-union only arm by arm. Once per node: a dispatch's
+    /// copies are not listed.
+    fn ut_pairing(&self, span: Span, operand: usize, arg: &Ty, param: &Ty, site: CoerceSite) {
+        if span.copy_depth() > 0 {
+            return;
+        }
+        let Some(at) = self.ut_at(span) else { return };
+        let detail = format!("{arg} -> {param}");
+        let arms = crate::ut_list::arm_count(arg);
+        if let Some(how) = crate::ut_list::widening(arg, param) {
+            crate::ut_list::record("widening", &at, site.name(), operand, arms, how, &detail);
+        }
+        if crate::ut_list::arm_wise_only(arg, param) {
+            crate::ut_list::record("collapse", &at, site.name(), operand, arms, "fits", &detail);
+        }
+    }
+
+    /// The transitional listing (`ut_list`) of a fit that is not at a
+    /// selected pairing (a capture, a send, a fn value's result, a fn
+    /// value's or an own implicit's parameter): a union fitting a non-union
+    /// only arm by arm.
+    fn ut_fit(at: Option<&crate::ut_list::At>, kind: &str, operand: usize, arg: &Ty, param: &Ty) {
+        let Some(at) = at else { return };
+        if crate::ut_list::arm_wise_only(arg, param) {
+            crate::ut_list::record("collapse", at, kind, operand, crate::ut_list::arm_count(arg), "fits", &format!("{arg} -> {param}"));
+        }
+    }
+
     /// Records the representation change (if any) needed to use a value of
     /// (`logical`, `repr`) where `expected` is required. Arm matching is
     /// positional over the declared type's non-`None` arms
@@ -39781,8 +40114,8 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// adapter is therefore not a separate question: it is every position
     /// that funnels through here (call arguments, returns, `let`
     /// annotations, struct fields, union arms, branch joins).
-    fn maybe_coerce(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty) {
-        self.coerce_repr(span, logical, repr, expected);
+    fn maybe_coerce(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
+        self.coerce_repr(span, logical, repr, expected, site);
         if expected.is_unknown() || logical.is_unknown() {
             return;
         }
@@ -39924,7 +40257,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// Records the representation change (if any) needed to use a value of
     /// (`logical`, `repr`) where `expected` is required.
-    fn coerce_repr(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty) {
+    fn coerce_repr(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
         if expected.is_unknown() || logical.is_unknown() || matches!(logical, Ty::Never) {
             return;
         }
@@ -39933,7 +40266,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(lit) = self.lit_spans.get(&self.key(span)).cloned() {
             if logical == &Ty::named(lit.base()) {
                 if let Some(t) = adopt_literal(Some(expected), lit) {
-                    return self.coerce_repr(span, &t, &t, expected);
+                    return self.coerce_repr(span, &t, &t, expected, site);
                 }
             }
         }
@@ -42806,7 +43139,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [fn-member-call] A member is the callee whenever there is one;
                 // a function the uniform call would have reached is named, so
                 // the reader learns which one they got.
-                if !grouped && self.uniform_reaches(name, recv_ty) {
+                if !grouped && self.uniform_reaches(name, recv_ty, span) {
                     self.warn(field.span, messages::fn_member_call_shadows(&name, &Self::member_owner(recv_ty)));
                 }
                 return self.check_member_call(member, recv_ty, callee, base, field, base_checked, type_args, args, named, expected, span);
@@ -42822,7 +43155,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // name, so that is what is reported, not the argument mismatches of a
         // same-named function that takes something else.
         if let Some(recv_ty) = recv.as_ref().filter(|r| addr_effect(r).is_some()) {
-            if !self.uniform_reaches(name, recv_ty) {
+            if !self.uniform_reaches(name, recv_ty, span) {
                 if !base_checked {
                     self.check_expr(base, None);
                 }
@@ -42906,10 +43239,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// something but for the member: a fn-typed local or implicit, a declared
     /// function or an available effect member of the name whose first
     /// parameter takes the receiver.
-    fn uniform_reaches(&mut self, name: &str, recv: &Ty) -> bool {
+    fn uniform_reaches(&mut self, name: &str, recv: &Ty, span: Span) -> bool {
+        let listed = self.ut_at(span);
         if let Some(var) = self.lookup(name) {
             if let Ty::Fn { params, .. } = var.narrowed.strip_quals() {
-                return params.first().is_some_and(|p| Self::arg_fits_fn_value(recv, p));
+                return params.first().is_some_and(|p| Self::arg_fits_fn_value_at(listed.as_ref(), "uniform-fn-value", 0, recv, p));
             }
             return false;
         }
@@ -43213,9 +43547,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [implicit-same-name] The one whose parameters the arguments
             // fit; among several, the most specific, ranked like overloads
             // (R10 D21), and a tie is the ordinary ambiguity.
+            let listed = self.ut_at(span);
             let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
                 Ty::Fn { params, .. } => {
-                    params.len() == tys.len() && tys.iter().zip(params).all(|(a, p)| Self::arg_fits_fn_value(a, p))
+                    params.len() == tys.len() && tys.iter().zip(params).enumerate().all(|(i, (a, p))| Self::arg_fits_fn_value_at(listed.as_ref(), "name-call-own-implicit", i, a, p))
                 }
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
@@ -43254,8 +43589,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Some(t) => t,
                         None => all.iter().map(|a| self.check_expr(a, None)).collect(),
                     };
+                    let listed = self.ut_at(span);
                     let fits = tys.len() == params.len()
-                        && tys.iter().zip(&params).all(|(a, p)| Self::arg_fits_fn_value(a, p));
+                        && tys.iter().zip(&params).enumerate().all(|(i, (a, p))| Self::arg_fits_fn_value_at(listed.as_ref(), "name-call-fn-value", i, a, p));
                     if !fits {
                         self.pending_arg_tys = Some(tys);
                         return Some(self.resolve_named_call(
@@ -45229,6 +45565,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             || is_subtype(arg.strip_quals(), param.strip_quals())
     }
 
+    /// [`Self::arg_fits_fn_value`], with a fit that holds only arm by arm
+    /// listed at `at` (`ut_list`, transitional) as a fit of kind `kind`.
+    fn arg_fits_fn_value_at(at: Option<&crate::ut_list::At>, kind: &str, operand: usize, arg: &Ty, param: &Ty) -> bool {
+        let fits = Self::arg_fits_fn_value(arg, param);
+        if fits {
+            Self::ut_fit(at, kind, operand, arg, param);
+        }
+        fits
+    }
+
     /// [call-resolve] [fn-value] [fn-contract] The arguments of a call
     /// through a fn value — a fn-typed local or parameter, an implicit, or a
     /// computed callee (`adder()(1)`, `fs[0](x)`): each typed against its
@@ -45268,7 +45614,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // value, so an argument that does not fit it is an error here
             // (accepted unchecked until 2026-10-05, and the target compiler
             // refused it).
-            if !Self::arg_fits_fn_value(&aty, p) {
+            if !Self::arg_fits_fn_value_at(self.ut_at(a.span()).as_ref(), "fn-value-call", i, &aty, p) {
                 self.error(
                     a.span(),
                     messages::call_resolve_fn_value_arg_mismatch(&callee, &p, &aty),
@@ -45282,7 +45628,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             // demands stays the contract's business.
             let kept = contract.and_then(|c| c.get(i)).is_none_or(|e| e.kept);
             let claimed = Self::substitute_value_refs(p, &roots_by_name);
-            if !self.fn_value_claims_fit(&aty, &claimed, kept) {
+            if self.fn_value_claims_fit(&aty, &claimed, kept) {
+                Self::ut_fit(self.ut_at(a.span()).as_ref(), "fn-value-contract", i, &aty, &claimed);
+            } else {
                 self.error(
                     a.span(),
                     messages::call_resolve_fn_value_claim_mismatch(&callee, &p, &aty),
@@ -45436,11 +45784,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.lead_pool(&candidates, args.len(), type_args)
         };
         let typed_already = pre_typed.is_some();
+        // A call among this one's arguments types its own as arguments.
+        let arg_site = std::mem::replace(&mut self.arg_site, CoerceSite::Argument);
         let mut arg_tys: Vec<Ty> = pre_typed.unwrap_or_else(|| Vec::with_capacity(args.len()));
         for (i, a) in args.iter().enumerate() {
             if typed_already {
                 break;
             }
+            self.note_site(a.span(), arg_site);
             // [fn-overload-rank] A lambda fits only a position that can hold
             // a fn value: a candidate whose parameter here cannot is out of
             // the running before the lambda is typed, so it neither leads
@@ -46523,7 +46874,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (i, pt) in best.pairings.clone().into_iter().filter(|_| !typed_only) {
             let logical = arg_tys[i].clone();
             let repr = self.repr_of(args[i], &logical);
-            self.maybe_coerce(args[i].span(), &logical, &repr, &pt);
+            let site = self.note_site(args[i].span(), CoerceSite::Argument);
+            self.ut_pairing(args[i].span(), i, &logical, &pt, site);
+            self.maybe_coerce(args[i].span(), &logical, &repr, &pt, site);
             // [type-none-unit] A generic slot the call inferred as `None`
             // takes the unit value, not an optional.
             self.note_none_unit(args[i], &pt);
@@ -48639,7 +48992,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     },
                 };
                 let repr = self.repr_of(a, &logical);
-                self.maybe_coerce(a.span(), &logical, &repr, &sp);
+                let site = self.note_site(a.span(), CoerceSite::Argument);
+                self.ut_pairing(a.span(), i, &logical, &sp, site);
+                self.maybe_coerce(a.span(), &logical, &repr, &sp, site);
                 // [type-none-unit] As for a fn call: a `None`-typed slot
                 // takes the unit value.
                 self.note_none_unit(a, &sp);

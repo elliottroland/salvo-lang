@@ -105,3 +105,4 @@ area!(syntax);
 area!(flow);
 area!(functions);
 area!(over);
+area!(conversions);

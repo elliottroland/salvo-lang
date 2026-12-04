@@ -644,3 +644,28 @@ fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
     assert!(text.contains("(none or arm 0)"), "{text}");
     insta::assert_snapshot!("ir_when_union_head_with_none", text);
 }
+
+/// [ir-coerce] Pins of today's IR for the open union-conversion defects of
+/// ROADMAP 0cf, before the declared-tags work fixes them: what is lowered
+/// now, not what should be. A union collapsed into a non-union passes
+/// through unconverted; a re-wrap across tags pairs arms by type with the
+/// tags erased; a narrowed `NonEmpty Str` enters the plain `Str` arm.
+#[test]
+fn union_conversions_lower_as_before_the_tags_work() {
+    let src = "\
+fn rr() -> Ok Int | Err Int {\n    return ok(1)\n}\n\
+fn y_of(b: Bool) -> Ok Int | Str {\n    if b { return ok(1) }\n    return \"s\"\n}\n\
+fn main() -> None {\n    let e: Int = rr()\n    let c: Int = 0\n    c = rr()\n    let b = Mut List<Int>()\n    b.add(rr())\n    let _n = e + c + b.size()\n    let y = y_of(true)\n    let _x: Err Int | Ok Int | Str = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: NonEmpty Str | Str = s\n    }\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
+    assert!(errors.is_empty(), "{errors:?}");
+    for line in [
+        "let e: Int = call rr@main()",
+        "assign c = call rr@main()",
+        "call add@std.core.list<Int>(read b, call rr@main())",
+        "let _x: Err Int | Ok Int | Str = rewrap[Int | Str -> Err Int | Ok Int | Str](read y)",
+        "let _u: NonEmpty Str | Str = make_union[NonEmpty Str | Str]#1(read s)",
+    ] {
+        assert!(text.lines().any(|l| l.trim_start().ends_with(line)), "`{line}` is not in the IR:\n{text}");
+    }
+}
