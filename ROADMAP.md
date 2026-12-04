@@ -5889,6 +5889,13 @@ nor hides this.
 
 ## Recorded, not scheduled
 
+- **Phase 2 of the union tags work: representation, canonical order, wire and row variables** (user, 2026-12; UNION_REPR.md holds
+  the scope, the decisions, the review findings and the last drafted packages). After Phase 1 (UNION_TAGS.md: `::`, explicit widening,
+  declared tags, the std move to tags, with tags kept as wrapper tags in today's positional unions): a core layout API with a canonical
+  key; specialisation of generics over union arms on both backends (so `is T` is testable); one flat generated enum per union on Rust;
+  one generic class per tag on Kotlin; the wire tag byte as the canonical rank; `...T` as zero or more arms, with an inference row
+  variable for unannotated locals. It needs its own plan and review (AGENTS.md, "Large changes") once Phase 1 has landed.
+
 - **Excluding non-transitive equality by construction** (user, 2026-11-28, from the union
   dispatch design, now §0ch's parked design, 11.7): with incompatible provenance tags (`provenance qualifier
   Ok<T> for T !canbe Err`), equality over a union holding an untagged arm and two incompatible
