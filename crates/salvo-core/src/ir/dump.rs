@@ -569,8 +569,9 @@ impl<'a> Dumper<'a> {
                 self.expr(value, indent);
                 self.out.push(')');
             }
-            ExprKind::Rewrap { from, value } => {
-                let _ = write!(self.out, "rewrap[{from} -> {}](", e.ty);
+            ExprKind::Rewrap { from, value, arms } => {
+                let map: Vec<String> = arms.iter().map(|a| a.map_or("_".to_string(), |j| j.to_string())).collect();
+                let _ = write!(self.out, "rewrap[{from} -> {}]#[{}](", e.ty, map.join(", "));
                 self.expr(value, indent);
                 self.out.push(')');
             }

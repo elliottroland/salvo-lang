@@ -748,8 +748,11 @@ pub enum ExprKind {
     Construct { fields: Vec<(String, Expr)> },
     /// A value placed into arm `arm` of the union `ty` [type-union-arm-identity].
     MakeUnion { arm: usize, value: Box<Expr> },
-    /// [type-rewrap] a value moved between two union representations.
-    Rewrap { from: Ty, value: Box<Expr> },
+    /// [type-rewrap] [ir-coerce] a value moved between two union
+    /// representations: `arms[i]` is the arm of `ty` the value's runtime
+    /// value arm `i` enters (`None`: no one arm takes it whole — a spread or
+    /// a nested group arm, built from the shapes).
+    Rewrap { from: Ty, value: Box<Expr>, arms: Vec<Option<usize>> },
     /// [str-drop-mut] a `Mut` value used where the plain type is required.
     DropMut { value: Box<Expr> },
     /// [var-drop-assign] a plain value stored into `Mut` storage (`ty`, the
@@ -900,6 +903,8 @@ pub enum Op {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BorrowArm {
     pub from: Option<Ty>,
+    /// The position of `from` among the value's runtime value arms.
+    pub from_arm: Option<usize>,
     pub to: Ty,
 }
 

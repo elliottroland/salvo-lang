@@ -645,11 +645,11 @@ fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
     insta::assert_snapshot!("ir_when_union_head_with_none", text);
 }
 
-/// [ir-coerce] Pins of today's IR for the open union-conversion defects of
-/// ROADMAP 0cf, before the declared-tags work fixes them: what is lowered
-/// now, not what should be. A union collapsed into a non-union passes
-/// through unconverted; a re-wrap across tags pairs arms by type with the
-/// tags erased; a narrowed `NonEmpty Str` enters the plain `Str` arm.
+/// [ir-coerce] [union-arm-entry] Pins of the IR for the union conversions of
+/// ROADMAP 0cf, taken before the declared-tags work. A union collapsed into
+/// a non-union still passes through unconverted (open); a re-wrap across
+/// tags carries the core's arm map (`Ok Int` into the `Ok Int` arm); a
+/// narrowed `NonEmpty Str` enters the `NonEmpty Str` arm.
 #[test]
 fn union_conversions_lower_as_before_the_tags_work() {
     let src = "\
@@ -663,8 +663,8 @@ fn main() -> None {\n    let e: Int = rr()\n    let c: Int = 0\n    c = rr()\n  
         "let e: Int = call rr@main()",
         "assign c = call rr@main()",
         "call add@std.core.list<Int>(read b, call rr@main())",
-        "let _x: Err Int | Ok Int | Str = rewrap[Int | Str -> Err Int | Ok Int | Str](read y)",
-        "let _u: NonEmpty Str | Str = make_union[NonEmpty Str | Str]#1(read s)",
+        "let _x: Err Int | Ok Int | Str = rewrap[Int | Str -> Err Int | Ok Int | Str]#[1, 2](read y)",
+        "let _u: NonEmpty Str | Str = make_union[NonEmpty Str | Str]#0(read s)",
     ] {
         assert!(text.lines().any(|l| l.trim_start().ends_with(line)), "`{line}` is not in the IR:\n{text}");
     }

@@ -261,6 +261,44 @@ pub fn runtime_groups(value_arms: &[&Ty]) -> Vec<Vec<usize>> {
     out
 }
 
+/// [type-union-arm-identity] For each declared value arm, the index of the
+/// runtime value arm it lives in (literals of one base share one).
+pub fn runtime_positions(value_arms: &[&Ty]) -> Vec<usize> {
+    layout(value_arms).to_runtime
+}
+
+/// [ir-coerce] An arm map over declared value arms (`map[i]`: the declared
+/// target arm source arm `i` enters) moved to runtime arms on both sides:
+/// one entry per runtime source arm. `Err((a, b))` when declared arms `a`
+/// and `b` share a runtime arm of the source but enter different runtime
+/// arms of the target (`"a" | Other Str` into `"a" | Other Str | Ok Str`,
+/// where `Other Str` joins the literals' arm in the source only): a value
+/// of that runtime arm does not say which it is.
+pub fn runtime_arm_map(from_arms: &[&Ty], to_arms: &[&Ty], map: &[Option<usize>]) -> Result<Vec<Option<usize>>, (usize, usize)> {
+    let (from_lay, to_pos) = (layout(from_arms), runtime_positions(to_arms));
+    let mut out: Vec<Option<(usize, Option<usize>)>> = vec![None; from_lay.runtime.len()];
+    for (i, r) in from_lay.to_runtime.iter().enumerate() {
+        let to = map.get(i).copied().flatten().and_then(|j| to_pos.get(j).copied());
+        // An arm with no entry (one the value cannot hold) agrees with any.
+        match out[*r] {
+            None | Some((_, None)) => out[*r] = Some((i, to)),
+            Some((first, Some(seen))) if to.is_some_and(|t| t != seen) => return Err((first, i)),
+            Some(_) => {}
+        }
+    }
+    Ok(out.into_iter().map(|e| e.and_then(|(_, to)| to)).collect())
+}
+
+/// [proj-opt-slot] [ir-coerce] The pairing of a `BorrowAs` in runtime arms:
+/// for each runtime value arm of `to`, the runtime value arm of `from` read
+/// as it ([`crate::types::read_arm_positions`] over the checker's types, so a
+/// tag the erased types would drop still tells two arms apart).
+pub fn borrow_arm_map(from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
+    let at = crate::types::read_arm_positions(from, to)?;
+    let (fv, tv) = (crate::types::read_value_arms(from), crate::types::read_value_arms(to));
+    runtime_arm_map(&tv.iter().collect::<Vec<_>>(), &fv.iter().collect::<Vec<_>>(), &at).ok()
+}
+
 /// How many value arms the runtime union has (1 when it is not a union).
 pub fn runtime_size(union: &Ty) -> usize {
     layout(&union.value_arms()).runtime.len()
@@ -423,16 +461,17 @@ pub fn lower_tables(out: &mut crate::check::Checked) {
             ConvertStep::WrapOption { target } if mentions_lit(target) => {
                 Some(ConvertStep::WrapOption { target: collapse_ty(target) })
             }
-            ConvertStep::Rewrap { from, to } if (mentions_lit(from) || mentions_lit(to)) => {
+            ConvertStep::Rewrap { from, to, arms } if (mentions_lit(from) || mentions_lit(to)) => {
+                // The arm map is in runtime arms already.
                 let (f, t) = (collapse_ty(from), collapse_ty(to));
-                if f == t {
+                if f == t && arms.iter().enumerate().all(|(i, j)| *j == Some(i)) {
                     None
                 } else {
-                    Some(ConvertStep::Rewrap { from: f, to: t })
+                    Some(ConvertStep::Rewrap { from: f, to: t, arms: arms.clone() })
                 }
             }
-            ConvertStep::BorrowAs { from, to } if (mentions_lit(from) || mentions_lit(to)) => {
-                Some(ConvertStep::BorrowAs { from: collapse_ty(from), to: collapse_ty(to) })
+            ConvertStep::BorrowAs { from, to, arms } if (mentions_lit(from) || mentions_lit(to)) => {
+                Some(ConvertStep::BorrowAs { from: collapse_ty(from), to: collapse_ty(to), arms: arms.clone() })
             }
             other => Some(other.clone()),
         }

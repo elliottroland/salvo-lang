@@ -437,6 +437,43 @@ Conventions:
     Every backend's runtime encoding must preserve these indices. Never
     reorder or dedupe in ways that change arm indices, and keep the checker
     and emitters agreeing on the ident-unwrap predicate.
+  * **A re-wrap's arm map is in runtime arms too** [ir-coerce]: the core
+    pairs the arms ([union-arm-entry]) over the checker's types, where a tag
+    or a claim still tells two arms apart, and moves the map to runtime
+    positions (`literal::runtime_arm_map`). A backend spells the map; it
+    pairs arms by identity only for a conversion it builds itself (a
+    narrowing, a generic span, a fn value's adapter), or, on Rust, when its
+    storage of the value has another shape than the value's type.
+* [union-arm-entry] **A value enters its most specific accepting arm** (user
+  decision 2026-12, the declared-tags plan, decision 9; ROADMAP 6.4): of
+  the arms of the target union that accept it, the one every other
+  accepting arm is a supertype of. `NonEmpty Str` (a place narrowed by `is
+  NonEmpty` too) into `NonEmpty Str | Str` enters the `NonEmpty Str` arm;
+  `Positive Int` into `Int | Positive Int` the `Positive Int` arm. The same
+  for each arm of a union re-wrapped into another: `Ok Int | Str` into `Err
+  Int | Ok Int | Str` puts `Ok Int` into `Ok Int` and `Str` into `Str`, the
+  arm with the same identity (borrow and `Mut` dropped) first, then the most
+  specific supertype.
+  * **Several accepting arms with none the most specific** are refused,
+    never guessed: `P Q Str` into `P Str | Q Str`, as a value or as an arm
+    of a union (`union-arm-entry:several`, naming the arms that fit).
+  * **No accepting arm**: a value is `type-union:no-arm`; a union the slot
+    refuses is reported by the slot only. `union-arm-entry:no-arm` is the
+    guard for an arm of a union the slot accepted that no arm of the target
+    takes (no program is known to reach it: the slot's own subtyping finds a
+    home for every arm), so such an arm is never left to trap at run time.
+    An arm the value cannot hold (the declared storage of a place narrowed
+    past it) is unreachable and has no entry; an arm a nested group or a
+    generic span takes is built by the backend from the shapes; and an arm
+    of the target nothing could type takes what no other arm takes
+    [type-unknown-lenient].
+  * **One runtime arm into two**: arms of the value that share one runtime
+    arm [type-literal] but enter different arms of the target (`"a" | Other
+    Str` into `"a" | Other Str | Ok Str`, where `Other Str` joins the
+    literals only in the value) are `union-arm-entry:split`: the value does
+    not say which it is.
+  * [qual-arm-infer] is unchanged: it applies only where no arm accepts the
+    value by subtyping.
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a
@@ -19161,6 +19198,15 @@ replaced the working document TESTING.md).
   a field claim made it). Representation steps a later slot records
   replace the earlier ones at the same expression, since both convert the
   same value into a slot; a drop and a promotion are added around them.
+  * **A re-wrap carries its arm map** (2026-12, the declared-tags plan,
+    package 1a): `ConvertStep::Rewrap { arms }` and the IR's `Rewrap {
+    arms }` give, for each runtime value arm of the value, the runtime value
+    arm of the target it enters [union-arm-entry]; the dump prints it
+    (`rewrap[Int | Str -> Err Int | Ok Int | Str]#[1, 2]`, `_` for an arm
+    with no entry). A `BorrowAs`'s pairing is the core's as well
+    (`BorrowArm.from_arm`), taken over the checker's types: on the erased
+    types a wrapper tag survives only where two arms clash, so pairing
+    there could lose an arm.
 * [ir-read] A read of a place carries `consume`: the value's life ends here.
   The IR marks consumption, never duplication; a backend with ownership
   copies a non-consuming read of a value it only borrows. It also carries

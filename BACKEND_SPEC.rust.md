@@ -3034,9 +3034,15 @@ the blanket rule:
     the runtime file ([backend-derived-names]).
 * [rs-union-convert] **One primitive converts a value of any union type into
   any other** (`ModuleEmitter::convert_union`, 2026-10-12): a `match` that
-  maps each source arm to the target arm of the same **arm identity**
-  [type-union-arm-identity] — exact type, then `alike` (qualifiers and borrow
-  erased). It subsumes every union reshape this backend emits: a permutation
+  maps each source arm to a target arm. For an IR `Rewrap` the map is the
+  core's [ir-coerce] [union-arm-entry] (`convert_union_by`, 2026-12): source
+  arm `i` enters `arms[i]`, a reshape is a no-op only when the map is the
+  identity (a tag swap, `Ok Int | Err Int` into `Err Int | Ok Int`, renders
+  as the same `Union2<i32, i32>` and still swaps), and an arm with no entry
+  takes one of the nested shapes below. A conversion this backend builds
+  itself (a narrowing, a generic span, an owned copy) has no map and pairs by
+  the same **arm identity** [type-union-arm-identity] — exact type, then
+  `alike` (qualifiers and borrow erased). It subsumes every union reshape this backend emits: a permutation
   (`Str | Bool` → `Bool | Str`), a widen or narrow of arms, dropping or
   keeping `None`, owning a borrowed arm (`own = true` clones a `proj` payload
   into an owned slot — the former `own_borrowed_union`), and the flat↔nested
@@ -3058,9 +3064,13 @@ the blanket rule:
     Union3::U1(&mut **__v_), … }`), an owned union is matched by reference
     (`match &w { … }`). It was the re-wrap of a clone, lent (`&(match v.clone()
     { … }).as_ref()`), which failed rustc from a kept source (E0308,
-    `Union3<&&A, …>`). Arms land by representation first, then by identity
-    with borrow and `Mut` erased, so `Str | Str in xs` into `Str in ?root |
-    Str` keeps each arm its own.
+    `Union3<&&A, …>`). Arms land where the core's arm map says when the slot
+    has the target's arms (`borrow_rewrap`'s `arms`); a `BorrowAs` (and a
+    `Rewrap` lent into a field of borrowed arms) lends by the core's pairing
+    (`BorrowArm.from_arm`, handed to `lend_union` through
+    `FnState::borrow_pairs`) when the storage has the value's arms; otherwise by
+    representation first, then by identity with borrow and `Mut` erased, so
+    `Str | Str in xs` into `Str in ?root | Str` keeps each arm its own.
   * **A `None` re-wrapped is the target's `None`** (2026-11-13): a
     `Rewrap` of `MakeNone` into a union with a `None` arm is written
     `None`, not the reshape's `match None { Some(__v_) => … }`, where

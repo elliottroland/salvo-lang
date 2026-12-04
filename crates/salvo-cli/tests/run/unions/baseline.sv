@@ -1,6 +1,6 @@
-// Pins of today's union conversion and dispatch behaviour, before the
-// declared-tags work changes it: each outcome is what the programs do now,
-// not what they should do.
+// Pins of union conversion and dispatch behaviour taken before the
+// declared-tags work: each outcome is what the programs do now, and a change
+// that moves one rewrites it (the re-wrap and the claim arm are corrected).
 
 //--- every_kind_of_automatic_dispatch_runs
 // [call-union-arms] [op-safe-nav] [expr-safe-pipe] [interp-to-str] A call, a
@@ -62,9 +62,10 @@ fn main() [use] -> None {
 //= 5
 //= [1, -2]
 
-//--- a_rewrap_across_tags_traps
-// [ir-coerce] ROADMAP 0cf: the re-wrap pairs arms by type with the tags
-// erased, so `Ok Int | Str` into `Err Int | Ok Int | Str` finds no arm.
+//--- a_rewrap_across_tags_keeps_the_tag
+// [ir-coerce] [union-arm-entry] The re-wrap's arm map comes from the core:
+// the `Ok Int` arm of `Ok Int | Str` enters the `Ok Int` arm of `Err Int |
+// Ok Int | Str` (it trapped as an unreachable arm before the map).
 fn y_of(b: Bool) -> Ok Int | Str {
     if b { return ok(1) }
     return "s"
@@ -80,11 +81,13 @@ fn main() [use] -> None {
         is Str { println("str") }
     }
 }
-//= trap unreachable union arm
+//= stdout
+//= ok
 
-//--- a_narrowed_claim_enters_the_plain_arm
-// [ir-coerce] ROADMAP 0cf: a narrowed `NonEmpty Str` enters the `Str` arm
-// of `NonEmpty Str | Str`, not the more specific one.
+//--- a_narrowed_claim_enters_its_own_arm
+// [union-arm-entry] A narrowed `NonEmpty Str` enters the most specific arm
+// of `NonEmpty Str | Str`, the `NonEmpty Str` one (it entered the `Str` arm
+// before).
 fn main() [use] -> None {
     use StdConsole
     let s = "abc"
@@ -97,4 +100,4 @@ fn main() [use] -> None {
     }
 }
 //= stdout
-//= str
+//= nonempty

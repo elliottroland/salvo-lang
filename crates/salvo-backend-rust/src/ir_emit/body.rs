@@ -312,6 +312,13 @@ pub(crate) struct FnState {
     /// arms as `&str` already (a kept union parameter's, a projection's),
     /// though its type says owned.
     pub lend_str_borrowed: bool,
+    /// [rs-union-convert] [proj-opt-slot] The pairing of the `BorrowAs` being
+    /// lent, the core's (`BorrowArm.from_arm`, one per arm of its target):
+    /// the next `lend_union` of a value of that shape lands each arm where it
+    /// says instead of pairing the arms by type.
+    /// The value's own arms come with it: a storage of another shape (a
+    /// narrowed place's) pairs by type.
+    pub borrow_pairs: Option<(Vec<Ty>, Vec<Option<usize>>)>,
     /// [rs-path] Rendering a lending callback's call for its path alone.
     pub want_path: bool,
     /// [rs-path] The fn's path type parameters: (container, element) key,
@@ -3134,7 +3141,24 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 && !slot.strip_quals().value_arms().iter().any(|a| is_mut_borrow(a))
             {
                 let code = self.borrow(src, indent);
-                return self.lend_union(&code, &sty, slot, false);
+                // [rs-union-convert] A re-wrap lends by the core's arm map,
+                // turned round to one entry per arm of the slot.
+                // Only a one-to-one map turns round: one source per arm.
+                let saved = self.f.borrow_pairs.take();
+                if let ExprKind::Rewrap { arms, from, .. } = &e.kind {
+                    let to_arms = e.ty.strip_quals().value_arms().len();
+                    let mut hit: Vec<usize> = arms.iter().flatten().copied().collect();
+                    hit.sort_unstable();
+                    hit.dedup();
+                    let bijective = arms.len() == to_arms && hit.len() == to_arms && arms.iter().all(Option::is_some);
+                    if bijective && to_arms == slot.strip_quals().value_arms().len() {
+                        let pairs = (0..to_arms).map(|j| arms.iter().position(|a| *a == Some(j))).collect();
+                        self.f.borrow_pairs = Some((salvo_core::types::read_value_arms(from), pairs));
+                    }
+                }
+                let out = self.lend_union(&code, &sty, slot, false);
+                self.f.borrow_pairs = saved;
+                return out;
             }
         }
         self.value(e, indent)
@@ -3488,7 +3512,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 if e.ty.strip_quals().has_none_arm() { format!("Some({wrapped})") } else { wrapped }
             }
-            ExprKind::Rewrap { from, value } => {
+            ExprKind::Rewrap { from, value, arms } => {
                 // [rs-union-convert] A `None` re-wrapped is the target's
                 // `None`: the reshape's `match None { Some(__v) => … }`
                 // leaves rustc nothing to infer the payload from (E0282).
@@ -3496,7 +3520,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     return "None".to_string();
                 }
                 let v = self.value(value, indent);
-                self.rewrap(&v, from, &e.ty)
+                self.convert_union_by(&v, from, &e.ty, false, Some(arms))
             }
             // [col-slice] A writable view a call answers, given up for
             // reading (a slice handed to a read-only `It`): borrowed shared,
@@ -3512,14 +3536,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Held { value, .. } => self.held(value, &e.ty, indent),
             // [rs-opt-borrow] Outside an argument slot (which lends it, see
             // `lend_value`): the union of borrows of what it reads.
-            ExprKind::BorrowAs { value, .. } => {
+            ExprKind::BorrowAs { value, arms } => {
                 let st = self.storage_ty(value);
                 let to = super::borrowed_arms(&e.ty, false);
                 if st == to {
                     return self.union_read(value, indent);
                 }
                 let v = self.union_read(value, indent);
-                self.lend_union(&format!("&({v})"), &st, &to, false)
+                // Set once the value is rendered, so only this lend takes it.
+                let saved = self.f.borrow_pairs.replace((salvo_core::types::read_value_arms(&value.ty), arms.iter().map(|a| a.from_arm).collect()));
+                let out = self.lend_union(&format!("&({v})"), &st, &to, false);
+                self.f.borrow_pairs = saved;
+                out
             }
             ExprKind::Present { value } => {
                 let inner = e.ty.strip_quals().without_none();
@@ -3931,14 +3959,27 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     ///     into that inner union first;
     ///   * no match: `unreachable!` (the runtime never produces it).
     fn convert_union(&mut self, code: &str, from: &Ty, to: &Ty, own: bool) -> String {
+        self.convert_union_by(code, from, to, own, None)
+    }
+
+    /// [rs-union-convert] [`Self::convert_union`] with the core's arm map
+    /// (an IR `Rewrap`'s `arms`): source arm `i` enters target arm
+    /// `arms[i]`; an arm with no entry is a spread or a nested group, built
+    /// from the shapes. Without a map (a conversion this backend builds
+    /// itself), an arm enters the target arm of the same identity.
+    fn convert_union_by(&mut self, code: &str, from: &Ty, to: &Ty, own: bool, arms: Option<&[Option<usize>]>) -> String {
         let fa: Vec<Ty> = from.strip_quals().value_arms().into_iter().cloned().collect();
         let ta: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
         let (fo, to_opt) = (from.strip_quals().has_none_arm(), to.strip_quals().has_none_arm());
+        debug_assert!(arms.is_none_or(|m| m.len() == fa.len() && m.iter().flatten().all(|j| *j < ta.len())), "the core's arm map {arms:?} does not fit `{from}` -> `{to}`");
+        let map: Option<Vec<Option<usize>>> = arms.filter(|m| m.len() == fa.len()).map(|m| m.iter().map(|j| j.filter(|j| *j < ta.len())).collect());
+        let identity = map.as_ref().is_none_or(|m| fa.len() == ta.len() && m.iter().enumerate().all(|(i, j)| *j == Some(i)));
         // [rs-union-convert] An identity reshape — same rendered type, same
-        // `None`, and (when owning) no borrowed arm to clone — is a no-op.
-        // (Flattening means a nested single-arm wrapper renders identically
-        // to its inner union, so this also absorbs that case.)
-        if self.ty(from) == self.ty(to) && fo == to_opt && !(own && fa.iter().any(is_proj)) {
+        // `None`, the arms in place, and (when owning) no borrowed arm to
+        // clone — is a no-op. (Flattening means a nested single-arm wrapper
+        // renders identically to its inner union, so this also absorbs that
+        // case.)
+        if identity && self.ty(from) == self.ty(to) && fo == to_opt && !(own && fa.iter().any(is_proj)) {
             return code.to_string();
         }
         let pat = |s: &mut Self, arms: &[Ty], i: usize, opt: bool, inner: &str| -> String {
@@ -3971,7 +4012,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let mut arms = Vec::new();
         for (i, a) in fa.iter().enumerate() {
             let lhs = pat(self, &fa, i, fo, "__v_");
-            match land(&ta, a) {
+            let lands = match &map {
+                Some(m) => m[i],
+                None => land(&ta, a),
+            };
+            match lands {
                 Some(j) => {
                     let payload = own_payload(a, "__v_");
                     let rhs = pat(self, &ta, j, to_opt, &payload);
@@ -4012,7 +4057,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             // A plain value placed into the target: its one arm, owned if
             // asked, into the arm it lands on.
             let payload = own_payload(fa.first().unwrap_or(&Ty::Unknown), code);
-            let j = land(&ta, &from.strip_quals()).or_else(|| fa.first().and_then(|a| land(&ta, a))).unwrap_or(0);
+            let j = match &map {
+                Some(m) => m.first().copied().flatten(),
+                None => land(&ta, &from.strip_quals()).or_else(|| fa.first().and_then(|a| land(&ta, a))),
+            }
+            .unwrap_or(0);
             return pat(self, &ta, j, to_opt, &payload);
         }
         arms.push("#[allow(unreachable_patterns)] _ => unreachable!(\"salvo: unreachable union arm\")".to_string());
@@ -4398,9 +4447,20 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// borrowed where it stands, a borrow is copied out or reborrowed
     /// (`&mut **__v_`). `None`: `scrut` is a union of shared borrows (or
     /// `Copy` values), matched by value and its payloads moved.
-    fn borrow_rewrap(&mut self, scrut: &str, fa: &[Ty], fo: bool, ident: &Ty, to: &Ty, by_ref: Option<bool>) -> String {
+    fn borrow_rewrap(&mut self, scrut: &str, fa: &[Ty], fo: bool, ident: &Ty, to: &Ty, by_ref: Option<bool>, arms: Option<(&[Ty], &[Option<usize>])>) -> String {
         let ta: Vec<Ty> = to.value_arms().into_iter().cloned().collect();
         let ia: Vec<Ty> = salvo_core::types::spread_union_quals(ident).value_arms().into_iter().cloned().collect();
+        // [rs-union-convert] The core's arm map is from the value's arms to
+        // `ident`'s: it decides where each arm lands when the storage has
+        // the value's arms and the slot `ident`'s.
+        let map = arms
+            .filter(|(own, m)| {
+                m.len() == fa.len()
+                    && ia.len() == ta.len()
+                    && own.len() == fa.len()
+                    && own.iter().zip(fa).all(|(a, f)| salvo_core::types::same_repr(&Self::unlent(a), &Self::unlent(f)))
+            })
+            .map(|(_, m)| m);
         let ia = if ia.len() == ta.len() { ia } else { ta.clone() };
         let topt = to.has_none_arm();
         let mut drop = salvo_core::types::proj_names();
@@ -4417,7 +4477,18 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         };
         let mut used = vec![false; ta.len()];
         let mut lands: Vec<Option<usize>> = vec![None; fa.len()];
+        if let Some(m) = map {
+            for (i, j) in m.iter().enumerate() {
+                lands[i] = j.filter(|j| *j < ta.len());
+                if let Some(j) = lands[i] {
+                    used[j] = true;
+                }
+            }
+        }
         for (i, f) in fa.iter().enumerate() {
+            if lands[i].is_some() {
+                continue;
+            }
             if let Some(j) = (0..ia.len()).find(|&j| !used[j] && salvo_core::types::same_repr(&ia[j], f)) {
                 used[j] = true;
                 lands[i] = Some(j);
@@ -4594,9 +4665,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     let any_mut = sarms.iter().any(is_mut_borrow);
                     let code = if any_mut {
                         let r = if mutable { "&mut " } else { "&" };
-                        self.borrow_rewrap(&format!("{r}{src}"), &sarms, sopt, ty, &to, Some(mutable))
+                        self.borrow_rewrap(&format!("{r}{src}"), &sarms, sopt, ty, &to, Some(mutable), None)
                     } else {
-                        self.borrow_rewrap(&src, &sarms, sopt, ty, &to, None)
+                        self.borrow_rewrap(&src, &sarms, sopt, ty, &to, None, None)
                     };
                     let k = if is_mut_borrow_union(&to) { Kind::RefMut } else { Kind::Owned };
                     self.f.lent_narrows.insert(local.0.clone());
@@ -4720,7 +4791,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 let to = super::borrowed_arms(ty, mutable);
                 let r = if mutable { "&mut " } else { "&" };
-                let code = self.borrow_rewrap(&format!("{r}{src}"), &from_arms, opt, ty, &to, Some(mutable));
+                let code = self.borrow_rewrap(&format!("{r}{src}"), &from_arms, opt, ty, &to, Some(mutable), None);
                 let k = if mutable { Kind::RefMut } else { Kind::Owned };
                 self.f.lent_narrows.insert(local.0.clone());
                 self.f.tys.insert(local.0.clone(), to);
@@ -5838,20 +5909,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match &a.kind {
             ExprKind::MakeNone => return "None".to_string(),
             ExprKind::DropMut { value } => return self.lend_value(value, slot, indent),
-            ExprKind::BorrowAs { value, .. } => return self.lend_value(value, slot, indent),
+            // A place is lent where it stands, with nothing else rendered on
+            // the way, so the pairing reaches its own lend only; a computed
+            // value pairs by identity.
+            ExprKind::BorrowAs { value, arms } if bare(value).is_some() => {
+                let saved = self.f.borrow_pairs.replace((salvo_core::types::read_value_arms(&value.ty), arms.iter().map(|a| a.from_arm).collect()));
+                let out = self.lend_value(value, slot, indent);
+                self.f.borrow_pairs = saved;
+                return out;
+            }
+            ExprKind::BorrowAs { value, .. } => {
+                let saved = self.f.borrow_pairs.take();
+                let out = self.lend_value(value, slot, indent);
+                self.f.borrow_pairs = saved;
+                return out;
+            }
             // [rs-opt-borrow] [rs-union-convert] A union re-wrapped into a
             // wider kept slot: the slot's union of borrows built from the
             // value where it stands, each arm moved (a union of shared
             // borrows), reborrowed, or borrowed in place — never a copy of
             // the value re-wrapped and then lent.
-            ExprKind::Rewrap { value, .. } if matches!(value.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. }) && Self::borrowable_union(&value.ty) && Self::borrowable_union(slot) => {
+            ExprKind::Rewrap { value, arms, from } if matches!(value.kind, ExprKind::Read { .. } | ExprKind::DropMut { .. }) && Self::borrowable_union(&value.ty) && Self::borrowable_union(slot) => {
                 let st = self.storage_ty(value);
+                let own_arms = salvo_core::types::read_value_arms(from);
                 let src_arms: Vec<Ty> = if super::is_borrowed_union(&st) { st.value_arms().into_iter().cloned().collect() } else { st.strip_quals().value_arms().into_iter().cloned().collect() };
                 let fo = st.strip_quals().has_none_arm();
                 let all_borrowed = super::is_borrowed_union(&st) && st.value_arms().into_iter().all(|x| is_proj(x) || is_copy_ty(x));
                 if all_borrowed && !is_mut_borrow_union(&st) && !mutable {
                     let v = if bare(value).is_some() { self.raw(value, indent) } else { self.value(value, indent) };
-                    return self.borrow_rewrap(&v, &src_arms, fo, &a.ty, slot, None);
+                    return self.borrow_rewrap(&v, &src_arms, fo, &a.ty, slot, None, Some((&own_arms, arms)));
                 }
                 let stored = bare(value).and_then(|r| self.f.tys.get(&r.0)).is_some_and(super::is_borrowed_union);
                 let r = if stored {
@@ -5862,7 +5948,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 } else {
                     self.borrow(value, indent)
                 };
-                return self.borrow_rewrap(&r, &src_arms, fo, &a.ty, slot, Some(mutable));
+                return self.borrow_rewrap(&r, &src_arms, fo, &a.ty, slot, Some(mutable), Some((&own_arms, arms)));
             }
             ExprKind::Present { value } if slot.has_none_arm() => {
                 let inner = Ty::union_of(slot.value_arms().into_iter().cloned().collect());
@@ -5998,14 +6084,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return v.to_string();
         }
         let (fo, topt) = (from.has_none_arm(), to.has_none_arm());
-        let Some(map) = salvo_core::types::read_arm_map(&super::lent::unlent_arms(from), &super::lent::unlent_arms(to)) else {
+        let Some(map) = self.lend_pairing(&fa, &ta, from, to) else {
             self.error(messages::rs_opt_borrow_cannot_lend(&from, &to));
             return "panic!()".to_string();
         };
         let mut out = Vec::new();
-        for (j, (f, _)) in map.iter().enumerate() {
-            let Some(f) = f else { continue };
-            let Some(i) = fa.iter().position(|x| salvo_core::types::same_repr(&Self::unlent(x), f)) else { continue };
+        for (j, i) in map.iter().enumerate() {
+            let Some(i) = *i else { continue };
+            let f = &Self::unlent(&fa[i]);
             // [rs-lent] A lent arm is moved on as it is.
             let val = if is_copy_ty(f) || super::is_lent(&fa[i]) { "__v_" } else if mutable { "&mut *__v_" } else { "&*__v_" };
             let wrap = |arms: &[Ty], k: usize, opt: bool, inner: &str, s: &mut Self| {
@@ -6025,6 +6111,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             out.push("None => None".to_string());
         }
         format!("match {v} {{ {} }}", out.join(", "))
+    }
+
+    /// [rs-opt-borrow] [rs-union-convert] For each value arm of `to`, the
+    /// value arm of `from` (arms `fa`, `ta`) lent as it: the core's pairing
+    /// of the `BorrowAs` being lent when its shape is this one, else the arms
+    /// paired by identity (borrow and `Mut` dropped). `None` when an arm of
+    /// `from` lands nowhere.
+    fn lend_pairing(&mut self, fa: &[Ty], ta: &[Ty], from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
+        if let Some((arms, pairs)) = self.f.borrow_pairs.take() {
+            let same = arms.len() == fa.len() && arms.iter().zip(fa).all(|(a, f)| salvo_core::types::same_repr(&Self::unlent(a), &Self::unlent(f)));
+            if same && pairs.len() == ta.len() && pairs.iter().flatten().all(|i| *i < fa.len()) {
+                return Some(pairs);
+            }
+            self.f.borrow_pairs = Some((arms, pairs));
+        }
+        let map = salvo_core::types::read_arm_map(&super::lent::unlent_arms(from), &super::lent::unlent_arms(to))?;
+        Some(map.iter().map(|(f, _)| f.as_ref().and_then(|f| fa.iter().position(|x| salvo_core::types::same_repr(&Self::unlent(x), f)))).collect())
     }
 
     /// One value for a borrowed arm: a borrow already is passed on, a
@@ -6069,7 +6172,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let fa: Vec<Ty> = salvo_core::types::spread_union_quals(from).value_arms().into_iter().cloned().collect();
         let ta: Vec<Ty> = to.value_arms().into_iter().cloned().collect();
         let (fo, topt) = (from.has_none_arm(), to.has_none_arm());
-        let Some(map) = salvo_core::types::read_arm_map(&super::lent::unlent_arms(from), &super::lent::unlent_arms(to)) else {
+        let Some(map) = self.lend_pairing(&fa, &ta, from, to) else {
             self.error(messages::rs_opt_borrow_cannot_lend(&from, &to));
             return "panic!()".to_string();
         };
@@ -6099,7 +6202,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let whole = fa.len() >= 2
             && fa.len() == ta.len()
             && fa.iter().all(|f| !is_proj(f) && !is_copy_ty(f) && (mutable || !super::is_str_base(f)))
-            && map.iter().enumerate().all(|(j, (f, _))| f.as_ref().is_some_and(|f| fa.iter().position(|x| salvo_core::types::same_repr(x, f)) == Some(j)))
+            && map.iter().enumerate().all(|(j, i)| *i == Some(j))
             && ta.iter().all(|t| is_proj(t) && super::is_mut_borrow(t) == mutable)
             && (topt || !fo);
         if whole {
@@ -6113,9 +6216,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             };
         }
         let mut out = Vec::new();
-        for (j, (f, _)) in map.iter().enumerate() {
-            let Some(f) = f else { continue };
-            let Some(i) = fa.iter().position(|x| salvo_core::types::same_repr(&Self::unlent(x), f)) else { continue };
+        for (j, i) in map.iter().enumerate() {
+            let Some(i) = *i else { continue };
+            let f = &Self::unlent(&fa[i]);
             let lent_val;
             let val = if super::is_lent(&fa[i]) {
                 // [rs-lent] A lent arm, through a reference to the union.

@@ -1989,22 +1989,35 @@ pub fn has_borrowed_arm(t: &Ty) -> bool {
 /// that a wrapper tag (`Ok`, `Err`) is kept, since it is what tells two arms
 /// of one base apart. `None` when some value arm of `from` lands nowhere.
 pub fn read_arm_map(from: &Ty, to: &Ty) -> Option<Vec<(Option<Ty>, Ty)>> {
-    // A value that is not a union is its one arm.
-    let arms_of = |t: &Ty| match spread_union_quals(t) {
-        Ty::Union(arms) => arms,
+    let (fv, tv) = (read_value_arms(from), read_value_arms(to));
+    let at = read_arm_positions(from, to)?;
+    Some(tv.into_iter().zip(at).map(|(t, i)| (i.map(|i| fv[i].clone()), t)).collect())
+}
+
+/// The value arms [`read_arm_map`] pairs: a value that is not a union is its
+/// one arm, and a qualified union's qualifiers are spread over its arms.
+pub fn read_value_arms(t: &Ty) -> Vec<Ty> {
+    match spread_union_quals(t) {
+        Ty::Union(arms) => arms.into_iter().filter(|a| !a.is_none_ty()).collect(),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
+        other if other.is_none_ty() => Vec::new(),
         other => vec![other],
-    };
-    let (fa, ta) = (arms_of(from), arms_of(to));
+    }
+}
+
+/// [`read_arm_map`] as positions: for each value arm of `to`
+/// ([`read_value_arms`]), the index of the value arm of `from` that lands
+/// there.
+pub fn read_arm_positions(from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
+    let (fv, tv) = (read_value_arms(from), read_value_arms(to));
     // One arm to one arm: it lands there, whatever claims it carries.
-    if fa.len() == 1 && ta.len() == 1 && !fa[0].is_none_ty() && !ta[0].is_none_ty() {
-        return Some(vec![(Some(fa[0].clone()), ta[0].clone())]);
+    let single = |t: &Ty, v: &[Ty]| v.len() == 1 && !spread_union_quals(t).has_none_arm();
+    if single(from, &fv) && single(to, &tv) {
+        return Some(vec![Some(0)]);
     }
     let mut drop: HashSet<String> = proj_names();
     drop.insert("Mut".to_string());
     let key = |t: &Ty| t.clone().remove_quals(&drop);
-    let tv: Vec<Ty> = ta.iter().filter(|a| !a.is_none_ty()).cloned().collect();
-    let fv: Vec<Ty> = fa.iter().filter(|a| !a.is_none_ty()).cloned().collect();
     if fv.iter().any(|f| !tv.iter().any(|t| key(t) == key(f))) {
         return None;
     }
@@ -2018,7 +2031,7 @@ pub fn read_arm_map(from: &Ty, to: &Ty) -> Option<Vec<(Option<Ty>, Ty)>> {
                 if let Some(i) = at {
                     used[i] = true;
                 }
-                (at.map(|i| fv[i].clone()), t.clone())
+                at
             })
             .collect(),
     )

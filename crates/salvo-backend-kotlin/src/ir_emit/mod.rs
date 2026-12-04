@@ -1590,9 +1590,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     None => v,
                 }
             }
-            ExprKind::Rewrap { from, value } => {
+            ExprKind::Rewrap { from, value, arms } => {
                 let v = self.expr(value, indent);
-                self.rewrap(&v, from, &e.ty)
+                self.rewrap_by(&v, from, &e.ty, Some(arms))
             }
             ExprKind::Spread { value } => {
                 // [kt-variadic] Kotlin's spread of an array into a vararg.
@@ -2613,8 +2613,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn rewrap(&mut self, code: &str, from: &Ty, to: &Ty) -> String {
+        self.rewrap_by(code, from, to, None)
+    }
+
+    /// [kt-union-convert] The re-wrap of `code` from `from` into `to`, each
+    /// source arm entering the arm the core's arm map `arms` names (an IR
+    /// `Rewrap`'s); without one (a conversion this backend builds itself),
+    /// the arm of the same identity.
+    fn rewrap_by(&mut self, code: &str, from: &Ty, to: &Ty, arms: Option<&[Option<usize>]>) -> String {
         let from_arms: Vec<Ty> = from.strip_quals().value_arms().into_iter().cloned().collect();
         let to_arms: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
+        debug_assert!(
+            arms.is_none_or(|m| m.len() == from_arms.len() && m.iter().flatten().all(|j| *j < to_arms.len())),
+            "the core's arm map {arms:?} does not fit `{from}` -> `{to}`"
+        );
+        let map: Option<Vec<Option<usize>>> =
+            arms.filter(|m| m.len() == from_arms.len()).map(|m| m.iter().map(|j| j.filter(|j| *j < to_arms.len())).collect());
+        let identity = map.as_ref().is_none_or(|m| from_arms.len() == to_arms.len() && m.iter().enumerate().all(|(i, j)| *j == Some(i)));
         // [generic-union-span] An identity reshape — the two sides render to
         // the same Kotlin type and agree on `None` — is a no-op. (Flattening
         // means `(A|B|C)` and a nested `((A|B|C))` both render identically,
@@ -2625,7 +2640,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             && from_arms.len() >= 2
             && from_arms.iter().any(|a| a.is_proj())
             && from_arms.iter().map(|a| a.is_proj()).ne(to_arms.iter().map(|a| a.is_proj()));
-        if !permuted && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
+        if !permuted && identity && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
             return code.to_string();
         }
         // Where source arm `a` lands directly in the target.
@@ -2640,7 +2655,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         // `Str?`): that arm's payload, `null` kept. A cast of the wrapper
         // would fail at run time.
         if to_arms.len() == 1 && from_arms.len() >= 2 {
-            if let Some(i) = land(&from_arms, &to_arms[0]) {
+            // Every source arm the core's map sends there (two tags over one
+            // payload may), or the one of the same identity.
+            let entering: Vec<usize> = match &map {
+                Some(m) => (0..m.len()).filter(|&i| m[i] == Some(0)).collect(),
+                None => land(&from_arms, &to_arms[0]).into_iter().collect(),
+            };
+            if !entering.is_empty() {
                 let n = from_arms.len();
                 let stars = vec!["*"; n].join(", ");
                 let t = self.ty(&to_arms[0]);
@@ -2648,7 +2669,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 if from.strip_quals().has_none_arm() && to.strip_quals().has_none_arm() {
                     arms.push("null -> null".to_string());
                 }
-                arms.push(format!("is salvo.Union{n}.U{}<{stars}> -> (it.value as {t})", i + 1));
+                for i in entering {
+                    arms.push(format!("is salvo.Union{n}.U{}<{stars}> -> (it.value as {t})", i + 1));
+                }
                 arms.push("else -> throw IllegalStateException(\"salvo: unreachable union arm\")".to_string());
                 return format!("{code}.let {{ when (it) {{ {} }} }}", arms.join("; "));
             }
@@ -2656,7 +2679,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         if to_arms.len() < 2 {
             return format!("({code} as {})", self.ty(to));
         }
-        if from_arms == to_arms {
+        if from_arms == to_arms && identity {
             // The same wrapper: only the `None` arm may go.
             return if from.strip_quals().has_none_arm() && !to.strip_quals().has_none_arm() { format!("{code}!!") } else { code.to_string() };
         }
@@ -2680,9 +2703,14 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         for (i, a) in from_arms.iter().enumerate() {
             let (lhs, payload) = select(i);
-            // The same arm, tag and all; else the arm of the same runtime
-            // type (a lift drops the tag: `Ok Str` lands in `Str`).
-            match land(&to_arms, a) {
+            // The arm the core's map names; without a map, the same arm,
+            // tag and all, else the arm of the same runtime type (a lift
+            // drops the tag: `Ok Str` lands in `Str`).
+            let lands = match &map {
+                Some(m) => m[i],
+                None => land(&to_arms, a),
+            };
+            match lands {
                 Some(j) => {
                     if let Some((ctor, _)) = self.union_arm(to, j) {
                         let at = self.ty(a);
@@ -2758,8 +2786,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let stars = vec!["*"; n.max(1)].join(", ");
         let mut out = Vec::new();
         for (j, a) in arms.iter().enumerate() {
-            let Some(f) = &a.from else { continue };
-            let Some(i) = from_arms.iter().position(|x| salvo_core::types::same_repr(x, f)) else { continue };
+            // [kt-union-convert] The arm the core paired it with.
+            let (Some(f), Some(i)) = (&a.from, a.from_arm.filter(|i| *i < from_arms.len())) else { continue };
             let Some((ctor, _)) = self.union_arm(to, j) else { continue };
             let at = self.ty(f);
             let sfx = suffix(f, &a.to).unwrap_or("");

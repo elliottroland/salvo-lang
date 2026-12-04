@@ -506,10 +506,16 @@ Conventions:
     required — kotlinc rejects bare generic classes in `is`), multi-arm →
     `||` chain, all arms / `is None` → null tests. Interpolating a
     still-union value appends `.value`.
-* [kt-union-convert] The union re-wrap (`ModuleEmitter::rewrap`) maps each
-  source arm to the target arm of the same **arm identity**
-  [type-union-arm-identity] — exact type, then `erase_eq` — as a `let { when (it)
-  { is UnionN.Ui<*…> -> … } }` chain. Besides the plain one-to-one map it
+* [kt-union-convert] The union re-wrap (`ModuleEmitter::rewrap_by`) maps each
+  source arm to a target arm as a `let { when (it) { is UnionN.Ui<*…> -> … }
+  }` chain. For an IR `Rewrap` the map is the core's [ir-coerce]
+  [union-arm-entry] (2026-12): source arm `i` enters `arms[i]`, and the
+  reshape is a no-op only when the map is the identity (`Ok Int | Err Int`
+  into `Err Int | Ok Int` renders as one `Union2<Int, Int>` and still swaps).
+  A `BorrowAs` reads each arm from the position the core paired it with
+  (`BorrowArm.from_arm`). A re-wrap this backend builds itself (a fn value's
+  adapter, a nested span) has no map and pairs by the same **arm identity**
+  [type-union-arm-identity] — exact type, then `erase_eq`. Besides the plain one-to-one map it
   handles the flat↔nested spread of a union-spanning generic
   [generic-union-span] (the `...T` surface is [type-union-spread]): a source arm that is itself a bare union the target
   *spreads* (recurse into the inner value), and a target arm that is a bare

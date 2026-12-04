@@ -449,7 +449,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
                 expr_tys(v, f);
             }
         }
-        ExprKind::Rewrap { from, value } => {
+        ExprKind::Rewrap { from, value, .. } => {
             f(from);
             expr_tys(value, f);
         }

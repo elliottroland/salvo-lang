@@ -102,6 +102,34 @@ A `when` arm's head takes the same form, `is Int | Str { … }`, and `None` may 
 lists: on a `Str | None | Int`, the arm `is Str | None { … }` (or `is None | Str`) takes both, and the
 subject inside it is a `Str?`.
 
+## Which arm a value goes into
+
+**A value goes into its most specific arm.** When a value fits several arms of the target, it goes
+into the one every other fitting arm is wider than: a `NonEmpty Str` given to a `NonEmpty Str | Str`
+is in the `NonEmpty Str` arm, so it stays non-empty, and that holds for a variable narrowed by `is
+NonEmpty` too. When no arm is the most specific, the conversion is an error rather than a guess: a `P
+Q Str` (two qualifiers) given to `P Str | Q Str` could go into either.
+
+```salvo
+fn label(u: NonEmpty Str | Str) -> Str {
+    return when u {
+        is NonEmpty Str { "a name" }
+        is Str { "nothing" }
+    }
+}
+
+let s = "abc"
+if s is NonEmpty {
+    let n = label(s)     // "a name"
+}
+```
+
+The same holds for each arm of a union handed to another union. Every arm goes into its own most
+specific arm of the target, and a tag is part of what an arm is, so `Ok Int | Str` given to `Err Int |
+Ok Int | Str` puts the `Ok Int` value into the `Ok Int` arm, never into `Err Int`, although both hold an
+`Int`. Arm order does not matter: an `Ok Int | Err Int` passed to a function over `Err Int | Ok Int`
+keeps every value's tag.
+
 ## Which unions fit where *(new)*
 
 One union fits where another is expected when **every arm of the first fits some arm of the second**.
@@ -118,12 +146,6 @@ let e: Str | Int = (n: Positive Int)      // `Positive Int` fits the `Int` arm
 An arm fits another the way any value fits a type: by dropping qualifiers it does not need (a
 `Positive Int` is an `Int`), a literal fitting its base (`"a"` is a `Str`), `None` fitting an optional.
 Two unions can each fit the other without being the same type: `Positive Int | Int` and `Int` do.
-
-**A value goes into its most specific arm.** When a value fits several arms of the target, it goes
-into the one every other fitting arm is wider than: a `NonEmpty Str` given to a `NonEmpty Str | Str`
-is in the `NonEmpty Str` arm, so it stays non-empty. When no arm is the most specific, the conversion is
-an error rather than a guess: a `P Q Str` (two qualifiers) given to `P Str | Q Str` could go into
-either.
 
 **Inside a type argument nothing widens.** A `List<Int>` is not a `List<Int | Str>`, as a Kotlin
 `MutableList<Int>` is not a `MutableList<Any>`: something could add a `Str` to it. And until unions

@@ -491,7 +491,7 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
                 expr(v, e, t);
             }
         }
-        ExprKind::Rewrap { from, value } => {
+        ExprKind::Rewrap { from, value, .. } => {
             t(from);
             expr(value, e, t);
         }

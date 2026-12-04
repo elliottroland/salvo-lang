@@ -602,9 +602,14 @@ pub enum ConvertStep {
     /// [qual-group]) is physically the bare inner value, so its conversion
     /// is two wraps: into the inner union, then into the outer.
     WrapUnion { target: Ty, arm: usize },
-    /// Re-wrap a value between two union representations (matching arms by
-    /// type equality; unmatched source arms are unreachable at runtime).
-    Rewrap { from: Ty, to: Ty },
+    /// [ir-coerce] Re-wrap a value between two union representations.
+    /// `arms` is the arm map, computed here and never by a backend: for each
+    /// runtime value arm of `from` [type-union-arm-identity], the runtime
+    /// value arm of `to` it enters — its most specific accepting arm, tags
+    /// and claims included — or `None` where no one arm of `to` takes it
+    /// whole (a source arm the target spreads, or one entering a nested
+    /// group arm, which a backend builds from the shapes).
+    Rewrap { from: Ty, to: Ty, arms: Vec<Option<usize>> },
     /// Wrap a bare value into an optional (`T?`-style) representation
     /// [type-nullable]. Backends whose optionals are physical wrap
     /// (`Some(...)` in Rust); backends with transparent nullability
@@ -647,8 +652,10 @@ pub enum ConvertStep {
     /// borrow read as the value (`Mut A in _` → `A`, a `Mut` drop on the
     /// way), an owned arm lent. A backend with references builds the
     /// borrowed rendering of `to` from it; one without may ignore all but
-    /// the `Mut` drops.
-    BorrowAs { from: Ty, to: Ty },
+    /// the `Mut` drops. `arms` is the pairing, computed here on the
+    /// checker's types: for each runtime value arm of `to`, the runtime value
+    /// arm of `from` read as it.
+    BorrowAs { from: Ty, to: Ty, arms: Vec<Option<usize>> },
     /// [op-promote] A numeric operand widened to the operator's width
     /// (`Int + Long` promotes the `Int` side to `Long`; `Float`/`Double`
     /// likewise). Always the last step. Rust casts; Kotlin's operator set
@@ -17594,7 +17601,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.pending_arg_tys = None;
         self.pending_typed_only = false;
         self.for_site = saved;
-        self.interp_rewrap(key, ty);
+        self.interp_rewrap(key, ty, at);
     }
 
     /// [type-rewrap] [interp-to-str] A union part passed to a `to_str` over a
@@ -17602,7 +17609,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Int` to a `to_str(s: Shape)` over `Int | Str`), is rewrapped as a
     /// call's argument is: recorded at the part's `Key::INTERP_TEXT`, which
     /// the IR applies to the value before the call.
-    fn interp_rewrap(&mut self, key: Key, ty: &Ty) {
+    fn interp_rewrap(&mut self, key: Key, ty: &Ty, at: Span) {
         let Some(Callee::Fn { decl, .. }) = self.out.calls.get(&key).map(|c| c.callee.clone()) else { return };
         let Some(fd) = self.fn_decl_by_key(decl) else { return };
         let Some(p) = fd.params.iter().find(|p| !p.implicit) else { return };
@@ -17620,7 +17627,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !from.is_wrapper_union() || !to.is_wrapper_union() || from.value_arms() == to.value_arms() {
             return;
         }
-        self.out.converts.insert(key, Convert::one(ConvertStep::Rewrap { from: ty.strip_quals().clone(), to }));
+        let from = ty.strip_quals().clone();
+        if let Some(arms) = self.rewrap_arms(at, &from, &from, &to) {
+            self.out.converts.insert(key, Convert::one(ConvertStep::Rewrap { from, to, arms }));
+        }
     }
 
     fn check_interpolable(&mut self, expr: &'p Expr, ty: &Ty) {
@@ -40138,9 +40148,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => owned(t),
                 t => owned(t),
             };
-            if plain && crate::types::read_arm_map(logical, &to).is_some() {
+            if let Some(arms) = crate::literal::borrow_arm_map(logical, &to).filter(|_| plain) {
                 let key = self.key(span);
-                self.out.converts.insert(key, Convert::one(ConvertStep::BorrowAs { from: logical.clone(), to }));
+                self.out.converts.insert(key, Convert::one(ConvertStep::BorrowAs { from: logical.clone(), to, arms }));
                 return;
             }
         }
@@ -40281,6 +40291,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [is-union] [type-literal] A `Str` narrowed to `"json" | "text"`
             // is the same value at run time: its literal type is what fits.
             logical.clone()
+        } else if expected.is_wrapper_union()
+            && !matches!(logical, Ty::Union(_))
+            && !matches!(repr, Ty::Union(_))
+            && logical != repr
+            && logical.strip_quals() == repr.strip_quals()
+            && repr.quals().iter().all(|q| logical.quals().contains(q))
+            && logical.quals().iter().filter(|q| !repr.quals().contains(q)).all(crate::types::is_erased_qual)
+        {
+            // [union-arm-entry] A place narrowed to a claim (`s` after `s is
+            // NonEmpty`) is the same value with the claim proven: it enters
+            // the union by what it is now, the `NonEmpty Str` arm of
+            // `NonEmpty Str | Str`.
+            logical.clone()
         } else if repr.is_wrapper_union() && !matches!(logical, Ty::Union(_)) {
             logical.clone()
         } else if repr.has_none_arm()
@@ -40348,10 +40371,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     return;
                 }
-                self.out.converts.insert(
-                    self.key(span),
-                    Convert::one(ConvertStep::Rewrap { from: effective, to: expected.clone() }),
-                );
+                if let Some(arms) = self.rewrap_arms(span, logical, &effective, expected) {
+                    self.out.converts.insert(
+                        self.key(span),
+                        Convert::one(ConvertStep::Rewrap { from: effective, to: expected.clone(), arms }),
+                    );
+                }
                 return;
             }
             if effective.is_none_ty() {
@@ -40384,6 +40409,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             if matches.is_empty() && arms.iter().any(|a| a.is_unknown()) {
                 return;
             }
+            // [union-arm-entry] Of several accepting arms the value enters the most
+            // specific one: `NonEmpty Str` into `NonEmpty Str | Str` is in
+            // the `NonEmpty Str` arm. Several with none the most specific
+            // (`A B Str` into `A Str | B Str`) is a refusal.
+            let matches: Vec<usize> = match most_specific_arm(&arms, &matches) {
+                _ if matches.len() < 2 => matches,
+                Ok(i) => vec![i],
+                Err(()) => {
+                    let fitting: Vec<String> = matches.iter().map(|&i| format!("`{}`", arms[i])).collect();
+                    self.error(span, messages::union_arm_entry_several(&logical, &expected, &fitting.join(", ")));
+                    return;
+                }
+            };
             match matches.len() {
                 1 => {
                     // [qual-group] A value whose qualifier list flattened
@@ -40459,7 +40497,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     self.error(span, messages::type_union_no_arm(&expected, &logical, deduplicated))
                 }
-                _ => self.error(span, messages::type_union_ambiguous_arm(&logical, &expected)),
+                _ => unreachable!("the most specific arm leaves one candidate"),
             }
         }
         // Nullable-style or plain expected types need no union wrapping; a
@@ -40481,6 +40519,90 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Convert::one(ConvertStep::WrapOption { target: expected.clone() }),
             );
         }
+    }
+
+    /// [ir-coerce] [union-arm-entry] The arm map of a re-wrap of `from` (a union; `logical` the
+    /// value's own type, narrower where `from` is a declared storage) into
+    /// `to`, in runtime arms: each value arm enters its most specific
+    /// accepting arm, tags and claims included, so `Ok Int | Str` into `Err
+    /// Int | Ok Int | Str` puts `Ok Int` into `Ok Int`. An arm that only a
+    /// nested group or a spread can take has no entry (the backend builds it
+    /// from the shapes), and one the value cannot hold is unreachable. `None`
+    /// when an arm has no home or no most specific one (reported here).
+    fn rewrap_arms(&mut self, span: Span, logical: &Ty, from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
+        let (fa, ta) = (from.value_arms(), to.value_arms());
+        let mut drop: HashSet<String> = crate::types::proj_names();
+        drop.insert("Mut".to_string());
+        let key = |t: &Ty| t.clone().remove_quals(&drop);
+        let reachable = |f: &Ty| from == logical || !matches!(logical, Ty::Union(_)) || logical.value_arms().contains(&f);
+        let mut used = vec![false; ta.len()];
+        let mut map = Vec::with_capacity(fa.len());
+        for f in &fa {
+            let f: &Ty = f;
+            // The same arm, whatever borrow or `Mut` it carries, comes first;
+            // [proj-mixed] arms of one key land in order.
+            let same: Vec<usize> = (0..ta.len()).filter(|&j| key(ta[j]) == key(f)).collect();
+            let pick = if let Some(j) = (0..ta.len()).find(|&j| !used[j] && ta[j] == f) {
+                Ok(j)
+            } else if !same.is_empty() {
+                let alike: Vec<usize> = same.iter().copied().filter(|&j| ta[j].is_proj() == f.is_proj()).collect();
+                let pool = if alike.is_empty() { &same } else { &alike };
+                Ok(pool.iter().copied().find(|&j| !used[j]).unwrap_or(pool[0]))
+            } else {
+                let cands: Vec<usize> = (0..ta.len()).filter(|&j| !ta[j].is_unknown() && is_subtype(f, ta[j])).collect();
+                if cands.is_empty() {
+                    let nested = matches!(f.strip_quals(), Ty::Union(_))
+                        || ta.iter().any(|t| crate::types::nested_group_arm(f, t).is_some() || matches!(t.strip_quals(), Ty::Union(_)));
+                    // [type-unknown-lenient] An arm nothing could type takes
+                    // what no other arm takes: its mistake is reported where
+                    // it was made.
+                    let unknown = f.is_unknown() || ta.iter().any(|t| t.is_unknown());
+                    if nested || unknown || !reachable(f) || crate::types::mentions_var(f) {
+                        map.push(None);
+                        continue;
+                    }
+                    // A value the slot refuses is reported where it is
+                    // refused: one mistake, one diagnostic.
+                    if is_subtype(logical, to) {
+                        self.error(span, messages::union_arm_entry_no_arm(f, from, to));
+                    }
+                    return None;
+                }
+                most_specific_arm(&ta, &cands).map_err(|()| cands)
+            };
+            match pick {
+                Ok(j) => {
+                    used[j] = true;
+                    map.push(Some(j));
+                }
+                Err(cands) => {
+                    let fitting: Vec<String> = cands.iter().map(|&j| format!("`{}`", ta[j])).collect();
+                    self.error(span, messages::union_arm_entry_several(f, to, &fitting.join(", ")));
+                    return None;
+                }
+            }
+        }
+        match crate::literal::runtime_arm_map(&fa, &ta, &map) {
+            Ok(arms) => Some(arms),
+            // [type-literal] Arms that share one runtime arm of the value but
+            // enter different arms of the target cannot be told apart.
+            Err((a, b)) => {
+                self.error(span, messages::union_arm_entry_split(fa[a], fa[b], from, to));
+                None
+            }
+        }
+    }
+}
+
+/// [union-arm-entry] The most specific of the accepting
+/// arms `cands` (indices into `arms`): the one every other accepting arm is a
+/// supertype of. `Err` when none accepts, or several do and none is the most
+/// specific.
+fn most_specific_arm(arms: &[&Ty], cands: &[usize]) -> Result<usize, ()> {
+    let least: Vec<usize> = cands.iter().copied().filter(|&c| cands.iter().all(|&d| d == c || is_subtype(arms[c], arms[d]))).collect();
+    match least[..] {
+        [one] => Ok(one),
+        _ => Err(()),
     }
 }
 

@@ -163,6 +163,58 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-04 — Compute union arm maps in core and pick the most specific arm (UNION_TAGS.md package 1a; [ir-coerce] [union-arm-entry] [type-union-arm-identity] [rs-union-convert] [kt-union-convert])
+
+**What was built** (UNION_TAGS.md package 1a; the most specific accepting arm rule of ROADMAP 6.4 is the
+user's decision 9 of the plan). A value converted into a union enters its **most specific accepting
+arm** [union-arm-entry], and the arm map of a re-wrap is computed in the core and spelled by both
+backends instead of each pairing arms by type.
+
+- **The arm map.** `ConvertStep::Rewrap { from, to, arms }` and the IR's `ExprKind::Rewrap { from,
+  value, arms }`: for each runtime value arm of the value, the runtime value arm of the target it enters
+  (`None` where only a nested group arm or a spread takes it, or the arm is one the value cannot hold).
+  `Checker::rewrap_arms` computes it over the checker's types, where tags and claims still tell arms
+  apart (the same arm with borrow and `Mut` dropped first, [proj-mixed] arms in order, then the most
+  specific supertype), and `literal::runtime_arm_map` moves it to runtime positions; the dump prints it
+  (`rewrap[Int | Str -> Err Int | Ok Int | Str]#[1, 2]`). Rust `convert_union_by` and Kotlin
+  `rewrap_by` spell it, and a reshape is a no-op only when the map is the identity; Rust's in-place
+  re-wrap into a kept slot (`borrow_rewrap`) takes it too. Conversions a backend builds itself (a
+  narrowing, a generic span, a fn value's adapter) keep the old pairing by identity.
+- **`BorrowAs`** takes the core's pairing too: `ConvertStep::BorrowAs { arms }` from
+  `literal::borrow_arm_map` (`types::read_arm_positions`, `read_arm_map`'s positions, over the checker's
+  types), and `BorrowArm.from_arm`, which Kotlin's `borrow_as` reads and Rust's `lend_union` /
+  `lend_union_by_value` take through `FnState::borrow_pairs` (`lend_pairing`) when the storage has the
+  value's arms (a narrowed place's wider storage still pairs by identity); a `Rewrap` lent into a field
+  of borrowed arms passes its map the same way when the map is one-to-one; the pairing is set only once
+  the value is rendered, or around a bare place, so no other lend can take it. `apply_step` used to pair the erased types, where a
+  wrapper tag survives only on a clash, so an arm could pair with nothing.
+- **The most specific arm.** In `coerce_repr`, several accepting arms reduce to the one every other is
+  a supertype of; none such is `union-arm-entry:several` (`P Q Str` into `P Str | Q Str`, as a value or
+  as an arm). A place narrowed to a claim enters by its narrowed type (`s` after `s is NonEmpty`); it
+  entered by its declared `Str` before (the extra qualifiers must be erased ones, never `Mut`). An arm of
+  a union the slot accepted with no accepting arm is `union-arm-entry:no-arm`, a guard no known program
+  reaches (a union the slot refuses is reported there only); arms that share a runtime arm of the value
+  but enter different arms of the target are `union-arm-entry:split` (`"a" | Other Str` into `"a" |
+  Other Str | Ok Str`, found by the review: the first declared arm used to decide silently). An
+  Unknown target arm takes what no other arm takes [type-unknown-lenient]. Kotlin's re-wrap into a
+  one-arm target matches every arm the map sends there (it cast the wrapper when two did).
+- **Fixed** (ROADMAP 0cf): `let x: Err Int | Ok Int | Str = y` with `y: Ok Int | Str` trapped
+  `unreachable union arm` on both backends and now enters `Ok Int`; a narrowed `NonEmpty Str` entered
+  the `Str` arm of `NonEmpty Str | Str`. The package 0 pins are rewritten to the corrected behaviour
+  (`run/unions/baseline.sv` `a_rewrap_across_tags_keeps_the_tag`, `a_narrowed_claim_enters_its_own_arm`,
+  both emit pins, the IR golden); new: `check/conversions/arm_map.sv` and `run/unions/arm_map.sv` (a
+  tag swap at a call, into an optional and at a `let`; a tag entering its own arm; a claim arm kept
+  across a re-wrap; literal arms; a narrowed claim at a call; a swap of tags over `Str` from a kept
+  parameter, a lent local and a borrowed `for` element). `docs/language/Unions.md` "Which arm a
+  value goes into" is no longer marked new.
+
+**What fell out of building it.** The only golden change outside the pins is the dump's new `#[…]` on
+`golden_tests__ir_cli.snap`'s one re-wrap; no emitted text changed outside the pins. The collapse of a
+union into a non-union (the other 0cf repro) is untouched: package 1b.
+
+**Measured**: a warm `cargo nextest run` after the compiler rebuild, 860/860 in 218s (4m10 wall with the
+build, the machine loaded); `.rcgu.o` count 10396.
+
 ### 2026-12-04 — Pin union conversion and dispatch before the declared-tags work (UNION_TAGS.md package 0; [ir-coerce] [call-union-arms] [qual-arm-infer] [call-over])
 
 **What was built** (UNION_TAGS.md, approved by the user, package 0: baseline and measurements, no
@@ -59743,7 +59795,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 860 under `cargo nextest` on 2026-12-04, after UNION_TAGS package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 860 under `cargo nextest` on 2026-12-04, after UNION_TAGS package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -61055,6 +61107,12 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **Never pair union arms on erased types** (2026-12-04, UNION_TAGS package 1a): `erase` keeps a wrapper
+  tag only where two arms of *one* union clash, so `Ok Int | Str` erases to `Int | Str` while `Err Int |
+  Ok Int | Str` keeps both tags, and a pairing of the two erased types finds no home for `Int`. The core
+  pairs on the checker's types and hands the backends runtime positions (`Rewrap.arms`,
+  `BorrowArm.from_arm`); a rendered-type comparison is not a no-op test either, since `Ok Int | Err Int`
+  and `Err Int | Ok Int` render alike.
 - **An `over` is a chain, not a tree of `when`s** (2026-12-03, DISPATCH_OVER package 8): a nested
   `when` consumes arms in order and cannot test a subject again once narrowed, nor make one call for a
   rectangle that spans several earlier branches; the condition chain of hole tests, first match wins,

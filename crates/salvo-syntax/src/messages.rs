@@ -6113,6 +6113,25 @@ messages! {
         }
     );
 
+    // [union-arm-entry]
+    /// A value several arms of the expected union accept, none of them the
+    /// most specific (every other accepting arm a supertype of it).
+    union_arm_entry_several = "union-arm-entry:several" (logical: &dyn std::fmt::Display, expected: &dyn std::fmt::Display, fitting: &dyn std::fmt::Display) => format!(
+        "a value of type `{logical}` fits several arms of `{expected}` ({fitting}) and none of \
+         them is the most specific; drop the qualifier that should not decide the arm first"
+    );
+    /// An arm of a union re-wrapped into another that no arm of the target
+    /// accepts.
+    union_arm_entry_no_arm = "union-arm-entry:no-arm" (arm: &dyn std::fmt::Display, from: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
+        "the `{arm}` arm of `{from}` has no arm of `{expected}` to go into"
+    );
+    /// Two arms of a union that share one runtime arm (literals and the
+    /// arm of their base) entering different arms of the target.
+    union_arm_entry_split = "union-arm-entry:split" (a: &dyn std::fmt::Display, b: &dyn std::fmt::Display, from: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
+        "the `{a}` and `{b}` arms of `{from}` are one arm at run time but go into different \
+         arms of `{expected}`; narrow the value first"
+    );
+
     // [type-union-spread]
     /// A union with two spread arms.
     type_union_spread_two_spreads = "type-union-spread:two-spreads" () =>

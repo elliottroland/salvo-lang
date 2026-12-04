@@ -956,17 +956,10 @@ A conversion that is not a collapse (each arm into an arm of its own: `Str | Int
 
 ###### 6.4 Converting a value
 
-A converted value goes into its **most specific accepting arm**, the accepting arm every other
-accepting arm is a supertype of. `NonEmpty Str` into `NonEmpty Str | Str` goes into the `NonEmpty Str`
-arm (today it goes into the `Str` arm, or is the error "matches multiple arms", ROADMAP §0cf); `A B Str`
-into `A Str | B Str` has no unique arm, so no conversion. `[qual-arm-infer]` is unchanged: it applies
-only where no arm accepts the value by subtyping.
-
-**The conversion is computed in core**: the checker records, for each converted value, the **arm map**
-(each source arm's target arm, by 6.4's rule, tags included) as a conversion step (`ConvertStep::Rewrap`
-carrying the map, and a `Collapse` step for a collapse into a non-union), under `[ir-coerce]`; each
-backend spells the map (`[rs-union-convert]`, `[kt-union-convert]`). This fixes ROADMAP §0cf (a collapse
-into `Int` passed the union through; a re-wrap matched arms with tags erased). A conversion copies one
+A converted value goes into its **most specific accepting arm**, and the arm map of a re-wrap is
+computed in core and spelled by each backend: **built** (UNION_TAGS.md package 1a, `[union-arm-entry]`,
+`[ir-coerce]`). What is left of this section: a `Collapse` step for a collapse into a non-union (ROADMAP
+§0cf, the declared-tags plan's package 1b). A conversion copies one
 value. It is done for a value passed, returned or bound, and refused (with its own id) for a place (a
 `Mut` union, a borrowed union, a locator's answer), for a union inside a type argument, for a linear or
 non-copyable arm at a kept parameter (Rust would clone; a copyable arm re-wraps, fixing the rustc
@@ -1160,13 +1153,6 @@ conversion fix; the copying the earlier investigation found (§0ch, 11.8 and 11.
   Int`, then `let e: Int = rr()`, `c = rr()` or `b.add(rr())`: the checker accepts it and the IR passes
   the union straight through (`assign c = call rr@main()`); rustc reports E0308 (`expected i32, found
   Union2`) and kotlinc "expected 'Int', actual 'Union2<Int, Int>'".
-- **A re-wrap across tags traps at run time.** `let x: Err Int | Ok Int | Str = y` with `y: Ok Int |
-  Str` lowers to `rewrap[Int | Str -> Err Int | Ok Int | Str]`, which panics with "salvo: unreachable
-  union arm" on both backends: `ConvertStep::Rewrap` matches arms by type equality with tags erased
-  (check.rs ~536).
-- **A narrowed `NonEmpty Str` wraps into the wrong arm.** `let u: NonEmpty Str | Str = s` with `s`
-  narrowed to `NonEmpty` wraps into the `Str` arm (`make_union[…]#1`), so a `when` on `u` takes the
-  `Str` branch (not wrong code, but not the most specific arm).
 - **`if v is A | B` does not narrow a borrowed `for` element** over a `List<A | B | C>`: `show(v)` then
   reports "no `show` takes `C`". `when v { is A | B { … } is C { } }` narrows it.
 - **On Rust, a field of a `when` arm narrowed out of an owned local fails rustc when lent `Mut`**

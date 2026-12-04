@@ -296,8 +296,9 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         ConvertStep::WrapUnion { target, arm } => {
             Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value) } }
         }
-        ConvertStep::Rewrap { from, to } => {
-            Expr { ty: erase(to), span, kind: ExprKind::Rewrap { from: erase(from), value: Box::new(value) } }
+        // [ir-coerce] The arm map is the checker's, in runtime arms.
+        ConvertStep::Rewrap { from, to, arms } => {
+            Expr { ty: erase(to), span, kind: ExprKind::Rewrap { from: erase(from), value: Box::new(value), arms: arms.clone() } }
         }
         ConvertStep::WrapOption { target } => {
             // The absent arm is `MakeNone`; a present value is itself, typed
@@ -305,11 +306,22 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
             Expr { ty: erase(target), span, kind: ExprKind::Present { value: Box::new(value) } }
         }
         ConvertStep::NoneUnit => Expr { ty: Ty::none(), span, kind: ExprKind::Unit },
-        ConvertStep::BorrowAs { from, to } => {
-            let arms = crate::types::read_arm_map(&erase(from), &erase(to))
-                .unwrap_or_default()
+        // [proj-opt-slot] [ir-coerce] The pairing is the checker's, over its
+        // own types (where a tag the erased ones drop still tells two arms
+        // apart); the erased arms are what each side is read as.
+        ConvertStep::BorrowAs { from, to, arms } => {
+            let (fv, tv) = (crate::types::read_value_arms(&erase(from)), crate::types::read_value_arms(&erase(to)));
+            debug_assert!(
+                arms.len() == tv.len() && arms.iter().flatten().all(|i| *i < fv.len()),
+                "the checker's pairing {arms:?} does not fit `{from}` -> `{to}`"
+            );
+            let arms = tv
                 .into_iter()
-                .map(|(from, to)| crate::ir::BorrowArm { from, to })
+                .zip(arms)
+                .map(|(to, at)| {
+                    let at = at.filter(|i| *i < fv.len());
+                    crate::ir::BorrowArm { from: at.map(|i| fv[i].clone()), from_arm: at, to }
+                })
                 .collect();
             Expr { ty: erase(to), span, kind: ExprKind::BorrowAs { value: Box::new(value), arms } }
         }
