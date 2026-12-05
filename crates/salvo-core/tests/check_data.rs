@@ -108,3 +108,4 @@ area!(functions);
 area!(over);
 area!(conversions);
 area!(tags);
+area!(named_unions);

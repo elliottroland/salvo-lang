@@ -227,6 +227,7 @@ fn ident(label: &str) -> String {
 /// `program`'s generated files for `backend`, or what went wrong.
 fn emit(program: &Program, backend: Backend) -> Result<Vec<(PathBuf, String)>, String> {
     let ext = backend.ext();
+    salvo_core::nu_list::set_context(&format!("run/{}", program.label));
     let front = salvo_testkit::front::std(ext);
     let built = match &program.source {
         Source::Project(dir) => salvo_testkit::front::project(ext, dir),

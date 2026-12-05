@@ -75,3 +75,22 @@ fn protocol_hash_follows_shape_not_names() {
         "the canonical form is `member(types);` with structs expanded"
     );
 }
+
+/// [actor-protocol-hash] Pins of N0a (g), today: a union in an
+/// actor message is part of the protocol by its arms' positions (written
+/// order), and a named union is the written set it stands for, so the named
+/// union and its spelling out are one protocol, as are two unions of the
+/// same arms in the same order under other names. The named-unions build
+/// changes this (by tag name); the package that does rewrites this test.
+#[test]
+fn a_union_in_a_message_is_hashed_by_arm_position_today() {
+    let ledger = |src: &str| hash_of(&[("main.sv", src)], salvo_core::typekey::keyed("Ledger", "main"));
+    let with = |param: &str, decls: &str| ledger(&format!("{decls}actor effect Ledger {{ send fn record(e: {param}) => !e\n send fn close() }}\n"));
+    let written = with("Int | Str", "");
+    let flipped = with("Str | Int", "");
+    let named = with("Either", "type Either = Int | Str\n");
+    let renamed = with("Other2", "type Other2 = Int | Str\n");
+    assert_ne!(written, flipped, "the arm order is part of the protocol");
+    assert_eq!(written, named, "a named union is the set it stands for");
+    assert_eq!(named, renamed, "two names for one set are one protocol");
+}

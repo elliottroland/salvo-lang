@@ -6896,6 +6896,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_module(&mut self, module: &'p Module) {
         let (iface, body) = (self.pass.interface(), self.pass.body());
         if iface {
+            if crate::nu_list::enabled() {
+                crate::nu_list::module(&self.nu_cx(), module);
+            }
             self.check_return_overloads(module);
         }
         // [mod-use] The module's own bindings, checked as a `use` in a body
@@ -7200,6 +7203,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.check_fn_slots(&t.name.name, &t.fn_slots, &t.generics);
                     self.validate_auto_quals(&t.auto_qualifiers);
                     if let Some(alias) = &t.alias {
+                        if crate::nu_list::enabled() {
+                            crate::nu_list::declaration(&self.nu_cx(), t);
+                        }
                         // [mod-namespace] A leading-dot arm in the alias's own
                         // union-arm list (`type Type = .Int | .Str` inside
                         // `namespace Arg`) resolves against *this*
@@ -26910,6 +26916,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         lowered
     }
 
+    /// What the listing hook reads of this check.
+    fn nu_cx(&self) -> crate::nu_list::Cx<'_> {
+        crate::nu_list::Cx { file_idx: self.file_idx, file: &self.files[self.file_idx], symbols: self.symbols, generics: &self.generics, decls: &self.resolution.decls }
+    }
+
+    /// Record (k) of the listing hook: a `T?` whose `T` is optional.
+    fn nu_nested(&self, ty: &ast::Type, inner_ast: &ast::Type, inner: &Ty, subst: &HashMap<String, Ty>) {
+        let optional = |t: &Ty| matches!(t.strip_quals(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
+        if !optional(inner) {
+            return;
+        }
+        let cx = self.nu_cx();
+        match inner_ast {
+            ast::Type::Nullable { .. } => crate::nu_list::nested_optional(&cx, ty, "written", &inner.to_string()),
+            ast::Type::Named { base, .. } if subst.contains_key(&base.name.name) => crate::nu_list::nested_optional(&cx, ty, "var-bound", &format!("{} = {}", base.name.name, inner)),
+            _ => crate::nu_list::nested_optional(&cx, ty, "alias", &inner.to_string()),
+        }
+    }
+
     fn lower_type_subst(
         &mut self,
         ty: &ast::Type,
@@ -26963,6 +26988,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.wrap_tags(lowered.qualify(quals), &tags)
             }
             ast::Type::Union { arms, .. } => {
+                if crate::nu_list::enabled() {
+                    crate::nu_list::site(&self.nu_cx(), ty);
+                }
                 let arms = arms
                     .iter()
                     .map(|a| self.lower_type_subst(a, subst, depth))
@@ -26970,7 +26998,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.mk_union(arms)
             }
             ast::Type::Nullable { inner, .. } => {
+                if crate::nu_list::enabled() {
+                    crate::nu_list::site(&self.nu_cx(), ty);
+                }
+                let inner_ast = inner;
                 let inner = self.lower_type_subst(inner, subst, depth);
+                if crate::nu_list::enabled() {
+                    self.nu_nested(ty, inner_ast, &inner, subst);
+                }
                 self.mk_union(vec![inner, Ty::none()])
             }
             ast::Type::Spread { inner, .. } => {
@@ -39315,6 +39350,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             unreachable!("is_info called on non-is expression")
         };
         let subj_ty = self.check_expr(subject, None);
+        if crate::nu_list::enabled() {
+            crate::nu_list::is_set(&self.nu_cx(), check, *span);
+        }
         let repr = self.repr_of(subject, &subj_ty);
         let pat = match hole {
             // [call-over-cells] An `over` leaf's test: the arms the checker
@@ -48593,6 +48631,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [generic-canbe-mut]
         self.check_not_mut_instantiation(span, name, decl, &subst, &callee_generics);
+        if crate::nu_list::enabled() {
+            let optional = |t: &Ty| matches!(t.strip_quals(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
+            let bound = decl.generics.iter().filter_map(|g| subst.get(&g.name).map(|t| (&g.name, optional(t), t.to_string())));
+            crate::nu_list::instantiation(&self.nu_cx(), span, name, decl, bound);
+        }
         // [proj-type-var] [platform-proj] [proj-send]
         let is_send = decl.intrinsic && decl.name.name == "send";
         self.check_proj_instantiation(span, name, decl, is_send, &subst, &callee_generics);
