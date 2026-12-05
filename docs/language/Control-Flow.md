@@ -977,10 +977,9 @@ fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
   convert (`is` tests; `x ::= -Q` drops). A `-Q` or `+Q` list is refused, and
   so is a message, since the check never fails at run time.
 - **`assert!` is not a type check.** `assert!(cond)` is a run-time
-  assertion ([Testing](Testing.md#assertions)), so `assert!(x: Int)` asserts
-  the re-typing `x: Int` as a condition (inside `assert!` a re-typing may
-  still be written with one `:`, the same as `x :: Int`), and is refused
-  because an `Int` is not a `Bool`.
+  assertion ([Testing](Testing.md#assertions)), and `assert!(x: Int)` is a
+  parse error: a re-typing that checks always succeeds, so there is nothing
+  to assert. The error names `type!(x: Int)`, the compile-time check.
 - **Inside a loop**, the compiler walks the body until what it knows at the
   top of the body stops changing: each walk after the first starts from
   what every earlier turn could leave there, so a narrowing handed down a

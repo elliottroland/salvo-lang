@@ -813,11 +813,11 @@ Conventions:
   starts, as it reads `type?(` (`Expr::TypeAssert`), then the place as
   an operand up to the form's `:`, the `:` and the type; the `!` marks a
   form that can fail, here the build. `assert!(cond)` [assert-fn] is
-  unchanged and never a type check: in `assert!(x: T)` the condition is
-  the re-typing `x: T` [qual-retype], the one place a re-typing is still
-  written with a single `:` (user decision 2026-12, so that `assert!(x:
-  T)` parses as before), refused unless it is a `Bool`
-  (`expr-cond-bool:not-bool`).
+  unchanged and never a type check: `assert!(x: T)` is no re-typing (a
+  re-typing that checks always succeeds, so there is nothing to assert; user
+  decision 2026-12) and no condition: a parse error, `type-assert:in-assert`,
+  whose hint names `type!(x: T)`, and the condition is left out so nothing
+  else is reported for it.
   * **Exact**: the base and the whole qualifier set, borrows, `Mut` and
     claims included, in any order (`types::same_type`; union arms in any
     order too); no subtyping, so `NonEmpty List<Int>` is not `List<Int>`.
@@ -5280,8 +5280,8 @@ Conventions:
     `::` converts converts implicitly too (ROADMAP 6.5).
   * **What keeps a single `:`** (user decision 2026-12): a deduction entry
     (`=> p: -Mut`) [deduce-syntax], `type!(place: T)` [type-assert],
-    `proj!(place: roots)` [proj-assert], and `assert!(x: T)`, whose condition
-    is the re-typing `x: T` (refused unless it is a `Bool`).
+    `proj!(place: roots)` [proj-assert]; `assert!(x: T)` is a parse error that
+    names `type!(x: T)` [type-assert].
   * **The list**: `-A -B` drops those; `A B` keeps only those, and may end in
     the value's own base type (`x ::= List`, `x ::= NonEmpty List`; type
     arguments may be left out, and if written must be the value's). A kept
@@ -6457,10 +6457,11 @@ Conventions:
   census (the pipeline record §II.13) found its 25 divergences. The round
   trip checks the unity [round-trip]: each form written as the call it
   resolved to must choose the same.
-* [call-union-arms] **A call on a union operand no callee takes whole is
-  dispatched over the operand's arms** (user decision 2026-11-14,
-  generalizing the per-arm `?.` of 2026-11-14). A call (`f(u)`, `u.f()`),
-  an operator, which is the call it names [op-arith] [op-equality]
+* [call-union-arms] **An operator, a field read, a `?.` or `?>` link and an
+  implicit fill on a union operand no callee takes whole are dispatched over
+  the operand's arms; a call is not** (user decision 2026-11-14, narrowed
+  2026-12 by the union-tags work: a call is carved with `over` [call-over]).
+  An operator, which is the call it names [op-arith] [op-equality]
   [op-order] (`u + 1`, `-u`, `u < v`; not `&&`/`||`/`!`), or a field read
   (`u.x`) is checked as written first, so a callee that takes the union as
   a whole (a fn over `A | B`, a generic `T`, a named union's own fn, std's
@@ -6473,21 +6474,35 @@ Conventions:
   tried, **one at a time**: the node is checked again as the `when` over
   that operand with one arm per union arm, each arm the node again with
   the operand narrowed to that arm, by the ordinary overload, implicit and
-  effect rules. `f(u)` with `u: A | B` is `when u { is A { f(u) } is B {
-  f(u) } }`; the result is the join of the arms' results in arm order, by
-  the union rules (an equal result once).
+  effect rules. `u + 1` with `u: Int | Long` is `when u { is Int { u + 1 }
+  is Long { u + 1 } }`; the result is the join of the arms' results in arm
+  order, by the union rules (an equal result once).
+  * **A call by name is carved with `over`** (package 4b of the union-tags
+    work): a call whose callee is a name or an `x.f` (an effect's member
+    included), and which is not the link of a `?.` or `?>` (the keys
+    `Checker::link_keys` records where the link's `when` is checked), is
+    **not dispatched**. When it is refused to resolve and an operand is a
+    union, the node's own refusal stands, keeping its id [diag-id], with
+    a sentence naming `over` (`f(u) over *` for one call per arm, a written
+    part list, or narrowing; `over (*, *)` when several operands are
+    unions; `messages::call_over_only`). The dispatch is still tried to tell
+    one case apart: every arm reaching one declared fn whose parameter is no
+    union is `type-union:no-whole` [type-union]. A function that takes the
+    union whole wins, as it always did. A call no longer makes
+    `call-union-arms:unresolved`.
   * **Which operand**: exactly one operand's try must resolve on some arm
     other than `None` (`None` alone resolving, through a generic over `T?`,
     says nothing of the others). Two union operands are never tried in
     combination: a copy of the node is not dispatched again. When no try
     resolves, or several do, the node's own refusal stands, and with
     several union operands it says that only one is dispatched over
-    (`messages::call_union_arms_several`).
+    (`messages::call_union_arms_several`). (A call by name says `over`
+    instead, above.)
   * **Some arms do not resolve**: one diagnostic at the node naming them —
-    a call's or an operator's `call-union-arms:unresolved`, a field's the
+    an operator's or a link's `call-union-arms:unresolved`, a field's the
     field's own `struct-field-resolve:` id — and the node's value is
     unknown [type-unknown-lenient]. When the arms that fail are only
-    `None` (`f(o)` with `o: Int?` and only `f(Int)`), the node's own
+    `None` (`o + 1` with `o: Int?`), the node's own
     refusal stands instead, with its hint to narrow first
     [op-optional-operand]: an optional does not dispatch over its `None`.
   * **No arm resolves**: the node's own refusal stands, keeping its id

@@ -402,7 +402,7 @@ fn a_write_the_head_sees(x: Int | Str | Bool, n: Int) [] -> None {
         return
     }
     let k = 0
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     while k < n && wants(v) && v is Int {
         v = true
         k++

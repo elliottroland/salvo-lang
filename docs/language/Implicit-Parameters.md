@@ -220,8 +220,8 @@ effects and ignores them.
   one that would nest more than 8 levels deep, or that needs itself, is
   refused the same way.
 - **A position over a union is filled arm by arm** when no function takes
-  the union whole, as a call is
-  ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)): an
+  the union whole, as an operator is
+  ([calling a function with a union](Unions.md#calling-a-function-with-a-union)): an
   implicit is a lambda the compiler writes for you, so `println(u)` on a
   `u: Int | Point` fills `?to_str: (x: Int | Point) -> Str` with
 

@@ -250,7 +250,7 @@ fn poke(x: Mut A | Mut B) -> None {
 
 fn wide(u: Mut A | Mut B | Mut C) -> None {
     if u is Mut A | Mut B {
-        touch(u, (x) -> poke(x))
+        touch(u, (x) -> poke(x)) over *
     }
 }
 

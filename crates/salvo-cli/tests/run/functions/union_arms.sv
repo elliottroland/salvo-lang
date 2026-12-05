@@ -105,15 +105,15 @@ fn main() [use] {
     for n in range(0, 2) {
         let u = pick(n)
         // A call, a dot call, a union operand after a name.
-        println("${shown(f(u) ::)} ${shown(u.f() ::)} ${shown(add(7, u) ::)}")
+        println("${shown((f(u) over *) ::)} ${shown((u.f() over *) ::)} ${shown((add(7, u) over *) ::)}")
         // A receiver that is not a place, evaluated once.
-        println(shown(pick(n).f() ::))
+        println(shown((pick(n).f() over *) ::))
         // A field read on each arm, and a call on it.
-        println("${shown(u.x ::)} ${shown(twice(u.x) ::)}")
+        println("${shown(u.x ::)} ${shown((twice(u.x) over *) ::)}")
         // An effectful overload per arm, as a statement.
-        u.note()
+        u.note() over *
         // A linear operand, consumed once by whichever overload runs.
-        println("spent ${spend(ticket(n))}")
+        println("spent ${spend(ticket(n)) over *}")
         // Operators are the calls they name.
         let l: Int | Long = if n > 0 { 2 } else { 2L }
         println("${shown(l + 1 ::)} ${shown(-l ::)}")
@@ -125,7 +125,7 @@ fn main() [use] {
     let m: Mut P | Mut Q = Mut Q { items: Mut List<Int>() }
     grow(m.items)
     m.items.add(5)
-    m.bump()
+    m.bump() over *
     when m {
         is P { println("p ${m.items.size()}") }
         is Q { println("q ${m.items.size()}") }

@@ -34,7 +34,7 @@ fn main() [use] -> None {
     let u: A | B = B { x: 7 }
     let m: A | B | None = A { x: 3 }
     let l: Int | Long = 4
-    println("${f(u)}")
+    println("${f(u) over *}")
     println("${u.x}")
     println("${l + 1}")
     println("${m?.shout() ?: "-"}")

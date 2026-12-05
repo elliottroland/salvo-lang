@@ -137,26 +137,52 @@ pub fn call_union_arms_no_field(field: &dyn std::fmt::Display, arms: &dyn std::f
     )
 }
 
-/// [call-union-arms] What a refused call adds when its union operand is
+/// [call-union-arms] What a refused operator or link adds when its union operand is
 /// not dispatched over because of where it stands: the dispatch evaluates
 /// it before the operands written ahead of it, which it may only do when
 /// those are names or literals. The refusal keeps its own id [diag-id].
 pub fn call_union_arms_order(position: usize) -> String {
     format!(
-        " — operand {position} is a union, but a call is dispatched over its arms only when \
+        " — operand {position} is a union, but an operator or link is dispatched over its arms only when \
          it is the first operand, or a variable (or a field of one) after variables, fields \
          and number, `Bool` or `Char` literals: bind it, and the operands before it, to \
          names first"
     )
 }
 
-/// [call-union-arms] What a refused call adds when several of its operands
+/// [call-union-arms] What a refused operator or link adds when several of its operands
 /// are unions: it is dispatched over one operand's arms at most, so which
 /// one has to be said. The refusal keeps its own id [diag-id].
 pub fn call_union_arms_several(count: usize) -> String {
     format!(
-        " — {count} of its operands are unions, and a call is dispatched over the arms of \
+        " — {count} of its operands are unions, and an operator or link is dispatched over the arms of \
          one of them at most: narrow the others first (`is` / `when`)"
+    )
+}
+
+/// [call-union-arms] What a refused call adds when it has union operands: a
+/// call runs once per arm only where `over` says so. The refusal keeps its
+/// own id [diag-id].
+pub fn call_over_only(name: &str, unions: usize) -> String {
+    let carve = if unions > 1 {
+        let stars = vec!["*"; unions].join(", ");
+        format!("`{name}(…) over ({stars})` for every combination of arms (a `*` for each union argument), or a written part list")
+    } else {
+        format!("`{name}(…) over *` for one call per arm, or `over A | B` for parts")
+    };
+    format!(" — a call over a union's arms is written with `over`: {carve}; or narrow the union first (`is` / `when`)")
+}
+
+/// [call-union-arms] What a refused call adds when its union operand stands
+/// where `over` cannot read it first: `over` evaluates the operand before the
+/// operands written ahead of it, which it may only do when those are names or
+/// literals. The refusal keeps its own id [diag-id].
+pub fn call_over_needs_names_first(position: usize) -> String {
+    format!(
+        " — operand {position} is a union, but `over` reads it before the operands ahead of it, \
+         so it must be the first operand, or a variable (or a field of one) after variables, \
+         fields and number, `Bool` or `Char` literals: bind it, and the operands before it, to \
+         names first, then write `over`"
     )
 }
 
@@ -1411,6 +1437,10 @@ messages! {
     type_assert_not_a_place = "type-assert:not-a-place" () =>
         "`type!(x: T)` checks the type of a place — a local, a field path such as \
          `parsing.pos`, or a destructured binding: bind this value to a local first";
+    /// A `:` after the condition of `assert!`.
+    type_assert_in_assert = "type-assert:in-assert" () =>
+        "`assert!` takes a condition and a message, and `x: T` is no condition: to check the \
+         type of a place at compile time, write `type!(x: T)`";
     /// A type assertion with a message.
     type_assert_message = "type-assert:message" () =>
         "`type!(x: T)` is checked when compiling and never fails at run time, so it \
@@ -5057,9 +5087,9 @@ messages! {
         "`?.` applies its link to every arm of a union but the last, but this receiver \
          is `{base_ty}` — it has only one arm, so write a plain `.`"
     );
-    /// [call-union-arms] A call no one function takes a union operand for,
-    /// dispatched over the operand's arms, which some arm resolves on its
-    /// own but not these.
+    /// [call-union-arms] An operator or link no one function takes a union
+    /// operand for, dispatched over the operand's arms, which some arm
+    /// resolves on its own but not these.
     call_union_arms_unresolved = "call-union-arms:unresolved" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, union: &dyn std::fmt::Display) => format!(
         "no one `{name}` takes `{union}`, so `{name}` is called on each of its arms, but no \
          `{name}` takes {arms}: declare one for each arm, one taking `{union}`, or write a \

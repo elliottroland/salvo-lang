@@ -311,14 +311,15 @@ fn g() -> Int {
 The [check](#the-dump-is-checked) writes the operator back instead, since
 Salvo can spell `f() ?: 0` but not its arms.
 
-A call, an operator or a field read that no one function takes a union
-argument whole for runs on each arm of it
+An operator or a field read that no one function takes a union argument
+whole for runs on each arm of it
 ([Unions](Unions.md#calling-a-function-with-a-union)), a `?.` link over
 several kept arms included. A `#{per arm: …}` mark after it lists each
-arm, what its copy called, and the copy's type: `f(u)#{per arm: A@main
-f@main: Int, B@main f@main: Str}` for an `f(a: A) -> Int` and an `f(b: B)
--> Str`; a field read has no callee, `#{per arm: A@main: Int, B@main:
-Str}`.
+arm, what its copy called, and the copy's type: `.f()#{per arm: A@main
+f@main: Int, B@main f@main: Str}` for a link of an `f(a: A) -> Int` and an
+`f(b: B) -> Str`; a field read has no callee, `#{per arm: A@main: Int,
+B@main: Str}`. A call carved with `over` is a `when` of its own and has
+no mark.
 
 ## The parse-ast phase
 
@@ -539,7 +540,7 @@ they are about:
 | `#{claimed from T}` | a field read at the type a qualifier's claim refines it to |
 | `#{next@…}` | the calls a `for` makes (`#{iter@…, next@…}` for a source) |
 | `#{kept: T}`, `#{last: T}` | the arms a `?:`, `?.` or `?>` matches on each side, as one type ([above](#a--or--is-a-when)) |
-| `#{per arm: …}` | after a call, operator or field read run on each arm of a union argument: each arm, its callee and its type ([above](#a--or--is-a-when)) |
+| `#{per arm: …}` | after an operator, field read or `?.` link run on each arm of a union argument: each arm, its callee and its type ([above](#a--or--is-a-when)) |
 | `#{: T}` | with `--expr-types`: the expression's type |
 
 With `--expr-types`, every expression carries its type. Two lines of `f`

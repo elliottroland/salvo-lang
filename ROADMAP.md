@@ -1197,9 +1197,6 @@ conversion fix; the copying the earlier investigation found (§0ch, 11.8 and 11.
   `?to_str: (Int) -> Str` and a declared `to_str` that takes the union whole is
   `type-union:no-whole`, since the call goes through the implicit when its arguments fit it; falling
   through to the declared fns first would accept it. Not met in the repository.
-- **A dispatch whose every arm reaches one effect member** (`Callee::Member`) is not refused as an
-  arm-wise fit (`arm_wise_dispatch` reads `Callee::Fn` only); it stays per arm, which is correct code,
-  until package 4b removes the dispatch.
 - **`if v is A | B` does not narrow a borrowed `for` element** over a `List<A | B | C>`: `show(v)` then
   reports "no `show` takes `C`". `when v { is A | B { … } is C { } }` narrows it.
 - **On Rust, a field of a `when` arm narrowed out of an owned local fails rustc when lent `Mut`**
@@ -1212,7 +1209,7 @@ conversion fix; the copying the earlier investigation found (§0ch, 11.8 and 11.
   turned `parker.as_ref()` into `as_mut()`), so the fix wants per-binding identities first.
 - **On Rust, an arm of a dispatched call that leaves a type variable unbound fails rustc** (found
   2026-12-03, DISPATCH_OVER package 3; loud, not wrong). `fn two<T, S>(x: T | S) -> Str` and `t: A
-  | B | Str`: `two(t)` dispatches over the three arms (two bare variable arms take one arm each), and
+  | B | Str`: `two(t) over *` runs the three arms (two bare variable arms take one arm each), and
   the `A` arm's call `two(A)` binds `T = A` and leaves `S` unbound; Kotlin runs, rustc stops at E0283
   "cannot infer type of the type parameter `S`". The checker should either bind an unbound variable of
   a union parameter to `Never` or refuse the call.
@@ -3704,7 +3701,9 @@ a `MapKeyIter` and `values(m)` stays.
 Built 2026-11-14 ([call-union-arms]; COMPLETED.md's entry of that day): a
 call, an operator or a field read that no callee takes a union operand
 whole for is dispatched over the operand's arms, and `?.` (and `?>`) reuse
-it. It replaced the per-arm `?.` of `3a27546d` and closed that work's
+it. (A call by name is carved with `over` instead since 2026-12-05, UNION_TAGS.md
+package 4b: the notes below that speak of calls now hold for operators, fields
+and links.) It replaced the per-arm `?.` of `3a27546d` and closed that work's
 §0br. The user confirmed §0br's rules (the union-wide callee wins; per-arm
 only after a resolution refusal; no arm resolving keeps the refusal; one
 diagnostic names the failing arms; fields dispatch too).
@@ -3928,12 +3927,9 @@ Found building [type-query] and [type-assert] (COMPLETED.md).
   the alternative is positional arms. (d) A subscript (`xs[i]`) is not a
   place for these forms (`Place::narrowable`), since its index is an
   expression that would have to be checked; the alternative is to accept
-  it and report the element type. (e) `assert!(x: T)` is not a parse
-  error: with the `:` form gone, its condition is the re-typing `x: T`
-  [qual-retype], as before `type?` existed, so a non-`Bool` place is
-  `expr-cond-bool:not-bool` and `assert!(flag: Bool)` is an ordinary
-  run-time assertion of `flag`. Making it a parse error would need the
-  special case the rename removed.
+  it and report the element type. (e) `assert!(x: T)` is a parse
+  error, `type-assert:in-assert`, whose hint names `type!(x: T)` (it was the
+  re-typing `x: T` as the condition until UNION_TAGS.md package 4b).
 - **Open defect: a claim a call returns through a held borrow is about the
   wrong value**: over `fn by_return(cursor: Cursor) -> Idx(cursor.str) Int`,
   a caller's `let c2 = Cursor { str: text, pos: 0 as! Idx(text) }` then

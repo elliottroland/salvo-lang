@@ -50,6 +50,7 @@ area!(monitors);
 area!(mixed);
 area!(once);
 area!(widening);
+area!(dispatch);
 area!(deduce);
 area!(refinements);
 area!(safe_pipe);

@@ -32,12 +32,12 @@ fn arms(v: Ok Int | Str) [] -> None => v {
 fn main() {}
 
 // `type!(place: T)` takes a whole type, a union and a `proj` included, and a
-// field for its place; `assert!` is the runtime assertion, so a re-typing
-// right inside it is its condition.
+// field for its place; `assert!` is the runtime assertion, and `assert!(b:
+// Bool)` is a parse error.
 fn assertions(parsing: Parsing(?r), x: Int, o: Int?, b: Bool, xs: List<Str>, s: Str in xs | None) [] -> None => parsing, xs, s {
     type!(parsing.pos: Idx(parsing.str) Int)
     type!(o: Int | None)
     type!(s: Str in xs | None)
     assert!(x is Int)
-    assert!(b: Bool)
+    type!(b: Bool)
 }

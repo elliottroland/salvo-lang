@@ -12,8 +12,8 @@ documents replaced PROGRESS.md (2026-09-09); nothing was dropped in the split.
 What is built, in one paragraph: both backends (Kotlin, Rust) work end to end,
 verified by compiling and running the emitted code with `kotlinc` and `rustc` to
 byte-identical stdout. The language has structs, tuples, arrays, unions with
-flow-sensitive narrowing (a call over a union runs per arm, and `f(a, b) over Json | Str
-else { … }` says how its union arguments are carved; a union widened into a call's argument or a
+flow-sensitive narrowing (a call over a union is carved with `over`, `f(u) over *` for a call per arm and `f(a, b) over Json | Str
+else { … }` for parts; a union widened into a call's argument or a
 local, or fitting a non-union only arm by arm, is converted with `::`), qualifiers (state and provenance, with predicates,
 constructors, refinements, deductions — and **dependent claims**: value slots
 binding a claim to another value's identity, `KeyOf(m)`/`Idx(xs)`/`SpanOf(s)`
@@ -163,6 +163,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-12-05 — Dispatch a call over a union only through `over` (UNION_TAGS.md package 4b; [call-union-arms] [call-over] [type-assert])
+
+**What was built** (decision 6 and the user's approval of the count, item 19: 30 calls and 9 dot calls in the
+package-0 list; item 21 for `assert!`).
+
+- **The gate** is `Checker::call_needs_over` in `check_dispatching`: a call whose callee is a name or an
+  ungrouped `x.f` (an effect's member included) and whose key is not in `link_keys` (the `when` of a `?.` or
+  `?>` link) is not dispatched. The tries still run, for one thing only: a call whose every arm reached one
+  declared fn with no union parameter stays `type-union:no-whole` (`arm_wise_dispatch`, now reached from the gate).
+  In every other case the node's own refusal stands, keeping its id (`call-resolve:no-overload`, `fn-uniform:`,
+  `fn-member-call:`), and says `over` (`messages::call_over_only`: `f(…) over *` for one call per arm or
+  `over A | B` for parts, `over (*, *)` when several operands are unions, or narrow first). No new id.
+  Operators, field reads, `?.`/`?>` links, implicit fills and interpolation are unchanged.
+- **`assert!(x: T)`** is the parse error `type-assert:in-assert` (hint: `type!(x: T)`); the re-typing list is
+  read and the condition left out, so nothing else is reported. Package 2's exception is gone.
+- **The sweep**: 24 call sites rewritten to `over *` or a written part list, by origin: tests 24 (run data 12, emit
+  data 2, check data 9, an inline golden test 1), std 0, `modules/` 0, `examples/` 0, plus 5 docs fences
+  (`Unions.md`); every one has one union operand, so the form is mechanical (`over *`; no site needed `over (*, V)`).
+  Of the package-0 list's 39 call and dot-call sites 27 succeeded: those 24, `takes(read())` (still
+  `type-union:no-whole`) and two `range_step` probes in std's `xs[a..b]` sugar that resolve without a dispatch;
+  the refused ones (12, among them `add(side(), u)` and the two-union `two(u, v)`) now say `over`, `add(side(), u)` saying to bind first; `Unions.md` "Calling a function with a union" is rewritten around `over`; `Functions.md`,
+  `Data-and-Types.md`, `Dumps.md`, `Implicit-Parameters.md`, `The-IR.md`, `Control-Flow.md` ("`assert!` is not a
+  type check") and LANGUAGE_SPEC `[call-union-arms]`, `[type-assert]`, `[qual-retype]` follow.
+- **Tests**: `check/dispatch/calls_over_only.sv` (new area `dispatch`), `a_refused_call_over_a_union_names_over`
+  (golden_tests.rs), `retype_colons.rs` (`assert!(x: T)` is a parse error, also after an `over` clause).
+
+**What fell out of building it.** `over`'s lowering is a `branch` chain, where the dispatch was a `switch`:
+at every site the sweep wrote `over` the generated Rust differs only in the temporary's prefix (`__over…p0_`
+for `__arm…_`), a `;` after a unit-valued arm and the dead arm's panic text (`unreachable` for `unhandled
+union arm`); the Kotlin is an `if … else if` chain where a `when {…}` was, with the same tests in the same
+order. Code outside those sites is byte-identical (no golden, example or std output moved). A result that
+needs `::` after the dispatch (`shown(f(u) ::)`) is written `shown((f(u) over *) ::)`, since `::` after an
+`over` clause stays refused. `println("${show(u) over *}")` is accepted. A call whose every arm reaches one
+effect member (`Callee::Member`) is now the refusal naming `over`, not `type-union:no-whole` (which reads
+`Callee::Fn` only); nothing in the repository meets it.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 884 tests, all passed, 223s (4m04 wall), after one review round
+(an operand after one that computes now says to bind first; effect-member calls tested; the hint's tuple has a `*`
+per union operand). The generated code of every swept program was compared with the previous compiler's: it differs
+only where `over` was written. `modules/aws/check.sh` passes. The user's `demo/` has one more diagnostic than at the
+previous commit: `json.sv:52`, `json.value.to_str()` on an `Int | Long | Double | Float`, needs `over *`.
 
 ### 2026-12-05 — Widen a `Mut` union at a call with `::` (UNION_TAGS.md package 4a-ii; [type-widen] [qual-retype])
 
@@ -14681,7 +14723,8 @@ annotation is exactly as strong as `type!(place: T)` for the same `T`.
 - **`assert!(x: T)` is not a parse error** (agent's call, ROADMAP §0bh
   (e)): its condition is the re-typing `x: T`, so a non-`Bool` place is
   `expr-cond-bool:not-bool`. A parse error would need the special case the
-  rename removed.
+  rename removed. (Since 2026-12-05 it is a parse error, `type-assert:in-assert`,
+  UNION_TAGS.md package 4b.)
 - **The annotation, judged by the checker.** The runner hands each
   annotation's text, file and line to the checker
   (`CheckCache::check_annotated` with `salvo_core::TypeAnnotations`); at a
@@ -60170,7 +60213,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 882 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after UNION_TAGS package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 884 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 4b (check-data area `dispatch`, `a_refused_call_over_a_union_names_over`); 882 the same day after UNION_TAGS package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after UNION_TAGS package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

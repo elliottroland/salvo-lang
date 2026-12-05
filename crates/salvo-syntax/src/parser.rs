@@ -8900,27 +8900,17 @@ impl<'s> Parser<'s> {
                 let saved_depth = self.group_depth;
                 self.group_depth += 1;
                 let cond = if assert {
-                    let cond = self.parse_expr()?;
-                    // [type-assert] `assert!(x: T)` keeps its `:`: the
-                    // condition is the re-typing `x: T`, which the checker
-                    // refuses unless it is a `Bool`.
-                    let cond = if self.at(&TokenKind::Colon) && self.same_line() {
-                        // [call-over] An `over` clause ends the expression
-                        // here as anywhere: the re-typing is refused and read.
-                        if matches!(cond, Expr::Over { .. } | Expr::OverFn { .. }) {
-                            let colon = self.bump().span;
-                            self.error(messages::call_over_trailing(), colon);
-                            self.parse_retype(colon)?;
-                            cond
-                        } else {
-                            let colon = self.bump().span;
-                            let retype = self.parse_retype(colon)?;
-                            let span = cond.span().to(retype.span);
-                            Expr::Retype { subject: Box::new(cond), retype, span }
-                        }
-                    } else {
-                        cond
-                    };
+                    let mut cond = self.parse_expr()?;
+                    // [type-assert] `assert!(x: T)` is no re-typing and no
+                    // condition: refused with a hint to `type!`, the list
+                    // read and the condition left out, so that one mistake
+                    // is one diagnostic.
+                    if self.at(&TokenKind::Colon) && self.same_line() {
+                        let colon = self.bump().span;
+                        self.error(messages::type_assert_in_assert(), colon);
+                        let retype = self.parse_retype(colon)?;
+                        cond = Expr::Error { span: cond.span().to(retype.span) };
+                    }
                     Some(Box::new(cond))
                 } else {
                     None

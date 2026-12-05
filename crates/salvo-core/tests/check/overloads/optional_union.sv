@@ -102,8 +102,8 @@ fn calls(u: A | B | Str, w: Str | Int | Box<A>, v: Str | Box<A> | Box<B>, o: Ok 
     // A concrete arm takes one argument arm too: `Str` fits two here.
     //~ error[type-union-spread:ambiguous]
     let _m = f(n)
-    // With no variable to bind nothing is ambiguous: dispatched as before.
-    let _p = h(z)
+    // With no variable to bind nothing is ambiguous: carved with `over`.
+    let _p = h(z) over *
     // Written type arguments settle each.
     let _e = g<Str | Box<B>, A>(v)
     //~ type[A?]

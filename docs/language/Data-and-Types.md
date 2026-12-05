@@ -484,7 +484,7 @@ if string_or_number is Str s {
 
 [Unions](Unions.md) is their page: testing arms (a call as the subject,
 several arms at once), named unions and the functions declared on them, a
-call over a union's arms, carving a union for a call with `over`, comparing
+calling a function with a union and carving it with `over`, comparing
 and hashing unions, and unions of literals (`"north" | "south"`) with the
 open arm `Other`.
 
@@ -910,9 +910,9 @@ B) -> Int` (or a generic `T`, or a named union's own function when the kept
 arms are that union), makes `(A | B | None)?.size()` an `Int?`. Such a
 function wins whenever there is one.
 
-Otherwise the link is applied to **each kept arm on its own**, as any call or
-field read on a union is ([a call over a union's
-arms](Unions.md#calling-a-function-with-a-union)): the call resolves for each
+Otherwise the link is applied to **each kept arm on its own**, as an operator
+or field read on a union is ([calling a function with a
+union](Unions.md#calling-a-function-with-a-union)): the call resolves for each
 arm's type as the receiver, by the ordinary overload rules (implicits and
 effects included), and the field is read on each struct. So
 with `f(a: A) -> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None`

@@ -40029,9 +40029,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         Place::of_expr(e)
     }
 
-    /// [call-union-arms] A call, an operator or a field read, dispatched over
-    /// a union operand's arms when it does not resolve on the operand as it
-    /// is. The node is checked as written first, so a callee that takes the
+    /// [call-union-arms] An operator, a field read or a `?.`/`?>` link,
+    /// dispatched over a union operand's arms when it does not resolve on the
+    /// operand as it is. A call by name that is no link is not dispatched
+    /// (`call_needs_over`): the tries only tell an arm-wise fit
+    /// (`type-union:no-whole`) from the node's own refusal, which then names
+    /// `over`. The node is checked as written first, so a callee that takes the
     /// union whole wins and every program that resolved means what it did.
     /// Only after a refusal to resolve the node's name (no overload, no
     /// field, at the node) is each union operand tried in turn, alone: the
@@ -40089,6 +40092,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut tries: Vec<DispatchTry> = Vec::new();
         let mut next = 1u32;
         let mut out_of_order = None;
+        // [call-union-arms] A call by name that is no `?.` or `?>` link is
+        // carved with `over`, never dispatched: its refusal stands, with the
+        // hint.
+        let needs_over = self.call_needs_over(expr);
         for (i, arms) in &unions {
             // A place the checker reads as a value (a dispatched field read)
             // is bound like any other value.
@@ -40116,15 +40123,35 @@ impl<'p, 'r> Checker<'p, 'r> {
         // alone resolving (a generic over `T?`) says nothing of the others.
         let viable: Vec<usize> = (0..tries.len()).filter(|&k| tries[k].arms.iter().zip(&tries[k].refused).any(|(a, r)| !r && !a.is_none_ty())).collect();
         let only_none = |t: &DispatchTry| t.refused.iter().any(|r| *r) && t.arms.iter().zip(&t.refused).all(|(a, r)| !r || a.is_none_ty());
-        let chosen = match viable.as_slice() {
+        let mut chosen = match viable.as_slice() {
             [k] if !only_none(&tries[*k]) => Some(*k),
             _ => None,
         };
+        if needs_over {
+            // The dispatch is not made. Where every arm went to one fn that
+            // takes no union, the refusal is the union's fit by arm only.
+            let arm_wise = chosen.filter(|&k| tries[k].refused.iter().all(|r| !r)).and_then(|k| self.arm_wise_dispatch(expr, &tries[k]).map(|param| (k, param)));
+            chosen = None;
+            if let Some((k, param)) = arm_wise {
+                self.restore_narrows(&after);
+                self.select_hint = None;
+                for d in attempt {
+                    if !(resolution_refusal(d.id) && at.contains(&d.span)) {
+                        self.out.errors.push(d);
+                    }
+                }
+                let union = self.mk_union(tries[k].arms.clone());
+                self.report_no_whole(operands[tries[k].operand].span(), &union, &param, true);
+                return Ty::Unknown;
+            }
+        }
         let Some(k) = chosen else {
             // The node's own refusal stands, as it was made.
             self.restore_narrows(&after);
             self.select_hint = None;
             let note = match out_of_order {
+                Some(i) if needs_over && tries.is_empty() => Some(messages::call_over_needs_names_first(i + 1)),
+                _ if needs_over => Some(messages::call_over_only(&dispatch_name(expr), unions.len())),
                 _ if unions.len() > 1 => Some(messages::call_union_arms_several(unions.len())),
                 Some(i) if tries.is_empty() => Some(messages::call_union_arms_order(i + 1)),
                 _ => None,
@@ -40178,11 +40205,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         if t.refused.iter().all(|r| !r) {
-            if let Some(param) = self.arm_wise_dispatch(expr, &t) {
-                let union = self.mk_union(t.arms.clone());
-                self.report_no_whole(operands[t.operand].span(), &union, &param, true);
-                return Ty::Unknown;
-            }
             self.ut_dispatch(expr, t.operand, &t.arms, "ok");
             self.out.call_arms.insert(self.key(span), CallArms { operand: t.operand as u8, arms: t.arms.len() as u8, first: t.first as u8, binds: t.binds });
             return t.ty;
@@ -40208,6 +40230,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.nav_site = site;
         // [type-unknown-lenient] One mistake, one diagnostic.
         Ty::Unknown
+    }
+
+    /// [call-union-arms] Whether `expr` is a call whose callee is a name or an
+    /// `x.f`, and no link of a `?.` or `?>`: such a call is not dispatched
+    /// over a union's arms, `over` carves it.
+    fn call_needs_over(&self, expr: &Expr) -> bool {
+        let Expr::Call { callee, .. } = expr else { return false };
+        matches!(&**callee, Expr::Ident(_) | Expr::Field { grouped: false, .. }) && !self.link_keys.contains_key(&self.key(expr.span()))
     }
 
     /// The transitional listing (`ut_list`) of one dispatch attempt: the
@@ -46306,8 +46336,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the union fits that parameter only arm by arm, which is
     /// `type-union:no-whole`, not a dispatch. Answers the parameter.
     fn arm_wise_dispatch(&mut self, expr: &'p Expr, t: &DispatchTry) -> Option<Ty> {
-        let Expr::Call { callee, .. } = expr else { return None };
-        if !matches!(&**callee, Expr::Ident(_) | Expr::Field { grouped: false, .. }) || self.link_keys.contains_key(&self.key(expr.span())) {
+        if !self.call_needs_over(expr) {
             return None;
         }
         let mut decl = None;

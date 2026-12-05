@@ -1,8 +1,8 @@
-// [call-union-arms] A call, an operator or a field read on a union operand
-// that no callee takes whole is dispatched over the operand's arms: each arm
-// resolved on its own, the results joined in arm order. The union-wide callee
-// wins; one operand is dispatched over at most; an optional does not dispatch
-// over its `None`; implicits are not dispatched.
+// [call-union-arms] An operator or a field read on a union
+// operand that no callee takes whole is dispatched over the operand's arms:
+// each arm resolved on its own, the results joined in arm order. A call is
+// carved with `over` (`f(u) over *`); the union-wide callee wins; an optional
+// does not dispatch over its `None`; implicits are not dispatched.
 
 type AB = A | B
 
@@ -73,18 +73,18 @@ fn make(n: Int) [] -> A | B {
 
 fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
     // A call, a dot call, a call whose union operand comes after a name.
-    let _a = f(u)
+    let _a = f(u) over *
     //~ type[Int | Str]
     type?(_a)
-    let _b = u.f()
+    let _b = u.f() over *
     //~ type[Int | Str]
     type?(_b)
     let k = 1
-    let _c = add(k, u)
+    let _c = add(k, u) over *
     //~ type[Int | Str]
     type?(_c)
     // Equal results are one arm.
-    let _d = same(u)
+    let _d = same(u) over *
     //~ type[Int]
     type?(_d)
     // The union-wide callee, a generic and a named union's fn take it whole.
@@ -98,14 +98,14 @@ fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
     //~ type[Int]
     type?(_g)
     // A receiver that is not a place is bound once.
-    let _h = make(1).f()
+    let _h = make(1).f() over *
     //~ type[Int | Str]
     type?(_h)
     // A field every arm declares, whatever its type there; and a call on it.
     let _i = u.x
     //~ type[Int | Str]
     type?(_i)
-    let _j = twice(u.x)
+    let _j = twice(u.x) over *
     //~ type[Int | Str]
     type?(_j)
     // Operators are the calls they name.
@@ -160,9 +160,9 @@ fn display<T>(t: T, ?show: (T) -> Str) [] -> Str {
 
 fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
     // One arm has no overload: one diagnostic, naming it.
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     let _a = w.f()
-    //~ error[call-union-arms:unresolved]
+    //~ error[call-resolve:no-overload]
     let _b = f(w)
     // One arm is no struct with the field: the field's refusal, naming it.
     //~ error[struct-field-resolve:no-field]
@@ -248,7 +248,7 @@ fn seen_any<T>(x: T) [] -> Bool {
 }
 
 fn sub_union_arms(u: Json | Str) [] -> None {
-    let _r = seen(u)
+    let _r = seen(u) over *
     //~ type[Int | Str]
     type?(_r)
     let _g = seen_any(u)

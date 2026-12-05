@@ -1,6 +1,6 @@
 //! [qual-retype] The re-typing is spelled `e :: List` and `place ::= List`:
 //! where each form parses, what it binds against, and what still reads a
-//! single `:` (pairs, `type!`, `proj!`, `assert!`, deduction clauses).
+//! single `:` (pairs, `type!`, `proj!`, deduction clauses).
 
 use salvo_syntax::ast::{BinaryOp, Expr, Item, RetypeKind, Stmt, StructLitFieldKind, Sugar};
 
@@ -148,8 +148,7 @@ fn a_retyping_after_an_over_clause_is_refused() {
     // `?::` after a part ending in `?`: the type's `?`, then a re-typing.
     assert_eq!(errors("    let a = f(u) over Str?:: -Ok"), ["call-over:trailing"]);
     assert_eq!(errors("    let a = f(u) over Str? :: -Ok"), ["call-over:trailing"]);
-    // Inside `assert!` too, where a single `:` still re-types.
-    assert_eq!(errors("    assert!(f(u) over Bool | Str: -Ok)"), ["call-over:trailing"]);
+    // Inside `assert!` too.
     assert_eq!(errors("    assert!(f(u) over Bool | Str :: -Ok)"), ["call-over:trailing"]);
 }
 
@@ -171,13 +170,12 @@ fn a_block_may_open_with_a_retyping() {
 }
 
 #[test]
-fn type_proj_and_assert_keep_their_colon() {
+fn type_and_proj_keep_their_colon() {
     assert!(matches!(value("    type!(p: Int)"), Expr::TypeAssert { ty: Some(_), .. }));
     assert!(matches!(value("    proj!(p: a b)"), Expr::ProjAssert { roots: Some(_), .. }));
-    // `assert!(x: T)`: the condition is the re-typing `x: T`, refused by the
-    // checker unless it is a `Bool`.
-    let Expr::Assert { cond, .. } = value("    assert!(x: Int)") else { panic!() };
-    assert!(matches!(*cond, Expr::Retype { .. }));
+    // `assert!(x: T)` is no re-typing: a parse error that names `type!`.
+    assert_eq!(errors("    assert!(x: Int)"), ["type-assert:in-assert"]);
+    assert_eq!(errors("    assert!(f(u) over Bool | Str: -Ok)"), ["type-assert:in-assert"]);
     let Expr::Assert { cond, .. } = value("    assert!((x :: -Ok) is Int)") else { panic!() };
     assert!(matches!(*cond, Expr::Is { .. }));
 }

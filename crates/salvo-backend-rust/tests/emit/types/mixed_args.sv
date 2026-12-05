@@ -137,7 +137,7 @@ fn main() [use] -> None {
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
     //~ refused[rs-mixed-arg:arms]
-    println(hp_or(u, w, (p) -> size(p)))
+    println(hp_or(u, w, (p) -> size(p) over *))
 }
 
 //--- a_mixed_value_at_an_optional_slot_over_the_union_is_refused

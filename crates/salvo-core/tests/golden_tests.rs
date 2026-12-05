@@ -486,15 +486,36 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
     assert!(h.contains(want), "missing `{want}` in:\n{h}");
 }
 
-/// [call-union-arms] [op-safe-nav] [ir-switch] In the IR a call dispatched
-/// over a union operand's arms is a switch with one arm per arm, each
-/// narrowing the operand to its arm and calling that arm's overload; a `?.`
-/// over several kept arms is that switch inside the pick's kept arm.
+/// [call-union-arms] A call by name on a union no function takes whole is
+/// refused, and the refusal names `over`: one call per arm (`over *`), or
+/// narrowing; several union operands name `over (*, *)`; an operand after
+/// one that computes says to bind first.
+#[test]
+fn a_refused_call_over_a_union_names_over() {
+    let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
+               fn two(a: A, b: A) [] -> Int {\n    return 1\n}\n\n\
+               fn next() [] -> Int {\n    return 1\n}\n\nfn add(n: Int, a: A) [] -> Int {\n    return n\n}\n\n\
+               fn k(u: A | B, v: A | B) [] -> None {\n    let _a = f(u)\n    let _b = two(u, v)\n    let _c = add(next(), u)\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let symbols = salvo_core::Symbols::collect(&program);
+    let resolution = salvo_core::resolve(&program);
+    let checked = salvo_testkit::front::check_with("kt", &program, &resolution, &symbols);
+    let errors: Vec<&str> = checked.errors.iter().filter(|d| d.is_error()).map(|d| d.message.as_str()).collect();
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert!(errors[0].contains("`f(…) over *`") && errors[0].contains("narrow the union"), "{}", errors[0]);
+    assert!(errors[1].contains("`two(…) over (*, *)`"), "{}", errors[1]);
+    assert!(errors[2].contains("bind it, and the operands before it, to names first, then write `over`"), "{}", errors[2]);
+}
+
+/// [call-union-arms] [call-over] [op-safe-nav] [ir-switch] In the IR a `?.`
+/// over several kept arms is a switch with one arm per arm, each narrowing
+/// the operand to its arm and calling that arm's overload, inside the pick's
+/// kept arm; a call carved with `over *` is a branch on each arm.
 #[test]
 fn the_ir_of_a_dispatched_call_has_an_arm_per_arm() {
     let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
                fn h(ab: A | B | None) [] -> Int | Str | None {\n    return ab?.f()\n}\n\n\
-               fn k(u: A | B) [] -> Int | Str {\n    return f(u)\n}\n";
+               fn k(u: A | B) [] -> Int | Str {\n    return f(u) over *\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
@@ -512,7 +533,7 @@ fn the_ir_of_a_dispatched_call_has_an_arm_per_arm() {
         assert!(h.contains(want), "missing `{want}` in:\n{h}");
     }
     let k = &text[text.find("fn k@main").expect("k")..];
-    for want in ["switch#1 read u {\n", "u~1: A@main = u\n", "call f(A)@main(read u~1)", "u~2: B@main = u\n", "call f(B)@main(read u~2)"] {
+    for want in ["(read u is arm 0)", "u~1: A@main = u\n", "call f(A)@main(read u~1)", "u~2: B@main = u\n", "call f(B)@main(read u~2)"] {
         assert!(k.contains(want), "missing `{want}` in:\n{k}");
     }
     // [dump-type-check] The typed dump lists each arm, its callee and type.
@@ -523,7 +544,7 @@ fn the_ir_of_a_dispatched_call_has_an_arm_per_arm() {
     let checked = salvo_testkit::front::check_with("kt", &program, &resolution, &symbols);
     let file = program.files.iter().position(|f| f.name == "main.sv").unwrap();
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, false);
-    for want in [".f()#{as Int | Str | None}#{per arm: A@main f@main: Int, B@main f@main: Str}", "f(u)#{per arm: A@main f@main: Int, B@main f@main: Str}"] {
+    for want in [".f()#{as Int | Str | None}#{per arm: A@main f@main: Int, B@main f@main: Str}"] {
         assert!(typed.contains(want), "missing `{want}` in:\n{typed}");
     }
 }

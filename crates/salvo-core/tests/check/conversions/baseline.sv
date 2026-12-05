@@ -97,7 +97,7 @@ fn claim(s: Str) [] -> None {
 
 //--- every_kind_of_automatic_dispatch
 // [call-union-arms] [op-safe-nav] [expr-safe-pipe] [interp-to-str] Each kind
-// of per-arm dispatch the checker does on its own today: a call, a field
+// of per-arm dispatch the checker does on its own today: a field
 // read, an operator, a `?.` and a `?>` link, an interpolated union, an
 // implicit fill, and an interpolation and a `println` of a union whose arms
 // one `to_str(Int)` takes. A fn value over such a union is refused.
@@ -125,7 +125,7 @@ fn pick(b: Bool) [] -> Str | Int {
 
 fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     use StdConsole
-    let _i = f(u)
+    let _i = f(u) over *
     //~ type[Int]
     type?(_i)
     let _x = u.x

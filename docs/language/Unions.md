@@ -21,7 +21,7 @@ fn area(c: Circle) -> Double { return 3.14159 * c.radius * c.radius }
 fn area(r: Rect) -> Double { return r.w * r.h }
 
 fn describe(s: Shape) -> Str {
-    let a = area(s)                    // the `area` for whichever arm `s` is in
+    let a = area(s) over *             // the `area` for whichever arm `s` is in
     return when s {
         is Circle { "a circle of area ${a}" }
         is Rect { "a rectangle of area ${a}" }
@@ -29,17 +29,17 @@ fn describe(s: Shape) -> Str {
 }
 ```
 
-`area(s)` shows the other half of unions: a call whose argument is a union runs the function for the
-arm the value is in, so you write a function per arm rather than one that takes the union apart. Where
-you want to say yourself how a union is split for a call, `over` writes the `when` for you:
-`eq(a, b) over Json | Str else { false }` compares two `Json`s with `Json`'s `eq`, two strings with
-`Str`'s, and anything else as unequal.
+`area(s) over *` shows the other half of unions: a call whose argument is a union runs the function for
+the arm the value is in, so you write a function per arm rather than one that takes the union apart.
+No function takes the union whole, so the call says how to split it: `over *` is one call per arm, and
+`over` with a written list of parts (`eq(a, b) over Json | Str else { false }`) compares two `Json`s
+with `Json`'s `eq`, two strings with `Str`'s, and anything else as unequal.
 
 If you know TypeScript, a union is close to a TypeScript union type: written inline, its arms in any
 order, one union fitting where a wider one is expected. A name (`type Shape = Circle | Rect`) is a name
 for the union, as a TypeScript type alias is, and can carry functions as a Kotlin `sealed` class
-does. Unlike a Rust `enum` or a sealed class, the arms are ordinary types declared elsewhere, a call over
-a union is a `switch` on the arm rather than a virtual call, and the same type may appear twice under
+does. Unlike a Rust `enum` or a sealed class, the arms are ordinary types declared elsewhere, a call carved
+over a union is a test of the arm rather than a virtual call, and the same type may appear twice under
 different [qualifiers](Qualifiers.md) (`NonEmpty Str | Str`).
 
 The sections below are, in order: testing arms; which unions fit where; named unions; converting a
@@ -208,7 +208,7 @@ the same arms must not be mistaken for), wrap it, `struct Shape { value: Circle 
 Inside another union, a named union's arms are spelled out: `Json?` is `Json`'s arms and `None`, and
 `code is Kms` on a `Code` tests for any of `Kms`'s arms. A function over the named union is still
 reached from the wider one, because each of its arms fits it: with `show(j: Json)` and `show(s: Str)`,
-`show(u)` on a `Json | Str` runs `show(Json)` for every `Json` arm and `show(Str)` for the `Str` arm
+`show(u) over *` on a `Json | Str` runs `show(Json)` for every `Json` arm and `show(Str)` for the `Str` arm
 ([Calling a function with a union](#calling-a-function-with-a-union)), as `when u { is Json { show(u) }
 is Str { show(u) } }` would.
 
@@ -331,9 +331,9 @@ parameter the function keeps.
 
 ## Calling a function with a union
 
-When no function takes a union argument as a whole, a call **runs the overload for whichever arm the
-argument is**. With an `f` for each of two structs, `f(u)` on an `A | B` is the `when` you would
-otherwise write by hand, and its result is the join of the arms' results:
+A call whose argument is a union runs on a union as a whole when a function takes it whole: one over
+`A | B`, a generic `T`, or a named union's own function. When no function does, the call is **refused**,
+and `over` says how to carve the union (`f(u) over *` is one call per arm, as `when` would write it):
 
 ```salvo
 struct A { x: Int }
@@ -348,7 +348,7 @@ fn f(b: B) -> Str {
 }
 
 fn short(u: A | B) -> Int | Str {
-    return f(u)
+    return f(u) over *        // `f(u)` alone is refused: no `f` takes `A | B`
 }
 
 fn long(u: A | B) -> Int | Str {
@@ -359,7 +359,7 @@ fn long(u: A | B) -> Int | Str {
 }
 
 fn dot(u: A | B) -> Int | Str {
-    return u.f()              // the same: a dot call is a call
+    return u.f() over *       // a dot call is a call
 }
 
 fn field(u: A | B) -> Int | Str {
@@ -367,42 +367,41 @@ fn field(u: A | B) -> Int | Str {
 }
 ```
 
-It is the overload rule applied once per arm, not a new kind of function: there is no "union method"
-to declare, and nothing like Kotlin's `sealed` dispatch or a Rust trait object is involved. The
-dispatch is a `switch` on the argument's arm, the same one a `when` compiles to.
+`f(u) over *` is the overload rule applied once per arm, not a new kind of function: there is no
+"union method" to declare, and nothing like Kotlin's `sealed` dispatch or a Rust trait object is
+involved. The call is a test of the argument's arm, the same one a `when` compiles to, and its result is
+the join of the arms' results. The refusal of `f(u)` names `over`, so the way out is in the message.
 
-- **One function for every arm is not a dispatch.** When each arm reaches the same function, and its
+- **One function for every arm is not a carve.** When each arm reaches the same function, and its
   parameter is no union, the union fits it only arm by arm: that is the error of [Converting a
   union](#converting-a-union), with `::` to collapse and `over *` to run it per arm.
 - **A function that takes the union wins.** The call is resolved as written first. A function over `A |
-  B`, a generic `T`, or a named union's own function takes the whole value, and the arms are never
-  tried; a program that resolved without the dispatch means exactly what it did (see [below](#when-a-function-takes-the-whole-union)).
+  B`, a generic `T`, or a named union's own function takes the whole value, and no `over` is needed; a
+  call with `over` never reaches such a function, since it is made at each part (see [below](#when-a-function-takes-the-whole-union)).
 - **Each arm is an ordinary call** at the narrowed type, so the most specific overload wins there and
   qualifiers drop into parameters. An arm reaches a function over a sub-union that holds it: a `Json`
   arm of a `Json | Str` reaches `show(Json)`.
-- **Operators take part**, since an operator is the call it names: `l + 1` on an `Int | Long` is
+- **Operators and field reads** on a union with no function or field for the union whole are still
+  worked out arm by arm, since an operator is the call it names: `l + 1` on an `Int | Long` is
   `plus(Int, Int)` or `plus(Long, Int)`, by the arm. `&&`, `||` and `!` work on `Bool` alone and do
   not.
-- **Every arm must resolve.** When some do not, one error names them. An optional is the exception:
-  with only `f(Int)`, `f(o)` on an `Int?` is the ordinary "no `f` takes `Int?`" error, with its hint to
-  narrow first, since `None` is an arm nobody meant to dispatch on.
-- **One argument at a time.** With two union arguments (`two(u, v)`) the combinations are not tried,
-  and the error says so: narrow all but one. [`over`](#carving-a-union-over) says how
-  to split several.
+- **Several union arguments.** `two(u, v)` with two union arguments is refused too; `over (*, *)` runs
+  one call per pair of arms, and a written list of parts picks the pairs.
 - **Order is kept.** The argument has to be read before the call, to know its arm. So it must be the
   first argument (the receiver of a dot call, which may be any expression, like `make().f()`), or a
   variable (or a field of one) after arguments that are variables, fields or number, `Bool` and `Char`
-  literals. `f(next(), u)` is refused rather than reading `u` before `next()` runs.
+  literals. `f(next(), u) over *` is refused rather than reading `u` before `next()` runs.
 - **A field read this way is a value**, not a place: `u.x` can be read, or passed on, but `u.x = 1` is
   still an error, since a union has no fields.
-- **Implicits are dispatched too**, since an implicit is the call written as a lambda: with no `show`
+- **Implicits are filled arm by arm**, since an implicit is the call written as a lambda: with no `show`
   over `A | B`, `?show: (A | B) -> Str` is filled with `(x) -> when x { is A { show(x) } is B { show(x)
   } }` ([Implicit parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)). An interpolated
-  union is the call `to_str(u)`, so it is dispatched the same way. A function value written by name
-  (`apply(u, show)`) is found by its type and is not; `apply(u, show over A | B)` is the carved form
-  ([Passing a carved function](#passing-a-carved-function-f-over-p)).
+  union is the call `to_str(u)` written for you, so `"${u}"` runs the `to_str` of each arm, while an
+  explicit `to_str(u)` needs `over *`. A function value written by name (`apply(u, show)`) is found by
+  its type and is not carved; `apply(u, show over A | B)` is the carved form ([Passing a carved
+  function](#passing-a-carved-function-f-over-p)).
 
-`?.` is the same dispatch over the arms it keeps ([reaching
+`?.` is the same switch over the arms it keeps ([reaching
 through](Data-and-Types.md#reaching-through-)), and so is a `?>` whose right side calls a function on
 `_`.
 
@@ -412,8 +411,9 @@ Str, ?label: (x: T) -> Str)`, `label(v)` reaches the implicit `?label` for the `
 
 ### When a function takes the whole union
 
-Because a function that takes the union whole always wins, adding one can stop a call from reaching the
-arms' functions:
+Without a function over the whole union, `show(u)` is refused and `over` carves it. Adding a function that
+takes the union whole changes what the plain call means: it stops being a refusal and resolves to that
+function.
 
 ```salvo
 type Json = Num | Txt | Nul
@@ -422,21 +422,21 @@ fn show(j: Json) -> Str { return "json" }
 fn show(s: Str) -> Str { return "str" }
 
 fn print_it(u: Json | Str) [Console] {
-    println(show(u))          // "json" or "str", by the arm
+    println(show(u) over *)   // "json" or "str", by the arm
 }
 ```
 
-Add `fn show<T>(x: T) -> Str { return "generic" }` anywhere in scope, and `show(u)` prints `generic`
-for every value: the generic takes `Json | Str` whole, so the arms are never tried. A plain `show(j)`
+Add `fn show<T>(x: T) -> Str { return "generic" }` anywhere in scope, and a plain `show(u)` is no longer
+refused: the generic takes `Json | Str` whole, so it prints `generic` for every value. A plain `show(j)`
 on a `Json` is unaffected, since `show(Json)` is more specific there. The same happens to `==`: a
 generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`. A generic whose
 parameter is a union with one bare type variable arm takes it whole too, the variable taking the arms
 the others leave ([Generic union arms](Generics-and-Aliases.md#generic-union-arms-and-spreads)): with
 `fn show<T>(x: T | Str)` in scope, `show(u)` binds `T = Num | Txt | Nul` and prints `generic`.
 
-A hand-written `when` does not have the problem, since each branch is a call at the narrowed type,
-where the most specific function wins. [`over`](#carving-a-union-over) is that `when`, written once:
-`show(u) over Json | Str` prints `json` and `str` whatever generics are in scope.
+A call with `over` does not have the problem, since each part is a call at the narrowed type, where the
+most specific function wins. [`over`](#carving-a-union-over) is the `when` you would write by hand,
+written once: `show(u) over Json | Str` prints `json` and `str` whatever generics are in scope.
 
 ### Promotion at a call *(new)*
 
@@ -481,7 +481,8 @@ when {
 Each branch is an ordinary call at the narrowed types, so the most specific overload wins there, and a
 bare generic binds its `T` to the part, never to the whole union: the problem of [a function that takes
 the whole union](#when-a-function-takes-the-whole-union) cannot occur inside an `over`. Nothing else
-about overloading changes, and a call without `over` is dispatched as before.
+about overloading changes, and a call without `over` is resolved as written, so a union that no
+function takes whole is refused.
 
 ### Positions
 

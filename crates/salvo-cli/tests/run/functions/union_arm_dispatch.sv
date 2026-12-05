@@ -30,7 +30,7 @@ fn by_hand(u: Json | Str) -> Str {
 }
 
 fn both(u: Json | Str) -> Str {
-    return "${show(u)} ${by_hand(u)}"
+    return "${show(u) over *} ${by_hand(u)}"
 }
 
 fn main() [use] {

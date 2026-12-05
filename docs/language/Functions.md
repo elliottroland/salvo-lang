@@ -199,8 +199,8 @@ member hides a function the uniform call would have reached, the member is
 called and the compiler warns, naming both spellings: `(x.name)(…)` for the
 member and `name(x, …)` for the function. `x?.name(args)` follows the same
 rule on the value it narrowed to, or on each kept arm when no one function
-takes them all ([`?.`](Data-and-Types.md#reaching-through-)), as a dot call
-on any union does ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)).
+takes them all ([`?.`](Data-and-Types.md#reaching-through-)); a dot call on a
+union is carved with `over` ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)).
 
 ## Generic functions
 
@@ -367,10 +367,10 @@ anyway.
 
 Specificity can never exceed what the caller knows: a value whose type is
 `Int | Str` does not fit `f(Int)` at all, and once narrowed with `is`, it
-does. (With an `f(Str)` as well, the call is run on each arm instead: see
-[a call over a union's arms](Unions.md#calling-a-function-with-a-union). To
-say yourself how the union is split, write the call with an
-[`over` clause](Unions.md#carving-a-union-over), `f(u) over Int | Str`.)
+does. (With an `f(Str)` as well, `f(u)` is refused: carve the union with an
+[`over` clause](Unions.md#carving-a-union-over), `f(u) over *` for a call per
+arm or `f(u) over Int | Str` for parts; see [a call over a union's
+arms](Unions.md#calling-a-function-with-a-union).)
 
 A candidate wins only by being at least as specific in *every* argument and
 more specific in at least one. Nothing else takes part (not effects, not
@@ -500,11 +500,11 @@ explicitly, as `to_str = as_hex` where the implicit is filled. See
 
 ### A call over a union's arms
 
-When no function takes a union argument as a whole, a call runs the overload
-for whichever arm the argument is: `f(u)` on an `A | B` with an `f(A)` and
-an `f(B)` is the `when` you would otherwise write by hand. A function that
-takes the union whole (one over `A | B`, or a generic `T`) wins instead, and
-the arms are never tried. Where you want to say how a union is split,
+When no function takes a union argument as a whole, the call is refused, and
+`over` runs the overload for whichever arm the argument is: `f(u) over *` on an
+`A | B` with an `f(A)` and an `f(B)` is the `when` you would otherwise write
+by hand. A function that takes the union whole (one over `A | B`, or a generic
+`T`) is an ordinary call and needs no `over`. To say how a union is split,
 `f(a, b) over Json | Str else { v }` writes that `when` for you.
 [Calling a function with a union](Unions.md#calling-a-function-with-a-union)
 has the rules, and [carving a union](Unions.md#carving-a-union-over) the
