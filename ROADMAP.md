@@ -331,10 +331,17 @@ over a union). For 6b's list:
   because that would change what programs mean: `if g` on a `g: Good Bool` is refused today, and
   `g == u` for `g: Good Int`, `u: Good Int | Bad Int` is refused with the widening sentences (a plain
   `Int` against `Int | Str` goes through `try_arm_compare`); decide with package 8.
-  The readers still on the top of a type (`quals()`, `strip_quals()` in `check.rs`, `carries_mut`,
-  `is_borrowed_union`, the `once` checks) move in 6b-2 to 6b-4, which the `tag-payload` refusals keep
-  safe until then. `check.rs` sites that pair `is_proj()`/`is_ref()` with a `strip_quals()` shape read
-  (`declared.is_ref() && declared.strip_quals().value_arms()`, check.rs ~33748 and ~48805) are 6b-3's.
+  The checker's shape reads of actual values moved to `shape()` in 6b-2. The readers still on the top
+  of a type (`quals()`, `strip_quals()` in the borrow and flow checks, `carries_mut`,
+  `is_borrowed_union`, the `once` checks) move in 6b-3 and 6b-4 (notes/UT-6b-2.md lists each kept
+  site and why), which the `tag-payload` refusals keep safe until then. `check.rs` sites that pair
+  `is_proj()`/`is_ref()` with a `strip_quals()` shape read (`declared.is_ref() &&
+  declared.strip_quals().value_arms()`, check.rs ~33748 and ~48805, and three more in the notes) are
+  6b-3's.
+- Unary `-g` for `g: Good Int` (`op-unique-shape:outside-home`) and `"a" + g` for `g: Good Str`
+  (`call-resolve:no-overload`) are refused although `Good x + 1` is accepted [tag-transparent]: the
+  unique-shape home rule and the overload fit read the tagged operand (package 7, overloads and
+  tags).
 - `wire.rs::canonical_ty` hashes a tag as its payload, so `Good Int | Bad Str` and `Bad Int |
   Good Str` hash alike (UNION_TAGS.md section 3 item 9: tag names are not in the protocol hash
   in Phase 1).

@@ -164,6 +164,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-06 — Move the checker's shape reads to `shape()` (UNION_TAGS.md package 6b-2; [tag-transparent] [tag-claims])
+
+**What was built** (the orchestrator's route from 6b-1: move each shape site, leave `strip_quals()` keeping tag identity). 36 lines of
+`check.rs` (35 of the 371 `strip_quals()` sites) now read `shape()`: the type of an actual value read for its structure. A subscript
+(`g[i]`, `g[a..b]`), a tuple index, a tuple pattern and a tuple assignment, a struct pattern, a call of a tagged fn value (a local or a
+fn-typed field), the receiver and field checks behind a field read (`record_field_ref`, `declared_field_ty`, `refuse_missing_field`,
+`declared_place_ty`, `place_ty_and_roots`), `refuse_opaque`, a write through a tagged base, the cmp-key test, and the numeric class of an
+operand (`Good Int + Long`) read the payload; so do the subject reads of `written_qual_key` and `pick_qual`. A script found 61 candidate
+lines; reading every site left the rest on `strip_quals()` for a reason: 89 compare types (identity), 87 read an expected, declared or
+implicit type (a tagged want asks for the tagged value; arm inference is package 7), 37 are effect types, 95 are borrow/roots/`Mut`/`proj`
+hazards (6b-3), 24 are `for`/flow/`emitted_arm_ty` (6b-4), 1 is `is_bool`'s question, 3 are already tag-aware or messages. `check/over.rs`,
+`literal.rs`, `wire.rs` and all 62 `ir/build/` sites stay: the builder reads erased types. The list with each site's reason is in
+notes/UT-6b-2.md, the input to 6b-4's grep gate.
+**Tests:** check data `tags/shape.sv` gains 9 cases (subscript, tuple index and pattern, struct pattern, a fn-value call, two tags over one
+payload stay distinct and `Good Int` does not narrow to `Bad Int`, operand promotion, a write through a tag, an optional payload is still
+not interpolated); run data `tags/shape_reads.sv` (both backends).
+
+**What fell out.** (1) The failure direction is not always "loud": at HEAD `g.n = 1` and `g[0] = 1` on an immutable tagged base were
+**silently accepted**, because the write check is skipped for a type it does not recognise as a struct or array. They are now
+`struct-mut:immutable-field-assign` and `type-array:immutable-write`. The hazard tests with the same shape (skipped on an unrecognised
+type) are listed for 6b-3 in the notes; `tag-payload:not-yet` is what keeps them safe until then. (2) The scripted estimate (~216 shape
+forms) counted wants, implicits, effects and borrow reads; the real shape reads of actual values are about 35. (3) `Good Int + Long` and
+`Good Int < Long` are accepted, `Good Int + Double` is `op-promote:mixed-classes`: a consequence of [tag-transparent], now written there.
+(4) Still refused, unchanged: unary `-g` (`op-unique-shape:outside-home`) and `"a" + g` for a `Good Str` (`call-resolve:no-overload`),
+which are the unique-shape home rule on a tagged operand (package 7); `if g` on a `Good Bool` (ROADMAP 0cj). (5) `pick_qual` and
+`written_qual_key` have no test: no program reaches them with a tagged subject, since `lower_type` hands the payload.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 913 tests, 913 passed, 228s (4m07 wall); `modules/aws/check.sh` passes (103s);
+`salvo analyze` in `lib/` is clean; the generated code of the 12 examples (24 trees, both backends) is byte-identical to 6b-1's compiler.
+
 ### 2026-12-06 — Let the claim predicates see through tags (UNION_TAGS.md package 6b-1; [tag-claims] [tag-type] [tag-transparent] [tag-payload])
 
 **What was built** (package 6b of UNION_TAGS.md was split by its survey into 6b-1 to 6b-4; this is the first, the orchestrator's call that a

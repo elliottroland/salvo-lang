@@ -676,7 +676,16 @@ Conventions:
   `List<Good Int>` is not a `List<Int>` (a type argument is invariant), and
   a union of tags fits a plain parameter only arm by arm, as any union does
   [type-union], and so does a tag over a union (`Good (Bad Int | Good Int)`
-  into `Int` is `type-union:no-whole`).
+  into `Int` is `type-union:no-whole`). The readers of a value's shape see
+  through its tags: a field read, a struct pattern, a dot call, an index
+  (`g[i]`, `g[a..b]`) and a tuple index, a tuple pattern and a tuple
+  assignment, a call of a tagged fn value (a local or a fn-typed field), a
+  write to a field or an element (refused as on any immutable value),
+  a `for` subject, and the numeric class of an operand (`Good Int + Long`
+  promotes the `Int`, `Good Int + Double` is `op-promote:mixed-classes`, as
+  with a plain `Int`). A reader that asks which type a value is (an
+  expected, declared or implicit type, a union arm, an `is` test, an
+  equality of types) keeps the tag: `Good Int` is no `Bad Int` at any of them.
 * [tag-claims] **A claim is written inside a tag, and the claim predicates
   see through tags**: a claim written outside a tag is moved inside it by the
   type lowering, whatever the spelling (`NonEmpty Good List<Int>`, `NonEmpty
@@ -693,9 +702,10 @@ Conventions:
   plain one. A reader that tells types apart (union arm identity, `is` tests,
   `union_of`, equality, overload ranking) keeps the tag. **Not yet**
   (transitional): the other claim readers of the checker (`carries_mut`,
-  `is_borrowed_union`, the `once` checks, the `strip_quals()` shape reads)
-  look only at the top of a type, which is why a tag over a `Mut`, `proj`,
-  `once`, effect-claimed or linear payload is refused [tag-payload].
+  `is_borrowed_union`, the `once` checks, the borrow and flow checks that
+  read a type with `strip_quals()`) look only at the top of a type, which
+  is why a tag over a `Mut`, `proj`, `once`, effect-claimed or linear
+  payload is refused [tag-payload].
 * [tag-payload] **A tag's payload carries no claim that may never be dropped
   yet** (transitional; the claim readers of the checker do not all see
   through tags yet [tag-claims]): `Good Mut List`, `Mut Good List`, a `proj`

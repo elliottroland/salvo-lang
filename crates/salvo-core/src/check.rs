@@ -6644,7 +6644,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // std's IEEE `cmp(Double)` (`NaN` ties, `-0.0` is `0.0`), which no
             // host ordering is: the JVM's `compareTo` is a total order, and
             // Rust's `f64` has no `Ord`.
-            if slot.name == "cmp" && matches!(subject.strip_quals(), Ty::Named { name, .. } if name == "Double" || name == "Float") {
+            if slot.name == "cmp" && matches!(subject.shape(), Ty::Named { name, .. } if name == "Double" || name == "Float") {
                 return false;
             }
         }
@@ -17865,7 +17865,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [interp-to-str] No `to_str` in scope. A struct interpolates by
         // opting in (user decision 2026-09-28, replacing the default-on
         // derivation): the remedy is one clause.
-        let remedy = match ty.strip_quals() {
+        let remedy = match ty.shape() {
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => format!(
                 " — declare `: ToStr<self> by auto` on `{name}` for the field-wise one, or a \
                  `to_str` of your own"
@@ -21293,7 +21293,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let equality = matches!(op, ast::BinaryOp::Eq | ast::BinaryOp::NotEq);
         // [type-literal] A literal (or a union of them) compares as its base.
         let (lw, rw) = (crate::literal::widen(l), crate::literal::widen(r));
-        let (lb, rb) = (lw.strip_quals().clone(), rw.strip_quals().clone());
+        let (lb, rb) = (lw.shape().clone(), rw.shape().clone());
         if lb.is_unknown() || rb.is_unknown() || matches!(lb, Ty::Never) || matches!(rb, Ty::Never) {
             return;
         }
@@ -21484,7 +21484,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let pow = matches!(op, ast::BinaryOp::Pow);
         // [type-literal] A literal (or a union of them) computes as its base.
         let (lw, rw) = (crate::literal::widen(l), crate::literal::widen(r));
-        let (lb, rb) = (lw.strip_quals().clone(), rw.strip_quals().clone());
+        let (lb, rb) = (lw.shape().clone(), rw.shape().clone());
         let lenient = |t: &Ty| t.is_unknown() || matches!(t, Ty::Never);
         if lenient(&lb) || lenient(&rb) {
             // One mistake, one diagnostic: an unknown side neither errors nor
@@ -21557,7 +21557,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// stay lenient [type-unknown-lenient].
     fn check_neg_call(&mut self, span: Span, operand: &'p Expr, t: &Ty) -> Ty {
         let tw = crate::literal::widen(t);
-        let tb = tw.strip_quals().clone();
+        let tb = tw.shape().clone();
         if tb.is_unknown() || matches!(tb, Ty::Never) {
             return tb;
         }
@@ -21609,7 +21609,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// by what the left operand is (D-2: the operator is on it).
     fn arith_remedy(&self, op: ast::BinaryOp, l: &Ty, r: &Ty) -> String {
         let member = arith_member(op);
-        let is = |t: &Ty, n: &str| matches!(t.strip_quals(), Ty::Named { name, .. } if name == n);
+        let is = |t: &Ty, n: &str| matches!(t.shape(), Ty::Named { name, .. } if name == n);
         if matches!(op, ast::BinaryOp::Add) && (is(l, "Str") || is(r, "Str")) {
             return " — `+` does not concatenate strings: build the text with interpolation \
                     (`\"${a}${b}\"`)"
@@ -21620,12 +21620,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     with `to_byte`"
                 .to_string();
         }
-        if matches!(op, ast::BinaryOp::Pow) && op_numeric(l.strip_quals()).is_some() {
+        if matches!(op, ast::BinaryOp::Pow) && op_numeric(l.shape()).is_some() {
             return " — std's `pow` takes `(Int, Int)`, `(Long, Int)`, `(Double, Int)` and \
                     `(Double, Double)`: convert an operand (`to_int`, `to_double`)"
                 .to_string();
         }
-        match l.strip_quals() {
+        match l.shape() {
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => format!(
                 " — nothing is knowable about `{v}` unless the signature asks: add `?{member}: \
                  (a: {v}, b: {r}) -> {v}` to this function's parameters"
@@ -22820,14 +22820,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let base_ty = self.peek_place_ty(base)?;
                 self.field_ty(&base_ty, &field.name)
             }
-            Expr::TupleIndex { base, index, .. } => match self.peek_place_ty(base)?.strip_quals() {
+            Expr::TupleIndex { base, index, .. } => match self.peek_place_ty(base)?.shape() {
                 Ty::Tuple(elems) => elems.get(*index).cloned(),
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
             },
             // [col-index-resolve] Only arrays are subscriptable, so this is the
             // whole of element access as a place.
-            Expr::Index { base, .. } => match self.peek_place_ty(base)?.strip_quals() {
+            Expr::Index { base, .. } => match self.peek_place_ty(base)?.shape() {
                 Ty::Array(elem) => Some((**elem).clone()),
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
                 _ => None,
@@ -25348,7 +25348,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Expr::TupleIndex { base, index, .. } => {
                 let (field, ty) = self.declared_place_ty(base)?;
-                match ty.strip_quals() {
+                match ty.shape() {
                     Ty::Tuple(elems) => elems.get(*index).cloned().map(|t| (field, t)),
                     _ => None,
                 }
@@ -25367,7 +25367,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// arguments add. An inferred field (a generated iterator's state) fixes
     /// nothing.
     fn declared_field_shape(&mut self, base_ty: &Ty, field: &str) -> Option<(String, Ty)> {
-        let Ty::Named { name, .. } = base_ty.strip_quals() else { return None };
+        let Ty::Named { name, .. } = base_ty.shape() else { return None };
         let decl: &'p StructDecl = self.symbols.structs.get(name.as_str())?;
         let f = decl.fields.iter().find(|f| f.name.name == field)?;
         f.ty.as_ref()?;
@@ -25815,7 +25815,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // base: `Idx(p.a)` and `Idx(p.b)` are different facts.
         let identity = self.claim_identity_of_path(path)?;
         for field in parts {
-            let next = self.declared_field_ty(&ty.strip_quals(), field)?;
+            let next = self.declared_field_ty(&ty.shape(), field)?;
             ty = next;
         }
         Some((ty, identity))
@@ -30126,7 +30126,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // Against the *base* type: a qualifier's `for` is about the
                 // data, so a `Mut Set<Str>` subject picks the `for Set<T>`
                 // declaration exactly as a plain `Set<Str>` does.
-                let subject = subject?.strip_quals().clone();
+                let subject = subject?.shape().clone();
                 // A declaration about this subject's own type beats a generic
                 // one (`for T`) that accepts it too: std's `NonEmpty` and a
                 // program's `NonEmpty for List<T>`. The IR picks the same way
@@ -30160,7 +30160,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if candidates.is_empty() {
             return q.name.name.clone();
         }
-        let base = match subject.map(Ty::strip_quals) {
+        let base = match subject.map(Ty::shape) {
             Some(Ty::Named { name, .. }) => Some(name.clone()),
             _ => None,
         };
@@ -33437,7 +33437,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 //
                 // `Unknown` still passes silently [type-unknown-lenient]: one
                 // mistake, one diagnostic.
-                let elem_tys: Vec<Ty> = match ty.strip_quals() {
+                let elem_tys: Vec<Ty> = match ty.shape() {
                     Ty::Tuple(ts) if ts.len() == elems.len() => ts.clone(),
                     Ty::Unknown | Ty::Never => vec![Ty::Unknown; elems.len()],
                     other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
@@ -33494,7 +33494,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let proj = self.proj_fields_of(&ty);
                 let the_proj_field = |name: &str| proj.len() == 1 && proj[0] == name;
                 let ultimate = self.ultimate_links(&links);
-                let of_struct = matches!(ty.strip_quals(), Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()));
+                let of_struct = matches!(ty.shape(), Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()));
                 let mut refused = false;
                 fields
                 .iter()
@@ -33813,7 +33813,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Expr::Field { base, field, .. } = other {
             let base_ty = self.out.ty_of(self.file_idx, base.span()).cloned().unwrap_or(Ty::Unknown);
             let is_struct = matches!(
-                base_ty.strip_quals(),
+                base_ty.shape(),
                 Ty::Named { name, .. }
                     if self.symbols.structs.contains_key(name.as_str())
             );
@@ -33843,7 +33843,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // plain array, and a read-only slice of a list, are fixed.
         if let Expr::Index { base, .. } = other {
             let base_ty = self.out.ty_of(self.file_idx, base.span()).cloned().unwrap_or(Ty::Unknown);
-            if matches!(base_ty.strip_quals(), Ty::Array(_)) && !base_ty.quals().iter().any(|q| q.name == "Mut") {
+            if matches!(base_ty.shape(), Ty::Array(_)) && !base_ty.quals().iter().any(|q| q.name == "Mut") {
                 self.error(other.span(), messages::type_array_immutable_write(&base_ty));
             }
         }
@@ -34135,7 +34135,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         };
         let at = if top { at } else { *span };
-        let tys: Vec<Ty> = match ty.strip_quals() {
+        let tys: Vec<Ty> = match ty.shape() {
             Ty::Tuple(ts) if ts.len() == elems.len() => ts.clone(),
             Ty::Unknown | Ty::Never => vec![Ty::Unknown; elems.len()],
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _) => {
@@ -34814,7 +34814,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [place] [proj-root-slot] A view's writable projection field
                 // read off it is a place: a field step off the place the view
                 // is, in the root it looks into (`sort(s.left)`).
-                let of_struct = matches!(base_ty.strip_quals(), Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()));
+                let of_struct = matches!(base_ty.shape(), Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()));
                 if of_struct && read.is_proj() && !read.is_ref() && Self::carries_mut(&read) {
                     promote_proj_to_ref(read)
                 } else {
@@ -34849,8 +34849,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let (Expr::Ident(id), [base, from, to]) = (&**callee, args.as_slice()) {
                     if id.name == salvo_syntax::known::RANGE_STEP_FN {
                         if let Some(bt) = self.peek_place_ty(base) {
-                            if !matches!(bt.strip_quals(), Ty::Array(_) | Ty::Unknown | Ty::Never | Ty::Var(_)) {
-                                self.error(*span, messages::col_index_resolve_not_indexable(&bt.strip_quals().clone()));
+                            if !matches!(bt.shape(), Ty::Array(_) | Ty::Unknown | Ty::Never | Ty::Var(_)) {
+                                self.error(*span, messages::col_index_resolve_not_indexable(&bt.shape().clone()));
                                 self.check_expr(from, Some(&Ty::named("Int")));
                                 self.check_expr(to, Some(&Ty::named("Int")));
                                 return Ty::Unknown;
@@ -34879,7 +34879,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Index { base, index, span, .. } => {
                 let base_ty = self.check_expr(base, None);
                 self.check_expr(index, Some(&Ty::named("Int")));
-                match base_ty.strip_quals() {
+                match base_ty.shape() {
                     Ty::Array(elem) => (**elem).clone(),
                     // [col-index-resolve] Only arrays are subscriptable; other
                     // collections expose element access as declared
@@ -36270,7 +36270,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// — only structs whose name happened to be globally unique). Strip the
     /// key down to its plain name — `typekey::plain` — before this lookup.
     fn record_field_ref(&mut self, base_ty: &Ty, field: &Ident) {
-        let Ty::Named { name, .. } = base_ty.strip_quals() else {
+        let Ty::Named { name, .. } = base_ty.shape() else {
             return;
         };
         let Some(decl) = self.symbols.structs.get(name.as_str()).copied() else {
@@ -36314,7 +36314,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// (`Unknown`) stays lenient [type-unknown-lenient]. A field read and a
     /// struct pattern's field both come here.
     fn refuse_missing_field(&mut self, base_ty: &Ty, field: &Ident) {
-        let stripped = base_ty.strip_quals().clone();
+        let stripped = base_ty.shape().clone();
         match &stripped {
             Ty::Named { name, .. } if self.symbols.structs.contains_key(name.as_str()) => {
                 let name = name.clone();
@@ -36370,7 +36370,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// A non-tuple `Unknown` base stays lenient
     /// [type-unknown-lenient].
     fn tuple_elem_ty_or_error(&mut self, base_ty: &Ty, index: usize, span: Span) -> Ty {
-        match base_ty.strip_quals() {
+        match base_ty.shape() {
             Ty::Tuple(elems) => match elems.get(index) {
                 Some(t) => t.clone(),
                 None => {
@@ -36472,7 +36472,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// The declared struct-field type, ignoring qualifier overrides.
     fn declared_field_ty(&mut self, base_ty: &Ty, field_name: &str) -> Option<Ty> {
-        let Ty::Named { name, args, .. } = base_ty.strip_quals() else {
+        let Ty::Named { name, args, .. } = base_ty.shape() else {
             return None;
         };
         let decl: &'p StructDecl = self.symbols.structs.get(name.as_str())?;
@@ -44394,7 +44394,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// parameter takes the receiver.
     fn uniform_reaches(&mut self, name: &str, recv: &Ty) -> bool {
         if let Some(var) = self.lookup(name) {
-            if let Ty::Fn { params, .. } = var.narrowed.strip_quals() {
+            if let Ty::Fn { params, .. } = var.narrowed.shape() {
                 return params.first().is_some_and(|p| Self::arg_fits_fn_value(recv, p));
             }
             return false;
@@ -44448,7 +44448,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.check_addr_call(&effect, base, base_checked, field, type_args, args, named, expected, span)
             }
             DotMember::Field(fty) => {
-                if !matches!(fty.strip_quals(), Ty::Fn { .. }) && !fty.is_unknown() {
+                if !matches!(fty.shape(), Ty::Fn { .. }) && !fty.is_unknown() {
                     if !base_checked {
                         self.check_expr(base, None);
                     }
@@ -44535,7 +44535,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// wrong argument or a wrong count passed the checker and rustc and
     /// kotlinc refused it.
     fn check_fn_value_call(&mut self, cty: &Ty, what: &str, args: &'p [Expr], span: Span) -> Ty {
-        if let Ty::Fn { params, ret, contract, effects } = cty.strip_quals().clone() {
+        if let Ty::Fn { params, ret, contract, effects } = cty.shape().clone() {
             // [fn-effects]
             let before = self.throw_states_mark();
             self.check_fn_value_effects(&effects, span);
@@ -44683,7 +44683,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if recv.is_some() {
             if let Some(decl) = self.lookup(&alias_key(&id.name)).map(|v| v.decl_span) {
                 let key = self.key(decl);
-                if self.out.expr_ty.get(&key).is_some_and(|t| matches!(t.strip_quals(), Ty::Fn { .. })) {
+                if self.out.expr_ty.get(&key).is_some_and(|t| matches!(t.shape(), Ty::Fn { .. })) {
                     self.error(id.span, messages::alias_member_call(&id.name));
                     return Some(Ty::Unknown);
                 }
@@ -44735,7 +44735,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 && !self.overloads_of(&id.name).is_empty()
                 && !all.iter().any(|a| matches!(**a, Expr::Lambda { .. } | Expr::OverFn { .. } | Expr::Spread { .. }))
             {
-                if let Ty::Fn { params, .. } = var.narrowed.strip_quals().clone() {
+                if let Ty::Fn { params, .. } = var.narrowed.shape().clone() {
                     let tys: Vec<Ty> = match implicit_typed.take() {
                         Some(t) => t,
                         None => all.iter().map(|a| self.check_arg_untargeted(a)).collect(),
@@ -44780,7 +44780,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ret,
                 contract,
                 effects,
-            } = vty.strip_quals().clone()
+            } = vty.shape().clone()
             {
                 // [call-resolve] The callee is a *local* holding a
                 // function, which outranks any same-named declaration —
@@ -46665,7 +46665,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// not look inside, naming the type as opaque and pointing at its fns.
     /// True when refused.
     fn refuse_opaque(&mut self, ty: &Ty, what: &str, span: Span) -> bool {
-        let Ty::Named { name, .. } = ty.strip_quals() else {
+        let Ty::Named { name, .. } = ty.shape() else {
             return false;
         };
         let name = name.clone();
@@ -49730,7 +49730,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.out.effect_slots.insert(key, slots);
             return;
         }
-        let own: Vec<Ty> = match arg_ty.map(|t| t.strip_quals()) {
+        let own: Vec<Ty> = match arg_ty.map(|t| t.shape()) {
             Some(Ty::Fn { effects, .. }) => crate::threaded_effects(effects),
             _ => return,
         };
