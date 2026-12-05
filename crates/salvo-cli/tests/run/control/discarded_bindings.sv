@@ -98,6 +98,8 @@ fn main() [use] -> None {
     println(m ?: to_str(_))
     println(5 |> to_str(_))
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= eval 1
 //= eval 2

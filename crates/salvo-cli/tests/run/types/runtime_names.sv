@@ -109,6 +109,9 @@ fn main() [use] -> None {
         is Thrown { println("thrown ${r}") }
     }
 }
+
+type IntOrStr = Int | Str
+type CircleOrSquare = Circle | Square
 //= stdout
 //= 3 mine codec 7 4 own
 //= int 3

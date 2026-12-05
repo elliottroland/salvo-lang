@@ -107,6 +107,8 @@ fn main() [use] -> None {
         }
     }
 }
+
+type AnyBoolIntStr = Bool | Int | Str
 //= stdout
 //= str a
 //= int 4

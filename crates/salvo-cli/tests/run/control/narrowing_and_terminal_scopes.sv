@@ -154,6 +154,8 @@ fn main() [use] -> None {
     println("${two_fall(A { n: 1 })} ${two_fall(5)} ${two_fall("q")}")
     println("${when_falls(A { n: 2 })} ${when_falls(7)} ${when_falls("q")}")
 }
+
+type AnyAStrInt = A | Str | Int
 //= stdout
 //= 4 0
 //= a 1 int 5 str

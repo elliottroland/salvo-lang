@@ -238,6 +238,8 @@ fn main() [use] -> None {
         }
     }
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= field in: 8
 //= field after: 8

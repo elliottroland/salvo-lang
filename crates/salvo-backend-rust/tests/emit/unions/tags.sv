@@ -46,3 +46,5 @@ fn pick(n: Int) -> Timeout | Int {
     if n == 0 { return Timeout }
     return n
 }
+
+type TimeoutOrInt = Timeout | Int

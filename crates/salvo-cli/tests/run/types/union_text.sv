@@ -46,6 +46,9 @@ fn main() [use] {
         println("${o}")
     }
 }
+
+type StrOrInt = Str | Int
+type POrInt = P | Int
 //= stdout
 //= s 3
 //= s
@@ -145,6 +148,9 @@ fn main() [use] {
     let i: Tag | Int = 2
     both(i)
 }
+
+type StrOrInt = Str | Int
+type TagOrInt = Tag | Int
 //= stdout
 //= 9 and 9
 //= 9
@@ -174,6 +180,8 @@ fn main() [use] {
     assert!(xs is Short)
     println("after")
 }
+
+type StrOrInt = Str | Int
 //= trap [s, 3] is not Short at main:
 //= stdout
 //= before

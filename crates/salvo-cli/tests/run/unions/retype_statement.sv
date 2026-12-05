@@ -49,6 +49,8 @@ fn main() [use] {
         }
     }
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= abc!
 //= x!

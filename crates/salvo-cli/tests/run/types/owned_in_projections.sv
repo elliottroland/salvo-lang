@@ -142,6 +142,8 @@ fn main() [use] {
     show(first_or_size(word, 3))
     show(first_or_size(word, 0))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= int 3
 //= str word
@@ -611,6 +613,8 @@ fn main() [use] {
     tell(u)
     tell(w)
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= f2
 //= none
@@ -693,6 +697,9 @@ fn main() [use] {
     }
     println(e.n)
 }
+
+type StrOrInt = Str | Int
+type NumOrInt = Num | Int
 //= stdout
 //= str dee
 //= int 3

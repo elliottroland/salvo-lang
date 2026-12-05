@@ -63,6 +63,9 @@ fn main() [use] -> None {
     let rs: List<Ok Int | Err Int> = List(read(1), read(-2))
     println("${rs}")
 }
+
+type AOrB = A | B
+type StrOrInt = Str | Int
 //= stdout
 //= 2
 //= 7

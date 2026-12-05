@@ -58,6 +58,9 @@ fn main() [use] {
         || s is "s"
     println("${wide}")
 }
+
+type IntOrBool = Int | Bool
+type IntOrStr = Int | Str
 //= stdout
 //= 7 7 8 true true
 //= 6 11

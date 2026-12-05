@@ -30,6 +30,8 @@ fn main() [use] -> None {
     println("${measure<A, B>(B { s: "four" })}")
     println("${measure<A, B>(A { n: 7 })}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 4
 //= 7
@@ -89,6 +91,8 @@ fn main() [use] -> None {
     grow_twice<A, B>(v)
     println(show(v))
 }
+
+type AOrB = A | B
 //= stdout
 //= 4 40
 //= 4

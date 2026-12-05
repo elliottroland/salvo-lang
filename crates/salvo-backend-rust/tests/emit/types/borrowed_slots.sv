@@ -146,6 +146,8 @@ fn main() [use] {
     let _ = h
 }
 
+type AOrB = A | B
+
 //--- mut_optional_slots
 // [proj-opt-slot] [rs-opt-borrow] A `Mut T?` parameter takes an optional
 // handle, a bound one more than once, an owned optional and `None`; it is

@@ -516,6 +516,8 @@ fn main() [use] {
     add(t, "b")
     println("${sibling(Nest { a: Rec { name: "four", tags: t }, other: Mut List<Str>() })}")
 }
+
+type IntOrBool = Int | Bool
 //= stdout
 //= 4 0
 //= 7 0
@@ -1032,6 +1034,8 @@ fn main() [use] {
     let m: Mut SortedSet<Str>(by_len@main) = Mut SortedSet("ccc", "a", "bb", cmp = by_len@main)
     println("${m}")
 }
+
+type IntOrStr = Int | Str
 // FILE: lib.sv
 export fn by_len(a: Str, b: Str) [] -> Int => a, b { return size(b) - size(a) }
 //= stdout
@@ -1680,6 +1684,8 @@ fn main() [use] {
         }
     }
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= int or str
 //= bound
@@ -2100,6 +2106,8 @@ fn main() [use] {
     println(describe(c))
     let _ = h
 }
+
+type AOrB = A | B
 //= stdout
 //= a1/a1 bx/bx
 //= a7 a7/a7 A7 none A1 none
@@ -2130,6 +2138,9 @@ fn main() [use] {
     let l: List<Int> | Str = List(1, 2)
     println("l=${l}")
 }
+
+type AnyIntStrBool = Int | Str | Bool
+type ListOrStr = List<Int> | Str
 //= stdout
 //= 3
 //= hi
@@ -2168,6 +2179,9 @@ fn main() [use] {
     show(detach(c))
     show(detach<Str | Int, Bool>(d))
 }
+
+type AnyStrIntBool = Str | Int | Bool
+type AnyStrIntBox2 = Str | Int | Box2<Bool>
 //= stdout
 //= str hi
 //= int 7
@@ -2197,6 +2211,8 @@ fn main() [use] {
     show(swap(a))
     show(swap(b))
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= str hi
 //= int 7

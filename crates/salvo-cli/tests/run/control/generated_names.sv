@@ -38,6 +38,8 @@ fn main() [use] -> None {
     shadowing(10, 2)
     shadowing_do(10, 2)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= 12
 //= 15
@@ -84,6 +86,8 @@ fn main() [use] -> None {
     spelled(7, 2)
     spelled("s", 0)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= int 2 2
 //= 1 2 3 4 5 6

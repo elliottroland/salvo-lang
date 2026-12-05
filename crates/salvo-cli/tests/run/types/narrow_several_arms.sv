@@ -226,6 +226,10 @@ fn main() [use] {
         println("stored local: ${f()}")
     }
 }
+
+type AnyABC = A | B | C
+type AnyStrAInt = Str | A | Int
+type AnyIntAB = Int | A | B
 //= stdout
 //= parameter: 3 0
 //= local: 3
@@ -290,6 +294,8 @@ fn main() [use] {
         println("written: ${size(m.xs)}")
     }
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= A1 Bb Bn
 //= local: Bw

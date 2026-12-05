@@ -67,6 +67,8 @@ fn main() [use] -> None {
     nested(ok(3))
     nested(err("bad"))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= negative
 //= zero

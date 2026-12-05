@@ -52,6 +52,8 @@ fn main() [use] -> None {
     }
 }
 
+type AnyABC = A | B | C
+
 //--- a_fn_over_a_union_of_variables_takes_the_arms_lent_forms
 // `?f: (v: T | S)` is `FnMut(Union2<Ref<'_, T>, Ref<'_, S>>)`, forwarded as
 // it is to a slot bound to `T | S`; the union parameter's lent arms share
@@ -88,6 +90,8 @@ fn main() [use] -> None {
     let u: A | B | C = A { n: 1 }
     println("${outer<A, B, C>(u)}")
 }
+
+type AnyABC = A | B | C
 
 //--- a_stored_fn_field_over_a_variable_bounds_it
 // A struct's fn field over `T` takes `Ref<'_, T>` (`Mut<'_, T>` written
@@ -182,6 +186,8 @@ fn main() [use] -> None {
     println("${k()}")
 }
 
+type AOrB = A | B
+
 //--- a_handler_bounds_a_variable_its_constructor_fn_lends_mutably
 struct P canbe Mut { n: Int }
 
@@ -249,6 +255,8 @@ fn main() [use] -> None {
     let k = mix<Int>(3, w = wai)
     println("${k()}")
 }
+
+type IntOrA = Int | A
 
 //--- a_parameter_handed_to_a_fields_fn_value_stays_lent
 // A field's fn type takes its parameters' lent forms, so a parameter handed

@@ -105,6 +105,10 @@ fn main() [use] {
         println(json(n)?.show() ?: "absent")
     }
 }
+
+type AOrB = A | B
+type IntOrStr = Int | Str
+type IntOrBool = Int | Bool
 //= stdout
 //= none none none
 //= nothing

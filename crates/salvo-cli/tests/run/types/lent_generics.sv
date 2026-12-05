@@ -36,6 +36,8 @@ fn main() [use] -> None {
     use StdConsole()
     println("${wide(A { n: 1 })} ${wide(B { s: "abc" })} ${wide(C { n: 2 })}")
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= 1 3 200
 
@@ -70,6 +72,8 @@ fn main() [use] -> None {
     let w = u
     println("${pair<A | B, C>(w)}")
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= 5
 //= 5
@@ -99,6 +103,8 @@ fn main() [use] -> None {
     let v: A | B = B { s: "xy" }
     println("${pair<A, B>(u)} ${pair<A, B>(v)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 7 2
 
@@ -121,6 +127,8 @@ fn main() [use] -> None {
         is B { println("B ${v.s}") }
     }
 }
+
+type AOrB = A | B
 //= stdout
 //= B abc
 
@@ -225,6 +233,8 @@ fn main() [use] -> None {
     let u: A | B = B { s: "four" }
     println("${twice(a)} ${outer<A, B>(u)} ${a.n}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 42 5 21
 
@@ -332,6 +342,8 @@ fn main() [use] -> None {
     use StdConsole()
     println("${wide(A { n: 6 })} ${wide(B { s: "abc" })} ${wide(C { n: 1 })}")
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= 6 3 0
 
@@ -407,6 +419,8 @@ fn main() [use] -> None {
     let u: A | B = B { s: "abcd" }
     println("${swapped<A, B>(u)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 104
 

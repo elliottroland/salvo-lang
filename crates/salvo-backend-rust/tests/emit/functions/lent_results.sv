@@ -47,6 +47,8 @@ fn main() [use] -> None {
     println(show(pick(k, l, false)))
 }
 
+type AOrB = A | B
+
 //--- an_owned_answer_is_the_callees_copy_moved_out
 // Where the caller wants an owned value (a list keeps it), the answer is
 // copied there, as the callee did before it answered the lent form.

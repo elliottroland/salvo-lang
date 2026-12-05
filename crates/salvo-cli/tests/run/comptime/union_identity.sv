@@ -43,6 +43,8 @@ fn main() [use] -> None {
     println("eq ${e1("a", "a")} ${e2("a", "a")} ${e1(1, 1)} ${e2(1, 1)}")
     println("apart ${e1("1", 1)} ${e2(1, "1")}")
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= str true, int true
 //= eq true true true true
@@ -180,6 +182,8 @@ fn main() [use] -> None {
     println(title_written(1))
     println("${holder_arms(Holder { u: 1, v: None })}")
 }
+
+type AnyStrIntPoint = Str | Int | Point
 //= stdout
 //= -1 1 0 true false
 //= low high mid 
@@ -212,6 +216,8 @@ fn main() [use] -> None {
     println("${key_eq(a, b)} ${key_eq(b, c)} ${key_eq(c, b)}")
     println("renamed ${renamed_hash(d) == key_hash(c)}")
 }
+
+type AnyJNumTxtNulStr = JNum | Txt | Nul | Str
 // FILE: json.sv
 export struct Num : Hashed<self> by auto { value: Int }
 export struct Txt : Hashed<self> by auto { value: Str }

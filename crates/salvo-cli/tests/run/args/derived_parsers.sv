@@ -275,6 +275,8 @@ fn main() [use] -> None {
     show(List("--host", "h"))
     show(List("--help"))
 }
+
+type AnyFromUrlFromFileFromStdin = FromUrl | FromFile | FromStdin
 //= stdout
 //= ok 127.0.0.1:8080 - url http://x 30 text
 //= ok 127.0.0.1:9 c+k+- file f json
@@ -415,6 +417,8 @@ fn main() [use] -> None {
     show(List("--help"))
     show(List("remote", "add", "--help"))
 }
+
+type AddOrRemove = Remote.Add | Remote.Remove
 //= stdout
 //= ok true clone URL 1
 //= ok false remote add origin u

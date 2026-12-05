@@ -67,6 +67,8 @@ fn main() [use] -> None {
     after_a_for_else(3, List<Int>())
     after_a_for_else("s", List<Int>())
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= str s
 //= int 2
@@ -130,6 +132,8 @@ fn main() [use] -> None {
     chain(false)
     chain(3)
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= bool true
 //= int 1
@@ -163,6 +167,8 @@ fn main() [use] -> None {
     walk("a", 3)
     walk(7, 2)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= str a
 //= int 1
@@ -198,6 +204,8 @@ fn main() [use] -> None {
     after_a_try(1)
     after_a_try("s")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= ok 2
 //= int 1
@@ -237,5 +245,7 @@ fn main() [use] -> None {
     call(1, 2, checked)
     call(1, 0, checked)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= thrown, written

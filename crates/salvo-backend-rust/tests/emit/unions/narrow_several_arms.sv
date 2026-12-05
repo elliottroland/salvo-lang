@@ -76,6 +76,8 @@ fn main() [use] {
     }
 }
 
+type AnyABC = A | B | C
+
 //--- a_kept_union_re_wraps_into_a_wider_kept_slot_in_place
 //~ !emits: .clone()
 struct A { n: Int }
@@ -99,6 +101,8 @@ fn main() [use] {
     let w: A | B = B { s: "w" }
     println("${show3(w ::)}")
 }
+
+type AnyABC = A | B | C
 
 //--- an_owned_copy_of_mut_arms_held_as_borrows_is_refused
 // [rs-opt-borrow] `o ?: …` makes an owned `Mut P | Mut Q` out of the

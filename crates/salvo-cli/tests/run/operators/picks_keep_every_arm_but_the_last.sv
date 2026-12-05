@@ -84,6 +84,8 @@ fn main() [use] {
     println(guarded("s"))
     println(guarded(true))
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= 7
 //= three bool false
@@ -163,6 +165,9 @@ fn main() [use] {
     let pipe = (o ?> label(_)) ?: "absent"
     println("${nav} ${pipe}")
 }
+
+type AnyABStr = A | B | Str
+type IntOrStr = Int | Str
 //= stdout
 //= nav -1, pipe -1
 //= str nav str none, str pipe str none

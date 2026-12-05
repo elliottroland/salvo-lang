@@ -132,6 +132,8 @@ fn main() [use] {
     println("long ${to_hex(encode(Num { n: 5L }))}")
     println("double ${to_hex(encode(Num { n: 1.5 }))}")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= int 0000000001
 //= str 010000000178

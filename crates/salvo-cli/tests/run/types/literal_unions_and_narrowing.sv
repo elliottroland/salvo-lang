@@ -90,6 +90,8 @@ fn lit(s: Str) [] -> Str => s {
         else { return "?" }
     }
 }
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= ok json
 //= refused xml
@@ -256,6 +258,8 @@ fn main() [use] -> None {
     println(describe(3))
     println("${level("debug")} ${level("info")} ${level("warn")}")
 }
+
+type AnyABInt = A | B | Int
 //= stdout
 //= a 1
 //= other x

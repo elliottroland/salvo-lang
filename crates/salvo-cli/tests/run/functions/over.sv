@@ -41,6 +41,8 @@ fn main() [use] {
     let p: Json | Str | None = Nul {}
     println("${desc(o) over Json | Str?} ${desc(p) over Json | Str?}")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= json str generic
 //= json
@@ -193,6 +195,8 @@ fn main() [use] {
     let s: Json | Str = "s"
     println("${takes(i, Mut List()) over Int | Str} ${apply(a, (x) -> label(x)) over Json | Str} ${apply(s, (x) -> label(x)) over Json | Str}")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= next
 //= int 4 5
@@ -309,6 +313,8 @@ fn main() [use] {
     println(side(3))
     println(side(P { n: 2 }))
 }
+
+type AnyPQInt = P | Q | Int
 //= stdout
 //= closed a
 //= kept b
@@ -364,6 +370,8 @@ fn main() [use] {
     println(apply(n, h over Int | Str))
     println("${early(t1)} ${early(s1)}")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= true true false
 //= false true

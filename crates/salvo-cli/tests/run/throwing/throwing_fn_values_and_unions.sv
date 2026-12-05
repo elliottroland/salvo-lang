@@ -119,5 +119,7 @@ fn main() [use] -> None {
         is Thrown { println("caught") }
     }
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= caught

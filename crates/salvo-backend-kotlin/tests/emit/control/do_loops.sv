@@ -57,6 +57,8 @@ fn walk(x: Int | Str) [Console] -> None {
     } while v is Int
 }
 
+type IntOrStr = Int | Str
+
 //--- a_narrowing_named_like_a_program_local_keeps_the_native_loop
 // [name-reserved] Kotlin's condition is in the body's scope, so a name the
 // body declares that the condition reads would capture it; a narrowing `v~3`
@@ -75,3 +77,5 @@ fn shadowing(x: Int | Str, n: Int) [Console] -> None {
         println(v + 1)
     } while --v_3 > 0
 }
+
+type IntOrStr = Int | Str

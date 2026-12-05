@@ -32,6 +32,8 @@ fn main() [use] -> None {
     println("${measure<A, B>(B { s: "four" })}")
 }
 
+type AOrB = A | B
+
 //--- an_effect_member_taking_mut_t_bounds_its_variable_lent_mut
 struct P canbe Mut { n: Int }
 

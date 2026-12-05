@@ -99,6 +99,8 @@ fn main() [use] {
     println("${first_even(List(1, 3, 4, 6))}")
     println("${wrap(9) ?: 0} ${wrap(None) ?: 0}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 42
 //= 7

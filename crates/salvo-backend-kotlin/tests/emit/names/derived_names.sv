@@ -70,3 +70,5 @@ export fn pick(b: Bool) -> Int | Str {
     }
     return "one"
 }
+
+type IntOrStr = Int | Str

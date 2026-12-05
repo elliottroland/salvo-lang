@@ -73,6 +73,8 @@ fn main() [use] -> None {
     println(f(ab() ::))
     println(f(abc() ::))
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= two
 //= three

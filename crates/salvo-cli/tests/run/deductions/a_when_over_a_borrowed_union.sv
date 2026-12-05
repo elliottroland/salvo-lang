@@ -282,6 +282,8 @@ fn main() [use] {
         println("${opt_param(o)}")
     }
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= A1
 //= A1

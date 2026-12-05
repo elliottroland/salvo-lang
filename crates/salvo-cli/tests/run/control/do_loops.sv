@@ -123,6 +123,8 @@ fn main() [use] -> None {
     walk(1)
     shadowing(10, 2)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= once 5
 //= skips 5 3

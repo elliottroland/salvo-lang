@@ -266,6 +266,9 @@ fn main() [use] {
     println(name(h(B { x: "b" })))
     println(name(h(None)))
 }
+
+type AOrB = A | B
+type IntOrStr = Int | Str
 //= stdout
 //= i
 //= s

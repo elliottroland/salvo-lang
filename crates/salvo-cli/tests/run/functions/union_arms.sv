@@ -156,6 +156,10 @@ fn main() [use] {
         is Q { println("q ${m.items.size()}") }
     }
 }
+
+type AOrB = A | B
+type TicketOrPass = Ticket | Pass
+type AnyIntStrLong = Int | Str | Long
 //= stdout
 //= str b:s str b:s str 7s
 //= str b:s

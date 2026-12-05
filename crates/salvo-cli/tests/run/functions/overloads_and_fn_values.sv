@@ -115,6 +115,8 @@ fn main() [use] -> None {
     show(h(twice))
     show(h(shout))
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= int 6
 //= str 3!

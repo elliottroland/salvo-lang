@@ -97,6 +97,8 @@ fn main() [use] -> None {
     let u: Timeout | Int = t
     if u is Timeout { println("t") }
 }
+
+type AnyTimeoutCancelledInt = Timeout | Cancelled | Int
 //= stdout
 //= timeout
 //= cancelled

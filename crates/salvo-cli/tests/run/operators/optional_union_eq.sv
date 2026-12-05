@@ -102,6 +102,9 @@ fn main() [use] -> None {
     let x: Str | Int | Box<A> = Box<A> { value: A {} }
     println("${g(w)} ${g(x)}")
 }
+
+type AnyABStr = A | B | Str
+type AnyStrIntBox = Str | Int | Box<A>
 //= stdout
 //= generic generic
 //= rest box

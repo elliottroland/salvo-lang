@@ -91,6 +91,8 @@ fn main() [use] -> None {
     println(name(a.r))
     println(name(b.r))
 }
+
+type TimeoutOrInt = Timeout | Int
 //= stdout
 //= timeout
 //= int

@@ -54,6 +54,8 @@ fn main() [use] -> None {
     add(held, pick(k, l, false))
     println("${size(held)} ${show(k)} ${show(l)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 5 5
 //= Bqq
@@ -109,6 +111,8 @@ fn main() [use] -> None {
     let s1 = get(ss, 1) ?: return
     println("${shows(pick(s0, s1, true))} ${shows(head(ss))}")
 }
+
+type AOrB = A | B
 //= stdout
 //= A2 Bx
 //= 8 7
@@ -153,6 +157,8 @@ fn main() [use] -> None {
     let y = A { n: 20 }
     println("${measure(x, y, sz = (v) -> v.n)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 7 4
 //= 21
@@ -192,6 +198,8 @@ fn main() [use] -> None {
     let m: A | B = A { n: 3 }
     println("${pick_best(k, l, m)} ${pick_best(m, k, m)}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 5 4
 
@@ -243,6 +251,8 @@ fn main() [use] -> None {
     let ka: A | B = A { n: 9 }
     println("${binary_search(xs, kb) ?: -1} ${binary_search(xs, ka) ?: -1}")
 }
+
+type AOrB = A | B
 //= stdout
 //= true false
 //= true false

@@ -36,6 +36,8 @@ fn main() [use] -> None {
     w = read(false) ::
     println(wide(w ::))
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= A1 Bb none
 //= C

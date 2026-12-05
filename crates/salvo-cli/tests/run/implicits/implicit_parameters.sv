@@ -1243,6 +1243,8 @@ fn main() [use] {
     show(2)
     show(3)
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= str one
 //= int 2

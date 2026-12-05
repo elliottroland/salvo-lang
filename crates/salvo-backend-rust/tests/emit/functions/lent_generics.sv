@@ -42,6 +42,8 @@ fn main() [use] -> None {
     println("${pair<A | B, C>(u)}")
 }
 
+type AnyABC = A | B | C
+
 //--- a_lent_value_is_passed_down_as_it_is
 // A generic body hands its lent `T` on unchanged, and an implicit over `T`
 // takes it the same way.
@@ -193,6 +195,8 @@ fn main() [use] -> None {
     use StdConsole()
     println("${wide(A { n: 6 })}")
 }
+
+type AnyABC = A | B | C
 
 //--- a_read_before_a_later_argument_writes_it_is_refused
 // [rs-mut-arg-hoist] A lent `T` read while a later argument writes its root:

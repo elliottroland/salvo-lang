@@ -86,6 +86,8 @@ fn main() [use] -> None {
     chain4(2, 7)
     chain_for(3)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= chain3 turn 4: s1
 //= chain3 turn 5: s2
@@ -170,6 +172,8 @@ fn main() [use] -> None {
     println("chained ${chained(Pair { left: 1, right: 2 })}")
     nested(1, 5)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= chained 29
 //= nested 4.0: s1

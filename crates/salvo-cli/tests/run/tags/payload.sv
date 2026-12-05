@@ -22,6 +22,8 @@ fn main() [use] -> None {
     println(describe(b))
     println(describe(c))
 }
+
+type AnyTimeoutCancelledInt = Timeout | Cancelled | Int
 //= stdout
 //= timeout
 //= cancelled
@@ -46,6 +48,8 @@ fn main() [use] -> None {
     println(show(b))
     println(show(c))
 }
+
+type StrOrBool = Str | Bool
 //= stdout
 //= bad x
 //= bad true
@@ -96,6 +100,8 @@ fn main() [use] -> None {
     println(b(y))
     println(b(None))
 }
+
+type StrOrBool = Str | Bool
 //= stdout
 //= bad
 //= none
@@ -120,6 +126,8 @@ fn main() [use] -> None {
     println(c(z))
     println(c(Good 4))
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= bad
 //= good

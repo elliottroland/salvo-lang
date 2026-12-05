@@ -62,6 +62,8 @@ fn main() [use] -> None {
     println(maybe(tag("x")))
     println(maybe(None))
 }
+
+type IdOrName = Environment.Id | Environment.Name
 //= stdout
 //= id: id
 //= name: name

@@ -45,6 +45,8 @@ fn main() [use] -> None {
     }
     println("${h(A { n: 7 })} ${hold.f(A { n: 8 })}")
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= 5
 //= 5
@@ -85,6 +87,8 @@ fn main() [use] -> None {
     let u: A | B | C = B { s: "hello" }
     println("${outer<A, B, C>(u)} ${outer<A, B, C>(A { n: 4 })} ${outer<A, B, C>(C { n: 3 })}")
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= 5 4 300
 
@@ -219,6 +223,8 @@ fn main() [use] -> None {
     let k = stash2<A, B>(A { n: 9 }, w = wab)
     println("${k()} ${k()}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 11
 //= 1
@@ -309,6 +315,8 @@ fn main() [use] -> None {
     let f = withint<A>(A { n: 2 }, w = wai)
     println("${a()} ${a()} ${b()} ${c()} ${d()} ${e()} ${f()}")
 }
+
+type AOrInt = A | Int
 //= stdout
 //= 3 3 0 4 -1 70 2
 

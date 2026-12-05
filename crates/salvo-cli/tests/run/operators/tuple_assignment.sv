@@ -198,6 +198,8 @@ fn main() [use] -> None {
     (xs[i], xs[j]) = (5, 6)
     println("${xs[0]} ${xs[1]}")
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= 1 str s1
 //= 2 str s2
@@ -232,6 +234,8 @@ fn main() [use] -> None {
     s.(o, u) = pair(4)
     show(s)
 }
+
+type IntOrStr = Int | Str
 //= stdout
 //= 3 str s3
 //= 4 str s4
