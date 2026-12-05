@@ -48,7 +48,7 @@ fn rewrap_mut(u: Mut A | Mut B | Mut C) -> None {
     //~ emits: let mut u__3_ = (match &mut u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(&mut **__v_),
     //~ emits: crate::grow3((match &mut u__3_ { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(&mut **__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(&mut **__v_),
     if u is Mut A | Mut B {
-        grow3(u)
+        grow3(u ::)
     }
 }
 
@@ -175,4 +175,25 @@ fn gen<T>(u: Mut T | Mut A | Mut B, ?f: (x: Mut T) -> None) -> None {
 }
 
 fn main() [use] {
+}
+
+//--- a_re_lend_bound_to_a_local_is_refused
+// `::` re-lends the place into the wider union at a call; bound to a local, the
+// Rust backend would have to hold a copy, so it refuses.
+struct A canbe Mut { xs: Mut List<Int> }
+struct B canbe Mut { name: Str }
+struct C canbe Mut { n: Int }
+
+fn grow3(v: Mut A | Mut B | Mut C) -> None {
+    when v {
+        is A { add(v.xs, 7) }
+        is B { }
+        is C { }
+    }
+}
+
+fn bound(v: Mut A | Mut B) -> None {
+    //~ refused[rs-mut-field:copied-binding]
+    let w: Mut A | Mut B | Mut C = v ::
+    grow3(w ::)
 }

@@ -32224,23 +32224,28 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// its arms fits (a collapse); a value into a type it fits (a union it
     /// enters as an arm included). Refused, and reported: a bare type
     /// variable (nothing says which type it is), a union of `Mut` or borrowed
-    /// arms (a place, which a conversion would copy), a container of other
+    /// arms unless it only re-lends into a wider union of the same kind of
+    /// arms (a place, which any other conversion would copy), a container of other
     /// element types (converted element by element with `map`), arms with
     /// no home, and any other pair.
     fn retype_converts(&mut self, span: Span, from: &Ty, to: &Ty) -> bool {
         if from.is_unknown() || to.is_unknown() || matches!(from, Ty::Never) || from == to {
             return true;
         }
-        if !matches!(from, Ty::Union(_)) && is_subtype(from, to) {
+        let place_union = matches!(from.strip_quals(), Ty::Union(_)) && is_place_union(from);
+        if !place_union && !matches!(from, Ty::Union(_)) && is_subtype(from, to) {
             return true;
         }
         if matches!(to.without_none().strip_quals(), Ty::Var(_)) {
             self.error(span, messages::qual_retype_type_variable_target(to));
             return false;
         }
-        if matches!(from, Ty::Union(_))
-            && (Self::carries_mut(from) || from.is_proj() || crate::types::has_borrowed_arm(from) || from.value_arms().iter().any(|a| Self::carries_mut(a) || a.is_proj()))
-        {
+        if place_union {
+            // [type-widen] A place re-lends into a wider union of the same
+            // kind of arms; any other conversion would copy it.
+            if is_relend(from, to) {
+                return true;
+            }
             self.error(span, messages::qual_retype_place_union(from));
             return false;
         }
@@ -42689,18 +42694,11 @@ impl Widening {
     }
 }
 
-/// [type-widen] Whether a value of type `arg` changes into the union
-/// `param`, a union it fits arm by arm, and how: read off which arm of the
-/// target each of its runtime arms enters (an equal arm, else its most
-/// specific accepting arm). Arms merged into one are a narrowing, an arm of
-/// the target nothing enters a widening (`None` alone: `AddNone`), both a
-/// widening. Not a change: each arm into an arm of its own (any order,
-/// claims dropped), a value that is no union (it is lifted into one), a
-/// qualified group that is one of the target's arms (one value entering
-/// it), a union of `Mut` or borrowed arms (a place, which a conversion
-/// would copy, so `::` cannot be written), and `Any`, `Unknown`, `Never`
-/// or a type variable on either side.
-fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
+/// [type-widen] The arms of the union `param` and the arm of it each
+/// runtime arm of `arg` enters (an equal arm, else its most specific
+/// accepting arm). `None` when `arg` is no union that fits `param`, or
+/// `Any`, `Unknown`, `Never` or a type variable is on either side.
+fn arm_entries(arg: &Ty, param: &Ty) -> Option<(Vec<Ty>, Vec<usize>)> {
     if opaque_to_arms(arg) || opaque_to_arms(param) || ty_mentions_unknown(arg) || ty_mentions_unknown(param) {
         return None;
     }
@@ -42709,11 +42707,7 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
         Ty::Union(arms) => arms,
         _ => return None,
     };
-    if to.contains(arg) || to.contains(&crate::literal::collapse_ty(arg)) {
-        return None;
-    }
-    let place = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut") || t.is_proj();
-    if place(arg) || crate::types::has_borrowed_arm(arg) || arg.value_arms().iter().any(|a| place(a)) || !is_subtype(arg, param) {
+    if to.contains(arg) || to.contains(&crate::literal::collapse_ty(arg)) || !is_subtype(arg, param) {
         return None;
     }
     let entered = |arm: &Ty| -> Option<usize> {
@@ -42723,9 +42717,79 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
         let fits: Vec<usize> = (0..to.len()).filter(|&i| is_subtype(arm, &to[i])).collect();
         fits.iter().copied().find(|&i| fits.iter().all(|&j| is_subtype(&to[i], &to[j]))).or(fits.first().copied())
     };
+    let entries = from.iter().map(entered).collect::<Option<Vec<usize>>>()?;
+    Some((to, entries))
+}
+
+/// [type-widen] Whether `ty` is a union of `Mut` or borrowed arms: a place,
+/// which a conversion would copy.
+fn is_place_union(ty: &Ty) -> bool {
+    let place = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut") || t.is_proj();
+    place(ty) || crate::types::has_borrowed_arm(ty) || ty.value_arms().iter().any(|a| place(a))
+}
+
+/// [type-widen] Whether the place `arg` (a union of `Mut` or borrowed
+/// arms) only re-lends into the union `param`: every arm of it enters an
+/// arm of its own and of the same kind (`Mut` into `Mut`, borrowed into
+/// borrowed, owned into owned), no two arms merge, and every arm the
+/// target adds is lent too, `None` apart (the lend is wrapped in it). The
+/// re-lend copies nothing; a write through the wider union reaches the
+/// original.
+fn is_relend(arg: &Ty, param: &Ty) -> bool {
+    let Some((to, entries)) = arm_entries(arg, param) else { return false };
+    // Whether an arm is `Mut`, borrowed, and the claims it carries (a write
+    // through the wider union must not break one the original holds).
+    let kind = |whole: &Ty, arm: &Ty| {
+        let quals = || whole.quals().iter().chain(arm.quals().iter());
+        let mut claims: Vec<&str> = quals().map(|q| q.name.as_str()).filter(|n| *n != "Mut" && !crate::types::is_proj_name(n)).collect();
+        claims.sort_unstable();
+        claims.dedup();
+        (quals().any(|q| q.name == "Mut"), arm.is_proj() || whole.is_proj(), claims.join(" "))
+    };
+    let (from_arms, to_arms) = match (crate::types::spread_union_quals(arg), crate::types::spread_union_quals(param)) {
+        (Ty::Union(f), Ty::Union(t)) => (f, t),
+        _ => return false,
+    };
+    let (from_plain, to_plain) = (runtime_union_arms(arg).unwrap_or_default(), &to);
+    if from_arms.len() != from_plain.len() || to_arms.len() != to_plain.len() {
+        return false;
+    }
+    let mut seen = vec![false; to.len()];
+    for (i, &at) in entries.iter().enumerate() {
+        if std::mem::replace(&mut seen[at], true) || from_plain[i].is_none_ty() != to[at].is_none_ty() {
+            return false;
+        }
+        if !from_plain[i].is_none_ty() && kind(arg, &from_arms[i]) != kind(param, &to_arms[at]) {
+            return false;
+        }
+    }
+    to.iter().enumerate().all(|(i, t)| {
+        let k = kind(param, &to_arms[i]);
+        seen[i] || t.is_none_ty() || k.0 || k.1
+    })
+}
+
+/// [type-widen] Whether a value of type `arg` changes into the union
+/// `param`, a union it fits arm by arm, and how: read off which arm of the
+/// target each of its runtime arms enters (an equal arm, else its most
+/// specific accepting arm). Arms merged into one are a narrowing, an arm of
+/// the target nothing enters a widening (`None` alone: `AddNone`), both a
+/// widening. Not a change: each arm into an arm of its own (any order,
+/// claims dropped), a value that is no union (it is lifted into one), a
+/// qualified group that is one of the target's arms (one value entering
+/// it), and `Any`, `Unknown`, `Never` or a type variable on either side. A
+/// union of `Mut` or borrowed arms (a place) is a widening only where it
+/// re-lends into a wider union of the same kind of arms ([`is_relend`]):
+/// the call writes `::`, which lends it again; any other change of a place
+/// is not implicit either, and `::` refuses it.
+fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
+    let (to, entries) = arm_entries(arg, param)?;
+    if is_place_union(arg) && !is_relend(arg, param) {
+        return None;
+    }
     let mut hits = vec![0usize; to.len()];
-    for arm in &from {
-        hits[entered(arm)?] += 1;
+    for &at in &entries {
+        hits[at] += 1;
     }
     let merged = hits.iter().any(|&n| n > 1);
     let added: Vec<&Ty> = to.iter().zip(&hits).filter(|(_, n)| **n == 0).map(|(t, _)| t).collect();

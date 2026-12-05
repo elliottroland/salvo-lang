@@ -164,6 +164,35 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Widen a `Mut` union at a call with `::` (UNION_TAGS.md package 4a-ii; [type-widen] [qual-retype])
+
+**What was built** (decision 25, the user's option (c) of the package-4a question, "for consistency with other
+similar situations"): a union of `Mut` or borrowed arms (a place) widened at a call is written `::`, and `::`
+**re-lends** it.
+
+- **`is_relend`** (check.rs) is the one test, used by both sides: the arm map of package 1a
+  (`arm_entries`, split out of `union_widening`) must send every arm of the place to an arm of its own, no two
+  merge, each entered target arm is of the same kind and the same claims (`Mut` into `Mut`, borrowed into borrowed, owned into
+  owned), and every arm the target adds, `None` apart, is lent too. `union_widening` classifies a place only
+  when it is a re-lend (package 4a's exemption of places is gone, so `grow3(v)` is `type-widen:explicit`);
+  `retype_converts` accepts a `::` on a place only when it is a re-lend, and `qual-retype:place-union` stays for
+  every other change (a collapse, `Mut` dropped, arms merged, an owned arm added).
+- **No backend change.** The re-lend is the same `Rewrap` the implicit call recorded, so both backends spell it
+  as before: the generated Rust of `emit/unions/narrow_several_arms.sv` is byte-identical, and the Kotlin
+  re-wrap shares the objects. A write through the wider union reaches the original on both.
+- **The sweep** wrote `::` at the place sites package 4a left implicit: `narrow_several_arms` (emit x1, run x3)
+  and `emit/types/mixed_args.sv` (the `Str in xs | Str` given to `(T in ?r)?`, which stays refused by the
+  backend).
+- **Tests**: `check/conversions/mut_union_widening.sv` (the accepted calls, a written type, a narrowed local, an
+  optional target; the same calls without `::`; the converting `::` refused with `place-union`; a union of
+  borrowed arms), `run/unions/mut_union_widening.sv` (both backends).
+- **Open**: a re-lend bound to a local (`let w: Mut A | Mut B | Mut C = v ::`) runs on Kotlin and is refused on
+  Rust by `rs-mut-field:copied-binding`, a loud error (ROADMAP 0cf).
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 882 tests, all passed, 224s (4m00 wall), the same count as
+package 3b since the new cases are data cases of existing tests. The check data test gained 6 cases and the run and emit data
+one case each; no output of the corpus changed except the four `::` sweeps.
+
 ### 2026-12-05 — Make `::=` an assignment with `::` and one set of rules (UNION_TAGS.md package 3b; [qual-retype] [ir-retype] [ir-coerce] [syntax-lowered])
 
 **What was built** (UNION_TAGS.md package 3b; decision 22: "`place ::= L` is the assignment `place = place ::
@@ -248,8 +277,7 @@ inferred local collapses like a typed local" and 15 "an element write is implici
   never a resolution refusal. Only the bare `::` exempts an argument (`pairing_site`): a written type or
   a keep list has made its value, which the pairing holds to the parameter as any argument. Not
   refused: an `over` leaf's part (`over_leaf_operands`, recorded by `check_over`), a union of borrowed
-  arms, a union of `Mut` arms (a place; package 3 refuses its `::`, `qual-retype:place-union`; left
-  implicit as a **DECISION** for the user, ROADMAP §0cf), the calls of a `for` and an interpolation
+  arms, a union of `Mut` arms (a place; left implicit here, widened with `::` since package 4a-ii), the calls of a `for` and an interpolation
   (typed only).
 - **`type-union:no-whole`**: a union that fits a parameter that is no union only arm by arm. The
   predicate (`arm_wise_only`, moved out of `ut_list` and made permanent) is three-valued in

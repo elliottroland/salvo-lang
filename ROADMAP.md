@@ -1188,13 +1188,11 @@ Most are [backend-never-wrong] violations today. §0ch's parked design, 11.5 (it
 conversion fix; the copying the earlier investigation found (§0ch, 11.8 and 11.9) is gone since commit
 880f5daf and the lent form.
 
-- **DECISION (raised by UNION_TAGS.md package 4a): a union of `Mut` arms widened at a call.** `fn
-  pass_mut(v: Mut A | Mut B) { grow3(v) }` with `grow3(v: Mut A | Mut B | Mut C)`, and a local narrowed
-  by `is Mut A | Mut B` passed back to its declared type: decision 8 asks for `::`, but `::` refuses a
-  place (`qual-retype:place-union`), so package 4a leaves it implicit (6 sites in the tests:
-  `run/types/narrow_several_arms.sv` and `emit/unions/narrow_several_arms.sv`). Options: keep it
-  implicit and record that; refuse it, with a hint to narrow or restructure; or let `::` re-lend a
-  `Mut` union to a wider one (a widening that never copies).
+- **A re-lend bound to a local is refused on Rust** (package 4a-ii): `let w: Mut A | Mut B | Mut C = v ::`
+  with `v: Mut A | Mut B` is accepted by the checker (the `::` re-lends the place) and runs on Kotlin, but
+  the Rust backend refuses the binding with `rs-mut-field:copied-binding` (a binding of a place holding a
+  `Mut` field that is not read as the place). Calls (`grow3(v ::)`) are lent on both. Whether the binding
+  should see through the re-wrap of a place, or the checker should refuse it, is open.
 - **Own implicits before declared fns for an arm-wise fit** (package 4a): `to_str(u)` with an own
   `?to_str: (Int) -> Str` and a declared `to_str` that takes the union whole is
   `type-union:no-whole`, since the call goes through the implicit when its arguments fit it; falling

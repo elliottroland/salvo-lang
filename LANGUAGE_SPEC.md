@@ -544,14 +544,27 @@ Conventions:
   * **Not refused, since `::` cannot be written there**: an `over`
     expansion handing a part to its leaf's parameter (`f(u) over Json |
     Str` with `f(Json | Str)`), the calls a `for` and an interpolation
-    make on their subject, a tuple assignment's element
-    that is not written in a tuple literal, and a union of borrowed arms
-    (`proj`/`ref` arm reads). A union of `Mut` arms (a place, lent to the
-    wider parameter as it is) is not refused either, since
-    `qual-retype:place-union` refuses its `::`: whether it should be is the
-    user's **DECISION** (ROADMAP §0cf). Only the bare `::` exempts an
-    argument; any other re-typing has made its value, which the pairing
-    holds to the parameter as any argument.
+    make on their subject, and a tuple assignment's element
+    that is not written in a tuple literal.
+  * **A place is widened with `::` too** (user decision 2026-12, for
+    consistency): a union of `Mut` or borrowed
+    arms into a wider union of the same kind of arms (`grow3(v ::)` with
+    `v: Mut A | Mut B` and `grow3(v: Mut A | Mut B | Mut C)`) is a
+    widening like any other, so the same call without `::` is
+    `type-widen:explicit`, and `::` **re-lends** it: each arm of the
+    place enters an arm of its own [union-arm-entry], of the same kind
+    (`Mut` into `Mut`, borrowed into borrowed, owned into owned) and
+    carrying the same claims (a write through the wider union must not
+    break one the original holds), no two arms merge, and the arms the
+    target adds are lent too (`None` may be added). No `Mut` or borrowed
+    arm is copied: a write through the wider union reaches the original, and each backend spells it as it spells a lent re-wrap
+    [rs-union-convert] [kt-union-convert]. Any other change of a place (a
+    collapse, merged arms, `Mut` dropped, a claim dropped, an owned arm
+    added) is no
+    widening, never implicit, and `::` refuses it
+    (`qual-retype:place-union`). Only the bare `::` exempts an argument;
+    any other re-typing has made its value, which the pairing holds to the
+    parameter as any argument.
   * **A union fitting a non-union only arm by arm** is `type-union:no-whole`
     [type-union], naming `::` and, for a call by name, `over`.
 * [tag-decl] **`tag Good<T>` declares a tag**, `tag Timeout` one with no
@@ -5253,7 +5266,8 @@ Conventions:
     variable inside a union (`Ok T | Err Str`) is unified as any type is;
     arms with no home are `qual-retype:missing-arms`, naming them; a union
     with a `Mut` or borrowed arm is `qual-retype:place-union` (a place
-    keeps its shape); a container of other element types is
+    keeps its shape), unless the conversion only re-lends it into a wider
+    union of the same kind of arms [type-widen]; a container of other element types is
     `qual-retype:container` (`map` converts each element); any other pair
     is `qual-retype:no-conversion`. **At a call**, a bare `::` argument is
     typed as its subject, so overloads rank by the subject's own type (`f(x

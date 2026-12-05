@@ -157,7 +157,7 @@ fn main() [use] -> None {
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
     //~ refused[rs-mixed-arg:arms]
-    println(longer(u, w))
+    println(longer(u, w ::))
 }
 
 //--- a_set_of_mixed_values_is_refused

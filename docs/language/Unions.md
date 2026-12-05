@@ -295,15 +295,39 @@ into one anywhere (an `Int` into `Int?`, a `Circle` into `Circle | Rect`), and a
 passed back to its declared type needs the `::` too (`if u is A | B { wide(u ::) }`), since the value
 the program holds there is the narrower union. Merging arms counts too: an `Ok Int | Err Int` given
 to an `Int | Str` merges two arms and adds one. A call through a function value is a call. Not written:
-an `over` handing each part to its function, and a union of borrowed arms. *(new)* Whether a union of
-`Mut` arms, a place that cannot change shape (lent to the wider parameter as it is, and refused by
-`::`), needs to be written differently is not decided; today it widens implicitly.
+an `over` handing each part to its function. A union of `Mut` or borrowed arms is a place, and `::` on it
+**lends it again** into a wider union of the same kind of arms, with nothing copied (see below).
 
-**What cannot be converted:** a place (a `Mut` or borrowed union), since a place cannot change shape;
-a container whose elements would convert (`List<Ok Int | Err Str>` into `List<Ok Int | Err Str |
-Timeout>`), which `map` converts element by element; and a value into a type it has no conversion to
-(`3 :: Str`). Each is an error saying which. *(new)* What a locator answers, and an arm of a
-[linear](Linear-Types.md) or non-copyable type at a parameter the function keeps.
+**A place is lent again, not converted.** A union of `Mut` arms (or of borrowed ones) widened at a call is
+written `::` like any other, and then `::` re-lends the place into the wider union: every arm of the
+place enters an arm of its own, of the same kind (`Mut` into `Mut`, borrowed into borrowed) and the same claims, and the
+arms the target adds are lent too (`None` may be added). A write through the wider union reaches the
+original.
+
+```salvo
+struct A canbe Mut { xs: Mut List<Int> }
+struct B canbe Mut { name: Str }
+struct C canbe Mut { n: Int }
+
+fn grow3(v: Mut A | Mut B | Mut C) -> None {
+    when v {
+        is A { add(v.xs, 7) }
+        is B { }
+        is C { }
+    }
+}
+
+fn pass(v: Mut A | Mut B) -> None {
+    grow3(v ::)             // lent again into the wider union; without `::` it is an error
+}
+```
+
+**What cannot be converted:** a place (a `Mut` or borrowed union) into anything but that re-lend, since
+a conversion would copy it (a collapse, arms merged, `Mut` or a claim dropped, an owned arm added, a reshape); a container whose elements would convert
+(`List<Ok Int | Err Str>` into `List<Ok Int | Err Str | Timeout>`), which `map` converts element by
+element; and a value into a type it has no conversion to (`3 :: Str`). Each is an error saying which.
+*(new)* What a locator answers, and an arm of a [linear](Linear-Types.md) or non-copyable type at a
+parameter the function keeps.
 
 ## Calling a function with a union
 

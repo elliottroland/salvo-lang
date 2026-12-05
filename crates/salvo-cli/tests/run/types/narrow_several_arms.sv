@@ -51,7 +51,7 @@ fn grow3(v: Mut A | Mut B | Mut C) -> None {
 
 fn rewrap_mut(u: Mut A | Mut B | Mut C) -> None {
     if u is Mut A | Mut B {
-        grow3(u)
+        grow3(u ::)
     }
 }
 
@@ -83,7 +83,7 @@ fn main() [use] {
     rewrap_mut(m)
     alias_mut(m)
     if m is Mut A | Mut B {
-        grow3(m)
+        grow3(m ::)
     }
     if m is Mut A | Mut B {
         let w = m
@@ -272,7 +272,7 @@ fn grow3(v: Mut A | Mut B | Mut C) -> None {
 }
 
 fn pass_mut(v: Mut A | Mut B) -> None {
-    grow3(v)
+    grow3(v ::)
 }
 
 fn main() [use] {
