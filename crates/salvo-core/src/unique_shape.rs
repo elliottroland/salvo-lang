@@ -641,6 +641,7 @@ pub fn check_program<'p>(
                         ctx.check(file, f, &outer, errors, &mut refused);
                     }
                 }
+                Item::Tag(_) => {}
                 _ => {}
             }
         }

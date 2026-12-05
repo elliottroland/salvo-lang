@@ -152,6 +152,7 @@ impl<'p> Ctx<'p> {
                     Item::Handler(h) => format!("{}@{at}", h.name.name),
                     Item::Type(t) => format!("{}@{at}", t.name.name),
                     Item::Qualifier(q) => format!("{}@{at}", q.name.name),
+                    Item::Tag(t) => format!("{}@{at}", t.name.name),
                     _ => continue,
                 };
                 let Some(id) = decls.item(file_idx, item) else { continue };

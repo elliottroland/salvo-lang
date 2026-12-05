@@ -243,6 +243,9 @@ pub const COMPTIME_WORD: &str = "comptime";
 /// which is what lets `namespace` stay an ordinary identifier (a variable, a
 /// field, a call) everywhere else — talking *about* namespaces is common.
 pub const NAMESPACE_WORD: &str = "namespace";
+/// [tag-decl] `tag Good<T>`: contextual, recognised only at the start of a
+/// declaration before an identifier.
+pub const TAG_WORD: &str = "tag";
 
 /// [effect-alias] The contextual word opening an `effects IO = [...]` group.
 /// Contextual like `namespace`: read as a keyword only at item position before
@@ -883,6 +886,9 @@ impl<'s> Parser<'s> {
         for (i, token) in tokens.iter().enumerate() {
             let declares = match &token.kind {
                 TokenKind::KwFn | TokenKind::KwStruct | TokenKind::KwQualifier | TokenKind::KwEffect | TokenKind::KwHandler | TokenKind::KwType | TokenKind::KwRefn => true,
+                TokenKind::Ident(w) if w == TAG_WORD => {
+                    matches!(tokens.get(i + 1).map(|t| &t.kind), Some(TokenKind::Ident(n)) if n.starts_with(|c: char| c.is_uppercase()))
+                }
                 TokenKind::Ident(w) => matches!(w.as_str(), "actor" | "namespace" | "effects"),
                 _ => false,
             };
@@ -953,7 +959,11 @@ impl<'s> Parser<'s> {
                     | TokenKind::KwRefn
                     | TokenKind::KwImport
             );
-            let modifier = matches!(self.kind(), TokenKind::Ident(w) if DECLARATION_WORDS.contains(&w.as_str()) || w.starts_with(|c: char| c.is_uppercase()));
+            // [tag-decl] `tag` only before a name: a field or local `tag`
+            // ends no recovery.
+            let tag = matches!(self.kind(), TokenKind::Ident(w) if w == TAG_WORD)
+                && matches!(&self.peek_at(1).kind, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase()));
+            let modifier = tag || matches!(self.kind(), TokenKind::Ident(w) if DECLARATION_WORDS.contains(&w.as_str()) || w.starts_with(|c: char| c.is_uppercase()));
             match self.kind() {
                 TokenKind::LBrace => depth += 1,
                 TokenKind::RBrace => {
@@ -1038,6 +1048,10 @@ impl<'s> Parser<'s> {
             Item::Qualifier(mut d) => {
                 d.exported = true;
                 Some(Item::Qualifier(d))
+            }
+            Item::Tag(mut d) => {
+                d.exported = true;
+                Some(Item::Tag(d))
             }
             Item::Effect(mut d) => {
                 d.exported = true;
@@ -1428,6 +1442,15 @@ impl<'s> Parser<'s> {
             TokenKind::KwQualifier => self
                 .parse_qualifier(false, QualSubject::State)
                 .map(Item::Qualifier),
+            // [tag-decl] `tag Good<T>`, `tag Timeout`. A **contextual** word,
+            // recognised only here, before an identifier: a field `tag: Str`,
+            // a local `tag` and `fn tag(..)` keep the name, and at item level a
+            // bare identifier is otherwise a parse error.
+            TokenKind::Ident(name)
+                if name == TAG_WORD && matches!(self.peek_at(1).kind, TokenKind::Ident(_)) =>
+            {
+                self.parse_tag().map(Item::Tag)
+            }
             // [qual-subject] `provenance qualifier Q for T`: a claim about
             // where the handle came from, not about its contents.
             TokenKind::KwProvenance => {
@@ -2558,6 +2581,24 @@ impl<'s> Parser<'s> {
             canbe_mut,
             default,
             span,
+        })
+    }
+
+    /// [tag-decl] `tag Good<T>` or `tag Timeout`, from the `tag` word: a
+    /// name and its type parameters, nothing else.
+    fn parse_tag(&mut self) -> Option<TagDecl> {
+        let docs = self.docs_here();
+        let start = self.bump().span; // `tag`
+        let name = self.ident_type("tag")?;
+        let generics = if self.at(&TokenKind::Lt) { self.parse_generics() } else { Vec::new() };
+        let end = self.tokens[self.pos.saturating_sub(1)].span;
+        Some(TagDecl {
+            // [mod-export] Set by `parse_item`, which reads the modifier.
+            exported: false,
+            docs,
+            name,
+            generics,
+            span: start.to(end),
         })
     }
 
@@ -3845,8 +3886,9 @@ impl<'s> Parser<'s> {
                     | TokenKind::KwProvenance
                     | TokenKind::KwLinear
                     | TokenKind::KwFns
-            ) || matches!(next, TokenKind::Ident(w) if w == "iter" || w == "send" || w == ACTOR_MODIFIER || w == THREADSAFE_MODIFIER || w == NOREMOTE_MODIFIER),
+            ) || matches!(next, TokenKind::Ident(w) if w == "iter" || w == "send" || w == ACTOR_MODIFIER || w == THREADSAFE_MODIFIER || w == NOREMOTE_MODIFIER || w == TAG_WORD),
             "iter" | "send" => matches!(next, TokenKind::KwFn),
+            TAG_WORD => matches!(next, TokenKind::Ident(n) if n.starts_with(|c: char| c.is_uppercase())),
             ACTOR_MODIFIER => matches!(next, TokenKind::KwEffect),
             THREADSAFE_MODIFIER => matches!(next, TokenKind::KwPlatform),
             NOREMOTE_MODIFIER => matches!(
@@ -9241,8 +9283,46 @@ impl<'s> Parser<'s> {
             }
             self.rollback(snap);
         }
+        if self.at_tag_application() {
+            let tag = self.ident()?;
+            let payload = self.sub_expr(|p| p.parse_postfix())?;
+            let span = tag.span.to(payload.span());
+            return Some(Expr::Tag { tag, payload: Box::new(payload), span });
+        }
         let ident = self.ident()?;
         Some(Expr::Ident(ident))
+    }
+
+    /// [tag-application] Whether the capitalized name at the cursor is a tag
+    /// applied to what follows it on the same line: a name, a literal or a
+    /// further capitalized name (`Good x`, `Good 3`, `Good Bad x`). A `(`
+    /// after the name is a call (`Good(x)`, `Mut List(1)`) and a `{` a
+    /// struct literal (`Good P { .. }`), both read before this; a word that
+    /// continues an expression (`over`, `by`, `replyto`, `on`) is not a
+    /// payload, nor is an operator, so `Timeout - 1` stays a subtraction.
+    fn at_tag_application(&self) -> bool {
+        if !self.at_type_name() {
+            return false;
+        }
+        let next = self.peek_at(1);
+        if next.newline_before {
+            return false;
+        }
+        match &next.kind {
+            // A run of capitalized names before `(` or `<` is a type-named
+            // call's (`Mut Map(..)`), even where its arguments fail to parse.
+            TokenKind::Ident(w) if w.starts_with(|c: char| c.is_uppercase()) => {
+                !matches!(self.peek_at(2).kind, TokenKind::LParen | TokenKind::Lt | TokenKind::At)
+            }
+            TokenKind::Ident(w) => !matches!(w.as_str(), OVER_WORD | BY_WORD | "replyto" | "on"),
+            TokenKind::Int { .. }
+            | TokenKind::Float { .. }
+            | TokenKind::Str(_)
+            | TokenKind::Char(_)
+            | TokenKind::KwTrue
+            | TokenKind::KwFalse => true,
+            _ => false,
+        }
     }
 
     /// Lookahead: does the `{` ahead open a struct literal body

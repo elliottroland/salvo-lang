@@ -338,6 +338,9 @@ impl<'p> Symbols<'p> {
                     Item::Rename(_) => {}
                     // [mod-namespace] Flattened away before symbol collection.
                     Item::Namespace(_) => {}
+                    // [tag-decl] Collected by the checker's types once tags
+                    // mean something.
+                    Item::Tag(_) => {}
                     Item::Struct(s) => {
                         symbols.structs.insert(key(s as *const StructDecl as usize, &s.name.name), s);
                     }

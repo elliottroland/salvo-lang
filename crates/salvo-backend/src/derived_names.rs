@@ -52,6 +52,7 @@ pub fn decl_site(program: &Program, decls: &DeclIndex, id: DeclId) -> Option<(us
         Item::Effect(e) => &e.name,
         Item::Handler(h) => &h.name,
         Item::Qualifier(q) => &q.name,
+        Item::Tag(t) => &t.name,
         Item::Fn(f) => &f.name,
         _ => return None,
     };

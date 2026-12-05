@@ -214,6 +214,9 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::EffectAlias(_) => {}
             // [call-over] Expanded where a clause names it, by the checker.
             Item::OverParts(_) => {}
+            // [tag-decl] Nothing to build until tags mean something: an
+            // application is refused by the checker.
+            Item::Tag(_) => {}
         }
     }
     out

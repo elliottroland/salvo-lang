@@ -135,6 +135,8 @@ pub enum Item {
     Type(TypeDecl),
     Struct(StructDecl),
     Qualifier(QualifierDecl),
+    /// [tag-decl] `tag Good<T>`, `tag Timeout`: a declared union tag.
+    Tag(TagDecl),
     Effect(EffectDecl),
     Handler(HandlerDecl),
     Fns(FnsDecl),
@@ -172,6 +174,7 @@ impl Item {
             Item::Type(t) => t.span,
             Item::Struct(s) => s.span,
             Item::Qualifier(q) => q.span,
+            Item::Tag(t) => t.span,
             Item::Effect(e) => e.span,
             Item::Handler(h) => h.span,
             Item::Fns(g) => g.span,
@@ -1185,6 +1188,30 @@ pub struct QualifierDecl {
     /// value.
     pub comptime: bool,
     pub span: Span,
+}
+
+/// [tag-decl] `tag Good<T>` or `tag Timeout`: a tag that names a union arm by
+/// its role. With type parameters the tag carries a payload (`Good 3`);
+/// without, it is a value of its own (`Timeout`). It shares one namespace
+/// with types, qualifiers and effects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TagDecl {
+    /// The `//` comment block directly above the declaration, one entry
+    /// per line, `//` and one leading space stripped [doc-comment].
+    pub docs: Vec<String>,
+    /// [mod-export] `export`: visible to other modules.
+    pub exported: bool,
+    pub name: Ident,
+    /// The type parameters; empty for a payload-less tag.
+    pub generics: Vec<Ident>,
+    pub span: Span,
+}
+
+impl TagDecl {
+    /// Whether the tag carries a payload: it declares type parameters.
+    pub fn has_payload(&self) -> bool {
+        !self.generics.is_empty()
+    }
 }
 
 /// `effect Console { fn println(...) }`.
@@ -2530,6 +2557,15 @@ pub enum Expr {
         retype: Retype,
         span: Span,
     },
+    /// [tag-application] `Good x`: the tag `tag` applied to the next postfix
+    /// expression, so `Good f(x)` and `Good x.y` tag the call and the field
+    /// read, and `Good x + 1` is `(Good x) + 1`. A payload-less tag value is
+    /// a plain [`Expr::Ident`], and `Good(x)` a call to the tag's name.
+    Tag {
+        tag: Ident,
+        payload: Box<Expr>,
+        span: Span,
+    },
     /// `base?.field` or `base?.method(args)` — safe navigation [op-safe-nav].
     /// The whole expression is `None` when `base` is `None`; otherwise it is
     /// the `access` performed on the non-`None` `base`, wrapped back into an
@@ -3253,6 +3289,7 @@ impl Expr {
             | Expr::Binary { span, .. }
             | Expr::Is { span, .. }
             | Expr::Retype { span, .. }
+            | Expr::Tag { span, .. }
             | Expr::SafeNav { span, .. }
             | Expr::Assert { span, .. }
             | Expr::Unreachable { span, .. }
@@ -3318,6 +3355,7 @@ impl Expr {
             | Expr::Binary { span, .. }
             | Expr::Is { span, .. }
             | Expr::Retype { span, .. }
+            | Expr::Tag { span, .. }
             | Expr::SafeNav { span, .. }
             | Expr::Assert { span, .. }
             | Expr::Unreachable { span, .. }

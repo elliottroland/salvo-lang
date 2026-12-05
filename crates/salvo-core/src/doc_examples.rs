@@ -181,6 +181,7 @@ pub fn extract(file: &SourceFile, host: usize, module: &Module) -> Vec<SourceFil
                 }
                 Item::EffectAlias(a) => add(a.name.span, a.name.name.clone(), a.exported),
                 Item::OverParts(o) => add(o.name.span, o.name.name.clone(), o.exported),
+                Item::Tag(t) => add(t.name.span, t.name.name.clone(), t.exported),
                 _ => {}
             }
         }

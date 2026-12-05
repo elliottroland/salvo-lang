@@ -106,3 +106,4 @@ area!(flow);
 area!(functions);
 area!(over);
 area!(conversions);
+area!(tags);

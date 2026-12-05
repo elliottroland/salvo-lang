@@ -466,6 +466,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             // [when-lowered] Lowered to a `when` before checking.
             AExpr::SafeNav { .. } => unsupported(self.ty_of(span), span, "unlowered `?.`"),
+            // [tag-application] Refused by the checker until tags have a
+            // lowering.
+            AExpr::Tag { .. } => unsupported(self.ty_of(span), span, "tag application"),
             AExpr::Assert { cond, message, .. } => {
                 let c = self.expr(cond);
                 let mut m = message.as_ref().map(|m| Box::new(self.expr(m)));

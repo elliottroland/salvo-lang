@@ -929,3 +929,6 @@ its arms' types instead is still open.
 
 **`over` on operators, and the function-value form elsewhere.** `a == b over …` is not allowed (write
 `eq(a, b) over …`), and `f over P` works only as a call argument. Neither is designed further yet.
+
+**Declared tags** *(new)*. `tag Good<T>` and `tag Timeout` declare tags, and `Good x` applies one, but
+a tag means nothing yet: the declaration is accepted and every application is an error.

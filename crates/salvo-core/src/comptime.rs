@@ -1211,7 +1211,7 @@ impl HoverRecorder<'_> {
                 self.expr(lhs);
                 self.expr(rhs);
             }
-            Expr::Is { subject, .. } | Expr::Retype { subject, .. } => self.expr(subject),
+            Expr::Is { subject, .. } | Expr::Retype { subject, .. } | Expr::Tag { payload: subject, .. } => self.expr(subject),
             Expr::If { branches, else_block, .. } => {
                 for (c, b) in branches {
                     self.expr(c);

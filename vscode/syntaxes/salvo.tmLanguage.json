@@ -154,7 +154,7 @@
         {
           "comment": "the export modifier — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
-          "match": "\\bexport(?=\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\b)"
+          "match": "\\bexport(?=\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over|tag)\\b)"
         },
         {
           "comment": "the actor-effect modifier — a keyword by position, not a reserved word",
@@ -210,6 +210,11 @@
           "comment": "the effect-alias grouping — a keyword by position, not a reserved word",
           "name": "keyword.declaration.salvo",
           "match": "\\beffects(?=\\s+[A-Z])"
+        },
+        {
+          "comment": "the tag declaration — a keyword by position, not a reserved word",
+          "name": "keyword.declaration.salvo",
+          "match": "\\btag(?=\\s+[A-Z][A-Za-z0-9_]*\\s*(<|$|//))"
         },
         {
           "comment": "the part-list declaration — a keyword by position, not a reserved word",

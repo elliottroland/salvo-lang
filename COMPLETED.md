@@ -163,6 +163,67 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Parse tag declarations and tag applications (UNION_TAGS.md package 5; [tag-decl] [tag-application])
+
+**What was built** (UNION_TAGS.md, approved by the user, package 5; decisions "tags are declared `tag Ok<T>`
+and `tag Timeout`; compiler-known tags carry `@compilerknown`" and "tag application is prefix, `Ok x` and
+`Ok(x)` the same, `Ok x + 1` is `(Ok x) + 1`").
+
+- **Syntax**: `tag` is a contextual word (`TAG_WORD`), a declaration only at item start before a name, so a
+  field `tag: Str`, a local `tag` and `fn tag(..)` keep the name. `Item::Tag(TagDecl)` holds docs, `export`,
+  the name and its type parameters (a payload exactly when it has some, `TagDecl::has_payload`).
+  `Expr::Tag { tag, payload }` is built in `parse_ident_expr` after the type-named call and the qualified
+  struct literal have had their turn (`at_tag_application`): a capitalized name followed, on its line, by a
+  name, a literal or another capitalized name not opening a call (`Mut Map(..)` stays a type-named call,
+  even when its arguments fail to parse). The payload is `parse_postfix`'s, so `Good f(x)` and `Good x.y`
+  tag the call and the field read and `Good x + 1` is `(Good x) + 1`; `Good(x)` stays an `Expr::Call` to the
+  tag's name, and a payload-less tag value an `Expr::Ident`. Printed at prefix level (a nested `Good Bad x`
+  reads back bare); `salvo fmt` round-trips it. Recovery, `note_dropped` and the trailing-modifier test know
+  the word only before a capitalized name.
+- **Every hand-written pass** gives `Expr::Tag` and `Item::Tag` an arm (found by grep for `Expr::Retype` and
+  `Item::Qualifier`, wildcard arms included): the visitors and `node_id`, desugar and namespace flattening,
+  `positions`, `roots`, the checker's walks, `deduce` (the payload is moved, as a call argument),
+  `lends` (the payload's lends), `reach` (the tag's name is used), the name binder (the tag is a
+  value-position name), `check_cache`'s interface and visitor, `decl_id` (`DeclKind::Tag`), `scope_ids`,
+  the IR builder (no declaration; an application that reached it would be `Unsupported`), the gate, the
+  backends' `derived_names` and `emit_util`.
+- **Resolution**: tags are a scope table (`ModuleScope::tags`, `Meaning::tag`, `ScopeIds::tags`), visible as a
+  type is (declared, imported, exported, `std.core.*`), and share one namespace with structs, types,
+  handlers, qualifiers, effects, effect aliases and part lists: `tag-decl:clash` for one module's pair, a tag beside a
+  `std.core` name (a test tag `Ok` clashes with std's qualifier), and an import beside a tag
+  (`tag_room`, modelled on the part lists' `part_list_room`).
+- **Checker**: declarations are accepted with no meaning; every application is refused,
+  `tag-application:not-yet` (transitional, removed by package 6a-i): `Good x` (once for a nested one),
+  `Good(x)` (a call to a name with no fn whose name is a tag), a payload-less `Timeout`, `Good List(1, 2)` (the
+  type-named call `Good_List`, whose name starts with a tag's), `Good P { .. }` and a tag in a type (`Good Int`,
+  from `require_name`); a name before a payload that no tag declares (`Mut x`) is `tag-application:not-a-tag`. The tag's name records a
+  definition reference, and a tag's doc tags are checked.
+- **Tooling**: `KnownKind::Tag`, read by `std_compiler_known_names_are_tagged` (std declares no tag yet);
+  the tm-grammar's `tag` pattern (before a name that ends the line or opens `<`) and `export tag`, the
+  committed VS Code grammar regenerated; LSP hover (`tag Good<T>` and its docs, at the declaration and at
+  an application) and completion (`ENUM_MEMBER`); `salvo docs` gives a tag a "Tags" section entry. The wiki
+  is unchanged but for `Unions.md`'s one-line note.
+- **Tests**: corpus `tags.sv` and its snapshot (the precedence cases, the call form, a payload-less value, a
+  statement that begins with a tag, `fn tag`, a field and a local `tag`, `Good Event { .. }` and `Mut
+  List(1, 2)` as before); check area `tags` (`declarations.sv`: generic, multi-parameter, payload-less,
+  exported and `@compilerknown` tags, the clashes with a struct, a qualifier, an effect, a part list and
+  `std.core`'s `Ok`, an import, a private tag); `syntax/tag_application.sv` (each application refused once,
+  over a type-named call, a struct literal and in a type too, `not-a-tag`, `f Good x` is no call); LSP `a_tag_hovers_and_completes`;
+  `salvo_docs_writes_wiki_pages` renders a tag.
+
+**What fell out of building it.** The parser cannot tell a tag from a qualifier, so `Good List(1, 2)` and
+`Good Bad(x)` are type-named calls (`Good_List`, `Good_Bad`) and `Good P { .. }` a qualified struct
+literal: the checker recognises the tag by name to refuse them, and package 6a-i has to read them as
+applications (the call keeps no record of its qualifier run). `Good -1` is a subtraction. Left for the user
+(LANGUAGE_SPEC.md marks them provisional): which tokens start a payload, what a tag with two type
+parameters carries (`tag Pair<A, B>` is accepted), and whether a tag may be declared in a `namespace`. A
+tag of one `std.core` module beside a type of another `std.core` module is not compared (std declares no
+tag yet; packages 9 and 10 add them).
+
+**Measured**: a warm `cargo nextest run --no-fail-fast`, 879/879 in 225s (268s wall with the build), after two
+review rounds; generated Kotlin and Rust unchanged (no golden or example moved; no program declares a tag);
+`.rcgu.o` count 2838 after it.
+
 ### 2026-12-05 — Convert with `::` to a written or the expected type (UNION_TAGS.md package 3; [qual-retype] [union-collapse] [ir-coerce])
 
 **What was built** (UNION_TAGS.md, approved by the user, package 3; decisions "a bare postfix `::` re-types to
@@ -59939,7 +60000,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 877 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 879 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

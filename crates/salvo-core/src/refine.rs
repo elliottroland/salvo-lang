@@ -258,6 +258,7 @@ pub fn collect<'p>(program: &'p Program, resolution: &Resolution<'p>) -> Refinem
                         }
                     }
                 }
+                Item::Tag(_) => {}
                 _ => {}
             }
         }

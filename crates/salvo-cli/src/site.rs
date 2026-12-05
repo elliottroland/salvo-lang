@@ -60,6 +60,8 @@ enum Kind {
     Group,
     /// [call-over] A named part list.
     Parts,
+    /// [tag-decl] A declared tag.
+    Tag,
     Fn,
 }
 
@@ -73,6 +75,7 @@ impl Kind {
             Kind::Qualifier => "qualifier",
             Kind::Group => "fns",
             Kind::Parts => "over",
+            Kind::Tag => "tag",
             Kind::Fn => "fn",
         }
     }
@@ -86,6 +89,7 @@ impl Kind {
             Kind::Qualifier => "Qualifiers",
             Kind::Group => "Function groups",
             Kind::Parts => "Part lists",
+            Kind::Tag => "Tags",
             Kind::Fn => "Functions",
         }
     }
@@ -100,6 +104,7 @@ impl Kind {
             Kind::Qualifier => "qualifier",
             Kind::Group => "function group",
             Kind::Parts => "part list",
+            Kind::Tag => "tag",
             Kind::Fn => "function",
         }
     }
@@ -536,6 +541,10 @@ fn collect_module(analysis: &Analysis, i: usize) -> Page {
             Item::OverParts(o) if o.exported => {
                 entries.push(Entry { kind: Kind::Parts, name: o.name.name.clone(), signature: lsp::over_parts_signature(o), docs: o.docs.clone(), locals: Vec::new(), extra: Vec::new(), aliases: Vec::new() });
             }
+            Item::Tag(t) if t.exported => {
+                let locals = t.generics.iter().map(|g| g.name.clone()).collect();
+                entries.push(Entry { kind: Kind::Tag, name: t.name.name.clone(), signature: lsp::tag_signature(t), docs: t.docs.clone(), locals, extra: Vec::new(), aliases: Vec::new() });
+            }
             _ => {}
         }
     }
@@ -857,7 +866,8 @@ fn section_rank(k: Kind) -> u8 {
         Kind::Qualifier => 3,
         Kind::Group => 4,
         Kind::Parts => 5,
-        Kind::Fn => 6,
+        Kind::Tag => 6,
+        Kind::Fn => 7,
     }
 }
 

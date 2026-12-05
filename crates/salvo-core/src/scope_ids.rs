@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use salvo_syntax::ast::{EffectAliasDecl, EffectDecl, FnDecl, FnsDecl, HandlerDecl, Item, Module, OverPartsDecl, QualifierDecl, RefnDecl, RenameDecl, StructDecl, TypeDecl};
+use salvo_syntax::ast::{EffectAliasDecl, EffectDecl, FnDecl, FnsDecl, HandlerDecl, Item, Module, OverPartsDecl, QualifierDecl, RefnDecl, RenameDecl, StructDecl, TagDecl, TypeDecl};
 use salvo_syntax::Span;
 
 use crate::decl_id::{DeclId, DeclIndex};
@@ -49,6 +49,7 @@ pub struct ScopeIds {
     pub type_aliases: HashMap<&'static str, DeclId>,
     pub effect_aliases: HashMap<&'static str, (DeclId, usize)>,
     pub over_parts: HashMap<&'static str, (DeclId, usize)>,
+    pub tags: HashMap<&'static str, DeclId>,
     pub opaque_types: HashMap<&'static str, DeclId>,
     pub opaque_type_files: HashMap<&'static str, usize>,
     pub effect_members: HashMap<&'static str, Vec<(DeclId, DeclId)>>,
@@ -146,6 +147,7 @@ impl Addrs {
                     Item::Fns(g) => (addr(g), g.name.span),
                     Item::EffectAlias(a) => (addr(a), a.name.span),
                     Item::OverParts(o) => (addr(o), o.name.span),
+                    Item::Tag(t) => (addr(t), t.name.span),
                     _ => continue,
                 };
                 by_addr.insert(a, id);
@@ -191,6 +193,7 @@ impl ScopeIds {
                 type_aliases: ids(&scope.type_aliases, addrs, pool),
                 effect_aliases: scope.effect_aliases.iter().map(|(k, (a, f))| (pool.name(k), (addrs.id(*a), *f))).collect(),
                 over_parts: scope.over_parts.iter().map(|(k, (o, f))| (pool.name(k), (addrs.id(*o), *f))).collect(),
+                tags: ids(&scope.tags, addrs, pool),
                 opaque_types: ids(&scope.opaque_types, addrs, pool),
                 opaque_type_files: names(&scope.opaque_type_files, pool),
                 effect_members: scope
@@ -239,6 +242,7 @@ impl ScopeIds {
             type_aliases: map(&self.type_aliases, |id| decls.type_decl(id)),
             effect_aliases: self.effect_aliases.iter().map(|(k, (a, f))| (*k as &'p str, (decls.effect_alias(*a), *f))).collect(),
             over_parts: self.over_parts.iter().map(|(k, (o, f))| (*k as &'p str, (decls.over_parts(*o), *f))).collect(),
+            tags: map(&self.tags, |id| decls.tag(id)),
             opaque_types: map(&self.opaque_types, |id| decls.type_decl(id)),
             opaque_type_files: files(&self.opaque_type_files),
             effect_members: self
@@ -356,6 +360,13 @@ impl<'d, 'p> Decls<'d, 'p> {
         }
     }
 
+    fn tag(&self, id: DeclId) -> &'p TagDecl {
+        match self.item(id) {
+            Item::Tag(t) => t,
+            _ => panic!("[decl-id] `{id}` is not a tag"),
+        }
+    }
+
     fn refns(&self, module: &ModulePath) -> Vec<&'p RefnDecl> {
         self.refns.get(module).cloned().unwrap_or_default()
     }
@@ -378,6 +389,7 @@ impl<'d, 'p> Decls<'d, 'p> {
             Item::Fns(g) => g.name.span,
             Item::EffectAlias(a) => a.name.span,
             Item::OverParts(o) => o.name.span,
+            Item::Tag(t) => t.name.span,
             _ => panic!("[decl-id] `{id}` has no name"),
         };
         DefSite { file: loc.file, span }
@@ -442,6 +454,7 @@ pub fn same(a: &ModuleScope<'_>, b: &ModuleScope<'_>) -> Result<(), String> {
     if !lists(&a.over_parts, &b.over_parts) {
         return Err("over_parts differ".to_string());
     }
+    ptrs("tags", &a.tags, &b.tags)?;
     ptrs("opaque_types", &a.opaque_types, &b.opaque_types)?;
     eq("opaque_type_files", &a.opaque_type_files, &b.opaque_type_files)?;
     let members = |x: &[(&EffectDecl, &FnDecl)], y: &[(&EffectDecl, &FnDecl)]| {

@@ -163,6 +163,7 @@ fn collect_fns<'a>(items: &'a [Item], out: &mut Vec<&'a FnDecl>) {
             Item::Struct(s) => out.extend(s.fns.iter()),
             Item::Type(t) => out.extend(t.fns.iter()),
             Item::Namespace(n) => collect_fns(&n.items, out),
+            Item::Tag(_) => {}
             _ => {}
         }
     }

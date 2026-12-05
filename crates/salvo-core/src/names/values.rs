@@ -321,7 +321,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.block(&t.body);
                 self.pop();
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) | Item::Tag(_) => {}
         }
     }
 
@@ -870,6 +870,12 @@ impl<'b, 'p> Binder<'b, 'p> {
                 for r in refs {
                     self.ref_values(r);
                 }
+            }
+            // [tag-application] The tag is a value-position name, as the
+            // callee of `Good(x)` is.
+            Expr::Tag { tag, payload, .. } => {
+                self.name(tag, ValueRole::Bare);
+                self.expr(payload);
             }
             // [qual-retype] Its names are qualifiers and a base type.
             Expr::Retype { subject, retype, .. } => {

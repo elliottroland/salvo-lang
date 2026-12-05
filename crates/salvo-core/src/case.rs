@@ -156,6 +156,7 @@ pub fn module_clashes(module: &salvo_syntax::ast::Module) -> Vec<(salvo_syntax::
                     fn_scope(f, &[], &mut report);
                 }
             }
+            Item::Tag(_) => {}
             _ => {}
         }
     }

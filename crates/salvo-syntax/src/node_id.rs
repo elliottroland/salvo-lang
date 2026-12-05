@@ -77,6 +77,7 @@ pub fn number(module: &mut Module) {
                 }
             }),
             Item::OverParts(o) => run(&mut n, 0, &mut |n| over_parts(n, o)),
+            Item::Tag(t) => run(&mut n, 0, &mut |n| tag_decl(n, t)),
             Item::Effect(e) => {
                 let mut fns = std::mem::take(&mut e.fns);
                 run(&mut n, 0, &mut |n| effect_decl(n, e));
@@ -163,6 +164,7 @@ pub fn walk_module<V: MutVisitor>(v: &mut V, module: &mut Module) {
                 }
             }
             Item::OverParts(o) => over_parts(v, o),
+            Item::Tag(t) => tag_decl(v, t),
             Item::Effect(e) => {
                 let mut fns = std::mem::take(&mut e.fns);
                 effect_decl(v, e);
@@ -638,6 +640,16 @@ fn rename<V: MutVisitor>(n: &mut V, r: &mut RenameDecl) {
     }
 }
 
+/// [tag-decl] A tag declaration: its name and type parameters.
+fn tag_decl<V: MutVisitor>(n: &mut V, t: &mut TagDecl) {
+    let TagDecl { docs: _, exported: _, name, generics, span } = t;
+    n.visit_span(span);
+    n.visit_ident(name);
+    for g in generics {
+        n.visit_ident(g);
+    }
+}
+
 /// Flattened before resolution [mod-namespace]; a module numbered before that
 /// holds its declarations here, among the file's own nodes.
 fn namespace<V: MutVisitor>(n: &mut V, ns: &mut NamespaceDecl) {
@@ -654,6 +666,7 @@ fn namespace<V: MutVisitor>(n: &mut V, ns: &mut NamespaceDecl) {
             Item::Fn(f) => fn_decl(n, f),
             Item::Struct(s) => struct_decl(n, s),
             Item::Type(t) => type_decl(n, t),
+            Item::Tag(t) => tag_decl(n, t),
             Item::Effect(e) => {
                 effect_decl(n, e);
                 for f in &mut e.fns {

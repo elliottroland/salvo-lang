@@ -23,7 +23,7 @@
 /// One compiler-known std declaration: the module that declares it and its
 /// name. A `fn` entry covers every overload of the name in that module; a
 /// type entry (a struct, type, effect, handler, qualifier or `fns` group)
-/// the one declaration.
+/// or a tag entry the one declaration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Known {
     pub module: &'static str,
@@ -31,11 +31,14 @@ pub struct Known {
     pub kind: KnownKind,
 }
 
-/// Whether a [`Known`] entry names a function or a type-level declaration.
+/// Whether a [`Known`] entry names a function, a type-level declaration or
+/// a tag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnownKind {
     Fn,
     Type,
+    /// [tag-decl] A `tag` declaration.
+    Tag,
 }
 
 // ===== std.throw =====

@@ -88,6 +88,8 @@ pub enum TypeKind {
     Type,
     /// [call-over] A named part list.
     Parts,
+    /// [tag-decl] A declared tag.
+    Tag,
 }
 
 /// [lsp-completion] One function a file can call, as completion offers it.
@@ -556,6 +558,9 @@ fn type_completion_index(resolution: &salvo_core::Resolution<'_>, viewable: &[bo
             }
             for n in scope.over_parts.keys() {
                 add(n, TypeKind::Parts);
+            }
+            for n in scope.tags.keys() {
+                add(n, TypeKind::Tag);
             }
             out.sort();
             out.dedup();

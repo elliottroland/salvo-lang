@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use salvo_syntax::ast::{
     Obligation, FnsDecl, EffectAliasDecl, OverPartsDecl,
     EffectDecl, FnDecl, HandlerDecl, ImportDecl, Item, QualifierDecl, RefnDecl, RenameDecl,
-    StructDecl, TypeDecl,
+    StructDecl, TagDecl, TypeDecl,
 };
 
 use crate::decl_id::DeclId;
@@ -130,6 +130,8 @@ pub struct ModuleScope<'p> {
     /// [call-over] `over Key = …` part lists visible here, with the file each
     /// is declared in: a list's types resolve where it is written.
     pub over_parts: HashMap<&'p str, (&'p OverPartsDecl, usize)>,
+    /// [tag-decl] Declared tags visible here.
+    pub tags: HashMap<&'p str, &'p TagDecl>,
     /// `intrinsic type` declarations visible here.
     pub opaque_types: HashMap<&'p str, &'p TypeDecl>,
     /// The file index each visible opaque type was declared in — what the
@@ -183,6 +185,7 @@ impl<'p> ModuleScope<'p> {
             || self.opaque_types.contains_key(name)
             || self.effect_aliases.contains_key(name)
             || self.over_parts.contains_key(name)
+            || self.tags.contains_key(name)
     }
 
 }
@@ -281,6 +284,7 @@ fn stamp_scope<'p>(site: &ModuleScope<'p>, template: &ModuleScope<'p>) -> Module
     fill(&mut out.type_aliases, &site.type_aliases);
     fill(&mut out.effect_aliases, &site.effect_aliases);
     fill(&mut out.over_parts, &site.over_parts);
+    fill(&mut out.tags, &site.tags);
     fill(&mut out.opaque_types, &site.opaque_types);
     fill(&mut out.opaque_type_files, &site.opaque_type_files);
     fill(&mut out.name_origins, &site.name_origins);
@@ -421,6 +425,8 @@ struct ModuleItems<'p> {
     effect_aliases: Vec<(usize, &'p EffectAliasDecl)>,
     /// [call-over] `over Key = …` part lists.
     over_parts: Vec<(usize, &'p OverPartsDecl)>,
+    /// [tag-decl] `tag Good<T>` declarations.
+    tags: Vec<(usize, &'p TagDecl)>,
     /// [mod-namespace] The dotted namespace paths declared anywhere in this
     /// module's files (`AttributeValue`, `Outer`, `Outer.Inner`). A whole-
     /// namespace import (`import mod.X`) brings every member under one of
@@ -469,6 +475,7 @@ impl<'p> ModuleItems<'p> {
                 .iter()
                 .any(|(_, a)| hit(&a.name.name, a.exported))
             || self.over_parts.iter().any(|(_, o)| hit(&o.name.name, o.exported))
+            || self.tags.iter().any(|(_, t)| hit(&t.name.name, t.exported))
     }
 
     /// The declaration's own `&'p str` for `name`, so a synthesized
@@ -509,6 +516,7 @@ impl<'p> ModuleItems<'p> {
                     .find_map(|(_, a)| hit(a.name.name.as_str()))
             })
             .or_else(|| self.over_parts.iter().find_map(|(_, o)| hit(o.name.name.as_str())))
+            .or_else(|| self.tags.iter().find_map(|(_, t)| hit(t.name.name.as_str())))
     }
 
     /// `(kind, name, file, span)` of every non-fn item, for collision
@@ -558,6 +566,9 @@ impl<'p> ModuleItems<'p> {
         for (f, o) in &self.over_parts {
             out.push((NameKind::OverParts, o.name.name.as_str(), None, *f, o.name.span));
         }
+        for (f, t) in &self.tags {
+            out.push((NameKind::Tag, t.name.name.as_str(), None, *f, t.name.span));
+        }
         out
     }
 
@@ -572,6 +583,32 @@ impl<'p> ModuleItems<'p> {
             Some("a type".to_string())
         } else if self.effects.iter().any(|(_, e)| hit(&e.name.name)) || self.effect_aliases.iter().any(|(_, a)| hit(&a.name.name)) {
             Some("an effect".to_string())
+        } else {
+            None
+        }
+    }
+
+    /// [tag-decl] The declaration of another kind that shares a name with a
+    /// tag in this module: a type, a qualifier, an effect or a part list, described for
+    /// `tag-decl:clash`. With `tag`, the other way round: a tag beside a
+    /// declaration of one of those kinds.
+    fn beside_tag(&self, name: &str, tag: bool) -> Option<String> {
+        let hit = |n: &str| n == name;
+        if tag {
+            return self.tags.iter().any(|(_, t)| hit(&t.name.name)).then(|| "a tag".to_string());
+        }
+        if self.structs.iter().any(|(_, s)| hit(&s.name.name)) {
+            Some("a struct".to_string())
+        } else if self.type_aliases.iter().chain(&self.opaque_types).any(|(_, t)| hit(&t.name.name)) {
+            Some("a type".to_string())
+        } else if self.handlers.iter().any(|(_, h)| hit(&h.name.name)) {
+            Some("a handler".to_string())
+        } else if self.qualifiers.iter().any(|(_, q)| hit(&q.name.name)) {
+            Some("a qualifier".to_string())
+        } else if self.effects.iter().any(|(_, e)| hit(&e.name.name)) || self.effect_aliases.iter().any(|(_, a)| hit(&a.name.name)) {
+            Some("an effect".to_string())
+        } else if self.over_parts.iter().any(|(_, o)| hit(&o.name.name)) {
+            Some("a part list".to_string())
         } else {
             None
         }
@@ -592,6 +629,8 @@ enum NameKind {
     FnGroup,
     /// [call-over] A named part list.
     OverParts,
+    /// [tag-decl] A declared tag.
+    Tag,
 }
 
 impl NameKind {
@@ -605,6 +644,7 @@ impl NameKind {
             NameKind::TypeAlias => "type alias",
             NameKind::OpaqueType => "type",
             NameKind::OverParts => "part list",
+            NameKind::Tag => "tag",
         }
     }
 }
@@ -866,7 +906,9 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                 Item::Type(t) => items.type_aliases.push((file_idx, t)),
                 Item::EffectAlias(a) => items.effect_aliases.push((file_idx, a)),
                 Item::OverParts(o) => items.over_parts.push((file_idx, o)),
-                _ => {}
+                Item::Tag(t) => items.tags.push((file_idx, t)),
+                // Flattened before resolution [mod-namespace].
+                Item::Namespace(_) | Item::Import(_) => {}
             }
         }
     }
@@ -935,6 +977,9 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
         for (_, o) in &items.over_parts {
             record(&o.name.name, &o.name.name, o.exported);
         }
+        for (_, t) in &items.tags {
+            record(&t.name.name, &t.name.name, t.exported);
+        }
     }
 
     let mut errors = unexpanded_iter_fns;
@@ -973,6 +1018,25 @@ fn resolve_impl<'p, M: crate::decl_id::ModuleRef>(
                         .find_map(|m| by_module.get(m).and_then(|i| i.beside_part_list(name)).map(|o| format!("{o} in module `{m}`")));
                     if let Some(other) = beside {
                         errors.push(FileDiagnostic::error(file, span, messages::mod_collision_part_list(name, &other)));
+                    }
+                }
+                // [tag-decl] A tag shares the names of types, qualifiers and
+                // effects: its own module's, and `std.core`'s, which every
+                // file sees. A type of a module beside a `std.core` tag is the
+                // same clash, reported at the type.
+                let tag_kinds = matches!(
+                    kind,
+                    NameKind::Struct | NameKind::TypeAlias | NameKind::OpaqueType | NameKind::Handler | NameKind::Qualifier | NameKind::Effect | NameKind::OverParts
+                );
+                if kind == NameKind::Tag || tag_kinds {
+                    let tag = kind != NameKind::Tag;
+                    let own = (kind == NameKind::Tag).then_some(*module);
+                    let beside = own
+                        .into_iter()
+                        .chain(core_modules.iter().copied().filter(|m| !is_core && *m != *module))
+                        .find_map(|m| by_module.get(m).and_then(|i| i.beside_tag(name, tag)).map(|o| format!("{o} in module `{m}`")));
+                    if let Some(other) = beside {
+                        errors.push(FileDiagnostic::error(file, span, messages::tag_decl_clash(kind.describe(), name, &other)));
                     }
                 }
                 if is_core {
@@ -1622,6 +1686,36 @@ impl<'e, 'p> AddCtx<'e, 'p> {
         false
     }
 
+    /// [tag-decl] Whether an import may enter `name` beside what the scope
+    /// already holds: a tag shares the names of types, qualifiers and
+    /// effects, so a tag and one of those, from two modules, clash.
+    /// Declarations of one module were reported globally.
+    fn tag_room(&mut self, kind: NameKind, name: &'p str, module: &'p ModulePath, level: Level, import_span: Option<Span>) -> bool {
+        let Some(span) = import_span else { return true };
+        let shared = |k: NameKind| {
+            matches!(
+                k,
+                NameKind::Struct | NameKind::TypeAlias | NameKind::OpaqueType | NameKind::Handler | NameKind::Qualifier | NameKind::Effect | NameKind::OverParts
+            )
+        };
+        if kind != NameKind::Tag && !shared(kind) {
+            return true;
+        }
+        let clashes = |k: NameKind| if kind == NameKind::Tag { shared(k) } else { k == NameKind::Tag };
+        let other = self
+            .provenance
+            .iter()
+            .filter(|((k, n, _), (_, m))| *n == name && clashes(*k) && **m != *module)
+            .map(|((k, _, _), (_, m))| (*k, *m))
+            .min_by_key(|(_, m)| m.to_string());
+        let Some((other_kind, other_module)) = other else { return true };
+        if level != Level::ModuleImport {
+            let other = format!("the {} from `{other_module}`", other_kind.describe());
+            self.errors.push(FileDiagnostic::error(self.file_idx, span, messages::tag_decl_clash(kind.describe(), name, &other)));
+        }
+        false
+    }
+
     /// Decides whether a non-fn entry may land in the scope
     /// [mod-collision]. Own-module declarations and explicit imports
     /// override implicit `std.core.*` visibility; an import colliding with an
@@ -1744,6 +1838,7 @@ fn check_dot_names(
             || scope.handlers.contains_key(name)
             || scope.type_aliases.contains_key(name)
             || scope.opaque_types.contains_key(name)
+            || scope.tags.contains_key(name)
     };
     let mut dotted: Vec<(&str, Span)> = Vec::new();
     for item in &ast.items {
@@ -1754,6 +1849,7 @@ fn check_dot_names(
             Item::Effect(e) => (e.name.name.as_str(), e.name.span),
             Item::Handler(h) => (h.name.name.as_str(), h.name.span),
             Item::Fn(f) => (f.name.name.as_str(), f.name.span),
+            Item::Tag(t) => (t.name.name.as_str(), t.name.span),
             _ => continue,
         };
         if name.contains('.') {
@@ -1891,7 +1987,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&s.name.name);
-            if ctx.part_list_room(NameKind::Struct, name, module, level, import_span) && ctx.admit(NameKind::Struct, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::Struct, name, module, level, import_span) && ctx.tag_room(NameKind::Struct, name, module, level, import_span) && ctx.admit(NameKind::Struct, name, module, level, import_span) {
                 ctx.shadow_core_type(scope, NameKind::Struct, name, level);
                 scope.structs.insert(name, s);
                 scope.struct_files.insert(name, *file);
@@ -1906,7 +2002,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&e.name.name);
-            if ctx.part_list_room(NameKind::Effect, name, module, level, import_span) && ctx.admit(NameKind::Effect, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::Effect, name, module, level, import_span) && ctx.tag_room(NameKind::Effect, name, module, level, import_span) && ctx.admit(NameKind::Effect, name, module, level, import_span) {
                 scope.effects.insert(name, e);
                 scope.effect_files.insert(name, *file);
                 origin(name, scope);
@@ -1955,7 +2051,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&h.name.name);
-            if ctx.admit(NameKind::Handler, name, module, level, import_span) {
+            if ctx.tag_room(NameKind::Handler, name, module, level, import_span) && ctx.admit(NameKind::Handler, name, module, level, import_span) {
                 scope.handlers.insert(name, h);
                 origin(name, scope);
                 def_site(name, *file, h.name.span, scope);
@@ -1969,7 +2065,7 @@ fn add_items<'p>(
             }
             let name = visible_as(&q.name.name);
             let subject = crate::refine::of_base(&q.of, &q.generics);
-            if ctx.admit_subject(
+            if ctx.tag_room(NameKind::Qualifier, name, module, level, import_span) && ctx.admit_subject(
                 NameKind::Qualifier,
                 name,
                 subject.clone(),
@@ -2002,7 +2098,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&t.name.name);
-            if ctx.part_list_room(NameKind::TypeAlias, name, module, level, import_span) && ctx.admit(NameKind::TypeAlias, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::TypeAlias, name, module, level, import_span) && ctx.tag_room(NameKind::TypeAlias, name, module, level, import_span) && ctx.admit(NameKind::TypeAlias, name, module, level, import_span) {
                 ctx.shadow_core_type(scope, NameKind::TypeAlias, name, level);
                 scope.type_aliases.insert(name, t);
                 origin(name, scope);
@@ -2016,7 +2112,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&t.name.name);
-            if ctx.part_list_room(NameKind::OpaqueType, name, module, level, import_span) && ctx.admit(NameKind::OpaqueType, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::OpaqueType, name, module, level, import_span) && ctx.tag_room(NameKind::OpaqueType, name, module, level, import_span) && ctx.admit(NameKind::OpaqueType, name, module, level, import_span) {
                 ctx.shadow_core_type(scope, NameKind::OpaqueType, name, level);
                 scope.opaque_types.insert(name, t);
                 scope.opaque_type_files.insert(name, *file);
@@ -2033,7 +2129,7 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&a.name.name);
-            if ctx.part_list_room(NameKind::Effect, name, module, level, import_span) && ctx.admit(NameKind::Effect, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::Effect, name, module, level, import_span) && ctx.tag_room(NameKind::Effect, name, module, level, import_span) && ctx.admit(NameKind::Effect, name, module, level, import_span) {
                 scope.effect_aliases.insert(name, (a, *file));
                 origin(name, scope);
                 def_site(name, *file, a.name.span, scope);
@@ -2047,10 +2143,25 @@ fn add_items<'p>(
                 continue;
             }
             let name = visible_as(&o.name.name);
-            if ctx.part_list_room(NameKind::OverParts, name, module, level, import_span) && ctx.admit(NameKind::OverParts, name, module, level, import_span) {
+            if ctx.part_list_room(NameKind::OverParts, name, module, level, import_span) && ctx.tag_room(NameKind::OverParts, name, module, level, import_span) && ctx.admit(NameKind::OverParts, name, module, level, import_span) {
                 scope.over_parts.insert(name, (o, *file));
                 origin(name, scope);
                 def_site(name, *file, o.name.span, scope);
+            }
+        }
+    }
+    // [tag-decl] A tag, visible by declaration, import and `std.core.*` as a
+    // type is.
+    for (file, t) in &items.tags {
+        if want(&t.name.name) {
+            if !visible(t.exported) {
+                continue;
+            }
+            let name = visible_as(&t.name.name);
+            if ctx.tag_room(NameKind::Tag, name, module, level, import_span) && ctx.admit(NameKind::Tag, name, module, level, import_span) {
+                scope.tags.insert(name, t);
+                origin(name, scope);
+                def_site(name, *file, t.name.span, scope);
             }
         }
     }
@@ -2407,6 +2518,9 @@ fn add_namespace_items<'p>(
     for (_, q) in &items.qualifiers {
         consider(q.name.name.as_str(), &mut members);
     }
+    for (_, t) in &items.tags {
+        consider(t.name.name.as_str(), &mut members);
+    }
     for (_, _, f) in &items.fns {
         consider(f.name.name.as_str(), &mut members);
     }
@@ -2679,6 +2793,8 @@ pub fn qual_ref_keys<'p>(
                 Item::Qualifier(q) => q.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Fns(g) => g.fns.iter().for_each(|f| keys.fn_decl(f)),
                 Item::Refn(r) => keys.refn(r),
+                // [tag-decl] A tag has no fns.
+                Item::Tag(_) => {}
                 _ => {}
             }
             // A qualifier's or a type's refinements, written in its body.
@@ -2686,6 +2802,7 @@ pub fn qual_ref_keys<'p>(
                 Item::Qualifier(q) => &q.refns,
                 Item::Struct(st) => &st.refns,
                 Item::Type(t) => &t.refns,
+                Item::Tag(_) => &[],
                 _ => &[],
             };
             refns.iter().for_each(|r| keys.refn(r));

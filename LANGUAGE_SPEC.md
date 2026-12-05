@@ -503,6 +503,49 @@ Conventions:
     (`CoerceSite::InferredLocal`) and fails to compile the same way.
   * The conversion is `ConvertStep::Collapse` with an arm map in runtime
     arms [ir-coerce].
+* [tag-decl] **`tag Good<T>` declares a tag**, `tag Timeout` one with no
+  payload (user decision 2026-12, the declared-tags plan): a name for a
+  union arm's role. A tag declares type parameters or none, may be
+  `export`ed and documented (a compiler-known one carries
+  `@compilerknown` [doc-compilerknown]), and has no body.
+  * **`tag` is contextual**: a declaration word only at the start of an
+    item and before a name, so a field `tag: Str`, a local `tag` and `fn
+    tag(..)` keep the name.
+  * **One namespace with types, qualifiers and effects**: a tag and a
+    struct, type, handler, qualifier, effect, effect alias or part list of
+    one name, declared in one module, visible from `std.core`, or imported
+    beside each other, are `tag-decl:clash`. A tag is visible as a type is
+    (declared, imported by name or with its module, `std.core.*`).
+  * **Built so far** (the declared-tags plan, package 5): the declaration
+    parses, prints, resolves, hovers, completes and is documented by
+    `salvo docs`; it has no meaning in types yet, so an application, and a
+    tag written in a type, are refused [tag-application].
+  * **Open (provisional, for the user):** what a tag with two or more type
+    parameters carries (`tag Pair<A, B>` is accepted), and whether a tag may
+    be declared inside a `namespace` (it is accepted, as `X.Good`, which the
+    prefix form cannot write).
+* [tag-application] **`Good x` applies a tag to the next postfix
+  expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
+  x.y` the field read, `Good Bad x` is `Good (Bad x)`, and `Good x + 1` is
+  `(Good x) + 1`. `Good(x)` is the same application, and a payload-less tag
+  is a value written by its name (`Timeout`).
+  * **What is a payload** (provisional, the parser's reading of "the next
+    postfix expression", for the user to confirm): a name, a literal or a
+    further tag on the tag's line. A `(` after the tag is the call form, a `{` a qualified struct
+    literal (`Good P { .. }`), and a run of capitalized names before a `(`
+    a type-named call (`Mut List(1, 2)`), as before; a word that continues
+    an expression (`over`, `by`, `replyto`, `on`) or an operator is not a
+    payload, so `Timeout - 1` is a subtraction. `f Good x` is two
+    expressions on one line, not a call. The parser cannot tell a tag from
+    a qualifier, so `Good List(1, 2)` is read as the type-named call
+    `Good_List` and `Good P { .. }` as a qualified struct literal; the
+    checker refuses both as applications of `Good`.
+  * **Refused until tags mean something** (transitional, the declared-tags
+    plan packages 5 to 6a-i): every application, the call form and a
+    payload-less value included, is `tag-application:not-yet`, once for a
+    nested one, and so is a tag written in a type (`Good Int`); a name
+    before a payload that no `tag` declares (`Mut x`) is
+    `tag-application:not-a-tag`.
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a

@@ -1620,6 +1620,15 @@ impl<'n> Printer<'n> {
                 self.struct_decl(s, strip, &fns)
             }
             Item::Qualifier(q) => self.qualifier(q, strip),
+            Item::Tag(t) => {
+                self.docs(&t.docs, t.span);
+                if t.exported {
+                    self.push("export ");
+                }
+                self.push("tag ");
+                self.decl_name(&t.name, strip);
+                self.generics(&t.generics, &[], &[], &[]);
+            }
             Item::Effect(e) => self.effect(e, strip),
             Item::Handler(h) => self.handler(h, strip),
             Item::Fns(g) => self.fns_group(g, strip),
@@ -3347,7 +3356,7 @@ impl<'n> Printer<'n> {
             },
             Expr::Elvis { .. } => ELVIS,
             Expr::When { origin: Some(WhenOrigin::Pick), .. } if self.reading == Reading::Source => ELVIS,
-            Expr::Unary { .. } | Expr::Spread { .. } => PREFIX,
+            Expr::Unary { .. } | Expr::Spread { .. } | Expr::Tag { .. } => PREFIX,
             Expr::IncDec { prefix: true, .. } => PREFIX,
             Expr::Int { value, .. } if *value < 0 => PREFIX,
             Expr::Float { value, .. } if *value < 0.0 => PREFIX,
@@ -3672,6 +3681,16 @@ impl<'n> Printer<'n> {
                 self.expr(subject, 1);
                 self.push(" ::");
                 self.retype(retype);
+            }
+            // [tag-application] `Good x`: the payload is a postfix expression,
+            // so anything looser is parenthesized (and reads back as the call
+            // `Good(..)`, which means the same).
+            Expr::Tag { tag, payload, .. } => {
+                self.ident(tag);
+                self.push(" ");
+                // A nested tag reads back bare: `Good Bad x`.
+                let level = if matches!(**payload, Expr::Tag { .. }) { PREFIX } else { POSTFIX };
+                self.expr(payload, level);
             }
             Expr::SafeNav { base, access, .. } => {
                 self.expr(base, POSTFIX);
@@ -4758,7 +4777,7 @@ impl Top<'_> {
         let no_fns = |name: &str| attached.get(name).is_none_or(|v| v.is_empty());
         match item {
             Item::Import(_) => true,
-            Item::EffectAlias(_) | Item::OverParts(_) | Item::Rename(_) | Item::Refn(_) => true,
+            Item::EffectAlias(_) | Item::OverParts(_) | Item::Rename(_) | Item::Refn(_) | Item::Tag(_) => true,
             Item::Type(t) => t.fns.is_empty() && t.refns.is_empty() && no_fns(&t.name.name),
             Item::Struct(st) => {
                 st.message_arm.is_none() && st.fields.is_empty() && st.fns.is_empty() && st.refns.is_empty() && no_fns(&st.name.name)
@@ -4855,6 +4874,7 @@ fn item_name(item: &Item) -> Option<&str> {
         Item::Type(t) => &t.name.name,
         Item::Struct(s) => &s.name.name,
         Item::Qualifier(q) => &q.name.name,
+        Item::Tag(t) => &t.name.name,
         Item::Effect(e) => &e.name.name,
         Item::Handler(h) => &h.name.name,
         Item::Fns(g) => &g.name.name,

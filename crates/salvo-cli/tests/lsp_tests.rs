@@ -5680,6 +5680,42 @@ fn padded(u: Int | Str) -> Str {
     assert_eq!(refs[0]["range"]["start"]["line"], json!(3), "{refs:?}");
 }
 
+/// [tag-decl] [lsp-definition] [lsp-completion] A tag's name hovers with
+/// its declaration, at the declaration and at an application, and completes
+/// as an enum member.
+#[test]
+fn a_tag_hovers_and_completes() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_tags");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut lsp = start(&root);
+    let uri = format!("file://{}", root.join("main.sv").display());
+    // Line numbers matter below; keep this source in sync with them.
+    let text = "\
+// Says a value is good.
+tag Good<T>
+fn main() [] -> None {
+    let x = 1
+    let _a = Good x
+}
+";
+    set_text(&mut lsp, &uri, 1, text);
+    let value = hover(&mut lsp, 2, &uri, 1, 5);
+    assert!(value.contains("tag Good<T>") && value.contains("Says a value is good."), "unexpected hover: {value}");
+    let value = hover(&mut lsp, 3, &uri, 4, 14);
+    assert!(value.contains("tag Good<T>"), "unexpected hover at an application: {value}");
+    send(
+        &mut lsp.stdin,
+        json!({
+            "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 4, "character": 14}}
+        }),
+    );
+    let response = expect_response(&lsp.rx, 9);
+    let items = response["result"].as_array().unwrap_or_else(|| panic!("no completion list: {response}"));
+    assert!(items.iter().any(|i| i["label"] == json!("Good") && i["kind"] == json!(20)), "no `Good` tag in {items:?}");
+}
+
 /// [call-over] [lsp-definition] [lsp-rename] A named part list's name, in a
 /// clause and in another list: hovering shows the declaration, and renaming
 /// it from a use renames the declaration and every use.

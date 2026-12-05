@@ -3150,6 +3150,7 @@ fn sig_node_index<'p>(program: &'p Program, resolution: &Resolution, index: &Wri
                 Item::Handler(h) => fns.extend(h.fns.iter().chain(h.init.iter())),
                 Item::Qualifier(q) => fns.extend(q.fns.iter()),
                 Item::Fns(g) => fns.extend(g.fns.iter()),
+                Item::Tag(_) => {}
                 _ => {}
             }
         }
@@ -5430,6 +5431,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     self.generics = saved;
                 }
+                Item::Tag(_) => {}
                 _ => {}
             }
         }
@@ -6988,6 +6990,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Item::Effect(e) => e.fns.iter().filter(|f| !(e.is_actor && f.is_send)).collect(),
                     Item::Fns(g) => g.fns.iter().collect(),
                     Item::Qualifier(q) => q.fns.iter().collect(),
+                    Item::Tag(_) => Vec::new(),
                     _ => Vec::new(),
                 };
                 for f in fns {
@@ -7276,6 +7279,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.in_comptime_decl = false;
                     self.generics = saved;
                 }
+                // [tag-decl] Accepted, with no meaning yet.
+                Item::Tag(_) => {}
                 _ => {}
             }
         }
@@ -15787,6 +15792,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ty::Unknown;
         }
         //
+        // [tag-application] A payload-less tag is a value of its own.
+        if self.scope.tags.contains_key(id.name.as_str()) {
+            self.record_def_ref(id.span, &id.name);
+            self.error(id.span, messages::tag_application_not_yet(&id.name));
+            return Ty::Unknown;
+        }
         // A name that *is* declared, but as something that is not a
         // value, says so instead — the same courtesy the effect and
         // handler rules already extend [effect-not-a-type].
@@ -16816,6 +16827,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Index { base, .. } => Self::provenance(base, out),
             // [qual-retype] A re-typed read is the place it re-types.
             Expr::Retype { subject, .. } => Self::provenance(subject, out),
+            // [tag-application] A new value, as a call's result is.
+            Expr::Tag { .. } => {}
             e if e.presence_unwrapped().is_some() => Self::provenance(e.presence_unwrapped().unwrap(), out),
             _ => {}
         }
@@ -24397,6 +24410,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::Binary { .. }
             | Expr::Is { .. }
             | Expr::Retype { .. }
+            | Expr::Tag { .. }
             | Expr::IncDec { .. }
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
@@ -24506,6 +24520,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::Binary { .. }
             | Expr::Is { .. }
             | Expr::Retype { .. }
+            | Expr::Tag { .. }
             | Expr::IncDec { .. }
             | Expr::Spread { .. }
             | Expr::Scoped { .. }
@@ -28657,6 +28672,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !expect_qual && meaning.group.is_some() {
             return;
         }
+        // [tag-application] A tag written where a qualifier or a type goes
+        // (`Good Int`, `Good P { .. }`): tags mean nothing yet.
+        if let Some(t) = meaning.tag {
+            let tag = t.name.name.clone();
+            self.record_def_ref(r.name.span, name);
+            self.error(r.span, messages::tag_application_not_yet(&tag));
+            return;
+        }
         let what = if expect_qual { "qualifier" } else { "type" };
         // A name that exists in the *other* namespace is a position
         // mistake, not a missing declaration: say so instead of
@@ -30433,6 +30456,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 Item::EffectAlias(a) => visit(&a.docs, &a.name, Owner::Other),
                 Item::OverParts(o) => visit(&o.docs, &o.name, Owner::Other),
+                Item::Tag(t) => visit(&t.docs, &t.name, Owner::Other),
                 Item::Refn(r) => visit(&r.docs, &r.name, Owner::Fn(&r.params, false)),
                 _ => {}
             }
@@ -30475,6 +30499,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::Handler(h) => h.fns.iter().for_each(&mut visit),
                 Item::Qualifier(q) => q.fns.iter().for_each(&mut visit),
                 Item::Fns(p) => p.fns.iter().for_each(&mut visit),
+                Item::Tag(_) => {}
                 _ => {}
             }
         }
@@ -31276,7 +31301,8 @@ fn collect_binder_arg_sites<'p>(
             | Expr::IncDec { operand: base, .. }
             | Expr::Spread { operand: base, .. }
             | Expr::Is { subject: base, .. }
-            | Expr::Retype { subject: base, .. } => expr(base, name, out),
+            | Expr::Retype { subject: base, .. }
+            | Expr::Tag { payload: base, .. } => expr(base, name, out),
             Expr::Binary { lhs, rhs, .. } => {
                 expr(lhs, name, out);
                 expr(rhs, name, out);
@@ -31625,7 +31651,7 @@ fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
         }
         Expr::Unary { operand, .. }
         | Expr::Spread { operand, .. } => collect_assigned_expr(operand, out),
-        Expr::Is { subject, .. } | Expr::Retype { subject, .. } => {
+        Expr::Is { subject, .. } | Expr::Retype { subject, .. } | Expr::Tag { payload: subject, .. } => {
             collect_assigned_expr(subject, out)
         }
         // Leaves: no sub-expression, so nothing can be assigned inside.
@@ -31732,7 +31758,7 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
         | Expr::IncDec { operand, .. }
         | Expr::Spread { operand, .. } => expr_mentions(operand, name),
         Expr::Binary { lhs, rhs, .. } => expr_mentions(lhs, name) || expr_mentions(rhs, name),
-        Expr::Is { subject, .. } | Expr::Retype { subject, .. } => expr_mentions(subject, name),
+        Expr::Is { subject, .. } | Expr::Retype { subject, .. } | Expr::Tag { payload: subject, .. } => expr_mentions(subject, name),
         Expr::If {
             branches,
             else_block,
@@ -32047,6 +32073,29 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// ::`) converts it to `expected`, and is typed as the subject so a call
     /// ranks it by the subject's own type and converts it at the selected
     /// pairing.
+    /// [tag-application] `Good x`: the payload is checked, and the
+    /// application refused until tags mean something (once, for a nested
+    /// `Good Bad x`).
+    fn check_tag_application(&mut self, tag: &Ident, payload: &'p Expr, span: Span) -> Ty {
+        let mut tags = vec![tag];
+        let mut payload = payload;
+        while let Expr::Tag { tag, payload: inner, .. } = payload {
+            tags.push(tag);
+            payload = inner;
+        }
+        self.check_expr(payload, None);
+        match tags.iter().find(|t| !self.scope.tags.contains_key(t.name.as_str())) {
+            Some(t) => self.error(t.span, messages::tag_application_not_a_tag(&t.name)),
+            None => {
+                for t in &tags {
+                    self.record_def_ref(t.span, &t.name);
+                }
+                self.error(span, messages::tag_application_not_yet(&tag.name));
+            }
+        }
+        Ty::Unknown
+    }
+
     fn check_retype_expr(&mut self, subject: &'p Expr, retype: &'p Retype, span: Span, expected: Option<&Ty>) -> Ty {
         let key = self.key(span);
         let bare = matches!(retype.kind, RetypeKind::Expected);
@@ -34582,6 +34631,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::named("Bool")
             }
             Expr::Retype { subject, retype, span } => self.check_retype_expr(subject, retype, *span, expected),
+            Expr::Tag { tag, payload, span } => self.check_tag_application(tag, payload, *span),
             // [when-lowered] Lowered to a `when` after parsing.
             Expr::SafeNav { span, .. } => {
                 self.error(*span, messages::op_safe_nav_not_lowered());
@@ -47169,6 +47219,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // render (Rust emits `Name()` for a struct with no such
                 // constructor, `E0423`).
                 self.error(name_span, messages::handler_not_value_called(&name));
+                return Ty::Unknown;
+            }
+            // [tag-application] `Good(x)` is `Good x`. A type-named call whose
+            // run starts with a tag (`Good List(1, 2)`, joined to `Good_List`
+            // by the parser) is a tag application too.
+            let tag = self.scope.tags.keys().copied().filter(|t| name == *t || name.strip_prefix(*t).is_some_and(|rest| rest.starts_with('_'))).max_by_key(|t| t.len());
+            if let Some(tag) = tag {
+                if tag == name {
+                    self.record_def_ref(name_span, name);
+                }
+                self.error(span, messages::tag_application_not_yet(tag));
                 return Ty::Unknown;
             }
             // Nothing declares this name [call-resolve]. Reaching a target

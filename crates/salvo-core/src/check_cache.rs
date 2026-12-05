@@ -1008,6 +1008,8 @@ pub(crate) fn interface_of(content: &str, module: &Module) -> (Vec<(u32, u32)>, 
             Item::Type(t) => t.fns.iter().for_each(&mut push),
             Item::Handler(h) => h.fns.iter().for_each(&mut push),
             Item::Qualifier(q) => q.fns.iter().for_each(&mut push),
+            // [tag-decl] No bodies: all interface.
+            Item::Tag(_) => {}
             _ => {}
         }
     }
@@ -1333,6 +1335,7 @@ pub(crate) fn walk_item<V: Visitor>(c: &mut V, it: &Item) {
         Item::Handler(d) => (&d.generics, &[]),
         Item::Fns(d) => (&d.generics, &[]),
         Item::Rename(d) => (&d.generics, &[]),
+        Item::Tag(d) => (&d.generics, &[]),
         _ => (&[], &[]),
     };
     c.enter_generics(generics, canbe_list);
@@ -1464,6 +1467,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
                 refn(c, r);
             }
         }
+        Item::Tag(ast::TagDecl { docs: _, exported: _, name: _, generics: _, span: _ }) => {}
         Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, generic_not_canbe, prereqs, fns, span: _ }) => {
             canbe(c, generic_not_canbe);
             for r in prereqs {

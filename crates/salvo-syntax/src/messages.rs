@@ -2305,6 +2305,13 @@ messages! {
         "the part list `{name}` has the name of {other}: a part list shares the names of types \
          and effects, so rename one of them (or import it with `as`)"
     );
+    /// [tag-decl] A tag with the name of a type, qualifier or effect visible
+    /// beside it, or such a declaration beside a tag (`what` is the one
+    /// reported, `other` says which and whose).
+    tag_decl_clash = "tag-decl:clash" (what: &str, name: &str, other: &str) => format!(
+        "the {what} `{name}` has the name of {other}: a tag shares the names of types, qualifiers \
+         and effects, so rename one of them"
+    );
     /// An imported name that conflicts with a declaration (`existing` `None`) or another import.
     mod_collision_import_conflict = "mod-collision:import-conflict" (kind: &str, name: &str, module: &dyn std::fmt::Display, existing: Option<&dyn std::fmt::Display>) => format!(
         "{kind} `{name}` (imported from `{module}`) conflicts with {}; rename it with `as`",
@@ -5554,6 +5561,18 @@ messages! {
     qual_retype_no_expected = "qual-retype:no-expected" () =>
         "nothing here says which type `::` converts to: write the type (`x :: Int | Str`), or \
          use the bare `x ::` where a type is expected (an argument, a typed `let`, a return)";
+    /// [tag-application] A tag applied to a value (`Good x`, `Good(x)`,
+    /// `Good List(1)`, `Good P { .. }`, a payload-less `Timeout`) or written in
+    /// a type (`Good Int`): declared tags do not mean anything yet.
+    tag_application_not_yet = "tag-application:not-yet" (tag: &str) => format!(
+        "`{tag}` is a tag, and tags cannot be used yet: a tag may be declared, but not applied to \
+         a value or written in a type"
+    );
+    /// [tag-application] A name written before a value as a tag is
+    /// applied (`Mut x`) that no `tag` declaration in scope has.
+    tag_application_not_a_tag = "tag-application:not-a-tag" (name: &str) => format!(
+        "`{name}` is not a tag, so it cannot be applied to the value after it"
+    );
     /// A re-typing to a bare type variable.
     qual_retype_type_variable_target = "qual-retype:type-variable-target" (to: &dyn std::fmt::Display) => format!(
         "`::` cannot convert to `{to}`: a type variable says nothing of the arms it holds; \

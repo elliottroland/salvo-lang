@@ -201,6 +201,7 @@ fn declared_names(module: &salvo_syntax::ast::Module) -> HashSet<NodeKey> {
                 Item::Fns(g) => &g.name,
                 Item::EffectAlias(a) => &a.name,
                 Item::OverParts(o) => &o.name,
+                Item::Tag(t) => &t.name,
                 Item::Namespace(n) => {
                     items(&n.items, out);
                     continue;
@@ -256,6 +257,9 @@ fn type_decls(program: &Program, resolution: &Resolution<'_>, symbols: &Symbols<
     if let Some((o, _)) = m.over_parts {
         out.push(decl(&o.name, None));
     }
+    if let Some(t) = m.tag {
+        out.push(decl(&t.name, None));
+    }
     out
 }
 
@@ -268,6 +272,15 @@ fn value_decls(
     m: &Meaning<'_>,
     available: &[(&salvo_syntax::ast::EffectDecl, &salvo_syntax::ast::FnDecl)],
 ) -> Vec<Decl> {
+    // [tag-decl] A tag's name, written as a value (`Good x`, `Timeout`).
+    if let Some(t) = m.tag {
+        let file = resolution.decls.file_of(t.name.span);
+        return vec![Decl {
+            name: t.name.name.clone(),
+            module: file.map(|f| program.files[f].module.to_string()).unwrap_or_default(),
+            bare: file.is_some_and(|f| program.files[f].is_std),
+        }];
+    }
     if let Some(h) = m.handler {
         let file = resolution.decls.file_of(h.name.span);
         let keyed = symbols.key_of(h).is_some_and(crate::typekey::is_keyed);

@@ -305,6 +305,7 @@ fn claim_only_names(program: &Program) -> HashSet<(&ModulePath, &str)> {
                 Item::Fn(d) => d.name.name.as_str(),
                 Item::EffectAlias(d) => d.name.name.as_str(),
                 Item::OverParts(d) => d.name.name.as_str(),
+                Item::Tag(d) => d.name.name.as_str(),
                 _ => continue,
             };
             let claim = matches!(item, Item::Qualifier(q) if matches!(&q.of, Type::Named { qualifiers, base }
@@ -348,6 +349,8 @@ pub fn used_names(module: &Module) -> HashSet<&str> {
     let mut used = HashSet::new();
     for item in &module.items {
         match item {
+            // [tag-decl] A tag mentions nothing but its type parameters.
+            Item::Tag(_) => {}
             Item::Fn(f) => fn_names(f, &mut used),
             // [fn-rename] The renamed function's name and its parameter types
             // are mentioned, so whatever module declares them is reached
@@ -717,6 +720,11 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
         Expr::Retype { subject, retype, .. } => {
             expr_names(subject, used);
             retype_names(retype, used);
+        }
+        // [tag-application] The tag's name, and the payload's.
+        Expr::Tag { tag, payload, .. } => {
+            used.insert(&tag.name);
+            expr_names(payload, used);
         }
         Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => {
             expr_names(base, used)

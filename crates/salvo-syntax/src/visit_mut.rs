@@ -704,6 +704,11 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             walk_expr(v, subject);
             walk_retype(v, retype);
         }
+        Expr::Tag { tag, payload, span } => {
+            v.visit_span(span);
+            v.visit_ident(tag);
+            walk_expr(v, payload);
+        }
         Expr::SafeNav { base, access, span } => {
             v.visit_span(span);
             walk_expr(v, base);

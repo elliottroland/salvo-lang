@@ -1020,7 +1020,7 @@ impl Rewrite {
                 self.expr(lhs);
                 self.expr(rhs);
             }
-            Expr::Is { subject, .. } | Expr::Retype { subject, .. } => self.expr(subject),
+            Expr::Is { subject, .. } | Expr::Retype { subject, .. } | Expr::Tag { payload: subject, .. } => self.expr(subject),
             Expr::If {
                 branches,
                 else_block,
@@ -1396,7 +1396,8 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
             | Expr::IncDec { operand: base, .. }
             | Expr::Spread { operand: base, .. }
             | Expr::Unary { operand: base, .. }
-            | Expr::Retype { subject: base, .. } => walk_expr(base, reserved, out),
+            | Expr::Retype { subject: base, .. }
+            | Expr::Tag { payload: base, .. } => walk_expr(base, reserved, out),
             Expr::SafeNav { base, access, .. } => {
                 walk_expr(base, reserved, out);
                 if let SafeAccess::Call { args, named, .. } = access {
@@ -1729,6 +1730,11 @@ fn prefix_item_name(
             q.name.name = under(&q.name.name);
             q.exported = q.exported || force_export;
             Some(Item::Qualifier(q))
+        }
+        Item::Tag(mut t) => {
+            t.name.name = under(&t.name.name);
+            t.exported = t.exported || force_export;
+            Some(Item::Tag(t))
         }
         Item::Effect(mut e) => {
             e.name.name = under(&e.name.name);

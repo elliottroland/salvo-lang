@@ -1514,6 +1514,7 @@ impl Server<'_> {
             DeclAt::Handler(h) => Some(h.name.name.clone()),
             DeclAt::Type(t) => Some(t.name.name.clone()),
             DeclAt::OverParts(o) => Some(o.name.name.clone()),
+            DeclAt::Tag(t) => Some(t.name.name.clone()),
         };
         // [lsp-hover-ref-name] A reference hover must land on a declaration
         // whose name is the token under the cursor. A built-in auto-qualifier
@@ -1624,6 +1625,10 @@ impl Server<'_> {
             DeclAt::OverParts(o) => {
                 let scope = scope(Vec::new());
                 (over_parts_signature(o), docs::render(&o.docs, &scope), None)
+            }
+            DeclAt::Tag(t) => {
+                let scope = scope(Vec::new());
+                (tag_signature(t), docs::render(&t.docs, &scope), None)
             }
             // A field: its own declaration line, who declares it, its docs
             // [doc-struct-fields], and — when its type is a struct — that
@@ -1786,6 +1791,7 @@ impl Server<'_> {
                     DeclAt::Handler(h) => handler_signature(h),
                     DeclAt::Type(t) => type_signature(t),
                     DeclAt::OverParts(o) => over_parts_signature(o),
+                    DeclAt::Tag(t) => tag_signature(t),
                 }
             };
             let module = analysis
@@ -2568,6 +2574,7 @@ impl Server<'_> {
                     TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
                     TypeKind::Type => CompletionItemKind::CLASS,
                     TypeKind::Parts => CompletionItemKind::ENUM,
+                    TypeKind::Tag => CompletionItemKind::ENUM_MEMBER,
                 };
                 items.push(CompletionItem {
                     label: name.clone(),
@@ -3202,6 +3209,7 @@ fn import_completions(analysis: &Analysis, written: &str) -> Vec<CompletionItem>
                     Item::Handler(h) if h.exported => (h.name.name.clone(), CompletionItemKind::CLASS),
                     Item::Type(t) if t.exported => (t.name.name.clone(), CompletionItemKind::CLASS),
                     Item::Qualifier(q) if q.exported => (q.name.name.clone(), CompletionItemKind::TYPE_PARAMETER),
+                    Item::Tag(t) if t.exported => (t.name.name.clone(), CompletionItemKind::ENUM_MEMBER),
                     _ => continue,
                 };
                 if !name.starts_with("__") && seen.insert(format!("i:{name}")) {
@@ -3437,6 +3445,7 @@ fn doc_ref_completions(analysis: &Analysis, view_file: usize, cursor: u32) -> Ve
                 TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
                 TypeKind::Type => CompletionItemKind::CLASS,
                 TypeKind::Parts => CompletionItemKind::ENUM,
+                TypeKind::Tag => CompletionItemKind::ENUM_MEMBER,
             };
             out.push(CompletionItem {
                 label: name.clone(),
@@ -3562,6 +3571,7 @@ fn type_kind_item(kind: crate::analysis::TypeKind) -> CompletionItemKind {
         TypeKind::Qualifier => CompletionItemKind::TYPE_PARAMETER,
         TypeKind::Type => CompletionItemKind::CLASS,
         TypeKind::Parts => CompletionItemKind::ENUM,
+        TypeKind::Tag => CompletionItemKind::ENUM_MEMBER,
     }
 }
 
@@ -4009,6 +4019,8 @@ enum DeclAt<'a> {
     Fns(&'a salvo_syntax::ast::FnsDecl),
     /// [call-over] A named part list, `over Key = Json | *`.
     OverParts(&'a salvo_syntax::ast::OverPartsDecl),
+    /// [tag-decl] A declared tag, `tag Good<T>`.
+    Tag(&'a salvo_syntax::ast::TagDecl),
     /// A struct field, handler state field, or qualifier field override.
     Field {
         owner: String,
@@ -4059,6 +4071,7 @@ fn own_names(item: &Item) -> Vec<(String, Span)> {
                 .chain(h.fns.iter().map(|f| (f.name.name.as_str(), f.name.span)))
                 .collect(),
         ),
+        Item::Tag(_) => Vec::new(),
         _ => Vec::new(),
     }
 }
@@ -4144,6 +4157,11 @@ fn decl_at<'a>(items: &'a [Item], hit: &dyn Fn(Span) -> bool) -> Option<DeclAt<'
                     return Some(DeclAt::OverParts(o));
                 }
             }
+            Item::Tag(t) => {
+                if hit(t.name.span) {
+                    return Some(DeclAt::Tag(t));
+                }
+            }
             Item::Fns(g) => {
                 if hit(g.name.span) {
                     return Some(DeclAt::Fns(g));
@@ -4174,10 +4192,21 @@ fn decl_name_span_at(items: &[Item], hit: &dyn Fn(Span) -> bool) -> Option<Span>
         DeclAt::Handler(h) => h.name.span,
         DeclAt::Type(t) => t.name.span,
         DeclAt::OverParts(o) => o.name.span,
+        DeclAt::Tag(t) => t.name.span,
         DeclAt::Fns(g) => g.name.span,
         DeclAt::Field { decl, .. } => decl.name.span,
         DeclAt::Member { decl, .. } => decl.name.span,
     })
+}
+
+/// [tag-decl] A tag as hover shows it: `tag Good<T>`.
+pub(crate) fn tag_signature(t: &salvo_syntax::ast::TagDecl) -> String {
+    let generics: Vec<&str> = t.generics.iter().map(|g| g.name.as_str()).collect();
+    if generics.is_empty() {
+        format!("tag {}", t.name.name)
+    } else {
+        format!("tag {}<{}>", t.name.name, generics.join(", "))
+    }
 }
 
 /// [call-over] A part list as hover shows it: `over Key = Json | *`.

@@ -424,6 +424,8 @@ impl<'p> Walk<'_, '_, 'p> {
             }
             // [qual-retype] The subject's value, re-typed.
             Expr::Retype { subject, .. } => self.lends_of_expr(subject),
+            // [tag-application] The payload's value, tagged.
+            Expr::Tag { payload, .. } => self.lends_of_expr(payload),
             // [actor-spawn-expr] [actor-replyto] [actor-waitfor] None of the
             // three yields a view: an `Eff` and a `Reply` are owned tokens,
             // and a `waitfor` yields a value another actor sent — nothing
