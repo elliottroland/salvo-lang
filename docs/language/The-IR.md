@@ -465,36 +465,10 @@ return branch#4 cond#0 true {
 }
 ```
 
-An operator or `?.` link that no one function takes a union argument whole
-for runs on each arm of it (see
-[Unions](Unions.md#calling-a-function-with-a-union)): a switch with one arm
-per arm of the argument, each narrowing it to its arm
-and calling that arm's overload, with the plain `arm` reason. A `?.` link
-over several kept arms is that switch inside the kept arm; `ab?.f()` over
-an `A | B | None`:
-
-```text
-value switch#1 read __nav1_ {
-  arm#0 (arms [0, 1]) {
-    value switch#3 read __nav1_ {
-      arm#0 (arm 0) {
-        narrow#4[switch#3.arm#0] __nav1~1: A@main = __nav1_
-        value make_union[Int | Str]#0(call f(A)@main(read __nav1~1))
-      }
-      arm#1 (arm 1) {
-        narrow#5[switch#3.arm#1] __nav1~2: B@main = __nav1_
-        value make_union[Int | Str]#1(call f(B)@main(read __nav1~2))
-      }
-      arm#2 (else) {
-        unreachable("unhandled union arm") at main:13:12
-      }
-    }
-  }
-  arm#1 (else) {
-    value none[None]
-  }
-}
-```
+A `?.` link over several kept arms is the ordinary call or field read on the kept union inside the
+kept arm: a function that takes the kept arms whole is called once, and no switch splits them. A call
+carved with `over` ([Unions](Unions.md#calling-a-function-with-a-union)) is a chain of branches, one
+per part, each narrowing the argument to its part.
 
 ### Blocks in value position
 

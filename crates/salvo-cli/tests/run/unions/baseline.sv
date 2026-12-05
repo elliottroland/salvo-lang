@@ -3,8 +3,9 @@
 // that moves one rewrites it (the re-wrap and the claim arm are corrected).
 
 //--- every_kind_of_automatic_dispatch_runs
-// [call-union-arms] [op-safe-nav] [expr-safe-pipe] [interp-to-str] A call, a
-// field read, an operator, a `?.` and a `?>` link, an interpolated union, an
+// [call-union-arms] [op-safe-nav] [expr-safe-pipe] [interp-to-str] A call
+// carved with `over`, a field read and an operator narrowed with `when`, a
+// `?.` and a `?>` link taking the kept arms whole, an interpolated union, an
 // implicit fill, and an interpolation and a `println` of a union whose arms
 // one `to_str(Int)` takes, each run arm by arm.
 struct A { x: Int }
@@ -12,8 +13,12 @@ struct B { x: Int }
 
 fn f(a: A) -> Int { return 1 }
 fn f(b: B) -> Int { return 2 }
-fn shout(a: A) -> Str { return "a" }
-fn shout(b: B) -> Str { return "b" }
+fn shouted(v: A | B) -> Str {
+    return when v {
+        is A { "a" }
+        is B { "b" }
+    }
+}
 fn show(a: A) -> Str { return "A" }
 fn show(b: B) -> Str { return "B" }
 fn show(n: Int) -> Str { return "int ${n}" }
@@ -35,10 +40,18 @@ fn main() [use] -> None {
     let m: A | B | None = A { x: 3 }
     let l: Int | Long = 4
     println("${f(u) over *}")
-    println("${u.x}")
-    println("${l + 1}")
-    println("${m?.shout() ?: "-"}")
-    println("${(m ?> shout(_)) ?: "-"}")
+    let ux = when u {
+        is A { u.x }
+        is B { u.x }
+    }
+    println("${ux}")
+    let l1 = when l {
+        is Int { l + 1 }
+        is Long { l + 1 }
+    }
+    println("${l1}")
+    println("${m?.shouted() ?: "-"}")
+    println("${(m ?> shouted(_)) ?: "-"}")
     println("${u}")
     println(label(u))
     let r = read(5)

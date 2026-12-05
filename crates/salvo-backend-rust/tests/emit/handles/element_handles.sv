@@ -242,12 +242,17 @@ fn main() -> None {
 // read of the list beside it compiles.
 struct P canbe Mut { name: Str, hp: Int }
 
+fn hp(p: P) -> Int {
+    return p.hp
+}
+
 fn read(squad: Mut List<Mut P>) -> Int => squad: Mut {
     let d = Mut P { name: "d", hp: 50 }
     //~ emits: crate::unions::Union2::U1(&squad[__h2__])
     let p = get(squad, 5) ?: d
     let n = size(squad)
-    return p.hp + n
+    let h = hp(p) over *
+    return h + n
 }
 
 fn main() -> None {

@@ -246,10 +246,7 @@ Conventions:
   generic block — a `let`, an `if is_none() { None }`, and the link on the
   narrowed receiver in the `else`, lifted with `Some(..)`. Both forms are
   correct on every shape ([backend-never-wrong]); the chain is the idiomatic
-  rendering of the common case. A link dispatched arm by arm
-  [call-union-arms] (a field link included) carries no `SafeNav`
-  justification, so it is the generic `if matches!(..)` chain with the
-  dispatch's own chain inside, one test per kept arm. So does a receiver
+  rendering of the common case. So does a receiver
   stored as a wrapper of several value arms ([op-safe-nav]): an
   `Option<UnionN<…>>` has no field to chain to.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction

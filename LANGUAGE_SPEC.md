@@ -1530,24 +1530,19 @@ Conventions:
   `T?` is the familiar shape: keep `T`, link to `F`, result `F | None`.
   `(A | B | C)?.f()` where `f: (A | B) -> F` is `F | C` (arms collapse when
   `F` equals the pass-through arm).
-  * **Several kept arms are one value when they can be** (2026-11-13):
-    the link applies to their union as a field read or dot call on that
-    union would, when that resolves: a call to a function whose parameter
-    takes the kept union (a function over `A | B`, a named union's own fn
-    when the kept arms are that union, a generic `T`).
-  * **Otherwise the link is applied to each kept arm on its own**, since
-    the link *is* that call or field read on the narrowed receiver and a
-    call or field read on a union operand is dispatched over its arms
-    [call-union-arms] (user decision 2026-11-14: `?.` reuses the one
-    dispatch; nothing about it is `?.`'s own). `ab?.f()` with `f(a: A) ->
-    Int` and `f(b: B) -> Str` is `Int | Str | None`; chains compose
-    (`x?.f()?.g()`'s second link keeps the first's result but its last arm
-    [op-elvis-last] and dispatches again), and a link in another's
-    arguments has copies of its own under each of the outer link's arms.
-    What `?.` keeps of its own is the wording: a link that resolves neither
-    way keeps its refusal [diag-id], followed by a sentence saying which
-    arms the link was applied to, both ways, and naming the remedies
-    (`messages::op_safe_nav_several_arms`).
+  * **Several kept arms are one value** (2026-11-13): the link applies to
+    their union as a field read or dot call on that union would, and
+    resolves when a function takes the kept union whole (a function over `A |
+    B`, a named union's own fn when the kept arms are that union, a generic
+    `T`).
+  * **Never to each kept arm on its own** (union-tags work, 2026-12; before
+    it the link was dispatched per arm [call-union-arms]): `ab?.f()` with
+    only `f(a: A)` and `f(b: B)`, and `ab?.x`, keep their refusal
+    [diag-id], followed by a sentence saying which arms the link was applied
+    to (`messages::op_safe_nav_several_arms`) and one asking for narrowing
+    (`messages::narrow_only`); a link cannot carry `over` [call-over] or
+    `::`. Chains compose (`x?.f()?.g()`'s second link keeps the first's
+    result but its last arm [op-elvis-last] and is judged the same way).
   It guards
   **one** link — `a?.b.c` is a parse error (the `.c` would read a field of an
   optional union); write `a?.b?.c` — so a chain is nested safe-navs. A
@@ -1572,9 +1567,7 @@ Conventions:
     arm's `Narrow` carries `Justification::SafeNav`, the hint a backend reads
     to reconstruct a native chain (`a?.b` on Kotlin, `.and_then`/`.map` on
     Rust; `ir::safe_nav::match_safe_nav`). A general union keeps the switch
-    (no native reconstruction), and so does a link dispatched per arm
-    [call-union-arms]: its kept arm holds the dispatch's own switch, and
-    carries the plain `Arm` justification. So does a receiver **stored** as
+    (no native reconstruction). So does a receiver **stored** as
     a wider union than one arm and `None` (2026-12-02): `x?.s` on an `x: Box
     | Num | None` narrowed by `if x is Box | None` binds the receiver as
     stored (a `when` subject reads its storage), so `match_safe_nav` answers
@@ -4420,8 +4413,8 @@ Conventions:
   C` (arms collapse). A `T?` is the familiar shape: `_` is the present
   value, `n ?> to_str(_)` is `Str?`. Several kept arms are one value, as
   under `?.`: the right side reads `_` as their union, so a call there that
-  no callee takes the union for is dispatched over its arms
-  [call-union-arms] (`ab ?> f(_)` with `f(A)` and `f(B)`). A **diverging** right
+  no callee takes the union for is refused, asking for narrowing
+  [call-union-arms] (`ab ?> f(_)` with only `f(A)` and `f(B)`). A **diverging** right
   side (`x ?> return _`) leaves only the pass-through arm, since the kept
   path left.
   * **The left side must have more than one arm.** A one-arm (non-union)
@@ -6457,73 +6450,49 @@ Conventions:
   census (the pipeline record §II.13) found its 25 divergences. The round
   trip checks the unity [round-trip]: each form written as the call it
   resolved to must choose the same.
-* [call-union-arms] **An operator, a field read, a `?.` or `?>` link and an
-  implicit fill on a union operand no callee takes whole are dispatched over
-  the operand's arms; a call is not** (user decision 2026-11-14, narrowed
-  2026-12 by the union-tags work: a call is carved with `over` [call-over]).
+* [call-union-arms] **Nothing but an implicit fill and an interpolation is
+  dispatched over a union's arms** (user decision 2026-11-14, narrowed
+  2026-12 by the union-tags work: a call is carved with `over` [call-over],
+  and an operator, a field read and a `?.` or `?>` link ask for narrowing).
   An operator, which is the call it names [op-arith] [op-equality]
-  [op-order] (`u + 1`, `-u`, `u < v`; not `&&`/`||`/`!`), or a field read
-  (`u.x`) is checked as written first, so a callee that takes the union as
-  a whole (a fn over `A | B`, a generic `T`, a named union's own fn, std's
-  `eq<T>(T?, T?)`) **always wins**, and every program that resolved before
-  means what it did. Only after a refusal to *resolve* the node (an id in
-  `struct-field-resolve:`, `call-resolve:`, `fn-uniform:` or
-  `fn-member-call:`, at the node or its callee or field name; another
-  refusal, an argument's type against a resolved callee, stands) is each
-  operand whose type is a union (or a borrowed union [when-proj-subject])
-  tried, **one at a time**: the node is checked again as the `when` over
-  that operand with one arm per union arm, each arm the node again with
-  the operand narrowed to that arm, by the ordinary overload, implicit and
-  effect rules. `u + 1` with `u: Int | Long` is `when u { is Int { u + 1 }
-  is Long { u + 1 } }`; the result is the join of the arms' results in arm
-  order, by the union rules (an equal result once).
-  * **A call by name is carved with `over`** (package 4b of the union-tags
-    work): a call whose callee is a name or an `x.f` (an effect's member
-    included), and which is not the link of a `?.` or `?>` (the keys
-    `Checker::link_keys` records where the link's `when` is checked), is
-    **not dispatched**. When it is refused to resolve and an operand is a
-    union, the node's own refusal stands, keeping its id [diag-id], with
-    a sentence naming `over` (`f(u) over *` for one call per arm, a written
-    part list, or narrowing; `over (*, *)` when several operands are
-    unions; `messages::call_over_only`). The dispatch is still tried to tell
-    one case apart: every arm reaching one declared fn whose parameter is no
-    union is `type-union:no-whole` [type-union]. A function that takes the
-    union whole wins, as it always did. A call no longer makes
-    `call-union-arms:unresolved`.
-  * **Which operand**: exactly one operand's try must resolve on some arm
-    other than `None` (`None` alone resolving, through a generic over `T?`,
-    says nothing of the others). Two union operands are never tried in
-    combination: a copy of the node is not dispatched again. When no try
-    resolves, or several do, the node's own refusal stands, and with
-    several union operands it says that only one is dispatched over
-    (`messages::call_union_arms_several`). (A call by name says `over`
-    instead, above.)
-  * **Some arms do not resolve**: one diagnostic at the node naming them —
-    an operator's or a link's `call-union-arms:unresolved`, a field's the
-    field's own `struct-field-resolve:` id — and the node's value is
-    unknown [type-unknown-lenient]. When the arms that fail are only
-    `None` (`o + 1` with `o: Int?`), the node's own
-    refusal stands instead, with its hint to narrow first
-    [op-optional-operand]: an optional does not dispatch over its `None`.
-  * **No arm resolves**: the node's own refusal stands, keeping its id
-    [diag-id]. Each copy's other diagnostics (an argument's mistake) are
-    reported once, not per arm.
-  * **Evaluation order is kept** (agent's call, 2026-11-14, ROADMAP §0bu):
-    the dispatch evaluates the operand, to switch on it, before the other
-    operands. So it is tried only for the first operand (the receiver of a
-    dot call; any expression, bound once to a generated name when it is not
-    a place), or for a place (a variable, or a field chain out of one) after
-    operands that are places or number, `Bool` or `Char` literals, whose
-    reads have no effect.
-    Otherwise the refusal stands, saying why
-    (`messages::call_union_arms_order`); binding the operands to names
-    first is the remedy.
-  * **A dispatched field read is a value, not a place**: `u.x` over `A |
-    B` reads `x` on whichever arm `u` is, and nothing narrows, assigns,
-    borrows or mutates through it as a place (the checker's `place_of` and
-    the IR builder's `place_of` say so). An assignment `u.x = …` is not a
-    read and is not dispatched.
-  * **Implicits are dispatched too** (user decision 2026-11-18, D2:
+  [op-order] (`u + 1`, `-u`, `u < v`; not `&&`/`||`/`!`), a field read
+  (`u.x`) and a call by name are checked as written, so a callee or field
+  that takes the union as a whole (a fn over `A | B`, a generic `T`, a named
+  union's own fn, std's `eq<T>(T?, T?)`) **always wins**. When the node is
+  refused to *resolve* (an id in `struct-field-resolve:`, `call-resolve:`,
+  `fn-uniform:` or `fn-member-call:`, at the node or its callee or field
+  name; another refusal, an argument's type against a resolved callee,
+  stands) while an operand is a union, the refusal **stands, keeping its
+  id** [diag-id], with a sentence added at the node:
+  * **A call by name** (a callee that is a name or an `x.f`, an effect's
+    member included, and no link of a `?.` or `?>`; the keys
+    `Checker::link_keys` records where the link's `when` is checked) names
+    `over`: `f(u) over *` for one call per arm, a written part list, or
+    narrowing; `over (*, *)` when several operands are unions
+    (`messages::call_over_only`). Every arm reaching one declared fn whose
+    parameter is no union is `type-union:no-whole` [type-union]. A call no
+    longer makes `call-union-arms:unresolved`.
+  * **An operator, a field read and a link** ask for narrowing (`is`,
+    `when`): `l + 1` on an `Int | Long` is no `plus(Int | Long, Int)`;
+    `u.x` on an `A | B` is `struct-field-resolve:not-a-struct`, a union has
+    no fields; `u?.f()` and `u ?> f(_)` with a function for each arm are
+    `call-resolve:no-overload` (`messages::narrow_only`). **A link cannot
+    carry `over` or `::`, so its sentence names neither.** The refusal of a
+    link over several kept arms also says which arms it was applied to
+    (`messages::op_safe_nav_several_arms`).
+  * **A link whose function takes the kept arms whole works**: `u?.g()` and
+    `u ?> g(_)` with `fn g(v: A | B)` are the ordinary call on the narrowed
+    kept union. The predicate is judged against the kept union (the arms but
+    the last), so a function over a larger union that the kept arms only
+    widen into is the `type-widen:explicit` of [type-widen], which a link
+    cannot write.
+  * **One mistake, one diagnostic**: a compound assignment `u.x += 2` reads
+    the field it writes, and the write's refusal takes the sentence.
+  * **The tries**: the node is still tried per arm, and the result decides
+    only the sentence (added when a per-arm reading would have resolved, for
+    an operator or a field; always for a link) and the arm-wise
+    `type-union:no-whole` of a call. Nothing the tries make is kept.
+  * **Implicits are dispatched too**, with interpolation [interp-to-str] the dispatch left (user decision 2026-11-18, D2:
     "implicits should just be lambdas which are automatically selected", so
     the fit rules of implicits and calls are one rule set). An implicit
     position of fn type `(x: A | B) -> R` (after substitution: `println`'s
@@ -6553,22 +6522,6 @@ Conventions:
     a linear operand is consumed once, in the arm that runs, and an arm
     whose overload consumes the operand and one that borrows it are two
     paths. The operand is evaluated once [when-lowered].
-  * **Built**: `desugar::dispatch_when` writes the `when` from the node
-    (`WhenOrigin::Dispatch`, branches `ArmHole::Arm(j)`), each copy's spans
-    marked with its copy number (`Span::copy`; inside another dispatch's
-    copy the numbers compose, `Span::in_copy`, at most 63 copies per node
-    and 5 deep, past which the node keeps its refusal), which is part of a
-    span's `==` and of the fact key (`Key::copy`), so each copy's facts and
-    the IR's span-keyed facts are its own. A dispatch inside the operand
-    numbers its copies first, and the node's copies are numbered past them
-    (`copies_used_in`); before each try, what earlier dispatches inside the
-    node made under its copy is forgotten (`Checked::forget_copies`). The
-    checker records the dispatch at the node (`Checked::call_arms`:
-    operand, arm count, first copy, whether the operand is bound); the IR
-    builder, the deductions' body walk and the typed dump (`#{per arm:
-    A f@main: Int, …}`) build the same `when` from the tree. No IR node or
-    backend change: the arms are ordinary switch arms ([ir-switch]), so the
-    backends test exactly the checker's arms [backend-never-wrong].
 * [call-over] **`over` carves a call's union arguments explicitly** (user
   decisions 2026-11-27 to 2026-12-02, docs/language/Unions.md "Carving a
   union: `over`"): `f(a, b) over Json | Str else { false }` is the `when`

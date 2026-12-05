@@ -179,12 +179,10 @@ fn captured(squad: Mut List<Mut Player>) -> None {
     w.hp = 3
 }
 
-fn joined_read_only(squad: List<Player>, c: Bool) [use] -> None {
-    use StdConsole()
+fn joined_read_only(squad: List<Player>, c: Bool) -> None {
     let a = get(squad, 0) ?: unreachable!()
     //~ error[proj-type:owned-value]
-    let w = h3(a, (p) -> if c { p } else { copy(p) })
-    println(w.hp)
+    let _w = h3(a, (p) -> if c { p } else { copy(p) })
 }
 
 fn captured_read_only(squad: List<Player>) [use] -> None {

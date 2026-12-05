@@ -235,18 +235,17 @@ fn main() [use] {
 //= none
 //= num
 
-//--- a ?. link dispatched over several arms into an optional result
+//--- a ?. link over several arms into an optional result
 // [type-nullable] The link's `Int | Str` is the present value of the
 // `Int | Str | None` result.
 struct A { x: Int }
 struct B { x: Str }
 
-fn f(a: A) -> Int {
-    return a.x
-}
-
-fn f(b: B) -> Str {
-    return b.x.copy()
+fn f(v: A | B) -> Int | Str {
+    return when v {
+        is A { v.x }
+        is B { v.x.copy() }
+    }
 }
 
 fn h(ab: A | B | None) -> Int | Str | None {

@@ -1,8 +1,8 @@
-// [call-union-arms] An operator or a field read on a union
-// operand that no callee takes whole is dispatched over the operand's arms:
-// each arm resolved on its own, the results joined in arm order. A call is
-// carved with `over` (`f(u) over *`); the union-wide callee wins; an optional
-// does not dispatch over its `None`; implicits are not dispatched.
+// [call-union-arms] An operator or a field read on a union operand that no
+// callee or field takes whole is refused, asking for narrowing; a `?.` or
+// `?>` link is refused the same way. A call is carved with `over`
+// (`f(u) over *`); the union-wide callee wins; an optional is not dispatched
+// over its `None`; implicits are not dispatched.
 
 type AB = A | B
 
@@ -101,25 +101,32 @@ fn accepted(u: A | B, named: AB, l: Int | Long) [] -> None {
     let _h = make(1).f() over *
     //~ type[Int | Str]
     type?(_h)
-    // A field every arm declares, whatever its type there; and a call on it.
+    // A field every arm declares is no field of the union; narrow first.
+    //~ error[struct-field-resolve:not-a-struct]
     let _i = u.x
-    //~ type[Int | Str]
-    type?(_i)
+    //~ error[struct-field-resolve:not-a-struct]
     let _j = twice(u.x) over *
-    //~ type[Int | Str]
-    type?(_j)
-    // Operators are the calls they name.
+    // Operators are the calls they name, and are not run per arm.
+    //~ error[call-resolve:no-overload]
     let _k = l + 1
-    //~ type[Int | Long]
-    type?(_k)
+    //~ error[call-resolve:no-overload]
     let _l = -l
-    //~ type[Int | Long]
-    type?(_l)
     // A safe pipe's right side reads the kept arms as one value.
     let o: A | B | None = A { x: 2 }
+    //~ error[call-resolve:no-overload]
     let _m = o ?> f(_)
-    //~ type[Int | Str | None]
-    type?(_m)
+    let _n = when l {
+        is Int { l + 1 }
+        is Long { l + 1L }
+    }
+    //~ type[Int | Long]
+    type?(_n)
+    let _p = when u {
+        is A { u.x }
+        is B { u.x }
+    }
+    //~ type[Int | Str]
+    type?(_p)
 }
 
 fn two(a: A, c: C) [] -> Int {
@@ -164,8 +171,8 @@ fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
     let _a = w.f()
     //~ error[call-resolve:no-overload]
     let _b = f(w)
-    // One arm is no struct with the field: the field's refusal, naming it.
-    //~ error[struct-field-resolve:no-field]
+    // One arm is no struct with the field: the field's refusal.
+    //~ error[struct-field-resolve:not-a-struct]
     let _c = w.x
     // Two union operands are not tried in combination.
     //~ error[call-resolve:no-overload]
@@ -212,7 +219,7 @@ fn grow(xs: Mut List<Int>) [] -> None {
 // An owned field read off each arm is no `Mut` handle, as it is not off one
 // struct: nothing is mutated through it.
 fn owned_fields(u: Mut O1 | Mut O2, one: Mut O1) [] -> None {
-    //~ error[call-resolve:no-overload]
+    //~ error[struct-field-resolve:not-a-struct]
     grow(u.items)
     //~ error[call-resolve:no-overload]
     grow(one.items)

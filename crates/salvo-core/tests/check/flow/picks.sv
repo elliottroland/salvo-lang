@@ -104,13 +104,12 @@ fn safe_pipe(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
     type?(_w)
 }
 
-// A link on several kept arms that resolves neither on their union nor on
-// each arm keeps its refusal's id; a field every kept struct declares is
-// read arm by arm ([call-union-arms], `flow/nav_arms.sv`).
+// A link on several kept arms that resolves on their union keeps its
+// refusal's id; a field every kept struct declares is no field of the union
+// ([call-union-arms], `elvis/nav_arms.sv`).
 fn several_arms(ab: A | B | None) [] -> None {
+    //~ error[struct-field-resolve:not-a-struct]
     let _x = ab?.x
-    //~ type[Int?]
-    type?(_x)
     //~ error[struct-field-resolve:not-a-struct]
     let _z = ab?.y
     //~ error[call-resolve:no-overload]

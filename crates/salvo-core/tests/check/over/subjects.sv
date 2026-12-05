@@ -62,9 +62,15 @@ fn field(b: Holder) [] -> Str {
     return show(b.j) over Json | Str
 }
 
-// A field read dispatched over its base's arms is computed: bound once.
+// A field read through a union is refused: narrow it first, and the field of
+// each arm is a place there.
 fn dispatched_field(p: PA | PB) [] -> Str {
-    return show(p.x) over Json | Str
+    //~ error[struct-field-resolve:not-a-struct]
+    let _bad = show(p.x) over Json | Str
+    return when p {
+        is PA { show(p.x) over Json | Str }
+        is PB { show(p.x) over Json | Str }
+    }
 }
 
 // A computed subject is bound once before the chain.

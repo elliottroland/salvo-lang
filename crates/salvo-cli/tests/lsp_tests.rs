@@ -4309,9 +4309,9 @@ fn references_and_highlights_find_every_use() {
     assert_eq!(highlights.len(), 3, "the import and the two calls in this file: {highlights:?}");
 }
 
-// [call-union-arms] [lsp-references] A `?.` link dispatched over the kept
-// arms is checked as one copy per arm, but its text is one site: a struct
-// named in its arguments is found there once.
+// [call-union-arms] [lsp-references] A `?.` link whose function takes the
+// kept arms whole is one site: a struct named in its arguments is found
+// there once.
 #[test]
 fn references_count_a_per_arm_link_once() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("lsp_references_nav_arms");
@@ -4319,7 +4319,7 @@ fn references_count_a_per_arm_link_once() {
     std::fs::create_dir_all(&root).unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "struct A { x: Int }\nstruct B { x: Int }\nstruct K { v: Int }\n\nfn f(a: A, k: K) -> Int {\n    return a.x\n}\n\nfn f(b: B, k: K) -> Int {\n    return b.x\n}\n\nfn g(ab: A | B | None) -> Int? {\n    return ab?.f(K { v: 1 })\n}\n";
+    let text = "struct A { x: Int }\nstruct B { x: Int }\nstruct K { v: Int }\n\nfn f(v: A | B, k: K) -> Int {\n    return k.v\n}\n\nfn g(ab: A | B | None) -> Int? {\n    return ab?.f(K { v: 1 })\n}\n";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
     send(
@@ -4329,8 +4329,8 @@ fn references_count_a_per_arm_link_once() {
                           "context": {"includeDeclaration": true}}}),
     );
     let refs = expect_response(&lsp.rx, 2)["result"].as_array().cloned().unwrap_or_default();
-    assert_eq!(refs.len(), 4, "the declaration, the two parameters and the literal in the link: {refs:?}");
-    assert_eq!(refs.iter().filter(|l| l["range"]["start"]["line"] == json!(13)).count(), 1, "{refs:?}");
+    assert_eq!(refs.len(), 3, "the declaration, the parameter and the literal in the link: {refs:?}");
+    assert_eq!(refs.iter().filter(|l| l["range"]["start"]["line"] == json!(9)).count(), 1, "{refs:?}");
 }
 
 // [lsp-organize-imports] Duplicates and unused imports go, the rest sort; an

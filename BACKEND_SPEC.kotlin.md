@@ -160,10 +160,7 @@ Conventions:
   so the `None` arm needs nothing. A `?.` **call** link does not fold into a
   native chain (a Salvo dot call is a free function, which `receiver?.m()`
   cannot spell), so it falls back to the generic `Switch` rendering — correct,
-  if less idiomatic. So does a link dispatched arm by arm [call-union-arms]
-  (a field link included): its kept arm carries no `SafeNav` justification,
-  and holds the dispatch's own `when`, one `is` test per kept wrapper arm.
-  So does a receiver stored as a wrapper of several value arms (a narrowed
+  if less idiomatic. So does a receiver stored as a wrapper of several value arms (a narrowed
   `Box | Num | None` read as stored, [op-safe-nav]): it is a `when` over the
   wrapper's tags.
 * [expr-safe-pipe] The null-safe pipe `?>` lowers to the same reconstruction

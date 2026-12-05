@@ -904,52 +904,46 @@ if they have one, otherwise a function taking them first (see
 [dot calls](Functions.md#dot-calls)).
 
 When it keeps several arms, the link applies to them **as one value**, their
-union, when it can, exactly as a `.field` or a dot call on that union would: a
-call to a function whose parameter takes the union, such as `fn size(v: A |
-B) -> Int` (or a generic `T`, or a named union's own function when the kept
-arms are that union), makes `(A | B | None)?.size()` an `Int?`. Such a
-function wins whenever there is one.
+union, exactly as a `.field` or a dot call on that union would: a call to a
+function whose parameter takes the union, such as `fn size(v: A | B) -> Int`
+(or a generic `T`, or a named union's own function when the kept arms are that
+union), makes `(A | B | None)?.size()` an `Int?`.
 
-Otherwise the link is applied to **each kept arm on its own**, as an operator
-or field read on a union is ([calling a function with a
-union](Unions.md#calling-a-function-with-a-union)): the call resolves for each
-arm's type as the receiver, by the ordinary overload rules (implicits and
-effects included), and the field is read on each struct. So
-with `f(a: A) -> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None`
-is an `Int | Str | None`, and `ab?.x` is a value of whatever type each
-struct's `x` has. The results join in the order of the kept arms, an equal
-result counted once, and the last arm passes through. It is the `when` you
-would write by hand:
+The link is **never applied to each kept arm on its own**. With only `f(a: A)
+-> Int` and `f(b: B) -> Str`, `ab?.f()` over an `A | B | None` is refused, as
+`f(ab)` on an `A | B` is, and so is `ab?.x`, since a union has no fields; the
+refusal asks for narrowing, and a link cannot carry `over`. Write the `when`,
+or a function over the union:
 
 ```salvo
 struct A { x: Int }
 struct B { x: Str }
 
-fn f(a: A) -> Int {
-    return a.x
-}
-
-fn f(b: B) -> Str {
-    return b.x.copy()
+fn f(v: A | B) -> Int | Str {
+    return when v {
+        is A { v.x }
+        is B { v.x.copy() }
+    }
 }
 
 fn both(ab: A | B | None) -> Int | Str | None {
-    let short = ab?.f()
+    let short = ab?.f()          // `f` takes the kept arms whole
     let long = when ab {
-        is A { f(ab) }
-        is B { f(ab) }
+        is A { ab.x }
+        is B { ab.x.copy() }
         is None { None }
     }
     return short ?: long
 }
 ```
 
-If some kept arm has no such function (or its struct no such field), the
-link is refused once, naming those arms; if no arm has one, the refusal is
-the one the union got. A chain composes: `ab?.f()?.g()` keeps the first
-link's result but its last arm (`Int | Str` above), and dispatches again.
-Only `?.` does this: a plain `.` on a union value, and `?>`, still apply to
-the union as one value.
+The results join with `None`, and the last arm passes through. A chain
+composes: `ab?.f()?.g()` keeps the first link's result but its last arm
+(`Int | Str` above), and `g` takes it whole too. A function over a larger union
+than the kept arms (`fn wider(v: A | B | C)` for `ab?.wider()`) is not the kept
+union whole: the link is refused as a widening, and a link cannot write `::`,
+so narrow first. A plain `.` on a union value, and `?>`, apply to the union as
+one value the same way.
 
 `?.` guards **one** link, so a chain spells every hop:
 `notice.metadata.last_updated?.nanos` is a plain read of a non-optional

@@ -1958,17 +1958,12 @@ fn nav_link(body: &Block) -> Option<&Expr> {
 }
 
 /// [call-union-arms] One try at dispatching a node over an operand's arms:
-/// the result, which arms refused to resolve, the diagnostics it made and
-/// the narrowings where it ended.
+/// which arms refused to resolve.
 struct DispatchTry {
     operand: usize,
-    binds: bool,
     arms: Vec<Ty>,
     first: u32,
-    ty: Ty,
     refused: Vec<bool>,
-    errors: Vec<FileDiagnostic>,
-    after: NarrowSnapshot,
 }
 
 /// [op-equality] [op-order] A comparison operator being resolved as the call
@@ -5182,6 +5177,10 @@ struct Checker<'p, 'r> {
     /// expressions, by the link's node (a call or a field read that is the
     /// kept branch's one statement): `"link-?."` or `"link-?>"`.
     link_keys: HashMap<Key, &'static str>,
+    /// [op-safe-nav] [expr-safe-pipe] The keys of what a link reads as the
+    /// receiver: the bound name of its `when`, as the link's callee base or
+    /// one of its arguments. A link cannot write `::`.
+    link_operands: HashSet<Key>,
     /// How many interpolations (or `assert!` subject texts) are being
     /// checked around the current node: read by the transitional listing
     /// only (`ut_list`).
@@ -5662,6 +5661,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             retype_args: HashSet::new(),
             arg_site: CoerceSite::Argument,
             link_keys: HashMap::new(),
+            link_operands: HashSet::new(),
             ut_interp: 0,
             over_holes: HashMap::new(),
             over_leaf_operands: HashMap::new(),
@@ -39692,6 +39692,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 _ => {}
             }
+            if let (Some(name), Some(_)) = (binding, origin) {
+                let reads_name = |e: &Expr| matches!(e, Expr::Ident(id) if id.name == name.name);
+                let mut operands: Vec<&Expr> = Vec::new();
+                match link {
+                    Expr::Call { callee, args, .. } => {
+                        if let Expr::Field { base, .. } = &**callee {
+                            operands.push(base);
+                        }
+                        operands.extend(args.iter());
+                    }
+                    Expr::Field { base, .. } => operands.push(base),
+                    _ => {}
+                }
+                for e in operands.into_iter().filter(|e| reads_name(e)) {
+                    self.link_operands.insert(self.key(e.span()));
+                }
+            }
         }
         let result = self.check_when_body(binding, subject, &subject_place, &subj_ty, branches, span);
         self.nav_site = saved_nav;
@@ -40029,25 +40046,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         Place::of_expr(e)
     }
 
-    /// [call-union-arms] An operator, a field read or a `?.`/`?>` link,
-    /// dispatched over a union operand's arms when it does not resolve on the
-    /// operand as it is. A call by name that is no link is not dispatched
-    /// (`call_needs_over`): the tries only tell an arm-wise fit
-    /// (`type-union:no-whole`) from the node's own refusal, which then names
-    /// `over`. The node is checked as written first, so a callee that takes the
-    /// union whole wins and every program that resolved means what it did.
-    /// Only after a refusal to resolve the node's name (no overload, no
-    /// field, at the node) is each union operand tried in turn, alone: the
+    /// [call-union-arms] A node whose own check refused to resolve its name
+    /// while an operand is a union: a call, an operator, a field read or a
+    /// `?.`/`?>` link. Nothing is dispatched over the arms: the node's own
+    /// refusal stands, with a hint (`over` for a call by name, narrowing for
+    /// the rest, `call_needs_over`), and the tries only tell whether a
+    /// per-arm dispatch would have resolved (the hint is added then) and an
+    /// arm-wise fit of one fn (`type-union:no-whole`) for a call. The node is
+    /// checked as written first, so a callee, a field or a link's function
+    /// that takes the union whole wins, and every program that resolved
+    /// means what it did. Each union operand is tried in turn, alone: the
     /// node as `desugar::dispatch_when` writes it, one copy per arm with the
     /// operand narrowed to that arm, by the ordinary rules. A copy of the
     /// node is not dispatched again, so two union operands are never tried
-    /// in combination. When exactly one operand resolves on some arm, that
-    /// dispatch is the node's: recorded (`Checked::call_arms`) when every
-    /// arm resolves, its value the arms' join; otherwise one diagnostic
-    /// names the arms that do not, unless they are only `None`, where the
-    /// node's own refusal (and its hint to narrow first) says more. When no
-    /// operand does, or several do, the node's own refusal stands, said of
-    /// its several union operands when it has them.
+    /// in combination.
     fn check_dispatching(&mut self, expr: &'p Expr, expected: Option<&Ty>) -> Ty {
         let span = expr.span();
         let entry = self.snapshot_narrows();
@@ -40092,9 +40104,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut tries: Vec<DispatchTry> = Vec::new();
         let mut next = 1u32;
         let mut out_of_order = None;
-        // [call-union-arms] A call by name that is no `?.` or `?>` link is
-        // carved with `over`, never dispatched: its refusal stands, with the
-        // hint.
+        // [call-union-arms] Nothing is dispatched: a call by name that is no
+        // link is carved with `over`, anything else is narrowed first.
         let needs_over = self.call_needs_over(expr);
         for (i, arms) in &unions {
             // A place the checker reads as a value (a dispatched field read)
@@ -40123,113 +40134,77 @@ impl<'p, 'r> Checker<'p, 'r> {
         // alone resolving (a generic over `T?`) says nothing of the others.
         let viable: Vec<usize> = (0..tries.len()).filter(|&k| tries[k].arms.iter().zip(&tries[k].refused).any(|(a, r)| !r && !a.is_none_ty())).collect();
         let only_none = |t: &DispatchTry| t.refused.iter().any(|r| *r) && t.arms.iter().zip(&t.refused).all(|(a, r)| !r || a.is_none_ty());
-        let mut chosen = match viable.as_slice() {
+        let chosen = match viable.as_slice() {
             [k] if !only_none(&tries[*k]) => Some(*k),
             _ => None,
         };
-        if needs_over {
-            // The dispatch is not made. Where every arm went to one fn that
-            // takes no union, the refusal is the union's fit by arm only.
-            let arm_wise = chosen.filter(|&k| tries[k].refused.iter().all(|r| !r)).and_then(|k| self.arm_wise_dispatch(expr, &tries[k]).map(|param| (k, param)));
-            chosen = None;
-            if let Some((k, param)) = arm_wise {
-                self.restore_narrows(&after);
-                self.select_hint = None;
-                for d in attempt {
-                    if !(resolution_refusal(d.id) && at.contains(&d.span)) {
-                        self.out.errors.push(d);
-                    }
-                }
-                let union = self.mk_union(tries[k].arms.clone());
-                self.report_no_whole(operands[tries[k].operand].span(), &union, &param, true);
-                return Ty::Unknown;
-            }
-        }
-        let Some(k) = chosen else {
-            // The node's own refusal stands, as it was made.
+        // The dispatch is not made, but a try that would have resolved is
+        // what the hint to narrow is for.
+        let would_resolve = chosen.is_some();
+        let arm_wise = needs_over
+            .then(|| chosen.filter(|&k| tries[k].refused.iter().all(|r| !r)).and_then(|k| self.arm_wise_dispatch(expr, &tries[k]).map(|param| (k, param))))
+            .flatten();
+        // Where every arm went to one fn that takes no union, the refusal of
+        // a call is the union's fit by arm only.
+        if let Some((k, param)) = arm_wise {
             self.restore_narrows(&after);
             self.select_hint = None;
-            let note = match out_of_order {
-                Some(i) if needs_over && tries.is_empty() => Some(messages::call_over_needs_names_first(i + 1)),
-                _ if needs_over => Some(messages::call_over_only(&dispatch_name(expr), unions.len())),
-                _ if unions.len() > 1 => Some(messages::call_union_arms_several(unions.len())),
-                Some(i) if tries.is_empty() => Some(messages::call_union_arms_order(i + 1)),
-                _ => None,
-            };
-            if crate::ut_list::enabled() {
-                let outcome = match out_of_order {
-                    _ if unions.len() > 1 => "several",
-                    Some(_) if tries.is_empty() => "order",
-                    _ => "own-refusal",
-                };
-                let (i, arms) = &unions[0];
-                self.ut_dispatch(expr, *i, arms, outcome);
-            }
-            for mut d in attempt {
-                if let Some(note) = &note {
-                    if resolution_refusal(d.id) && at.contains(&d.span) {
-                        d.message.push_str(note);
-                    }
+            for d in attempt {
+                if !(resolution_refusal(d.id) && at.contains(&d.span)) {
+                    self.out.errors.push(d);
                 }
-                self.out.errors.push(d);
             }
-            return ty;
+            let union = self.mk_union(tries[k].arms.clone());
+            self.report_no_whole(operands[tries[k].operand].span(), &union, &param, true);
+            return Ty::Unknown;
+        }
+        // The node's own refusal stands, as it was made.
+        self.restore_narrows(&after);
+        self.select_hint = None;
+        let note = match out_of_order {
+            Some(i) if needs_over && tries.is_empty() => Some(messages::call_over_needs_names_first(i + 1)),
+            _ if needs_over => Some(messages::call_over_only(&dispatch_name(expr), unions.len())),
+            _ if would_resolve || unions.len() > 1 || out_of_order.is_some() || self.link_keys.contains_key(&self.key(span)) => Some(messages::narrow_only(self.narrow_kind(expr))),
+            _ => None,
         };
-        let mut t = tries.swap_remove(k);
-        if k != tries.len() {
-            // A later try checked the same nodes' subjects again: the
-            // chosen one is checked last, so its facts and narrowings stand.
-            self.restore_narrows(&entry);
-            self.select_hint = hint;
-            t = self.dispatch_try(expr, t.operand, t.binds, t.arms, t.first, expected);
-        } else {
-            self.restore_narrows(&t.after);
+        if crate::ut_list::enabled() {
+            let outcome = match out_of_order {
+                _ if unions.len() > 1 => "several",
+                Some(_) if tries.is_empty() => "order",
+                _ => "own-refusal",
+            };
+            let (i, arms) = &unions[0];
+            self.ut_dispatch(expr, *i, arms, outcome);
         }
-        let copy_at: Vec<Vec<Span>> = (0..t.arms.len() as u32).map(|j| at.iter().map(|s| s.in_copy(t.first + j)).collect()).collect();
-        // Each copy's own diagnostics, once each: the copies of one operand
-        // report alike. An arm's refusal is said once, below.
-        // When some arm refuses, nothing more is said at the copies (their
-        // value is unknown); the diagnostic below says it.
-        let partial = t.refused.iter().any(|r| *r);
-        let mut seen: Vec<(usize, u32, u32, u32, String)> = Vec::new();
-        let mut field_id = None;
-        for d in std::mem::take(&mut t.errors) {
-            if (partial || resolution_refusal(d.id)) && copy_at.iter().any(|at| at.contains(&d.span)) {
-                field_id = field_id.or(d.id.filter(|i| i.starts_with("struct-field-resolve:")));
-                continue;
+        for mut d in attempt {
+            if let Some(note) = &note {
+                if resolution_refusal(d.id) && at.contains(&d.span) {
+                    // One mistake, one diagnostic: a compound assignment
+                    // reads the field it writes, and the write's refusal
+                    // (the same text, at the same span) takes the hint.
+                    let said = self.out.errors.iter_mut().rev().find(|e| e.id == d.id && e.span == d.span && e.file == d.file && e.message == d.message);
+                    if let Some(said) = said {
+                        said.message.push_str(note);
+                        continue;
+                    }
+                    d.message.push_str(note);
+                }
             }
-            let key = (d.file, d.span.start, d.span.end, d.span.expn, d.message.clone());
-            if !seen.contains(&key) {
-                seen.push(key);
-                self.out.errors.push(d);
-            }
+            self.out.errors.push(d);
         }
-        if t.refused.iter().all(|r| !r) {
-            self.ut_dispatch(expr, t.operand, &t.arms, "ok");
-            self.out.call_arms.insert(self.key(span), CallArms { operand: t.operand as u8, arms: t.arms.len() as u8, first: t.first as u8, binds: t.binds });
-            return t.ty;
-        }
-        let missing: Vec<&Ty> = t.arms.iter().zip(&t.refused).filter(|(_, r)| **r).map(|(a, _)| a).collect();
-        let names = missing.iter().map(|a| format!("`{a}`")).collect::<Vec<_>>().join(", ");
-        let union = self.mk_union(t.arms.clone());
-        // Said of the node as a whole, not reworded as a `?.` link's refusal.
-        let site = self.nav_site.take();
-        self.ut_dispatch(expr, t.operand, &t.arms, if matches!(expr, Expr::Field { .. }) { "no-field" } else { "unresolved" });
+        ty
+    }
+
+    /// [call-union-arms] What a refused node that is not a call by name is
+    /// called in the hint to narrow: an operator, a field read, a `?.` or
+    /// `?>` link, or another call.
+    fn narrow_kind(&self, expr: &Expr) -> &'static str {
         match expr {
-            Expr::Field { field, .. } => {
-                // The refusal a missing field always had, its id kept, said
-                // of every arm that lacks the field.
-                let text = messages::call_union_arms_no_field(&field.name, &names, missing.len() > 1, &union);
-                self.error(span, (field_id.or(Some("struct-field-resolve:no-field")), text));
-            }
-            _ => {
-                let name = dispatch_name(expr);
-                self.error(span, messages::call_union_arms_unresolved(&name, &names, &union));
-            }
+            _ if self.link_keys.contains_key(&self.key(expr.span())) => "link",
+            Expr::Binary { .. } | Expr::Unary { .. } => "operator",
+            Expr::Field { .. } => "field",
+            _ => "call",
         }
-        self.nav_site = site;
-        // [type-unknown-lenient] One mistake, one diagnostic.
-        Ty::Unknown
     }
 
     /// [call-union-arms] Whether `expr` is a call whose callee is a name or an
@@ -40292,7 +40267,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn dispatch_try(&mut self, expr: &'p Expr, operand: usize, binds: bool, arms: Vec<Ty>, first: u32, expected: Option<&Ty>) -> DispatchTry {
         let (e0, r0) = (self.out.errors.len(), self.refusals.len());
         let Some(when) = salvo_syntax::desugar::dispatch_when(expr, operand, arms.len() as u32, first, binds) else {
-            return DispatchTry { operand, binds, refused: vec![true; arms.len()], arms, first, ty: Ty::Unknown, errors: Vec::new(), after: self.snapshot_narrows() };
+            return DispatchTry { operand, refused: vec![true; arms.len()], arms, first };
         };
         // The checker reads the tree it checks for the program's lifetime; a
         // dispatch's `when` is made here, so it is kept for as long.
@@ -40313,7 +40288,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for c in &copies {
             self.no_dispatch.insert(c.span());
         }
-        let ty = self.check_expr_inner(when, expected);
+        self.check_expr_inner(when, expected);
         for c in &copies {
             self.no_dispatch.remove(&c.span());
         }
@@ -40322,8 +40297,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.refusals[r0..].iter().any(|s| at.contains(s))
         }).collect();
         self.refusals.truncate(r0);
-        let errors = self.out.errors.split_off(e0);
-        DispatchTry { operand, binds, arms, first, ty, refused, errors, after: self.snapshot_narrows() }
+        self.out.errors.truncate(e0);
+        DispatchTry { operand, arms, first, refused }
     }
 
     // ================= coercions =================
@@ -46398,7 +46373,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             return false;
         }
         let Some(how) = union_widening(arg, param) else { return false };
-        self.error(value.span(), messages::type_widen_explicit(arg, param, how.describe()));
+        let link = self.link_operands.contains(&self.key(value.span()));
+        self.error(value.span(), messages::type_widen_explicit(arg, param, how.describe(), link));
         true
     }
 

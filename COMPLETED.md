@@ -164,6 +164,72 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Ask for narrowing where operators, fields and safe links met a union (UNION_TAGS.md package 4c; [call-union-arms] [op-safe-nav] [expr-safe-pipe])
+
+**What was built** (decision 6 and the user's approval of the counts, item 20: operators 33, field reads 20, `?.` links 35,
+`?>` links 4 in the package-0 list).
+
+- **The gate** in `check_dispatching` is now every node: nothing is dispatched. A node whose own check refused to
+  resolve its name while an operand is a union keeps that refusal and its id, and gets a sentence: a call by name
+  names `over` (4b, unchanged); an operator, a field read, a `?.` or `?>` link and a call of a computed callee ask
+  for narrowing (`messages::narrow_only`, `Checker::narrow_kind`). The tries still run, and decide only whether the
+  sentence is added to an operator or a field (a per-arm reading would have resolved, or several operands are
+  unions; a link always gets it) and the arm-wise `type-union:no-whole` of a call. A link's sentence names neither `::` nor
+  `over` (review r13, C2). The dispatch's success path (`call_arms`, the `Some(k)` branch) is gone, so
+  `Checked::call_arms` is never written; its readers and the machinery around it are package 4d's.
+- **A link whose function takes the kept arms whole works**, as before: the node is checked as written first, on the
+  narrowed kept union. A function over a larger union than the kept arms is the `type-widen:explicit` of 4a, which a link
+  cannot write; pinned in `narrow_only.sv`. `NavSite`'s sentence (`op_safe_nav_several_arms`) no longer promises a per-arm
+  reading.
+- **A link's widening says narrow too**: `u?.wider()` with `wider(A | B | C)` is still `type-widen:explicit` (4a), but its
+  message (`type_widen_explicit`, a `link` flag; the checker's `link_operands` holds the link's receiver keys) asks for
+  narrowing and does not name `::`, which a link cannot write.
+- **One mistake, one diagnostic**: `u.x += 2` read the field it writes and reported twice (the write's refusal and
+  the read's); the read's sentence is now added to the write's refusal, and the duplicate is dropped.
+- **Messages and tables**: `call_union_arms_several`, `_order` and `_no_field` are no longer reached (4d deletes them).
+
+**The sweep** (the notes of `notes/UT-4c.md` list every site and the form chosen). By kind and origin, tests only (std 0,
+`modules/` 0, `examples/` 0, README 0):
+
+| kind (the list's sites that succeeded) | rewritten to a narrowing or a whole-union function | refusal re-annotated | listed, but resolves without a dispatch |
+|---|---|---|---|
+| field read (15) | 13 (run data 7, emit data 1, check data 5) | 2 (`overloads/union_arms.sv`) | 2 (`element_handles.sv`, second and third `p.hp`) |
+| operator (9) | 6 (run data 3, check data 3) | 0 | 3 (`e + c + b.size()` in both emit baselines and the golden source, `picked + 0` in `list.test.sv`) |
+| `?.` link (25) | 25 (run data 10, check data 13, two inline sources) | 4 (`elvis/nav_arms.sv`, `op_tests.rs`) | 0 |
+| `?>` link (4) | 4 (run data 2, check data 2) | 0 | 0 |
+
+The list's sites that **failed** (operators 24, field reads 5, `?.` links 10) were refusals before and are refusals now, with
+their ids unchanged except `path_joins.sv` x3 and `loop_fixpoint.sv` (`call-union-arms:unresolved` became
+`call-resolve:no-overload`); they gain the sentence. The package-0 listing counts a site once per operand and arm count, so
+the counts above are the list's, not an independent recount.
+
+Forms chosen: a field read became `when u { is A { u.x } is B { u.x } }` (run and check data) or a helper over one arm
+called with `over *` where the union's arms are borrows of one struct (`hp_of(p) over *`: `element_handles`,
+`picked_elements`, `boundary`); an operator became a `when l { is Int { l + 1 } is Long { l + 1 } }`; a `?.` or `?>` link
+became a function over the whole kept union (`fn f(v: A | B)` with a `when` inside) in the programs about what `?.`
+gives (`safe_nav_per_arm.sv`, `flow/nav_arms.sv`, `union_to_optional.sv`), or a `when` over the optional where the
+program was about something else (`unions/baseline.sv`, `union_arms.sv`); where a program pinned the per-arm result
+(`elvis/nav_arms.sv`, `overloads/union_arms.sv`) it now pins the refusal and, beside it, the narrowed form.
+Docs fences: 2 (`Unions.md`, `Data-and-Types.md`).
+
+**Tests**: `check/dispatch/narrow_only.sv` (new: `l + 1`, `-l`, `1 + o`, `u.x`, `u?.f()`, `u ?> f(_)`, `u?.f(w)` with a
+union `w`, `u?.x` are each the refusal; `u?.whole()` and `u ?> whole(_)` run; `u?.wider()` is `type-widen:explicit`;
+the narrowed forms run); `op_tests.rs` `a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to` (the sentences);
+`op_tests.rs` `a_union_operand_nothing_takes_whole_asks_for_narrowing` (the operator, field, `?>` and widening sentences);
+`golden_tests.rs` `the_ir_of_an_over_call_has_a_branch_per_arm` (was `the_ir_of_a_dispatched_call_has_an_arm_per_arm`);
+`lsp_tests.rs` `references_count_a_per_arm_link_once` now with a whole-union link.
+
+**What fell out of building it.** The listing is an upper bound, as the plan said: three operator sites and two field
+sites resolve without a dispatch (an overload probe's dispatch that a later try dropped). Two Rust backend gaps came up
+while choosing the narrowed forms, and are in ROADMAP 0bu: writing through a narrowed `Mut` arm of a union
+(`when m { is P { m.items.add(5) } }`, E0596) and `over *` on a subject narrowed by `is A | B` from `A | B | None`
+(E0308). A refused link leaves `? | None` that cascades into a second diagnostic (ROADMAP 0bu). The typed dump's
+`#{per arm: …}` mark is never produced now; 4d deletes its code.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 885 tests, all passed, 221s (4m31 wall, with the rebuild), after one review
+round (a link's widening says narrow, an out-of-order operand gets the sentence, the baseline's `?>` runs a real link, the backend specs lose
+their per-arm link text). `modules/aws/check.sh` passes. The user's `demo/` reports the same 7 errors and 1 warning as at 4b.
+
 ### 2026-12-05 — Dispatch a call over a union only through `over` (UNION_TAGS.md package 4b; [call-union-arms] [call-over] [type-assert])
 
 **What was built** (decision 6 and the user's approval of the count, item 19: 30 calls and 9 dot calls in the

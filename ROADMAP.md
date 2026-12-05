@@ -3696,64 +3696,15 @@ a `MapKeyIter` and `values(m)` stays.
   Repro: `let s = Set("a")`, `let it = iter(s)`, `let xs = to_list(it)`,
   then `for x in xs { println(x) }`, under `salvo run --backend rust`.
 
-### 0bu — What calls over a union's arms left (2026-11-14)
+### 0bu — What per-arm dispatch left (2026-11-14, narrowed 2026-12-05)
 
-Built 2026-11-14 ([call-union-arms]; COMPLETED.md's entry of that day): a
-call, an operator or a field read that no callee takes a union operand
-whole for is dispatched over the operand's arms, and `?.` (and `?>`) reuse
-it. (A call by name is carved with `over` instead since 2026-12-05, UNION_TAGS.md
-package 4b: the notes below that speak of calls now hold for operators, fields
-and links.) It replaced the per-arm `?.` of `3a27546d` and closed that work's
-§0br. The user confirmed §0br's rules (the union-wide callee wins; per-arm
-only after a resolution refusal; no arm resolving keeps the refusal; one
-diagnostic names the failing arms; fields dispatch too).
+Built 2026-11-14 ([call-union-arms]; COMPLETED.md's entry of that day), and since
+UNION_TAGS.md packages 4b and 4c nothing but an implicit fill and an interpolation is
+dispatched: a call is carved with `over`, and an operator, a field read and the
+link of a `?.` or `?>` ask for narrowing when no function takes the union whole
+(COMPLETED.md, 2026-12-05). The machinery is deleted in package 4d; what is left here is
+what it leaves open.
 
-- **The agent's calls inside the rule, to confirm**:
-  1. **Several union operands**: each is tried *alone* (never in
-     combination; a copy of the node is not dispatched again), and the
-     dispatch is taken only when exactly one try resolves on an arm other
-     than `None`. `ab?.h(cd?.f())` needs this: `h(A, Int | Str | None)` takes
-     the second operand whole. With no try or several, the refusal stands,
-     saying that only one operand is dispatched over
-     (`call_union_arms_several`). The strict reading ("two union operands:
-     refuse") would have refused that program.
-  2. **Evaluation order**: a dispatch reads its operand before the other
-     operands, so it is tried for the first operand (any expression, bound
-     once when it is not a place) or for a place after operands that are
-     places or literals. `f(next(), u)` keeps its refusal with a note
-     (`call_union_arms_order`). See the DECISION below for lifting it.
-  3. **`None`**: a try whose failing arms are only `None` keeps the node's
-     own refusal (with W1's "narrow it first" hint on an operator); a try
-     where only `None` resolves (through std's `eq<T>(T?, T?)`, as `maybe ==
-     "x"` would) is not viable.
-  4. **Operators take part** (they are the calls they name): `+ - * / % **`,
-     the comparisons and unary `-`; not `&&`/`||`/`!`. Check data that
-     asserted `call-resolve:no-overload` for `v + 1` on an `Int | Str` now
-     asserts `call-union-arms:unresolved` (`flow/path_joins.sv`,
-     `flow/loop_fixpoint.sv`).
-  5. **Plain field reads dispatch** (`u.x` with `x` on every arm), as a
-     value: the checker's and the IR builder's `place_of` say a dispatched
-     read is no place, and an assignment, a step or a re-typing target is
-     checked with no field on its path dispatched (`check_place_target`), so
-     `u.x = 1` stays `struct-field-resolve:not-a-struct`. A `Mut` handle
-     read this way (`grow(m.items)`) is mutated through, as a handle is.
-  6. **Implicits are not dispatched**: a generic callee whose implicit
-     misses at the union (`display<T>(t: T, ?show: (T) -> Str)` on an `A |
-     B`) took the union whole, and its `implicit-resolve:no-fit` stands.
-  7. **Named arguments** are not operands a call is dispatched over.
-- **DECISION: dispatch after operands that compute.** `f(next(), u)` could
-  run by binding every operand up to the dispatched one to a name first
-  (`let a = next(); when u { … f(a, u) … }`), which keeps the order exactly.
-  Options: (a) leave the refusal and its note (today); (b) bind the
-  operands before it, which changes how they are passed (a `let` owns what
-  an argument might only borrow) and needs the deductions and the flow pass
-  to agree. Recommendation: (a) until a program needs it.
-- **The language server sees one callee per dispatched node**: the copies'
-  rows sit at the written node's range, so references and rename count
-  them once (`Span::uncopied`), but go-to on a dispatched callee lands on
-  whichever per-arm overload it meets first, and hover shows one copy's
-  facts. A node inside another dispatched node shows the enclosing node's
-  copies' facts, and its own typed-dump mark is left out.
 - **Open defect (pre-existing, found 2026-11-14): a move through a `when`'s
   bound name is not a move of the parameter for the default deduction.**
   `fn k(p: A?) -> Str? { return p?.take() }` with `take(a: A) => !a`
@@ -3765,13 +3716,24 @@ diagnostic names the failing arms; fields dispatch too).
   call, so it looks like a missing report rather than wrong code; the fix
   is to treat a consuming use of a `when`'s binding as a use of a parameter
   subject.
-- **Bounds**: a node gets at most 63 copies over all its tries, nested at
-  most 5 copies deep (`Span::COPY_ARMS`, `COPY_DEPTH`: a copy's number holds
-  every enclosing copy's); past them the node keeps its refusal.
-- **The checker's dispatch `when`s are leaked** (`Box::leak`, one per try
-  per check): the checker borrows the tree for the program's lifetime.
-  Small, but a language-server session rechecking such a file grows by a
-  copy of the node per keystroke. A per-program arena would end it.
+- **Bounds** (until package 4d deletes the tries): a node gets at most 63 copies over all its tries, nested at
+  most 5 copies deep (`Span::COPY_ARMS`, `COPY_DEPTH`); past them the node keeps its refusal.
+- **The checker's dispatch `when`s are leaked** (`Box::leak`, one per try per refused node, until 4d): the
+  checker borrows the tree for the program's lifetime, so a language-server session rechecking such a file grows
+  by a copy of the node per keystroke.
+- **A Rust backend gap found by the 4c sweep**: narrowing a union of `Mut` arms and writing through the
+  narrowed arm (`when m { is P { m.items.add(5) } … }` with `m: Mut P | Mut Q`) emits `&mut m__3_.items`
+  over a `&` binding, which rustc refuses (E0596); Kotlin runs it. A call carved with `over`
+  (`m.bump() over *`) is fine. Also on Rust, `over *` on a subject narrowed by a several-arm head of an
+  optional (`when m { is A | B { shout(m) over * } … }` with `m: A | B | None`) tests `m` as an `Option`
+  in the narrowed branch (E0308). Both are loud rustc errors, not wrong code.
+
+- **Open defect (pre-existing, more visible since 4c): a refused `?.` or `?>` link leaves `? | None`, which
+  cascades.** The link's `Unknown` joins the pass-through arm, so `maybe(o ?> f(_))` (`maybe` over
+  `Int | Str | None`) also reports "a value of type `?` fits several arms", and `"${o?.f()}"` reports "cannot
+  interpolate a value that may be `None` (its type is `??`)". Repro: `fn main(o: A | B | None)` with only `f(A)` and
+  `f(B)`, then `let _a = maybe(o ?> f(_))`. One mistake should be one diagnostic ([type-unknown-lenient]): the join
+  of an `Unknown` arm should be `Unknown`.
 
 ### 0bm — What value-position narrowing left (2026-11-13)
 

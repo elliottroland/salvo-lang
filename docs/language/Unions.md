@@ -363,7 +363,10 @@ fn dot(u: A | B) -> Int | Str {
 }
 
 fn field(u: A | B) -> Int | Str {
-    return u.x                // `x` read on each struct
+    return when u {           // `u.x` alone is refused: a union has no fields
+        is A { u.x }
+        is B { u.x }
+    }
 }
 ```
 
@@ -381,18 +384,18 @@ the join of the arms' results. The refusal of `f(u)` names `over`, so the way ou
 - **Each arm is an ordinary call** at the narrowed type, so the most specific overload wins there and
   qualifiers drop into parameters. An arm reaches a function over a sub-union that holds it: a `Json`
   arm of a `Json | Str` reaches `show(Json)`.
-- **Operators and field reads** on a union with no function or field for the union whole are still
-  worked out arm by arm, since an operator is the call it names: `l + 1` on an `Int | Long` is
-  `plus(Int, Int)` or `plus(Long, Int)`, by the arm. `&&`, `||` and `!` work on `Bool` alone and do
-  not.
+- **Operators and field reads are not carved.** An operator on a union with no function for the union
+  whole is refused: `l + 1` on an `Int | Long` has no `plus(Int | Long, Int)`, and the refusal asks
+  for narrowing. So does a field read, since a union has no fields (`u.x` on an `A | B`). Narrow with
+  `is` or `when`, where each arm is its own type and `l + 1` and `u.x` mean what they do on it. A
+  function that takes the union (`fn plus(a: Int | Long, b: Int)`, a function `fn x(u: A | B)`) is
+  found as for any call. `&&`, `||` and `!` work on `Bool` alone.
 - **Several union arguments.** `two(u, v)` with two union arguments is refused too; `over (*, *)` runs
   one call per pair of arms, and a written list of parts picks the pairs.
 - **Order is kept.** The argument has to be read before the call, to know its arm. So it must be the
   first argument (the receiver of a dot call, which may be any expression, like `make().f()`), or a
   variable (or a field of one) after arguments that are variables, fields or number, `Bool` and `Char`
   literals. `f(next(), u) over *` is refused rather than reading `u` before `next()` runs.
-- **A field read this way is a value**, not a place: `u.x` can be read, or passed on, but `u.x = 1` is
-  still an error, since a union has no fields.
 - **Implicits are filled arm by arm**, since an implicit is the call written as a lambda: with no `show`
   over `A | B`, `?show: (A | B) -> Str` is filled with `(x) -> when x { is A { show(x) } is B { show(x)
   } }` ([Implicit parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)). An interpolated
@@ -401,9 +404,9 @@ the join of the arms' results. The refusal of `f(u)` names `over`, so the way ou
   its type and is not carved; `apply(u, show over A | B)` is the carved form ([Passing a carved
   function](#passing-a-carved-function-f-over-p)).
 
-`?.` is the same switch over the arms it keeps ([reaching
-through](Data-and-Types.md#reaching-through-)), and so is a `?>` whose right side calls a function on
-`_`.
+`?.` and `?>` are not carved either: their link is one call or field read on the arms they keep
+([reaching through](Data-and-Types.md#reaching-through-)), and it is refused, asking for narrowing, when
+only a function for each arm exists. A link cannot carry `over`.
 
 **In a generic function** the same rule holds, with a type variable as an arm: in `fn describe<T>(v: T |
 Str, ?label: (x: T) -> Str)`, `label(v)` reaches the implicit `?label` for the `T` arm and a

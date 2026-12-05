@@ -1077,12 +1077,17 @@ fn main() [use] {
 //--- std_host_fns_with_callbacks_over_places
 struct Fighter : Ordered<self> by auto canbe Mut { hp: Int }
 
+fn hp_read(f: Fighter) -> Int {
+    return f.hp
+}
+
 fn main() [use] {
     use StdConsole()
     let squad: List<Mut Fighter> = List(Mut Fighter { hp: 3 }, Mut Fighter { hp: 9 }, Mut Fighter { hp: 1 }, Mut Fighter { hp: 4 })
     let owned = List(Fighter { hp: 5 }, Fighter { hp: 2 })
     let so = sort(owned)
-    println("${(get(so, 0) ?: Fighter { hp: 0 }).hp} ${binary_search(so, Fighter { hp: 5 }) ?: -1}")
+    let top = get(so, 0) ?: Fighter { hp: 0 }
+    println("${hp_read(top) over *} ${binary_search(so, Fighter { hp: 5 }) ?: -1}")
     let hurt = filter(squad, (f) -> f.hp < 5)
     let live = mut_sort(hurt)
     for f in live {

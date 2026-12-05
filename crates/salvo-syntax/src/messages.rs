@@ -44,15 +44,13 @@ macro_rules! messages {
 }
 
 /// [op-safe-nav] [call-union-arms] What a refusal to resolve a `?.` link
-/// adds when the link was applied to several kept arms, as one value and
-/// on each arm, and resolved neither way; the refusal keeps its own id
-/// [diag-id].
+/// adds when the link was applied to several kept arms: it is resolved on
+/// their union as one value, and no function takes it; the refusal keeps its
+/// own id [diag-id].
 pub fn op_safe_nav_several_arms(kept: &dyn std::fmt::Display, base_ty: &dyn std::fmt::Display) -> String {
     format!(
         "`?.` applies its link to every arm it keeps, here `{kept}`, all of `{base_ty}` \
-         but its last arm: as one value when one function takes `{kept}`, otherwise to \
-         each arm on its own, and the link resolves neither way. Declare a function \
-         taking `{kept}`, or one for each arm (a field on each struct), or write a `when`"
+         but its last arm, as one value, and no function takes `{kept}`"
     )
 }
 
@@ -158,6 +156,22 @@ pub fn call_union_arms_several(count: usize) -> String {
         " — {count} of its operands are unions, and an operator or link is dispatched over the arms of \
          one of them at most: narrow the others first (`is` / `when`)"
     )
+}
+
+/// [call-union-arms] What a refused operator, field read, `?.`/`?>` link or
+/// computed call adds when an operand is a union: none of them is applied to
+/// a union's arms one by one, so the union is narrowed first. A link cannot
+/// carry `over` or `::`, so it names neither. The refusal keeps its own id
+/// [diag-id].
+pub fn narrow_only(kind: &str) -> String {
+    match kind {
+        "operator" => " — an operator is not applied to a union's arms one by one: narrow the union first (`is` / `when`)".to_string(),
+        "field" => " — a field is not read through a union's arms one by one: narrow the union first (`is` / `when`)".to_string(),
+        "link" => " — a `?.` or `?>` link is not applied to the arms it keeps one by one: narrow first (`is` / `when`), or \
+                    write a function that takes the remaining union whole"
+            .to_string(),
+        _ => " — a call is not applied to a union's arms one by one: narrow the union first (`is` / `when`)".to_string(),
+    }
 }
 
 /// [call-union-arms] What a refused call adds when it has union operands: a
@@ -6189,10 +6203,16 @@ messages! {
     // [type-widen]
     /// A union widened, given `None`, or narrowed into another union at a
     /// call's argument or an assignment to a local, without `::`.
-    type_widen_explicit = "type-widen:explicit" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, how: &str) => format!(
+    type_widen_explicit = "type-widen:explicit" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, how: &str, link: bool) => format!(
         "`{from}` would be {how} `{to}` here, and a union changes into another union only \
-         where the program says so: convert it with `::` (`f(x ::)`, `y = x ::`; `x :: {to}` \
-         where nothing is expected, an operand)"
+         where the program says so: {}",
+        if link {
+            "a `?.` or `?>` link cannot convert what it keeps, so narrow first (`is` / `when`), \
+             or write a function that takes the kept arms whole"
+                .to_string()
+        } else {
+            format!("convert it with `::` (`f(x ::)`, `y = x ::`; `x :: {to}` where nothing is expected, an operand)")
+        }
     );
 
     // [union-arm-entry]

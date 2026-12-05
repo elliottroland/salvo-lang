@@ -7,6 +7,10 @@
 //--- a_picked_element_read_after_the_list_is_read
 struct P canbe Mut { name: Str, hp: Int }
 
+fn hp_of(p: P) -> Int {
+    return p.hp
+}
+
 fn hp_plus_size(squad: Mut List<Mut P>) -> Int => squad: Mut {
     let p = get(squad, 0) ?: return 0
     let n = size(squad)
@@ -23,7 +27,8 @@ fn defaulted(squad: Mut List<Mut P>, i: Int) -> Int => squad: Mut {
     let d = Mut P { name: "d", hp: 50 }
     let p = get(squad, i) ?: d
     let n = size(squad)
-    return p.hp + n
+    let h = hp_of(p) over *
+    return h + n
 }
 
 fn chained(squad: Mut List<Mut P>, i: Int) -> Int => squad: Mut {

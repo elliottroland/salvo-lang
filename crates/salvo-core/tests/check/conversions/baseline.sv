@@ -97,10 +97,11 @@ fn claim(s: Str) [] -> None {
 
 //--- every_kind_of_automatic_dispatch
 // [call-union-arms] [op-safe-nav] [expr-safe-pipe] [interp-to-str] Each kind
-// of per-arm dispatch the checker does on its own today: a field
-// read, an operator, a `?.` and a `?>` link, an interpolated union, an
-// implicit fill, and an interpolation and a `println` of a union whose arms
-// one `to_str(Int)` takes. A fn value over such a union is refused.
+// of per-arm dispatch the checker still does on its own: an interpolated
+// union, an implicit fill, and an interpolation and a `println` of a union
+// whose arms one `to_str(Int)` takes. A call by name needs `over`, and a
+// field read, an operator and a `?.` or `?>` link ask for narrowing. A fn
+// value over such a union is refused.
 struct A { x: Int }
 struct B { x: Int }
 
@@ -128,18 +129,14 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     let _i = f(u) over *
     //~ type[Int]
     type?(_i)
+    //~ error[struct-field-resolve:not-a-struct]
     let _x = u.x
-    //~ type[Int]
-    type?(_x)
+    //~ error[call-resolve:no-overload]
     let _s = l + 1
-    //~ type[Int | Long]
-    type?(_s)
+    //~ error[call-resolve:no-overload]
     let _t = m?.shout()
-    //~ type[Str?]
-    type?(_t)
+    //~ error[call-resolve:no-overload]
     let _w = m ?> shout(_)
-    //~ type[Str?]
-    type?(_w)
     let _text = "${u}"
     let _shown = label(u)
     let r = read(5)

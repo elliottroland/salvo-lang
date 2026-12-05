@@ -1,7 +1,7 @@
-// [call-union-arms] A call, an operator or a field read on a union operand
-// that no callee takes whole runs on whichever arm the operand is, with that
-// arm's own overload (or field): a switch with one arm per union arm, the
-// results joined, the same on both backends.
+// [call-union-arms] A call carved with `over` runs on whichever arm the
+// operand is, with that arm's own overload: a branch per union arm, the
+// results joined, the same on both backends. An operator, a field read and a
+// `?>` link are narrowed with `when`, which reads the same on each arm.
 //
 // Compile-and-run data ([test-run-data]).
 
@@ -62,6 +62,16 @@ fn grow(xs: Mut List<Int>) [] -> None {
     xs.add(1)
 }
 
+fn extend(p: Mut P) [] -> None {
+    grow(p.items)
+    p.items.add(5)
+}
+
+fn extend(q: Mut Q) [] -> None {
+    grow(q.items)
+    q.items.add(5)
+}
+
 fn bump(p: Mut P) [] -> None {
     p.items.add(2)
 }
@@ -109,22 +119,37 @@ fn main() [use] {
         // A receiver that is not a place, evaluated once.
         println(shown((pick(n).f() over *) ::))
         // A field read on each arm, and a call on it.
-        println("${shown(u.x ::)} ${shown((twice(u.x) over *) ::)}")
+        let ux = when u {
+            is A { u.x }
+            is B { u.x }
+        }
+        println("${shown(ux ::)} ${shown((twice(ux) over *) ::)}")
         // An effectful overload per arm, as a statement.
         u.note() over *
         // A linear operand, consumed once by whichever overload runs.
         println("spent ${spend(ticket(n)) over *}")
-        // Operators are the calls they name.
+        // Operators are the calls they name, narrowed to each arm.
         let l: Int | Long = if n > 0 { 2 } else { 2L }
-        println("${shown(l + 1 ::)} ${shown(-l ::)}")
-        // A safe pipe's right side, over the kept arms.
+        let plus1 = when l {
+            is Int { l + 1 }
+            is Long { l + 1 }
+        }
+        let negated = when l {
+            is Int { -l }
+            is Long { -l }
+        }
+        println("${shown(plus1 ::)} ${shown(negated ::)}")
+        // A call on each kept arm of an optional.
         let o: A | B | None = if n > 0 { A { x: 4 } } else { None }
-        println(maybe(o ?> f(_)))
+        println(maybe(when o {
+            is A { f(o) }
+            is B { f(o) }
+            is None { None }
+        }))
     }
-    // A `Mut` handle read off each arm is mutated through.
+    // A `Mut` handle of each arm is mutated through.
     let m: Mut P | Mut Q = Mut Q { items: Mut List<Int>() }
-    grow(m.items)
-    m.items.add(5)
+    m.extend() over *
     m.bump() over *
     when m {
         is P { println("p ${m.items.size()}") }

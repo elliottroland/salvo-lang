@@ -1,8 +1,8 @@
 // [call-union-arms] [call-over] A call by name (`f(u)`, `u.f()`) over a union
 // that no function takes whole is not run per arm: it is the ordinary
 // refusal, with a hint that names `over`. `over` carves it; a function that
-// takes the union whole wins; the link of a `?.` or a `?>` is still run per
-// kept arm.
+// takes the union whole wins. A `?.` or `?>` link is refused the same way,
+// asking for narrowing (`narrow_only.sv`).
 
 struct A { x: Int }
 struct B { x: Str }
@@ -86,15 +86,6 @@ fn two_unions(u: A | B, v: C | D) [] -> None {
     let _a = two(u, v)
     let _b = two(u, C { y: 1 }) over *
     //~ type[Int]
-    type?(_b)
-}
-
-fn links(o: A | B | None) [] -> None {
-    let _a = o?.f()
-    //~ type[(Int | Str)?]
-    type?(_a)
-    let _b = o ?> f(_)
-    //~ type[(Int | Str)?]
     type?(_b)
 }
 
