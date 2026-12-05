@@ -1,4 +1,4 @@
-//! A transitional listing of the per-arm dispatches the checker performs,
+//! A transitional listing of the per-arm fills the checker performs,
 //! written while the declared-tags work replaces them with `over`
 //! (UNION_TAGS.md). With `SALVO_UT_LIST=<path>` set, the checker appends
 //! one tab-separated record per site to `<path>`; unset, nothing is computed
@@ -6,15 +6,13 @@
 //!
 //! A record is `list  file:line:col  kind  operand  arms  outcome  detail
 //! text`, the last the node's source line. `list` is `dispatch`, one
-//! record per attempt, or `final`: a dispatch the program's checked tables
+//! record per attempt, or `final`: a fill the program's checked tables
 //! keep (outcome `kept`, written once at the
-//! end of `check_program`), which tells a kept dispatch from one an
+//! end of `check_program`), which tells a kept fill from one an
 //! overload probe attempted and dropped. Records repeat when the checker
-//! checks a node more than once (overload probes, dispatch copies); readers
-//! deduplicate them.
+//! checks a node more than once (overload probes); readers deduplicate them.
 //!
-//! Removed when the dispatches it lists are gone: with the dispatch
-//! machinery and the implicit fills.
+//! Removed with the implicit fills.
 
 use std::io::Write;
 use std::path::PathBuf;

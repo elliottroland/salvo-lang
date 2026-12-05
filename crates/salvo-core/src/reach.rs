@@ -258,7 +258,7 @@ pub fn resolved_fn_keys(checked: &crate::check::Checked, file_idx: usize) -> Has
                     walk(n, out);
                 }
             }
-            // [call-union-arms] …and what fills each arm of a dispatched one.
+            // [interp-union] …and what fills each arm of a dispatched one.
             crate::check::ImplicitArg::Arms { arms, .. } => {
                 for (_, n) in arms {
                     walk(n, out);

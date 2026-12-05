@@ -319,17 +319,6 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     fn expr_raw(&mut self, e: &AExpr) -> Expr {
         let span = e.span();
-        // [call-union-arms] A node the checker dispatched over an operand's
-        // arms is the `when` it stands for.
-        if let Some(d) = self.ctx.checked.call_arms.get(&self.key(span)).copied() {
-            return match d.when_of(e) {
-                Some(AExpr::When { binding, subject, branches, origin, span }) => self.when_expr(binding.as_ref(), &subject, &branches, origin, span, true),
-                _ => {
-                    self.error(span, messages::call_union_arms_lower_unbuilt());
-                    unsupported(self.ty_of(span), span, "dispatched node")
-                }
-            };
-        }
         // [call-over-cells] An `over` call is the condition chain its plan
         // expands to: a `when` of hole tests, one leaf call each.
         if let AExpr::Over { .. } = e {
@@ -1016,7 +1005,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn text_of(&mut self, value: Expr, span: Span) -> Option<Expr> {
         let str_ty = Ty::named("Str");
         let key = self.key(span).synthetic(crate::check::Key::INTERP_TEXT);
-        // [call-union-arms] A union no `to_str` takes whole: the call,
+        // [interp-union] A union no `to_str` takes whole: the call,
         // dispatched over its arms (no call is recorded: the fill is the
         // part's text).
         let dispatched = self.ctx.checked.call(key).is_none().then(|| self.ctx.checked.implicit_args.get(&key)).flatten();
@@ -1050,7 +1039,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         Some(Expr { ty: Ty::named("Str"), span, kind: ExprKind::Call { target: FnRef::Decl(id), type_args: Vec::new(), root_bindings: Vec::new(), args: vec![value], moved: false } })
     }
 
-    /// [call-union-arms] `value`, a union, handed to the fill of the arm it
+    /// [interp-union] `value`, a union, handed to the fill of the arm it
     /// holds: the switch `when value { is A { f_A(value) } … }` a dispatched
     /// fill stands for, each arm's fill called on the value narrowed to it.
     /// `arms` are the checker's, the collapsed union's in runtime order
@@ -1104,7 +1093,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
-    /// [call-union-arms] The call of one arm's fill on `arg`: a declared fn
+    /// [interp-union] The call of one arm's fill on `arg`: a declared fn
     /// called directly (std's identity `to_str(Str)` is the value itself), a
     /// fn value bound first; statements it needs go to `stmts`. A projection
     /// arm is called on, not answered as itself: the switch answers an owned
@@ -3159,63 +3148,56 @@ impl<'a, 'p> Lower<'a, 'p> {
         };
         let mut arms = Vec::new();
         for br in branches {
-            // [op-safe-nav] [call-union-arms] A `?.` whose link the checker
-            // dispatched over the kept arms is a switch inside the kept arm:
-            // no native chain.
-            let dispatched = br.hole == Some(ast::ArmHole::Kept)
-                && matches!(br.body.stmts.as_slice(), [ast::Stmt::Expr(link)] if self.ctx.checked.call_arms.contains_key(&self.key(link.span())));
-            {
-                let (body, test_at) = (&br.body, br.span);
-                let i = arms.len();
-                let test = self.ctx.checked.tests.get(&self.key(test_at)).and_then(|t| t.arms()).cloned();
-                // [when-lowered] A lowered form's `#{last}` arm is whatever the
-                // kept arms left, so it is the switch's `else`.
-                let arm_test = match &test {
-                    _ if br.hole == Some(ast::ArmHole::Last) => ArmTest::Else,
-                    Some(t) => arm_test(t),
-                    None => ArmTest::Else,
-                };
-                self.push_scope();
-                let mut stmts = Vec::new();
-                if let (Some(t), Some(place)) = (&test, place.clone()) {
-                    if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
-                        let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
-                            // The binding form narrows its binding, not the expression it was bound from.
-                            AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
-                            _ => None,
-                        });
-                        if let Some(name) = name {
-                            if br.binding.is_some() {
-                                let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
-                                let local = self.binding_local(&name, bty.clone());
-                                let b = br.binding.as_ref().unwrap();
-                                stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), Justification::Arm { switch: id, arm: i }, b));
-                            } else {
-                                stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
-                            }
+            let (body, test_at) = (&br.body, br.span);
+            let i = arms.len();
+            let test = self.ctx.checked.tests.get(&self.key(test_at)).and_then(|t| t.arms()).cloned();
+            // [when-lowered] A lowered form's `#{last}` arm is whatever the
+            // kept arms left, so it is the switch's `else`.
+            let arm_test = match &test {
+                _ if br.hole == Some(ast::ArmHole::Last) => ArmTest::Else,
+                Some(t) => arm_test(t),
+                None => ArmTest::Else,
+            };
+            self.push_scope();
+            let mut stmts = Vec::new();
+            if let (Some(t), Some(place)) = (&test, place.clone()) {
+                if let Some(arm_ty) = self.narrowed_ty_of_test(&subj_ty, t).filter(|t| !t.is_none_ty()) {
+                    let name = br.binding.as_ref().map(|b| b.name.clone()).or_else(|| match subject {
+                        // The binding form narrows its binding, not the expression it was bound from.
+                        AExpr::Ident(n) if binding.is_none() => Some(n.name.clone()),
+                        _ => None,
+                    });
+                    if let Some(name) = name {
+                        if br.binding.is_some() {
+                            let bty = self.ty_of(br.binding.as_ref().unwrap().span).or_unknown(Some(arm_ty.clone())).unwrap_or(arm_ty.clone());
+                            let local = self.binding_local(&name, bty.clone());
+                            let b = br.binding.as_ref().unwrap();
+                            stmts.extend(self.bind_arm(local, bty, place, subj_ty.clone(), Some(arm_ty.clone()), Justification::Arm { switch: id, arm: i }, b));
+                        } else {
+                            stmts.push(self.narrow_in_arm(&name, place, subj_ty.clone(), arm_ty, Justification::Arm { switch: id, arm: i }));
                         }
                     }
                 }
-                // [op-safe-nav] The kept arm of a lowered `?.` narrows its
-                // receiver for the link: the hint a backend reads to write a
-                // native optional chain.
-                let just = match (origin, br.hole) {
-                    (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) if !dispatched => Justification::SafeNav { switch: id },
-                    _ => Justification::Arm { switch: id, arm: i },
-                };
-                let mut b = self.with_test(Some(just), |me| me.block(&body, value));
-                // [when-lowered] [op-elvis] The value a `?:` picks moves out of
-                // the temporary it was evaluated into: nothing else can read it.
-                if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::Kept) {
-                    if let Some(v) = b.value.as_mut() {
-                        consume_under_coercions(v);
-                    }
-                }
-                stmts.append(&mut b.stmts);
-                b.stmts = stmts;
-                self.pop_scope();
-                arms.push(SwitchArm { test: arm_test, body: b });
             }
+            // [op-safe-nav] The kept arm of a lowered `?.` narrows its
+            // receiver for the link: the hint a backend reads to write a
+            // native optional chain.
+            let just = match (origin, br.hole) {
+                (Some(ast::WhenOrigin::SafeNav), Some(ast::ArmHole::Kept)) => Justification::SafeNav { switch: id },
+                _ => Justification::Arm { switch: id, arm: i },
+            };
+            let mut b = self.with_test(Some(just), |me| me.block(&body, value));
+            // [when-lowered] [op-elvis] The value a `?:` picks moves out of
+            // the temporary it was evaluated into: nothing else can read it.
+            if origin == Some(ast::WhenOrigin::Pick) && binding.is_some() && br.hole == Some(ast::ArmHole::Kept) {
+                if let Some(v) = b.value.as_mut() {
+                    consume_under_coercions(v);
+                }
+            }
+            stmts.append(&mut b.stmts);
+            b.stmts = stmts;
+            self.pop_scope();
+            arms.push(SwitchArm { test: arm_test, body: b });
         }
         // [when-exhaustive] [ir-switch] When the checker proved the arms cover every
         // runtime arm and no branch wrote an `else`, the fallthrough is

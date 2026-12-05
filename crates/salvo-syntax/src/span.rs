@@ -35,11 +35,11 @@ use std::fmt;
 /// cannot tell `(x)` from `x`, and a tree compared with its printing is the
 /// same tree whatever parentheses it was written with.
 ///
-/// [call-union-arms] `copy` tells apart the copies of one call, operator or
-/// field read the checker makes to dispatch it over a union operand's arms
-/// (`desugar::dispatch_when`): 0 for every node of a tree, `n` for the copy
-/// made for the `n`th arm, and for a node inside another's copy both
-/// numbers (`Span::in_copy`). It is identity, as `expn` is for a comptime
+/// [call-over-cells] `copy` tells apart the copies of one call the checker
+/// makes to expand an `over` into the leaves of its condition chain
+/// (`desugar::over_when`): 0 for every node of a tree, `n` for the copy made
+/// for the `n`th leaf, and for a node inside another's copy both numbers
+/// (`Span::in_copy`). It is identity, as `expn` is for a comptime
 /// copy, so it takes part in `==`, `Hash` and `Ord` (the IR's facts keyed by
 /// span tell the copies apart), and the checker's fact key carries it; the
 /// copies keep the node's range and expansion, so a diagnostic about one
@@ -59,7 +59,7 @@ pub struct Span {
     pub file: u32,
     /// [expr-group] The grouping parentheses written around the node.
     pub parens: u8,
-    /// [call-union-arms] Which per-arm copy of a dispatched node holds it:
+    /// [call-over-cells] Which leaf's copy of an `over` call holds it:
     /// 0 for the tree's own nodes; a copy made inside another copy composes
     /// the two (`Span::in_copy`).
     pub copy: u32,
@@ -99,7 +99,7 @@ impl Span {
     }
 
     /// The smallest span covering both `self` and `other`, in `self`'s
-    /// expansion (and per-arm copy). Not a node's.
+    /// expansion (and leaf copy). Not a node's.
     pub fn to(self, other: Span) -> Span {
         Span {
             start: self.start.min(other.start),
@@ -113,7 +113,7 @@ impl Span {
     }
 
     /// Another range of the code `self` is in: the same expansion (and the
-    /// same per-arm copy). Not a node's.
+    /// same leaf copy). Not a node's.
     pub fn at(self, start: u32, end: u32) -> Span {
         Span { start, end, expn: self.expn, node: NO_NODE, file: NO_FILE, parens: 0, copy: self.copy }
     }
@@ -123,22 +123,21 @@ impl Span {
         Span { expn, ..self }
     }
 
-    /// [call-union-arms] The most copies one dispatched node gets (over all
-    /// the operands tried), and how deep copies nest: a copy's number holds
-    /// each enclosing copy's.
+    /// [call-over-cells] The most copies one `over` call gets, and how deep
+    /// copies nest: a copy's number holds each enclosing copy's.
     pub const COPY_ARMS: u32 = 63;
     pub const COPY_DEPTH: u32 = 5;
 
-    /// [call-union-arms] The same node in copy `n` (from 1, at most
-    /// [`Span::COPY_ARMS`]) of a dispatched node: the copy it is already in
+    /// [call-over-cells] The same node in copy `n` (from 1, at most
+    /// [`Span::COPY_ARMS`]) of an `over` call: the copy it is already in
     /// stays part of the number, so copies of a node inside another
-    /// dispatch's copies are apart from each other's.
+    /// call's copies are apart from each other's.
     pub fn in_copy(self, n: u32) -> Span {
-        debug_assert!((1..=Self::COPY_ARMS).contains(&n) && self.copy_depth() < Self::COPY_DEPTH, "[call-union-arms] copy out of range");
+        debug_assert!((1..=Self::COPY_ARMS).contains(&n) && self.copy_depth() < Self::COPY_DEPTH, "[call-over-cells] copy out of range");
         Span { copy: self.copy * (Self::COPY_ARMS + 1) + n, ..self }
     }
 
-    /// [call-union-arms] How many per-arm copies the node is nested in.
+    /// [call-over-cells] How many leaf copies the node is nested in.
     pub fn copy_depth(self) -> u32 {
         let (mut c, mut d) = (self.copy, 0);
         while c != 0 {
@@ -148,7 +147,7 @@ impl Span {
         d
     }
 
-    /// [call-union-arms] The same range as written, in no per-arm copy: what
+    /// [call-over-cells] The same range as written, in no leaf copy: what
     /// a reader that places a node in its file (the language server) reads.
     pub fn uncopied(self) -> Span {
         Span { copy: 0, ..self }

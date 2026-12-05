@@ -185,7 +185,6 @@ pub(crate) fn infer<'p>(
         })
         .collect();
     let expr_ty = &checked.expr_ty;
-    let call_arms = &checked.call_arms;
     let over_plans = &checked.over_plans;
     let over_fn_arity = &checked.over_fn_arity;
 
@@ -243,7 +242,6 @@ pub(crate) fn infer<'p>(
             &checked.refinements,
             &proj_fields,
             expr_ty,
-            call_arms,
             over_plans,
             over_fn_arity,
             &checked.converts,
@@ -290,7 +288,6 @@ pub(crate) fn infer<'p>(
                     &checked.refinements,
                     &proj_fields,
                     expr_ty,
-                    call_arms,
                     over_plans,
                     over_fn_arity,
                     &checked.converts,
@@ -626,7 +623,6 @@ fn infer_body<'a, 'p>(
     refinements: &'a crate::refine::Refinements,
     proj_fields: &'a HashMap<String, HashSet<String>>,
     expr_ty: &'a crate::check::KeyMap<Ty>,
-    call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
     over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
     over_fn_arity: &'a crate::check::KeyMap<u8>,
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
@@ -649,7 +645,6 @@ fn infer_body<'a, 'p>(
         cond_depth: 0,
         proj_fields,
         expr_ty,
-        call_arms,
         over_plans,
         over_fn_arity,
         converts,
@@ -786,9 +781,6 @@ struct Walk<'a, 'p> {
     /// Checker expression types by span, for a bare `{…}` literal whose
     /// struct is not written.
     expr_ty: &'a crate::check::KeyMap<Ty>,
-    /// [call-union-arms] The nodes dispatched over an operand's arms: the
-    /// `when` they stand for is what runs, so it is what is walked.
-    call_arms: &'a crate::check::KeyMap<crate::check::CallArms>,
     /// [call-over-cells] The `over` calls: the chain each expands to is
     /// what runs.
     over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
@@ -1121,9 +1113,6 @@ impl<'p> Walk<'_, 'p> {
     }
 
     fn expr(&mut self, e: &Expr) {
-        if let Some(when) = self.call_arms.get(&self.key(e.span())).and_then(|d| d.when_of(e)) {
-            return self.expr(&when);
-        }
         if let Expr::Over { span, .. } = e {
             if let Some(when) = self.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(e)) {
                 return self.expr(&when);

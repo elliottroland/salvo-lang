@@ -164,6 +164,54 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Delete the per-arm dispatch of calls, operators, fields and links (UNION_TAGS.md package 4d; [call-union-arms] [interp-union] [call-over-cells])
+
+**What was built.** No behaviour change: the machinery packages 4b and 4c had already stopped using is gone, and what a
+refused node says is what it said.
+
+- **Deleted**: `check_dispatching`, `dispatch_try` and `DispatchTry`, `desugar::dispatch_operands`, `dispatch_when` and
+  `dispatch_keeps_order`, `WhenOrigin::Dispatch`, `ArmHole::Arm`, `Checked::call_arms` and `CallArms` with every reader
+  (`deduce.rs`, `partition.rs`, `round_trip.rs`' never-reached `#{per arm}` writer, `ir/build/body.rs`, `exprs.rs`'
+  `call_union_arms_lower_unbuilt` and the `dispatched` test of a `?.` link), `place_of` (it only hid a dispatched field
+  read, so its callers read `Place::of_expr`), `arm_wise_dispatch`, `no_dispatch`, the package-0 hooks of calls,
+  operators, fields and links (`ut_dispatch`, the `call-arms` final records; the fill hooks stay for 4e), the messages
+  `call_union_arms_no_field`, `_order` and `_several`. `copies_used_in` keeps only its `over` half.
+- **Kept** (section 5's names): `ArmsMiss`, `dispatch_arms_of`, `arm_want`, `some_fn_accepts`, `arm_dispatch_fill`,
+  `report_arms_unresolved`, `ImplicitArg::Arms`, `text_of`/`arm_switch`, `reach.rs`' reader, `self.refusals` and
+  `resolution_refusal`, `dispatch_binds` and `is_inert` (for `over`).
+- **`check_union_operands`** replaces `check_dispatching`: it checks the node as written, and when its refusal to
+  resolve a name met a union operand it adds the same sentence (`over` for a call by name, `call_over_needs_names_first`
+  for an operand `over` cannot read first, `narrow_only` for the rest) and the same `type-union:no-whole`. What the tries
+  used to find out is now asked directly: whether an operand is read first (`read_first_ok`), whether exactly one declared
+  fn takes the call's operands with the union only arm by arm (`arm_wise_param`, over `overloads_of`), and whether
+  narrowing may help (`narrowing_may_help`: a field read by which arms declare the field, any other node by whether the
+  union holds `None`). The refusal of a place target's field (`check_place_target`, `place_target_fields`) and of an
+  `over` leaf (`over_leaf_operands`) is left as it is, as `no_dispatch` did.
+- **`interp-union:unresolved`** is the id `call-union-arms:unresolved` became, and `[interp-union]` is defined in
+  LANGUAGE_SPEC.md: an interpolated part, and a fill reached from one, is the one place a union is applied per arm with
+  no `over`. The kept interpolation functions and the tests of interpolation (`strings/`) carry `[interp-union]`;
+  the refusal code and its tests keep `[call-union-arms]` (it holds the refusal text) until 4e, with the fill-only
+  functions. The `Span::copy` documents now say it numbers an `over`'s leaves.
+- **ROADMAP 0bu** loses the copy bounds and the leaked `when`s; the tries are gone.
+
+**What fell out of building it.** The tries could not simply go: three decisions hung on what they found, and each is now
+asked directly. Compared with the 4c compiler (a copy of its binary), the diagnostics of 157 check-data programs that
+mention a resolve or union id and of four hand-written probe files (about 120 diagnostics: defaults, named arguments, a
+variadic, ranked overloads, number literals, operators over `Int | Str | None`, `Str | Bool`, `P | Q`, fields over
+`A | B | None`) are identical apart from the id, and the code generated for the 12 examples on both backends is
+byte-identical. Where it can still differ, in erroneous programs only: a call whose arms fit several fns that `spec_cmp`
+cannot rank gets the `over` sentence rather than `type-union:no-whole`; an operator the std overloads of its name judge
+differently from a per-arm resolution (an own implicit `?plus`, a promotion) may gain or lose the narrowing sentence; and
+a union of more than 63 arms is no longer a special case. **Not a diagnostic, not checked (found by review, by reading
+the code):** the per-arm copies of a refused call recorded `fn_refs` and `calls` rows at their copy keys, which the language
+server counted as references of the fn the arms resolved to; the refused call is now no reference. The Rust and Kotlin
+output of a program that checks cannot differ, since 4c stopped writing `Checked::call_arms`.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 885 tests, all passed, 229s (4m22 wall), after two review rounds (the first
+found that the replacements of the tries differed from them for defaults, named arguments, ranked overloads and operators over
+`Int | Str | None`; the probes in this entry were written then). `modules/aws/check.sh` passes; `salvo docs` rewrote the wiki; the user's
+`demo/` reports the same 7 errors and 1 warning as the 4c compiler.
+
 ### 2026-12-05 — Ask for narrowing where operators, fields and safe links met a union (UNION_TAGS.md package 4c; [call-union-arms] [op-safe-nav] [expr-safe-pipe])
 
 **What was built** (decision 6 and the user's approval of the counts, item 20: operators 33, field reads 20, `?.` links 35,

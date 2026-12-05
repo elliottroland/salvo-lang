@@ -2944,7 +2944,7 @@ R7's agent's calls, to confirm (2026-11-18; COMPLETED.md's R7 entry):
   a name written by the user is found by its type ([fn-value]). The
   dispatch is one helper (`arm_dispatch_fill`) a fn value could call.
 - **An arm whose fill is ambiguous reports that ambiguity**
-  (`fn-overload-ambiguous:implicit`), not `call-union-arms:unresolved`:
+  (`fn-overload-ambiguous:implicit`), not `interp-union:unresolved`:
   "no `to_str` takes `A`" would be wrong there.
 - **A binder position is not dispatched** (`?hash` of a keyed container):
   its fill is an identity the container's type carries [cmp-carry], which
@@ -2954,7 +2954,7 @@ R7's agent's calls, to confirm (2026-11-18; COMPLETED.md's R7 entry):
   ambiguous arm reports its ambiguity.
 - **The [implicit-fit] probe counts a union position as fillable when one
   value arm is**, mirroring a call's "viable try": a candidate whose other
-  arms have no fill then reports `call-union-arms:unresolved` at the
+  arms have no fill then reports `interp-union:unresolved` at the
   call, rather than dropping out as `implicit-fit:no-fill`.
 - **Only a position with exactly one parameter over a union of two or
   more value arms is dispatched**, and not one whose fn type performs an
@@ -3702,8 +3702,8 @@ Built 2026-11-14 ([call-union-arms]; COMPLETED.md's entry of that day), and sinc
 UNION_TAGS.md packages 4b and 4c nothing but an implicit fill and an interpolation is
 dispatched: a call is carved with `over`, and an operator, a field read and the
 link of a `?.` or `?>` ask for narrowing when no function takes the union whole
-(COMPLETED.md, 2026-12-05). The machinery is deleted in package 4d; what is left here is
-what it leaves open.
+(COMPLETED.md, 2026-12-05). Package 4d deleted the per-arm machinery for calls, operators,
+field reads and links (COMPLETED.md, 2026-12-05); what is left here is what it leaves open.
 
 - **Open defect (pre-existing, found 2026-11-14): a move through a `when`'s
   bound name is not a move of the parameter for the default deduction.**
@@ -3711,16 +3711,11 @@ what it leaves open.
   reports nothing, as `when q = p { is A { take(q) } … }` does not, while
   `when p { is A { take(p) } … }` reports `deduce-default:kept-by-default-
   moved`. `deduce.rs`'s walk does not follow a `when` binding back to its
-  subject. A dispatch over a non-place first operand binds it the same way.
+  subject.
   A probe ran on Rust with the caller's value still readable after the
   call, so it looks like a missing report rather than wrong code; the fix
   is to treat a consuming use of a `when`'s binding as a use of a parameter
   subject.
-- **Bounds** (until package 4d deletes the tries): a node gets at most 63 copies over all its tries, nested at
-  most 5 copies deep (`Span::COPY_ARMS`, `COPY_DEPTH`); past them the node keeps its refusal.
-- **The checker's dispatch `when`s are leaked** (`Box::leak`, one per try per refused node, until 4d): the
-  checker borrows the tree for the program's lifetime, so a language-server session rechecking such a file grows
-  by a copy of the node per keystroke.
 - **A Rust backend gap found by the 4c sweep**: narrowing a union of `Mut` arms and writing through the
   narrowed arm (`when m { is P { m.items.add(5) } … }` with `m: Mut P | Mut Q`) emits `&mut m__3_.items`
   over a `&` binding, which rustc refuses (E0596); Kotlin runs it. A call carved with `over`

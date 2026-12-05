@@ -268,11 +268,11 @@ Conventions:
   * **A union is the call too** (user decision 2026-11-18, D2, replacing
     the 2026-10-06 per-arm text forms and their `UnionToStr` IR node): a
     `to_str` that takes the union whole wins, and otherwise the call is
-    dispatched over the union's arms [call-union-arms], as the fill of an
+    dispatched over the union's arms [interp-union], as the fill of an
     implicit `?to_str: (U) -> Str` is (`ImplicitArg::Arms`, recorded at the
     part's `Key::INTERP_TEXT` with no call there; the IR builder's
     `arm_switch` lowers it to the switch). An arm with no `to_str` is
-    `call-union-arms:unresolved`, naming the arms; no arm with one leaves
+    `interp-union:unresolved`, naming the arms; no arm with one leaves
     the part's own `interp-to-str:no-text`. An optional part is refused
     before the call (narrow it first). A part passed to a whole `to_str`
     over its arms in another order (`"a" | Int` to `to_str(s: Shape)` over
@@ -424,9 +424,9 @@ Conventions:
     fit; `arm_wise_only`): `Any`, `Unknown` (an arm of it too), `Never`, a
     type variable, a union parameter and a union of literals into its base
     are whole. It is reported where a candidate is chosen: a call's selected
-    pairing; a call by name whose every arm a dispatch sent to one declared
-    fn whose parameter there is no union and no type variable
-    (`takes(read())` with only `takes(Int)`, `arm_wise_dispatch`); a call
+    pairing; a call by name refused over a union operand that exactly one declared
+    fn takes, by a parameter that is no union and no type variable
+    (`takes(read())` with only `takes(Int)`, `arm_wise_param`); a call
     through a fn value; a call by name, an operator (`==`, `<`, `+`, unary
     `-`) or a `for` that the enclosing fn's own implicit would take; a
     capture; and a fn passed by name whose result would collapse into the
@@ -6450,6 +6450,19 @@ Conventions:
   census (the pipeline record §II.13) found its 25 divergences. The round
   trip checks the unity [round-trip]: each form written as the call it
   resolved to must choose the same.
+* [interp-union] **An interpolated part is the one place a union is applied
+  to its arms with no `over`** (user decision 2026-11-14, kept by the
+  declared-tags work): `"${u}"` is the call `to_str(u)`; a `to_str` that
+  takes the union whole wins, and otherwise the call is made on each arm, as
+  a call on that arm would be chosen (`ImplicitArg::Arms`, recorded at the
+  part's `Key::INTERP_TEXT` with no call there; the IR builder's `text_of`
+  and `arm_switch` lower it to the switch). A fill reached from the part
+  (`"${xs}"` with `xs: List<Str | Int>` needs `?to_str` over `Str | Int`)
+  is filled per arm throughout its chain. An arm with no `to_str` is
+  `interp-union:unresolved`, naming the arms (inside a nested fill, the
+  chain's failure [implicit-recursive]); when no arm has one the part's own
+  `interp-to-str:no-text` stands. Until the implicit fills lose their
+  per-arm form [call-union-arms], that fill path reports the same id.
 * [call-union-arms] **Nothing but an implicit fill and an interpolation is
   dispatched over a union's arms** (user decision 2026-11-14, narrowed
   2026-12 by the union-tags work: a call is carved with `over` [call-over],
@@ -6470,8 +6483,8 @@ Conventions:
     `over`: `f(u) over *` for one call per arm, a written part list, or
     narrowing; `over (*, *)` when several operands are unions
     (`messages::call_over_only`). Every arm reaching one declared fn whose
-    parameter is no union is `type-union:no-whole` [type-union]. A call no
-    longer makes `call-union-arms:unresolved`.
+    parameter is no union is `type-union:no-whole` [type-union]. A call
+    over a union reports no `…:unresolved`.
   * **An operator, a field read and a link** ask for narrowing (`is`,
     `when`): `l + 1` on an `Int | Long` is no `plus(Int | Long, Int)`;
     `u.x` on an `A | B` is `struct-field-resolve:not-a-struct`, a union has
@@ -6488,10 +6501,17 @@ Conventions:
     cannot write.
   * **One mistake, one diagnostic**: a compound assignment `u.x += 2` reads
     the field it writes, and the write's refusal takes the sentence.
-  * **The tries**: the node is still tried per arm, and the result decides
-    only the sentence (added when a per-arm reading would have resolved, for
-    an operator or a field; always for a link) and the arm-wise
-    `type-union:no-whole` of a call. Nothing the tries make is kept.
+  * **When the sentence is added**: always for a call by name, a link, a node
+    with several union operands and an operand that stands where `over`
+    cannot read it first; for an operator or a field read over one union,
+    when some arm other than `None` would be accepted and the arms that are
+    not are not only `None` (an optional's own hint says to test for it): a
+    field is accepted by the arms that declare it, an operator by the arms a
+    declared fn of its name takes (`narrowing_may_help`). The arm-wise
+    `type-union:no-whole` of a call is judged by the declared fns of the
+    name (`arm_wise_param`): exactly one takes the call with every arm, more
+    specifically than any other that takes an arm. Nothing is checked per
+    arm.
   * **Implicits are dispatched too**, with interpolation [interp-to-str] the dispatch left (user decision 2026-11-18, D2:
     "implicits should just be lambdas which are automatically selected", so
     the fit rules of implicits and calls are one rule set). An implicit
@@ -6506,7 +6526,7 @@ Conventions:
     whole wins, an ambiguous resolution is not dispatched, and neither is
     a binder [cmp-carry] or a position performing an effect variable's row
     [effect-var]. When some arms have no fill, one
-    `call-union-arms:unresolved` names them (inside a nested fill, the
+    `interp-union:unresolved` names them (inside a nested fill, the
     chain's failure [implicit-recursive]); an arm whose fill is ambiguous is
     that `fn-overload-ambiguous:implicit`, and one whose fill's own
     implicits cannot be filled that `implicit-recursive:` refusal. `None` is

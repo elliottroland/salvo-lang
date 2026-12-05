@@ -89,7 +89,7 @@ fn main() [use] -> None {
 // generic union with a generic struct arm used to render `*value` and need
 // `Box<A>: Display` (closed 2026-10-06). The union has no `to_str` of its
 // own (its `Int` arm is not this file's [union-arm-home]), so interpolation
-// dispatches over the arms [call-union-arms].
+// dispatches over the arms [interp-union].
 //--- a_generic_union_with_a_scalar_arm_prints
 struct Box<A> : ToStr<self> by auto {
     v: A

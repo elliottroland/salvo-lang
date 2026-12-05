@@ -174,14 +174,14 @@ fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
     // One arm is no struct with the field: the field's refusal.
     //~ error[struct-field-resolve:not-a-struct]
     let _c = w.x
-    // Two union operands are not tried in combination.
+    // Two union operands are one refusal, whatever the arms.
     //~ error[call-resolve:no-overload]
     let _d = two(u, v)
-    // A union operand after one that computes is not dispatched over:
-    // switching on it first would run it first.
+    // A union operand after one that computes is refused: `over` would
+    // read it first.
     //~ error[call-resolve:no-overload]
     let _e = add(side(), u)
-    // An optional does not dispatch over its `None`.
+    // An optional is refused, not applied to its `None`.
     //~ error[call-resolve:no-overload]
     let _f = only(o)
     //~ error[call-resolve:no-overload]

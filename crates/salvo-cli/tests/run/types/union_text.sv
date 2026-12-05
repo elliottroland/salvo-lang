@@ -1,4 +1,4 @@
-// [interp-to-str] [call-union-arms] An interpolated part is the call
+// [interp-to-str] [interp-union] An interpolated part is the call
 // `to_str(part)`, and an implicit `?to_str` is that call as a value: a union
 // no `to_str` takes whole is dispatched over its arms, each arm's `to_str`
 // chosen as a call on that arm would choose it. A named union's own

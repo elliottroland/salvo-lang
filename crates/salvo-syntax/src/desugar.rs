@@ -2269,123 +2269,17 @@ impl LowerPicks {
     }
 }
 
-/// [call-union-arms] The operands a call, an operator or a field read can be
-/// dispatched over, in the order they are evaluated: a dot call's receiver
-/// and then its arguments, a plain call's arguments, an arithmetic or
-/// comparison operator's operands, `-`'s operand, a field read's base.
-/// Named arguments are not among them, nor is anything of a call whose
-/// callee is not a name or a dot (`f@m(x)`, `(x.f)(y)`), nor `&&`/`||`/`!`,
-/// whose operands are `Bool`.
-pub fn dispatch_operands(e: &Expr) -> Vec<&Expr> {
-    match e {
-        Expr::Call { callee, args, .. } => {
-            let mut out: Vec<&Expr> = Vec::new();
-            match &**callee {
-                Expr::Field { base, grouped: false, .. } => out.push(base),
-                Expr::Ident(_) => {}
-                _ => return Vec::new(),
-            }
-            out.extend(args.iter());
-            out
-        }
-        Expr::Binary { op, lhs, rhs, .. } if !matches!(op, BinaryOp::And | BinaryOp::Or) => vec![lhs, rhs],
-        Expr::Unary { op: UnaryOp::Neg, operand, .. } => vec![operand],
-        Expr::Field { base, .. } => vec![base],
-        _ => Vec::new(),
-    }
-}
-
-/// [call-union-arms] Operand `i` of `e`, as `dispatch_operands` counts them.
-fn dispatch_operand_mut(e: &mut Expr, i: usize) -> Option<&mut Expr> {
-    match e {
-        Expr::Call { callee, args, .. } => match &mut **callee {
-            Expr::Field { base, grouped: false, .. } => {
-                if i == 0 {
-                    Some(base)
-                } else {
-                    args.get_mut(i - 1)
-                }
-            }
-            Expr::Ident(_) => args.get_mut(i),
-            _ => None,
-        },
-        Expr::Binary { lhs, rhs, .. } => match i {
-            0 => Some(lhs),
-            1 => Some(rhs),
-            _ => None,
-        },
-        Expr::Unary { operand, .. } | Expr::Field { base: operand, .. } if i == 0 => Some(operand),
-        _ => None,
-    }
-}
-
-/// [call-union-arms] Whether switching on operand `i` before `e`'s operands
-/// are evaluated evaluates what `e` did as written. The dispatched form
-/// evaluates the operand first (`binds`: into a name; otherwise it is a
-/// place, read where it is), so it must be the first operand, or a place
-/// read after operands that are places or literals (reads, with no effect).
-pub fn dispatch_keeps_order(e: &Expr, i: usize, binds: bool) -> bool {
-    let operands = dispatch_operands(e);
-    i == 0 || (!binds && i < operands.len() && operands[..i].iter().all(|o| is_inert(o)))
-}
-
-/// [call-union-arms] [call-over-cells] Whether evaluating an operand has no
+/// [call-over-cells] Whether evaluating an operand has no
 /// effect, so it may be read after an operand written later: a place, or
 /// a number, `Bool` or `Char` literal.
 pub fn is_inert(o: &Expr) -> bool {
     is_pick_place(o) || matches!(o, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. })
 }
 
-/// [call-union-arms] Whether the dispatched form needs the operand bound to
-/// a name, by its shape: it is not a variable or a field chain out of one.
-/// (The checker also binds a place it reads as a value.)
+/// [call-over-cells] Whether `over` needs the operand bound to a name, by
+/// its shape: it is not a variable or a field chain out of one.
 pub fn dispatch_binds(operand: &Expr) -> bool {
     !is_pick_place(operand)
-}
-
-/// [call-union-arms] The `when` a call, an operator or a field read
-/// dispatched over the arms of operand `i` stands for: one branch per arm
-/// (`ArmHole::Arm(j)`), each a copy of `e` whose spans are marked with copy
-/// `first + j` on top of the copy `e` is already in (`Span::in_copy`), so
-/// its nodes are keyed apart from `e`'s, from the other arms' and from the
-/// copies of the same node inside another dispatch's copies. A place
-/// operand is switched on where it is and each copy reads it narrowed; with
-/// `binds` the operand (only ever the first, `dispatch_keeps_order`) is
-/// bound once to a generated name, which each copy reads in its place. The `when`
-/// has `e`'s span, so its value is `e`'s. The checker, the deductions, the
-/// typed dump and the IR builder each build it with this one definition.
-pub fn dispatch_when(e: &Expr, i: usize, arms: u32, first: u32, binds: bool) -> Option<Expr> {
-    struct Mark(u32);
-    impl crate::visit_mut::MutVisitor for Mark {
-        fn visit_span(&mut self, span: &mut Span) {
-            *span = span.in_copy(self.0);
-        }
-    }
-    let operand = *dispatch_operands(e).get(i)?;
-    let span = e.span();
-    // Named by the node's place, which every builder of the `when` reads
-    // alike (a counter would need them to count the same nodes).
-    let name = binds.then(|| Ident { name: crate::generated_name(&format!("__arm{}x{}f{}e{}", span.start, span.end, span.file, span.expn)), span: operand.span() });
-    let mut branches = Vec::new();
-    for j in 0..arms {
-        let n = first + j;
-        let mut copy = e.clone();
-        crate::visit_mut::walk_expr(&mut Mark(n), &mut copy);
-        if let Some(name) = &name {
-            *dispatch_operand_mut(&mut copy, i)? = Expr::Ident(Ident { name: name.name.clone(), span: operand.span().in_copy(n) });
-        }
-        let at = span.in_copy(n);
-        branches.push(WhenBranch {
-            check: Vec::new(),
-            or: Vec::new(),
-            hole: Some(ArmHole::Arm(u8::try_from(j).ok()?)),
-            binding: None,
-            head: at.ungrouped(),
-            body: Block { stmts: vec![Stmt::Expr(copy)], span: at, terminal: false },
-            span: at,
-        });
-    }
-    Some(Expr::When { binding: name, subject: Box::new(operand.clone()), branches, origin: Some(WhenOrigin::Dispatch), span })
 }
 
 /// [call-over] Whether `e` is a namespace path (`Geo`, `Outer.Inner`): a

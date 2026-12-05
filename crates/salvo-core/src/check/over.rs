@@ -153,7 +153,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for &p in &tested {
             let i = positions[p].operand;
             let op = operands[i];
-            let place = if desugar::dispatch_binds(op) { None } else { self.place_of(op) };
+            let place = if desugar::dispatch_binds(op) { None } else { Place::of_expr(op) };
             match place.filter(|pl| pl.narrowable() && self.lookup(&pl.root).is_some()) {
                 Some(pl) => {
                     if places.contains(&pl) && !failed {
@@ -409,7 +409,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let copies: Vec<Span> = (0..plan.leaves as u32).map(|j| call_span.in_copy(plan.first as u32 + j)).collect();
         let mut holes = Vec::new();
         for (j, at) in copies.iter().enumerate() {
-            self.no_dispatch.insert(*at);
             self.over_leaf_operands.insert(*at, plan.tested.clone());
             for (p, arms) in plan.cells[j].iter().enumerate() {
                 let key = self.key(at.in_copy(p as u32 + 1));
@@ -420,7 +419,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (e1, r1) = (self.out.errors.len(), self.refusals.len());
         let ty = if tested.is_empty() { self.check_expr(expansion, expected) } else { self.check_expr_inner(expansion, expected) };
         for at in &copies {
-            self.no_dispatch.remove(at);
             self.over_leaf_operands.remove(at);
         }
         for key in &holes {

@@ -43,7 +43,7 @@ macro_rules! messages {
     };
 }
 
-/// [op-safe-nav] [call-union-arms] What a refusal to resolve a `?.` link
+/// [op-safe-nav] What a refusal to resolve a `?.` link
 /// adds when the link was applied to several kept arms: it is resolved on
 /// their union as one value, and no function takes it; the refusal keeps its
 /// own id [diag-id].
@@ -122,40 +122,6 @@ pub fn proj_write_own_state_hint(name: &dyn std::fmt::Display, q: &dyn std::fmt:
         format!("only a function answering `{q}` can give it back")
     };
     format!("`{name}` lost `{q}` at {what}: a change to a value drops its state qualifiers; {again}")
-}
-
-/// [call-union-arms] The text of a field read on a union some of whose
-/// struct arms declare the field and these do not: the refusal keeps the
-/// field's own id (`struct-field-resolve:no-field`) [diag-id].
-pub fn call_union_arms_no_field(field: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, several: bool, union: &dyn std::fmt::Display) -> String {
-    let has = if several { "have" } else { "has" };
-    format!(
-        "`{field}` is read on each arm of `{union}`, since `{union}` is no struct, but \
-         {arms} {has} no field `{field}`: declare it there, or write a `when`"
-    )
-}
-
-/// [call-union-arms] What a refused operator or link adds when its union operand is
-/// not dispatched over because of where it stands: the dispatch evaluates
-/// it before the operands written ahead of it, which it may only do when
-/// those are names or literals. The refusal keeps its own id [diag-id].
-pub fn call_union_arms_order(position: usize) -> String {
-    format!(
-        " — operand {position} is a union, but an operator or link is dispatched over its arms only when \
-         it is the first operand, or a variable (or a field of one) after variables, fields \
-         and number, `Bool` or `Char` literals: bind it, and the operands before it, to \
-         names first"
-    )
-}
-
-/// [call-union-arms] What a refused operator or link adds when several of its operands
-/// are unions: it is dispatched over one operand's arms at most, so which
-/// one has to be said. The refusal keeps its own id [diag-id].
-pub fn call_union_arms_several(count: usize) -> String {
-    format!(
-        " — {count} of its operands are unions, and an operator or link is dispatched over the arms of \
-         one of them at most: narrow the others first (`is` / `when`)"
-    )
 }
 
 /// [call-union-arms] What a refused operator, field read, `?.`/`?>` link or
@@ -5101,10 +5067,10 @@ messages! {
         "`?.` applies its link to every arm of a union but the last, but this receiver \
          is `{base_ty}` — it has only one arm, so write a plain `.`"
     );
-    /// [call-union-arms] An operator or link no one function takes a union
-    /// operand for, dispatched over the operand's arms, which some arm
-    /// resolves on its own but not these.
-    call_union_arms_unresolved = "call-union-arms:unresolved" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, union: &dyn std::fmt::Display) => format!(
+    /// [interp-union] A part of an interpolation, or an implicit's fill, over a
+    /// union no one function takes whole, called on each of its arms, which
+    /// some arm resolves on its own but not these.
+    interp_union_unresolved = "interp-union:unresolved" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, union: &dyn std::fmt::Display) => format!(
         "no one `{name}` takes `{union}`, so `{name}` is called on each of its arms, but no \
          `{name}` takes {arms}: declare one for each arm, one taking `{union}`, or write a \
          `when`"
@@ -6574,9 +6540,6 @@ messages! {
     call_union_arms_lower_arm_mismatch = "call-union-arms:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
         "the arms of `{ty}` do not match the ones the checker dispatched over"
     );
-    /// The IR builder met a dispatched node whose `when` could not be built.
-    call_union_arms_lower_unbuilt = "call-union-arms:lower-unbuilt" () =>
-        "internal: this node was dispatched over an operand's arms, but its `when` could not be built";
 
     // [op-arith]
     /// The IR builder found no function for an arithmetic operator.
