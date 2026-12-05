@@ -1,6 +1,6 @@
 //! Qualified unions on a state-qualifier prelude [qual-group].
 //!
-//! The re-typing that opens one (`o := -Ok` [qual-retype]) is test data,
+//! The re-typing that opens one (`o ::= -Ok` [qual-retype]) is test data,
 //! `tests/check/qualifiers/retype.sv`. What stays here could not move to the
 //! real std without a different result; each says why.
 

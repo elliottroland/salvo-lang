@@ -1,4 +1,4 @@
-// the re-typing `x := -Q` and `x: -Q` after an arm test [qual-retype]
+// the re-typing `x ::= -Q` and `x :: -Q` after an arm test [qual-retype]
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
@@ -27,7 +27,7 @@ fn describe(n: Int) [Console] -> None {
     let nested = try { wrapped(n) }
     when nested {
         is Ok {
-            nested := -Ok
+            nested ::= -Ok
             when nested {
                 is Ok {
                     println("value ${nested}")
@@ -57,7 +57,7 @@ fn main() [use] -> None {
             println("mixed ok ${mixed}")
         }
         is Thrown {
-            mixed := -Thrown
+            mixed ::= -Thrown
             when mixed {
                 is Str {
                     println("message text ${mixed}")
@@ -78,7 +78,7 @@ fn main() [use] -> None {
 //--- dropping_mut_converts_the_builder
 // [qual-retype] [str-drop-mut] Dropping `Mut` is the one re-typing that
 // changes a representation: Kotlin's `Mut Str` is a `StringBuilder`. A read
-// of the re-typed subject, or a binding of `m: -Mut`, is the plain `Str` by a
+// of the re-typed subject, or a binding of `m :: -Mut`, is the plain `Str` by a
 // `Mut` drop (the pipeline record D2 `Test`, 2026-10-30, for the lift it
 // replaced). Before, the `if` form cast the
 // builder to `String` (a `ClassCastException`) and the `when` form passed
@@ -92,27 +92,27 @@ fn main() [use] -> None {
     use StdConsole()
     let m: Mut Str | Int = Mut Str("hi")
     if m is Str {
-        m := -Mut
+        m ::= -Mut
         println("if ${size_of(m)} ${m == "hi"}")
         let copied = m
         println(copied)
     }
     when m {
         is Str {
-            m := -Mut
+            m ::= -Mut
             println("when ${size_of(m)} ${m == "hi"}")
         }
         is Int { println("int") }
     }
     when m {
         is Str {
-            let s = m: -Mut
+            let s = m :: -Mut
             println("bound ${size_of(s)} ${s == "hi"}")
         }
         is Int { println("int") }
     }
     if m is Str {
-        let t = m: -Mut
+        let t = m :: -Mut
         println("if bound ${size_of(t)}")
     }
 }

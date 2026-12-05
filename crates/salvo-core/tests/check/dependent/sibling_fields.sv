@@ -11,7 +11,7 @@ fn read_char(str: Str, index: Int) [] -> Char? => str, index {
 }
 
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
-    let c = read_char(str, (index: Int))
+    let c = read_char(str, index :: Int)
     assert!(c is Char)
     return c
 }

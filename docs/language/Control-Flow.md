@@ -258,7 +258,7 @@ a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
 Only a read-only borrow reads through to the arms this way. A writable
 projection of a union (what `get` gives over a `List<Mut A | Mut B>`) cannot
 be matched arm by arm yet. Any other qualifier on a union is a claim *about* the union,
-and `when` refuses it: for `Ok (A | B)`, drop the claim first (`v := -Ok`)
+and `when` refuses it: for `Ok (A | B)`, drop the claim first (`v ::= -Ok`)
 and match the `A | B` it leaves.
 
 ### Without a subject
@@ -668,6 +668,9 @@ All of them are left-associative except `**`, which is right-associative and
 also binds tighter than a `-` on its left
 ([Power](Data-and-Types.md#power)). A union's `|` (`x is A | B`, a union
 type) binds tighter than `is`: `x is A | B` tests `x` against `A | B`.
+A re-typing (`e :: -Q`, [Dropping a qualifier](#dropping-a-qualifier-x---q-and-x---q))
+is looser than every operator in the table: it re-types the whole expression
+before it.
 
 Each operator is written whole: no space or line break may come inside
 `?:`, `?.`, `?>`, `!is`, `as!`, `as?` or any other, so `a ? : 0` and `b !
@@ -796,7 +799,7 @@ right side (`x ?> return _`) leaves only the pass-through arm. It shares the pip
 left-associativity, so `?>` and `|>` mix and chain freely across continuation
 lines.
 
-## Dropping a qualifier: `x: -Q` and `x := -Q`
+## Dropping a qualifier: `x :: -Q` and `x ::= -Q`
 
 `is` narrows: a successful test means the value is *more* specific than its
 declared type. A **re-typing** does the opposite: it drops qualifiers, so the
@@ -804,26 +807,28 @@ value reads as *less* specific. Its list is the one a deduction clause writes
 ([Deductions and ownership](Deductions-and-Ownership.md)): `-A -B` drops those,
 and `A B` keeps only those, optionally ending in the value's own type.
 
-Written after a value, `e: -Q` re-types it for that one use:
+Written after a value, `e :: -Q` re-types it for that one use:
 
 ```salvo
 fn describe(p: Mut Person) [Console] {
-    read_only_report((p: -Mut))     // reaches the `Person` overload
-    let plain = p: Person           // the same, keeping no qualifier
+    read_only_report(p :: -Mut)     // reaches the `Person` overload
+    let plain = p :: Person         // the same, keeping no qualifier
 }
 ```
 
-At the top of a call's arguments, `k: v` is a key-value pair (`Map("a": 1)`),
-so a re-typing argument goes in parentheses, as above. Written as a statement,
-`place := -Q` re-types a variable or field for the rest of its flow, and
-`place = place: -Q` is the same statement:
+`::` is the loosest operator: `a + b :: -Q` re-types the sum, and a re-typing
+used as an operand goes in parentheses, `(x :: -Ok) is Int`. It is not the
+`:` of a key-value pair (`Map("a": 1)`), so `f(k: v :: -Q)` is one pair whose
+value is re-typed. Written as a statement, `place ::= -Q` re-types a variable
+or field for the rest of its flow, and `place = place :: -Q` is the same
+statement:
 
 ```salvo
 let list: Ok Mut List<Str> = f()
 if list is NonEmpty {
-    list := -Ok                     // `list` reads as `NonEmpty Mut List<Str>` from here
-    g((list: -Mut))                 // this call only: the non-`Mut` overload
-    g((list: NonEmpty))             // this call only: keep `NonEmpty` alone
+    list ::= -Ok                    // `list` reads as `NonEmpty Mut List<Str>` from here
+    g(list :: -Mut)                 // this call only: the non-`Mut` overload
+    g(list :: NonEmpty)             // this call only: keep `NonEmpty` alone
 }
 ```
 
@@ -835,7 +840,7 @@ type. Test the arm, then drop the claim:
 let nested = try { wrapped(7) }        // Ok (Ok Int | Err Str) | Thrown Str
 when nested {
     is Ok {
-        nested := -Ok                  // `nested` reads as `Ok Int | Err Str`
+        nested ::= -Ok                 // `nested` reads as `Ok Int | Err Str`
         when nested {
             is Ok { println("value ${nested}") }
             is Err { println("error ${nested}") }
@@ -854,7 +859,7 @@ The rules:
   for one (that is `is Q`). It tests nothing at all; the arm test is `is`'s.
 - **On a union**, every arm must carry what it drops, and it drops it from
   each. So after `if outcome is Ok`, with `outcome: Ok Int | Ok Str | Err Str`,
-  `let value = outcome: -Ok` is an `Int | Str`. Before the test it would be an
+  `let value = outcome :: -Ok` is an `Int | Str`. Before the test it would be an
   error, since the `Err` arm has no `Ok`.
 - **Some qualifiers can never be dropped**: `once` (it restricts rather than
   refines), `Linear` (it carries a use obligation) and `proj` (the value is
@@ -919,12 +924,13 @@ fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
   destructured `str` is `parsing.str`. A claim about another cursor's `str`
   fails the check even when it prints the same.
 - **Exact means exact**: `type!` checks the type, it does not test or
-  convert (`is` tests; `x := -Q` drops). A `-Q` or `+Q` list is refused, and
+  convert (`is` tests; `x ::= -Q` drops). A `-Q` or `+Q` list is refused, and
   so is a message, since the check never fails at run time.
 - **`assert!` is not a type check.** `assert!(cond)` is a run-time
   assertion ([Testing](Testing.md#assertions)), so `assert!(x: Int)` asserts
-  the re-typing `x: Int` as a condition, and is refused because an `Int` is
-  not a `Bool`.
+  the re-typing `x: Int` as a condition (inside `assert!` a re-typing may
+  still be written with one `:`, the same as `x :: Int`), and is refused
+  because an `Int` is not a `Bool`.
 - **Inside a loop**, the compiler walks the body until what it knows at the
   top of the body stops changing: each walk after the first starts from
   what every earlier turn could leave there, so a narrowing handed down a

@@ -3708,7 +3708,7 @@ struct LocalVar {
     /// takes ownership, exactly as a struct literal does
     /// [effect-state-store]. Ordinary locals link instead [fate-link].
     is_handler_state: bool,
-    /// [qual-retype] After a re-typing peeled a wrapper (`o := -Ok` on an
+    /// [qual-retype] After a re-typing peeled a wrapper (`o ::= -Ok` on an
     /// `Ok (A | B)`), the *storage view* of this variable: reads and any
     /// further narrowing compose on it rather than on `declared`. `None`
     /// when `declared` is the view. The IR rebinds the variable where its
@@ -32034,7 +32034,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some((joined, self.mk_union(view)))
     }
 
-    /// [qual-retype] `e: -Ok`: the subject re-typed, for this use only. A `Mut`
+    /// [qual-retype] `e :: -Ok`: the subject re-typed, for this use only. A `Mut`
     /// it drops — from the subject's type, or from its storage where an
     /// earlier re-typing left the type without it — is a conversion here
     /// [str-drop-mut].
@@ -32055,7 +32055,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         logical
     }
 
-    /// [qual-retype] `place := -Ok` (or `place = place: -Ok`): the place reads
+    /// [qual-retype] `place ::= -Ok` (or `place = place :: -Ok`): the place reads
     /// re-typed for the rest of its flow — exactly as a call whose clause drops
     /// the qualifiers would leave it, lost at a join if lost on any path — and
     /// nothing is written. The storage view it keeps is recorded at the list's
@@ -45309,7 +45309,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// b.items ?: List<Int>()` walks a pass in `b` or the temporary; `None`
     /// where a tail's is not known.
     fn arg_link_roots(&self, a: &Expr, ty: Option<&Ty>, places: bool, writes: bool) -> Option<Vec<Ty>> {
-        // [qual-retype] A re-typed read (`(ws: -NonEmpty)`) is the place it
+        // [qual-retype] A re-typed read (`ws :: -NonEmpty`) is the place it
         // re-types.
         let mut read = a;
         while let Expr::Retype { subject, .. } = read {
@@ -50789,7 +50789,7 @@ fn temp_spelling(e: &Expr) -> String {
 
 /// [proj-root-temp] Whether `e` computes a value of its own: a call, a
 /// struct literal, or a field of one (seen through a presence unwrap). A
-/// branch, a block, a re-typed read (`xs: -NonEmpty`) may yield a local, so
+/// branch, a block, a re-typed read (`xs :: -NonEmpty`) may yield a local, so
 /// what is found in one is not given a temporary's root.
 fn computes_new_value(e: &Expr) -> bool {
     match e {

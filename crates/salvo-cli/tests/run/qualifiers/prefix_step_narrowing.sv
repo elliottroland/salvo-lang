@@ -13,7 +13,7 @@ struct Cursor(r) canbe Mut {
 // Only the total read: every call below compiles because the index is
 // claimed where it is made.
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
-    return char_at(str, (index: Int)) ?: unreachable!()
+    return char_at(str, index :: Int) ?: unreachable!()
 }
 
 // Reads the string literal at the cursor (`"…"`, with `\` escaping the next
@@ -111,7 +111,7 @@ fn main() [use] -> None {
 // test: the narrowing keeps the local's optional storage, and the steps are
 // written to it, so the local holds the last one after the branch.
 fn read_char(str: Str, index: Idx(str) Int) [] -> Char => str, index {
-    return char_at(str, (index: Int)) ?: unreachable!()
+    return char_at(str, index :: Int) ?: unreachable!()
 }
 
 fn start() [] -> Int? {

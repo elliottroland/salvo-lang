@@ -539,10 +539,16 @@ impl<'s> Lexer<'s> {
                 self.bump();
                 TokenKind::EqEq
             }
-            // [qual-retype] `x := -Ok`, the re-typing statement.
-            (':', Some('=')) => {
+            // [qual-retype] `e :: -Ok`, the re-typing postfix, and `x ::=
+            // -Ok`, the re-typing statement (the longer token first).
+            (':', Some(':')) => {
                 self.bump();
-                TokenKind::ColonEq
+                if self.peek() == Some('=') {
+                    self.bump();
+                    TokenKind::ColonColonEq
+                } else {
+                    TokenKind::ColonColon
+                }
             }
             // [deduce-syntax] `=>` introduces a deduction clause.
             ('=', Some('>')) => {

@@ -555,6 +555,11 @@ pub fn tm_grammar() -> String {
           "match": "\\.\\.\\."
         }},
         {{
+          "comment": "[qual-retype] the re-typing postfix `::` and statement `::=`, before `=` so `::=` is one operator",
+          "name": "keyword.operator.retype.salvo",
+          "match": "::=?"
+        }},
+        {{
           "name": "keyword.operator.comparison.salvo",
           "match": "==|!=|<=|>=|<|>"
         }},

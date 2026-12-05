@@ -131,7 +131,7 @@ fn touch(p: Mut Person) -> None {}
 fn main() -> None {
     const p = Mut Person { name: "a" }
     touch(p)
-    p := -Mut
+    p ::= -Mut
     read(p)
 }
 

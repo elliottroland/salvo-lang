@@ -35,7 +35,7 @@ fn groups(a: Bool, b: Bool, c: Bool, x: Int, p: Point, xs: List<Int>) -> Int {
     let t = ((1, 2))
     let u = (t).0 + (xs)[0] + (p).x + (p.x) + (f)(1)
     let m = (p.f)(1) + ((p.f))(1)
-    let i = f((x: -Ok), (x))
+    let i = f((x :: -Ok), (x))
     let j = "${(x + 1)} and ${x}"
     return (y)
 }

@@ -24,7 +24,7 @@ fn read(box: Box) [] -> Int => box {
 // in the type, which the re-typing observes [qual-retype].
 fn a_filled_is_test_narrows(key: Key, box: Box) [] -> Bool => key, box {
     assert!(key is Inside(box))
-    let _key = key: -Inside
+    let _key = key :: -Inside
     return true
 }
 
@@ -34,7 +34,7 @@ fn mutating_the_linked_value_strips(key: Key, box: Mut Box) [] -> Bool => key, b
     assert!(key is Inside(box))
     bump(box)
     //~ error[qual-retype:not-carried]
-    let _key = key: -Inside
+    let _key = key :: -Inside
     return true
 }
 
@@ -43,7 +43,7 @@ fn mutating_the_linked_value_strips(key: Key, box: Mut Box) [] -> Bool => key, b
 fn reading_the_linked_value_keeps(key: Key, box: Box) [] -> Bool => key, box {
     assert!(key is Inside(box))
     let _n = read(box)
-    let _key = key: -Inside
+    let _key = key :: -Inside
     return true
 }
 
@@ -52,7 +52,7 @@ fn reading_the_linked_value_keeps(key: Key, box: Box) [] -> Bool => key, box {
 fn mutating_an_unrelated_value_keeps(key: Key, box: Box, other: Mut Box) [] -> Bool => key, box, other: Mut {
     assert!(key is Inside(box))
     bump(other)
-    let _key = key: -Inside
+    let _key = key :: -Inside
     return true
 }
 
@@ -78,7 +78,7 @@ fn reassigning_the_linked_value_strips(key: Key) [] -> Bool => key {
     assert!(key is Inside(box))
     box = Mut Box { n: 2 }
     //~ error[qual-retype:not-carried]
-    let _key = key: -Inside
+    let _key = key :: -Inside
     return true
 }
 
@@ -148,7 +148,7 @@ fn shrink(box: Mut Box) [] -> None => box: Mut {
 fn a_preserving_call_keeps(key: Key, box: Mut Box) [] -> Bool => key, box: Mut {
     assert!(key is Held(box))
     grow(box)
-    let _key = key: -Held
+    let _key = key :: -Held
     return true
 }
 
@@ -157,7 +157,7 @@ fn an_unrefined_mutator_still_strips(key: Key, box: Mut Box) [] -> Bool => key, 
     assert!(key is Held(box))
     shrink(box)
     //~ error[qual-retype:not-carried]
-    let _key = key: -Held
+    let _key = key :: -Held
     return true
 }
 
@@ -181,7 +181,7 @@ fn wrap(box: Mut Box) [] -> None
 fn an_own_preserve_promise_carries_to_callers(key: Key, box: Mut Box) [] -> Bool => key, box: Mut {
     assert!(key is Held(box))
     wrap(box)
-    let _key = key: -Held
+    let _key = key :: -Held
     return true
 }
 

@@ -163,6 +163,47 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Spell re-typing with `::` and `::=` (UNION_TAGS.md package 2; [qual-retype] [col-pairs] [call-over] [type-assert])
+
+**What was built** (UNION_TAGS.md, approved by the user, package 2; decisions "re-typing is `e :: List` and
+`place ::= List`", "the `a: b` pair sugar and call-argument `k: v` stay", "deduction clauses do not change",
+"`::` is the loosest operator", and 12.4 "`type!`, `proj!` and `assert!(x: T)` stay on `:`").
+
+- **Tokens**: `ColonColon` and `ColonColonEq` (lexed before the bare `:`, `::=` first); `ColonEq` is gone, so
+  `:=` lexes as `:` `=` and starts nothing.
+- **Parser**: the re-typing postfix reads `::` (still the loosest postfix, after an `over` clause's hook),
+  the statement `place ::= List`, and `place = place :: List` the same statement. The `pair_depth` field
+  is removed: a `:` at the top of a call argument is always the pair's, and `g(x :: -Ok)`, `f(a: b :: -Q)`
+  and `P { a: x :: -Q }` need no parentheses. A `::` after an `over` clause is `call-over:trailing` (a `?:`
+  after a part ending in `?` is still refused as before). `assert!(x: T)` keeps reading its `:` as the
+  re-typing condition (refused unless a `Bool`), so it parses as before; `type!` and `proj!` are untouched,
+  as is every deduction clause. The list after `::` is today's drop/keep list (written types are package 3).
+- **Printer**: `::`/`::=`; the argument-paren special case is dropped.
+- **Messages** naming the old spelling reworded (`qual-retype:*`, `type-assert:signed`,
+  `when-union-subject:qualified-union`); the TextMate grammar has a `keyword.operator.retype` pattern.
+- **Sweep**: parser-driven, a throwaway visitor listing every `Expr::Retype`/`Stmt::Retype` span in every
+  `.sv` (92: std 1, examples 1, tests 90; two `assert!(x: T)` left on `:`), rewritten mechanically and
+  checked by dumping every file's AST with offsets stripped before and after: identical except the dropped
+  argument parentheses and one test-data file (below). Then by hand: re-typings that fail to parse (which
+  the visitor cannot see: `p: None`, `p: Mut -Mut` in `retype.sv`), Rust test strings (`platform_tests.rs`,
+  `over_refusals.rs`, `lsp_tests.rs`), comments, docs/language, README, LANGUAGE_SPEC, both backend specs,
+  ROADMAP and the syntax references here (the 2026-10-30 entry keeps its spelling, with a pointer).
+- **Tests**: `crates/salvo-syntax/tests/retype_colons.rs` (12: the forms, one argument, a pair value, a
+  struct field, loosest binding, `over` refusals including `?::`, picks and links unaffected, `type!`/
+  `proj!`/`assert!` on `:`, the old forms as parse errors, deductions and refinements, a block opening with
+  a re-typing). Three parser snapshots changed (spans; a doc comment; the std `char_at` parentheses).
+
+**What fell out of building it.** `{ "a": 1 }` was `qual-retype:missing-qualifiers` (a re-typing of `"a"`
+with no list) and is now `syntax-expected:expression` at the `:` (`check/control/blocks.sv`, [col-no-literal]).
+The ROADMAP defect "a block whose first line is a re-typing expression reads as a struct literal" is fixed
+by the spelling (`ident ::` opens no struct literal; `a_block_may_open_with_a_retyping`). Generated Kotlin
+and Rust are unchanged: `git diff` on every example's and `modules/aws/examples`' trees is empty after
+recompiling.
+
+**Measured**: a warm `cargo nextest run --no-fail-fast` after the rebuild, 873/873 in 218s (234s wall, the
+machine loaded; every stamp keyed on the compiler or a changed `.sv` missed, so warm is near fresh here);
+`.rcgu.o` count 2838 after it.
+
 ### 2026-12-04 — Collapse a union where its target type is written (UNION_TAGS.md package 1b; [union-collapse] [ir-coerce] [rs-union-convert] [kt-union-convert])
 
 **What was built** (UNION_TAGS.md, approved by the user, package 1b; decision 4 "collapse where the
@@ -5797,7 +5838,7 @@ run data `qualifiers/writes_drop_state.sv` (both backends: an overload on
 `Healthy` chosen before a write, the plain one after, the qualified one
 after a test, directly and through a list's element).
 The first suite run caught the shape match at a join landing a re-typed
-arm (`c := -Ok` leaves `Mut List<Int>`) on the declared `Ok Mut List<Int>`
+arm (`c ::= -Ok` leaves `Mut List<Int>`) on the declared `Ok Mut List<Int>`
 arm, so a later `c is Ok` could never succeed: an arm is matched by shape
 only when it carries every qualifier the declared arm has at its top.
 Gate: goldens, `lib/platform`, the examples' generated code and
@@ -6069,7 +6110,7 @@ results may live in a local). The spelling is the expression as written,
 past 24 characters with a call's arguments elided (`temp_spelling`).
 Only a value a call or a struct literal computes (or a field of one) is
 such a temporary (`computes_new_value`): a branch, a block or a re-typed
-read (`(xs: -NonEmpty)`) may yield a local (the reviewer's finding).
+read (`xs :: -NonEmpty`) may yield a local (the reviewer's finding).
 `check_link_coverage` skips temporaries' roots (no binding links to one;
 the statement bounds it, [proj-anywhere] as before). IR erasure
 (`ir::build::erased::erase`) drops them from every link, which is where
@@ -11521,9 +11562,10 @@ a `:`.
   parse the statements after it (a parse error then stopped the file's
   checking; since 2026-11-26 it hides its own declaration's only):
   `{1, 2}`, `let s = {1, 2, 3}` and `{f(a), b}` are
-  `syntax-expected:expression` at the `,`; `{"a": 1}` is
-  `qual-retype:missing-qualifiers`, since `e: Q` is the re-typing statement
-  [qual-retype] and the literal type `1` names no qualifier. `[1, 2]` was
+  `syntax-expected:expression` at the `,`; `{"a": 1}` was
+  `qual-retype:missing-qualifiers` while the re-typing was spelled `e: Q`,
+  and is `syntax-expected:expression` at the `:` since it is `e :: Q`
+  (2026-12). `[1, 2]` was
   already the ordinary `syntax-expected:expression` at the `[`.
 - **Tests**: check data `control/blocks.sv`, whose case asserting the hint is
   now `a_brace_of_entries_is_a_block_that_does_not_parse` (the three shapes in
@@ -13746,7 +13788,7 @@ fmt`; each later stage cites them):
 - **Tests**: `tests/print/spellings.sv` (redundant, nested and required
   parentheses in each position — conditions, `when`/`for`/`while`
   subjects, callees including `(p.f)(1)` and `((p.f))(1)`, a re-typing
-  argument `(x: -Ok)`, lambda bodies and parameter types, tuples, postfix
+  argument `(x :: -Ok)`, lambda bodies and parameter types, tuples, postfix
   bases, interpolation; grouped types; separated, padded and escaped
   literals; a grouped comptime head), parsed into the as-written tree test;
   `every_print_fixture_prints_as_written` (was
@@ -16944,6 +16986,9 @@ record.
 
 ### 2026-10-30 — Re-typing replaces the `^` lift, and an assignment may drop qualifiers (user decisions, [qual-retype] [var-drop-assign])
 
+- *(Respelled `e :: quals` and `place ::= quals` in 2026-12, with no pair
+  rule at call arguments: see that entry. The forms below are as decided
+  then.)*
 - **Decided (user)**: "type guidance" — dropping qualifiers — is spelled as
   the deduction clause spells it, with `:`. Inline `e: quals` re-types a value
   for one use; `place := quals` re-types a place for the rest of its flow
@@ -59844,7 +59889,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 861 under `cargo nextest` on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 873 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose
@@ -61156,6 +61201,12 @@ snapshot diffs.
 
 ## Gotchas / lessons learned
 
+- **A syntax sweep driven by the parser misses what does not parse** (2026-12-05, UNION_TAGS package 2): a
+  visitor over `Expr::Retype`/`Stmt::Retype` lists only re-typings that parsed, so the refusal cases
+  (`p: None`, `p: Mut -Mut`) had to be found from their `//~ error[qual-retype:*]` annotations.
+  Dumping each file's AST with offsets stripped before and after the rewrite is what proves the rest: any
+  difference besides the intended one shows a file whose meaning moved (`{ "a": 1 }` here).
+
 - **Never pair union arms on erased types** (2026-12-04, UNION_TAGS package 1a): `erase` keeps a wrapper
   tag only where two arms of *one* union clash, so `Ok Int | Str` erases to `Int | Str` while `Err Int |
   Ok Int | Str` keeps both tags, and a pairing of the two erased types finds no home for `Int`. The core
@@ -61791,9 +61842,10 @@ snapshot diffs.
   copies are scopes spliced flat, `Stamp::scopes`). Anything that writes
   expanded code out to be read again has to write the `by` instead.
 - **The parser keeps no grouping parentheses** (2026-11-09, printer). A
-  printer adds them by the parser's binding powers; three contexts need more:
-  a struct literal in a condition, a re-typing `x: -Ok` at the top of a call
-  argument (its `:` is a pair's there), and a block inside `${…}` (one line).
+  printer adds them by the parser's binding powers; two contexts need more:
+  a struct literal in a condition and a block inside `${…}` (one line). (A
+  re-typing at the top of a call argument was a third while it was spelled
+  with a pair's `:`.)
 
 - **`Expr::Placeholder` is `_`, not error recovery** (2026-11-09, comptime
   call). A construct reported and left behind as a `Placeholder` gets a

@@ -5,7 +5,7 @@
 // one, which the variable no longer holds: nothing is narrowed.
 
 fn at(s: Str, i: Idx(s) Int) [] -> Char => s, i {
-    return char_at(s, (i: Int)) ?: unreachable!()
+    return char_at(s, i :: Int) ?: unreachable!()
 }
 
 // Inside the body the index is claimed; after the loop (the test failed, or

@@ -2194,7 +2194,7 @@ pub enum Stmt {
     /// [comptime-inline] A comptime construct, legal only inside a `comptime
     /// fn` and expanded away before resolution.
     Comp(CompStmt),
-    /// [qual-retype] `place := -Ok`, and `place = place: -Ok`, which is the
+    /// [qual-retype] `place ::= -Ok`, and `place = place :: -Ok`, which is the
     /// same statement: the place is re-typed for the rest of its flow, and
     /// nothing is written (user decisions 2026-10-30).
     Retype {
@@ -2267,7 +2267,7 @@ impl AliasDecl {
     }
 }
 
-/// [qual-retype] The qualifier list a re-typing writes after `:` or `:=`:
+/// [qual-retype] The qualifier list a re-typing writes after `::` or `::=`:
 /// the deduction clause's list ([deduce-syntax]) without `+`, `None` or
 /// `Never`.
 #[derive(Clone, Debug, PartialEq)]
@@ -2511,7 +2511,7 @@ pub enum Expr {
         head: Span,
         span: Span,
     },
-    /// [qual-retype] `expr: -Ok`, `expr: NonEmpty List` — the value of
+    /// [qual-retype] `expr :: -Ok`, `expr :: NonEmpty List` — the value of
     /// `expr` with qualifiers dropped (user decision 2026-10-30, replacing
     /// the lift `x is ^Q`). Never adds one, never tests anything: the runtime work
     /// is `is`'s.

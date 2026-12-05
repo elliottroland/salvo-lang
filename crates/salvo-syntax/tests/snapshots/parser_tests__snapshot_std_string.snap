@@ -1498,7 +1498,7 @@ Module {
                                             subject: Ident(
                                                 Ident {
                                                     name: "index",
-                                                    span: 6962..6967,
+                                                    span: 6961..6966,
                                                 },
                                             ),
                                             retype: Retype {
@@ -1507,7 +1507,7 @@ Module {
                                                         TypeRef {
                                                             name: Ident {
                                                                 name: "Int",
-                                                                span: 6969..6972,
+                                                                span: 6970..6973,
                                                             },
                                                             args: [],
                                                             value_args: [],
@@ -1516,13 +1516,13 @@ Module {
                                                             binder: false,
                                                             established: false,
                                                             alias: None,
-                                                            span: 6969..6972,
+                                                            span: 6970..6973,
                                                         },
                                                     ],
                                                 ),
-                                                span: 6969..6972,
+                                                span: 6970..6973,
                                             },
-                                            span: (6962..6972),
+                                            span: 6961..6973,
                                         },
                                     ],
                                     named: [],

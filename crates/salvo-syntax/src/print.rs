@@ -3161,7 +3161,7 @@ impl<'n> Printer<'n> {
             }
             Stmt::Retype { target, retype, span } => {
                 self.expr(target, 1);
-                self.push(" := ");
+                self.push(" ::= ");
                 self.retype(retype);
                 let e = self.at();
                 self.record(*span, s, e, s, e);
@@ -3422,9 +3422,7 @@ impl<'n> Printer<'n> {
 
     /// A call argument, or either side of a pair.
     fn arg(&mut self, a: &Expr) {
-        // [col-pairs] At the top of an argument a `:` is a pair's, so a
-        // re-typing there is parenthesized.
-        self.expr(a, if matches!(a, Expr::Retype { .. }) { 1 } else { 0 })
+        self.expr(a, 0)
     }
 
     fn type_args(&mut self, targs: &[Type]) {
@@ -3666,7 +3664,7 @@ impl<'n> Printer<'n> {
             }
             Expr::Retype { subject, retype, .. } => {
                 self.expr(subject, 1);
-                self.push(": ");
+                self.push(" :: ");
                 self.retype(retype);
             }
             Expr::SafeNav { base, access, .. } => {

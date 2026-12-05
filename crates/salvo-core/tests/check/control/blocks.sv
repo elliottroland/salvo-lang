@@ -190,7 +190,7 @@ fn pairs(a: Int, b: Int) -> Int {
 }
 
 fn map() -> Int {
-    //~ error[qual-retype:missing-qualifiers]
+    //~ error[syntax-expected:expression]
     let _m = { "a": 1 }
     return 3
 }

@@ -141,7 +141,7 @@ fn main() [use] {
     when o {
         is Ok { println("ok") }
         is Err {
-            o := -Err
+            o ::= -Err
             when o {
                 is NotFound { println("not found ${o.path}") }
                 is Denied { println("denied") }
@@ -296,7 +296,7 @@ fn main() [use] {
     when o {
         is Ok { println("ok") }
         is Err {
-            o := -Err
+            o ::= -Err
             when o {
                 is NotFound { println("not found ${o.path}") }
                 is Denied { println("denied") }
@@ -451,7 +451,7 @@ fn main() [use] {
     when o {
         is Ok { println("ok") }
         is Err {
-            o := -Err
+            o ::= -Err
             when o {
                 is NotFound { println("not found ${o.path}") }
                 is Denied { println("denied") }

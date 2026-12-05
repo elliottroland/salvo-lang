@@ -129,7 +129,7 @@ export fn main() [use] -> None {
 //--- widening_materializes_the_peel_kotlin
 // [qual-retype] Kotlin materializes the same peel with a shadowing `val`
 // (the alternative, a fresh name, would need every read rewritten).
-// [qual-retype] `is Ok` tests the arm and `:= -Ok` removes the claim, so a
+// [qual-retype] `is Ok` tests the arm and `::= -Ok` removes the claim, so a
 // branch can `when` the union inside a qualified one — the shape `try`
 // outcomes produce.
 // (`WIDEN_DEMO` in codegen_tests.rs.)
@@ -157,7 +157,7 @@ fn describe(n: Int) [Console] -> None {
     when nested {
         //~ emits: : salvo.Union2<Int, String> = ((nested as salvo.Union2.U1<*, *>).value as salvo.Union2<Int, String>)
         is Ok {
-            nested := -Ok
+            nested ::= -Ok
             when nested {
                 is Ok {
                     println("value ${nested}")
@@ -187,7 +187,7 @@ fn main() [use] -> None {
             println("mixed ok ${mixed}")
         }
         is Thrown {
-            mixed := -Thrown
+            mixed ::= -Thrown
             when mixed {
                 is Str {
                     println("message text ${mixed}")

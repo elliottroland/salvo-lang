@@ -26,7 +26,7 @@ struct Flat {
 fn show(step: Emitted Int | Finished) [Console] {
     when step {
         is Emitted {
-            step := -Emitted
+            step ::= -Emitted
             println("got ${step}")
         }
         is Finished { println("end") }
@@ -43,7 +43,7 @@ iter fn iter(f: Flat) -> Emitted Int | Finished {
             let step = next(inner)
             when step {
                 is Emitted {
-                    step := -Emitted
+                    step ::= -Emitted
                     return emitted(step)
                 }
                 is Finished { inner = None }
@@ -117,7 +117,7 @@ fn main() [use] {
 // Both disagreed with Kotlin, which casts the storage and mutates the real
 // value — the repro and the reasoning are in COMPLETED.md. The shapes here are
 // the ones that were wrong, each with a different storage: a variable and a
-// struct field over the nullable representation, a wrapper arm through `:= -Ok` and
+// struct field over the nullable representation, a wrapper arm through `::= -Ok` and
 // through `when`/`is`, a wrapper behind an `Option`, a **moved** union
 // parameter (whose binder needs `mut`), and a handler **state field**
 // (`self.held`).
@@ -143,14 +143,14 @@ handler Holder for Bag {
         // A handler state field peels through `self`.
         //~ emits: let mut held__1_ = match &mut self.held { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
         if held is Ok {
-            held := -Ok
+            held ::= -Ok
             add(held, n)
         }
     }
 
     fn dump() -> Str {
         if held is Ok {
-            held := -Ok
+            held ::= -Ok
             return to_str(held)
         }
         return "err"
@@ -161,7 +161,7 @@ handler Holder for Bag {
 //~ emits: pub fn eat(mut o: 
 fn eat(o: Ok Mut List<Int> | Err Str) [] -> Str => !o {
     if o is Ok {
-        o := -Ok
+        o ::= -Ok
         add(o, 7)
         return to_str(o)
     }
@@ -192,11 +192,11 @@ fn main() [use] {
     //~ !emits: .u1().clone().push(
     //~ !emits: let mut c = c.u1().clone();
     if c is Ok {
-        c := -Ok
+        c ::= -Ok
         add(c, 9)
     }
     if c is Ok {
-        c := -Ok
+        c ::= -Ok
         println("widen ${to_str(c)}")
     }
 
@@ -205,18 +205,18 @@ fn main() [use] {
     //~ emits: let mut d__11_ = match &mut d { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     when d { is Ok { add(d, 9) } is Err { } }
     if d is Ok {
-        d := -Ok
+        d ::= -Ok
         println("when ${to_str(d)}")
     }
 
     let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
     //~ emits: let mut e__14_ = match &mut e { Some(crate::unions::Union2::U1(__v_)) => __v_, _ => unreachable!() };
     if e is Ok {
-        e := -Ok
+        e ::= -Ok
         add(e, 9)
     }
     if e is Ok {
-        e := -Ok
+        e ::= -Ok
         println("nullable ${to_str(e)}")
     }
 
@@ -234,7 +234,7 @@ fn main() [use] {
 //~ emits: o: crate::unions::Union2<&mut Vec<i32>, &str>
 fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
     if o is Ok {
-        o := -Ok
+        o ::= -Ok
         add(o, 7)
     }
 }
@@ -245,7 +245,7 @@ fn main() [use] {
     bump(r)
     bump(r)
     if r is Ok {
-        r := -Ok
+        r ::= -Ok
         println("${size(r)}")
     }
 }

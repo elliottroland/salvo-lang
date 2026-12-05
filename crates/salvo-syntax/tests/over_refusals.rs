@@ -47,7 +47,7 @@ fn over_ends_the_whole_expression() {
     assert_eq!(errors("    let a = f(u) over Int | Str\n        || b"), ["call-over:trailing"]);
     assert_eq!(errors("    let a = f(u) over Int | Str\n        |> g(_)"), ["call-over:trailing"]);
     assert_eq!(errors("    let a = f(u) over Int | Str ?: 0"), ["call-over:trailing"]);
-    assert_eq!(errors("    let a = f(u) over Int | Str: -Ok"), ["call-over:trailing"]);
+    assert_eq!(errors("    let a = f(u) over Int | Str :: -Ok"), ["call-over:trailing"]);
     // [col-pairs] In a call of pairs a `:` is the pair's, but `?:` is still
     // the pick.
     assert_eq!(errors("    let m = Map(k(u) over Str ?: 0)"), ["call-over:trailing"]);

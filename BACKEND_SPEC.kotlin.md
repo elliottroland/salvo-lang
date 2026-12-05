@@ -694,7 +694,7 @@ Conventions:
     a panic. Salvo has no `catch`, so side effects during a crash are not part
     of a program's meaning.
 * [qual-retype] [kt-widen-shadow] A re-typing emits nothing of its own. Where
-  it peels a wrapper arm (`when nested { is Ok { nested := -Ok … } }`), the
+  it peels a wrapper arm (`when nested { is Ok { nested ::= -Ok … } }`), the
   arm test has already bound the subject to a **shadowing `val`** at the top
   of the branch (`val nested = nested.value as Union2<Int, String>`), so reads
   of the subject and any nested `when` see the inner value; where it did not

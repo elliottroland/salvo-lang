@@ -767,7 +767,7 @@ The user's calls, 2026-11-27/28 (quoted where the wording matters).
 - **Named unions stay structural** (2026-11-28, superseding the nominal design of revisions 7–9): a
   named union is an alias of its arms with a body of functions, as today, and two named unions of the
   same arms are one type. "If a user needs something nominal, they should wrap the union in a struct of
-  their own." Explicit re-typing is allowed (`s := Shape`).
+  their own." Explicit re-typing is allowed (`s = s :: Shape`).
 - **Sub-union dispatch is deferred** (2026-11-28): reaching `f(Json)` from a `Json | Str` by dispatching
   over the largest sub-unions some candidate takes whole ("parts"), and grouping a union comparison the
   same way, are written up in SUB_UNION_DISPATCH.md (deleted; its content is 11.8 and 11.9 here) and are not this piece:
@@ -968,10 +968,10 @@ failure ROADMAP §0cf records), and at a kept parameter whose root reaches the r
 
 ###### 6.5 Re-typing
 
-`:=` re-types a local (`[qual-retype]`) and `(e: T)` re-types an expression; a union type there is
-parenthesised (`(e: (Int | Str))`). Both may collapse (6.3) and reorder: `s := Shape` re-types `s: "a" |
-Int` to the named union `Shape`; `takes((r: Int))` collapses `r: Ok Int | Err Int` instead of
-dispatching. A later write to a collapsed local is at its new type. A re-typing that collapses or
+`::=` re-types a local (`[qual-retype]`) and `e :: T` re-types an expression; the type after `::` is read
+to the end of its line, a union included (`e :: Int | Str`). Both may collapse (6.3) and reorder: `s = s ::
+Shape` re-types `s: "a" | Int` to the named union `Shape`; `takes(r :: Int)` collapses `r: Ok Int | Err
+Int` instead of dispatching. A later write to a collapsed local is at its new type. A re-typing that collapses or
 reorders a `Mut` or borrowed union is refused (a place cannot be re-wrapped). This retires
 `qual-retype:union-base`, `:arms-merge` and `:base-mismatch` for values, and amends `[qual-retype]`'s
 "at run time: nothing".
@@ -3837,10 +3837,6 @@ that day).
   Salvo's comptime else-if), but one ending an ordinary `if` or `when` arm,
   or an arm of a `[when value]`, stays a statement head, as before: kept, its
   last line is the arm's value; keeping nothing, the arm's value is `None`.
-- **A block whose first line is a re-typing expression** (`{ x: -Q` / `… }`)
-  reads as a bare struct literal with a field `x`, since `ident:` opens one.
-  Nothing writes it (the statement form is `x := -Q`); a fix would look past
-  the `:` for a `-` or `+`.
 
 ### 0bi — What the `println<T>` overload left (2026-11-11)
 
@@ -3918,7 +3914,7 @@ Found building [type-query] and [type-assert] (COMPLETED.md).
   separates its arms (`x is Idx(a.str) Int` matches both, so `type?` still
   shows the union and a `when` over it reports the second branch dead), no
   `Int` parameter takes it (`call-resolve:no-overload`), `x + 1` finds no
-  `plus`, and `(x: Int)` is refused (`qual-retype:union-base`). Both arms
+  `plus`, and `x :: Int` is refused (`qual-retype:union-base`). Both arms
   are one runtime `Int`; whether such a type should be allowed at all, or
   read as its join (`Int`), is open. Found 2026-11-11 with the join rule
   (COMPLETED.md).
@@ -5190,7 +5186,7 @@ container [interp-to-str], property testing's `?generate`, section 2c's
   variable comes back at the branch's end** (found 2026-10-30 building
   [qual-retype], not reproduced as wrong code): `with_narrows` restores a
   narrowed root's flow type when the branch closes, whatever the branch did to
-  it, so in `if x is NonEmpty { x := -Mut }` (or a call there whose clause
+  it, so in `if x is NonEmpty { x ::= -Mut }` (or a call there whose clause
   drops `Mut`) `x` is `Mut` again after the `if`. Regaining a claim the value
   still has is sound for a re-typing (it writes nothing); for a call that
   mutated it, the claim it dropped is restored too. The fix is a join of the

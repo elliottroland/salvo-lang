@@ -1406,7 +1406,7 @@ messages! {
     /// A type assertion whose list adds or drops a qualifier.
     type_assert_signed = "type-assert:signed" () =>
         "`type!(x: T)` checks the whole type `x` has and changes nothing: write the \
-         type itself, without `-` or `+` (a drop is `x := -Q`, a test `x is Q`)";
+         type itself, without `-` or `+` (a drop is `x ::= -Q`, a test `x is Q`)";
     /// A type assertion on something that is not a place.
     type_assert_not_a_place = "type-assert:not-a-place" () =>
         "`type!(x: T)` checks the type of a place — a local, a field path such as \
@@ -5510,12 +5510,12 @@ messages! {
          deduction clause may claim, never a value";
     /// A re-typing naming no qualifier.
     qual_retype_missing_qualifiers = "qual-retype:missing-qualifiers" () =>
-        "a re-typing names the qualifiers to drop (`x: -Ok`) or the ones to keep (`x: \
-         NonEmpty`, `x: List`)";
+        "a re-typing names the qualifiers to drop (`x :: -Ok`) or the ones to keep (`x :: \
+         NonEmpty`, `x :: List`)";
     /// `None` or `Never` in a re-typing.
     qual_retype_none_or_never = "qual-retype:none-or-never" (name: &dyn std::fmt::Display) => format!(
         "`{name}` has no meaning in a re-typing: name the qualifiers to drop (`-Ok -Mut`), or \
-         write the value's base type to drop them all (`x := List`)"
+         write the value's base type to drop them all (`x ::= List`)"
     );
     /// A re-typing mixing `-` names with kept ones.
     qual_retype_keep_and_drop = "qual-retype:keep-and-drop" () =>
@@ -5533,7 +5533,7 @@ messages! {
     /// A re-typing of a union with an arm that does not carry the qualifier.
     qual_retype_arm_not_carried = "qual-retype:arm-not-carried" (ty: &dyn std::fmt::Display, quals: &dyn std::fmt::Display) => format!(
         "not every arm of `{ty}` carries `{quals}`: narrow to the arms that do first (`if x is \
-         {quals} {{ x := -{quals} }}`)"
+         {quals} {{ x ::= -{quals} }}`)"
     );
     /// A re-typing naming a base other than the value's.
     qual_retype_base_mismatch = "qual-retype:base-mismatch" (written: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
@@ -5552,7 +5552,7 @@ messages! {
     );
     /// A re-typing statement whose target is not a place.
     qual_retype_not_a_place = "qual-retype:not-a-place" () =>
-        "`:=` re-types a variable or a field path: bind the value first (`let v = e: -Ok`)";
+        "`::=` re-types a variable or a field path: bind the value first (`let v = e :: -Ok`)";
 
     // [qual-no-dup]
     /// A qualifier applied twice in one type.
@@ -6282,7 +6282,7 @@ messages! {
     /// A `when` subject that is a claim about a union.
     when_union_subject_qualified_union = "when-union-subject:qualified-union" (subj_ty: &dyn std::fmt::Display, qual: &dyn std::fmt::Display, base: &dyn std::fmt::Display) => format!(
         "`when` requires a union-typed subject, and `{subj_ty}` is the claim `{qual}` \
-         *about* a union: drop the claim first (`x := -{qual}`) and match the union \
+         *about* a union: drop the claim first (`x ::= -{qual}`) and match the union \
          `{base}` it leaves"
     );
 

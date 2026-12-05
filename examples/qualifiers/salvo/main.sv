@@ -150,7 +150,7 @@ fn main() [use] {
 
     // A re-typing reads the value with the claim *dropped*, which is how the
     // less specific overload is reached deliberately.
-    println("2. dropped: ${describe((warm: -Celsius))}")
+    println("2. dropped: ${describe(warm :: -Celsius)}")
 
     // ----- 3: what survives a call -----
 

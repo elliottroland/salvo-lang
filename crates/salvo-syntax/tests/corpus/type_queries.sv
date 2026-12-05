@@ -25,7 +25,7 @@ fn step(parsing: Mut Parsing(?r)) [] -> None => parsing: Mut {
 fn arms(v: Ok Int | Str) [] -> None => v {
     type!(v: Ok Int | Str)
     if v is Ok {
-        assert!((v: -Ok) is Int)
+        assert!((v :: -Ok) is Int)
     }
 }
 

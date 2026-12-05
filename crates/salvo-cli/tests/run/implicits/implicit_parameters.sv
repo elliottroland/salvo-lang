@@ -775,7 +775,7 @@ fn classify(n: Int) -> Ok Int | Err Str {
 fn describe(n: Int) [Console] -> None {
     let outcome = classify(n)
     if outcome is Ok {
-        let value = outcome: -Ok
+        let value = outcome :: -Ok
         println("ok ${value}")
     }
     if outcome is Err {
@@ -784,7 +784,7 @@ fn describe(n: Int) [Console] -> None {
 }
 
 fn read_only(list: Mut List<Int>) [Console] -> None => list: Mut {
-    let plain = list: -Mut
+    let plain = list :: -Mut
     println("size ${size(plain)}")
 }
 
@@ -838,7 +838,7 @@ struct Flat {
 fn show(step: Emitted Int | Finished) [Console] {
     when step {
         is Emitted {
-            step := -Emitted
+            step ::= -Emitted
             println("got ${step}")
         }
         is Finished { println("end") }
@@ -852,7 +852,7 @@ iter fn iter(f: Flat) -> Emitted Int | Finished {
             let step = next(inner)
             when step {
                 is Emitted {
-                    step := -Emitted
+                    step ::= -Emitted
                     return emitted(step)
                 }
                 is Finished { inner = None }
@@ -928,14 +928,14 @@ handler Holder for Bag {
 
     fn stash(n: Int) -> None {
         if held is Ok {
-            held := -Ok
+            held ::= -Ok
             add(held, n)
         }
     }
 
     fn dump() -> Str {
         if held is Ok {
-            held := -Ok
+            held ::= -Ok
             return to_str(held)
         }
         return "err"
@@ -944,7 +944,7 @@ handler Holder for Bag {
 
 fn eat(o: Ok Mut List<Int> | Err Str) [] -> Str => !o {
     if o is Ok {
-        o := -Ok
+        o ::= -Ok
         add(o, 7)
         return to_str(o)
     }
@@ -965,28 +965,28 @@ fn main() [use] {
 
     let c: Ok Mut List<Int> | Err Str = ok(Mut List(1))
     if c is Ok {
-        c := -Ok
+        c ::= -Ok
         add(c, 9)
     }
     if c is Ok {
-        c := -Ok
+        c ::= -Ok
         println("widen ${to_str(c)}")
     }
 
     let d: Ok Mut List<Int> | Err Str = ok(Mut List(1))
     when d { is Ok { add(d, 9) } is Err { } }
     if d is Ok {
-        d := -Ok
+        d ::= -Ok
         println("when ${to_str(d)}")
     }
 
     let e: Ok Mut List<Int> | Err Str | None = ok(Mut List(1))
     if e is Ok {
-        e := -Ok
+        e ::= -Ok
         add(e, 9)
     }
     if e is Ok {
-        e := -Ok
+        e ::= -Ok
         println("nullable ${to_str(e)}")
     }
 
@@ -1125,7 +1125,7 @@ fn main() [use] {
 
 fn bump(o: Ok Mut List<Int> | Err Str) [] -> None {
     if o is Ok {
-        o := -Ok
+        o ::= -Ok
         add(o, 7)
     }
 }
@@ -1136,7 +1136,7 @@ fn main() [use] {
     bump(r)
     bump(r)
     if r is Ok {
-        r := -Ok
+        r ::= -Ok
         println("${size(r)}")
     }
 }
@@ -1154,7 +1154,7 @@ fn parse(text: Str) -> Ok Int | Err Str {
 
 fn doubled(text: Str) -> Ok Int | Err Str {
     let got: Ok Int = parse(text) ?: return _
-    let n = got: -Ok
+    let n = got :: -Ok
     return ok(n * 2)
 }
 
@@ -1227,7 +1227,7 @@ fn show(n: Int) [Console] {
     let r = step(n)
     when r {
         is Emitted {
-            r := -Emitted
+            r ::= -Emitted
             when r {
                 is Str { println("str ${r}") }
                 is Int { println("int ${r}") }
@@ -1327,7 +1327,7 @@ fn attempt(text: Str) -> Ok Int | Err Str | Thrown Str {
 fn show(n: Int) [Console] -> None {
     let o = classify(n)
     if o is Ok {
-        let value = o: -Ok
+        let value = o :: -Ok
         when value {
             is Int { println("int ${value}") }
             is Str { println("str ${value}") }
@@ -1343,7 +1343,7 @@ fn run(text: Str) -> Err Str | Thrown Str {
         is Ok { r }
         is Err | Thrown { return r }
     }
-    let n = got: -Ok
+    let n = got :: -Ok
     return err("len ${n}")
 }
 

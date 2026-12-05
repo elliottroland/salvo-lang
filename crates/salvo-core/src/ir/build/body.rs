@@ -72,7 +72,7 @@ pub struct Lower<'a, 'p> {
     /// [ir-narrow] Projection places an enclosing safe call bound.
     pub(crate) place_aliases: Vec<(Place, Local, Ty)>,
     /// [ir-narrow] Projection places a re-typing narrowed (a dropped claim,
-    /// `h.f := -Ok`): the binding, valid until the scope at that depth closes.
+    /// `h.f ::= -Ok`): the binding, valid until the scope at that depth closes.
     pub(crate) scoped_aliases: Vec<(usize, Place, Local, Ty)>,
     /// [fate-poison] The flow-only facts of the fn being lowered (its
     /// `FnDecl::fate`).
@@ -975,7 +975,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
-    /// [qual-retype] `place := …` writes nothing. Where the place's binding
+    /// [qual-retype] `place ::= …` writes nothing. Where the place's binding
     /// does not already hold the storage view the checker recorded (a
     /// re-typing that peels a wrapper, of a value the flow narrowed per read),
     /// the place is rebound to it for the rest of the scope, as a test's arm

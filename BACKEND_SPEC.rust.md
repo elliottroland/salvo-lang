@@ -3364,7 +3364,7 @@ the blanket rule:
 * [qual-retype] [rs-widen-shadow] A re-typing emits nothing of its own
   (qualifiers are erased, and so is `Mut` on this backend, so `IntoMut`
   [var-drop-assign] renders the value). Where it *peels a wrapper arm* after
-  an arm test (`if nested is Ok { nested := -Ok … }`), the branch opens with
+  an arm test (`if nested is Ok { nested ::= -Ok … }`), the branch opens with
   the test's ordinary narrowing binding of the subject
   (`let mut nested_7 = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),
   a reference into the storage, so reads of the subject and any nested
@@ -3374,7 +3374,7 @@ the blanket rule:
     so a mutation inside the branch reaches the storage and survives the
     branch, as Kotlin's cast of the storage does. [rs-narrow-mut] carries
     the whole set of mutable sites and the one shape still refused.
-  * A re-typed *projection* (`h.result := -Ok` after `if h.result is Ok`)
+  * A re-typed *projection* (`h.result ::= -Ok` after `if h.result is Ok`)
     tests the field in place (`if matches!(h.result, crate::unions::Union2::U1(_))`)
     and binds `__narrowed__N_` (or the re-typing's `__retyped__N_`) where the
     branch reads it [flow-place].

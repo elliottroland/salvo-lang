@@ -1,7 +1,7 @@
 // Dropping a claim after an arm test [qual-retype].
 
 //--- widening_materializes_the_peel
-// [qual-retype] `is Ok` tests the arm and `:= -Ok` removes the claim, so a
+// [qual-retype] `is Ok` tests the arm and `::= -Ok` removes the claim, so a
 // branch can `when` the union inside a qualified one — the shape `try`
 // outcomes produce.
 //
@@ -38,7 +38,7 @@ fn describe(n: Int) [Console] -> None {
     //~|         if matches!(nested__1_, crate::unions::Union2::U1(_)) {
     when nested {
         is Ok {
-            nested := -Ok
+            nested ::= -Ok
             when nested {
                 is Ok {
                     println("value ${nested}")
@@ -68,7 +68,7 @@ fn main() [use] -> None {
             println("mixed ok ${mixed}")
         }
         is Thrown {
-            mixed := -Thrown
+            mixed ::= -Thrown
             when mixed {
                 is Str {
                     println("message text ${mixed}")

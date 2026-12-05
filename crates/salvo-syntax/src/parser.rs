@@ -80,10 +80,6 @@ pub struct Parser<'s> {
     /// When true, do not speculate struct literals / trailing braces
     /// (condition position).
     no_struct: bool,
-    /// [qual-retype] [col-pairs] The group depth of the call argument being
-    /// parsed: there a `:` is the pair's, not a re-typing, so `g(x: v)` is
-    /// always a pair and a re-typing argument is parenthesized, `g((x: Q))`.
-    pair_depth: Option<u32>,
     /// [comptime-inline] Inside a `compfn` body: the comptime syntax (`inline`,
     /// `refuse`, `v.[field]`, `[field]:`, `T.fields`, `[field.type]` in a type
     /// position) is legal. Anywhere else each form is a parse error naming the
@@ -338,7 +334,6 @@ impl<'s> Parser<'s> {
             group_depth: 0,
             namespace_depth: 0,
             no_struct: false,
-            pair_depth: None,
             in_compfn: false,
             in_comp_pattern: false,
             refs_only: false,
@@ -5577,7 +5572,6 @@ impl<'s> Parser<'s> {
         // even when the block itself appears inside parentheses.
         let saved_depth = std::mem::replace(&mut self.group_depth, 0);
         let saved_no_struct = std::mem::replace(&mut self.no_struct, false);
-        let saved_pair = self.pair_depth.take();
         // [expr-terminal-lambda] A nested block is not the enclosing statement's
         // expression tree; `parse_block_stmt` re-arms the flag per statement.
         let saved_in_stmt = std::mem::replace(&mut self.in_stmt_expr, false);
@@ -5585,7 +5579,6 @@ impl<'s> Parser<'s> {
         self.group_depth = saved_depth;
         self.no_struct = saved_no_struct;
         self.in_stmt_expr = saved_in_stmt;
-        self.pair_depth = saved_pair;
         let end = self.expect(&TokenKind::RBrace)?.span;
         Some(Block {
             stmts,
@@ -5847,9 +5840,9 @@ impl<'s> Parser<'s> {
                     return None;
                 }
                 let expr = self.parse_expr()?;
-                // [qual-retype] `place := -Ok`: the place re-typed for the
+                // [qual-retype] `place ::= -Ok`: the place re-typed for the
                 // rest of its flow.
-                if self.at(&TokenKind::ColonEq) && self.same_line() {
+                if self.at(&TokenKind::ColonColonEq) && self.same_line() {
                     self.bump();
                     let retype = self.parse_retype()?;
                     let span = expr.span().to(retype.span);
@@ -5859,9 +5852,9 @@ impl<'s> Parser<'s> {
                     self.bump();
                     let value = self.sub_expr(|p| p.parse_expr())?;
                     let span = expr.span().to(value.span());
-                    // [qual-retype] `place = place: -Ok` is the same statement
-                    // as `place := -Ok`: a re-typing, not a write (user
-                    // decision 2026-10-30).
+                    // [qual-retype] `place = place :: -Ok` is the same
+                    // statement as `place ::= -Ok`: a re-typing, not a write
+                    // (user decision 2026-10-30).
                     if let Expr::Retype { subject, retype, .. } = &value {
                         if same_place(&expr, subject) {
                             return Some(Stmt::Retype { target: expr, retype: retype.clone(), span });
@@ -6744,10 +6737,9 @@ impl<'s> Parser<'s> {
         if self.at_over_clause(&e) {
             return self.parse_over(e);
         }
-        // [qual-retype] `e: -Ok`, `e: NonEmpty List`: the loosest-binding
-        // postfix, so `(x: -Ok) is Int` needs its parentheses. At the top of a
-        // call argument the `:` is a key-value pair's [col-pairs].
-        if self.at(&TokenKind::Colon) && self.same_line() && self.pair_depth != Some(self.group_depth) {
+        // [qual-retype] `e :: -Ok`, `e :: NonEmpty List`: the loosest-binding
+        // postfix, so `(x :: -Ok) is Int` needs its parentheses.
+        if self.at(&TokenKind::ColonColon) && self.same_line() {
             self.bump();
             let retype = self.parse_retype()?;
             let span = e.span().to(retype.span);
@@ -6851,14 +6843,15 @@ impl<'s> Parser<'s> {
         };
         // A `?:` after a part ending in a type reads as that type's `?` and
         // a `:`, at any depth (a pair's key ending in an optional part is
-        // parenthesized, `(k(u) over Str?): 0`); a `:` alone starts a
-        // re-typing, except where it is a pair's [col-pairs]. Either
-        // continues the expression: refused, its right side read and dropped.
-        let elvis = matches!(self.tokens[self.pos - 1].kind, TokenKind::Question);
-        if self.at(&TokenKind::Colon) && self.same_line() && (elvis || self.pair_depth != Some(self.group_depth)) {
+        // parenthesized, `(k(u) over Str?): 0`); a `::` starts a re-typing.
+        // Either continues the expression: refused, its right side read and
+        // dropped. A `:` alone is left to a pair [col-pairs].
+        let elvis = matches!(self.tokens[self.pos - 1].kind, TokenKind::Question)
+            && self.at(&TokenKind::Colon);
+        if self.same_line() && (elvis || self.at(&TokenKind::ColonColon)) {
             let prev = self.tokens[self.pos - 1].clone();
             self.error(messages::call_over_trailing(), if elvis { prev.span } else { self.peek().span });
-            self.bump(); // `:`
+            self.bump(); // `:` or `::`
             if elvis {
                 self.parse_expr()?;
             } else {
@@ -7006,7 +6999,7 @@ impl<'s> Parser<'s> {
         self.parse_type().map(OverPart::Type)
     }
 
-    /// [qual-retype] The list after a re-typing's `:` or `:=`: `-A -B` (drop
+    /// [qual-retype] The list after a re-typing's `::` or `::=`: `-A -B` (drop
     /// these) or `A B` (keep only these), the latter optionally ending in the
     /// value's base type. The deduction clause's list [deduce-syntax], less
     /// what has no meaning on a value: `+Q` (a re-establishment this file
@@ -7072,9 +7065,9 @@ impl<'s> Parser<'s> {
     }
 
     /// [type-assert] The rest of `type!(place: T)`, after its `(`: the place
-    /// (read without the re-typing postfix, whose `:` this form takes), the
-    /// `:`, the type (`-Q`/`+Q` lists are refused, and skipped to the `)`),
-    /// and the `)`. A message is refused: the form is checked when compiling.
+    /// (read as an operand, up to the form's `:`), the `:`, the type
+    /// (`-Q`/`+Q` lists are refused, and skipped to the `)`), and the `)`. A
+    /// message is refused: the form is checked when compiling.
     fn parse_type_assert(&mut self, start: Span, saved_depth: u32) -> Option<Expr> {
         let place = self.parse_binary(0).and_then(|e| self.newline_postfix(e))?;
         self.expect(&TokenKind::Colon)?;
@@ -7108,10 +7101,9 @@ impl<'s> Parser<'s> {
     }
 
     /// [proj-assert] The rest of `proj!(place: r1 r2 …)`, after its `(`: the
-    /// place (read without the re-typing postfix, whose `:` this form takes),
-    /// the `:`, the roots as names written like qualifiers (`None` alone for
-    /// none), and the `)`. A message is refused: the form is checked when
-    /// compiling.
+    /// place (read as an operand, up to the form's `:`), the `:`, the roots
+    /// as names written like qualifiers (`None` alone for none), and the
+    /// `)`. A message is refused: the form is checked when compiling.
     fn parse_proj_assert(&mut self, start: Span, saved_depth: u32) -> Option<Expr> {
         let place = self.parse_binary(0).and_then(|e| self.newline_postfix(e))?;
         self.expect(&TokenKind::Colon)?;
@@ -8367,10 +8359,7 @@ impl<'s> Parser<'s> {
         // (so `Map("a": 1)` is `Map(("a", 1))`). Pairs are all-or-nothing
         // in one call (user decision 2026-10-12, Q6): no mixing with
         // positional or `=`-named arguments.
-        let saved_pair = self.pair_depth.replace(self.group_depth);
-        let out = self.parse_call_arg_list(&mut args, &mut named);
-        self.pair_depth = saved_pair;
-        out?;
+        self.parse_call_arg_list(&mut args, &mut named)?;
         self.group_depth -= 1;
         let end = self.expect(&TokenKind::RParen)?.span;
         Some((args, named, end))
@@ -8435,9 +8424,8 @@ impl<'s> Parser<'s> {
         })
     }
 
-    /// The arguments of a call up to its `)`, with `pair_depth` set by the
-    /// caller [col-pairs] [qual-retype]. On `None` the group depth is already
-    /// back where the call found it.
+    /// The arguments of a call up to its `)` [col-pairs]. On `None` the group
+    /// depth is already back where the call found it.
     fn parse_call_arg_list(&mut self, args: &mut Vec<Expr>, named: &mut Vec<NamedArg>) -> Option<()> {
         let mut saw_pair = false;
         let mut saw_plain = false;
@@ -8827,7 +8815,28 @@ impl<'s> Parser<'s> {
                 let saved_depth = self.group_depth;
                 self.group_depth += 1;
                 let cond = if assert {
-                    Some(Box::new(self.parse_expr()?))
+                    let cond = self.parse_expr()?;
+                    // [type-assert] `assert!(x: T)` keeps its `:`: the
+                    // condition is the re-typing `x: T`, which the checker
+                    // refuses unless it is a `Bool`.
+                    let cond = if self.at(&TokenKind::Colon) && self.same_line() {
+                        // [call-over] An `over` clause ends the expression
+                        // here as anywhere: the re-typing is refused and read.
+                        if matches!(cond, Expr::Over { .. } | Expr::OverFn { .. }) {
+                            let colon = self.bump().span;
+                            self.error(messages::call_over_trailing(), colon);
+                            self.parse_retype()?;
+                            cond
+                        } else {
+                            self.bump();
+                            let retype = self.parse_retype()?;
+                            let span = cond.span().to(retype.span);
+                            Expr::Retype { subject: Box::new(cond), retype, span }
+                        }
+                    } else {
+                        cond
+                    };
+                    Some(Box::new(cond))
                 } else {
                     None
                 };
@@ -10176,7 +10185,7 @@ fn is_place_expr(e: &Expr) -> bool {
 }
 
 /// [qual-retype] Whether two expressions name the same place — a variable,
-/// or the same field path out of one — so `x = x: -Ok` is the re-typing
+/// or the same field path out of one — so `x = x :: -Ok` is the re-typing
 /// statement.
 fn same_place(a: &Expr, b: &Expr) -> bool {
     match (a, b) {

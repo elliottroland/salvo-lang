@@ -1,4 +1,4 @@
-// The re-typing `e: -Q` and `place := -Q` [qual-retype] (user decisions
+// The re-typing `e :: -Q` and `place ::= -Q` [qual-retype] (user decisions
 // 2026-10-30, replacing the `^` lift).
 //
 // A re-typing only drops qualifiers, and tests nothing: the runtime work is
@@ -26,7 +26,7 @@ fn a_dropped_claim_opens_a_nested_union() [] -> None {
     let o = nested()
     when o {
         is Ok {
-            o := -Ok
+            o ::= -Ok
             when o {
                 is Ok { note("value") }
                 is Err { note("inner error") }
@@ -38,31 +38,31 @@ fn a_dropped_claim_opens_a_nested_union() [] -> None {
 
 // [qual-retype] Inline, for one use: the unqualified overload.
 fn an_inline_drop_picks_the_plain_overload(p: Mut Person) [] -> None => p: Mut {
-    read((p: -Mut))
+    read(p :: -Mut)
     touch(p)
 }
 
 // [qual-retype] As a statement it lasts: the value no longer grants what the
 // qualifier did.
 fn a_dropped_mut_stays_dropped(p: Mut Person) [] -> None => p: Mut {
-    p := -Mut
+    p ::= -Mut
     read(p)
     //~ error[call-resolve:no-overload]
     touch(p)
 }
 
-// [qual-retype] `p = p: …` is the same statement: no write.
+// [qual-retype] `p = p :: …` is the same statement: no write.
 fn the_assignment_spelling_is_a_re_typing(p: Mut Person) [] -> None => p: Mut {
-    p = p: Person
+    p = p :: Person
     //~ error[call-resolve:no-overload]
     touch(p)
 }
 
 // [qual-retype] A kept list may end in the value's own base type.
 fn a_kept_list_names_the_base(p: Mut Person) [] -> None => p: Mut {
-    let _a = p: Person
-    let _b = p: Mut
-    let _c = p: Mut Person
+    let _a = p :: Person
+    let _b = p :: Mut
+    let _c = p :: Mut Person
 }
 
 // [qual-retype] Several arms at once, after the test that leaves them: each
@@ -72,14 +72,14 @@ fn three() [] -> Ok Int | Ok Str | Err Str { return err("e") }
 fn several_arms_drop_together() [] -> None {
     let o = three()
     if o is Ok {
-        let _lifted = o: -Ok
+        let _lifted = o :: -Ok
     }
 }
 
 // [qual-retype] A dropped claim is lost at a join where any path lost it.
 fn lost_on_one_path(p: Mut Person, flag: Bool) [] -> None => p: Mut {
     if flag {
-        p := -Mut
+        p ::= -Mut
     }
     //~ error[call-resolve:no-overload]
     touch(p)
@@ -97,31 +97,31 @@ fn two() [] -> Ok Int | Err Str { return err("e") }
 fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
     // [qual-retype] Never adds a qualifier.
     //~ error[qual-retype:not-carried]
-    let _a = p: -Surname
+    let _a = p :: -Surname
     //~ error[qual-retype:not-carried]
-    let _b = p: Surname
+    let _b = p :: Surname
     //~ error[qual-retype:base-mismatch]
-    let _c = p: Int
+    let _c = p :: Int
     // [qual-retype] On a union every value arm must carry what is dropped…
     let o = two()
     //~ error[qual-retype:arm-not-carried]
-    let _d = o: -Ok
+    let _d = o :: -Ok
     // …and a base type names one arm, which a union is not.
     //~ error[qual-retype:union-base]
-    let _e = o: Ok Int
+    let _e = o :: Ok Int
     // [qual-retype] The single exclusion list, shared with `Qual T <: T`.
     //~ error[qual-retype:cannot-remove]
-    let _g = f: -once
-    // [qual-retype] `:=` re-types a place.
+    let _g = f :: -once
+    // [qual-retype] `::=` re-types a place.
     //~ error[qual-retype:not-a-place]
-    two() := -Ok
+    two() ::= -Ok
 }
 
 // [qual-retype] A re-typing that would merge two arms changes the value's
 // runtime shape: refused.
 fn merged(o: Ok Surname Person | Ok Person) [] -> None => o {
     //~ error[qual-retype:arms-merge]
-    let _m = o: Ok
+    let _m = o :: Ok
 }
 
 //--- a_plus_is_a_parse_error
@@ -131,7 +131,7 @@ struct Person canbe Mut {
 
 fn f(p: Mut Person) [] -> None => p: Mut {
     //~ error[qual-retype:reapply]
-    let _a = p: +Mut
+    let _a = p :: +Mut
 }
 
 //--- none_is_a_parse_error
@@ -141,7 +141,7 @@ struct Person canbe Mut {
 
 fn f(p: Mut Person) [] -> None => p: Mut {
     //~ error[qual-retype:none-or-never]
-    let _a = p: None
+    let _a = p :: None
 }
 
 //--- keep_and_drop_is_a_parse_error
@@ -151,12 +151,12 @@ struct Person canbe Mut {
 
 fn f(p: Mut Person) [] -> None => p: Mut {
     //~ error[qual-retype:keep-and-drop]
-    let _a = p: Mut -Mut
+    let _a = p :: Mut -Mut
 }
 
 //--- a_top_level_call_colon_is_a_pair
-// [qual-retype] [col-pairs] At the top of a call argument `k: v` is a pair;
-// a re-typing argument is parenthesized.
+// [qual-retype] [col-pairs] At the top of a call argument `k: v` is a pair,
+// and `p :: -Mut` a re-typing.
 struct Person canbe Mut {
     name: Str
 }
@@ -165,7 +165,7 @@ fn read(p: Person) [] -> None => p {}
 
 //~ error[deduce-default:promised-back-moved]
 fn f(p: Mut Person) [] -> None => p: Mut {
-    read((p: -Mut))
+    read(p :: -Mut)
     //~ error[name-ident-resolve:not-a-value]
     //~ error[call-resolve:no-overload]
     read(p: Person)

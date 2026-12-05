@@ -173,7 +173,7 @@ fn main() [use] -> None {
     // What a re-typed read of a local finds is in the local.
     let ws = List("w")
     let in_ws: Mut List<Str in ws> = Mut List()
-    add(in_ws, get((ws: -NonEmpty), 0) ?: unreachable!())
+    add(in_ws, get(ws :: -NonEmpty, 0) ?: unreachable!())
     println(keep)
     println(saved)
     println(k0)

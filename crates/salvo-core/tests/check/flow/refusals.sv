@@ -48,10 +48,10 @@ fn a_negative_literal_type(i: Int) [] -> None => i {
 }
 
 // `assert!(x is Q)` is unchanged: a run-time assertion, whose condition may
-// be a re-typing (`(o: -Ok) is Int`).
+// be a re-typing (`(o :: -Ok) is Int`).
 fn the_runtime_assertion_is_unchanged(o: Ok Int | Str) [] -> None => o {
     if o is Ok {
-        assert!((o: -Ok) is Int)
+        assert!((o :: -Ok) is Int)
     }
 }
 

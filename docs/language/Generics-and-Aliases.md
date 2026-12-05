@@ -180,7 +180,7 @@ let result: Ok (Ok Str | Err Int) | Err Bool = some_function()
 ```
 
 This nesting is generally discouraged (taking it apart needs the re-typing
-described in [Control flow](Control-Flow.md#dropping-a-qualifier-x--q-and-x---q)).
+described in [Control flow](Control-Flow.md#dropping-a-qualifier-x---q-and-x---q)).
 There is nothing wrong with having several qualifiers over various types,
 though:
 

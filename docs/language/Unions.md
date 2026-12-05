@@ -141,7 +141,7 @@ let a: Int | Str = 3                      // `Int` fits the `Int` arm
 let b: Str | Int | Bool = a               // each of `a`'s arms has a home
 let c: Int | Str = b                      // error: `Bool` has nowhere to go
 let d: Str | Int = a                      // arm order never matters
-let e: Str | Int = (n: Positive Int)      // `Positive Int` fits the `Int` arm
+let e: Str | Int = n                      // with `n: Positive Int`: it fits the `Int` arm
 ```
 
 An arm fits another the way any value fits a type: by dropping qualifiers it does not need (a
@@ -254,10 +254,10 @@ run per arm, so a collapse there is an error.
 **A union inside a type argument is not converted**: a `List<Ok Int | Err Int>` is no `List<Int>`;
 `map` makes one.
 
-*(new)* **Re-typing** with `:=` (a local) or `(e: T)` (an expression) converts explicitly, collapsing or
-reordering: `s := Str` makes a `s: NonEmpty Str | Str` a `Str`, and `takes((read(): Int))` collapses
-before the call. A union type in `(e: T)` is parenthesised: `(e: (Int | Str))`. A later write to a
-re-typed local is at its new type.
+*(new)* **Re-typing** with `::` converts explicitly, collapsing or reordering: `s = s :: Str` makes a
+`s: NonEmpty Str | Str` a `Str`, and `takes(read() :: Int)` collapses before the call. The type after
+`::` is read to the end of its line, a union included: `e :: Int | Str`. A later write to a re-typed
+local is at its new type.
 
 *(new)* **What cannot be converted:** a place (a `Mut` or borrowed union, or what a locator answers),
 since a place cannot change shape, and an arm of a [linear](Linear-Types.md) or non-copyable type at a

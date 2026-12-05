@@ -163,7 +163,7 @@ export platform fn char_at(str: Str, index: Int) [] -> Char? => str, index
 // ```
 // @compilerrules [str-char, col-idx, is-narrow-step]
 export fn char_at(str: Str, index: Idx(str) Int) [] -> Char => str, index {
-    let char = str.char_at((index: Int))
+    let char = str.char_at(index :: Int)
     assert!(char is Char)
     return char
 }

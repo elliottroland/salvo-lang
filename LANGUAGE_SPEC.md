@@ -703,12 +703,14 @@ Conventions:
   it is not a run-time check, so it is not an `assert!`, and `type?` and
   `type!` are the two compile-time forms, matching the checker data's
   `//~ type[T]`). The parser reads `type` `!` `(` where an expression
-  starts, as it reads `type?(` (`Expr::TypeAssert`), then the place
-  without the re-typing postfix, whose `:` this form takes, the `:` and
-  the type; the `!` marks a form that can fail, here the build.
-  `assert!(cond)` [assert-fn] is unchanged and never a type check: in
-  `assert!(x: T)` the condition is the re-typing `x: T` [qual-retype],
-  refused unless it is a `Bool` (`expr-cond-bool:not-bool`).
+  starts, as it reads `type?(` (`Expr::TypeAssert`), then the place as
+  an operand up to the form's `:`, the `:` and the type; the `!` marks a
+  form that can fail, here the build. `assert!(cond)` [assert-fn] is
+  unchanged and never a type check: in `assert!(x: T)` the condition is
+  the re-typing `x: T` [qual-retype], the one place a re-typing is still
+  written with a single `:` (user decision 2026-12, so that `assert!(x:
+  T)` parses as before), refused unless it is a `Bool`
+  (`expr-cond-bool:not-bool`).
   * **Exact**: the base and the whole qualifier set, borrows, `Mut` and
     claims included, in any order (`types::same_type`; union arms in any
     order too); no subtyping, so `NonEmpty List<Int>` is not `List<Int>`.
@@ -838,7 +840,7 @@ Conventions:
     a projection keeps its root, so `get(team.roster, 0)` with `team:
     Mut Team in league` is in `league`, and `next(it)` at `it =
     iter(squad)` is in `squad`);
-  * a **re-typed read** (`(ws: -NonEmpty)`): the place it re-types, and
+  * a **re-typed read** (`ws :: -NonEmpty`): the place it re-types, and
     its fate links are that place's (WP-F-late's slice FL4b);
   * a **field read off a value that is no place** (`(get(teams, 0) ?:
     …).members`): where the field's own type names no root, the roots of
@@ -944,7 +946,7 @@ Conventions:
   is a temporary too (`owns_what_it_names`): `get(zip(names, tags), 0)` is
   `(Str in names, Str in tags) in zip(names, tags)`. Only a value a call or a struct literal computes (or a
   field of one, or its presence unwrap) is a temporary here: a branch, a block or a re-typed read
-  (`(xs: -NonEmpty)`) may yield a local, and what is found in one is left as
+  (`xs :: -NonEmpty`) may yield a local, and what is found in one is left as
   its type says. The consistency check skips a temporary's root (no binding
   links to one). **The backends never see it**: IR erasure drops it from
   every link (`ir::build::erased::erase`), a projection left with no link
@@ -1387,7 +1389,7 @@ Conventions:
   [var-let-infer]'s `Rewrap` coercion has always emitted for an annotated slot
   (`let b: Str | Int = a` out of a `Str | Int | Bool`); the sites that produce
   such a value **with no slot** reach the same mapping:
-  * a **multi-arm re-typing** [qual-retype] (`o: -Ok` of an `Ok Int | Ok
+  * a **multi-arm re-typing** [qual-retype] (`o :: -Ok` of an `Ok Int | Ok
     Str` an `is Ok` left), whose arms are recorded without the qualifier — the
     mapping pairs arms by type equality, while positions stay the storage's
     since qualifiers erase;
@@ -2508,9 +2510,8 @@ Conventions:
     A `{` that is no struct literal (`identifier:` / `Name {…}`) is always a
     block [expr-block], so `{1, 2}` or `{"a": 1}` is a block whose first
     line fails as that statement would anywhere: `1, 2` is
-    `syntax-expected:expression` at the `,`, and `"a": 1` is the re-typing
-    form `e: Q` [qual-retype] with no qualifier,
-    `qual-retype:missing-qualifiers`. One error per slip: the parser
+    `syntax-expected:expression` at the `,`, and so is `"a": 1` at the `:`
+    (a single `:` starts nothing in a statement). One error per slip: the parser
     recovers and parses the statements after it, and, as after any parse
     error, the file is not type-checked.
   * An **array** (`Array<T>`, the variadic boundary) is still built with
@@ -2845,7 +2846,7 @@ Conventions:
     assigns, Rust's `let` as today), and narrowing, joins and loop
     re-walks need no case, since a write they would undo cannot occur.
     Hover shows the name as `const x: T` (`Checked::const_names`).
-  * **What is not a reassignment**: re-typing (`p := -Mut` [qual-retype])
+  * **What is not a reassignment**: re-typing (`p ::= -Mut` [qual-retype])
     writes nothing and is accepted, as on a parameter; a step in a
     condition (`while ++x < 3`) is refused like a statement. An assignment
     of the wrong type reports the mismatch only (`var-no-widen`), the
@@ -3000,7 +3001,7 @@ Conventions:
     not in scope after it (the checker has always said so; the IR builder
     used to narrow the branch anyway). The right operand of `a || b` sees
     the *failure* of `a`.
-  * [qual-retype] on a projection: after `h.f := -Ok` inside `if h.f is Ok
+  * [qual-retype] on a projection: after `h.f ::= -Ok` inside `if h.f is Ok
     { … }` a further test of `h.f` reads the **re-typed** view of the field
     (the wrapper peeled), not the stored union; the IR names that view with a
     narrowing binding until the scope closes.
@@ -5094,20 +5095,27 @@ Conventions:
   decisions 2026-10-30, replacing the `^` lift `x is ^Q`): the deduction
   clause's qualifier list [deduce-syntax], written after the value or the
   place it re-types.
-  * **Inline, `e: quals`**, the value of `e` re-typed for that use:
-    `read((p: -Mut))` reaches the plain overload, `let v = o: -Ok` binds the
-    payload an `is Ok` left. The loosest-binding postfix, so `(x: -Ok) is Int`
-    needs its parentheses. **At the top of a call argument `k: v` is a
-    key-value pair** [col-pairs], always — the parser decides, so a
-    re-typing argument is parenthesized: `g((list: NonEmpty))`.
-  * **As a statement, `place := quals`**, a variable or field path re-typed
+  * **Inline, `e :: quals`**, the value of `e` re-typed for that use:
+    `read(p :: -Mut)` reaches the plain overload, `let v = o :: -Ok` binds the
+    payload an `is Ok` left. `::` is the loosest operator: it re-types the
+    whole expression before it (`a + b :: -Q` re-types the sum, `x ?: y ::
+    -Q` the pick), and a re-typing that is an operand is parenthesized,
+    `(x :: -Ok) is Int`. The list is read on the `::`'s line. It is not the
+    `:` of a pair [col-pairs], so `g(x :: -Ok)` is one argument and `f(a: b
+    :: -Q)` one pair whose value is re-typed (user decision 2026-12). A `::`
+    after an `over` clause is `call-over:trailing` [call-over].
+  * **As a statement, `place ::= quals`**, a variable or field path re-typed
     for the rest of its flow, exactly as a call whose clause drops those
     qualifiers would leave it: lost after a join where any path lost it,
-    back when a value that has them is assigned. **`place = place: quals` is
+    back when a value that has them is assigned. **`place = place :: quals` is
     the same statement**, a re-typing and not a write. A target that is not
     a place is `qual-retype:not-a-place`.
+  * **What keeps a single `:`** (user decision 2026-12): a deduction entry
+    (`=> p: -Mut`) [deduce-syntax], `type!(place: T)` [type-assert],
+    `proj!(place: roots)` [proj-assert], and `assert!(x: T)`, whose condition
+    is the re-typing `x: T` (refused unless it is a `Bool`).
   * **The list**: `-A -B` drops those; `A B` keeps only those, and may end in
-    the value's own base type (`x := List`, `x := NonEmpty List`; type
+    the value's own base type (`x ::= List`, `x ::= NonEmpty List`; type
     arguments may be left out, and if written must be the value's). A kept
     list keeps what can never be dropped without naming it (`once`,
     `Linear`, a borrow). Refused at the parse: `+Q`
@@ -5131,7 +5139,7 @@ Conventions:
     conversion at each read that needs the plain type [str-drop-mut]
     (Kotlin's `StringBuilder`), recorded at the inline re-typing or at the
     reads of the re-typed place, whose storage stays `Mut`.
-  * **A re-typed place keeps a storage view**: after `o := -Ok` on an `Ok (A
+  * **A re-typed place keeps a storage view**: after `o ::= -Ok` on an `Ok (A
     | B)` (a qualified union, or the arm an `is Ok` narrowed it to), reads
     and further narrowing compose on the inner union. The checker records
     the view at the list's span; the IR rebinds the place to it where the
@@ -5142,12 +5150,12 @@ Conventions:
     branch, as its narrowing does (ROADMAP: a call's drop there too).
   * **What it replaced**: `x is ^Q` tested an arm and dropped the claim in
     one step, which spelled the drop differently from a deduction's `x: -Q`.
-    Its forms translate as `if o is Ok { o := -Ok … }`, `when o { is Ok { o
-    := -Ok … } }`, `if o is Ok { let v = o: -Ok … }` (several arms at once
-    included), and `read((p: -Mut))` for a lift that only picked an
+    Its forms translate as `if o is Ok { o ::= -Ok … }`, `when o { is Ok { o
+    ::= -Ok … } }`, `if o is Ok { let v = o :: -Ok … }` (several arms at once
+    included), and `read(p :: -Mut)` for a lift that only picked an
     overload. Its all-or-none rule, its `!is` and union-head refusals and the
     `^` token are gone; `is ^Ok Int`, which it could not say, is `is Ok Int`
-    then `: -Ok`.
+    then `:: -Ok`.
 * [when-union-subject] `when` **with a subject** requires a union-typed
   *variable* subject (a borrowed union counts [when-proj-subject]), and takes no `else`: the arms are the cases and
   covering them is what is checked [when-exhaustive]. An `else` here is a
@@ -5161,7 +5169,7 @@ Conventions:
   * A **qualified union** (`Ok (A | B)`, a `Thrown (Str | Int)` message
     [throw-try]) is a claim *about* a union, so its arms belong to the inner
     type. Reach them by dropping the claim ([qual-retype]: `when v { is Ok
-    { v := -Ok; when v { … } } }`), or bind at the inner type (`let inner:
+    { v ::= -Ok; when v { … } } }`), or bind at the inner type (`let inner:
     A | B = value`). The droppable-qualifier rule does the
     unwrapping ([qual-erasure]: `Qual T <: T`), which is also why the
     intrinsic capability qualifiers need no special case — `once` is
@@ -17690,7 +17698,7 @@ replaced the working document TESTING.md).
   a named type's on its base's span, since it has none of its own). The
   count is no part of a span's `==`, `Hash` or `Ord`, so no phase after the
   parser can tell `(x)` from `x`: a place, a callee, a narrowing condition,
-  a re-typing argument `(x: -Q)` and every lowering read through it as they
+  a parenthesized re-typing `(x :: -Q)` and every lowering read through it as they
   did before (agent's call, to confirm: not an `Expr::Paren` node, which
   every one of salvo-core's ~1,500 matches on `Expr` would have had to see
   through, and a `_ =>` arm that missed it would have changed what a program

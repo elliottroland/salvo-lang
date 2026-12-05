@@ -135,7 +135,8 @@ pub enum TokenKind {
     StarEq,   // *=
     SlashEq,  // /=
     StarStarEq, // **= — [op-pow] (user decision 2026-10-30)
-    ColonEq,  // := — the re-typing statement [qual-retype]
+    ColonColon,   // :: — the re-typing postfix [qual-retype]
+    ColonColonEq, // ::= — the re-typing statement [qual-retype]
     At,       // @ — the scope selector on a call [fn-overload-at]
 
     Eof,
@@ -277,7 +278,8 @@ impl TokenKind {
             TokenKind::StarEq => "*=",
             TokenKind::SlashEq => "/=",
             TokenKind::StarStarEq => "**=",
-            TokenKind::ColonEq => ":=",
+            TokenKind::ColonColon => "::",
+            TokenKind::ColonColonEq => "::=",
             TokenKind::At => "@",
             _ => unreachable!("symbol() called on non-symbol token"),
         }
