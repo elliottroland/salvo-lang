@@ -1594,6 +1594,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let v = self.expr(value, indent);
                 self.rewrap_by(&v, from, &e.ty, Some(arms))
             }
+            // [kt-union-convert] [union-collapse] A union collapsed into its written
+            // non-union type: the payload of whichever arm it is in.
+            ExprKind::Collapse { from, value, arms } => {
+                let v = self.expr(value, indent);
+                self.rewrap_by(&v, from, &e.ty, Some(arms))
+            }
             ExprKind::Spread { value } => {
                 // [kt-variadic] Kotlin's spread of an array into a vararg.
                 let v = self.expr(value, indent);
@@ -3097,7 +3103,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }

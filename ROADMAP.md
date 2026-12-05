@@ -738,8 +738,8 @@ Q14, the review rounds, what each package built); `docs/language/Unions.md` desc
 Everything in this section is design from `UNION_DISPATCH.md` and `SUB_UNION_DISPATCH.md` that this work does not
 build and does not contradict. It was copied into DISPATCH_OVER.md so those files could be deleted, and moved here, verbatim, when
 that document retired; `Unions.md` keeps the pieces users would see as *(new)* drafts: which unions fit
-where (11.5 6.1, 6.4 and 6.7), converting a union and where a collapse is allowed (11.5 6.3 to 6.5; it
-fixes §0cf below), tags that never meet (11.3), promotion at a call (11.4; answers P11) and two bare
+where (11.5 6.1, 6.4 and 6.7), re-typing a union and what cannot be converted (11.5 6.4 and 6.5; the
+collapse where the target type is written, 6.3, is built), tags that never meet (11.3), promotion at a call (11.4; answers P11) and two bare
 type variables splitting a union (11.5 6.6). Common types and groups (11.2) have no section there. **Reading notes.** Section numbers inside the copied text (for example "section 7", "10.1",
 "D21") refer to `UNION_DISPATCH.md` as it was, and are kept so the text stays as written; they do not refer to
 DISPATCH_OVER. Where the copied text speaks of dispatching over every combination of arms, of stamped dispatch
@@ -942,7 +942,8 @@ A **collapse** is a conversion of a union that sends two of its arms into one ar
   return against its written or expected return type), a field of a written type (a struct literal's
   field, an assignment to a typed field), a default, and a re-typing (6.5). A branch value (`if`,
   `when`, `?:`) under such a type collapses **at the join**: the join is computed as today and then
-  converted.
+  converted. **Built** except the re-typing (UNION_TAGS.md package 1b, `[union-collapse]`; whether a
+  local whose type was inferred from its first value counts as written is a **DECISION**, §0cf).
 - **Never at a call** (an argument against a parameter, `throw`'s included): the call is dispatched
   over the arms instead (section 7). A single value still drops its qualifiers into a parameter (`Err
   Int` passes to `f(Int)`).
@@ -958,8 +959,8 @@ A conversion that is not a collapse (each arm into an arm of its own: `Str | Int
 
 A converted value goes into its **most specific accepting arm**, and the arm map of a re-wrap is
 computed in core and spelled by each backend: **built** (UNION_TAGS.md package 1a, `[union-arm-entry]`,
-`[ir-coerce]`). What is left of this section: a `Collapse` step for a collapse into a non-union (ROADMAP
-§0cf, the declared-tags plan's package 1b). A conversion copies one
+`[ir-coerce]`), and so is the `Collapse` step at a written target (package 1b, `[union-collapse]`). What
+is left of this section: the refusals below. A conversion copies one
 value. It is done for a value passed, returned or bound, and refused (with its own id) for a place (a
 `Mut` union, a borrowed union, a locator's answer), for a union inside a type argument, for a linear or
 non-copyable arm at a kept parameter (Rust would clone; a copyable arm re-wraps, fixing the rustc
@@ -1149,10 +1150,15 @@ Most are [backend-never-wrong] violations today. §0ch's parked design, 11.5 (it
 conversion fix; the copying the earlier investigation found (§0ch, 11.8 and 11.9) is gone since commit
 880f5daf and the lent form.
 
-- **A union collapsed into a non-union fails to compile on both backends.** `fn rr() -> Ok Int | Err
-  Int`, then `let e: Int = rr()`, `c = rr()` or `b.add(rr())`: the checker accepts it and the IR passes
-  the union straight through (`assign c = call rr@main()`); rustc reports E0308 (`expected i32, found
-  Union2`) and kotlinc "expected 'Int', actual 'Union2<Int, Int>'".
+- **A union passed into a non-union fails to compile on both backends where nothing collapses it.**
+  `fn rr() -> Ok Int | Err Int`, then `b.add(rr())` (a generic argument) or `let c = 0` and `c = rr()`
+  (a local whose type is not written): the checker accepts it and the IR passes the union straight
+  through; rustc reports E0308 (`expected i32, found Union2`) and kotlinc "expected 'Int', actual
+  'Union2<Int, Int>'". The argument is the declared-tags plan's package 4a (an error naming `::` and
+  `over`). **DECISION** (raised by package 1b): does an assignment to a local whose type was inferred
+  from its first value collapse, as one to a local with a written type does, or is it refused (or left
+  to package 4a's `::`)? Package 1b reads "written" strictly (`CoerceSite::InferredLocal`, no
+  collapse). (At a written target it collapses, `[union-collapse]`.)
 - **`if v is A | B` does not narrow a borrowed `for` element** over a `List<A | B | C>`: `show(v)` then
   reports "no `show` takes `C`". `when v { is A | B { … } is C { } }` narrows it.
 - **On Rust, a field of a `when` arm narrowed out of an owned local fails rustc when lent `Mut`**

@@ -1,7 +1,8 @@
 # Unions
 
 > The sections marked *(new)* describe design that is decided but not built yet: which unions fit
-> where, converting a union, promotion at a call, two bare type variables, and tags that never meet.
+> where, re-typing a union and what cannot be converted, promotion at a call, two bare type variables,
+> and tags that never meet.
 > Everything else on this page is built.
 
 ## Overview
@@ -211,14 +212,18 @@ reached from the wider one, because each of its arms fits it: with `show(j: Json
 ([Calling a function with a union](#calling-a-function-with-a-union)), as `when u { is Json { show(u) }
 is Str { show(u) } }` would.
 
-## Converting a union *(new)*
+## Converting a union
 
 A conversion that keeps every arm apart (each arm into an arm of its own) is allowed anywhere: `Str |
-Int` into `Int | Str`, `NonEmpty Str | Positive Int` into `Str | Int`, `Ok Int | None` into `Int?`.
+Int` into `Int | Str`, `NonEmpty Str | Positive Int` into `Str | Int`, `Ok Int | None` into `Int?`. Each
+arm of the value enters its most specific arm of the target: `Ok Int | Str` into `Err Int | Ok Int | Str`
+puts an `Ok Int` into the `Ok Int` arm, and a `NonEmpty Str` into `NonEmpty Str | Str` enters the
+`NonEmpty Str` arm. Where two arms of the target fit an arm equally well (`A B Str` into `A Str | B
+Str`), the conversion is an error rather than a guess.
 
 A **collapse** sends two arms into one: `NonEmpty Str | Str` into `Str`, `Ok Int | Err Int` into `Int`. A
 collapse loses which arm the value was in, so it happens **only where the target type is written for the
-value**:
+value**, and the value is then whichever arm's payload it held:
 
 ```salvo
 fn read() -> Ok Int | Err Int { … }
@@ -228,13 +233,16 @@ fn first() -> Int {
     return read()                 // a declared return type: collapses
 }
 let p = Pair { left: read() }     // a struct field `left: Int`: collapses
-let m := Int                      // re-typing a local `m: Ok Int | Err Int`: collapses
-takes((read(): Int))              // re-typing an expression: collapses before the call
 ```
 
-The other places are a typed local assigned to, a default value, a lambda's return against its return
-type, and a branch (`if`, `when`, `?:`) whose value meets one of these: the branches join first, and the
-join converts. Unions of literals collapse everywhere, since their arms are one arm at run time.
+The other places are a local with a written type assigned to (`let c: Int = 0`, then `c = read()`; `c`
+is an `Int` afterwards, in no arm), a field assigned to, a default value, a lambda's return against its
+written or expected return type, and a branch (`if`, `when`, `?:`) whose value meets one of these: the
+branches join first, and the join converts. Whether a local whose type was inferred from its
+first value (`let c = 0`) counts as written is not decided yet: today assigning a union to it converts
+nothing, and the program does not compile on either backend. The target may be the
+optional of the type (`let o: Int? = maybe()` for an `Ok Int | Err Int | None`), whose `None` takes the
+value's `None`. Unions of literals collapse everywhere, since their arms are one arm at run time.
 
 **A call never collapses its argument.** `takes(read())` with only `takes(Int)` is not a conversion: it
 runs `takes` for each arm, which reaches `takes(Int)` both times, since a single value still drops its
@@ -243,13 +251,17 @@ one overload: with `takes(Int)` and `takes(Ok Int)`, the `Ok` arm reaches `takes
 function value is fitted (passed by name, filling an implicit, a lambda's parameter) there is no call to
 run per arm, so a collapse there is an error.
 
-**Re-typing** with `:=` (a local) or `(e: T)` (an expression) converts explicitly, collapsing or
-reordering: `s := Str` makes a `s: NonEmpty Str | Str` a `Str`. A union type
-in `(e: T)` is parenthesised: `(e: (Int | Str))`. A later write to a re-typed local is at its new type.
+**A union inside a type argument is not converted**: a `List<Ok Int | Err Int>` is no `List<Int>`;
+`map` makes one.
 
-**What cannot be converted:** a place (a `Mut` or borrowed union, or what a locator answers), since a
-place cannot change shape; a union inside a type argument; and an arm of a [linear](Linear-Types.md) or
-non-copyable type at a parameter the function keeps. Each is an error saying which.
+*(new)* **Re-typing** with `:=` (a local) or `(e: T)` (an expression) converts explicitly, collapsing or
+reordering: `s := Str` makes a `s: NonEmpty Str | Str` a `Str`, and `takes((read(): Int))` collapses
+before the call. A union type in `(e: T)` is parenthesised: `(e: (Int | Str))`. A later write to a
+re-typed local is at its new type.
+
+*(new)* **What cannot be converted:** a place (a `Mut` or borrowed union, or what a locator answers),
+since a place cannot change shape, and an arm of a [linear](Linear-Types.md) or non-copyable type at a
+parameter the function keeps. Each is an error saying which.
 
 ## Calling a function with a union
 

@@ -474,6 +474,35 @@ Conventions:
     not say which it is.
   * [qual-arm-infer] is unchanged: it applies only where no arm accepts the
     value by subtyping.
+* [union-collapse] **A union collapses where its target type is written**
+  (user decision 2026-12, the declared-tags plan; ROADMAP 6.3): a union
+  stored where a type that is not a union of several value arms is written
+  for it gives that type the payload of whichever arm it is in (`let n: Int
+  = read()` for an `Ok Int | Err Int`). The places are an annotated `let`, a
+  declared return type (a lambda's return against its written or expected
+  return type), a struct literal's field and an assigned field, a default,
+  and an assignment to a local whose type is written (`let c: Int = 0`, then
+  `c = read()`: `c` reads as an `Int` afterwards). A branch under such a
+  type joins first and the join collapses.
+  * **Arms that share a host type collapse** (decision 12b.4): `Ok Int |
+    Err Int` into `Int`, `NonEmpty Str | Str` into `Str`.
+  * **The target may be the type's optional**: `Ok Int | Err Int | None`
+    into `Int?`, whose `None` takes the value's; a value without `None` too.
+  * **Unions of literals** are their base at run time [type-literal]: they
+    fit their base everywhere and need no conversion.
+  * **Not a collapse**: a union inside a type argument (`List<Ok Int | Err
+    Int>` is no `List<Int>`, refused by the slot); a call's argument
+    (dispatched over the arms); and a borrowed or `Mut` arm or slot, or a
+    type variable as the slot (left as they were).
+  * **Open** (ROADMAP §0cf): a union passed to a non-union generic argument
+    (`b.add(rr())` for a `List<Int>`) passes through unconverted and fails
+    to compile on both backends (the declared-tags plan's package 4a makes
+    it an error); and whether an assignment to a local whose type was
+    inferred from its first value (`let c = 0`, then `c = rr()`) collapses
+    is the user's **DECISION**: today it is not a written target
+    (`CoerceSite::InferredLocal`) and fails to compile the same way.
+  * The conversion is `ConvertStep::Collapse` with an arm map in runtime
+    arms [ir-coerce].
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a
@@ -19188,7 +19217,7 @@ replaced the working document TESTING.md).
     there too ([ir-coerce]). Nothing else in the builder calls `erase`. A
     separate pass over an unerased IR was considered and rejected.
 * [ir-coerce] A slot's coercion is explicit nodes around the value:
-  `MakeUnion`, `Present`, `Rewrap`, `Widen`, `DropMut`, `BorrowAs`, `Unit`.
+  `MakeUnion`, `Present`, `Rewrap`, `Collapse`, `Widen`, `DropMut`, `BorrowAs`, `Unit`.
   The checker records one **conversion** per expression (`Checked::converts`,
   the pipeline record D2): a chain of steps, each applied to what the steps before
   it made — a `Mut` drop always first, a numeric promotion always last
@@ -19207,6 +19236,12 @@ replaced the working document TESTING.md).
     (`BorrowArm.from_arm`), taken over the checker's types: on the erased
     types a wrapper tag survives only where two arms clash, so pairing
     there could lose an arm.
+  * **A collapse carries its arm map too** (2026-12, the declared-tags
+    plan, package 1b) [union-collapse]: `ConvertStep::Collapse { arms }`
+    and the IR's `Collapse { from, arms }`, typed at the written non-union
+    type (or its optional), give `Some(0)` for each runtime value arm of
+    the value (`None` for one it cannot hold); the dump prints
+    `collapse[Ok Int | Err Int -> Int]#[0, 0]`.
 * [ir-read] A read of a place carries `consume`: the value's life ends here.
   The IR marks consumption, never duplication; a backend with ownership
   copies a non-consuming read of a value it only borrows. It also carries

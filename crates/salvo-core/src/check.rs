@@ -547,6 +547,10 @@ enum CoerceSite {
     SendPayload,
     /// A value assigned to a typed local (`x = v`, a step's write-back).
     TypedLocal,
+    /// A value assigned to a local whose type was inferred from its first
+    /// value (`let x = 0`, then `x = v`): a typed local whose type is not
+    /// written.
+    InferredLocal,
     /// A function's or a lambda's returned value.
     Return,
     /// A struct literal's field value, or a value assigned to a field.
@@ -575,12 +579,20 @@ impl CoerceSite {
         }
     }
 
+    /// [union-collapse] Whether the value's target type is written for it
+    /// (an annotated `let`, a declared return type, a field, a default, a
+    /// local with a written type): where a union may collapse.
+    fn writes_target(self) -> bool {
+        matches!(self, CoerceSite::AnnotatedLet | CoerceSite::Return | CoerceSite::Field | CoerceSite::Default | CoerceSite::TypedLocal)
+    }
+
     fn name(self) -> &'static str {
         match self {
             CoerceSite::Argument => "argument",
             CoerceSite::HandlerConstruction => "handler-construction",
             CoerceSite::SendPayload => "send-payload",
             CoerceSite::TypedLocal => "typed-local",
+            CoerceSite::InferredLocal => "inferred-local",
             CoerceSite::Return => "return",
             CoerceSite::Field => "field",
             CoerceSite::Element => "element",
@@ -610,6 +622,14 @@ pub enum ConvertStep {
     /// whole (a source arm the target spreads, or one entering a nested
     /// group arm, which a backend builds from the shapes).
     Rewrap { from: Ty, to: Ty, arms: Vec<Option<usize>> },
+    /// [union-collapse] [ir-coerce] A union stored where its target type is
+    /// written as a non-union (`let n: Int = read()` for an `Ok Int | Err
+    /// Int`): each runtime value arm of `from` gives its payload to the one
+    /// value slot of `to` (`to` may be that type's optional, `Int?`, whose
+    /// `None` takes the value's `None`). `arms` is the arm map in runtime
+    /// arms, as for a re-wrap: `Some(0)` for every arm the value holds,
+    /// `None` for one it cannot hold.
+    Collapse { from: Ty, to: Ty, arms: Vec<Option<usize>> },
     /// Wrap a bare value into an optional (`T?`-style) representation
     /// [type-nullable]. Backends whose optionals are physical wrap
     /// (`Some(...)` in Rust); backends with transparent nullability
@@ -686,7 +706,7 @@ impl Convert {
     pub fn to_ty(&self) -> Option<Ty> {
         self.steps.last().map(|s| match s {
             ConvertStep::WrapUnion { target, .. } | ConvertStep::WrapOption { target } => target.clone(),
-            ConvertStep::Rewrap { to, .. } | ConvertStep::BorrowAs { to, .. } | ConvertStep::Promote { to } => to.clone(),
+            ConvertStep::Rewrap { to, .. } | ConvertStep::Collapse { to, .. } | ConvertStep::BorrowAs { to, .. } | ConvertStep::Promote { to } => to.clone(),
             ConvertStep::NoneUnit => Ty::none(),
             ConvertStep::DropMut { from } => crate::types::drop_mut_ty(from),
             ConvertStep::IntoMut { to } | ConvertStep::Held { to, .. } => to.clone(),
@@ -32583,7 +32603,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // `local` is refused, not typed into both).
                 let inferred_target = matches!(target, Expr::Ident(id) if self.inferred_local(&id.name));
                 let expect = if inferred_target { unsay_links(&target_ty) } else { target_ty.clone() };
-                let site = self.note_site(value.span(), CoerceSite::of_place(target));
+                let site = if inferred_target { CoerceSite::InferredLocal } else { CoerceSite::of_place(target) };
+                let site = self.note_site(value.span(), site);
                 let value_ty = self.check_expr(value, Some(&expect));
                 // [var-no-widen] A call given nothing that borrows nothing
                 // and links to nothing (`b = Mut List()`) holds nothing of its
@@ -32640,6 +32661,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [var-local-widen] A value fitting by widening is held
                     // at the local's type: its element roots are the local's.
                     let widened_fit = !drops_fit && !is_subtype(&value_ty, &target_ty);
+                    // [union-collapse] A collapsed union is the written type's
+                    // value from here on: it holds no arm.
+                    let widened_fit = widened_fit || self.collapsed_at(value.span());
                     let value_ty = value_ty.clone();
                     // [proj-local] [proj-mixed] A variable of a read-only
                     // projected type may be given an owned value only through
@@ -36857,13 +36881,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Kotlin emitted a `Unit` function where a `String?` one was
             // expected (found building `args`, 2026-10-20).
             LambdaBody::Expr(e) => {
+                // [union-collapse] The body is the lambda's answer.
+                if exp_ret.is_some() {
+                    self.note_site(e.span(), CoerceSite::Return);
+                }
                 let t = self.check_expr(e, exp_ret.as_ref());
                 let lent_refused = self.refuse_lent_elem_answer(e, &t);
                 if let Some(want) = exp_ret.as_ref().filter(|_| !lent_refused) {
                     let _ = self.refuse_owned_answer(e, &t, want);
                 }
+                let collapsed = self.collapsed_at(e.span());
                 match &exp_ret {
                     Some(want) if t.is_none_ty() && !want.is_none_ty() && want.has_none_arm() => want.clone(),
+                    Some(want) if collapsed => want.clone(),
                     _ => t,
                 }
             }
@@ -40500,6 +40530,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 _ => unreachable!("the most specific arm leaves one candidate"),
             }
         }
+        // [union-collapse] A union stored where a non-union type is written
+        // for it gives its payload to that type, whichever arm it is in.
+        if site.writes_target() && !expected.is_wrapper_union() {
+            if let Some(arms) = self.collapse_arms(&effective, expected) {
+                self.out.converts.insert(
+                    self.key(span),
+                    Convert::one(ConvertStep::Collapse { from: effective, to: expected.clone(), arms }),
+                );
+                return;
+            }
+        }
         // Nullable-style or plain expected types need no union wrapping; a
         // wrapper-union value in a non-union slot is a plain type error
         // reported at the boundary. A bare value used where an optional
@@ -40519,6 +40560,46 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Convert::one(ConvertStep::WrapOption { target: expected.clone() }),
             );
         }
+    }
+
+    /// [union-collapse] Whether the value at `span` collapses: it is the
+    /// written type's value from there on, in no arm.
+    fn collapsed_at(&self, span: Span) -> bool {
+        self.out.converts.get(&self.key(span)).is_some_and(|c| c.steps.iter().any(|s| matches!(s, ConvertStep::Collapse { .. })))
+    }
+
+    /// [union-collapse] [ir-coerce] The arm map of a collapse of `from` into
+    /// `to`, a type written for the value that is not a union of several
+    /// value arms (`Int`, or `Int?` for a value that may be `None`): every
+    /// runtime value arm of `from` enters its one value slot. `None` when it
+    /// is no collapse: `from` is not a union of several runtime arms (a union
+    /// of literals is its base already [type-literal]), an arm does not fit
+    /// the slot (the slot reports it), or the value or the slot is a place
+    /// or a generic shape a collapse does not convert (a borrowed or `Mut`
+    /// arm, a type variable).
+    fn collapse_arms(&self, from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
+        if !matches!(from, Ty::Union(_)) || crate::literal::runtime_size(from) < 2 || (from.has_none_arm() && !to.has_none_arm()) {
+            return None;
+        }
+        let slot = to.without_none();
+        if matches!(slot, Ty::Union(_))
+            || slot.is_proj()
+            || Self::carries_mut(&slot)
+            || crate::types::mentions_var(&slot)
+            || matches!(slot.strip_quals(), Ty::Any | Ty::Never | Ty::Unknown | Ty::Fn { .. })
+            || crate::types::has_borrowed_arm(from)
+        {
+            return None;
+        }
+        let fa = from.value_arms();
+        if fa.iter().any(|a| a.is_unknown() || a.is_proj() || Self::carries_mut(a) || crate::types::mentions_var(a)) {
+            return None;
+        }
+        let map: Vec<Option<usize>> = fa.iter().map(|a| is_subtype(a, &slot).then_some(0)).collect();
+        if map.iter().any(Option::is_none) {
+            return None;
+        }
+        crate::literal::runtime_arm_map(&fa, &[&slot], &map).ok()
     }
 
     /// [ir-coerce] [union-arm-entry] The arm map of a re-wrap of `from` (a union; `logical` the

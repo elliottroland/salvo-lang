@@ -470,6 +470,9 @@ pub fn lower_tables(out: &mut crate::check::Checked) {
                     Some(ConvertStep::Rewrap { from: f, to: t, arms: arms.clone() })
                 }
             }
+            ConvertStep::Collapse { from, to, arms } if (mentions_lit(from) || mentions_lit(to)) => {
+                Some(ConvertStep::Collapse { from: collapse_ty(from), to: collapse_ty(to), arms: arms.clone() })
+            }
             ConvertStep::BorrowAs { from, to, arms } if (mentions_lit(from) || mentions_lit(to)) => {
                 Some(ConvertStep::BorrowAs { from: collapse_ty(from), to: collapse_ty(to), arms: arms.clone() })
             }

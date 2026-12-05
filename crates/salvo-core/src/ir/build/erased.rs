@@ -300,6 +300,10 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
         ConvertStep::Rewrap { from, to, arms } => {
             Expr { ty: erase(to), span, kind: ExprKind::Rewrap { from: erase(from), value: Box::new(value), arms: arms.clone() } }
         }
+        // [union-collapse] Likewise the collapse's.
+        ConvertStep::Collapse { from, to, arms } => {
+            Expr { ty: erase(to), span, kind: ExprKind::Collapse { from: erase(from), value: Box::new(value), arms: arms.clone() } }
+        }
         ConvertStep::WrapOption { target } => {
             // The absent arm is `MakeNone`; a present value is itself, typed
             // at the optional.

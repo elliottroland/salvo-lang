@@ -548,7 +548,7 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
             }
         }
         ExprKind::MakeUnion { value, .. }
-        | ExprKind::Rewrap { value, .. }
+        | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. }
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }

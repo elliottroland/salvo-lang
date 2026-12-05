@@ -3055,6 +3055,15 @@ the blanket rule:
   (`unreachable!`). The checker never emits a nested union (`[type-union]`
   flattens), so the nested shape appears only at a generic call boundary,
   where the callee is monomorphised over `Union2<T, …>` with `T` one arm.
+  * **A collapse** [union-collapse] (2026-12, the declared-tags plan,
+    package 1b) is `convert_union_by` into the written non-union type with
+    the core's map (every arm into the one slot): `(match rr() {
+    Union2::U1(__v_) => __v_, Union2::U2(__v_) => __v_, _ => unreachable!(…)
+    })` for `let e: Int = rr()` with `rr() -> Ok Int | Err Int`; into an
+    optional the payloads are `Some(__v_)` and `None => None`. A value
+    stored as a union of borrows (a kept `NonEmpty Str | Str` parameter,
+    `Union2<&str, &str>`) is read as stored and its payload owned
+    (`(__v_).to_string()`, `own = true`).
   * **A re-wrap into a wider kept slot is built in place** (2026-11-29): a
     `Rewrap` handed to a kept union parameter (`fn pass(v: A | B) { take(v)
     }` with `take(v: A | B | C)`, `v: AB` alike) builds the slot's union of

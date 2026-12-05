@@ -670,7 +670,7 @@ fn steps_overlap(a: &[Step], b: &[Step]) -> bool {
 /// An expression under the representation changes the checker recorded on it.
 pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
     match &e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers(value),
         _ => e,
     }
 }
@@ -678,8 +678,8 @@ pub(crate) fn peel_wrappers(e: &Expr) -> &Expr {
 /// [`peel_wrappers`], for rewriting what it answers.
 fn peel_wrappers_mut(e: &mut Expr) -> &mut Expr {
     match e.kind {
-        ExprKind::MakeUnion { .. } | ExprKind::Rewrap { .. } | ExprKind::DropMut { .. } | ExprKind::IntoMut { .. } | ExprKind::Present { .. } | ExprKind::BorrowAs { .. } | ExprKind::Widen { .. } => match &mut e.kind {
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers_mut(value),
+        ExprKind::MakeUnion { .. } | ExprKind::Rewrap { .. } | ExprKind::Collapse { .. } | ExprKind::DropMut { .. } | ExprKind::IntoMut { .. } | ExprKind::Present { .. } | ExprKind::BorrowAs { .. } | ExprKind::Widen { .. } => match &mut e.kind {
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } => peel_wrappers_mut(value),
             _ => unreachable!(),
         },
         _ => e,
@@ -847,7 +847,7 @@ pub(crate) fn walk_expr<'b>(e: &'b Expr, fs: &mut impl FnMut(&'b Stmt), fe: &mut
             args.iter().for_each(&mut sub);
         }
         ExprKind::Construct { fields } => fields.iter().for_each(|(_, v)| sub(v)),
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Spread { value } => sub(value),
         ExprKind::Handle { instance } => sub(instance),
         ExprKind::AddrInstance { addr } => sub(addr),
         ExprKind::Throw { message } => sub(message),
@@ -1592,7 +1592,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let lends_mut = super::param_lends_mut(p);
                 if lends_mut {
                     let mut x = a;
-                    while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } = &x.kind {
+                    while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } = &x.kind {
                         x = value;
                     }
                     if let Some(r) = bare(x) {
@@ -3511,6 +3511,23 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     v
                 };
                 if e.ty.strip_quals().has_none_arm() { format!("Some({wrapped})") } else { wrapped }
+            }
+            // [rs-union-convert] [union-collapse] A union collapsed into its written
+            // non-union type: a `match` giving each arm's payload.
+            ExprKind::Collapse { from, value, arms } => {
+                // A kept union held as a union of borrows gives an owned
+                // copy of whichever payload it holds.
+                let st = self.storage_ty(value);
+                if super::is_borrowed_union(&st)
+                    && !super::is_borrowed_union(&value.ty)
+                    && st.value_arms().len() == arms.len()
+                    && st.value_arms().iter().all(|a| is_proj(a) || is_copy_ty(a))
+                {
+                    let v = self.union_read(value, indent);
+                    return self.convert_union_by(&v, &st, &e.ty, true, Some(arms));
+                }
+                let v = self.value(value, indent);
+                self.convert_union_by(&v, from, &e.ty, false, Some(arms))
             }
             ExprKind::Rewrap { from, value, arms } => {
                 // [rs-union-convert] A `None` re-wrapped is the target's
@@ -8933,7 +8950,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// argument (a list of positions, a call answering one, or a place).
     pub(crate) fn call_pos_root(&mut self, value: &Expr, indent: usize) -> Option<super::paths::Handle> {
         let mut value = value;
-        while let ExprKind::DropMut { value: v } | ExprKind::BorrowAs { value: v, .. } | ExprKind::Rewrap { value: v, .. } = &value.kind {
+        while let ExprKind::DropMut { value: v } | ExprKind::BorrowAs { value: v, .. } | ExprKind::Rewrap { value: v, .. } | ExprKind::Collapse { value: v, .. } = &value.kind {
             value = v;
         }
         let ExprKind::Call { target: FnRef::Decl(id), args, .. } = &value.kind else { return None };
@@ -8941,7 +8958,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         let k = name.and_then(|n| self.s.fn_decl(id)?.params.iter().position(|p| p.local.0 == n));
         let mut pre = Vec::new();
         let mut a = k.and_then(|k| args.get(k));
-        while let Some(ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. }) = a.map(|a| &a.kind) {
+        while let Some(ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. }) = a.map(|a| &a.kind) {
             a = Some(value);
         }
         // [rs-host-abi] A host fn answering a list of its `T` over a list

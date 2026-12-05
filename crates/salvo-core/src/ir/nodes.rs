@@ -753,6 +753,11 @@ pub enum ExprKind {
     /// value arm `i` enters (`None`: no one arm takes it whole — a spread or
     /// a nested group arm, built from the shapes).
     Rewrap { from: Ty, value: Box<Expr>, arms: Vec<Option<usize>> },
+    /// [union-collapse] [ir-coerce] a union value stored as the non-union
+    /// `ty` (or its optional): `arms[i]` is `Some(0)` for each runtime value
+    /// arm `i` of `from` the value may hold, whose payload is the result
+    /// (`None`: an arm it cannot hold).
+    Collapse { from: Ty, value: Box<Expr>, arms: Vec<Option<usize>> },
     /// [str-drop-mut] a `Mut` value used where the plain type is required.
     DropMut { value: Box<Expr> },
     /// [var-drop-assign] a plain value stored into `Mut` storage (`ty`, the

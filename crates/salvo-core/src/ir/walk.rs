@@ -132,7 +132,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
             }
         }
         ExprKind::MakeUnion { value, .. }
-        | ExprKind::Rewrap { value, .. }
+        | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. }
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
@@ -449,7 +449,7 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
                 expr_tys(v, f);
             }
         }
-        ExprKind::Rewrap { from, value, .. } => {
+        ExprKind::Rewrap { from, value, .. } | ExprKind::Collapse { from, value, .. } => {
             f(from);
             expr_tys(value, f);
         }

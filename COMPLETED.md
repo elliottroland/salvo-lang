@@ -163,6 +163,55 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-04 — Collapse a union where its target type is written (UNION_TAGS.md package 1b; [union-collapse] [ir-coerce] [rs-union-convert] [kt-union-convert])
+
+**What was built** (UNION_TAGS.md, approved by the user, package 1b; decision 4 "collapse where the
+target type is written stays implicit", 12b.4 "arms that share a host type collapse").
+
+- **`ConvertStep::Collapse { from, to, arms }`** (check.rs), recorded by `coerce_repr` when the site
+  (`CoerceSite::writes_target`: annotated `let`, return, field, default, typed local) writes a target
+  that is not a union of several value arms. `collapse_arms` builds the map, `Some(0)` for every arm,
+  in runtime arms through package 1a's `literal::runtime_arm_map`; the target may be the type's
+  optional (`Ok Int | Err Int | None` into `Int?`). Not a collapse, so left as before: a union of one
+  runtime arm (a union of literals is its base already; `is_subtype` is untouched), a borrowed, `proj`
+  or `Mut` arm or slot, a type variable or `Any` as the slot, an arm that does not fit. A union inside a
+  type argument (`List<Ok Int | Err Int>` into `List<Int>`) stays refused by the slot. Call arguments are
+  not touched (package 4a).
+- **The IR's `Collapse { from, value, arms }`** (ir/nodes.rs), built by `erased.rs::apply_step`, dumped
+  `collapse[Ok Int | Err Int -> Int]#[0, 0]`, walked wherever `Rewrap` is. Rust spells it with
+  `convert_union_by` into the non-union type (a `match` answering each arm's payload), Kotlin with
+  `rewrap_by`'s one-arm path (`.let { when (it) { is Union2.U1<*, *> -> (it.value as Int); … } }`),
+  which already read every arm the map sends into arm 0 (package 1a).
+- **A collapsed local reads at its written type**: `c = read()` with `c: Int` narrows `c` to `Int`, so
+  `println(c)` no longer reports `type-union:ambiguous-arm` (the package 0 pin, rewritten). An
+  expression-bodied lambda's body is now a `Return` site when it has an expected return type, and a
+  collapsed body answers that type. A branch under a written type joins as before, and the join
+  collapses (`collapse[Ok Int | Err Int | Int -> Int]#[0, 0, 0]`), with no code of its own.
+- **A local whose type was inferred from its first value is not taken as a written type** (the agent's
+  reading of "where the target type is written", pending the user's **DECISION** in ROADMAP §0cf):
+  its assignments carry the new site
+  `CoerceSite::InferredLocal` and do not collapse (`let c = 0`, `c = read()` still passes the union
+  through, a rustc and kotlinc error as before; pinned in `collapse.sv`).
+- **Tests**: `check/conversions/collapse.sv` (every written target, a typed local read afterwards, arms
+  sharing a host type, into an optional, a union of literals at a `let` and an argument, an inferred
+  local, a type-argument union refused), `run/unions/collapse.sv` (both backends: `let`, typed local,
+  return, field, field assignment, default, join, block and expression lambdas; `NonEmpty Str | Str`
+  into `Str`; into `Int?` with and without `None`; a parameter's and a handler state's default; a kept
+  `NonEmpty Str | Str` parameter), the IR golden `a_union_collapses_where_its_target_type_is_written`
+  (one `collapse[…]` per written target, so the checker layer is pinned without a toolchain). Rewritten pins: `check/conversions/baseline.sv`
+  `a_union_into_a_non_union`, both `emit/unions/baseline.sv` and the IR golden
+  `union_conversions_lower_as_before_the_tags_work`. `docs/language/Unions.md` "Converting a union" is no
+  longer marked new, except re-typing and what cannot be converted.
+
+**What fell out of building it.** The review found that a kept union parameter (`fn width(s: NonEmpty
+Str | Str)`, `let t: Str = s`) is a `Union2<&str, &str>` on Rust, so the collapse matched borrows into
+an owned `String` (E0308): Rust's `Collapse` now reads such a value as stored and owns the payload
+(`convert_union_by` with `own`). No generated text changed outside the pins. ROADMAP §0cf keeps the
+union passed to a non-union argument (package 4a) and the inferred local.
+
+**Measured**: a warm `cargo nextest run` after the compiler rebuild, 861/861 in 197s (203s wall, the machine
+loaded; the known excess over budget, ROADMAP §0h); `.rcgu.o` count 2809 after it.
+
 ### 2026-12-04 — Compute union arm maps in core and pick the most specific arm (UNION_TAGS.md package 1a; [ir-coerce] [union-arm-entry] [type-union-arm-identity] [rs-union-convert] [kt-union-convert])
 
 **What was built** (UNION_TAGS.md package 1a; the most specific accepting arm rule of ROADMAP 6.4 is the
@@ -59795,7 +59844,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 860 under `cargo nextest` on 2026-12-04, after UNION_TAGS package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 861 under `cargo nextest` on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

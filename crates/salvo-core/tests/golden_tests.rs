@@ -646,8 +646,9 @@ fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
 }
 
 /// [ir-coerce] [union-arm-entry] Pins of the IR for the union conversions of
-/// ROADMAP 0cf, taken before the declared-tags work. A union collapsed into
-/// a non-union still passes through unconverted (open); a re-wrap across
+/// ROADMAP 0cf, taken before the declared-tags work. A union collapses into
+/// a non-union type written for it [union-collapse] and still passes through
+/// a non-union argument unconverted (open); a re-wrap across
 /// tags carries the core's arm map (`Ok Int` into the `Ok Int` arm); a
 /// narrowed `NonEmpty Str` enters the `NonEmpty Str` arm.
 #[test]
@@ -660,12 +661,36 @@ fn main() -> None {\n    let e: Int = rr()\n    let c: Int = 0\n    c = rr()\n  
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
     assert!(errors.is_empty(), "{errors:?}");
     for line in [
-        "let e: Int = call rr@main()",
-        "assign c = call rr@main()",
+        "let e: Int = collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main())",
+        "assign c = collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main())",
         "call add@std.core.list<Int>(read b, call rr@main())",
         "let _x: Err Int | Ok Int | Str = rewrap[Int | Str -> Err Int | Ok Int | Str]#[1, 2](read y)",
         "let _u: NonEmpty Str | Str = make_union[NonEmpty Str | Str]#0(read s)",
     ] {
         assert!(text.lines().any(|l| l.trim_start().ends_with(line)), "`{line}` is not in the IR:\n{text}");
+    }
+}
+
+/// [union-collapse] [ir-coerce] A union collapses at every target written for
+/// it: a field's default and a struct literal's field, a declared return, a
+/// parameter's default (filled at the call), an assigned field, a branch's
+/// join and an expression lambda's body.
+#[test]
+fn a_union_collapses_where_its_target_type_is_written() {
+    let src = "fn read() -> Ok Int | Err Int {\n    return ok(1)\n}\n\nstruct Pair canbe Mut {\n    left: Int\n    right: Int = read()\n}\n\nfn first() -> Int {\n    return read()\n}\n\nfn shift(by: Int = read()) -> Int {\n    return by\n}\n\nfn main() -> None {\n    let p = Mut Pair { left: read() }\n    p.left = read()\n    let j: Int = if p.left > 0 { read() } else { 0 }\n    let h: (x: Int) -> Int = (x) -> read()\n    let _n = j + h(1) + first() + shift()\n}\n";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
+    assert!(errors.is_empty(), "{errors:?}");
+    let one = "collapse[Ok Int | Err Int -> Int]#[0, 0](call read@main())";
+    for line in [
+        format!("right: Int = {one}"),
+        format!("return {one}"),
+        format!("left: {one}, right: {one} }}"),
+        format!("assign p.left = {one}"),
+        "let j: Int = collapse[Ok Int | Err Int | Int -> Int]#[0, 0, 0](branch".to_string(),
+        format!("value {one}"),
+        format!("call shift@main({one})"),
+    ] {
+        assert!(text.contains(&line), "`{line}` is not in the IR:\n{text}");
     }
 }
