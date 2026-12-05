@@ -677,14 +677,33 @@ Conventions:
   a union of tags fits a plain parameter only arm by arm, as any union does
   [type-union], and so does a tag over a union (`Good (Bad Int | Good Int)`
   into `Int` is `type-union:no-whole`).
+* [tag-claims] **A claim is written inside a tag, and the claim predicates
+  see through tags**: a claim written outside a tag is moved inside it by the
+  type lowering, whatever the spelling (`NonEmpty Good List<Int>`, `NonEmpty
+  (Good List<Int>)` and `Good NonEmpty List<Int>` are one type, and `Mut
+  (Good List)` would be `Good Mut List`), so the canonical form has the tags
+  outermost and the claims inside them, and no qualified type has a tag as
+  its base. The one-line readers of what a value claims (`Ty::claims`,
+  `is_proj`, `is_ref`, `effect_claims`, `strip_top_proj`, `remove_quals`,
+  `strip_erased_quals`, `own_roots`) see through every tag to the payload's
+  claims, so `Good (X in xs)` is a projection; `moves_for_free` reads the
+  payload's base. A tagged value passes to a parameter that wants its payload
+  with its claims (`Good NonEmpty List<Int>` into `f(NonEmpty List<Int>)` and
+  `f(List<Int>)`), and a claim the tagged value lacks is as missing as on a
+  plain one. A reader that tells types apart (union arm identity, `is` tests,
+  `union_of`, equality, overload ranking) keeps the tag. **Not yet**
+  (transitional): the other claim readers of the checker (`carries_mut`,
+  `is_borrowed_union`, the `once` checks, the `strip_quals()` shape reads)
+  look only at the top of a type, which is why a tag over a `Mut`, `proj`,
+  `once`, effect-claimed or linear payload is refused [tag-payload].
 * [tag-payload] **A tag's payload carries no claim that may never be dropped
-  yet** (transitional; the claim readers do not see through tags): `Good Mut
-  List`, `Mut Good List`, a `proj` payload, a `once` or effect-claimed one and
-  a linear payload (at the top of the payload, in a union arm or tuple
-  element, or under another tag) are `tag-payload:not-yet`, so no claim
-  reader that does not look inside a tag can accept a wrong program. It is
-  A claim about a place (`Good (Idx(xs) Int)`) and one deeper in the
-  payload (`Good List<Mut P>`) are refused too. It is
+  yet** (transitional; the claim readers of the checker do not all see
+  through tags yet [tag-claims]): `Good Mut List`, `Mut Good List`, a `proj`
+  payload, a `once` or effect-claimed one and a linear payload (at the top of
+  the payload, in a union arm or tuple element, or under another tag) are
+  `tag-payload:not-yet`, so no claim reader that does not look inside a tag
+  can accept a wrong program. A claim about a place (`Good (Idx(xs) Int)`)
+  and one deeper in the payload (`Good List<Mut P>`) are refused too. It is
   checked where a type is written, where a tag is applied, and on the type
   of every expression, since an instantiation can put a borrow inside a tag
   no written type could (`first(xs)` over a `List<Good Str>`). Removed with

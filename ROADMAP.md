@@ -326,10 +326,15 @@ by module, plan package 11 decides), `tag-payload:not-yet` (6b), `tag-payload:ne
 `tag-test:payload-union` (`is Str` on one `Bad (Str | Bool)`; package 8, with `over` on a tag
 over a union). For 6b's list:
 
-- `moves_for_free(Good Int)` is false (a tagged scalar is not seen as free).
-- `Ty::claims()` / `strip_claims()` / `with_claims()` have no reader yet; the claim readers
-  (`quals()`, `strip_quals()`, `is_proj()`, `carries_mut`, `is_borrowed_union`, the `once`
-  checks) still read only the top of a type, which the `tag-payload` refusals keep safe.
+- The one-line claim predicates on `Ty` (`is_proj`, `is_ref`, `effect_claims`, `strip_erased_quals`)
+  and `moves_for_free` see through tags (package 6b-1). **DECISION:** `is_bool` and `is_basic` do not,
+  because that would change what programs mean: `if g` on a `g: Good Bool` is refused today, and
+  `g == u` for `g: Good Int`, `u: Good Int | Bad Int` is refused with the widening sentences (a plain
+  `Int` against `Int | Str` goes through `try_arm_compare`); decide with package 8.
+  The readers still on the top of a type (`quals()`, `strip_quals()` in `check.rs`, `carries_mut`,
+  `is_borrowed_union`, the `once` checks) move in 6b-2 to 6b-4, which the `tag-payload` refusals keep
+  safe until then. `check.rs` sites that pair `is_proj()`/`is_ref()` with a `strip_quals()` shape read
+  (`declared.is_ref() && declared.strip_quals().value_arms()`, check.rs ~33748 and ~48805) are 6b-3's.
 - `wire.rs::canonical_ty` hashes a tag as its payload, so `Good Int | Bad Str` and `Bad Int |
   Good Str` hash alike (UNION_TAGS.md section 3 item 9: tag names are not in the protocol hash
   in Phase 1).

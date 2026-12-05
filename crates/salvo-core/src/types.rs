@@ -930,9 +930,10 @@ impl Ty {
     /// mutable handle `ref`. Most of the compiler asks only "is this a
     /// borrow of a source?", for which both answer yes (fate-sharing,
     /// erasure, non-moveability); the handle-specific sites use
-    /// [`Ty::is_ref`] instead.
+    /// [`Ty::is_ref`] instead. [tag-claims] Seen through tags: a tag
+    /// holds the claims of its payload, so `Good (X in xs)` is a projection.
     pub fn is_proj(&self) -> bool {
-        self.quals().iter().any(|q| is_proj_name(&q.name))
+        self.claims().iter().any(|q| is_proj_name(&q.name))
     }
 
     /// [proj-handle] Whether the type is a **`ref` handle** at its top level
@@ -940,11 +941,13 @@ impl Ty {
     /// mutable element handle. A plain `proj` is a read-only view's borrow
     /// and never a handle; only `ref` is. (The category split that
     /// [proj-handle] draws: `proj` = read-only borrow, `in c` = handle into
-    /// `c`.)
+    /// `c`.) [tag-claims] Seen through tags, as [`Ty::is_proj`].
     pub fn is_ref(&self) -> bool {
-        self.quals().iter().any(|q| q.name == "ref")
+        self.claims().iter().any(|q| q.name == "ref")
     }
 
+    /// The qualifiers at the type's own top level. A tag has none: a reader of
+    /// what a *value* claims asks [`Ty::claims`], which sees through tags.
     pub fn quals(&self) -> &[Qual] {
         match self {
             Ty::Qualified { quals, .. } => quals,
@@ -957,10 +960,11 @@ impl Ty {
     /// effect types, in the **canonical order**: sorted, because the
     /// generated trait is per effect *set* and `qualify` normalizes
     /// qualifier order anyway, so two producers written the two ways must
-    /// agree on their machine's parameter order.
+    /// agree on their machine's parameter order. [tag-claims] Seen through
+    /// tags, as [`Ty::claims`].
     pub fn effect_claims(&self) -> Vec<Ty> {
         let mut out: Vec<Ty> = self
-            .quals()
+            .claims()
             .iter()
             .filter(|q| q.effect)
             .map(|q| Ty::named_plain(q.name.clone(), q.args.clone()))
@@ -1619,6 +1623,8 @@ impl Ty {
             }
         };
         match self {
+            // [tag-claims] A tag lives in its payload's roots.
+            Ty::Tagged { payload, .. } => return payload.own_roots(),
             Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
                 Some(q) => {
                     if let Some(l) = q.links.first() {
@@ -1923,6 +1929,7 @@ pub fn name_root_params(t: &Ty, names: &[Option<&str>]) -> Ty {
 pub fn fn_roots_by_param(t: &Ty, names: &[Option<&str>]) -> Ty {
     match t {
         Ty::Qualified { quals, base } if matches!(**base, Ty::Fn { .. }) => Ty::Qualified { quals: quals.clone(), base: Box::new(fn_roots_by_param(base, names)) },
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), fn_roots_by_param(payload, names)),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
             params: params.iter().map(|p| name_root_params(p, names)).collect(),
             ret: Box::new(name_root_params(ret, names)),
@@ -1949,6 +1956,8 @@ pub fn param_view_places(p: &Ty) -> Option<Vec<Ty>> {
                 }
                 None => t = base,
             },
+            // [tag-claims] The projection a tag's payload carries.
+            Ty::Tagged { payload, .. } => t = payload,
             _ => return None,
         }
     }
@@ -2009,7 +2018,7 @@ pub fn nested_fn_names(t: &Ty, names: &[Option<&str>]) -> Option<String> {
             _ => {}
         }
     }
-    let Ty::Fn { params, ret, .. } = t.strip_quals() else { return None };
+    let Ty::Fn { params, ret, .. } = t.shape() else { return None };
     let mut found = Vec::new();
     for p in params.iter().chain(std::iter::once(&**ret)) {
         nested(p, &mut found);
@@ -2028,6 +2037,7 @@ pub fn nested_fn_names(t: &Ty, names: &[Option<&str>]) -> Option<String> {
 pub fn unsay_fn_root_params(t: &Ty) -> Ty {
     match t {
         Ty::Qualified { quals, base } if matches!(**base, Ty::Fn { .. }) => Ty::Qualified { quals: quals.clone(), base: Box::new(unsay_fn_root_params(base)) },
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), unsay_fn_root_params(payload)),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
             params: params.iter().map(|p| subst_root_params(p, &mut |_| Vec::new())).collect(),
             ret: Box::new(subst_root_params(ret, &mut |_| Vec::new())),
@@ -2858,7 +2868,7 @@ pub fn is_copy_scalar(ty: &Ty) -> bool {
 /// own type, not the parameter's, so a generic `T` bound to `Int` is free
 /// too.
 pub fn moves_for_free(ty: &Ty) -> bool {
-    is_copy_scalar(ty.strip_quals())
+    is_copy_scalar(ty.shape())
 }
 
 pub fn compatible(a: &Ty, b: &Ty) -> bool {
@@ -2922,7 +2932,7 @@ pub fn compatible_but_links(a: &Ty, b: &Ty) -> bool {
 /// a writing lambda given the position does. The value must also keep the
 /// parameter (a consuming one would move out of the container).
 pub fn fn_param_writes_place(have: &Ty, want: &Ty) -> bool {
-    let mutable = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut");
+    let mutable = |t: &Ty| t.claims().iter().any(|q| q.name == "Mut");
     want.is_ref() && want.own_roots().len() <= 1 && mutable(want) && mutable(have) && !have.is_proj() && is_subtype(&want.clone().remove_quals(&proj_names()), have)
 }
 
@@ -2941,11 +2951,11 @@ pub fn fn_param_reads_borrow(have: &Ty, want: &Ty) -> bool {
     if matches!(**base, Ty::Union(_)) || !quals.iter().any(|q| is_proj_name(&q.name)) {
         return false;
     }
-    if have.quals().iter().any(|q| is_proj_name(&q.name)) || matches!(have.strip_quals(), Ty::Union(_)) {
+    if have.is_proj() || matches!(have.strip_quals(), Ty::Union(_)) {
         return false;
     }
     let owned = read_of_borrow(want);
-    let plain = |t: &Ty| strip_erased_quals(t).quals().is_empty();
+    let plain = |t: &Ty| strip_erased_quals(t).claims().is_empty();
     plain(have) && plain(&owned) && fn_param_fits(have, &owned)
 }
 
@@ -2958,7 +2968,7 @@ pub fn fn_param_reads_borrow(have: &Ty, want: &Ty) -> bool {
 /// borrow stays invariant [fn-erased-variance].
 pub fn read_of_borrow(want: &Ty) -> Ty {
     let mut names = proj_names();
-    if want.quals().iter().any(|q| q.name == "ref") {
+    if want.is_ref() {
         names.insert("Mut".to_string());
     }
     want.clone().remove_quals(&names)
@@ -2984,6 +2994,8 @@ pub fn is_erased_qual(q: &Qual) -> bool {
 /// non-union base; anything else as it is.
 pub fn strip_erased_quals(t: &Ty) -> Ty {
     match t {
+        // [tag-claims] The erased claims are the payload's; the tag stays.
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), strip_erased_quals(payload)),
         Ty::Qualified { quals, base } if !matches!(**base, Ty::Union(_)) => {
             let kept: Vec<Qual> = quals.iter().filter(|q| !is_erased_qual(q)).cloned().collect();
             if kept.is_empty() {
@@ -3751,6 +3763,143 @@ mod tests {
         assert_eq!(inside.shape(), &list);
         assert_eq!(tag("Good", tag("Bad", inside.clone())).shape(), &list);
         assert_eq!(tag("Good", list.clone()).with_claims(vec![Qual::plain("Mut", Vec::new())]), inside);
+    }
+
+    /// [tag-claims] The claim predicates on `Ty` see through tags: a tag holds
+    /// the claims of its payload, so a tagged projection is a projection.
+    #[test]
+    fn claim_predicates_see_through_tags() {
+        let list = Ty::named_plain("List", vec![Ty::named("Int")]);
+        let q = |t: &Ty, qual: Qual| t.clone().qualify(vec![qual]);
+        let proj = |t: &Ty| q(t, Qual::plain("proj", Vec::new()));
+        let handle = |t: &Ty| q(t, Qual::plain("ref", Vec::new()));
+        let effect = |t: &Ty| q(t, Qual::effect("Ordered", vec![Ty::named("R")]));
+
+        // `is_proj`: `proj` and `ref` both, through any number of tags.
+        assert!(proj(&list).is_proj());
+        assert!(tag("Good", proj(&list)).is_proj());
+        assert!(tag("Good", tag("Bad", proj(&list))).is_proj());
+        assert!(tag("Good", handle(&list)).is_proj());
+        assert!(!tag("Good", list.clone()).is_proj());
+        assert!(!tag("Good", mut_of(list.clone())).is_proj());
+        // A projection inside a type argument is not the value's own.
+        assert!(!tag("Good", Ty::named_plain("List", vec![proj(&Ty::named("Int"))])).is_proj());
+
+        // `is_ref`: only the handle.
+        assert!(tag("Good", handle(&list)).is_ref());
+        assert!(!tag("Good", proj(&list)).is_ref());
+        assert!(!tag("Good", list.clone()).is_ref());
+
+        // `effect_claims`: the payload's, in the canonical order.
+        let effected = tag("Good", effect(&Ty::named("Eff")));
+        assert_eq!(effected.effect_claims(), effect(&Ty::named("Eff")).effect_claims());
+        assert_eq!(effected.effect_claims().len(), 1);
+        assert!(tag("Good", list.clone()).effect_claims().is_empty());
+
+        // `strip_top_proj` and `remove_quals` keep the tags and drop the
+        // claim inside them; the claims they do not name stay.
+        assert_eq!(tag("Good", proj(&list)).strip_top_proj(), tag("Good", list.clone()));
+        let mut_proj = tag("Good", proj(&mut_of(list.clone())));
+        assert_eq!(mut_proj.strip_top_proj(), tag("Good", mut_of(list.clone())));
+        assert_eq!(tag("Good", tag("Bad", proj(&list))).strip_top_proj(), tag("Good", tag("Bad", list.clone())));
+        let mut names = HashSet::new();
+        names.insert("Mut".to_string());
+        assert_eq!(mut_proj.remove_quals(&names), tag("Good", proj(&list)));
+
+        // The tag stays a tag: `quals()` is still the value's own top level.
+        assert!(tag("Good", proj(&list)).quals().is_empty());
+    }
+
+    /// [tag-claims] The helpers that rebuild a type or read its places go
+    /// through a tag to the payload's claims and roots.
+    #[test]
+    fn claim_helpers_go_through_tags() {
+        let list = Ty::named_plain("List", vec![Ty::named("Int")]);
+        let ne = |t: Ty| t.qualify(vec![Qual::plain("NonEmpty", Vec::new())]);
+        // Erased claims leave from inside the tag; the tag stays.
+        assert_eq!(strip_erased_quals(&tag("Good", ne(list.clone()))), tag("Good", list.clone()));
+        assert_eq!(strip_erased_quals(&tag("Good", tag("Bad", ne(mut_of(list.clone()))))), tag("Good", tag("Bad", mut_of(list.clone()))));
+        // A fn value fits contravariantly in the erased claims inside a tag,
+        // as it does on a plain parameter ([fn-erased-variance]): never across
+        // the tag, `Mut` or a type argument.
+        let fn_of = |p: Ty| Ty::Fn { params: vec![p], ret: Box::new(Ty::named("Str")), contract: None, effects: vec![] };
+        let fits = |have: Ty, want: Ty| fn_param_fits(&have, &want);
+        let (good, claimed) = (tag("Good", list.clone()), tag("Good", ne(list.clone())));
+        assert!(fits(good.clone(), claimed.clone()), "a value asking less fits");
+        assert!(!fits(claimed.clone(), good.clone()), "a value asking more does not");
+        assert!(!fits(tag("Bad", list.clone()), claimed.clone()), "another tag");
+        assert!(!fits(tag("Good", mut_of(list.clone())), good.clone()), "`Mut` is rendered");
+        assert!(!fits(good.clone(), tag("Good", mut_of(ne(list.clone())))), "`Mut` is still required inside the tag");
+        assert!(is_subtype(&fn_of(good.clone()), &fn_of(claimed.clone())));
+        assert!(!is_subtype(&fn_of(claimed.clone()), &fn_of(good.clone())));
+        assert!(!is_subtype(&fn_of(tag("Bad", list.clone())), &fn_of(claimed.clone())));
+        let nested = |t: Ty| Ty::named_plain("List", vec![t]);
+        assert!(!fits(nested(good.clone()), nested(claimed)), "not inside a type argument");
+
+        // A tag lives in its payload's roots.
+        let viewed = proj_over(list.clone(), "proj", &["xs"]);
+        assert_eq!(viewed.own_roots(), vec![place("xs")]);
+        assert_eq!(tag("Good", viewed.clone()).own_roots(), vec![place("xs")]);
+        assert_eq!(tag("Good", tag("Bad", viewed.clone())).own_roots(), vec![place("xs")]);
+        assert!(tag("Good", list.clone()).own_roots().is_empty());
+        assert_eq!(param_view_places(&viewed), Some(vec![place("xs")]));
+        assert_eq!(param_view_places(&tag("Good", viewed.clone())), Some(vec![place("xs")]));
+        assert_eq!(param_view_places(&tag("Good", list.clone())), None);
+
+        // A writable place taken by a fn value's `Mut` parameter, tagged.
+        let place_ty = |t: Ty| tag("Good", proj_over(mut_of(t), "ref", &["squad"]));
+        let player = Ty::named("Player");
+        assert!(fn_param_writes_place(&tag("Good", mut_of(player.clone())), &place_ty(player.clone())));
+        assert!(!fn_param_writes_place(&tag("Good", player.clone()), &place_ty(player.clone())));
+        // `read_of_borrow` drops `proj`, and `Mut` beside a `ref`, inside the tag.
+        assert_eq!(read_of_borrow(&place_ty(player.clone())), tag("Good", player.clone()));
+
+        // A fn type under a tag is named by parameter like any other.
+        let arr = Ty::named("Array");
+        let pair = |a: Ty| Ty::Named { name: "Pair".into(), roots: vec![Ty::Link(vec![a])], args: vec![] };
+        let fn_of = |ret: Ty| Ty::Fn { params: vec![arr.clone()], ret: Box::new(ret), contract: None, effects: vec![] };
+        let by_name = fn_of(pair(place("xs")));
+        let by_index = fn_of(pair(Ty::RootParam(0)));
+        assert_eq!(fn_roots_by_param(&tag("Good", by_name.clone()), &[Some("xs")]), tag("Good", by_index.clone()));
+        assert_eq!(unsay_fn_root_params(&tag("Good", by_index)), tag("Good", fn_of(Ty::named_plain("Pair", Vec::new()))));
+        let outer = Ty::Fn { params: vec![by_name], ret: Box::new(Ty::named("Int")), contract: None, effects: vec![] };
+        let named = nested_fn_names(&outer, &[Some("xs")]);
+        assert_eq!(named.as_deref(), Some("xs"));
+        assert_eq!(nested_fn_names(&tag("Good", outer), &[Some("xs")]), named);
+    }
+
+    /// [tag-claims] `moves_for_free` reads the payload's base: a lone tagged
+    /// value is its payload at run time. `is_basic` and `is_bool` stay on the
+    /// qualifier-stripped type, since seeing through a tag there would accept
+    /// programs (`if g` on a `Good Bool`, `g == u` over a union of tags) that
+    /// are refused today.
+    #[test]
+    fn a_tagged_scalar_moves_for_free() {
+        let int = Ty::named("Int");
+        assert!(moves_for_free(&tag("Good", tag("Bad", int.clone()))));
+        assert!(moves_for_free(&tag("Good", mut_of(int.clone()))));
+        assert!(!moves_for_free(&tag("Good", Ty::named("Str"))));
+        assert!(!tag("Good", int.clone()).is_basic());
+        assert!(!tag("Good", Ty::named("Bool")).is_bool());
+    }
+
+    /// [tag-claims] A claim written outside a tag and the same claim written
+    /// inside it are one type, and a second claim joins the first.
+    #[test]
+    fn a_claim_outside_a_tag_is_the_claim_inside() {
+        let list = Ty::named_plain("List", vec![Ty::named("Int")]);
+        let ne = |t: Ty| t.qualify(vec![Qual::plain("NonEmpty", Vec::new())]);
+        let inside = tag("Good", ne(list.clone()));
+        assert_eq!(ne(tag("Good", list.clone())), inside);
+        assert_eq!(tag("Good", list.clone()).qualify(vec![Qual::plain("NonEmpty", Vec::new())]), inside);
+        // Through nested tags the claim goes to the payload, tag order kept.
+        assert_eq!(ne(tag("Good", tag("Bad", list.clone()))), tag("Good", tag("Bad", ne(list.clone()))));
+        // Added to a claim already inside, the set stays sorted and unique.
+        assert_eq!(mut_of(inside.clone()), tag("Good", mut_of(ne(list.clone()))));
+        assert_eq!(ne(inside.clone()), inside);
+        // Two tags are two types whatever the claims.
+        assert_ne!(ne(tag("Good", list.clone())), ne(tag("Bad", list.clone())));
+        assert_ne!(tag("Good", tag("Bad", ne(list.clone()))), tag("Bad", tag("Good", ne(list))));
     }
 
     /// [tag-type] An arm map pairs tagged arms by tag, not by payload.
