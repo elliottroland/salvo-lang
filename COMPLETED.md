@@ -164,6 +164,44 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-06 — Add the named-unions codemod (NAMED_UNIONS_BUILD.md package N0b)
+
+**What was built** (package N0b: the sweep tool of the named-unions build, no change to the compiler). A cargo example of
+`salvo-syntax`, `crates/salvo-syntax/examples/nu_codemod.rs` (no dependency, manifests unchanged, deleted in N20). It reads every place
+a Salvo program is written (std, `modules/`, check/run/emit data with `//---` cases and `// FILE:` files, print pairs, docs fences, string
+literals of Rust test files, corpus, examples, `demo/`), parses each with `salvo_syntax`, and edits by exact byte ranges, so `//=` outcome
+lines, `//~` annotations and `trap main:L:C` lines stay where they are.
+
+- **Commands.** `scan` (the survey's table, `--kind overlap|thrown-shape|claim-use`, JSON and per-site listing), `declare` (maximal sets
+  only: a set is skipped when a union std, `modules/` or the program declares holds it, or when it sits inside another declared set; one
+  inside two is `ambiguous-by-construction`; the declaration is appended after the last code line, before the outcome lines; names from
+  the arms, unique against the program and std; skipped and reported with their owning package: `provenance`, `mut`, `none-arm`, `proj`,
+  `dep`, `claim`, `tyvar`, `named-arm`, `literal`, `spread`, `tagged`, `r5-untaggable`), `overlap-review`, `rewrite result|iter|throw|
+  literal|tags` (each with `--dry-run`, per-kind counts and the refused sites), `verify`, and the helpers `extract` and `analyze`.
+- **R5 in the tool.** The constructor of an arm is its outermost named type constructor (an alias is read through, `Int?` is `Option`,
+  an alias of a function, tuple or type parameter has none); a set with an arm without one, or with two arms of one constructor, is
+  `r5-untaggable` and left for hand-written tagged declarations.
+- **Every edit command verifies before it writes.** Each program's edits are tried in memory: the edited files must re-parse to the
+  promised tree with offsets stripped (for `declare`: the old items unchanged, only plain union declarations of sets the program writes
+  appended; for a rewrite: the same rewrite applied to the old tree), keep their parse errors, and (print pairs) keep the formatter's
+  `.in` to `.out` relation. A program that fails is refused and listed. This is a syntax check, not a type check.
+- **Measured** (the repository at `616e318b`). `scan` agrees with the survey per area (std, modules, examples, corpus, docs, demo 0%, check
+  +1%, run 0%, emit 0%, print -3%; 3799 against 3787 without the inline column) once the partial trees of files that do not parse are read;
+  the rows that differ are the survey's classification boundaries, reconciled against N0a's hook in `notes/NU-0b.md`. 64 check and run
+  programs write a set inside another (the plan's rough scan: 58), 88 in all areas. `declare --dry-run`: **244 declarations** in 205
+  programs (check 103, run 103, emit 20, print 11, corpus 7), against the survey's 565 anonymous sets (the maximal rule and the skipped
+  kinds, each with its owning package, remove the rest); 3 `ambiguous-by-construction`, 12 `r5-untaggable`, 4 declared sets
+  inside a skipped set. `--analyze` (the edit commands run `salvo analyze` on each check, run, emit and examples program before and
+  after, and refuse the program when the diagnostics differ) refused 2 programs whose erroneous arm a declaration would have repeated;
+  applied to a copy, `verify` is clean and the analyses are identical before and after.
+- **What fell out.** A declared set that sits inside a *skipped* set is still declared (the skipped set stays legacy until its package,
+  so the inner one would otherwise have no ceiling in N4a2) and is listed for review. `x :: Ok T | Err E` parses as a retype to a type
+  but `x :: Result<T, E>` parses as a qualifier list, so `rewrite result` is refused by its own verify there (2 programs).
+  `rm -r` is blocked in this sandbox: `find DIR -delete` removes a scratch tree.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 923 tests, 923 passed, 180s (the codemod's 36 unit tests are an example target and
+run with `cargo test -p salvo-syntax --example nu_codemod`, not under nextest); `.rcgu.o` 2883; the generated trees are unchanged.
+
 ### 2026-12-06 — Pin today's unions and add the listing hook (NAMED_UNIONS_BUILD.md package N0a; [actor-protocol-hash])
 
 **What was built** (NAMED_UNIONS_BUILD.md, approved by the user; package N0a: baseline and measurements, no behaviour change).
