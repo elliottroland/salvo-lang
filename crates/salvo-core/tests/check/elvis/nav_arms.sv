@@ -1,4 +1,4 @@
-// [call-union-arms] [op-safe-nav] A `?.` link is one call or field read on the
+// [union-refusal] [op-safe-nav] A `?.` link is one call or field read on the
 // kept arms' union: accepted when one callee takes it whole, refused (it is
 // not run per arm) when only a function for each arm exists, and the
 // refusal asks for narrowing.

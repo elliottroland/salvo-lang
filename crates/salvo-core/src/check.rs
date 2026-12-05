@@ -1900,13 +1900,13 @@ impl NavSite {
     }
 }
 
-/// [op-safe-nav] [call-union-arms] Whether a diagnostic's id says a name was
+/// [op-safe-nav] [union-refusal] Whether a diagnostic's id says a name was
 /// not resolved: no field, no overload, no function for a dot call.
 fn resolution_refusal(id: Option<&str>) -> bool {
     id.is_some_and(|id| ["struct-field-resolve:", "call-resolve:", "fn-uniform:", "fn-member-call:"].iter().any(|p| id.starts_with(p)))
 }
 
-/// [op-safe-nav] [call-union-arms] The spans a refusal to resolve a call, an
+/// [op-safe-nav] [union-refusal] The spans a refusal to resolve a call, an
 /// operator or a field read lands at: the node, and its field or callee name.
 fn link_spans(link: &Expr) -> Vec<Span> {
     let mut at = match link {
@@ -2154,7 +2154,7 @@ pub enum ImplicitArg {
     /// effect instance in scope; `nested` the member's own implicits
     /// [implicit-recursive]; `want` the fn type the position wanted.
     Member { name: String, effect: String, interface: DeclId, index: usize, instance: Instance, nested: Vec<ImplicitArg>, want: Ty },
-    /// [call-union-arms] A position over a union `(x: A | B) -> R` that no
+    /// [interp-union] A position over a union `(x: A | B) -> R` that no
     /// candidate takes whole, filled arm by arm: the lambda `(x) -> when x {
     /// is A { name(x) } is B { name(x) } }`, each arm's call selected by the
     /// rule an implicit's fill is. `arms` pairs each arm of the collapsed
@@ -2661,7 +2661,6 @@ pub fn check_program<'p>(
     let mut out = check_program_walk(program, resolution, symbols, None, None);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
-    ut_list_final(program, &out);
     out
 }
 
@@ -2680,46 +2679,7 @@ pub fn check_program_cached<'p>(
     let mut out = check_program_walk(program, resolution, symbols, Some(check_cache), annotations);
     crate::literal::lower_tables(&mut out);
     check_std_deductions_total(program, &mut out);
-    ut_list_final(program, &out);
     out
-}
-
-/// The transitional listing (`ut_list`) of the fills a program's checked
-/// tables keep: what a listed fill that ended well left behind, as opposed
-/// to one an overload probe made and dropped.
-fn ut_list_final(program: &Program, out: &Checked) {
-    if !crate::ut_list::enabled() {
-        return;
-    }
-    let at = |key: &Key| {
-        let source = program.files.get(key.file())?;
-        let (line, col) = salvo_syntax::span::line_col(&source.content, key.span.start);
-        let text = source.content.lines().nth(line as usize - 1).unwrap_or("").trim().replace('\t', " ");
-        Some(crate::ut_list::At { file: source.name.clone(), line, col, copy: key.span.copy != 0, stamped: key.span.expn != 0, text })
-    };
-    fn fills<'a>(args: &'a [ImplicitArg], found: &mut Vec<(&'a str, usize)>) {
-        for a in args {
-            match a {
-                ImplicitArg::Arms { name, arms, .. } => {
-                    found.push((name, arms.len()));
-                    for (_, arm) in arms {
-                        fills(std::slice::from_ref(arm), found);
-                    }
-                }
-                ImplicitArg::Resolved { nested, .. } | ImplicitArg::Member { nested, .. } => fills(nested, found),
-                _ => {}
-            }
-        }
-    }
-    for (key, args) in out.implicit_args.iter() {
-        let mut found = Vec::new();
-        fills(args, &mut found);
-        if let Some(at) = at(key).filter(|_| !found.is_empty()) {
-            for (name, arms) in found {
-                crate::ut_list::record("final", &at, "fill-arms", 0, arms, "kept", name);
-            }
-        }
-    }
 }
 
 /// [deduce-std-explicit] In a `std = true` tree, every exported bodied `fn`
@@ -5116,7 +5076,7 @@ struct Checker<'p, 'r> {
     /// [op-safe-nav] The link of a `?.` that keeps several arms, being
     /// checked: an error at it says what the link was applied to.
     nav_site: Option<NavSite>,
-    /// [call-union-arms] The fields of a place being written, whose refusal
+    /// [union-refusal] The fields of a place being written, whose refusal
     /// carries no hint to narrow.
     place_target_fields: HashSet<Span>,
     /// [ir-coerce] The position each value is converted at, by its node:
@@ -5138,10 +5098,11 @@ struct Checker<'p, 'r> {
     /// receiver: the bound name of its `when`, as the link's callee base or
     /// one of its arguments. A link cannot write `::`.
     link_operands: HashSet<Key>,
-    /// How many interpolations (or `assert!` subject texts) are being
-    /// checked around the current node: read by the transitional listing
-    /// only (`ut_list`).
-    ut_interp: u32,
+    /// [interp-union] Whether an interpolation's part, or an `assert!`
+    /// subject's text, is being resolved: the one place an implicit fill over
+    /// a union no function takes whole is made arm by arm. Saved and cleared
+    /// while a lambda body is checked.
+    in_interp: bool,
     /// [call-over-cells] The arms each hole test of an `over` expansion being
     /// checked selects, by the test's node.
     over_holes: HashMap<Key, Vec<Ty>>,
@@ -5154,7 +5115,7 @@ struct Checker<'p, 'r> {
     /// its node: what a pass over the call's arguments reads where it reads
     /// a lambda (`lambda_view`).
     over_fn_lambdas: HashMap<Key, &'p Expr>,
-    /// [call-union-arms] Where a refusal to resolve a name was reported, as
+    /// [union-refusal] Where a refusal to resolve a name was reported, as
     /// the checker reported it (before a stamp's origin moved it): what a
     /// dispatch reads to tell whether its node, or one arm's copy, resolved.
     refusals: Vec<Span>,
@@ -5619,7 +5580,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             arg_site: CoerceSite::Argument,
             link_keys: HashMap::new(),
             link_operands: HashSet::new(),
-            ut_interp: 0,
+            in_interp: false,
             over_holes: HashMap::new(),
             over_leaf_operands: HashMap::new(),
             over_fn_lambdas: HashMap::new(),
@@ -9832,34 +9793,36 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// can be. Reports nothing.
     fn unfillable_implicit(
         &mut self,
+        callee: &str,
         key: DeclId,
         generics: &[ast::Ident],
         subst: &HashMap<String, Ty>,
         named: &'p [ast::NamedArg],
-    ) -> Option<String> {
+    ) -> Option<(String, String)> {
         let implicits = self.out.implicit_params.get(&Key::name_of(key)).cloned().unwrap_or_default();
         let callee_generics: HashSet<String> = generics.iter().map(|g| g.name.clone()).collect();
         // What the implicits themselves determine first, as the call does
         // [implicit-infer]: `T` from `next`'s answer.
         let mut subst = subst.clone();
         self.extend_subst_from_implicits(Some(key), &callee_generics, &mut subst, named);
-        self.unfillable_named(&implicits, &callee_generics, &subst, named)
+        self.unfillable_named(callee, &implicits, &callee_generics, &subst, named)
     }
 
     /// [implicit-fit] [`Self::unfillable_implicit`] over a known list, its
     /// type variables bound as far as `subst` says: an effect member's (R10
     /// D3).
-    fn unfillable_in(&mut self, implicits: &[ImplicitParam], callee_generics: &HashSet<String>, subst: &HashMap<String, Ty>) -> Option<String> {
-        self.unfillable_named(implicits, callee_generics, subst, &[])
+    fn unfillable_in(&mut self, callee: &str, implicits: &[ImplicitParam], callee_generics: &HashSet<String>, subst: &HashMap<String, Ty>) -> Option<(String, String)> {
+        self.unfillable_named(callee, implicits, callee_generics, subst, &[])
     }
 
     fn unfillable_named(
         &mut self,
+        callee: &str,
         implicits: &[ImplicitParam],
         callee_generics: &HashSet<String>,
         subst: &HashMap<String, Ty>,
         named: &[ast::NamedArg],
-    ) -> Option<String> {
+    ) -> Option<(String, String)> {
         for imp in implicits {
             if imp.binder || named.iter().any(|a| a.name.name == imp.name) {
                 continue;
@@ -9874,10 +9837,29 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             if !self.some_fn_accepts(&imp.name, &want) {
-                return Some(format!("?{}: {want}", imp.name));
+                let hint = self.arms_fill_hint(&imp.name, callee, &want, false);
+                return Some((format!("?{}: {want}", imp.name), hint));
             }
         }
         None
+    }
+
+    /// [union-refusal] What a refused implicit fill over a union adds when
+    /// the fill would exist for each arm: the call is carved with `over`
+    /// (`direct`, the position being the call's own), or, for a union nested
+    /// in the position's type, which `over` cannot reach, an interpolation is
+    /// the one place it is filled per arm. Empty when no arm but `None` has
+    /// a fill, so the refusal stays what it was. The refusal keeps its own
+    /// id [diag-id].
+    fn arms_fill_hint(&mut self, name: &str, callee: &str, want: &Ty, nested: bool) -> String {
+        if self.in_interp {
+            return String::new();
+        }
+        let Some(arms) = Self::dispatch_arms_of(want) else { return String::new() };
+        let saved = std::mem::replace(&mut self.in_interp, true);
+        let some_arm = arms.iter().filter(|a| !a.is_none_ty()).any(|a| self.some_fn_accepts(name, &Self::arm_want(want, a)));
+        self.in_interp = saved;
+        if some_arm { messages::implicit_fill_carve(callee, nested) } else { String::new() }
     }
 
     /// [implicit-needs-itself] Whether the candidate behind `key`, fitted at
@@ -9963,8 +9945,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return true;
             }
         }
-        // [call-union-arms] A position over a union nothing takes whole is
-        // filled arm by arm, so it is filled when an arm but `None` is.
+        // [interp-union] A position over a union nothing takes whole is
+        // filled arm by arm inside an interpolation, so it is filled there
+        // when an arm but `None` is; elsewhere it is not applicable.
+        if !self.in_interp {
+            return false;
+        }
         if let Some(arms) = Self::dispatch_arms_of(want) {
             return arms.iter().filter(|a| !a.is_none_ty()).any(|a| self.some_fn_accepts(name, &Self::arm_want(want, a)));
         }
@@ -10350,14 +10336,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                     ))
                 }
                 Err(why) => {
-                    // [call-union-arms] Nothing takes the union whole: the
-                    // fill is the call, dispatched over its arms, as a call
-                    // written in the body is (user decision 2026-11-18, D2).
+                    // [interp-union] Nothing takes the union whole: inside an
+                    // interpolation's chain the fill is the call, dispatched
+                    // over its arms; anywhere else it is the refusal below.
                     // A binder's fill is an identity a container carries
                     // [cmp-carry], which a dispatching lambda is not.
-                    if !imp.binder && matches!(why, ImplicitMiss::Unknown | ImplicitMiss::NearMiss(_)) {
+                    if self.in_interp && !imp.binder && matches!(why, ImplicitMiss::Unknown | ImplicitMiss::NearMiss(_)) {
                         let filled = self.arm_dispatch_fill(&imp.name, callee, &want, subst, span);
-                        self.ut_fill(span, if self.ut_interp > 0 { "fill-in-interp" } else { "fill" }, &imp.name, &want, &filled);
                         match filled {
                             Ok(arg) => return Some((arg, None)),
                             Err(ArmsMiss::Missing(missing)) => {
@@ -10414,21 +10399,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     match why {
                         // Nothing of that name at all: the remedy is the message.
-                        ImplicitMiss::Unknown => self.error(
-                            span,
-                            messages::implicit_resolve_none(&imp.name, &callee_name, &want, &remedy),
-                        ),
+                        ImplicitMiss::Unknown => {
+                            let hint = self.arms_fill_hint(&imp.name, callee_name, &want, false);
+                            self.error(
+                                span,
+                                messages::implicit_resolve_none(&imp.name, &callee_name, &want, &format!("{remedy}{hint}")),
+                            )
+                        }
                         // Declared, but it does not fit — say why, since the
                         // printed types may look identical.
-                        ImplicitMiss::NearMiss(reason) => self.error(
-                            span,
-                            messages::implicit_resolve_no_fit(
-                                &imp.name,
-                                &want,
-                                &callee_name,
-                                &reason,
-                            ),
-                        ),
+                        ImplicitMiss::NearMiss(reason) => {
+                            let hint = self.arms_fill_hint(&imp.name, callee_name, &want, false);
+                            self.error(
+                                span,
+                                messages::implicit_resolve_no_fit(
+                                    &imp.name,
+                                    &want,
+                                    &callee_name,
+                                    &format!("{reason}{hint}"),
+                                ),
+                            )
+                        }
                         // [fn-overload-ambiguous] The candidates, and the remedies
                         // an implicit has: the override naming the place, or a
                         // rename.
@@ -10452,7 +10443,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // filled: the two ends of the chain and the types between,
                         // and no other candidate stands in.
                         ImplicitMiss::Unfilled(u) => {
-                            let text = Self::unfilled_text(&imp.name, &want, &u, true);
+                            let mut text = Self::unfilled_text(&imp.name, &want, &u, true);
+                            if let Some((last, last_want)) = u.links.last() {
+                                text.push_str(&self.arms_fill_hint(last, callee_name, last_want, true));
+                            }
                             self.error(
                                 span,
                                 messages::implicit_recursive_incomplete(
@@ -10549,22 +10543,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let some_resolve = fills.iter().any(|(a, _)| !a.is_none_ty());
         let only_none = missing.iter().all(|a| a.is_none_ty());
         Err(if some_resolve && !only_none { ArmsMiss::Missing(missing) } else { ArmsMiss::Silent })
-    }
-
-    /// The transitional listing (`ut_list`) of one per-arm fill: an implicit
-    /// (inside an interpolation's chain or not) or an interpolated part's
-    /// text, the arms of its parameter, and how it ended.
-    fn ut_fill(&self, span: Span, kind: &str, name: &str, want: &Ty, filled: &Result<ImplicitArg, ArmsMiss>) {
-        let Some(at) = self.ut_at(span) else { return };
-        let Some(arms) = Self::dispatch_arms_of(want) else { return };
-        let outcome = match filled {
-            Ok(_) => "ok",
-            Err(ArmsMiss::Missing(_)) => "unresolved",
-            Err(ArmsMiss::Reported) => "reported",
-            Err(ArmsMiss::Silent) => "silent",
-        };
-        let detail = format!("{name}: {want}");
-        crate::ut_list::record("dispatch", &at, kind, 0, arms.len(), outcome, &detail);
     }
 
     /// [interp-union] The refusal of an implicit or text form filled per arm,
@@ -10898,22 +10876,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // what is known, without inferring again: one level.
                         ValueCand::Fn(e) if self.strict_select => {
                             let implicits = self.out.implicit_params.get(&Key::name_of(e.key)).cloned().unwrap_or_default();
-                            self.unfillable_in(&implicits, &fit.generics, &fit.binding)
+                            self.unfillable_in(&name, &implicits, &fit.generics, &fit.binding)
                         }
-                        ValueCand::Fn(e) => self.unfillable_implicit(e.key, &e.decl.generics, &fit.binding, &[]),
+                        ValueCand::Fn(e) => self.unfillable_implicit(&name, e.key, &e.decl.generics, &fit.binding, &[]),
                         ValueCand::Member(m) => {
                             let (_, implicits) = self.member_value_ty(m);
                             let generics: HashSet<String> = m.decl.generics.iter().map(|g| g.name.clone()).collect();
-                            self.unfillable_in(&implicits, &generics, &fit.binding)
+                            self.unfillable_in(&name, &implicits, &generics, &fit.binding)
                         }
                     }
                 };
                 match missing {
-                    Some(m) => {
+                    Some((m, hint)) => {
                         unfillable.get_or_insert_with(|| {
                             format!(
                                 "the `{name}` from `{}` that fits by type needs `{m}`, which nothing in \
-                                 scope fills",
+                                 scope fills{hint}",
                                 cand.origin()
                             )
                         });
@@ -17644,9 +17622,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn check_interpolable(&mut self, expr: &'p Expr, ty: &Ty) {
-        self.ut_interp += 1;
+        let saved = std::mem::replace(&mut self.in_interp, true);
         self.check_interpolable_part(expr, ty);
-        self.ut_interp -= 1;
+        self.in_interp = saved;
     }
 
     fn check_interpolable_part(&mut self, expr: &'p Expr, ty: &Ty) {
@@ -17661,7 +17639,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !self.interp_has_text(ty) && Self::dispatch_arms_of(&want).is_some() {
             let span = expr.span();
             let filled = self.arm_dispatch_fill("to_str", "to_str", &want, &HashMap::new(), span);
-            self.ut_fill(span, "interp", "to_str", &want, &filled);
             match filled {
                 Ok(arg) => {
                     let key = self.key(span).synthetic(Key::INTERP_TEXT);
@@ -26076,7 +26053,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // full (one over `Array<T>` needing a `to_str` for an opaque `T`) is
         // no text form: the message says "the value", never an error, so an
         // `assert!(right is Disjoint(left))` over a generic `T` checks.
-        self.ut_interp += 1;
+        let saved_interp = std::mem::replace(&mut self.in_interp, true);
         if shows && self.interp_has_text(&ty) {
             let (e0, r0) = (self.out.errors.len(), self.refusals.len());
             self.interp_call(subject, &ty);
@@ -26087,7 +26064,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.out.calls.remove(&key);
             }
         }
-        self.ut_interp -= 1;
+        self.in_interp = saved_interp;
     }
 
     fn check_assert_message(&mut self, message: &'p Expr) {
@@ -37077,7 +37054,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let saved_ret = std::mem::replace(&mut self.ret_ty, block_ret.clone().or_else(|| exp_ret.clone()).unwrap_or(Ty::Unknown));
         let saved_ret_refused = std::mem::replace(&mut self.ret_refused, false);
-        let saved_ut = std::mem::take(&mut self.ut_interp);
+        let saved_interp = std::mem::take(&mut self.in_interp);
         // [fn-effects] The body performs the effects the fn *type* declares
         // — the call site supplies them, so nothing is captured. With no
         // expected type the set is *inferred* from the body, which is what
@@ -37183,7 +37160,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_handler = saved_own_handler;
         self.ret_ty = saved_ret;
         self.ret_refused = saved_ret_refused;
-        self.ut_interp = saved_ut;
+        self.in_interp = saved_interp;
         // [ir-analyze] A lambda parameter's linear-obligation leak check
         // moved to the IR analysis.
         self.locals.pop();
@@ -39957,7 +39934,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         join
     }
 
-    /// [call-union-arms] A place an assignment or a step writes, checked as a
+    /// [union-refusal] A place an assignment or a step writes, checked as a
     /// read whose field refusals carry no hint to narrow: what is written is
     /// not read through the union's arms either.
     fn check_place_target(&mut self, e: &'p Expr) -> Ty {
@@ -39977,7 +39954,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         ty
     }
 
-    /// [call-union-arms] A node whose own check refused to resolve its name
+    /// [union-refusal] A node whose own check refused to resolve its name
     /// while an operand is a union: a call, an operator, a field read or a
     /// `?.`/`?>` link. Nothing is applied to the arms one by one: the node's
     /// own refusal stands, with a hint (`over` for a call by name,
@@ -40066,7 +40043,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         ty
     }
 
-    /// [call-union-arms] Whether narrowing the one union operand `operand` (of
+    /// [union-refusal] Whether narrowing the one union operand `operand` (of
     /// `arms`) of a refused operator or field read is what to ask for: some
     /// arm other than `None` would be accepted, and the arms that are not are
     /// not only `None` (an optional's own refusal says to test for it). A
@@ -40090,7 +40067,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         some_accepted && (!some_refused || other_refused)
     }
 
-    /// [call-union-arms] Whether the declared fn `fd` takes a call's
+    /// [union-refusal] Whether the declared fn `fd` takes a call's
     /// `operands` (and the `named` arguments), the one at `operand` being of
     /// type `at`: each positional operand fits its parameter, the parameters
     /// left over have a default or a named argument, a variadic takes the
@@ -40113,7 +40090,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         })
     }
 
-    /// [call-union-arms] The lowered parameter each of `count` positional
+    /// [union-refusal] The lowered parameter each of `count` positional
     /// operands is passed to by `fd` (`None` for a variadic's tail), or `None`
     /// when `fd` cannot take that many with the `named` arguments.
     fn operand_params(&mut self, fd: &'p FnDecl, count: usize, named: &[ast::NamedArg]) -> Option<Vec<Option<Ty>>> {
@@ -40131,7 +40108,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some(lowered)
     }
 
-    /// [call-union-arms] Whether the operand `i` of a refused node can be read
+    /// [union-refusal] Whether the operand `i` of a refused node can be read
     /// before the operands written ahead of it (the order `over` reads it in):
     /// it is the first operand, or a place read after places and number,
     /// `Bool` or `Char` literals.
@@ -40154,7 +40131,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.out.over_plans.iter().filter(|(k, _)| inside(k)).map(|(_, p)| p.last_copy()).max().unwrap_or(0)
     }
 
-    /// [call-union-arms] What a refused node that is not a call by name is
+    /// [union-refusal] What a refused node that is not a call by name is
     /// called in the hint to narrow: an operator, a field read, a `?.` or
     /// `?>` link, or another call.
     fn narrow_kind(&self, expr: &Expr) -> &'static str {
@@ -40166,7 +40143,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [call-union-arms] Whether `expr` is a call whose callee is a name or an
+    /// [union-refusal] Whether `expr` is a call whose callee is a name or an
     /// `x.f`, and no link of a `?.` or `?>`: such a call is not applied to a
     /// union's arms one by one, `over` carves it.
     fn call_needs_over(&self, expr: &Expr) -> bool {
@@ -40314,19 +40291,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             return default;
         }
         self.site_of.get(&self.key(span)).copied().unwrap_or(default)
-    }
-
-    /// Where the transitional listing (`ut_list`) says a node is: `None`
-    /// when the listing is off.
-    fn ut_at(&self, span: Span) -> Option<crate::ut_list::At> {
-        if !crate::ut_list::enabled() {
-            return None;
-        }
-        let file = self.out.decls.file_of(span).unwrap_or(self.file_idx);
-        let source = self.files.get(file)?;
-        let (line, col) = salvo_syntax::span::line_col(&source.content, span.start);
-        let text = source.content.lines().nth(line as usize - 1).unwrap_or("").trim().replace('\t', " ");
-        Some(crate::ut_list::At { file: source.name.clone(), line, col, copy: span.copy != 0, stamped: span.expn != 0, text })
     }
 
     /// Records the representation change (if any) needed to use a value of
@@ -47262,11 +47226,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // and must not outrank — or block — an overload that really fits.
         // Only among several candidates: a lone one keeps its own, more
         // specific diagnostic about the implicit.
-        let mut unfillable: Vec<(String, String)> = Vec::new();
+        let mut unfillable: Vec<(String, (String, String))> = Vec::new();
         if candidates.len() > 1 && !viable.is_empty() {
             let mut kept = Vec::with_capacity(viable.len());
             for v in viable.drain(..) {
-                match v.key.and_then(|k| self.unfillable_implicit(k, &v.decl.generics, &v.subst, named)) {
+                match v.key.and_then(|k| self.unfillable_implicit(&name, k, &v.decl.generics, &v.subst, named)) {
                     Some(missing) => unfillable.push((v.module.clone(), missing)),
                     None => kept.push(v),
                 }
@@ -47276,10 +47240,10 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         if viable.is_empty() {
             let shown: Vec<String> = arg_tys.iter().map(|t| t.to_string()).collect();
-            if let Some((module, missing)) = unfillable.first() {
+            if let Some((module, (missing, hint))) = unfillable.first() {
                 self.error(
                     span,
-                    messages::implicit_fit_no_fill(&name, &shown.join(", "), &module, &missing),
+                    messages::implicit_fit_no_fill(&name, &shown.join(", "), &module, &missing, &hint),
                 );
                 return None;
             }
@@ -49960,7 +49924,7 @@ pub(crate) fn op_symbol(op: BinaryOp) -> &'static str {
     salvo_syntax::print::binary_symbol(op)
 }
 
-/// [call-union-arms] The operands of a call by name, an operator or a field
+/// [union-refusal] The operands of a call by name, an operator or a field
 /// read that a refusal asks to be narrowed or carved, in the order they are
 /// evaluated: a dot call's receiver and then its arguments, a plain call's
 /// arguments, an arithmetic or comparison operator's operands, `-`'s operand,
@@ -49985,7 +49949,7 @@ fn refusal_operands(e: &Expr) -> Vec<&Expr> {
     }
 }
 
-/// [call-union-arms] The name of the function a refused node calls, as a
+/// [union-refusal] The name of the function a refused node calls, as a
 /// diagnostic says it: the callee, an operator's function (`plus`, `eq`,
 /// `cmp`, `neg`), or a field.
 fn dispatch_name(e: &Expr) -> String {

@@ -1,4 +1,4 @@
-// [call-union-arms] [op-safe-nav] [expr-safe-pipe] An operator, a field read
+// [union-refusal] [op-safe-nav] [expr-safe-pipe] An operator, a field read
 // and the link of a `?.` or a `?>` are never run per arm of a union. When
 // nothing takes the union whole (an operator's function, a field of the
 // union, a link's function over the kept arms) the refusal keeps its own id

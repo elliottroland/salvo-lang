@@ -219,21 +219,27 @@ effects and ignores them.
   A chain longer than four is shortened in the middle (`… 6 more …`), and
   one that would nest more than 8 levels deep, or that needs itself, is
   refused the same way.
-- **A position over a union is filled arm by arm** when no function takes
-  the union whole, as an operator is
-  ([calling a function with a union](Unions.md#calling-a-function-with-a-union)): an
-  implicit is a lambda the compiler writes for you, so `println(u)` on a
-  `u: Int | Point` fills `?to_str: (x: Int | Point) -> Str` with
+- **A position over a union is filled arm by arm only in an interpolation.**
+  A function that takes the union whole (a named union's own `to_str`) fills
+  it. When none does, the call is refused, as any call over a union no
+  function takes whole is
+  ([calling a function with a union](Unions.md#calling-a-function-with-a-union)):
+  `println(u)` on a `u: Int | Point` cannot fill
+  `?to_str: (x: Int | Point) -> Str`, and `println(u) over *` is the call
+  carved, once per arm, each arm filling its own `?to_str`. An
+  interpolation is the exception, since `"${u}"` is the call `to_str(u)`
+  written for you: its part, and what the part needs below it (the element
+  `to_str` printing a `List<Int | Point>` needs one over `Int | Point`), is
+  filled with the lambda
 
   ```salvo
   (x) -> when x { is Int { to_str(x) } is Point { to_str(x) } }
   ```
 
-  each arm's `to_str` chosen as that call would choose it. A function that
-  takes the union whole (a named union's own `to_str`) wins, and an arm with
-  none is one error naming the arms. The same goes for a position nested
-  below another, such as the element `to_str` printing a `List<Int | Point>`
-  needs.
+  each arm's `to_str` chosen as that call would choose it, and an arm with
+  none is one error naming the arms. `println(xs)` with
+  `xs: List<Int | Point>` is refused, and a union inside a type cannot be carved with `over`:
+  interpolate the value, or declare a function for the union.
 - **What the implicit resolves to can determine the call's type arguments.**
   Resolution runs *between* the arguments, not after them, so a variable that
   appears only in the implicit's type is still inferred. It is read off the

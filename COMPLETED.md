@@ -164,6 +164,51 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Refuse an implicit fill over a union outside an interpolation (UNION_TAGS.md package 4e; [union-refusal] [interp-union] [call-over])
+
+**What was built.** An implicit position over a union that no function takes whole (`println(u)`'s `?to_str` at `Int | Str`,
+`label(u)`'s `?show`) is no longer filled arm by arm: it is a refusal that keeps its id (`implicit-fit:no-fill` among overloads,
+`implicit-resolve:none` / `:no-fit` for a lone callee, `implicit-recursive:incomplete` for a union nested in the type) and asks for
+the carved form, `println(u) over *` (`messages::implicit_fill_carve`, `Checker::arms_fill_hint`; the hint appears only when some
+arm but `None` has a fill, and for a nested union it names the interpolation, since `over` cannot carve `List<Str | Int>`). The one
+place the per-arm fill survives is an interpolation: the checker's flag `in_interp` (the package-0 counter `ut_interp` made real) is
+set for the whole of `check_interpolable` and for an `assert!` subject's text, saved and cleared while a lambda body is checked, and
+read by `fill_one_implicit` (the only fill caller of `arm_dispatch_fill` left, beside the interpolated part's own) and by
+`some_fn_accepts`, so `println(xs)` with `xs: List<Str | Int>` is not applicable outside an interpolation while `"${xs}"` is.
+The package-0 listing is gone (`ut_list.rs`, `ut_fill`, `ut_at`, `ut_list_final`).
+
+- **`[call-union-arms]` is retired.** Its refusal text (call, operator, field read, link, and now implicit fill) lives in the new rule
+  `[union-refusal]` (the refusal's own rule); the `over` sentences of a refused call are tagged `[call-over]`; the per-arm fill
+  chain, the flag and `ImplicitArg::Arms` moved into `[interp-union]`. The id `call-union-arms:lower-arm-mismatch` (the IR builder's
+  report on a fill's arms) became `interp-union:lower-arm-mismatch`. COMPLETED.md's older entries keep the old label as history.
+- **The sweep** (tests only; std, `modules/`, the examples and README have no site: `salvo analyze` over `lib`, the 12 examples and
+  `modules/aws` is clean): 16 `println(x)` / `label(u)` sites carved with `over *` (run `types/union_text.sv`, `unions/baseline.sv`,
+  `types/mixed_unions.sv` x1, check `conversions/baseline.sv`, `overloads/union_arms.sv`, `implicits/println.sv`); 9 sites where the
+  test needs `T` bound to the union (`twin(u, w)`, `show(u)`, `show_all(ms)` in `types/mixed_unions.sv` and the two emit tests) take
+  an explicit fill, `to_str = (x) -> "${x}"`; 4 sites that `over` cannot carve take an interpolation (`println(xs)` on a list, a
+  `println` of a view of a union, `(Str in xs | Str) in ms`, which `over *` reads as one opaque arm; `println(t)` after
+  `if t is None`, see below); `strings/strings.sv`'s `println(u)` changed id to `implicit-fit:no-fill`. Output of every existing
+  program is unchanged (`types/union_text.sv` keeps its lines; its `println(xs)` became `let text = "${xs}"` then `println(text)`).
+- **Tests added**: check data `dispatch/fills_and_text.sv` (10 cases: refusal and `over *` fill, `println(u)` / `println(xs)`,
+  `Ok Int | Err Int` with only `to_str(Int)`, `"${u}"` with and without a whole `to_str`, `None` among the arms, a nested union only
+  in an interpolation, a lambda, a `by auto` struct with a union field, a `to_str` with an implicit over a union, `assert!` subject
+  text, an explicit `to_str(u)`, the flag restored after an interpolation); golden `a_refused_fill_over_a_union_names_the_carved_form`;
+  run data `types/union_text.sv#an_assert_text_of_a_nested_union_is_built_per_arm` (the trap text shows `[s, 3]`).
+
+**What fell out of building it.** (1) The plan's `assert!(xs == ys)` example cannot be written: `eq` has no fill for
+`List<Str | Int>` (it never had one, `dispatch_arms_of` is one-parameter), so the case uses a qualifier assertion
+(`assert!(xs is Short)`); a top-level union subject cannot be written either (`qual-of:union-subject`). (2) `over *` on a subject
+that an `if t is None { … } else { println(t) over * }` narrowed from `(T in xs)?` emits `if (())` on Kotlin (kotlinc "Expecting an
+expression"): ROADMAP 0bu. (3) `over *` on a view of a union (`(Str in xs | Str) in ms`) is one opaque arm, so a call that needs the
+arms cannot carve it; ROADMAP 0bu. (4) `SALVO_SKIP_E2E` does not see run-data programs' codegen errors (`every_run_data_program_builds`
+passed over the two sites that only `run_data` refused): a sweep of run-data programs needs a run of the area. (5) The user's
+`demo/` reports 9 errors and 1 warning instead of 7 and 1: two `expect_eq` calls in `demo/json.test.sv` whose `?to_str` is over a union
+(`Json.Object | … | Json.UnexpectedEnd`, `Ok Json.Number | Err (…)`); `demo/` was not edited.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 886 tests, 884 passed on the first run (the two failures were the wiki, stale
+after the doc edits, and two run-data sites above), 224s (4m05 wall); after the fixes the docs tests and the run-data areas
+`types,unions,functions,operators` pass. `modules/aws/check.sh` passes (95s).
+
 ### 2026-12-05 — Delete the per-arm dispatch of calls, operators, fields and links (UNION_TAGS.md package 4d; [call-union-arms] [interp-union] [call-over-cells])
 
 **What was built.** No behaviour change: the machinery packages 4b and 4c had already stopped using is gone, and what a

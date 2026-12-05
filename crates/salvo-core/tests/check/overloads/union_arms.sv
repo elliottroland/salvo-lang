@@ -1,4 +1,4 @@
-// [call-union-arms] An operator or a field read on a union operand that no
+// [union-refusal] An operator or a field read on a union operand that no
 // callee or field takes whole is refused, asking for narrowing; a `?.` or
 // `?>` link is refused the same way. A call is carved with `over`
 // (`f(u) over *`); the union-wide callee wins; an optional is not dispatched
@@ -191,8 +191,8 @@ fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
     let _h = u.twice()
     //~ error[call-resolve:no-overload]
     let _i = f(u, 1)
-    // An implicit no candidate takes whole is filled per arm, as the call is.
-    let _j = display(u)
+    // An implicit no candidate takes whole is filled per arm of a call carved with `over`.
+    let _j = display(u) over *
 }
 
 struct M1 canbe Mut { x: Int }

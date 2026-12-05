@@ -1051,7 +1051,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let checked: Vec<Ty> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(a, _)| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
         let same = |a: &Ty, b: &Ty| crate::types::same_type(a.strip_quals(), b.strip_quals());
         if runtime.len() != fills.len() || !checked.iter().zip(&runtime).all(|(a, b)| same(a, b)) {
-            self.error(span, messages::call_union_arms_lower_arm_mismatch(&uty));
+            self.error(span, messages::interp_union_lower_arm_mismatch(&uty));
             return unsupported(ret, span, "dispatched fill");
         }
         // A place is switched on where it is; anything else once, bound.
@@ -1565,7 +1565,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 ImplicitArg::Member { interface, index, instance, nested, want, .. } => {
                     out.push(self.member_value(*interface, *index, instance, nested, want, at));
                 }
-                // [call-union-arms] The lambda over the union whose body is
+                // [interp-union] The lambda over the union whose body is
                 // the call dispatched over its arms.
                 ImplicitArg::Arms { arms, want, .. } => {
                     let want = self.ctx.ir_ty(want);

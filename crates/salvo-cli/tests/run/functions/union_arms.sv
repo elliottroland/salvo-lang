@@ -1,4 +1,4 @@
-// [call-union-arms] A call carved with `over` runs on whichever arm the
+// [union-refusal] A call carved with `over` runs on whichever arm the
 // operand is, with that arm's own overload: a branch per union arm, the
 // results joined, the same on both backends. An operator, a field read and a
 // `?>` link are narrowed with `when`, which reads the same on each arm.

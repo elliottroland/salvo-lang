@@ -124,7 +124,7 @@ pub fn proj_write_own_state_hint(name: &dyn std::fmt::Display, q: &dyn std::fmt:
     format!("`{name}` lost `{q}` at {what}: a change to a value drops its state qualifiers; {again}")
 }
 
-/// [call-union-arms] What a refused operator, field read, `?.`/`?>` link or
+/// [union-refusal] What a refused operator, field read, `?.`/`?>` link or
 /// computed call adds when an operand is a union: none of them is applied to
 /// a union's arms one by one, so the union is narrowed first. A link cannot
 /// carry `over` or `::`, so it names neither. The refusal keeps its own id
@@ -140,7 +140,23 @@ pub fn narrow_only(kind: &str) -> String {
     }
 }
 
-/// [call-union-arms] What a refused call adds when it has union operands: a
+/// [union-refusal] What a refused implicit fill adds when the position is a
+/// function over a union that each arm has a function for: a call carves the
+/// union with `over` (`callee(…) over *`, one call per arm, each filling its
+/// own); a union nested inside the position's type (`List<Str | Int>`) cannot
+/// be carved, and an interpolation of the value is the one place it is filled
+/// per arm [interp-union]. The refusal keeps its own id [diag-id].
+pub fn implicit_fill_carve(callee: &str, nested: bool) -> String {
+    if nested {
+        " — a union inside another type cannot be carved with `over`: interpolate the value (`\"${…}\"`), \
+         which fills it arm by arm, or declare a function for the union whole"
+            .to_string()
+    } else {
+        format!(" — a union's arms are filled one by one only where the call is carved with `over`: `{callee}(…) over *`")
+    }
+}
+
+/// [call-over] What a refused call adds when it has union operands: a
 /// call runs once per arm only where `over` says so. The refusal keeps its
 /// own id [diag-id].
 pub fn call_over_only(name: &str, unions: usize) -> String {
@@ -153,7 +169,7 @@ pub fn call_over_only(name: &str, unions: usize) -> String {
     format!(" — a call over a union's arms is written with `over`: {carve}; or narrow the union first (`is` / `when`)")
 }
 
-/// [call-union-arms] What a refused call adds when its union operand stands
+/// [call-over] What a refused call adds when its union operand stands
 /// where `over` cannot read it first: `over` evaluates the operand before the
 /// operands written ahead of it, which it may only do when those are names or
 /// literals. The refusal keeps its own id [diag-id].
@@ -4415,9 +4431,9 @@ messages! {
 
     // [implicit-fit]
     /// A call whose only fitting overload needs an implicit nothing fills.
-    implicit_fit_no_fill = "implicit-fit:no-fill" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, module: &dyn std::fmt::Display, missing: &dyn std::fmt::Display) => format!(
+    implicit_fit_no_fill = "implicit-fit:no-fill" (name: &dyn std::fmt::Display, args: &dyn std::fmt::Display, module: &dyn std::fmt::Display, missing: &dyn std::fmt::Display, hint: &dyn std::fmt::Display) => format!(
         "no matching overload for `{name}({args})`: the one from `{module}` that fits by \
-         type needs `{missing}`, which nothing in scope fills"
+         type needs `{missing}`, which nothing in scope fills{hint}"
     );
 
     // [implicit-fn-only]
@@ -6535,10 +6551,10 @@ messages! {
          the obligations an actor holds must survive between activations"
     );
 
-    // [call-union-arms]
-    /// The IR builder found a dispatched fill's union unlike the arms the checker filled.
-    call_union_arms_lower_arm_mismatch = "call-union-arms:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
-        "the arms of `{ty}` do not match the ones the checker dispatched over"
+    // [interp-union]
+    /// The IR builder found a per-arm fill's union unlike the arms the checker filled.
+    interp_union_lower_arm_mismatch = "interp-union:lower-arm-mismatch" (ty: &dyn std::fmt::Display) => format!(
+        "the arms of `{ty}` do not match the ones the checker filled"
     );
 
     // [op-arith]

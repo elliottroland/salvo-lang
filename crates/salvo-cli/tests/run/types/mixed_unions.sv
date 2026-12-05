@@ -109,11 +109,11 @@ fn main() [use] {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    println(twin(u, w))
-    println(twin(u, label(4)))
-    println(twin(u, get(xs, 0) ?: unreachable!()))
+    println(twin(u, w, to_str = (x) -> "${x}"))
+    println(twin(u, label(4), to_str = (x) -> "${x}"))
+    println(twin(u, get(xs, 0) ?: unreachable!(), to_str = (x) -> "${x}"))
     let k = pick(u, w)
-    println(k)
+    println(k) over *
 }
 //= stdout
 //= #3/#3
@@ -169,12 +169,12 @@ fn main() [use] {
     let xs = List("a", "b")
     let u = get(xs, 0) ?: label(1)
     let w = get(xs, 9) ?: label(2)
-    show(u)
-    show(w)
+    show(u, to_str = (x) -> "${x}")
+    show(w, to_str = (x) -> "${x}")
     let ms: Mut List<Str in xs | Str> = Mut List()
     add(ms, u)
     add(ms, w)
-    show_all(ms)
+    show_all(ms, to_str = (x) -> "${x}")
     println(count_all(ms))
 }
 //= stdout
@@ -202,13 +202,13 @@ fn main() [use] {
     add(ms, label(3))
     add(ms, get(xs, 1) ?: unreachable!())
     let s = second(ms) ?: label(7)
-    println(s)
+    println("${s}")
     add(ms, label(4))
     let t = second(ms)
-    if t is None { println("none") } else { println(t) }
+    if t is None { println("none") } else { println("${t}") }
     let one: Mut List<Str in xs | Str> = Mut List()
     add(one, label(1))
-    println(second(one) ?: label(9))
+    println("${second(one) ?: label(9)}")
 }
 //= stdout
 //= b

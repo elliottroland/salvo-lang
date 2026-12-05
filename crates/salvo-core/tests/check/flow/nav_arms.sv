@@ -1,4 +1,4 @@
-// [call-union-arms] [op-safe-nav] [op-elvis-last] What a `?.` gives when its
+// [union-refusal] [op-safe-nav] [op-elvis-last] What a `?.` gives when its
 // link takes the kept arms whole: the link's result joined with `None`, the
 // last arm passed through. A link with only a function per arm is refused
 // (`elvis/nav_arms.sv`).

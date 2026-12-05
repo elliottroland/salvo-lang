@@ -1,4 +1,4 @@
-// [call-union-arms] A call on a union no overload takes whole runs on the
+// [union-refusal] A call on a union no overload takes whole runs on the
 // operand's arm, and an arm that is itself a declared union (`Json` in `Json
 // | Str`) reaches that union's own function: `show(Json)` runs for every
 // `Json` value. A bare `show<T>` takes the whole union, so it is chosen and

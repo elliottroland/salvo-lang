@@ -54,5 +54,5 @@ fn main() [use] {
     //~ emits: salvo.std.core.list.contains(ms, w,
     println(contains(ms, w))
     //~ emits: salvo.main.twin(u, w,
-    println(twin(u, w))
+    println(twin(u, w, to_str = (x) -> "${x}"))
 }

@@ -357,9 +357,12 @@ runs on whichever arm the value holds
 ([a call over a union's arms](Unions.md#calling-a-function-with-a-union)), so
 the union has a text form when every arm has one (a scalar, `Str`, or a type
 with a `to_str`), and an arm without one is an error naming it. `println(u)`
-fills its `?to_str` the same way, so `println(u)` and `println("${u}")` both
-print an `Int | Str`. A value that may be `None` is refused in an
-interpolation, and `println` of one finds nothing for its `None` arm: narrow
+is a plain call, so it is refused like any call over a union no function takes
+whole: `println(u) over *` prints an `Int | Str` by its arm, and so does
+`println("${u}")`. A union nested in a type is the interpolation's alone
+(`"${xs}"` with `xs: List<Int | Str>`; `println(xs)` is refused, and a nested
+union cannot be carved with `over`). A value that may be `None` is refused in
+an interpolation, and `println` of one finds nothing for its `None` arm: narrow
 it first, or default it with `?:`.
 
 **An interpolation may hold a string literal**, and that literal may

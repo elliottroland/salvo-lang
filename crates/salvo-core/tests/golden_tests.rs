@@ -486,7 +486,7 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
     assert!(h.contains(want), "missing `{want}` in:\n{h}");
 }
 
-/// [call-union-arms] A call by name on a union no function takes whole is
+/// [union-refusal] [call-over] A call by name on a union no function takes whole is
 /// refused, and the refusal names `over`: one call per arm (`over *`), or
 /// narrowing; several union operands name `over (*, *)`; an operand after
 /// one that computes says to bind first.
@@ -505,6 +505,24 @@ fn a_refused_call_over_a_union_names_over() {
     assert!(errors[0].contains("`f(…) over *`") && errors[0].contains("narrow the union"), "{}", errors[0]);
     assert!(errors[1].contains("`two(…) over (*, *)`"), "{}", errors[1]);
     assert!(errors[2].contains("bind it, and the operands before it, to names first, then write `over`"), "{}", errors[2]);
+}
+
+/// [union-refusal] [interp-union] An implicit fill over a union no function
+/// takes whole is refused outside an interpolation, and the refusal names the
+/// carved form (`println(…) over *`); a union nested in the position's type
+/// cannot be carved, and the refusal names the interpolation, where it is
+/// filled per arm. `Ok Int | Err Int` with only `to_str(Int)` is the first.
+#[test]
+fn a_refused_fill_over_a_union_names_the_carved_form() {
+    let src = "fn read(n: Int) [] -> Ok Int | Err Int {\n    if n > 0 {\n        return ok(n)\n    }\n    return err(n)\n}\n\n\
+               fn k(u: Int | Str, xs: List<Str | Int>) [Console] -> None {\n    println(u)\n    println(read(1))\n    println(xs)\n    println(\"${xs}\")\n    println(u) over *\n}\n";
+    let out = salvo_testkit::front::check_main(src);
+    let messages = out.error_messages();
+    let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
+    assert_eq!(ids, ["implicit-fit:no-fill", "implicit-fit:no-fill", "implicit-recursive:incomplete"], "{messages:#?}");
+    assert!(messages[0].contains("`println(…) over *`"), "{}", messages[0]);
+    assert!(messages[1].contains("`println(…) over *`"), "{}", messages[1]);
+    assert!(messages[2].contains("interpolate the value") && !messages[2].contains("over *"), "{}", messages[2]);
 }
 
 /// [call-over] [ir-switch] In the IR a call carved with `over *` is a branch

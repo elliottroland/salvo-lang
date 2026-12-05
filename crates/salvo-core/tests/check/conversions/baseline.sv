@@ -96,7 +96,7 @@ fn claim(s: Str) [] -> None {
 }
 
 //--- every_kind_of_automatic_dispatch
-// [call-union-arms] [op-safe-nav] [expr-safe-pipe] [interp-to-str] Each kind
+// [union-refusal] [op-safe-nav] [expr-safe-pipe] [interp-to-str] Each kind
 // of per-arm dispatch the checker still does on its own: an interpolated
 // union, an implicit fill, and an interpolation and a `println` of a union
 // whose arms one `to_str(Int)` takes. A call by name needs `over`, and a
@@ -138,12 +138,12 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     //~ error[call-resolve:no-overload]
     let _w = m ?> shout(_)
     let _text = "${u}"
-    let _shown = label(u)
+    let _shown = label(u) over *
     let r = read(5)
     let _fit = "${r}"
     let xs: List<Str | Int> = List(pick(true), pick(false))
     let _list = "${xs}"
-    println(r)
+    println(r) over *
     let rs: List<Ok Int | Err Int> = List(read(1), read(-2))
     //~ error[fn-value-select:no-fit]
     let _m = rs.map(show)

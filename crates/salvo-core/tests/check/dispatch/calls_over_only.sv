@@ -1,4 +1,4 @@
-// [call-union-arms] [call-over] A call by name (`f(u)`, `u.f()`) over a union
+// [union-refusal] [call-over] A call by name (`f(u)`, `u.f()`) over a union
 // that no function takes whole is not run per arm: it is the ordinary
 // refusal, with a hint that names `over`. `over` carves it; a function that
 // takes the union whole wins. A `?.` or `?>` link is refused the same way,

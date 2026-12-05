@@ -48,11 +48,12 @@ fn union_arm_without_text(u: Int | Bare) -> None => u {
     let _s = "${u}"
 }
 
-// [interp-union] [implicit-resolve] An implicit over a union that no
-// candidate takes whole is filled arm by arm, so its refusal names the arms
-// too: at `println`'s `?to_str`, and nested, at a list's element.
+// [interp-union] [implicit-resolve] An interpolation's nested fill over a
+// union that no candidate takes whole is made arm by arm, so its refusal
+// names the arms; a plain call does not fill a union that way: `println`'s
+// `?to_str` is refused, and nested, at a list's element.
 fn implicit_arm_without_text(u: Int | Bare, xs: List<Int | Bare>) [Console] -> None => u, xs {
-    //~ error[interp-union:unresolved]
+    //~ error[implicit-fit:no-fill]
     println(u)
     //~ error[interp-union:unresolved]
     println("${xs}")

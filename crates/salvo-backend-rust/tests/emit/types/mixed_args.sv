@@ -115,9 +115,9 @@ fn main() [use] -> None {
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
     //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(match &(u) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(&**__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(&**__v_) }, match &(w) {
-    println(twin(u, w))
+    println(twin(u, w, to_str = (x) -> "${x}"))
     //~ emits: crate::twin::<crate::unions::Union2<&str, String>>(match &(u) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(&**__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(&**__v_) }, crate::unions::Union2::U2(&crate::label(4i32)),
-    println(twin(u, label(4)))
+    println(twin(u, label(4), to_str = (x) -> "${x}"))
 }
 
 //--- a_bare_variable_beside_a_slot_bound_arm_by_arm_is_refused

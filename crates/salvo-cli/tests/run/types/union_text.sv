@@ -30,16 +30,17 @@ fn main() [use] {
     let u = pick(true)
     let v = pick(false)
     println("${u} ${v}")
-    println(u)
-    println(v)
+    println(u) over *
+    println(v) over *
     let w: P | Int = P { x: 2 }
     println("${w}")
-    println(w)
+    println(w) over *
     let xs: List<Str | Int> = List(pick(false), pick(true))
-    println(xs)
+    let text = "${xs}"
+    println(text)
     println("${xs}")
-    println(show(u))
-    println(show(w))
+    println(show(u) over *)
+    println(show(w) over *)
     let o = maybe(false)
     if o !is None {
         println("${o}")
@@ -89,7 +90,7 @@ fn main() [use] {
     println(s)
     println("${s}")
     println("${code(true)} ${code(false)}")
-    println(code(false))
+    println(code(false)) over *
     let c: "a" | Int = 4
     println("${c}")
 }
@@ -109,11 +110,11 @@ fn main() [use] {
     use StdConsole()
     let xs = List("ada", "bo")
     let computed = get(xs, 7) ?: label(size(xs))
-    println(computed)
+    println(computed) over *
     println("[${computed}]")
     let view = get(xs, 0) ?: label(1)
     println("[${view}]")
-    println(view)
+    println(view) over *
 }
 //= stdout
 //= #2
@@ -125,7 +126,7 @@ fn main() [use] {
 struct Holder { u: Str | Int }
 
 fn both<T>(x: T | Int, ?to_str: (x: T) -> Str) [Console] -> None => x, to_str {
-    println(x)
+    println(x) over *
     println("(${x})")
 }
 
@@ -139,7 +140,7 @@ fn main() [use] {
     use StdConsole()
     let h = Holder { u: 9 }
     println("${h.u} and ${h.u}")
-    println(h.u)
+    println(h.u) over *
     both(Tag { n: 1 })
     let i: Tag | Int = 2
     both(i)
@@ -151,3 +152,28 @@ fn main() [use] {
 //= (tag 1)
 //= 2
 //= (2)
+
+// [interp-union] An `assert!` subject's text is built like an interpolated
+// part: a union nested in the value is shown arm by arm.
+//--- an_assert_text_of_a_nested_union_is_built_per_arm
+qualifier Short for List<Str | Int> {
+    fn qualifies(xs: List<Str | Int>) -> Bool {
+        return size(xs) < 2
+    }
+}
+
+fn pick(b: Bool) [] -> Str | Int {
+    if b { return "s" }
+    return 3
+}
+
+fn main() [use] {
+    use StdConsole()
+    let xs: List<Str | Int> = List(pick(true), pick(false))
+    println("before")
+    assert!(xs is Short)
+    println("after")
+}
+//= trap [s, 3] is not Short at main:
+//= stdout
+//= before

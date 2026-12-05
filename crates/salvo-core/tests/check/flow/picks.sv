@@ -106,7 +106,7 @@ fn safe_pipe(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
 
 // A link on several kept arms that resolves on their union keeps its
 // refusal's id; a field every kept struct declares is no field of the union
-// ([call-union-arms], `elvis/nav_arms.sv`).
+// ([union-refusal], `elvis/nav_arms.sv`).
 fn several_arms(ab: A | B | None) [] -> None {
     //~ error[struct-field-resolve:not-a-struct]
     let _x = ab?.x

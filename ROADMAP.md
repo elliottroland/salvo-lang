@@ -929,7 +929,7 @@ and answers ROADMAP's open item P11.
 ##### 11.5 Union types and conversions (was UNION_DISPATCH.md section 6)
 
 *Status: parked. Its mentions of dispatch ("the call is dispatched over the arms instead") read as today's
-`[call-union-arms]` or an explicit `over`; the conversion, collapse, re-typing and type-variable binding rules
+`[union-refusal]` or an explicit `over`; the conversion, collapse, re-typing and type-variable binding rules
 are unchanged.*
 
 ###### 6.1 Subtyping
@@ -3698,12 +3698,13 @@ a `MapKeyIter` and `values(m)` stays.
 
 ### 0bu — What per-arm dispatch left (2026-11-14, narrowed 2026-12-05)
 
-Built 2026-11-14 ([call-union-arms]; COMPLETED.md's entry of that day), and since
-UNION_TAGS.md packages 4b and 4c nothing but an implicit fill and an interpolation is
-dispatched: a call is carved with `over`, and an operator, a field read and the
-link of a `?.` or `?>` ask for narrowing when no function takes the union whole
-(COMPLETED.md, 2026-12-05). Package 4d deleted the per-arm machinery for calls, operators,
-field reads and links (COMPLETED.md, 2026-12-05); what is left here is what it leaves open.
+Built 2026-11-14 ([union-refusal]; COMPLETED.md's entry of that day), and since
+UNION_TAGS.md packages 4b, 4c and 4e nothing but an interpolation is applied to a union's
+arms with no `over`: a call and an implicit fill are carved with `over`, and an operator, a
+field read and the link of a `?.` or `?>` ask for narrowing when no function takes the union
+whole (COMPLETED.md, 2026-12-05). Package 4d deleted the per-arm machinery for calls,
+operators, field reads and links, and package 4e took the implicit fills out of it
+(COMPLETED.md, 2026-12-05); what is left here is what it leaves open.
 
 - **Open defect (pre-existing, found 2026-11-14): a move through a `when`'s
   bound name is not a move of the parameter for the default deduction.**
@@ -3722,6 +3723,13 @@ field reads and links (COMPLETED.md, 2026-12-05); what is left here is what it l
   (`m.bump() over *`) is fine. Also on Rust, `over *` on a subject narrowed by a several-arm head of an
   optional (`when m { is A | B { shout(m) over * } … }` with `m: A | B | None`) tests `m` as an `Option`
   in the narrowed branch (E0308). Both are loud rustc errors, not wrong code.
+
+- **Open defect (found by the 4e sweep): `over *` on a subject narrowed by an `else` of an `is None` test emits an empty
+  condition on Kotlin.** `let t = second(ms)` (`t: (Str in xs | Str)?`), then `if t is None { println("none") } else {
+  println(t) over * }` emits `if (()) {` (kotlinc: "Expecting an expression"); a loud error, not wrong code. The same call
+  written with `"${t}"` runs. Also, `over *` on a *view* of a union (`s: (Str in xs | Str) in ms`) treats the view as one
+  opaque arm, so a call that needs its arms (`println(s) over *`) is refused (`implicit-fit:no-fill`); the 4e sweep
+  interpolates those (`println("${s}")`, `run/types/mixed_unions.sv`).
 
 - **Open defect (pre-existing, more visible since 4c): a refused `?.` or `?>` link leaves `? | None`, which
   cascades.** The link's `Unknown` joins the pass-through arm, so `maybe(o ?> f(_))` (`maybe` over

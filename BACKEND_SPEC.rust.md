@@ -2323,8 +2323,8 @@ the blanket rule:
     `T?`, none in the result and no fn value over the union.
   * **A container, writable or consumed occurrence, a result over `T`,
     or a fn value over the union** (`contains`, `add`, `map` over a list
-    of mixed values; `pick(u, w)` answering its slot; `twin(u, w)` whose
-    `?to_str` is filled arm by arm):
+    of mixed values; `pick(u, w)` answering its slot; `twin(u, w, to_str =
+    …)` whose `to_str` is a lambda over the union):
     the variable is the union for the whole callee, as the checker lets
     the container decide (`Shared::slot_reps` spells `arms`): a lone
     argument is lent as the union, a single arm's value wrapped into its

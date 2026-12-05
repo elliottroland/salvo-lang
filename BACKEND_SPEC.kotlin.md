@@ -555,8 +555,8 @@ Conventions:
   call a fill for an implicit makes (no type arguments: `same`'s `?eq`
   filled with std's `eq`, `contains`'s inside), when the callee's result
   does not mention it. Either way not where a fn value over the variable
-  is given one typed over the union (`twin(u, w)`, whose `?to_str` is
-  filled arm by arm): there, and where the call binds the variable to the
+  is given one typed over the union (`twin(u, w, to_str = …)`, the lambda
+  `(x) -> "${x}"` over the union): there, and where the call binds the variable to the
   union (`contains<Str | Str>`, `pick<Str | Str>`, `hp_or`), the wrapper is
   passed. The counterpart of Rust's [rs-mixed-arg], which lends each arm's
   value as a borrow under the same split; a struct's own `eq` (`::eq`

@@ -132,7 +132,7 @@ fn an_adopted_literal_records_its_type() {
     );
 }
 
-/// [op-safe-nav] [call-union-arms] [diag-id] A `?.` link on several kept
+/// [op-safe-nav] [union-refusal] [diag-id] A `?.` link on several kept
 /// arms that no function or field takes whole keeps the refusal's own id and
 /// wording, says which arms it was applied to as one value, and asks for
 /// narrowing; a link applied to one kept arm says nothing more.
@@ -158,7 +158,7 @@ fn a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to() {
     }
 }
 
-/// [call-union-arms] [op-safe-nav] [expr-safe-pipe] [type-widen] An operator,
+/// [union-refusal] [op-safe-nav] [expr-safe-pipe] [type-widen] An operator,
 /// a field read and a `?>` link on a union nothing takes whole keep their
 /// refusal's id and ask for narrowing; a link names neither `over` nor `::`,
 /// also when the function takes a larger union than the kept arms.

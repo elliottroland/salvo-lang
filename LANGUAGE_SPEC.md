@@ -1536,7 +1536,7 @@ Conventions:
     B`, a named union's own fn when the kept arms are that union, a generic
     `T`).
   * **Never to each kept arm on its own** (union-tags work, 2026-12; before
-    it the link was dispatched per arm [call-union-arms]): `ab?.f()` with
+    it the link was dispatched per arm [union-refusal]): `ab?.f()` with
     only `f(a: A)` and `f(b: B)`, and `ab?.x`, keep their refusal
     [diag-id], followed by a sentence saying which arms the link was applied
     to (`messages::op_safe_nav_several_arms`) and one asking for narrowing
@@ -4414,7 +4414,7 @@ Conventions:
   value, `n ?> to_str(_)` is `Str?`. Several kept arms are one value, as
   under `?.`: the right side reads `_` as their union, so a call there that
   no callee takes the union for is refused, asking for narrowing
-  [call-union-arms] (`ab ?> f(_)` with only `f(A)` and `f(B)`). A **diverging** right
+  [union-refusal] (`ab ?> f(_)` with only `f(A)` and `f(B)`). A **diverging** right
   side (`x ?> return _`) leaves only the pass-through arm, since the kept
   path left.
   * **The left side must have more than one arm.** A one-arm (non-union)
@@ -6458,15 +6458,40 @@ Conventions:
   part's `Key::INTERP_TEXT` with no call there; the IR builder's `text_of`
   and `arm_switch` lower it to the switch). A fill reached from the part
   (`"${xs}"` with `xs: List<Str | Int>` needs `?to_str` over `Str | Int`)
-  is filled per arm throughout its chain. An arm with no `to_str` is
+  is filled per arm throughout its chain: an implicit position of fn type
+  `(x: A | B) -> R` that no candidate takes whole, by the ordinary order
+  (written, forwarded, resolved), is filled with the auto-lambda `(x) ->
+  when x { is A { name(x) } is B { name(x) } }`, each arm's fill found by
+  the same order at `(x: A) -> R`, silently, and recorded as
+  `ImplicitArg::Arms` (the collapsed union's arms [type-literal] in runtime
+  order, each with its fill). A candidate that fits the union whole wins,
+  an ambiguous resolution is not dispatched, and neither is a binder
+  [cmp-carry] or a position performing an effect variable's row
+  [effect-var]. The IR lowers the fill to a `Lambda` over the union whose
+  body is the `Switch` (`arm_switch`), each arm a `Narrow` and a direct call
+  of its fill. **The checker's flag `in_interp` keeps this path alive for
+  interpolation only**: it is set while an interpolated part's `to_str` is
+  resolved (both `interp_has_text` probes and `interp_call`) and while the
+  text of an `assert!` subject is, saved and cleared when a lambda body is
+  checked, so a fill anywhere else is the refusal of [union-refusal], and
+  the applicability probe of the implicit-fit rule [implicit-fit] counts an
+  arm-wise fill only while the flag is set (`println(xs)` is not applicable
+  outside an interpolation). An arm with no `to_str` is
   `interp-union:unresolved`, naming the arms (inside a nested fill, the
-  chain's failure [implicit-recursive]); when no arm has one the part's own
-  `interp-to-str:no-text` stands. Until the implicit fills lose their
-  per-arm form [call-union-arms], that fill path reports the same id.
-* [call-union-arms] **Nothing but an implicit fill and an interpolation is
-  dispatched over a union's arms** (user decision 2026-11-14, narrowed
-  2026-12 by the union-tags work: a call is carved with `over` [call-over],
-  and an operator, a field read and a `?.` or `?>` link ask for narrowing).
+  chain's failure [implicit-recursive]); when only `None` fails, or no arm
+  but `None` fills, the position's own refusal stands; an arm whose fill is
+  ambiguous is that `fn-overload-ambiguous:implicit`, and one whose fill's
+  own implicits cannot be filled that `implicit-recursive:` refusal. When no
+  arm has a `to_str` the part's own `interp-to-str:no-text` stands. A fn
+  value written by name is found by its type and is not dispatched.
+  `interp-union:lower-arm-mismatch` is the IR builder's report that the
+  union it lowers is unlike the arms the checker filled.
+* [union-refusal] **Nothing but an interpolation is applied to a union's
+  arms with no `over`** (user decision 2026-11-14, narrowed 2026-12 by the
+  union-tags work: a call is carved with `over` [call-over], an implicit
+  fill is carved the same way, and an operator, a field read and a `?.` or
+  `?>` link ask for narrowing; an interpolated part and the fills it reaches
+  keep the per-arm form [interp-union]).
   An operator, which is the call it names [op-arith] [op-equality]
   [op-order] (`u + 1`, `-u`, `u < v`; not `&&`/`||`/`!`), a field read
   (`u.x`) and a call by name are checked as written, so a callee or field
@@ -6512,32 +6537,22 @@ Conventions:
     name (`arm_wise_param`): exactly one takes the call with every arm, more
     specifically than any other that takes an arm. Nothing is checked per
     arm.
-  * **Implicits are dispatched too**, with interpolation [interp-to-str] the dispatch left (user decision 2026-11-18, D2:
-    "implicits should just be lambdas which are automatically selected", so
-    the fit rules of implicits and calls are one rule set). An implicit
-    position of fn type `(x: A | B) -> R` (after substitution: `println`'s
-    `?to_str` at `T = A | B`, or the element `?to_str` a `to_str` over
-    `List<A | B>` needs) that no candidate takes whole, by the ordinary
-    order (written, forwarded, resolved), is filled with the auto-lambda
-    `(x) -> when x { is A { name(x) } is B { name(x) } }`: each arm's fill
-    found by the same order at `(x: A) -> R`, silently, and recorded as
-    `ImplicitArg::Arms` (the collapsed union's arms [type-literal] in
-    runtime order, each with its fill). A candidate that fits the union
-    whole wins, an ambiguous resolution is not dispatched, and neither is
-    a binder [cmp-carry] or a position performing an effect variable's row
-    [effect-var]. When some arms have no fill, one
-    `interp-union:unresolved` names them (inside a nested fill, the
-    chain's failure [implicit-recursive]); an arm whose fill is ambiguous is
-    that `fn-overload-ambiguous:implicit`, and one whose fill's own
-    implicits cannot be filled that `implicit-recursive:` refusal. `None` is
-    an arm like the others (a `to_str(None)` would fill it), except that
-    when only `None` fails, or no arm but `None` fills, the position's own
-    refusal stands. The [implicit-fit] probe counts a position as fillable when a
-    value arm is. A fn value written by name is found by its type and is
-    not dispatched (agent's call, 2026-11-18, ROADMAP §0ce). The IR
-    lowers the fill to a `Lambda` over the union whose body is the
-    `Switch` (`arm_switch`), each arm a `Narrow` and a direct call of its
-    fill.
+  * **An implicit fill over a union is a refusal asking for the carved form**
+    (user decision 2026-11-18, D2, narrowed 2026-12 by the union-tags work,
+    "implicits are automatically selected lambdas"): an implicit position
+    of fn type `(x: A | B) -> R` (after substitution: `println`'s `?to_str`
+    at `T = A | B`) that no candidate takes whole is not filled arm by arm.
+    The refusal keeps its own id (`implicit-fit:no-fill` among overloads,
+    `implicit-resolve:none` or `:no-fit` for a lone callee) [diag-id], with a
+    sentence added when some arm but `None` has a fill: the call is carved
+    with `over` (`println(u) over *` is one call per arm, each with its own
+    `?to_str`). A union nested inside the position's type
+    (`?to_str: (List<Str | Int>) -> Str` needing `?to_str` at `Str | Int`)
+    cannot be carved, so the refusal, `implicit-recursive:incomplete`, names
+    the interpolation, where it is filled per arm [interp-union], or a
+    function for the union whole (`messages::implicit_fill_carve`). Where
+    the position is reached from an interpolation's part or an `assert!`
+    subject's text the refusal does not apply [interp-union].
   * **Ownership, effects and borrowing are each arm's**, as in any `when`:
     a linear operand is consumed once, in the arm that runs, and an arm
     whose overload consumes the operand and one that borrows it are two
@@ -6670,7 +6685,7 @@ Conventions:
     through join (`f(u) over Json else { return }` leaves `u` a `Json`). The
     value is the join of the leaves' and the `else`'s [when-value]. Each
     leaf's call is an ordinary call at its head's types, not dispatched
-    again [call-union-arms]; one that resolves nothing is reported once, as
+    again [union-refusal]; one that resolves nothing is reported once, as
     `call-over:no-call` naming the leaf, and a diagnostic every leaf's copy
     of a node raises alike once.
   * **Keys**: leaf `j`'s call is the written call at copy `first + j`
@@ -18190,9 +18205,10 @@ replaced the working document TESTING.md).
     naming the unfilled `?to_str` (`implicit-fit:no-fill`); that includes an
     optional (`T?`), which is not dispatched over its `None`. An anonymous
     union (`Int | Str`), which cannot have a `to_str` of its own
-    [op-unique-shape], prints arm by arm, its `?to_str` filled by the
-    dispatch [call-union-arms] as `"${u}"` is [interp-to-str]; a named union
-    prints through the `to_str` it declares.
+    [op-unique-shape], prints arm by arm where the call is carved
+    (`println(u) over *` [call-over]) and where it is interpolated
+    (`"${u}"` [interp-to-str]); `println(u)` itself is the refusal of
+    [union-refusal]. A named union prints through the `to_str` it declares.
     No `to_str` is ever ambiguous here, since a
     type's `to_str` lives in its own file [op-unique-shape]. `println` named as
     a value is two functions: a position with a fn type selects one, and an

@@ -4309,7 +4309,7 @@ fn references_and_highlights_find_every_use() {
     assert_eq!(highlights.len(), 3, "the import and the two calls in this file: {highlights:?}");
 }
 
-// [call-union-arms] [lsp-references] A `?.` link whose function takes the
+// [union-refusal] [lsp-references] A `?.` link whose function takes the
 // kept arms whole is one site: a struct named in its arguments is found
 // there once.
 #[test]

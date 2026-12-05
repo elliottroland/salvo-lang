@@ -1,4 +1,4 @@
-// [call-union-arms] [op-safe-nav] [when-lowered] A `?.` link whose function
+// [union-refusal] [op-safe-nav] [when-lowered] A `?.` link whose function
 // takes the kept arms' union whole is one call on the narrowed union, the
 // result joined with `None` and the last arm passed through, the same on both
 // backends. A function that only has an overload per arm is refused (see

@@ -396,11 +396,12 @@ the join of the arms' results. The refusal of `f(u)` names `over`, so the way ou
   first argument (the receiver of a dot call, which may be any expression, like `make().f()`), or a
   variable (or a field of one) after arguments that are variables, fields or number, `Bool` and `Char`
   literals. `f(next(), u) over *` is refused rather than reading `u` before `next()` runs.
-- **Implicits are filled arm by arm**, since an implicit is the call written as a lambda: with no `show`
-  over `A | B`, `?show: (A | B) -> Str` is filled with `(x) -> when x { is A { show(x) } is B { show(x)
-  } }` ([Implicit parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)). An interpolated
-  union is the call `to_str(u)` written for you, so `"${u}"` runs the `to_str` of each arm, while an
-  explicit `to_str(u)` needs `over *`. A function value written by name (`apply(u, show)`) is found by
+- **Implicits are carved with the call**: with no `show` over `A | B`, `label(u)` cannot fill
+  `?show: (A | B) -> Str`, and `label(u) over *` fills it once per arm (`println(u) over *` likewise). An interpolated
+  union is the call `to_str(u)` written for you, so `"${u}"` runs the `to_str` of each arm, and fills what
+  the part needs below it the same way ([Implicit
+  parameters](Implicit-Parameters.md#how-a-call-resolves-an-implicit)), while an explicit `to_str(u)`
+  needs `over *`. A function value written by name (`apply(u, show)`) is found by
   its type and is not carved; `apply(u, show over A | B)` is the carved form ([Passing a carved
   function](#passing-a-carved-function-f-over-p)).
 
