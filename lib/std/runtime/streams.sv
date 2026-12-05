@@ -674,3 +674,6 @@ export fn take_for_host(handle: Long) [] -> Mut InEntry => !handle {
     forget(handle)
     return e
 }
+
+type TakenIn = InEntry | Busy | Unknown
+type TakenOut = OutEntry | Busy | Unknown

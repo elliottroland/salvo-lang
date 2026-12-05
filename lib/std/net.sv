@@ -2155,3 +2155,5 @@ export handler MemTransport(me: NodeEndpoint, net: eff[MemNet]) for Transport {
 fn cut_key(a: NodeEndpoint, b: NodeEndpoint) [] -> Str => a, b {
     return "${to_str(a)}>${to_str(b)}"
 }
+
+type HandshakeReply = PeerHello | PeerGone | PeerIntro

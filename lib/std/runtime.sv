@@ -2236,3 +2236,6 @@ export fn waiter_pool(wid: Int) [] -> Int => wid {
 export fn spawn_inert() [] -> Int {
     return spawn_body(0, 0, body_of((kind, slot, value) -> drop_dyn(value)))
 }
+
+type Enqueued = Sent | Dead | Full | Remote
+type PoolWork = RunActor | RunTask | Retire
