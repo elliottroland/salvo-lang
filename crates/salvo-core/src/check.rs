@@ -581,9 +581,9 @@ impl CoerceSite {
 
     /// [union-collapse] Whether the value's target type is written for it
     /// (an annotated `let`, a declared return type, a field, a default, a
-    /// local with a written type): where a union may collapse.
+    /// local with a written type, a re-typing): where a union may collapse.
     fn writes_target(self) -> bool {
-        matches!(self, CoerceSite::AnnotatedLet | CoerceSite::Return | CoerceSite::Field | CoerceSite::Default | CoerceSite::TypedLocal)
+        matches!(self, CoerceSite::AnnotatedLet | CoerceSite::Return | CoerceSite::Field | CoerceSite::Default | CoerceSite::TypedLocal | CoerceSite::Retype)
     }
 
     fn name(self) -> &'static str {
@@ -5160,6 +5160,10 @@ struct Checker<'p, 'r> {
     /// value, read and never consumed by the coercion. A dispatch's copies
     /// of a node take the node's entry.
     site_of: HashMap<Key, CoerceSite>,
+    /// [qual-retype] The bare re-typings (`x ::`) checked where a call's
+    /// arguments are typed before its pairing is chosen: converted at the
+    /// selected pairing, against its parameter.
+    retype_args: HashSet<Key>,
     /// [ir-coerce] The position the arguments a selection types are at:
     /// `Argument`, or `SendPayload` while a send's member is selected.
     arg_site: CoerceSite,
@@ -5641,6 +5645,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             nav_site: None,
             no_dispatch: HashSet::new(),
             site_of: HashMap::new(),
+            retype_args: HashSet::new(),
             arg_site: CoerceSite::Argument,
             link_keys: HashMap::new(),
             ut_interp: 0,
@@ -32037,10 +32042,67 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [qual-retype] `e :: -Ok`: the subject re-typed, for this use only. A `Mut`
     /// it drops — from the subject's type, or from its storage where an
     /// earlier re-typing left the type without it — is a conversion here
-    /// [str-drop-mut].
-    fn check_retype_expr(&mut self, subject: &'p Expr, retype: &'p Retype, span: Span) -> Ty {
+    /// [str-drop-mut]. A written type (`e :: Ok Int | Err Str`, or a keep
+    /// list that is not one) converts the subject to it; the bare form (`e
+    /// ::`) converts it to `expected`, and is typed as the subject so a call
+    /// ranks it by the subject's own type and converts it at the selected
+    /// pairing.
+    fn check_retype_expr(&mut self, subject: &'p Expr, retype: &'p Retype, span: Span, expected: Option<&Ty>) -> Ty {
+        let key = self.key(span);
+        let bare = matches!(retype.kind, RetypeKind::Expected);
+        if bare && matches!(self.site_of.get(&key), Some(CoerceSite::Argument | CoerceSite::HandlerConstruction | CoerceSite::SendPayload)) {
+            self.retype_args.insert(key);
+        }
         self.note_site(span, CoerceSite::Retype);
+        if bare {
+            let ty = self.check_expr(subject, None);
+            if ty.is_unknown() || matches!(ty, Ty::Never) {
+                return ty;
+            }
+            return match expected {
+                Some(target) if !self.retype_converts(span, &ty, target) => Ty::Unknown,
+                Some(_) => ty,
+                None if self.retype_args.contains(&key) => ty,
+                None => {
+                    self.error(span, messages::qual_retype_no_expected());
+                    ty
+                }
+            };
+        }
         let ty = self.check_expr(subject, None);
+        let target = match &retype.kind {
+            RetypeKind::To(written) => {
+                // [type-unknown-lenient] A type that names something wrong
+                // is reported once, and converts nothing.
+                let mark = self.out.errors.len();
+                self.validate_type(written);
+                let target = self.lower_type(written);
+                Some(if self.out.errors[mark..].iter().any(|d| d.is_error()) { Ty::Unknown } else { target })
+            }
+            RetypeKind::Keep(refs) if !ty.is_unknown() => self.retype_written_type(&ty, refs),
+            _ => None,
+        };
+        if let Some(target) = target {
+            if ty.is_unknown() || matches!(ty, Ty::Never) || target.is_unknown() {
+                return target;
+            }
+            if !self.retype_converts(span, &ty, &target) {
+                return Ty::Unknown;
+            }
+            // The conversion is the subject's: the node reads as the written
+            // type from there on.
+            let at = subject.span();
+            let repr = self.repr_of(subject, &ty);
+            let before = self.out.converts.remove(&self.key(at));
+            self.maybe_coerce(at, &ty, &repr, &target, CoerceSite::Retype);
+            if let Some(mut before) = before {
+                if let Some(after) = self.out.converts.remove(&self.key(at)) {
+                    before.steps.extend(after.steps);
+                }
+                self.out.converts.insert(self.key(at), before);
+            }
+            return target;
+        }
         let stored = self.repr_of(subject, &ty);
         let Some((logical, _)) = self.retype_of(&ty, retype) else {
             return if ty.is_unknown() { Ty::Unknown } else { ty };
@@ -32055,6 +32117,92 @@ impl<'p, 'r> Checker<'p, 'r> {
         logical
     }
 
+    /// [qual-retype] The type a keep list writes when it is not a keep list:
+    /// it names a base that is not the value's own (any base, on a union),
+    /// so it is a written type the value converts to. `None` for a keep
+    /// list, and for one naming something that resolves to nothing (reported).
+    fn retype_written_type(&mut self, ty: &Ty, refs: &'p [TypeRef]) -> Option<Ty> {
+        // The keep list's check, or the written type's lowering, reports
+        // what is wrong with the names: one mistake, one diagnostic.
+        let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+        let pat = self.parse_check(refs, Some(ty));
+        self.out.errors.truncate(mark);
+        self.refusals.truncate(refused);
+        let base = pat.base.filter(|_| !pat.unresolved)?;
+        let own = match ty {
+            Ty::Union(_) => false,
+            other => retype_base_fits(&base, other),
+        };
+        if own {
+            return None;
+        }
+        let (last, quals) = refs.split_last()?;
+        let written = ast::Type::Named { qualifiers: quals.to_vec(), base: last.clone() };
+        let mark = self.out.errors.len();
+        self.validate_type(&written);
+        let target = self.lower_type(&written);
+        Some(if self.out.errors[mark..].iter().any(|d| d.is_error()) { Ty::Unknown } else { target })
+    }
+
+    /// [qual-retype] Whether a re-typing may convert a value of type `from`
+    /// to `to`: the same type; a union into one that has a home for each of
+    /// its arms (a widening, adding `None` included), or into a type each of
+    /// its arms fits (a collapse); a value into a type it fits (a union it
+    /// enters as an arm included). Refused, and reported: a bare type
+    /// variable (nothing says which type it is), a union of `Mut` or borrowed
+    /// arms (a place, which a conversion would copy), a container of other
+    /// element types (converted element by element with `map`), arms with
+    /// no home, and any other pair.
+    fn retype_converts(&mut self, span: Span, from: &Ty, to: &Ty) -> bool {
+        if from.is_unknown() || to.is_unknown() || matches!(from, Ty::Never) || from == to {
+            return true;
+        }
+        if !matches!(from, Ty::Union(_)) && is_subtype(from, to) {
+            return true;
+        }
+        if matches!(to.without_none().strip_quals(), Ty::Var(_)) {
+            self.error(span, messages::qual_retype_type_variable_target(to));
+            return false;
+        }
+        if matches!(from, Ty::Union(_))
+            && (Self::carries_mut(from) || from.is_proj() || crate::types::has_borrowed_arm(from) || from.value_arms().iter().any(|a| Self::carries_mut(a) || a.is_proj()))
+        {
+            self.error(span, messages::qual_retype_place_union(from));
+            return false;
+        }
+        if let Ty::Union(_) = from {
+            let homes: Vec<&Ty> = match to {
+                Ty::Union(_) => to.value_arms(),
+                other => vec![other],
+            };
+            let mut missing: Vec<String> = from
+                .value_arms()
+                .iter()
+                .filter(|a| !homes.iter().any(|h| is_subtype(a, h)))
+                .map(|a| format!("`{a}`"))
+                .collect();
+            if from.has_none_arm() && !to.has_none_arm() {
+                missing.push("`None`".to_string());
+            }
+            if missing.is_empty() {
+                return true;
+            }
+            self.error(span, messages::qual_retype_missing_arms(from, to, &missing.join(", ")));
+            return false;
+        }
+        let container = match (from.strip_quals(), to.strip_quals()) {
+            (Ty::Named { name: a, args: fa, .. }, Ty::Named { name: b, args: ta, .. }) => a == b && !fa.is_empty() && fa.len() == ta.len(),
+            (Ty::Tuple(a), Ty::Tuple(b)) => a.len() == b.len(),
+            _ => false,
+        };
+        if container {
+            self.error(span, messages::qual_retype_container(from, to));
+        } else {
+            self.error(span, messages::qual_retype_no_conversion(from, to));
+        }
+        false
+    }
+
     /// [qual-retype] `place ::= -Ok` (or `place = place :: -Ok`): the place reads
     /// re-typed for the rest of its flow — exactly as a call whose clause drops
     /// the qualifiers would leave it, lost at a join if lost on any path — and
@@ -32062,6 +32210,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// span for the IR, which rebinds the place where its binding does not
     /// already hold that view (a wrapper the re-typing peels).
     fn check_retype_stmt(&mut self, target: &'p Expr, retype: &'p Retype) {
+        // A statement writes nothing, so it cannot convert.
+        if matches!(retype.kind, RetypeKind::To(_) | RetypeKind::Expected) {
+            self.check_expr(target, None);
+            self.error(retype.span, messages::qual_retype_stmt_conversion());
+            return;
+        }
         let place = self.place_of(target).filter(|p| p.narrowable() && self.lookup(&p.root).is_some());
         let Some(place) = place else {
             self.check_expr(target, None);
@@ -33916,6 +34070,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// deriving it a second time from the flow state, which may have moved
     /// on since the read.
     fn repr_of(&self, expr: &Expr, logical: &Ty) -> Ty {
+        // [qual-retype] A bare re-typing is its subject, converted where it
+        // is used.
+        if let Expr::Retype { subject, retype, .. } = expr {
+            if matches!(retype.kind, RetypeKind::Expected) {
+                return self.repr_of(subject, logical);
+            }
+        }
         if !matches!(expr, Expr::Ident(_) | Expr::Field { .. } | Expr::TupleIndex { .. }) {
             return logical.clone();
         }
@@ -34420,7 +34581,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.is_info(expr);
                 Ty::named("Bool")
             }
-            Expr::Retype { subject, retype, span } => self.check_retype_expr(subject, retype, *span),
+            Expr::Retype { subject, retype, span } => self.check_retype_expr(subject, retype, *span, expected),
             // [when-lowered] Lowered to a `when` after parsing.
             Expr::SafeNav { span, .. } => {
                 self.error(*span, messages::op_safe_nav_not_lowered());
@@ -40155,6 +40316,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// that funnels through here (call arguments, returns, `let`
     /// annotations, struct fields, union arms, branch joins).
     fn maybe_coerce(&mut self, span: Span, logical: &Ty, repr: &Ty, expected: &Ty, site: CoerceSite) {
+        // [qual-retype] A bare re-typing among a call's arguments converts to
+        // the selected pairing's parameter.
+        if site == CoerceSite::Retype && self.retype_args.contains(&self.key(span)) && !self.retype_converts(span, logical, expected) {
+            return;
+        }
         self.coerce_repr(span, logical, repr, expected, site);
         if expected.is_unknown() || logical.is_unknown() {
             return;

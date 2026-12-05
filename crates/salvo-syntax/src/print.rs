@@ -3161,7 +3161,7 @@ impl<'n> Printer<'n> {
             }
             Stmt::Retype { target, retype, span } => {
                 self.expr(target, 1);
-                self.push(" ::= ");
+                self.push(" ::=");
                 self.retype(retype);
                 let e = self.at();
                 self.record(*span, s, e, s, e);
@@ -3208,6 +3208,10 @@ impl<'n> Printer<'n> {
     }
 
     fn retype(&mut self, r: &Retype) {
+        // [qual-retype] The bare form writes nothing after its `::`.
+        if !matches!(r.kind, RetypeKind::Expected) {
+            self.push(" ");
+        }
         let s = self.at();
         match &r.kind {
             RetypeKind::Drop(refs) => self.list(refs, " ", |p, q| {
@@ -3215,6 +3219,8 @@ impl<'n> Printer<'n> {
                 p.type_ref(q);
             }),
             RetypeKind::Keep(refs) => self.list(refs, " ", |p, q| p.type_ref(q)),
+            RetypeKind::To(ty) => self.ty(ty),
+            RetypeKind::Expected => {}
         }
         let e = self.at();
         self.record(r.span, s, e, s, e);
@@ -3664,7 +3670,7 @@ impl<'n> Printer<'n> {
             }
             Expr::Retype { subject, retype, .. } => {
                 self.expr(subject, 1);
-                self.push(" :: ");
+                self.push(" ::");
                 self.retype(retype);
             }
             Expr::SafeNav { base, access, .. } => {

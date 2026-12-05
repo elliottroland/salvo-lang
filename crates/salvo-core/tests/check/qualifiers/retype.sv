@@ -100,15 +100,23 @@ fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
     let _a = p :: -Surname
     //~ error[qual-retype:not-carried]
     let _b = p :: Surname
-    //~ error[qual-retype:base-mismatch]
+    // A base that is not the value's own is a written type, which the value
+    // must convert to…
+    //~ error[qual-retype:no-conversion]
     let _c = p :: Int
+    // …but a statement only re-types.
+    //~ error[qual-retype:base-mismatch]
+    p ::= Int
     // [qual-retype] On a union every value arm must carry what is dropped…
     let o = two()
     //~ error[qual-retype:arm-not-carried]
     let _d = o :: -Ok
-    // …and a base type names one arm, which a union is not.
-    //~ error[qual-retype:union-base]
+    // …and a base type names one arm, which a union is not: a conversion
+    // to it leaves the other arms with no home.
+    //~ error[qual-retype:missing-arms]
     let _e = o :: Ok Int
+    //~ error[qual-retype:union-base]
+    o ::= Ok Int
     // [qual-retype] The single exclusion list, shared with `Qual T <: T`.
     //~ error[qual-retype:cannot-remove]
     let _g = f :: -once

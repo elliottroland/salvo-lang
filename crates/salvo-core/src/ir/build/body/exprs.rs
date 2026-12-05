@@ -451,7 +451,11 @@ impl<'a, 'p> Lower<'a, 'p> {
             AExpr::Is { subject, binding, .. } => self.is_test(subject, binding.as_ref(), span),
             // [qual-retype] The subject's value, at the re-typed type: nothing
             // happens at run time but the `Mut` drop the checker recorded here,
-            // which `expr` applies around this node [ir-coerce].
+            // which `expr` applies around this node [ir-coerce]. A written
+            // type's conversion is the subject's, applied by `expr` before
+            // this node reads as the written type; the bare form is typed as
+            // its subject, and its conversion is recorded here, at its own
+            // span, against the type the position expects.
             AExpr::Retype { subject, .. } => {
                 let mut v = self.expr(subject);
                 let drops_mut = self.ctx.checked.converts.get(&self.key(span)).is_some_and(|c| matches!(c.steps.first(), Some(crate::check::ConvertStep::DropMut { .. })));

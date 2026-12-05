@@ -163,6 +163,56 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Convert with `::` to a written or the expected type (UNION_TAGS.md package 3; [qual-retype] [union-collapse] [ir-coerce])
+
+**What was built** (UNION_TAGS.md, approved by the user, package 3; decisions "a bare postfix `::` re-types to
+the expected type", "re-typing does not convert containers; qualifiers must be proven", 12b.1 "a written type
+after `::` is a conversion", and the orchestrator's call that `place = place :: L` folds into the statement only
+for a drop or keep list).
+
+- **AST**: `RetypeKind::To(Type)` (a written type of any other shape) and `RetypeKind::Expected` (the bare
+  form); `Retype::refs` is empty for both; the visitors walk `To`'s type, and `reach.rs` and the name binder
+  read it.
+- **Parser** (`parse_retype`, which now takes the `::`'s span): the bare form when the next token is on
+  another line (inside brackets too) or cannot start a list (`at_retype_list`: a `-` or `+`, a type name,
+  `once`, `linear`, `(`, a literal, `...`); a run of names that the type parser would read on (`|`, `?`
+  not starting `?:`/`?.`, `(`, `in`) is rolled back and read as a type, and anything else that starts a
+  type is read by `parse_type`. `place = place :: L` folds only for a drop or keep list.
+- **Checker** (`check_retype_expr` now takes the expected type): a written type, or a keep list that is not
+  one (`retype_written_type`: a base that is not the value's own, any base on a union), converts the
+  subject, checked by `retype_converts` and recorded at the **subject's** span with the site `re-typing`
+  (chained after anything already there), so the node reads as the written type; the bare form is typed as
+  its subject, is checked against the expected type there, and where it is a call argument
+  (`retype_args`, noted when the argument paths name the node) converts at the selected pairing, where
+  `maybe_coerce` checks it. `CoerceSite::Retype` is a written target, so every re-typing collapses (a drop
+  list's union into an annotated `let` included, which before reached the `let` as the re-typing's site
+  and did not convert). A written type is validated, and one that names something wrong converts
+  nothing; a keep list's names are checked once (the probe for a written type discards its own
+  reports). `repr_of`
+  sees through a bare re-typing. `check_retype_stmt` refuses `::=` with a written type or nothing.
+- **New ids** with their rule text in `[qual-retype]`: `:no-expected`, `:type-variable-target`,
+  `:missing-arms`, `:container`, `:place-union` (a union with a `Mut` or borrowed arm), `:no-conversion`,
+  `:stmt-conversion`.
+- **IR**: unchanged in shape. A written type's conversion is the subject's, so `expr(subject)` applies it
+  before the `Retype` node takes the written type; the bare form's node already has its subject's type, and
+  its conversion is at its own span. exprs.rs's comment says so.
+- **Tests**: `check/conversions/retype_expected.sv` (widening at a typed `let`, an argument, a typed local
+  and a return; a written union; collapses; a value entering a union; overloads ranked by the subject;
+  `eq<T>(a: T?, b: T?)`; one case per id; `xs :: NonEmpty List<Int>` is `not-carried`),
+  `run/unions/retype_expected.sv` (both backends; a drop list collapsing at an annotated `let`), four cases in `retype_colons.rs` (the bare form, `-`/`+`
+  against an operator, written types and their printing, assignments that stay assignments), the canonical
+  print fixture `retype_forms`. `qualifiers/retype.sv`: `p :: Int` and `o :: Ok Int` are now conversions
+  (`no-conversion`, `missing-arms`); `base-mismatch` and `union-base` stay for the statement form.
+
+**What fell out of building it.** The parser cannot tell a keep list from a written type of names
+(`Str` on a union), so `s = s :: Str` still folds into the statement and reports `qual-retype:union-base`
+(ROADMAP 6.5). A typed local assigned with a widening reads as the value written afterwards, as any
+assignment does (`_l = r ::` leaves `_l` at `Ok Int | Err Str`). `x :: NonEmpty List` without type
+arguments is `qual-value-arg:type-arg-count` as before (the base is lowered by `parse_check`).
+
+**Measured**: a warm `cargo nextest run --no-fail-fast`, 877/877 in 217s (234s wall, after the second review's
+fixes; 236s before them); generated Kotlin and Rust unchanged (no golden moved); `.rcgu.o` count 2838 after it.
+
 ### 2026-12-05 — Spell re-typing with `::` and `::=` (UNION_TAGS.md package 2; [qual-retype] [col-pairs] [call-over] [type-assert])
 
 **What was built** (UNION_TAGS.md, approved by the user, package 2; decisions "re-typing is `e :: List` and
@@ -59889,7 +59939,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 873 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 877 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

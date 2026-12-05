@@ -5843,8 +5843,8 @@ impl<'s> Parser<'s> {
                 // [qual-retype] `place ::= -Ok`: the place re-typed for the
                 // rest of its flow.
                 if self.at(&TokenKind::ColonColonEq) && self.same_line() {
-                    self.bump();
-                    let retype = self.parse_retype()?;
+                    let op = self.bump().span;
+                    let retype = self.parse_retype(op)?;
                     let span = expr.span().to(retype.span);
                     return Some(Stmt::Retype { target: expr, retype, span });
                 }
@@ -5855,8 +5855,10 @@ impl<'s> Parser<'s> {
                     // [qual-retype] `place = place :: -Ok` is the same
                     // statement as `place ::= -Ok`: a re-typing, not a write
                     // (user decision 2026-10-30).
+                    // A written type or the bare form converts, and stays
+                    // an assignment.
                     if let Expr::Retype { subject, retype, .. } = &value {
-                        if same_place(&expr, subject) {
+                        if same_place(&expr, subject) && matches!(retype.kind, RetypeKind::Drop(_) | RetypeKind::Keep(_)) {
                             return Some(Stmt::Retype { target: expr, retype: retype.clone(), span });
                         }
                     }
@@ -6740,8 +6742,8 @@ impl<'s> Parser<'s> {
         // [qual-retype] `e :: -Ok`, `e :: NonEmpty List`: the loosest-binding
         // postfix, so `(x :: -Ok) is Int` needs its parentheses.
         if self.at(&TokenKind::ColonColon) && self.same_line() {
-            self.bump();
-            let retype = self.parse_retype()?;
+            let op = self.bump().span;
+            let retype = self.parse_retype(op)?;
             let span = e.span().to(retype.span);
             return Some(Expr::Retype { subject: Box::new(e), retype, span });
         }
@@ -6851,11 +6853,11 @@ impl<'s> Parser<'s> {
         if self.same_line() && (elvis || self.at(&TokenKind::ColonColon)) {
             let prev = self.tokens[self.pos - 1].clone();
             self.error(messages::call_over_trailing(), if elvis { prev.span } else { self.peek().span });
-            self.bump(); // `:` or `::`
+            let op = self.bump().span; // `:` or `::`
             if elvis {
                 self.parse_expr()?;
             } else {
-                self.parse_retype()?;
+                self.parse_retype(op)?;
             }
             return Some(expr);
         }
@@ -6999,12 +7001,29 @@ impl<'s> Parser<'s> {
         self.parse_type().map(OverPart::Type)
     }
 
-    /// [qual-retype] The list after a re-typing's `::` or `::=`: `-A -B` (drop
-    /// these) or `A B` (keep only these), the latter optionally ending in the
-    /// value's base type. The deduction clause's list [deduce-syntax], less
-    /// what has no meaning on a value: `+Q` (a re-establishment this file
-    /// cannot vouch for), `None` and `Never`.
-    fn parse_retype(&mut self) -> Option<Retype> {
+    /// [qual-retype] What follows a re-typing's `::` or `::=` (at `op`):
+    /// `-A -B` (drop these) or `A B` (keep only these, optionally ending in a
+    /// base type), the deduction clause's list [deduce-syntax] less what has
+    /// no meaning on a value (`+Q`, a re-establishment this file cannot vouch
+    /// for, `None` and `Never`); a written type of any other shape, read by
+    /// the type parser on the same line (`x :: Ok Int | Err Str`); or nothing,
+    /// the bare form, when the next token is on another line or cannot start
+    /// a list (`f(x ::)`, `f(x ::, y)`, `read() ::` at a line end). A `-` or
+    /// `+` always starts a list.
+    fn parse_retype(&mut self, op: Span) -> Option<Retype> {
+        // On another line, inside brackets too: `f(x ::` never reads the
+        // next line's `Foo(..)`.
+        if self.peek().newline_before || !self.at_retype_list() {
+            return Some(Retype { kind: RetypeKind::Expected, span: op });
+        }
+        let negative_literal = self.at(&TokenKind::Minus) && matches!(self.peek_at(1).kind, TokenKind::Int { .. } | TokenKind::Float { .. });
+        let names_first = matches!(self.kind(), TokenKind::Minus | TokenKind::Plus | TokenKind::KwOnce | TokenKind::KwLinear) || self.at_type_name();
+        if negative_literal || !names_first {
+            let ty = self.parse_type()?;
+            let span = ty.span();
+            return Some(Retype { kind: RetypeKind::To(ty), span });
+        }
+        let snap = self.snapshot();
         let start = self.peek().span;
         let mut end = start;
         let mut keep: Vec<TypeRef> = Vec::new();
@@ -7047,6 +7066,17 @@ impl<'s> Parser<'s> {
             self.error(messages::qual_retype_missing_qualifiers(), span);
             return None;
         }
+        // A run of names that the type parser reads on (`Ok Int | Err Str`,
+        // `None | Int`, `Int?`, `Ok (A | B)`, `T in xs`) is a written type.
+        let reads_on = self.same_line()
+            && (matches!(self.kind(), TokenKind::Pipe | TokenKind::LParen | TokenKind::KwIn)
+                || self.at(&TokenKind::Question) && !matches!(self.peek_at(1).kind, TokenKind::Colon | TokenKind::Dot));
+        if drop.is_empty() && reads_on {
+            self.rollback(snap);
+            let ty = self.parse_type()?;
+            let span = ty.span();
+            return Some(Retype { kind: RetypeKind::To(ty), span });
+        }
         for r in keep.iter().chain(&drop) {
             if r.args.is_empty() && (r.name.name == "None" || r.name.name == "Never") {
                 self.error(messages::qual_retype_none_or_never(&r.name.name), r.span);
@@ -7062,6 +7092,28 @@ impl<'s> Parser<'s> {
             }
         };
         Some(Retype { kind, span })
+    }
+
+    /// [qual-retype] Whether the token after a re-typing's `::` starts its
+    /// list or written type: a `-` or `+`, a type name, `once`, `linear`, a
+    /// bracket, a literal type or a spread. Anything else (`)`, `,`, `]`,
+    /// `}`, an operator, the end of input) leaves the bare form.
+    fn at_retype_list(&self) -> bool {
+        self.at_type_name()
+            || matches!(
+                self.kind(),
+                TokenKind::Minus
+                    | TokenKind::Plus
+                    | TokenKind::KwOnce
+                    | TokenKind::KwLinear
+                    | TokenKind::LParen
+                    | TokenKind::Str(_)
+                    | TokenKind::Int { .. }
+                    | TokenKind::Float { .. }
+                    | TokenKind::KwTrue
+                    | TokenKind::KwFalse
+                    | TokenKind::Ellipsis
+            )
     }
 
     /// [type-assert] The rest of `type!(place: T)`, after its `(`: the place
@@ -8825,11 +8877,11 @@ impl<'s> Parser<'s> {
                         if matches!(cond, Expr::Over { .. } | Expr::OverFn { .. }) {
                             let colon = self.bump().span;
                             self.error(messages::call_over_trailing(), colon);
-                            self.parse_retype()?;
+                            self.parse_retype(colon)?;
                             cond
                         } else {
-                            self.bump();
-                            let retype = self.parse_retype()?;
+                            let colon = self.bump().span;
+                            let retype = self.parse_retype(colon)?;
                             let span = cond.span().to(retype.span);
                             Expr::Retype { subject: Box::new(cond), retype, span }
                         }

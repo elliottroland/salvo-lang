@@ -181,3 +181,77 @@ fn deduction_clauses_and_refinements_keep_their_colon() {
     let (_, diagnostics) = salvo_syntax::parse_module(source);
     assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
 }
+
+fn retype_kind(e: &Expr) -> &RetypeKind {
+    let Expr::Retype { retype, .. } = e else { panic!("not a re-typing: {e:?}") };
+    &retype.kind
+}
+
+#[test]
+fn the_bare_form_ends_where_no_list_starts() {
+    // [qual-retype] Before `)`, `,`, an operator or the end of the line.
+    let e = value("    f(x ::)");
+    let args = call_args(&e);
+    assert_eq!(args.len(), 1);
+    assert!(matches!(retype_kind(&args[0]), RetypeKind::Expected));
+    let e = value("    f(x ::, y)");
+    let args = call_args(&e);
+    assert_eq!(args.len(), 2);
+    assert!(matches!(retype_kind(&args[0]), RetypeKind::Expected));
+    assert!(matches!(retype_kind(&value("    let n: Int = read() ::")), RetypeKind::Expected));
+    // At a line end it never reads the next line, inside brackets too.
+    let (stmts, errs) = parse("    let n: Int = read() ::\n    Foo(1)");
+    assert!(errs.is_empty(), "{errs:?}");
+    assert_eq!(stmts.len(), 2);
+    let (_, errs) = parse("    f(x ::\n        Foo(1))");
+    assert_eq!(errs.first(), Some(&"syntax-expected:token"));
+}
+
+#[test]
+fn a_minus_or_plus_starts_a_list_and_an_operator_does_not() {
+    assert_eq!(dropped(&value("    let a = x :: -Ok")).1, ["Ok"]);
+    assert_eq!(errors("    let a = x :: +Ok"), ["qual-retype:reapply"]);
+    // An operator after `::` leaves the bare form, which ends the
+    // expression: the loosest operator takes no operand to its right.
+    let (stmts, errs) = parse("    let a = x :: == y");
+    assert_eq!(errs, ["syntax-expected:expression"]);
+    assert!(matches!(&stmts[..], [Stmt::Let { value, .. }, ..] if matches!(retype_kind(value), RetypeKind::Expected)));
+    let (stmts, errs) = parse("    let a = x :: * 2");
+    assert_eq!(errs, ["syntax-expected:expression"]);
+    assert!(matches!(&stmts[..], [Stmt::Let { value, .. }, ..] if matches!(retype_kind(value), RetypeKind::Expected)));
+}
+
+#[test]
+fn a_written_type_of_any_shape_follows_the_colons() {
+    for (body, shown) in [
+        ("    let a = x :: Ok Int | Err Str | Timeout", "x :: Ok Int | Err Str | Timeout"),
+        ("    let a = x :: Int?", "x :: Int?"),
+        ("    let a = x :: Ok (A | B)", "x :: Ok (A | B)"),
+        ("    let a = x :: \"a\" | \"b\"", "x :: \"a\" | \"b\""),
+        ("    let a = x :: -1 | 2", "x :: -1 | 2"),
+        ("    let a = x :: (Int, Str)", "x :: (Int, Str)"),
+        ("    let a = x :: None | Int", "x :: None | Int"),
+    ] {
+        let e = value(body);
+        assert!(matches!(retype_kind(&e), RetypeKind::To(_)), "{body}: {e:?}");
+        assert_eq!(salvo_syntax::print::expr_text(&e), shown);
+    }
+    // A run of names is a keep list, which the checker may read as a
+    // written type.
+    assert!(matches!(retype_kind(&value("    let a = x :: Positive Int")), RetypeKind::Keep(refs) if refs.len() == 2));
+    // The union reads on: a pipeline after one needs brackets.
+    let e = value("    let a = x :: Int | f");
+    assert!(matches!(retype_kind(&e), RetypeKind::To(_)));
+    assert_eq!(salvo_syntax::print::expr_text(&value("    f(x ::)")), "f(x ::)");
+}
+
+#[test]
+fn a_conversion_assigned_back_stays_an_assignment() {
+    // Only a drop or keep list folds into the statement.
+    assert!(matches!(stmt("    p = p :: A | B"), Stmt::Assign { .. }));
+    assert!(matches!(stmt("    p = p ::"), Stmt::Assign { .. }));
+    let Stmt::Retype { retype, .. } = stmt("    p ::=") else { panic!() };
+    assert!(matches!(retype.kind, RetypeKind::Expected));
+    let Stmt::Retype { retype, .. } = stmt("    p ::= A | B") else { panic!() };
+    assert!(matches!(retype.kind, RetypeKind::To(_)));
+}

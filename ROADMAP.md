@@ -942,7 +942,8 @@ A **collapse** is a conversion of a union that sends two of its arms into one ar
   return against its written or expected return type), a field of a written type (a struct literal's
   field, an assignment to a typed field), a default, and a re-typing (6.5). A branch value (`if`,
   `when`, `?:`) under such a type collapses **at the join**: the join is computed as today and then
-  converted. **Built** except the re-typing (UNION_TAGS.md package 1b, `[union-collapse]`; whether a
+  converted. **Built**, the re-typing included (UNION_TAGS.md packages 1b and 3, `[union-collapse]`,
+  `[qual-retype]`; whether a
   local whose type was inferred from its first value counts as written is a **DECISION**, §0cf).
 - **Never at a call** (an argument against a parameter, `throw`'s included): the call is dispatched
   over the arms instead (section 7). A single value still drops its qualifiers into a parameter (`Err
@@ -968,13 +969,23 @@ failure ROADMAP §0cf records), and at a kept parameter whose root reaches the r
 
 ###### 6.5 Re-typing
 
-`::=` re-types a local (`[qual-retype]`) and `e :: T` re-types an expression; the type after `::` is read
-to the end of its line, a union included (`e :: Int | Str`). Both may collapse (6.3) and reorder: `s = s ::
-Shape` re-types `s: "a" | Int` to the named union `Shape`; `takes(r :: Int)` collapses `r: Ok Int | Err
-Int` instead of dispatching. A later write to a collapsed local is at its new type. A re-typing that collapses or
-reorders a `Mut` or borrowed union is refused (a place cannot be re-wrapped). This retires
-`qual-retype:union-base`, `:arms-merge` and `:base-mismatch` for values, and amends `[qual-retype]`'s
-"at run time: nothing".
+**Built** (UNION_TAGS.md package 3, `[qual-retype]`): `e :: T` with a written type of any shape, and the
+bare `e ::` to the expected type, convert (widen, collapse, reorder, enter a union); `takes(r :: Int)`
+collapses; a `Mut` or borrowed union, a container, arms with no home and a bare type variable are
+refused; `::=` converts nothing (`qual-retype:stmt-conversion`). What is left:
+- **`s = s :: Shape` written back to the same local.** The parser folds `place = place :: L` into the
+  statement `place ::= L` when `L` is a run of names, before anything knows whether the names are a keep
+  list or a written type (`s = s :: Str` on `s: NonEmpty Str | Str` is `qual-retype:union-base`, not
+  an assignment of the collapsed value). Telling them apart needs the checker to decide the fold (a
+  statement that keeps its value, or a fold done after resolution). A later write to a collapsed local
+  is at its new type: not built.
+- **`::` is not required yet**: what it converts converts implicitly too (package 4a).
+- `qual-retype:union-base`, `:base-mismatch` and `:arms-merge` remain for the statement form.
+- **Open defect (found by package 3):** a keep list's base written without its type arguments is
+  refused, though `[qual-retype]` allows it: `xs :: List` (or `xs ::= NonEmpty List`) on an `xs:
+  List<Int>` reports `qual-value-arg:type-arg-count`, from `parse_check`'s `lower_base_ref`. No program
+  in the repository writes it; `check/conversions/retype_expected.sv` pins it. Fix: lower a re-typing's
+  base with the value's own arguments when none are written.
 
 ###### 6.6 Binding type variables
 

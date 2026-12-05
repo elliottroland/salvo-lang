@@ -493,6 +493,16 @@ fn fn_names<'p>(f: &'p FnDecl, used: &mut HashSet<&'p str>) {
     }
 }
 
+/// [qual-retype] The names a re-typing's list or written type uses.
+fn retype_names<'p>(retype: &'p salvo_syntax::ast::Retype, used: &mut HashSet<&'p str>) {
+    if let salvo_syntax::ast::RetypeKind::To(ty) = &retype.kind {
+        type_names(ty, used);
+    }
+    for q in retype.refs() {
+        type_ref_names(q, used);
+    }
+}
+
 pub(crate) fn type_names<'p>(ty: &'p Type, used: &mut HashSet<&'p str>) {
     match ty {
         Type::Literal { .. } => {}
@@ -561,9 +571,7 @@ fn block_names<'p>(block: &'p Block, used: &mut HashSet<&'p str>) {
             }
             Stmt::Retype { target, retype, .. } => {
                 expr_names(target, used);
-                for q in retype.refs() {
-                    type_ref_names(q, used);
-                }
+                retype_names(retype, used);
             }
             Stmt::Use { handler, .. } => expr_names(handler, used),
             Stmt::Alias(a) => {
@@ -708,9 +716,7 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
         // [qual-retype] The names are type references.
         Expr::Retype { subject, retype, .. } => {
             expr_names(subject, used);
-            for q in retype.refs() {
-                type_ref_names(q, used);
-            }
+            retype_names(retype, used);
         }
         Expr::Field { base, .. } | Expr::TupleIndex { base, .. } => {
             expr_names(base, used)

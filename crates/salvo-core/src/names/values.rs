@@ -676,6 +676,9 @@ impl<'b, 'p> Binder<'b, 'p> {
             }
             Stmt::Retype { target, retype, .. } => {
                 self.expr(target);
+                if let salvo_syntax::ast::RetypeKind::To(ty) = &retype.kind {
+                    self.type_values(ty);
+                }
                 for r in retype.refs() {
                     self.ref_values(r);
                 }
@@ -871,6 +874,9 @@ impl<'b, 'p> Binder<'b, 'p> {
             // [qual-retype] Its names are qualifiers and a base type.
             Expr::Retype { subject, retype, .. } => {
                 self.expr(subject);
+                if let salvo_syntax::ast::RetypeKind::To(ty) = &retype.kind {
+                    self.type_values(ty);
+                }
                 for r in retype.refs() {
                     self.ref_values(r);
                 }

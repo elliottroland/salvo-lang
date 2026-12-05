@@ -1,8 +1,8 @@
 # Unions
 
 > The sections marked *(new)* describe design that is decided but not built yet: which unions fit
-> where, re-typing a union and what cannot be converted, promotion at a call, two bare type variables,
-> and tags that never meet.
+> where, `::` being required to widen or narrow a union, the last limits on conversion, promotion at a
+> call, two bare type variables, and tags that never meet.
 > Everything else on this page is built.
 
 ## Overview
@@ -254,14 +254,39 @@ run per arm, so a collapse there is an error.
 **A union inside a type argument is not converted**: a `List<Ok Int | Err Int>` is no `List<Int>`;
 `map` makes one.
 
-*(new)* **Re-typing** with `::` converts explicitly, collapsing or reordering: `s = s :: Str` makes a
-`s: NonEmpty Str | Str` a `Str`, and `takes(read() :: Int)` collapses before the call. The type after
-`::` is read to the end of its line, a union included: `e :: Int | Str`. A later write to a re-typed
-local is at its new type.
+**Re-typing** with `::` converts explicitly, collapsing, widening or reordering. A type written after
+`::` is the target: `let t = s :: Str` makes an `s: NonEmpty Str | Str` a `Str`, `takes(read() :: Int)`
+collapses before the call, and `e :: Ok Int | Err Str | Timeout` widens. The type is read to the end
+of its line, a union included, so a pipeline after one needs parentheses (`(e :: Int | Str) |> f(_)`).
+The bare form, `::` with nothing after it, converts to the type the position expects:
 
-*(new)* **What cannot be converted:** a place (a `Mut` or borrowed union, or what a locator answers),
-since a place cannot change shape, and an arm of a [linear](Linear-Types.md) or non-copyable type at a
-parameter the function keeps. Each is an error saying which.
+```salvo
+fn read() -> Ok Int | Err Str { … }
+fn report(r: Ok Int | Err Str | Timeout) -> None { … }
+
+report(read() ::)                       // widens into the parameter's union
+let n: Int = count() ::                 // collapses, with `count() -> Ok Int | Err Int`
+return read() ::                        // into the declared return type
+```
+
+A bare `::` argument picks its overload by the value's own type, and converts to the parameter of the
+one chosen: with `f(A | B)` and `f(A | B | C)`, `f(x ::)` reaches the first for an `x: A | B`. Where
+nothing says which type is expected (`let v = x ::`) it is an error, and so is a target that is a bare
+type variable (`T?` in a function generic over `T`), which says nothing of its arms, unless the value
+already fits it (an `x: T` into `T?`). Every arm of the
+value needs a home in the target, and an error names the arms that have none. Qualifiers are never
+added: `xs :: NonEmpty List<Int>` on a plain `List<Int>` keeps a qualifier the value does not carry,
+an error rather than a conversion (test with `is NonEmpty`). `::=` converts nothing: `place ::= Int |
+Str` is an error, and `place = place :: Int | Str` assigns the converted value. Today a written type
+is needed nowhere: what `::` converts converts implicitly too. *(new)* Widening or narrowing a union
+at a call argument or an assignment to a local will need it.
+
+**What cannot be converted:** a place (a `Mut` or borrowed union), since a place cannot change shape;
+a container whose elements would convert (`List<Ok Int | Err Str>` into `List<Ok Int | Err Str |
+Timeout>`), which `map` converts element by element; and a value into a type it has no conversion to
+(`3 :: Str`). Each is an error saying which. *(new)* What a locator answers, an arm of a
+[linear](Linear-Types.md) or non-copyable type at a parameter the function keeps, and `s = s :: Str`
+written back to the same local (today the statement form reads its list as qualifiers to keep).
 
 ## Calling a function with a union
 

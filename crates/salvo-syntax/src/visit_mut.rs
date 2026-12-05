@@ -108,7 +108,7 @@ pub fn walk_field_decl<V: MutVisitor>(v: &mut V, f: &mut FieldDecl) {
     }
 }
 
-/// [qual-retype] The type refs a re-typing names.
+/// [qual-retype] The type refs or the type a re-typing names.
 pub fn walk_retype<V: MutVisitor>(v: &mut V, r: &mut Retype) {
     v.visit_span(&mut r.span);
     match &mut r.kind {
@@ -117,6 +117,8 @@ pub fn walk_retype<V: MutVisitor>(v: &mut V, r: &mut Retype) {
                 walk_type_ref(v, q);
             }
         }
+        RetypeKind::To(ty) => walk_type(v, ty),
+        RetypeKind::Expected => {}
     }
 }
 

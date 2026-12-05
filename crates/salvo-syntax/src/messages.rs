@@ -5542,14 +5542,47 @@ messages! {
     );
     /// A re-typing naming a base type on a union.
     qual_retype_union_base = "qual-retype:union-base" (ty: &dyn std::fmt::Display) => format!(
-        "`{ty}` is a union, so a re-typing of it names qualifiers only: they are dropped \
-         from (or kept on) every arm"
+        "`{ty}` is a union, so `::=` names qualifiers only: they are dropped from (or kept \
+         on) every arm; to convert it, bind the converted value (`let v = x :: T`)"
     );
     /// A re-typing that would merge two arms of a union.
     qual_retype_arms_merge = "qual-retype:arms-merge" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "dropping these qualifiers from `{from}` would merge its arms into `{to}`, which is a \
          different value at run time: narrow it first, or bind the arm you want"
     );
+    /// A bare re-typing (`x ::`) where nothing says which type is expected.
+    qual_retype_no_expected = "qual-retype:no-expected" () =>
+        "nothing here says which type `::` converts to: write the type (`x :: Int | Str`), or \
+         use the bare `x ::` where a type is expected (an argument, a typed `let`, a return)";
+    /// A re-typing to a bare type variable.
+    qual_retype_type_variable_target = "qual-retype:type-variable-target" (to: &dyn std::fmt::Display) => format!(
+        "`::` cannot convert to `{to}`: a type variable says nothing of the arms it holds; \
+         write the type it is here"
+    );
+    /// A re-typing that leaves arms of the value with no home in the target.
+    qual_retype_missing_arms = "qual-retype:missing-arms" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, arms: &dyn std::fmt::Display) => format!(
+        "`{from}` cannot be converted to `{to}`: {arms} would have no arm to enter; narrow the \
+         value first (`if x !is ... {{ ... }}`) or add the arms"
+    );
+    /// A re-typing of a container to other element types.
+    qual_retype_container = "qual-retype:container" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "`::` does not convert a container: `{from}` to `{to}` converts each element, which \
+         `map` does (`xs.map((x) -> x :: T)`, with the element type written)"
+    );
+    /// A re-typing of a union of places.
+    qual_retype_place_union = "qual-retype:place-union" (from: &dyn std::fmt::Display) => format!(
+        "`{from}` holds `Mut` or borrowed arms, which a conversion would copy: narrow it to \
+         one arm first"
+    );
+    /// A re-typing to a type the value has no conversion to.
+    qual_retype_no_conversion = "qual-retype:no-conversion" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "there is no conversion from `{from}` to `{to}`: `::` widens a union, collapses one \
+         into a type every arm fits, or puts a value into a union it fits"
+    );
+    /// A statement re-typing with a written type or the bare form.
+    qual_retype_stmt_conversion = "qual-retype:stmt-conversion" () =>
+        "`::=` only drops or keeps qualifiers, and writes nothing: to convert, bind the \
+         converted value (`let v = place :: T`), or assign it (`place = place :: A | B`)";
     /// A re-typing statement whose target is not a place.
     qual_retype_not_a_place = "qual-retype:not-a-place" () =>
         "`::=` re-types a variable or a field path: bind the value first (`let v = e :: -Ok`)";

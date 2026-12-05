@@ -2267,9 +2267,9 @@ impl AliasDecl {
     }
 }
 
-/// [qual-retype] The qualifier list a re-typing writes after `::` or `::=`:
-/// the deduction clause's list ([deduce-syntax]) without `+`, `None` or
-/// `Never`.
+/// [qual-retype] What a re-typing writes after `::` or `::=`: the deduction
+/// clause's list ([deduce-syntax]) without `+`, `None` or `Never`, a written
+/// type, or nothing (the bare `x ::`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Retype {
     pub kind: RetypeKind,
@@ -2280,15 +2280,25 @@ pub struct Retype {
 pub enum RetypeKind {
     /// `-A -B`: drop these, keep the rest.
     Drop(Vec<TypeRef>),
-    /// `A B`, optionally ending in the value's own base type (`NonEmpty
-    /// List`, `List`): afterwards only these apply.
+    /// `A B`, optionally ending in a base type (`NonEmpty List`, `List`):
+    /// afterwards only these apply, when every name is a claim qualifier and
+    /// the base is the value's own; otherwise the written type the refs
+    /// spell, converted to as [`RetypeKind::To`] is.
     Keep(Vec<TypeRef>),
+    /// `x :: Ok Int | Err Str`: a written type of any other shape (a union,
+    /// an optional, a group, a literal), which the value is converted to.
+    To(Type),
+    /// `x ::`: the bare form, a conversion to the type the position expects.
+    Expected,
 }
 
 impl Retype {
+    /// The qualifier names and the base a drop or keep list writes; none
+    /// for a written type or the bare form.
     pub fn refs(&self) -> &[TypeRef] {
         match &self.kind {
             RetypeKind::Drop(r) | RetypeKind::Keep(r) => r,
+            RetypeKind::To(_) | RetypeKind::Expected => &[],
         }
     }
 }

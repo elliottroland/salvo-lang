@@ -873,6 +873,41 @@ The rules:
   afterwards. `Mut` is no exception: a `Mut Str` variable takes a plain `Str`,
   and reads as a `Str` until a `Mut Str` is assigned.
 
+## Converting: `x :: T` and `x ::`
+
+After `::`, a type that is not a list of the value's own qualifiers and base
+is a **conversion** to that type: a union of any shape (`r :: Ok Int | Err
+Str | Timeout`), an optional, or a base the value does not have (`read() ::
+Int`, for a `read() -> Ok Int | Err Int`). The bare form, `::` with nothing
+after it, converts to the type the position expects: a parameter, a typed
+`let` or local, a return.
+
+```salvo
+report(read() ::)                   // into `report`'s parameter type
+let n: Int = count() ::             // collapses `Ok Int | Err Int` into `Int`
+return read() ::                    // into the declared return type
+```
+
+The bare form is the one the next token cannot continue: a `)`, a `,`, an
+operator, the end of the line. So `f(x ::)`, `f(x ::, y)` and `let n: Int =
+read() ::` are all bare, while `x :: -Ok` and `x :: +Ok` start a list (a `-`
+or `+` always does). A `::` at the end of a line never reads the next one,
+inside brackets too. Since `::` binds loosest, nothing continues after a
+bare `::`: compare the converted value with `(x ::) == y`. The type after `::`
+is read to the end of its line, a union's `|` included, so a pipeline after one
+needs parentheses.
+
+What converts, and what is refused, is the union's business
+([Converting a union](Unions.md#converting-a-union)). Two rules belong here:
+
+- **A conversion never proves a qualifier.** `xs :: NonEmpty List<Int>` on a
+  plain `List<Int>` is a list of qualifiers to keep, and an error, since the
+  value does not carry `NonEmpty`: test for it with `is`.
+- **`::=` converts nothing.** It drops or keeps qualifiers, and writes no
+  value, so `place ::=` and `place ::= Int | Str` are errors. Assign instead:
+  `place = place :: Int | Str` is an ordinary assignment of the converted
+  value (only a list of qualifiers makes it the statement `place ::= ...`).
+
 ## Finding out a type: `type?` and `type!`
 
 Narrowing, re-typing, mutation and loops all change what a place's type is

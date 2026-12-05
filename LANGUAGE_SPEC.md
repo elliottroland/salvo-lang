@@ -5108,8 +5108,53 @@ Conventions:
     for the rest of its flow, exactly as a call whose clause drops those
     qualifiers would leave it: lost after a join where any path lost it,
     back when a value that has them is assigned. **`place = place :: quals` is
-    the same statement**, a re-typing and not a write. A target that is not
-    a place is `qual-retype:not-a-place`.
+    the same statement**, a re-typing and not a write, when `quals` is a drop
+    or keep list; with a written type of another shape or the bare form it
+    is an assignment of the converted value. A target that is not a place is
+    `qual-retype:not-a-place`. A statement converts nothing: `place ::=`
+    and `place ::= <a written type of another shape>` are
+    `qual-retype:stmt-conversion` (bind `let v = place :: T`, or assign
+    `place = place :: A | B`).
+  * **A conversion: `e :: T` and the bare `e ::`** (user decisions 2026-12,
+    package 3 of UNION_TAGS.md). After `::`, a written type of any shape
+    other than a run of names (a union, an optional, a group, a literal, a
+    tuple) is read by the type parser on the `::`'s line, so `e :: Ok Int |
+    Err Str` takes the whole union and a pipeline after it needs
+    parentheses. A run of names `A B Base` is a **keep list** when every
+    name before the base is a claim qualifier and the base, if written, is
+    the value's own (a union has none); otherwise it is the written type it
+    spells. Qualifiers are never proven by a conversion: `xs :: NonEmpty
+    List<Int>` on a plain `List<Int>` is a keep list and
+    `qual-retype:not-carried`. **The bare form** is `::` followed by
+    nothing that can start a list: a token on another line (inside
+    brackets too, so a `::` at a line end never reads the next line's
+    `Foo(..)`), or a `)`, `,`, `]`, `}`, an operator or the end of input; a
+    `-` or `+` always starts a list (`x :: -Ok`, `x :: +Ok`), and a
+    negative number is a literal type. The bare form converts to the
+    expected type, and where there is none (`let v = e ::`) it is
+    `qual-retype:no-expected`. **What converts** (the site is "re-typing",
+    a written target [union-collapse], for every form: a drop or keep list
+    that leaves a union where a non-union type is written collapses too): the same type; a union into a union
+    with a home for each of its arms, its most specific [union-arm-entry]
+    (a widening, adding `None` included); a union into a type each arm fits
+    (a collapse); a value into a type it fits, a union it enters included.
+    **Refused:** a target that is a bare type variable (`T` or `T?`, while
+    nothing binds `T`), for a value that does not already fit it (an `x: T`
+    into `T?` does), is `qual-retype:type-variable-target`, while a
+    variable inside a union (`Ok T | Err Str`) is unified as any type is;
+    arms with no home are `qual-retype:missing-arms`, naming them; a union
+    with a `Mut` or borrowed arm is `qual-retype:place-union` (a place
+    keeps its shape); a container of other element types is
+    `qual-retype:container` (`map` converts each element); any other pair
+    is `qual-retype:no-conversion`. **At a call**, a bare `::` argument is
+    typed as its subject, so overloads rank by the subject's own type (`f(x
+    ::)` with `f(A | B)` and `f(A | B | C)` and `x: A | B` reaches the
+    first), and it converts to the parameter of the pairing selected,
+    where its refusals are checked; a call no candidate takes is the
+    ordinary refusal. **The conversion is recorded** at the subject of a
+    written type, which the node then reads as, and at the node itself for
+    the bare form, typed as its subject [ir-coerce]. Not required yet: what
+    `::` converts converts implicitly too (ROADMAP 6.5).
   * **What keeps a single `:`** (user decision 2026-12): a deduction entry
     (`=> p: -Mut`) [deduce-syntax], `type!(place: T)` [type-assert],
     `proj!(place: roots)` [proj-assert], and `assert!(x: T)`, whose condition
@@ -5123,14 +5168,15 @@ Conventions:
     value's), `None` and `Never` (`qual-retype:none-or-never`), a kept name
     beside a dropped one (`qual-retype:keep-and-drop`), an empty list.
   * **Never adds a qualifier**: naming one the value does not carry is
-    `qual-retype:not-carried` (test for it with `is`); a base other than the
-    value's is `qual-retype:base-mismatch`. The `qual_drop_block` list —
+    `qual-retype:not-carried` (test for it with `is`); in a statement, a base
+    other than the value's is `qual-retype:base-mismatch` (inline it is a
+    written type, a conversion). The `qual_drop_block` list —
     `once`, `Linear`, `proj` — may not be dropped
     (`qual-retype:cannot-remove`), the same list `Qual T <: T` reads.
   * **On a union** every value arm must carry what is named
     (`qual-retype:arm-not-carried`, whose remedy is the `is` that leaves the
-    arms that do), and it is dropped from each; a base type is refused
-    (`qual-retype:union-base`); a drop that would merge two arms is
+    arms that do), and it is dropped from each; a base type is refused in a
+    statement (`qual-retype:union-base`; inline it is a written type); a drop that would merge two arms is
     `qual-retype:arms-merge`, since the value would change shape at run
     time; and `Mut` is not dropped from a union's arms (narrow to one first).
   * **What it does at run time: nothing, but `Mut`.** The arm test and the
