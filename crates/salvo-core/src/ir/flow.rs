@@ -1657,7 +1657,8 @@ impl<'f> Walker<'f> {
                 }
                 Flow::FallsThrough
             }
-            Stmt::Narrow { id, local, ty, from, because, .. } => {
+            Stmt::Retype { local: None, .. } => Flow::FallsThrough,
+            Stmt::Narrow { id, local, ty, from, because, .. } | Stmt::Retype { id, local: Some(local), ty, from, because, .. } => {
                 self.walk_steps(from, moved);
                 self.narrow_ty.insert(local.0.clone(), ty.clone());
                 let fresh = from.steps.is_empty() && self.tested_here(because, &from.root.0);
@@ -2607,7 +2608,7 @@ impl Always<'_> {
                 before.then(|| Ends::LEAVES)
             }
             Stmt::Break | Stmt::Continue => Ends { jumps: true, ..Ends::default() },
-            Stmt::Alias { .. } | Stmt::Narrow { .. } | Stmt::Unpack { .. } | Stmt::Obligation(_) => Ends::FALLS,
+            Stmt::Alias { .. } | Stmt::Narrow { .. } | Stmt::Retype { .. } | Stmt::Unpack { .. } | Stmt::Obligation(_) => Ends::FALLS,
         }
     }
 

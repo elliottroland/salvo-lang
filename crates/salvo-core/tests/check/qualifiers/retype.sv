@@ -51,7 +51,8 @@ fn a_dropped_mut_stays_dropped(p: Mut Person) [] -> None => p: Mut {
     touch(p)
 }
 
-// [qual-retype] `p = p :: …` is the same statement: no write.
+// [qual-retype] `p ::=` is `p = p :: …`, which a drop or keep list on the
+// place itself reads as a re-typing: no write, so a parameter may.
 fn the_assignment_spelling_is_a_re_typing(p: Mut Person) [] -> None => p: Mut {
     p = p :: Person
     //~ error[call-resolve:no-overload]
@@ -93,6 +94,7 @@ struct Person canbe Mut {
 qualifier Surname for Person
 
 fn two() [] -> Ok Int | Err Str { return err("e") }
+fn made() [] -> Mut Person { return Mut Person { name: "a" } }
 
 fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
     // [qual-retype] Never adds a qualifier.
@@ -104,9 +106,11 @@ fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
     // must convert to…
     //~ error[qual-retype:no-conversion]
     let _c = p :: Int
-    // …but a statement only re-types.
-    //~ error[qual-retype:base-mismatch]
-    p ::= Int
+    // …and as a statement, `q ::= Int` is `q = q :: Int`: the conversion
+    // refused, and assigned back.
+    let q = Mut Person { name: "b" }
+    //~ error[qual-retype:no-conversion]
+    q ::= Int
     // [qual-retype] On a union every value arm must carry what is dropped…
     let o = two()
     //~ error[qual-retype:arm-not-carried]
@@ -115,14 +119,14 @@ fn refused(p: Mut Person, f: once () -> None) [] -> None => p: Mut, !f {
     // to it leaves the other arms with no home.
     //~ error[qual-retype:missing-arms]
     let _e = o :: Ok Int
-    //~ error[qual-retype:union-base]
+    //~ error[qual-retype:missing-arms]
     o ::= Ok Int
     // [qual-retype] The single exclusion list, shared with `Qual T <: T`.
     //~ error[qual-retype:cannot-remove]
     let _g = f :: -once
-    // [qual-retype] `::=` re-types a place.
-    //~ error[qual-retype:not-a-place]
-    two() ::= -Ok
+    // [qual-retype] `::=` is an assignment, to a place.
+    //~ error[op-assign:not-a-place]
+    made() ::= -Mut
 }
 
 // [qual-retype] A re-typing that would merge two arms changes the value's

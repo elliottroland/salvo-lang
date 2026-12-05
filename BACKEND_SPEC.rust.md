@@ -3361,9 +3361,16 @@ the blanket rule:
   quote strings and so disagree with Kotlin. A container's is std's Salvo
   `to_str`, handed the element's
   (`crate::std_core_list::to_str::<String>(&names, &mut |__a0_: &String| format!("{}", __a0_))`).
-* [qual-retype] [rs-widen-shadow] A re-typing emits nothing of its own
+* [qual-retype] [ir-retype] [rs-widen-shadow] A re-typing emits nothing of its own
   (qualifiers are erased, and so is `Mut` on this backend, so `IntoMut`
-  [var-drop-assign] renders the value). Where it *peels a wrapper arm* after
+  [var-drop-assign] renders the value): the IR's `Retype` statement is
+  spelled by `salvo_backend::retype::spell_as_narrowings`, as the `Narrow`
+  of the local it binds where it binds one, and as nothing otherwise, so a
+  `Mut` drop's `DropMut` step is the nothing every later read renders. A
+  `::=` with a written type or the bare form is an assignment of the
+  converted value, emitted as any assignment is: `s ::= Str` on a `s:
+  NonEmpty Str | Str` is `s = crate::unions::Union2::U2((match s.clone() {
+  … }))`, the collapse entering the union's `Str` arm. Where it *peels a wrapper arm* after
   an arm test (`if nested is Ok { nested ::= -Ok … }`), the branch opens with
   the test's ordinary narrowing binding of the subject
   (`let mut nested_7 = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };`),

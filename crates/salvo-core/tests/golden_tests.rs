@@ -617,6 +617,44 @@ fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        retur
     insta::assert_snapshot!("ir_do_loop", text);
 }
 
+/// [ir-retype] [qual-retype] `place ::= L` with a drop or keep list is one
+/// re-typing node of the place: its type before and after, the type it
+/// reads as (`by drop-mut` where a read converts), and the local later reads go through
+/// where a wrapper comes off a narrowed field (`bound`). A written type or
+/// the bare form is an assignment of the converted value.
+#[test]
+fn a_retyping_statement_dumps_as_one_node() {
+    let src = "\
+struct Person canbe Mut {
+    name: Str
+}
+
+struct H {
+    result: Ok (Ok Int | Err Str) | Err Str
+}
+
+fn read(p: Person) -> None => p {}
+fn nested() -> Ok (Ok Int | Err Str) | Err Str { return err(\"e\") }
+fn texts() -> NonEmpty Str | Str { return \"\" }
+
+fn main() {
+    let p = Mut Person { name: \"a\" }
+    p ::= -Mut
+    read(p)
+    let h = H { result: nested() }
+    if h.result is Ok {
+        h.result ::= -Ok
+    }
+    let s = texts()
+    s ::= Str
+}
+";
+    let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
+    let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
+    assert!(errors.is_empty(), "{errors:?}");
+    insta::assert_snapshot!("ir_retype_statement", text);
+}
+
 /// [when-union-head] A head that lists `None` with other arms is one
 /// `none or …` test over the arms it lists, values on a literal arm kept
 /// (COMPLETED.md "Design record: unions and `over`", section 9, item 1: it was a `None` test alone).

@@ -1831,7 +1831,7 @@ pub fn written_sugar(module: &mut Module) -> Option<Span> {
             }
         }
         fn visit_stmt(&mut self, stmt: &mut Stmt) {
-            if let (None, Stmt::CompoundAssign { span, .. }) = (&self.0, &*stmt) {
+            if let (None, Stmt::CompoundAssign { span, .. } | Stmt::Retype { span, .. }) = (&self.0, &*stmt) {
                 self.0 = Some(*span);
             }
         }
@@ -1893,6 +1893,23 @@ impl crate::visit_mut::MutVisitor for LowerSugar {
             let target = bind_pick_target(target, &mut pick_bind);
             let value = Expr::Binary { op, lhs: Box::new(target.1.clone()), rhs: Box::new(value), span: op_span.to(span) };
             *stmt = wrap_pick_bind(target.0, Stmt::Assign { target: target.1, value, span }, span);
+            return;
+        }
+        // [qual-retype] `place ::= -Ok` is `place = place :: -Ok` (user
+        // decision 2026-12), as `x += e` is `x = x + e`: the checker decides
+        // that one form, on resolved names, whichever way it was written.
+        // The `Retype` spans the whole statement, which is how a printing
+        // tells it from a written `place = place :: -Ok`
+        // (`print::retype_origin`). A pick is not bound for it, as it is for
+        // a write: a re-typing of a binding the statement made would last
+        // only as long as the statement, so the checker refuses the pick
+        // as no place.
+        if let Stmt::Retype { .. } = stmt {
+            let Stmt::Retype { target, retype, span } = std::mem::replace(stmt, Stmt::Expr(Expr::Placeholder { span: Span::default() })) else {
+                unreachable!()
+            };
+            let value = Expr::Retype { subject: Box::new(target.clone()), retype, span };
+            *stmt = Stmt::Assign { target, value, span };
             return;
         }
         // [place] A write through a pick (`(get(xs, 0) ?: unreachable!()).hp

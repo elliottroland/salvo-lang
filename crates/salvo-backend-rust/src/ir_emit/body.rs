@@ -1978,6 +1978,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 }
                 self.let_stmt(local, ty, value, indent)
             }
+            // [ir-retype] Spelled before emission (`salvo_backend::retype`).
+            Stmt::Retype { .. } => unreachable!("a re-typing is spelled before emission"),
             Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
                 self.forget_walk(&local.0);
                 if let Some(root) = self.f.pos_steps.get(&from.root.0).cloned().filter(|_| from.steps.is_empty()) {

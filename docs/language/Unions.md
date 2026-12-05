@@ -280,8 +280,10 @@ type variable (`T?` in a function generic over `T`), which says nothing of its a
 already fits it (an `x: T` into `T?`). Every arm of the
 value needs a home in the target, and an error names the arms that have none. Qualifiers are never
 added: `xs :: NonEmpty List<Int>` on a plain `List<Int>` keeps a qualifier the value does not carry,
-an error rather than a conversion (test with `is NonEmpty`). `::=` converts nothing: `place ::= Int |
-Str` is an error, and `place = place :: Int | Str` assigns the converted value.
+an error rather than a conversion (test with `is NonEmpty`). `place ::= T` is `place = place :: T`,
+an assignment of the converted value: `s ::= Str`, for `s: NonEmpty Str | Str`, collapses `s` and
+writes it back, so `s` reads as `Str` from there on; the bare `s ::=` converts `s` to its declared
+type, forgetting a narrowing. A list of qualifiers re-typing the place itself writes nothing.
 
 **Widening or narrowing a union is written.** A union handed to a call's parameter, or assigned to a
 local, of a union with other arms is an error unless `::` converts it: `report(read())` above, `w =
@@ -300,9 +302,8 @@ an `over` handing each part to its function, and a union of borrowed arms. *(new
 **What cannot be converted:** a place (a `Mut` or borrowed union), since a place cannot change shape;
 a container whose elements would convert (`List<Ok Int | Err Str>` into `List<Ok Int | Err Str |
 Timeout>`), which `map` converts element by element; and a value into a type it has no conversion to
-(`3 :: Str`). Each is an error saying which. *(new)* What a locator answers, an arm of a
-[linear](Linear-Types.md) or non-copyable type at a parameter the function keeps, and `s = s :: Str`
-written back to the same local (today the statement form reads its list as qualifiers to keep).
+(`3 :: Str`). Each is an error saying which. *(new)* What a locator answers, and an arm of a
+[linear](Linear-Types.md) or non-copyable type at a parameter the function keeps.
 
 ## Calling a function with a union
 

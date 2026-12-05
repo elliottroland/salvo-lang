@@ -820,8 +820,10 @@ fn describe(p: Mut Person) [Console] {
 used as an operand goes in parentheses, `(x :: -Ok) is Int`. It is not the
 `:` of a key-value pair (`Map("a": 1)`), so `f(k: v :: -Q)` is one pair whose
 value is re-typed. Written as a statement, `place ::= -Q` re-types a variable
-or field for the rest of its flow, and `place = place :: -Q` is the same
-statement:
+or field for the rest of its flow. It is the assignment `place = place :: -Q`,
+as `x *= 2` is `x = x * 2`, and either spelling means the same: a list of
+qualifiers re-typing the place itself writes nothing, so a parameter or a
+field of an immutable value can be re-typed too:
 
 ```salvo
 let list: Ok Mut List<Str> = f()
@@ -907,10 +909,19 @@ here:
 - **A conversion never proves a qualifier.** `xs :: NonEmpty List<Int>` on a
   plain `List<Int>` is a list of qualifiers to keep, and an error, since the
   value does not carry `NonEmpty`: test for it with `is`.
-- **`::=` converts nothing.** It drops or keeps qualifiers, and writes no
-  value, so `place ::=` and `place ::= Int | Str` are errors. Assign instead:
-  `place = place :: Int | Str` is an ordinary assignment of the converted
-  value (only a list of qualifiers makes it the statement `place ::= ...`).
+- **`::=` with a type converts and writes back.** `place ::= T` is `place =
+  place :: T`, an assignment of the converted value, under every rule of an
+  assignment: a parameter or a field of an immutable value refuses it, where
+  a list of qualifiers is accepted. `s ::= Str`, for `s: NonEmpty Str | Str`,
+  collapses `s`, which reads as `Str` from there on. The bare `place ::=`
+  converts the place to its declared type, so it forgets a narrowing:
+
+  ```salvo
+  let u = pick()                    // Int | Str
+  if u is Int {
+      u ::=                         // `u` reads as `Int | Str` again
+  }
+  ```
 
 ## Finding out a type: `type?` and `type!`
 

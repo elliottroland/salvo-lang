@@ -242,7 +242,8 @@ fn stmt(s: &mut Stmt, env: &mut HashMap<String, Ty>, lends: &Lends) {
             fix_fn_types(ty);
             env.insert(local.0.clone(), ty.clone());
         }
-        Stmt::Narrow { local, ty, from, from_ty, .. } => {
+        Stmt::Retype { local: None, from, .. } => place_exprs(from, env, lends),
+        Stmt::Narrow { local, ty, from, from_ty, .. } | Stmt::Retype { local: Some(local), ty, from, from_ty, .. } => {
             place_exprs(from, env, lends);
             if from.steps.is_empty() {
                 if let Some(src) = env.get(&from.root.0).cloned() {

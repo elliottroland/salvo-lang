@@ -533,6 +533,19 @@ pub struct Convert {
     pub steps: Vec<ConvertStep>,
 }
 
+/// [qual-retype] [ir-retype] What a re-typing statement makes of its place:
+/// the type it reads as from here on (`ty`), the type its storage holds
+/// from here on (`view`: the same with `Mut` left on, since dropping `Mut`
+/// is a conversion at each read that needs it [str-drop-mut]), and the
+/// steps a read of the storage takes to `ty` (`DropMut`, or none for a
+/// claim that erases). Whether any of it needs code is each backend's call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Retyping {
+    pub ty: Ty,
+    pub view: Ty,
+    pub steps: Vec<ConvertStep>,
+}
+
 /// [ir-coerce] The position a value is converted at: what the statement or
 /// call path that checks the value says it is (`Checker::site_of`), read by
 /// the coercion for the value's node. A node no path names is an
@@ -1471,6 +1484,11 @@ pub struct Checked {
     /// back as an `Int?`. The step's own value is the narrowed one, so its
     /// `converts` row (by the same node) is about something else.
     pub step_writes: KeyMap<Convert>,
+    /// [qual-retype] [ir-retype] The assignments `place = place :: L` (and
+    /// so `place ::= L`) the checker read as a re-typing of the place, by
+    /// the statement: a drop or keep list on the place itself, which writes
+    /// nothing.
+    pub retypes: KeyMap<Retyping>,
     /// [is-narrowing] The tests, by the node that asks them: an `is`, a
     /// a `when` branch head, an [op-arm-eq] comparison. An `is` the
     /// checker decided statically has none.
@@ -26236,8 +26254,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// facts fall with it [flow-place]: an assignment rebinds the variable,
     /// so nothing projected out of it is known any more.
     fn reset_assigned(&mut self, block: &Block) {
-        let mut names = HashSet::new();
-        collect_assigned(block, &mut names);
+        let names = {
+            let retyped = |s: Span| self.out.retypes.contains_key(&self.key(s));
+            let mut assigned = Assigned { names: HashSet::new(), retyped: &retyped };
+            collect_assigned(block, &mut assigned);
+            assigned.names
+        };
         for name in names {
             if let Some(var) = self.lookup_mut(&name) {
                 // [var-drop-assign] A value assigned with fewer qualifiers
@@ -31211,11 +31233,26 @@ fn established_quals(ty: &ast::Type) -> Vec<(String, Span, Option<ast::Type>)> {
     out
 }
 
+/// The names a block assigns, for post-branch narrowing resets: what
+/// [`collect_assigned`] gathers. `retyped` says which assignments the checker
+/// read as re-typings of their place [qual-retype], which write nothing.
+struct Assigned<'a> {
+    names: HashSet<String>,
+    retyped: &'a dyn Fn(Span) -> bool,
+}
+
+impl Assigned<'_> {
+    fn insert(&mut self, name: String) {
+        self.names.insert(name);
+    }
+}
+
 /// Collects names assigned (or incremented) anywhere in a block, for
 /// post-branch narrowing resets.
-fn collect_assigned(block: &Block, out: &mut HashSet<String>) {
+fn collect_assigned(block: &Block, out: &mut Assigned<'_>) {
     for stmt in &block.stmts {
         match stmt {
+            Stmt::Assign { span, .. } if (out.retyped)(*span) => {}
             Stmt::Assign { target, .. } => {
                 // [assign-tuple] Each variable a tuple of places writes.
                 for (_, leaf) in ast::assign_leaves(target) {
@@ -31422,7 +31459,7 @@ fn collect_binder_arg_sites<'p>(
     block_walk(block, name, out);
 }
 
-fn collect_assigned_expr(expr: &Expr, out: &mut HashSet<String>) {
+fn collect_assigned_expr(expr: &Expr, out: &mut Assigned<'_>) {
     match expr {
         Expr::Assert { cond, message, .. } => {
             collect_assigned_expr(cond, out);
@@ -31990,11 +32027,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::qual_retype_not_carried(ty, &retype.refs().iter().map(|r| r.name.name.clone()).collect::<Vec<_>>().join(" ")));
             return None;
         }
+        // A keep list's base, when it names one, is the value's own: one
+        // naming another (any, on a union) is a written type, converted to
+        // before this is asked (`retype_written_type`).
         let union = matches!(ty, Ty::Union(_));
-        if union && pat.base.is_some() {
-            self.error(span, messages::qual_retype_union_base(ty));
-            return None;
-        }
         if !keep {
             for q in &named {
                 if let Some(reason) = self.removal_block(q) {
@@ -32025,12 +32061,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 };
                 self.error(span, msg);
                 return None;
-            }
-            if let Some(base) = &pat.base {
-                if !retype_base_fits(base, arm) {
-                    self.error(span, messages::qual_retype_base_mismatch(base, arm));
-                    return None;
-                }
             }
             // A kept list drops what it leaves out, except what can never be
             // dropped (`once`, `Linear`, a borrow): those are capabilities of
@@ -32247,30 +32277,65 @@ impl<'p, 'r> Checker<'p, 'r> {
         false
     }
 
-    /// [qual-retype] `place ::= -Ok` (or `place = place :: -Ok`): the place reads
-    /// re-typed for the rest of its flow — exactly as a call whose clause drops
-    /// the qualifiers would leave it, lost at a join if lost on any path — and
-    /// nothing is written. The storage view it keeps is recorded at the list's
-    /// span for the IR, which rebinds the place where its binding does not
-    /// already hold that view (a wrapper the re-typing peels).
-    fn check_retype_stmt(&mut self, target: &'p Expr, retype: &'p Retype) {
-        // A statement writes nothing, so it cannot convert.
-        if matches!(retype.kind, RetypeKind::To(_) | RetypeKind::Expected) {
-            self.check_expr(target, None);
-            self.error(retype.span, messages::qual_retype_stmt_conversion());
-            return;
+    /// [qual-retype] Whether `target = value` is a re-typing of the place:
+    /// `value` re-types `target` itself — the same variable or field path
+    /// off a local in scope, which one statement resolves to one binding —
+    /// with a drop or keep list. Answers the list; `None` for every other
+    /// assignment, a written type or the bare form included, which converts
+    /// and writes back.
+    fn retype_of_place(&mut self, target: &'p Expr, value: &'p Expr) -> Option<&'p Retype> {
+        let Expr::Retype { subject, retype, .. } = value else { return None };
+        if !matches!(retype.kind, RetypeKind::Drop(_) | RetypeKind::Keep(_)) {
+            return None;
         }
-        let place = self.place_of(target).filter(|p| p.narrowable() && self.lookup(&p.root).is_some());
-        let Some(place) = place else {
-            self.check_expr(target, None);
-            self.error(target.span(), messages::qual_retype_not_a_place());
-            return;
-        };
+        let place = self.place_of(target).filter(|p| p.narrowable() && self.lookup(&p.root).is_some())?;
+        (self.place_of(subject).as_ref() == Some(&place)).then_some(retype)
+    }
+
+    /// [qual-retype] Whether `target = value` is the bare `place = place ::`
+    /// (so `place ::=`): the place converted to its own declared type.
+    fn retypes_itself_bare(&self, target: &Expr, value: &Expr) -> bool {
+        let Expr::Retype { subject, retype: Retype { kind: RetypeKind::Expected, .. }, .. } = value else { return false };
+        let Some(place) = self.place_of(target) else { return false };
+        self.place_of(subject).as_ref() == Some(&place)
+    }
+
+    /// [qual-retype] `place = place :: -Ok` (so `place ::= -Ok`) read as a
+    /// re-typing ([`Self::retype_of_place`]): the place reads re-typed for the
+    /// rest of its flow — exactly as a call whose clause drops the qualifiers
+    /// would leave it, lost at a join if lost on any path — and nothing is
+    /// written. The storage view it keeps and the steps a read takes are
+    /// recorded at the statement for the IR's re-typing node [ir-retype].
+    /// Answers `false`, having decided nothing, for a keep list that names a
+    /// base other than the value's own: that is a written type, and the
+    /// assignment converts to it.
+    fn check_retype_place(&mut self, target: &'p Expr, retype: &'p Retype, span: Span) -> bool {
+        let Some(place) = self.place_of(target) else { return false };
         let cur = self.check_place_target(target);
+        if let RetypeKind::Keep(refs) = &retype.kind {
+            // A probe: the assignment's value reports what is wrong with the
+            // written type, once.
+            let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+            let written = !cur.is_unknown() && self.retype_written_type(&cur, refs).is_some();
+            self.out.errors.truncate(mark);
+            self.refusals.truncate(refused);
+            if written {
+                return false;
+            }
+        }
+        let stored = self.repr_of(target, &cur);
         let Some((logical, view)) = self.retype_of(&cur, retype) else {
-            return;
+            // Refused, it still writes nothing: no narrowing is reset by it.
+            self.out.retypes.insert(self.key(span), Retyping { ty: Ty::Unknown, view: Ty::Unknown, steps: Vec::new() });
+            return true;
         };
         self.out.expr_ty.insert(self.key(retype.span), view.clone());
+        let steps = if !Self::carries_mut(&logical) && Self::carries_mut(&stored) {
+            vec![ConvertStep::DropMut { from: stored }]
+        } else {
+            Vec::new()
+        };
+        self.out.retypes.insert(self.key(span), Retyping { ty: logical.clone(), view: view.clone(), steps });
         if place.is_root() {
             if let Some(var) = self.lookup_mut(&place.root) {
                 var.widened = if view == var.declared { None } else { Some(view) };
@@ -32279,6 +32344,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             self.set_place_narrow(&Narrow { place, narrowed: logical, declared: view });
         }
+        true
     }
 
     // ================= blocks & statements =================
@@ -32432,8 +32498,10 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn check_stmt_inner(&mut self, stmt: &'p Stmt) -> Ty {
         match stmt {
-            Stmt::Retype { target, retype, .. } => {
-                self.check_retype_stmt(target, retype);
+            // [syntax-lowered] Lowered before resolution to `place = place
+            // :: L` (`desugar::lower_sugar`), which every driver runs.
+            Stmt::Retype { span, .. } => {
+                self.error(*span, messages::syntax_lowered_not_lowered());
                 Ty::none()
             }
             // [fn-rename] In force from here to the end of the block.
@@ -32781,6 +32849,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.check_tuple_assign(target, value, *span);
                     return Ty::none();
                 }
+                // [qual-retype] A drop or keep list on the place itself writes
+                // nothing: the place is re-typed.
+                if let Some(retype) = self.retype_of_place(target, value) {
+                    if self.check_retype_place(target, retype, *span) {
+                        return Ty::none();
+                    }
+                }
+                // [qual-retype] `e ::= L` on what is no place: the value is the
+                // statement's own copy of the target (the lowering's, at the
+                // target's span), so the refusal of the target is the one
+                // diagnostic.
+                if let Expr::Retype { subject, .. } = value {
+                    if subject.span() == target.span() && !is_assignable_place(target) {
+                        self.assign_place_target(target, *span, None);
+                        return Ty::none();
+                    }
+                }
                 let target_ty = match target {
                     Expr::Ident(id) => match self.lookup(&id.name) {
                         Some(var) => var.declared.clone(),
@@ -32867,6 +32952,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [union-collapse] A collapsed union is the written type's
                     // value from here on: it holds no arm.
                     let widened_fit = widened_fit || self.collapsed_at(value.span());
+                    // [qual-retype] The bare `place = place ::` (so `place ::=`)
+                    // gives the place its declared type back, forgetting a
+                    // narrowing.
+                    let widened_fit = widened_fit || self.retypes_itself_bare(target, value);
                     let value_ty = value_ty.clone();
                     // [proj-local] [proj-mixed] A variable of a read-only
                     // projected type may be given an owned value only through
@@ -33385,6 +33474,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let place_ok = is_assignable_place(other);
         if !place_ok {
             self.error(other.span(), messages::op_assign_not_a_place());
+            // [type-unknown-lenient] What a non-place holds is no type to
+            // assign to: one mistake, one diagnostic.
+            self.check_place_target(other);
+            return Ty::Unknown;
         }
         // [flow-place-invalidate] A narrowed place is
         // assigned at its declared type, as a narrowed local
@@ -33418,13 +33511,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         // base with no identity keeps the claim as a demand
         // nothing meets, rather than reading as plain.
         let ty = self.assign_target_ty(other, ty, tuple);
-        // A target that is not a place has been reported:
-        // what it would mutate is nothing, so no permission
-        // or fate check applies (one mistake, one
-        // diagnostic) [op-assign].
-        if !place_ok {
-            return ty;
-        }
         // [struct-mut] Only `Mut`-qualified struct values
         // may have fields assigned.
         if let Expr::Field { base, field, .. } = other {

@@ -164,6 +164,74 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Make `::=` an assignment with `::` and one set of rules (UNION_TAGS.md package 3b; [qual-retype] [ir-retype] [ir-coerce] [syntax-lowered])
+
+**What was built** (UNION_TAGS.md package 3b; decision 22: "`place ::= L` is the assignment `place = place ::
+L`, as `x *= 2` is `x = x * 2`", and "core does not decide whether a re-typing changes the run-time value").
+
+- **The statement is sugar.** The parser keeps `place ::= L` as written (`Stmt::Retype`, printed back),
+  and `desugar::lower_sugar` writes `place = place :: L`, the `Retype` spanning the statement
+  (`print::retype_origin` prints it under a `// desugared from` comment, as `compound_origin` does for
+  `x += e`). The parser's `same_place` fold is gone: `p = p :: -Q` is an assignment as written.
+- **The checker decides that form once, on resolved names** (`Stmt::Assign`): a value re-typing the
+  target itself (`retype_of_place`: the same variable or field path, bound to the same declaration) with
+  a drop or keep list is a re-typing (`check_retype_place`, the old `check_retype_stmt`), recorded by
+  the statement in the new table `Checked::retypes` (`Retyping { ty, view, steps }`: the type it reads as,
+  the storage view with `Mut` left on, and `DropMut` where a read converts); a keep list naming another
+  base is a written type, and with the bare form it is an ordinary assignment of the converted value.
+  `s ::= Str` on `s: NonEmpty Str | Str` collapses and writes back (the IR assigns
+  `make_union(collapse(read s))`), and the bare `place = place ::` gives the place its declared type back
+  (`retypes_itself_bare`), forgetting a narrowing. A re-typing writes nothing, so `reset_assigned`
+  (`collect_assigned`, through `Assigned`) and the IR's `unnarrow_written` skip the statements in
+  `retypes`, as they skipped `Stmt::Retype`.
+- **One IR node, spelled by each backend.** `Stmt::Retype { id, local, ty, reads, from, from_ty, steps,
+  because }` (the steps' types erased, as every type the builder takes)
+  replaces "a `Narrow` or nothing": core binds a new local only where the place's type changes other than
+  by `Mut` (a wrapper peeled off a narrowed field), so `drops_only_mut` no longer decides anything in
+  `retype_stmt`; `reads` is the type the place reads as. The core passes (flow, obligations, the linear
+  check, `refs`, `mut_fields`) treat a binding `Retype` as the `Narrow` it is and one without a local as
+  nothing, the gate and the walkers visit its types, and the dump prints `retype#n place: T -> U, reads
+  V by drop-mut`, `bound local[why]` (`Stmt::narrowing()` reads either kind). Both backends call the new opt-in
+  `salvo_backend::retype::spell_as_narrowings` right after the build, which makes it the `Narrow` it
+  binds or nothing, so generated code for every existing `::=` is unchanged.
+- **Decision 22's steps, as read here**: the node carries what a re-typing that writes nothing
+  needs (`DropMut`, or none for an erased claim); a `Collapse` or `Rewrap` is a conversion of a value
+  written back, so it sits on the `Assign`'s value as any assignment's does ([ir-coerce]).
+- **Diagnostics.** `qual-retype:stmt-conversion` is removed, and with it `qual-retype:not-a-place` (a
+  call target is `op-assign:not-a-place`), `:union-base` and `:base-mismatch` (unreachable once a keep
+  list naming another base is a written type: `q ::= Int` on a `Mut Person` is `qual-retype:no-conversion`,
+  `o ::= Ok Int` on a union `qual-retype:missing-arms`). A converting `::=` on a place that cannot be
+  assigned is the assignment's refusal (`fn-param-const:assigned`, `struct-mut:immutable-field-assign`);
+  a drop or keep list there keeps working. An assignment to what is no place now types its target
+  `Unknown` after `op-assign:not-a-place` (one mistake, one diagnostic: `made() ::= -Mut` also reported
+  `var-no-widen:assign-mismatch`). A refused drop list still writes nothing, so it resets no narrowing.
+  A `::=` through a pick (`(p ?: unreachable!()).f ::= -Q`, `qual-retype:not-a-place` before) is not
+  bound as a write through a pick is, since that would re-type a binding the statement made: it is
+  `op-assign:not-a-place`, and the value, the lowering's copy of the target (same span), is not checked
+  again. The written `(p ?: …).f = (p ?: …).f :: -Q` stays a write through the first pick (whose
+  narrowing of a place subject leaves the second `op-elvis:single-arm`). Found on the
+  way: a duplicated target evaluates a subscript twice (`xs[at(0)] += 1`), recorded as ROADMAP 0ci.
+- **Tests**: `check/conversions/retype_statement.sv` (both spellings of `-Mut` read the same; `s ::= Str`
+  and `t = t :: Str` collapse; `h.result ::= -Ok`; `u ::=` after a narrowing; parameters and an immutable
+  field refuse a conversion and take a drop list; a keep list, a constant, an element, a written type
+  reported once, and a pick both ways), `run/unions/retype_statement.sv` (both backends: a
+  `Mut Str` with `Mut` dropped passed to a `Str` parameter, a collapse written back, the bare form),
+  the IR golden `ir_retype_statement` (`a_retyping_statement_dumps_as_one_node`), `retype_colons.rs`
+  (`place_equals_place_retyped_is_an_assignment`, `the_retyping_statement_is_lowered_to_the_assignment`);
+  `check/qualifiers/retype.sv` and `check/conversions/retype_expected.sv` rewritten for the removed ids.
+
+**What fell out of building it.** Only one existing `::=` bound a local in the IR (the regression
+`a_lifted_claim_on_a_field_narrows_what_follows`, a field); every other emitted nothing. The IR's fresh
+names share one counter per fn, so core cannot allocate a local a backend may not use without moving
+every later name: the node carries the local core needs for IR typing, and nothing for `Mut`. Not decided:
+whether a bare `::` value of another place (`_l = r ::`, `v = copy(p) ::`) should read as the local's type
+too, as `s ::=` now does; it reads as the value written, as package 3 built (ROADMAP 6.5). A backend's
+fresh binding for a `Mut` drop is recorded there as an option.
+
+**Measured**: a warm `cargo nextest run --no-fail-fast`, 882/882 in 228s (4m23 wall with the build),
+after three review rounds; generated Kotlin and Rust unchanged for every existing `::=` (the emit goldens
+and the examples did not move); `.rcgu.o` count 13579 before the run.
+
 ### 2026-12-05 — Make union widening at calls and typed locals explicit (UNION_TAGS.md package 4a; [type-widen] [type-union] [union-collapse] [qual-retype])
 
 **What was built** (UNION_TAGS.md, approved by the user, package 4a; decisions 7 "a union that fits a
@@ -60074,7 +60142,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 880 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 882 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after UNION_TAGS package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

@@ -354,20 +354,21 @@ impl<'a> Dumper<'a> {
                 let _ = write!(self.out, "alias#{} {}: {ty} = ", id.0, local.0);
                 self.place(place, indent);
             }
+            Stmt::Retype { id, local, ty, reads, from, from_ty, steps, because } => {
+                let _ = write!(self.out, "retype#{} ", id.0);
+                self.place(from, indent);
+                let _ = write!(self.out, ": {from_ty} -> {ty}, reads {reads}");
+                for s in steps {
+                    if let crate::check::ConvertStep::DropMut { .. } = s {
+                        self.out.push_str(" by drop-mut");
+                    }
+                }
+                if let Some(local) = local {
+                    let _ = write!(self.out, " bound {}[{}]", local.0, justification(because));
+                }
+            }
             Stmt::Narrow { id, local, ty, from, from_ty: _, because } => {
-                let why = match because {
-                    Justification::Test { test } => format!("check#{}", test.0),
-                    Justification::Arm { switch, arm } => format!("switch#{}.arm#{arm}", switch.0),
-                    // [op-safe-nav] `?.` marks the hint: the present arm of a
-                    // safe-navigation switch, which backends reconstruct as a
-                    // native optional chain.
-                    Justification::SafeNav { switch } => format!("switch#{}.?.", switch.0),
-                    Justification::Cond { branch, arm } => format!("branch#{}.cond#{arm}", branch.0),
-                    Justification::After { branch, arm } => format!("after branch#{}.cond#{arm}", branch.0),
-                    Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
-                    Justification::Claim => "claim".to_string(),
-                    Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
-                };
+                let why = justification(because);
                 let _ = write!(self.out, "narrow#{}[{why}] {}: {ty} = ", id.0, local.0);
                 self.place(from, indent);
             }
@@ -829,5 +830,22 @@ fn arm_test_text(test: &ArmTest) -> String {
         // [when-union-head]
         ArmTest::OrNone(inner) => format!("none or {}", arm_test_text(inner)),
         ArmTest::Else => "else".to_string(),
+    }
+}
+
+/// How a narrowing names what justifies it.
+fn justification(because: &Justification) -> String {
+    match because {
+        Justification::Test { test } => format!("check#{}", test.0),
+        Justification::Arm { switch, arm } => format!("switch#{}.arm#{arm}", switch.0),
+        // [op-safe-nav] `?.` marks the hint: the present arm of a
+        // safe-navigation switch, which backends reconstruct as a
+        // native optional chain.
+        Justification::SafeNav { switch } => format!("switch#{}.?.", switch.0),
+        Justification::Cond { branch, arm } => format!("branch#{}.cond#{arm}", branch.0),
+        Justification::After { branch, arm } => format!("after branch#{}.cond#{arm}", branch.0),
+        Justification::LoopValue { loop_ } => format!("loop#{} value", loop_.0),
+        Justification::Claim => "claim".to_string(),
+        Justification::DoBody { loop_ } => format!("loop#{} body", loop_.0),
     }
 }

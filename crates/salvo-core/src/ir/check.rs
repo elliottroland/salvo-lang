@@ -286,10 +286,10 @@ fn walk_block(block: &Block, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnos
                     }
                 }
             }
-            Stmt::Narrow { local, from, .. } => {
+            Stmt::Narrow { local, from, .. } | Stmt::Retype { local: Some(local), from, .. } => {
                 ctx.shared.borrow_mut().narrow_of.insert(local.0.clone(), place_key(from));
             }
-            Stmt::Alias { .. } | Stmt::Unpack { .. } => {}
+            Stmt::Alias { .. } | Stmt::Unpack { .. } | Stmt::Retype { local: None, .. } => {}
         }
     }
     if let Some(v) = &block.value {
@@ -400,7 +400,7 @@ fn walk_expr(e: &Expr, owed: &mut Owed, ctx: &Ctx, out: &mut Vec<IrDiagnostic>) 
             };
             let mut falls: Vec<Owed> = Vec::new();
             for (i, arm) in arms.iter().enumerate() {
-                let narrows = subject_key.as_ref().is_some_and(|k| arm.body.stmts.iter().any(|s| matches!(s, Stmt::Narrow { from, .. } if place_key(from) == *k)));
+                let narrows = subject_key.as_ref().is_some_and(|k| arm.body.stmts.iter().any(|s| s.narrowing().is_some_and(|(_, _, _, from, _, _)| place_key(from) == *k)));
                 let mut path = match &subject_key {
                     Some(k) if !narrows => {
                         let mut p = before.clone();

@@ -413,9 +413,11 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn stmt(&mut self, s: &AStmt) -> Vec<Stmt> {
         match s {
-            AStmt::Retype { target, retype, .. } => self.retype_stmt(target, retype),
             AStmt::Let { pattern, ty, value, span, .. } => self.let_stmt(pattern, ty.as_ref(), value, *span),
             AStmt::Assign { target: target @ AExpr::Tuple { .. }, value, span } => self.tuple_assign(target, value, *span),
+            // [qual-retype] An assignment the checker read as a re-typing of
+            // its place writes nothing.
+            AStmt::Assign { target, span, .. } if self.ctx.checked.retypes.contains_key(&self.key(*span)) => self.retype_stmt(target, *span),
             AStmt::Assign { target, value, span } => {
                 let mut v = self.expr(value);
                 // [fate-move-mode] an assignment that takes ownership.
@@ -471,7 +473,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             AStmt::Rename(_) | AStmt::Comp(_) | AStmt::Alias(_) => Vec::new(),
             // [syntax-lowered] Lowered before resolution; the checker
             // refused one that was not.
-            AStmt::CompoundAssign { .. } => Vec::new(),
+            AStmt::CompoundAssign { .. } | AStmt::Retype { .. } => Vec::new(),
             AStmt::Expr(e) => self.expr_stmt(e),
         }
     }
@@ -878,10 +880,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// it on the next turn, and the narrowing's copy would still hold the
     /// value from before the loop.
     pub(crate) fn unnarrow_written(&mut self, cond: Option<&AExpr>, body: &ast::Block) {
-        struct Written(Vec<String>);
-        impl salvo_syntax::visit::Visitor for Written {
+        struct Written<'a>(Vec<String>, &'a dyn Fn(Span) -> bool);
+        impl salvo_syntax::visit::Visitor for Written<'_> {
             fn visit_stmt(&mut self, s: &AStmt) {
-                if let AStmt::Assign { target, .. } = s {
+                // [qual-retype] A re-typing of its place writes nothing.
+                if let AStmt::Assign { target, span, .. } = s {
+                    if (self.1)(*span) {
+                        return;
+                    }
                     // [assign-tuple] Each variable a tuple of places writes.
                     for (_, leaf) in salvo_syntax::ast::assign_leaves(target) {
                         if let AExpr::Ident(id) = leaf {
@@ -898,12 +904,16 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
             }
         }
-        let mut written = Written(Vec::new());
-        if let Some(c) = cond {
-            salvo_syntax::visit::walk_expr(&mut written, c);
-        }
-        salvo_syntax::visit::walk_block(&mut written, body);
-        for name in written.0 {
+        let names = {
+            let retyped = |s: Span| self.ctx.checked.retypes.contains_key(&self.key(s));
+            let mut written = Written(Vec::new(), &retyped);
+            if let Some(c) = cond {
+                salvo_syntax::visit::walk_expr(&mut written, c);
+            }
+            salvo_syntax::visit::walk_block(&mut written, body);
+            written.0
+        };
+        for name in names {
             let Some(b) = self.lookup(&name).cloned() else { continue };
             if let Some((root, ty)) = self.storage.get(&b.local).cloned() {
                 if root != b.local {
@@ -975,28 +985,54 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
-    /// [qual-retype] `place ::= …` writes nothing. Where the place's binding
-    /// does not already hold the storage view the checker recorded (a
-    /// re-typing that peels a wrapper, of a value the flow narrowed per read),
-    /// the place is rebound to it for the rest of the scope, as a test's arm
-    /// rebinds its subject.
-    fn retype_stmt(&mut self, target: &AExpr, retype: &salvo_syntax::ast::Retype) -> Vec<Stmt> {
-        let Some(view) = self.ctx.checked.expr_ty.get(&self.key(retype.span)).map(|t| self.ctx.ir_ty(t)) else {
+    /// [ir-retype] [qual-retype] `place ::= L`: the re-typing node of the
+    /// place, from what the checker recorded at the statement. The place's
+    /// binding moves to a new local only where its type changes other than
+    /// by `Mut` (a wrapper the re-typing peels off a narrowed field): `Mut`
+    /// is a qualifier a backend may represent [ir-types], so whether its drop
+    /// needs code is the backend's, read off `steps`, and every later read
+    /// converts as it needs [str-drop-mut].
+    fn retype_stmt(&mut self, target: &AExpr, span: Span) -> Vec<Stmt> {
+        let Some(fact) = self.ctx.checked.retypes.get(&self.key(span)) else { return Vec::new() };
+        // A refused re-typing (one of a place typed `Never` is refused without
+        // a word) re-types nothing.
+        if fact.view.is_unknown() {
             return Vec::new();
-        };
+        }
+        let view = self.ctx.ir_ty(&fact.view);
+        let reads = self.ctx.ir_ty(&fact.ty);
+        let steps: Vec<crate::check::ConvertStep> = fact
+            .steps
+            .iter()
+            .map(|s| match s {
+                crate::check::ConvertStep::DropMut { from } => crate::check::ConvertStep::DropMut { from: self.ctx.ir_ty(from) },
+                other => other.clone(),
+            })
+            .collect();
         let because = match (self.current_test, self.last_branch) {
             (Some(j), _) => j,
             (None, Some(b)) => Justification::After { branch: b, arm: 0 },
             (None, None) => Justification::After { branch: NodeId(0), arm: 0 },
         };
+        let mut_free = |t: &Ty| -> Ty {
+            let m: std::collections::HashSet<String> = ["Mut".to_string()].into_iter().collect();
+            match t {
+                Ty::Union(arms) => Ty::Union(arms.iter().cloned().map(|a| a.remove_quals(&m)).collect()),
+                other => other.clone().remove_quals(&m),
+            }
+        };
+        let rebinds = |from: &Ty| !from.is_unknown() && !same_repr(&mut_free(from), &mut_free(&view));
         match target {
             AExpr::Ident(id) => {
                 let Some(bound) = self.lookup(&id.name).cloned() else { return Vec::new() };
-                if same_repr(&bound.ty, &view) || crate::types::drops_only_mut(&bound.ty, &view) {
-                    return Vec::new();
-                }
                 let from = Place { root: bound.local.clone(), steps: Vec::new() };
-                vec![self.narrow_in_arm(&id.name, from, bound.ty.clone(), view, because)]
+                let id_ = self.id();
+                let local = rebinds(&bound.ty).then(|| {
+                    let local = self.fresh(&id.name);
+                    self.rebind(&id.name, local.clone(), view.clone());
+                    local
+                });
+                vec![Stmt::Retype { id: id_, local, ty: view, reads, from, from_ty: bound.ty, steps, because }]
             }
             AExpr::Field { .. } | AExpr::TupleIndex { .. } => {
                 let Some(place) = self.stored_place_of(target) else { return Vec::new() };
@@ -1007,13 +1043,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                         (place.clone(), self.ctx.ir_ty(&stored))
                     }
                 };
-                if same_repr(&from_ty, &view) || from_ty.is_unknown() || crate::types::drops_only_mut(&from_ty, &view) {
-                    return Vec::new();
-                }
-                let local = self.fresh("__retyped");
+                let local = rebinds(&from_ty).then(|| {
+                    let local = self.fresh("__retyped");
+                    self.scoped_aliases.push((self.scopes.len(), place, local.clone(), view.clone()));
+                    local
+                });
                 let id = self.id();
-                self.scoped_aliases.push((self.scopes.len(), place, local.clone(), view.clone()));
-                vec![Stmt::Narrow { id, local, ty: view, from, from_ty, because }]
+                vec![Stmt::Retype { id, local, ty: view, reads, from, from_ty, steps, because }]
             }
             _ => Vec::new(),
         }

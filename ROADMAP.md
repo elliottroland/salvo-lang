@@ -316,6 +316,24 @@ list to be complete.
   it was so under the globs too). Worth a check that a resolved Salvo fn the
   program calls is always emitted.
 
+### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
+
+`x += e` and `place ::= L` are lowered by writing the target twice (`x = x + e`, `place = place ::
+L`), on the ground that a place has nothing to evaluate twice ([op-compound]). A subscript does:
+
+```salvo
+fn at(i: Int) [Console] -> Int {
+    println("index ${i}")
+    return i
+}
+// `xs[at(0)] += 1` on an `Array<Int>` prints `index 0` twice (Rust, checked 2026-12-05).
+```
+
+An effectful or costly index runs twice, and an index that answers differently each time reads one
+element and writes another. Found by package 3b's review (`xs[i] ::= Str` is now an assignment). The
+fix is the lowering's: bind an index that is not a name or a literal first, as a pick root is bound
+(`bind_pick_target`), or refuse one.
+
 ### 0q — Open defect: moving a field out of an indexed element fails rustc (found 2026-10-20)
 
 `eatl(xs[0].tags)` with an owned `xs: Array<Rec>` (`=> !xs`) checks clean and the
@@ -973,19 +991,23 @@ failure ROADMAP §0cf records), and at a kept parameter whose root reaches the r
 **Built** (UNION_TAGS.md package 3, `[qual-retype]`): `e :: T` with a written type of any shape, and the
 bare `e ::` to the expected type, convert (widen, collapse, reorder, enter a union); `takes(r :: Int)`
 collapses; a `Mut` or borrowed union, a container, arms with no home and a bare type variable are
-refused; `::=` converts nothing (`qual-retype:stmt-conversion`). What is left:
-- **`s = s :: Shape` written back to the same local.** The parser folds `place = place :: L` into the
-  statement `place ::= L` when `L` is a run of names, before anything knows whether the names are a keep
-  list or a written type (`s = s :: Str` on `s: NonEmpty Str | Str` is `qual-retype:union-base`, not
-  an assignment of the collapsed value). Telling them apart needs the checker to decide the fold (a
-  statement that keeps its value, or a fold done after resolution). A later write to a collapsed local
-  is at its new type: not built.
+refused. `place ::= L` is the assignment `place = place :: L` (package 3b): a drop or keep list on the
+place itself re-types it, and a written type or the bare form converts and writes back. What is left:
+- **Option, not built: a backend spelling a `Mut` drop with a fresh binding.** The IR's `Retype`
+  statement leaves the spelling to each backend ([ir-retype]); both spell a `Mut` drop as nothing, and
+  every later read converts (on Kotlin a `StringBuilder`'s `.toString()` at each read that needs a
+  `String`). A backend could instead bind once (a Kotlin `val s2 = s.toString()` after `s ::= -Mut`)
+  and read the binding, which saves a conversion per read; it would rename the place's later reads in
+  the emitter. Not built: no measurement says the per-read conversion costs anything.
+- **Question for the user (package 3b):** the bare `s ::=` (`s = s ::`) forgets a narrowing, as decided,
+  while a bare `::` value of another place (`_l = r ::`, `v = copy(p) ::`) leaves the local reading
+  as the value written (`r`'s narrower type), as package 3 built. Whether every bare assignment should
+  read as the local's type is not decided.
 - **`::` against an operator or a `for`**: an own implicit that takes a union only arm by arm is
   `type-union:no-whole` (package 4a), but a bare `::` operand (`(u ::) == w`) is
   `qual-retype:no-expected`: operands are typed before any parameter is known, though the hint names
   `x ::`. Today the type is written (`(u :: Int) == w`); converting the bare operand at the chosen
   implicit (as `check_fn_value_args` does for a call by name) is not built.
-- `qual-retype:union-base`, `:base-mismatch` and `:arms-merge` remain for the statement form.
 - **Open defect (found by package 3):** a keep list's base written without its type arguments is
   refused, though `[qual-retype]` allows it: `xs :: List` (or `xs ::= NonEmpty List`) on an `xs:
   List<Int>` reports `qual-value-arg:type-arg-count`, from `parse_check`'s `lower_base_ref`. No program
@@ -3935,7 +3957,7 @@ Found building [type-query] and [type-assert] (COMPLETED.md).
   separates its arms (`x is Idx(a.str) Int` matches both, so `type?` still
   shows the union and a `when` over it reports the second branch dead), no
   `Int` parameter takes it (`call-resolve:no-overload`), `x + 1` finds no
-  `plus`, and `x :: Int` is refused (`qual-retype:union-base`). Both arms
+  `plus`, though `x :: Int` collapses it (package 3). Both arms
   are one runtime `Int`; whether such a type should be allowed at all, or
   read as its join (`Int`), is open. Found 2026-11-11 with the join rule
   (COMPLETED.md).

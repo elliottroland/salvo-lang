@@ -30,10 +30,11 @@ pub fn platform_skeletons_ir(program: &Program) -> Result<Vec<EmittedFile>, Vec<
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let (ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, None);
+    let (mut ir, build_errors) = salvo_core::ir::build_program(program, &symbols, &resolution, &checked, None);
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    salvo_backend::retype::spell_as_narrowings(&mut ir);
     let fn_names = salvo_core::naming::FnNames::compute(program);
     let mut shared = Shared {
         program,

@@ -5542,16 +5542,6 @@ messages! {
         "not every arm of `{ty}` carries `{quals}`: narrow to the arms that do first (`if x is \
          {quals} {{ x ::= -{quals} }}`)"
     );
-    /// A re-typing naming a base other than the value's.
-    qual_retype_base_mismatch = "qual-retype:base-mismatch" (written: &dyn std::fmt::Display, ty: &dyn std::fmt::Display) => format!(
-        "`{written}` is not the type of this value, `{ty}`: a re-typing may end in the \
-         value's own base type, and changes nothing else about it"
-    );
-    /// A re-typing naming a base type on a union.
-    qual_retype_union_base = "qual-retype:union-base" (ty: &dyn std::fmt::Display) => format!(
-        "`{ty}` is a union, so `::=` names qualifiers only: they are dropped from (or kept \
-         on) every arm; to convert it, bind the converted value (`let v = x :: T`)"
-    );
     /// A re-typing that would merge two arms of a union.
     qual_retype_arms_merge = "qual-retype:arms-merge" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "dropping these qualifiers from `{from}` would merge its arms into `{to}`, which is a \
@@ -5598,13 +5588,6 @@ messages! {
         "there is no conversion from `{from}` to `{to}`: `::` widens a union, collapses one \
          into a type every arm fits, or puts a value into a union it fits"
     );
-    /// A statement re-typing with a written type or the bare form.
-    qual_retype_stmt_conversion = "qual-retype:stmt-conversion" () =>
-        "`::=` only drops or keeps qualifiers, and writes nothing: to convert, bind the \
-         converted value (`let v = place :: T`), or assign it (`place = place :: A | B`)";
-    /// A re-typing statement whose target is not a place.
-    qual_retype_not_a_place = "qual-retype:not-a-place" () =>
-        "`::=` re-types a variable or a field path: bind the value first (`let v = e :: -Ok`)";
 
     // [qual-no-dup]
     /// A qualifier applied twice in one type.

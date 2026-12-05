@@ -590,6 +590,16 @@ pub enum Stmt {
     Alias { id: NodeId, local: Local, ty: Ty, place: Place },
     /// [ir-narrow] a new local of the narrowed type, justified by a test.
     Narrow { id: NodeId, local: Local, ty: Ty, from: Place, from_ty: Ty, because: Justification },
+    /// [ir-retype] [qual-retype] `place ::= L` (`place = place :: L` with a
+    /// drop or keep list): the place `from`, of type `from_ty`, holds a `ty`
+    /// from here on (its storage view, `Mut` left on) and reads as `reads`;
+    /// `steps` are what a read takes from `ty` to `reads` (`DropMut`; none
+    /// for a claim that erases). Nothing is written. `local` is the binding later reads go through
+    /// where the place's type changes other than by `Mut` (a wrapper peeled
+    /// off a narrowed field), bound from `from` as an arm narrowing is;
+    /// `None` where reads go on reading the place, each converted as it
+    /// needs. Each backend spells it (`salvo_backend::retype`).
+    Retype { id: NodeId, local: Option<Local>, ty: Ty, reads: Ty, from: Place, from_ty: Ty, steps: Vec<crate::check::ConvertStep>, because: Justification },
     /// [actor-dispatch] The payload of a variant of an enum value, bound to
     /// locals (one per field, in order); valid in the arm that tested the
     /// variant.
@@ -607,6 +617,18 @@ pub enum Stmt {
     /// (`ir::check`) reads, and it is dumped so the IR dump shows the
     /// reasoning. See the IR-checker record §3 (D3).
     Obligation(Obligation),
+}
+
+impl Stmt {
+    /// [ir-narrow] [ir-retype] The narrowed binding a statement makes of a
+    /// place, as `(id, local, ty, from, from_ty, because)`: a `Narrow`, or a
+    /// `Retype` that binds a new local (one that does not binds nothing).
+    pub fn narrowing(&self) -> Option<(NodeId, &Local, &Ty, &Place, &Ty, &Justification)> {
+        match self {
+            Stmt::Narrow { id, local, ty, from, from_ty, because } | Stmt::Retype { id, local: Some(local), ty, from, from_ty, because, .. } => Some((*id, local, ty, from, from_ty, because)),
+            _ => None,
+        }
+    }
 }
 
 /// [ir-obligation] One line of the obligation ledger: the four points at

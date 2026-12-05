@@ -693,7 +693,15 @@ Conventions:
     range out of a std intrinsic, say — where the Rust splice does not run on
     a panic. Salvo has no `catch`, so side effects during a crash are not part
     of a program's meaning.
-* [qual-retype] [kt-widen-shadow] A re-typing emits nothing of its own. Where
+* [qual-retype] [ir-retype] [kt-widen-shadow] A re-typing emits nothing of
+  its own: the IR's `Retype` statement is spelled by
+  `salvo_backend::retype::spell_as_narrowings`, as the `Narrow` of the local
+  it binds where it binds one, and as nothing otherwise; a `Mut` drop is
+  then converted at each read that needs the plain type (a
+  `StringBuilder`'s `.toString()`), not once at the statement (a fresh
+  `val s2 = s.toString()` is an option, not built: ROADMAP). A `::=` with a
+  written type or the bare form is an assignment of the converted value,
+  emitted as any assignment is. Where
   it peels a wrapper arm (`when nested { is Ok { nested ::= -Ok … } }`), the
   arm test has already bound the subject to a **shadowing `val`** at the top
   of the branch (`val nested = nested.value as Union2<Int, String>`), so reads

@@ -137,17 +137,17 @@ impl Annotator<'_, '_> {
             let releases = self.releases_in(&s);
 
             match &s {
-                Stmt::Let { local, ty, .. } | Stmt::ForEach { local, ty, .. } | Stmt::Narrow { local, ty, .. } | Stmt::Alias { local, ty, .. } => {
+                Stmt::Let { local, ty, .. } | Stmt::ForEach { local, ty, .. } | Stmt::Narrow { local, ty, .. } | Stmt::Retype { local: Some(local), ty, .. } | Stmt::Alias { local, ty, .. } => {
                     self.tys.borrow_mut().insert(local.0.clone(), ty.clone());
                 }
                 _ => {}
             }
             let gain = self.gain_of(&s);
             let span = match &s {
-                Stmt::Narrow { from, .. } => self.spans.borrow().get(&from.root.0).copied().unwrap_or_default(),
+                Stmt::Narrow { from, .. } | Stmt::Retype { local: Some(_), from, .. } => self.spans.borrow().get(&from.root.0).copied().unwrap_or_default(),
                 _ => stmt_span(&s),
             };
-            if let Stmt::Let { local, .. } | Stmt::Narrow { local, .. } = &s {
+            if let Stmt::Let { local, .. } | Stmt::Narrow { local, .. } | Stmt::Retype { local: Some(local), .. } = &s {
                 self.spans.borrow_mut().insert(local.0.clone(), span);
             }
 
@@ -156,7 +156,7 @@ impl Annotator<'_, '_> {
             // set (its un-narrowed arms are proven absent here), and the
             // narrowed local gains whatever is still linear. A narrow to a
             // wholly non-linear type is a pure discharge of the source.
-            if let Stmt::Narrow { local, ty, from, from_ty, .. } = &s {
+            if let Stmt::Narrow { local, ty, from, from_ty, .. } | Stmt::Retype { local: Some(local), ty, from, from_ty, .. } = &s {
                 // A narrow of a borrowed value (a lent/kept parameter, or a
                 // view) transfers no obligation: it is a borrow of a borrow.
                 let from_linear = self.is_linear(from_ty) && !self.borrowed.contains(&from.root.0);

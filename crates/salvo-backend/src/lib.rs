@@ -5,6 +5,7 @@
 
 pub mod driver;
 pub mod do_while;
+pub mod retype;
 pub mod emit_util;
 pub mod derived_names;
 pub mod names;

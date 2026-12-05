@@ -163,8 +163,9 @@ Conventions:
     the narrowing reset [is-narrow-assign-reset] and the fate analysis all come
     from the assignment it becomes.
   * **The target is duplicated** in the AST — once as the target, once as the
-    left operand — which is sound because a Salvo place is an identifier, a
-    field path or a subscript: there is nothing in one to evaluate twice.
+    left operand — which is sound for an identifier and a field path, which
+    have nothing in them to evaluate twice; a subscript's index is evaluated
+    twice (`xs[at(0)] += 1` calls `at` twice), an open defect (ROADMAP 0ci).
   * A **statement**, not an expression: no chaining (`a += b += c`), and the
     operator does not cross a line break (`same_line`, as `++` requires).
   * One token each in the lexer, after `++`/`--` so the step operators keep
@@ -5197,17 +5198,32 @@ Conventions:
     `:` of a pair [col-pairs], so `g(x :: -Ok)` is one argument and `f(a: b
     :: -Q)` one pair whose value is re-typed (user decision 2026-12). A `::`
     after an `over` clause is `call-over:trailing` [call-over].
-  * **As a statement, `place ::= quals`**, a variable or field path re-typed
-    for the rest of its flow, exactly as a call whose clause drops those
-    qualifiers would leave it: lost after a join where any path lost it,
-    back when a value that has them is assigned. **`place = place :: quals` is
-    the same statement**, a re-typing and not a write, when `quals` is a drop
-    or keep list; with a written type of another shape or the bare form it
-    is an assignment of the converted value. A target that is not a place is
-    `qual-retype:not-a-place`. A statement converts nothing: `place ::=`
-    and `place ::= <a written type of another shape>` are
-    `qual-retype:stmt-conversion` (bind `let v = place :: T`, or assign
-    `place = place :: A | B`).
+  * **As a statement, `place ::= L` is the assignment `place = place :: L`**
+    (user decision 2026-12), as `x *= 2` is `x = x * 2`: the statement is
+    lowered to the assignment before resolution [syntax-lowered], and one
+    set of rules decides that form, on resolved names, however it was
+    written. **A drop or keep list on the place itself** (the same variable
+    or field path off a local in scope) **re-types the place and
+    writes nothing**: it reads re-typed for the rest of its flow, exactly as
+    a call whose clause drops those qualifiers would leave it, lost after a
+    join where any path lost it, back when a value that has them is
+    assigned; and since nothing is written, a parameter, a constant and a
+    field of an immutable value may be re-typed. **A written type or the
+    bare form converts** the place's value and assigns it back, under every
+    rule of an assignment: `s ::= Str` on `s: NonEmpty Str | Str` collapses
+    and `s` reads as `Str`; the bare `s ::=` converts `s` to its declared
+    type and forgets a narrowing (`u ::=` after `if u is Int` reads as the
+    declared `Int | Str`); a place that cannot be assigned refuses it as any
+    assignment does (`fn-param-const:assigned`,
+    `struct-mut:immutable-field-assign`, `let-const:assigned`,
+    `op-assign:not-a-place` for what is no place). A drop or keep list on
+    anything else (`xs[0] ::= Str`, an element) is an ordinary assignment
+    too. Through a pick, `(p ?: unreachable!()).f ::= -Q` is
+    `op-assign:not-a-place` alone (the value is the lowering's copy of the
+    target, not checked again), while the written `(p ?: …).f = (p ?: …).f
+    :: -Q` writes through the first pick, as a write through one does, its
+    second pick a value of its own; with a place subject, as here, the first
+    pick narrows `p`, so the second is `op-elvis:single-arm`.
   * **A conversion: `e :: T` and the bare `e ::`** (user decisions 2026-12,
     package 3 of UNION_TAGS.md). After `::`, a written type of any shape
     other than a run of names (a union, an optional, a group, a literal, a
@@ -5261,15 +5277,15 @@ Conventions:
     value's), `None` and `Never` (`qual-retype:none-or-never`), a kept name
     beside a dropped one (`qual-retype:keep-and-drop`), an empty list.
   * **Never adds a qualifier**: naming one the value does not carry is
-    `qual-retype:not-carried` (test for it with `is`); in a statement, a base
-    other than the value's is `qual-retype:base-mismatch` (inline it is a
-    written type, a conversion). The `qual_drop_block` list —
+    `qual-retype:not-carried` (test for it with `is`); a base other than the
+    value's is a written type, a conversion (`q ::= Int` on a `Mut Person`
+    is `qual-retype:no-conversion`). The `qual_drop_block` list —
     `once`, `Linear`, `proj` — may not be dropped
     (`qual-retype:cannot-remove`), the same list `Qual T <: T` reads.
   * **On a union** every value arm must carry what is named
     (`qual-retype:arm-not-carried`, whose remedy is the `is` that leaves the
-    arms that do), and it is dropped from each; a base type is refused in a
-    statement (`qual-retype:union-base`; inline it is a written type); a drop that would merge two arms is
+    arms that do), and it is dropped from each; a base type is a written
+    type, a conversion; a drop that would merge two arms is
     `qual-retype:arms-merge`, since the value would change shape at run
     time; and `Mut` is not dropped from a union's arms (narrow to one first).
   * **What it does at run time: nothing, but `Mut`.** The arm test and the
@@ -5280,11 +5296,11 @@ Conventions:
     reads of the re-typed place, whose storage stays `Mut`.
   * **A re-typed place keeps a storage view**: after `o ::= -Ok` on an `Ok (A
     | B)` (a qualified union, or the arm an `is Ok` narrowed it to), reads
-    and further narrowing compose on the inner union. The checker records
-    the view at the list's span; the IR rebinds the place to it where the
-    place's binding does not already hold it (a field gets a narrowing
-    binding until its scope closes), and the view survives a join only where
-    every path agrees and it is the declared storage as the IR holds it. A
+    and further narrowing compose on the inner union. The checker records,
+    by the statement (`Checked::retypes`), the type the place reads as, the
+    view and the steps a read takes ([ir-retype]); the view survives a join
+    only where every path agrees and it is the declared storage as the IR
+    holds it. A
     re-typing inside a branch that narrowed the same root ends with that
     branch, as its narrowing does (ROADMAP: a call's drop there too).
   * **What it replaced**: `x is ^Q` tested an arm and dropped the claim in
@@ -19389,6 +19405,27 @@ replaced the working document TESTING.md).
     type (or its optional), give `Some(0)` for each runtime value arm of
     the value (`None` for one it cannot hold); the dump prints
     `collapse[Ok Int | Err Int -> Int]#[0, 0]`.
+  * **A re-typing of a place is one node** (2026-12, the declared-tags
+    plan, package 3b) [ir-retype]: a conversion `place ::= L` writes back is
+    an `Assign` of the converted value; one that writes nothing is the
+    `Retype` statement.
+* [ir-retype] **`place ::= L` with a drop or keep list is one `Retype`
+  statement** (user decision 2026-12, the declared-tags plan, package 3b):
+  the place, its type before (`from_ty`), the type it holds after (`ty`,
+  the storage view: `Mut` left on) and the type it reads as (`reads`), the
+  steps a read takes from the one to the other (`DropMut`; none for a
+  claim that erases, since qualifiers erase [qual-erasure]), and the local later reads go through where the place's
+  type changes other than by `Mut` (a wrapper peeled off a narrowed field,
+  bound as an arm narrowing is). **Core does not decide whether a
+  re-typing changes the run-time value** [backend-core-layers]: dropping
+  `Mut` from a `Mut Str` is a `StringBuilder` read as a `String` on Kotlin
+  and nothing on Rust, so core binds no local for it, every later read
+  converts as it needs [str-drop-mut], and each backend spells the node.
+  Both spell it with `salvo_backend::retype::spell_as_narrowings`: the
+  `Narrow` of the local it binds, or nothing. The dump prints `retype#n
+  place: T -> U, reads V`, then `by drop-mut` and `bound local[why]` where
+  they apply. A conversion written back (`Collapse`, `Rewrap`) is the
+  assigned value's [ir-coerce].
 * [ir-read] A read of a place carries `consume`: the value's life ends here.
   The IR marks consumption, never duplication; a backend with ownership
   copies a non-consuming read of a value it only borrows. It also carries

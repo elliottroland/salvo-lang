@@ -29,7 +29,7 @@
 //! of the work. Once lowered, a piece of sugar prints as what it became, with
 //! a comment (or, for an expression in a dump, a mark) giving it as written,
 //! found by the trace the lowering leaves (`sugar_origin`,
-//! `compound_origin`, `as_qual_name`).
+//! `compound_origin`, `retype_origin`, `as_qual_name`).
 //!
 //! What the tree holds with no surface spelling of its own is printed as the
 //! surface it came from where the tree says so (a type-named call
@@ -3099,7 +3099,7 @@ impl<'n> Printer<'n> {
     fn stmt(&mut self, st: &Stmt) {
         // [syntax-lowered] A statement the sugar lowering wrote, under the
         // sugar it was written as.
-        if let (Some(written), false) = (compound_origin(st), self.inline) {
+        if let (Some(written), false) = (compound_origin(st).or_else(|| retype_origin(st)), self.inline) {
             let text = self.source_text(|p| p.stmt(&written));
             self.push("// desugared from `");
             self.push(&text);
@@ -4698,6 +4698,14 @@ fn union_tests(e: &Expr) -> Option<(Expr, Vec<Vec<TypeRef>>, Span)> {
 fn compound_origin(st: &Stmt) -> Option<Stmt> {
     let Stmt::Assign { target, value: Expr::Binary { op, lhs, rhs, span: bspan }, span } = st else { return None };
     (bspan == span && **lhs == *target).then(|| Stmt::CompoundAssign { target: target.clone(), op: *op, op_span: *span, value: (**rhs).clone(), span: *span })
+}
+
+/// [qual-retype] [syntax-lowered] The `place ::= L` an assignment the sugar
+/// lowering wrote came from: its `Retype` spans the whole statement and its
+/// subject is the target itself, which no written `place = place :: L` has.
+fn retype_origin(st: &Stmt) -> Option<Stmt> {
+    let Stmt::Assign { target, value: Expr::Retype { subject, retype, span: rspan }, span } = st else { return None };
+    (rspan == span && **subject == *target).then(|| Stmt::Retype { target: target.clone(), retype: retype.clone(), span: *span })
 }
 
 /// [comptime-inline] `[field.type]` for a name the parser gave a type splice

@@ -2221,9 +2221,9 @@ pub enum Stmt {
     /// [comptime-inline] A comptime construct, legal only inside a `comptime
     /// fn` and expanded away before resolution.
     Comp(CompStmt),
-    /// [qual-retype] `place ::= -Ok`, and `place = place :: -Ok`, which is the
-    /// same statement: the place is re-typed for the rest of its flow, and
-    /// nothing is written (user decisions 2026-10-30).
+    /// [qual-retype] [syntax-lowered] `place ::= L` as written; lowered before
+    /// resolution to the assignment `place = place :: L`, whose one set of
+    /// rules the checker applies (user decision 2026-12).
     Retype {
         target: Expr,
         retype: Retype,

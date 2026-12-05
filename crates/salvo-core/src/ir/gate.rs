@@ -434,6 +434,12 @@ fn stmt(s: &Stmt, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
             t(from_ty);
             place(from, e, t);
         }
+        Stmt::Retype { ty, reads, from, from_ty, .. } => {
+            t(ty);
+            t(reads);
+            t(from_ty);
+            place(from, e, t);
+        }
         Stmt::Unpack { locals, from, from_ty, .. } => {
             for (_, ty) in locals {
                 t(ty);

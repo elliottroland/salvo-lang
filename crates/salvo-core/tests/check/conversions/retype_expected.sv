@@ -2,7 +2,8 @@
 // bare `x ::` to the type its position expects: a union widens into a larger
 // one, collapses into a type each of its arms fits, and a value enters a
 // union it fits. A container, a union of places, arms with no home and a
-// bare type variable are refused, and so is a statement that would convert.
+// bare type variable are refused. The statement `place ::= L` is in
+// retype_statement.sv.
 
 //--- conversions_to_a_written_or_an_expected_type
 struct Timeout {}
@@ -129,15 +130,3 @@ fn places(u: Mut List<Int> | Str) [] -> None => u {
     let _q = u :: Mut List<Int> | Str | Int
 }
 
-fn statements() [] -> None {
-    let r = read()
-    //~ error[qual-retype:stmt-conversion]
-    r ::= Ok Int | Err Str | Timeout
-    //~ error[qual-retype:stmt-conversion]
-    r ::=
-    // An assignment converts where `::=` cannot.
-    let _w: Ok Int | Err Str | Timeout = Timeout {}
-    _w = r ::
-    //~ type[Ok Int | Err Str]
-    type?(_w)
-}

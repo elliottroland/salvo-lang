@@ -65,12 +65,36 @@ fn the_postfix_and_the_statement_parse() {
 }
 
 #[test]
-fn place_equals_place_retyped_is_the_statement() {
-    let Stmt::Retype { target, retype, .. } = stmt("    p = p :: -Q") else { panic!() };
+fn place_equals_place_retyped_is_an_assignment() {
+    // [qual-retype] Written out, it is the assignment it is: the checker,
+    // not the parser, reads it as a re-typing of the place.
+    let Stmt::Assign { target, value: Expr::Retype { subject, retype, .. }, .. } = stmt("    p = p :: -Q") else { panic!() };
     assert!(matches!(target, Expr::Ident(i) if i.name == "p"));
+    assert!(matches!(&*subject, Expr::Ident(i) if i.name == "p"));
     assert!(matches!(&retype.kind, RetypeKind::Drop(_)));
-    // Another place re-typed is a write.
     assert!(matches!(stmt("    p = q :: -Q"), Stmt::Assign { .. }));
+}
+
+#[test]
+fn the_retyping_statement_is_lowered_to_the_assignment() {
+    // [qual-retype] [syntax-lowered] `place ::= L` is `place = place :: L`,
+    // its `Retype` spanning the statement, and prints back as written.
+    let source = "fn f() {\n    h.result ::= -Ok\n    p ::=\n}\n";
+    let (mut module, diagnostics) = salvo_syntax::parse_module(source);
+    assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
+    salvo_syntax::desugar::lower_sugar(&mut module);
+    assert!(salvo_syntax::desugar::written_sugar(&mut module).is_none());
+    let Some(Item::Fn(f)) = module.items.first() else { panic!() };
+    let stmts = &f.body.as_ref().unwrap().stmts;
+    for (s, kind) in stmts.iter().zip(["drop", "bare"]) {
+        let Stmt::Assign { target, value: Expr::Retype { subject, retype, span: rspan }, span } = s else { panic!("{s:?}") };
+        assert_eq!(**subject, *target);
+        assert_eq!(rspan, span);
+        assert_eq!(matches!(retype.kind, RetypeKind::Expected), kind == "bare");
+    }
+    let printed = salvo_syntax::print::print_module(&module).text;
+    assert!(printed.contains("// desugared from `h.result ::= -Ok`"), "{printed}");
+    assert!(printed.contains("h.result = h.result :: -Ok"), "{printed}");
 }
 
 #[test]
@@ -247,7 +271,6 @@ fn a_written_type_of_any_shape_follows_the_colons() {
 
 #[test]
 fn a_conversion_assigned_back_stays_an_assignment() {
-    // Only a drop or keep list folds into the statement.
     assert!(matches!(stmt("    p = p :: A | B"), Stmt::Assign { .. }));
     assert!(matches!(stmt("    p = p ::"), Stmt::Assign { .. }));
     let Stmt::Retype { retype, .. } = stmt("    p ::=") else { panic!() };

@@ -43,6 +43,9 @@ pub fn emit_program_ir_over(program: &Program, abi: bool, std: Option<&salvo_cor
     if !build_errors.is_empty() {
         return Err(build_errors);
     }
+    // [ir-retype] A re-typing is spelled as the arm narrowing it binds, or
+    // as nothing: every later read converts as it needs.
+    salvo_backend::retype::spell_as_narrowings(&mut ir);
     // [proj-opt-slot] A borrow of one value is that value here.
     salvo_core::ir::walk::unwrap_single_borrows(&mut ir);
     let fn_names = salvo_core::naming::FnNames::compute(program);
@@ -1343,6 +1346,8 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 let t = self.ty(ty);
                 self.out.push_str(&format!("{pad}val {}: {t} = {code}\n", kt_local(local)));
             }
+            // [ir-retype] Spelled before emission (`salvo_backend::retype`).
+            Stmt::Retype { .. } => unreachable!("a re-typing is spelled before emission"),
             Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
                 let src = self.place(from, indent);
                 // The arm the justification names tells same-typed arms

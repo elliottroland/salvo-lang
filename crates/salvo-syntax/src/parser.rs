@@ -5882,8 +5882,8 @@ impl<'s> Parser<'s> {
                     return None;
                 }
                 let expr = self.parse_expr()?;
-                // [qual-retype] `place ::= -Ok`: the place re-typed for the
-                // rest of its flow.
+                // [qual-retype] `place ::= -Ok`, kept as written
+                // [syntax-lowered]: it is `place = place :: -Ok`.
                 if self.at(&TokenKind::ColonColonEq) && self.same_line() {
                     let op = self.bump().span;
                     let retype = self.parse_retype(op)?;
@@ -5894,16 +5894,6 @@ impl<'s> Parser<'s> {
                     self.bump();
                     let value = self.sub_expr(|p| p.parse_expr())?;
                     let span = expr.span().to(value.span());
-                    // [qual-retype] `place = place :: -Ok` is the same
-                    // statement as `place ::= -Ok`: a re-typing, not a write
-                    // (user decision 2026-10-30).
-                    // A written type or the bare form converts, and stays
-                    // an assignment.
-                    if let Expr::Retype { subject, retype, .. } = &value {
-                        if same_place(&expr, subject) && matches!(retype.kind, RetypeKind::Drop(_) | RetypeKind::Keep(_)) {
-                            return Some(Stmt::Retype { target: expr, retype: retype.clone(), span });
-                        }
-                    }
                     return Some(Stmt::Assign {
                         target: expr,
                         value,
@@ -10313,19 +10303,6 @@ fn is_place_expr(e: &Expr) -> bool {
     match e {
         Expr::Ident(_) => true,
         Expr::Field { base, .. } => is_place_expr(base),
-        _ => false,
-    }
-}
-
-/// [qual-retype] Whether two expressions name the same place — a variable,
-/// or the same field path out of one — so `x = x :: -Ok` is the re-typing
-/// statement.
-fn same_place(a: &Expr, b: &Expr) -> bool {
-    match (a, b) {
-        (Expr::Ident(x), Expr::Ident(y)) => x.name == y.name,
-        (Expr::Field { base: ba, field: fa, .. }, Expr::Field { base: bb, field: fb, .. }) => {
-            fa.name == fb.name && same_place(ba, bb)
-        }
         _ => false,
     }
 }

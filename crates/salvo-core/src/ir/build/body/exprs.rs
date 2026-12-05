@@ -4031,7 +4031,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
         for s in &b.stmts {
             match s {
                 Stmt::Let { value, .. } => visit_reads(value, f),
-                Stmt::Narrow { from, .. } => f(&from.root),
+                Stmt::Narrow { from, .. } | Stmt::Retype { local: Some(_), from, .. } => f(&from.root),
                 Stmt::Assign { place, value } => {
                     f(&place.root);
                     visit_reads(value, f);

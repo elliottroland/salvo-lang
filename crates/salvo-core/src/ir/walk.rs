@@ -78,7 +78,7 @@ fn stmt(s: &mut Stmt, f: &mut impl FnMut(&mut Expr)) {
             block(body, f);
         }
         Stmt::Let { value, .. } => expr(value, f),
-        Stmt::Alias { place: p, .. } | Stmt::Narrow { from: p, .. } | Stmt::Unpack { from: p, .. } => place(p, f),
+        Stmt::Alias { place: p, .. } | Stmt::Narrow { from: p, .. } | Stmt::Retype { from: p, .. } | Stmt::Unpack { from: p, .. } => place(p, f),
         Stmt::Assign { place: p, value } => {
             place(p, f);
             expr(value, f);
@@ -387,6 +387,17 @@ fn stmt_tys(s: &mut Stmt, f: &mut impl FnMut(&mut Ty)) {
             f(from_ty);
             place_tys(from, f);
         }
+        Stmt::Retype { ty, reads, from, from_ty, steps, .. } => {
+            f(ty);
+            f(reads);
+            f(from_ty);
+            place_tys(from, f);
+            for s in steps {
+                if let crate::check::ConvertStep::DropMut { from } = s {
+                    f(from);
+                }
+            }
+        }
         Stmt::Unpack { locals, from, from_ty, .. } => {
             for (_, t) in locals {
                 f(t);
@@ -538,6 +549,44 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
         ExprKind::Handle { instance } => expr_tys(instance, f),
         ExprKind::AddrInstance { addr } => expr_tys(addr, f),
     }
+}
+
+/// [ir-retype] Calls `f` on every statement list of the program: each fn's
+/// and member's body, a static's statements, and every block an expression
+/// owns, nested ones included (a lambda inside a call's argument too). What
+/// a backend's rewrite of one statement kind walks.
+pub fn program_stmt_lists_mut(program: &mut Program, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+    fn block(b: &mut Block, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+        list(&mut b.stmts, f);
+    }
+    fn list(stmts: &mut Vec<Stmt>, f: &mut impl FnMut(&mut Vec<Stmt>)) {
+        for s in stmts.iter_mut() {
+            if let Stmt::Loop { body, .. } | Stmt::ForEach { body, .. } = s {
+                block(body, f);
+            }
+        }
+        f(stmts);
+    }
+    for m in &mut program.modules {
+        for d in &mut m.decls {
+            match d {
+                Decl::Fn(fd) => fd.body.iter_mut().for_each(|b| block(b, f)),
+                Decl::Impl(h) => h.members.iter_mut().chain(h.init.iter_mut()).for_each(|fd| fd.body.iter_mut().for_each(|b| block(b, f))),
+                Decl::Static(st) => list(&mut st.stmts, f),
+                _ => {}
+            }
+        }
+    }
+    // The blocks expressions own.
+    exprs_mut(program, &mut |e| match &mut e.kind {
+        ExprKind::Branch { arms, otherwise, .. } => {
+            arms.iter_mut().for_each(|(_, b)| block(b, f));
+            otherwise.iter_mut().for_each(|b| block(b, f));
+        }
+        ExprKind::Switch { arms, .. } => arms.iter_mut().for_each(|a| block(&mut a.body, f)),
+        ExprKind::Lambda { body, .. } | ExprKind::Try { body } | ExprKind::WaitFor { body, .. } => block(body, f),
+        _ => {}
+    });
 }
 
 /// [actor-sent] Calls `f` on every statement list of a fn, innermost

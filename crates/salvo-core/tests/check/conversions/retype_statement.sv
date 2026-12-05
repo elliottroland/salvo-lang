@@ -1,0 +1,133 @@
+// [qual-retype] `place ::= L` is the assignment `place = place :: L`, as
+// `x += 1` is `x = x + 1`: one set of rules, whichever way it is written. A
+// drop or keep list on the place itself re-types it and writes nothing, so a
+// parameter or a field of an immutable value may be re-typed; a written type
+// or the bare form converts the place's value and assigns it back, which
+// needs a place that can be assigned.
+
+//--- one_reading_for_both_spellings
+struct Person canbe Mut {
+    name: Str
+}
+
+struct H {
+    result: Ok (Ok Int | Err Str) | Err Str
+}
+
+fn read(p: Person) [] -> None => p {}
+fn touch(p: Mut Person) [] -> None => p: Mut {}
+fn texts(n: Int) [] -> NonEmpty Str | Str { return "" }
+fn nested() [] -> Ok (Ok Int | Err Str) | Err Str { return err("e") }
+fn pick() [] -> Int | Str { return 1 }
+
+fn drops_mut(p: Mut Person, q: Mut Person) [] -> None => p: Mut, q: Mut {
+    p ::= -Mut
+    //~ type[Person]
+    type?(p)
+    q = q :: -Mut
+    //~ type[Person]
+    type?(q)
+    read(p)
+    read(q)
+    //~ error[call-resolve:no-overload]
+    touch(p)
+    //~ error[call-resolve:no-overload]
+    touch(q)
+}
+
+fn collapses() [] -> None {
+    let s = texts(1)
+    s ::= Str
+    //~ type[Str]
+    type?(s)
+    let t = texts(2)
+    t = t :: Str
+    //~ type[Str]
+    type?(t)
+}
+
+fn a_field_path() [] -> None {
+    let h = H { result: nested() }
+    if h.result is Ok {
+        h.result ::= -Ok
+        //~ type[Ok Int | Err Str]
+        type?(h.result)
+    }
+}
+
+fn the_bare_form_forgets_a_narrowing() [] -> None {
+    let u = pick()
+    if u is Int {
+        //~ type[Int]
+        type?(u)
+        u ::=
+        //~ type[Int | Str]
+        type?(u)
+    }
+}
+
+fn places_that_cannot_be_assigned(p: NonEmpty Str | Str, h: H) [] -> None {
+    // A drop list writes nothing…
+    if h.result is Ok {
+        h.result ::= -Ok
+    }
+    // …a conversion writes the place, which a parameter and a field of an
+    // immutable value refuse.
+    //~ error[fn-param-const:assigned]
+    p ::= Str
+    //~ error[fn-param-const:assigned]
+    p ::=
+    //~ error[struct-mut:immutable-field-assign]
+    h.result ::= Ok (Ok Int | Err Str) | Err Str
+}
+
+fn a_keep_list_re_types_too(p: Mut Person) [] -> None => p: Mut {
+    p ::= Person
+    //~ type[Person]
+    type?(p)
+}
+
+fn a_constant() [] -> None {
+    const s = Mut Str("a")
+    s ::= -Mut
+    //~ type[Str]
+    type?(s)
+    const u = pick()
+    //~ error[let-const:assigned]
+    u ::= Int | Str
+}
+
+fn an_element_is_assigned() [] -> None {
+    // A list of qualifiers on what is no narrowable place converts and
+    // writes back, as any assignment of the value.
+    let xs = array_of<NonEmpty Str | Str>("")
+    xs[0] ::= Str
+}
+
+fn a_written_type_is_reported_once() [] -> None {
+    let x = "a"
+    //~ error[qual-value-arg:type-arg-count]
+    x ::= List
+}
+
+//--- through_a_pick
+struct Person canbe Mut {
+    name: Str
+}
+
+struct Holder canbe Mut {
+    p: Mut Person
+}
+
+// A pick is no place to re-type: `::=` through one is refused once…
+fn lowered(b: Mut Holder?) [] -> None => b: Mut {
+    //~ error[op-assign:not-a-place]
+    (b ?: unreachable!()).p ::= -Mut
+}
+
+// …while the written form writes through the first pick, as any write
+// through one does, and its second pick is a pick of its own.
+fn written(b: Mut Holder?) [] -> None => b: Mut {
+    //~ error[op-elvis:single-arm]
+    (b ?: unreachable!()).p = (b ?: unreachable!()).p :: -Mut
+}

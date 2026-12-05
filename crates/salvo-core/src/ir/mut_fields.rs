@@ -188,7 +188,7 @@ fn written_locals(f: &mut FnDecl, modes: &Modes) -> HashSet<String> {
                         bound_from.push((local.0.clone(), r));
                     }
                 }
-                Stmt::Alias { local, place, .. } | Stmt::Narrow { local, from: place, .. } => bound_from.push((local.0.clone(), place.root.0.clone())),
+                Stmt::Alias { local, place, .. } | Stmt::Narrow { local, from: place, .. } | Stmt::Retype { local: Some(local), from: place, .. } => bound_from.push((local.0.clone(), place.root.0.clone())),
                 Stmt::Unpack { locals, from, .. } => bound_from.extend(locals.iter().map(|(l, _)| (l.0.clone(), from.root.0.clone()))),
                 Stmt::Assign { place, .. } if !place.steps.is_empty() => {
                     written.insert(place.root.0.clone());
