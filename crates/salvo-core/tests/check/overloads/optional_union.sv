@@ -108,7 +108,7 @@ fn calls(u: A | B | Str, w: Str | Int | Box<A>, v: Str | Box<A> | Box<B>, o: Ok 
     let _e = g<Str | Box<B>, A>(v)
     //~ type[A?]
     type?(_e)
-    let _h = r<A | B, Str>(o)
+    let _h = r<A | B, Str>(o ::)
     //~ type[(A | B)?]
     type?(_h)
     // Two bare variable arms take one arm each: three arms do not fit. Two

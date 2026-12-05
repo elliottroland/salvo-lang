@@ -144,7 +144,7 @@ fn show(line: List<Str>) [Console] -> None => line {
                 if one is HelpRequested {
                     print(one.text)
                 } else {
-                    println("  error: ${message(one)}")
+                    println("  error: ${message(one ::)}")
                 }
             }
         }

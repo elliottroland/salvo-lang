@@ -256,11 +256,11 @@ fn take(v: A | B | C) -> Str {
 }
 
 fn pass(v: A | B) -> Str {
-    return take(v)
+    return take(v ::)
 }
 
 fn pass_named(v: AB) -> Str {
-    return take(v)
+    return take(v ::)
 }
 
 fn grow3(v: Mut A | Mut B | Mut C) -> None {
@@ -279,10 +279,10 @@ fn main() [use] {
     use StdConsole()
     println("${pass(A { xs: Mut List(1) })} ${pass(B { s: "b" })} ${pass_named(B { s: "n" })}")
     let w: A | B = B { s: "w" }
-    println("local: ${take(w)}")
+    println("local: ${take(w ::)}")
     let u: A | B | C = A { xs: Mut List(1, 2) }
     if u is A | B {
-        println("narrowed: ${take(u)}")
+        println("narrowed: ${take(u ::)}")
     }
     let m: Mut A | Mut B = Mut A { xs: Mut List(1) }
     pass_mut(m)

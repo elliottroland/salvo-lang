@@ -7109,10 +7109,11 @@ impl<'s> Parser<'s> {
             return None;
         }
         // A run of names that the type parser reads on (`Ok Int | Err Str`,
-        // `None | Int`, `Int?`, `Ok (A | B)`, `T in xs`) is a written type.
+        // `None | Int`, `Int?`, `Ok (A | B)`, `T in xs`) is a written type;
+        // a `?` that starts `?:`, `?.`, `?>` or `??` is the operator's.
         let reads_on = self.same_line()
             && (matches!(self.kind(), TokenKind::Pipe | TokenKind::LParen | TokenKind::KwIn)
-                || self.at(&TokenKind::Question) && !matches!(self.peek_at(1).kind, TokenKind::Colon | TokenKind::Dot));
+                || self.at(&TokenKind::Question) && !matches!(self.peek_at(1).kind, TokenKind::Colon | TokenKind::Dot | TokenKind::Gt | TokenKind::Question));
         if drop.is_empty() && reads_on {
             self.rollback(snap);
             let ty = self.parse_type()?;

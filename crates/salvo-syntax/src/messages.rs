@@ -6164,6 +6164,23 @@ messages! {
             ""
         }
     );
+    /// A union that fits a parameter or a local that is no union only arm
+    /// by arm.
+    type_union_no_whole = "type-union:no-whole" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, over: bool) => format!(
+        "`{from}` fits `{to}` only arm by arm, and nothing here takes the union whole: \
+         collapse it with `::` (`f(x ::)` gives `{to}` the payload of whichever arm it is in; \
+         `x :: {to}` where nothing is expected, an operand){}",
+        if over { ", or call once per arm with `over` (`f(x) over *`)" } else { "" }
+    );
+
+    // [type-widen]
+    /// A union widened, given `None`, or narrowed into another union at a
+    /// call's argument or an assignment to a local, without `::`.
+    type_widen_explicit = "type-widen:explicit" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, how: &str) => format!(
+        "`{from}` would be {how} `{to}` here, and a union changes into another union only \
+         where the program says so: convert it with `::` (`f(x ::)`, `y = x ::`; `x :: {to}` \
+         where nothing is expected, an operand)"
+    );
 
     // [union-arm-entry]
     /// A value several arms of the expected union accept, none of them the

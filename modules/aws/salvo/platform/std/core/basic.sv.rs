@@ -110,3 +110,52 @@ pub fn cmp__TupleABCDEF_TupleABCDEF_<'i_, A: crate::lent::Own + 'i_, B: crate::l
     };
     return cmp__5(crate::lent::LentAt::lend(&*&a.5), crate::lent::LentAt::lend(&*&b.5));
 }
+
+pub fn eq__Number_Number_(a: &crate::unions::Union4<i32, i64, f64, f32>, b: &crate::unions::Union4<i32, i64, f64, f32>) -> bool {
+    let mut eq_diag: Option<bool> = if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U1(_))) {
+        let mut a__1_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut b__2_ = match &b { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
+        Some(((a__1_) == (b__2_)))
+    } else if (matches!(a, crate::unions::Union4::U2(_)) && matches!(b, crate::unions::Union4::U2(_))) {
+        let mut a__3_ = match &a { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
+        let mut b__4_ = match &b { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
+        Some(((a__3_) == (b__4_)))
+    } else if (matches!(a, crate::unions::Union4::U3(_)) && matches!(b, crate::unions::Union4::U3(_))) {
+        let mut a__5_ = match &a { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
+        let mut b__6_ = match &b { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
+        Some(((a__5_) == (b__6_)))
+    } else if (matches!(a, crate::unions::Union4::U4(_)) && matches!(b, crate::unions::Union4::U4(_))) {
+        let mut a__7_ = match &a { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
+        let mut b__8_ = match &b { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
+        Some(((a__7_) == (b__8_)))
+    } else {
+        None
+    };
+    if !(eq_diag.is_none()) {
+        let mut eq_diag__9_ = eq_diag.unwrap();
+        return eq_diag__9_;
+    };
+    return if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U3(_))) {
+        let mut a__10_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut b__11_ = match &b { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
+        return (((a__10_) as f64) == b__11_);
+    } else if (matches!(a, crate::unions::Union4::U2(_)) && matches!(b, crate::unions::Union4::U3(_))) {
+        let mut a__12_ = match &a { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
+        let mut b__13_ = match &b { crate::unions::Union4::U3(__v_) => *__v_, _ => unreachable!() };
+        return (((a__12_) as f64) == b__13_);
+    } else if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U4(_))) {
+        let mut a__14_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut b__15_ = match &b { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
+        return (((a__14_) as f32) == b__15_);
+    } else if (matches!(a, crate::unions::Union4::U2(_)) && matches!(b, crate::unions::Union4::U4(_))) {
+        let mut a__16_ = match &a { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
+        let mut b__17_ = match &b { crate::unions::Union4::U4(__v_) => *__v_, _ => unreachable!() };
+        return (((a__16_) as f32) == b__17_);
+    } else if (matches!(a, crate::unions::Union4::U1(_)) && matches!(b, crate::unions::Union4::U2(_))) {
+        let mut a__18_ = match &a { crate::unions::Union4::U1(__v_) => *__v_, _ => unreachable!() };
+        let mut b__19_ = match &b { crate::unions::Union4::U2(__v_) => *__v_, _ => unreachable!() };
+        return (((a__18_) as i64) == b__19_);
+    } else {
+        return crate::std_core_basic::eq__Number_Number_(b, a);
+    };
+}

@@ -85,8 +85,9 @@ fn order(u: Json | Str) [] -> Int {
     let a = two(u, pick()) over Json | Str
     //~ error[call-over:order]
     let b = three(1, text(u), u) over Json | Str
-    // A computed operand after the last subject runs in the leaf, as written.
-    let c = two(u, text(u)) over Json | Str
+    // A computed operand after the last subject runs in the leaf, as written:
+    // there `u` is the part, which `text` takes widened.
+    let c = two(u, text(u ::)) over Json | Str
     // A computed subject that is the first operand is bound once.
     let d = two(pick(), u) over Json | Str else { 0 }
     return a + b + c + d

@@ -89,7 +89,7 @@ fn show3(v: A | B | C) -> Int {
 // From a kept parameter: its references moved.
 fn pass(v: A | B) -> Int {
     //~ emits: return crate::show3((match v { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(__v_),
-    return show3(v)
+    return show3(v ::)
 }
 
 fn main() [use] {
@@ -97,7 +97,7 @@ fn main() [use] {
     // From an owned local: borrowed where it stands.
     //~ emits: crate::show3((match &w { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(__v_),
     let w: A | B = B { s: "w" }
-    println("${show3(w)}")
+    println("${show3(w ::)}")
 }
 
 //--- an_owned_copy_of_mut_arms_held_as_borrows_is_refused

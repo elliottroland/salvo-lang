@@ -66,7 +66,7 @@ fn main() [use] -> None {
                 if one is A {
                     println(one.x)
                 } else {
-                    println(msg(one))
+                    println(msg(one ::))
                 }
             }
         }

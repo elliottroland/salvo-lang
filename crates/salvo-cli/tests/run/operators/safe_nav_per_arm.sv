@@ -80,11 +80,11 @@ fn json(n: Int) [] -> Json? {
 
 // A dispatched link inside another's arguments.
 fn h(a: A, v: Int | Str | None) [] -> Str {
-    return "h(A ${a.x}, ${shown(v)})"
+    return "h(A ${a.x}, ${shown(v ::)})"
 }
 
 fn h(b: B, v: Int | Str | None) [] -> Str {
-    return "h(B ${b.x}, ${shown(v)})"
+    return "h(B ${b.x}, ${shown(v ::)})"
 }
 
 fn shown(v: Int | Str | Bool | None) [] -> Str {
@@ -99,7 +99,7 @@ fn shown(v: Int | Str | Bool | None) [] -> Str {
 fn main() [use] {
     use StdConsole()
     for n in range(0, 3) {
-        println("${shown(pick(n)?.f())} ${shown(pick(n)?.x)} ${shown(pick(n)?.f()?.g())}")
+        println("${shown(pick(n)?.f() ::)} ${shown(pick(n)?.x ::)} ${shown(pick(n)?.f()?.g() ::)}")
         println(pick(n)?.take() ?: "nothing")
         println(pick(n)?.h(pick(2 - n)?.f()) ?: "no h")
     }

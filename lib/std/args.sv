@@ -242,7 +242,7 @@ export threadsafe platform handler HostArgs for Args
 //     print(e.text)
 // } else {
 //     // error: invalid value 'x' for '--port': expected an integer
-//     println("error: ${message(e)}")
+//     println("error: ${message(e ::)}")
 // }
 // ```
 //

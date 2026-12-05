@@ -45,11 +45,11 @@ fn carve(e: Err (Str | Bool)) [] -> Int {
 }
 
 //--- a_union_into_a_non_union
-// [union-collapse] [call-union-arms] A union is accepted into a non-union at
-// an annotated `let` and a typed-local assignment, where it collapses (the
+// [union-collapse] [type-union] A union is accepted into a non-union at an
+// annotated `let` and a typed-local assignment, where it collapses (the
 // assigned local reads at its written type afterwards, so `println(c)` takes
-// an `Int`), and at a generic argument (nothing converts it); a call whose
-// parameter is the plain `Int` dispatches over the arms.
+// an `Int`); at a call's argument, generic or plain `Int`, it fits only arm
+// by arm and is refused.
 fn read() [] -> Ok Int | Err Int { return ok(1) }
 fn takes(n: Int) [] -> Int { return n }
 
@@ -62,7 +62,9 @@ fn collapses() [] -> Int {
     //~ type[Int]
     type?(_c)
     let b = Mut List<Int>()
+    //~ error[type-union:no-whole]
     b.add(read())
+    //~ error[type-union:no-whole]
     return takes(read()) + n
 }
 

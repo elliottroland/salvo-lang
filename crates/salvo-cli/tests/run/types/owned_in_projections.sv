@@ -98,7 +98,7 @@ fn walk_list(xs: List<Str>) [] -> Int => xs {
             is Str { copy(k) }
         }
         n = n + 1
-        k = up(here)
+        k = up(here) ::
     }
     return n
 }

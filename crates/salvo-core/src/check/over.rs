@@ -410,6 +410,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut holes = Vec::new();
         for (j, at) in copies.iter().enumerate() {
             self.no_dispatch.insert(*at);
+            self.over_leaf_operands.insert(*at, plan.tested.clone());
             for (p, arms) in plan.cells[j].iter().enumerate() {
                 let key = self.key(at.in_copy(p as u32 + 1));
                 self.over_holes.insert(key, arms.clone());
@@ -420,6 +421,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let ty = if tested.is_empty() { self.check_expr(expansion, expected) } else { self.check_expr_inner(expansion, expected) };
         for at in &copies {
             self.no_dispatch.remove(at);
+            self.over_leaf_operands.remove(at);
         }
         for key in &holes {
             self.over_holes.remove(key);

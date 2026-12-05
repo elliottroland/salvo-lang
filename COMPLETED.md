@@ -13,7 +13,8 @@ What is built, in one paragraph: both backends (Kotlin, Rust) work end to end,
 verified by compiling and running the emitted code with `kotlinc` and `rustc` to
 byte-identical stdout. The language has structs, tuples, arrays, unions with
 flow-sensitive narrowing (a call over a union runs per arm, and `f(a, b) over Json | Str
-else { … }` says how its union arguments are carved), qualifiers (state and provenance, with predicates,
+else { … }` says how its union arguments are carved; a union widened into a call's argument or a
+local, or fitting a non-union only arm by arm, is converted with `::`), qualifiers (state and provenance, with predicates,
 constructors, refinements, deductions — and **dependent claims**: value slots
 binding a claim to another value's identity, `KeyOf(m)`/`Idx(xs)`/`SpanOf(s)`
 with total `get`/`swap`/`substr` overloads, `preserve` entries, claim-minting
@@ -162,6 +163,79 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 (`<m>.sv.<ext>`). ROADMAP §0j is shrinking what is left of that list.
 
 ## Decision log — newest first
+
+### 2026-12-05 — Make union widening at calls and typed locals explicit (UNION_TAGS.md package 4a; [type-widen] [type-union] [union-collapse] [qual-retype])
+
+**What was built** (UNION_TAGS.md, approved by the user, package 4a; decisions 7 "a union that fits a
+non-union argument is an error naming `::` and `over`", 8 "lifting a non-union value into a union is
+implicit; widening or narrowing a union needs `::`, including adding `None`", 14 "an assignment to an
+inferred local collapses like a typed local" and 15 "an element write is implicit").
+
+- **`type-widen:explicit`** (new rule `[type-widen]`): a union widened (an arm of the target none of
+  its arms enters, `None` included) or narrowed (arms merged, none added), read off which target arm
+  each runtime arm enters (`union_widening`), into a call's argument at the selected pairing
+  (`resolve_named_call`, `finish_member_call`, handler construction, send payload), through a fn value,
+  or by an assignment to a local, typed or inferred (`Stmt::Assign`, and a tuple assignment's written
+  element), needs `::`. A final error at the pairing (`explicit_conversion` / `explicit_widening`),
+  never a resolution refusal. Only the bare `::` exempts an argument (`pairing_site`): a written type or
+  a keep list has made its value, which the pairing holds to the parameter as any argument. Not
+  refused: an `over` leaf's part (`over_leaf_operands`, recorded by `check_over`), a union of borrowed
+  arms, a union of `Mut` arms (a place; package 3 refuses its `::`, `qual-retype:place-union`; left
+  implicit as a **DECISION** for the user, ROADMAP §0cf), the calls of a `for` and an interpolation
+  (typed only).
+- **`type-union:no-whole`**: a union that fits a parameter that is no union only arm by arm. The
+  predicate (`arm_wise_only`, moved out of `ut_list` and made permanent) is three-valued in
+  `arg_fit_fn_value` (`ArgFit`: whole, arm-wise only, no fit); the probing closures (interpolation's,
+  operators', `for`'s, `uniform_reaches`, the own-implicit `fits`) count arm-wise as no fit, and the
+  commit points report: the selected pairing, `check_fn_value_args`, the own implicit of a call by
+  name, operators (`report_own_arm_wise`), a `for`, captures (`replyto` and send continuations) and
+  `fn_value_ret_convert`. **A non-generic call never reached the pairing arm-wise**: `takes(read())`
+  with only `takes(Int)` fails `unify` and was dispatched per arm, so `check_dispatching` refuses a
+  dispatch whose every arm went to one declared fn whose parameter there is no union and no type
+  variable (`arm_wise_dispatch`), with `over` in the hint. `"${u}"` is exempt and runs per arm; the call
+  `to_str(u)` is refused; `println(u)` (an implicit fill) is unchanged until package 4e.
+- **A bare `::` argument converts where the call commits** (completing package 3): it is applicable to a
+  parameter of no type variable its subject converts to (`takes(read() ::)` collapses; before, only a
+  generic `xs.add(read() ::)` could), converts through a fn value (`f(u ::)`) and through the enclosing
+  fn's own implicit (`to_str(u ::)` with `?to_str: (Int) -> Str`; `check_arg_untargeted`,
+  `arg_fit_or_converts`).
+- **`CoerceSite::InferredLocal` is a written target**: `let c = 0; c = read()` collapses.
+- **Package 3's re-typing code reviewed again**, as the plan asked: a keep list before `?>` or `??`
+  read the `?` as an optional type (`x :: NonEmpty List ?> f(_)`); it now ends there (`retype_colons.rs`
+  `a_keep_list_ends_before_a_safe_operator`).
+- **The listing hooks of groups (1) and (2)** (`ut_pairing`, `ut_fit`, `arg_fits_fn_value_at`,
+  `ut_probe`, `CoerceSite::name`) are removed; group (3), the dispatch records, stays for 4b to 4e.
+- **The sweep** wrote `::` at every listed site: 40 widenings (37 call arguments, 5 typed-local and
+  inferred-local assignments in `flow/loop_fixpoint.sv`, 1 in `owned_in_projections.sv`), the std doc
+  examples of `ArgError` and `FsError`, `examples/cli` (generated code unchanged), and the package-0
+  pins of ROADMAP 0cf (`b.add(rr() ::)` now collapses on both backends; the check pin expects the
+  refusals); two sites the review's additions found, `check/over/fn_values.sv` (a call through a fn
+  value, now a site) and `check/over/refusals.sv` (a call nested in an `over` leaf, where the part is
+  narrowed). `modules/aws` had no site; its platform glue was stale from `f15be10f` (std's `eq` over
+  `Number`) and is regenerated, so `check.sh` passes.
+- **Tests**: `check/conversions/explicit_conversion.sv` (widening at a call, adding `None`, a grouped
+  union narrowed, an overloaded call, per-arm candidates, lifting; a handler construction and a send;
+  typed and inferred locals, with the implicit targets; `takes(read())`, `xs.add(read())`, `"${u}"`,
+  `to_str(u)`, `over *` and `::`; a fn-typed local, an own `?eq`, `?to_str`, `?neg`, `?plus`, and a
+  `for` through an own `?iter`/`?next`), `run/unions/explicit_conversion.sv` (both backends), the
+  inferred-local pins in `collapse.sv` (check and run).
+
+**What fell out of building it.** Measured against package 0's lists (regenerated with a temporary
+record in the two reporters, removed before the commit): the widenings equal `notes/UT-0-widenings.txt`
+except for sites added since (`run/unions/arm_map.sv` x2, `check/conversions/retype_expected.sv` x2,
+which already wrote `::`, and `check/overloads/optional_union.sv`'s narrowing `Ok A | Ok B | Err Str`
+into `Ok (A | B) | Err Str`, which package 0 did not count) and for six place unions left implicit
+(`narrow_several_arms` x5 `Mut A | Mut B`, `mixed_args.sv` a `Str in xs | Str`), since `::` refuses a
+place. The collapses equal `notes/UT-0-collapses.txt` less the three typed-local ones (implicit since
+package 1b) plus `takes(read())`, which package 0 saw as a dispatch. The eight `arg_fits_fn_value` call
+kinds had no site in the repository. A bare `::` operand of an operator is still `qual-retype:no-expected`
+(ROADMAP 6.5). An `over` expansion widens each part into its leaf's parameter, which no program could
+spell, so the part operands are exempt.
+
+**Measured**: a warm `cargo nextest run --no-fail-fast`, 880/880 in 232s (248s wall), after two review
+rounds; generated Kotlin and Rust unchanged but for the package-0 pins of `b.add(rr())`, which now
+collapse (no example's checked-in code moved); `bash modules/aws/check.sh` passes; `.rcgu.o` count
+2838 after it.
 
 ### 2026-12-05 — Parse tag declarations and tag applications (UNION_TAGS.md package 5; [tag-decl] [tag-application])
 
@@ -60000,7 +60074,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 879 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 880 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

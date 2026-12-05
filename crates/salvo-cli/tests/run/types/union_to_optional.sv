@@ -57,7 +57,7 @@ fn g(j: Json?) -> Str {
 
 fn parts(u: (Json | Str)?) -> Str {
     if u is Json {
-        return g(u)
+        return g(u ::)
     }
     return f(u)
 }
@@ -70,7 +70,7 @@ fn listed(u: (Json | Str)?) -> Str {
 }
 
 fn whole(j: Json) -> Str {
-    return g(j)
+    return g(j ::)
 }
 
 fn kept(j: Json) -> Str

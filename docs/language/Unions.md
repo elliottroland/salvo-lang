@@ -1,8 +1,8 @@
 # Unions
 
 > The sections marked *(new)* describe design that is decided but not built yet: which unions fit
-> where, `::` being required to widen or narrow a union, the last limits on conversion, promotion at a
-> call, two bare type variables, and tags that never meet.
+> where, the last limits on conversion, promotion at a call, two bare type variables, and tags that
+> never meet.
 > Everything else on this page is built.
 
 ## Overview
@@ -235,21 +235,25 @@ fn first() -> Int {
 let p = Pair { left: read() }     // a struct field `left: Int`: collapses
 ```
 
-The other places are a local with a written type assigned to (`let c: Int = 0`, then `c = read()`; `c`
-is an `Int` afterwards, in no arm), a field assigned to, a default value, a lambda's return against its
-written or expected return type, and a branch (`if`, `when`, `?:`) whose value meets one of these: the
-branches join first, and the join converts. Whether a local whose type was inferred from its
-first value (`let c = 0`) counts as written is not decided yet: today assigning a union to it converts
-nothing, and the program does not compile on either backend. The target may be the
+The other places are a local assigned to (`let c: Int = 0`, then `c = read()`; `c` is an `Int`
+afterwards, in no arm), whose type is written or inferred from its first value (`let c = 0` holds an
+`Int` as surely as `let c: Int = 0` does), a field assigned to, a default value, a lambda's return
+against its written or expected return type, and a branch (`if`, `when`, `?:`) whose value meets one of
+these: the branches join first, and the join converts. The target may be the
 optional of the type (`let o: Int? = maybe()` for an `Ok Int | Err Int | None`), whose `None` takes the
 value's `None`. Unions of literals collapse everywhere, since their arms are one arm at run time.
 
-**A call never collapses its argument.** `takes(read())` with only `takes(Int)` is not a conversion: it
-runs `takes` for each arm, which reaches `takes(Int)` both times, since a single value still drops its
-qualifiers into a parameter (an `Err Int` is an `Int`). The difference shows when there is more than
-one overload: with `takes(Int)` and `takes(Ok Int)`, the `Ok` arm reaches `takes(Ok Int)`. Where a
-function value is fitted (passed by name, filling an implicit, a lambda's parameter) there is no call to
-run per arm, so a collapse there is an error.
+**A call never collapses its argument by itself.** With only `takes(Int)`, `takes(read())` is an error:
+the union fits `Int` only arm by arm (an `Ok Int` is an `Int`, and so is an `Err Int`), and nothing
+takes it whole. Say which you mean: `takes(read() ::)` collapses it into the parameter, and
+`takes(read()) over *` runs `takes` once per arm, which matters when there is more than one overload
+(with `takes(Int)` and `takes(Ok Int)`, the `Ok` arm reaches `takes(Ok Int)`). The same holds wherever a
+function is chosen for the argument: a generic one (`xs.add(read())` on a `List<Int>`), a function value
+(`f(u)` with `f: (n: Int) -> Str`), the enclosing function's own implicit (`to_str(u)`, `u == w`, `-u`
+and `u + 1` through a `?to_str`, `?eq`, `?neg` or `?plus` over `Int`, and a `for` over the union through
+an own `?iter` or `?next`), a capture, and a function passed by name whose result would collapse. An
+interpolation is the exception: `"${u}"` runs `to_str` for each arm, as `to_str(u) over *` does, while
+the call `to_str(u)` written out needs the `over *` or the `::`.
 
 **A union inside a type argument is not converted**: a `List<Ok Int | Err Int>` is no `List<Int>`;
 `map` makes one.
@@ -277,9 +281,21 @@ already fits it (an `x: T` into `T?`). Every arm of the
 value needs a home in the target, and an error names the arms that have none. Qualifiers are never
 added: `xs :: NonEmpty List<Int>` on a plain `List<Int>` keeps a qualifier the value does not carry,
 an error rather than a conversion (test with `is NonEmpty`). `::=` converts nothing: `place ::= Int |
-Str` is an error, and `place = place :: Int | Str` assigns the converted value. Today a written type
-is needed nowhere: what `::` converts converts implicitly too. *(new)* Widening or narrowing a union
-at a call argument or an assignment to a local will need it.
+Str` is an error, and `place = place :: Int | Str` assigns the converted value.
+
+**Widening or narrowing a union is written.** A union handed to a call's parameter, or assigned to a
+local, of a union with other arms is an error unless `::` converts it: `report(read())` above, `w =
+read()` for a `w: Ok Int | Err Str | Timeout`, and adding `None` (a `Json` given to a `Json?`) too. A
+handler's construction and a send's payload are call arguments here. The same value is converted
+implicitly where its target type is written for it: a `let` with a type, a declared return, a field, a
+default, an element written (`xs[i] = u`) and a branch's join. A value that is not a union is lifted
+into one anywhere (an `Int` into `Int?`, a `Circle` into `Circle | Rect`), and a local narrowed by `is`
+passed back to its declared type needs the `::` too (`if u is A | B { wide(u ::) }`), since the value
+the program holds there is the narrower union. Merging arms counts too: an `Ok Int | Err Int` given
+to an `Int | Str` merges two arms and adds one. A call through a function value is a call. Not written:
+an `over` handing each part to its function, and a union of borrowed arms. *(new)* Whether a union of
+`Mut` arms, a place that cannot change shape (lent to the wider parameter as it is, and refused by
+`::`), needs to be written differently is not decided; today it widens implicitly.
 
 **What cannot be converted:** a place (a `Mut` or borrowed union), since a place cannot change shape;
 a container whose elements would convert (`List<Ok Int | Err Str>` into `List<Ok Int | Err Str |
@@ -330,6 +346,9 @@ It is the overload rule applied once per arm, not a new kind of function: there 
 to declare, and nothing like Kotlin's `sealed` dispatch or a Rust trait object is involved. The
 dispatch is a `switch` on the argument's arm, the same one a `when` compiles to.
 
+- **One function for every arm is not a dispatch.** When each arm reaches the same function, and its
+  parameter is no union, the union fits it only arm by arm: that is the error of [Converting a
+  union](#converting-a-union), with `::` to collapse and `over *` to run it per arm.
 - **A function that takes the union wins.** The call is resolved as written first. A function over `A |
   B`, a generic `T`, or a named union's own function takes the whole value, and the arms are never
   tried; a program that resolved without the dispatch means exactly what it did (see [below](#when-a-function-takes-the-whole-union)).

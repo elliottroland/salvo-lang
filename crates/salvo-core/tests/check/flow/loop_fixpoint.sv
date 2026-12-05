@@ -108,13 +108,13 @@ fn a_head_that_widens_twice(x: Int | Str | Bool, n: Int) [] -> None => x, n {
         //~ type[Int | Bool]
         type?(q)
         if k > 3 {
-            v = copy(p)
+            v = copy(p) ::
         } else {
-            v = copy(q)
+            v = copy(q) ::
         }
-        p = step(k)
-        q = copy(r)
-        r = flag(k)
+        p = step(k) ::
+        q = copy(r) ::
+        r = flag(k) ::
         k++
     }
 }

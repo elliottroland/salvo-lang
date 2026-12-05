@@ -2088,7 +2088,7 @@ fn main() [use] {
     let b = B { s: "x" }
     println("${pick(true, xs, b)} ${pick(false, xs, b)}")
     let own: A | B = A { n: 7 }
-    println("${describe(own)} ${relay(own)} ${maybe(own)} ${maybe(None)} ${maybe(get(xs, 0))} ${maybe(get(xs, 3))}")
+    println("${describe(own)} ${relay(own)} ${maybe(own ::)} ${maybe(None)} ${maybe(get(xs, 0))} ${maybe(get(xs, 3))}")
     let m: Mut A | Mut B = Mut B { s: "q" }
     bump(m)
     bump(m)

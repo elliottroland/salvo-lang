@@ -1,8 +1,9 @@
 // [union-collapse] A union collapses into a non-union type written for it:
 // an annotated `let`, a declared return type, a struct field (a literal's or
-// an assigned one), a default and an assignment to a local with a written
-// type. The arms may share a host type. A union of literals is its base
-// everywhere; a union inside a type argument is not converted.
+// an assigned one), a default and an assignment to a local, its type written
+// or inferred from its first value. The arms may share a host type. A union
+// of literals is its base everywhere; a union inside a type argument is not
+// converted.
 
 //--- at_every_written_target
 fn read() [] -> Ok Int | Err Int { return ok(1) }
@@ -30,11 +31,11 @@ fn written() [] -> Int {
     return n + c + p.left + p.right + j + first()
 }
 
-fn the_type_of_an_inferred_local_is_not_written() [] -> None {
-    // Its type comes from its first value: nothing converts the union.
+fn an_inferred_local_collapses_as_a_typed_local() [] -> None {
+    // Its type comes from its first value, and holds as a written one does.
     let _c = 0
     _c = read()
-    //~ type[Ok Int | Err Int]
+    //~ type[Int]
     type?(_c)
 }
 

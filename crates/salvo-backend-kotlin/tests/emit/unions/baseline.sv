@@ -1,12 +1,12 @@
 // Pins of the emitted text for the union conversions of ROADMAP 0cf, taken
 // before the declared-tags work: each annotation is what is emitted now (the
-// collapse at a written type, the re-wrap and the claim arm are corrected; a
-// union passed to a non-union argument still passes through).
+// collapse at a written type, the re-wrap and the claim arm are corrected,
+// and a union passed to a non-union argument collapses with `::`).
 
 //--- a_union_into_a_non_union
 // [ir-coerce] [union-collapse] `Ok Int | Err Int` collapses into `Int` at an
-// annotated `let` and a typed-local assignment (the payload of either arm);
-// nothing converts it at a generic argument.
+// annotated `let`, a typed-local assignment and a generic argument written
+// with `::` (the payload of either arm).
 fn rr() [] -> Ok Int | Err Int {
     return ok(1)
 }
@@ -18,8 +18,8 @@ fn main() [] -> None {
     c = rr()
     //~ emits: c = salvo.main.rr().let { when (it) { is salvo.Union2.U1<*, *> -> (it.value as Int); is salvo.Union2.U2<*, *> -> (it.value as Int); else -> throw IllegalStateException("salvo: unreachable union arm") } }
     let b = Mut List<Int>()
-    b.add(rr())
-    //~ emits: salvo.std.core.list.addPlatform_(b, salvo.main.rr())
+    b.add(rr() ::)
+    //~ emits: salvo.std.core.list.addPlatform_(b, salvo.main.rr().let { when (it) { is salvo.Union2.U1<*, *> -> (it.value as Int); is salvo.Union2.U2<*, *> -> (it.value as Int); else -> throw IllegalStateException("salvo: unreachable union arm") } })
     let _n = e + c + b.size()
 }
 

@@ -105,18 +105,18 @@ fn main() [use] {
     for n in range(0, 2) {
         let u = pick(n)
         // A call, a dot call, a union operand after a name.
-        println("${shown(f(u))} ${shown(u.f())} ${shown(add(7, u))}")
+        println("${shown(f(u) ::)} ${shown(u.f() ::)} ${shown(add(7, u) ::)}")
         // A receiver that is not a place, evaluated once.
-        println(shown(pick(n).f()))
+        println(shown(pick(n).f() ::))
         // A field read on each arm, and a call on it.
-        println("${shown(u.x)} ${shown(twice(u.x))}")
+        println("${shown(u.x ::)} ${shown(twice(u.x) ::)}")
         // An effectful overload per arm, as a statement.
         u.note()
         // A linear operand, consumed once by whichever overload runs.
         println("spent ${spend(ticket(n))}")
         // Operators are the calls they name.
         let l: Int | Long = if n > 0 { 2 } else { 2L }
-        println("${shown(l + 1)} ${shown(-l)}")
+        println("${shown(l + 1 ::)} ${shown(-l ::)}")
         // A safe pipe's right side, over the kept arms.
         let o: A | B | None = if n > 0 { A { x: 4 } } else { None }
         println(maybe(o ?> f(_)))

@@ -33,8 +33,8 @@ fn main() [use] -> None {
     let e = read(false)
     show(r)
     show(e)
-    kept(r)
-    kept(e)
+    kept(r ::)
+    kept(e ::)
     let w: Err Int | Ok Int = e
     show(w)
 }

@@ -76,7 +76,7 @@ fn main() [use] {
         println("three ${show(three(n) ?: false)}")
         println("none first ${show(none_first(n) ?: true)}")
         let d = no_none(n) ?: "dflt"
-        println("no none ${show(d)}")
+        println("no none ${show(d ::)}")
     }
     println(routed(3))
     println(routed(-1))

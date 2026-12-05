@@ -132,7 +132,7 @@ import std.stream
 //     if e is NotFound {
 //         return "missing: ${e.path}"
 //     }
-//     return to_str(e)
+//     return to_str(e ::)
 // }
 // ```
 // @compilerrules [type-checked]

@@ -415,6 +415,27 @@ Conventions:
     constructor is what the arm's identity is. So `List<A|B> | B` has two
     arms and `Ok (Str|Int) | Err Str` has two arms — the parentheses there
     are a payload, not grouping.
+  * **A union that fits a parameter that is no union only arm by arm**
+    (`Ok Int | Err Int` into `Int`: each arm is an `Int`, the union is not)
+    is `type-union:no-whole`, collapsed with `::` or run per arm with `over`
+    (user decision 2026-12, the declared-tags plan's decision 7; package
+    4a). The predicate is three-valued (`ArgFit`: whole, arm-wise only, no
+    fit; `arm_wise_only`): `Any`, `Unknown` (an arm of it too), `Never`, a
+    type variable, a union parameter and a union of literals into its base
+    are whole. It is reported where a candidate is chosen: a call's selected
+    pairing; a call by name whose every arm a dispatch sent to one declared
+    fn whose parameter there is no union and no type variable
+    (`takes(read())` with only `takes(Int)`, `arm_wise_dispatch`); a call
+    through a fn value; a call by name, an operator (`==`, `<`, `+`, unary
+    `-`) or a `for` that the enclosing fn's own implicit would take; a
+    capture; and a fn passed by name whose result would collapse into the
+    fn type's. The probes that choose (the own-implicit `fits` closures, the
+    `for` probes, `uniform_reaches`) count an arm-wise fit as none. A bare
+    `::` argument fits a parameter of no type variable its subject converts
+    to, so `takes(read() ::)` collapses at the call [qual-retype].
+  * **An interpolation is exempt**: `"${u}"` with only `to_str(Int)` runs
+    `to_str` per arm ([interp-to-str]; `interp_has_text` counts only a
+    whole-union `to_str`), while the call `to_str(u)` is `type-union:no-whole`.
 * [type-union-arm-identity] Union arm identity is *positional over the runtime
   union's non-`None` arms, in order of first appearance* (qualifiers
   erased). For a union without literals the runtime union is the declared
@@ -481,8 +502,10 @@ Conventions:
   = read()` for an `Ok Int | Err Int`). The places are an annotated `let`, a
   declared return type (a lambda's return against its written or expected
   return type), a struct literal's field and an assigned field, a default,
-  and an assignment to a local whose type is written (`let c: Int = 0`, then
-  `c = read()`: `c` reads as an `Int` afterwards). A branch under such a
+  and an assignment to a local, its type written or inferred from its first
+  value (`let c: Int = 0` or `let c = 0`, then `c = read()`: `c` reads as an
+  `Int` afterwards; user decision 2026-12, the declared-tags plan's decision
+  14: `CoerceSite::InferredLocal` is a written target). A branch under such a
   type joins first and the join collapses.
   * **Arms that share a host type collapse** (decision 12b.4): `Ok Int |
     Err Int` into `Int`, `NonEmpty Str | Str` into `Str`.
@@ -492,17 +515,44 @@ Conventions:
     fit their base everywhere and need no conversion.
   * **Not a collapse**: a union inside a type argument (`List<Ok Int | Err
     Int>` is no `List<Int>`, refused by the slot); a call's argument
-    (dispatched over the arms); and a borrowed or `Mut` arm or slot, or a
-    type variable as the slot (left as they were).
-  * **Open** (ROADMAP §0cf): a union passed to a non-union generic argument
-    (`b.add(rr())` for a `List<Int>`) passes through unconverted and fails
-    to compile on both backends (the declared-tags plan's package 4a makes
-    it an error); and whether an assignment to a local whose type was
-    inferred from its first value (`let c = 0`, then `c = rr()`) collapses
-    is the user's **DECISION**: today it is not a written target
-    (`CoerceSite::InferredLocal`) and fails to compile the same way.
+    (`type-union:no-whole` [type-union], unless `::` collapses it); and a
+    borrowed or `Mut` arm or slot, or a type variable as the slot (left as
+    they were).
   * The conversion is `ConvertStep::Collapse` with an arm map in runtime
     arms [ir-coerce].
+* [type-widen] **A union changes into another union only where the program
+  says so** (user decisions 2026-12, the declared-tags plan's decisions 7 and
+  8; package 4a): a union widened (an arm of the target that none of its
+  arms enters, `None` included: `Json` into `Json?`; `Ok Int | Err Int` into
+  `Int | Str` merges and widens) or narrowed (arms merged into one, none
+  added: `Ok A | Ok B | Err Str` into
+  `Ok (A | B) | Err Str`) into a call's argument (a handler's construction,
+  a send's payload and a call through a fn value included) or by an
+  assignment to a local, its type
+  written or inferred, is `type-widen:explicit`, and `::` converts it
+  (`f(x ::)`, `w = read() ::`) [qual-retype]. The refusal is a final error
+  at the selected pairing (`explicit_conversion`), never a resolution
+  refusal, so it never turns a call into a dispatch.
+  * **Implicit**: lifting a value that is no union into one (`Int` into
+    `Int?`, `Circle` into `Circle | Rect`), a union passed to a union of its
+    own arms (any order), a qualified group that is one arm of the target,
+    and every target written for the value [union-collapse]: an annotated
+    `let`, a return, a field (typed-field assignment included), a default,
+    an element write (`xs[i] = u`, user decision 2026-12, decision 15) and a
+    join. A union of literals into its base is not a union at run time.
+  * **Not refused, since `::` cannot be written there**: an `over`
+    expansion handing a part to its leaf's parameter (`f(u) over Json |
+    Str` with `f(Json | Str)`), the calls a `for` and an interpolation
+    make on their subject, a tuple assignment's element
+    that is not written in a tuple literal, and a union of borrowed arms
+    (`proj`/`ref` arm reads). A union of `Mut` arms (a place, lent to the
+    wider parameter as it is) is not refused either, since
+    `qual-retype:place-union` refuses its `::`: whether it should be is the
+    user's **DECISION** (ROADMAP §0cf). Only the bare `::` exempts an
+    argument; any other re-typing has made its value, which the pairing
+    holds to the parameter as any argument.
+  * **A union fitting a non-union only arm by arm** is `type-union:no-whole`
+    [type-union], naming `::` and, for a call by name, `over`.
 * [tag-decl] **`tag Good<T>` declares a tag**, `tag Timeout` one with no
   payload (user decision 2026-12, the declared-tags plan): a name for a
   union arm's role. A tag declares type parameters or none, may be

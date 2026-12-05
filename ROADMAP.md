@@ -938,16 +938,17 @@ A **collapse** is a conversion of a union that sends two of its arms into one ar
 (`NonEmpty Str | Str` into `Str`; `Ok Int | Err Int` into `Int`).
 
 - **Allowed where the user writes the target type for the value:** a `let`/`const` annotation, an
-  assignment to a local with a written type, a `return` against the declared return type (a lambda's
+  assignment to a local (its type written or inferred from its first value, user decision 2026-12), a
+  `return` against the declared return type (a lambda's
   return against its written or expected return type), a field of a written type (a struct literal's
   field, an assignment to a typed field), a default, and a re-typing (6.5). A branch value (`if`,
   `when`, `?:`) under such a type collapses **at the join**: the join is computed as today and then
-  converted. **Built**, the re-typing included (UNION_TAGS.md packages 1b and 3, `[union-collapse]`,
-  `[qual-retype]`; whether a
-  local whose type was inferred from its first value counts as written is a **DECISION**, §0cf).
-- **Never at a call** (an argument against a parameter, `throw`'s included): the call is dispatched
-  over the arms instead (section 7). A single value still drops its qualifiers into a parameter (`Err
-  Int` passes to `f(Int)`).
+  converted. **Built**, the re-typing included (UNION_TAGS.md packages 1b, 3 and 4a, `[union-collapse]`,
+  `[qual-retype]`).
+- **At a call only with `::`** (an argument against a parameter): a union that fits a parameter that
+  is no union only arm by arm is `type-union:no-whole` (built, UNION_TAGS.md package 4a,
+  `[type-union]`), collapsed with `f(x ::)` or run per arm with `over`. A single value still drops its
+  qualifiers into a parameter (`Err Int` passes to `f(Int)`).
 - **Refused where a function value is fitted** (a function passed by name, an implicit fill, a lambda's
   parameter): there is no call to dispatch.
 - **Literal unions keep collapsing** everywhere, as `[type-literal]` says today (their arms share one
@@ -979,7 +980,11 @@ refused; `::=` converts nothing (`qual-retype:stmt-conversion`). What is left:
   an assignment of the collapsed value). Telling them apart needs the checker to decide the fold (a
   statement that keeps its value, or a fold done after resolution). A later write to a collapsed local
   is at its new type: not built.
-- **`::` is not required yet**: what it converts converts implicitly too (package 4a).
+- **`::` against an operator or a `for`**: an own implicit that takes a union only arm by arm is
+  `type-union:no-whole` (package 4a), but a bare `::` operand (`(u ::) == w`) is
+  `qual-retype:no-expected`: operands are typed before any parameter is known, though the hint names
+  `x ::`. Today the type is written (`(u :: Int) == w`); converting the bare operand at the chosen
+  implicit (as `check_fn_value_args` does for a call by name) is not built.
 - `qual-retype:union-base`, `:base-mismatch` and `:arms-merge` remain for the statement form.
 - **Open defect (found by package 3):** a keep list's base written without its type arguments is
   refused, though `[qual-retype]` allows it: `xs :: List` (or `xs ::= NonEmpty List`) on an `xs:
@@ -1161,15 +1166,20 @@ Most are [backend-never-wrong] violations today. §0ch's parked design, 11.5 (it
 conversion fix; the copying the earlier investigation found (§0ch, 11.8 and 11.9) is gone since commit
 880f5daf and the lent form.
 
-- **A union passed into a non-union fails to compile on both backends where nothing collapses it.**
-  `fn rr() -> Ok Int | Err Int`, then `b.add(rr())` (a generic argument) or `let c = 0` and `c = rr()`
-  (a local whose type is not written): the checker accepts it and the IR passes the union straight
-  through; rustc reports E0308 (`expected i32, found Union2`) and kotlinc "expected 'Int', actual
-  'Union2<Int, Int>'". The argument is the declared-tags plan's package 4a (an error naming `::` and
-  `over`). **DECISION** (raised by package 1b): does an assignment to a local whose type was inferred
-  from its first value collapse, as one to a local with a written type does, or is it refused (or left
-  to package 4a's `::`)? Package 1b reads "written" strictly (`CoerceSite::InferredLocal`, no
-  collapse). (At a written target it collapses, `[union-collapse]`.)
+- **DECISION (raised by UNION_TAGS.md package 4a): a union of `Mut` arms widened at a call.** `fn
+  pass_mut(v: Mut A | Mut B) { grow3(v) }` with `grow3(v: Mut A | Mut B | Mut C)`, and a local narrowed
+  by `is Mut A | Mut B` passed back to its declared type: decision 8 asks for `::`, but `::` refuses a
+  place (`qual-retype:place-union`), so package 4a leaves it implicit (6 sites in the tests:
+  `run/types/narrow_several_arms.sv` and `emit/unions/narrow_several_arms.sv`). Options: keep it
+  implicit and record that; refuse it, with a hint to narrow or restructure; or let `::` re-lend a
+  `Mut` union to a wider one (a widening that never copies).
+- **Own implicits before declared fns for an arm-wise fit** (package 4a): `to_str(u)` with an own
+  `?to_str: (Int) -> Str` and a declared `to_str` that takes the union whole is
+  `type-union:no-whole`, since the call goes through the implicit when its arguments fit it; falling
+  through to the declared fns first would accept it. Not met in the repository.
+- **A dispatch whose every arm reaches one effect member** (`Callee::Member`) is not refused as an
+  arm-wise fit (`arm_wise_dispatch` reads `Callee::Fn` only); it stays per arm, which is correct code,
+  until package 4b removes the dispatch.
 - **`if v is A | B` does not narrow a borrowed `for` element** over a `List<A | B | C>`: `show(v)` then
   reports "no `show` takes `C`". `when v { is A | B { … } is C { } }` narrows it.
 - **On Rust, a field of a `when` arm narrowed out of an owned local fails rustc when lent `Mut`**

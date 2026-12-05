@@ -898,7 +898,11 @@ is read to the end of its line, a union's `|` included, so a pipeline after one
 needs parentheses.
 
 What converts, and what is refused, is the union's business
-([Converting a union](Unions.md#converting-a-union)). Two rules belong here:
+([Converting a union](Unions.md#converting-a-union)): a union widened, given
+`None` or narrowed at a call's argument or an assignment to a local, and a
+union given to a parameter that is no union, need the `::`; a `let` with a
+type, a return, a field and a default convert on their own. Two rules belong
+here:
 
 - **A conversion never proves a qualifier.** `xs :: NonEmpty List<Int>` on a
   plain `List<Int>` is a list of qualifiers to keep, and an error, since the

@@ -64,7 +64,7 @@ fn generic<T>(x: T) [] -> Str {
 
 // An operand of an `over` call, which is no position: checked in each leaf,
 // at the leaf's parameter type.
-fn hand(u: Json, g: (v: Json | Str) -> Str) [] -> Str { return g(u) }
+fn hand(u: Json, g: (v: Json | Str) -> Str) [] -> Str { return g(u ::) }
 fn hand(u: Str, g: (v: Json | Str) -> Str) [] -> Str { return g(u) }
 fn operand(u: Json | Str) [] -> Str {
     return hand(u, show over Json | Str) over Json | Str

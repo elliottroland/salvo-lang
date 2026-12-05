@@ -647,8 +647,8 @@ fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
 
 /// [ir-coerce] [union-arm-entry] Pins of the IR for the union conversions of
 /// ROADMAP 0cf, taken before the declared-tags work. A union collapses into
-/// a non-union type written for it [union-collapse] and still passes through
-/// a non-union argument unconverted (open); a re-wrap across
+/// a non-union type written for it [union-collapse], and into a non-union
+/// argument where `::` says so [type-union]; a re-wrap across
 /// tags carries the core's arm map (`Ok Int` into the `Ok Int` arm); a
 /// narrowed `NonEmpty Str` enters the `NonEmpty Str` arm.
 #[test]
@@ -656,14 +656,14 @@ fn union_conversions_lower_as_before_the_tags_work() {
     let src = "\
 fn rr() -> Ok Int | Err Int {\n    return ok(1)\n}\n\
 fn y_of(b: Bool) -> Ok Int | Str {\n    if b { return ok(1) }\n    return \"s\"\n}\n\
-fn main() -> None {\n    let e: Int = rr()\n    let c: Int = 0\n    c = rr()\n    let b = Mut List<Int>()\n    b.add(rr())\n    let _n = e + c + b.size()\n    let y = y_of(true)\n    let _x: Err Int | Ok Int | Str = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: NonEmpty Str | Str = s\n    }\n}\n";
+fn main() -> None {\n    let e: Int = rr()\n    let c: Int = 0\n    c = rr()\n    let b = Mut List<Int>()\n    b.add(rr() ::)\n    let _n = e + c + b.size()\n    let y = y_of(true)\n    let _x: Err Int | Ok Int | Str = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: NonEmpty Str | Str = s\n    }\n}\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
     assert!(errors.is_empty(), "{errors:?}");
     for line in [
         "let e: Int = collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main())",
         "assign c = collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main())",
-        "call add@std.core.list<Int>(read b, call rr@main())",
+        "call add@std.core.list<Int>(read b, collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main()))",
         "let _x: Err Int | Ok Int | Str = rewrap[Int | Str -> Err Int | Ok Int | Str]#[1, 2](read y)",
         "let _u: NonEmpty Str | Str = make_union[NonEmpty Str | Str]#0(read s)",
     ] {

@@ -581,27 +581,19 @@ impl CoerceSite {
 
     /// [union-collapse] Whether the value's target type is written for it
     /// (an annotated `let`, a declared return type, a field, a default, a
-    /// local with a written type, a re-typing): where a union may collapse.
+    /// local, its type written or inferred from its first value, a
+    /// re-typing): where a union may collapse.
     fn writes_target(self) -> bool {
-        matches!(self, CoerceSite::AnnotatedLet | CoerceSite::Return | CoerceSite::Field | CoerceSite::Default | CoerceSite::TypedLocal | CoerceSite::Retype)
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            CoerceSite::Argument => "argument",
-            CoerceSite::HandlerConstruction => "handler-construction",
-            CoerceSite::SendPayload => "send-payload",
-            CoerceSite::TypedLocal => "typed-local",
-            CoerceSite::InferredLocal => "inferred-local",
-            CoerceSite::Return => "return",
-            CoerceSite::Field => "field",
-            CoerceSite::Element => "element",
-            CoerceSite::Default => "default",
-            CoerceSite::AnnotatedLet => "annotated-let",
-            CoerceSite::Join => "join",
-            CoerceSite::Expression => "expression",
-            CoerceSite::Retype => "re-typing",
-        }
+        matches!(
+            self,
+            CoerceSite::AnnotatedLet
+                | CoerceSite::Return
+                | CoerceSite::Field
+                | CoerceSite::Default
+                | CoerceSite::TypedLocal
+                | CoerceSite::InferredLocal
+                | CoerceSite::Retype
+        )
     }
 }
 
@@ -5176,12 +5168,14 @@ struct Checker<'p, 'r> {
     /// checked around the current node: read by the transitional listing
     /// only (`ut_list`).
     ut_interp: u32,
-    /// The node a `to_str` probe of an interpolation is for, while the
-    /// probe runs: read by the transitional listing only (`ut_list`).
-    ut_probe: Option<Span>,
     /// [call-over-cells] The arms each hole test of an `over` expansion being
     /// checked selects, by the test's node.
     over_holes: HashMap<Key, Vec<Ty>>,
+    /// [call-over] [type-widen] The operands an `over` expansion's leaf calls
+    /// being checked hand a part of the union to, by the leaf's node: a part
+    /// widened into the leaf's parameter is the `over`'s conversion, which
+    /// nothing at the call could spell.
+    over_leaf_operands: HashMap<Span, Vec<u8>>,
     /// [over-fn-value] The lambda each `f over P` was last checked as, by
     /// its node: what a pass over the call's arguments reads where it reads
     /// a lambda (`lambda_view`).
@@ -5651,8 +5645,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             arg_site: CoerceSite::Argument,
             link_keys: HashMap::new(),
             ut_interp: 0,
-            ut_probe: None,
             over_holes: HashMap::new(),
+            over_leaf_operands: HashMap::new(),
             over_fn_lambdas: HashMap::new(),
             refusals: Vec::new(),
             pending_typed_only: false,
@@ -11469,7 +11463,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let (Ty::Fn { ret: own, .. }, Ty::Fn { ret: wanted, .. }) = (value.strip_quals(), want.strip_quals()) else { return None };
-        Self::ut_fit(self.ut_at(at).as_ref(), "fn-value-result", 0, own, wanted);
+        // [type-union] A fn whose union result the fn type's result takes only
+        // arm by arm: the adapter would pass the union on unconverted.
+        if arm_wise_only(own, wanted) {
+            self.report_no_whole(at, own, wanted, false);
+            return None;
+        }
         let own: Ty = if answers_slotted_var_bare(decl) { own.strip_top_proj() } else { (**own).clone() };
         if !wanted.is_wrapper_union() || own == **wanted || ty_mentions_unknown(&own) || crate::types::mentions_var(&own) {
             return None;
@@ -15382,8 +15381,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             let sp = substitute_vars(p, &subst, &generic_set);
             let logical = logical.clone();
             let repr = self.repr_of(arg, &logical);
-            let site = self.note_site(arg.span(), CoerceSite::HandlerConstruction);
-            self.ut_pairing(arg.span(), i, &logical, &sp, site);
+            let site = pairing_site(arg, self.note_site(arg.span(), CoerceSite::HandlerConstruction), CoerceSite::HandlerConstruction);
+            self.explicit_conversion(arg, &logical, &sp, false);
             self.maybe_coerce(arg.span(), &logical, &repr, &sp, site);
             // A constructor argument has to *fit* its parameter, exactly as a
             // call's argument does — a handler has no overload set, so nothing
@@ -17580,10 +17579,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // borrow or a qualifier on it does not stand in the way of a
         // `to_str` of the base type (the call ranks the exact one).
         let ty = &ty.strip_quals().clone();
-        let at = self.ut_probe.and_then(|s| self.ut_at(s));
         let fits = |p: &ImplicitParam| {
             matches!(p.ty.strip_quals(), Ty::Fn { params, .. }
-                if params.len() == 1 && Self::arg_fits_fn_value_at(at.as_ref(), "interp-own-implicit", 0, ty, &params[0]))
+                if params.len() == 1 && Self::arg_fits_fn_value(ty, &params[0]))
         };
         if !matches!(self.pick_own_implicit("to_str", &fits), Ok(None)) {
             return true;
@@ -17609,10 +17607,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let span = expr.span();
         let key = self.key(span).synthetic(Key::INTERP_TEXT);
         let at = span.at(span.end, span.end);
-        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| {
             matches!(p.ty.strip_quals(), Ty::Fn { params, .. }
-                if params.len() == 1 && Self::arg_fits_fn_value_at(listed.as_ref(), "interp-own-implicit", 0, ty, &params[0]))
+                if params.len() == 1 && Self::arg_fits_fn_value(ty, &params[0]))
         };
         let site = ForSite { at, key, loc: span, call: format!("to_str({ty})"), subject: ty.clone(), interp: true };
         match self.pick_own_implicit("to_str", &fits) {
@@ -17673,9 +17670,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn check_interpolable(&mut self, expr: &'p Expr, ty: &Ty) {
         self.ut_interp += 1;
-        let probe = self.ut_probe.replace(expr.span());
         self.check_interpolable_part(expr, ty);
-        self.ut_probe = probe;
         self.ut_interp -= 1;
     }
 
@@ -21174,9 +21169,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // 1. [implicit-resolve-body] The enclosing fn's own implicit of the
         // name, when the operands fit it — by its name in the body, as the
         // call `cmp(a, b)` asks [cmp-binder].
-        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
-            Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).enumerate().all(|(i, (a, q))| Self::arg_fits_fn_value_at(listed.as_ref(), "operator-own-implicit", i, a, q)),
+            Ty::Fn { .. } => Self::args_fit_fn_ty(&tys, &p.ty) == ArgFit::Whole,
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
@@ -21187,6 +21181,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.operator_returns(&got, &ret, sym, member, &lt, &rt, span);
                 return;
             }
+            Ok(None) if self.report_own_arm_wise(&is_member, &tys, &[lhs.span(), rhs.span()], false) => return,
             Ok(None) => {}
             Err(tied) => {
                 // Named by what the body calls them: that is what the
@@ -21366,15 +21361,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         let tys = vec![lt.clone(), rt.clone()];
         // 1. [implicit-resolve-body] The enclosing fn's own implicit of the
         // name, when the operands fit it.
-        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
-            Ty::Fn { params, .. } => params.len() == 2 && tys.iter().zip(params).enumerate().all(|(i, (a, q))| Self::arg_fits_fn_value_at(listed.as_ref(), "operator-own-implicit", i, a, q)),
+            Ty::Fn { .. } => Self::args_fit_fn_ty(&tys, &p.ty) == ArgFit::Whole,
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
         let named = |p: &ImplicitParam| p.name == member;
         match self.pick_own_implicit_by(&named, &fits) {
             Ok(Some(own)) => return self.operator_through_implicit(&own, &[lhs, rhs], &tys, span),
+            Ok(None) if self.report_own_arm_wise(&named, &tys, &[lhs.span(), rhs.span()], false) => return Ty::Unknown,
             Ok(None) => {}
             Err(tied) => {
                 let shown: Vec<String> =
@@ -21408,14 +21403,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             return tb;
         }
         let tys = vec![tw.clone()];
-        let listed = self.ut_at(span);
         let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
-            Ty::Fn { params, .. } => params.len() == 1 && Self::arg_fits_fn_value_at(listed.as_ref(), "operator-own-implicit", 0, &tys[0], &params[0]),
+            Ty::Fn { .. } => Self::args_fit_fn_ty(&tys, &p.ty) == ArgFit::Whole,
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => p.ty.is_unknown(),
             _ => p.ty.is_unknown(),
         };
         match self.pick_own_implicit("neg", &fits) {
             Ok(Some(own)) => return self.operator_through_implicit(&own, &[operand], &tys, span),
+            Ok(None) if self.report_own_arm_wise(&|p: &ImplicitParam| p.name == "neg", &tys, &[operand.span()], false) => return Ty::Unknown,
             Ok(None) => {}
             Err(tied) => {
                 let shown: Vec<String> =
@@ -23414,8 +23409,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (i, pt) in best.pairings.clone() {
             let (Some(a), Some(logical)) = (args.get(i), arg_tys.get(i)) else { continue };
             let repr = self.repr_of(a, logical);
-            let site = self.note_site(a.span(), CoerceSite::SendPayload);
-            self.ut_pairing(a.span(), i, logical, &pt, site);
+            let site = pairing_site(a, self.note_site(a.span(), CoerceSite::SendPayload), CoerceSite::SendPayload);
+            self.explicit_conversion(a, logical, &pt, false);
             self.maybe_coerce(a.span(), logical, &repr, &pt, site);
         }
         for a in args {
@@ -23805,8 +23800,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
             if !got.is_unknown() && !self.arg_fits_param(&got, want, false) {
                 self.error(c.span(), messages::actor_replyto_capture_mismatch(&want, &got));
-            } else {
-                Self::ut_fit(self.ut_at(c.span()).as_ref(), "capture", i, &got, want);
+            } else if arm_wise_only(&got, want) {
+                // [type-union] A capture is stored as an argument is.
+                self.report_no_whole(c.span(), &got, want, false);
             }
             // [actor-sendable] A capture crosses to another thread at the
             // crossing site, exactly as a spawn argument does.
@@ -24003,8 +23999,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [fn-overload-rank] A stored capture takes a consumed position's fit.
             if !got.is_unknown() && !self.arg_fits_param(&got, want, false) {
                 self.error(c.span(), messages::actor_replyto_capture_mismatch(&want, &got));
-            } else {
-                Self::ut_fit(self.ut_at(c.span()).as_ref(), "send-capture", i, &got, want);
+            } else if arm_wise_only(&got, want) {
+                // [type-union] A capture is stored as an argument is.
+                self.report_no_whole(c.span(), &got, want, false);
             }
             // A capture travels with the continuation, so it is stored, not
             // borrowed [deduce-consume] — the same rule a `use` argument has.
@@ -26105,7 +26102,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         // no text form: the message says "the value", never an error, so an
         // `assert!(right is Disjoint(left))` over a generic `T` checks.
         self.ut_interp += 1;
-        let probe = self.ut_probe.replace(subject.span());
         if shows && self.interp_has_text(&ty) {
             let (e0, r0) = (self.out.errors.len(), self.refusals.len());
             self.interp_call(subject, &ty);
@@ -26116,7 +26112,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.out.calls.remove(&key);
             }
         }
-        self.ut_probe = probe;
         self.ut_interp -= 1;
     }
 
@@ -32834,7 +32829,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Expr::Ident(id) => self.widen_const_rooted(&id.name, &value_ty, &target_ty).unwrap_or(target_ty),
                     _ => target_ty,
                 };
-                self.ut_pairing(value.span(), 0, &value_ty, &target_ty, site);
+                // [type-widen] A local, typed or inferred, takes a union of
+                // another shape only through `::`; a field and an element take
+                // it as their writes do. A bare `::` value is converted there.
+                if matches!(site, CoerceSite::TypedLocal | CoerceSite::InferredLocal | CoerceSite::Retype) && matches!(target, Expr::Ident(_)) {
+                    self.explicit_widening(value, &value_ty, &target_ty);
+                }
                 // [var-drop-assign] A variable takes a value with fewer
                 // qualifiers than it was declared with, and reads without them
                 // until a value gives them back (user decisions 2026-09-23,
@@ -33616,8 +33616,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 continue;
             }
             let at = tuple_elem(value, path).map(|e| e.span()).unwrap_or(value.span());
+            // [type-widen] A local takes a union of another shape only through
+            // `::`, which only an element written in the tuple can carry.
             let site = CoerceSite::of_place(leaf);
-            self.ut_pairing(if tuple_elem(value, path).is_some() { at } else { leaf.span() }, k, value_ty, target_ty, site);
+            if let (Some(e), Expr::Ident(_)) = (tuple_elem(value, path), leaf) {
+                self.explicit_widening(e, value_ty, target_ty);
+            }
             // [var-drop-assign] As for one assignment: a variable takes a
             // value with fewer qualifiers than declared.
             let ident = match leaf {
@@ -36421,8 +36425,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn for_fits(&mut self, name: &str, ty: &Ty) -> bool {
         let arg = crate::literal::widen(ty).strip_quals().clone();
         let shaped = |ret: &Ty| name != "next" || ret.is_unknown() || emitted_arm_ty(ret.strip_quals()).is_some();
-        let listed = self.ut_probe.and_then(|s| self.ut_at(s));
-        if self.own_implicits.iter().any(|p| Self::own_for_fit(listed.as_ref(), p, name, ty)) {
+        if self.own_implicits.iter().any(|p| Self::own_for_fit(p, name, ty) == ArgFit::Whole) {
             return true;
         }
         for m in self.available_members(name) {
@@ -36481,18 +36484,16 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// implicit `p` takes the `for`'s call `name(ty)`: named so, one
     /// parameter the value fits, and for `next` the `Emitted T | Finished`
     /// result.
-    fn own_for_fit(at: Option<&crate::ut_list::At>, p: &ImplicitParam, name: &str, ty: &Ty) -> bool {
+    fn own_for_fit(p: &ImplicitParam, name: &str, ty: &Ty) -> ArgFit {
         if p.name != name {
-            return false;
+            return ArgFit::No;
         }
         match p.ty.strip_quals() {
-            Ty::Fn { params, ret, .. } => {
-                params.len() == 1
-                    && Self::arg_fits_fn_value_at(at, "for-own-implicit", 0, ty, &params[0])
-                    && (name != "next" || emitted_arm_ty(ret.strip_quals()).is_some())
+            Ty::Fn { params, ret, .. } if params.len() == 1 && (name != "next" || emitted_arm_ty(ret.strip_quals()).is_some()) => {
+                Self::arg_fit_fn_value(ty, &params[0])
             }
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
-            _ => false,
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ArgFit::No,
+            _ => ArgFit::No,
         }
     }
 
@@ -36507,8 +36508,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     #[allow(clippy::too_many_arguments)]
     fn for_call(&mut self, name: &'static str, subject: &'p Expr, ty: &Ty, key: Key, at: Span, call: String, shown: &Ty) -> Ty {
         let loc = subject.span();
-        let listed = self.ut_at(loc);
-        match self.pick_own_implicit(name, &|p: &ImplicitParam| Self::own_for_fit(listed.as_ref(), p, name, ty)) {
+        match self.pick_own_implicit(name, &|p: &ImplicitParam| Self::own_for_fit(p, name, ty) == ArgFit::Whole) {
             Ok(Some(own)) => {
                 self.record_callee(key, Callee::Local { local: own.local.clone(), contract: Vec::new() });
                 let (ret, effects) = match self.lookup(&own.local).map(|v| v.narrowed.strip_quals().clone()) {
@@ -36610,13 +36610,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// a backend walks natively (an array, an `iterable platform type`), when
     /// both calls went to declarations, records neither [iter-for-native].
     fn for_subject(&mut self, iter_ty: &Ty, iterable: &'p Expr, for_span: Span) -> Ty {
-        let probe = self.ut_probe.replace(iterable.span());
-        let ty = self.for_subject_at(iter_ty, iterable, for_span);
-        self.ut_probe = probe;
-        ty
-    }
-
-    fn for_subject_at(&mut self, iter_ty: &Ty, iterable: &'p Expr, for_span: Span) -> Ty {
         let span = iterable.span();
         let ty = crate::literal::widen(iter_ty);
         let subject = ty.strip_quals().clone();
@@ -36676,6 +36669,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 };
             }
             return self.for_drive(&it, ret, next_key, Some(it.clone()), iterable, &call, &subject);
+        }
+        // [type-union] An own `next` or `iter` that takes the subject only
+        // arm by arm is the one the loop would have called.
+        for name in ["next", "iter"] {
+            if self.report_own_arm_wise(&|p: &ImplicitParam| Self::own_for_fit(p, name, &ty) == ArgFit::ArmWise, &[ty.clone()], &[span], false) {
+                return Ty::Unknown;
+            }
         }
         // An iterator struct whose `: Next<self, T>` promise no `next` keeps
         // is refused at its declaration [group-obligation]; the loop stays
@@ -37029,7 +37029,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         let saved_ret = std::mem::replace(&mut self.ret_ty, block_ret.clone().or_else(|| exp_ret.clone()).unwrap_or(Ty::Unknown));
         let saved_ret_refused = std::mem::replace(&mut self.ret_refused, false);
-        let saved_ut = (std::mem::take(&mut self.ut_interp), self.ut_probe.take());
+        let saved_ut = std::mem::take(&mut self.ut_interp);
         // [fn-effects] The body performs the effects the fn *type* declares
         // — the call site supplies them, so nothing is captured. With no
         // expected type the set is *inferred* from the body, which is what
@@ -37135,7 +37135,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.own_handler = saved_own_handler;
         self.ret_ty = saved_ret;
         self.ret_refused = saved_ret_refused;
-        (self.ut_interp, self.ut_probe) = saved_ut;
+        self.ut_interp = saved_ut;
         // [ir-analyze] A lambda parameter's linear-obligation leak check
         // moved to the IR analysis.
         self.locals.pop();
@@ -40087,6 +40087,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         if t.refused.iter().all(|r| !r) {
+            if let Some(param) = self.arm_wise_dispatch(expr, &t) {
+                let union = self.mk_union(t.arms.clone());
+                self.report_no_whole(operands[t.operand].span(), &union, &param, true);
+                return Ty::Unknown;
+            }
             self.ut_dispatch(expr, t.operand, &t.arms, "ok");
             self.out.call_arms.insert(self.key(span), CallArms { operand: t.operand as u8, arms: t.arms.len() as u8, first: t.first as u8, binds: t.binds });
             return t.ty;
@@ -40318,36 +40323,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (line, col) = salvo_syntax::span::line_col(&source.content, span.start);
         let text = source.content.lines().nth(line as usize - 1).unwrap_or("").trim().replace('\t', " ");
         Some(crate::ut_list::At { file: source.name.clone(), line, col, copy: span.copy != 0, stamped: span.expn != 0, text })
-    }
-
-    /// The transitional listing (`ut_list`) of a selected pairing or an
-    /// assignment to a typed place: a union widened into a larger union, or
-    /// fitting a non-union only arm by arm. Once per node: a dispatch's
-    /// copies are not listed.
-    fn ut_pairing(&self, span: Span, operand: usize, arg: &Ty, param: &Ty, site: CoerceSite) {
-        if span.copy_depth() > 0 {
-            return;
-        }
-        let Some(at) = self.ut_at(span) else { return };
-        let detail = format!("{arg} -> {param}");
-        let arms = crate::ut_list::arm_count(arg);
-        if let Some(how) = crate::ut_list::widening(arg, param) {
-            crate::ut_list::record("widening", &at, site.name(), operand, arms, how, &detail);
-        }
-        if crate::ut_list::arm_wise_only(arg, param) {
-            crate::ut_list::record("collapse", &at, site.name(), operand, arms, "fits", &detail);
-        }
-    }
-
-    /// The transitional listing (`ut_list`) of a fit that is not at a
-    /// selected pairing (a capture, a send, a fn value's result, a fn
-    /// value's or an own implicit's parameter): a union fitting a non-union
-    /// only arm by arm.
-    fn ut_fit(at: Option<&crate::ut_list::At>, kind: &str, operand: usize, arg: &Ty, param: &Ty) {
-        let Some(at) = at else { return };
-        if crate::ut_list::arm_wise_only(arg, param) {
-            crate::ut_list::record("collapse", at, kind, operand, crate::ut_list::arm_count(arg), "fits", &format!("{arg} -> {param}"));
-        }
     }
 
     /// Records the representation change (if any) needed to use a value of
@@ -42549,6 +42524,133 @@ fn could_hold_fn(ty: &Ty) -> bool {
     }
 }
 
+/// [qual-retype] The site a call's selected pairing converts the argument
+/// `arg` at, given the one its path noted: a bare `::` keeps its re-typing
+/// site and converts to the parameter; any other re-typing has made its
+/// value already, which the pairing takes as the argument (`default`) it is.
+fn pairing_site(arg: &Expr, noted: CoerceSite, default: CoerceSite) -> CoerceSite {
+    if noted == CoerceSite::Retype && !is_bare_retype(arg) {
+        default
+    } else {
+        noted
+    }
+}
+
+/// [qual-retype] A bare `::` re-typing (`x ::`): converted to whatever is
+/// expected where it stands.
+fn is_bare_retype(e: &Expr) -> bool {
+    matches!(e, Expr::Retype { retype: Retype { kind: RetypeKind::Expected, .. }, .. })
+}
+
+/// [type-union] How an argument fits a parameter, where a union that fits
+/// only arm by arm is told apart from a whole fit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ArgFit {
+    /// It does not fit.
+    No,
+    /// A union that fits a parameter that is no union only arm by arm
+    /// ([`arm_wise_only`]).
+    ArmWise,
+    /// It fits.
+    Whole,
+}
+
+/// The arms a union has at run time, its qualifiers and literal arms set
+/// aside: `None` for a type that is not a union of two or more.
+fn runtime_union_arms(ty: &Ty) -> Option<Vec<Ty>> {
+    match crate::literal::collapse_ty(ty.strip_quals()) {
+        Ty::Union(arms) if arms.len() > 1 => Some(arms),
+        _ => None,
+    }
+}
+
+/// A type about which a fit says nothing arm by arm: `Any`, `Unknown`,
+/// `Never` and a type variable.
+fn opaque_to_arms(ty: &Ty) -> bool {
+    matches!(ty.strip_quals(), Ty::Any | Ty::Unknown | Ty::Never | Ty::Var(_))
+}
+
+/// [type-union] A union that fits a parameter that is no union only arm by
+/// arm: each arm fits it, the union is not the parameter (`Ok Int | Err
+/// Int` into `Int`). A union of literals into its base, `Any`, `Unknown`
+/// (an arm of it too), `Never`, a type variable and a union parameter are
+/// whole fits.
+fn arm_wise_only(arg: &Ty, param: &Ty) -> bool {
+    if opaque_to_arms(arg) || opaque_to_arms(param) || matches!(param.strip_quals(), Ty::Union(_)) || ty_mentions_unknown(arg) {
+        return false;
+    }
+    runtime_union_arms(arg).is_some() && is_subtype(arg.strip_quals(), param.strip_quals())
+}
+
+/// [type-widen] How a union changes into another union it fits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Widening {
+    /// Arms added, some perhaps merged too.
+    Widen,
+    /// Only `None` added (`Json` into `Json?`).
+    AddNone,
+    /// Arms merged, none added (`Ok Int | Err Int | Str` into `Int | Str`).
+    Narrow,
+}
+
+impl Widening {
+    fn describe(self) -> &'static str {
+        match self {
+            Widening::Widen => "widened to",
+            Widening::AddNone => "given a `None` arm, as",
+            Widening::Narrow => "narrowed to",
+        }
+    }
+}
+
+/// [type-widen] Whether a value of type `arg` changes into the union
+/// `param`, a union it fits arm by arm, and how: read off which arm of the
+/// target each of its runtime arms enters (an equal arm, else its most
+/// specific accepting arm). Arms merged into one are a narrowing, an arm of
+/// the target nothing enters a widening (`None` alone: `AddNone`), both a
+/// widening. Not a change: each arm into an arm of its own (any order,
+/// claims dropped), a value that is no union (it is lifted into one), a
+/// qualified group that is one of the target's arms (one value entering
+/// it), a union of `Mut` or borrowed arms (a place, which a conversion
+/// would copy, so `::` cannot be written), and `Any`, `Unknown`, `Never`
+/// or a type variable on either side.
+fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
+    if opaque_to_arms(arg) || opaque_to_arms(param) || ty_mentions_unknown(arg) || ty_mentions_unknown(param) {
+        return None;
+    }
+    let from = runtime_union_arms(arg)?;
+    let to = match crate::literal::collapse_ty(param.strip_quals()) {
+        Ty::Union(arms) => arms,
+        _ => return None,
+    };
+    if to.contains(arg) || to.contains(&crate::literal::collapse_ty(arg)) {
+        return None;
+    }
+    let place = |t: &Ty| t.quals().iter().any(|q| q.name == "Mut") || t.is_proj();
+    if place(arg) || crate::types::has_borrowed_arm(arg) || arg.value_arms().iter().any(|a| place(a)) || !is_subtype(arg, param) {
+        return None;
+    }
+    let entered = |arm: &Ty| -> Option<usize> {
+        if let Some(i) = to.iter().position(|t| t == arm) {
+            return Some(i);
+        }
+        let fits: Vec<usize> = (0..to.len()).filter(|&i| is_subtype(arm, &to[i])).collect();
+        fits.iter().copied().find(|&i| fits.iter().all(|&j| is_subtype(&to[i], &to[j]))).or(fits.first().copied())
+    };
+    let mut hits = vec![0usize; to.len()];
+    for arm in &from {
+        hits[entered(arm)?] += 1;
+    }
+    let merged = hits.iter().any(|&n| n > 1);
+    let added: Vec<&Ty> = to.iter().zip(&hits).filter(|(_, n)| **n == 0).map(|(t, _)| t).collect();
+    match (merged, added.as_slice()) {
+        (false, []) => None,
+        (true, []) => Some(Widening::Narrow),
+        (false, [only]) if only.is_none_ty() => Some(Widening::AddNone),
+        _ => Some(Widening::Widen),
+    }
+}
+
 /// Does `ty` contain an un-inferred part? [type-unknown-lenient] An
 /// argument like this fits *every* candidate, so overload ranking must not
 /// turn one un-inferred value into a second diagnostic
@@ -43558,7 +43660,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [fn-member-call] A member is the callee whenever there is one;
                 // a function the uniform call would have reached is named, so
                 // the reader learns which one they got.
-                if !grouped && self.uniform_reaches(name, recv_ty, span) {
+                if !grouped && self.uniform_reaches(name, recv_ty) {
                     self.warn(field.span, messages::fn_member_call_shadows(&name, &Self::member_owner(recv_ty)));
                 }
                 return self.check_member_call(member, recv_ty, callee, base, field, base_checked, type_args, args, named, expected, span);
@@ -43574,7 +43676,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // name, so that is what is reported, not the argument mismatches of a
         // same-named function that takes something else.
         if let Some(recv_ty) = recv.as_ref().filter(|r| addr_effect(r).is_some()) {
-            if !self.uniform_reaches(name, recv_ty, span) {
+            if !self.uniform_reaches(name, recv_ty) {
                 if !base_checked {
                     self.check_expr(base, None);
                 }
@@ -43658,11 +43760,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// something but for the member: a fn-typed local or implicit, a declared
     /// function or an available effect member of the name whose first
     /// parameter takes the receiver.
-    fn uniform_reaches(&mut self, name: &str, recv: &Ty, span: Span) -> bool {
-        let listed = self.ut_at(span);
+    fn uniform_reaches(&mut self, name: &str, recv: &Ty) -> bool {
         if let Some(var) = self.lookup(name) {
             if let Ty::Fn { params, .. } = var.narrowed.strip_quals() {
-                return params.first().is_some_and(|p| Self::arg_fits_fn_value_at(listed.as_ref(), "uniform-fn-value", 0, recv, p));
+                return params.first().is_some_and(|p| Self::arg_fits_fn_value(recv, p));
             }
             return false;
         }
@@ -43962,14 +44063,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         let same = self.own_implicits.iter().filter(|p| p.name == id.name).count();
         let mut pre_tys: Option<Vec<Ty>> = None;
         let lname: String = if same > 1 {
-            let tys: Vec<Ty> = all.iter().map(|a| self.check_expr(a, None)).collect();
+            let tys: Vec<Ty> = all.iter().map(|a| self.check_arg_untargeted(a)).collect();
             // [implicit-same-name] The one whose parameters the arguments
             // fit; among several, the most specific, ranked like overloads
             // (R10 D21), and a tie is the ordinary ambiguity.
-            let listed = self.ut_at(span);
             let fits = |p: &ImplicitParam| match p.ty.strip_quals() {
                 Ty::Fn { params, .. } => {
-                    params.len() == tys.len() && tys.iter().zip(params).enumerate().all(|(i, (a, p))| Self::arg_fits_fn_value_at(listed.as_ref(), "name-call-own-implicit", i, a, p))
+                    params.len() == tys.len() && tys.iter().zip(params).enumerate().all(|(i, (a, p))| Self::arg_fit_or_converts(all[i], a, p) == ArgFit::Whole)
                 }
                 Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
                 _ => false,
@@ -44006,12 +44106,24 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Ty::Fn { params, .. } = var.narrowed.strip_quals().clone() {
                     let tys: Vec<Ty> = match implicit_typed.take() {
                         Some(t) => t,
-                        None => all.iter().map(|a| self.check_expr(a, None)).collect(),
+                        None => all.iter().map(|a| self.check_arg_untargeted(a)).collect(),
                     };
-                    let listed = self.ut_at(span);
-                    let fits = tys.len() == params.len()
-                        && tys.iter().zip(&params).enumerate().all(|(i, (a, p))| Self::arg_fits_fn_value_at(listed.as_ref(), "name-call-fn-value", i, a, p));
-                    if !fits {
+                    let fits = |i: usize, a: &Ty, p: &Ty| Self::arg_fit_or_converts(all[i], a, p);
+                    let fit = if tys.len() == params.len() {
+                        tys.iter().zip(&params).enumerate().map(|(i, (a, p))| fits(i, a, p)).min().unwrap_or(ArgFit::Whole)
+                    } else {
+                        ArgFit::No
+                    };
+                    // [type-union] The implicit takes the arguments only arm by
+                    // arm: the call would go through it.
+                    if fit == ArgFit::ArmWise {
+                        let found = tys.iter().zip(&params).enumerate().position(|(i, (a, p))| fits(i, a, p) == ArgFit::ArmWise);
+                        if let Some(i) = found {
+                            self.report_no_whole(all[i].span(), &tys[i], &params[i], true);
+                        }
+                        return Some(Ty::Unknown);
+                    }
+                    if fit == ArgFit::No {
                         self.pending_arg_tys = Some(tys);
                         return Some(self.resolve_named_call(
                             &id.name, id.span, type_args, &all, named, expected, None, span,
@@ -45975,23 +46087,140 @@ impl<'p, 'r> Checker<'p, 'r> {
         true
     }
 
-    /// [call-resolve] Whether an argument of type `arg` fits a fn value's
-    /// parameter `param`, by base shape (an unknown fits anything).
-    fn arg_fits_fn_value(arg: &Ty, param: &Ty) -> bool {
-        arg.is_unknown()
-            || param.is_unknown()
-            || matches!(arg, Ty::Never)
-            || is_subtype(arg.strip_quals(), param.strip_quals())
+    /// [call-resolve] [type-union] How an argument of type `arg` fits a fn
+    /// value's parameter `param`, by base shape (an unknown fits anything):
+    /// whole, only arm by arm (a union whose every arm fits a parameter that
+    /// is no union, [`arm_wise_only`]), or not at all. The callers that only
+    /// probe count an arm-wise fit as none; the one that commits to the
+    /// candidate reports it (`type-union:no-whole`).
+    fn arg_fit_fn_value(arg: &Ty, param: &Ty) -> ArgFit {
+        if arg.is_unknown() || param.is_unknown() || matches!(arg, Ty::Never) {
+            ArgFit::Whole
+        } else if !is_subtype(arg.strip_quals(), param.strip_quals()) {
+            ArgFit::No
+        } else if arm_wise_only(arg, param) {
+            ArgFit::ArmWise
+        } else {
+            ArgFit::Whole
+        }
     }
 
-    /// [`Self::arg_fits_fn_value`], with a fit that holds only arm by arm
-    /// listed at `at` (`ut_list`, transitional) as a fit of kind `kind`.
-    fn arg_fits_fn_value_at(at: Option<&crate::ut_list::At>, kind: &str, operand: usize, arg: &Ty, param: &Ty) -> bool {
-        let fits = Self::arg_fits_fn_value(arg, param);
-        if fits {
-            Self::ut_fit(at, kind, operand, arg, param);
+    /// [qual-retype] [`Self::arg_fit_fn_value`] of the argument `e`, where a
+    /// bare `::` (converted where the call commits) fits a parameter its
+    /// subject converts to.
+    fn arg_fit_or_converts(e: &Expr, arg: &Ty, param: &Ty) -> ArgFit {
+        if is_bare_retype(e) && !arg.is_unknown() && !param.is_unknown() {
+            return if is_subtype(arg.strip_quals(), param.strip_quals()) { ArgFit::Whole } else { ArgFit::No };
         }
-        fits
+        Self::arg_fit_fn_value(arg, param)
+    }
+
+    /// [qual-retype] An argument typed before the call knows its parameter:
+    /// a bare `::` there is converted where the call commits, so it is
+    /// checked as an argument's is, not refused for having no expected type.
+    fn check_arg_untargeted(&mut self, e: &'p Expr) -> Ty {
+        if is_bare_retype(e) {
+            self.note_site(e.span(), CoerceSite::Argument);
+        }
+        self.check_expr(e, None)
+    }
+
+    /// [call-resolve] Whether an argument of type `arg` fits a fn value's
+    /// parameter `param` whole ([`Self::arg_fit_fn_value`]).
+    fn arg_fits_fn_value(arg: &Ty, param: &Ty) -> bool {
+        Self::arg_fit_fn_value(arg, param) == ArgFit::Whole
+    }
+
+    /// [type-union] How the arguments `tys` fit the fn type `ty`'s
+    /// parameters, of which there must be as many: the worst of their fits.
+    fn args_fit_fn_ty(tys: &[Ty], ty: &Ty) -> ArgFit {
+        match ty.strip_quals() {
+            Ty::Fn { params, .. } if params.len() == tys.len() => {
+                tys.iter().zip(params).map(|(a, p)| Self::arg_fit_fn_value(a, p)).min().unwrap_or(ArgFit::Whole)
+            }
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ArgFit::No,
+            _ => ArgFit::No,
+        }
+    }
+
+    /// [type-union] Reports `type-union:no-whole` at `span` for `arg`, a
+    /// union that fits the non-union `param` only arm by arm. `over` names
+    /// the per-arm call in the hint, for a call that can carry it.
+    fn report_no_whole(&mut self, span: Span, arg: &Ty, param: &Ty, over: bool) {
+        self.error(span, messages::type_union_no_whole(arg, param, over));
+    }
+
+    /// [type-union] A call by name (`f(u)`, `u.f()`, not a `?.` or `?>`
+    /// link) dispatched over a union operand whose every arm went to one
+    /// declared fn whose parameter there is no union and no type variable:
+    /// the union fits that parameter only arm by arm, which is
+    /// `type-union:no-whole`, not a dispatch. Answers the parameter.
+    fn arm_wise_dispatch(&mut self, expr: &'p Expr, t: &DispatchTry) -> Option<Ty> {
+        let Expr::Call { callee, .. } = expr else { return None };
+        if !matches!(&**callee, Expr::Ident(_) | Expr::Field { grouped: false, .. }) || self.link_keys.contains_key(&self.key(expr.span())) {
+            return None;
+        }
+        let mut decl = None;
+        for j in 0..t.arms.len() as u32 {
+            let key = self.key(expr.span().in_copy(t.first + j));
+            match self.out.calls.get(&key).map(|c| &c.callee) {
+                Some(Callee::Fn { decl: d, .. }) if decl.is_none_or(|e| e == *d) => decl = Some(*d),
+                _ => return None,
+            }
+        }
+        let fd = self.fn_decl_by_key(decl?)?;
+        let p = fd.params.iter().filter(|p| !p.implicit && !p.variadic).nth(t.operand)?;
+        let saved = self.enter_generics(&fd.generics);
+        let param = self.lower_type(&p.ty);
+        self.generics = saved;
+        let generics: HashSet<String> = fd.generics.iter().map(|g| g.name.clone()).collect();
+        let union = self.mk_union(t.arms.clone());
+        (!ty_mentions_vars(&param, &generics) && arm_wise_only(&union, &param)).then_some(param)
+    }
+
+    /// [type-union] Where a call through the enclosing fn's own implicit
+    /// commits and no implicit `matches` picks out takes the arguments `tys`
+    /// whole: one that takes them only arm by arm is `type-union:no-whole`,
+    /// at the argument (`spans`) that fits so. Answers whether it reported.
+    fn report_own_arm_wise(&mut self, matches: &dyn Fn(&ImplicitParam) -> bool, tys: &[Ty], spans: &[Span], over: bool) -> bool {
+        let found = self.own_implicits.iter().filter(|p| matches(p)).find_map(|p| match p.ty.strip_quals() {
+            Ty::Fn { params, .. } if Self::args_fit_fn_ty(tys, &p.ty) == ArgFit::ArmWise => tys
+                .iter()
+                .zip(params)
+                .position(|(a, q)| Self::arg_fit_fn_value(a, q) == ArgFit::ArmWise)
+                .map(|i| (i, tys[i].clone(), params[i].clone())),
+            _ => None,
+        });
+        let Some((i, arg, param)) = found else { return false };
+        let at = spans.get(i).or(spans.first()).copied().unwrap_or_default();
+        self.report_no_whole(at, &arg, &param, over);
+        true
+    }
+
+    /// [type-widen] Reports `type-widen:explicit` at `span` when the value
+    /// of type `arg` would change into the union `param` there (a widening,
+    /// `None` added, or a narrowing), unless it is written: a bare `::`
+    /// re-typing (`site` is then `Retype`) converts it. And
+    /// [type-union] `type-union:no-whole` for a union that fits the
+    /// non-union `param` only arm by arm; `over` as for
+    /// [`Self::report_no_whole`]. For a call's argument at its selected
+    /// pairing and an assignment to a local [type-widen].
+    fn explicit_conversion(&mut self, value: &Expr, arg: &Ty, param: &Ty, over: bool) {
+        if !self.explicit_widening(value, arg, param) && !is_bare_retype(value) && arm_wise_only(arg, param) {
+            self.report_no_whole(value.span(), arg, param, over);
+        }
+    }
+
+    /// [type-widen] The widening half of [`Self::explicit_conversion`],
+    /// alone where a union collapses into a written type implicitly (an
+    /// assignment to a local [union-collapse]). Answers whether it reported.
+    fn explicit_widening(&mut self, value: &Expr, arg: &Ty, param: &Ty) -> bool {
+        if is_bare_retype(value) {
+            return false;
+        }
+        let Some(how) = union_widening(arg, param) else { return false };
+        self.error(value.span(), messages::type_widen_explicit(arg, param, how.describe()));
+        true
     }
 
     /// [call-resolve] [fn-value] [fn-contract] The arguments of a call
@@ -46029,16 +46258,46 @@ impl<'p, 'r> Checker<'p, 'r> {
             if matches!(a, Expr::Spread { .. }) {
                 continue;
             }
+            // [qual-retype] A bare `::` argument typed before its parameter
+            // was known converts to it here; checked against it, it already
+            // did. Either way it is the parameter's type now.
+            let aty = if is_bare_retype(a) && !aty.is_unknown() {
+                if typed.is_some() {
+                    let repr = self.repr_of(a, &aty);
+                    let errors = self.out.errors.len();
+                    self.maybe_coerce(a.span(), &aty, &repr, p, CoerceSite::Retype);
+                    if self.out.errors.len() > errors {
+                        continue;
+                    }
+                }
+                p.clone()
+            } else {
+                aty
+            };
             // [call-resolve] A call through a fn value goes through that
             // value, so an argument that does not fit it is an error here
             // (accepted unchecked until 2026-10-05, and the target compiler
             // refused it).
-            if !Self::arg_fits_fn_value_at(self.ut_at(a.span()).as_ref(), "fn-value-call", i, &aty, p) {
-                self.error(
-                    a.span(),
-                    messages::call_resolve_fn_value_arg_mismatch(&callee, &p, &aty),
-                );
-                continue;
+            match Self::arg_fit_fn_value(&aty, p) {
+                // [type-widen] A call through a fn value is a call; an `over`
+                // leaf's part is the `over`'s to convert.
+                ArgFit::Whole => {
+                    if !self.over_leaf_operands.get(&span).is_some_and(|ops| ops.contains(&(i as u8))) {
+                        self.explicit_widening(a, &aty, p);
+                    }
+                }
+                // [type-union] A union the parameter takes only arm by arm.
+                ArgFit::ArmWise => {
+                    self.report_no_whole(a.span(), &aty, p, false);
+                    continue;
+                }
+                ArgFit::No => {
+                    self.error(
+                        a.span(),
+                        messages::call_resolve_fn_value_arg_mismatch(&callee, &p, &aty),
+                    );
+                    continue;
+                }
             }
             // [call-resolve] The base fits; the claims the parameter demands
             // must hold too, as at a declared call (B1 census D20,
@@ -46047,9 +46306,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // demands stays the contract's business.
             let kept = contract.and_then(|c| c.get(i)).is_none_or(|e| e.kept);
             let claimed = Self::substitute_value_refs(p, &roots_by_name);
-            if self.fn_value_claims_fit(&aty, &claimed, kept) {
-                Self::ut_fit(self.ut_at(a.span()).as_ref(), "fn-value-contract", i, &aty, &claimed);
-            } else {
+            if !self.fn_value_claims_fit(&aty, &claimed, kept) {
                 self.error(
                     a.span(),
                     messages::call_resolve_fn_value_claim_mismatch(&callee, &p, &aty),
@@ -46762,6 +47019,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // not bind a `T` an argument bound to a projection of it.
                     let lent = args.get(i).is_some_and(|a| over::lambda_like(a)).then(|| lambda_lent_written(p, a, &subst)).flatten();
                     unify(p, lent.as_ref().unwrap_or(a), &mut subst)
+                        // [qual-retype] A bare `::` argument takes a parameter of
+                        // no type variable its subject converts to: a union
+                        // whose every arm fits it collapses at the pairing.
+                        || (args.get(i).is_some_and(|e| is_bare_retype(e))
+                            && !crate::types::mentions_var(p)
+                            && is_subtype(a.strip_quals(), p.strip_quals()))
                 }
             });
             // What the occurrences other than the bare projections bound.
@@ -47304,8 +47567,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         for (i, pt) in best.pairings.clone().into_iter().filter(|_| !typed_only) {
             let logical = arg_tys[i].clone();
             let repr = self.repr_of(args[i], &logical);
-            let site = self.note_site(args[i].span(), CoerceSite::Argument);
-            self.ut_pairing(args[i].span(), i, &logical, &pt, site);
+            let site = pairing_site(args[i], self.note_site(args[i].span(), CoerceSite::Argument), CoerceSite::Argument);
+            let over = self.operator_site.is_none() && self.for_site.is_none();
+            if !self.over_leaf_operands.get(&span).is_some_and(|ops| ops.contains(&(i as u8))) {
+                self.explicit_conversion(args[i], &logical, &pt, over);
+            }
             self.maybe_coerce(args[i].span(), &logical, &repr, &pt, site);
             // [type-none-unit] A generic slot the call inferred as `None`
             // takes the unit value, not an optional.
@@ -49422,8 +49688,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     },
                 };
                 let repr = self.repr_of(a, &logical);
-                let site = self.note_site(a.span(), CoerceSite::Argument);
-                self.ut_pairing(a.span(), i, &logical, &sp, site);
+                let site = pairing_site(a, self.note_site(a.span(), CoerceSite::Argument), CoerceSite::Argument);
+                let over = self.operator_site.is_none() && self.for_site.is_none();
+                if !self.over_leaf_operands.get(&span).is_some_and(|ops| ops.contains(&(i as u8))) {
+                    self.explicit_conversion(a, &logical, &sp, over);
+                }
                 self.maybe_coerce(a.span(), &logical, &repr, &sp, site);
                 // [type-none-unit] As for a fn call: a `None`-typed slot
                 // takes the unit value.

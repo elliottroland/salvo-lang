@@ -4,8 +4,9 @@
 
 //--- two_tags_over_one_host_type
 // `Ok Int | Err Int` into `Int` at an annotated `let`, a typed local, a
-// declared return type, a struct field, a field assignment and a default;
-// a branch under a written type collapses its join.
+// local whose type was inferred from its first value, a declared return
+// type, a struct field, a field assignment and a default; a branch under a
+// written type collapses its join.
 fn read(n: Int) -> Ok Int | Err Int {
     if n > 0 { return ok(n) }
     return err(n)
@@ -28,6 +29,9 @@ fn main() [use] -> None {
     let c: Int = 0
     c = read(3)
     println(c)
+    let d = 0
+    d = read(-12)
+    println(d)
     println(first(4) + first(-5))
     let p = Mut Pair { left: read(6) }
     println("${p.left} ${p.right}")
@@ -42,6 +46,7 @@ fn main() [use] -> None {
 //= stdout
 //= 1 -2
 //= 3
+//= -12
 //= -1
 //= 6 -7
 //= -8

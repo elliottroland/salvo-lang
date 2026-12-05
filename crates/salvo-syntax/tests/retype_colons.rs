@@ -255,3 +255,18 @@ fn a_conversion_assigned_back_stays_an_assignment() {
     let Stmt::Retype { retype, .. } = stmt("    p ::= A | B") else { panic!() };
     assert!(matches!(retype.kind, RetypeKind::To(_)));
 }
+
+#[test]
+fn a_keep_list_ends_before_a_safe_operator() {
+    // `?>` and `??` start an operator, not an optional type: the keep list
+    // is `NonEmpty List`, as before `?:` and `?.`, and the operator after the
+    // loosest one needs brackets.
+    for body in ["    let a = x :: NonEmpty List ?> f(_)", "    let a = x :: NonEmpty List ?? y"] {
+        let (stmts, errs) = parse(body);
+        assert_eq!(errs, ["syntax-expected:expression"], "{body}");
+        let Some(Stmt::Let { value, .. }) = stmts.first() else { panic!("{body}: {stmts:?}") };
+        assert!(matches!(retype_kind(value), RetypeKind::Keep(refs) if refs.len() == 2), "{body}: {value:?}");
+    }
+    let e = value("    let a = (x :: NonEmpty List) ?> f(_)");
+    assert!(matches!(e, Expr::SafePipe { .. }), "{e:?}");
+}

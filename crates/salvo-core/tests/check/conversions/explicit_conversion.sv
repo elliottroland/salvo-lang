@@ -1,0 +1,227 @@
+// [type-widen] [type-union] A union changes into another union only where
+// the program says so: widened, given `None` or narrowed at a call's argument
+// (a handler's construction and a send's payload included) or an assignment
+// to a local is `type-widen:explicit`, and `::` converts it. A union that fits
+// a parameter that is no union only arm by arm is `type-union:no-whole`, at
+// a call by name, through a fn value and through the enclosing fn's own
+// implicits. Lifting a value that is no union, returns, annotated `let`s,
+// fields, element writes and joins stay implicit; an interpolation runs per
+// arm.
+
+//--- widening_at_a_call
+struct A { n: Int }
+struct B { s: Str }
+struct C {}
+
+fn wide(v: A | B | C) [] -> Int { return 1 }
+fn maybe(v: (A | B)?) [] -> Int { return 2 }
+fn grouped(v: Ok (A | B) | Err Str) [] -> Int { return 3 }
+fn pick(v: A | B | C) [] -> Int { return 4 }
+fn pick(v: Str) [] -> Int { return 5 }
+// Per-arm candidates do not make the widening a dispatch.
+fn spread(v: A | B | C) [] -> Int { return 6 }
+fn spread(v: A) [] -> Int { return 7 }
+fn spread(v: B) [] -> Int { return 8 }
+
+fn calls(u: A | B, o: Ok A | Ok B | Err Str) [] -> Int {
+    //~ error[type-widen:explicit]
+    let _w = wide(u)
+    //~ error[type-widen:explicit]
+    let _n = maybe(u)
+    //~ error[type-widen:explicit]
+    let _g = grouped(o)
+    //~ error[type-widen:explicit]
+    let _p = pick(u)
+    //~ error[type-widen:explicit]
+    let _s = spread(u)
+    return wide(u ::) + maybe(u ::) + grouped(o ::) + pick(u ::) + spread(u ::)
+}
+
+// Arms merged and added at once, and a written type that is not the
+// parameter's, are changes too; so is a call through a fn value.
+fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn either(v: Int | Str) [] -> Int { return 9 }
+fn takes(n: Int) [] -> Int { return n }
+
+fn other_changes(u: A | B, f: (v: A | B | C) -> Int) [] -> Int {
+    //~ error[type-widen:explicit]
+    let _e = either(read())
+    //~ error[type-widen:explicit]
+    let _a = wide(u :: A | B)
+    //~ error[type-union:no-whole]
+    let _t = takes(read() :: Ok Int | Err Int)
+    //~ error[type-widen:explicit]
+    let _f = f(u)
+    return either(read() ::) + wide(u :: A | B | C) + f(u ::)
+}
+
+// A value that is no union is lifted into one; a union passed whole, or
+// into the declared type a narrowing came from with `::`, converts nothing
+// it should not.
+fn lifts(a: A, u: A | B | C) [] -> Int {
+    let _n = maybe(a) + maybe(None) + wide(C {})
+    if u is A | B {
+        return wide(u ::)
+    }
+    return wide(u)
+}
+
+//--- handler_construction_and_send_payload
+struct A { n: Int }
+struct B { s: Str }
+struct C {}
+
+effect Hold {
+    fn held() -> Int
+}
+
+handler Holding(v: A | B | C) for Hold {
+    fn held() -> Int { return 1 }
+}
+
+fn constructions(u: A | B, w: A | B) [use] -> Int
+=> !u, !w {
+    //~ error[type-widen:explicit]
+    use Holding(u)
+    use Holding(w ::)
+    return held()
+}
+
+actor effect Sink {
+    send fn take(v: A | B | C) => !v
+    send fn relay(v: A | B, w: A | B) => !v, !w
+}
+
+handler Sinking() for Sink {
+    mailbox { capacity: 4 }
+
+    send fn take(v: A | B | C) {}
+
+    send fn relay(v: A | B, w: A | B) {
+        //~ error[type-widen:explicit]
+        take@self(v)
+        take@self(w ::)
+    }
+}
+
+//--- assignment_to_a_local
+struct A { n: Int }
+struct B { s: Str }
+struct C {}
+
+struct Box canbe Mut { v: A | B | C }
+
+fn read(b: Bool) [] -> A | B {
+    if b { return A { n: 1 } }
+    return B { s: "b" }
+}
+
+fn locals(flag: Bool) [] -> A | B | C {
+    let w: A | B | C = C {}
+    //~ error[type-widen:explicit]
+    w = read(true)
+    w = read(true) ::
+    // A local whose type was inferred from its first value is held to it.
+    let _i = wide()
+    //~ error[type-widen:explicit]
+    _i = read(false)
+    _i = read(false) ::
+    // Implicit: an annotated `let`, a field, an element and a join.
+    let _l: A | B | C = read(true)
+    let x = Mut Box { v: C {} }
+    x.v = read(true)
+    let xs = array_of<A | B | C>(C {})
+    xs[0] = read(false)
+    let _j: A | B | C = if flag { read(true) } else { C {} }
+    // A tuple assignment: an element written in the literal is held to its
+    // local; one a call answers cannot carry `::` and converts as before.
+    let (p, q): (A | B | C, Int) = (C {}, 0)
+    //~ error[type-widen:explicit]
+    (p, q) = (read(true), 1)
+    (p, q) = (read(true) ::, 2)
+    (p, q) = pair()
+    let _pq = (p, q)
+    // And a return.
+    if flag {
+        return w
+    }
+    return read(false)
+}
+
+fn wide() [] -> A | B | C { return C {} }
+fn pair() [] -> (A | B, Int) { return (A { n: 1 }, 3) }
+
+//--- a_union_into_a_non_union
+fn read() [] -> Ok Int | Err Int { return ok(1) }
+fn takes(n: Int) [] -> Int { return n }
+
+fn argument() [] -> Int {
+    let xs = Mut List<Int>()
+    //~ error[type-union:no-whole]
+    xs.add(read())
+    xs.add(read() ::)
+    //~ error[type-union:no-whole]
+    let _t = takes(read())
+    // The collapse, a per-arm call, and a written target.
+    let _c = takes(read() ::) + (takes(read()) over *)
+    let n: Int = read()
+    return n + xs.size()
+}
+
+// An interpolation runs `to_str` per arm; an explicit call needs `over` or
+// a collapse.
+fn texts(u: Ok Int | Err Int) [] -> Str {
+    let a = "${u}"
+    //~ error[type-union:no-whole]
+    let _b = to_str(u)
+    let c = to_str(u) over *
+    let d = to_str(u :: Int)
+    return "${a}${c}${d}"
+}
+
+//--- through_a_fn_value_and_own_implicits
+fn read() [] -> Ok Int | Err Int { return ok(1) }
+
+struct Steps canbe Mut { at: Int }
+
+fn through_a_local(f: (n: Int) -> Str) [] -> Str {
+    let u = read()
+    //~ error[type-union:no-whole]
+    let _s = f(u)
+    return f(u ::)
+}
+
+fn compared(u: Ok Int | Err Int, w: Ok Int | Err Int, ?eq: (a: Int, b: Int) -> Bool) [] -> Bool {
+    //~ error[type-union:no-whole]
+    return u == w
+}
+
+fn shown<T>(u: Ok Int | Err Int, ?to_str: (n: Int) -> Str) [] -> Str {
+    //~ error[type-union:no-whole]
+    let _s = to_str(u)
+    return to_str(u ::)
+}
+
+// Two own implicits of one name: a bare `::` argument picks the one its
+// subject converts to.
+fn picked(u: Ok Int | Err Int, ?label: (n: Int) -> Str, ?label: (s: Bool) -> Str) [] -> Str {
+    //~ error[type-union:no-whole]
+    let _l = label(u)
+    return "${label(u ::)}${label(true)}"
+}
+
+fn negated(u: Ok Int | Err Int, ?neg: (n: Int) -> Int) [] -> Int {
+    //~ error[type-union:no-whole]
+    return -u
+}
+
+fn added(u: Ok Int | Err Int, ?plus: (a: Int, b: Int) -> Int) [] -> Int {
+    //~ error[type-union:no-whole]
+    return u + 1
+}
+
+fn walked(u: Ok Int | Err Int, ?iter: (n: Int) -> Mut Steps, ?next: (s: Mut Steps) -> Emitted Int | Finished) [] -> None {
+    //~ error[type-union:no-whole]
+    for _x in u {
+    }
+}

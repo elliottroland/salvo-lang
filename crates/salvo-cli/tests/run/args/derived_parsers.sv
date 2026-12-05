@@ -64,7 +64,7 @@ fn remove(args: List<Str>) [Console] -> None => args {
                 if one is HelpRequested {
                     print(one.text)
                 } else {
-                    println("error: ${message(one)}")
+                    println("error: ${message(one ::)}")
                 }
             }
         }
@@ -259,7 +259,7 @@ fn show(args: List<Str>) [Console] -> None => args {
                 if one is HelpRequested {
                     print(one.text)
                 } else {
-                    println("error: ${message(one)}")
+                    println("error: ${message(one ::)}")
                 }
             }
         }
@@ -396,7 +396,7 @@ fn show(args: List<Str>) [Console] -> None => args {
                 if one is HelpRequested {
                     print(one.text)
                 } else {
-                    println("error: ${message(one)}")
+                    println("error: ${message(one ::)}")
                 }
             }
         }
