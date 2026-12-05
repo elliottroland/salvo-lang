@@ -589,12 +589,16 @@ Conventions:
     is `tag-decl:namespace`.
   * **One declaration per name** (transitional): a tag is its written name
     in a type, so a program that declares one name in two modules is
-    `tag-decl:duplicate` until tags are keyed by module.
-  * **Built so far** (the declared-tags plan, packages 5 and 6a-i): the
+    `tag-decl:duplicate` until tags are keyed by module. A payload-less tag
+    is also a type of its own name at run time [tag-unit], so one named like
+    a type std declares outside `std.core` is `tag-decl:taken` (a type of
+    `std.core` is `tag-decl:clash`).
+  * **Built so far** (the declared-tags plan, packages 5, 6a-i and 6a-ii): the
     declaration parses, prints, resolves, hovers, completes and is documented
     by `salvo docs`, and means a type [tag-type] and a value
-    [tag-application]; a program that declares one outside std is checked
-    but not yet emitted [tag-ir].
+    [tag-application]; it is selected by `is` and a `when` arm [tag-test],
+    lowered at the IR boundary [tag-ir] [tag-erasure], and a payload-less
+    one is a unit struct there [tag-unit].
 * [tag-application] **`Good x` applies a tag to the next postfix
   expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
   x.y` the field read, `Good Bad x` is `Good (Bad x)`, and `Good x + 1` is
@@ -685,12 +689,70 @@ Conventions:
   of every expression, since an instantiation can put a borrow inside a tag
   no written type could (`first(xs)` over a `List<Good Str>`). Removed with
   the readers.
-* [tag-test] **Testing for a tag is not built yet** (transitional): `is
-  Good` and a `when` arm that names a tag are `tag-test:not-yet`.
-* [tag-ir] **A program that declares a tag is checked, not emitted yet**
-  (transitional): a tag declared outside std is `tag-ir:not-yet` when the
-  program is emitted (raised once, where both backends check a program for
-  emission), and not when it is only analyzed. Removed when tags are lowered.
+* [tag-test] **`is Tag` and a `when` arm select the arms over a tag**: a
+  check that names tags (`is Good`, `is Good Bad`, `is Timeout`) matches an
+  arm that is over exactly those tags, outermost first, and what follows the
+  tags in the check (`is Good Int`) is about the payload. The arm's own
+  payload may be anything (`is Good` on `Good (Int | Str)`). A union's
+  arms are selected by identity, so `Good (Bad Int) | Bad (Good Int)` is
+  two arms, and `is Good` and `is Bad` name them. A tag test on a value that is
+  no union is decided by its type: a value of one tag is never another
+  (`is-union:no-arm-matches`, "this check can never succeed"). `is Int` on a
+  `Good Int` arm still matches it, since a tag is transparent
+  [tag-transparent]; exhaustiveness, `?:`, `over` positions and homes for
+  tags are a later package's. A subject that is **one tagged value** (a lone
+  tag, or a union narrowed to one tagged arm) is tested by its payload's
+  type: a check the payload passes is decided, one it never passes (`is
+  Str` or `is None` on a `Good Int`) is `is-union:no-arm-matches`, and a
+  check of an arm of a payload union inside its tag (`is Str` on a `Bad (Str
+  | Bool)`) is `tag-test:payload-union` (transitional), never a test read as
+  decided.
+* [tag-ir] **A tag is lowered at the IR boundary**: a tag application
+  (`Good x`, `Good(x)`) is its payload's value, typed as the tagged type
+  erases [tag-erasure]; the conversion into a union that holds the tag's
+  arm is the checker's, applied around it as for any value. The two
+  approximations of a written type (`wire::approx_ty`, the IR's
+  `approx_keyed`) read a tag among a type's qualifiers as `Ty::Tagged`
+  through one helper (`types::qualify_written`), so a struct field and an
+  actor message erase as the checker's types do. The emitters, the wire and
+  the host files are unchanged: a tag reaches them as the payload it is.
+* [tag-erasure] **What a tag erases to** (`ir/build/erased.rs::erase`): a
+  tag is its payload (`Good (Bad Int)` is `Int`); in a union, **the wrapper
+  tag is kept only where two arms would otherwise be equal after erasure**
+  (`Good Int | Bad Int`, `Good (Bad Int) | Bad (Good Int)`), carrying
+  **only the outermost tag** as a qualifier of the payload's erased type, so
+  `Mut` and `proj` stay flat beside it (`Good Mut Lines | Bad Mut Lines`
+  reaches the emitters as two arms qualified `{Mut, Good}` and `{Mut, Bad}`;
+  the clash path of provenance qualifiers drops them, which tags do not). A
+  payload union is one arm of the union around it (`Bad (Str | Bool) |
+  Int`). A tagged `None` is the unit, not the absent arm [type-none-unit].
+  `literal.rs` reads a tag's payload for its literals and a tag arm is no
+  literal arm, so `Good "a" | Bad "b"` is **two** arms, where `Ok "a" | Err
+  "b"` of provenance qualifiers is the one `Str` they erase to. The checker's
+  runtime arm positions come from the same layout, so it and the emitters
+  agree on every arm.
+  * **`tag-payload:nested-optional`**: a union that is one tagged arm and
+    `None` whose payload is optional (`Good (Int?) | None`, `(Good
+    (Int?))?`) is refused: its two optionals are one `null` on the JVM. A
+    tag over `None` itself holds the unit and is fine (`Good None | None`).
+    The same shape can be reached through a generic: generic code holds a
+    `T` as a `T?` wherever it likes (a signature, a body, a struct it
+    builds), so a type variable bound to a tag over an optional payload, at
+    a call (`absent(Good n)` with `n: Int?`) or as a type argument
+    (`List<Good (Int?)>`, `Box { v: Good n }`), is
+    `tag-payload:nested-optional-generic` (transitional, until generics are
+    specialised in Phase 2).
+* [tag-unit] **A payload-less tag is a unit value** (user decision 2026-12):
+  `tag Timeout` makes `Timeout` a value, a type, and at the IR boundary an
+  empty struct of the same name, declared by the tag's declaration
+  (`Symbols::tag_struct`, keyed by the written name, so a std tag's key is
+  its name and the emitters' by-name sites still match), so a union may hold
+  several (`Timeout | Cancelled | Int`) and each is its own class or struct.
+  `Timeout { }` is `tag-unit:not-a-struct` (a tag with a payload too: `Good
+  { }`), with a hint naming the value. A payload-less tag whose name another
+  declaration of the program holds as its key is `tag-decl:taken`, and so is
+  any tag named like a qualifier of another module outside `std.core` (a
+  written type's approximation reads a tag by its name).
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a

@@ -282,29 +282,12 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
             // item 8: it was judged by `args.lex`'s, which can cross the
             // wire, and given a codec that asked for one runtime's lacks).
             let named = Ty::named_plain(symbols.ref_key(base).to_string(), args?);
-            let quals: Vec<Qual> = qualifiers
-                .iter()
-                .map(|q| Qual {
-                    effect: false,
-                    name: symbols.qual_ref_key(q).to_string(),
-                    args: Vec::new(),
-                    links: Vec::new(),
-                })
-                .collect();
-            Some(named.qualify(quals))
+            // [tag-type] A tag among the qualifiers wraps the payload.
+            Some(crate::types::qualify_written(symbols, named, qualifiers))
         }
         Type::QualifiedGroup { qualifiers, base, .. } => {
             let inner = approx_ty(base, subst, symbols)?;
-            let quals: Vec<Qual> = qualifiers
-                .iter()
-                .map(|q| Qual {
-                    effect: false,
-                    name: symbols.qual_ref_key(q).to_string(),
-                    args: Vec::new(),
-                    links: Vec::new(),
-                })
-                .collect();
-            Some(inner.qualify(quals))
+            Some(crate::types::qualify_written(symbols, inner, qualifiers))
         }
         Type::Union { arms, .. } => {
             let arms: Option<Vec<Ty>> = arms.iter().map(|a| approx_ty(a, subst, symbols)).collect();

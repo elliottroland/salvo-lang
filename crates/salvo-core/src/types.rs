@@ -576,6 +576,25 @@ pub fn same_repr_tys(a: &[Ty], b: &[Ty]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_repr(x, y))
 }
 
+/// [tag-type] `ty` under a written qualifier run, as the approximations of a
+/// written type (`wire::approx_ty`, the IR's `approx_keyed`) read it: a name
+/// that is a declared tag wraps the payload, outermost first, and every other
+/// name is a claim on it, moved inside the tags as the checker's lowering
+/// does (`NonEmpty Good List` is `Good NonEmpty List`). A tag is told by its
+/// written name, which `Symbols::tags` holds once.
+pub fn qualify_written(symbols: &crate::program::Symbols<'_>, ty: Ty, qualifiers: &[salvo_syntax::ast::TypeRef]) -> Ty {
+    let mut tags: Vec<&str> = Vec::new();
+    let mut claims: Vec<Qual> = Vec::new();
+    for q in qualifiers {
+        if q.args.is_empty() && symbols.tags.contains_key(q.name.name.as_str()) {
+            tags.push(&q.name.name);
+        } else {
+            claims.push(Qual { effect: false, name: symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() });
+        }
+    }
+    tags.iter().rev().fold(ty.qualify(claims), |payload, tag| Ty::tagged(*tag, payload))
+}
+
 /// [type-union-spread] The name a `...T` union-arm spread lowers under:
 /// `Ty::Named { name: SPREAD_MARKER, args: [T] }`, where `T` is the spread's
 /// generic variable. It is never the type of a value a backend sees: it marks, inside a union *parameter* or *return* type, the
@@ -2374,7 +2393,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         // [tag-transparent] A tagged value fits the union of an arm it fits
         // as it is, or else as its payload (`Good (Int | Str)` is an `Int |
         // Str`, every tag dropped).
-        (Ty::Tagged { payload, .. }, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload, b),
+        (Ty::Tagged { payload, .. }, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload.untag(), b),
         // A non-union is a subtype of a union when it fits some arm.
         (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
         // [tag-type] A tag is its own type: it fits the same tag over a

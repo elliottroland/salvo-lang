@@ -840,6 +840,9 @@ pub enum Callee {
     OwnSend { member: String },
     /// [throw] The `throw(message)` operation.
     Throw,
+    /// [tag-application] `Good(x)`, the call form of `Good x`: no function
+    /// runs, the argument is the payload.
+    Tag,
 }
 
 impl Call {
@@ -7233,6 +7236,22 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // declarations of one name would be one type.
                     if self.symbols.tags.get(t.name.name.as_str()).is_some_and(|first| !std::ptr::eq(*first, t)) {
                         self.error(t.name.span, messages::tag_decl_duplicate(&t.name.name));
+                    } else if (!t.has_payload()
+                        && self.symbols.tag_struct(t).is_none()
+                        && self.symbols.key_modules.get(t.name.name.as_str()).is_some_and(|m| !m.is_std_core()))
+                        // A written type's approximation reads a tag by its
+                        // name (`types::qualify_written`), so no qualifier
+                        // of any module may share it.
+                        || {
+                            // One of its own module or of `std.core` is
+                            // `tag-decl:clash`.
+                            let own = &self.files[self.file_idx].module;
+                            self.symbols.qualifier_modules.iter().any(|(q, m)| q.name.name == t.name.name && *m != own && !m.is_std_core())
+                        }
+                    {
+                        // [tag-unit] Its empty struct is keyed by the name; a
+                        // type of `std.core` with it is `tag-decl:clash`.
+                        self.error(t.name.span, messages::tag_decl_taken(&t.name.name));
                     }
                 }
                 _ => {}
@@ -10503,7 +10522,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let [p] = params.as_slice() else { return None };
         let collapsed = crate::literal::collapse_ty(p);
-        let Ty::Union(arms) = collapsed.strip_quals() else { return None };
+        // [tag-type] A tagged union (`Bad (Str | Bool)`) is read as the union
+        // it holds.
+        let Ty::Union(arms) = collapsed.shape() else { return None };
         (arms.iter().filter(|a| !a.is_none_ty()).count() >= 2).then(|| arms.clone())
     }
 
@@ -16216,14 +16237,59 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some((tag, first, second)) = crate::types::tag_payload_conflict(arms) {
                     return Some(TagProblem::Conflict(tag, first, second));
                 }
+                // [tag-payload] One tagged arm beside `None` is an optional of
+                // its payload at run time, which cannot hold an optional
+                // inside it (`Good (Int?) | None` is `Int??`).
+                if let [arm @ Ty::Tagged { tag, .. }, none] | [none, arm @ Ty::Tagged { tag, .. }] = arms.as_slice() {
+                    if none.is_none_ty() && is_tagged_optional(arm) {
+                        return Some(TagProblem::NestedOptional(tag.clone(), arm.clone()));
+                    }
+                }
                 arms.iter().find_map(|a| self.tag_problem(a))
             }
             Ty::Tuple(elems) => elems.iter().find_map(|a| self.tag_problem(a)),
-            Ty::Named { args, .. } => args.iter().find_map(|a| self.tag_problem(a)),
+            Ty::Named { name, args, .. } => {
+                if let Some(found) = args.iter().find_map(|a| self.tag_problem(a)) {
+                    return Some(found);
+                }
+                // [tag-payload] A type argument that is a tag over an optional
+                // payload (`List<Good (Int?)>`): the type's own code may wrap
+                // it in an optional (`refuse_optional_binding`).
+                let at = args.iter().position(is_tagged_optional)?;
+                Some(TagProblem::OptionalBinding(self.type_param_name(name, at), args[at].clone()))
+            }
             Ty::Array(elem) => self.tag_problem(elem),
             Ty::Qualified { base, .. } => self.tag_problem(base),
             _ => None,
         }
+    }
+
+    /// [tag-payload] The name of type parameter `at` of the type keyed
+    /// `name`, for a message (`T`, or its position when it has none).
+    fn type_param_name(&self, name: &str, at: usize) -> String {
+        let generics = match (self.symbols.structs.get(name), self.symbols.intrinsic_types.get(name).or_else(|| self.symbols.type_aliases.get(name))) {
+            (Some(s), _) => Some(&s.generics),
+            (None, Some(t)) => Some(&t.generics),
+            (None, None) => None,
+        };
+        generics.and_then(|g| g.get(at)).map(|g| g.name.clone()).unwrap_or_else(|| format!("{}<..>", crate::typekey::plain(name)))
+    }
+
+    /// [tag-payload] Refuses a call that binds one of its callee's type
+    /// variables to a tag over an optional payload (`Good (Int?)`): at run
+    /// time the value is an optional, and generic code wraps a `T` in `T?`
+    /// wherever it likes (a signature, a body, a struct it builds), where the
+    /// two optionals are one `null` on the JVM. Transitional: the generic
+    /// specialisation of Phase 2 tells them apart.
+    fn refuse_optional_binding(&mut self, decl: &'p FnDecl, subst: &HashMap<String, Ty>, span: Span) -> bool {
+        if self.symbols.tags.is_empty() {
+            return false;
+        }
+        let Some((var, ty)) = decl.generics.iter().find_map(|g| subst.get(&g.name).filter(|t| is_tagged_optional(t)).map(|t| (g.name.clone(), t.clone()))) else {
+            return false;
+        };
+        self.error(span, messages::tag_payload_nested_optional_generic(&var, &ty));
+        true
     }
 
     /// [tag-type] Reports [`Self::tag_problem`] of `ty` at `span`. `true`
@@ -16236,6 +16302,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Some(TagProblem::Conflict(tag, first, second)) => {
                 self.error(span, messages::type_union_tag_payload_conflict(&tag, &first, &second));
+                true
+            }
+            Some(TagProblem::NestedOptional(tag, arm)) => {
+                self.error(span, messages::tag_payload_nested_optional(&tag, &arm));
+                true
+            }
+            Some(TagProblem::OptionalBinding(var, ty)) => {
+                self.error(span, messages::tag_payload_nested_optional_generic(&var, &ty));
                 true
             }
             None => false,
@@ -21155,6 +21229,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let repr = self.repr_of(subject_expr, subject_ty);
         let pat = CheckPat {
             quals: Vec::new(),
+            tags: Vec::new(),
             qual_args: Vec::new(),
             base: Some(arm_ty.strip_quals().clone()),
             is_none: false,
@@ -22829,6 +22904,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some((best, arg_tys)) = selected else {
             return Ty::none();
         };
+        if self.refuse_optional_binding(best.decl, &best.subst, span) {
+            return Ty::Unknown;
+        }
         let target = best.decl;
         // [effect-member-overload] Which member, by its index: an overload
         // is named positionally.
@@ -23452,6 +23530,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let selected = self.select_among(name, &cands, &[], args, named, None, None, None, span);
         self.arg_site = site;
         let (best, arg_tys) = selected?;
+        if self.refuse_optional_binding(best.decl, &best.subst, span) {
+            return None;
+        }
         let target = best.decl;
         self.send_payload(target, &best, args, &arg_tys, named, "sending it onward", span);
         Some(target)
@@ -29604,6 +29685,17 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // nothing (2026-10-19, [lsp-definition] gap).
                 let empty = HashMap::new();
                 let lowered = self.lower_base_ref(base, &empty, 0);
+                // [tag-payload] A type argument that is a tag over an optional
+                // payload, reported where it is written (one level: an inner
+                // type reports its own).
+                if !self.symbols.tags.is_empty() {
+                    if let Ty::Named { name, args, .. } = lowered.strip_quals() {
+                        if let Some(at) = args.iter().position(is_tagged_optional) {
+                            let var = self.type_param_name(name, at);
+                            self.error(base.span, messages::tag_payload_nested_optional_generic(&var, &args[at]));
+                        }
+                    }
+                }
                 // [qual-value-arg] A type's `(…)` block fills its fn slots, so
                 // a type with none takes no value arguments: `List<Int>(1)`.
                 // An unresolved name is reported as that alone.
@@ -29679,6 +29771,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if let Ty::Union(arms) = &whole {
                         if let Some((tag, first, second)) = crate::types::tag_payload_conflict(arms) {
                             self.error(ty.span(), messages::type_union_tag_payload_conflict(&tag, &first, &second));
+                        } else if let Some(TagProblem::NestedOptional(tag, arm)) = self.tag_problem(&whole) {
+                            self.error(ty.span(), messages::tag_payload_nested_optional(&tag, &arm));
                         }
                     }
                 }
@@ -29740,7 +29834,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             ast::Type::Array { elem, .. } => self.validate_type(elem),
-            ast::Type::Nullable { inner, .. } => self.validate_type(inner),
+            ast::Type::Nullable { inner, .. } => {
+                self.validate_type(inner);
+                // [tag-payload] `Good (Int?)?`: an optional of an optional.
+                if !self.symbols.tags.is_empty() {
+                    let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+                    let whole = self.lower_type_subst(ty, &HashMap::new(), 0);
+                    self.out.errors.truncate(mark);
+                    self.refusals.truncate(refused);
+                    if let Some(TagProblem::NestedOptional(tag, arm)) = self.tag_problem(&whole) {
+                        self.error(ty.span(), messages::tag_payload_nested_optional(&tag, &arm));
+                    }
+                }
+            }
             ast::Type::Spread { inner, span } => {
                 // [type-union-spread] A `...T` is only meaningful as a union arm;
                 // elsewhere it captures nothing.
@@ -29785,8 +29891,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         if any {
             let lowered = self.lower_type_subst(ty, &HashMap::new(), 0);
-            if let Some(TagProblem::Payload(tag, what)) = self.tag_problem(&lowered) {
-                self.error(ty.span(), messages::tag_payload_not_yet(&tag, &what));
+            match self.tag_problem(&lowered) {
+                Some(TagProblem::Payload(tag, what)) => self.error(ty.span(), messages::tag_payload_not_yet(&tag, &what)),
+                Some(TagProblem::NestedOptional(tag, arm)) => self.error(ty.span(), messages::tag_payload_nested_optional(&tag, &arm)),
+                Some(TagProblem::OptionalBinding(var, t)) => self.error(ty.span(), messages::tag_payload_nested_optional_generic(&var, &t)),
+                _ => {}
             }
         }
     }
@@ -32094,6 +32203,10 @@ struct LoopCtx {
 #[derive(Clone)]
 struct CheckPat {
     quals: Vec<String>,
+    /// [tag-test] The tags a check names, outermost first (`is Good`,
+    /// `is Good Bad`): an arm matches when it is over exactly these tags, and
+    /// the rest of the check is about its payload.
+    tags: Vec<String>,
     /// [qual-depend] Per-qualifier value arguments, indexed as `quals` is:
     /// the places a dependent check fills its slots with (`k is KeyOf(m)`),
     /// each with the span it was written at. Empty for ordinary checks.
@@ -37748,6 +37861,26 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Ty::Unknown;
             }
         }
+        // [tag-unit] `Finished { }`: a tag is no struct, and a payload-less
+        // one is the value written as its name.
+        if let Some(ast::Type::Named { base, .. }) = ty {
+            if let Some(tag) = self.names_tag(base) {
+                self.record_def_ref(base.name.span, &base.name.name);
+                self.error(base.span, messages::tag_unit_not_a_struct(&tag.name.name, tag.has_payload()));
+                for f in fields {
+                    match &f.kind {
+                        StructLitFieldKind::Named { value, .. } => {
+                            self.check_expr(value, None);
+                        }
+                        StructLitFieldKind::Spread(e) => {
+                            self.check_expr(e, None);
+                        }
+                        StructLitFieldKind::InlineFor { .. } => {}
+                    }
+                }
+                return Ty::Unknown;
+            }
+        }
         // [generic-arity] A struct literal's written type may omit its
         // arguments — they are inferred from the field values below
         // [struct-literal-arg] — so the arity check `lower_base_ref` runs
@@ -39148,6 +39281,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // chose for it, matched by identity as a lowered `when`'s are.
             Some(_) => CheckPat {
                 quals: Vec::new(),
+                tags: Vec::new(),
                 qual_args: Vec::new(),
                 base: None,
                 is_none: false,
@@ -39186,6 +39320,26 @@ impl<'p, 'r> Checker<'p, 'r> {
             && !matches!(subj_ty, Ty::Union(_))
             && !subj_ty.is_unknown()
             && resolved.iter().all(|d| d.is_some_and(|d| d.has_body));
+        // [tag-test] A subject that is one tagged value (a lone tag, or a
+        // union narrowed to one tagged arm) holds no union to test unless its
+        // payload is one, which is not selected inside a tag yet; a check
+        // its payload's type decides is decided, and one it can never pass
+        // is refused rather than read as decided.
+        let lone_refused = if !is_predicate && pat.tags.is_empty() && pat.exact.is_none() && !pat.unresolved && matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) {
+            let payload = subj_ty.strip_quals().untag();
+            if matches!(payload.strip_quals(), Ty::Union(_)) {
+                self.error(*span, messages::tag_test_payload_union(&subj_ty));
+                true
+            } else if pat.is_none || pat.base.as_ref().is_some_and(|b| !is_subtype(payload.strip_quals(), b)) {
+                self.error(*span, messages::is_union_no_arm_matches());
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        let pat = CheckPat { unresolved: pat.unresolved || lone_refused, ..pat };
         // [qual-depend] The lowered value arguments per dependent qualifier,
         // for the then-narrow: `k is KeyOf(m)` narrows `k` to a `KeyOf` whose
         // argument is `m` bound to its fate roots.
@@ -39217,6 +39371,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else {
                 self.error(*span, messages::type_literal_never_matches(&repr, &lit));
             }
+        } else if !pat.tags.is_empty() && !pat.unresolved && !subj_ty.is_unknown() && !self.arm_matches(subj_ty.strip_quals(), &pat) {
+            // [tag-test] A value of one tag is never another: no test is
+            // recorded for a subject that is not a union, so the check is
+            // refused rather than read as decided true.
+            self.error(*span, messages::is_union_no_arm_matches());
         } else if !pat.quals.is_empty() && !matches!(subj_ty, Ty::Union(_)) && !pat.unresolved {
             // [qual-constructive] no runtime test exists for constructive
             // qualifiers on non-union values.
@@ -39372,6 +39531,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if check.len() == 1 && check[0].name.name == "None" && check[0].args.is_empty() {
             return CheckPat {
                 quals: Vec::new(),
+                tags: Vec::new(),
                 qual_args: Vec::new(),
                 base: None,
                 is_none: true,
@@ -39381,6 +39541,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             };
         }
         let mut quals = Vec::new();
+        let mut tags: Vec<String> = Vec::new();
         let mut qual_args = Vec::new();
         let mut base = None;
         let mut unresolved = false;
@@ -39419,11 +39580,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base = Some(Ty::Lit(lit));
                 continue;
             }
-            // [tag-test] A tag in a check: testing for one is not built yet.
+            // [tag-test] A tag in a check selects the arms over it.
             if let Some(tag) = self.names_tag(r) {
                 self.record_def_ref(r.name.span, name);
-                self.error(r.span, messages::tag_test_not_yet(&tag.name.name));
-                unresolved = true;
+                tags.push(tag.name.name.clone());
                 continue;
             }
             // [name-table] What the name means where the check is written.
@@ -39525,6 +39685,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         CheckPat {
             quals,
+            tags,
             qual_args,
             base,
             is_none: false,
@@ -39553,6 +39714,22 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         if arm.is_none_ty() {
             return false;
+        }
+        // [tag-test] An arm over exactly these tags, outermost first; the
+        // rest of the check is about what it holds.
+        if !pat.tags.is_empty() {
+            let mut payload = arm;
+            for tag in &pat.tags {
+                match payload.strip_quals() {
+                    Ty::Tagged { tag: have, payload: inner } if have == tag => payload = inner,
+                    _ => return false,
+                }
+            }
+            let rest = CheckPat { tags: Vec::new(), ..pat.clone() };
+            if rest.base.is_none() && rest.quals.is_empty() && rest.roots.is_empty() {
+                return true;
+            }
+            return self.arm_matches(payload, &rest);
         }
         if let Some(base) = &pat.base {
             if !is_subtype(arm.strip_quals(), base) {
@@ -40073,7 +40250,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             Vec::new()
                         }
                     };
-                    CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new() }
+                    CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new() }
                 }
                 None => self.parse_check(&branch.check, Some(&subj_ty)),
             };
@@ -41045,6 +41222,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         // where the value is refused: one mistake, one diagnostic.
         if !is_subtype(from, to) {
             return Vec::new();
+        }
+        // [type-none-unit] `Good None` entering a payload that *is* `None`
+        // holds the unit; entering `Good (Int?)` it is the absent arm.
+        if from.is_none_ty() && to.is_none_ty() {
+            return vec![ConvertStep::NoneUnit];
         }
         let key = self.key(span);
         let saved = self.out.converts.remove(&key);
@@ -43419,6 +43601,12 @@ enum TagProblem {
     Payload(String, String),
     /// A union with one tag over two payload types.
     Conflict(String, Ty, Ty),
+    /// A union that is one tagged arm and `None`, the arm's payload being
+    /// optional itself: the tag and the arm.
+    NestedOptional(String, Ty),
+    /// A type argument that is a tag over an optional payload: the type
+    /// variable it binds and the argument.
+    OptionalBinding(String, Ty),
 }
 
 /// [cmp-carry] One **fn slot**, expanded: the name a signature's binder shares
@@ -47912,6 +48100,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.error(span, messages::tag_application_one_payload(name));
                     return Ty::Unknown;
                 }
+                self.record_callee(self.key(span), Callee::Tag);
                 return self.tag_applied(decl, arg_tys[0].clone(), span);
             }
             // [tag-application] A type-named call whose run starts with a tag
@@ -47935,6 +48124,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         else {
             return Ty::Unknown;
         };
+        if self.refuse_optional_binding(best.decl, &best.subst, span) {
+            return Ty::Unknown;
+        }
         let best = &best;
         // [proj-type-var] An owned place joined with a projection (Q-G1) is
         // lent as its place, whatever the callee's contract says.
@@ -52893,5 +53085,19 @@ mod root_walker_tests {
         // A rooted variable is substituted as a variable is.
         let it = Ty::RootedVar { name: "T".into(), slot: "i".into() };
         assert_eq!(substitute_vars(&it, &subst, &generics), Ty::named("Int"));
+    }
+}
+
+/// [tag-payload] Whether `ty` is a tag over a payload that may be `None`
+/// (`Good (Int?)`, `Good (Bad (Int | None))`): at run time it is an optional,
+/// which another optional around it cannot be told from. A tag over `None`
+/// itself holds the unit and is not one.
+fn is_tagged_optional(ty: &Ty) -> bool {
+    match ty.strip_quals() {
+        Ty::Tagged { .. } => {
+            let payload = ty.strip_quals().untag().strip_quals();
+            !payload.is_none_ty() && payload.has_none_arm()
+        }
+        _ => false,
     }
 }

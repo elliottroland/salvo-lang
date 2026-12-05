@@ -455,9 +455,10 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             // [when-lowered] Lowered to a `when` before checking.
             AExpr::SafeNav { .. } => unsupported(self.ty_of(span), span, "unlowered `?.`"),
-            // [tag-application] Not lowered yet [tag-ir]: a program that
-            // declares a tag is refused before it is emitted.
-            AExpr::Tag { .. } => unsupported(self.ty_of(span), span, "tag application"),
+            // [tag-ir] A tagged value is its payload at run time; the
+            // conversion into a union that holds the tag's arm is the
+            // checker's, applied around this node.
+            AExpr::Tag { payload, .. } => self.tagged(payload, span),
             AExpr::Assert { cond, message, .. } => {
                 let c = self.expr(cond);
                 let mut m = message.as_ref().map(|m| Box::new(self.expr(m)));
@@ -782,6 +783,14 @@ impl<'a, 'p> Lower<'a, 'p> {
         Expr { ty, span, kind: ExprKind::Lambda { params: ps, ret, body: Block { stmts: Vec::new(), value: Some(Box::new(call)), span }, captures: Vec::new() } }
     }
 
+    /// [tag-ir] The value of `payload` read as the tagged value written at
+    /// `span`: the payload's own value, typed as the tagged type erases.
+    fn tagged(&mut self, payload: &AExpr, span: Span) -> Expr {
+        let mut v = self.expr(payload);
+        v.ty = self.ty_of(span);
+        v
+    }
+
     fn ident(&mut self, id: &ast::Ident) -> Expr {
         let span = id.span;
         if id.name == "None" {
@@ -790,6 +799,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         if self.lookup(&id.name).is_some() {
             return self.read(&AExpr::Ident(id.clone()));
+        }
+        // [tag-ir] A payload-less tag is the value of the empty struct of its
+        // name.
+        if self.ctx.symbols.tags.get(id.name.as_str()).is_some_and(|t| !t.has_payload()) && self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.is_unit_tag()) {
+            return Expr { ty: self.ty_of(span), span, kind: ExprKind::Construct { fields: Vec::new() } };
         }
         if let Some(k) = self.ctx.checked.fn_refs.get(&self.key(span)).copied() {
             return self.fn_value(k, span, span);
@@ -1780,6 +1794,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                 Some(target) => Expr { ty, span, kind: ExprKind::Call { target: FnRef::Decl(target), type_args: Vec::new(), root_bindings: Vec::new(), args: a, moved: false } },
                 None => unsupported(ty, span, format!("`{q}.{member}`")),
             };
+        }
+        // [tag-ir] `Good(x)` is `Good x`.
+        if let (Some(CalleeKind::Tag), [payload]) = (&callee_kind, args) {
+            return self.tagged(payload, span);
         }
         // [throw] `throw(m)`.
         if let Some(CalleeKind::Throw) = callee_kind {

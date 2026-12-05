@@ -1,16 +1,48 @@
-// [tag-ir] A tag is checked but not lowered yet: a program that declares one
-// outside std is refused where it is emitted, once per declaration.
+// [tag-ir] [tag-erasure] [tag-unit] A tag is its payload at run time: two
+// tags over one payload type are two arms (the wrapper is the position), and
+// a payload-less tag is the empty struct of its name.
 
-//--- a_declared_tag_is_refused
-//~ refused[tag-ir:not-yet]
+//--- two_tags_over_one_type_are_two_arms
 tag Good<T>
+tag Bad<T>
 
-fn main() -> None {
-    let _g = Good 3
+//~ emits: pub fn show(r: &crate::unions::Union2<i32, i32>) -> String
+fn show(r: Good Int | Bad Int) -> Str {
+    return when r {
+        is Good { "good" }
+        is Bad { "bad" }
+    }
 }
 
-//--- two_declared_tags_are_two_refusals
-//~ refused[tag-ir:not-yet]
+fn main() -> None {
+    let _a = show(Good 3)
+}
+
+//--- nested_tags_erase_to_the_payload
 tag Good<T>
-//~ refused[tag-ir:not-yet]
+tag Bad<T>
+
+//~ emits: pub fn which(r: &crate::unions::Union2<i32, i32>) -> String
+fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
+    return when r {
+        is Good { "good" }
+        is Bad { "bad" }
+    }
+}
+
+//--- literal_payloads_under_two_tags_stay_two_arms
+tag Good<T>
+tag Bad<T>
+
+//~ emits: pub fn lit(mut r: crate::unions::Union2<&str, &str>)
+fn lit(r: Good "a" | Bad "b") -> None {}
+
+//--- a_payload_less_tag_is_a_struct
 tag Timeout
+
+//~ emits: pub struct Timeout {
+//~ emits: pub fn pick(mut n: i32) -> crate::unions::Union2<crate::main::Timeout, i32>
+fn pick(n: Int) -> Timeout | Int {
+    if n == 0 { return Timeout }
+    return n
+}

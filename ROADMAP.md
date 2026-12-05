@@ -316,25 +316,61 @@ list to be complete.
   it was so under the globs too). Worth a check that a resolved Salvo fn the
   program calls is always emitted.
 
-### 0cj — What tagged types left for the declared-tags plan (UNION_TAGS.md package 6a-i, 2026-12-05)
+### 0cj — What tagged types left for the declared-tags plan (UNION_TAGS.md packages 6a-i and 6a-ii, 2026-12-05)
 
-Package 6a-i built `Ty::Tagged` in the checker (COMPLETED.md, 2026-12-05). Transitional
-refusals it added, and the plan package that removes each: `tag-ir:not-yet` (6a-ii),
-`tag-test:not-yet` (`is Good`, a `when` arm on a tag; 6a-ii's `arm_matches` and
-`union_test_for`), `tag-decl:duplicate` (one tag name in two modules; when tags are keyed by
-module), `tag-payload:not-yet` and `tag-payload:nested-conversion` (6b). For 6b's list:
+Packages 6a-i and 6a-ii built `Ty::Tagged` in the checker and its lowering (COMPLETED.md,
+2026-12-05). Transitional refusals still in place, and the plan package that removes each:
+`tag-decl:duplicate` and `tag-decl:taken` (a tag told by its written name; when tags are keyed
+by module, plan package 11 decides), `tag-payload:not-yet` (6b), `tag-payload:nested-conversion`
+(6c: a re-wrap that converts a tagged arm's payload needs a conversion the IR can say),
+`tag-test:payload-union` (`is Str` on one `Bad (Str | Bool)`; package 8, with `over` on a tag
+over a union). For 6b's list:
 
 - `moves_for_free(Good Int)` is false (a tagged scalar is not seen as free).
 - `Ty::claims()` / `strip_claims()` / `with_claims()` have no reader yet; the claim readers
   (`quals()`, `strip_quals()`, `is_proj()`, `carries_mut`, `is_borrowed_union`, the `once`
   checks) still read only the top of a type, which the `tag-payload` refusals keep safe.
-- `literal.rs` (`collapse_ty`, `mentions_lit`, `widen`, `arm_lit`) does not look inside a tag
-  (6a-ii, with the erase boundary).
 - `wire.rs::canonical_ty` hashes a tag as its payload, so `Good Int | Bad Str` and `Bad Int |
   Good Str` hash alike (UNION_TAGS.md section 3 item 9: tag names are not in the protocol hash
   in Phase 1).
 - `over` does not carve a tag over a union yet: `plain(g) over *` for `g: Good (Int | Str)`
   is not offered in the `type-union:no-whole` hint (package 8).
+- A tag-application value of a literal is its base (`Good "a"` is a `Good Str`), so it does
+  not fit a `Good "a" | Bad "b"` parameter (`lit(Good "a")` is `call-resolve:no-overload`);
+  the literal is kept where a plain literal's would be in package 7 (arm inference) or 6c.
+- `is Int` on a `Good Int | Bad Int | Int` matches all three arms (a tag is transparent to a
+  type check); package 8 decides whether a plain type check selects only untagged arms.
+- Unit tags have no `eq`, `hash` or `to_str` (package 8's comptime templates); `t == Timeout`
+  is `call-resolve:no-overload`.
+
+### 0ck — Open defect: narrowing after a branch picks the first of two same-typed arms on Kotlin (found 2026-12-05)
+
+`fn h(r: Ok Int | Err Int) -> Int { if r is Ok { return 1 }; return r + 100 }` called with
+`err(3)` throws `ClassCastException` (`Union2$U2` cast to `Union2$U1`) on Kotlin, and prints
+103 on Rust; the baseline compiler before the declared-tags work does the same, and declared
+tags reach it the same way (`Good Int | Bad Int`, `Good (Bad Int) | Bad (Good Int)`). The
+narrowing after the branch is `Stmt::Narrow { because: After { .. } }` typed at the erased arm
+(`Int`), which no longer says which of the two `Int` arms is left; Kotlin's `narrow_code` then
+takes the first arm equal by erasure. Loud (an exception), not wrong output. Fix in core: carry
+the remaining arm (an index, or the erased type with its clash tag kept) on the narrowing, so
+both backends read it as they read `Justification::Arm`. Repro as above; `when` arms are not
+affected.
+
+### 0cl — Open defect: `x is Str` on a plain `Int` is decided true (found 2026-12-05)
+
+`let x: Int = 3; if x is Str { println("yes") }` prints `yes` on both backends: a check of a
+non-union subject that is not a qualifier test records no runtime test, and the IR reads a
+missing test as decided statically, true. A tagged subject is refused when the check can never
+pass (`[tag-test]`, package 6a-ii); a plain one should be too (`is-union:no-arm-matches`, or a
+dedicated id), with a sweep for tests that rely on it.
+
+### 0cm — Open defect: a `when` arm over a tagged `None` traps on Rust (found 2026-12-05)
+
+`fn present(r: Ok None | Int) -> Str { return when r { is Ok { "ok" } is Int { "int" } } }`
+called with `ok(None)` stops with `unreachable union arm` on Rust (the arm's binding is emitted
+as a `match` whose every arm is `unreachable!`); the baseline compiler before the declared-tags
+work does the same, and `Good None | Int` reaches it too. Kotlin runs it. Loud. `if r is Int`
+works on both, which is what `run/tags/payload.sv` uses.
 
 ### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
 

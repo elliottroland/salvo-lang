@@ -1001,6 +1001,32 @@ fn run(g: Good Int, u: Good Int | Bad Str) -> Int {
 }
 ```
 
-Not built yet: a tag whose payload is `Mut`, a borrow, `once` or a linear value is refused, `is Good` and a
-`when` arm on a tag are refused, and a program that declares a tag is checked but not yet compiled. A
-program declares each tag name once.
+`is Good` and a `when` arm select the arms over a tag, so two tags over one payload type are told apart
+at run time, and a tag with no payload is a value of its own:
+
+```salvo
+tag Good<T>
+tag Bad<T>
+tag Timeout
+
+fn describe(r: Good Int | Bad Int | Timeout) -> Str {
+    return when r {
+        is Good { "good" }
+        is Bad { "bad" }
+        is Timeout { "timeout" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println(describe(Good 3))
+    println(describe(Timeout))
+}
+```
+
+A tag is its payload at run time. `Good Int | Bad Int` is a two-armed union of `Int`s, `Good (Bad Int)` is an
+`Int`, and `Timeout` is an empty struct of that name, written as a value without braces (`Timeout { }` is
+refused). A tag over an optional payload may not stand beside `None` (`Good (Int?) | None`).
+
+Not built yet: a tag whose payload is `Mut`, a borrow, `once` or a linear value is refused, and so is a union
+that would need a tagged arm's payload converted inside it. A program declares each tag name once.

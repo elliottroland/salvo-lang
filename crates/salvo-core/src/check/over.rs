@@ -579,9 +579,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         parts.iter().any(|p| {
             let pat = if p.is_none_ty() {
-                CheckPat { quals: Vec::new(), qual_args: Vec::new(), base: None, is_none: true, unresolved: false, exact: None, roots: Vec::new() }
+                CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: true, unresolved: false, exact: None, roots: Vec::new() }
             } else {
                 CheckPat {
+                    tags: Vec::new(),
                     quals: p.quals().iter().filter(|q| !crate::types::is_proj_name(&q.name)).map(|q| q.name.clone()).collect(),
                     qual_args: Vec::new(),
                     base: Some(p.strip_quals().clone()),

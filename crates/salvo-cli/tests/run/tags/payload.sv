@@ -1,0 +1,125 @@
+// [tag-ir] [tag-erasure] What a tag holds: nothing (several payload-less tags
+// beside a type), or a union, which stays one arm of the union around it.
+
+//--- payload_less_tags_beside_a_type
+tag Timeout
+tag Cancelled
+
+fn describe(p: Timeout | Cancelled | Int) -> Str {
+    return when p {
+        is Timeout { "timeout" }
+        is Cancelled { "cancelled" }
+        is Int { "number" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Timeout | Cancelled | Int = Timeout
+    let b: Timeout | Cancelled | Int = Cancelled
+    let c: Timeout | Cancelled | Int = 7
+    println(describe(a))
+    println(describe(b))
+    println(describe(c))
+}
+//= stdout
+//= timeout
+//= cancelled
+//= number
+
+//--- a_payload_union_is_one_arm
+tag Bad<T>
+
+fn show(r: Bad (Str | Bool) | Int) -> Str {
+    return when r {
+        is Bad p { "bad ${p}" }
+        is Int n { "int ${n}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Bad (Str | Bool) | Int = Bad "x"
+    let b: Bad (Str | Bool) | Int = Bad true
+    let c: Bad (Str | Bool) | Int = 3
+    println(show(a))
+    println(show(b))
+    println(show(c))
+}
+//= stdout
+//= bad x
+//= bad true
+//= int 3
+
+//--- a_tag_over_a_none_payload_is_a_value
+tag Good<T>
+
+fn present(r: Good None | Int) -> Str {
+    if r is Int { return "int" }
+    return "good none"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Good None | Int = Good None
+    let b: Good None | Int = 1
+    println(present(a))
+    println(present(b))
+}
+//= stdout
+//= good none
+//= int
+
+//--- a_payload_union_beside_none_and_inside_an_optional
+tag Bad<T>
+
+fn a(r: Bad (Str | Bool) | Int | None) -> Str {
+    if r is None { return "none" }
+    return when r {
+        is Bad { "bad" }
+        is Int { "int" }
+    }
+}
+
+fn b(r: Bad (Str | Bool)?) -> Str {
+    if r is None { return "none" }
+    return "some"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let x: Bad (Str | Bool) | Int | None = Bad "s"
+    println(a(x))
+    println(a(None))
+    println(a(3))
+    let y: Bad (Str | Bool)? = Bad true
+    println(b(y))
+    println(b(None))
+}
+//= stdout
+//= bad
+//= none
+//= int
+//= some
+//= none
+
+//--- two_tags_over_one_payload_union_are_two_arms
+tag Good<T>
+tag Bad<T>
+
+fn c(r: Good (Int | Str) | Bad (Int | Str)) -> Str {
+    return when r {
+        is Good { "good" }
+        is Bad { "bad" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let z: Good (Int | Str) | Bad (Int | Str) = Bad "q"
+    println(c(z))
+    println(c(Good 4))
+}
+//= stdout
+//= bad
+//= good

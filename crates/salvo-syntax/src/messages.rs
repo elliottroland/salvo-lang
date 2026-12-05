@@ -5609,21 +5609,40 @@ messages! {
         "`{tag}` cannot tag {what} yet: a tag's payload cannot carry `Mut`, a borrow, `once`, an \
          effect, a claim about a place or a linear value"
     );
+    /// [tag-payload] `Good (Int?) | None`: an optional whose one value arm is a
+    /// tag over an optional payload.
+    tag_payload_nested_optional = "tag-payload:nested-optional" (tag: &str, arm: &dyn std::fmt::Display) => format!(
+        "`{arm} | None` is an optional of an optional: `{tag}` over a payload that may be `None` cannot be told from the absent value at run time; \
+         add a second arm, or make the payload non-optional"
+    );
+    /// [tag-payload] A type variable bound to a tag over an optional payload.
+    tag_payload_nested_optional_generic = "tag-payload:nested-optional-generic" (var: &str, ty: &dyn std::fmt::Display) => format!(
+        "`{var}` would be `{ty}`, a tag over a payload that may be `None`: generic code may hold a `{var}` as an optional, which \
+         could not be told from the absent value, so a type variable cannot be one yet; pass a value whose payload is not optional"
+    );
     /// [tag-payload] A union re-wrapped where a tagged arm's payload would
     /// change on the way.
     tag_payload_nested_conversion = "tag-payload:nested-conversion" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "the arm `{from}` would enter `{to}`, which needs its payload converted inside the union, \
          and that cannot be done yet: narrow the value to the arm first (`if u is ...`)"
     );
-    /// [tag-ir] A tag declared in a program that is emitted.
-    tag_ir_not_yet = "tag-ir:not-yet" (tag: &str) => format!(
-        "`{tag}` is a declared tag, and a program that declares tags cannot be compiled yet: tags \
-         are checked but not emitted"
+    /// [tag-test] An `is` check on a tagged value whose payload is a union.
+    tag_test_payload_union = "tag-test:payload-union" (ty: &dyn std::fmt::Display) => format!(
+        "`{ty}` is one tagged value whose payload is a union, and testing an arm of a payload inside its tag cannot be done yet: \
+         test the tag (`is` followed by the tag's name) or pass the value to a function over the payload union"
     );
-    /// [tag-test] A tag named in an `is` test or a `when` arm.
-    tag_test_not_yet = "tag-test:not-yet" (tag: &str) => format!(
-        "`{tag}` is a tag, and testing for a tag (`is {tag}`, a `when` arm) cannot be done yet"
+    /// [tag-decl] A tag named like a qualifier of another module, or a
+    /// payload-less one named like a type of another module.
+    tag_decl_taken = "tag-decl:taken" (tag: &str) => format!(
+        "`tag {tag}` has the name of a type or qualifier another module declares: a tag is told apart by its name alone for now, \
+         and one with no payload is a type of its own name at run time, so choose another name"
     );
+    /// [tag-unit] A struct literal written with a tag's name.
+    tag_unit_not_a_struct = "tag-unit:not-a-struct" (tag: &str, has_payload: bool) => if has_payload {
+        format!("`{tag}` is a tag, not a struct: write the value it tags after it (`{tag} x`)")
+    } else {
+        format!("`{tag}` is a tag with no payload, not a struct: the value is written `{tag}`, with no braces")
+    };
     /// [tag-decl] A tag with more than one type parameter.
     tag_decl_params = "tag-decl:params" (tag: &str) => format!(
         "`tag {tag}` declares several type parameters, but a tag has one payload: declare at \

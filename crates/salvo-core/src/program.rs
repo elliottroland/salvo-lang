@@ -93,6 +93,10 @@ pub struct Symbols<'p> {
     /// [tag-decl] Every declared tag, by written name; a second declaration
     /// of a name is `tag-decl:duplicate`, so the name is the tag's identity.
     pub tags: HashMap<&'p str, &'p TagDecl>,
+    /// [tag-unit] The empty struct each payload-less tag stands for at the IR
+    /// boundary, by the tag declaration's address (`Symbols::tag_struct`).
+    /// The tag's key is its written name.
+    pub tag_structs: HashMap<usize, &'p StructDecl>,
     /// [qual-identity] The key of every qualifier declaration, by address.
     pub qual_keys: HashMap<usize, &'p str>,
     /// [platform-check] The module each qualifier is declared in, by
@@ -135,6 +139,14 @@ pub struct Symbols<'p> {
 }
 
 impl<'p> Symbols<'p> {
+    /// [tag-unit] The empty struct a payload-less tag is at the IR boundary
+    /// (`None` for a tag with a payload, and for one whose name another
+    /// declaration of the program already holds as a key: the checker
+    /// reports that).
+    pub fn tag_struct(&self, decl: &TagDecl) -> Option<&'p StructDecl> {
+        self.tag_structs.get(&(decl as *const TagDecl as usize)).copied()
+    }
+
     /// [qual-identity] The key of a qualifier declaration.
     pub fn qual_key(&self, decl: &QualifierDecl) -> &'p str {
         self.qual_keys.get(&(decl as *const QualifierDecl as usize)).copied().unwrap_or_else(|| crate::typekey::keyed(&decl.name.name, "?"))
@@ -252,6 +264,9 @@ impl<'p> Symbols<'p> {
                     Item::Struct(s) => (s.name.name.as_str(), &mut first_type),
                     Item::Effect(e) => (e.name.name.as_str(), &mut first_type),
                     Item::Type(t) => (t.name.name.as_str(), &mut first_type),
+                    // [tag-unit] A payload-less tag is a type name of its
+                    // own at the IR boundary.
+                    Item::Tag(t) if !t.has_payload() => (t.name.name.as_str(), &mut first_type),
                     Item::Handler(h) => (h.name.name.as_str(), &mut first_handler),
                     _ => continue,
                 };
@@ -282,6 +297,7 @@ impl<'p> Symbols<'p> {
                     Item::Struct(s) => (s.name.name.as_str(), &mut first_std_type),
                     Item::Effect(e) => (e.name.name.as_str(), &mut first_std_type),
                     Item::Type(t) => (t.name.name.as_str(), &mut first_std_type),
+                    Item::Tag(t) if !t.has_payload() => (t.name.name.as_str(), &mut first_std_type),
                     Item::Handler(h) => (h.name.name.as_str(), &mut first_std_handler),
                     _ => continue,
                 };
@@ -323,6 +339,28 @@ impl<'p> Symbols<'p> {
                 // no signature, and the ordinal a duplicate would take is
                 // not a key of its own).
                 let id = crate::decl_id::DeclId::intern(crate::decl_id::DeclPath { module: module.clone(), kind, path: vec![name.clone()], sig: None, ordinal: 0 });
+                symbols.id_keys.entry(id).or_insert(key);
+            }
+        }
+        // [tag-unit] A payload-less tag is an empty struct of the same name at
+        // the IR boundary, keyed by its written name (the erased type of a
+        // value of it carries no table). A name another declaration of the
+        // program already holds as its key has no struct: the checker
+        // refuses the tag (`tag-decl:taken`).
+        for unit in program.units() {
+            let module: &'p ModulePath = &unit.file.module;
+            for item in &unit.ast.items {
+                let Item::Tag(t) = item else { continue };
+                if t.has_payload() || symbols.key_modules.contains_key(t.name.name.as_str()) {
+                    continue;
+                }
+                let decl: &'p StructDecl = unit_struct(t);
+                let key: &'p str = &t.name.name;
+                symbols.tag_structs.insert(t as *const TagDecl as usize, decl);
+                symbols.structs.insert(key, decl);
+                symbols.decl_keys.insert(decl as *const StructDecl as usize, key);
+                symbols.key_modules.insert(key, module);
+                let id = crate::decl_id::DeclId::intern(crate::decl_id::DeclPath { module: module.clone(), kind: crate::decl_id::DeclKind::Tag, path: vec![t.name.name.clone()], sig: None, ordinal: 0 });
                 symbols.id_keys.entry(id).or_insert(key);
             }
         }
@@ -429,3 +467,43 @@ impl<'p> Symbols<'p> {
     }
 }
 
+
+/// [tag-unit] The empty struct standing for a payload-less tag. Interned for
+/// the process, as declaration ids and type keys are: it is a function of
+/// the tag's own text, so the same tag has the same struct in every program
+/// that holds it, and `Symbols` can borrow it for as long as the program. A
+/// language server leaks one small declaration per distinct text of a tag
+/// (an edit that moves it is a new one), as it does a type key.
+fn unit_struct(tag: &TagDecl) -> &'static StructDecl {
+    static POOL: std::sync::Mutex<Option<HashMap<String, Vec<&'static StructDecl>>>> = std::sync::Mutex::new(None);
+    let made = StructDecl {
+        docs: tag.docs.clone(),
+        annotations: Vec::new(),
+        exported: tag.exported,
+        name: tag.name.clone(),
+        generics: Vec::new(),
+        generic_canbe: Vec::new(),
+        generic_not_canbe: Vec::new(),
+        fn_slots: Vec::new(),
+        effect_generics: Vec::new(),
+        obligations: Vec::new(),
+        auto_qualifiers: Vec::new(),
+        fields: Vec::new(),
+        fns: Vec::new(),
+        refns: Vec::new(),
+        linear: false,
+        opaque: false,
+        noremote: false,
+        comptime: false,
+        message_arm: None,
+        span: tag.span,
+    };
+    let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+    let same_name = pool.get_or_insert_with(HashMap::new).entry(tag.name.name.clone()).or_default();
+    if let Some(found) = same_name.iter().find(|s| ***s == made) {
+        return found;
+    }
+    let leaked: &'static StructDecl = Box::leak(Box::new(made));
+    same_name.push(leaked);
+    leaked
+}

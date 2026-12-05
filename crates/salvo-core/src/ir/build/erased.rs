@@ -63,7 +63,6 @@ impl<'p> Ctx<'p> {
     /// every name resolved to its key and every alias expanded
     /// [type-identity], which is what the checker's lowering would give.
     fn approx_keyed(&self, t: &ast::Type, subst: &HashMap<String, Ty>, depth: usize) -> Option<Ty> {
-        use crate::types::Qual;
         if depth > 32 {
             return None;
         }
@@ -81,8 +80,7 @@ impl<'p> Ctx<'p> {
                 // parameter in scope.
                 let builtin = matches!(key.as_str(), "None" | "Str" | "List" | "Array" | "Bytes" | "Eff" | "Reply" | "Pool" | "Map" | "Set" | "Deque" | "SortedSet" | "SortedMap" | "Heap");
                 if args.is_empty() && !builtin && !self.symbols.key_modules.contains_key(key.as_str()) && !self.symbols.intrinsic_types.contains_key(key.as_str()) && !self.symbols.structs.contains_key(key.as_str()) && !self.symbols.type_aliases.contains_key(key.as_str()) && !self.symbols.effects.contains_key(key.as_str()) {
-                    let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
-                    return Some(Ty::Var(key).qualify(quals));
+                    return Some(crate::types::qualify_written(self.symbols, Ty::Var(key), qualifiers));
                 }
                 let named = match self.symbols.type_aliases.get(key.as_str()).copied().and_then(|a| a.alias.as_ref().map(|t| (a, t))) {
                     Some((alias, target)) => {
@@ -91,13 +89,12 @@ impl<'p> Ctx<'p> {
                     }
                     None => Ty::named_plain(key, args),
                 };
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
-                Some(named.qualify(quals))
+                // [tag-type] A tag among the qualifiers wraps the payload.
+                Some(crate::types::qualify_written(self.symbols, named, qualifiers))
             }
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
                 let inner = self.approx_keyed(base, subst, depth + 1)?;
-                let quals: Vec<Qual> = qualifiers.iter().map(|q| Qual { effect: false, name: self.symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() }).collect();
-                Some(inner.qualify(quals))
+                Some(crate::types::qualify_written(self.symbols, inner, qualifiers))
             }
             ast::Type::Union { arms, .. } => Some(Ty::union_of(arms.iter().map(|a| self.approx_keyed(a, subst, depth + 1)).collect::<Option<_>>()?)),
             ast::Type::Tuple { elems, .. } => Some(Ty::Tuple(elems.iter().map(|e| self.approx_keyed(e, subst, depth + 1)).collect::<Option<_>>()?)),
@@ -143,6 +140,9 @@ pub fn erase(ty: &Ty) -> Ty {
         return erase(&crate::literal::collapse_ty(ty));
     }
     match ty {
+        // [tag-type] Claims live inside a tag, so a claim written over one is
+        // erased there.
+        Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => erase(&(**base).clone().qualify(quals.clone())),
         Ty::Qualified { quals, base } => {
             // [type-none-unit] A *tagged* `None` (`Ok None`) is a value arm —
             // the unit — not the absent arm, so its tag survives erasure as
@@ -166,6 +166,18 @@ pub fn erase(ty: &Ty) -> Ty {
             }
             base.qualify(kept)
         }
+        // [tag-erasure] A tag is its payload at run time, and a payload-less
+        // tag is the empty struct of its name (`Symbols::tag_struct`).
+        Ty::Tagged { .. } if ty.is_unit_tag() => Ty::named(ty_tag(ty)),
+        Ty::Tagged { tag, payload } => {
+            let inner = erase(payload);
+            // [type-none-unit] A tagged `None` is the unit, not the absent
+            // arm: its tag stays as the mark of that.
+            if inner.strip_quals().is_none_ty() {
+                return Ty::Qualified { quals: vec![Qual::plain(tag, Vec::new())], base: Box::new(Ty::none()) };
+            }
+            inner
+        }
         // [effect-var] A struct's effect argument is the pack it holds.
         Ty::Named { name, args, .. } if name == crate::types::EFFECT_ROW => {
             crate::types::effect_pack_ty(&crate::threaded_effects(args).iter().map(erase).collect::<Vec<_>>())
@@ -180,6 +192,15 @@ pub fn erase(ty: &Ty) -> Ty {
         // two arms that erase alike (`Err Str | Thrown Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
         Ty::Union(arms) => {
+            // [tag-type] A claim written over a tag is inside it, so the
+            // clash rule below sees the tag outermost.
+            let arms: Vec<Ty> = arms
+                .iter()
+                .map(|a| match a {
+                    Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => (**base).clone().qualify(quals.clone()),
+                    other => other.clone(),
+                })
+                .collect();
             let erased: Vec<Ty> = arms.iter().map(erase).collect();
             Ty::Union(
                 arms.iter()
@@ -187,6 +208,11 @@ pub fn erase(ty: &Ty) -> Ty {
                     .map(|(orig, e)| {
                         let clash = erased.iter().filter(|x| crate::types::same_repr(x, e)).count() > 1;
                         match orig {
+                            // [tag-erasure] Two arms that erase alike keep the
+                            // outermost tag only, as a claim on the payload,
+                            // so a `Mut` or `proj` payload stays flat
+                            // inside it.
+                            Ty::Tagged { tag, .. } if clash => e.clone().qualify(vec![Qual::plain(tag, Vec::new())]),
                             Ty::Qualified { quals, base } if clash && !quals.is_empty() => {
                                 Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(erase(base)) }
                             }
@@ -228,6 +254,14 @@ pub fn erase(ty: &Ty) -> Ty {
         )),
         other @ (Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
+    }
+}
+
+/// [tag-erasure] The written name of a payload-less tag type.
+fn ty_tag(ty: &Ty) -> &str {
+    match ty {
+        Ty::Tagged { tag, .. } => tag,
+        _ => "",
     }
 }
 

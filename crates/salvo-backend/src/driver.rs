@@ -46,9 +46,8 @@ pub fn check_for_emission_over(
     // [diag-std-hidden] What is located in the embedded std is not shown;
     // a hidden error still refuses emission, under one line saying so.
     let files = &program.files;
-    let tag_diags = tag_ir_refusals(program);
-    if checked.errors.iter().any(|d| d.is_error()) || !tag_diags.is_empty() {
-        return Err(salvo_core::diag::render_shown(checked.errors.iter().chain(&ir_diags).chain(&tag_diags), files));
+    if checked.errors.iter().any(|d| d.is_error()) {
+        return Err(salvo_core::diag::render_shown(checked.errors.iter().chain(&ir_diags), files));
     }
     if ir_diags.iter().any(|d| d.is_error()) {
         return Err(salvo_core::diag::render_shown(&ir_diags, files));
@@ -148,26 +147,6 @@ pub fn reach<'p>(
     }
 }
 
-/// [tag-ir] Tags are checked but not yet lowered to the IR: a program that
-/// declares one (outside std, which declares none yet) is not emitted. One
-/// refusal per declaration, raised here for every path that emits or writes
-/// from a checked program.
-fn tag_ir_refusals(program: &Program) -> Vec<salvo_core::FileDiagnostic> {
-    program
-        .units()
-        .enumerate()
-        .filter(|(_, unit)| !unit.file.is_std)
-        .flat_map(|(file, unit)| {
-            unit.ast.items.iter().filter_map(move |item| match item {
-                salvo_syntax::ast::Item::Tag(t) => {
-                    Some(salvo_core::FileDiagnostic::error(file, t.name.span, salvo_syntax::messages::tag_ir_not_yet(&t.name.name)))
-                }
-                _ => None,
-            })
-        })
-        .collect()
-}
-
 /// Checks a program for skeleton writing: errors only, never warnings —
 /// `salvo platform generate` writes host stubs once, and the program's
 /// diagnostics are the compile path's and `salvo analyze`'s to report.
@@ -177,10 +156,9 @@ pub fn check_for_skeletons<'p>(
     let symbols = Symbols::collect(program);
     let resolution = salvo_core::resolve(program);
     let checked = salvo_core::check_program(program, &resolution, &symbols);
-    let tag_diags = tag_ir_refusals(program);
-    if checked.errors.iter().any(|d| d.is_error()) || !tag_diags.is_empty() {
+    if checked.errors.iter().any(|d| d.is_error()) {
         // [diag-std-hidden]
-        return Err(salvo_core::diag::render_shown(checked.errors.iter().filter(|d| d.is_error()).chain(&tag_diags), &program.files));
+        return Err(salvo_core::diag::render_shown(checked.errors.iter().filter(|d| d.is_error()), &program.files));
     }
     Ok((symbols, resolution, checked))
 }

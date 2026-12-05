@@ -49,6 +49,10 @@ fn plain_base(ty: &Ty) -> Option<&str> {
 pub fn arm_lit(ty: &Ty) -> Option<&TypeLit> {
     match ty.strip_quals() {
         Ty::Lit(l) => Some(l),
+        // [tag-erasure] A tag arm is told apart by its tag: `Good "a" |
+        // Bad "b"` is two arms, where `Ok "a" | Err "b"` read as the one
+        // `Str` it erased to.
+        Ty::Tagged { .. } => None,
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     }
@@ -121,6 +125,7 @@ pub fn mentions_lit(ty: &Ty) -> bool {
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_lit),
         Ty::Named { args, .. } => args.iter().any(mentions_lit),
         Ty::Qualified { base, .. } => mentions_lit(base),
+        Ty::Tagged { payload, .. } => mentions_lit(payload),
         Ty::Array(e) => mentions_lit(e),
         Ty::Fn { params, ret, .. } => params.iter().any(mentions_lit) || mentions_lit(ret),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -148,6 +153,8 @@ pub fn collapse_ty(ty: &Ty) -> Ty {
         }
         Ty::Named { .. } => ty.map_named(collapse_ty),
         Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(collapse_ty(base)) },
+        // [tag-erasure] The payload's literals collapse inside the tag.
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), collapse_ty(payload)),
         Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(collapse_ty).collect()),
         Ty::Array(e) => Ty::Array(Box::new(collapse_ty(e))),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
