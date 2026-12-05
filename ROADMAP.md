@@ -316,6 +316,26 @@ list to be complete.
   it was so under the globs too). Worth a check that a resolved Salvo fn the
   program calls is always emitted.
 
+### 0cj — What tagged types left for the declared-tags plan (UNION_TAGS.md package 6a-i, 2026-12-05)
+
+Package 6a-i built `Ty::Tagged` in the checker (COMPLETED.md, 2026-12-05). Transitional
+refusals it added, and the plan package that removes each: `tag-ir:not-yet` (6a-ii),
+`tag-test:not-yet` (`is Good`, a `when` arm on a tag; 6a-ii's `arm_matches` and
+`union_test_for`), `tag-decl:duplicate` (one tag name in two modules; when tags are keyed by
+module), `tag-payload:not-yet` and `tag-payload:nested-conversion` (6b). For 6b's list:
+
+- `moves_for_free(Good Int)` is false (a tagged scalar is not seen as free).
+- `Ty::claims()` / `strip_claims()` / `with_claims()` have no reader yet; the claim readers
+  (`quals()`, `strip_quals()`, `is_proj()`, `carries_mut`, `is_borrowed_union`, the `once`
+  checks) still read only the top of a type, which the `tag-payload` refusals keep safe.
+- `literal.rs` (`collapse_ty`, `mentions_lit`, `widen`, `arm_lit`) does not look inside a tag
+  (6a-ii, with the erase boundary).
+- `wire.rs::canonical_ty` hashes a tag as its payload, so `Good Int | Bad Str` and `Bad Int |
+  Good Str` hash alike (UNION_TAGS.md section 3 item 9: tag names are not in the protocol hash
+  in Phase 1).
+- `over` does not carve a tag over a union yet: `plain(g) over *` for `g: Good (Int | Str)`
+  is not offered in the `type-union:no-whole` hint (package 8).
+
 ### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
 
 `x += e` and `place ::= L` are lowered by writing the target twice (`x = x + e`, `place = place ::

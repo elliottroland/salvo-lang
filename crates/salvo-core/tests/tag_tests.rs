@@ -1,0 +1,69 @@
+//! [tag-type] The conversions the checker records where a tagged value
+//! enters another type of its tag: a lone tag is its payload at run time, so
+//! the payload converts as the payload types do. The diagnostics are test
+//! data, `tests/check/tags/` (TESTS.md T1); these read the checker's tables,
+//! which annotations cannot.
+
+use salvo_core::ConvertStep;
+
+/// The steps recorded in `src`'s own file, each rendered, in no order.
+fn steps(src: &str) -> Vec<String> {
+    let out = salvo_testkit::front::check_main(&format!("tag Good<T>\ntag Bad<T>\n{src}"));
+    let errors = out.errors();
+    assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
+    let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
+    let mut rendered: Vec<String> = out
+        .checked
+        .converts
+        .iter()
+        .filter(|(k, _)| k.file() >= user)
+        .flat_map(|(_, c)| c.steps.iter())
+        .map(|s| match s {
+            ConvertStep::WrapUnion { target, arm } => format!("wrap {target} at {arm}"),
+            ConvertStep::WrapOption { target } => format!("option {target}"),
+            ConvertStep::Rewrap { from, to, .. } => format!("rewrap {from} to {to}"),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    rendered.sort();
+    rendered
+}
+
+#[test]
+fn a_payload_enters_the_inner_union_of_its_tag() {
+    assert_eq!(steps("fn f() [] -> Bad (Str | Bool) { return Bad \"x\" }"), vec!["wrap Str | Bool at 0"]);
+    assert_eq!(steps("fn f() [] -> Bad (Str | Bool) { return Bad true }"), vec!["wrap Str | Bool at 1"]);
+}
+
+#[test]
+fn a_payload_enters_an_optional_payload() {
+    assert_eq!(steps("fn f() [] -> Good (Int?) { return Good 3 }"), vec!["option Int?"]);
+}
+
+#[test]
+fn a_payload_converts_under_nested_tags() {
+    assert_eq!(steps("fn f() [] -> Good (Bad (Int | Str)) { return Good(Bad 3) }"), vec!["wrap Int | Str at 0"]);
+}
+
+#[test]
+fn a_payload_union_widens_inside_its_tag() {
+    let got = steps("fn f(g: Good (Int | Str)) [] -> Good (Int | Str | Bool) => !g { return g }");
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].starts_with("rewrap Int | Str to Int | Str | Bool"), "{got:?}");
+}
+
+#[test]
+fn a_tagged_value_enters_the_arm_of_its_tag_payload_first() {
+    assert_eq!(
+        steps("fn f() [] -> Good (Int | Str) | Bad Int { return Good 3 }"),
+        vec!["wrap Good (Int | Str) | Bad Int at 0", "wrap Int | Str at 0"]
+    );
+}
+
+#[test]
+fn a_tagged_value_enters_the_optional_of_its_tag_payload_first() {
+    assert_eq!(
+        steps("fn f() [] -> Good (Int | Str)? { return Good 3 }"),
+        vec!["option Good (Int | Str)?", "wrap Int | Str at 0"]
+    );
+}

@@ -979,5 +979,28 @@ its arms' types instead is still open.
 **`over` on operators, and the function-value form elsewhere.** `a == b over …` is not allowed (write
 `eq(a, b) over …`), and `f over P` works only as a call argument. Neither is designed further yet.
 
-**Declared tags** *(new)*. `tag Good<T>` and `tag Timeout` declare tags, and `Good x` applies one, but
-a tag means nothing yet: the declaration is accepted and every application is an error.
+**Declared tags** *(new)*. `tag Good<T>` declares a tag over one payload and `tag Timeout` one with none.
+`Good x` applies a tag to the value after it (`Good 3` is a `Good Int`), and `Good Int` is the tag as a
+type, so a tag can be a union arm: `Good Int | Bad Str`. A tag is its own type. `Good (Good Int)` is a
+different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`, and a union holds one payload type
+per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags over one payload type,
+`Good Int | Bad Int`, are two arms.
+
+A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1`
+is `(Good x) + 1` and an `Int`, and a field read, a dot call or a `for` over a tagged value is the
+payload's. A container is not: a `List<Good Int>` is no `List<Int>`.
+
+```salvo
+tag Good<T>
+tag Bad<T>
+
+fn describe(n: Int) -> Int => n
+
+fn run(g: Good Int, u: Good Int | Bad Str) -> Int {
+    return describe(g) + g + 1
+}
+```
+
+Not built yet: a tag whose payload is `Mut`, a borrow, `once` or a linear value is refused, `is Good` and a
+`when` arm on a tag are refused, and a program that declares a tag is checked but not yet compiled. A
+program declares each tag name once.

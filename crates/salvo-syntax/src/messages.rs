@@ -5577,17 +5577,82 @@ messages! {
     qual_retype_no_expected = "qual-retype:no-expected" () =>
         "nothing here says which type `::` converts to: write the type (`x :: Int | Str`), or \
          use the bare `x ::` where a type is expected (an argument, a typed `let`, a return)";
-    /// [tag-application] A tag applied to a value (`Good x`, `Good(x)`,
-    /// `Good List(1)`, `Good P { .. }`, a payload-less `Timeout`) or written in
-    /// a type (`Good Int`): declared tags do not mean anything yet.
-    tag_application_not_yet = "tag-application:not-yet" (tag: &str) => format!(
-        "`{tag}` is a tag, and tags cannot be used yet: a tag may be declared, but not applied to \
-         a value or written in a type"
+    /// [tag-application] A tag with a payload written with none, as a value
+    /// (`Good`) or as a type (`fn f(x: Good)`).
+    tag_application_payload_missing = "tag-application:payload-missing" (tag: &str) => format!(
+        "`{tag}` is a tag that carries a payload: write the value it tags (`{tag} x`) or, in a \
+         type, the type it tags (`{tag} Int`)"
+    );
+    /// [tag-application] A payload given to a tag that declares none
+    /// (`Timeout 3`, `Timeout Int`).
+    tag_application_no_payload = "tag-application:no-payload" (tag: &str) => format!(
+        "`{tag}` is declared with no payload (`tag {tag}`), so nothing follows it: write `{tag}` alone"
+    );
+    /// [tag-application] The call form of an application with other than
+    /// one positional argument (`Good(a, b)`, `Good(x: 1)`).
+    tag_application_one_payload = "tag-application:one-payload" (tag: &str) => format!(
+        "`{tag}(..)` applies the tag to one value: write `{tag}(x)` or `{tag} x`"
+    );
+    /// [tag-application] A type-named call or struct literal that begins with
+    /// a tag (`Good List(1, 2)`, `Good P { .. }`).
+    tag_application_joined = "tag-application:joined" (tag: &str) => format!(
+        "`{tag}` is a tag, and a tag takes the value written after it as its payload: bracket \
+         the payload (`{tag}(List(1, 2))`) so it is read as one"
+    );
+    /// [tag-application] Type arguments or a value block after a tag's name
+    /// (`Good<Int> List`).
+    tag_application_arguments = "tag-application:arguments" (tag: &str) => format!(
+        "`{tag}` takes no type arguments: its payload is the type written after it (`{tag} Int`)"
+    );
+    /// [tag-payload] A tag over a `Mut`, borrowed or linear payload.
+    tag_payload_not_yet = "tag-payload:not-yet" (tag: &str, what: &str) => format!(
+        "`{tag}` cannot tag {what} yet: a tag's payload cannot carry `Mut`, a borrow, `once`, an \
+         effect, a claim about a place or a linear value"
+    );
+    /// [tag-payload] A union re-wrapped where a tagged arm's payload would
+    /// change on the way.
+    tag_payload_nested_conversion = "tag-payload:nested-conversion" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "the arm `{from}` would enter `{to}`, which needs its payload converted inside the union, \
+         and that cannot be done yet: narrow the value to the arm first (`if u is ...`)"
+    );
+    /// [tag-ir] A tag declared in a program that is emitted.
+    tag_ir_not_yet = "tag-ir:not-yet" (tag: &str) => format!(
+        "`{tag}` is a declared tag, and a program that declares tags cannot be compiled yet: tags \
+         are checked but not emitted"
+    );
+    /// [tag-test] A tag named in an `is` test or a `when` arm.
+    tag_test_not_yet = "tag-test:not-yet" (tag: &str) => format!(
+        "`{tag}` is a tag, and testing for a tag (`is {tag}`, a `when` arm) cannot be done yet"
+    );
+    /// [tag-decl] A tag with more than one type parameter.
+    tag_decl_params = "tag-decl:params" (tag: &str) => format!(
+        "`tag {tag}` declares several type parameters, but a tag has one payload: declare at \
+         most one (`tag {tag}<T>`)"
+    );
+    /// [tag-decl] A tag declared inside a `namespace`.
+    tag_decl_namespace = "tag-decl:namespace" (tag: &str) => format!(
+        "`tag {tag}` is declared inside a namespace: a tag is written before its payload, which \
+         has no spelling for a namespaced name; declare it at the top of the file"
+    );
+    /// [type-union] One tag over two payload types in one union.
+    type_union_tag_payload_conflict = "type-union:tag-payload-conflict" (tag: &str, first: &dyn std::fmt::Display, second: &dyn std::fmt::Display) => format!(
+        "a union holds one payload type per tag, but `{tag}` is over `{first}` and `{second}` \
+         here: use one payload (`{tag} ({first} | {second})`)"
+    );
+    /// [qual-retype] A tag named in a re-typing's drop or keep list.
+    qual_retype_tag_not_claim = "qual-retype:tag-not-claim" (tag: &str) => format!(
+        "`{tag}` is a tag, not a claim: `::` cannot drop or keep it (a tagged value is already \
+         its payload where one is wanted)"
     );
     /// [tag-application] A name written before a value as a tag is
     /// applied (`Mut x`) that no `tag` declaration in scope has.
     tag_application_not_a_tag = "tag-application:not-a-tag" (name: &str) => format!(
         "`{name}` is not a tag, so it cannot be applied to the value after it"
+    );
+    /// [tag-decl] A tag name declared by two modules.
+    tag_decl_duplicate = "tag-decl:duplicate" (tag: &str) => format!(
+        "`tag {tag}` is declared in another module too: tags are told apart by name alone for \
+         now, so a program declares each name once"
     );
     /// A re-typing to a bare type variable.
     qual_retype_type_variable_target = "qual-retype:type-variable-target" (to: &dyn std::fmt::Display) => format!(

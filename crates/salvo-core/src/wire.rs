@@ -107,6 +107,8 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
             }
             wire_blocker_at(symbols, base, depth + 1)
         }
+        // [tag-type] A tag travels as its payload, so it blocks as it does.
+        Ty::Tagged { payload, .. } => wire_blocker_at(symbols, payload, depth + 1),
         Ty::Union(arms) | Ty::Tuple(arms) => arms
             .iter()
             .find_map(|a| wire_blocker_at(symbols, a, depth + 1)),
@@ -388,6 +390,15 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
     }
     match ty {
         Ty::Qualified { base, .. } => canonical_ty(symbols, base, out, depth),
+        // [tag-type] The protocol hash reads a tag as its payload (a
+        // payload-less tag as an empty struct, as `Finished` hashes today).
+        Ty::Tagged { payload, .. } => {
+            if ty.is_unit_tag() {
+                out.push_str("{}");
+            } else {
+                canonical_ty(symbols, payload, out, depth)
+            }
+        }
         Ty::Union(arms) => {
             out.push('(');
             for (i, a) in arms.iter().enumerate() {

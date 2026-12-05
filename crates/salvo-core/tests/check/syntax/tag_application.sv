@@ -1,9 +1,9 @@
 // [tag-application] `Good x` applies a tag to the next postfix expression:
 // `Good f(x)` tags the call, `Good x.y` the field read, and `Good x + 1` is
 // `(Good x) + 1` (the trees are `tags.sv`'s parser snapshot). The checker
-// refuses every application, once, until tags mean something.
+// types each application [tag-type].
 
-//--- applications_are_refused
+//--- applications_are_typed
 tag Good<T>
 tag Bad<E>
 tag Timeout
@@ -19,34 +19,38 @@ fn g(a: Int, b: Int) -> Int { return a + b }
 fn main() -> None {
     let x = 1
     let p = P { y: 2 }
-    //~ error[tag-application:not-yet]
     let _a = Good f(x)
-    //~ error[tag-application:not-yet]
     let _b = Good p.y
-    //~ error[tag-application:not-yet]
-    let _c = Good x + 1
+    // The tag drops at `+`: `(Good x) + 1` is an `Int`.
+    let c: Int = Good x + 1
     // The call form is the same application.
-    //~ error[tag-application:not-yet]
     let _d = Good(x)
     // A payload-less tag is a value of its own.
-    //~ error[tag-application:not-yet]
     let _e = Timeout
-    // Nested tags: one refusal.
-    //~ error[tag-application:not-yet]
-    let _f = Good Bad x
+    // Nested tags are nested types.
+    let _f: Good (Bad Int) = Good Bad x
     // An argument.
-    //~ error[tag-application:not-yet]
-    let _g = g(Good x, 1)
+    let _g = g(Good x, c)
     // A statement that begins with a tag.
-    //~ error[tag-application:not-yet]
     Good x
-    // Over a type-named call and a struct literal, and in a type.
-    //~ error[tag-application:not-yet]
+}
+
+//--- a_run_that_is_not_one_payload
+// A type-named call and a qualified struct literal after a tag: bracket the
+// payload.
+tag Good<T>
+
+struct P {
+    y: Int
+}
+
+fn main() -> None {
+    //~ error[tag-application:joined]
     let _h = Good List(1, 2)
-    //~ error[tag-application:not-yet]
+    //~ error[tag-application:joined]
     let _i = Good P { y: 3 }
-    //~ error[tag-application:not-yet]
-    let _j: Good Int = 3
+    let _j = Good(List(1, 2))
+    let _k = Good(P { y: 3 })
 }
 
 //--- a_name_that_is_no_tag
@@ -65,6 +69,5 @@ fn f(x: Int) -> Int { return x }
 fn main() -> None {
     let x = 1
     //~ error[stmt-line:same-line]
-    //~ error[tag-application:not-yet]
     f Good x
 }

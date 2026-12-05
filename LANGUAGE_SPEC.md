@@ -416,6 +416,8 @@ Conventions:
     constructor is what the arm's identity is. So `List<A|B> | B` has two
     arms and `Ok (Str|Int) | Err Str` has two arms — the parentheses there
     are a payload, not grouping.
+  * **One payload type per tag**: a union holds a declared tag over at
+    most one payload type [tag-type] (`type-union:tag-payload-conflict`).
   * **A union that fits a parameter that is no union only arm by arm**
     (`Ok Int | Err Int` into `Int`: each arm is an `Int`, the union is not)
     is `type-union:no-whole`, collapsed with `::` or run per arm with `over`
@@ -580,14 +582,19 @@ Conventions:
     one name, declared in one module, visible from `std.core`, or imported
     beside each other, are `tag-decl:clash`. A tag is visible as a type is
     (declared, imported by name or with its module, `std.core.*`).
-  * **Built so far** (the declared-tags plan, package 5): the declaration
-    parses, prints, resolves, hovers, completes and is documented by
-    `salvo docs`; it has no meaning in types yet, so an application, and a
-    tag written in a type, are refused [tag-application].
-  * **Open (provisional, for the user):** what a tag with two or more type
-    parameters carries (`tag Pair<A, B>` is accepted), and whether a tag may
-    be declared inside a `namespace` (it is accepted, as `X.Good`, which the
-    prefix form cannot write).
+  * **One payload** (user decision 2026-12): a tag declares at most one
+    type parameter, which is its payload (`tag Good<T>`); `tag Pair<A, B>`
+    is `tag-decl:params`. A tag is written before its payload, which has no
+    spelling for a namespaced name, so a tag declared inside a `namespace`
+    is `tag-decl:namespace`.
+  * **One declaration per name** (transitional): a tag is its written name
+    in a type, so a program that declares one name in two modules is
+    `tag-decl:duplicate` until tags are keyed by module.
+  * **Built so far** (the declared-tags plan, packages 5 and 6a-i): the
+    declaration parses, prints, resolves, hovers, completes and is documented
+    by `salvo docs`, and means a type [tag-type] and a value
+    [tag-application]; a program that declares one outside std is checked
+    but not yet emitted [tag-ir].
 * [tag-application] **`Good x` applies a tag to the next postfix
   expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
   x.y` the field read, `Good Bad x` is `Good (Bad x)`, and `Good x + 1` is
@@ -604,12 +611,86 @@ Conventions:
     a qualifier, so `Good List(1, 2)` is read as the type-named call
     `Good_List` and `Good P { .. }` as a qualified struct literal; the
     checker refuses both as applications of `Good`.
-  * **Refused until tags mean something** (transitional, the declared-tags
-    plan packages 5 to 6a-i): every application, the call form and a
-    payload-less value included, is `tag-application:not-yet`, once for a
-    nested one, and so is a tag written in a type (`Good Int`); a name
-    before a payload that no `tag` declares (`Mut x`) is
+  * **Typed**: `Good 3` is a `Good Int`, `Good (Bad 4)` a `Good (Bad Int)`
+    [tag-type]; the payload is checked with no expected type, and the
+    conversion of the whole into a union wraps it where it enters an inner
+    union (`Bad "x"` into `Bad (Str | Bool)`). `Good(x)` is the same
+    application with exactly one positional argument
+    (`tag-application:one-payload` otherwise). A payload-less tag is a
+    value written by its name, of the tag's own type; a payload given to one
+    is `tag-application:no-payload`, and a tag that carries a payload
+    written without it is `tag-application:payload-missing`. A name before
+    a payload that no `tag` declaration in scope has (`Mut x`) is
     `tag-application:not-a-tag`.
+  * **A run that is not one payload**: `Good List(1, 2)` (a type-named call
+    the parser joined to `Good_List`) and `Good P { .. }` (a qualified
+    struct literal) read the tag's payload as something other than the one
+    value after it, and are `tag-application:joined`, whose hint brackets
+    the payload (`Good(List(1, 2))`). A tag takes no type arguments
+    (`Good<Int> Int` is `tag-application:arguments`).
+* [tag-type] **A tag is a type** (user decisions 2026-12): `Good Int` is the
+  tag `Good` over a payload type, written before it as a qualifier is, and
+  `Ty::Tagged { tag, payload }` in the checker. It is its own type, not a
+  claim: `Good (Good Int)` is a tag over a tag and is a different type from
+  `Good Int` (nested tags do not collapse), `Good (Bad Int)` differs from
+  `Bad (Good Int)`, and the payload may be a union (`Bad (Str | Bool)`,
+  which is one payload, not two arms).
+  * **Claims live inside a tag**: `NonEmpty Good List` is `Good NonEmpty
+    List`, and a claim written outside a tag is moved inside it.
+  * **One payload type per tag in a union** (`type-union:tag-payload-conflict`,
+    for a written union, one an alias spells, a join of paths such as `if c {
+    Good 1 } else { Good "a" }`, and one a call's type arguments build):
+    `Good Int | Good Str` is refused, `Good (Int | Str)` is one arm. Two tags over one payload type are two arms (`Good Int | Bad
+    Int`), told apart by their tag wherever arms are paired (an arm map, a
+    union's arms, `==` of types).
+  * **Subtyping**: `Good A` fits `Good B` when `A` fits `B`, where a tag
+    inside the payload is part of its type: `Good (Good Int)` is no `Good
+    Int`, though it passes where an `Int` is wanted [tag-transparent]. A
+    plain value is never a tagged one: `wants(3)` for a `Good Int`
+    parameter is refused (arm inference for tags is a later package's).
+  * **Conversions**: a tagged value enters another type of its tag as its
+    payload does (a lone tag is its payload at run time): `Bad "x"` for a
+    `Bad (Str | Bool)` wraps the payload into the inner union, `Good 3` for
+    a `Good (Int?)` into the optional, `Good (Int | Str)` for a `Good (Int |
+    Str | Bool)` re-wraps the payload union (at a call, a widening that needs
+    `::` as any union's does [type-widen]), under nested tags and as a value
+    entering an arm of an outer union alike. A tagged union payload that no
+    arm of an expected union takes as it is enters as its payload, tags
+    dropped. **Not yet** (transitional): a union re-wrapped where one of its
+    tagged arms would need its payload converted (`Good (Int | Str) | Bad
+    Int` into `Good (Int | Str | Bool) | Bad Int`) is
+    `tag-payload:nested-conversion` [tag-payload].
+  * **A tag named in a re-typing's drop or keep list** (`x :: -Good`) is
+    `qual-retype:tag-not-claim`: a tag is not a claim. A list that names a
+    tag is a written type (`x :: Good Int | Bad Int`).
+* [tag-transparent] **A tag is transparent** (user decision 2026-12): where
+  a plain payload is wanted, a tagged value stands for it with **every** tag
+  dropped. `Good (Bad 3)` passes to `f(Int)`; `Good x + 1` is `(Good x) + 1`,
+  which is `plus(Int, Int)` and an `Int`; a field read, a dot call and a
+  `for` over a tagged value are the payload's. Transparency is for a
+  position that wants the payload itself, not for one that holds it:
+  `List<Good Int>` is not a `List<Int>` (a type argument is invariant), and
+  a union of tags fits a plain parameter only arm by arm, as any union does
+  [type-union], and so does a tag over a union (`Good (Bad Int | Good Int)`
+  into `Int` is `type-union:no-whole`).
+* [tag-payload] **A tag's payload carries no claim that may never be dropped
+  yet** (transitional; the claim readers do not see through tags): `Good Mut
+  List`, `Mut Good List`, a `proj` payload, a `once` or effect-claimed one and
+  a linear payload (at the top of the payload, in a union arm or tuple
+  element, or under another tag) are `tag-payload:not-yet`, so no claim
+  reader that does not look inside a tag can accept a wrong program. It is
+  A claim about a place (`Good (Idx(xs) Int)`) and one deeper in the
+  payload (`Good List<Mut P>`) are refused too. It is
+  checked where a type is written, where a tag is applied, and on the type
+  of every expression, since an instantiation can put a borrow inside a tag
+  no written type could (`first(xs)` over a `List<Good Str>`). Removed with
+  the readers.
+* [tag-test] **Testing for a tag is not built yet** (transitional): `is
+  Good` and a `when` arm that names a tag are `tag-test:not-yet`.
+* [tag-ir] **A program that declares a tag is checked, not emitted yet**
+  (transitional): a tag declared outside std is `tag-ir:not-yet` when the
+  program is emitted (raised once, where both backends check a program for
+  emission), and not when it is only analyzed. Removed when tags are lowered.
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a
@@ -5203,7 +5284,9 @@ Conventions:
     `(x :: -Ok) is Int`. The list is read on the `::`'s line. It is not the
     `:` of a pair [col-pairs], so `g(x :: -Ok)` is one argument and `f(a: b
     :: -Q)` one pair whose value is re-typed (user decision 2026-12). A `::`
-    after an `over` clause is `call-over:trailing` [call-over].
+    after an `over` clause is `call-over:trailing` [call-over]. A tag in the
+    list is no claim to drop or keep: `x :: -Good` is
+    `qual-retype:tag-not-claim` [tag-type].
   * **As a statement, `place ::= L` is the assignment `place = place :: L`**
     (user decision 2026-12), as `x *= 2` is `x = x * 2`: the statement is
     lowered to the assignment before resolution [syntax-lowered], and one

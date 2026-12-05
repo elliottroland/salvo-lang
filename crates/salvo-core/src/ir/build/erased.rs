@@ -275,6 +275,7 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
             base: Box::new(rec(base)),
         },
         Ty::Named { name, roots, args } => Ty::Named { name: name.clone(), roots: roots.iter().map(link).collect(), args: args.iter().map(rec).collect() },
+        Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(rec(payload)) },
         Ty::Union(xs) => Ty::Union(xs.iter().map(rec).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
         Ty::Array(e) => Ty::Array(Box::new(rec(e))),

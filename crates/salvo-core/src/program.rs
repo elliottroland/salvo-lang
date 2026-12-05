@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use salvo_syntax::ast::{
-    EffectDecl, FnDecl, HandlerDecl, Item, Module, QualifierDecl, StructDecl, TypeDecl, TypeRef,
+    EffectDecl, FnDecl, HandlerDecl, Item, Module, QualifierDecl, StructDecl, TagDecl, TypeDecl, TypeRef,
 };
 
 use crate::source::{CompanionFile, ModulePath, SourceFile};
@@ -90,6 +90,9 @@ pub struct Symbols<'p> {
     /// type's is: std's first declaration of a name is the name, every other
     /// `Name§module` (`typekey`).
     pub qualifiers: HashMap<&'p str, Vec<&'p QualifierDecl>>,
+    /// [tag-decl] Every declared tag, by written name; a second declaration
+    /// of a name is `tag-decl:duplicate`, so the name is the tag's identity.
+    pub tags: HashMap<&'p str, &'p TagDecl>,
     /// [qual-identity] The key of every qualifier declaration, by address.
     pub qual_keys: HashMap<usize, &'p str>,
     /// [platform-check] The module each qualifier is declared in, by
@@ -338,9 +341,12 @@ impl<'p> Symbols<'p> {
                     Item::Rename(_) => {}
                     // [mod-namespace] Flattened away before symbol collection.
                     Item::Namespace(_) => {}
-                    // [tag-decl] Collected by the checker's types once tags
-                    // mean something.
-                    Item::Tag(_) => {}
+                    // [tag-decl] By written name; a clash of two modules'
+                    // tags of one name is the checker's `tag-decl:clash` for
+                    // what one scope sees.
+                    Item::Tag(t) => {
+                        symbols.tags.entry(&t.name.name).or_insert(t);
+                    }
                     Item::Struct(s) => {
                         symbols.structs.insert(key(s as *const StructDecl as usize, &s.name.name), s);
                     }

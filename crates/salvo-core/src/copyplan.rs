@@ -169,6 +169,8 @@ pub fn immutable(symbols: &Symbols<'_>, ty: &Ty, visiting: &mut Vec<String>) -> 
     match ty {
         Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) => true,
         Ty::Qualified { quals, base } => !quals.iter().any(|q| q.name == "Mut") && immutable(symbols, base, visiting),
+        // [tag-type] A tag is its payload at run time.
+        Ty::Tagged { payload, .. } => immutable(symbols, payload, visiting),
         Ty::Named { name, args, .. } => match name.as_str() {
             "Byte" | "Int" | "Long" | "Float" | "Double" | "Char" | "Bool" | "Str" | "None" => true,
             // [actor-types] An addr or a pool is a scheduler index: copying

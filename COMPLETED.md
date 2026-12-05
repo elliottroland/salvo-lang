@@ -164,6 +164,79 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-05 — Type tagged values in the checker (UNION_TAGS.md package 6a-i; [tag-type] [tag-transparent] [tag-payload] [tag-test] [tag-ir] [tag-decl] [tag-application] [type-union])
+
+**What was built** (UNION_TAGS.md, approved by the user, package 6a-i; decisions "tags are transparent; nested
+tags are different types and drop completely where a plain payload is wanted; claims live inside a tag",
+"one payload type per tag in a union", and section 12 items 16 to 18).
+
+- **`Ty::Tagged { tag, payload }`** (types.rs), its own variant so a claim list (`Ty::Qualified`) never
+  holds a tag: `Good (Good Int)` does not collapse, `Good (Bad Int)` and `Bad (Good Int)` differ. A
+  payload-less tag carries `Ty::unit_payload()` (the empty tuple, not `None`, so it is no `None` where a
+  payload is read). Helpers `tagged`, `untag` (every nested tag), `shape` (tags and claims stripped
+  alternately), `claims`, `strip_claims`, `with_claims`, `is_unit_tag`; `qualify` and `remove_quals` put
+  claims inside a tag (`Mut Good List` is `Good Mut List`). Display `Good Int`, `Good (Bad Int)`, `Bad (Str
+  | Bool)`, `Timeout`. Every exhaustive match over `Ty` the compiler reported (copyplan `immutable`,
+  check.rs `substitute_links`, erased.rs `rename_links`, types.rs `roots_of`, `one_proj_qual`,
+  `slots_over_vars`, `collect_binders`, the Rust emitter's `ty`) and the walkers that end in a wildcard
+  (about 45: substitution, `mentions_var`, root and link walkers, `holds_fn`, `holds_state`,
+  `ty_transitively_mut`, `expand_message_in`, `drop_claims_about`, `strip_quals_where`, `erase_claims`,
+  `common_claims`, `has_droppable_claim`, `fill_roots_in`, `unify` and its helpers, equality, hash,
+  `same_type`, `same_but_spelling`, `aligned`, `links_*`, `spec_cmp`) got a `Tagged` arm.
+- **Subtyping and transparency**: `Good A` fits `Good B` when the payloads fit with a tag inside a payload
+  kept (`payload_fits`); a tagged value fits a type that is no tag as its payload with every tag dropped,
+  operators included (`Good x + 1` is `plus(Int, Int)`); a plain value is never a tagged one; a type
+  argument stays invariant (`List<Good Int>` is no `List<Int>`). `unify` follows (`unify_payload`, a
+  tagged argument against a plain, qualified or union parameter as its payload). A tag over a union is
+  its union where the payload is read, so `Good (Bad Int | Good Int)` into `Int` is `type-union:no-whole`
+  and `Good (Int | Str)` into `Good (Int | Str | Bool)` at a call is `type-widen:explicit`
+  (`arm_wise_only`, `arm_entries`, `runtime_union_arms`, the refused call's operand scan).
+- **Applications typed**: `Good 3` is a `Good Int`, `Good(x)` the same (one positional argument,
+  `tag-application:one-payload`), a payload-less tag a value of its tag. `tag-application:not-yet` is gone;
+  new ids `:payload-missing`, `:no-payload`, `:joined` (`Good List(1, 2)` and `Good P { .. }`, whose run the
+  parser reads as one name; the hint is `Good(List(1, 2))`), `:arguments`.
+- **Types**: the type lowering splits a qualifier run into tags and claims (`split_tags`, `wrap_tags`;
+  `lower_base_ref` makes a payload-less tag's type); `validate_tags` checks a written tag; `require_name`
+  and `validate_quals` no longer see a tag as a claim; `parse_check` refuses a tag (`tag-test:not-yet`); a
+  re-typing list that names a tag is a written type, and `x :: -Good` is `qual-retype:tag-not-claim`.
+- **Conversions**: a tagged value entering another type of its tag converts its payload as the payload
+  types do (`payload_steps` in `coerce_repr`: into the same tag, into a tag arm of a union, into an
+  optional; a tagged union payload no arm takes enters as its payload). `nested_group_arm` keeps its
+  flat-list meaning only. A union re-wrap whose tagged arm would need its payload converted is
+  `tag-payload:nested-conversion` (transitional). Tested by reading the tables: `tag_tests.rs`.
+- **Refusals that keep the claim readers safe** (`tag_problem`, run on every written type, every
+  application and the type of every expression, only in a program that declares a tag): a payload that
+  is `Mut`, borrowed, `once`, effect-claimed, linear, a claim about a place, or holds one deeper (a type
+  argument, an array element, a union arm, a tuple element, a nested tag) is `tag-payload:not-yet`; a union
+  with one tag over two payload types is `type-union:tag-payload-conflict` (written, through an alias, at a
+  join, or built by a call's type arguments). Declarations: `tag-decl:params`, `tag-decl:namespace`,
+  `tag-decl:duplicate` (one name in two modules: a tag is its written name until tags are keyed).
+- **Shape readers moved to the payload**: a field read, a dot call (`check_dot_call`, the receiver typed
+  `untag`) and a `for` subject (`for_subject`, `shape()`).
+- **`Symbols.tags`**, by written name; `wire.rs` `wire_blocker_at` and `canonical_ty` read a tag as its
+  payload (a payload-less one hashes `{}`).
+- **`tag-ir:not-yet`**: raised by `salvo_backend::driver::tag_ir_refusals` for each tag a non-std file
+  declares, from `check_for_emission_over` (both backends' emission) and `check_for_skeletons` (Kotlin's
+  `salvo platform generate`), never from `salvo analyze`. Emit data `unions/tags.sv` on both backends.
+- **Tests**: check data `tags/arms.sv` (16 cases), `transparency.sv` (6), `shape.sv` (4),
+  `payload_claims.sv` (10), `declarations.sv` (+3), `syntax/tag_application.sv` rewritten (applications
+  typed, joined runs); `tag_tests.rs` (6); 6 unit tests in types.rs; emit data `unions/tags.sv` (2 per
+  backend).
+
+**What fell out of building it.** (1) The review found that a conversion into a tag over another payload
+type recorded nothing; the payload now converts recursively, and the one shape that would need a
+conversion inside a re-wrapped arm is a refusal until the IR can say it. (2) An instantiation can put a
+borrow inside a tag no written type could (`first(xs)` over a `List<Good Str>` is `(Good (Str in xs))?`),
+so the payload refusal runs on every expression's type, not only on written ones. (3) A payload-less tag's
+type uses the empty tuple rather than the plan's "None-unit", so a `Timeout` is no `None`. (4) `is Good`
+cannot be read as a claim test (it would test a qualifier the value does not carry), so it is refused,
+`tag-test:not-yet`, until 6a-ii selects arms by tag. (5) The plan's own name for the joined-run refusal
+is new: `tag-application:joined`.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 897/897, 236s (4m33 wall with the build), after two
+review rounds; generated Kotlin and Rust of the 12 examples byte-identical to the package-4e binary (24
+trees compared); `modules/aws/check.sh` passes (99s); `lib` `salvo analyze` clean; `.rcgu.o` 2857.
+
 ### 2026-12-05 — Refuse an implicit fill over a union outside an interpolation (UNION_TAGS.md package 4e; [union-refusal] [interp-union] [call-over])
 
 **What was built.** An implicit position over a union that no function takes whole (`println(u)`'s `?to_str` at `Int | Str`,
@@ -60372,7 +60445,7 @@ record: what it built, its ids, its tests, its corrections to this document).
     like in the 'two Box arms' case." So: at most one bare variable arm, which takes the rest; every other arm takes
     exactly one argument arm, and several fitting is an ambiguity error. Package 3 builds it (section 17).
 
-## Test inventory (all green: 884 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 4b (check-data area `dispatch`, `a_refused_call_over_a_union_names_over`); 882 the same day after UNION_TAGS package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after UNION_TAGS package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
+## Test inventory (all green: 897 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 6a-i (`tag_tests.rs`, 6 types.rs unit tests, check data `tags/{arms,transparency,shape,payload_claims}.sv`, emit data `unions/tags.sv` on both backends); 886 the same day after package 4e; 884 under `cargo nextest` on 2026-12-05, after UNION_TAGS package 4b (check-data area `dispatch`, `a_refused_call_over_a_union_names_over`); 882 the same day after UNION_TAGS package 3b (`retype_colons.rs` +1, `golden_tests.rs` +1; data `check/conversions/retype_statement.sv`, `run/unions/retype_statement.sv`); 880 the same day after UNION_TAGS package 4a (`retype_colons.rs` +1; data `check/conversions/explicit_conversion.sv`, `run/unions/explicit_conversion.sv`); 879 the same day after UNION_TAGS package 5 (check-data area `tags`, `a_tag_hovers_and_completes`; data `syntax/tag_application.sv`, corpus `tags.sv`); 877 the same day after UNION_TAGS package 3 (`retype_colons.rs` +4; data `check/conversions/retype_expected.sv`, `run/unions/retype_expected.sv`, print fixture `retype_forms`); 873 the same day after UNION_TAGS package 2 (`retype_colons.rs`, 12); 861 on 2026-12-04, after UNION_TAGS package 1b (data: `check/conversions/collapse.sv`, `run/unions/collapse.sv`, and `a_union_collapses_where_its_target_type_is_written`); 860 the same day after package 1a (data in the `conversions` and `unions` areas: `check/conversions/arm_map.sv`, `run/unions/arm_map.sv`) and after package 0 (the check-data area `conversions`, run data `unions/baseline.sv`, emit data `unions/baseline.sv` on both backends, `union_conversions_lower_as_before_the_tags_work`); 858 on 2026-12-03, after DISPATCH_OVER package 10 (`over/fn_values.sv`, the tests named in its decision-log entry); 854 the same day after DISPATCH_OVER package 9 (`over/parts.sv`, the tests named in its decision-log entry); 849 the same day after DISPATCH_OVER package 8 (run data `functions/over.sv`, emit data `unions/over.sv`, the LSP test `an_over_call_hovers_and_references_through_its_leaves`); 848 the same day after DISPATCH_OVER package 3 (data in the `overloads` and `operators` areas) and after its package 7 (the check-data area `over` and the 3 tests of `over_tests.rs`); 844 the same day after its package 6 (the 8 tests of `over_refusals.rs` and the recursion warnings' 1 new since package 5); 835 the same day after its package 5; on 2026-12-02, after its package 4, after its package 2, and after its package 1; 834 the same day after the lent form's package 6 (its last), after its package 5, and the same day after its packages 2 and 3, again after its package 4, after its package 7 and after its open defects were fixed, and on 2026-11-29, after its package 1 (the two docs tests that check the wiki and the language index fail only on the user's uncommitted docs draft); 833 on 2026-11-27, after W3 of that day's batch; 2156 under `cargo test` on 2026-10-28; the per-crate counts below lag that total; the platform-effect tests were removed 2026-10-01)
 
 The kotlinc/rustc tests are **content-cached** (`salvo-testkit`): a plain
 `cargo test` still runs every one of them, but only recompiles the ones whose

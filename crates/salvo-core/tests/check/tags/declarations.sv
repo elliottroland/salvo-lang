@@ -7,7 +7,6 @@
 // comment says the compiler knows it.
 
 tag Good<T>
-tag Pair<A, B>
 tag Timeout
 export tag Bad<E>
 // A tag the compiler names.
@@ -72,7 +71,6 @@ export struct Shape {
 import marks.Flag
 
 fn main() -> None {
-    //~ error[tag-application:not-yet]
     let _f = Flag
 }
 
@@ -85,4 +83,34 @@ export tag Flag
 import marks.Flag
 
 // FILE: marks.sv
+tag Flag
+
+//--- a_tag_with_several_parameters_is_refused
+// [tag-decl] A tag has one payload.
+//~ error[tag-decl:params]
+tag Pair<A, B>
+
+//--- a_tag_in_a_namespace_is_refused
+// [tag-decl] A tag is written before its payload; a namespaced name has no
+// such spelling.
+namespace Marks {
+    //~ error[tag-decl:namespace]
+    tag Flag<T>
+}
+
+//--- a_tag_name_is_declared_once
+// [tag-decl] A tag is its written name in a type until the erase boundary
+// keys them, so two modules declaring one name would be one type.
+// FILE: main.sv
+import marks.Flag
+
+fn main() -> None {
+    let _f = Flag
+}
+
+// FILE: marks.sv
+export tag Flag
+
+// FILE: other.sv
+//~ error[tag-decl:duplicate]
 tag Flag

@@ -409,6 +409,14 @@ pub enum Ty {
     /// A qualified type: `Ok Int`, `Mut NonEmpty List<T>`. Invariants:
     /// `quals` is non-empty and sorted by name; `base` is never `Qualified`.
     Qualified { quals: Vec<Qual>, base: Box<Ty> },
+    /// [tag-type] A **tagged** type: `Good Int`, `Bad (Str | Bool)`, a union
+    /// arm told apart by its declared tag. Its own variant, so a claim
+    /// qualifier list ([`Ty::Qualified`]) never holds a tag: `Good (Good
+    /// Int)` is a tag over a tag, not one tag. Claims live **inside** the
+    /// payload ([`Ty::qualify`] puts them there); a payload-less tag carries
+    /// [`Ty::unit_payload`]. Transparent where a plain payload is wanted
+    /// ([`Ty::untag`]).
+    Tagged { tag: String, payload: Box<Ty> },
     /// [type-literal] A literal type — the type whose one value is the
     /// literal. A subtype of its base (`"A"` of `Str`); at run time it *is*
     /// the base, and a union collapses a base's literals into one arm
@@ -460,6 +468,7 @@ impl PartialEq for Ty {
             (Ty::ValueRef { path: pa, roots: ra, at: aa }, Ty::ValueRef { path: pb, roots: rb, at: ab }) => pa == pb && ra == rb && aa == ab,
             (Ty::Const(a), Ty::Const(b)) => a == b,
             (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => qa == qb && ba == bb,
+            (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && pa == pb,
             (Ty::Lit(a), Ty::Lit(b)) => a == b,
             (Ty::Array(a), Ty::Array(b)) => a == b,
             (
@@ -499,6 +508,7 @@ fn claims_name(params: &[Ty], ret: &Ty, names: &[Option<String>]) -> bool {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(|a| walk(a, names))) || walk(base, names),
             Ty::Named { args: xs, .. } | Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| walk(x, names)),
             Ty::Array(x) => walk(x, names),
+            Ty::Tagged { payload, .. } => walk(payload, names),
             // A nested fn type's claims may name an outer parameter too.
             Ty::Fn { params, ret, .. } => params.iter().chain(std::iter::once(&**ret)).any(|x| walk(x, names)),
             _ => false,
@@ -533,6 +543,10 @@ impl std::hash::Hash for Ty {
             Ty::Qualified { quals, base } => {
                 quals.hash(state);
                 base.hash(state);
+            }
+            Ty::Tagged { tag, payload } => {
+                tag.hash(state);
+                payload.hash(state);
             }
             Ty::Lit(l) => l.hash(state),
             Ty::Array(e) => e.hash(state),
@@ -673,6 +687,7 @@ impl Ty {
             Ty::Union(arms) => Ty::union_of(arms.iter().map(|a| a.strip_spread()).collect()),
             Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| e.strip_spread()).collect()),
             Ty::Array(e) => Ty::Array(Box::new(e.strip_spread())),
+            Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), payload.strip_spread()),
             Ty::Fn { params, ret, contract, effects } => Ty::Fn {
                 params: params.iter().map(|p| p.strip_spread()).collect(),
                 ret: Box::new(ret.strip_spread()),
@@ -793,6 +808,7 @@ impl Ty {
                 }
                 base.collect_binders(out);
             }
+            Ty::Tagged { payload, .. } => payload.collect_binders(out),
             Ty::Union(arms) => arms.iter().for_each(|a| a.collect_binders(out)),
             Ty::Tuple(elems) => elems.iter().for_each(|e| e.collect_binders(out)),
             Ty::Array(elem) => elem.collect_binders(out),
@@ -810,6 +826,75 @@ impl Ty {
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
             other => other,
         }
+    }
+
+    /// [tag-type] A tagged type: `tag` over `payload`.
+    pub fn tagged(tag: impl Into<String>, payload: Ty) -> Ty {
+        Ty::Tagged { tag: tag.into(), payload: Box::new(payload) }
+    }
+
+    /// [tag-type] The payload of a payload-less tag (`tag Timeout`): the
+    /// empty tuple, a type no other value has.
+    pub fn unit_payload() -> Ty {
+        Ty::Tuple(Vec::new())
+    }
+
+    /// [tag-type] Whether this is a tag with no payload.
+    pub fn is_unit_tag(&self) -> bool {
+        matches!(self, Ty::Tagged { payload, .. } if **payload == Ty::unit_payload())
+    }
+
+    /// [tag-type] The type with **all** its top-level tags stripped, what a
+    /// position that wants a plain payload reads (`Good (Bad Int)` is read
+    /// as `Int`). Claims inside the payload stay. Tags nested in a union's
+    /// arms, a type argument or a tuple are the position's own business.
+    pub fn untag(&self) -> &Ty {
+        let mut t = self;
+        while let Ty::Tagged { payload, .. } = t {
+            t = payload;
+        }
+        t
+    }
+
+    /// [tag-type] The type's **shape**: `untag()` followed by `strip_quals()`,
+    /// what every reader of a value's shape (a field read, a dot call,
+    /// indexing, `for`, a `Named` or `Fn` match) asks. Tags and claims are
+    /// stripped alternately, so a claim written outside a tag cannot hide
+    /// the shape.
+    pub fn shape(&self) -> &Ty {
+        let mut t = self;
+        loop {
+            match t {
+                Ty::Tagged { payload, .. } => t = payload,
+                Ty::Qualified { base, .. } => t = base,
+                _ => return t,
+            }
+        }
+    }
+
+    /// [tag-type] The claim qualifiers the value carries, seen through its
+    /// tags: `Good NonEmpty List` and `NonEmpty List` carry `NonEmpty`
+    /// (`quals()` stays top-level, and a tag has none).
+    pub fn claims(&self) -> &[Qual] {
+        match self {
+            Ty::Tagged { payload, .. } => payload.claims(),
+            other => other.quals(),
+        }
+    }
+
+    /// [tag-type] The type without its claim qualifiers, seen through its
+    /// tags (the tags are rebuilt, hence an owned type).
+    pub fn strip_claims(&self) -> Ty {
+        match self {
+            Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), payload.strip_claims()),
+            other => other.strip_quals().clone(),
+        }
+    }
+
+    /// [tag-type] The type with `quals` applied inside its tags
+    /// ([`Ty::qualify`]).
+    pub fn with_claims(self, quals: Vec<Qual>) -> Ty {
+        self.qualify(quals)
     }
 
     /// [proj-type] [proj-handle] The with a *top-level* projection qualifier
@@ -869,6 +954,10 @@ impl Ty {
     pub fn qualify(self, mut new_quals: Vec<Qual>) -> Ty {
         if new_quals.is_empty() {
             return self;
+        }
+        // [tag-type] Claims live inside a tag.
+        if let Ty::Tagged { tag, payload } = self {
+            return Ty::Tagged { tag, payload: Box::new(payload.qualify(new_quals)) };
         }
         let (mut quals, base) = match self {
             Ty::Qualified { quals, base } => (quals, *base),
@@ -933,6 +1022,8 @@ impl Ty {
     /// [deduce-consume].
     pub fn remove_quals(self, names: &HashSet<String>) -> Ty {
         match self {
+            // [tag-type] Claims live inside a tag.
+            Ty::Tagged { tag, payload } => Ty::Tagged { tag, payload: Box::new(payload.remove_quals(names)) },
             Ty::Qualified { quals, base } => {
                 let quals: Vec<Qual> = quals
                     .into_iter()
@@ -1256,6 +1347,7 @@ pub fn links_fit(have: &Ty, want: &Ty) -> bool {
         (Ty::Named { roots: ra, args: aa, .. }, Ty::Named { roots: rb, args: ab, .. }) => struct_roots_fit(ra, rb) && all_same(aa, ab),
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => xa.len() == xb.len() && xa.iter().zip(xb).all(|(x, y)| links_fit(x, y)),
         (Ty::Array(x), Ty::Array(y)) => same(x, y),
+        (Ty::Tagged { tag: ta, payload: x }, Ty::Tagged { tag: tb, payload: y }) => ta == tb && links_fit(x, y),
         // A fn's parameters take what the expected type's are given
         // (contravariant in their links: a value taking any root, `(w: Str in
         // _) -> …`, fits where a `Str in words` is passed).
@@ -1291,6 +1383,7 @@ pub fn result_roots_known(have: &Ty, want: &Ty) -> bool {
             }
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| rooted_structs(x, out)),
             Ty::Array(x) => rooted_structs(x, out),
+            Ty::Tagged { payload, .. } => rooted_structs(payload, out),
             _ => {}
         }
     }
@@ -1302,6 +1395,7 @@ pub fn result_roots_known(have: &Ty, want: &Ty) -> bool {
             Ty::Named { name, roots, args } => (roots.is_empty() && structs.contains(name)) || args.iter().any(|a| unknown(a, structs)),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| unknown(x, structs)),
             Ty::Array(x) => unknown(x, structs),
+            Ty::Tagged { payload, .. } => unknown(payload, structs),
             _ => false,
         }
     }
@@ -1317,6 +1411,7 @@ pub fn has_rootless_proj(t: &Ty) -> bool {
         Ty::Qualified { quals, base } => quals.iter().any(|q| (is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(has_rootless_proj)) || has_rootless_proj(base),
         Ty::Named { args: xs, .. } | Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(has_rootless_proj),
         Ty::Array(x) => has_rootless_proj(x),
+        Ty::Tagged { payload, .. } => has_rootless_proj(payload),
         _ => false,
     }
 }
@@ -1438,6 +1533,7 @@ pub fn join_links(a: &Ty, b: &Ty) -> Ty {
         (Ty::Union(xa), Ty::Union(xb)) if xa.len() == xb.len() => Ty::Union(all(xa, xb)),
         (Ty::Tuple(xa), Ty::Tuple(xb)) if xa.len() == xb.len() => Ty::Tuple(all(xa, xb)),
         (Ty::Array(x), Ty::Array(y)) => Ty::Array(Box::new(join_links(x, y))),
+        (Ty::Tagged { tag: ta, payload: x }, Ty::Tagged { tag: tb, payload: y }) if ta == tb => Ty::tagged(ta.clone(), join_links(x, y)),
         (Ty::Fn { params: pa, ret: ra, contract, effects }, Ty::Fn { params: pb, ret: rb, .. }) if pa.len() == pb.len() => Ty::Fn {
             params: all(pa, pb),
             ret: Box::new(join_links(ra, rb)),
@@ -1484,6 +1580,7 @@ impl Ty {
             (Ty::Union(xa), Ty::Union(xb)) => xa.len() == xb.len() && xa.iter().all(|x| xb.iter().any(|y| same_type(x, y) && x.links_agree(y))),
             (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
             (Ty::Array(x), Ty::Array(y)) => x.links_agree(y),
+            (Ty::Tagged { payload: x, .. }, Ty::Tagged { payload: y, .. }) => x.links_agree(y),
             (Ty::Fn { params: pa, ret: ra, .. }, Ty::Fn { params: pb, ret: rb, .. }) => all(pa, pb) && ra.links_agree(rb),
             _ => true,
         }
@@ -1551,6 +1648,7 @@ impl Ty {
                     }
                     walk(base, out);
                 }
+                Ty::Tagged { payload, .. } => walk(payload, out),
                 Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| walk(x, out)),
                 Ty::Array(e) => walk(e, out),
                 Ty::Fn { params, ret, .. } => {
@@ -1581,6 +1679,7 @@ impl Ty {
             }
             (Ty::Link(a), Ty::Link(b)) | (Ty::Union(a), Ty::Union(b)) | (Ty::Tuple(a), Ty::Tuple(b)) => all(a, b),
             (Ty::Array(a), Ty::Array(b)) => a.same_with_links(b),
+            (Ty::Tagged { tag: ta, payload: a }, Ty::Tagged { tag: tb, payload: b }) => ta == tb && a.same_with_links(b),
             (Ty::Fn { params: pa, ret: ra, contract: ca, effects: ea }, Ty::Fn { params: pb, ret: rb, contract: cb, effects: eb }) => {
                 all(pa, pb) && ra.same_with_links(rb) && fn_contracts_same(pa, ra, ca, pb, rb, cb) && all(ea, eb)
             }
@@ -1607,6 +1706,7 @@ impl Ty {
                     && base.one_proj_qual()
             }
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().all(Ty::one_proj_qual),
+            Ty::Tagged { payload, .. } => payload.one_proj_qual(),
             Ty::Array(e) => e.one_proj_qual(),
             Ty::Fn { params, ret, .. } => params.iter().all(Ty::one_proj_qual) && ret.one_proj_qual(),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => true,
@@ -1632,6 +1732,7 @@ pub fn slots_over_vars(tys: &[&Ty]) -> Vec<(String, String)> {
                 walk(base, f);
             }
             Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().for_each(|a| walk(a, f)),
+            Ty::Tagged { payload, .. } => walk(payload, f),
             Ty::Array(x) => walk(x, f),
             Ty::Fn { params, ret, .. } => {
                 params.iter().for_each(|a| walk(a, f));
@@ -1728,6 +1829,7 @@ pub fn unslot(t: &Ty, over_vars: &[String]) -> Ty {
         Ty::Union(xs) => Ty::Union(xs.iter().map(un).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(un).collect()),
         Ty::Array(x) => Ty::Array(Box::new(un(x))),
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), un(payload)),
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
             params: params.iter().map(un).collect(),
             ret: Box::new(un(ret)),
@@ -1773,6 +1875,7 @@ pub fn map_roots_outside_fns(t: &Ty, f: &mut dyn FnMut(&Ty) -> Option<Vec<Ty>>) 
         Ty::Union(xs) => Ty::Union(xs.iter().map(|x| map_roots_outside_fns(x, f)).collect()),
         Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|x| map_roots_outside_fns(x, f)).collect()),
         Ty::Array(x) => Ty::Array(Box::new(map_roots_outside_fns(x, f))),
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), map_roots_outside_fns(payload, f)),
         Ty::Link(_) => link(t, f),
         other => other.clone(),
     }
@@ -1883,6 +1986,7 @@ pub fn nested_fn_names(t: &Ty, names: &[Option<&str>]) -> Option<String> {
             }
             Ty::Named { args: xs, .. } | Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().for_each(|x| nested(x, out)),
             Ty::Array(x) => nested(x, out),
+            Ty::Tagged { payload, .. } => nested(payload, out),
             _ => {}
         }
     }
@@ -1925,6 +2029,7 @@ pub fn has_root_params(t: &Ty) -> bool {
         Ty::Named { roots, args, .. } => roots.iter().any(has_root_params) || args.iter().any(has_root_params),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(has_root_params),
         Ty::Array(x) => has_root_params(x),
+        Ty::Tagged { payload, .. } => has_root_params(payload),
         Ty::Link(rs) => rs.iter().any(|r| matches!(r, Ty::RootParam(_))),
         Ty::RootParam(_) => true,
         _ => false,
@@ -1939,6 +2044,7 @@ pub fn mentions_root_params(t: &Ty) -> bool {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(mentions_root_params)) || mentions_root_params(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_root_params),
         Ty::Array(x) => mentions_root_params(x),
+        Ty::Tagged { payload, .. } => mentions_root_params(payload),
         _ => false,
     }
 }
@@ -1961,12 +2067,30 @@ pub fn spread_union_quals(t: &Ty) -> Ty {
     }
 }
 
+/// [type-union] [tag-type] The first tag a union's arms hold over two
+/// payload types, as (tag, the first arm's payload, the later arm's), in
+/// written order. A union holds one payload type per tag.
+pub fn tag_payload_conflict(arms: &[Ty]) -> Option<(String, Ty, Ty)> {
+    for (i, a) in arms.iter().enumerate() {
+        let Ty::Tagged { tag, payload } = a else { continue };
+        for b in &arms[i + 1..] {
+            if let Ty::Tagged { tag: tb, payload: pb } = b {
+                if tb == tag && !same_but_spelling(payload, pb) {
+                    return Some((tag.clone(), (**payload).clone(), (**pb).clone()));
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Whether a type variable occurs anywhere in `t`.
 pub fn mentions_var(t: &Ty) -> bool {
     match t {
         Ty::Var(_) | Ty::RootedVar { .. } => true,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_var),
         Ty::Qualified { base, .. } => mentions_var(base),
+        Ty::Tagged { payload, .. } => mentions_var(payload),
         Ty::Array(e) => mentions_var(e),
         Ty::Fn { params, ret, effects, .. } => params.iter().chain(effects).any(mentions_var) || mentions_var(ret),
         // [proj-type] A root reference names a place, slot or parameter, never a type variable.
@@ -2096,6 +2220,7 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
                 && same_but_spelling(ba, bb)
         }
         (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && all(aa, ab),
+        (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && same_but_spelling(pa, pb),
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
         (Ty::Array(x), Ty::Array(y)) => same_but_spelling(x, y),
         (
@@ -2144,6 +2269,7 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
         (Ty::Named { name: na, args: aa, roots: ra }, Ty::Named { name: nb, args: ab, roots: rb }) => {
             na == nb && all(aa, ab) && (!links || (struct_roots_fit(ra, rb) && struct_roots_fit(rb, ra)))
         }
+        (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && same_type_with(pa, pb, links),
         (Ty::Union(xa), Ty::Union(xb)) => same_set(xa, xb, |x, y| same_type_with(x, y, links)),
         (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
         (Ty::Array(x), Ty::Array(y)) => same_type_with(x, y, links),
@@ -2245,8 +2371,19 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 _ => false,
             }
         }
+        // [tag-transparent] A tagged value fits the union of an arm it fits
+        // as it is, or else as its payload (`Good (Int | Str)` is an `Int |
+        // Str`, every tag dropped).
+        (Ty::Tagged { payload, .. }, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload, b),
         // A non-union is a subtype of a union when it fits some arm.
         (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
+        // [tag-type] A tag is its own type: it fits the same tag over a
+        // payload that fits, and no other tag.
+        (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && payload_fits(pa, pb),
+        // [tag-transparent] A tagged value drops every tag where a plain
+        // payload is wanted (`Good (Bad 3)` is an `Int` argument). Never the
+        // reverse: a plain value is no tagged one.
+        (Ty::Tagged { payload, .. }, _) => is_subtype(payload, b),
         // [proj-type] `X <: X in _`: an owned value fits a projected position
         // (the borrow of an owned value is a borrow), never the reverse; in
         // storage only through an owner, which the checker asks for at the
@@ -2427,6 +2564,19 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     }
 }
 
+/// [tag-type] Whether a payload fits a payload of the same tag. A tag inside
+/// the payload is part of its type here, never dropped: `Good (Good Int)` is
+/// no `Good Int`, though it passes where an `Int` is wanted.
+fn payload_fits(have: &Ty, want: &Ty) -> bool {
+    match (have, want) {
+        (Ty::Union(arms), _) => arms.iter().all(|a| payload_fits(a, want)),
+        (Ty::Tagged { .. }, Ty::Union(arms)) => arms.iter().any(|a| payload_fits(have, a)),
+        (Ty::Tagged { .. }, Ty::Tagged { .. } | Ty::Var(_) | Ty::Any | Ty::Unknown) => is_subtype(have, want),
+        (Ty::Tagged { .. }, _) => want.is_unknown(),
+        _ => is_subtype(have, want),
+    }
+}
+
 /// [cmp-carry] Whether two argument lists of the same nominal type fit.
 ///
 /// Invariant, as generic arguments have always been — with one addition: a type
@@ -2465,6 +2615,7 @@ pub fn aligned(a: &Ty, b: &Ty) -> bool {
         (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && all(aa, ab),
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
         (Ty::Array(x), Ty::Array(y)) => aligned(x, y),
+        (Ty::Tagged { tag: ta, payload: x }, Ty::Tagged { tag: tb, payload: y }) => ta == tb && aligned(x, y),
         (Ty::Fn { params: pa, ret: ra, .. }, Ty::Fn { params: pb, ret: rb, .. }) => all(pa, pb) && aligned(ra, rb),
         _ => a == b,
     }
@@ -2496,6 +2647,7 @@ pub fn links_same(a: &Ty, b: &Ty) -> bool {
         (Ty::Named { roots: ra, args: aa, .. }, Ty::Named { roots: rb, args: ab, .. }) => roots(ra, rb) && all(aa, ab),
         (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
         (Ty::Array(x), Ty::Array(y)) => links_same(x, y),
+        (Ty::Tagged { payload: x, .. }, Ty::Tagged { payload: y, .. }) => links_same(x, y),
         (Ty::Fn { .. }, Ty::Fn { .. }) => links_fit(a, b) && links_fit(b, a),
         _ => true,
     }
@@ -2914,6 +3066,7 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
             combine(aa.iter().zip(ab).map(|(x, y)| spec_cmp(x, y)))
         }
         (Ty::Array(x), Ty::Array(y)) => spec_cmp(x, y),
+        (Ty::Tagged { tag: ta, payload: x }, Ty::Tagged { tag: tb, payload: y }) if ta == tb => spec_cmp(x, y),
         (Ty::Tuple(xs), Ty::Tuple(ys)) if xs.len() == ys.len() => {
             combine(xs.iter().zip(ys).map(|(x, y)| spec_cmp(x, y)))
         }
@@ -3263,6 +3416,25 @@ impl fmt::Display for Ty {
                     write!(f, "{base}")
                 }
             }
+            // [tag-type] A tag reads before its payload, as written: `Good
+            // Int`; a payload that is itself a tag or a union is bracketed
+            // (`Good (Bad Int)`, `Bad (Str | Bool)`); a payload-less tag is
+            // its name.
+            Ty::Tagged { tag, payload } => {
+                if self.is_unit_tag() {
+                    return write!(f, "{tag}");
+                }
+                let bracket = match &**payload {
+                    Ty::Tagged { .. } | Ty::Union(_) => true,
+                    Ty::Qualified { base, .. } => matches!(**base, Ty::Union(_)),
+                    _ => false,
+                };
+                if bracket {
+                    write!(f, "{tag} ({payload})")
+                } else {
+                    write!(f, "{tag} {payload}")
+                }
+            }
             Ty::Union(arms) => {
                 // `T | None` prints as `T?`.
                 let value: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
@@ -3485,6 +3657,92 @@ mod tests {
         assert!(!Ty::union_of(vec![Ty::named("Str"), Ty::none()]).presents_proj());
         let two_arms = Ty::union_of(vec![projected, Ty::named("Int"), Ty::none()]);
         assert!(!two_arms.presents_proj());
+    }
+
+    fn tag(name: &str, payload: Ty) -> Ty {
+        Ty::tagged(name, payload)
+    }
+
+    fn mut_of(base: Ty) -> Ty {
+        base.qualify(vec![Qual::plain("Mut", Vec::new())])
+    }
+
+    /// [tag-type] Two tags over one payload type are two arms; one tag over
+    /// one payload is one.
+    #[test]
+    fn tags_tell_arms_apart() {
+        let int = Ty::named("Int");
+        let u = Ty::union_of(vec![tag("Good", int.clone()), tag("Bad", int.clone()), tag("Good", int.clone())]);
+        assert_eq!(u, Ty::Union(vec![tag("Good", int.clone()), tag("Bad", int.clone())]));
+        assert_ne!(tag("Good", tag("Good", int.clone())), tag("Good", int.clone()));
+        assert_ne!(tag("Good", tag("Bad", int.clone())), tag("Bad", tag("Good", int.clone())));
+        assert!(tag_payload_conflict(&[tag("Good", int.clone()), tag("Bad", int.clone())]).is_none());
+        let clash = [tag("Good", int.clone()), tag("Bad", int.clone()), tag("Good", Ty::named("Str"))];
+        assert_eq!(tag_payload_conflict(&clash), Some(("Good".to_string(), int.clone(), Ty::named("Str"))));
+    }
+
+    /// [tag-transparent] A tagged value drops every tag where a plain payload
+    /// is wanted; a plain value is no tagged one; nested tags differ.
+    #[test]
+    fn tags_are_transparent_but_distinct() {
+        let (int, long) = (Ty::named("Int"), Ty::named("Long"));
+        let good = tag("Good", int.clone());
+        let nested = tag("Good", tag("Good", int.clone()));
+        assert!(is_subtype(&good, &int));
+        // [fn-erased-variance] A tag is no erased claim.
+        assert_eq!(strip_erased_quals(&good), good);
+        assert!(is_subtype(&nested, &int));
+        assert!(!is_subtype(&int, &good));
+        assert!(!is_subtype(&nested, &good));
+        assert!(!is_subtype(&good, &nested));
+        assert!(!is_subtype(&good, &tag("Bad", int.clone())));
+        assert!(!is_subtype(&good, &tag("Good", long.clone())));
+        assert!(is_subtype(&tag("Good", tag("Bad", int.clone())), &tag("Good", Ty::union_of(vec![tag("Bad", int.clone()), long.clone()]))));
+        assert!(!is_subtype(&tag("Good", tag("Bad", int.clone())), &tag("Good", Ty::union_of(vec![int.clone(), long]))));
+        // A container of tagged values is no container of plain ones.
+        let list = |t: Ty| Ty::named_plain("List", vec![t]);
+        assert!(!is_subtype(&list(good.clone()), &list(int.clone())));
+        assert!(!is_subtype(&list(int), &list(good)));
+    }
+
+    /// [tag-type] A tag reads before its payload; a payload that is a tag or
+    /// a union is bracketed; a payload-less tag is its name.
+    #[test]
+    fn tags_display_as_written() {
+        let (int, s) = (Ty::named("Int"), Ty::named("Str"));
+        assert_eq!(tag("Good", int.clone()).to_string(), "Good Int");
+        assert_eq!(tag("Good", tag("Bad", int.clone())).to_string(), "Good (Bad Int)");
+        assert_eq!(tag("Bad", Ty::union_of(vec![s, Ty::named("Bool")])).to_string(), "Bad (Str | Bool)");
+        assert_eq!(tag("Timeout", Ty::unit_payload()).to_string(), "Timeout");
+        assert!(tag("Timeout", Ty::unit_payload()).is_unit_tag());
+        assert!(!tag("Good", int).is_unit_tag());
+    }
+
+    /// [tag-type] A claim written outside a tag goes inside it, and the
+    /// helpers read through a tag.
+    #[test]
+    fn claims_live_inside_a_tag() {
+        let list = Ty::named_plain("List", vec![Ty::named("Int")]);
+        let inside = tag("Good", mut_of(list.clone()));
+        assert_eq!(tag("Good", list.clone()).qualify(vec![Qual::plain("Mut", Vec::new())]), inside);
+        assert_eq!(inside.claims().len(), 1);
+        assert!(inside.quals().is_empty());
+        assert_eq!(inside.strip_claims(), tag("Good", list.clone()));
+        assert_eq!(inside.untag(), &mut_of(list.clone()));
+        assert_eq!(inside.shape(), &list);
+        assert_eq!(tag("Good", tag("Bad", inside.clone())).shape(), &list);
+        assert_eq!(tag("Good", list.clone()).with_claims(vec![Qual::plain("Mut", Vec::new())]), inside);
+    }
+
+    /// [tag-type] An arm map pairs tagged arms by tag, not by payload.
+    #[test]
+    fn the_arm_map_tells_two_tags_over_one_payload_apart() {
+        let int = Ty::named("Int");
+        let from = Ty::union_of(vec![tag("Good", int.clone()), tag("Bad", int.clone())]);
+        let to = Ty::union_of(vec![tag("Bad", int.clone()), tag("Good", int.clone()), Ty::named("Str")]);
+        assert_eq!(read_arm_positions(&from, &to), Some(vec![Some(1), Some(0), None]));
+        let lost = Ty::union_of(vec![tag("Good", int.clone()), Ty::named("Str")]);
+        assert_eq!(read_arm_positions(&from, &lost), None);
     }
 
     #[test]
