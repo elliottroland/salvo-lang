@@ -897,7 +897,13 @@ impl Ty {
     pub fn claims(&self) -> &[Qual] {
         match self {
             Ty::Tagged { payload, .. } => payload.claims(),
-            other => other.quals(),
+            other => {
+                // A qualified type is never over a tag (`qualify` writes the
+                // claims inside it): were it built so, its claims would
+                // not be found beyond the first layer.
+                debug_assert!(!matches!(other, Ty::Qualified { base, .. } if matches!(**base, Ty::Tagged { .. })), "[tag-type] a qualified type's base is never a tag: {other:?}");
+                other.quals()
+            }
         }
     }
 
@@ -914,6 +920,18 @@ impl Ty {
     /// ([`Ty::qualify`]).
     pub fn with_claims(self, quals: Vec<Qual>) -> Ty {
         self.qualify(quals)
+    }
+
+    /// [tag-claims] Whether the value is `Mut`, seen through its tags: `Good
+    /// Mut List` is as writable as `Mut List`.
+    pub fn is_mut(&self) -> bool {
+        self.has_claim("Mut")
+    }
+
+    /// [tag-claims] Whether the value carries the claim `name`, seen through
+    /// its tags.
+    pub fn has_claim(&self, name: &str) -> bool {
+        self.claims().iter().any(|q| q.name == name)
     }
 
     /// [proj-type] [proj-handle] The with a *top-level* projection qualifier
@@ -2083,6 +2101,8 @@ pub fn mentions_root_params(t: &Ty) -> bool {
 /// sees it. Anything else is itself.
 pub fn spread_union_quals(t: &Ty) -> Ty {
     match t {
+        // [tag-claims] A tag holds its payload's claims.
+        Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(spread_union_quals(payload)) },
         Ty::Qualified { quals, base } if matches!(**base, Ty::Union(_)) => {
             let Ty::Union(arms) = &**base else { unreachable!() };
             Ty::Union(
@@ -3808,6 +3828,35 @@ mod tests {
 
         // The tag stays a tag: `quals()` is still the value's own top level.
         assert!(tag("Good", proj(&list)).quals().is_empty());
+    }
+
+    /// [tag-type] A qualified type built over a tag (by hand, not by `qualify`)
+    /// is the shape a claim reader would read wrongly; a debug build says so.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "never a tag")]
+    fn a_qualified_type_over_a_tag_is_caught() {
+        let list = Ty::named_plain("List", vec![Ty::named("Int")]);
+        let built = Ty::Qualified { quals: vec![Qual::plain("Mut", Vec::new())], base: Box::new(tag("Good", list)) };
+        let _ = built.is_mut();
+    }
+
+    /// [tag-claims] `is_mut` and `has_claim` read the payload's claims: a
+    /// `Mut` list in a tag is as writable as one without.
+    #[test]
+    fn mut_and_named_claims_are_seen_through_tags() {
+        let list = Ty::named_plain("List", vec![Ty::named("Int")]);
+        assert!(mut_of(list.clone()).is_mut());
+        assert!(tag("Good", mut_of(list.clone())).is_mut());
+        assert!(tag("Good", tag("Bad", mut_of(list.clone()))).is_mut());
+        assert!(!tag("Good", list.clone()).is_mut());
+        // A `Mut` written outside a tag lowers to one inside it.
+        assert!(tag("Good", list.clone()).qualify(vec![Qual::plain("Mut", Vec::new())]).is_mut());
+        // Claims below the value's own level are not its claims.
+        assert!(!tag("Good", Ty::named_plain("List", vec![mut_of(Ty::named("Int"))])).is_mut());
+        let once = tag("Good", list.clone().qualify(vec![Qual::plain("once", Vec::new())]));
+        assert!(once.has_claim("once"));
+        assert!(!once.has_claim("Mut"));
     }
 
     /// [tag-claims] The helpers that rebuild a type or read its places go

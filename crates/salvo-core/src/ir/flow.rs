@@ -2488,7 +2488,8 @@ fn each_operand(e: &Expr, f: &mut impl FnMut(&Expr)) {
 /// position) qualifier on it or inside it, a view struct (`views`, which
 /// holds one in a field), or a type variable, which may be one.
 fn holds_proj(t: &Ty, views: &HashSet<String>) -> bool {
-    match t {
+    // [tag-claims] A tag holds its payload's claims.
+    match t.untag() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || holds_proj(base, views),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds_proj(a, views)),
         Ty::Named { name, args, .. } => views.contains(name) || args.iter().any(|a| holds_proj(a, views)),

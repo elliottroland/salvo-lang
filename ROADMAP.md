@@ -331,13 +331,22 @@ over a union). For 6b's list:
   because that would change what programs mean: `if g` on a `g: Good Bool` is refused today, and
   `g == u` for `g: Good Int`, `u: Good Int | Bad Int` is refused with the widening sentences (a plain
   `Int` against `Int | Str` goes through `try_arm_compare`); decide with package 8.
-  The checker's shape reads of actual values moved to `shape()` in 6b-2. The readers still on the top
-  of a type (`quals()`, `strip_quals()` in the borrow and flow checks, `carries_mut`,
-  `is_borrowed_union`, the `once` checks) move in 6b-3 and 6b-4 (notes/UT-6b-2.md lists each kept
-  site and why), which the `tag-payload` refusals keep safe until then. `check.rs` sites that pair
-  `is_proj()`/`is_ref()` with a `strip_quals()` shape read (`declared.is_ref() &&
-  declared.strip_quals().value_arms()`, check.rs ~33748 and ~48805, and three more in the notes) are
-  6b-3's.
+  The checker's shape reads of actual values moved to `shape()` in 6b-2, and the borrow, `Mut`,
+  `proj`, linear and `once` readers in 6b-3 (notes/UT-6b-3.md: what moved, what was found fail-open,
+  what is kept and why). Still on the top of a type, for 6b-4: the narrowing and flow joins' claim
+  algebra (`meet_quals_deep`, `common_claims`, `strip_dependent_deep`, `unify`'s quals), the
+  dependent claims (`Idx`, `KeyOf`, `Disjoint`), `for_next_state`, the `have` names of a call's
+  contract (`apply_call_contract`, `resolve_named_call`) and `emitted_arm_ty`; the
+  `tag-payload` refusals keep them safe until then. Loud today, to become check-data cases when
+  the refusal goes (probes `notes/UT-6b3-probes/`): `is Disjoint(a)` on a tagged handle
+  (`implicit-resolve:no-fit`), `is_borrowed_union` on a tag over `proj (A | B)` and the
+  `spread_union_quals` callers that match its result against `Ty::Union` (package 8), an implicit
+  `hash` for a tag (`to_set(hurt)` over `List<Good (Mut P in xs)>`, packages 7 and 8), `-> Good (Mut X
+  in c)` written with a group (`positions::lower` marks a position on the flat form only, 6c).
+- **Defect (pre-existing, silent):** `for e in xs` with `xs: List<Good Int>` gives `e` the type
+  `Unknown`, so `let n: Str = e` in the body is accepted: `emitted_arm_ty` reads the `Emitted`
+  provenance qualifier of `next`'s result, and `Emitted` applied to a tag lands inside the tag.
+  Package 9 (the iterator family on tags) fixes it; a for over a list of tags is not checked before.
 - Unary `-g` for `g: Good Int` (`op-unique-shape:outside-home`) and `"a" + g` for `g: Good Str`
   (`call-resolve:no-overload`) are refused although `Good x + 1` is accepted [tag-transparent]: the
   unique-shape home rule and the overload fit read the tagged operand (package 7, overloads and

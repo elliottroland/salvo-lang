@@ -250,9 +250,10 @@ pub fn is_fn_group(ty: &Type) -> bool {
 /// Whether an AST type carries the `Mut` qualifier.
 pub fn type_has_mut(ty: &Type) -> bool {
     match ty {
-        Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => {
-            qualifiers.iter().any(|q| q.name.name == "Mut")
-        }
+        Type::Named { qualifiers, .. } => qualifiers.iter().any(|q| q.name.name == "Mut"),
+        // [tag-claims] A group's qualifiers (a tag among them) hold the claims
+        // of the type they are over: `Good (Mut List<T>)` is `Mut`.
+        Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(|q| q.name.name == "Mut") || type_has_mut(base),
         Type::Nullable { inner, .. } => type_has_mut(inner),
         // A union whose arm is `Mut` (`Mut A | Mut B`) is mutated through
         // that arm, as an optional is [proj-opt-slot].

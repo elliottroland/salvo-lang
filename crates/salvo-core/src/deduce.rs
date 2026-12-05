@@ -352,8 +352,12 @@ pub fn declared_quals(ty: &Type) -> Vec<String> {
         Type::Named { qualifiers, .. } => {
             qualifiers.iter().map(qual_name).collect()
         }
-        Type::QualifiedGroup { qualifiers, .. } => {
-            qualifiers.iter().map(qual_name).collect()
+        // [tag-claims] A group (`Good (Mut List<T>)`) says the claims of both
+        // its own qualifiers and the type's: a tag holds its payload's claims.
+        Type::QualifiedGroup { qualifiers, base, .. } => {
+            let mut names: Vec<String> = qualifiers.iter().map(qual_name).collect();
+            names.extend(declared_quals(base));
+            names
         }
         Type::Nullable { inner, .. } => declared_quals(inner),
         Type::Spread { inner, .. } => declared_quals(inner),

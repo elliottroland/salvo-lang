@@ -27,7 +27,8 @@ pub fn holds_mut_field(ty: &Ty, fields: &dyn Fn(&str) -> Option<Vec<Ty>>) -> boo
 }
 
 fn holds(ty: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<String>) -> bool {
-    match ty {
+    // [tag-claims] A tag holds its payload's claims.
+    match ty.untag() {
         Ty::Qualified { base, .. } => holds(base, structs, seen),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| holds(a, structs, seen)),
         Ty::Array(e) => holds(e, structs, seen),
@@ -47,7 +48,7 @@ fn holds(ty: &Ty, structs: &dyn Fn(&str) -> Option<Vec<Ty>>, seen: &mut Vec<Stri
 }
 
 fn carries_mut(ty: &Ty) -> bool {
-    ty.quals().iter().any(|q| q.name == "Mut")
+    ty.is_mut()
 }
 
 /// The parameter modes a body's calls are read against: the program's fns

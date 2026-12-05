@@ -58,8 +58,9 @@ fn plan(symbols: &Symbols<'_>, ty: &Ty, copying: &mut Vec<String>) -> Option<Cop
     if immutable(symbols, ty, &mut Vec::new()) {
         return Some(CopyPlan::Identity);
     }
-    let has_mut = ty.quals().iter().any(|q| q.name == "Mut");
-    match ty.strip_quals() {
+    // [tag-claims] A tag is its payload at run time and holds its claims.
+    let has_mut = ty.is_mut();
+    match ty.shape() {
         Ty::Named { name, .. } if has_mut && name == "Str" => Some(CopyPlan::StrBuilder),
         // [platform-value-type] A value platform type copies through its
         // host's `copy`, plain or `Mut`: a host may use one class for both.

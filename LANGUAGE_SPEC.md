@@ -700,15 +700,28 @@ Conventions:
   with its claims (`Good NonEmpty List<Int>` into `f(NonEmpty List<Int>)` and
   `f(List<Int>)`), and a claim the tagged value lacks is as missing as on a
   plain one. A reader that tells types apart (union arm identity, `is` tests,
-  `union_of`, equality, overload ranking) keeps the tag. **Not yet**
-  (transitional): the other claim readers of the checker (`carries_mut`,
-  `is_borrowed_union`, the `once` checks, the borrow and flow checks that
-  read a type with `strip_quals()`) look only at the top of a type, which
-  is why a tag over a `Mut`, `proj`, `once`, effect-claimed or linear
-  payload is refused [tag-payload].
+  `union_of`, equality, overload ranking) keeps the tag. **The borrow and
+  `Mut` checks see through tags too**: a value is `Mut` (`Ty::is_mut`) and a
+  borrow (`holds_top_borrow`, `fully_rooted`, the root walkers) by its
+  payload's claims, a struct's shape under a tag is its fields' (a write, a
+  call, a view, a key's `!canbe Mut`), a linear payload owes its discharge
+  (`linear::ty_own_linear`), a `once` payload is called once, a written
+  `Good (Mut List<T>)` is a `Mut` parameter (`declared_quals`, `type_has_mut`),
+  and the claims a write drops are those of the payload. A tag application
+  holds its payload: `let g = Good s` and the call form `Good(s)` carry `s`'s
+  fate links, move what a moved payload is (`fate_move`), and are rooted
+  where it is, so a consumed or changed root poisons the tagged value and
+  two lends through tagged arguments meet as the payloads would. The rewrites
+  of a type's claims (`strip_all_proj`, `without_mut`, `promote_proj_to_ref`,
+  the root respelling) keep the tags and change the claim inside them. **Not
+  yet** (transitional): the readers of narrowing, the flow joins, the
+  dependent claims (`Idx`, `KeyOf`, `Disjoint` tests), the slot and generic
+  bindings of a projection payload, `is_borrowed_union` and `emitted_arm_ty`
+  are looked at by a later package, which is why a tag over a `Mut`, `proj`,
+  `once`, effect-claimed or linear payload is refused [tag-payload].
 * [tag-payload] **A tag's payload carries no claim that may never be dropped
-  yet** (transitional; the claim readers of the checker do not all see
-  through tags yet [tag-claims]): `Good Mut List`, `Mut Good List`, a `proj`
+  yet** (transitional; the narrowing, flow and dependent-claim readers of the
+  checker do not see through tags yet [tag-claims]): `Good Mut List`, `Mut Good List`, a `proj`
   payload, a `once` or effect-claimed one and a linear payload (at the top of
   the payload, in a union arm or tuple element, or under another tag) are
   `tag-payload:not-yet`, so no claim reader that does not look inside a tag
