@@ -117,3 +117,7 @@ fn calls(u: A | B | Str, w: Str | Int | Box<A>, v: Str | Box<A> | Box<B>, o: Ok 
     //~ error[call-resolve:no-overload]
     let _k = two(t, t)
 }
+
+type AnyABStr = A | B | Str
+type AnyStrIntBox = Str | Int | Box<A>
+type StrOrBox = Str | Box<B>

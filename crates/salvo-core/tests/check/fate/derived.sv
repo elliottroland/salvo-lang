@@ -120,6 +120,8 @@ fn revived(p: Person) -> Str => p {
     return n
 }
 
+type StrOrInt = Str | Int
+
 //--- fate_copy_produces_independent_values
 // [copy-fn] `copy` keeps its argument (with all qualifiers) and returns
 // an independent value: every fate error above has a one-word remedy,

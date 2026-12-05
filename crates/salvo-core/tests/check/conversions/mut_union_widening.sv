@@ -69,6 +69,8 @@ fn conversions(v: Mut A | Mut B, w: Mut A | Mut B | Mut C) [] -> None {
     let _n = w :: Mut A | Mut B
 }
 
+type AOrB = A | B
+
 //--- a_union_of_borrowed_arms
 // `get(xs, 1) ?: label(1)` is a `Str` borrowed from `xs` or an owned one.
 fn label(n: Int) [] -> Str {

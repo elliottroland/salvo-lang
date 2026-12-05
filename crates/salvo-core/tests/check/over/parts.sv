@@ -113,6 +113,8 @@ fn listed(u: Set<Int>(h, e) | Str) [] -> Str {
     return r
 }
 
+type SetOrStr = Set<Int>(h, e) | Str
+
 //--- else_is_never_part_of_a_list
 //~ error[call-over:parts-else]
 over E = Str else { 1 }
@@ -180,6 +182,8 @@ fn show(i: Int) [] -> Str { return "i" }
 fn shown(u: Str | Int) [] -> Str {
     return show(u) over Key
 }
+
+type StrOrInt = Str | Int
 
 //--- a_whole_module_import_gives_way
 // FILE: other.sv

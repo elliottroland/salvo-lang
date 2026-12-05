@@ -250,3 +250,5 @@ fn a_generic_needing_itself_fits_nothing() -> None {
     //~ error[implicit-resolve:no-fit]
     let _slot = wants_same(n, n)
 }
+
+type AnyIntStrBool = Int | Str | Bool

@@ -92,3 +92,5 @@ fn wrong(a: Int) -> Int => a {
 fn misfit_identity(s: SortedSet<Int>(wrong)) -> Int => s {
     return size(s)
 }
+
+type IntOrStr = Int | Str

@@ -76,6 +76,8 @@ fn operand_arity(u: Json | Str) [] -> Str {
     return hand(u, show over Json | Str) over (Json, Str)
 }
 
+type IntOrStr = Int | Str
+
 //--- callees
 // `f@module`, an effect member, a namespaced fn, an implicit parameter of
 // the enclosing fn and a fn-typed local as the callee.
@@ -130,6 +132,8 @@ fn picks() [] -> Str {
     return g(text over Int | Str)
 }
 
+type IntOrStr = Int | Str
+
 //--- refusals
 struct A {}
 struct B {}
@@ -168,6 +172,8 @@ fn untyped(u: A | B) [] -> Str {
     return "${a}${b}${c}"
 }
 
+type AOrB = A | B
+
 //--- identity
 // [cmp-carry] At a position that carries a function's identity, refused as
 // a lambda is.
@@ -200,3 +206,5 @@ fn poke(u: Int | Str) [Counter] -> None {
     //~ error[call-over:fn-value-consumes]
     poke_with(u, bump over Int | Str)
 }
+
+type IntOrStr = Int | Str

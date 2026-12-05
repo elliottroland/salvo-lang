@@ -165,6 +165,8 @@ fn variadic(a: Int | Str, b: Int | Str) [] -> Int {
     return n + m
 }
 
+type IntOrStr = Int | Str
+
 //--- sends
 // [actor-self-send] No send goes through `over`: a send member of an actor
 // effect, or one of the handler's own.
@@ -190,3 +192,5 @@ handler Counting() for Counter {
         bump@self(n) over Int | Str
     }
 }
+
+type IntOrStr = Int | Str

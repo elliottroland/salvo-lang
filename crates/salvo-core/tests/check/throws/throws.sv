@@ -303,3 +303,5 @@ fn without_the_assignment_the_narrowing_stands(value: Str | Int) [] -> None => !
         note(v)
     }
 }
+
+type StrOrInt = Str | Int

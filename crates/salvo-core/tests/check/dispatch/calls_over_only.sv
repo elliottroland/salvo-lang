@@ -105,6 +105,9 @@ fn arm_wise() [] -> None {
     let _c = takes(read()) over *
 }
 
+type AnyABC = A | B | C
+type COrD = C | D
+
 //--- effect_members_are_calls_too
 // A call of an effect's member is carved with `over` like any other.
 struct A { x: Int }
@@ -122,3 +125,5 @@ fn uses(u: A | B) [Show] -> None {
     //~ type[Int]
     type?(_b)
 }
+
+type AOrB = A | B

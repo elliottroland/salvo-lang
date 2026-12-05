@@ -423,6 +423,8 @@ fn main() [use] {
     give_up("no")
 }
 
+type IntOrStr = Int | Str
+
 //--- stamps
 // [fn-recursion-same] [comptime-instantiate] A union's stamp at an arm with no
 // function of its own: the arm's call resolves to the stamp, with the same

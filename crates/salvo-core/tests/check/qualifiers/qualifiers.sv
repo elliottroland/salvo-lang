@@ -44,6 +44,8 @@ export fn make() -> +Fancy (Int | Str) {
     return 1
 }
 
+type IntOrStr = Int | Str
+
 //--- constructive_qualifier_cannot_be_is_tested
 // [qual-constructive]
 export qualifier Fancy for Int

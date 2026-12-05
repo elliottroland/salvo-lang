@@ -33,6 +33,8 @@ fn h(r: Good (Int | Str)?) -> Str {
     return "x"
 }
 
+type IntOrStr = Int | Str
+
 //--- a_none_payload_beside_none_is_fine
 // `Good None` holds the unit, not an absent value.
 tag Good<T>

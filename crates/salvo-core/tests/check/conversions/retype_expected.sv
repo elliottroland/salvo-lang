@@ -50,6 +50,8 @@ fn enters() [] -> Int | Str {
     return 4 ::
 }
 
+type IntOrStr = Int | Str
+
 //--- the_subject_type_ranks_the_overloads
 struct A {}
 struct B {}
@@ -69,6 +71,8 @@ fn picks() [] -> None {
     //~ type[Str]
     type?(_s)
 }
+
+type AnyABC = A | B | C
 
 //--- a_generic_expected_type
 // The bare form at `eq<T>(a: T?, b: T?)`: the call binds `T`.
@@ -90,6 +94,8 @@ fn unbound<T>(x: Int | Str) [] -> T? {
     //~ error[qual-retype:type-variable-target]
     return x ::
 }
+
+type IntOrStr = Int | Str
 
 //--- what_a_conversion_refuses
 struct Timeout {}

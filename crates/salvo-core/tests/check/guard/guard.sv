@@ -198,3 +198,5 @@ fn describe_not_is(s: Str?) -> Str
     let text: Str = s
     return text
 }
+
+type AnyIntStrBool = Int | Str | Bool

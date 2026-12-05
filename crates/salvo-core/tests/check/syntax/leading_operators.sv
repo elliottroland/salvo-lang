@@ -188,6 +188,8 @@ struct P {
     x: Int
 }
 
+type AnyIntStrBool = Int | Str | Bool
+
 //--- a_union_type_breaks_inside_parentheses
 // A union written across lines is in parentheses, in every type position.
 struct Holder {
@@ -256,6 +258,8 @@ fn takes(v: (Int
     }
     return "s"
 }
+
+type AnyIntStrBool = Int | Str | Bool
 
 //--- a_union_type_does_not_break_outside_parentheses
 type Led = Int

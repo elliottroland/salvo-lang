@@ -131,3 +131,6 @@ fn named_union_link(j: Json?) [] -> None {
     //~ type[Str?]
     type?(_d)
 }
+
+type AnyIntStrBool = Int | Str | Bool
+type AnyABStr = A | B | Str

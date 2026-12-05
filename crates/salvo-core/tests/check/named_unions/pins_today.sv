@@ -114,6 +114,8 @@ fn outcome() [] -> Int {
     return 0
 }
 
+type StrOrInt = Str | Int
+
 //--- f_literal_unions_with_other
 // (f) `"A" | "B" | Other Str` is one `Str` arm at run time; a literal it does
 // not list is refused by name and `other(s)` is the only way to the open arm.

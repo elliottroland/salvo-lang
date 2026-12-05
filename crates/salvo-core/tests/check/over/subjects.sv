@@ -125,6 +125,9 @@ fn order_call(u: Json | Str) [] -> Str {
     return "${a}${b}"
 }
 
+type IntOrStr = Int | Str
+type PAOrPB = PA | PB
+
 //--- callees
 // [effect-at] A `@`-scoped callee and an effect member, and a namespaced
 // function (the namespace is not an operand).
@@ -162,6 +165,8 @@ fn member(u: Int | Str) [Pipe] -> Str {
 fn spaced(u: Int | Str) [] -> Int {
     return Geo.area(u) over Int | Str
 }
+
+type IntOrStr = Int | Str
 
 //--- linear
 // [linear-union-arm] A linear subject consumed in one leaf and kept in
@@ -226,3 +231,5 @@ fn exits_not(p: Int | Str, u: Int | Str) [] -> Int {
     type?(p)
     return 0
 }
+
+type IntOrStr = Int | Str

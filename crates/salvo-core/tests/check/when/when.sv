@@ -142,6 +142,8 @@ fn cond_unknown() [] -> None {
     }
 }
 
+type StrOrInt = Str | Int
+
 //--- a subject-less when requires an else
 // Without an `else` there is nothing to make the chain exhaustive, and
 // `when` is always exhaustive.

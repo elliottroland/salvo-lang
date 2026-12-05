@@ -38,6 +38,8 @@ fn conflict(u: Good Int | Good Str) [] -> Int { return 1 }
 // A union's payload is one payload: `Good (Int | Str)` is one arm.
 fn one_arm(u: Good (Int | Str) | None) [] -> Int { return 2 }
 
+type IntOrStr = Int | Str
+
 //--- a_join_of_one_tag_over_two_payloads
 tag Good<T>
 
@@ -100,6 +102,8 @@ fn into_a_union() [] -> Good Int | Bad (Str | Bool) {
     return Bad "x"
 }
 
+type StrOrBool = Str | Bool
+
 //--- two_tags_over_one_payload_through_a_conversion
 tag Good<T>
 tag Bad<T>
@@ -144,6 +148,8 @@ fn the_inner_tag_is_no_int() [] -> Good Int {
     return Good(Good 3)
 }
 
+type AnyIntStrBool = Int | Str | Bool
+
 //--- a_union_of_tags_is_one_payload_per_tag_through_an_alias
 tag Good<T>
 
@@ -185,3 +191,5 @@ fn widening(g: Good (Int | Str)) [] -> Int {
     let _w = wide(g)
     return wide(g ::)
 }
+
+type AnyIntStrBool = Int | Str | Bool

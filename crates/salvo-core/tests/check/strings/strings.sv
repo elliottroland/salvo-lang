@@ -138,3 +138,8 @@ fn the_total_read_needs_a_claim(s: Str, i: Int) -> None => s, i {
         type!(_sure: Char)
     }
 }
+
+type IntOrBare = Int | Bare
+type IntOrList = Int | List<Bare>
+type BareOrBare2 = Bare | Bare2
+type AnyIntShownStr = Int | Shown | Str

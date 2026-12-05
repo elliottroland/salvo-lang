@@ -78,3 +78,5 @@ fn reassigned(x: A | Str) [] -> Int {
     //~ error[struct-field-resolve:not-a-struct]
     return y.n
 }
+
+type AnyAStrInt = A | Str | Int

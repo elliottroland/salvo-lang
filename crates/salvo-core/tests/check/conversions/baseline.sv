@@ -44,6 +44,8 @@ fn carve(e: Err (Str | Bool)) [] -> Int {
     return g(e) over Str | Bool
 }
 
+type StrOrBool = Str | Bool
+
 //--- a_union_into_a_non_union
 // [union-collapse] [type-union] A union is accepted into a non-union at an
 // annotated `let` and a typed-local assignment, where it collapses (the
@@ -148,3 +150,6 @@ fn kinds(u: A | B, m: A | B | None, l: Int | Long) [use] -> None {
     //~ error[fn-value-select:no-fit]
     let _m = rs.map(show)
 }
+
+type StrOrInt = Str | Int
+type AOrB = A | B

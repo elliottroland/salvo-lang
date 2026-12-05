@@ -219,3 +219,5 @@ fn not_a_condition(n: Int) -> None => n {
     //~ error[expr-cond-bool:not-bool]
     assert!(n)
 }
+
+type IntOrStr = Int | Str

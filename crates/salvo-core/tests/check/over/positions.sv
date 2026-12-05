@@ -82,6 +82,8 @@ fn unknown_beside(u: Json | Str) [] -> Int {
     return both(missing, u) over (Json, Str) | (Str, Json)
 }
 
+type IntOrStr = Int | Str
+
 //--- borrowed
 // [when-proj-subject] A borrowed union is a position, carved as its union;
 // each leaf reads its part borrowed.
@@ -94,6 +96,8 @@ fn see(b: B in ?r) [] -> Int => b { return b.x }
 fn lent(v: (A | B) in ?root) [] -> Int => v {
     return see(v) over A | B
 }
+
+type AOrB = A | B
 
 //--- kind_bounded
 // [comptime-bound] A comptime fn's `T is Struct` is never a union, so it is

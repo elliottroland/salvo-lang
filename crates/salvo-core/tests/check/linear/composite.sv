@@ -140,3 +140,5 @@ fn a_composite_of_plain_values_is_unaffected() -> None {
     let _h = Names { names: Mut List("x") }
     close(l)
 }
+
+type LinesOrInt = Lines | Int

@@ -63,3 +63,5 @@ type Grid = List<Int>
 fn to_str(s: Shape) [] -> Str => s { return "shape" }
 //~ error[op-unique-shape:outside-home]
 fn to_str(g: Grid) [] -> Str => g { return "grid" }
+
+type IntOrStr = Int | Str

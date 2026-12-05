@@ -110,6 +110,8 @@ fn a_written_type_is_reported_once() [] -> None {
     x ::= List
 }
 
+type IntOrStr = Int | Str
+
 //--- through_a_pick
 struct Person canbe Mut {
     name: Str

@@ -268,3 +268,6 @@ fn sub_union_arms(u: Json | Str) [] -> None {
     //~ type[Int | Str]
     type?(_h)
 }
+
+type COrD = C | D
+type AOrC = A | C

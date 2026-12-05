@@ -89,6 +89,8 @@ fn g(x: Bad (Str | Bool) | Int) -> Str {
     return "bool"
 }
 
+type StrOrBool = Str | Bool
+
 //--- a_check_its_payload_decides_on_a_lone_tag
 tag Good<T>
 

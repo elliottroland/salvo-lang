@@ -37,3 +37,6 @@ comptime fn tagged<T is Union>(value: T, extra: Int | Str) [] -> Int => value, e
 fn tag_ok(value: Source, extra: Int | Str) [] -> Int => value, extra by tagged
 //~ error[fn-by:param-type]
 fn tag_swapped(value: Source, extra: Str | Int) [] -> Int => value, extra by tagged
+
+type AnyManualImportedExtra = Manual | Imported | Extra
+type IntOrStr = Int | Str

@@ -212,3 +212,5 @@ fn operands_stay_bool(a: Int?) [] -> Bool {
     //~ error[op-bool:not-bool]
     return a is Int && a
 }
+
+type IntOrStr = Int | Str

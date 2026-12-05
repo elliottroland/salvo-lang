@@ -100,6 +100,8 @@ fn pipe_unaffected() [] -> Int {
     return 3 |> two(_, "x")
 }
 
+type IntOrStr = Int | Str
+
 //--- reading_a_discard_is_refused
 // [var-discard] [expr-placeholder] A `_` binding is not a name, so reading
 // `_` anywhere but a pick's or pipe's right side is the placeholder error.

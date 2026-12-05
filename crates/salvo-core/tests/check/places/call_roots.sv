@@ -354,6 +354,8 @@ fn keyed(m: Map<Str, Int>, n: Map<Str, Int>, k: Str) -> None {
     let _j: KeyOf(m | n) Str = k
 }
 
+type StrOrInt = Str | Int
+
 //--- a_root_that_may_be_one_of_several_places_names_places
 // [proj-root-slot] Each of the places is a local or a parameter: no slot,
 // no `None`.

@@ -394,3 +394,5 @@ fn the_claimed_field_is_not_stepped(cursor: Mut Cursor(?r)) [] -> None => cursor
 }
 
 fn main() {}
+
+type AnyIntStrBool = Int | Str | Bool

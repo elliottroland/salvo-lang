@@ -134,6 +134,8 @@ fn claim(v: Ok (A | B)) [] -> Int {
     }
 }
 
+type AOrB = A | B
+
 //--- a_handle_to_a_union_is_not_matched_yet
 // A handle to a union (`get` over a `List<Mut A | Mut B>`) is refused with its
 // own diagnostic: it is not a claim, so dropping it is no remedy, and
@@ -175,3 +177,5 @@ fn arms(v: (A in ?root) | (B in ?root)) [] -> Int {
 fn forward(v: (A | B) in ?root) [] -> Int {
     return arms(v)
 }
+
+type AOrB = A | B

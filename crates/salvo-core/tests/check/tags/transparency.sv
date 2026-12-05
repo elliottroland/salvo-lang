@@ -90,3 +90,5 @@ fn claims() [] -> Int {
 fn arms(g: Good (Int | Str)) [] -> Int {
     return either(g)
 }
+
+type IntOrStr = Int | Str

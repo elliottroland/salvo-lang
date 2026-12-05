@@ -58,6 +58,9 @@ fn an_arm(n: Int | Str) [] -> None {
     let _u: Str | Bool = n
 }
 
+type StrOrBool = Str | Bool
+type IntOrStr = Int | Str
+
 //--- an_unknown_arm_takes_the_rest
 // [type-unknown-lenient] An arm nothing could type: one mistake, one
 // diagnostic.
@@ -65,6 +68,8 @@ fn unknown(s: Str | Int) [] -> None {
     //~ error[name-resolve:unknown-type]
     let _u: Int | Bogus = s
 }
+
+type StrOrInt = Str | Int
 
 //--- one_runtime_arm_into_two
 // [type-literal] `Other Str` shares the literals' runtime arm in `"a" |

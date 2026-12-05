@@ -240,3 +240,5 @@ fn an_error_in_a_walked_condition(x: Int | Str, n: Int) [] -> None => x, n {
         k++
     }
 }
+
+type AnyIntStrBool = Int | Str | Bool

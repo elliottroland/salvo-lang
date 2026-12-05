@@ -411,6 +411,8 @@ fn a_write_the_head_sees(x: Int | Str | Bool, n: Int) [] -> None {
 
 fn main() {}
 
+type AnyIntStrBool = Int | Str | Bool
+
 //--- a_handle_and_a_borrow_of_one_source_join_as_the_borrow
 // [proj-handle] `get` answers a handle, a `for` element over a read-only
 // list a borrow of the same list: the join is the borrow, `T in list`, not

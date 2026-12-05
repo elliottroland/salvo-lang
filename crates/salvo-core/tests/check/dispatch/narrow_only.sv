@@ -99,3 +99,6 @@ fn narrowed(l: Int | Long, u: A | B, o: A | B | None) [] -> None {
     //~ type[Int]
     type?(_r)
 }
+
+type AnyABC = A | B | C
+type IntOrStr = Int | Str

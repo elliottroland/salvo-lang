@@ -118,6 +118,9 @@ fn go_both(c: Mut Both) -> Int => c: Mut {
     return total
 }
 
+type WalkedOrInt = Walked | Int
+type WalkedOrStr = Walked | Str
+
 //--- a renamed next, undeclared
 // [iter-for] [fn-rename] R10 / B1 census D9: a renamed `next` answers to its
 // new name only — in a call, so in the `for` that names one…

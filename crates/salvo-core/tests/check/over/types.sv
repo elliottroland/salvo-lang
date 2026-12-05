@@ -31,3 +31,5 @@ fn same_type(a: Json | Str) [] -> Str {
     type?(v)
     return v
 }
+
+type IntOrStr = Int | Str

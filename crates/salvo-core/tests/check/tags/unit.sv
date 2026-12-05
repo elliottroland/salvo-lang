@@ -33,6 +33,8 @@ fn main() -> None {
     let _p = pick(1)
 }
 
+type AnyTimeoutCancelledInt = Timeout | Cancelled | Int
+
 //--- a_unit_tag_named_like_a_type_of_std_is_refused
 // A payload-less tag is a type of its own name at run time, so it cannot
 // share the name of one std declares outside `std.core` (`std.core`'s are

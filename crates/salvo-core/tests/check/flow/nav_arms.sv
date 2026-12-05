@@ -72,3 +72,6 @@ fn json(j: Json?) [] -> None {
     //~ type[Str?]
     type?(_d)
 }
+
+type StrOrInt = Str | Int
+type AnyABStr = A | B | Str

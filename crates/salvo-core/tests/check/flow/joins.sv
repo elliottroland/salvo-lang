@@ -654,3 +654,5 @@ fn join_under_written_union(a: Cursor(?r), b: Cursor(?r2), c: Bool, d: Bool) [] 
 }
 
 fn main() {}
+
+type LeftOrRight = Left | Right

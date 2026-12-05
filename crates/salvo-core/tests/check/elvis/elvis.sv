@@ -138,3 +138,5 @@ fn guarding_pick(text: Str) [] -> None
     let _n: Ok Int = r ?: return
     let _again: Ok Int = r
 }
+
+type AnyIntStrBool = Int | Str | Bool

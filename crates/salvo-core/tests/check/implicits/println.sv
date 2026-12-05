@@ -45,3 +45,5 @@ fn as_value() [Console] -> None {
     //~ error[fn-value-select:overloaded]
     let _g = println
 }
+
+type IntOrStr = Int | Str

@@ -49,3 +49,5 @@ fn literals() [] -> Int {
     type!(_ch: Char)
     return a + (s.size()) + (-(a))
 }
+
+type IntOrStr = Int | Str

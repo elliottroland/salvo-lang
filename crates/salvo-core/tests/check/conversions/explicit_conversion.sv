@@ -66,6 +66,9 @@ fn lifts(a: A, u: A | B | C) [] -> Int {
     return wide(u)
 }
 
+type AnyABC = A | B | C
+type IntOrStr = Int | Str
+
 //--- handler_construction_and_send_payload
 struct A { n: Int }
 struct B { s: Str }
@@ -103,6 +106,8 @@ handler Sinking() for Sink {
         take@self(w ::)
     }
 }
+
+type AnyABC = A | B | C
 
 //--- assignment_to_a_local
 struct A { n: Int }
@@ -150,6 +155,8 @@ fn locals(flag: Bool) [] -> A | B | C {
 
 fn wide() [] -> A | B | C { return C {} }
 fn pair() [] -> (A | B, Int) { return (A { n: 1 }, 3) }
+
+type AnyABC = A | B | C
 
 //--- a_union_into_a_non_union
 fn read() [] -> Ok Int | Err Int { return ok(1) }

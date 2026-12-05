@@ -57,6 +57,8 @@ export fn f(x: Int) -> Int {
     return 0
 }
 
+type IntOrStr = Int | Str
+
 //--- when_field_subject_is_rejected
 // [when-union-subject] `when` still requires a plain variable subject.
 export qualifier Ok<T> for T

@@ -143,3 +143,5 @@ fn a_continue_reaches_the_condition(s: Str, n: Int) [] -> None => s, n {
     //~ type[Int]
     type?(i)
 }
+
+type IntOrStr = Int | Str

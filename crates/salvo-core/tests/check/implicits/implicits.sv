@@ -239,3 +239,6 @@ fn tagged_tie(n: Int, ?tag: (x: Int, y: Int | Str) -> Str, ?tag: (x: Int | Str, 
     //~ error[implicit-same-name:ambiguous]
     return tag(n, n)
 }
+
+type IntOrBool = Int | Bool
+type IntOrStr = Int | Str

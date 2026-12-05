@@ -129,6 +129,8 @@ fn fn_key(a: Set<(Int) -> Int>) -> Int => a {
 // anywhere, and its constructor's `?Hashed<T>` finds no `hash` for `Double`.
 // A slot a written type of the same declaration already missed is not
 // reported again by the call it types (one mistake, one diagnostic).
+
+type IntOrBool = Int | Bool
 // FILE: inferred_set.sv
 fn inferred_set() -> Int {
     //~ error[implicit-resolve:no-fit]

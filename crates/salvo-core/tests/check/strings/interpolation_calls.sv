@@ -50,3 +50,5 @@ fn both_arms(u: Point | Int) [Fmt] -> Str => u {
     //~ error[fn-overload-ambiguous:implicit]
     return "${u}"
 }
+
+type PointOrInt = Point | Int
