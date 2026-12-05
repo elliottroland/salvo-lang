@@ -19,17 +19,101 @@ starts here. The user approved the plan and said to proceed through the packages
 - **Resuming a package after a failure or turn limit:** check `git log`, `git status`, `git diff --stat` and `git diff --cached --stat`;
   read `notes/UT-<package>.md`; back up the diff to `notes/UT-<package>-run<k>.diff`; re-dispatch the same package with a RESUME NOTICE
   (review the existing diff, keep or fix or drop, then finish).
-- **Hard stops for the user:** packages 4b, 4c and 4e start only after the user approves the per-kind counts from package 0
-  (`notes/UT-0-dispatch.txt`); a language question raised by a package; a package that cannot go green.
+- **Hard stops for the user:** a language question raised by a package; a package that cannot go green. (The per-kind counts for 4b, 4c
+  and 4e and the sweeps of 7, 9 and 10 are approved: section 12 items 19, 20, 23, 24.)
 - **Before the handover:** a fresh nextest (`SALVO_E2E_FRESH=1`), `bash modules/aws/check.sh`, the demo's diagnostics count unchanged
   (`cd demo && ../target/debug/salvo analyze`), and the time report.
 
-**Current step:** package 0 (baseline). Done before it: the user's std edits committed with their regenerated output (`f15be10f`,
+**Stopped after** package 6b-3 `3e4d09f9` (the last package dispatched). **Redirected 2026-12:** the user moved the union work to nominal
+named unions and free unions (NAMED_UNIONS.md); packages 6b-4 to 11 are not dispatched, and this plan retires into NAMED_UNIONS.md's
+build plan. Done: 6b-2 `048bfa93`, 6b-1 `92793089`, 6a-ii `228c0eeb`, 6a-i `69db0d3c`, 4e `5c76b07d`, 4d `0a90e0dc`, 4c `797c98d4`, 4b `c504d4f9`, 4a-ii `55e7dd06`, 3b `734392d6`, 4a `cc018a51`, 0 `8bb979e5`, 1a `c09b5167`, 1b `99afa923`, 2 `0d72b612`, 3 `61ebdf87`, 5 `913e7183` (lanes run serially because the disk is ~90% full). Done before package 0: the user's std edits committed with their regenerated output (`f15be10f`,
 warm nextest 858/858 in 3m24s), and the planning documents committed.
 
 **For the final report** (the orchestrator appends a line per item: an agent's call that changes what programs accept, a measurement,
 something left):
-- (none yet)
+- Package 0 counts (`notes/UT-0-*.txt`): widenings 47 (argument 41, typed local 6); collapses 6 (all new pins); dispatch by kind
+  (distinct sites, succeeded/failed): call 30 (21/9), dot call 9 (6/3), field read 20 (15/5), operator 33 (9/24), `?.` link 35 (25/10),
+  `?>` link 4 (4/0), interpolation 37 (33/4), implicit fill 34 (30/4), fill from an interpolation 5 (4/1). Failures are an upper bound
+  (overload probes). These are what the user approves before 4b, 4c and 4e.
+- Package 0 added `CoerceSite::Element` for `xs[i] = v` (a label only); whether 4a refuses a union widening at an element write is asked
+  of the user (recommended: exempt, like a field write).
+- Package 1a: new rule `[union-arm-entry]` (ids `:several`, `:split`, `:no-arm`; `:no-arm` a guard with no reachable test). Conversions a
+  backend builds itself (narrowings, generic spans, fn-value adapters) still pair arms by identity; the Rust path for a `Rewrap` lent into a
+  field of borrowed arms has no dedicated test (notes/UT-1a.md).
+- Package 1b: rule `[union-collapse]`, IR node `ExprKind::Collapse`; a new site `CoerceSite::InferredLocal` (an assignment to a local whose
+  type was inferred, `let c = 0; c = read()`) does **not** collapse yet; asked of the user (recommended: collapse, as a typed local).
+  **Package 4a must treat `InferredLocal` like a typed local** and expect the labels `inferred-local` and `return` (expression lambda bodies)
+  in its listing comparison. Pre-existing, not changed: in a kept parameter `s: NonEmpty Str | Str | Int`, `let t: NonEmpty Str | Str = s`
+  after `if s !is Int`, or `return s` in the `Int` arm, is reported as a move of `s`.
+- Package 2: `assert!(x: T)` keeps a single-`:` re-typing inside `assert!` only (decision 12.4 read literally; `salvo fmt` rewrites it to
+  `::`); `:=` now lexes as `:` `=`; `{ "a": 1 }` now reports `syntax-expected:expression`; the ROADMAP defect "a block whose first line is a
+  re-typing reads as a struct literal" is gone. Orchestrator's call for package 3: `place = place :: T` folds into `Stmt::Retype` only when
+  the list is a drop or keep list; with a written type or the bare form it stays an assignment with a conversion.
+- Package 3: ids `qual-retype:no-expected`, `:type-variable-target`, `:missing-arms`, `:container`, `:place-union`, `:no-conversion`,
+  `:stmt-conversion`; the fold is syntactic, so `s = s :: Str` on `s: NonEmpty Str | Str` still folds into `::=` (`union-base`), recorded in
+  ROADMAP 6.5; `x :: == y` needs `(x ::) == y`; a re-typing at a typed `let` now collapses (no output changed); the not-a-tag half of the
+  keep-list rule waits for tags (package 5/6a-i). The package reviewer blocked twice; both rounds' findings were fixed and a third round
+  was not run, so package 4a's reviewer also looks at package 3's re-typing code.
+- Package 5: `tag-decl:clash`, `tag-application:not-yet`, `tag-application:not-a-tag` (`Mut x` used to be a parse error); transitional
+  refusal by name for `Good List(..)` (joined into `Good_List`) and `Good P {..}`. **For 6a-i:** `Good(x)` is an `Expr::Call`, `Good List(..)`
+  and `Good Bad(x)` are joined calls with no record of the run of names; `Symbols.tags` is not built (`ModuleScope::tags`, `Meaning::tag`,
+  `ScopeIds::tags` exist); a tag in one `std.core` module is not compared with a type in another (matters in packages 9 and 10).
+- Package 4a: rule `[type-widen]` (`type-widen:explicit`), `type-union:no-whole`; 40 widening sites swept to `::` and 4 no-whole sites;
+  agent's calls: `takes(read())` was dispatched per arm, so `check_dispatching` now refuses a dispatch whose every arm reaches one declared
+  fn with a non-union, non-generic parameter (`arm_wise_dispatch`, `Callee::Fn` only; effect members stay per arm until 4b); a bare `::`
+  argument is applicable to a parameter its subject converts to; an `over` leaf's part operands are exempt; only the bare `::` exempts an
+  argument; a bare `::` operand of an operator is still `no-expected` (`(u :: Int) == w`); own implicit before declared fns (`to_str(u)` with an
+  own `?to_str` over `Int` is refused even when a declared `to_str` takes the union whole); `modules/aws` glue regenerated (stale from
+  `f15be10f`). **Asked of the user:** a union of `Mut` arms widened at a call (`grow3(v)` with `v: Mut A | Mut B` into `Mut A | Mut B | Mut C`)
+  is left implicit for now (package 3 refuses `::` on a place). **User chose (c)** (section 12 item 25): package 4a-ii.
+- Package 3b: `Checked::retypes` rows and IR `Stmt::Retype`, spelled by the opt-in helper `salvo_backend::retype::spell_as_narrowings`;
+  rule `[ir-retype]`; removed ids `qual-retype:stmt-conversion`, `:not-a-place`, `:union-base`, `:base-mismatch`; `xs[i] ::= Str` is now an
+  ordinary assignment; new ROADMAP defect 0ci (a duplicated assignment target evaluates its subscript twice, `xs[at(0)] += 1`). **Asked of
+  the user:** only `place = place ::` forgets a narrowing; `x = y ::` reads as the value written (as package 3 built it).
+- Package 4a-ii: `is_relend` (same kind of arm and same claims; owned arms of a mixed union carried; `None` may be added); open defect in
+  ROADMAP 0cf: a re-lend bound to a local (`let w: Mut A | Mut B | Mut C = v ::`) runs on Kotlin and is the loud `rs-mut-field:copied-binding`
+  on Rust (orchestrator's call: a backend gap, left as a loud refusal, not refused in the checker).
+- Package 4b: 24 call sites swept to `over *` (all tests; none in std, modules or examples); the refused call keeps its own id with a hint
+  naming `over`; `assert!(x: T)` is `type-assert:in-assert`; `over` emits a branch chain where dispatch emitted a switch (same tests, same
+  order; compared site by site against a baseline compiler). **For the handover check:** the user's `demo/json.sv:52`
+  (`json.value.to_str()` on `Int | Long | Double | Float`) now needs `over *`, so `salvo analyze` in `demo/` reports 7 errors instead of 6;
+  `demo/` is the user's and was not edited.
+- Package 4c: operators, field reads and `?.`/`?>` links that needed per-arm dispatch are refusals asking for narrowing (a link's
+  sentence never names `::` or `over`); sweep in tests only (fields 13, operators 6, `?.` 25, `?>` 4; record in `notes/UT-4c.md`).
+  Four operator refusals changed id `call-union-arms:unresolved` → `call-resolve:no-overload`. Found (ROADMAP 0bu, loud rustc errors,
+  not wrong output): writing through a narrowed `Mut` arm (`when m { is P { m.items.add(5) } }`, E0596) and `over *` after `is A | B`
+  from `A | B | None` (E0308); a refused link's `? | None` cascades into a second diagnostic.
+- Package 4d: the tries are replaced by direct questions (`read_first_ok`, `arm_wise_param` ranked by `spec_cmp`,
+  `narrowing_may_help`); `call-union-arms:unresolved` became `interp-union:unresolved`. Can differ from 4c only in erroneous
+  programs: arms fitting several fns `spec_cmp` cannot rank now get the `over` sentence instead of `type-union:no-whole`; an
+  operator's narrowing sentence may appear or vanish where std overloads judge differently from a per-arm try. Unverified: refused
+  call sites may no longer count as LSP references.
+- Package 4e: an implicit fill over a union outside an interpolation is refused with the carved form (`println(u) over *`);
+  interpolation and `assert!` text keep per-arm fills behind the checker flag `in_interp`. `[call-union-arms]` retired: refusal text
+  under new `[union-refusal]`, fill chain under `[interp-union]`. Sweep 25 test sites (16 `over *`, 9 explicit `to_str` lambda, 4
+  interpolation where `over` cannot carve: a nested union or a view). **demo/ analyze now 9 errors** (was 7): two `expect_eq` calls in
+  `demo/json.test.sv` whose `?to_str` is over a union now need `over`. Found (ROADMAP 0bu): Kotlin emits `if (())` for `over *` on a
+  subject narrowed by `if t is None`'s else (loud); `over *` on a view of a union treats it as one arm.
+- Package 6a-i: `Ty::Tagged`; a payload-less tag carries the empty tuple (not "None-unit", which would let `Timeout` pass where
+  `None` is expected). `Good List(1, 2)` / `Good P { .. }` are `tag-application:joined` (hint `Good(List(1, 2))`). `tag-payload:not-yet`
+  also refuses `once`, effect claims and place claims, checked on every expression's type (a generic call can put a borrow in a tag).
+  The reviewer's round-2 fixes had no third review round; 6a-ii's reviewer also covers `69db0d3c`.
+- Package 6a-ii: tags lower and run on both backends; the wrapper tag is kept only on an erasure clash. 6a-i's fixes held up under review.
+  Two silent wrong programs found and refused (a single tag over a union read as true by `is`; `T?` bound to `Good (Int?)` differed
+  between backends). Pre-existing defects recorded: ROADMAP 0ck (Kotlin ClassCastException narrowing after `if r is Ok { return }`),
+  **0cl (`x is Str` on a plain `Int` decided true: silently wrong, pre-existing)**, 0cm (Rust traps on a `when` arm over a tagged `None`).
+  Open user questions: does `is Int` on `Good Int | Bad Int | Int` select only the plain arm (package 8)? Is refusing a type variable
+  bound to a tag over an optional payload acceptable until Phase 2?
+- Package 6b-1: the claim predicates see through tags at their definition; the claim-inside-tag lowering was already built in 6a-i
+  (new rule `[tag-claims]`). Orchestrator call for 6b-2, on 6b-1's assessment: move each `check.rs` shape site (by script, ~216, plus
+  ~150 read by hand) rather than make `strip_quals()` see through tags, since a forgotten identity site would silently read `Good Int`
+  as `Bad Int`, while a forgotten shape site is a loud refusal. `is_basic`/`is_bool` keep tag identity for now; open user questions
+  (ROADMAP 0cj, with package 8): is `Good Bool` a condition? is `g == u` (`Good Int` vs `Good Int | Bad Int`) a comparison by arm?
+- Package 6b-2: 35 shape sites moved, 336 kept with reasons (`notes/UT-6b-2.md`). **Found: HEAD silently accepted `g.n = 1` and
+  `g[0] = 1` through an immutable tagged base** (now refused). So a hazard test skipped on an unrecognised type fails *open*: 6b-3 audits
+  the hazard tests named in the notes. `Good Int + Long` / `Good Int < Long` now accepted (promotion through a tag, by
+  `[tag-transparent]`). Open user question (ROADMAP 0cj, package 7): `-g` (`Good Int`) and `"a" + g` (`Good Str`) are refused by the
+  unique-shape home rule; should they take the payload?
 
 ## 1. Scope in one paragraph
 
@@ -447,8 +531,43 @@ format, a hand-written host file or `lib/platform` glue, except where std signat
   sites added since).
 - *Exit:* green; generated code byte-identical to package 3 except where a union was passed through unconverted (package 1b's list).
 
+### Package 3b: `place ::= L` is `place = place :: L`
+- *Entry:* package 4a. Touches the parser or desugar, check.rs, the IR and both emitters: serial.
+- *Changes (section 12 item 22):* the statement `place ::= L` is lowered to the assignment `place = place :: L` (desugar or the parser;
+  the parser's syntactic `same_place` fold goes), and the checker decides the assignment form on resolved names, with **one rule set**: it
+  records the place's type after the statement and the conversion steps (`DropMut`, `Collapse`, `Rewrap`, an identity for an erased claim);
+  **core makes no representation decision**: today `ir/build/body.rs::retype_stmt` emits nothing when `drops_only_mut` holds (body.rs ~995),
+  which decides in core that dropping `Mut` needs no code; instead the IR gets **one re-typing node** for the place (its type before and
+  after and the steps), and each backend spells it (`[backend-core-layers]`): in this package both backends spell it exactly as today (no
+  code, later reads converted per use), so drop and keep lists stay byte-identical, while a written type or the bare form converts and writes
+  back (`s ::= Str` on `s: NonEmpty Str | Str` collapses; the bare `s ::=` re-types `s` to its declared type). A backend may later choose a
+  fresh binding (for example a Kotlin `val s2 = s.toString()` after dropping `Mut` from a `Mut Str`), recorded in ROADMAP as an option, not
+  built. `qual-retype:stmt-conversion` is removed and its tests rewritten; places that cannot be assigned keep what `::=` allowed for a drop
+  or keep list, and a converting `::=` on a place that cannot be assigned is the ordinary assignment refusal. Docs: Control-Flow.md,
+  Unions.md, `[qual-retype]`, `[ir-coerce]` (the re-typing node), BACKEND_SPEC.rust.md and BACKEND_SPEC.kotlin.md (how each spells it).
+- *Acceptance:* `.../check/conversions/retype_statement.sv` (new: `x ::= -Mut` and `x = x :: -Mut` give the same reading; `s ::= Str` and
+  `s = s :: Str` collapse; `h.result ::= -Ok` on a field path; `s ::=` after a narrowing; a converting `::=` on a place that cannot be
+  assigned); `.../run/unions/retype_statement.sv` on both backends (including a `Mut Str` with `Mut` dropped and then passed to a function
+  over `Str`, on Kotlin); an IR dump golden showing the re-typing node; every existing `::=` test unchanged in output.
+- *Exit:* green; generated code byte-identical except where a `::=` now converts (none in the corpus today, since such a `::=` was refused).
+
+### Package 4a-ii: widening a `Mut` or borrowed union with `::`
+- *Entry:* package 3b. Touches check.rs, the IR and both emitters: serial.
+- *Changes (section 12 item 25):* a bare or written `::` on a place whose union has `Mut` or borrowed arms is accepted where it only
+  **re-lends** the place into a wider union of the same kind of arms (the arm map of 1a, every source arm entering its own target arm);
+  the call is a lend, nothing is copied; package 4a's exception for such unions is removed, so the same call without `::` is
+  `type-widen:explicit`; `qual-retype:place-union` stays for a `::` that would convert a place (a collapse, merged arms, a reshape); the
+  five sites package 4a left implicit (notes/UT-4a.md) and `mixed_args.sv:160` (a union of borrowed arms) are swept to `::`. Both backends
+  spell the re-lend as they spell today's implicit one (byte-identical except where the sweep wrote `::`).
+- *Acceptance:* `.../check/conversions/mut_union_widening.sv` (new: `grow3(v ::)` accepted; `grow3(v)` refused; a `::` that would collapse a
+  `Mut` union refused with `place-union`; a borrowed-arm union); `.../run/unions/mut_union_widening.sv` on both backends (the write through
+  the wider union reaches the original).
+- *Exit:* green.
+
 ### Package 4b: calls are dispatched only through `over`
-- *Entry:* package 4a; **the user approves the count of calls in `notes/UT-0-dispatch.txt`**.
+- *Entry:* package 4a-ii (the user approved the count, section 12 item 19).
+- *Also (section 12 item 21):* remove package 2's single-`:` re-typing inside `assert!`; `assert!(x: T)` is a parse error with a hint naming
+  `type!(x: T)`, and the docs (Control-Flow.md "`assert!` is not a type check") and `[type-assert]` say so.
 - *Changes:* a call with an identifier or `x.f` callee that is **not the link of a `SafeNav` or `SafePipe`** and whose union argument no
   function takes whole is no longer dispatched: it is the ordinary refusal with a hint naming `over`, added by rewording the node's own refusal at the gate the way `NavSite::reword`
   does (section 5);
@@ -463,7 +582,7 @@ format, a hand-written host file or `lib/platform` glue, except where std signat
   produced).
 
 ### Package 4c: operators, field reads, `?.` and `?>` are not dispatched
-- *Entry:* package 4b; **the user approves the counts of operators, field reads, `?.` links and `?>` links in `notes/UT-0-dispatch.txt`**.
+- *Entry:* package 4b (the user approved the counts, section 12 item 20).
 - *Changes:* an operator on a union, a field read through a union, and the links of `?.`/`?>` over several arms (a link with a second
   union operand included) **that would need per-arm dispatch** become refusals asking for narrowing; a link whose function takes the
   remaining union whole keeps working (an ordinary call on the narrowed union); the **non-mechanical sweep**: the notes record, for each listed site, the
@@ -496,7 +615,8 @@ format, a hand-written host file or `lib/platform` glue, except where std signat
 - *Exit gate:* generated code byte-identical to package 4c.
 
 ### Package 4e: implicit fills, and the interpolation-only fill path
-- *Entry:* package 4d; **the user approves the counts of implicit fills**.
+- *Entry:* package 4d (the user approved the count, section 12 item 20). The sweep carves with `over` (for example `show over *` for the
+  fill) rather than wrapping the value in an interpolation, where both are possible.
 - *Changes:* an implicit parameter whose type is a union with no function for it is a refusal asking for the carved form (`show over *`),
   **except for fills reached from an interpolation** (and an `assert!` subject text), which keep their per-arm behaviour throughout
   their chain behind the flag of section 5; the other callers of `arm_dispatch_fill` and of `ImplicitArg::Arms` are removed, and `some_fn_accepts` (check.rs:9794) reads the flag, so
@@ -545,7 +665,8 @@ format, a hand-written host file or `lib/platform` glue, except where std signat
   field read, `check_dot_call`/`check_member_call` for a dot call, and the `for` subject), and 6b moves the rest; **a tag whose payload carries `Mut`, `proj`
   or a linear type is refused (`tag-payload:not-yet`) until 6b**, so the claim readers that do not yet see through tags cannot accept a wrong
   program; `wire.rs::wire_blocker_at` and `canonical_ty` get their `Tagged` arms; `-Tag` is
-  a plain error from here on; the compiler is built with the new variant and every exhaustive `match` over `Ty` it reports (about 10 to 12) is
+  a plain error from here on; a tag with more than one type parameter and a tag declared inside a `namespace` are refused (section 12, items
+  17 and 18); the compiler is built with the new variant and every exhaustive `match` over `Ty` it reports (about 10 to 12) is
   fixed. Run tests stay off until 6a-ii: **`tag-ir:not-yet` is raised at one point, `salvo_backend::driver::check_for_emission_over`**, which both
   backends call, when a non-std file declares a tag (not in `build_program`, since the check-data tests run the IR analyses over un-erased
   tagged types, which they keep doing).
@@ -596,6 +717,13 @@ format, a hand-written host file or `lib/platform` glue, except where std signat
   crates/salvo-core/src/types.rs crates/salvo-core/src/ir/build/ crates/salvo-core/src/linear.rs crates/salvo-core/src/wire.rs
   crates/salvo-core/src/check/over.rs crates/salvo-core/src/literal.rs` (recursive) equal `notes/UT-6b-kept.txt`, each with a reason.
 - *Exit:* green.
+
+**Split (orchestrator, from the 6b survey `notes/UT-6b-areas.md`: ~900 sites to move against a ~250 per-run guide):** 6b runs as
+6b-1 to 6b-4, serially (all touch `check.rs`), as in the status table. The section's acceptance is distributed: 6b-1 the two spellings
+are equal and `Ok NonEmpty List` passes to `f(NonEmpty List)`/`f(List)`; 6b-2 `shape.sv` and byte-identical examples; 6b-3 `proj` on a tag
+union and negative borrow/`Mut` tests on tagged values; 6b-4 `run/tags/mut_payload.sv`, the dependent claim through a tag, the grep
+gate and `notes/UT-6b-kept.txt`. `tag-payload:not-yet` stays until 6b-4. Orchestrator call (engineering, not surface): a one-line
+claim predicate on `Ty` (`is_proj`, `is_ref`, …) sees through tags at its definition rather than at each of its ~130 call sites.
 
 ### Package 6c: generics, projection payloads and the remaining sites
 - *Entry:* package 6b (its grep gate holds).
@@ -682,10 +810,10 @@ format, a hand-written host file or `lib/platform` glue, except where std signat
 ## 8. Dependency graph and lanes
 
 ```
-0 -> 1a -> 1b ------------> 3 -> 4a -> 4b -> 4c -> 4d -> 4e -> 6a-i -> 6a-ii -> 6b -> 6c -> 7 -> 8 -> 9 -> 10 -> 11
+0 -> 1a -> 1b ------------> 3 -> 4a -> 3b -> 4a-ii -> 4b -> 4c -> 4d -> 4e -> 6a-i -> 6a-ii -> 6b -> 6c -> 7 -> 8 -> 9 -> 10 -> 11
 0 -> 2 ----^          3 -> 5 (parallel with 4a to 4e) --------^
 ```
-- Serial on `check.rs`: 1a, 1b, 3, 4a to 4e, 6a-i, 6a-ii, 6b, 6c, 7, 8 (and the checker edits of 9 and 10); package 6a-i starts after 4e has
+- Serial on `check.rs`: 1a, 1b, 3, 4a, 3b, 4a-ii, 4b to 4e, 6a-i, 6a-ii, 6b, 6c, 7, 8 (and the checker edits of 9 and 10); package 6a-i starts after 4e has
   merged. Serial on `parser.rs`: 2, then 3, then 5 (package 5 starts after 3). Package 2 runs in parallel with 1a and 1b (parser against
   checker; rebase between); package 5 runs in parallel with 4a to 4e (its check.rs edits are new functions only; it rebases after 4e).
 - **Rows added before a package starts:** package 6b is split by area (flow and narrowing, borrow checks, dependent claims, shape matches,
@@ -705,6 +833,11 @@ format, a hand-written host file or `lib/platform` glue, except where std signat
 | `tag-application:not-yet` | 5 | 6a-i |
 | `tag-ir:not-yet` (no IR lowering of tags) | 6a-i | 6a-ii |
 | `tag-payload:not-yet` (a tag over a `Mut`, `proj` or linear payload) | 6a-i | 6b |
+| `tag-test:not-yet` (`is Tag` and a `when` arm on a tag) | 6a-i | 6a-ii (removed) |
+| `tag-test:payload-union` (`is Str` on a single `Bad (Str \| Bool)`) | 6a-ii | 8 |
+| `tag-payload:nested-optional`, `:nested-optional-generic` (a tag over an optional payload where it would share `null`) | 6a-ii | Phase 2 (UNION_REPR.md) unless 8 solves it |
+| `tag-payload:nested-conversion` (a re-wrap that changes a tagged arm's payload) | 6a-i | 6c (6a-ii's IR lowering does not cover it) |
+| `tag-decl:duplicate` (two modules declaring one tag name; tags keyed by written name) | 6a-i | 11 decides: keep as a rule or key tags by module |
 | The set of link keys (the gate of 4b and 4c) | 0 | 4d |
 | Report-only mode of the arm-inference extension | 7 | 7 |
 | Test-local tags (`Good`, `Bad`) named apart from `Ok`/`Err` | 6a-i | 9 and 10 |
@@ -757,6 +890,37 @@ To be filled by package 0: the sorted lists of widenings, collapses and dispatch
 13. `println(u)` and `println(xs)` (plain calls whose implicit `?to_str` is a union fill) become refusals; the sweep writes an interpolation
     or an explicit carved fill (package 4e).
 
+**Taken during the build (user, 2026-12).**
+14. An assignment to a local whose type was inferred (`let c = 0; c = read()`) **collapses**, as a typed local does (`CoerceSite::InferredLocal`
+    counts as a written target; packages 1b's follow-up in 4a).
+15. An element write (`xs[i] = u`, `CoerceSite::Element`) is **implicit**, like a typed-field assignment (package 4a).
+16. A tag's payload starts at a name, a literal or another tag on the same line (`Good x`, `Good 3`, `Good Bad x`); `Good -1` is a
+    subtraction; `Good Bad(x)` is the call `Good_Bad(x)`, written `Good (Bad(x))` (package 5, as built; may be generalised later).
+17. A tag with more than one type parameter (`tag Pair<A, B>`) is **refused** (package 6a-i).
+18. A tag declared inside a `namespace` is **refused** (package 6a-i).
+19. The user approved the package-0 count of dispatched calls (30 calls, 9 dot calls) for package 4b's sweep.
+
+20. The user approved the package-0 counts for 4c (operators 33, field reads 20, `?.` links 35, `?>` links 4) and 4e (implicit fills 34);
+    for a plain call over a union the sweep prefers carving with `over` to wrapping the value in an interpolation.
+21. `assert!(x: T)` is not a re-typing (a re-typing that checks always succeeds, so there is nothing to assert): package 2's single-`:`
+    exception inside `assert!` is removed; `assert!(x: T)` is a parse error whose hint names `type!(x: T)` (scheduled in package 4b).
+22. **`place ::= L` is the assignment `place = place :: L`** (user, 2026-12), as `x *= 2` is `x = x * 2`: the statement is lowered to the
+    assignment and one set of rules decides that form. **Core does not decide whether a re-typing changes the run-time value**
+    (user, 2026-12: dropping `Mut` from a `Mut Str` turns a Kotlin `StringBuilder` into a `String`, a Rust backend does nothing): core states
+    the place's type after the statement and the conversion steps (`DropMut`, `Collapse`, `Rewrap`, ...), and the IR carries them as one
+    re-typing of the place; each backend decides how to spell it (no-op, a conversion at each later read as today, or a fresh binding).
+    A written type or the bare form converts and writes back, so `s ::= Str` on `s: NonEmpty Str | Str` collapses and `s` reads as `Str`. The decision is the checker's,
+    on resolved names; `qual-retype:stmt-conversion` goes away; the bare `s ::=` re-types `s` to its declared type (forgetting a
+    narrowing). Built in package 3b (after 4a).
+23. Package 7's arm-inference extension may change which overload a program resolves to; the user does not need to approve the changed
+    programs (the report-only list is still written to notes for the record).
+24. The user approved the sweeps of packages 9 and 10 (the constructor removals and `Err Str | Err Bool` into `Err (Str | Bool)`).
+
+25. **A union of `Mut` (or borrowed) arms widened at a call is written `::` too** (user, 2026-12, option (c), for consistency): `grow3(v ::)`
+    with `v: Mut A | Mut B` into `Mut A | Mut B | Mut C` re-lends the place into the wider union; without `::` it is `type-widen:explicit`
+    like any union widening. `qual-retype:place-union` keeps refusing a `::` that would *convert* a place (a collapse or a reshape that is not
+    a re-lend). Built in package 4a-ii (after 3b).
+
 **12b. Defaults confirmed by the user (2026-12), with three changed:**
 1. A written type after `::` (`e :: Int | Str`) is a conversion to that type, the same as the bare form with the type as target (package 3).
 2. `x :: -Ok` on a tag arm is an error (tags are not claims; narrow with `is Ok`); `-Q` on a claim qualifier is unchanged (package 8).
@@ -779,20 +943,25 @@ To be filled by package 0: the sorted lists of widenings, collapses and dispatch
 
 | Package | State | Commit |
 |---|---|---|
-| 0 baseline and counts | not started | |
-| 1a arm map, most specific arm | not started | |
-| 1b collapse where the target is written | not started | |
-| 2 `::` and `::=` | not started | |
-| 3 bare `::` and written types | not started | |
-| 4a explicit union conversion rules | not started | |
-| 4b calls dispatched only through `over` | not started | |
-| 4c operators, fields, `?.`, `?>` not dispatched | not started | |
-| 4d deletion of the dispatch machinery (calls, operators, fields, links) | not started | |
-| 4e implicit fills, the interpolation-only fill path | not started | |
-| 5 tag declarations and application syntax | not started | |
-| 6a-i tagged values in the checker's types | not started | |
-| 6a-ii the erase boundary and unit tags | not started | |
-| 6b claim and shape readers (area rows added before it starts) | not started | |
+| 0 baseline and counts | done (860/860, 3m50s warm) | 8bb979e5 |
+| 1a arm map, most specific arm | done (860/860, 218s warm) | c09b5167 |
+| 1b collapse where the target is written | done (861/861, 197s warm) | 99afa923 |
+| 2 `::` and `::=` | done (873/873, 218s warm) | 0d72b612 |
+| 3 bare `::` and written types | done (877/877, 217s warm) | 61ebdf87 |
+| 4a explicit union conversion rules | done (880/880, 232s warm) | cc018a51 |
+| 3b `place ::= L` is `place = place :: L` | done (882/882, 228s warm) | 734392d6 |
+| 4a-ii widening a `Mut` or borrowed union with `::` | done (882/882, 224s warm) | 55e7dd06 |
+| 4b calls dispatched only through `over` | done (884/884, 223s warm) | c504d4f9 |
+| 4c operators, fields, `?.`, `?>` not dispatched | done `797c98d4` | warm nextest 885/885 (221s); aws check green; demo 7 errors |
+| 4d deletion of the dispatch machinery (calls, operators, fields, links) | done `0a90e0dc` | warm nextest 885/885 (229s); 818 generated files byte-identical; aws green |
+| 4e implicit fills, the interpolation-only fill path | done `5c76b07d` | warm nextest 886/886 (183s, orchestrator re-run); aws green |
+| 5 tag declarations and application syntax | done (879/879, 225s warm) | 913e7183 |
+| 6a-i tagged values in the checker's types | done `69db0d3c` | warm nextest 897/897 (236s); 24 generated trees byte-identical; aws green |
+| 6a-ii the erase boundary and unit tags | done `228c0eeb` | warm nextest 909/909 (241s); 24 generated trees byte-identical; aws green |
+| 6b-1 central helpers (`is_proj`/`is_ref`/`effect_claims`/`strip_top_proj`/`remove_quals` see through tags), claim-outside-tag lowering, `types.rs` shapes | done `92793089` | warm nextest 913/913 (230s); 24 trees byte-identical; aws green |
+| 6b-2 shape matches in `check.rs`, `over.rs`, `literal.rs`, `wire.rs`, `ir/build` (may split 2a/2b) | done `048bfa93` | warm nextest 913/913 (228s); examples byte-identical; aws green |
+| 6b-3 borrow checks (`check.rs` borrow code, `linear.rs`, `mut_lends.rs`) | done `3e4d09f9` | warm nextest 921/921 (237s); 24 trees byte-identical; aws green |
+| 6b-4 flow/narrowing, dependent claims, `emitted_arm_ty`, other readers; removes `tag-payload:not-yet`; grep gate | not started | |
 | 6c generics, projection payloads | not started | |
 | 7 overloads and arm inference for tags | not started | |
 | 8 exhaustiveness, `?:`, `over`, homes | not started | |
