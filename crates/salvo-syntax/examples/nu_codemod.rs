@@ -677,10 +677,6 @@ impl Decls {
                         self.prov.insert(q.name.name.clone());
                     }
                 }
-                Item::Tag(t) => {
-                    self.names.insert(t.name.name.clone());
-                    self.phase1.insert(t.name.name.clone());
-                }
                 Item::Effect(e) => {
                     self.names.insert(e.name.name.clone());
                 }
@@ -790,7 +786,6 @@ fn generics_of_items(items: &[Item], out: &mut HashSet<String>) {
                 add(&g.generics, out);
                 g.fns.iter().for_each(|f| add(&f.generics, out));
             }
-            Item::Tag(t) => add(&t.generics, out),
             Item::Refn(r) => add(&r.generics, out),
             Item::Rename(r) => add(&r.generics, out),
             Item::Namespace(n) => generics_of_items(&n.items, out),
@@ -1859,6 +1854,7 @@ fn make_name(arms: &[Arm], cx: &ProgCtx, used: &mut HashSet<String>) -> String {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code)]
 struct SkipRec {
     kind: &'static str,
     area: Area,
@@ -2793,48 +2789,6 @@ fn rewrite_program(kind: RKind, p: &Program, states: &[FileState], uni: &Univers
 }
 
 // ===================================================================================
-// rewrite tags: Phase 1 `tag` declarations to union declarations
-// ===================================================================================
-
-struct TagRemoval {
-    file: usize,
-    start: usize,
-    end: usize,
-    name: String,
-}
-
-fn plan_tags(p: &Program, states: &[FileState], cx: &ProgCtx) -> (DeclPlan, Vec<TagRemoval>, Vec<String>) {
-    let plan = plan_declare(p, states, cx, DeclOpts { allow_phase1: true });
-    // A tag's declaration goes when a declared union of its own file has the tag as an arm, and no
-    // set the program writes with the tag is skipped (that set would lose the tag's meaning).
-    let blocked: HashSet<&String> = plan.skips.iter().filter(|s| !matches!(s.kind, "held" | "subset" | "ambiguous-by-construction")).flat_map(|s| s.tags.iter()).collect();
-    let mut removals = Vec::new();
-    let mut orphans = Vec::new();
-    for (fi, (f, s)) in p.files.iter().zip(states).enumerate() {
-        let FileState::Ok(module) = s else { continue };
-        for item in &module.items {
-            let Item::Tag(t) = item else { continue };
-            let declared = plan.decls.iter().any(|d| d.file == fi && d.tags.contains(&t.name.name));
-            if !declared || blocked.contains(&t.name.name) {
-                let why = if declared { "a skipped set writes it" } else { "no declared union has it as an arm" };
-                orphans.push(format!("{}: tag {} ({why})", file_label(p, f), t.name.name));
-                continue;
-            }
-            // The tag's lines, and the comment lines directly above it.
-            let lines = lines_of(&f.text);
-            let first = lines.iter().position(|&(s, e)| (s..e).contains(&(t.span.start as usize))).unwrap_or(0);
-            let last = lines.iter().position(|&(s, e)| (s..e).contains(&(t.span.end.saturating_sub(1) as usize))).unwrap_or(first);
-            let mut top = first;
-            while top > 0 && f.text[lines[top - 1].0..lines[top - 1].1].trim_start().starts_with("//") && !f.text[lines[top - 1].0..lines[top - 1].1].trim_start().starts_with("//~") {
-                top -= 1;
-            }
-            removals.push(TagRemoval { file: fi, start: lines[top].0, end: lines[last].1, name: t.name.name.clone() });
-        }
-    }
-    (plan, removals, orphans)
-}
-
-// ===================================================================================
 // The edit commands
 // ===================================================================================
 
@@ -2842,7 +2796,6 @@ fn plan_tags(p: &Program, states: &[FileState], cx: &ProgCtx) -> (DeclPlan, Vec<
 enum Cmd {
     Declare,
     Rewrite(RKind),
-    Tags,
 }
 
 impl Cmd {
@@ -2850,14 +2803,12 @@ impl Cmd {
         match self {
             Cmd::Declare => "declare".into(),
             Cmd::Rewrite(k) => k.name().into(),
-            Cmd::Tags => "tags".into(),
         }
     }
 
     fn parse(s: &str) -> Option<Cmd> {
         match s {
             "declare" => Some(Cmd::Declare),
-            "tags" => Some(Cmd::Tags),
             other => RKind::parse(other).map(Cmd::Rewrite),
         }
     }
@@ -2878,7 +2829,6 @@ fn rewrite_caveat(cmd: Cmd) -> &'static str {
         Cmd::Rewrite(RKind::Iter) => "assumes the N16a gate: `emitted(x)` becomes `x`, which is wrong where `x` has an optional type at the call (the outer `None` would be the end); only a written `None` and written optional element types are refused.",
         Cmd::Rewrite(RKind::Throw) => "meant for N10b, where `try` gives a `Result`: `Ok T | Thrown M` to `Result<T, M>`, `thrown(x)` to `Err x`, and `is Thrown` to `is Err` only in a file whose every `Thrown` union moved. Run earlier it changes what a program means.",
         Cmd::Rewrite(RKind::Literal) => "meant for N11b: `other(x)` to the tag application `Other x` (a postfix-expression payload only).",
-        Cmd::Tags => "meant for N3: a Phase 1 `tag` declaration goes when a union declared in its file has the tag as an arm and no skipped set writes it.",
         Cmd::Declare => "",
     }
 }
@@ -2960,53 +2910,6 @@ fn run_cmd(cmd: Cmd, opts: &Opts, uni: &Universe) -> Res<(String, Vec<String>)> 
             }
             report = rewrite_report(cmd, &t, &opts.areas);
         }
-        Cmd::Tags => {
-            let mut totals = Totals::default();
-            let mut orphans = Vec::new();
-            let mut removed = 0;
-            let mut removed_names: Vec<String> = Vec::new();
-            for p in &programs {
-                let states = parse_program(p);
-                *totals.programs.entry(p.area).or_default() += 1;
-                if states.iter().any(|s| matches!(s, FileState::Bad(_))) {
-                    totals.unparsed.push(p.label.clone());
-                    continue;
-                }
-                let cx = ProgCtx::build(uni, p, &states);
-                let (plan, removals, orph) = plan_tags(p, &states, &cx);
-                let (mut local, expected) = declare_edits(p, &plan.decls);
-                let n_removed = removals.len();
-                let names: Vec<String> = removals.iter().map(|r| format!("{}: {}", p.label, r.name)).collect();
-                for r in removals {
-                    local.push(LocalEdit { file: r.file, edit: Edit { start: r.start, end: r.end, text: String::new() } });
-                }
-                if !local.is_empty() {
-                    match finish_program(Cmd::Tags, p, &states, &cx, local, &expected, &containers, &mut edits) {
-                        Ok(()) => {
-                            removed += n_removed;
-                            removed_names.extend(names);
-                            totals.touched.insert(p.label.clone());
-                        }
-                        Err(why) => {
-                            totals.refused.push(why);
-                            continue;
-                        }
-                    }
-                }
-                orphans.extend(orph);
-                totals.decls.extend(plan.decls);
-                totals.skips.extend(plan.skips);
-            }
-            report = declare_report(&totals, &opts.areas);
-            let _ = writeln!(report, "\n== tag declarations removed: {removed}; left in place (used in no declared set) ({}) ==", orphans.len());
-            for o in orphans {
-                let _ = writeln!(report, "{o}");
-            }
-            let _ = writeln!(report, "\n== tag declarations removed ==");
-            for n in removed_names {
-                let _ = writeln!(report, "{n}");
-            }
-        }
     }
     // Self-verify: the edited programs must parse to what the command promises, before anything is written.
     let mut changed: BTreeMap<usize, String> = BTreeMap::new();
@@ -3061,8 +2964,8 @@ fn module_rest(m: &Module) -> String {
 }
 
 /// Whether `after` is `before` with the declarations appended (and, for tags, tag items removed).
-fn verify_declared(before: &Module, after: &Module, removed_tags_ok: bool, expected_new: Option<usize>) -> Result<(), String> {
-    let kept: Vec<&Item> = before.items.iter().filter(|i| !(removed_tags_ok && matches!(i, Item::Tag(t) if !after.items.iter().any(|a| matches!(a, Item::Tag(u) if u.name.name == t.name.name))))).collect();
+fn verify_declared(before: &Module, after: &Module, _removed_tags_ok: bool, expected_new: Option<usize>) -> Result<(), String> {
+    let kept: Vec<&Item> = before.items.iter().collect();
     if after.items.len() < kept.len() {
         return Err("items were removed".into());
     }
@@ -3103,7 +3006,6 @@ fn item_name(i: &Item) -> String {
         Item::Type(t) => t.name.name.clone(),
         Item::Struct(s) => s.name.name.clone(),
         Item::Fn(f) => f.name.name.clone(),
-        Item::Tag(t) => t.name.name.clone(),
         Item::Qualifier(q) => q.name.name.clone(),
         Item::Effect(e) => e.name.name.clone(),
         _ => String::new(),
@@ -3130,7 +3032,6 @@ fn verify_file(cmd: Cmd, cx: &ProgCtx, retag_ok: bool, fb: &PFile, before: &File
     }
     match cmd {
         Cmd::Declare => verify_declared(mb, ma, false, expected_new),
-        Cmd::Tags => verify_declared(mb, ma, true, expected_new),
         Cmd::Rewrite(kind) => {
             let mut rw = Rewriter::with_gate(kind, &fb.text, &cx.own.names, true, retag_ok);
             let mut expected = mb.clone();
@@ -3346,7 +3247,7 @@ fn run() -> Res<()> {
             }
             emit(&report, &opts.report)
         }
-        "declare" | "tags" => {
+        "declare" => {
             let cmd = Cmd::parse(&command).unwrap();
             run_edit(cmd, &args)
         }
@@ -3618,20 +3519,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_stays_while_a_skipped_set_writes_it() {
-        let src = "tag Good<T>\ntag Bad<T>\nfn f(a: Good Int | Bad Str, b: Good Int | Bad Str | None) -> None {}\n";
-        let containers = container(Layout::Whole, Area::Corpus, src);
-        let programs = build_programs(&containers);
-        let u = uni();
-        let states = parse_program(&programs[0]);
-        let cx = ProgCtx::build(&u, &programs[0], &states);
-        let (plan, removals, orphans) = plan_tags(&programs[0], &states, &cx);
-        assert_eq!(plan.decls.len(), 1);
-        assert!(removals.is_empty(), "the `| None` set still writes the tags");
-        assert_eq!(orphans.len(), 2);
-    }
-
-    #[test]
     fn a_generated_name_is_unique_against_the_program_and_std() {
         let src = with_abc("struct AOrB { n: Int }\nfn f(a: A | B) -> None {}\nfn g(a: Number2 | A) -> None {}\n");
         let r = declare(&src);
@@ -3852,25 +3739,6 @@ mod tests {
         assert!(new.contains("let a = Other s\n    let b = Other \"x\"\n    let c = other(s + s)"), "{new}");
         assert_eq!(count(&t, "literal-other"), 2);
         assert_eq!(notes(&t, "literal-complex-arg"), 1);
-    }
-
-    #[test]
-    fn tags_become_union_declarations() {
-        let src = "tag Good<T>\ntag Bad<T>\ntag Lonely<T>\nfn f(a: Good Int | Bad Str) -> None {}\n";
-        let containers = container(Layout::Whole, Area::Corpus, src);
-        let programs = build_programs(&containers);
-        let u = uni();
-        let states = parse_program(&programs[0]);
-        let cx = ProgCtx::build(&u, &programs[0], &states);
-        let (plan, removals, orphans) = plan_tags(&programs[0], &states, &cx);
-        assert_eq!(plan.decls.len(), 1);
-        assert_eq!(plan.decls[0].text, "type GoodOrBad = Good Int | Bad Str");
-        let mut names: Vec<_> = removals.iter().map(|r| r.name.as_str()).collect();
-        names.sort();
-        assert_eq!(names, ["Bad", "Good"]);
-        assert_eq!(orphans.len(), 1);
-        let opts = Opts { root: PathBuf::from("."), areas: vec![Area::Corpus], dry: true, out: None, report: None };
-        let _ = opts;
     }
 
     #[test]

@@ -50,7 +50,6 @@ fn decl_name_span(item: &Item, name: &str) -> Option<Span> {
     let ident = match item {
         Item::Struct(s) => &s.name,
         Item::Qualifier(q) => &q.name,
-        Item::Tag(t) => &t.name,
         Item::Effect(e) => &e.name,
         Item::Handler(h) => &h.name,
         Item::Type(t) => &t.name,

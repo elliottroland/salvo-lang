@@ -59,7 +59,7 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
     // first of all the modifiers, so the lookahead is every word that can
     // start a declaration (including the other contextual ones).
     (
-        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over|tag)\\\\b)",
+        "\\\\bexport(?=\\\\s+(fn|struct|effect|effects|handler|qualifier|type|fns|intrinsic|linear|platform|provenance|actor|iter|send|comptime|noremote|threadsafe|iterable|namespace|over)\\\\b)",
         "keyword.declaration.salvo",
         "the export modifier",
     ),
@@ -143,14 +143,6 @@ const CONTEXTUAL_PATTERNS: &[(&str, &str, &str)] = &[
         "\\\\beffects(?=\\\\s+[A-Z])",
         "keyword.declaration.salvo",
         "the effect-alias grouping",
-    ),
-    // [tag-decl] `tag Good<T>`, `tag Timeout`: a contextual keyword,
-    // recognised before a capitalized name that ends the line or opens its
-    // type parameters, so a field or local named `tag` stays a name.
-    (
-        "\\\\btag(?=\\\\s+[A-Z][A-Za-z0-9_]*\\\\s*(<|$|//))",
-        "keyword.declaration.salvo",
-        "the tag declaration",
     ),
     // [call-over] `over Key = Json | *`: a named part list, recognised
     // before a capitalized name and an `=`, as the parser recognises it;
@@ -720,7 +712,6 @@ mod tests {
             salvo_syntax::parser::REFUSE_FORM,
             salvo_syntax::parser::ALIAS_WORD,
             salvo_syntax::parser::OVER_WORD,
-            salvo_syntax::parser::TAG_WORD,
         ] {
             assert!(
                 CONTEXTUAL_PATTERNS.iter().any(|(regex, _, _)| regex.contains(word)),
@@ -749,7 +740,7 @@ mod tests {
         for word in [
             "fn", "struct", "effect", "effects", "handler", "qualifier", "type", "fns", "intrinsic",
             "linear", "platform", "provenance", "actor", "iter", "send", "comptime",
-            "noremote", "threadsafe", "iterable", "over", "tag",
+            "noremote", "threadsafe", "iterable", "over",
         ] {
             assert!(
                 regex.contains(word),

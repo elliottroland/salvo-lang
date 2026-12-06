@@ -1738,11 +1738,6 @@ fn prefix_item_name(
             q.exported = q.exported || force_export;
             Some(Item::Qualifier(q))
         }
-        Item::Tag(mut t) => {
-            t.name.name = under(&t.name.name);
-            t.exported = t.exported || force_export;
-            Some(Item::Tag(t))
-        }
         Item::Effect(mut e) => {
             e.name.name = under(&e.name.name);
             e.exported = e.exported || force_export;

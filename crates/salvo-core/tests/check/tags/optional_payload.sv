@@ -1,25 +1,25 @@
-// [tag-payload] A tag over an optional payload, beside `None`: the union is an
+// [union-tag-payload] A tag over an optional payload, beside `None`: the union is an
 // optional whose value arm is optional too, which no run-time form keeps
 // apart (`Good None` and `None` would both be `null` on the JVM).
 
 //--- an_optional_payload_beside_none_is_refused
-tag Good<T>
+type Verdict<T> = Good T
 
-//~ error[tag-payload:nested-optional]
+//~ error[union-tag-payload:nested-optional]
 fn f(r: Good (Int?) | None) -> Str {
     return "x"
 }
 
 //--- an_optional_payload_inside_an_optional_is_refused
-tag Good<T>
+type Verdict<T> = Good T
 
-//~ error[tag-payload:nested-optional]
+//~ error[union-tag-payload:nested-optional]
 fn f(r: (Good (Int?))?) -> Str {
     return "x"
 }
 
 //--- an_optional_payload_among_several_arms_is_fine
-tag Good<T>
+type Verdict<T> = Good T
 
 fn f(r: Good (Int?) | Str | None) -> Str {
     return "x"
@@ -37,7 +37,7 @@ type IntOrStr = Int | Str
 
 //--- a_none_payload_beside_none_is_fine
 // `Good None` holds the unit, not an absent value.
-tag Good<T>
+type Verdict<T> = Good T
 
 fn f(r: Good None | None) -> Str {
     return "x"
@@ -47,7 +47,7 @@ fn f(r: Good None | None) -> Str {
 // Generic code may hold a `T` as a `T?` anywhere (a signature, a body, a
 // struct it builds), so a type variable is never a tag over an optional
 // payload yet.
-tag Good<T>
+type Verdict<T> = Good T
 
 struct Box<T> { v: T? }
 struct Inner<T> { x: T? }
@@ -60,24 +60,24 @@ fn whole<T>(x: T) -> Bool {
     return y is None
 }
 
-//~ error[tag-payload:nested-optional-generic]
+//~ error[union-tag-payload:nested-optional-generic]
 fn takes(xs: List<Good (Int?)>) -> Int { return 1 }
 
 fn main() -> None {
     let n: Int? = None
     let g = Good n
-    //~ error[tag-payload:nested-optional-generic]
+    //~ error[union-tag-payload:nested-optional-generic]
     let _a = absent(g)
-    //~ error[tag-payload:nested-optional-generic]
+    //~ error[union-tag-payload:nested-optional-generic]
     let _b = Box { v: g }
-    //~ error[tag-payload:nested-optional-generic]
+    //~ error[union-tag-payload:nested-optional-generic]
     let _c = whole(g)
-    //~ error[tag-payload:nested-optional-generic]
+    //~ error[union-tag-payload:nested-optional-generic]
     let _d = Outer { v: Inner { x: g } }
 }
 
 //--- a_type_variable_bound_to_a_plain_payload_is_fine
-tag Good<T>
+type Verdict<T> = Good T
 
 struct Box<T> { v: T? }
 

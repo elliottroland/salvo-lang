@@ -1,12 +1,12 @@
-// [tag-application] `Good x` applies a tag to the next postfix expression:
+// [union-tag-apply] `Good x` applies a tag to the next postfix expression:
 // `Good f(x)` tags the call, `Good x.y` the field read, and `Good x + 1` is
 // `(Good x) + 1` (the trees are `tags.sv`'s parser snapshot). The checker
-// types each application [tag-type].
+// types each application [union-tag-type].
 
 //--- applications_are_typed
-tag Good<T>
-tag Bad<E>
-tag Timeout
+type GoodOf<T> = Good T
+type BadOf<E> = Bad E
+type Stops = Timeout | Expired
 
 struct P {
     y: Int
@@ -38,16 +38,16 @@ fn main() -> None {
 //--- a_run_that_is_not_one_payload
 // A type-named call and a qualified struct literal after a tag: bracket the
 // payload.
-tag Good<T>
+type Verdict<T> = Good T
 
 struct P {
     y: Int
 }
 
 fn main() -> None {
-    //~ error[tag-application:joined]
+    //~ error[union-tag-apply:joined]
     let _h = Good List(1, 2)
-    //~ error[tag-application:joined]
+    //~ error[union-tag-apply:joined]
     let _i = Good P { y: 3 }
     let _j = Good(List(1, 2))
     let _k = Good(P { y: 3 })
@@ -56,13 +56,13 @@ fn main() -> None {
 //--- a_name_that_is_no_tag
 fn main() -> None {
     let x = 1
-    //~ error[tag-application:not-a-tag]
+    //~ error[union-tag-apply:not-a-tag]
     let _m = Mut x
 }
 
 //--- juxtaposition_is_no_call
 // `f Good x` is not `f(Good x)`: a name, then an application on its line.
-tag Good<T>
+type Verdict<T> = Good T
 
 fn f(x: Int) -> Int { return x }
 

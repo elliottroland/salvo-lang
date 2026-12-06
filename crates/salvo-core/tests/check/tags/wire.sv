@@ -1,10 +1,9 @@
-// [tag-type] [net-noremote] A tag travels as its payload, so a message with a
+// [union-tag-type] [net-noremote] A tag travels as its payload, so a message with a
 // tag over a `noremote` payload keeps the payload's blocker at the crossing
 // site.
 import std.net
 
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 noremote struct Canvas { n: Int }
 

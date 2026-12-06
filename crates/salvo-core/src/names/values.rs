@@ -321,7 +321,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 self.block(&t.body);
                 self.pop();
             }
-            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) | Item::Tag(_) => {}
+            Item::Import(_) | Item::Refn(_) | Item::Rename(_) | Item::EffectAlias(_) | Item::OverParts(_) => {}
         }
     }
 
@@ -872,7 +872,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                     self.ref_values(r);
                 }
             }
-            // [tag-application] The tag is a value-position name, as the
+            // [union-tag-apply] The tag is a value-position name, as the
             // callee of `Good(x)` is.
             Expr::Tag { tag, payload, .. } => {
                 self.name(tag, ValueRole::Bare);

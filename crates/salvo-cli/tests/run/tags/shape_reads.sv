@@ -1,10 +1,9 @@
-// [tag-transparent] A reader of a value's shape sees through its tags: a
+// [union-unwrap] A reader of a value's shape sees through its tags: a
 // subscript, a tuple index or pattern, a struct pattern, a call through a
 // tagged fn value, and an operand's numeric class are the payload's.
 
 //--- shape_readers_see_through_tags
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 struct P {
     name: Str,

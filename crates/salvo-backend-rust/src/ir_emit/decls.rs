@@ -96,7 +96,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         match t {
             Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
-            // [tag-type] The IR erases tags before a backend sees a type; a
+            // [union-tag-type] The IR erases tags before a backend sees a type; a
             // lone tag is its payload.
             Ty::Tagged { payload, .. } => self.ty(payload),
             Ty::ValueRef { .. } | Ty::Const(_) => String::new(),

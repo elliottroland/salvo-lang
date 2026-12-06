@@ -1,12 +1,10 @@
-// [tag-decl] [tag-application] Tag declarations, and tag applications as
-// expressions. `tag` is a word only at the start of a declaration, before a
-// name: a field, a local and a fn called `tag` keep the name.
+// [union-decl] [union-tag-apply] The tags a union declares, and tag applications as
+// expressions. `tag` is no word of the language: a field, a local and a fn called
+// `tag` keep the name.
 
-// A tag with a payload.
-tag Good<T>
-export tag Bad<E>
-// A tag with none.
-tag Timeout
+// Tags with a payload, and with none.
+type Verdict<T> = Good T | Bad T
+type Stops = Timeout | Expired
 
 struct Event {
     tag: Str

@@ -1,10 +1,10 @@
 // The named-union syntax the checker does not build yet (NAMED_UNIONS_BUILD.md,
 // package N1; N2b accepts the declarations): each form parses, and each is
 // refused by a transitional id that the package owning the form removes ([union-decl] [union-row]
-// [literal-qualified] [tag-leading-dot]).
+// [literal-qualified]).
 
 //--- a_marked_arm_declares_and_its_use_waits
-// [union-decl] The declaration is accepted (N2b); a use of it waits for N3.
+// [union-decl] The declaration is accepted (N2b); a use of it waits for N7b.
 type Outcome<T, E> = Ok T | ?Err E
 
 //~ error[union-decl:not-yet]
@@ -47,13 +47,6 @@ fn tell(m: Method."GET") -> Int {
 fn make() -> Int {
     //~ error[literal-qualified:not-yet]
     let _m = Method."GET"
-    return 1
-}
-
-//--- a_leading_dot_tag_is_not_built
-fn ok() -> Int {
-    //~ error[tag-leading-dot:not-yet]
-    let _t = .Ok 3
     return 1
 }
 

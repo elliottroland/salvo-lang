@@ -173,7 +173,6 @@ impl ParseShadow {
                 Item::Handler(h) => &h.name.name,
                 Item::Type(t) => &t.name.name,
                 Item::Qualifier(q) => &q.name.name,
-                Item::Tag(t) => &t.name.name,
                 _ => return None,
             };
             Some(name.rsplit('.').next().unwrap_or(name).to_string())

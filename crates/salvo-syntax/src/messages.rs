@@ -2331,13 +2331,6 @@ messages! {
         "the part list `{name}` has the name of {other}: a part list shares the names of types \
          and effects, so rename one of them (or import it with `as`)"
     );
-    /// [tag-decl] A tag with the name of a type, qualifier or effect visible
-    /// beside it, or such a declaration beside a tag (`what` is the one
-    /// reported, `other` says which and whose).
-    tag_decl_clash = "tag-decl:clash" (what: &str, name: &str, other: &str) => format!(
-        "the {what} `{name}` has the name of {other}: a tag shares the names of types, qualifiers \
-         and effects, so rename one of them"
-    );
     /// An imported name that conflicts with a declaration (`existing` `None`) or another import.
     mod_collision_import_conflict = "mod-collision:import-conflict" (kind: &str, name: &str, module: &dyn std::fmt::Display, existing: Option<&dyn std::fmt::Display>) => format!(
         "{kind} `{name}` (imported from `{module}`) conflicts with {}; rename it with `as`",
@@ -5577,31 +5570,31 @@ messages! {
     qual_retype_no_expected = "qual-retype:no-expected" () =>
         "nothing here says which type `::` converts to: write the type (`x :: Int | Str`), or \
          use the bare `x ::` where a type is expected (an argument, a typed `let`, a return)";
-    /// [tag-application] A tag with a payload written with none, as a value
+    /// [union-tag-apply] A tag with a payload written with none, as a value
     /// (`Good`) or as a type (`fn f(x: Good)`).
-    tag_application_payload_missing = "tag-application:payload-missing" (tag: &str) => format!(
+    union_tag_apply_payload_missing = "union-tag-apply:payload-missing" (tag: &str) => format!(
         "`{tag}` is a tag that carries a payload: write the value it tags (`{tag} x`) or, in a \
          type, the type it tags (`{tag} Int`)"
     );
-    /// [tag-application] A payload given to a tag that declares none
+    /// [union-tag-apply] A payload given to a tag that declares none
     /// (`Timeout 3`, `Timeout Int`).
-    tag_application_no_payload = "tag-application:no-payload" (tag: &str) => format!(
-        "`{tag}` is declared with no payload (`tag {tag}`), so nothing follows it: write `{tag}` alone"
+    union_tag_apply_no_payload = "union-tag-apply:no-payload" (tag: &str) => format!(
+        "`{tag}` is declared with no payload, so nothing follows it: write `{tag}` alone"
     );
-    /// [tag-application] The call form of an application with other than
+    /// [union-tag-apply] The call form of an application with other than
     /// one positional argument (`Good(a, b)`, `Good(x: 1)`).
-    tag_application_one_payload = "tag-application:one-payload" (tag: &str) => format!(
+    union_tag_apply_one_payload = "union-tag-apply:one-payload" (tag: &str) => format!(
         "`{tag}(..)` applies the tag to one value: write `{tag}(x)` or `{tag} x`"
     );
-    /// [tag-application] A type-named call or struct literal that begins with
+    /// [union-tag-apply] A type-named call or struct literal that begins with
     /// a tag (`Good List(1, 2)`, `Good P { .. }`).
-    tag_application_joined = "tag-application:joined" (tag: &str) => format!(
+    union_tag_apply_joined = "union-tag-apply:joined" (tag: &str) => format!(
         "`{tag}` is a tag, and a tag takes the value written after it as its payload: bracket \
          the payload (`{tag}(List(1, 2))`) so it is read as one"
     );
-    /// [tag-application] Type arguments or a value block after a tag's name
+    /// [union-tag-apply] Type arguments or a value block after a tag's name
     /// (`Good<Int> List`).
-    tag_application_arguments = "tag-application:arguments" (tag: &str) => format!(
+    union_tag_apply_arguments = "union-tag-apply:arguments" (tag: &str) => format!(
         "`{tag}` takes no type arguments: its payload is the type written after it (`{tag} Int`)"
     );
     /// [union-decl] A `?`-marked arm outside a type declaration's union
@@ -5635,6 +5628,11 @@ messages! {
     union_decl_ambiguous_qualified = "union-decl:ambiguous-qualified" (written: &str, tag: &str) => format!(
         "`{written}` names the arm `{tag}` of this union and also another declaration: rename one of them"
     );
+    /// [union-decl] A tag whose name another module of the program declares as a
+    /// type or a qualifier.
+    union_decl_tag_taken = "union-decl:tag-taken" (tag: &str) => format!(
+        "the tag `{tag}` has the name of a type or qualifier another module declares: a tag is told apart by its name, so choose another"
+    );
     /// [union-tag-scope] A bare tag that two unions in scope declare.
     union_tag_scope_ambiguous = "union-tag-scope:ambiguous" (tag: &str, unions: &str) => format!(
         "`{tag}` is a tag of several unions in scope ({unions}): write it with its union (`Union.{tag}`)"
@@ -5658,42 +5656,38 @@ messages! {
     literal_qualified_not_yet = "literal-qualified:not-yet" (written: &str) => format!(
         "`{written}`, a literal named through its union, is not supported yet"
     );
-    /// [tag-leading-dot] `.Ok 3`, until tags resolve against the expected type.
-    tag_leading_dot_not_yet = "tag-leading-dot:not-yet" (tag: &str) => format!(
-        "`.{tag}`, a tag resolved against the expected type, is not supported yet"
+    /// [union-tag-apply] A tag of a generic union applied where nothing fixes
+    /// the union's other arguments (`let r = Ok 3`).
+    union_tag_apply_no_expected = "union-tag-apply:no-expected" (tag: &str, union: &str) => format!(
+        "`{tag} ..` leaves the other arguments of `{union}` open and nothing here says which type is expected: \
+         write the type (`let r: {union}<..> = {tag} ..`)"
     );
-    /// [tag-payload] A tag over a `Mut`, borrowed or linear payload.
-    tag_payload_not_yet = "tag-payload:not-yet" (tag: &str, what: &str) => format!(
+    /// [union-tag-payload] A tag over a `Mut`, borrowed or linear payload.
+    union_tag_payload_not_yet = "union-tag-payload:not-yet" (tag: &str, what: &str) => format!(
         "`{tag}` cannot tag {what} yet: a tag's payload cannot carry `Mut`, a borrow, `once`, an \
          effect, a claim about a place or a linear value"
     );
-    /// [tag-payload] `Good (Int?) | None`: an optional whose one value arm is a
+    /// [union-tag-payload] `Good (Int?) | None`: an optional whose one value arm is a
     /// tag over an optional payload.
-    tag_payload_nested_optional = "tag-payload:nested-optional" (tag: &str, arm: &dyn std::fmt::Display) => format!(
+    union_tag_payload_nested_optional = "union-tag-payload:nested-optional" (tag: &str, arm: &dyn std::fmt::Display) => format!(
         "`{arm} | None` is an optional of an optional: `{tag}` over a payload that may be `None` cannot be told from the absent value at run time; \
          add a second arm, or make the payload non-optional"
     );
-    /// [tag-payload] A type variable bound to a tag over an optional payload.
-    tag_payload_nested_optional_generic = "tag-payload:nested-optional-generic" (var: &str, ty: &dyn std::fmt::Display) => format!(
+    /// [union-tag-payload] A type variable bound to a tag over an optional payload.
+    union_tag_payload_nested_optional_generic = "union-tag-payload:nested-optional-generic" (var: &str, ty: &dyn std::fmt::Display) => format!(
         "`{var}` would be `{ty}`, a tag over a payload that may be `None`: generic code may hold a `{var}` as an optional, which \
          could not be told from the absent value, so a type variable cannot be one yet; pass a value whose payload is not optional"
     );
-    /// [tag-payload] A union re-wrapped where a tagged arm's payload would
+    /// [union-tag-payload] A union re-wrapped where a tagged arm's payload would
     /// change on the way.
-    tag_payload_nested_conversion = "tag-payload:nested-conversion" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+    union_tag_payload_nested_conversion = "union-tag-payload:nested-conversion" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "the arm `{from}` would enter `{to}`, which needs its payload converted inside the union, \
          and that cannot be done yet: narrow the value to the arm first (`if u is ...`)"
     );
-    /// [tag-test] An `is` check on a tagged value whose payload is a union.
-    tag_test_payload_union = "tag-test:payload-union" (ty: &dyn std::fmt::Display) => format!(
+    /// [union-tag-test] An `is` check on a tagged value whose payload is a union.
+    union_tag_test_payload_union = "union-tag-test:payload-union" (ty: &dyn std::fmt::Display) => format!(
         "`{ty}` is one tagged value whose payload is a union, and testing an arm of a payload inside its tag cannot be done yet: \
          test the tag (`is` followed by the tag's name) or pass the value to a function over the payload union"
-    );
-    /// [tag-decl] A tag named like a qualifier of another module, or a
-    /// payload-less one named like a type of another module.
-    tag_decl_taken = "tag-decl:taken" (tag: &str) => format!(
-        "`tag {tag}` has the name of a type or qualifier another module declares: a tag is told apart by its name alone for now, \
-         and one with no payload is a type of its own name at run time, so choose another name"
     );
     /// [tag-unit] A struct literal written with a tag's name.
     tag_unit_not_a_struct = "tag-unit:not-a-struct" (tag: &str, has_payload: bool) => if has_payload {
@@ -5701,16 +5695,6 @@ messages! {
     } else {
         format!("`{tag}` is a tag with no payload, not a struct: the value is written `{tag}`, with no braces")
     };
-    /// [tag-decl] A tag with more than one type parameter.
-    tag_decl_params = "tag-decl:params" (tag: &str) => format!(
-        "`tag {tag}` declares several type parameters, but a tag has one payload: declare at \
-         most one (`tag {tag}<T>`)"
-    );
-    /// [tag-decl] A tag declared inside a `namespace`.
-    tag_decl_namespace = "tag-decl:namespace" (tag: &str) => format!(
-        "`tag {tag}` is declared inside a namespace: a tag is written before its payload, which \
-         has no spelling for a namespaced name; declare it at the top of the file"
-    );
     /// [type-union] One tag over two payload types in one union.
     type_union_tag_payload_conflict = "type-union:tag-payload-conflict" (tag: &str, first: &dyn std::fmt::Display, second: &dyn std::fmt::Display) => format!(
         "a union holds one payload type per tag, but `{tag}` is over `{first}` and `{second}` \
@@ -5721,15 +5705,10 @@ messages! {
         "`{tag}` is a tag, not a claim: `::` cannot drop or keep it (a tagged value is already \
          its payload where one is wanted)"
     );
-    /// [tag-application] A name written before a value as a tag is
-    /// applied (`Mut x`) that no `tag` declaration in scope has.
-    tag_application_not_a_tag = "tag-application:not-a-tag" (name: &str) => format!(
+    /// [union-tag-apply] A name written before a value as a tag is
+    /// applied (`Mut x`) that no union in scope declares.
+    union_tag_apply_not_a_tag = "union-tag-apply:not-a-tag" (name: &str) => format!(
         "`{name}` is not a tag, so it cannot be applied to the value after it"
-    );
-    /// [tag-decl] A tag name declared by two modules.
-    tag_decl_duplicate = "tag-decl:duplicate" (tag: &str) => format!(
-        "`tag {tag}` is declared in another module too: tags are told apart by name alone for \
-         now, so a program declares each name once"
     );
     /// A re-typing to a bare type variable.
     qual_retype_type_variable_target = "qual-retype:type-variable-target" (to: &dyn std::fmt::Display) => format!(

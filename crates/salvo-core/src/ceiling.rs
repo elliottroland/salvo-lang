@@ -55,6 +55,10 @@ pub struct ArmSrc<'p> {
     pub auto_tagged: bool,
     /// The arm is a bare name no type answers to: a payload-less tag.
     pub unit: bool,
+    /// The tag is declared here as a tag of its own: a written tag no qualifier
+    /// answers to, or a payload-less one. A provenance qualifier leading an arm
+    /// of a new-style declaration is a tag of the table but no declared one.
+    pub declared: bool,
     /// The payload's type text with claims erased (empty for a unit arm).
     pub erased: String,
     /// The payload as written, after a written tag (`None` for a unit arm).
@@ -135,18 +139,99 @@ enum Lead {
 }
 
 fn lead_of(q: &TypeRef, scope: &ModuleScope<'_>) -> Lead {
+    lead_by(q, |n| scope.qualifiers.get(n).map(|decls| decls.iter().all(|d| d.subject == QualSubject::Provenance)))
+}
+
+/// [`lead_of`] over any answer to "is `n` a qualifier, and a provenance-only one".
+fn lead_by(q: &TypeRef, qualifier: impl Fn(&str) -> Option<bool>) -> Lead {
     let n = q.name.name.as_str();
     if !q.args.is_empty() || !q.value_args.is_empty() || !q.from.is_empty() || q.at.is_some() || q.binder || n.contains('.') {
         return Lead::Known;
     }
-    if BUILTIN_QUALIFIERS.contains(&n) || scope.tags.contains_key(n) {
+    if BUILTIN_QUALIFIERS.contains(&n) {
         return Lead::Known;
     }
-    match scope.qualifiers.get(n) {
-        Some(decls) if decls.iter().all(|d| d.subject == QualSubject::Provenance) => Lead::Provenance,
-        Some(_) => Lead::Known,
+    match qualifier(n) {
+        Some(true) => Lead::Provenance,
+        Some(false) => Lead::Known,
         None => Lead::Fresh,
     }
+}
+
+/// A tag a union declaration declares as its own [union-decl], read from the
+/// program's names alone (no module scope): what the symbol tables hold.
+pub struct TagSym<'p> {
+    pub name: &'p salvo_syntax::ast::Ident,
+    /// A payload-less tag: a unit struct at the IR boundary [tag-unit].
+    pub unit: bool,
+    pub decl: &'p TypeDecl,
+    pub module: &'p ModulePath,
+}
+
+/// Every declared tag of every union declaration of `program`: a written tag
+/// no qualifier of the program answers to, and a bare name no type of the
+/// program answers to [union-decl].
+pub fn declared_tags<'p>(program: &'p Program) -> Vec<TagSym<'p>> {
+    let mut types: HashSet<&str> = HashSet::new();
+    let mut qualifiers: HashMap<&str, bool> = HashMap::new();
+    for unit in program.units() {
+        for item in &unit.ast.items {
+            match item {
+                Item::Struct(s) => {
+                    types.insert(&s.name.name);
+                }
+                Item::Effect(e) => {
+                    types.insert(&e.name.name);
+                }
+                Item::Handler(h) => {
+                    types.insert(&h.name.name);
+                }
+                Item::Type(t) => {
+                    types.insert(&t.name.name);
+                }
+                Item::Qualifier(q) => {
+                    let only = qualifiers.entry(&q.name.name).or_insert(true);
+                    *only &= q.subject == QualSubject::Provenance;
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for unit in program.units() {
+        for item in &unit.ast.items {
+            let Item::Type(t) = item else { continue };
+            let Some(alias) = t.alias.as_ref() else { continue };
+            let lead = |q: &TypeRef| lead_by(q, |n| qualifiers.get(n).copied());
+            let single = |ty: &Type| matches!(split_lead(marked(ty).0).0, Some(q) if matches!(lead(q), Lead::Fresh));
+            let nodes: Vec<&'p Type> = match alias {
+                Type::Union { arms, .. } => arms.iter().collect(),
+                Type::Marked { .. } => vec![alias],
+                other if single(other) || t.row.is_some() && split_lead(other).0.is_some() => vec![alias],
+                _ => continue,
+            };
+            let params: Vec<&str> = t.generics.iter().map(|g| g.name.as_str()).collect();
+            for node in nodes {
+                let (inner, _) = marked(node);
+                let (lead_q, _) = split_lead(inner);
+                match lead_q {
+                    Some(q) if matches!(lead(q), Lead::Fresh) => out.push(TagSym { name: &q.name, unit: false, decl: t, module: &unit.file.module }),
+                    Some(_) => {}
+                    None => {
+                        if let Type::Named { base, .. } = inner {
+                            let n = base.name.name.as_str();
+                            let bare = base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty() && !n.contains('.');
+                            let is_type = matches!(n, "None" | "Never" | "Any" | "Eff") || crate::types::BASIC_TYPES.contains(&n) || params.contains(&n) || types.contains(n);
+                            if bare && !is_type {
+                                out.push(TagSym { name: &base.name, unit: true, decl: t, module: &unit.file.module });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Whether `name` is a type where `scope` is.
@@ -365,14 +450,13 @@ fn build_arms<'p>(
                 Lead::Fresh => (Some(q.name.name.clone()), true),
                 // A provenance name is a claim in an old declaration; its tag for lookups.
                 Lead::Provenance => (Some(q.name.name.clone()), false),
-                Lead::Known if scope.tags.contains_key(q.name.name.as_str()) => (Some(q.name.name.clone()), false),
                 Lead::Known => (None, false),
             },
             None => (None, false),
         };
         let unit = lead.is_none()
             && matches!(inner, Type::Named { base, .. } if base.args.is_empty() && base.value_args.is_empty() && base.from.is_empty() && !base.name.name.contains('.')
-                && !type_in_scope(&base.name.name, scope, params) && !scope.tags.contains_key(base.name.name.as_str()));
+                && !type_in_scope(&base.name.name, scope, params));
         let payload = if written.is_some() { payload } else { inner.clone() };
         raws.push(Raw { ty: node, marked: is_marked, written, unit, fresh, payload });
     }
@@ -393,7 +477,7 @@ fn build_arms<'p>(
         let payload_ty = if r.unit { Ty::unit_payload() } else { crate::wire::approx_ty(&r.payload, subst, symbols).unwrap_or(Ty::Unknown) };
         let erased = if r.unit { String::new() } else { type_text(&bare(&r.payload)) };
         let payload = (!r.unit).then(|| r.payload.clone());
-        arms.push(ArmSrc { ty: r.ty, tag, marked: r.marked, auto_tagged: auto, unit: r.unit, erased, payload, span: r.ty.span() });
+        arms.push(ArmSrc { ty: r.ty, tag, marked: r.marked, auto_tagged: auto, unit: r.unit, declared: r.unit || r.fresh, erased, payload, span: r.ty.span() });
         payloads.push(payload_ty);
     }
     Built { arms, payloads, new_style }
@@ -500,37 +584,69 @@ impl<'p> UnionTable<'p> {
     /// [union-tag-scope]. `expected` is the key of the union the position
     /// expects, which picks among several and wins over a type of the name.
     pub fn resolve_tag(&self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str, expected: Option<&str>) -> TagLookup {
+        match self.lookup(scope, writer, name, expected, None, false) {
+            Looked::Hit(hit) => TagLookup::Union { union: hit.visible, arm: hit.arm, qualified: hit.qualified },
+            Looked::Ambiguous(names) => TagLookup::Ambiguous(names.into_iter().map(|(n, _)| n).collect()),
+            Looked::Type => TagLookup::Type,
+            Looked::Unknown => TagLookup::Unknown,
+        }
+    }
+
+    /// The **declared** tag `name` names in `scope`: a tag a union declares as
+    /// its own (a written tag no qualifier answers to, a payload-less one), the
+    /// tags of Phase 1's `tag` item kept as the unions' [union-tag-apply].
+    ///
+    /// `fits` says whether a union holds the type the position expects: among several
+    /// unions that declare `name`, the one it alone accepts is meant.
+    pub fn declared_tag<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str, fits: Option<&dyn Fn(&Declared<'p>) -> bool>) -> Looked<'a, 'p> {
+        self.lookup(scope, writer, name, None, fits, true)
+    }
+
+    /// Any arm of a union under the tag `name` (a declared one or not), qualified
+    /// (`Number.Int`) or bare.
+    pub fn any_tag<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str) -> Looked<'a, 'p> {
+        self.lookup(scope, writer, name, None, None, false)
+    }
+
+    fn lookup<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str, expected: Option<&str>, fits: Option<&dyn Fn(&Declared<'p>) -> bool>, declared_only: bool) -> Looked<'a, 'p> {
         // An old-style declaration's arms are claims until every declaration is checked.
         let mut visible = self.visible(scope, writer);
         visible.retain(|(_, d)| d.new_style);
+        let arm_of = |d: &Declared<'p>, tag: &str| d.arms.iter().position(|a| a.tag == tag && (!declared_only || a.declared));
         if let Some((union, tag)) = name.rsplit_once('.') {
             for (vis, d) in &visible {
                 if vis == union {
-                    if let Some(arm) = d.arms.iter().position(|a| a.tag == tag) {
-                        return TagLookup::Union { union: vis.clone(), arm, qualified: true };
+                    if let Some(arm) = arm_of(d, tag) {
+                        return Looked::Hit(TagHit { declared: d, arm, visible: vis.clone(), qualified: true });
                     }
                 }
             }
-            return TagLookup::Unknown;
+            return Looked::Unknown;
         }
-        let mut found: Vec<(&String, &Declared<'p>, usize)> =
-            visible.iter().filter_map(|(vis, d)| d.arms.iter().position(|a| a.tag == name).map(|arm| (vis, *d, arm))).collect();
+        let mut found: Vec<(&String, &'a Declared<'p>, usize)> =
+            visible.iter().filter_map(|(vis, d)| arm_of(d, name).map(|arm| (vis, *d, arm))).collect();
         // [union-tag-scope] A user declaration of a prelude name shadows it in its module.
         if found.iter().any(|(_, d, _)| d.module == *writer.module) {
             found.retain(|(_, d, _)| d.module == *writer.module || !d.module.is_std_core());
         }
         if let Some(key) = expected {
-            if let Some((vis, _, arm)) = found.iter().find(|(_, d, _)| crate::typekey::plain(d.key) == crate::typekey::plain(key)) {
-                return TagLookup::Union { union: (*vis).clone(), arm: *arm, qualified: false };
+            if let Some((vis, d, arm)) = found.iter().find(|(_, d, _)| crate::typekey::plain(d.key) == crate::typekey::plain(key)) {
+                return Looked::Hit(TagHit { declared: d, arm: *arm, visible: (*vis).clone(), qualified: false });
+            }
+        }
+        if let (Some(fits), true) = (fits, found.len() > 1) {
+            let holders: Vec<_> = found.iter().filter(|(_, d, _)| fits(d)).collect();
+            if let [(vis, d, arm)] = holders.as_slice() {
+                return Looked::Hit(TagHit { declared: d, arm: *arm, visible: (*vis).clone(), qualified: false });
             }
         }
         if type_in_scope(name, scope, &[]) {
-            return TagLookup::Type;
+            return Looked::Type;
         }
         match found.len() {
-            0 => TagLookup::Unknown,
-            1 => TagLookup::Union { union: found[0].0.clone(), arm: found[0].2, qualified: false },
-            _ => TagLookup::Ambiguous(found.iter().map(|(v, _, _)| (*v).clone()).collect()),
+            0 => Looked::Unknown,
+            1 => Looked::Hit(TagHit { declared: found[0].1, arm: found[0].2, visible: found[0].0.clone(), qualified: false }),
+            _ => Looked::Ambiguous(found.iter().map(|(v, d, arm)| ((*v).clone(), d.arms[*arm].unit)).collect()),
         }
     }
 
@@ -545,7 +661,7 @@ impl<'p> UnionTable<'p> {
             if let Some((u, t)) = q.name.name.rsplit_once('.').filter(|(u, _)| is_union(u)) {
                 return WrittenArm { none: false, qualifier: Some(u.to_string()), tag: Some(t.to_string()), erased: type_text(&bare(&payload_of(inner))), name: None };
             }
-            if matches!(lead_of(q, scope), Lead::Fresh | Lead::Provenance) || scope.tags.contains_key(q.name.name.as_str()) {
+            if matches!(lead_of(q, scope), Lead::Fresh | Lead::Provenance) {
                 return WrittenArm { none: false, qualifier: None, tag: Some(q.name.name.clone()), erased: type_text(&bare(&payload_of(inner))), name: None };
             }
         }
@@ -618,6 +734,36 @@ impl<'p> UnionTable<'p> {
         }
         Some(Held::By(found))
     }
+}
+
+/// A tag found in a declared union.
+pub struct TagHit<'a, 'p> {
+    pub declared: &'a Declared<'p>,
+    pub arm: usize,
+    /// The name the union is visible under.
+    pub visible: String,
+    pub qualified: bool,
+}
+
+impl<'a, 'p> TagHit<'a, 'p> {
+    pub fn arm(&self) -> &'a ArmSrc<'p> {
+        &self.declared.arms[self.arm]
+    }
+
+    /// Whether the tag carries a payload.
+    pub fn has_payload(&self) -> bool {
+        !self.arm().unit
+    }
+}
+
+/// The answer of a tag lookup that keeps the arm.
+pub enum Looked<'a, 'p> {
+    Hit(TagHit<'a, 'p>),
+    /// Several unions declare it; each one's visible name, and whether its arm is payload-less.
+    Ambiguous(Vec<(String, bool)>),
+    /// The name is a type here, and the expected type is not the union.
+    Type,
+    Unknown,
 }
 
 /// Which declared unions hold a written set.

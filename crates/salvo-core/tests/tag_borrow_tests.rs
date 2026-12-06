@@ -1,6 +1,6 @@
 //! [tag-claims] The linear and written-type readers see through tags, as the
 //! checker's do. A tag over a linear, `Mut` or borrowed payload is
-//! `tag-payload:not-yet`, so no program shows these yet: they are asserted on
+//! `union-tag-payload:not-yet`, so no program shows these yet: they are asserted on
 //! the types and the written types a program would give them. Package 6b-4,
 //! which removes the refusal, turns each into a check-data case in
 //! `tests/check/tags/`.
@@ -18,7 +18,7 @@ fn written(src: &str) -> salvo_syntax::ast::Type {
 fn a_tagged_linear_value_owes_its_discharge() {
     let program = salvo_testkit::front::clean_program(
         "kt",
-        &[("main.sv", "tag Good<T>\ntag Bad<T>\nlinear struct Handle {\n    id: Int\n}\nfn close(h: Handle) [] -> None => !h { }\n")],
+        &[("main.sv", "type Verdict<T> = Good T | Bad T\nlinear struct Handle {\n    id: Int\n}\nfn close(h: Handle) [] -> None => !h { }\n")],
     );
     let symbols = Symbols::collect(&program);
     let own = HashSet::new();

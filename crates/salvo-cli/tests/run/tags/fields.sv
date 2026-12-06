@@ -1,10 +1,9 @@
-// [tag-erasure] [tag-type] Tags in a struct field's type and in an actor's
+// [tag-erasure] [union-tag-type] Tags in a struct field's type and in an actor's
 // messages: the field and the message are written types the IR approximates,
 // so they erase as the checker's types do.
 
 //--- a_struct_field_holds_two_nested_tag_arms
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 struct Holder {
     r: Good (Bad Int) | Bad (Good Int)
@@ -29,8 +28,7 @@ fn main() [use] -> None {
 //= bad
 
 //--- a_message_holds_two_tags_over_one_payload
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 actor effect Sink {
     send fn put(r: Good Int | Bad Int) => !r
@@ -71,7 +69,6 @@ fn main() [spawn, use] {
 //= sum 212
 
 //--- a_payload_less_tag_in_a_field
-tag Timeout
 
 struct Outcome {
     r: Timeout | Int

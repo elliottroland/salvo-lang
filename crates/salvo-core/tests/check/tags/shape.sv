@@ -1,9 +1,8 @@
-// [tag-transparent] A reader of a value's shape sees through its tags: a
+// [union-unwrap] A reader of a value's shape sees through its tags: a
 // field read, a dot call and a `for` over a tagged value are the payload's.
 
 //--- a_field_of_a_tagged_value
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 struct P {
     name: Str,
@@ -19,7 +18,7 @@ fn applied() [] -> Str {
 }
 
 //--- a_tagged_value_without_the_field
-tag Good<T>
+type Verdict<T> = Good T
 
 struct P {
     name: Str
@@ -36,7 +35,7 @@ fn not_a_struct(g: Good Int) [] -> Int {
 }
 
 //--- a_dot_call_on_a_tagged_value
-tag Good<T>
+type Verdict<T> = Good T
 
 struct P {
     name: Str
@@ -53,7 +52,7 @@ fn uniform(g: Good P) [] -> Str { return g.label() }
 fn through_a_field(g: Good Counter) [] -> Int { return g.step(1) }
 
 //--- a_for_over_a_tagged_value
-tag Good<T>
+type Verdict<T> = Good T
 
 fn each(g: Good List<Int>) [] -> Int {
     let total = 0
@@ -64,7 +63,7 @@ fn each(g: Good List<Int>) [] -> Int {
 }
 
 //--- a_subscript_of_a_tagged_array
-tag Good<T>
+type Verdict<T> = Good T
 
 fn first(g: Good Array<Int>) [] -> Int { return g[0] + g[1] }
 
@@ -85,8 +84,7 @@ fn not_an_array(g: Good List<Int>) [] -> Int {
 }
 
 //--- a_tuple_index_and_destructure_of_a_tagged_tuple
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 struct P {
     name: Str,
@@ -121,7 +119,7 @@ fn arity(g: Good (Int, Str)) [] -> Int {
 }
 
 //--- a_struct_pattern_of_a_tagged_struct
-tag Good<T>
+type Verdict<T> = Good T
 
 struct P {
     name: Str,
@@ -146,7 +144,7 @@ fn not_a_struct(g: Good Int) [] -> Int {
 }
 
 //--- a_call_through_a_tagged_fn_value
-tag Good<T>
+type Verdict<T> = Good T
 
 struct Box<T> {
     v: T
@@ -174,8 +172,7 @@ fn argument(f: Good (Int) -> Int) [] -> Int {
 }
 
 //--- two_tags_over_one_payload_stay_distinct
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn tag_to_tag(g: Good Int) [] -> Bad Int => !g {
     //~ error[fn-syntax:return-mismatch]
@@ -203,7 +200,7 @@ fn narrowed_to_the_other(u: Good Int | Bad Int) [] -> Bad Int => !u {
 }
 
 //--- an_operand_is_read_by_its_payloads_numeric_class
-tag Good<T>
+type Verdict<T> = Good T
 
 fn widen_left(g: Good Int, l: Long) [] -> Long { return g + l }
 
@@ -215,7 +212,7 @@ fn mixed_classes(g: Good Int, d: Double) [] -> Double {
 }
 
 //--- a_field_or_tuple_write_through_a_tagged_value
-tag Good<T>
+type Verdict<T> = Good T
 
 struct P {
     name: Str,
@@ -247,7 +244,7 @@ fn the_field_type(b: Good Box<Int>) [] -> Int {
 }
 
 //--- an_optional_payload_is_still_not_interpolated
-tag Good<T>
+type Verdict<T> = Good T
 
 fn through_an_optional_payload(g: Good (Int?)) [] -> Str {
     //~ error[interp-to-str:no-text]

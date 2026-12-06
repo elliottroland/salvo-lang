@@ -1,11 +1,10 @@
-// [tag-type] [type-union] A tag is a union arm told apart by its tag: two
+// [union-tag-type] [type-union] A tag is a union arm told apart by its tag: two
 // tags over one payload type are two arms, one tag over two payload types is
 // refused, and a tag over a tag is a different type from the payload's tag.
 // Test tags are named apart from std's `Ok` and `Err`.
 
 //--- a_tag_is_an_arm
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn outcome(ok: Bool) [] -> Good Int | Bad Str {
     if ok {
@@ -30,7 +29,7 @@ fn applied() [] -> Int {
 }
 
 //--- one_tag_with_two_payload_types
-tag Good<T>
+type Verdict<T> = Good T
 
 //~ error[type-union:tag-payload-conflict]
 fn conflict(u: Good Int | Good Str) [] -> Int { return 1 }
@@ -41,7 +40,7 @@ fn one_arm(u: Good (Int | Str) | None) [] -> Int { return 2 }
 type IntOrStr = Int | Str
 
 //--- a_join_of_one_tag_over_two_payloads
-tag Good<T>
+type Verdict<T> = Good T
 
 fn join(c: Bool) [] -> Int {
     //~ error[type-union:tag-payload-conflict]
@@ -50,8 +49,7 @@ fn join(c: Bool) [] -> Int {
 }
 
 //--- a_tag_over_a_tag
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn nested(x: Good (Good Int)) [] -> Good Int => !x {
     //~ error[fn-syntax:return-mismatch]
@@ -73,8 +71,7 @@ fn applied_once() [] -> Good Int {
 }
 
 //--- different_tags_over_tags
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn swap(x: Good (Bad Int)) [] -> Bad (Good Int) => !x {
     //~ error[fn-syntax:return-mismatch]
@@ -84,8 +81,7 @@ fn swap(x: Good (Bad Int)) [] -> Bad (Good Int) => !x {
 fn same(x: Good (Bad Int)) [] -> Good (Bad Int) => !x { return x }
 
 //--- a_tag_over_a_union_payload
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn wrapped() [] -> Bad (Str | Bool) {
     return Bad "x"
@@ -105,8 +101,7 @@ fn into_a_union() [] -> Good Int | Bad (Str | Bool) {
 type StrOrBool = Str | Bool
 
 //--- two_tags_over_one_payload_through_a_conversion
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn wide(v: Good Int | Bad Int | Str) [] -> Int { return 1 }
 fn narrow_back(v: Good Int | Bad Int) [] -> Int { return 2 }
@@ -125,8 +120,7 @@ fn lone(g: Good Int, b: Bad Int) [] -> Int {
 }
 
 //--- a_payload_converts_where_it_enters_another_payload_type
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn widen(g: Good (Int | Str)) [] -> Good (Int | Str | Bool) => !g { return g }
 fn reorder(g: Good (Int | Str)) [] -> Good (Str | Int) => !g { return g }
@@ -151,7 +145,6 @@ fn the_inner_tag_is_no_int() [] -> Good Int {
 type AnyIntStrBool = Int | Str | Bool
 
 //--- a_union_of_tags_is_one_payload_per_tag_through_an_alias
-tag Good<T>
 
 type A = Good Int
 type B = Good Str
@@ -160,7 +153,7 @@ type B = Good Str
 fn through_aliases(u: A | B) [] -> Int { return 1 }
 
 //--- a_union_of_tags_built_by_a_call
-tag Good<T>
+type Verdict<T> = Good T
 
 fn both<X, Y>(x: X, y: Y) [] -> X | Y => !x, !y { return x }
 
@@ -171,13 +164,12 @@ fn built() [] -> Int {
 }
 
 //--- a_tag_over_a_union_is_its_union_where_the_payload_is_read
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn plain(n: Int) [] -> Int { return n }
 fn wide(g: Good (Int | Str | Bool)) [] -> Int { return 1 }
 fn rewrap(u: Good (Int | Str) | Bad Int) [] -> Good (Int | Str | Bool) | Bad Int => !u {
-    //~ error[tag-payload:nested-conversion]
+    //~ error[union-tag-payload:nested-conversion]
     return u
 }
 

@@ -319,12 +319,12 @@ list to be complete.
 ### 0cj — What tagged types left for the declared-tags plan (UNION_TAGS.md packages 6a-i and 6a-ii, 2026-12-05)
 
 Packages 6a-i and 6a-ii built `Ty::Tagged` in the checker and its lowering (COMPLETED.md,
-2026-12-05). Transitional refusals still in place, and the plan package that removes each:
-`tag-decl:duplicate` and `tag-decl:taken` (a tag told by its written name; when tags are keyed
-by module, plan package 11 decides), `tag-payload:not-yet` (6b), `tag-payload:nested-conversion`
-(6c: a re-wrap that converts a tagged arm's payload needs a conversion the IR can say),
-`tag-test:payload-union` (`is Str` on one `Bad (Str | Bool)`; package 8, with `over` on a tag
-over a union). For 6b's list:
+2026-12-05); the named-unions plan's N3 retired the `tag` item (tags are declared in unions).
+Transitional refusals still in place, and the plan package that removes each:
+`union-decl:tag-taken` (a tag told by its written name across the program, as Phase 1's
+`tag-decl:taken` was; when tags are keyed by their union), `union-tag-payload:not-yet` (N5c1, N5c2),
+`union-tag-payload:nested-conversion` (N6b), `union-tag-test:payload-union` (`is Str` on one
+`Bad (Str | Bool)`; N4b). For 6b's list:
 
 - The one-line claim predicates on `Ty` (`is_proj`, `is_ref`, `effect_claims`, `strip_erased_quals`)
   and `moves_for_free` see through tags (package 6b-1). **DECISION:** `is_bool` and `is_basic` do not,
@@ -348,7 +348,7 @@ over a union). For 6b's list:
   provenance qualifier of `next`'s result, and `Emitted` applied to a tag lands inside the tag.
   Package 9 (the iterator family on tags) fixes it; a for over a list of tags is not checked before.
 - Unary `-g` for `g: Good Int` (`op-unique-shape:outside-home`) and `"a" + g` for `g: Good Str`
-  (`call-resolve:no-overload`) are refused although `Good x + 1` is accepted [tag-transparent]: the
+  (`call-resolve:no-overload`) are refused although `Good x + 1` is accepted [union-unwrap]: the
   unique-shape home rule and the overload fit read the tagged operand (package 7, overloads and
   tags).
 - `wire.rs::canonical_ty` hashes a tag as its payload, so `Good Int | Bad Str` and `Bad Int |
@@ -382,7 +382,7 @@ affected.
 `let x: Int = 3; if x is Str { println("yes") }` prints `yes` on both backends: a check of a
 non-union subject that is not a qualifier test records no runtime test, and the IR reads a
 missing test as decided statically, true. A tagged subject is refused when the check can never
-pass (`[tag-test]`, package 6a-ii); a plain one should be too (`is-union:no-arm-matches`, or a
+pass (`[union-tag-test]`, package 6a-ii); a plain one should be too (`is-union:no-arm-matches`, or a
 dedicated id), with a sweep for tests that rely on it.
 
 ### 0cm — Open defect: a `when` arm over a tagged `None` traps on Rust (found 2026-12-05)

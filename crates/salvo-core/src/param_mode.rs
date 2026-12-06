@@ -113,7 +113,6 @@ pub fn record(program: &Program, symbols: &Symbols<'_>, checked: &mut Checked) {
                             ));
                         }
                     }
-                    Item::Tag(_) => {}
                     _ => {}
                 }
             }

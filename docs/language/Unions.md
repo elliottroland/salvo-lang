@@ -245,8 +245,9 @@ and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`).
 is the type. A union you declare shadows a standard-library name in its module, so a module may declare
 its own `Ok`.
 
-Declarations are checked and recorded, but **using** one is not built yet: naming the union in a type, or
-applying one of its tags (`Good 3`), is `union-decl:not-yet`.
+A union whose tags are all its own can be used: it names a type, and its tags are applied (`Good 3`). A union with a
+`?` arm, a row parameter or a recursive payload is checked and recorded, but **using** one is not built yet
+(`union-decl:not-yet`).
 
 ## Converting a union
 
@@ -1015,20 +1016,23 @@ its arms' types instead is still open.
 **`over` on operators, and the function-value form elsewhere.** `a == b over …` is not allowed (write
 `eq(a, b) over …`), and `f over P` works only as a call argument. Neither is designed further yet.
 
-**Declared tags** *(new)*. `tag Good<T>` declares a tag over one payload and `tag Timeout` one with none.
-`Good x` applies a tag to the value after it (`Good 3` is a `Good Int`), and `Good Int` is the tag as a
-type, so a tag can be a union arm: `Good Int | Bad Str`. A tag is its own type. `Good (Good Int)` is a
+**Declared tags** *(new)*. A tag is declared as an arm of a union, written before its payload: `type Verdict<T> = Good T | Bad T`
+declares `Good` and `Bad` over one payload each, and a bare arm no type answers to (`type Stops = Timeout | Cancelled`) a tag with
+none. There is no separate `tag` declaration. A tag is a name in scope wherever its union is; two unions may declare one name,
+and then it is written with its union (`First.Slow 3`) or picked by the expected type.
+`Good x` applies a tag to the value after it (`Good 3` is a `Good Int`), and `Good Int` is the tag as a type, so a tag can be
+an arm of a written set: `Good Int | Bad Str`. A tag is its own type. `Good (Good Int)` is a
 different type from `Good Int`, `Good (Bad Int)` from `Bad (Good Int)`, and a union holds one payload type
 per tag (`Good Int | Good Str` is refused; `Good (Int | Str)` is one arm). Two tags over one payload type,
-`Good Int | Bad Int`, are two arms.
+`Good Int | Bad Int`, are two arms. With nothing expected, `Good 3` needs a union whose arguments the payload fixes:
+for `type Outcome<T, E> = Fine T | Broke E` the value `Fine 3` leaves `E` open, and `let r: Outcome<Int, Str> = Fine 3` says it.
 
 A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1`
 is `(Good x) + 1` and an `Int`, and a field read, a dot call or a `for` over a tagged value is the
 payload's. A container is not: a `List<Good Int>` is no `List<Int>`.
 
 ```salvo
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn describe(n: Int) -> Int => n
 
@@ -1041,9 +1045,8 @@ fn run(g: Good Int, u: Good Int | Bad Str) -> Int {
 at run time, and a tag with no payload is a value of its own:
 
 ```salvo
-tag Good<T>
-tag Bad<T>
-tag Timeout
+type Verdict<T> = Good T | Bad T
+type Stops = Timeout | Cancelled
 
 fn describe(r: Good Int | Bad Int | Timeout) -> Str {
     return when r {
@@ -1065,4 +1068,4 @@ A tag is its payload at run time. `Good Int | Bad Int` is a two-armed union of `
 refused). A tag over an optional payload may not stand beside `None` (`Good (Int?) | None`).
 
 Not built yet: a tag whose payload is `Mut`, a borrow, `once` or a linear value is refused, and so is a union
-that would need a tagged arm's payload converted inside it. A program declares each tag name once.
+that would need a tagged arm's payload converted inside it. A union declared with `?` arms, a row parameter or a recursive payload cannot be used yet.

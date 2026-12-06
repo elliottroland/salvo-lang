@@ -314,7 +314,6 @@ fn std_compiler_known_names_are_tagged() {
                 Item::Handler(h) => (h.name.name.clone(), KnownKind::Type, &h.docs),
                 Item::Qualifier(q) => (q.name.name.clone(), KnownKind::Type, &q.docs),
                 Item::Fns(g) => (g.name.name.clone(), KnownKind::Type, &g.docs),
-                Item::Tag(t) => (t.name.name.clone(), KnownKind::Tag, &t.docs),
                 _ => continue,
             };
             decls.push((module.clone(), name, kind, tagged(docs)));
@@ -372,7 +371,7 @@ fn salvo_docs_writes_wiki_pages() {
     .unwrap();
     std::fs::write(
         root.join("src/shapes.sv"),
-        "// Shapes and their areas.\n//\n// Start with [Shape].\n\n// A square, by its side.\n//\n// ```no-check\n// let s = Shape { side: 2 }\n// ```\nexport struct Shape {\n    // The length of a side.\n    side: Int\n}\n\n// Marks a shape as measured.\nexport tag Measured<T>\n\n// The area of [s], a [Shape].\n//\n// ```\n// let x: Str = area(Shape { side: 2 })\n// ```\n//\n// @param s  the shape\n// @compilerrules [fn-overload] hidden\nexport fn area(s: Shape) -> Int {\n    return s.side * s.side\n}\n\nfn hidden() -> Int {\n    return 0\n}\n",
+        "// Shapes and their areas.\n//\n// Start with [Shape].\n\n// A square, by its side.\n//\n// ```no-check\n// let s = Shape { side: 2 }\n// ```\nexport struct Shape {\n    // The length of a side.\n    side: Int\n}\n\n// A verdict on a shape.\nexport type Verdict = Measured Int | Unmeasured Str\n\n// The area of [s], a [Shape].\n//\n// ```\n// let x: Str = area(Shape { side: 2 })\n// ```\n//\n// @param s  the shape\n// @compilerrules [fn-overload] hidden\nexport fn area(s: Shape) -> Int {\n    return s.side * s.side\n}\n\nfn hidden() -> Int {\n    return 0\n}\n",
     )
     .unwrap();
     // [actor-message] A send member is rendered as a namespace's fn, with the
@@ -394,8 +393,8 @@ fn salvo_docs_writes_wiki_pages() {
     let module = read("shapes.md");
     assert!(module.contains("### struct Shape"), "{module}");
     assert!(module.contains("### fn area"), "{module}");
-    // [tag-decl] A tag has its own section and signature.
-    assert!(module.contains("### tag Measured") && module.contains("tag Measured<T>") && module.contains("Marks a shape as measured."), "{module}");
+    // [union-decl] A union with tags has its own section and signature.
+    assert!(module.contains("### type Verdict") && module.contains("type Verdict = Measured Int | Unmeasured Str") && module.contains("A verdict on a shape."), "{module}");
     assert!(!module.contains("hidden"), "a private fn and `@compilerrules` are left out: {module}");
     assert!(module.contains("Start with [`Shape`](#struct-shape)."), "{module}");
     assert!(module.contains("The area of `s`, a [`Shape`](#struct-shape)."), "{module}");

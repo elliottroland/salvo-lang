@@ -1,4 +1,4 @@
-//! [tag-type] The conversions the checker records where a tagged value
+//! [union-tag-type] The conversions the checker records where a tagged value
 //! enters another type of its tag: a lone tag is its payload at run time, so
 //! the payload converts as the payload types do. The diagnostics are test
 //! data, `tests/check/tags/` (TESTS.md T1); these read the checker's tables,
@@ -8,7 +8,7 @@ use salvo_core::ConvertStep;
 
 /// The steps recorded in `src`'s own file, each rendered, in no order.
 fn steps(src: &str) -> Vec<String> {
-    let out = salvo_testkit::front::check_main(&format!("tag Good<T>\ntag Bad<T>\n{src}"));
+    let out = salvo_testkit::front::check_main(&format!("type Verdict<T> = Good T | Bad T\n{src}"));
     let errors = out.errors();
     assert!(errors.is_empty(), "unexpected errors: {errors:#?}");
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");

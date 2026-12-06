@@ -1312,7 +1312,7 @@ impl<'p> Walk<'_, 'p> {
             },
             // [qual-retype] A re-typing reads its subject.
             Expr::Retype { subject, .. } => self.expr(subject),
-            // [tag-application] The payload is stored in the tagged value,
+            // [union-tag-apply] The payload is stored in the tagged value,
             // as a call argument is moved into the call.
             Expr::Tag { payload, .. } => self.moving_expr(payload),
             // [throw-try] The delimiter's body is ordinary code: the calls in it

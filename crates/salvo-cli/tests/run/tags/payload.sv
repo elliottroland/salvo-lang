@@ -2,8 +2,6 @@
 // beside a type), or a union, which stays one arm of the union around it.
 
 //--- payload_less_tags_beside_a_type
-tag Timeout
-tag Cancelled
 
 fn describe(p: Timeout | Cancelled | Int) -> Str {
     return when p {
@@ -30,7 +28,7 @@ type AnyTimeoutCancelledInt = Timeout | Cancelled | Int
 //= number
 
 //--- a_payload_union_is_one_arm
-tag Bad<T>
+type Verdict<T> = Bad T
 
 fn show(r: Bad (Str | Bool) | Int) -> Str {
     return when r {
@@ -56,7 +54,7 @@ type StrOrBool = Str | Bool
 //= int 3
 
 //--- a_tag_over_a_none_payload_is_a_value
-tag Good<T>
+type Verdict<T> = Good T
 
 fn present(r: Good None | Int) -> Str {
     if r is Int { return "int" }
@@ -75,7 +73,7 @@ fn main() [use] -> None {
 //= int
 
 //--- a_payload_union_beside_none_and_inside_an_optional
-tag Bad<T>
+type Verdict<T> = Bad T
 
 fn a(r: Bad (Str | Bool) | Int | None) -> Str {
     if r is None { return "none" }
@@ -110,8 +108,7 @@ type StrOrBool = Str | Bool
 //= none
 
 //--- two_tags_over_one_payload_union_are_two_arms
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn c(r: Good (Int | Str) | Bad (Int | Str)) -> Str {
     return when r {

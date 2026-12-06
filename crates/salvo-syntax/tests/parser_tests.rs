@@ -3833,7 +3833,7 @@ fn recovery_from_a_broken_declaration_ends_at_its_own_close() {
     assert!(fn_names(&module).contains(&"after".to_string()), "{:?}", fn_names(&module));
 }
 
-// --- Named-union syntax [union-decl] [union-row] [literal-qualified] [tag-leading-dot] ---
+// --- Named-union syntax [union-decl] [union-row] [literal-qualified] [union-tag-apply] ---
 
 fn type_decl_of(src: &str) -> (salvo_syntax::ast::TypeDecl, Vec<salvo_syntax::Diagnostic>) {
     let (module, diagnostics) = salvo_syntax::parse_module(src);
@@ -3956,7 +3956,7 @@ fn qualified_literal_type_and_value() {
     assert_eq!((qualifier.name.as_str(), value), ("Method", TypeLit::Str("GET".to_string())));
 }
 
-/// [tag-leading-dot] `.Ok 3` applies a tag with the dot kept; `.S` and `.S { x: 1 }` stay
+/// [union-tag-apply] `.Ok 3` applies a tag with the dot kept; `.S` and `.S { x: 1 }` stay
 /// what they were.
 #[test]
 fn leading_dot_tag_application() {
@@ -3972,6 +3972,24 @@ fn leading_dot_tag_application() {
     assert!(matches!(*payload, Expr::Tag { dot: true, .. }));
     assert!(matches!(parse_expr_stmt(".S"), Expr::StructLit { .. }));
     assert!(matches!(parse_expr_stmt(".S { x: 1 }"), Expr::StructLit { .. }));
+}
+
+/// [union-tag-apply] `Result.Ok 3` and `Number.Int 3` are a tag qualified with its union, applied
+/// to what follows; `Good .Ok 3` (a space before the dot) is `Good` over the leading-dot tag.
+#[test]
+fn qualified_tag_application() {
+    use salvo_syntax::ast::Expr;
+    let Expr::Tag { tag, payload, dot, .. } = parse_expr_stmt("Result.Ok 3") else { panic!() };
+    assert!(!dot);
+    assert_eq!(tag.name, "Result.Ok");
+    assert!(matches!(*payload, Expr::Int { value: 3, .. }));
+    let Expr::Tag { tag, payload, .. } = parse_expr_stmt("Number.Int x") else { panic!() };
+    assert_eq!(tag.name, "Number.Int");
+    assert!(matches!(*payload, Expr::Ident(_)));
+    let Expr::Tag { tag, payload, dot: false, .. } = parse_expr_stmt("Good .Ok 3") else { panic!() };
+    assert_eq!(tag.name, "Good");
+    assert!(matches!(*payload, Expr::Tag { dot: true, .. }));
+    assert!(!matches!(parse_expr_stmt("Result.Ok - 3"), Expr::Tag { .. }));
 }
 
 /// [union-decl] `?` marks an arm of a declaration's union only: it is a parse

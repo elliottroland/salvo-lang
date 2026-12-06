@@ -1,12 +1,11 @@
-// [tag-claims] [tag-transparent] The borrow checks guard a value whatever its
+// [tag-claims] [union-unwrap] The borrow checks guard a value whatever its
 // tags: a write needs the base to be `Mut`, a consumed value is gone, and a
 // view stays tied to what it views, tagged or not. A tag over a `Mut`, a
-// borrow or a linear payload is `tag-payload:not-yet`, so these are the
+// borrow or a linear payload is `union-tag-payload:not-yet`, so these are the
 // cases a program can write today.
 
 //--- a_write_through_an_immutable_tagged_base_is_refused
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 struct Inner canbe Mut {
     b: Int
@@ -54,7 +53,7 @@ fn plain_control(g: P) [] -> None {
 }
 
 //--- a_tagged_value_where_mut_is_required_is_refused
-tag Good<T>
+type Verdict<T> = Good T
 
 struct P canbe Mut {
     n: Int
@@ -77,7 +76,7 @@ fn record(g: Good P) [] -> None {
 //--- a_tagged_value_read_after_a_move
 // A tag application holds its payload: it consumes a moved payload and is
 // tied to a shared one, as the payload alone is.
-tag Good<T>
+type Verdict<T> = Good T
 
 fn eat(s: Str) [] -> None => !s { }
 
@@ -118,7 +117,7 @@ fn the_same_without_a_tag(s: Str) [Console] -> None => !s {
 //--- a_tagged_view_stays_tied_to_what_it_views
 // A struct with roots may sit in a tag: the tag holds the view, so the call
 // rule and the poison of a changed root reach through it.
-tag Good<T>
+type Verdict<T> = Good T
 
 struct Win(s) {
     xs: List<Int> in s,
@@ -157,7 +156,7 @@ fn the_same_without_a_tag(s: Mut List<Int>) [] -> None => s: Mut {
 //--- a_key_holding_a_mut_field_through_a_tag_is_refused
 // [generic-canbe-mut] A keyed container's key never holds `Mut`, below a tag
 // as anywhere.
-tag Good<T>
+type Verdict<T> = Good T
 
 struct Player canbe Mut {
     hp: Int
@@ -224,7 +223,7 @@ fn flat() [] -> Int {
 //--- a_step_drops_the_claims_of_a_tagged_value
 // [var-drop-assign] `i++` makes a new value: the claims about the old one go,
 // under a tag as without it.
-tag Good<T>
+type Verdict<T> = Good T
 
 qualifier Pos for Int {
     fn qualifies(n: Int) -> Bool {

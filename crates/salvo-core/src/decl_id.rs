@@ -51,7 +51,7 @@ pub enum DeclKind {
     EffectAlias,
     /// [call-over] A named part list, `over Key = …`.
     OverParts,
-    /// [tag-decl] A declared tag, `tag Good<T>`.
+    /// [tag-unit] The unit struct a payload-less tag of a union stands for.
     Tag,
     /// [ir-actor-glue] A declaration the IR builder generates (a message
     /// enum, a stub, a route, a dispatcher), by its generated name.
@@ -319,7 +319,6 @@ fn file_ids(path: &ModulePath, module: &Module) -> FileIds {
             ),
             Item::EffectAlias(a) => (Some((DeclKind::EffectAlias, vec![a.name.name.clone()], None)), Vec::new()),
             Item::OverParts(o) => (Some((DeclKind::OverParts, vec![o.name.name.clone()], None)), Vec::new()),
-            Item::Tag(t) => (Some((DeclKind::Tag, vec![t.name.name.clone()], None)), Vec::new()),
             Item::Import(_) | Item::Namespace(_) | Item::Refn(_) | Item::Rename(_) | Item::Test(_) => (None, Vec::new()),
         };
         let id = |(kind, p, sig): (DeclKind, Vec<String>, Option<String>)| DeclId::intern(DeclPath { module: path.clone(), kind, path: p, sig, ordinal: 0 });

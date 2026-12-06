@@ -89,7 +89,7 @@ impl<'p> Ctx<'p> {
                     }
                     None => Ty::named_plain(key, args),
                 };
-                // [tag-type] A tag among the qualifiers wraps the payload.
+                // [union-tag-type] A tag among the qualifiers wraps the payload.
                 Some(crate::types::qualify_written(self.symbols, named, qualifiers))
             }
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
@@ -148,7 +148,7 @@ pub fn erase(ty: &Ty) -> Ty {
     }
     match ty {
         Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
-        // [tag-type] Claims live inside a tag, so a claim written over one is
+        // [union-tag-type] Claims live inside a tag, so a claim written over one is
         // erased there.
         Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => erase(&(**base).clone().qualify(quals.clone())),
         Ty::Qualified { quals, base } => {
@@ -175,7 +175,7 @@ pub fn erase(ty: &Ty) -> Ty {
             base.qualify(kept)
         }
         // [tag-erasure] A tag is its payload at run time, and a payload-less
-        // tag is the empty struct of its name (`Symbols::tag_struct`).
+        // tag is the empty struct of its name (`Symbols::unit_tag_struct`).
         Ty::Tagged { .. } if ty.is_unit_tag() => Ty::named(ty_tag(ty)),
         Ty::Tagged { tag, payload } => {
             let inner = erase(payload);
@@ -200,7 +200,7 @@ pub fn erase(ty: &Ty) -> Ty {
         // two arms that erase alike (`Err Str | Thrown Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
         Ty::Union(arms) => {
-            // [tag-type] A claim written over a tag is inside it, so the
+            // [union-tag-type] A claim written over a tag is inside it, so the
             // clash rule below sees the tag outermost.
             let arms: Vec<Ty> = arms
                 .iter()

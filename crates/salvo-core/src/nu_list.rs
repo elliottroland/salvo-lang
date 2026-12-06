@@ -171,7 +171,7 @@ fn base_name(key: &str) -> &str {
 }
 
 fn tables(cx: &Cx) -> Rc<Tables> {
-    let mut fingerprint = cx.symbols.type_aliases.len() as u64 ^ ((cx.symbols.qualifiers.len() as u64) << 20) ^ ((cx.symbols.tags.len() as u64) << 40);
+    let mut fingerprint = cx.symbols.type_aliases.len() as u64 ^ ((cx.symbols.qualifiers.len() as u64) << 20) ^ ((cx.symbols.union_tags.len() as u64) << 40);
     for t in cx.symbols.type_aliases.values() {
         fingerprint = fingerprint.wrapping_mul(31).wrapping_add(*t as *const ast::TypeDecl as u64);
     }
@@ -184,7 +184,7 @@ fn tables(cx: &Cx) -> Rc<Tables> {
             tags.insert(base_name(key).to_string());
         }
     }
-    let phase1: HashSet<String> = cx.symbols.tags.keys().map(|k| base_name(k).to_string()).collect();
+    let phase1: HashSet<String> = cx.symbols.union_tags.iter().map(|k| base_name(k).to_string()).collect();
     tags.extend(phase1.iter().cloned());
     let mut built = Tables { union_names: HashSet::new(), tags, phase1 };
     let mut declared: Vec<(&str, &ast::TypeDecl)> = cx.symbols.type_aliases.iter().map(|(k, t)| (*k, *t)).collect();

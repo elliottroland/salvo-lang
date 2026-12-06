@@ -3,8 +3,7 @@
 // a payload-less tag is the empty class of its name.
 
 //--- two_tags_over_one_type_are_two_arms
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 //~ emits: fun show(r: salvo.Union2<Int, Int>): String
 fn show(r: Good Int | Bad Int) -> Str {
@@ -19,8 +18,7 @@ fn main() -> None {
 }
 
 //--- nested_tags_erase_to_the_payload
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 //~ emits: fun which(r: salvo.Union2<Int, Int>): String
 fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
@@ -31,14 +29,12 @@ fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
 }
 
 //--- literal_payloads_under_two_tags_stay_two_arms
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 //~ emits: fun lit(r: salvo.Union2<String, String>)
 fn lit(r: Good "a" | Bad "b") -> None {}
 
 //--- a_payload_less_tag_is_a_class
-tag Timeout
 
 //~ emits: class Timeout
 //~ emits: fun pick(n: Int): salvo.Union2<Timeout, Int>

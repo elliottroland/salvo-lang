@@ -1,11 +1,10 @@
-// [tag-transparent] A tag is transparent: a tagged value stands where its
+// [union-unwrap] A tag is transparent: a tagged value stands where its
 // payload is wanted, every tag dropped, operators included; a plain value is
 // no tagged one, and a container of tagged values is no container of plain
 // ones.
 
 //--- a_tagged_value_passes_as_its_payload
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn plain(n: Int) [] -> Int { return n }
 
@@ -18,7 +17,7 @@ fn call_form() [] -> Int {
 }
 
 //--- operators_read_the_payload
-tag Good<T>
+type Verdict<T> = Good T
 
 fn arithmetic(g: Good Int, gg: Good (Good Int)) [] -> Int {
     return g + 1 + gg * 2 + Good 2 + 3
@@ -35,7 +34,7 @@ fn precedence() [] -> Int {
 }
 
 //--- a_plain_value_is_no_tagged_value
-tag Good<T>
+type Verdict<T> = Good T
 
 fn wants(g: Good Int) [] -> Int { return 1 }
 
@@ -51,7 +50,7 @@ fn lets() [] -> Int {
 }
 
 //--- a_container_of_tagged_values_is_no_container_of_plain_ones
-tag Good<T>
+type Verdict<T> = Good T
 
 fn total(xs: List<Int>) [] -> Int { return 1 }
 
@@ -61,8 +60,7 @@ fn lists(xs: List<Good Int>) [] -> Int {
 }
 
 //--- a_union_of_tags_into_a_plain_parameter_is_arm_wise
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn plain(n: Int) [] -> Int { return n }
 
@@ -76,7 +74,7 @@ fn collapsed(u: Good Int | Bad Int) [] -> Int {
 }
 
 //--- a_tagged_value_carries_its_claims_and_arms_to_the_payload
-tag Good<T>
+type Verdict<T> = Good T
 
 fn nonempty(xs: NonEmpty List<Int>) [] -> Int { return 1 }
 fn plain(xs: List<Int>) [] -> Int { return 2 }

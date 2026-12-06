@@ -7,6 +7,7 @@ use crate::param_mode::PassMode;
 use crate::source::SourceFile;
 use crate::check::{Binder, Instance};
 use crate::types::{is_proj_name, Ty};
+use crate::decl_id::{DeclKind, DeclPath};
 use crate::DeclId;
 use salvo_syntax::ast::{self, Item};
 
@@ -147,6 +148,14 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::Struct(s) if s.comptime => {}
             Item::Struct(s) => out.push(Decl::Struct(struct_decl(ctx, file_idx, id, s, errors))),
             Item::Type(t) => {
+                // [tag-unit] A payload-less tag a union declares is the empty struct
+                // of its name; a tag with a payload is no declaration at run time.
+                for name in ctx.symbols.unit_tags_of.get(&(t as *const ast::TypeDecl as usize)).into_iter().flatten() {
+                    if let Some(s) = ctx.symbols.unit_tag_struct(name) {
+                        let tag_id = DeclId::intern(DeclPath { module: ctx.program.files[file_idx].module.clone(), kind: DeclKind::Tag, path: vec![name.to_string()], sig: None, ordinal: 0 });
+                        out.push(Decl::Struct(struct_decl(ctx, file_idx, tag_id, s, errors)));
+                    }
+                }
                 if let Some(alias) = &t.alias {
                     if matches!(alias, ast::Type::Union { .. } | ast::Type::Nullable { .. } | ast::Type::Marked { .. }) {
                         out.push(Decl::Union(UnionDecl {
@@ -214,13 +223,6 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::EffectAlias(_) => {}
             // [call-over] Expanded where a clause names it, by the checker.
             Item::OverParts(_) => {}
-            // [tag-unit] A payload-less tag is the empty struct of its name;
-            // a tag with a payload is no declaration at run time.
-            Item::Tag(t) => {
-                if let Some(s) = ctx.symbols.tag_struct(t) {
-                    out.push(Decl::Struct(struct_decl(ctx, file_idx, id, s, errors)));
-                }
-            }
         }
     }
     out

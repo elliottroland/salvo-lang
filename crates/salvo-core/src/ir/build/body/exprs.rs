@@ -804,7 +804,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         // [tag-ir] A payload-less tag is the value of the empty struct of its
         // name.
-        if self.ctx.symbols.tags.get(id.name.as_str()).is_some_and(|t| !t.has_payload()) && self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.is_unit_tag()) {
+        if self.ctx.symbols.unit_tag_structs.contains_key(id.name.as_str()) && self.ctx.checked.ty_of(self.file_idx, span).is_some_and(|t| t.is_unit_tag()) {
             return Expr { ty: self.ty_of(span), span, kind: ExprKind::Construct { fields: Vec::new() } };
         }
         if let Some(k) = self.ctx.checked.fn_refs.get(&self.key(span)).copied() {

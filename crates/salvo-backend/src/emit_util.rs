@@ -67,7 +67,6 @@ pub fn module_produces_code(module: &Module) -> bool {
         Item::Handler(_) => true,
         Item::Fn(f) => f.body.is_some() || f.platform,
         Item::Qualifier(q) => q.fns.iter().any(|f| f.body.is_some()),
-        Item::Tag(_) => false,
         _ => false,
     })
 }

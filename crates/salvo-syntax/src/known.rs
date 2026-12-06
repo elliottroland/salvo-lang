@@ -31,14 +31,11 @@ pub struct Known {
     pub kind: KnownKind,
 }
 
-/// Whether a [`Known`] entry names a function, a type-level declaration or
-/// a tag.
+/// Whether a [`Known`] entry names a function or a type-level declaration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnownKind {
     Fn,
     Type,
-    /// [tag-decl] A `tag` declaration.
-    Tag,
 }
 
 // ===== std.throw =====

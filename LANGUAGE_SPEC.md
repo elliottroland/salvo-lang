@@ -417,7 +417,7 @@ Conventions:
     arms and `Ok (Str|Int) | Err Str` has two arms — the parentheses there
     are a payload, not grouping.
   * **One payload type per tag**: a union holds a declared tag over at
-    most one payload type [tag-type] (`type-union:tag-payload-conflict`).
+    most one payload type [union-tag-type] (`type-union:tag-payload-conflict`).
   * **A union that fits a parameter that is no union only arm by arm**
     (`Ok Int | Err Int` into `Int`: each arm is an `Int`, the union is not)
     is `type-union:no-whole`, collapsed with `::` or run per arm with `over`
@@ -569,41 +569,47 @@ Conventions:
     parameter as any argument.
   * **A union fitting a non-union only arm by arm** is `type-union:no-whole`
     [type-union], naming `::` and, for a call by name, `over`.
-* [tag-decl] **`tag Good<T>` declares a tag**, `tag Timeout` one with no
-  payload (user decision 2026-12, the declared-tags plan): a name for a
-  union arm's role. A tag declares type parameters or none, may be
-  `export`ed and documented (a compiler-known one carries
-  `@compilerknown` [doc-compilerknown]), and has no body.
-  * **`tag` is contextual**: a declaration word only at the start of an
-    item and before a name, so a field `tag: Str`, a local `tag` and `fn
-    tag(..)` keep the name.
-  * **One namespace with types, qualifiers and effects**: a tag and a
-    struct, type, handler, qualifier, effect, effect alias or part list of
-    one name, declared in one module, visible from `std.core`, or imported
-    beside each other, are `tag-decl:clash`. A tag is visible as a type is
-    (declared, imported by name or with its module, `std.core.*`).
-  * **One payload** (user decision 2026-12): a tag declares at most one
-    type parameter, which is its payload (`tag Good<T>`); `tag Pair<A, B>`
-    is `tag-decl:params`. A tag is written before its payload, which has no
-    spelling for a namespaced name, so a tag declared inside a `namespace`
-    is `tag-decl:namespace`.
-  * **One declaration per name** (transitional): a tag is its written name
-    in a type, so a program that declares one name in two modules is
-    `tag-decl:duplicate` until tags are keyed by module. A payload-less tag
-    is also a type of its own name at run time [tag-unit], so one named like
-    a type std declares outside `std.core` is `tag-decl:taken` (a type of
-    `std.core` is `tag-decl:clash`).
-  * **Built so far** (the declared-tags plan, packages 5, 6a-i and 6a-ii): the
-    declaration parses, prints, resolves, hovers, completes and is documented
-    by `salvo docs`, and means a type [tag-type] and a value
-    [tag-application]; it is selected by `is` and a `when` arm [tag-test],
-    lowered at the IR boundary [tag-ir] [tag-erasure], and a payload-less
-    one is a unit struct there [tag-unit].
-* [tag-application] **`Good x` applies a tag to the next postfix
-  expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
+* **The standalone `tag` item is retired** (user decision 2026-12, the named-unions
+  plan, N3): a tag is declared only as an arm of a union [union-decl]
+  (`type Verdict<T> = Good T | Bad T`, `type Stops = Timeout | Cancelled`),
+  and `tag` is no word of the language: a field `tag: Str`, a local and a fn
+  called `tag` are plain names. The tags of a declaration are names in scope
+  wherever its union is [union-tag-scope]; a tag and a type of one name may
+  coexist, the type winning unless the expected type is the union. What the
+  retired item meant stays: a tag is a type [union-tag-type], a value
+  [union-tag-apply], selected by `is` and a `when` arm [union-tag-test],
+  lowered at the IR boundary [tag-ir] [tag-erasure], and a payload-less one is
+  a unit struct there [tag-unit]. The diagnostics of the item are
+  gone with it: its clashes with types and qualifiers are
+  `union-decl:*` problems of the declaring union, and two unions may declare one
+  tag name. A tag is told apart by its name across the program, so a tag named
+  like a type or qualifier another module declares (one the writing module does
+  not see) is `union-decl:tag-taken`.
+* [union-tag-apply] **`Good x` applies a tag a union declares to the next
+  postfix expression** (user decision 2026-12): `Good f(x)` tags the call, `Good
   x.y` the field read, `Good Bad x` is `Good (Bad x)`, and `Good x + 1` is
   `(Good x) + 1`. `Good(x)` is the same application, and a payload-less tag
   is a value written by its name (`Timeout`).
+  * **Which tag** (the named-unions plan, N3): the name is looked up among the
+    unions in scope [union-tag-scope]. A tag one union declares is that union's.
+    Several unions declaring one name: the expected type picks the one that
+    declares every tag of it (`let v: Verdict<Int> = Good 3`), and with nothing to pick by
+    the bare name is `union-tag-scope:ambiguous`, to be written with its union
+    (`First.Slow 3`, a qualified application: the union's name, a dot with no
+    space, the tag; `Good .Ok 3` with a space is `Good` over `.Ok 3`). The leading dot
+    (`.Fine 3`) is the same application written to be read against the
+    expected type. A name no union in scope declares is
+    `union-tag-apply:not-a-tag`.
+  * **A generic union's other arguments** come from the expected type: `let r =
+    Fine 3` where `type Outcome<T, E> = Fine T | Broke E` leaves `E` open and
+    is `union-tag-apply:no-expected`, asking for the type; a union whose
+    arguments the arm's payload fixes (`type Verdict<T> = Good T | Bad T`) or
+    that has none needs no expected type. The payload is checked against the arm's declared payload type
+    where the union has no parameters.
+  * **Transitional**: the tags of an arm that is no tag of its own (the arm of a
+    provenance qualifier such as `Ok`, an auto-tagged arm such as `Number.Int`), and
+    every tag of a union with `?` arms, a row or a recursive payload, wait for
+    their packages (`union-decl:not-yet`).
   * **What is a payload** (provisional, the parser's reading of "the next
     postfix expression", for the user to confirm): a name, a literal or a
     further tag on the tag's line. A `(` after the tag is the call form, a `{` a qualified struct
@@ -616,23 +622,23 @@ Conventions:
     `Good_List` and `Good P { .. }` as a qualified struct literal; the
     checker refuses both as applications of `Good`.
   * **Typed**: `Good 3` is a `Good Int`, `Good (Bad 4)` a `Good (Bad Int)`
-    [tag-type]; the payload is checked with no expected type, and the
+    [union-tag-type]; the payload is checked against the arm's payload type where the union is not generic, and the
     conversion of the whole into a union wraps it where it enters an inner
     union (`Bad "x"` into `Bad (Str | Bool)`). `Good(x)` is the same
     application with exactly one positional argument
-    (`tag-application:one-payload` otherwise). A payload-less tag is a
+    (`union-tag-apply:one-payload` otherwise). A payload-less tag is a
     value written by its name, of the tag's own type; a payload given to one
-    is `tag-application:no-payload`, and a tag that carries a payload
-    written without it is `tag-application:payload-missing`. A name before
-    a payload that no `tag` declaration in scope has (`Mut x`) is
-    `tag-application:not-a-tag`.
+    is `union-tag-apply:no-payload`, and a tag that carries a payload
+    written without it is `union-tag-apply:payload-missing`. A name before
+    a payload that no union in scope declares (`Mut x`) is
+    `union-tag-apply:not-a-tag`.
   * **A run that is not one payload**: `Good List(1, 2)` (a type-named call
     the parser joined to `Good_List`) and `Good P { .. }` (a qualified
     struct literal) read the tag's payload as something other than the one
-    value after it, and are `tag-application:joined`, whose hint brackets
+    value after it, and are `union-tag-apply:joined`, whose hint brackets
     the payload (`Good(List(1, 2))`). A tag takes no type arguments
-    (`Good<Int> Int` is `tag-application:arguments`).
-* [tag-type] **A tag is a type** (user decisions 2026-12): `Good Int` is the
+    (`Good<Int> Int` is `union-tag-apply:arguments`).
+* [union-tag-type] **A tag is a type** (user decisions 2026-12): `Good Int` is the
   tag `Good` over a payload type, written before it as a qualifier is, and
   `Ty::Tagged { tag, payload }` in the checker. It is its own type, not a
   claim: `Good (Good Int)` is a tag over a tag and is a different type from
@@ -649,7 +655,7 @@ Conventions:
     union's arms, `==` of types).
   * **Subtyping**: `Good A` fits `Good B` when `A` fits `B`, where a tag
     inside the payload is part of its type: `Good (Good Int)` is no `Good
-    Int`, though it passes where an `Int` is wanted [tag-transparent]. A
+    Int`, though it passes where an `Int` is wanted [union-unwrap]. A
     plain value is never a tagged one: `wants(3)` for a `Good Int`
     parameter is refused (arm inference for tags is a later package's).
   * **Conversions**: a tagged value enters another type of its tag as its
@@ -663,11 +669,11 @@ Conventions:
     dropped. **Not yet** (transitional): a union re-wrapped where one of its
     tagged arms would need its payload converted (`Good (Int | Str) | Bad
     Int` into `Good (Int | Str | Bool) | Bad Int`) is
-    `tag-payload:nested-conversion` [tag-payload].
+    `union-tag-payload:nested-conversion` [union-tag-payload].
   * **A tag named in a re-typing's drop or keep list** (`x :: -Good`) is
     `qual-retype:tag-not-claim`: a tag is not a claim. A list that names a
     tag is a written type (`x :: Good Int | Bad Int`).
-* [tag-transparent] **A tag is transparent** (user decision 2026-12): where
+* [union-unwrap] **A tag is transparent** (user decision 2026-12): where
   a plain payload is wanted, a tagged value stands for it with **every** tag
   dropped. `Good (Bad 3)` passes to `f(Int)`; `Good x + 1` is `(Good x) + 1`,
   which is `plus(Int, Int)` and an `Int`; a field read, a dot call and a
@@ -718,20 +724,20 @@ Conventions:
   dependent claims (`Idx`, `KeyOf`, `Disjoint` tests), the slot and generic
   bindings of a projection payload, `is_borrowed_union` and `emitted_arm_ty`
   are looked at by a later package, which is why a tag over a `Mut`, `proj`,
-  `once`, effect-claimed or linear payload is refused [tag-payload].
-* [tag-payload] **A tag's payload carries no claim that may never be dropped
+  `once`, effect-claimed or linear payload is refused [union-tag-payload].
+* [union-tag-payload] **A tag's payload carries no claim that may never be dropped
   yet** (transitional; the narrowing, flow and dependent-claim readers of the
   checker do not see through tags yet [tag-claims]): `Good Mut List`, `Mut Good List`, a `proj`
   payload, a `once` or effect-claimed one and a linear payload (at the top of
   the payload, in a union arm or tuple element, or under another tag) are
-  `tag-payload:not-yet`, so no claim reader that does not look inside a tag
+  `union-tag-payload:not-yet`, so no claim reader that does not look inside a tag
   can accept a wrong program. A claim about a place (`Good (Idx(xs) Int)`)
   and one deeper in the payload (`Good List<Mut P>`) are refused too. It is
   checked where a type is written, where a tag is applied, and on the type
   of every expression, since an instantiation can put a borrow inside a tag
   no written type could (`first(xs)` over a `List<Good Str>`). Removed with
   the readers.
-* [tag-test] **`is Tag` and a `when` arm select the arms over a tag**: a
+* [union-tag-test] **`is Tag` and a `when` arm select the arms over a tag**: a
   check that names tags (`is Good`, `is Good Bad`, `is Timeout`) matches an
   arm that is over exactly those tags, outermost first, and what follows the
   tags in the check (`is Good Int`) is about the payload. The arm's own
@@ -741,13 +747,13 @@ Conventions:
   no union is decided by its type: a value of one tag is never another
   (`is-union:no-arm-matches`, "this check can never succeed"). `is Int` on a
   `Good Int` arm still matches it, since a tag is transparent
-  [tag-transparent]; exhaustiveness, `?:`, `over` positions and homes for
+  [union-unwrap]; exhaustiveness, `?:`, `over` positions and homes for
   tags are a later package's. A subject that is **one tagged value** (a lone
   tag, or a union narrowed to one tagged arm) is tested by its payload's
   type: a check the payload passes is decided, one it never passes (`is
   Str` or `is None` on a `Good Int`) is `is-union:no-arm-matches`, and a
   check of an arm of a payload union inside its tag (`is Str` on a `Bad (Str
-  | Bool)`) is `tag-test:payload-union` (transitional), never a test read as
+  | Bool)`) is `union-tag-test:payload-union` (transitional), never a test read as
   decided.
 * [tag-ir] **A tag is lowered at the IR boundary**: a tag application
   (`Good x`, `Good(x)`) is its payload's value, typed as the tagged type
@@ -773,7 +779,7 @@ Conventions:
   "b"` of provenance qualifiers is the one `Str` they erase to. The checker's
   runtime arm positions come from the same layout, so it and the emitters
   agree on every arm.
-  * **`tag-payload:nested-optional`**: a union that is one tagged arm and
+  * **`union-tag-payload:nested-optional`**: a union that is one tagged arm and
     `None` whose payload is optional (`Good (Int?) | None`, `(Good
     (Int?))?`) is refused: its two optionals are one `null` on the JVM. A
     tag over `None` itself holds the unit and is fine (`Good None | None`).
@@ -782,19 +788,18 @@ Conventions:
     builds), so a type variable bound to a tag over an optional payload, at
     a call (`absent(Good n)` with `n: Int?`) or as a type argument
     (`List<Good (Int?)>`, `Box { v: Good n }`), is
-    `tag-payload:nested-optional-generic` (transitional, until generics are
+    `union-tag-payload:nested-optional-generic` (transitional, until generics are
     specialised in Phase 2).
 * [tag-unit] **A payload-less tag is a unit value** (user decision 2026-12):
-  `tag Timeout` makes `Timeout` a value, a type, and at the IR boundary an
-  empty struct of the same name, declared by the tag's declaration
-  (`Symbols::tag_struct`, keyed by the written name, so a std tag's key is
+  a bare arm name no type answers to (`type Stops = Timeout | Cancelled`) makes `Timeout` a value, a type, and at the IR boundary an
+  empty struct of the same name, declared with the union
+  (`Symbols::unit_tag_struct`, keyed by the written name, so a std tag's key is
   its name and the emitters' by-name sites still match), so a union may hold
   several (`Timeout | Cancelled | Int`) and each is its own class or struct.
   `Timeout { }` is `tag-unit:not-a-struct` (a tag with a payload too: `Good
-  { }`), with a hint naming the value. A payload-less tag whose name another
-  declaration of the program holds as its key is `tag-decl:taken`, and so is
-  any tag named like a qualifier of another module outside `std.core` (a
-  written type's approximation reads a tag by its name).
+  { }`), with a hint naming the value. A bare arm named like a type of the
+  program is that type, not a tag, so no unit struct competes with a type's key;
+  two unions declaring one payload-less name share the struct.
 * [union-decl] **A named union declaration names its arms** (user decisions
   2026-12, NAMED_UNIONS.md 4.1, 4.6; syntax in the named-union plan's N1, the
   declaration rules in N2b): `type Result<T, ...E> = Ok T | ?Err ...E`. An arm
@@ -824,10 +829,13 @@ Conventions:
   type-variable arm with no tag (`union-decl:untagged-variable`); `Union.Tag`
   naming the arm and also another declaration, as `namespace Number { struct
   Int }` beside `type Number = Whole Int | Int` (`union-decl:ambiguous-qualified`).
-  *Uses wait.* Naming a new-style union in a type, or applying one of its tags
-  (`Ok 3`, a payload-less tag as a value), is `union-decl:not-yet` (transitional:
-  tags in expressions N3, types N4a1, rows N8a); a row parameter on a `type`
-  that declares no union is `union-row:not-yet`.
+  *Uses.* A tag of a union applies and stands as a value [union-tag-apply], and
+  the union's tags lower in a written type as Phase 1's tags did [union-tag-type].
+  Naming a union that has a `?` arm, a row parameter or a recursive payload in
+  a type, and applying a tag that is no declared tag of its own (a provenance
+  qualifier leading an arm, an auto-tagged arm), is `union-decl:not-yet`
+  (transitional: types N4a1, rows N8a, `?` arms N7b); a row parameter on a
+  `type` that declares no union is `union-row:not-yet`.
 * [union-decl-derive] **An auto-tagged arm's tag is its outermost named type
   constructor** (user decision 2026-12, R5): `List<Int>` is `List`, `Array<T>` is
   `Array`, `Int?` is `Option`, a namespaced `AttributeValue.S` is `S`, a literal
@@ -845,9 +853,11 @@ Conventions:
   union; a union declared in the writing module shadows a `std.core` union's
   tag of the same name. A std module sees only std's unions (std is a fixed
   point), and a stamped template reads its own module's scope. The lookup is
-  `ceiling::UnionTable::resolve_tag`; the checker uses it for a tag applied to
-  a payload and for a payload-less tag as a value, both still refused as
-  `union-decl:not-yet`.
+  `ceiling::UnionTable::resolve_tag`; the checker uses it (`declared_tag`, among the
+  tags a union declares as its own) for a tag applied to a payload
+  [union-tag-apply], for a payload-less tag as a value and for a tag written in a type
+  [union-tag-type]. Several unions may declare one payload-less name, which is the same
+  unit type whichever union is meant.
 * [union-ceiling] **A written set names the declared unions that hold it**
   (NAMED_UNIONS.md 4.2; the plan's N2b records the answer, N4a2 uses it):
   `ceiling::UnionTable::ceilings` returns the one union, several, none, or
@@ -876,12 +886,6 @@ Conventions:
   as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
   the dot touching the literal. Until literal unions are named it is
   `literal-qualified:not-yet` (transitional, removed by the plan's N11a).
-* [tag-leading-dot] **A tag applied with a leading dot** (user decision 2026-12,
-  NAMED_UNIONS.md 4.2): `.Ok 3` applies the tag `Ok` to `3`, the tag resolved
-  against the expected type, as `.S` resolves a namespaced type
-  [mod-namespace]. Parsed as `Expr::Tag` with `dot` set. Until tags resolve
-  against the expected type it is `tag-leading-dot:not-yet` (transitional,
-  removed by the plan's N3).
 * [union-model] **A named union and a free union are types beside the structural
   union** (the named-union plan's N2a; compiler-internal, no surface syntax yet):
   `Ty::Subset` is a named union or a subset of one, its ceiling (key, arguments,
@@ -5499,7 +5503,7 @@ Conventions:
     :: -Q)` one pair whose value is re-typed (user decision 2026-12). A `::`
     after an `over` clause is `call-over:trailing` [call-over]. A tag in the
     list is no claim to drop or keep: `x :: -Good` is
-    `qual-retype:tag-not-claim` [tag-type].
+    `qual-retype:tag-not-claim` [union-tag-type].
   * **As a statement, `place ::= L` is the assignment `place = place :: L`**
     (user decision 2026-12), as `x *= 2` is `x = x * 2`: the statement is
     lowered to the assignment before resolution [syntax-lowered], and one

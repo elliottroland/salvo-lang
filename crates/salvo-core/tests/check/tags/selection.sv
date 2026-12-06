@@ -1,8 +1,7 @@
-// [tag-test] `is Tag` and a `when` arm select the arms over a tag.
+// [union-tag-test] `is Tag` and a `when` arm select the arms over a tag.
 
 //--- is_selects_an_arm_by_its_tag
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn f(r: Good Int | Bad Int) -> Int {
     if r is Good { return 1 }
@@ -17,8 +16,7 @@ fn g(r: Good Int | Bad Int) -> Str {
 }
 
 //--- a_when_over_two_tags_is_exhaustive_by_tag
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn g(r: Good Int | Bad Int) -> Str {
     //~ error[when-exhaustive:missing-arms]
@@ -28,8 +26,7 @@ fn g(r: Good Int | Bad Int) -> Str {
 }
 
 //--- a_nested_check_names_every_tag
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn g(r: Good (Bad Int) | Bad (Good Int)) -> Str {
     return when r {
@@ -39,9 +36,7 @@ fn g(r: Good (Bad Int) | Bad (Good Int)) -> Str {
 }
 
 //--- a_tag_that_is_not_in_the_union_matches_no_arm
-tag Good<T>
-tag Bad<T>
-tag Other2<T>
+type Verdict<T> = Good T | Bad T | Other2 T
 
 fn g(r: Good Int | Bad Int) -> Int {
     //~ error[is-union:no-arm-matches]
@@ -50,8 +45,7 @@ fn g(r: Good Int | Bad Int) -> Int {
 }
 
 //--- a_value_of_one_tag_is_never_another
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn g(r: Good Int) -> Int {
     //~ error[is-union:no-arm-matches]
@@ -60,8 +54,7 @@ fn g(r: Good Int) -> Int {
 }
 
 //--- a_unit_tag_value_is_never_another_tag
-tag Timeout
-tag Cancelled
+type Stops = Timeout | Cancelled
 
 fn g() -> Int {
     let t = Timeout
@@ -73,10 +66,10 @@ fn g() -> Int {
 //--- a_check_on_a_lone_tag_over_a_union_is_refused
 // A lone tag over a union holds its payload union; testing an arm of it
 // inside the tag is not built yet.
-tag Bad<T>
+type Verdict<T> = Bad T
 
 fn f(r: Bad (Str | Bool)) -> Str {
-    //~ error[tag-test:payload-union]
+    //~ error[union-tag-test:payload-union]
     if r is Str { return "str" }
     if r is Bad { return "bad" }
     return "bool"
@@ -84,7 +77,7 @@ fn f(r: Bad (Str | Bool)) -> Str {
 
 fn g(x: Bad (Str | Bool) | Int) -> Str {
     if x is Int { return "int" }
-    //~ error[tag-test:payload-union]
+    //~ error[union-tag-test:payload-union]
     if x is Str { return "str" }
     return "bool"
 }
@@ -92,7 +85,7 @@ fn g(x: Bad (Str | Bool) | Int) -> Str {
 type StrOrBool = Str | Bool
 
 //--- a_check_its_payload_decides_on_a_lone_tag
-tag Good<T>
+type Verdict<T> = Good T
 
 fn h(r: Good Int) -> Str {
     if r is Int { return "int" }

@@ -107,7 +107,7 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
             }
             wire_blocker_at(symbols, base, depth + 1)
         }
-        // [tag-type] A tag travels as its payload, so it blocks as it does.
+        // [union-tag-type] A tag travels as its payload, so it blocks as it does.
         Ty::Tagged { payload, .. } => wire_blocker_at(symbols, payload, depth + 1),
         Ty::Union(arms) | Ty::Tuple(arms) => arms
             .iter()
@@ -282,7 +282,7 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
             // item 8: it was judged by `args.lex`'s, which can cross the
             // wire, and given a codec that asked for one runtime's lacks).
             let named = Ty::named_plain(symbols.ref_key(base).to_string(), args?);
-            // [tag-type] A tag among the qualifiers wraps the payload.
+            // [union-tag-type] A tag among the qualifiers wraps the payload.
             Some(crate::types::qualify_written(symbols, named, qualifiers))
         }
         Type::QualifiedGroup { qualifiers, base, .. } => {
@@ -374,7 +374,7 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
     }
     match ty.union_view() {
         Ty::Qualified { base, .. } => canonical_ty(symbols, base, out, depth),
-        // [tag-type] The protocol hash reads a tag as its payload (a
+        // [union-tag-type] The protocol hash reads a tag as its payload (a
         // payload-less tag as an empty struct, as `Finished` hashes today).
         Ty::Tagged { payload, .. } => {
             if ty.is_unit_tag() {

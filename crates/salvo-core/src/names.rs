@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 
-use salvo_syntax::ast::{EffectAliasDecl, EffectDecl, FnsDecl, HandlerDecl, Ident, Module, OverPartsDecl, QualifierDecl, StructDecl, TagDecl, TypeDecl, TypeRef};
+use salvo_syntax::ast::{EffectAliasDecl, EffectDecl, FnsDecl, HandlerDecl, Ident, Module, OverPartsDecl, QualifierDecl, StructDecl, TypeDecl, TypeRef};
 use salvo_syntax::Span;
 
 use crate::resolve::{DefSite, FnEntry, ModuleScope};
@@ -50,8 +50,6 @@ pub struct Meaning<'p> {
     pub effect_alias: Option<(&'p EffectAliasDecl, usize)>,
     /// [call-over] A named part list, with the file it is declared in.
     pub over_parts: Option<(&'p OverPartsDecl, usize)>,
-    /// [tag-decl] A declared tag.
-    pub tag: Option<&'p TagDecl>,
     /// [lsp-definition] Where the declaration's name is written.
     pub def: Option<DefSite>,
     /// [fn-overload-scope] The fns of the name, every rung.
@@ -94,7 +92,6 @@ impl<'p> Meaning<'p> {
             group: scope.fn_groups.get(name).copied(),
             effect_alias: scope.effect_aliases.get(name).copied(),
             over_parts: scope.over_parts.get(name).copied(),
-            tag: scope.tags.get(name).copied(),
             def: scope.def_sites.get(name).copied(),
             fns: scope.fns.get(name).cloned().unwrap_or_default(),
             members: scope.effect_members.get(name).cloned().unwrap_or_default(),
@@ -160,7 +157,6 @@ impl<'p> Meaning<'p> {
             && p(self.group) == p(other.group)
             && p(self.effect_alias.map(|(a, _)| a)) == p(other.effect_alias.map(|(a, _)| a))
             && p(self.over_parts.map(|(o, _)| o)) == p(other.over_parts.map(|(o, _)| o))
-            && p(self.tag) == p(other.tag)
             && self.qualifiers.len() == other.qualifiers.len()
             && self.qualifiers.iter().all(|a| other.qualifiers.iter().any(|b| std::ptr::eq(*a, *b)))
             && self.fns.len() == other.fns.len()

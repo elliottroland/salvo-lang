@@ -125,8 +125,6 @@ pub fn lower(module: &mut Module, path: &str) -> Vec<Diagnostic> {
                     }
                 }
             }
-            // [tag-decl] Nothing to lower: a name and its type parameters.
-            Item::Tag(_) => {}
             _ => {}
         }
     }

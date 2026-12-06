@@ -147,7 +147,6 @@ fn fns_mut(item: &mut Item) -> Vec<&mut FnDecl> {
         Item::Handler(h) => h.fns.iter_mut().chain(h.init.iter_mut()).collect(),
         Item::Qualifier(q) => q.fns.iter_mut().collect(),
         Item::Fns(g) => g.fns.iter_mut().collect(),
-        Item::Tag(_) => Vec::new(),
         _ => Vec::new(),
     }
 }

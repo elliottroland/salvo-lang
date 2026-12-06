@@ -1,23 +1,21 @@
 // [union-tag-scope] A tag is a name in scope wherever its union is; a bare use
 // of one tag two unions declare is ambiguous, and a type of the tag's name
-// wins. A use of a declared union's tag waits for N3 (`union-decl:not-yet`).
+// wins.
 
 //--- a_tag_of_one_union_is_found_bare
 type Wait = Timeout | Done
 
 fn main() -> None {
-    //~ error[union-decl:not-yet]
     let _t = Timeout
 }
 
 //--- a_tag_two_unions_declare_is_ambiguous_bare
 type FromNet = Timeout | Refused
-type FromDisk = Timeout | Missing
+type FromDisk = Timeout | NoDisk
 
 fn main() -> None {
     //~ error[union-tag-scope:ambiguous]
     let _t = Timeout
-    //~ error[union-decl:not-yet]
     let _r = Refused
 }
 
@@ -25,7 +23,7 @@ fn main() -> None {
 type Either<T, E> = Left T | Right E
 
 fn main() -> None {
-    //~ error[union-decl:not-yet]
+    //~ error[union-tag-apply:no-expected]
     let _l = Left 3
 }
 
@@ -49,11 +47,11 @@ fn main() -> None {
     let _h = Hold { n: 1 }
 }
 
-//--- the_leading_dot_waits_for_n3
+//--- a_leading_dot_provenance_tag_waits
 type Mine<T, E> = Ok T | ?Err E
 
 fn main() -> None {
-    //~ error[tag-leading-dot:not-yet]
+    //~ error[union-decl:not-yet]
     let _v = .Ok 3
 }
 
@@ -63,6 +61,6 @@ type Old1 = Ok Int | Err Str
 type Old2 = Ok Str | Err Int
 
 fn main() -> None {
-    //~ error[tag-application:not-a-tag]
+    //~ error[union-tag-apply:not-a-tag]
     let _v = Ok 3
 }

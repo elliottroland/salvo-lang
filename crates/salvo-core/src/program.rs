@@ -5,10 +5,10 @@
 //! Proper per-module scoping (honoring `import` and aliases) comes with the
 //! full resolver.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use salvo_syntax::ast::{
-    EffectDecl, FnDecl, HandlerDecl, Item, Module, QualifierDecl, StructDecl, TagDecl, TypeDecl, TypeRef,
+    EffectDecl, FnDecl, HandlerDecl, Item, Module, QualifierDecl, StructDecl, TypeDecl, TypeRef,
 };
 
 use crate::source::{CompanionFile, ModulePath, SourceFile};
@@ -90,13 +90,16 @@ pub struct Symbols<'p> {
     /// type's is: std's first declaration of a name is the name, every other
     /// `Name§module` (`typekey`).
     pub qualifiers: HashMap<&'p str, Vec<&'p QualifierDecl>>,
-    /// [tag-decl] Every declared tag, by written name; a second declaration
-    /// of a name is `tag-decl:duplicate`, so the name is the tag's identity.
-    pub tags: HashMap<&'p str, &'p TagDecl>,
+    /// [union-decl] Every tag a union declaration declares as its own, by
+    /// written name (`ceiling::declared_tags`). A tag's name is its identity
+    /// in a type; two unions may declare one name.
+    pub union_tags: HashSet<&'p str>,
     /// [tag-unit] The empty struct each payload-less tag stands for at the IR
-    /// boundary, by the tag declaration's address (`Symbols::tag_struct`).
-    /// The tag's key is its written name.
-    pub tag_structs: HashMap<usize, &'p StructDecl>,
+    /// boundary, by tag name. The tag's key is its written name.
+    pub unit_tag_structs: HashMap<&'p str, &'p StructDecl>,
+    /// [tag-unit] The payload-less tags of each union declaration (by the
+    /// declaration's address), in arm order.
+    pub unit_tags_of: HashMap<usize, Vec<&'p str>>,
     /// [qual-identity] The key of every qualifier declaration, by address.
     pub qual_keys: HashMap<usize, &'p str>,
     /// [platform-check] The module each qualifier is declared in, by
@@ -140,11 +143,9 @@ pub struct Symbols<'p> {
 
 impl<'p> Symbols<'p> {
     /// [tag-unit] The empty struct a payload-less tag is at the IR boundary
-    /// (`None` for a tag with a payload, and for one whose name another
-    /// declaration of the program already holds as a key: the checker
-    /// reports that).
-    pub fn tag_struct(&self, decl: &TagDecl) -> Option<&'p StructDecl> {
-        self.tag_structs.get(&(decl as *const TagDecl as usize)).copied()
+    /// (`None` for a tag with a payload).
+    pub fn unit_tag_struct(&self, name: &str) -> Option<&'p StructDecl> {
+        self.unit_tag_structs.get(name).copied()
     }
 
     /// [qual-identity] The key of a qualifier declaration.
@@ -264,9 +265,6 @@ impl<'p> Symbols<'p> {
                     Item::Struct(s) => (s.name.name.as_str(), &mut first_type),
                     Item::Effect(e) => (e.name.name.as_str(), &mut first_type),
                     Item::Type(t) => (t.name.name.as_str(), &mut first_type),
-                    // [tag-unit] A payload-less tag is a type name of its
-                    // own at the IR boundary.
-                    Item::Tag(t) if !t.has_payload() => (t.name.name.as_str(), &mut first_type),
                     Item::Handler(h) => (h.name.name.as_str(), &mut first_handler),
                     _ => continue,
                 };
@@ -297,7 +295,6 @@ impl<'p> Symbols<'p> {
                     Item::Struct(s) => (s.name.name.as_str(), &mut first_std_type),
                     Item::Effect(e) => (e.name.name.as_str(), &mut first_std_type),
                     Item::Type(t) => (t.name.name.as_str(), &mut first_std_type),
-                    Item::Tag(t) if !t.has_payload() => (t.name.name.as_str(), &mut first_std_type),
                     Item::Handler(h) => (h.name.name.as_str(), &mut first_std_handler),
                     _ => continue,
                 };
@@ -342,27 +339,38 @@ impl<'p> Symbols<'p> {
                 symbols.id_keys.entry(id).or_insert(key);
             }
         }
+        // [union-decl] The tags the program's unions declare.
         // [tag-unit] A payload-less tag is an empty struct of the same name at
         // the IR boundary, keyed by its written name (the erased type of a
-        // value of it carries no table). A name another declaration of the
-        // program already holds as its key has no struct: the checker
-        // refuses the tag (`tag-decl:taken`).
-        for unit in program.units() {
-            let module: &'p ModulePath = &unit.file.module;
-            for item in &unit.ast.items {
-                let Item::Tag(t) = item else { continue };
-                if t.has_payload() || symbols.key_modules.contains_key(t.name.name.as_str()) {
-                    continue;
-                }
-                let decl: &'p StructDecl = unit_struct(t);
-                let key: &'p str = &t.name.name;
-                symbols.tag_structs.insert(t as *const TagDecl as usize, decl);
-                symbols.structs.insert(key, decl);
-                symbols.decl_keys.insert(decl as *const StructDecl as usize, key);
-                symbols.key_modules.insert(key, module);
-                let id = crate::decl_id::DeclId::intern(crate::decl_id::DeclPath { module: module.clone(), kind: crate::decl_id::DeclKind::Tag, path: vec![t.name.name.clone()], sig: None, ordinal: 0 });
-                symbols.id_keys.entry(id).or_insert(key);
+        // value of it carries no table). Two unions declaring one payload-less
+        // name share the struct.
+        let mut taken: HashSet<&'p str> = HashSet::new();
+        for t in crate::ceiling::declared_tags(program) {
+            let name: &'p str = &t.name.name;
+            symbols.union_tags.insert(name);
+            if !t.unit {
+                continue;
             }
+            if symbols.unit_tag_structs.contains_key(name) {
+                continue;
+            }
+            // A name a type of the program holds as its key is no unit tag: the
+            // declaration reports it (`union-decl:tag-taken`).
+            if symbols.key_modules.contains_key(name) {
+                taken.insert(name);
+                continue;
+            }
+            symbols.unit_tags_of.entry(t.decl as *const TypeDecl as usize).or_default().push(name);
+            let decl: &'p StructDecl = unit_struct(t.name, t.decl.exported, t.name.span);
+            symbols.unit_tag_structs.insert(name, decl);
+            symbols.structs.insert(name, decl);
+            symbols.decl_keys.insert(decl as *const StructDecl as usize, name);
+            symbols.key_modules.insert(name, t.module);
+            let id = crate::decl_id::DeclId::intern(crate::decl_id::DeclPath { module: t.module.clone(), kind: crate::decl_id::DeclKind::Tag, path: vec![name.to_string()], sig: None, ordinal: 0 });
+            symbols.id_keys.entry(id).or_insert(name);
+        }
+        for name in taken {
+            symbols.union_tags.remove(name);
         }
         let keys = symbols.decl_keys.clone();
         // [qual-identity] Which std module first declared each qualifier name.
@@ -379,12 +387,6 @@ impl<'p> Symbols<'p> {
                     Item::Rename(_) => {}
                     // [mod-namespace] Flattened away before symbol collection.
                     Item::Namespace(_) => {}
-                    // [tag-decl] By written name; a clash of two modules'
-                    // tags of one name is the checker's `tag-decl:clash` for
-                    // what one scope sees.
-                    Item::Tag(t) => {
-                        symbols.tags.entry(&t.name.name).or_insert(t);
-                    }
                     Item::Struct(s) => {
                         symbols.structs.insert(key(s as *const StructDecl as usize, &s.name.name), s);
                     }
@@ -474,13 +476,13 @@ impl<'p> Symbols<'p> {
 /// that holds it, and `Symbols` can borrow it for as long as the program. A
 /// language server leaks one small declaration per distinct text of a tag
 /// (an edit that moves it is a new one), as it does a type key.
-fn unit_struct(tag: &TagDecl) -> &'static StructDecl {
+fn unit_struct(name: &salvo_syntax::ast::Ident, exported: bool, span: salvo_syntax::span::Span) -> &'static StructDecl {
     static POOL: std::sync::Mutex<Option<HashMap<String, Vec<&'static StructDecl>>>> = std::sync::Mutex::new(None);
     let made = StructDecl {
-        docs: tag.docs.clone(),
+        docs: Vec::new(),
         annotations: Vec::new(),
-        exported: tag.exported,
-        name: tag.name.clone(),
+        exported,
+        name: name.clone(),
         generics: Vec::new(),
         generic_canbe: Vec::new(),
         generic_not_canbe: Vec::new(),
@@ -496,10 +498,10 @@ fn unit_struct(tag: &TagDecl) -> &'static StructDecl {
         noremote: false,
         comptime: false,
         message_arm: None,
-        span: tag.span,
+        span,
     };
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-    let same_name = pool.get_or_insert_with(HashMap::new).entry(tag.name.name.clone()).or_default();
+    let same_name = pool.get_or_insert_with(HashMap::new).entry(name.name.clone()).or_default();
     if let Some(found) = same_name.iter().find(|s| ***s == made) {
         return found;
     }

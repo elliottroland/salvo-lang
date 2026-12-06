@@ -1,10 +1,9 @@
-// [tag-ir] [tag-test] [tag-unit] Declared tags run on both backends: a tagged
+// [tag-ir] [union-tag-test] [tag-unit] Declared tags run on both backends: a tagged
 // value is its payload at run time, a payload-less tag is an empty struct of
 // its name, and `is Tag` and a `when` arm select an arm by its tag.
 
 //--- a_tag_is_its_payload
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn double(n: Int) -> Int { return n * 2 }
 
@@ -23,8 +22,7 @@ fn main() [use] -> None {
 //= 12
 
 //--- two_tags_over_one_payload_are_told_apart
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn show(r: Good Int | Bad Int) -> Str {
     return when r {
@@ -49,8 +47,7 @@ fn main() [use] -> None {
 //= b is not Good
 
 //--- a_tagged_arm_binds_its_payload
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn total(rs: Good Int | Bad Int) -> Int {
     return when rs {
@@ -71,8 +68,6 @@ fn main() [use] -> None {
 //= 103
 
 //--- payload_less_tags_are_values
-tag Timeout
-tag Cancelled
 
 fn pick(n: Int) -> Timeout | Cancelled | Int {
     if n == 0 { return Timeout }
@@ -106,8 +101,7 @@ type AnyTimeoutCancelledInt = Timeout | Cancelled | Int
 //= t
 
 //--- a_tagged_value_converts_into_its_union_and_back_out
-tag Good<T>
-tag Bad<T>
+type Verdict<T> = Good T | Bad T
 
 fn widen(r: Good Int) -> Good Int | Bad Int
 => !r {
@@ -127,7 +121,7 @@ fn main() [use] -> None {
 
 //--- a_tagged_value_reads_its_payload_and_leaves_it
 // A tag application is its payload's value: the payload stays readable.
-tag Good<T>
+type Verdict<T> = Good T
 
 fn count(xs: List<Int>) -> Int { return xs.size() }
 
@@ -146,3 +140,23 @@ fn main() [use] -> None {
 //= 3
 //= 3
 //= good
+
+//--- a_union_of_types_and_a_unit_tag_runs
+type Count = Int | Long | Gone
+
+fn size(c: Count) -> Int {
+    return when c {
+        is Int n { n }
+        is Long { 2 }
+        is Gone { 0 }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    println("${size(3)}")
+    println("${size(Gone)}")
+}
+//= stdout
+//= 3
+//= 0

@@ -411,7 +411,7 @@ pub enum Ty {
     /// A qualified type: `Ok Int`, `Mut NonEmpty List<T>`. Invariants:
     /// `quals` is non-empty and sorted by name; `base` is never `Qualified`.
     Qualified { quals: Vec<Qual>, base: Box<Ty> },
-    /// [tag-type] A **tagged** type: `Good Int`, `Bad (Str | Bool)`, a union
+    /// [union-tag-type] A **tagged** type: `Good Int`, `Bad (Str | Bool)`, a union
     /// arm told apart by its declared tag. Its own variant, so a claim
     /// qualifier list ([`Ty::Qualified`]) never holds a tag: `Good (Good
     /// Int)` is a tag over a tag, not one tag. Claims live **inside** the
@@ -595,17 +595,17 @@ pub fn same_repr_tys(a: &[Ty], b: &[Ty]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_repr(x, y))
 }
 
-/// [tag-type] `ty` under a written qualifier run, as the approximations of a
+/// [union-tag-type] `ty` under a written qualifier run, as the approximations of a
 /// written type (`wire::approx_ty`, the IR's `approx_keyed`) read it: a name
 /// that is a declared tag wraps the payload, outermost first, and every other
 /// name is a claim on it, moved inside the tags as the checker's lowering
 /// does (`NonEmpty Good List` is `Good NonEmpty List`). A tag is told by its
-/// written name, which `Symbols::tags` holds once.
+/// written name, which `Symbols::union_tags` holds.
 pub fn qualify_written(symbols: &crate::program::Symbols<'_>, ty: Ty, qualifiers: &[salvo_syntax::ast::TypeRef]) -> Ty {
     let mut tags: Vec<&str> = Vec::new();
     let mut claims: Vec<Qual> = Vec::new();
     for q in qualifiers {
-        if q.args.is_empty() && symbols.tags.contains_key(q.name.name.as_str()) {
+        if q.args.is_empty() && symbols.union_tags.contains(q.name.name.as_str()) {
             tags.push(&q.name.name);
         } else {
             claims.push(Qual { effect: false, name: symbols.qual_ref_key(q).to_string(), args: Vec::new(), links: Vec::new() });
@@ -870,23 +870,23 @@ impl Ty {
         }
     }
 
-    /// [tag-type] A tagged type: `tag` over `payload`.
+    /// [union-tag-type] A tagged type: `tag` over `payload`.
     pub fn tagged(tag: impl Into<String>, payload: Ty) -> Ty {
         Ty::Tagged { tag: tag.into(), payload: Box::new(payload) }
     }
 
-    /// [tag-type] The payload of a payload-less tag (`tag Timeout`): the
+    /// [union-tag-type] The payload of a payload-less tag (`tag Timeout`): the
     /// empty tuple, a type no other value has.
     pub fn unit_payload() -> Ty {
         Ty::Tuple(Vec::new())
     }
 
-    /// [tag-type] Whether this is a tag with no payload.
+    /// [union-tag-type] Whether this is a tag with no payload.
     pub fn is_unit_tag(&self) -> bool {
         matches!(self, Ty::Tagged { payload, .. } if **payload == Ty::unit_payload())
     }
 
-    /// [tag-type] The type with **all** its top-level tags stripped, what a
+    /// [union-tag-type] The type with **all** its top-level tags stripped, what a
     /// position that wants a plain payload reads (`Good (Bad Int)` is read
     /// as `Int`). Claims inside the payload stay. Tags nested in a union's
     /// arms, a type argument or a tuple are the position's own business.
@@ -898,7 +898,7 @@ impl Ty {
         t
     }
 
-    /// [tag-type] The type's **shape**: `untag()` followed by `strip_quals()`,
+    /// [union-tag-type] The type's **shape**: `untag()` followed by `strip_quals()`,
     /// what every reader of a value's shape (a field read, a dot call,
     /// indexing, `for`, a `Named` or `Fn` match) asks. Tags and claims are
     /// stripped alternately, so a claim written outside a tag cannot hide
@@ -914,7 +914,7 @@ impl Ty {
         }
     }
 
-    /// [tag-type] The claim qualifiers the value carries, seen through its
+    /// [union-tag-type] The claim qualifiers the value carries, seen through its
     /// tags: `Good NonEmpty List` and `NonEmpty List` carry `NonEmpty`
     /// (`quals()` stays top-level, and a tag has none).
     pub fn claims(&self) -> &[Qual] {
@@ -924,13 +924,13 @@ impl Ty {
                 // A qualified type is never over a tag (`qualify` writes the
                 // claims inside it): were it built so, its claims would
                 // not be found beyond the first layer.
-                debug_assert!(!matches!(other, Ty::Qualified { base, .. } if matches!(**base, Ty::Tagged { .. })), "[tag-type] a qualified type's base is never a tag: {other:?}");
+                debug_assert!(!matches!(other, Ty::Qualified { base, .. } if matches!(**base, Ty::Tagged { .. })), "[union-tag-type] a qualified type's base is never a tag: {other:?}");
                 other.quals()
             }
         }
     }
 
-    /// [tag-type] The type without its claim qualifiers, seen through its
+    /// [union-tag-type] The type without its claim qualifiers, seen through its
     /// tags (the tags are rebuilt, hence an owned type).
     pub fn strip_claims(&self) -> Ty {
         match self {
@@ -939,7 +939,7 @@ impl Ty {
         }
     }
 
-    /// [tag-type] The type with `quals` applied inside its tags
+    /// [union-tag-type] The type with `quals` applied inside its tags
     /// ([`Ty::qualify`]).
     pub fn with_claims(self, quals: Vec<Qual>) -> Ty {
         self.qualify(quals)
@@ -1019,7 +1019,7 @@ impl Ty {
         if new_quals.is_empty() {
             return self;
         }
-        // [tag-type] Claims live inside a tag.
+        // [union-tag-type] Claims live inside a tag.
         if let Ty::Tagged { tag, payload } = self {
             return Ty::Tagged { tag, payload: Box::new(payload.qualify(new_quals)) };
         }
@@ -1086,7 +1086,7 @@ impl Ty {
     /// [deduce-consume].
     pub fn remove_quals(self, names: &HashSet<String>) -> Ty {
         match self {
-            // [tag-type] Claims live inside a tag.
+            // [union-tag-type] Claims live inside a tag.
             Ty::Tagged { tag, payload } => Ty::Tagged { tag, payload: Box::new(payload.remove_quals(names)) },
             Ty::Qualified { quals, base } => {
                 let quals: Vec<Qual> = quals
@@ -2254,7 +2254,7 @@ pub fn spread_union_quals(t: &Ty) -> Ty {
     }
 }
 
-/// [type-union] [tag-type] The first tag a union's arms hold over two
+/// [type-union] [union-tag-type] The first tag a union's arms hold over two
 /// payload types, as (tag, the first arm's payload, the later arm's), in
 /// written order. A union holds one payload type per tag.
 pub fn tag_payload_conflict(arms: &[Ty]) -> Option<(String, Ty, Ty)> {
@@ -2558,16 +2558,16 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 _ => false,
             }
         }
-        // [tag-transparent] A tagged value fits the union of an arm it fits
+        // [union-unwrap] A tagged value fits the union of an arm it fits
         // as it is, or else as its payload (`Good (Int | Str)` is an `Int |
         // Str`, every tag dropped).
         (Ty::Tagged { payload, .. }, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload.untag(), b),
         // A non-union is a subtype of a union when it fits some arm.
         (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
-        // [tag-type] A tag is its own type: it fits the same tag over a
+        // [union-tag-type] A tag is its own type: it fits the same tag over a
         // payload that fits, and no other tag.
         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && payload_fits(pa, pb),
-        // [tag-transparent] A tagged value drops every tag where a plain
+        // [union-unwrap] A tagged value drops every tag where a plain
         // payload is wanted (`Good (Bad 3)` is an `Int` argument). Never the
         // reverse: a plain value is no tagged one.
         (Ty::Tagged { payload, .. }, _) => is_subtype(payload, b),
@@ -2751,7 +2751,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     }
 }
 
-/// [tag-type] Whether a payload fits a payload of the same tag. A tag inside
+/// [union-tag-type] Whether a payload fits a payload of the same tag. A tag inside
 /// the payload is part of its type here, never dropped: `Good (Good Int)` is
 /// no `Good Int`, though it passes where an `Int` is wanted.
 fn payload_fits(have: &Ty, want: &Ty) -> bool {
@@ -3626,7 +3626,7 @@ impl fmt::Display for Ty {
                     write!(f, "{base}")
                 }
             }
-            // [tag-type] A tag reads before its payload, as written: `Good
+            // [union-tag-type] A tag reads before its payload, as written: `Good
             // Int`; a payload that is itself a tag or a union is bracketed
             // (`Good (Bad Int)`, `Bad (Str | Bool)`); a payload-less tag is
             // its name.
@@ -3877,7 +3877,7 @@ mod tests {
         base.qualify(vec![Qual::plain("Mut", Vec::new())])
     }
 
-    /// [tag-type] Two tags over one payload type are two arms; one tag over
+    /// [union-tag-type] Two tags over one payload type are two arms; one tag over
     /// one payload is one.
     #[test]
     fn tags_tell_arms_apart() {
@@ -3891,7 +3891,7 @@ mod tests {
         assert_eq!(tag_payload_conflict(&clash), Some(("Good".to_string(), int.clone(), Ty::named("Str"))));
     }
 
-    /// [tag-transparent] A tagged value drops every tag where a plain payload
+    /// [union-unwrap] A tagged value drops every tag where a plain payload
     /// is wanted; a plain value is no tagged one; nested tags differ.
     #[test]
     fn tags_are_transparent_but_distinct() {
@@ -3915,7 +3915,7 @@ mod tests {
         assert!(!is_subtype(&list(int), &list(good)));
     }
 
-    /// [tag-type] A tag reads before its payload; a payload that is a tag or
+    /// [union-tag-type] A tag reads before its payload; a payload that is a tag or
     /// a union is bracketed; a payload-less tag is its name.
     #[test]
     fn tags_display_as_written() {
@@ -3928,7 +3928,7 @@ mod tests {
         assert!(!tag("Good", int).is_unit_tag());
     }
 
-    /// [tag-type] A claim written outside a tag goes inside it, and the
+    /// [union-tag-type] A claim written outside a tag goes inside it, and the
     /// helpers read through a tag.
     #[test]
     fn claims_live_inside_a_tag() {
@@ -3989,7 +3989,7 @@ mod tests {
         assert!(tag("Good", proj(&list)).quals().is_empty());
     }
 
-    /// [tag-type] A qualified type built over a tag (by hand, not by `qualify`)
+    /// [union-tag-type] A qualified type built over a tag (by hand, not by `qualify`)
     /// is the shape a claim reader would read wrongly; a debug build says so.
     #[cfg(debug_assertions)]
     #[test]
@@ -4110,7 +4110,7 @@ mod tests {
         assert_ne!(tag("Good", tag("Bad", ne(list.clone()))), tag("Bad", tag("Good", ne(list))));
     }
 
-    /// [tag-type] An arm map pairs tagged arms by tag, not by payload.
+    /// [union-tag-type] An arm map pairs tagged arms by tag, not by payload.
     #[test]
     fn the_arm_map_tells_two_tags_over_one_payload_apart() {
         let int = Ty::named("Int");
