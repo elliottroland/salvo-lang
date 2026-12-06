@@ -751,16 +751,12 @@ Conventions:
   `same_base_under_tags`). A projection arm's slot and generic bindings are
   [union-root]'s. `emitted_arm_ty` still reads the untagged `Emitted` arm
   (the plan's N16b).
-* [union-tag-payload] **A tag's payload has no `Mut` below its top**: a
-  `Mut` inside a payload's type arguments, union arms or tuple elements, or
-  under another tag (`Good List<Mut P>`, `Good (Mut List<Int> | Str)`, `Good
-  (Int, Mut List<Int>)`, `Bad (Good Mut List<Int>)`) is
-  `union-tag-payload:mut-below-top`, reported once, at the tag over the
-  problem. A `Mut` at the top (`Good Mut List`, `Mut Good List`) is accepted
-  [union-claim], and so is a `proj`, `once`, effect-claimed or linear payload
-  and a claim about a place [tag-claims]. It is checked where a type is
-  written, where a tag is applied, and on the type of every expression, since
-  an instantiation can put a `Mut` inside a tag no written type could.
+* [union-tag-payload] **A tag's payload keeps everything it has**: a tag is erased at run
+  time, so a `Mut` below the payload's top (`Good List<Mut P>`, `Good (Int, Mut P)`, `Bad
+  (Good Mut List<Int>)`), a `proj`, `once`, an effect, a linear value and a claim about a
+  place are the plain payload's, read through the tag [union-claim] [tag-claims] (the
+  plan's N6a2 lifted N5c1's `union-tag-payload:mut-below-top`). It is the plain type's
+  variance [union-variance] that keeps a `Mut` below a tag invariant.
 * [union-root] **A union may be generic over roots** (the plan's N5c2; Q29;
   NAMED_UNIONS.md 8): `type Text(l) = View (Str in l) | Owned Str` declares the
   roots its projection arms view in parentheses after its type parameters
@@ -1111,6 +1107,48 @@ Conventions:
   ceiling, unchecked (`Checker::refuse_wire_subset`). The whole ceiling is
   accepted, and so is a literal subset (a literal union has no ceiling until the
   plan's N11a).
+* [union-variance] **A subset of a union is covariant where a type only reads it and
+  invariant wherever it may be written** (the plan's N6a2; NAMED_UNIONS.md 4.4, Q6).
+  A written name's variance is read from its declaration through the name table, so a program's own
+  `Map` is not std's. `List<Int | Long>` passes where a `List<Number>` is read, and never where a `Mut
+  List<Number>` is wanted (a `Double` could be written into it). The default is
+  **invariant**. A struct written in Salvo **derives** its variances from its fields
+  (`crate::variance`): covariant where every field reads the parameter by value, bare or
+  inside a tuple, an array, a union arm, a covariant parameter of another type or a
+  function's result; contravariant where it is only a function's parameter; invariant
+  where no field mentions the parameter, under a `Mut` (a `Mut` field, a `Mut` argument), in a claim's argument, in an identity
+  slot, in an effect row, in a type whose variance is not known (an alias, a recursive
+  occurrence) and in any std type the compiler cannot read and does not list. The
+  **allow-list** is `salvo_syntax::known::COVARIANT`, tagged `@compilerknown` in std: the
+  element of `List`, `Deque`, `Set` and `SortedSet` and the value (never the key) of `Map`
+  and `SortedMap`. A keyed container's element is covariant only while the type states no
+  identity of its own (`Set<A | B>(my_hash)` is invariant: a subset hashes and compares as
+  its ceiling). `Array<T>` is covariant by value and in read-only positions (a checker rule,
+  `Ty::Array`). `Reply`, `Eff`, `Message`, an address, `Dyn`, `Parker`, `HostIn`, `HostOut`
+  and a struct with a `Mut` field are invariant. An `Option` derives its variance from its
+  arms; until `Option` is a declared union (N7a) `(Int | Long)?` into `Number?` still needs
+  `::` [type-widen]. **No position that is written through is covariant**: the type under a
+  `Mut`, a `Mut` anywhere inside either element type, and a place;
+  reading a `Mut List<Int | Long>` through a read-only `List<Number>` parameter is fine. **A
+  function type's parameter is contravariant** (`(Number) -> Int` is an `(Int | Long) ->
+  Int`), also where a call unifies it. **Only a subset changes inside a container**
+  (`covariant_fits`, `widening_only`): a claim dropped or added, a value that would be
+  lifted (`List<Int>` as a `List<Number>`), a one-arm subset as its payload (`List<Number.Int>`
+  as a `List<Int>`, decision 5), a subset of another ceiling and a legacy union of other arms are
+  **not** one value at run time (`no_rebuild`), and are refused there; the same test
+  closes a tuple's element (`(Int, Str)` is no `(Number, Str)`: both toolchains refused it,
+  the checker accepted it). A tuple literal written where a tuple of sets is expected holds
+  the sets, each element converting where it is written. Rejected: `call-resolve:no-overload`
+  at a call, `var-let-infer:annotation-mismatch` at a `let`.
+* [union-lift-one-arm] **A tag works as an alias that wraps the value in its arm** (the
+  plan's N6a2, user): a value that fits the payload of a one-arm subset is a value of it
+  (`let s: Text.Plain = "something"`), at an annotated `let`, a return, a field, an
+  assignment and a call argument. A parameter naming exactly one arm picks no union silently,
+  so the call-lift rule [union-lift] does not apply to it (`show("x")` for `fn show(t:
+  Text.Plain)`, also under `SALVO_NU_LIFT`). The payload is the run-time value [union-unwrap]:
+  no rebuild is made, and inside a type argument, a tuple or a function type the two stay
+  apart [union-variance]. The payload must fit with its claims (`Text.Full` needs a
+  `NonEmpty Str`); two arms are no lift (write the tag).
 * [union-widen] **A subset widens inside its ceiling by itself** (the named-unions
   plan's N6a1; NAMED_UNIONS.md 4.4, Q6; U13): a value of a subset (`Int | Long` of
   `Number`) passed, assigned or returned where a wider subset or the whole ceiling of
@@ -1125,8 +1163,7 @@ Conventions:
   **place**: a union of `Mut` or borrowed arms, or any value under `Mut`, is invariant
   (a write through the wider type could put an arm the original cannot hold), so it
   stays `type-widen:explicit` and `::` re-lends it [type-widen]. The variance of type
-  parameters (`List<Int | Long>` into `List<Number>`) is the plan's N6a2: a container
-  does not widen yet.
+  parameters (`List<Int | Long>` into `List<Number>`) is [union-variance].
 * [union-lift] **A value lifts into the most specific arm that takes it, and a call
   says where it lifts** (N6a1; NAMED_UNIONS.md 2 (decision 6, Q4, fifteenth batch), 4.4):
   where the position names its type (an annotated `let`, a returned value, a field, a

@@ -98,7 +98,7 @@
 // let ages = Map("ada": 36, "grace": 45)
 // println("${size(ages)} ${ages}")         // 2 {ada: 36, grace: 45}
 // ```
-// @compilerrules [type-canbe-mut, col-key-eligible, obligation-by, linear-container, mod-used-only, qual-refn-type]
+// @compilerrules [type-canbe-mut, col-key-eligible, obligation-by, linear-container, mod-used-only, qual-refn-type, union-variance]
 // @compilerknown
 export platform type Map<K !canbe Mut, V canbe linear>(?hash: (K) -> Long, ?eq: (K, K) -> Bool) canbe Mut : Iter<
     self,

@@ -49,6 +49,7 @@ pub mod typekey;
 pub mod types;
 pub mod union_model;
 pub mod unique_shape;
+pub mod variance;
 pub mod wire;
 
 pub use check::{

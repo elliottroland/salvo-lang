@@ -153,6 +153,9 @@ pub const HEAP_QUALIFIER: &str = "Heap";
 pub const SORTED_QUALIFIER: &str = "Sorted";
 /// [proj-disjoint] The claim that two handles are different elements.
 pub const DISJOINT_QUALIFIER: &str = "Disjoint";
+/// [union-variance] The list and the double-ended queue, covariant in their element.
+pub const LIST_TYPE: &str = "List";
+pub const DEQUE_TYPE: &str = "Deque";
 pub const SET_TYPE: &str = "Set";
 pub const MAP_TYPE: &str = "Map";
 pub const SORTED_SET_TYPE: &str = "SortedSet";
@@ -221,8 +224,44 @@ pub const ALL: &[Known] = &[
     ty("std.heap", HEAP_QUALIFIER),
     ty("std.core.list", SORTED_QUALIFIER),
     ty("std.core.ref", DISJOINT_QUALIFIER),
+    ty("std.core.list", LIST_TYPE),
+    ty("std.core.deque", DEQUE_TYPE),
     ty("std.core.set", SET_TYPE),
     ty("std.core.map", MAP_TYPE),
     ty("std.core.sorted", SORTED_SET_TYPE),
     ty("std.core.sorted", SORTED_MAP_TYPE),
+];
+
+/// [union-variance] A std type implemented by `intrinsic` or host code, whose use of
+/// its type parameters the compiler cannot read off a declaration: it says which
+/// of them are **covariant** (a subset of a union passes where a wider subset of
+/// the same ceiling is wanted, read-only; never under a `Mut`). Every other
+/// type parameter of such a type is invariant: the default for what is not
+/// derivable (`Reply<T>`, `Eff<E>`, `Message<E>`, `Dyn`, `Parker`, `HostIn`,
+/// `HostOut`, an actor's address). A struct or union written in Salvo derives
+/// its variances from its fields instead and is not listed.
+///
+/// A keyed container's identity arguments (`?hash`, `?eq`, `?cmp`) follow the
+/// type parameters, are not covariant, and keep the element covariant only
+/// while the type states none of its own: a subset hashes and compares as its
+/// ceiling, so the identity the type carries must be that one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Covariant {
+    /// The declaration, as in [`ALL`] (it is listed there).
+    pub name: &'static str,
+    /// How many type parameters the type has before its identity arguments.
+    pub arity: usize,
+    /// The type parameters (by position) that are covariant.
+    pub covariant: &'static [usize],
+}
+
+/// Every [`Covariant`] type: the element of a list, deque, set or sorted set,
+/// and the value (never the key) of a map or sorted map.
+pub const COVARIANT: &[Covariant] = &[
+    Covariant { name: LIST_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: DEQUE_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: SET_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: SORTED_SET_TYPE, arity: 1, covariant: &[0] },
+    Covariant { name: MAP_TYPE, arity: 2, covariant: &[1] },
+    Covariant { name: SORTED_MAP_TYPE, arity: 2, covariant: &[1] },
 ];

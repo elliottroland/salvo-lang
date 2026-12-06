@@ -1,0 +1,120 @@
+// [union-variance] [union-lift-one-arm] A subset widens through a read-only container, a value
+// lifts into a one-arm subset by itself (a tag as a type alias), and a one-arm subset is its
+// payload by value and through a `Mut` payload; all of it on both backends, with no rebuilt
+// value, so the right arm is read at the other end.
+
+//--- a_container_of_a_subset_is_read_as_a_container_of_its_ceiling
+type Number = Int | Long | Double
+
+fn total(xs: List<Number>) -> Double {
+    let sum = 0.0
+    for n in xs {
+        sum += when n {
+            is Int { n.to_double() }
+            is Long { n.to_double() }
+            is Double { n }
+        }
+    }
+    return sum
+}
+
+fn kind(n: Number) -> Str {
+    return when n {
+        is Int { "i" }
+        is Long { "l" }
+        is Double { "d" }
+    }
+}
+
+fn kinds(xs: Array<Number>) -> Str {
+    let out = ""
+    for n in xs {
+        out = "${out}${kind(n)}"
+    }
+    return out
+}
+
+fn pairs(t: (Number, Str)) -> Str {
+    let n = t.0
+    return "${t.1}:${kind(n)}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let xs: Mut List<Int | Long> = Mut List()
+    add(xs, 1)
+    add(xs, 2L)
+    println(total(xs))
+    let ys: Array<Int | Long> = array_of<Int | Long>(4, 5L)
+    println(kinds(ys))
+    let t: (Int | Long, Str) = (7L, "seven")
+    println(pairs(t))
+}
+//= stdout
+//= 3.0
+//= il
+//= seven:l
+
+//--- a_value_lifts_into_a_one_arm_subset_and_unwraps_back
+type Text = Plain Str | Full NonEmpty Str
+struct Doc { body: Text.Plain }
+
+fn shout(s: Str) -> Str {
+    return "${s}!"
+}
+
+fn make() -> Text.Plain {
+    return "returned"
+}
+
+fn show(t: Text.Plain) -> Str {
+    return shout(t)
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let s: Text.Plain = "something"
+    println(shout(s))
+    println(size(s))
+    let d = Doc { body: "field" }
+    println(shout(d.body))
+    println(show("argument"))
+    println(shout(make()))
+    s = "again"
+    println(s)
+}
+//= stdout
+//= something!
+//= 9
+//= field!
+//= argument!
+//= returned!
+//= again
+
+//--- a_mut_payload_below_the_top_of_a_tag_is_read_through
+// BACKENDS: kotlin
+// Rust: the narrowed binding of a tag over `List<Mut P>` is a `&` borrow of the union and
+// rustc refuses the `iter_mut` its elements need (the plain `List<Mut P>` twin runs on both);
+// owner N13a2 (a union holding `Mut` below an arm).
+struct P canbe Mut { n: Int }
+type Verdict<T> = Good T | Bad Str
+
+fn total(v: Good List<Mut P> | Bad Str) -> Int {
+    if v is Good {
+        let sum = 0
+        for p in v {
+            sum += p.n
+        }
+        return sum
+    }
+    return -1
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let ps: Mut List<Mut P> = Mut List(Mut P { n: 1 }, Mut P { n: 5 })
+    let v: Good List<Mut P> | Bad Str = Good ps
+    println(total(v))
+}
+//= stdout
+//= 6

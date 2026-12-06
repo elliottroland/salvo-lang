@@ -223,8 +223,14 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
 - **Widening.** A subset of a union passes anywhere a wider subset, or the whole union, is expected: a
   call, an assignment, a return. A `::` there does nothing and is not an error. What does not widen by
   itself is a value somebody may write through: under `Mut`, and a union of `Mut` or borrowed arms, which
-  `::` lends again (below), and, until [variance](#not-there-yet) is built, a `List<Int | Long>` where a
-  `List<Number>` is wanted.
+  `::` lends again (below). A container widens where it is only read ([variance](#subsets-in-containers-and-function-types)).
+- **A tag as an alias.** A one-arm subset (`Text.Plain`, the declared arm of `type Text = Plain Str |
+  Full NonEmpty Str`) is the tag's payload at run time, so a value that fits the payload lifts into it
+  by itself: `let s: Text.Plain = "something"` works as `let s = Text.Plain "something"` does, and so do
+  a return, a field, an assignment and a call, `show("x")` for `fn show(t: Text.Plain)` (one arm: nothing
+  picks a union silently, so the call rule below does not apply). The payload keeps its claims: a
+  `Text.Full` takes a `NonEmpty Str` only. Inside a `List`, a tuple or a function type the subset and
+  its payload stay two types.
 - **Joining into a written type.** Where the join has a union written for it (a return type, a
   `let` with a type, a field), each branch is lifted into that union first, as a single value would
   be, and a tag's payload counts: with `type Text(l) = View (Str in l) | Owned Str`,
@@ -243,6 +249,35 @@ the same call, so an operator reads `(1 :: IntOrStr) == "x"`, and `u == 3` for a
 optional is the exception: `g(3)` for `fn g(x: Int?)` lifts as it always did, and a returned value, an
 annotated `let` and a field lift as above. A function an implicit fills (`?eq`) is held to the same
 rule, so one that would lift the value its position hands it does not fit.
+
+### Subsets in containers and function types
+
+A type argument follows the same rule as a value: a subset widens where it is **only read** and not
+where it may be written, decided per type parameter and never by a container's name.
+
+```salvo
+fn total(xs: List<Number>) -> Double { /* … */ }
+fn grow(xs: Mut List<Number>) { add(xs, 2.5) }          // adds a Double
+
+fn demo(xs: List<Int | Long>, ys: Mut List<Int | Long>) {
+    total(xs)      // fine: total only reads
+    total(ys)      // fine: read through the Mut
+    grow(ys)       // refused: a Double would land in a List<Int | Long>
+}
+```
+
+- **Covariant:** the element of `List`, `Array`, `Deque`, `Set` and `SortedSet`, the value of `Map` and
+  `SortedMap`, a tuple's elements, and a struct's parameter that its fields only read
+  (`struct Box<T> { v: T }`). A `Set<A | B>` fits a `Set<Key>` when neither states a `hash` or `eq`
+  of its own, since a subset hashes and compares as its ceiling.
+- **Invariant:** anything under a `Mut` (also a `Mut` anywhere inside the element), a `Map`'s key, a
+  struct with a `Mut` field, and every type the compiler cannot read: `Reply`, `Eff`, `Message`, an
+  address, `Dyn`, `Parker`, `HostIn` and `HostOut`.
+- **Contravariant:** a function type's parameter. A `(Number) -> Int` serves where an `(Int | Long) ->
+  Int` is wanted, not the other way round.
+- **Only a subset changes.** A value that would be wrapped is not widened inside a container: `(Int,
+  Str)` is no `(Number, Str)` and `List<Int>` is no `List<Number>`, and a one-arm subset is no
+  payload there (`List<Number.Int>` is no `List<Int>`). Write the conversion element by element.
 
 ## Which unions fit where *(new)*
 
@@ -1314,8 +1349,8 @@ A tag over a borrow, a linear value, a `once` function or an effect is read as t
 on every path keeps a claim of the payload only where every path keeps it (after `let g = a` and
 `if c { g = b }`, with `a: Good NonEmpty List<Int>` and `b: Good List<Int>`, `g` is a
 `Good List<Int>`); a value join of the two, `if c { a } else { b }`, is not built yet and is refused. A
-tag over a payload with `Mut` below its top (`Good List<Mut P>`, `Good (Int, Mut List<Int>)`) is refused
-(`union-tag-payload:mut-below-top`).
+tag over a payload with `Mut` below its top (`Good List<Mut P>`, `Good (Int, Mut List<Int>)`) is the plain
+payload's: the tag is erased at run time, and the `Mut` makes the type invariant as it does untagged.
 
 ### Qualifiers on literals
 

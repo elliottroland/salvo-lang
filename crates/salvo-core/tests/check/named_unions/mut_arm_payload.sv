@@ -57,12 +57,11 @@ fn write_through(v: Good Mut List<Int> | Bad Str) [] -> None {
     }
 }
 
-//--- mut_below_the_top_of_a_tag_is_refused
+//--- mut_below_the_top_of_a_tag_is_the_plain_payloads
+// A tag is erased at run time, so a payload with a `Mut` below its top is the plain one's.
 struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
-//~ error[union-tag-payload:mut-below-top]
 fn element(x: Good List<Mut P> | Bad Str) [] -> Int { return 1 }
 
-//~ error[union-tag-payload:mut-below-top]
 fn in_a_tuple(x: Good (Int, Mut P) | Bad Str) [] -> Int { return 1 }

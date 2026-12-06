@@ -89,7 +89,7 @@
 // ```
 // let ranks = SortedSet(30, 10, 20, 10)    // {10, 20, 30}
 // ```
-// @compilerrules [qual-refn-type]
+// @compilerrules [qual-refn-type, union-variance]
 // @compilerknown
 export iterable platform type SortedSet<T !canbe Mut>(?cmp: (T, T) -> Int) canbe Mut : Iter<self, SetIter<T>, T> {
     // Adding an element makes the set non-empty.
@@ -226,7 +226,7 @@ export fn iter<T !canbe Mut>(set: SortedSet<T>) [] -> Mut SetIter<T> => set {
 // ```
 // let prices = SortedMap("pear": 3, "apple": 2)   // {apple: 2, pear: 3}
 // ```
-// @compilerrules [qual-refn-type]
+// @compilerrules [qual-refn-type, union-variance]
 // @compilerknown
 export platform type SortedMap<K !canbe Mut, V>(?cmp: (K, K) -> Int) canbe Mut : Iter<
     self,

@@ -400,9 +400,6 @@ works on both, which is what `run/tags/payload.sv` uses.
   several arms of a union (the IR's narrowed copy was owned arm by arm); since N4b a narrowing of a named union to several arms
   makes no copy, so `run/types/narrow_several_arms.sv#a_union_narrowed_to_several_arms_is_read_where_it_stands` (its `stored`
   and "stored local" lines) fails on Rust with the same rustc error until the capture owns the union arm by arm.
-- **A non-union value in a tuple element where the element is a union** (owner N6a2, positions no conversion reaches):
-  `let q: (Int, Str) = (3, "b")` then `let r: (Number, Str) = q` is accepted (`repr_agrees` compares only union with union),
-  and kotlinc and rustc refuse the generated code. Loud. A one-arm subset (`(Number.Int, Str)`) behaves the same.
 
 ### 0cp — Left by N5a, a named union as one arm (2026-12-06)
 
@@ -443,8 +440,16 @@ works on both, which is what `run/tags/payload.sv` uses.
   `let t = take(true)` with `-> Mut A | Int | None`): the binding is `match &t { … }`, and rustc refuses the write behind `&`. Loud.
 - **A collapse does not reach into a named union held as an arm** (cut, owner N6b): `s ::= Str` over a `Word | Str` is
   `union-nominal:nested-collapse`; narrow to the named arm and collapse it on its own.
-- **`Mut` below the top of a tag's payload** (`Good List<Mut P>`, `Good (Mut List<Int> | Str)`) is `union-tag-payload:mut-below-top`
-  (owner N6a2, containers and variance): Rust refuses the writes through such an element (`rs-mut-field`), Kotlin would run them.
+- **A narrowed `Good List<Mut P>` on Rust** (owner N13a2): since N6a2 lifted `union-tag-payload:mut-below-top`, `fn total(v: Good
+  List<Mut P> | Bad Str) { if v is Good { for p in v { … } } }` checks, runs on Kotlin and fails rustc (`E0596`: the narrowed binding is a
+  `&` of the union, `iter_mut` needs `&mut`); the plain `List<Mut P>` twin runs on both. Pinned `BACKENDS: kotlin` in
+  `run/named_unions/unwrap_mut.sv`.
+- **`show(p)` with `p: Text.Plain` beside `show(s: Str)` and `show(t: Text.Plain)`** is `fn-overload-ambiguous:call` (both fit: the unwrap and
+  the exact one; predates N6a2, which made `show("x")` pick `Str`). Owner N6c, overload ranking.
+- **A function type's result that would be lifted** (`() -> Int` where `() -> Number` is wanted) is accepted by the checker for a named fn
+  (a lambda is coerced at its body); the toolchains refuse the named one. Loud. Owner N6c.
+- **`run/regressions/the_defect_round_of_2026_09_25.sv#unions_of_borrows`** (both backends) is `union-set:none` for the written
+  `Mut A | Mut B` (N5c3: declare `type MAB = Mut A | Mut B`); a red the N5c3 count of seven did not include. Owner N5c3's follow-up.
 - **`rs-opt-borrow:mut-copy` is reachable again** (owner N13a2): the checker no longer refuses an owned copy of a
   narrowed union of declared `Mut` arms (`fate-derived-readonly:shares-fate` read `Mut A | Mut B`, which N5c3 removed), so
   `emit/unions/over.sv#an_owned_copy_of_the_narrowed_subject_is_refused` pins Rust's refusal (`let v = u` after `bump(u) over

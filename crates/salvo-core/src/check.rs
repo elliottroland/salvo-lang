@@ -2968,6 +2968,9 @@ fn check_program_walk<'p>(
     let contracts = crate::deduce::contracts(program, &resolution.decls);
     drop(t);
 
+    // [union-variance] What each generic struct's fields let a type argument do.
+    crate::types::install_derived_variances(crate::variance::derive(symbols, resolution));
+
     let written_sigs = written_index(program);
     let sig_nodes = sig_node_index(program, resolution, &written_sigs);
     // [platform-factory] Computed by `check_once`, once the names are seeded.
@@ -12101,6 +12104,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // what makes step 2's "no single winner is an error" mean what it says —
         // it compares *alternatives*, and these are not.
         Self::dedupe_by_declaration(&mut pool, viable);
+        // [union-lift-one-arm] A candidate that fits only by lifting a value into a one-arm
+        // subset yields to one that takes the value as it is: adding `show(t: Text.Plain)`
+        // beside `show(s: Str)` leaves `show("x")` the `Str` one.
+        let lifts = |v: &Viable<'p>| v.pairings.iter().any(|(i, p)| arg_tys.get(*i).is_some_and(|a| lifts_into_one_arm(a, p)));
+        if pool.iter().any(|&i| !lifts(&viable[i])) {
+            pool.retain(|&i| !lifts(&viable[i]));
+        }
         // [fn-overload-return] Candidates whose parameter types are identical
         // are one alternative for the ranking (parameters cannot tell them
         // apart); the return type chooses within it below.
@@ -16543,37 +16553,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.names_tag(r).map(|t| t.name)
     }
 
-    /// [union-tag-payload] What a tag's payload carries that no reader sees
-    /// below the tag's top: a `Mut` anywhere but at the top of the payload
-    /// (`Good Mut A` is read through the tag, `Good List<Mut A>` is not).
-    /// Borrows, `once`, effects, claims about a place and linear values are
-    /// read through a tag.
-    fn tag_payload_blocker(&self, payload: &Ty) -> Option<String> {
-        match payload {
-            Ty::Qualified { quals, base } if quals.iter().any(|q| q.name == "Mut") => {
-                let rest: Vec<Qual> = quals.iter().filter(|q| q.name != "Mut").cloned().collect();
-                self.mut_below(&(**base).clone().qualify(rest).union_view())
-            }
-            other => self.mut_below(&other.union_view()),
-        }
-    }
-
-    fn mut_below(&self, payload: &Ty) -> Option<String> {
-        match payload.union_view() {
-            Ty::Tagged { payload, .. } => self.mut_below(payload),
-            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().find_map(|a| self.mut_below(a)),
-            Ty::Named { args, .. } => args.iter().find_map(|a| self.mut_below(a)),
-            Ty::Array(elem) => self.mut_below(elem),
-            Ty::Qualified { quals, base } => {
-                if quals.iter().any(|q| q.name == "Mut") {
-                    return Some("a `Mut` value".to_string());
-                }
-                self.mut_below(base)
-            }
-            _ => None,
-        }
-    }
-
     /// [union-tag-type] The first thing wrong with the tags a type holds, anywhere
     /// in it: a tag over a payload no reader sees through yet [union-tag-payload], or
     /// a union with a tag over two payload types [type-union]. `None` for a
@@ -16583,12 +16562,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         match ty.union_view() {
-            Ty::Tagged { tag, payload } => {
-                if let Some(what) = self.tag_payload_blocker(payload) {
-                    return Some(TagProblem::Payload(tag.clone(), what));
-                }
-                self.tag_problem(payload)
-            }
+            Ty::Tagged { payload, .. } => self.tag_problem(payload),
             Ty::Union(arms) => {
                 if let Some((tag, first, second)) = crate::types::tag_payload_conflict(arms) {
                     return Some(TagProblem::Conflict(tag, first, second));
@@ -16652,10 +16626,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// when refused.
     fn refuse_tag_problem(&mut self, ty: &Ty, span: Span) -> bool {
         match self.tag_problem(ty) {
-            Some(TagProblem::Payload(tag, what)) => {
-                self.error(span, messages::union_tag_payload_mut_below_top(&tag, &what));
-                true
-            }
             Some(TagProblem::Conflict(tag, first, second)) => {
                 self.error(span, messages::type_union_tag_payload_conflict(&tag, &first, &second));
                 true
@@ -31234,7 +31204,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         if any {
             let lowered = self.lower_type_subst(ty, &HashMap::new(), 0);
             match self.tag_problem(&lowered) {
-                Some(TagProblem::Payload(tag, what)) => self.error(ty.span(), messages::union_tag_payload_mut_below_top(&tag, &what)),
                 Some(TagProblem::NestedOptional(tag, arm)) => self.error(ty.span(), messages::union_tag_payload_nested_optional(&tag, &arm)),
                 Some(TagProblem::OptionalBinding(var, t)) => self.error(ty.span(), messages::union_tag_payload_nested_optional_generic(&var, &t)),
                 _ => {}
@@ -36383,7 +36352,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 };
                 let mut tys = Vec::new();
                 for (i, e) in elems.iter().enumerate() {
-                    tys.push(self.check_expr(e, expected_elems.map(|ts| &ts[i])));
+                    let ty = self.check_expr(e, expected_elems.map(|ts| &ts[i]));
+                    // [union-variance] An element written in the literal is converted where it is
+                    // written, so the literal holds the type its position expects.
+                    let ty = match expected_elems.map(|ts| &ts[i]) {
+                        Some(want) if want.is_set() && !ty.is_unknown() && !crate::types::same_repr(&ty, want) && is_subtype(&ty, want) && !want.is_mut() => {
+                            want.clone()
+                        }
+                        _ => ty,
+                    };
+                    tys.push(ty);
                 }
                 // [linear-container] A tuple of obligations is linear itself;
                 // its components move in.
@@ -43503,7 +43481,9 @@ fn widens_nested_proj(a: &Ty, p: &Ty, nested: bool) -> bool {
         (Ty::Named { name: na, args: aa, roots: ra }, Ty::Named { name: np, args: ap, roots: rp }) => {
             na == np && crate::types::struct_roots_fit(ra, rp) && aa.len() == ap.len() && aa.iter().zip(ap).all(|(x, y)| widens_nested_proj(x, y, true))
         }
-        _ => is_subtype(a, p) && is_subtype(p, a),
+        // [union-variance] One value both ways at run time: a one-arm subset and its payload
+        // are not, inside a type argument.
+        _ => crate::types::compatible(a, p),
     }
 }
 
@@ -44125,9 +44105,14 @@ fn unify_payload(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool 
 
 fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
     // [union-unwrap] A one-arm subset unifies as its arm.
+    let one_arm_param = param.is_one_arm_subset();
     let (param, arg) = (if param.is_one_arm_subset() { param.union_view() } else { param }, if arg.is_one_arm_subset() { arg.union_view() } else { arg });
     if arg.is_unknown() || param.is_unknown() || *arg == Ty::Never {
         return true;
+    }
+    // [union-lift-one-arm] A value that is no tag meets a one-arm subset's tag as its payload.
+    if let (true, Ty::Tagged { payload, .. }, false) = (one_arm_param, param, matches!(arg, Ty::Tagged { .. }) || arg.is_union_like()) {
+        return unify(payload, arg, subst);
     }
     // [type-literal] A literal argument binds a type variable to its *base*
     // (`List("a", "b")` is a `List<Str>`), and a union of literals meets a
@@ -44559,6 +44544,11 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                             }
                         }
                     }
+                    // [union-variance] A parameter is contravariant: a value taking the wider
+                    // subset of a ceiling serves where a narrower one is passed.
+                    if !crate::types::mentions_var(p) && !crate::types::mentions_var(a) && crate::types::covariant_fits(p, a) {
+                        return true;
+                    }
                     let mut trial = subst.clone();
                     if unify(p, a, &mut trial) {
                         *subst = trial;
@@ -44923,6 +44913,10 @@ fn lifts_into_union(arg: &Ty, param: &Ty) -> bool {
         return false;
     }
     let (a, p) = (arg.strip_quals(), param.strip_quals());
+    // [union-lift-one-arm] A parameter naming exactly one arm picks no union silently.
+    if p.is_one_arm_subset() {
+        return false;
+    }
     // A tagged value names its arm, as a value of a subset of the union does.
     if a.is_set() || a.is_union_like() || a.is_none_ty() || matches!(a, Ty::Tagged { .. } | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) {
         return false;
@@ -44932,6 +44926,13 @@ fn lifts_into_union(arg: &Ty, param: &Ty) -> bool {
     }
     let arms = p.value_arms();
     arms.iter().any(|arm| !arm.is_unknown() && is_subtype(a, arm)) || arms.iter().any(|arm| matches!(arm, Ty::Tagged { .. }))
+}
+
+/// [union-lift-one-arm] Whether passing `arg` where `param` is expected lifts a value that
+/// is no tag into a one-arm subset.
+fn lifts_into_one_arm(arg: &Ty, param: &Ty) -> bool {
+    let (a, p) = (arg.strip_quals(), param.strip_quals());
+    p.is_one_arm_subset() && !a.is_set() && !a.is_union_like() && !matches!(a, Ty::Tagged { .. } | Ty::Unknown | Ty::Never)
 }
 
 /// [union-lift] Whether a value of type `arg` is a union value of `param`'s
@@ -45454,9 +45455,6 @@ fn links_match_renamed(a: &[Ty], b: &[Ty], fwd: &mut HashMap<String, String>, re
 
 /// [union-tag-type] What is wrong with a type's tags ([`Checker::tag_problem`]).
 enum TagProblem {
-    /// A tag over a payload that carries what the readers cannot see through
-    /// yet: the tag and what it carries.
-    Payload(String, String),
     /// A union with one tag over two payload types.
     Conflict(String, Ty, Ty),
     /// A union that is one tagged arm and `None`, the arm's payload being

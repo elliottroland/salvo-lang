@@ -5734,10 +5734,6 @@ messages! {
         "`{tag} ..` leaves the other arguments of `{union}` open and nothing here says which type is expected: \
          write the type (`let r: {union}<..> = {tag} ..`)"
     );
-    /// [union-tag-payload] A tag over a payload with a `Mut` below its top.
-    union_tag_payload_mut_below_top = "union-tag-payload:mut-below-top" (tag: &str, what: &str) => format!(
-        "`{tag}` cannot tag {what} below the payload's top yet: `Good Mut List<Int>` is accepted, `Good List<Mut P>` is not"
-    );
     /// [union-tag-payload] `Good (Int?) | None`: an optional whose one value arm is a
     /// tag over an optional payload.
     union_tag_payload_nested_optional = "union-tag-payload:nested-optional" (tag: &str, arm: &dyn std::fmt::Display) => format!(

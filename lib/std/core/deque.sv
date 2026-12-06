@@ -58,7 +58,8 @@
 // let front = first(d)                     // 1, as an Int?
 // println("${d} ${size(d)}")               // [1, 2, 3] 3
 // ```
-// @compilerrules [col-deque, type-canbe-mut, linear-container, platform-value-type, qual-refn-type]
+// @compilerrules [col-deque, type-canbe-mut, linear-container, platform-value-type, qual-refn-type, union-variance]
+// @compilerknown
 export iterable platform type Deque<T canbe linear> canbe Mut : Iter<self, DequeIter<T>(self), T in self> {
     // Growth at either end makes a deque non-empty.
     refn add_last(d: Mut Deque<T>, elem: T) => d: +NonEmpty

@@ -1,6 +1,6 @@
 // [union-tag-payload] A tag over a borrow, a linear value, `once`, an effect or a
-// claim about a place is read through like the plain payload; a tag over a
-// payload with `Mut` below its top is refused.
+// claim about a place is read through like the plain payload, and so is one
+// over a payload with `Mut` below its top.
 
 //--- a_mut_payload
 // [union-claim] `Mut` at the top of a payload is read through the tag, written
@@ -72,10 +72,8 @@ fn from_a_list(xs: List<Good Str>) [] -> Int {
 //--- a_payload_in_a_union_or_a_tuple
 type Verdict<T> = Good T
 
-//~ error[union-tag-payload:mut-below-top]
 fn union_arm(x: Good (Mut List<Int> | Str)) [] -> Int { return 1 }
 
-//~ error[union-tag-payload:mut-below-top]
 fn tuple_element(x: Good (Int, Mut List<Int>)) [] -> Int { return 1 }
 
 type ListOrStr = Mut List<Int> | Str
@@ -92,11 +90,8 @@ struct P canbe Mut {
     n: Int
 }
 
-//~ error[union-tag-payload:mut-below-top]
 fn element(x: Good List<Mut P>) [] -> Int { return 1 }
 
-// Reported once, at the tag over the problem.
-//~ error[union-tag-payload:mut-below-top]
 fn nested(x: Bad (Good Mut List<Int>)) [] -> Int { return 1 }
 
 //--- a_claim_about_a_place

@@ -69,7 +69,7 @@
 // let empty: Set<Int> = Set()
 // let primes = Set(2, 3, 5, 3)             // {2, 3, 5}
 // ```
-// @compilerrules [type-canbe-mut, col-key-eligible, obligation-by, mod-used-only, qual-refn-type]
+// @compilerrules [type-canbe-mut, col-key-eligible, obligation-by, mod-used-only, qual-refn-type, union-variance]
 // @compilerknown
 export iterable platform type Set<T !canbe Mut>(?hash: (T) -> Long, ?eq: (T, T) -> Bool) canbe Mut : Iter<self, SetIter<T>, T> {
     // Adding an element makes a set non-empty, which `add` cannot promise

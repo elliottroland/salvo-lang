@@ -2678,6 +2678,23 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             return want.iter().any(|i| is_subtype(a, &cb.arm_ty(i)));
         }
     }
+    // [union-lift-one-arm] A tag works as an alias that wraps the value in its arm: a value
+    // that fits the payload of a one-arm subset fits the subset (`"x"` is a `Text.Plain`).
+    // The payload is the run-time value, so nothing is rebuilt; a type argument, a tuple's
+    // element or a function type's parameter keeps the two apart ([`no_rebuild`]).
+    if let Ty::Subset { ceiling, arms, .. } = b {
+        if let (1, Some(i)) = (arms.len(), arms.iter().next()) {
+            let bare = a.strip_quals();
+            if !bare.is_set() && !bare.is_union_like() && !matches!(bare, Ty::Tagged { .. }) {
+                let arm = ceiling.arm_ty(i);
+                if let Ty::Tagged { payload, .. } = &arm {
+                    if !payload.is_union_like() && !payload.is_set() {
+                        return is_subtype(a, payload);
+                    }
+                }
+            }
+        }
+    }
     match (a.union_view(), b.union_view()) {
         (Ty::Never, _) => true,
         (_, Ty::Any) => true,
@@ -2813,6 +2830,9 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             // is covariant, below. The links widen either way
             // ([`qual_present`]).
             let projects = |qs: &[Qual]| qs.iter().any(|q| is_proj_name(&q.name));
+            // [union-variance] What may be written through is invariant in every type
+            // argument below it.
+            let _invariant = qb.iter().any(|q| q.name == "Mut").then(NoCovariance::enter);
             if projects(qa) && projects(qb) && qb.iter().any(|q| q.name == "Mut") {
                 let mut drop = proj_names();
                 drop.insert("Mut".to_string());
@@ -2897,11 +2917,14 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
                 && is_subtype(base, b)
         }
         (Ty::Named { name: na, args: aa, roots: ra }, Ty::Named { name: nb, args: ab, roots: rb }) => {
-            na == nb && named_args_fit(aa, ab) && struct_roots_fit(ra, rb)
+            na == nb && named_args_fit_variant(na, aa, ab) && struct_roots_fit(ra, rb)
         }
-        (Ty::Array(x), Ty::Array(y)) => compatible(x, y),
+        // [union-variance] An array is covariant by value and in read-only positions.
+        (Ty::Array(x), Ty::Array(y)) => compatible(x, y) || covariant_fits(x, y),
+        // [union-variance] A tuple's element lifts or rebuilds nowhere: `(Int, Str)` is no
+        // `(Number, Str)`, since the element would have to be wrapped.
         (Ty::Tuple(xs), Ty::Tuple(ys)) => {
-            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| is_subtype(x, y) && repr_agrees(x, y))
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| is_subtype(x, y) && repr_agrees(x, y) && no_rebuild(x, y))
         }
         (
             Ty::Fn {
@@ -2972,6 +2995,173 @@ fn named_args_fit(a: &[Ty], b: &[Ty]) -> bool {
         .iter()
         .zip(&b[..common])
         .all(|(x, y)| compatible(x, y) || claims_drop(x, y) || (compatible_but_links(x, y) && aligned(x, y) && links_same(x, y)))
+}
+
+/// [union-variance] How a type's use of one of its type parameters lets a subset of a
+/// union change into a wider subset of the same ceiling: `Co` where the type
+/// only reads the parameter, `Contra` where it only takes one (a function's
+/// parameter), `Inv` where it may write one or the use is not known. The
+/// default is `Inv`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variance {
+    Co,
+    Contra,
+    Inv,
+}
+
+thread_local! {
+    /// [union-variance] The variances `crate::variance::derive` found for the structs of
+    /// the program being checked, by type key.
+    static DERIVED_VARIANCES: std::cell::RefCell<std::collections::HashMap<String, Vec<Variance>>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    /// How many enclosing positions may be written through: no type argument is
+    /// covariant while it is above zero.
+    static NO_COVARIANCE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// [union-variance] Replaces the derived variances, once per checked program.
+pub fn install_derived_variances(table: std::collections::HashMap<String, Vec<Variance>>) {
+    DERIVED_VARIANCES.with(|t| *t.borrow_mut() = table);
+}
+
+/// [union-variance] A region in which a type argument is invariant: the type under a
+/// `Mut`.
+struct NoCovariance;
+
+impl NoCovariance {
+    fn enter() -> NoCovariance {
+        NO_COVARIANCE.with(|c| c.set(c.get() + 1));
+        NoCovariance
+    }
+}
+
+impl Drop for NoCovariance {
+    fn drop(&mut self) {
+        NO_COVARIANCE.with(|c| c.set(c.get() - 1));
+    }
+}
+
+fn covariance_off() -> bool {
+    NO_COVARIANCE.with(|c| c.get() > 0)
+}
+
+/// [union-variance] The variance of each type parameter of the named type, and how many
+/// of its arguments are type parameters (the rest are identities): the allow-list
+/// of std types the compiler cannot read ([`salvo_syntax::known::COVARIANT`]),
+/// else what [`crate::variance`] derived, else none (every parameter invariant).
+fn type_variances(name: &str) -> Option<Vec<Variance>> {
+    if let Some(c) = salvo_syntax::known::COVARIANT.iter().find(|c| c.name == name) {
+        return Some((0..c.arity).map(|i| if c.covariant.contains(&i) { Variance::Co } else { Variance::Inv }).collect());
+    }
+    DERIVED_VARIANCES.with(|t| t.borrow().get(name).cloned())
+}
+
+/// [union-variance] [`named_args_fit`], or else the arguments that differ each by their
+/// parameter's variance (`List<Int | Long>` is a `List<Number>`, read-only). A
+/// type that states an identity of its own (`Set<A | B>(my_hash)`) keeps its
+/// element invariant: a subset hashes and compares as its ceiling.
+fn named_args_fit_variant(name: &str, a: &[Ty], b: &[Ty]) -> bool {
+    if named_args_fit(a, b) {
+        return true;
+    }
+    if covariance_off() {
+        return false;
+    }
+    let Some(variances) = type_variances(name) else { return false };
+    if a.len() != variances.len() || b.len() != variances.len() {
+        return false;
+    }
+    a.iter().zip(b).zip(&variances).all(|((x, y), v)| {
+        compatible(x, y)
+            || claims_drop(x, y)
+            || match v {
+                Variance::Co => covariant_fits(x, y),
+                Variance::Contra => covariant_fits(y, x),
+                Variance::Inv => false,
+            }
+    })
+}
+
+/// [union-variance] Whether a value of `x` may be used as a `y` where nothing writes
+/// through it: a subtype that is the same run-time value ([`no_rebuild`]) and no
+/// `Mut` anywhere in either (a position that may be written is invariant).
+pub fn covariant_fits(x: &Ty, y: &Ty) -> bool {
+    !covariance_off() && !mentions_mut(x) && !mentions_mut(y) && widening_only(x, y) && is_subtype(x, y) && no_rebuild(x, y)
+}
+
+/// [union-variance] Whether `x` and `y` differ only where a subset is a narrower subset of
+/// `y`'s ceiling (and, below a covariant parameter, in the same way): a
+/// covariant position changes the union an element is, never its claims or
+/// its type.
+fn widening_only(x: &Ty, y: &Ty) -> bool {
+    if x == y {
+        return true;
+    }
+    match (x, y) {
+        (Ty::Subset { .. }, Ty::Subset { .. }) => true,
+        (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => qa == qb && widening_only(ba, bb),
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => {
+            na == nb && aa.len() == ab.len() && aa.iter().zip(ab).all(|(p, q)| p == q || widening_only(p, q))
+        }
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys).all(|(p, q)| widening_only(p, q)),
+        (Ty::Array(p), Ty::Array(q)) => widening_only(p, q),
+        _ => false,
+    }
+}
+
+/// [union-variance] Whether the type has a `Mut` claim anywhere inside it, a union's
+/// declared `Mut` arms included.
+fn mentions_mut(t: &Ty) -> bool {
+    match t.union_view() {
+        Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || mentions_mut(base),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_mut),
+        Ty::Tagged { payload, .. } => mentions_mut(payload),
+        Ty::Array(e) => mentions_mut(e),
+        Ty::Fn { params, ret, .. } => params.iter().any(mentions_mut) || mentions_mut(ret),
+        _ => false,
+    }
+}
+
+/// [union-variance] Whether `y` is the very run-time value of a subtype `x`, so that using
+/// one as the other rebuilds nothing. A value that lifts into a union (`Int`
+/// as a `Number`), a one-arm subset (its payload at run time) as the union
+/// holding it, a subset as a legacy union or of another ceiling, and legacy
+/// unions of different arms are each another value: a position no conversion
+/// reaches (a type argument, a tuple's element, a function type's parameter or
+/// result) refuses them. Within one ceiling a subset of two or more arms is
+/// the ceiling's own run-time union and changes for free.
+pub fn no_rebuild(x: &Ty, y: &Ty) -> bool {
+    if x == y {
+        return true;
+    }
+    fn all(xs: &[Ty], ys: &[Ty]) -> bool {
+        xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| no_rebuild(x, y))
+    }
+    match (x.strip_quals(), y.strip_quals()) {
+        (Ty::Unknown | Ty::Never, _) | (_, Ty::Unknown | Ty::Never) => true,
+        (Ty::Subset { ceiling: ca, arms: held, .. }, Ty::Subset { ceiling: cb, .. }) => ca == cb && held.len() > 1,
+        (Ty::Subset { .. } | Ty::Free { .. }, _) | (_, Ty::Subset { .. } | Ty::Free { .. }) => false,
+        (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => {
+            if na != nb || aa.len() != ab.len() {
+                return false;
+            }
+            let variances = type_variances(na);
+            aa.iter().zip(ab).enumerate().all(|(i, (p, q))| {
+                p == q
+                    || match variances.as_ref().and_then(|v| v.get(i)) {
+                        Some(Variance::Co) => no_rebuild(p, q),
+                        Some(Variance::Contra) => no_rebuild(q, p),
+                        _ => true,
+                    }
+            })
+        }
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => all(xs, ys),
+        (Ty::Array(p), Ty::Array(q)) => no_rebuild(p, q),
+        (Ty::Tagged { payload: p, .. }, Ty::Tagged { payload: q, .. }) => no_rebuild(p, q),
+        (Ty::Fn { params: pa, ret: ra, .. }, Ty::Fn { params: pb, ret: rb, .. }) => {
+            pa.len() == pb.len() && pa.iter().zip(pb).all(|(p, q)| no_rebuild(p, q) || no_rebuild(q, p)) && no_rebuild(ra, rb)
+        }
+        _ => true,
+    }
 }
 
 /// [proj-open] Whether two types line up position by position, links aside
@@ -3236,6 +3426,14 @@ pub fn repr_agrees(a: &Ty, b: &Ty) -> bool {
     fn all(xs: &[Ty], ys: &[Ty]) -> bool {
         xs.len() != ys.len() || xs.iter().zip(ys).all(|(x, y)| repr_agrees(x, y))
     }
+    // [union-unwrap] A one-arm subset is its payload at run time, but only at the top of a
+    // value: inside a type argument, a tuple or a function type it is another
+    // type (decision 5: no container of one-arm subsets is a container of their payloads).
+    let one_arm = |t: &Ty| matches!(t.strip_quals(), Ty::Subset { arms, .. } if arms.len() == 1);
+    let open = |t: &Ty| matches!(t.strip_quals(), Ty::Unknown | Ty::Never | Ty::Var(_));
+    if ((one_arm(a) && !b.strip_quals().is_set()) || (one_arm(b) && !a.strip_quals().is_set())) && !open(a) && !open(b) {
+        return false;
+    }
     if (a.is_set() || b.is_set()) && a.is_union_like() && b.is_union_like() {
         let key = |t: &Ty| -> Vec<Ty> { t.runtime_view().value_arms().into_iter().map(|a| a.strip_quals().clone()).collect() };
         if key(a) != key(b) {
@@ -3282,6 +3480,9 @@ pub fn repr_agrees(a: &Ty, b: &Ty) -> bool {
 /// ROADMAP §0ce).
 pub fn fn_param_fits(have: &Ty, want: &Ty) -> bool {
     compatible(have, want)
+        // [union-variance] A function type's parameter is contravariant: a value taking the
+        // wider subset of a ceiling serves where a narrower one is passed.
+        || covariant_fits(want, have)
         || (is_subtype(want, have) && compatible(&strip_erased_quals(want), &strip_erased_quals(have)))
         || (is_subtype(want, have) && compatible_but_links(want, have))
         || (has_rootless_proj(want) && compatible_but_links(want, have) && aligned(want, have) && links_same(want, have))
