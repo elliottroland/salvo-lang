@@ -89,10 +89,10 @@ fn uses() [use] -> Int {
 
 // [var-discard] [expr-placeholder] In a pick's or a pipe's right side `_` is
 // the placeholder, whatever `_` bindings came before it.
-fn placeholder_unaffected(m: Str | Int) [] -> Str {
+fn placeholder_unaffected(m: Int?) [] -> Str {
     let _ = "outer"
     let _ = 5
-    return m ?: to_str(_)
+    return (m ?> to_str(_)) ?: "none"
 }
 
 fn pipe_unaffected() [] -> Int {

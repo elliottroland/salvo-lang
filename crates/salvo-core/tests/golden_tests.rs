@@ -359,6 +359,8 @@ fn h(t: Int | Str | None) -> Int {
     let _k = t ?: 0
     return 1
 }
+
+type IntOrStr = Int | Str
 ";
 
 /// [dump-resolve] [when-lowered] [ast-print] The resolve dump prints a

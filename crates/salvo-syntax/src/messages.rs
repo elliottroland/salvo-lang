@@ -5633,6 +5633,32 @@ messages! {
     union_decl_tag_taken = "union-decl:tag-taken" (tag: &str) => format!(
         "the tag `{tag}` has the name of a type or qualifier another module declares: a tag is told apart by its name, so choose another"
     );
+    /// [union-set] A written set that no declared union in scope holds.
+    union_set_none = "union-set:none" (set: &str) => format!(
+        "no union in scope has the arms `{set}`: declare one (`type Name = {set}`) and write its name"
+    );
+    /// [union-set] A written set that several declared unions in scope hold.
+    union_set_ambiguous = "union-set:ambiguous" (set: &str, unions: &str, example: &str) => format!(
+        "`{set}` is held by several unions in scope ({unions}): qualify one arm with its union ({example})"
+    );
+    /// [union-set] A set whose arms are qualified with different unions.
+    union_set_mixed_qualifiers = "union-set:mixed-qualifiers" (set: &str, unions: &str) => format!(
+        "the arms of `{set}` are qualified with different unions ({unions}): a set is a subset of one union"
+    );
+    /// [union-set] A set of a generic union whose arguments its payloads do not
+    /// fix.
+    union_set_cannot_infer = "union-set:cannot-infer" (set: &str, param: &str, full: &str) => format!(
+        "the type argument `{param}` of `{set}` cannot be inferred from its arms: write the full type (`{full}`)"
+    );
+    /// [union-set] A pick over a set, whose arms keep no written order.
+    union_set_pick_not_yet = "union-set:pick-not-yet" (ty: &dyn std::fmt::Display) => format!(
+        "a `?:`, `?.` or `?>` over `{ty}` is not supported yet: it elides the last arm as written, and a set's arms are in its union's order; \
+         write a `when`"
+    );
+    /// [union-wire] A named-union subset in a message or host position.
+    union_wire_subset_not_yet = "union-wire:subset-not-yet" (ty: &str, ceiling: &str) => format!(
+        "`{ty}` is a subset of `{ceiling}`, and a subset has no checked wire form yet: write `{ceiling}` in the message or host signature"
+    );
     /// [union-tag-scope] A bare tag that two unions in scope declare.
     union_tag_scope_ambiguous = "union-tag-scope:ambiguous" (tag: &str, unions: &str) => format!(
         "`{tag}` is a tag of several unions in scope ({unions}): write it with its union (`Union.{tag}`)"

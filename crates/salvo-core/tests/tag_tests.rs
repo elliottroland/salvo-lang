@@ -31,8 +31,8 @@ fn steps(src: &str) -> Vec<String> {
 
 #[test]
 fn a_payload_enters_the_inner_union_of_its_tag() {
-    assert_eq!(steps("fn f() [] -> Bad (Str | Bool) { return Bad \"x\" }\n\ntype StrOrBool = Str | Bool\n"), vec!["wrap Str | Bool at 0"]);
-    assert_eq!(steps("fn f() [] -> Bad (Str | Bool) { return Bad true }\n\ntype StrOrBool = Str | Bool\n"), vec!["wrap Str | Bool at 1"]);
+    assert_eq!(steps("fn f() [] -> Bad (Str | Bool) { return Bad \"x\" }\n\ntype StrOrBool = Str | Bool\n"), vec!["wrap StrOrBool at 0"]);
+    assert_eq!(steps("fn f() [] -> Bad (Str | Bool) { return Bad true }\n\ntype StrOrBool = Str | Bool\n"), vec!["wrap StrOrBool at 1"]);
 }
 
 #[test]
@@ -42,7 +42,7 @@ fn a_payload_enters_an_optional_payload() {
 
 #[test]
 fn a_payload_converts_under_nested_tags() {
-    assert_eq!(steps("fn f() [] -> Good (Bad (Int | Str)) { return Good(Bad 3) }\n\ntype IntOrStr = Int | Str\n"), vec!["wrap Int | Str at 0"]);
+    assert_eq!(steps("fn f() [] -> Good (Bad (Int | Str)) { return Good(Bad 3) }\n\ntype IntOrStr = Int | Str\n"), vec!["wrap IntOrStr at 0"]);
 }
 
 #[test]
@@ -51,15 +51,15 @@ fn a_payload_union_widens_inside_its_tag() {
 
 type AnyIntStrBool = Int | Str | Bool
 ");
-    assert_eq!(got.len(), 1, "{got:?}");
-    assert!(got[0].starts_with("rewrap Int | Str to Int | Str | Bool"), "{got:?}");
+    // [union-ceiling] Two sets of one ceiling are one value at run time: nothing converts.
+    assert!(got.is_empty(), "{got:?}");
 }
 
 #[test]
 fn a_tagged_value_enters_the_arm_of_its_tag_payload_first() {
     assert_eq!(
-        steps("fn f() [] -> Good (Int | Str) | Bad Int { return Good 3 }\n\ntype IntOrStr = Int | Str\n"),
-        vec!["wrap Good (Int | Str) | Bad Int at 0", "wrap Int | Str at 0"]
+        steps("fn f() [] -> Good (Int | Str) | Bad Int { return Good 3 }\n\ntype IntOrStr = Int | Str\ntype Mixed = Good IntOrStr | Bad Int\n"),
+        vec!["wrap IntOrStr at 0", "wrap Mixed at 0"]
     );
 }
 
@@ -67,6 +67,6 @@ fn a_tagged_value_enters_the_arm_of_its_tag_payload_first() {
 fn a_tagged_value_enters_the_optional_of_its_tag_payload_first() {
     assert_eq!(
         steps("fn f() [] -> Good (Int | Str)? { return Good 3 }\n\ntype IntOrStr = Int | Str\n"),
-        vec!["option Good (Int | Str)?", "wrap Int | Str at 0"]
+        vec!["option Good IntOrStr?", "wrap IntOrStr at 0"]
     );
 }

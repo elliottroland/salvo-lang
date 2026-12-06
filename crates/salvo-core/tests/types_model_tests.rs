@@ -159,7 +159,9 @@ fn a_recursive_payload_names_the_union_and_terminates() {
 fn a_union_joins_a_subset_as_the_arms_it_holds() {
     let u = Ty::union_of(vec![number(&[0, 1]), Ty::none()]);
     assert_eq!(u, Ty::Union(vec![int(), long(), Ty::none()]));
-    assert_eq!(Ty::union_of(vec![number(&[1]), number(&[1])]), long());
+    // Sets of one ceiling join as one set of it, its positions kept.
+    assert_eq!(Ty::union_of(vec![number(&[1]), number(&[1])]), number(&[1]));
+    assert_eq!(Ty::union_of(vec![number(&[0]), number(&[2]), Ty::Never]), number(&[0, 2]));
     assert_eq!(Ty::union_of(vec![number(&[0]), long()]), Ty::Union(vec![int(), long()]));
 }
 

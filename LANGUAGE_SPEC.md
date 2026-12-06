@@ -874,12 +874,51 @@ Conventions:
   `lower_base_ref_inner` expands the alias; the only producer of a subset from
   a name). It reads as the union it used to expand to and erases to the same
   positional union, so no generated code changes. A written arm list is not
-  touched: `Int | Long` stays a legacy structural union until the plan's N4a2.
+  touched there: the written set is [union-set]'s.
   Declarations that keep the structural expansion: one with a `None` arm or an
   optional body (`Number?`, `type K = A | None`), a named-union arm (`Json |
   Str`, flattened until N5a), an arm with a claim, `Mut`, a root or a
   projection, a literal or a bare type-variable arm; one with `?` arms, a row
   or a recursive payload stays `union-decl:not-yet`.
+* [union-set] **A written set is a subset of the declared union that holds it**
+  (the named-union plan's N4a2; NAMED_UNIONS.md 4.2, U6, R6): `check.rs`'s
+  `written_subset`, called where `lower_type_subst` lowers a written union,
+  resolves the set through `ceiling::UnionTable::locate` (arms match by tag or
+  by type, claims erased; qualifying one arm limits the lookup to that union) and
+  builds `Ty::subset` of the held arms, the ceiling's arguments inferred from the
+  written payloads (`union_model::bind_params`). **One** union holds the set: its
+  subset, a whole ceiling when every arm is written. **None** is
+  `union-set:none`; **several** is `union-set:ambiguous` (qualify one arm,
+  `Number.Int | Long`); arms qualified with different unions is
+  `union-set:mixed-qualifiers`. A generic union that the payloads fix two ways does
+  not hold the set when another union does. **A lone type names no ceiling**
+  (Q3): `Int` is an `Int`; a lone tagged arm qualified with its generic union
+  (`Result.Ok Int`) is a one-arm subset. A set of a generic union whose payloads do
+  not fix every argument leaves the others open only in a `let`'s annotation
+  (R6), where the initializer's type, a subset of the same union, supplies them
+  (`fill_set_holes`); anywhere else, or with nothing to supply them, it is
+  `union-set:cannot-infer`, asking for the full type with the arguments found
+  (`Either<Int, B>`). An explicit type argument for a generic written as an arm of a
+  union parameter (`pair<A | B, C>` for `x: T | S`) is the structural union, unresolved
+  and unreported, until the plan's N6c binds subsets in generics. A one-arm set (a lone
+  qualified tag) reports what cannot be inferred and keeps its tagged arm as its type
+  until the plan's N4b builds the one-arm unwrap.
+  **At run time a subset is its ceiling**: the arms sit at the ceiling's
+  positions; subsets of one ceiling join into one subset (`union_of`) and a set
+  and a union of other runtime arms in a position no conversion reaches do not
+  fit (`repr_agrees`). A set that keeps the structural union: a `None` arm, a
+  `Mut`, claim, literal, variable or projection arm, a nested or named-union
+  arm, a spread, a duplicate tag, a `message[..]` arm, a declaration's own body,
+  and a borrowed `(A | B) in _` (`structural_sets`). A `?:`, `?.` or `?>` over a
+  set is `union-set:pick-not-yet` (transitional, replaced by the `?` arms of the
+  plan's N7b): a set's arms are in its union's order, not as written.
+* [union-wire] **A subset is no wire or host type yet** (transitional, the plan's
+  N15a): a proper subset of a named union in an actor message, a `Reply<T>`
+  payload, a platform fn or effect result, or a field of a struct one of them
+  carries is `union-wire:subset-not-yet`, since its value is decoded as its
+  ceiling, unchecked (`Checker::refuse_wire_subset`). The whole ceiling is
+  accepted, and so is a literal subset (a literal union has no ceiling until the
+  plan's N11a).
 * [union-bridge] **A named union and a structural union meet by arm type**
   (the plan's T9, built in N4a1, transitional until the legacy union goes in
   N17b): the ceiling enters a structural union, and a structural union enters
@@ -921,8 +960,8 @@ Conventions:
   pattern (`ty_union_gate.rs`). At the IR boundary `erase` lowers a subset to the
   positional union of **all** its ceiling's arms in declared order, and a free
   union to its members in canonical order. A declared union's name builds its
-  whole ceiling [union-ceiling]; nothing builds a proper subset or a free union
-  yet. A walker that rewrites the arms of a type (the claim and root mappers
+  whole ceiling [union-ceiling], and a written set a subset of one [union-set];
+  nothing builds a free union yet. A walker that rewrites the arms of a type (the claim and root mappers
   such as `strip_claims`, `unsay_links`, `fill_roots_in`, `rootless_slots`,
   `without_mut`) rewrites a set through `Ty::rebuild_set`: the same set when no
   arm changed; the declaration's instantiation when the rewrite is one of its

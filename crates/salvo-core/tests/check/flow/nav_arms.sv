@@ -43,12 +43,11 @@ fn results(ab: A | B | None) [] -> None {
     type?(_n)
 }
 
-// Without `None` the last written arm passes through, and a result equal to
-// it is not added again.
+// [union-set] Without `None` the subject is a set, whose arms keep no written
+// order: the link is refused.
 fn no_none(s: A | B | Str) [] -> None {
+    //~ error[union-set:pick-not-yet]
     let _r = s?.size()
-    //~ type[Int | Str]
-    type?(_r)
 }
 
 // A chain's second link keeps the first's result but its last arm.

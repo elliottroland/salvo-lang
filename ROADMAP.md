@@ -393,6 +393,17 @@ as a `match` whose every arm is `unreachable!`); the baseline compiler before th
 work does the same, and `Good None | Int` reaches it too. Kotlin runs it. Loud. `if r is Int`
 works on both, which is what `run/tags/payload.sv` uses.
 
+### 0cn — Open defect: a generic bound through an optional proper subset takes the flattened union (found 2026-12-06, owner N6c)
+
+With a written `Int | Long` now a subset of its declared union, `copy(xs.get(i)) ?: d` over `xs: List<Int | Long>` binds `T` to the flattened
+`Int | Long | None` while the value is the ceiling's `Option<Union4>`; rustc and kotlinc both refuse the generated code. Loud. Repro (run both
+backends; the last `println` fails): `let s: List<Int | Long> = List<Int | Long>(1, 2L)`, `let w = s.get(0)`, `println(show2(copy(w) ?: 9))` with
+`fn show2(n: Int | Long) -> Str` a `when` over the two arms (the full program is in `notes/NU-N4a2.md`). The named-unions plan's N6c (generics bind
+subsets) owns it; until then an explicit type argument for a generic written as an arm of a union parameter is the structural union
+(`cand_seed`, `spans_union`), and a generic bound by inference is not. `spans_union` reads the parameter as written, so a parameter written
+through an alias whose body is `T | S` is not seen as spanning: such a call binds the subset (the case the pin exists for, `pair<A | B, C>(u)`
+over a lent `A | B | C`, which picked the wrong arm on Rust).
+
 ### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
 
 `x += e` and `place ::= L` are lowered by writing the target twice (`x = x + e`, `place = place ::

@@ -10,6 +10,8 @@ struct B {
     s: Str
 }
 
+type Value = A | B | Int
+
 fn inner(v: B | Int) [] -> Int {
     return when v {
         is B { 1 }

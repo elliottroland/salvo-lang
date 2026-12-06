@@ -609,9 +609,12 @@ impl<'p> UnionTable<'p> {
     }
 
     fn lookup<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str, expected: Option<&str>, fits: Option<&dyn Fn(&Declared<'p>) -> bool>, declared_only: bool) -> Looked<'a, 'p> {
-        // An old-style declaration's arms are claims until every declaration is checked.
         let mut visible = self.visible(scope, writer);
-        visible.retain(|(_, d)| d.new_style);
+        // A bare name of an old-style declaration's arm is a claim until every
+        // declaration is checked; qualified with its union it names the arm.
+        if !name.contains('.') {
+            visible.retain(|(_, d)| d.new_style);
+        }
         let arm_of = |d: &Declared<'p>, tag: &str| d.arms.iter().position(|a| a.tag == tag && (!declared_only || a.declared));
         if let Some((union, tag)) = name.rsplit_once('.') {
             for (vis, d) in &visible {
@@ -686,10 +689,10 @@ impl<'p> UnionTable<'p> {
     /// two arms besides `None`, and none qualified or tagged (a lone type
     /// never names a ceiling).
     pub fn ceilings(&self, scope: &ModuleScope<'p>, writer: &Writer<'_>, arms: &[&Type]) -> Option<Ceilings> {
-        Some(match self.holders(scope, writer, arms)? {
+        Some(match self.locate(scope, writer, arms)? {
             Held::Mixed(names) => Ceilings::Mixed(names),
             Held::By(mut found) => {
-                let mut names: Vec<String> = found.drain(..).map(|d| crate::typekey::plain(d.key).to_string()).collect();
+                let mut names: Vec<String> = found.drain(..).map(|(d, _)| crate::typekey::plain(d.key).to_string()).collect();
                 names.sort();
                 names.dedup();
                 match names.len() {
@@ -701,8 +704,10 @@ impl<'p> UnionTable<'p> {
         })
     }
 
-    /// The unions behind [`UnionTable::ceilings`], with their arms.
-    pub fn holders<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, arms: &[&Type]) -> Option<Held<'a, 'p>> {
+    /// The unions that hold the written set `arms`, each with the declared
+    /// arm every written arm (`None` excluded) is, in written order
+    /// [union-ceiling].
+    pub fn locate<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, arms: &[&Type]) -> Option<Held<'a, 'p>> {
         let visible = self.visible(scope, writer);
         let written: Vec<WrittenArm> = arms.iter().map(|a| self.written_arm(a, scope, &visible)).filter(|w| !w.none).collect();
         let distinguished = written.iter().any(|w| w.tag.is_some());
@@ -715,7 +720,7 @@ impl<'p> UnionTable<'p> {
         if qualifiers.len() > 1 {
             return Some(Held::Mixed(qualifiers.into_iter().cloned().collect()));
         }
-        let mut found: Vec<&'a Declared<'p>> = Vec::new();
+        let mut found: Vec<(&'a Declared<'p>, Vec<usize>)> = Vec::new();
         for (vis, d) in visible {
             if qualifiers.first().is_some_and(|q| **q != vis) {
                 continue;
@@ -729,7 +734,7 @@ impl<'p> UnionTable<'p> {
                 _ => false,
             });
             if holds {
-                found.push(d);
+                found.push((d, used));
             }
         }
         Some(Held::By(found))
@@ -769,7 +774,8 @@ pub enum Looked<'a, 'p> {
 /// Which declared unions hold a written set.
 pub enum Held<'a, 'p> {
     Mixed(Vec<String>),
-    By(Vec<&'a Declared<'p>>),
+    /// Each holder with the declared arm each written arm is, in written order.
+    By(Vec<(&'a Declared<'p>, Vec<usize>)>),
 }
 
 /// The part of an arm after its leading tag.

@@ -5,14 +5,14 @@
 // without a copy. Run data: `salvo-cli/tests/run/types/lent_fn_types.sv`.
 
 //--- a_union_fn_type_is_its_union_of_borrows
-// `(v: A | B) -> Int` is `Fn(Union2<&A, &B>)`, as `fab` takes it: the
+// `(v: AB) -> Int` is `Fn(Union2<&A, &B>)`, as `fab` takes it: the
 // adapters forward the union of borrows as it is.
 struct A { n: Int }
 struct B { s: Str }
 struct C { n: Int }
 
 //~ emits: pub f: std::sync::Arc<dyn Fn(crate::unions::Union2<&crate::A, &crate::B>) -> i32 + Send + Sync>,
-struct Holder { f: (v: A | B) -> Int }
+struct Holder { f: (v: AB) -> Int }
 
 fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
@@ -21,7 +21,7 @@ fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     }
 }
 
-fn fab(v: A | B) -> Int {
+fn fab(v: AB) -> Int {
     return when v {
         is A { v.n }
         is B { size(v.s) }
@@ -42,17 +42,18 @@ fn g(v: C) -> Int {
 fn main() [use] -> None {
     use StdConsole()
     let u: A | B | C = B { s: "hello" }
-    let h: (v: A | B) -> Int = fab
-    println("${pair<A | B, C>(u, f = h)}")
+    let h: (v: AB) -> Int = fab
+    println("${pair<AB, C>(u, f = h)}")
     let hold = Holder { f: fab }
-    println("${pair<A | B, C>(u, f = hold.f)}")
+    println("${pair<AB, C>(u, f = hold.f)}")
     let fs = List(copy(h))
     for k in fs {
-        println("${pair<A | B, C>(u, f = k)}")
+        println("${pair<AB, C>(u, f = k)}")
     }
 }
 
 type AnyABC = A | B | C
+type AB = A | B
 
 //--- a_fn_over_a_union_of_variables_takes_the_arms_lent_forms
 // `?f: (v: T | S)` is `FnMut(Union2<Ref<'_, T>, Ref<'_, S>>)`, forwarded as
@@ -76,7 +77,7 @@ fn outer<T, S, U>(x: T | S | U, ?f: (v: T | S) -> Int, ?g: (v: U) -> Int) -> Int
     return pair<T | S, U>(x)
 }
 
-fn f(v: A | B) -> Int {
+fn f(v: AB) -> Int {
     return 1
 }
 
@@ -92,6 +93,7 @@ fn main() [use] -> None {
 }
 
 type AnyABC = A | B | C
+type AB = A | B
 
 //--- a_stored_fn_field_over_a_variable_bounds_it
 // A struct's fn field over `T` takes `Ref<'_, T>` (`Mut<'_, T>` written

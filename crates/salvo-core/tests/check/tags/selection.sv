@@ -26,7 +26,7 @@ fn g(r: Good Int | Bad Int) -> Str {
 }
 
 //--- a_nested_check_names_every_tag
-type Verdict<T> = Good T | Bad T
+type Verdict<T, E> = Good T | Bad E
 
 fn g(r: Good (Bad Int) | Bad (Good Int)) -> Str {
     return when r {
@@ -66,7 +66,7 @@ fn g() -> Int {
 //--- a_check_on_a_lone_tag_over_a_union_is_refused
 // A lone tag over a union holds its payload union; testing an arm of it
 // inside the tag is not built yet.
-type Verdict<T> = Bad T
+type Verdict<T> = Bad T | Int
 
 fn f(r: Bad (Str | Bool)) -> Str {
     //~ error[union-tag-test:payload-union]

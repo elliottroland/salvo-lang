@@ -18,9 +18,17 @@ struct C { n: Int }
 /// The sets the checker looked a ceiling up for in `main.sv`, in source
 /// order, each as its written text and the answer.
 fn recorded(src: &str) -> Vec<(String, Ceilings)> {
+    recorded_reporting(src, None)
+}
+
+/// [`recorded`] for a program whose set is refused: every error is `id`'s.
+fn recorded_reporting(src: &str, id: Option<&str>) -> Vec<(String, Ceilings)> {
     let checked = front::check(&[("main.sv", src)]);
     let errors = checked.errors();
-    assert!(errors.is_empty(), "the program must check clean: {errors:?}");
+    match id {
+        None => assert!(errors.is_empty(), "the program must check clean: {errors:?}"),
+        Some(id) => assert!(!errors.is_empty() && errors.iter().all(|e| e.contains(id)), "only `{id}` is reported: {errors:?}"),
+    }
     let file = checked.program.files.iter().position(|f| f.name == "main.sv").expect("main.sv");
     let mut out: Vec<(u32, String, Ceilings)> = checked
         .checked
@@ -38,7 +46,11 @@ fn names(xs: &[&str]) -> Vec<String> {
 }
 
 fn one(src: &str) -> Ceilings {
-    let mut all = recorded(src);
+    one_reporting(src, None)
+}
+
+fn one_reporting(src: &str, id: Option<&str>) -> Ceilings {
+    let mut all = recorded_reporting(src, id);
     assert_eq!(all.len(), 1, "one set recorded: {all:?}");
     all.remove(0).1
 }
@@ -58,13 +70,13 @@ fn a_subset_of_a_larger_union_is_unique() {
 #[test]
 fn two_unions_holding_the_set_are_several() {
     let src = format!("{SHAPES}\ntype Work = A | B\ntype Wide = A | B | C\nfn f(x: A | B) -> Int {{ return 1 }}");
-    assert_eq!(one(&src), Several(names(&["Wide", "Work"])));
+    assert_eq!(one_reporting(&src, Some("several unions")), Several(names(&["Wide", "Work"])));
 }
 
 #[test]
 fn a_set_no_union_holds_is_none() {
     let src = format!("{SHAPES}\ntype Work = A | B\nfn f(x: A | C) -> Int {{ return 1 }}");
-    assert_eq!(one(&src), NoCeiling);
+    assert_eq!(one_reporting(&src, Some("no union in scope")), NoCeiling);
 }
 
 #[test]
@@ -125,7 +137,7 @@ fn std_unions_are_in_every_scope() {
 #[test]
 fn a_user_union_beside_a_std_one_makes_the_set_several() {
     let src = "type Mine = Int | Long\nfn f(x: Int | Long) -> Int { return 1 }";
-    assert_eq!(one(src), Several(names(&["Mine", "Number"])));
+    assert_eq!(one_reporting(src, Some("several unions")), Several(names(&["Mine", "Number"])));
 }
 
 /// `Pair | Odd` written in `main.sv`, which imports `imports` of `wide.sv`.
@@ -135,7 +147,8 @@ fn through_imports(imports: &[&str]) -> Vec<Ceilings> {
         ("main.sv", &main),
         ("wide.sv", "export type Wide = Pair | Odd\nexport struct Pair { n: Int }\nexport struct Odd { n: Int }"),
     ]);
-    assert!(checked.errors().is_empty(), "{:?}", checked.errors());
+    let held = imports.contains(&"Wide");
+    assert!(checked.errors().is_empty() == held, "{:?}", checked.errors());
     let file = checked.program.files.iter().position(|f| f.name == "main.sv").unwrap();
     checked.checked.ceilings.iter().filter(|(k, _)| k.file() == file).map(|(_, v)| v.clone()).collect()
 }

@@ -121,7 +121,7 @@ fn main() [use] -> None {
 
 //--- a_tagged_value_reads_its_payload_and_leaves_it
 // A tag application is its payload's value: the payload stays readable.
-type Verdict<T> = Good T
+type Verdict<T> = Good T | Int
 
 fn count(xs: List<Int>) -> Int { return xs.size() }
 

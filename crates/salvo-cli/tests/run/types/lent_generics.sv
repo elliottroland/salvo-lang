@@ -5,10 +5,11 @@
 // same. Emitted text: `salvo-backend-rust/tests/emit/functions/lent_generics.sv`.
 
 //--- pair_binds_a_union_from_a_lent_wider_union
-// `pair<A | B, C>` at a lent `A | B | C`: `T` is a union, lent arm by arm.
+// `pair<AB, C>` at a lent `A | B | C`: `T` is a union, lent arm by arm.
 struct A { n: Int }
 struct B { s: Str }
 struct C { n: Int }
+type AB = A | B
 
 fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
@@ -17,7 +18,7 @@ fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     }
 }
 
-fn f(v: A | B) -> Int {
+fn f(v: AB) -> Int {
     return when v {
         is A { v.n }
         is B { size(v.s) }
@@ -29,7 +30,7 @@ fn g(v: C) -> Int {
 }
 
 fn wide(u: A | B | C) -> Int => u {
-    return pair<A | B, C>(u)
+    return pair<AB, C>(u)
 }
 
 fn main() [use] -> None {

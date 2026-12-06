@@ -1066,7 +1066,17 @@ impl<'a, 'p> Lower<'a, 'p> {
         let fills: Vec<&ImplicitArg> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(_, f)| f).collect();
         let checked: Vec<Ty> = arms.iter().filter(|(a, _)| !a.is_none_ty()).map(|(a, _)| self.ctx.ir_ty(&crate::literal::collapse_ty(a))).collect();
         let same = |a: &Ty, b: &Ty| crate::types::same_type(a.strip_quals(), b.strip_quals());
-        if runtime.len() != fills.len() || !checked.iter().zip(&runtime).all(|(a, b)| same(a, b)) {
+        // [union-set] A subset's runtime union is its ceiling's: each fill goes to the runtime arm of
+        // its type, and an arm the subset does not hold falls to the trap.
+        let exact = runtime.len() == fills.len() && checked.iter().zip(&runtime).all(|(a, b)| same(a, b));
+        let fill_of: Vec<Option<usize>> = if exact {
+            (0..runtime.len()).map(Some).collect()
+        } else {
+            runtime.iter().map(|r| checked.iter().position(|c| same(c, r))).collect()
+        };
+        let every_fill_once = (0..fills.len()).all(|j| fill_of.iter().filter(|f| **f == Some(j)).count() == 1)
+            && checked.iter().enumerate().all(|(j, c)| !checked[..j].iter().any(|d| same(c, d)));
+        if !exact && !every_fill_once {
             self.error(span, messages::interp_union_lower_arm_mismatch(&uty));
             return unsupported(ret, span, "dispatched fill");
         }
@@ -1085,12 +1095,13 @@ impl<'a, 'p> Lower<'a, 'p> {
         let sid = self.id();
         let mut out = Vec::new();
         for (i, arm_ty) in runtime.iter().enumerate() {
+            let Some(fill) = fill_of[i] else { continue };
             let local = self.fresh("__arm");
             let nid = self.id();
             let k = out.len();
             let mut stmts = vec![Stmt::Narrow { id: nid, local: local.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: uty.clone(), because: Justification::Arm { switch: sid, arm: k } }];
             let arg = read(&Place { root: local, steps: Vec::new() }, arm_ty);
-            let v = self.call_fill(fills[i], arg, &ret, &mut stmts, span);
+            let v = self.call_fill(fills[fill], arg, &ret, &mut stmts, span);
             out.push(SwitchArm { test: ArmTest::Arm(i), body: Block { stmts, value: Some(Box::new(v)), span } });
         }
         if let Some((_, fill)) = arms.iter().find(|(a, _)| a.is_none_ty()) {

@@ -35,7 +35,7 @@ fn main() [use] {
     show(detach(a))
     show(detach(b))
     show(detach(c))
-    show(detach<Str | Int, Bool>(d))
+    show(detach<AnyStrIntBox2.Str | Int, Bool>(d))
 }
 
 type AnyStrIntBool = Str | Int | Bool

@@ -77,7 +77,7 @@ fn main() -> None {
 }
 
 //--- a_type_variable_bound_to_a_plain_payload_is_fine
-type Verdict<T> = Good T
+type Verdict<T> = Good T | Str
 
 struct Box<T> { v: T? }
 

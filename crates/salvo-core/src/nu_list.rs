@@ -103,8 +103,8 @@ impl Cx<'_> {
     /// The arm count of each declared union holding a written set.
     fn holder_sizes(&self, arms: &[&Type]) -> Vec<usize> {
         let Some(unions) = self.unions else { return Vec::new() };
-        match unions.holders(self.scope, &crate::ceiling::Writer { module: self.writer }, arms) {
-            Some(crate::ceiling::Held::By(found)) => found.iter().map(|d| d.arms.len()).collect(),
+        match unions.locate(self.scope, &crate::ceiling::Writer { module: self.writer }, arms) {
+            Some(crate::ceiling::Held::By(found)) => found.iter().map(|(d, _)| d.arms.len()).collect(),
             _ => Vec::new(),
         }
     }

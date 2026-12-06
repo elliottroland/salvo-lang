@@ -93,9 +93,9 @@ fn main() [use] -> None {
     println(kind(1))
     println(kind("s"))
     println(kind(true))
-    let m: Str | Int = 4
+    let m: Int? = 4
     let _ = "outer"
-    println(m ?: to_str(_))
+    println((m ?> to_str(_)) ?: "none")
     println(5 |> to_str(_))
 }
 

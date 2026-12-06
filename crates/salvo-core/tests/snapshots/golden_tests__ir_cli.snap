@@ -151,7 +151,7 @@ fn main@main() -> None {
 
 union ServeOrFetch = Serve@main | Fetch@main
 
-union AnyFromUrlFromFileFromStdin = FromUrl@main | FromFile@main | FromStdin@main
+union InputSource = FromUrl@main | FromFile@main | FromStdin@main
 
 fn arg_spec()@main() -> Spec<Tool@main> {
   bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()

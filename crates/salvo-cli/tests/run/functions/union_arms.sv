@@ -129,7 +129,7 @@ fn main() [use] {
         // A linear operand, consumed once by whichever overload runs.
         println("spent ${spend(ticket(n)) over *}")
         // Operators are the calls they name, narrowed to each arm.
-        let l: Int | Long = if n > 0 { 2 } else { 2L }
+        let l: Number.Int | Long = if n > 0 { 2 } else { 2L }
         let plus1 = when l {
             is Int { l + 1 }
             is Long { l + 1 }

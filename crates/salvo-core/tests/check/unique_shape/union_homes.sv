@@ -147,8 +147,9 @@ type Result<T> = Ok T | Err T
 //~ error[union-arm-home:foreign-arm]
 fn eq(a: Result<Int>, b: Result<Int>) [] -> Bool => a, b { return true }
 type Id<T> = T
+type IdPair = IdStr Id<Str> | IdInt Id<Int>
 //~ error[union-arm-home:foreign-arm]
-fn eq(a: Id<Str> | Id<Int>, b: Id<Str> | Id<Int>) [] -> Bool => a, b { return true }
+fn eq(a: IdStr Id<Str> | IdInt Id<Int>, b: IdStr Id<Str> | IdInt Id<Int>) [] -> Bool => a, b { return true }
 
 //--- an_imported_named_union_carries_no_operator_by_auto
 // The back door the rule closes: a named union is structural, so its `eq`

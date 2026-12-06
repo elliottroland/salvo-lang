@@ -35,6 +35,7 @@ fn two(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, Jso
 fn three(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, *) | (*, Json) | (Str, Str) }}
 fn four(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (*, *) }}
 fn five(u: Int | Str) [] -> Str {{ return pad(u, 2) over Int | Str }}
+type IntOrStr = Int | Str
 "
     );
     assert_eq!(plans(&src), vec![(2, false), (8, true), (6, true), (16, true), (2, true)]);

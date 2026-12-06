@@ -19,9 +19,10 @@ fn main() -> None {
 
 //--- nested_tags_erase_to_the_payload
 type Verdict<T> = Good T | Bad T
+type Nested = Good (Bad Int) | Bad (Good Int)
 
 //~ emits: fun which(r: salvo.Union2<Int, Int>): String
-fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
+fn which(r: Nested) -> Str {
     return when r {
         is Good { "good" }
         is Bad { "bad" }
@@ -30,9 +31,10 @@ fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
 
 //--- literal_payloads_under_two_tags_stay_two_arms
 type Verdict<T> = Good T | Bad T
+type Lits = Good "a" | Bad "b"
 
 //~ emits: fun lit(r: salvo.Union2<String, String>)
-fn lit(r: Good "a" | Bad "b") -> None {}
+fn lit(r: Lits) -> None {}
 
 //--- a_payload_less_tag_is_a_class
 

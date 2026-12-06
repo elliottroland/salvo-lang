@@ -143,6 +143,8 @@ fn f(s: Str?) -> Str {
 
 //--- a_union_is_binds_nothing
 // [is-union] A binding on a union `is` is refused…
+type Any3 = Int | Str | Bool
+
 fn f(x: Int | Str | Bool) {
     //~ error[is-union:binding]
     let _a = x is Int | Str v

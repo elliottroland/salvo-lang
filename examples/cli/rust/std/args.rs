@@ -1322,7 +1322,7 @@ pub fn args_or_exit<T: crate::lent::Own>(console_: &crate::std_core_console::Con
         let mut parsed__2_ = match &parsed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         { crate::std_args::exit_with::<T>(console_, process_, parsed__2_, &mut *arg_spec, &mut *from_found); unreachable!() }
     } else {
-        panic!("salvo: unhandled union arm at std.args:1720:5");
+        panic!("salvo: unhandled union arm at std.args:1724:5");
     };
 }
 
@@ -1344,10 +1344,10 @@ pub fn parse_valid<T: crate::lent::Own, V: crate::lent::Own>(args: &Vec<String>,
             let mut e: crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested> = checked__4_;
             return crate::unions::Union2::U2(crate::std_core_result::errs::<crate::unions::Union11<crate::std_args::UnknownOption, crate::std_args::MissingValue, crate::std_args::Missing, crate::std_args::Invalid, crate::std_args::Unexpected, crate::std_args::Repeated, crate::std_args::Requires, crate::std_args::Conflict, crate::std_args::MissingOne, crate::std_args::UnknownCommand, crate::std_args::HelpRequested>>(e));
         } else {
-            panic!("salvo: unhandled union arm at std.args:1800:13");
+            panic!("salvo: unhandled union arm at std.args:1804:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.args:1792:5");
+        panic!("salvo: unhandled union arm at std.args:1796:5");
     };
 }
 
@@ -1360,7 +1360,7 @@ pub fn valid_args_or_exit<T: crate::lent::Own, V: crate::lent::Own>(console_: &c
         let mut parsed__2_ = match &parsed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         { crate::std_args::exit_with::<T>(console_, process_, parsed__2_, &mut *arg_spec, &mut *from_found); unreachable!() }
     } else {
-        panic!("salvo: unhandled union arm at std.args:1857:5");
+        panic!("salvo: unhandled union arm at std.args:1861:5");
     };
 }
 
@@ -1386,21 +1386,21 @@ pub fn check_spec(spec: &crate::std_args::Spec) {
     let mut fields: Vec<String> = vec![];
     for mut o in spec.opts.iter() {
         if crate::std_core_list::contains::<String>(&fields, &o.field, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) {
-            panic!("salvo: {} at std.args:1899:13", format!("two options of `{}` are spelled `{}`", spec.name, crate::std_args::long_name(&o.field)));
+            panic!("salvo: {} at std.args:1903:13", format!("two options of `{}` are spelled `{}`", spec.name, crate::std_args::long_name(&o.field)));
         };
         crate::std_core_list::add_platform_::<String>(&mut fields, (o.field).to_string());
         if (&o.field[..] == &String::from("help")[..]) {
-            panic!("salvo: {} at std.args:1903:13", format!("`--help` is the parser's own: name the field of `{}` something else", spec.name));
+            panic!("salvo: {} at std.args:1907:13", format!("`--help` is the parser's own: name the field of `{}` something else", spec.name));
         };
         let mut s = &o.short;
         if !(s.is_none()) {
             let mut s__1_ = s.unwrap();
             if (s__1_ == 'h') {
-                panic!("salvo: {} at std.args:1908:17", format!("`Short('h')` on `{}` takes help's short name", o.field));
+                panic!("salvo: {} at std.args:1912:17", format!("`Short('h')` on `{}` takes help's short name", o.field));
             };
             let mut s__2_ = s.unwrap();
             if crate::std_core_list::contains::<char>(&shorts, s__2_, &mut |__a0_: char, __a1_: char| ((__a0_) == (__a1_))) {
-                panic!("salvo: {} at std.args:1911:17", format!("two options of `{}` have the short name `-{}`", spec.name, s__2_));
+                panic!("salvo: {} at std.args:1915:17", format!("two options of `{}` have the short name `-{}`", spec.name, s__2_));
             };
             let mut s__3_ = s.unwrap();
             crate::std_core_list::add_platform_::<char>(&mut shorts, s__3_);
@@ -1417,20 +1417,20 @@ pub fn check_spec(spec: &crate::std_args::Spec) {
                 };
             }
             if (((count > 0i32) && !(required)) && !(((count == 1i32) && !(crate::std_args::opt_takes_value(spec, &g.key))))) {
-                panic!("salvo: {} at std.args:1929:17", format!("every option of `{}` is optional, so nothing chooses that arm: make one required", g.key));
+                panic!("salvo: {} at std.args:1933:17", format!("every option of `{}` is optional, so nothing chooses that arm: make one required", g.key));
             };
         };
     }
     if (!(crate::std_core_list::is_empty::<crate::std_args::CmdSpec>(&spec.commands)) && !(crate::std_core_list::is_empty::<crate::std_args::ArgSpec>(&spec.args))) {
-        panic!("salvo: {} at std.args:1935:9", format!("`{}` takes a sub-command and positionals: whether a word is one or the other would depend on its spelling", spec.name));
+        panic!("salvo: {} at std.args:1939:9", format!("`{}` takes a sub-command and positionals: whether a word is one or the other would depend on its spelling", spec.name));
     };
     if (spec.command_fields > 1i32) {
-        panic!("salvo: {} at std.args:1938:9", format!("`{}` has more than one `Subcommand` field", spec.name));
+        panic!("salvo: {} at std.args:1942:9", format!("`{}` has more than one `Subcommand` field", spec.name));
     };
     let mut names: Vec<String> = vec![];
     for mut c in spec.commands.iter() {
         if crate::std_core_list::contains::<String>(&names, &c.name, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) {
-            panic!("salvo: {} at std.args:1943:13", format!("two sub-commands of `{}` are named `{}`", spec.name, c.name));
+            panic!("salvo: {} at std.args:1947:13", format!("two sub-commands of `{}` are named `{}`", spec.name, c.name));
         };
         crate::std_core_list::add_platform_::<String>(&mut names, (c.name).to_string());
     }
@@ -1438,10 +1438,10 @@ pub fn check_spec(spec: &crate::std_args::Spec) {
     let mut many: bool = false;
     for mut a in spec.args.iter() {
         if many {
-            panic!("salvo: {} at std.args:1951:13", format!("positional `{}` follows one that takes every remaining word", a.field));
+            panic!("salvo: {} at std.args:1955:13", format!("positional `{}` follows one that takes every remaining word", a.field));
         };
         if (a.required && optional) {
-            panic!("salvo: {} at std.args:1954:13", format!("required positional `{}` follows an optional one", a.field));
+            panic!("salvo: {} at std.args:1958:13", format!("required positional `{}` follows an optional one", a.field));
         };
         optional = (optional || !(a.required));
         many = a.many;
@@ -1474,13 +1474,13 @@ pub fn read_value<B: crate::lent::Own, Q: crate::lent::Own>(found: &crate::std_a
                 return q__3_;
             };
         };
-        panic!("salvo: {} at std.args:1995:9", format!("`{}`'s value was checked", field));
+        panic!("salvo: {} at std.args:1999:9", format!("`{}`'s value was checked", field));
     };
     if !(default.is_none()) {
         let mut default__4_ = default.unwrap();
         return default__4_;
     };
-    return panic!("salvo: {} at std.args:2000:5", format!("`{}` was checked as required", field));
+    return panic!("salvo: {} at std.args:2004:5", format!("`{}` was checked as required", field));
 }
 
 pub fn read_optional<E: crate::lent::Own>(found: &crate::std_args::Found, field: &str, from_str: &mut dyn FnMut(&str) -> Option<E>) -> Option<E> {
@@ -1550,8 +1550,8 @@ pub fn built<C: crate::lent::Own>(mut r: crate::unions::Union2<C, Vec<crate::uni
         return r__1_;
     } else if matches!(r, crate::unions::Union2::U2(_)) {
         let mut r__2_ = match &r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        panic!("salvo: a group failed after its checks passed at std.args:2094:13")
+        panic!("salvo: a group failed after its checks passed at std.args:2098:13")
     } else {
-        panic!("salvo: unhandled union arm at std.args:2089:5");
+        panic!("salvo: unhandled union arm at std.args:2093:5");
     };
 }

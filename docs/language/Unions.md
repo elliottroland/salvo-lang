@@ -42,8 +42,16 @@ does. Unlike a Rust `enum` or a sealed class, the arms are ordinary types declar
 over a union is a test of the arm rather than a virtual call, and the same type may appear twice under
 different [qualifiers](Qualifiers.md) (`NonEmpty Str | Str`).
 
-The sections below are, in order: testing arms; which unions fit where; named unions; converting a
-union to another type; calling a function with a union; carving a union with `over`; comparing and
+A union you use more than once has a name, and a name is more than a shorthand. `type Shape = Circle |
+Rect` declares a **named union**, a type of its own whose arms are `Circle` and `Rect`. A set written out
+inline, `Circle | Rect`, is then a **subset** of a declared union that holds those arms: the declaration
+is its **ceiling**, and the set runs as that union at run time, so a value of the subset passes where the
+whole union is wanted. When no declared union holds a written set the compiler says so and asks for a
+declaration; when two do, you say which by qualifying one arm (`Shape.Circle | Rect`)
+([Named unions and written sets](#named-unions-and-written-sets)).
+
+The sections below are, in order: testing arms; which unions fit where; named unions and written sets;
+converting a union to another type; calling a function with a union; carving a union with `over`; comparing and
 hashing unions; tags that never meet; writing an operator for a union; unions of literals; and what is
 not there yet.
 
@@ -53,7 +61,9 @@ Unions are tested with `is`, in `if` conditions and `while` loops, with syntax s
 C#:
 
 ```salvo
-let string_or_number: Str | Int = func()
+type StrOrInt = Str | Int
+
+let string_or_number: StrOrInt = func()
 if string_or_number is Str s {
     // The type of `string_or_number` is `Str` in this block
 }
@@ -137,8 +147,10 @@ One union fits where another is expected when **every arm of the first fits some
 A type that is not a union counts as a union of one arm. So:
 
 ```salvo
-let a: Int | Str = 3                      // `Int` fits the `Int` arm
-let b: Str | Int | Bool = a               // each of `a`'s arms has a home
+type Wide = Int | Str | Bool
+
+let a: Int | Str = 3                      // a subset of `Wide`; `Int` fits the `Int` arm
+let b: Wide = a                           // each of `a`'s arms has a home
 let c: Int | Str = b                      // error: `Bool` has nowhere to go
 let d: Str | Int = a                      // arm order never matters
 let e: Str | Int = n                      // with `n: Positive Int`: it fits the `Int` arm
@@ -149,11 +161,13 @@ An arm fits another the way any value fits a type: by dropping qualifiers it doe
 Two unions can each fit the other without being the same type: `Positive Int | Int` and `Int` do.
 
 **Inside a type argument nothing widens.** A `List<Int>` is not a `List<Int | Str>`, as a Kotlin
-`MutableList<Int>` is not a `MutableList<Any>`: something could add a `Str` to it. And until unions
-have one layout each, a union inside a type argument fits only the same union written the same way:
-`List<Int | Str>` is not a `List<Str | Int>` (see [Not there yet](#not-there-yet)).
+`MutableList<Int>` is not a `MutableList<Any>`: something could add a `Str` to it. A written set
+that a declared union holds is laid out as that union whichever order its arms are written in, so
+`List<Int | Str>` and `List<Str | Int>` are one type there; a union that keeps its structural form
+(one with a `None` arm, say) fits inside a type argument only when written the same way (see
+[Not there yet](#not-there-yet)).
 
-## Named unions
+## Named unions and written sets
 
 A union with a name, `type Shape = Circle | Square`, can declare functions in a body after the alias,
 exactly as a struct does in its body:
@@ -197,11 +211,58 @@ The body holds functions and [refinements](Qualifiers.md#where-refinements-live)
 data is in its arms. Only a union has one: an alias that names one type (`type Id = Int`) is another
 name for that type, with no functions of its own, and a body on it is an error.
 
-The name is an alias ([Type aliases](Generics-and-Aliases.md#type-aliases)): two named unions of the
-same arms are one type, so a function declared on one is a function of the other too, and `Shape` is
-`Circle | Square` wherever either is written. **A type of its own is a struct**: when a union needs an
-identity (equality or text that its arms' functions should not decide, or a type two other unions with
-the same arms must not be mistaken for), wrap it, `struct Shape { value: Circle | Square }`.
+A declared union is a type of its own, and its **whole ceiling** is what its name means: `fn f(s: Shape)`
+takes a `Shape`, and a value of one arm enters it (`f(circle)`). The ceiling never narrows without a
+test: a `Shape` does not fit a set of fewer of its arms until an `is` or a `when` has said which arm
+it holds. `Circle | Square` written out is `Shape` itself, since `Shape` is the union that holds those
+arms. **A type of its own is a struct**: when a union needs an identity beyond
+its name (equality or text that its arms' functions should not decide), wrap it, `struct Shape { value: Circle | Square }`.
+
+### Written sets
+
+A set written out arm by arm, `Int | Long`, is resolved against the unions declared in scope: the
+declared union that holds all its arms is its ceiling, and the set is a **subset** of it. At run
+time the subset is the ceiling: its arms sit at the ceiling's positions, so a `Number` subset
+passes into a `Number` parameter and a `when` over the whole tells the arms apart.
+
+```salvo
+type Number = Int | Long | Double
+
+fn widen(x: Int | Long) -> Number {       // `Int | Long` is a subset of `Number`
+    return x ::
+}
+```
+
+- **No union holds the set** (`union-set:none`): declare one (`type Name = A | B`) and write its name or its arms.
+- **Several unions hold it** (`union-set:ambiguous`): qualify one arm with the union it comes from,
+  `Number.Int | Long`. This is what makes an import able to break code that named one union: a second union with the
+  same arms in scope needs the qualification.
+- **Arms qualified with different unions** (`union-set:mixed-qualifiers`) is an error: a set is a subset of one union.
+- **A lone type names no ceiling.** `Int` is an `Int`; only a set (or a tag) finds a union.
+- **A set of tagged arms finds its union by the tags**, and a generic union's arguments are inferred from the
+  payloads: `Left Int | Right Str` is a subset of `Either<Int, Str>`. When the payloads fix an argument two ways, or leave
+  one open, the set is `union-set:cannot-infer` and asks for the type written in full (`Either<Int, B>`).
+- **A partial tagged set leaves the arguments its payloads do not fix to a `let`'s initializer**, as Rust's `Result<i32, _>` does:
+  in `let t: X Int | Y Str = v` over `type Tri<A, B, C> = X A | Y B | Z C`, the `C` comes from the type of `v` when `v` is a set of
+  `Tri`. Where nothing can fix it (a parameter, a return type, a field, an alias, an initializer that does not say) it is an error
+  naming the full type with what was found (`Tri<Int, Str, C>`). A lone qualified tag, `Either.Left Int`, names its union the same
+  way; as a type it is still its tagged payload.
+
+```salvo
+type Either<A, B> = Left A | Right B
+type Verdict = Good Int | Bad Str | Unsure Bool
+
+fn two(v: Good Int | Bad Str) -> Int { return 1 }       // a subset of `Verdict`
+fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
+```
+
+A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
+carry yet: a `None` arm (`Int?`), a `Mut` or claim-only arm (`Mut A | Mut B`, `NonEmpty Str | Str`), a literal,
+a type variable, a projection, a named union as an arm, or a provenance qualifier (`Ok`, `Err`, `Thrown`).
+
+A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
+`Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a subset is refused too
+(`union-set:pick-not-yet`): write a `when`.
 
 ### A named union inside another
 
@@ -976,7 +1037,7 @@ differ only in literal types (`fn pick(x: "A")` and `fn pick(x: "B")`) are refus
 one function and `when` over it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
 warning points at `Other Str`.
 
-### Qualified literals
+### Qualifiers on literals
 
 A literal can carry a qualifier like any other type: `Short "port" | Short "verbose" | "host"`. The
 qualifier erases, so at run time this is still one `Str`, and `is Short` is the test "the value is
@@ -985,10 +1046,10 @@ different qualifiers (`Short "port" | "port"`); that is an error naming both arm
 
 ## Not there yet
 
-**One layout per union type.** `Int | Str` and `Str | Int` are one type, but at run time each is laid
-out in its written order. A union value converts between them, but a container cannot: a
-`List<Int | Str>` is not a `List<Str | Int>`. Giving each union type one layout, in a canonical order, is the next piece of work on
-unions.
+**One layout per union type.** A written set that a declared union holds is laid out as that union.
+A set that keeps its structural form (a `None` arm, a `Mut` or claim arm, a literal) is still laid out
+in its written order: a union value converts between two orders, but a container cannot, so a
+`List<Int | Str | None>` is not a `List<Str | Int | None>`.
 
 **Optionals inside generic code.** An optional of an optional is the optional: `Int??` is `Int?`. That
 is right where you write it, but generic code can make one without meaning to:

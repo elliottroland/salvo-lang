@@ -164,6 +164,55 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-06 — Give written sets a ceiling (NAMED_UNIONS_BUILD.md package N4a2; [union-set] [union-wire] [union-ceiling])
+
+**What was built.** A written union (`Int | Long`, `Good Int | Bad Str`, `Left Int | Right Str`) is resolved where `lower_type_subst` lowers it
+(`Checker::written_subset`, through `ceiling::UnionTable::locate`): the one declared union that holds its arms gives a `Ty::Subset` of those arms, the
+ceiling's arguments inferred from the written payloads (`union_model::bind_params`); **none** is `union-set:none`, **several** `union-set:ambiguous`
+(qualify one arm, `Number.Int | Long`), arms qualified with different unions `union-set:mixed-qualifiers`, arguments the payloads fix two ways or not at
+all `union-set:cannot-infer`, printing the full type with what was found (`Either<Int, B>`). A generic holder whose arguments the payloads fix two ways
+drops out when another union holds the set. A subset runs as its ceiling: arms sit at the ceiling's positions (`rewrap_arms` over runtime arms,
+`ceiling_arm`, `union_test_for` over `runtime_view`), subsets of one ceiling join into one subset (`union_of`, moved forward from N6a1 by the
+orchestrator), `repr_agrees` keeps a set and a union of other runtime arms apart where no conversion reaches. Kept legacy (no ceiling): a `None`,
+`Mut`, claim, literal, variable, projection, nested or named-union arm, a spread, a duplicate tag, `message[..]`, a declaration's body, and a borrowed
+`(A | B) in _` (`structural_sets`, N5c2). Explicit type arguments written as a proper subset pin their generic as the structural union
+(`cand_seed`) when the generic is written as an arm of a union parameter (`x: T | S`): binding a subset there is N6c's, and binding it to the ceiling
+made the Rust emitter pick the wrong arm at run time (`pair<A | B, C>(u)` over a lent `A | B | C` panicked with "unhandled union arm", found while
+moving the emit data). Any other explicit argument (`List<Long | Double>(…)`) is the subset, as its annotation is.
+- **R6.** A lone qualified tag of a generic union (`Either.Left Int`) resolves its union, and so does a partial tagged set (`X Int | Y Str` of
+  `Tri<A, B, C>`). The arguments the payloads do not fix stay open only in a `let`'s own annotation, and `fill_set_holes` takes them from the
+  initializer's type when that is a set of the same union (and records the filled type as the annotation's); anywhere else (parameter, return type,
+  field, alias), or when the initializer does not say, it is `union-set:cannot-infer` naming the full type with what was found. **Deviation:** the
+  positive `let` case of the plan's acceptance is not reachable yet (the initializer must already be a set with its arguments, which narrowing gives
+  from N4b), and a one-arm set keeps its tagged arm as its type, because the checker reads a one-arm subset as its payload and the IR as its
+  ceiling until N4b's one-arm unwrap (review finding: `fn show(x: Two.A Int)` took a bare tagged argument into a two-arm runtime union).
+- **Picks over a set** (`?:`, `?.`, `?>` over a non-optional set) are `union-set:pick-not-yet` until N7b's `?` arms: a set's arms are in its union's
+  order, not as written. Tests rewritten: `elvis/elvis.sv`, `flow/nav_arms.sv`, `flow/picks.sv`, the run picks file, `discarded_bindings.sv`.
+- **Wire.** A proper subset in an actor message, a `Reply<T>` payload, a platform fn or effect result, or a field of a struct one of them carries is
+  `union-wire:subset-not-yet` (N15a lifts it); literal unions have no ceiling, so they keep today's unchecked decode.
+- **Review fixes** (`gpu-reviewer`, one round before the suite): a group arm's payload (`Ok (Int | Long)`) is wrapped at its ceiling position
+  (`ceiling_arm` was missing on the `nested_group_arm` step; with `type Number = Double | Int | Long`, rustc and kotlinc refused the value); a fill
+  dispatched over a subset (`"${x}"` with `x: Int | Long`) maps each fill to the runtime arm of its type (`arm_switch`, the arm the subset does not hold
+  falls to the trap; it was `interp-union:lower-arm-mismatch`); a set's error is deduplicated by the errors that survive rather than by first lowering,
+  so a speculative fit that rolls its errors back no longer silences it.
+- **Declaration sites report.** `record_written_type` truncated a struct field's diagnostics, so a set that no union held in an unused struct was
+  silent; it keeps `union-set:*`. `view_of_place` and `flat_arms` read through `union_view`; `types.rs` `join_links`, `without_none`,
+  `spread_union_quals`, `drop_mut_ty` and the check.rs walkers (`drop_claims_about`, `owned_part`, `copy`'s mixed-arm merge, `arm_entries`,
+  `runtime_union_arms`) keep a set as one arm.
+- **Test data moved.** Tests whose subject was not the set gained a declaration (`type AB = A | B`, `type Nested = Good (Bad Int) | Bad (Good Int)`) and
+  the qualified arm; nested tag values are `Nested.Good Verdict.Bad 1`. The eight identical-arm pairs are used by name only, so no written set is
+  ambiguous in the check, run or emit data (the listing hook counts five `several` sites, all refusal tests). `examples/cli`'s
+  `AnyFromUrlFromFileFromStdin` is `InputSource`. A hover over a named parameter reads `IntOrStr`.
+- **Documents.** `docs/language/Unions.md` gained the "Named unions and written sets" section and an Overview paragraph, its fences declare their
+  unions, and "Qualified literals" is "Qualifiers on literals" (Q23 uses the term); LANGUAGE_SPEC.md has `[union-set]` and `[union-wire]`.
+
+**Found, not fixed (N6c).** A generic bound through a projection of an optional proper subset, `copy(xs.get(i)) ?: d` over `xs: List<Int | Long>`, binds
+`T` to the flattened `Int | Long | None` while the value is the ceiling's `Option<Union4>`: rustc and kotlinc refuse loudly. Repro: `notes/NU-N4a2.md`.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 972 tests, 971 passed in 237s (4m28 wall); the one failure was a `ceilings.sv` case the last review fix changed, re-run green alone (972/972; the count is unchanged because the new files sit in existing areas). `modules/aws/check.sh` passes; the listing hook (`tools/nu-list.sh`) counts no `several` site outside refusal tests. Generated code changed only in `examples/cli` (`std/args`'s arm positions follow the ceiling). New tests: check data `named_unions/ceilings.sv` (13 programs), `ceilings_in_declarations.sv`, `ambiguity.sv`, `wire_subset_refused.sv`,
+`mut_arm_legacy.sv`, `r5_arms.sv`; run data `run/named_unions/subset_runtime.sv` (5 programs, both backends, two of them subsets that are not a prefix of their ceiling: into the
+ceiling and back, a join, a tuple, a list, the rest after a test, text).
+
 ### 2026-12-06 — Make a declared union's name its whole ceiling (NAMED_UNIONS_BUILD.md package N4a1; [union-model] [union-ceiling] [union-bridge])
 
 **What was built.** A declared union written by its name (`Number`, `Shape`, `Verdict<Int>`, `Stops`) is now its whole ceiling, a `Ty::Subset`

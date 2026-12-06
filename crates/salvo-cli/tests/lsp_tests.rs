@@ -1151,13 +1151,13 @@ type IntOrStr = Int | Str
         "unexpected narrowed hover: {value}"
     );
     assert!(
-        value.contains("Declared as `Int | Str`"),
+        value.contains("Declared as `IntOrStr`"),
         "unexpected narrowed hover: {value}"
     );
     // ...and on the parameter's own declaration, with no narrowing note.
     let value = hover(&mut lsp, 24, &uri, 19, 12);
     assert_eq!(
-        value, "```salvo\nInt | Str\n```",
+        value, "```salvo\nIntOrStr\n```",
         "unexpected parameter hover: {value}"
     );
 

@@ -1450,11 +1450,13 @@ export comptime qualifier Positional for Field
 // (`Usage: git clone …`). Sub-commands nest.
 //
 // ```
+// type Command = Clone | Init
+//
 // // Manage a repository.
 // struct Git : FromArgs<self> by args {
 //     // Print more.
 //     Short('v') verbose: Bool
-//     Subcommand command: Clone | Init
+//     Subcommand command: Command
 // }
 //
 // // Copy a repository.
@@ -1543,13 +1545,15 @@ export comptime qualifier Named(name: Str) for Struct
 // // Read standard input.
 // struct FromStdin : FromArgs<self> by args {}
 //
+// type Source = FromUrl | FromFile | FromStdin
+//
 // // Fetch a document.
 // struct Fetch : FromArgs<self> by args {
 //     net: Net
 //     // TLS (give both or neither).
 //     tls: Tls?
 //     // Where to read.
-//     source: FromUrl | FromFile | FromStdin
+//     source: Source
 // }
 // ```
 //
@@ -1557,7 +1561,7 @@ export comptime qualifier Named(name: Str) for Struct
 //   options. A name both structs use stops the parser as it starts.
 // - `tls: Tls?` is **all or none**: `None` when neither `--cert` nor `--key`
 //   is given, and `--cert` alone is the error `'--cert' requires '--key'`.
-// - `source: FromUrl | FromFile | FromStdin` is **exactly one** arm, chosen
+// - `source: Source` is **exactly one** arm, chosen
 //   by whose options appear: `--url u --file f` is the error `'--file'
 //   cannot be used with '--url'`. An arm with no fields is a switch named
 //   after it, `--from-stdin`. With no `None` in the union an arm is

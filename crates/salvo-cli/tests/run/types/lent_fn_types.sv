@@ -7,12 +7,13 @@
 
 //--- a_union_fn_value_held_three_ways_is_passed_to_a_generic
 // The same fn value in a local, a struct's field and a list, each given to
-// `pair<A | B, C>` as its `?f`, then called directly.
+// `pair<AB, C>` as its `?f`, then called directly.
 struct A { n: Int }
 struct B { s: Str }
 struct C { n: Int }
+type AB = A | B
 
-struct Holder { f: (v: A | B) -> Int }
+struct Holder { f: (v: AB) -> Int }
 
 fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
@@ -21,7 +22,7 @@ fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     }
 }
 
-fn fab(v: A | B) -> Int {
+fn fab(v: AB) -> Int {
     return when v {
         is A { v.n }
         is B { size(v.s) }
@@ -35,13 +36,13 @@ fn g(v: C) -> Int {
 fn main() [use] -> None {
     use StdConsole()
     let u: A | B | C = B { s: "hello" }
-    let h: (v: A | B) -> Int = fab
-    println("${pair<A | B, C>(u, f = h)}")
+    let h: (v: AB) -> Int = fab
+    println("${pair<AB, C>(u, f = h)}")
     let hold = Holder { f: fab }
-    println("${pair<A | B, C>(u, f = hold.f)}")
+    println("${pair<AB, C>(u, f = hold.f)}")
     let fs = List(copy(h))
     for k in fs {
-        println("${pair<A | B, C>(u, f = k)}")
+        println("${pair<AB, C>(u, f = k)}")
     }
     println("${h(A { n: 7 })} ${hold.f(A { n: 8 })}")
 }

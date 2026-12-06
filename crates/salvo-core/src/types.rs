@@ -1130,6 +1130,19 @@ impl Ty {
             }
             flat.push(ty);
         };
+        // [union-ceiling] Sets of one ceiling (and nothing else but `Never`) are one set
+        // of it, holding every arm any of them holds: a set is positioned in its
+        // ceiling, so read as its arms it would lose those positions.
+        let live: Vec<&Ty> = arms.iter().filter(|a| !matches!(a, Ty::Never)).collect();
+        if let Some(Ty::Subset { ceiling, .. }) = live.first() {
+            if live.iter().all(|a| matches!(a, Ty::Subset { ceiling: c, .. } if c == ceiling)) {
+                let held: Vec<usize> = live.iter().flat_map(|a| match a {
+                    Ty::Subset { arms, .. } => arms.iter().collect::<Vec<_>>(),
+                    _ => Vec::new(),
+                }).collect();
+                return Ty::subset(ceiling.clone(), ArmSet::of(held));
+            }
+        }
         for arm in arms {
             match arm {
                 // [union-model] A subset or a free union joins as the arms it
@@ -1291,6 +1304,11 @@ impl Ty {
         }
     }
 
+    /// [union-model] Whether this is a named union or a subset of one, or a free union.
+    pub fn is_set(&self) -> bool {
+        matches!(self, Ty::Subset { .. } | Ty::Free { .. })
+    }
+
     /// [union-model] The arms when this is a union of two or more, whatever
     /// its representation.
     pub fn union_arms(&self) -> Option<&[Ty]> {
@@ -1345,6 +1363,10 @@ impl Ty {
 
     /// Removes `None` arms (the type of `x!`).
     pub fn without_none(&self) -> Ty {
+        // [union-ceiling] A set has no `None` arm.
+        if self.is_set() {
+            return self.clone();
+        }
         match self.union_view() {
             Ty::Union(arms) => {
                 Ty::union_of(arms.iter().filter(|a| !a.is_none_ty()).cloned().collect())
@@ -1754,6 +1776,11 @@ pub fn join_links(a: &Ty, b: &Ty) -> Ty {
         normalize_chain(out)
     }
     let all = |xs: &[Ty], ys: &[Ty]| -> Vec<Ty> { xs.iter().zip(ys).map(|(x, y)| join_links(x, y)).collect() };
+    // [union-ceiling] A set's arms hold no link: rebuilt from its arms it would lose
+    // its ceiling's positions.
+    if a.is_set() {
+        return a.clone();
+    }
     match (a.union_view(), b.union_view()) {
         (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) if qa.len() == qb.len() => Ty::Qualified {
             quals: qa
@@ -2308,6 +2335,11 @@ pub fn spread_union_quals(t: &Ty) -> Ty {
     match t {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(spread_union_quals(payload)) },
+        // [union-ceiling] Over a set, its ceiling's arms take the qualifiers, so the
+        // positions stay the ceiling's.
+        Ty::Qualified { quals, base } if base.is_set() => {
+            base.rebuild_set(|a| if a.is_none_ty() { a.clone() } else { a.clone().qualify(quals.clone()) }).unwrap_or_else(|| t.clone())
+        }
         Ty::Qualified { quals, base } if (**base).is_union_like() => {
             let Ty::Union(arms) = (**base).union_view() else { unreachable!() };
             Ty::Union(
@@ -2781,7 +2813,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         }
         (Ty::Array(x), Ty::Array(y)) => compatible(x, y),
         (Ty::Tuple(xs), Ty::Tuple(ys)) => {
-            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| is_subtype(x, y))
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| is_subtype(x, y) && repr_agrees(x, y))
         }
         (
             Ty::Fn {
@@ -2803,8 +2835,9 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             let ra = fn_result_as_expected(ra, rb, pb);
             let ra = &*ra;
             pa.len() == pb.len()
-                && pa.iter().zip(pb).enumerate().all(|(i, (x, y))| fn_param_fits(x, y) || (fn_param_reads_borrow(x, y) && fn_contract_keeps(ca.as_deref(), i)) || (fn_param_writes_place(x, y) && ca.as_deref().and_then(|l| l.get(i)).is_none_or(|e| e.kept)))
+                && pa.iter().zip(pb).enumerate().all(|(i, (x, y))| (fn_param_fits(x, y) || (fn_param_reads_borrow(x, y) && fn_contract_keeps(ca.as_deref(), i)) || (fn_param_writes_place(x, y) && ca.as_deref().and_then(|l| l.get(i)).is_none_or(|e| e.kept))) && repr_agrees(x, y))
                 && is_subtype(ra, rb)
+                && repr_agrees(ra, rb)
                 && result_roots_known(ra, rb)
                 && contract_fits(ca.as_deref(), cb.as_deref(), pa.len())
                 // [fn-effects] A fn value that performs *fewer* effects fits
@@ -3102,7 +3135,35 @@ pub fn compatible(a: &Ty, b: &Ty) -> bool {
     if let (Some(x), Some(y)) = (a.as_effect_row(), b.as_effect_row()) {
         return x.len() == y.len() && x.iter().all(|e| y.contains(e));
     }
-    is_subtype(a, b) && is_subtype(b, a)
+    is_subtype(a, b) && is_subtype(b, a) && repr_agrees(a, b)
+}
+
+/// [union-ceiling] Whether two types that fit each other are one value at run time
+/// wherever a set of a named union meets a union: a set is positioned in its
+/// ceiling's runtime union, so `A | B` as a subset of `A | B | C` and the
+/// structural `A | B` are two representations. A position no conversion reaches
+/// (a type argument, a fn type's parameter or result, a tuple's element) needs
+/// them to agree; the top of a value is converted ([`crate::check`]'s re-wraps).
+pub fn repr_agrees(a: &Ty, b: &Ty) -> bool {
+    fn all(xs: &[Ty], ys: &[Ty]) -> bool {
+        xs.len() != ys.len() || xs.iter().zip(ys).all(|(x, y)| repr_agrees(x, y))
+    }
+    if (a.is_set() || b.is_set()) && a.is_union_like() && b.is_union_like() {
+        let key = |t: &Ty| -> Vec<Ty> { t.runtime_view().value_arms().into_iter().map(|a| a.strip_quals().clone()).collect() };
+        if key(a) != key(b) {
+            return false;
+        }
+    }
+    match (a.union_view(), b.union_view()) {
+        (Ty::Named { args: xa, .. }, Ty::Named { args: xb, .. }) => all(xa, xb),
+        (Ty::Union(xa), Ty::Union(xb)) | (Ty::Tuple(xa), Ty::Tuple(xb)) => all(xa, xb),
+        (Ty::Array(x), Ty::Array(y)) => repr_agrees(x, y),
+        (Ty::Qualified { base: x, .. }, _) => repr_agrees(x, b),
+        (_, Ty::Qualified { base: y, .. }) => repr_agrees(a, y),
+        (Ty::Tagged { payload: x, .. }, Ty::Tagged { payload: y, .. }) => repr_agrees(x, y),
+        (Ty::Fn { params: pa, ret: ra, .. }, Ty::Fn { params: pb, ret: rb, .. }) => all(pa, pb) && repr_agrees(ra, rb),
+        _ => true,
+    }
 }
 
 /// [fn-erased-variance] Whether a fn **value** whose parameter is `have` fits
@@ -3691,7 +3752,7 @@ impl fmt::Display for Ty {
                 for q in quals.iter().filter(|q| !is_proj_name(&q.name)) {
                     write!(f, "{q} ")?;
                 }
-                if (**base).is_union_like() {
+                if (**base).is_union_like() && !matches!(&**base, Ty::Subset { ceiling, arms, .. } if arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM))) {
                     write!(f, "({base})")
                 } else {
                     write!(f, "{base}")
@@ -3705,7 +3766,9 @@ impl fmt::Display for Ty {
                 if self.is_unit_tag() {
                     return write!(f, "{tag}");
                 }
-                let bracket = match (**payload).union_view() {
+                // A named union reads as its name, which needs no brackets.
+                let named = matches!(&**payload, Ty::Subset { ceiling, arms, .. } if arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)));
+                let bracket = !named && match (**payload).union_view() {
                     Ty::Tagged { .. } | Ty::Union(_) => true,
                     Ty::Qualified { base, .. } => (**base).is_union_like(),
                     _ => false,
@@ -4757,6 +4820,9 @@ pub fn threaded_effects(effects: &[Ty]) -> Vec<Ty> {
 /// [str-drop-mut] The type a `Mut` drop leaves: an optional (or any union)
 /// drops `Mut` on its arms [proj-opt-slot]; anything else is its base.
 pub fn drop_mut_ty(from: &Ty) -> Ty {
+    if let Some(set) = from.rebuild_set(|a| a.clone().remove_quals(&["Mut".to_string()].into_iter().collect())) {
+        return set;
+    }
     match from.union_view() {
         Ty::Union(arms) => {
             let m: HashSet<String> = ["Mut".to_string()].into_iter().collect();

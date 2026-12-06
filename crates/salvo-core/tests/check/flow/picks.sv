@@ -42,9 +42,9 @@ fn pick_three(t: Int | Str | None, u: Int | Str | Bool, n: None | Int | Str) [] 
     let _c = t ?: 0
     //~ type[Int | Str]
     type?(_c)
+    // [union-set] Without `None` the subject is a set: refused.
+    //~ error[union-set:pick-not-yet]
     let _d = u ?: "no"
-    //~ type[Int | Str]
-    type?(_d)
     let _e = n ?: 1
     //~ type[Int | Str]
     type?(_e)
@@ -58,10 +58,7 @@ fn pick_json(j: Json?) [] -> None {
 }
 
 // `_` in a `?:` right side is the last arm.
-fn placeholder(u: Int | Str | Bool, r: Ok Int | Err Str) [] -> None {
-    let _g = u ?: _
-    //~ type[Int | Str | Bool]
-    type?(_g)
+fn placeholder(r: Ok Int | Err Str) [] -> None {
     let _h = r ?: _
     //~ type[Ok Int | Err Str]
     type?(_h)
@@ -72,9 +69,8 @@ fn narrowing_after(ab: A | B | None, u: Int | Str | Bool) [] -> None {
     let _m = ab ?: return
     //~ type[A | B]
     type?(ab)
+    //~ error[union-set:pick-not-yet]
     let _k = u ?: return
-    //~ type[Int | Str]
-    type?(u)
 }
 
 // `?.` applies the link to the kept arms as one value and passes the last
@@ -86,9 +82,8 @@ fn safe_nav(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
     let _q = ab?.both()
     //~ type[Int?]
     type?(_q)
+    //~ error[union-set:pick-not-yet]
     let _w = s?.both()
-    //~ type[Int | Str]
-    type?(_w)
 }
 
 // `?>` binds `_` to the kept arms and replaces them with the result.
@@ -99,9 +94,8 @@ fn safe_pipe(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
     let _q = ab ?> both(_)
     //~ type[Int?]
     type?(_q)
+    //~ error[union-set:pick-not-yet]
     let _w = s ?> both(_)
-    //~ type[Int | Str]
-    type?(_w)
 }
 
 // A link on several kept arms that resolves on their union keeps its

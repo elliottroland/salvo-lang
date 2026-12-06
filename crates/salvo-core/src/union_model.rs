@@ -190,3 +190,29 @@ fn subst_params(ty: &Ty, params: &[String], args: &[Ty]) -> Ty {
 pub fn member_key(ty: &Ty) -> String {
     ty.to_string()
 }
+
+/// Matches `template` (an arm over the union's type parameters `params`)
+/// against the `actual` arm, binding each parameter it meets in `bound`.
+/// `false` when the arm is not an instance of the template or a parameter
+/// is bound two ways.
+pub fn bind_params(template: &Ty, actual: &Ty, params: &[String], bound: &mut [Option<Ty>]) -> bool {
+    let each = |xs: &[Ty], ys: &[Ty], bound: &mut [Option<Ty>]| xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| bind_params(x, y, params, bound));
+    match (template, actual) {
+        (Ty::Var(name), _) => match params.iter().position(|p| p == name) {
+            Some(i) => match &bound[i] {
+                Some(prior) => prior == actual,
+                None => {
+                    bound[i] = Some(actual.clone());
+                    true
+                }
+            },
+            None => template == actual,
+        },
+        (Ty::Named { name: a, roots: ra, args: xs }, Ty::Named { name: b, roots: rb, args: ys }) => a == b && ra == rb && each(xs, ys, bound),
+        (Ty::Tagged { tag: a, payload: x }, Ty::Tagged { tag: b, payload: y }) => a == b && bind_params(x, y, params, bound),
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => each(xs, ys, bound),
+        (Ty::Array(x), Ty::Array(y)) => bind_params(x, y, params, bound),
+        (Ty::Fn { params: ps, ret: r, .. }, Ty::Fn { params: qs, ret: s, .. }) => each(ps, qs, bound) && bind_params(r, s, params, bound),
+        _ => template == actual,
+    }
+}

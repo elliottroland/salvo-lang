@@ -2557,9 +2557,24 @@ impl<'a> World<'a> {
                     }
                     return format!("{module}.{}", t.name.name);
                 }
+                // [union-ceiling] `Source.Manual`, an arm named through its union, is the arm.
+                if let Some(arm) = self.qualified_arm(name, at).filter(|_| depth < 8) {
+                    return self.arm_identity_at(&arm, depth + 1);
+                }
             }
         }
         self.normalized(arm)
+    }
+
+    /// [union-ceiling] The arm `name` (`Source.Manual`) names when it is a plain
+    /// arm of the union alias its first part names where it is written.
+    fn qualified_arm(&self, name: &str, at: Span) -> Option<Type> {
+        let (union, tag) = name.rsplit_once('.')?;
+        let (_, t) = self.type_decl(union, at)?;
+        let Some(Type::Union { arms, .. }) = &t.alias else { return None };
+        arms.iter()
+            .find(|a| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == tag))
+            .cloned()
     }
 
     /// [obligation-by] [fn-by] Which compfn a `by` names for `member` at a

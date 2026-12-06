@@ -28,7 +28,7 @@ type AnyTimeoutCancelledInt = Timeout | Cancelled | Int
 //= number
 
 //--- a_payload_union_is_one_arm
-type Verdict<T> = Bad T
+type Verdict<T> = Bad T | Int
 
 fn show(r: Bad (Str | Bool) | Int) -> Str {
     return when r {
@@ -54,7 +54,7 @@ type StrOrBool = Str | Bool
 //= int 3
 
 //--- a_tag_over_a_none_payload_is_a_value
-type Verdict<T> = Good T
+type Verdict<T> = Good T | Int
 
 fn present(r: Good None | Int) -> Str {
     if r is Int { return "int" }

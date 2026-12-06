@@ -82,18 +82,13 @@ fn none_first(n: None | Int | Str) [] -> Int | Str
     return kept
 }
 
-// [op-elvis-last] With no `None`, the written last arm is elided, whatever it
-// is: the order the arms are written in is the rule.
+// [op-elvis-last] [union-set] With no `None` the subject is a set of a named
+// union, whose arms keep no written order: a pick over it is refused until
+// `?`-marked arms say what it keeps.
 fn no_none(u: Int | Str | Bool) [] -> Int | Str
 => !u {
+    //~ error[union-set:pick-not-yet]
     return u ?: "no"
-}
-
-// [op-elvis-last] [expr-placeholder] `_` is the last arm alone.
-fn placeholder_is_last(u: Int | Str | Bool) [] -> Bool
-=> !u {
-    let _kept: Int | Str = u ?: return _
-    return false
 }
 
 // [op-elvis-last] [type-union] A named union inside an optional flattens, and

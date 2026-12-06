@@ -4,8 +4,8 @@
 // `salvo-cli/tests/run/types/lent_generics.sv`.
 
 //--- a_union_bound_arm_is_lent_nested
-// [generic-union-span] `pair<A | B, C>` at a lent `A | B | C`: the slot is
-// `Union2<Ref<'_, T>, Ref<'_, S>>`, so at `T = A | B` it is
+// [generic-union-span] `pair<AB, C>` at a lent `A | B | C`: the slot is
+// `Union2<Ref<'_, T>, Ref<'_, S>>`, so at `T = AB` it is
 // `Union2<Union2<&A, &B>, &C>`, and the lent arms are moved into it.
 struct A { n: Int }
 struct B { s: Str }
@@ -20,7 +20,7 @@ fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     }
 }
 
-fn f(v: A | B) -> Int {
+fn f(v: AB) -> Int {
     return 1
 }
 
@@ -30,7 +30,7 @@ fn g(v: C) -> Int {
 
 //~ emits: crate::pair::<crate::unions::Union2<crate::A, crate::B>, crate::C>(match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(crate::unions::Union2::U1(__v_)), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U1(crate::unions::Union2::U2(__v_)), crate::unions::Union3::U3(__v_) => crate::unions::Union2::U2(__v_) }
 fn wide(u: A | B | C) -> Int => u {
-    return pair<A | B, C>(u)
+    return pair<AB, C>(u)
 }
 
 fn main() [use] -> None {
@@ -39,10 +39,11 @@ fn main() [use] -> None {
     println("${wide(u)}")
     // An owned local is lent where it stands.
     //~ emits: crate::pair::<crate::unions::Union2<crate::A, crate::B>, crate::C>(match (&u).as_ref() {
-    println("${pair<A | B, C>(u)}")
+    println("${pair<AB, C>(u)}")
 }
 
 type AnyABC = A | B | C
+type AB = A | B
 
 //--- a_lent_value_is_passed_down_as_it_is
 // A generic body hands its lent `T` on unchanged, and an implicit over `T`

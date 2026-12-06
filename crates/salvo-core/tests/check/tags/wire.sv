@@ -3,7 +3,7 @@
 // site.
 import std.net
 
-type Verdict<T> = Good T | Bad T
+type Verdict<T, E> = Good T | Bad E
 
 noremote struct Canvas { n: Int }
 

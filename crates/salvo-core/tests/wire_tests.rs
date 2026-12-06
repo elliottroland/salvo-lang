@@ -86,11 +86,9 @@ fn protocol_hash_follows_shape_not_names() {
 fn a_union_in_a_message_is_hashed_by_arm_position_today() {
     let ledger = |src: &str| hash_of(&[("main.sv", src)], salvo_core::typekey::keyed("Ledger", "main"));
     let with = |param: &str, decls: &str| ledger(&format!("{decls}actor effect Ledger {{ send fn record(e: {param}) => !e\n send fn close() }}\n"));
-    let written = with("Int | Str", "");
-    let flipped = with("Str | Int", "");
     let named = with("Either", "type Either = Int | Str\n");
+    let flipped = with("Flipped", "type Flipped = Str | Int\n");
     let renamed = with("Other2", "type Other2 = Int | Str\n");
-    assert_ne!(written, flipped, "the arm order is part of the protocol");
-    assert_eq!(written, named, "a named union is the set it stands for");
+    assert_ne!(named, flipped, "the arm order is part of the protocol");
     assert_eq!(named, renamed, "two names for one set are one protocol");
 }

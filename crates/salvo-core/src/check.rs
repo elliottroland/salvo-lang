@@ -3884,6 +3884,10 @@ fn droppable_claim(q: &Qual) -> bool {
 /// (`join_dropped_arms`), so `Idx(s) Int | Idx(t) Int` is `Int`. Answers
 /// whether anything was dropped.
 fn drop_claims_about(t: &Ty, dead: &[Identity]) -> (Ty, bool) {
+    // [union-ceiling] A set's arms hold no claim.
+    if t.is_set() {
+        return (t.clone(), false);
+    }
     if dead.is_empty() {
         return (t.clone(), false);
     }
@@ -4000,6 +4004,9 @@ fn common_claims(a: &Ty, b: &Ty) -> Ty {
             common_claims(a.strip_quals(), b.strip_quals()).qualify(kept)
         }
         (Ty::Named { name, roots, args: xs }, Ty::Named { args: ys, .. }) if xs.len() == ys.len() => Ty::Named { name: name.clone(), roots: roots.clone(), args: zip(xs, ys) },
+        // A set holds no claim (`plain_union_arm`), so two of one shape have nothing to
+        // intersect; rebuilt from its own arms it would lose its ceiling's positions.
+        (Ty::Union(_), Ty::Union(_)) if a.is_set() || b.is_set() => a.clone(),
         (Ty::Union(xs), Ty::Union(ys)) if xs.len() == ys.len() => Ty::Union(zip(xs, ys)),
         (Ty::Tuple(xs), Ty::Tuple(ys)) if xs.len() == ys.len() => Ty::Tuple(zip(xs, ys)),
         (Ty::Array(x), Ty::Array(y)) => Ty::Array(Box::new(common_claims(x, y))),
@@ -4014,10 +4021,16 @@ fn common_claims(a: &Ty, b: &Ty) -> Ty {
 /// arms `Idx(s) Int`, `None` and `Idx(a.str) Int`.
 fn flat_arms(arms: Vec<Ty>) -> Vec<Ty> {
     arms.into_iter()
-        .flat_map(|a| match a.into_union_view() {
-            Ty::Union(inner) => flat_arms(inner),
-            other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
-            other => vec![other],
+        // [union-ceiling] A set stays one arm: `Ty::union_of` joins sets of one ceiling.
+        .flat_map(|a| {
+            if a.is_set() {
+                return vec![a];
+            }
+            match a.into_union_view() {
+                Ty::Union(inner) => flat_arms(inner),
+                other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
+                other => vec![other],
+            }
         })
         .collect()
 }
@@ -4821,6 +4834,9 @@ struct Checker<'p, 'r> {
     /// whole ceiling, by the declaration's address (`None`: the union stays a
     /// structural alias for now).
     ceiling_infos: HashMap<usize, Option<std::sync::Arc<crate::types::UnionInfo>>>,
+    /// [union-set] The written sets already reported: a type is lowered more than once.
+    /// [union-ceiling] Lowering the base of a borrowed group: its set stays structural.
+    structural_sets: bool,
     /// [col-key-eligible] [cmp-carry] Set while a `let` annotation with an
     /// initializer is validated: the annotation is a **pattern** whose
     /// unwritten slots the value fills, so a keyed container in it is held to
@@ -4864,6 +4880,9 @@ struct Checker<'p, 'r> {
     /// [test-data] Set while one is lowered: its names record no reference
     /// (they are no node of the program).
     judging_annotation: bool,
+    /// [union-set] The annotation of the `let` being lowered: a partial tagged set written exactly there may leave
+    /// the arguments its payloads do not fix to the initializer.
+    hole_site: Option<Span>,
     /// [cmp-carry] The fn names more than one non-std module of the program
     /// declares (unattached): an identity of one prints `name@module`, the
     /// spelling that says which.
@@ -5545,6 +5564,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             unions: None,
             declaring_union: None,
             ceiling_infos: HashMap::new(),
+            structural_sets: false,
             let_pattern: false,
             silenced_miss: false,
             type_annotations: None,
@@ -5557,6 +5577,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             body_slots: HashSet::new(),
             struct_decl_roots: HashSet::new(),
             judging_annotation: false,
+            hole_site: None,
             fn_name_clash: fn_name_clash(files, resolution),
             own_stamp: None,
             splice: Default::default(),
@@ -6553,6 +6574,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         let ty = self.lower_type(rt);
                         self.generics = saved;
                         let what = format!("`platform fn {}`'s result", f.name.name);
+                        self.refuse_wire_subset(&ty, rt.span());
                         self.plan_boundary(&ty, &what, f.name.span, f.name.span);
                         self.plan_factories(&ty, f.name.span);
                     }
@@ -6572,6 +6594,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             let _ = inner;
                             self.generics = saved;
                             let what = format!("`{}.{}`'s result", e.name.name, f.name.name);
+                            self.refuse_wire_subset(&ty, rt.span());
                             self.plan_boundary(&ty, &what, f.name.span, f.name.span);
                             self.plan_factories(&ty, f.name.span);
                         }
@@ -6584,6 +6607,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                         e.name.name, f.name.name, p.name.name
                                     );
                                     let inner = args[0].clone();
+                                    self.refuse_wire_subset(&inner, p.ty.span());
                                     self.plan_boundary(&inner, &what, p.name.span, p.name.span);
                                     self.plan_factories(&inner, p.name.span);
                                 }
@@ -8006,6 +8030,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for p in f.params.iter().filter(|p| !p.implicit) {
             // [actor-sendable] C-4(a)'s structural rule, at the declaration.
             let ty = self.lower_type(&p.ty);
+            self.refuse_wire_subset(&ty, p.ty.span());
             if let Some(why) = self.unsendable_reason(&ty) {
                 self.error(
                     p.ty.span(),
@@ -8032,6 +8057,52 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         self.generics = inner;
+    }
+
+    /// [union-wire] A proper subset of a named union where a value crosses a wire or
+    /// the host boundary (an actor message, a host result, a field of a struct one of
+    /// them carries) is refused: its value is decoded as its ceiling, unchecked, so an
+    /// arm the subset excludes could arrive. Lifted when decoding checks the subset.
+    fn refuse_wire_subset(&mut self, ty: &Ty, at: Span) {
+        let mut seen: HashSet<String> = HashSet::new();
+        if let Some(found) = self.wire_subset(ty, 0, &mut seen) {
+            let Ty::Subset { ceiling, .. } = &found else { return };
+            let whole = Ty::subset(ceiling.clone(), crate::types::ArmSet::all(ceiling.info.arms.len()));
+            self.error(at, messages::union_wire_subset_not_yet(&found.to_string(), &whole.to_string()));
+        }
+    }
+
+    /// [union-wire] The first proper subset `ty` holds, through type arguments,
+    /// elements, payloads and the fields of the structs it names.
+    fn wire_subset(&mut self, ty: &Ty, depth: usize, seen: &mut HashSet<String>) -> Option<Ty> {
+        if depth > 8 {
+            return None;
+        }
+        if let Ty::Subset { ceiling, arms, .. } = ty {
+            if arms.len() < ceiling.info.arms.len() {
+                return Some(ty.clone());
+            }
+        }
+        match ty.union_view() {
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.clone().iter().find_map(|x| self.wire_subset(x, depth + 1, seen)),
+            Ty::Qualified { base, .. } => self.wire_subset(&base.clone(), depth + 1, seen),
+            Ty::Tagged { payload, .. } => self.wire_subset(&payload.clone(), depth + 1, seen),
+            Ty::Array(x) => self.wire_subset(&x.clone(), depth + 1, seen),
+            Ty::Named { name, args, .. } => {
+                let (name, args) = (name.clone(), args.clone());
+                if let Some(found) = args.iter().find_map(|a| self.wire_subset(a, depth + 1, seen)) {
+                    return Some(found);
+                }
+                let decl = *self.symbols.structs.get(name.as_str())?;
+                if !seen.insert(format!("{name}{args:?}")) {
+                    return None;
+                }
+                let subst: HashMap<String, Ty> = decl.generics.iter().map(|g| g.name.clone()).zip(args).collect();
+                let fields: Vec<Ty> = decl.fields.iter().filter_map(|f| f.ty.as_ref()).map(|t| self.lower_type_subst(t, &subst, 1)).collect();
+                fields.iter().find_map(|f| self.wire_subset(f, depth + 1, seen))
+            }
+            _ => None,
+        }
     }
 
     /// [actor-sendable] Why a value of this type may not cross a seam **as a
@@ -12703,7 +12774,30 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `next_random@Random<Int>()`), and with none written the one visible
     /// instance does.
     fn cand_seed(&mut self, cand: &CallCand<'p>, type_args: &'p [ast::Type]) -> HashMap<String, Ty> {
-        let targs: Vec<Ty> = type_args.iter().map(|t| self.lower_type(t)).collect();
+        // [union-set] A generic written as an arm of a union parameter (`x: T | S`) is pinned by a
+        // written set as the set's own arms: a union-spanning generic does not bind a subset of a
+        // ceiling until N6c.
+        let generics: &[ast::Ident] = match cand {
+            CallCand::Fn(e) => &e.decl.generics,
+            CallCand::Own { decl, .. } => &decl.generics,
+            CallCand::Member { effect, .. } => &effect.generics,
+        };
+        let params: &[ast::Param] = match cand {
+            CallCand::Fn(e) => &e.decl.params,
+            CallCand::Own { decl, .. } | CallCand::Member { decl, .. } => &decl.params,
+        };
+        let targs: Vec<Ty> = type_args
+            .iter()
+            .enumerate()
+            .map(|(i, t)| {
+                let spans = generics.get(i).is_some_and(|g| params.iter().any(|p| spans_union(&p.ty, &g.name)));
+                let structural = self.structural_sets || spans;
+                let saved = std::mem::replace(&mut self.structural_sets, structural);
+                let lowered = self.lower_type(t);
+                self.structural_sets = saved;
+                lowered
+            })
+            .collect();
         match cand {
             CallCand::Fn(e) => e.decl.generics.iter().map(|g| g.name.clone()).zip(targs).collect(),
             CallCand::Own { decl, .. } => decl.generics.iter().map(|g| g.name.clone()).zip(targs).collect(),
@@ -16289,18 +16383,43 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.tag_in_scope(&r.name.name)
     }
 
+    /// [union-ceiling] The arm type `base` names when it is `Union.Arm` (an
+    /// auto-tagged arm of a non-generic union in scope, as written there), and
+    /// no type of that dotted name exists.
+    fn qualified_arm(&self, base: &TypeRef) -> Option<&'p ast::Type> {
+        let name = base.name.name.as_str();
+        if !base.args.is_empty() || !name.contains('.') || names_type(name, &self.named(base)) {
+            return None;
+        }
+        let unions = self.unions?;
+        // Read where it was written: a stamp copies a user's type into std's template.
+        let module = self.resolution.file_of(base).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        let writer = crate::ceiling::Writer { module };
+        let crate::ceiling::Looked::Hit(hit) = unions.any_tag(self.scope_of(base), &writer, name) else { return None };
+        let (declared, arm) = (hit.declared, hit.arm());
+        if !declared.decl.generics.is_empty() || arm.unit || !arm.auto_tagged {
+            return None;
+        }
+        Some(match arm.ty {
+            ast::Type::Marked { inner, .. } => inner,
+            other => other,
+        })
+    }
+
     /// [union-decl] The tag a union in scope declares as its own under `name`,
     /// as a type position reads it: a name several unions declare is the tag
     /// all the same (the written set's ceiling decides which, N4a2).
     fn tag_in_scope(&self, name: &str) -> Option<TagInfo> {
         let unions = self.unions?;
-        if !self.symbols.union_tags.contains(name) {
+        // `Union.Tag` is the tag the union declares.
+        let bare = name.rsplit_once('.').map_or(name, |(_, tag)| tag);
+        if !self.symbols.union_tags.contains(bare) {
             return None;
         }
         let writer = crate::ceiling::Writer { module: self.writer_module() };
         match unions.declared_tag(self.scope, &writer, name, None) {
-            crate::ceiling::Looked::Hit(hit) => Some(TagInfo { name: name.to_string(), has_payload: hit.has_payload() }),
-            crate::ceiling::Looked::Ambiguous(candidates) => Some(TagInfo { name: name.to_string(), has_payload: candidates.iter().any(|(_, unit)| !unit) }),
+            crate::ceiling::Looked::Hit(hit) => Some(TagInfo { name: bare.to_string(), has_payload: hit.has_payload() }),
+            crate::ceiling::Looked::Ambiguous(candidates) => Some(TagInfo { name: bare.to_string(), has_payload: candidates.iter().any(|(_, unit)| !unit) }),
             crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => None,
         }
     }
@@ -17984,7 +18103,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         let (from, to) = (crate::literal::collapse_ty(ty.strip_quals()), crate::literal::collapse_ty(param.strip_quals()));
-        if !from.is_wrapper_union() || !to.is_wrapper_union() || from.value_arms() == to.value_arms() {
+        if !from.is_wrapper_union() || !to.is_wrapper_union() || from.runtime_view().value_arms() == to.runtime_view().value_arms() {
             return;
         }
         let from = ty.strip_quals().clone();
@@ -18993,6 +19112,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let kind = if t.is_mut() { "ref" } else { "proj" };
             t.qualify(vec![Qual { name: kind.into(), args: Vec::new(), links: vec![Ty::Link(roots.clone())], effect: false }])
         };
+        // A set has no `None` arm, so `optional` is a flat legacy union.
         Some(match declared.union_view() {
             Ty::Union(arms) if optional => Ty::Union(arms.iter().map(|a| if a.is_none_ty() { a.clone() } else { view(a) }).collect()),
             _ => view(declared),
@@ -22853,7 +22973,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let arms = target.value_arms();
             match arms.iter().position(|arm| **arm == *message) {
                 Some(i) => {
-                    return Some(i);
+                    return Some(ceiling_arm(target, i));
                 }
                 None => {
                     if !is_subtype(message, target) {
@@ -25291,6 +25411,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// One element type (or each arm of a union one): its state qualifiers
     /// go when it is writable, and the walk goes on into its own elements.
     fn elem_state_dropped(&mut self, t: &Ty, removed: &mut HashSet<String>) -> Ty {
+        if let Some(set) = t.rebuild_set(|a| self.elem_state_dropped(a, removed)) {
+            return set;
+        }
         if let Ty::Union(arms) = t.union_view() {
             return Ty::Union(arms.iter().map(|a| self.elem_state_dropped(a, removed)).collect());
         }
@@ -27019,7 +27142,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn record_written_type(&mut self, ty: &ast::Type) {
         let (errors, warnings) = (self.out.errors.len(), self.copy_warnings.len());
         let _ = self.lower_type(ty);
-        self.out.errors.truncate(errors);
+        // [union-set] A written set is reported where it is first lowered, and this is the
+        // first lowering of a field's: its diagnostics stay (the use never reports them again).
+        let dropped: Vec<_> = self.out.errors.drain(errors..).filter(|e| e.id.is_some_and(|id| id.starts_with("union-set:"))).collect();
+        self.out.errors.extend(dropped);
         self.copy_warnings.truncate(warnings);
     }
 
@@ -27118,6 +27244,17 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::QualifiedLiteral { .. } => Ty::Unknown,
             ast::Type::Named { qualifiers, base } => {
                 let lowered = self.lower_base_ref(base, subst, depth);
+                // [union-set] R6: `Result.Ok Int`, a lone qualified tag of a generic union, is a one-arm subset of it.
+                if let [q] = qualifiers.as_slice() {
+                    if q.name.name.contains('.') && !lowered.is_unknown() {
+                        if let Some(tag) = self.tag_name_of(q) {
+                            let arm = Ty::tagged(tag, lowered.clone());
+                            if let Some(set) = self.written_subset(ty, std::slice::from_ref(ty), &[arm], depth) {
+                                return set;
+                            }
+                        }
+                    }
+                }
                 // [union-tag-type] The tags of the run wrap the payload, the
                 // leftmost outermost; every claim goes inside them.
                 let (tags, claims) = self.split_tags(qualifiers);
@@ -27127,7 +27264,13 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::QualifiedGroup {
                 qualifiers, base, ..
             } => {
+                // [union-ceiling] A borrowed set (`(A | B) in _`) keeps the structural union
+                // until projection-rooted unions are built.
+                let borrowed = qualifiers.iter().any(|q| crate::types::is_proj_name(&q.name.name)) && matches!(**base, ast::Type::Union { .. });
+                let saved = self.structural_sets;
+                self.structural_sets |= borrowed;
                 let lowered = self.lower_type_subst(base, subst, depth);
+                self.structural_sets = saved;
                 let (tags, claims) = self.split_tags(qualifiers);
                 let quals = self.lower_quals(&claims, subst, depth, Some(&lowered));
                 self.wrap_tags(lowered.qualify(quals), &tags)
@@ -27137,11 +27280,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                     crate::nu_list::site(&self.nu_cx(), ty);
                 }
                 self.record_ceilings(ty, &arms.iter().collect::<Vec<_>>());
-                let arms = arms
+                let lowered: Vec<Ty> = arms
                     .iter()
                     .map(|a| self.lower_type_subst(a, subst, depth))
                     .collect();
-                self.mk_union(arms)
+                if let Some(set) = self.written_subset(ty, arms, &lowered, depth) {
+                    return set;
+                }
+                self.mk_union(lowered)
             }
             ast::Type::Nullable { inner, .. } => {
                 if crate::nu_list::enabled() {
@@ -28486,15 +28632,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if alias.row.is_some() || arms.len() != declared.info.arms.len() || args.len() != alias.generics.len() || arms.iter().any(Ty::is_none_ty) {
             return None;
         }
-        let addr = alias as *const ast::TypeDecl as usize;
-        let info = match self.ceiling_infos.get(&addr) {
-            Some(info) => info.clone(),
-            None => {
-                let info = self.ceiling_info(alias, key, lowered, depth);
-                self.ceiling_infos.insert(addr, info.clone());
-                info
-            }
-        }?;
+        let info = self.ceiling_info_for(alias, key, depth)?;
         let ceiling = crate::types::Ceiling::new(info.clone(), args.to_vec());
         let whole = Ty::subset(ceiling, crate::types::ArmSet::all(info.arms.len()));
         // [union-bridge] The subset must read back as what the alias expands to:
@@ -28502,26 +28640,236 @@ impl<'p, 'r> Checker<'p, 'r> {
         (whole.union_arms() == Some(arms)).then_some(whole)
     }
 
+    /// [union-ceiling] The type of a written set whose arms a declared union
+    /// holds: a [`Ty::Subset`] of that union, with the written arms (the whole
+    /// ceiling when the set names every arm). `None` keeps the structural
+    /// union: the set is no body of a declaration, has an arm the model does
+    /// not carry yet (a `None`, a claim, a `Mut`, a literal, a variable, a
+    /// named union, a provenance qualifier) or no union holds it, which is
+    /// reported where the set is written.
+    fn written_subset(&mut self, ty: &ast::Type, written: &[ast::Type], lowered: &[Ty], depth: usize) -> Option<Ty> {
+        let unions = self.unions?;
+        if self.structural_sets
+            || unions.is_body(ty)
+            || lowered.len() != written.len()
+            || written.iter().any(|a| matches!(a, ast::Type::Spread { .. }))
+            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_union_like() || !plain_union_arm(a))
+        {
+            return None;
+        }
+        // Two arms of one tag are reported as the conflict they are.
+        let tags: Vec<&str> = lowered.iter().filter_map(|a| if let Ty::Tagged { tag, .. } = a { Some(tag.as_str()) } else { None }).collect();
+        if tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t)) {
+            return None;
+        }
+        let (scope, module) = self.written_site(written);
+        // A named union as an arm waits for N5a; an actor's message face is no arm of a ceiling.
+        if lowered.iter().any(mentions_message)
+            || written.iter().any(|a| matches!(a, ast::Type::Named { base, .. } if base.name.name == known::MESSAGE_TYPE) || Self::arm_names_union(unions, scope, a))
+        {
+            return None;
+        }
+        let refs: Vec<&ast::Type> = written.iter().collect();
+        let held = unions.locate(scope, &crate::ceiling::Writer { module }, &refs)?;
+        let span = ty.span();
+        // Reported once per written set: a lowering whose errors were rolled back (a speculative
+        // fit) reports it again.
+        let own = !self.judging_annotation
+            && span.is_written()
+            && self.out.decls.file_of(span).is_none_or(|f| f == self.file_idx)
+            && !self.out.errors.iter().any(|e| e.span == span && e.id.is_some_and(|id| id.starts_with("union-set:")));
+        let set_text = salvo_syntax::print::type_text(ty);
+        let mut found = match held {
+            crate::ceiling::Held::Mixed(names) => {
+                if own {
+                    self.error(span, messages::union_set_mixed_qualifiers(&set_text, &format!("`{}`", names.join("`, `"))));
+                }
+                return None;
+            }
+            crate::ceiling::Held::By(found) => found,
+        };
+        // [union-set] A generic holder whose arguments the payloads fix two ways does not hold
+        // the set: it drops out when another union does.
+        if found.len() > 1 {
+            let fits: Vec<bool> = found
+                .iter()
+                .map(|(d, idx)| match self.ceiling_info_for(d.decl, d.key, depth) {
+                    Some(info) if !info.params.is_empty() => {
+                        let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
+                        let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
+                        idx.iter().zip(lowered).all(|(arm, actual)| crate::union_model::bind_params(&info.arm_ty(*arm, &vars), actual, &info.params, &mut bound))
+                    }
+                    _ => true,
+                })
+                .collect();
+            if fits.iter().any(|f| *f) {
+                let mut keep = fits.into_iter();
+                found.retain(|_| keep.next().unwrap_or(true));
+            }
+        }
+        let (declared, indices) = match found.len() {
+            1 => found.remove(0),
+            0 => {
+                // An arm that names nothing is reported where it is written.
+                if own && !written.iter().any(|a| self.arm_names_nothing(a)) {
+                    self.error(span, messages::union_set_none(&set_text));
+                }
+                return None;
+            }
+            _ => {
+                if own {
+                    let names: Vec<String> = found.iter().map(|(d, _)| crate::typekey::plain(d.key).to_string()).collect();
+                    let first = lowered.first().map(|a| a.to_string()).unwrap_or_default();
+                    let example = format!("`{}.{first}`", names[0]);
+                    self.error(span, messages::union_set_ambiguous(&set_text, &format!("`{}`", names.join("`, `")), &example));
+                }
+                return None;
+            }
+        };
+        let (decl, key) = (declared.decl, declared.key);
+        // A lone arm is a one-arm subset only of a generic union (R6); `Number.Int` waits for N4b.
+        if decl.row.is_some() || written.len() == 1 && decl.generics.is_empty() {
+            return None;
+        }
+        let info = self.ceiling_info_for(decl, key, depth)?;
+        let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
+        let full = format!("{}<{}>", crate::typekey::plain(key), info.params.join(", "));
+        for (arm, actual) in indices.iter().zip(lowered) {
+            let template = info.arm_ty(*arm, &info.params.iter().map(|p| Ty::Var(p.clone())).collect::<Vec<_>>());
+            if !crate::union_model::bind_params(&template, actual, &info.params, &mut bound) {
+                // [union-set] A tagged arm whose payload is not the arm's: no union holds
+                // the set, or (generic) its arguments are inferred two ways.
+                if own {
+                    match info.params.first() {
+                        None => self.error(span, messages::union_set_none(&set_text)),
+                        Some(_) => {
+                            let param = info.params.iter().zip(&bound).find(|(_, b)| b.is_some()).map_or(info.params[0].clone(), |(p, _)| p.clone());
+                            self.error(span, messages::union_set_cannot_infer(&set_text, &param, &full));
+                        }
+                    }
+                }
+                return None;
+            }
+        }
+        if let Some(at) = bound.iter().position(Option::is_none) {
+            // [union-set] R6: a partial set written as a `let`'s annotation leaves the arguments
+            // its payloads do not fix to the initializer; anywhere else nothing can fix them.
+            if self.hole_site != Some(span) {
+                if own {
+                    let param = info.params[at].clone();
+                    let filled = filled_full_type(key, &info.params, &bound.iter().map(Option::as_ref).collect::<Vec<_>>());
+                    self.error(span, messages::union_set_cannot_infer(&set_text, &param, &filled));
+                }
+                return None;
+            }
+        }
+        // A one-arm set reads as its payload in the checker and as its ceiling in the IR until
+        // N4b's one-arm unwrap: it keeps the tagged arm it was.
+        if indices.len() == 1 {
+            return None;
+        }
+        let args: Vec<Ty> = bound.into_iter().map(|b| b.unwrap_or(Ty::Unknown)).collect();
+        let ceiling = crate::types::Ceiling::new(info, args);
+        Some(Ty::subset(ceiling, crate::types::ArmSet::of(indices)))
+    }
+
+    /// [union-set] A partial set's open arguments filled from `value`, a subset of the same
+    /// ceiling; with nothing to fill them from it is the error asking for the full type, and the
+    /// annotation is unknown.
+    fn fill_set_holes(&mut self, ann: Ty, value: &Ty, written: Option<&ast::Type>) -> Ty {
+        let Ty::Subset { ceiling, arms, .. } = &ann else { return ann };
+        let Some(at) = ceiling.args.iter().position(Ty::is_unknown) else { return ann };
+        let from = match value {
+            Ty::Subset { ceiling: v, .. } if v.key == ceiling.key && v.args.len() == ceiling.args.len() => Some(v),
+            _ => None,
+        };
+        let args: Vec<Ty> = ceiling.args.iter().enumerate().map(|(i, a)| if a.is_unknown() { from.map_or(Ty::Unknown, |v| v.args[i].clone()) } else { a.clone() }).collect();
+        match args.iter().position(Ty::is_unknown) {
+            None => {
+                let filled = Ty::subset(crate::types::Ceiling::new(ceiling.info.clone(), args), arms.clone());
+                if let Some(t) = written {
+                    self.out.written_types.insert(written_type_key(t), filled.clone());
+                }
+                filled
+            }
+            Some(open) => {
+                let (param, full) = (ceiling.info.params[open.min(at)].clone(), filled_full_type(&ceiling.key, &ceiling.info.params, &args.iter().map(|a| Some(a).filter(|a| !a.is_unknown())).collect::<Vec<_>>()));
+                if let Some(t) = written {
+                    self.error(t.span(), messages::union_set_cannot_infer(&salvo_syntax::print::type_text(t), &param, &full));
+                }
+                Ty::Unknown
+            }
+        }
+    }
+
+    /// Whether the written arm (under a tag or a mark) is a plain name that no type, generic
+    /// or alias answers to: its own diagnostic says so.
+    fn arm_names_nothing(&self, arm: &ast::Type) -> bool {
+        match arm {
+            ast::Type::Named { base, .. } => base.args.is_empty() && !self.generics.contains(base.name.name.as_str()) && !names_type(&base.name.name, &self.named(base)),
+            ast::Type::QualifiedGroup { base, .. } => self.arm_names_nothing(base),
+            ast::Type::Marked { inner, .. } => self.arm_names_nothing(inner),
+            _ => false,
+        }
+    }
+
+    /// Whether the written arm is (a tag over, or a mark on) a name that is a
+    /// declared union in `scope`.
+    fn arm_names_union(unions: &crate::ceiling::UnionTable<'p>, scope: &ModuleScope<'p>, arm: &ast::Type) -> bool {
+        match arm {
+            ast::Type::Named { qualifiers, base } => qualifiers.is_empty() && scope.type_aliases.get(base.name.name.as_str()).is_some_and(|d| unions.declared(d).is_some()),
+            ast::Type::QualifiedGroup { base, .. } => Self::arm_names_union(unions, scope, base),
+            ast::Type::Marked { inner, .. } => Self::arm_names_union(unions, scope, inner),
+            _ => false,
+        }
+    }
+
+    /// [union-tag-scope] The scope and module a written set resolves in: those
+    /// of the file that wrote its first named arm (a callee's signature lowered
+    /// at a call is read where it was written), this file's otherwise.
+    fn written_site(&self, arms: &[ast::Type]) -> (&'r ModuleScope<'p>, &'p ModulePath) {
+        fn first_ref(t: &ast::Type) -> Option<&TypeRef> {
+            match t {
+                ast::Type::Named { base, .. } => Some(base),
+                ast::Type::QualifiedGroup { base, .. } => first_ref(base),
+                ast::Type::Marked { inner, .. } | ast::Type::Spread { inner, .. } => first_ref(inner),
+                _ => None,
+            }
+        }
+        match arms.iter().find_map(first_ref) {
+            Some(r) => match self.resolution.file_of(r) {
+                Some(file) => (self.scope_of(r), &self.files[file].module),
+                None => (self.scope, self.writer_module()),
+            },
+            None => (self.scope, self.writer_module()),
+        }
+    }
+
     /// [union-ceiling] The record of `alias`'s arms over its type parameters,
-    /// from the alias lowered once with each parameter left a variable.
-    /// The use already reported what is wrong with the body, so this lowering
-    /// says nothing.
-    fn ceiling_info(&mut self, alias: &'p ast::TypeDecl, key: &str, lowered: &Ty, depth: usize) -> Option<std::sync::Arc<crate::types::UnionInfo>> {
+    /// from the alias lowered once with each parameter left a variable, kept
+    /// per declaration. The use already reported what is wrong with the body,
+    /// so this lowering says nothing.
+    fn ceiling_info_for(&mut self, alias: &'p ast::TypeDecl, key: &str, depth: usize) -> Option<std::sync::Arc<crate::types::UnionInfo>> {
+        let addr = alias as *const ast::TypeDecl as usize;
+        if let Some(info) = self.ceiling_infos.get(&addr) {
+            return info.clone();
+        }
+        let info = self.ceiling_info(alias, key, depth);
+        self.ceiling_infos.insert(addr, info.clone());
+        info
+    }
+
+    fn ceiling_info(&mut self, alias: &'p ast::TypeDecl, key: &str, depth: usize) -> Option<std::sync::Arc<crate::types::UnionInfo>> {
         let target = alias.alias.as_ref()?;
         let params: Vec<String> = alias.generics.iter().map(|g| g.name.clone()).collect();
-        let template = if params.is_empty() {
-            lowered.clone()
-        } else {
-            let vars: HashMap<String, Ty> = params.iter().map(|p| (p.clone(), Ty::Var(p.clone()))).collect();
-            let (mark, refused) = (self.out.errors.len(), self.refusals.len());
-            let saved_ns = self.own_alias_namespace.take();
-            self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
-            let template = self.lower_type_subst(target, &vars, depth + 1);
-            self.own_alias_namespace = saved_ns;
-            self.out.errors.truncate(mark);
-            self.refusals.truncate(refused);
-            template
-        };
+        let vars: HashMap<String, Ty> = params.iter().map(|p| (p.clone(), Ty::Var(p.clone()))).collect();
+        let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+        let saved_ns = self.own_alias_namespace.take();
+        self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
+        let template = self.lower_type_subst(target, &vars, depth + 1);
+        self.own_alias_namespace = saved_ns;
+        self.out.errors.truncate(mark);
+        self.refusals.truncate(refused);
         let arms = template.union_arms()?;
         if arms.iter().any(|a| !plain_union_arm(a)) {
             return None;
@@ -28619,6 +28967,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Ty::Var(name.to_string());
             }
             return if tag.has_payload { Ty::Unknown } else { Ty::tagged(tag.name, Ty::unit_payload()) };
+        }
+        // [union-ceiling] `Number.Int`: the arm `Int` of the union `Number`.
+        if let Some(arm) = self.qualified_arm(base) {
+            return self.lower_type_subst(arm, &HashMap::new(), depth + 1);
         }
         // [generic-arity] A generic struct, opaque type, or alias referenced
         // in a type position must supply every type argument it declares —
@@ -29181,6 +29533,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // (`Good Int`): the written type's own walk checks its use.
         if self.tag_in_scope(name).is_some() {
             self.record_def_ref(r.name.span, name);
+            return;
+        }
+        // [union-ceiling] `Number.Int`, an arm named through its union.
+        if !expect_qual && self.qualified_arm(r).is_some() {
             return;
         }
         let what = if expect_qual { "qualifier" } else { "type" };
@@ -33247,6 +33603,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let roots_only = ty.as_ref().filter(|t| salvo_syntax::roots::is_roots_only(t));
                 let roots_link = roots_only.and_then(|t| self.let_roots_link(t, pattern));
                 let ty: &Option<ast::Type> = if roots_only.is_some() { &NO_LET_TYPE } else { ty };
+                let saved_hole = std::mem::replace(&mut self.hole_site, ty.as_ref().map(|t| t.span()));
                 if let Some(t) = ty {
                     let saved = std::mem::replace(&mut self.let_pattern, true);
                     self.validate_type(t);
@@ -33254,6 +33611,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.check_body_root_paths(t);
                 }
                 let annotated = ty.as_ref().map(|t| self.lower_type(t));
+                self.hole_site = saved_hole;
                 // [qual-depend] An annotation's claim about a place names a
                 // local in scope: `let i: Idx(xs) Int = …` is a claim about
                 // *this* `xs`, bound to its roots as an `is` test's would be,
@@ -33266,6 +33624,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.note_site(value.span(), CoerceSite::AnnotatedLet);
                 }
                 let value_ty = self.check_expr(value, annotated.as_ref());
+                // [union-set] R6: the arguments a partial set's payloads left open come from the value.
+                let annotated = annotated.map(|a| self.fill_set_holes(a, &value_ty, ty.as_ref()));
+                let ann_refused = ann_refused || self.out.errors.len() > errors_before && annotated.as_ref().is_some_and(Ty::is_unknown);
                 // [proj-local] An annotation writing a projection over a field
                 // (`let j: Mut List<Int> in t = t.cells`) makes the binding a
                 // view of the field, by the path an unannotated or a
@@ -40057,8 +40418,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         })
                         .collect(),
                 );
-            } else if is_type {
-                // The same for a *type* check (`x is Str`).
+            } else if is_type || self.qualified_arm(r).is_some() {
+                // The same for a *type* check (`x is Str`), and an arm named
+                // through its union (`x is Number.Int`) [union-ceiling].
                 self.record_written_def(r);
                 let empty = HashMap::new();
                 base = Some(self.lower_base_ref(r, &empty, 0));
@@ -40221,7 +40583,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         if crate::literal::mentions_lit(repr) {
             return self.literal_union_test(repr, pat);
         }
-        let value_arms = repr.value_arms();
+        // [union-ceiling] A set's arms sit where its ceiling's do (T4): the test is
+        // over the runtime union.
+        let runtime = repr.runtime_view();
+        let value_arms = runtime.value_arms();
         let size = value_arms.len();
         let nullable = repr.has_none_arm();
         if pat.is_none {
@@ -40442,6 +40807,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         // operator over a subject nothing could type says nothing more.
         if origin.is_some() && subj_ty.is_unknown() {
             self.check_arms_unmatched(binding, &subj_ty, branches);
+            return Ty::Unknown;
+        }
+        // [union-set] A pick (`?:`, `?.`, `?>`) elides the last arm as written, and a set
+        // keeps no written order: its arms are its ceiling's. Refused until the
+        // `?`-marked arms decide what a pick keeps.
+        if origin.is_some() && matches!(strip_proj_union(&subj_ty), Ty::Subset { .. }) {
+            self.error(span, messages::union_set_pick_not_yet(&subj_ty));
+            self.check_arms_unmatched(binding, &Ty::Unknown, branches);
             return Ty::Unknown;
         }
         // [op-elvis] [op-safe-nav] A non-union subject has one arm, which
@@ -41426,7 +41799,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if let Some(i) = arms.iter().position(|arm| **arm == effective) {
                         self.out.converts.insert(
                             self.key(span),
-                            Convert::one(ConvertStep::WrapUnion { target: expected.clone(), arm: i }),
+                            Convert::one(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) }),
                         );
                         return;
                     }
@@ -41451,8 +41824,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             if effective == *expected {
                 return;
             }
+            // [union-ceiling] Two sets of one ceiling are one representation (T4): which
+            // arms a set holds is the type's business, the value is the same.
+            if matches!((&effective, expected), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b) {
+                return;
+            }
             if let Ty::Union(_) = effective.union_view() {
-                if effective.value_arms() == expected.value_arms()
+                // [union-ceiling] Equal arms are one representation only where both are
+                // positioned alike: a set sits in its ceiling's runtime union.
+                if effective.runtime_view().value_arms() == expected.runtime_view().value_arms()
                     && (!effective.has_none_arm() || expected.has_none_arm())
                 {
                     // [type-nullable] A union into its own optional (`Json`
@@ -41528,11 +41908,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let mut steps: Vec<ConvertStep> = match (&effective, arms[matches[0]]) {
                         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) if ta == tb => self.payload_steps(span, pa, pb, site),
                         _ => crate::types::nested_group_arm(&effective, arms[matches[0]])
-                            .map(|(target, arm)| ConvertStep::WrapUnion { target, arm })
+                            .map(|(target, arm)| ConvertStep::WrapUnion { arm: ceiling_arm(&target, arm), target })
                             .into_iter()
                             .collect(),
                     };
-                    steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: matches[0] });
+                    steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, matches[0]) });
                     self.out.converts.insert(self.key(span), Convert { steps });
                 }
                 0 => {
@@ -41556,9 +41936,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 self.error(span, messages::type_union_no_arm(&expected, &logical, true));
                                 return;
                             };
-                            steps.push(ConvertStep::WrapUnion { target: u.clone(), arm: j });
+                            steps.push(ConvertStep::WrapUnion { target: u.clone(), arm: ceiling_arm(u, j) });
                         }
-                        steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: i });
+                        steps.push(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) });
                         self.out.converts.insert(self.key(span), Convert { steps });
                         return;
                     }
@@ -41722,26 +42102,38 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// from the shapes), and one the value cannot hold is unreachable. `None`
     /// when an arm has no home or no most specific one (reported here).
     fn rewrap_arms(&mut self, span: Span, logical: &Ty, from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
-        let (fa, ta) = (from.value_arms(), to.value_arms());
+        // [union-ceiling] A set is positioned in its ceiling's runtime union (T4): the map
+        // is over those arms, an arm the set does not hold is one the value cannot be in,
+        // and no value enters a target arm its set does not hold.
+        let (from_rt, to_rt) = (from.strip_quals().runtime_view(), to.strip_quals().runtime_view());
+        let (fa, ta) = if from.strip_quals().is_set() || to.strip_quals().is_set() { (from_rt.value_arms(), to_rt.value_arms()) } else { (from.value_arms(), to.value_arms()) };
+        let held = |t: &Ty, i: usize| match t.strip_quals() {
+            Ty::Subset { arms, .. } => arms.contains(i),
+            _ => true,
+        };
         let mut drop: HashSet<String> = crate::types::proj_names();
         drop.insert("Mut".to_string());
         let key = |t: &Ty| t.clone().remove_quals(&drop);
         let reachable = |f: &Ty| from == logical || !logical.is_union_like() || logical.value_arms().contains(&f);
         let mut used = vec![false; ta.len()];
         let mut map = Vec::with_capacity(fa.len());
-        for f in &fa {
+        for (fi, f) in fa.iter().enumerate() {
             let f: &Ty = f;
+            if !held(from, fi) {
+                map.push(None);
+                continue;
+            }
             // The same arm, whatever borrow or `Mut` it carries, comes first;
             // [proj-mixed] arms of one key land in order.
-            let same: Vec<usize> = (0..ta.len()).filter(|&j| key(ta[j]) == key(f)).collect();
-            let pick = if let Some(j) = (0..ta.len()).find(|&j| !used[j] && ta[j] == f) {
+            let same: Vec<usize> = (0..ta.len()).filter(|&j| held(to, j) && key(ta[j]) == key(f)).collect();
+            let pick = if let Some(j) = (0..ta.len()).find(|&j| held(to, j) && !used[j] && ta[j] == f) {
                 Ok(j)
             } else if !same.is_empty() {
                 let alike: Vec<usize> = same.iter().copied().filter(|&j| ta[j].is_proj() == f.is_proj()).collect();
                 let pool = if alike.is_empty() { &same } else { &alike };
                 Ok(pool.iter().copied().find(|&j| !used[j]).unwrap_or(pool[0]))
             } else {
-                let cands: Vec<usize> = (0..ta.len()).filter(|&j| !ta[j].is_unknown() && is_subtype(f, ta[j])).collect();
+                let cands: Vec<usize> = (0..ta.len()).filter(|&j| held(to, j) && !ta[j].is_unknown() && is_subtype(f, ta[j])).collect();
                 if cands.is_empty() {
                     let nested = f.strip_quals().is_union_like()
                         || ta.iter().any(|t| crate::types::nested_group_arm(f, t).is_some() || t.strip_quals().is_union_like());
@@ -43524,7 +43916,7 @@ enum ArgFit {
 fn runtime_union_arms(ty: &Ty) -> Option<Vec<Ty>> {
     // [union-unwrap] A tag over a union is the union where its payload is
     // read.
-    match (crate::literal::collapse_ty(&ty.shape().runtime_union())).into_union_view() {
+    match (crate::literal::collapse_ty(&ty.shape().union_view().clone())).into_union_view() {
         Ty::Union(arms) if arms.len() > 1 => Some(arms),
         _ => None,
     }
@@ -43601,7 +43993,7 @@ fn arm_entries(arg: &Ty, param: &Ty) -> Option<(Vec<Ty>, Vec<usize>)> {
         return arm_entries(arg.untag(), param);
     }
     let from = runtime_union_arms(arg)?;
-    let to = match (crate::literal::collapse_ty(&param.strip_quals().runtime_union())).into_union_view() {
+    let to = match (crate::literal::collapse_ty(&param.strip_quals().union_view().clone())).into_union_view() {
         Ty::Union(arms) => arms,
         _ => return None,
     };
@@ -44121,6 +44513,36 @@ fn fill_unwritten_args(ann: &Ty, value: &Ty) -> Ty {
         },
         _ => ann.clone(),
     }
+}
+
+/// [union-set] Whether `ty` writes the generic `name` as an arm of a union (`T | S`, `T?`).
+fn spans_union(ty: &ast::Type, name: &str) -> bool {
+    fn is_var(t: &ast::Type, name: &str) -> bool {
+        match t {
+            ast::Type::Named { base, .. } => base.args.is_empty() && base.name.name == name,
+            ast::Type::QualifiedGroup { base, .. } => is_var(base, name),
+            ast::Type::Marked { inner, .. } | ast::Type::Spread { inner, .. } => is_var(inner, name),
+            _ => false,
+        }
+    }
+    match ty {
+        ast::Type::Union { arms, .. } => arms.iter().any(|a| is_var(a, name) || spans_union(a, name)),
+        ast::Type::Nullable { inner, .. } => is_var(inner, name) || spans_union(inner, name),
+        ast::Type::Named { base, .. } => base.args.iter().any(|a| spans_union(a, name)),
+        ast::Type::QualifiedGroup { base, .. } => spans_union(base, name),
+        ast::Type::Marked { inner, .. } | ast::Type::Spread { inner, .. } => spans_union(inner, name),
+        ast::Type::Tuple { elems, .. } => elems.iter().any(|e| spans_union(e, name)),
+        ast::Type::Array { elem, .. } => spans_union(elem, name),
+        ast::Type::Fn { params, ret, .. } => params.iter().any(|p| spans_union(p, name)) || spans_union(ret, name),
+        _ => false,
+    }
+}
+
+/// [union-set] The full type of a generic union as the cannot-infer message writes it:
+/// the arguments the arms fixed, and the parameter's own name where they did not.
+fn filled_full_type(key: &str, params: &[String], known: &[Option<&Ty>]) -> String {
+    let args: Vec<String> = params.iter().zip(known).map(|(p, k)| k.map_or_else(|| p.clone(), |t| t.to_string())).collect();
+    format!("{}<{}>", crate::typekey::plain(key), args.join(", "))
 }
 
 /// One positional argument list against the value's: an `Unknown` takes the
@@ -48936,6 +49358,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // arms the value has at run time.
         if decl.intrinsic && decl.name.name == "copy" {
             for g in &decl.generics {
+                // A set holds no borrowed arm: it is one owned type already.
+                if subst.get(&g.name).is_some_and(Ty::is_set) {
+                    continue;
+                }
                 if let Some(Ty::Union(arms)) = subst.get(&g.name).map(Ty::union_view) {
                     let merged = Ty::union_of(arms.clone());
                     subst.insert(g.name.clone(), merged);
@@ -52046,6 +52472,15 @@ impl NotMut {
     }
 }
 
+/// [union-ceiling] Arm `i` of `target` (an index among its own value arms) as a
+/// position in the runtime union: a set's arms sit where its ceiling's do (T4).
+fn ceiling_arm(target: &Ty, i: usize) -> usize {
+    match target.strip_quals() {
+        Ty::Subset { arms, .. } => arms.iter().nth(i).unwrap_or(i),
+        _ => i,
+    }
+}
+
 /// [union-ceiling] Whether a union arm (as a declaration's template reads it)
 /// is one the model carries today: no claim, `Mut`, root or projection link
 /// anywhere in it, no literal or bare type variable as the arm itself. Those
@@ -52830,6 +53265,9 @@ fn block_local_value<'e>(value: &'e Expr, tail: &Expr) -> Option<&'e Expr> {
 /// [proj-mixed] The owned value arms of a type, for a message: `Str` of
 /// `Str in _ | Str`.
 fn owned_part(ty: &Ty) -> Ty {
+    if ty.is_set() {
+        return ty.clone();
+    }
     let arms: Vec<Ty> = ty.arms().iter().filter(|a| !a.is_proj() && !a.is_none_ty()).cloned().collect();
     if arms.is_empty() {
         return ty.clone();

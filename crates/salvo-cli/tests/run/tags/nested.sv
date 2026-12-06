@@ -4,8 +4,9 @@
 
 //--- two_nested_arms_run_as_two_arms
 type Verdict<T> = Good T | Bad T
+type Nested = Good (Bad Int) | Bad (Good Int)
 
-fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
+fn which(r: Nested) -> Str {
     return when r {
         is Good { "good" }
         is Bad { "bad" }
@@ -14,8 +15,8 @@ fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    let a: Good (Bad Int) | Bad (Good Int) = Good(Bad 1)
-    let b: Good (Bad Int) | Bad (Good Int) = Bad(Good 2)
+    let a: Nested = Nested.Good Verdict.Bad 1
+    let b: Nested = Nested.Bad Verdict.Good 2
     println(which(a))
     println(which(b))
     if a is Good { println("a is Good") }
@@ -29,8 +30,9 @@ fn main() [use] -> None {
 
 //--- a_nested_test_names_both_tags
 type Verdict<T> = Good T | Bad T
+type Nested = Good (Bad Int) | Bad (Good Int)
 
-fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
+fn which(r: Nested) -> Str {
     return when r {
         is Good Bad { "good bad" }
         is Bad Good { "bad good" }
@@ -39,15 +41,15 @@ fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(which(Good(Bad 1)))
-    println(which(Bad(Good 2)))
+    println(which(Nested.Good Verdict.Bad 1))
+    println(which(Nested.Bad Verdict.Good 2))
 }
 //= stdout
 //= good bad
 //= bad good
 
 //--- a_plain_arm_beside_two_tagged_arms_of_its_type
-type Verdict<T> = Good T | Bad T
+type Verdict<T> = Good T | Bad T | Int
 
 fn name(r: Good Int | Bad Int | Int) -> Str {
     return when r {

@@ -88,15 +88,13 @@ fn two<T, S>(x: T | S, y: T | S) [] -> Bool {
     return true
 }
 
-fn calls(u: A | B | Str, w: Str | Int | Box<A>, v: Str | Box<A> | Box<B>, o: Ok A | Ok B | Err Str, t: A | B | Str, n: NonEmpty Str | Str | Int, z: NonEmpty Str | Str | Bool) [] -> None {
+fn calls(u: A | B | Str, w: Str | Int | Box<A>, o: Ok A | Ok B | Err Str, t: A | B | Str, n: NonEmpty Str | Str | Int, z: NonEmpty Str | Str | Bool) [] -> None {
     let _a = f(u)
     //~ type[Int]
     type?(_a)
     let _b = g(w)
     //~ type[A?]
     type?(_b)
-    //~ error[type-union-spread:ambiguous]
-    let _c = g(v)
     //~ error[type-union-spread:ambiguous]
     let _d = r(o)
     // A concrete arm takes one argument arm too: `Str` fits two here.
@@ -105,9 +103,6 @@ fn calls(u: A | B | Str, w: Str | Int | Box<A>, v: Str | Box<A> | Box<B>, o: Ok 
     // With no variable to bind nothing is ambiguous: carved with `over`.
     let _p = h(z) over *
     // Written type arguments settle each.
-    let _e = g<Str | Box<B>, A>(v)
-    //~ type[A?]
-    type?(_e)
     let _h = r<A | B, Str>(o ::)
     //~ type[(A | B)?]
     type?(_h)
@@ -120,4 +115,3 @@ fn calls(u: A | B | Str, w: Str | Int | Box<A>, v: Str | Box<A> | Box<B>, o: Ok 
 
 type AnyABStr = A | B | Str
 type AnyStrIntBox = Str | Int | Box<A>
-type StrOrBox = Str | Box<B>

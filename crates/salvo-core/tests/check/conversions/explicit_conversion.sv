@@ -73,6 +73,8 @@ type IntOrStr = Int | Str
 struct A { n: Int }
 struct B { s: Str }
 struct C {}
+// A message holds a whole union: a subset has no checked wire form yet.
+type AB = A | B
 
 effect Hold {
     fn held() -> Int
@@ -82,7 +84,7 @@ handler Holding(v: A | B | C) for Hold {
     fn held() -> Int { return 1 }
 }
 
-fn constructions(u: A | B, w: A | B) [use] -> Int
+fn constructions(u: AB, w: AB) [use] -> Int
 => !u, !w {
     //~ error[type-widen:explicit]
     use Holding(u)
@@ -92,7 +94,7 @@ fn constructions(u: A | B, w: A | B) [use] -> Int
 
 actor effect Sink {
     send fn take(v: A | B | C) => !v
-    send fn relay(v: A | B, w: A | B) => !v, !w
+    send fn relay(v: AB, w: AB) => !v, !w
 }
 
 handler Sinking() for Sink {
@@ -100,7 +102,7 @@ handler Sinking() for Sink {
 
     send fn take(v: A | B | C) {}
 
-    send fn relay(v: A | B, w: A | B) {
+    send fn relay(v: AB, w: AB) {
         //~ error[type-widen:explicit]
         take@self(v)
         take@self(w ::)

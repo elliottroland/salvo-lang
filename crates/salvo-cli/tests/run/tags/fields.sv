@@ -4,12 +4,13 @@
 
 //--- a_struct_field_holds_two_nested_tag_arms
 type Verdict<T> = Good T | Bad T
+type Nested = Good (Bad Int) | Bad (Good Int)
 
 struct Holder {
-    r: Good (Bad Int) | Bad (Good Int)
+    r: Nested
 }
 
-fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
+fn which(r: Nested) -> Str {
     return when r {
         is Good { "good" }
         is Bad { "bad" }
@@ -18,8 +19,8 @@ fn which(r: Good (Bad Int) | Bad (Good Int)) -> Str {
 
 fn main() [use] -> None {
     use StdConsole()
-    let a = Holder { r: Good(Bad 1) }
-    let b = Holder { r: Bad(Good 2) }
+    let a = Holder { r: Nested.Good Verdict.Bad 1 }
+    let b = Holder { r: Nested.Bad Verdict.Good 2 }
     println(which(a.r))
     println(which(b.r))
 }

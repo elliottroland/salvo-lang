@@ -4,7 +4,7 @@
 // Test tags are named apart from std's `Ok` and `Err`.
 
 //--- a_tag_is_an_arm
-type Verdict<T> = Good T | Bad T
+type Verdict<T, E> = Good T | Bad E
 
 fn outcome(ok: Bool) [] -> Good Int | Bad Str {
     if ok {
@@ -21,8 +21,8 @@ fn same_payload(ok: Bool) [] -> Good Int | Bad Int {
 }
 
 fn applied() [] -> Int {
-    let g = Good 3
-    let b = Bad "x"
+    let g: Good Int = Good 3
+    let b: Bad Str = Bad "x"
     let _t: Good Int = g
     let _u: Bad Str = b
     return 1
@@ -81,7 +81,7 @@ fn swap(x: Good (Bad Int)) [] -> Bad (Good Int) => !x {
 fn same(x: Good (Bad Int)) [] -> Good (Bad Int) => !x { return x }
 
 //--- a_tag_over_a_union_payload
-type Verdict<T> = Good T | Bad T
+type Verdict<T, E> = Good T | Bad E
 
 fn wrapped() [] -> Bad (Str | Bool) {
     return Bad "x"
@@ -101,7 +101,7 @@ fn into_a_union() [] -> Good Int | Bad (Str | Bool) {
 type StrOrBool = Str | Bool
 
 //--- two_tags_over_one_payload_through_a_conversion
-type Verdict<T> = Good T | Bad T
+type Verdicts = Good Int | Bad Int | Str
 
 fn wide(v: Good Int | Bad Int | Str) [] -> Int { return 1 }
 fn narrow_back(v: Good Int | Bad Int) [] -> Int { return 2 }
@@ -120,7 +120,7 @@ fn lone(g: Good Int, b: Bad Int) [] -> Int {
 }
 
 //--- a_payload_converts_where_it_enters_another_payload_type
-type Verdict<T> = Good T | Bad T
+type Verdict<T> = Good T | Bad T | Int
 
 fn widen(g: Good (Int | Str)) [] -> Good (Int | Str | Bool) => !g { return g }
 fn reorder(g: Good (Int | Str)) [] -> Good (Str | Int) => !g { return g }
@@ -164,7 +164,7 @@ fn built() [] -> Int {
 }
 
 //--- a_tag_over_a_union_is_its_union_where_the_payload_is_read
-type Verdict<T> = Good T | Bad T
+type Verdict<T, E> = Good T | Bad E
 
 fn plain(n: Int) [] -> Int { return n }
 fn wide(g: Good (Int | Str | Bool)) [] -> Int { return 1 }

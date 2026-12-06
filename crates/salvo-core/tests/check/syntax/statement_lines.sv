@@ -45,6 +45,8 @@ handler Ticking for Clock {
     fn now() -> Int { t = t + 1 return t }
 }
 
+type IntOrStr = Int | Str
+
 fn arms(v: Int | Str) [Console] -> Int {
     when v {
         //~ error[stmt-line:same-line]

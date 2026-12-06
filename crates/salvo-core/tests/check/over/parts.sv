@@ -158,6 +158,7 @@ export over Key = Json | *
 import keys.Key
 
 struct Json { value: Int }
+type JsonOrStr = Json | Str
 
 fn show(j: Json) [] -> Str { return "mine" }
 fn show(s: Str) [] -> Str { return "str" }

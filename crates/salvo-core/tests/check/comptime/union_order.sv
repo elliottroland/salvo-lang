@@ -9,24 +9,24 @@ struct Extra : Ordered<self> by auto { x: Int }
 type Source = Manual | Imported
 type Wide = Source | Extra
 
-fn same(a: Manual | Imported, b: Manual | Imported) [] -> Int => a, b by cmp@auto
-fn named_and_written(a: Source, b: Manual | Imported) [] -> Int => a, b by cmp@auto
+fn same(a: Source.Manual | Imported, b: Source.Manual | Imported) [] -> Int => a, b by cmp@auto
+fn named_and_written(a: Source, b: Source.Manual | Imported) [] -> Int => a, b by cmp@auto
 fn flattened(a: Wide, b: Manual | Imported | Extra) [] -> Int => a, b by cmp@auto
 
 //~ error[fn-by:union-order]
-fn swapped(a: Manual | Imported, b: Imported | Manual) [] -> Int => a, b by cmp@auto
+fn swapped(a: Source.Manual | Imported, b: Source.Imported | Manual) [] -> Int => a, b by cmp@auto
 //~ error[fn-by:union-order]
-fn other_arms(a: Manual | Imported, b: Manual | Extra) [] -> Int => a, b by cmp@auto
+fn other_arms(a: Source.Manual | Imported, b: Manual | Extra) [] -> Int => a, b by cmp@auto
 //~ error[fn-by:union-order]
-fn named_swapped(a: Source, b: Imported | Manual) [] -> Int => a, b by cmp@auto
+fn named_swapped(a: Source, b: Source.Imported | Manual) [] -> Int => a, b by cmp@auto
 
 comptime fn pick<T is Union>(a: T, b: T) [] -> T => !a, !b {
     return a
 }
 
-fn picked(a: Manual | Imported, b: Manual | Imported) [] -> Manual | Imported => !a, !b by pick
+fn picked(a: Source.Manual | Imported, b: Source.Manual | Imported) [] -> Source.Manual | Imported => !a, !b by pick
 //~ error[fn-by:union-order]
-fn picked_swapped(a: Manual | Imported, b: Manual | Imported) [] -> Imported | Manual => !a, !b by pick
+fn picked_swapped(a: Source.Manual | Imported, b: Source.Manual | Imported) [] -> Source.Imported | Manual => !a, !b by pick
 
 // A union the template's `T` does not stand for is compared as any other
 // type: written otherwise, it is the parameter's type that is wrong.

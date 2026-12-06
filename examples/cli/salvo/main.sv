@@ -187,4 +187,4 @@ fn main() [use] -> None {
 }
 
 type ServeOrFetch = Serve | Fetch
-type AnyFromUrlFromFileFromStdin = FromUrl | FromFile | FromStdin
+type InputSource = FromUrl | FromFile | FromStdin

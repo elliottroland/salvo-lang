@@ -174,7 +174,7 @@ fn strs(u: Str | A | Int) -> Str {
     return "an Int"
 }
 
-fn ia(v: Int | A) -> Int {
+fn ia(v: AnyIntAB.Int | A) -> Int {
     return when v {
         is Int { v }
         is A { 20 }
@@ -259,7 +259,7 @@ fn take(v: A | B | C) -> Str {
     }
 }
 
-fn pass(v: A | B) -> Str {
+fn pass(v: AB.A | B) -> Str {
     return take(v ::)
 }
 
@@ -282,7 +282,7 @@ fn pass_mut(v: Mut A | Mut B) -> None {
 fn main() [use] {
     use StdConsole()
     println("${pass(A { xs: Mut List(1) })} ${pass(B { s: "b" })} ${pass_named(B { s: "n" })}")
-    let w: A | B = B { s: "w" }
+    let w: AB.A | B = B { s: "w" }
     println("local: ${take(w ::)}")
     let u: A | B | C = A { xs: Mut List(1, 2) }
     if u is A | B {
