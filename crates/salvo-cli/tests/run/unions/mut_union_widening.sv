@@ -59,6 +59,8 @@ fn main() [use] {
         println("untouched: ${b.name}")
     }
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= narrowed from a call: 4
 //= from a narrowing: 2

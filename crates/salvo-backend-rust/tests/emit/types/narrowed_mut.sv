@@ -98,6 +98,8 @@ fn main() [use] {
     }
 }
 
+type ListIterOrInt = Mut ListIter<Int>(qs) | Int
+
 //--- a_mut_payload_is_peeled_by_borrowing_the_storage
 // [rs-narrow-mut] The other two halves of the same rule, found 2026-09-20
 // while designing `?.` and silently wrong until then: the **intrinsic**

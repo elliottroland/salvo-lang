@@ -72,17 +72,16 @@ fn main() [use] -> None {
 
 //--- a_claim_arm_keeps_its_claim
 // A `NonEmpty Str` enters the arm whose tag it is given, beside a `Str` arm, and keeps its
-// claim through a wider union: the tag says which arm, not what was proved.
+// claim when the union is passed on: the tag says which arm, not what was proved.
 type Text = Proved NonEmpty Str | Unproved Str
 
 fn main() [use] -> None {
     use StdConsole
     let word = "x"
     if word is NonEmpty {
-        let s: Text | Int = Proved word
-        let t: Int | Text = s
+        let s: Text = Proved word
+        let t: Text = s
         when t {
-            is Int { println("int") }
             is Proved { println("proved") }
             is Unproved { println("unproved") }
         }

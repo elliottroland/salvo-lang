@@ -136,3 +136,5 @@ fn places(u: Mut List<Int> | Str) [] -> None => u {
     let _q = u :: Mut List<Int> | Str | Int
 }
 
+type AnyListStrInt = Mut List<Int> | Str | Int
+

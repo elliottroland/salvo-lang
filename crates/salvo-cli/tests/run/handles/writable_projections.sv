@@ -190,6 +190,8 @@ fn main() [use] {
         println("${k.y}")
     }
 }
+
+type AOrB = A | B
 //= stdout
 //= 1 2
 //= 2

@@ -7,7 +7,7 @@ fn shout(s: Str) [Console] -> None {
     println("${s}!")
 }
 
-type Text = Proved NonEmpty Str | Unproved Str
+type Text = Proved NonEmpty Str | Unproved Str | Str
 
 fn texts(n: Int) -> Text {
     if n > 0 {
@@ -35,10 +35,10 @@ fn main() [use] {
     n = n :: -Mut
     shout(n)
     // A collapse written back: the place holds the `Str` arm from here on.
-    let s: Text | Str = texts(1)
+    let s = texts(1)
     s ::= Str
     shout(s)
-    let t: Text | Str = texts(0)
+    let t = texts(0)
     t = t :: Str
     shout("[${t}]")
     // The bare form forgets a narrowing.

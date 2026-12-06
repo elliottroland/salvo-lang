@@ -154,6 +154,8 @@ fn walk() [] -> Int {
     }
 }
 
+type AOrB = A | B
+
 //--- a_borrow_of_a_union_is_a_union_of_borrows
 // `(A | B) in _ <: (A in _) | (B in _)`: a borrow of a union is a borrow of
 // whichever arm it holds.

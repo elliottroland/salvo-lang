@@ -24,6 +24,7 @@ fn rewrap() [] -> None {
 // [union-decl] Arms that differ only by a claim are tagged: the tag says which arm a value is in.
 type Text = Full NonEmpty Str | Plain Str
 type Either = Left Str | Right Str
+type IntOrText = Int | Text
 
 fn claim(s: Str) [] -> None => !s {
     if s is NonEmpty {

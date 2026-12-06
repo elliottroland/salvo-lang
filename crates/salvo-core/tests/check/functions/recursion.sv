@@ -425,6 +425,8 @@ fn main() [use] {
 
 type IntOrStr = Int | Str
 
+type ListOrInt = Mut List<Int> | Int
+
 //--- stamps
 // [fn-recursion-same] [comptime-instantiate] A union's stamp at an arm with no
 // function of its own: the arm's call resolves to the stamp, with the same

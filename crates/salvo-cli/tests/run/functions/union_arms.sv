@@ -160,6 +160,8 @@ fn main() [use] {
 type AOrB = A | B
 type TicketOrPass = Ticket | Pass
 type AnyIntStrLong = Int | Str | Long
+
+type POrQ = P | Q
 //= stdout
 //= str b:s str b:s str 7s
 //= str b:s

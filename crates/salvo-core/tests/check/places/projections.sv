@@ -478,6 +478,8 @@ fn uses(xs: List<Mut A | Mut B>) -> Int {
     return 0
 }
 
+type AOrB = A | B
+
 //--- a_user_containers_locator_answers_a_place_in_it
 // [col-locate] [place] A locator over an array field answers an index step
 // of it; a fresh value is no place in the container.

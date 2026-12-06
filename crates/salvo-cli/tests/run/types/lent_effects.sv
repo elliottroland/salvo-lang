@@ -36,7 +36,7 @@ fn main() [use] -> None {
 //= 7
 
 //--- an_effect_member_over_a_union_of_writable_arms
-// A `Mut T | Mut S` member, given a `Mut A | Mut B` union directly and
+// A `Mut Either<T, S>` member, given a `Mut Either<A, B>` union directly and
 // through generic fns that pass it on twice (each reborrowed).
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
@@ -44,7 +44,7 @@ type Either<T, S> = Left T | Right S
 
 effect Measure<T, S> {
     fn measure(x: Either<T, S>) -> Int => x
-    fn grow(x: Mut T | Mut S) -> None => x: Mut
+    fn grow(x: Mut Either<T, S>) -> None => x: Mut
 }
 
 handler Sizes for Measure<A, B> {
@@ -54,10 +54,10 @@ handler Sizes for Measure<A, B> {
             is Right b { size(b.s) }
         }
     }
-    fn grow(x: Mut A | Mut B) -> None {
+    fn grow(x: Mut Either<A, B>) -> None {
         when x {
-            is A { x.n += 1 }
-            is B { x.s = "${x.s}!" }
+            is Left { x.n += 1 }
+            is Right { x.s = "${x.s}!" }
         }
     }
 }
@@ -66,15 +66,15 @@ fn through<T, S>(x: Either<T, S>) [Measure<T, S>] -> Int => x {
     return measure<T, S>(x) * 10
 }
 
-fn grow_twice<T, S>(x: Mut T | Mut S) [Measure<T, S>] -> None {
+fn grow_twice<T, S>(x: Mut Either<T, S>) [Measure<T, S>] -> None {
     grow<T, S>(x)
     grow<T, S>(x)
 }
 
-fn show(x: Mut A | Mut B) -> Str {
+fn show(x: Mut Either<A, B>) -> Str {
     return when x {
-        is A { "${x.n}" }
-        is B { x.s }
+        is Left { "${x.n}" }
+        is Right { x.s }
     }
 }
 
@@ -83,16 +83,15 @@ fn main() [use] -> None {
     use Sizes()
     let u: Either<A, B> = Right(B { s: "four" })
     println("${measure<A, B>(u)} ${through<A, B>(u)}")
-    let w: Mut A | Mut B = Mut A { n: 1 }
+    let w: Mut Either<A, B> = Left(Mut A { n: 1 })
     grow<A, B>(w)
     grow_twice<A, B>(w)
     println(show(w))
-    let v: Mut A | Mut B = Mut B { s: "hi" }
+    let v: Mut Either<A, B> = Right(Mut B { s: "hi" })
     grow_twice<A, B>(v)
     println(show(v))
 }
 
-type AOrB = A | B
 //= stdout
 //= 4 40
 //= 4
@@ -102,15 +101,16 @@ type AOrB = A | B
 // The same reborrow at a generic fn's call, without an effect.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type Either<T, S> = Left T | Right S
 
-fn grow<T, S>(x: Mut T | Mut S, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
+fn grow<T, S>(x: Mut Either<T, S>, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
     when x {
-        is T { f(x) }
-        is S { g(x) }
+        is Left { f(x) }
+        is Right { g(x) }
     }
 }
 
-fn grow_twice<T, S>(x: Mut T | Mut S, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
+fn grow_twice<T, S>(x: Mut Either<T, S>, ?f: (v: Mut T) -> None, ?g: (v: Mut S) -> None) -> None {
     grow(x)
     grow(x)
 }
@@ -125,11 +125,11 @@ fn gb(v: Mut B) -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    let w: Mut A | Mut B = Mut A { n: 1 }
+    let w: Mut Either<A, B> = Left(Mut A { n: 1 })
     grow_twice<A, B>(w, f = ga, g = gb)
     when w {
-        is A { println("${w.n}") }
-        is B { println(w.s) }
+        is Left { println("${w.n}") }
+        is Right { println(w.s) }
     }
 }
 //= stdout

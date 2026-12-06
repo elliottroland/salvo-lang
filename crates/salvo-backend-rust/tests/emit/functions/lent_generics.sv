@@ -119,6 +119,8 @@ fn main() -> None {
     wide(m)
 }
 
+type AnyABC = A | B | C
+
 //--- a_read_before_a_later_argument_writes_it_is_refused
 // [rs-mut-arg-hoist] A lent `T` read while a later argument writes its root:
 // a copy would be a snapshot on Rust and the live list on Kotlin.
@@ -166,23 +168,27 @@ fn main() -> None {
 
 //--- a_mut_union_of_a_variable_is_lent_after_the_call_beside_it
 struct P canbe Mut { xs: Mut List<Int> }
+type Either<T> = Left T | Right Str
 
-fn bump(p: Mut P) -> Int {
-    add(p.xs, 1)
-    return size(p.xs)
+fn bump(e: Mut Either<P>) -> Int {
+    if e is Left {
+        add(e.xs, 1)
+        return size(e.xs)
+    }
+    return 0
 }
 
-fn q<T>(x: Mut T | Mut Str, n: Int, f: (v: Mut T) -> None) -> None {
-    if x is Mut T {
+fn q<T>(x: Mut Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
+    if x is Left {
         f(x)
     }
 }
 
 fn main() -> None {
-    let a = Mut P { xs: Mut List<Int>() }
-    //~ emits: { let __arg1__ = crate::bump(&mut a); crate::q::<crate::P>(crate::unions::Union2::U1(&mut a), __arg1__, &mut |mut v| {
+    let e: Mut Either<P> = Left(Mut P { xs: Mut List<Int>() })
+    //~ emits: { let __arg1__ = crate::bump((&mut e).as_mut()); crate::q::<crate::P>((&mut e).as_mut(), __arg1__, &mut |mut v| {
     //~ !emits: clone()
-    q(a, bump(a), (v) -> { add(v.xs, 7) })
+    q(e, bump(e), (v) -> { add(v.xs, 7) })
 }
 
 //--- a_read_only_projection_binding_lends_as_itself

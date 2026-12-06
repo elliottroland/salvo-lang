@@ -274,6 +274,8 @@ fn main() [use] -> None {
         println(n.name)
     }
 }
+
+type AnyABC = A | B | C
 //= stdout
 //= 4
 //= b!!
@@ -409,26 +411,32 @@ fn main() [use] -> None {
 
 
 //--- a_mut_union_of_a_variable_beside_a_call_that_writes_it
-// A `Mut T | Mut Str` parameter is lent mutably too: the call beside it runs
+// A `Mut Either<T>` parameter is lent mutably too: the call beside it runs
 // first, then the place is lent where it stands.
 struct P canbe Mut { xs: Mut List<Int> }
+type Either<T> = Left T | Right Str
 
-fn bump(p: Mut P) -> Int {
-    add(p.xs, 1)
-    return size(p.xs)
+fn bump(e: Mut Either<P>) -> Int {
+    if e is Left {
+        add(e.xs, 1)
+        return size(e.xs)
+    }
+    return 0
 }
 
-fn q<T>(x: Mut T | Mut Str, n: Int, f: (v: Mut T) -> None) -> None {
-    if x is Mut T {
+fn q<T>(x: Mut Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
+    if x is Left {
         f(x)
     }
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    let a = Mut P { xs: Mut List<Int>() }
-    q(a, bump(a), (v) -> { add(v.xs, 7) })
-    println("${size(a.xs)}")
+    let e: Mut Either<P> = Left(Mut P { xs: Mut List<Int>() })
+    q(e, bump(e), (v) -> { add(v.xs, 7) })
+    if e is Left {
+        println("${size(e.xs)}")
+    }
 }
 //= stdout
 //= 2

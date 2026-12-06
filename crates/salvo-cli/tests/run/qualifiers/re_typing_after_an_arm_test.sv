@@ -116,6 +116,8 @@ fn main() [use] -> None {
         println("if bound ${size_of(t)}")
     }
 }
+
+type StrOrInt = Mut Str | Int
 //= stdout
 //= if 2 true
 //= hi

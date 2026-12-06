@@ -110,6 +110,7 @@ fn shift(by: Int = read(-1)) -> Int {
 }
 
 type Text = Proved NonEmpty Str | Unproved Str
+type TextOrInt = Text | Int
 
 fn plain(s: Text) -> Str {
     return copy(s)

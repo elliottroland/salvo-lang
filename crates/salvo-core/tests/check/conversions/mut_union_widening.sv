@@ -20,7 +20,10 @@ fn lends(v: Mut A | Mut B) [] -> None {
 
 fn written(v: Mut A | Mut B) [] -> None {
     grow3(v :: Mut A | Mut B | Mut C)
+    // A local bound to the re-lend shares `v`'s fate, as one bound from a `Mut`
+    // struct does.
     let w = v :: Mut A | Mut B | Mut C
+    //~ error[fate-derived-readonly:shares-fate]
     grow3(w)
 }
 
@@ -29,6 +32,8 @@ fn narrowed(u: Mut A | Mut B | Mut C) [] -> None {
         grow3(u ::)
     }
 }
+
+type AnyABC = A | B | C
 
 //--- without_a_double_colon_the_re_lend_is_refused
 struct A canbe Mut { n: Int }
@@ -52,6 +57,8 @@ fn narrowed(u: Mut A | Mut B | Mut C) [] -> None {
     }
 }
 
+type AnyABC = A | B | C
+
 //--- a_double_colon_that_would_convert_a_place_is_refused
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
@@ -69,7 +76,7 @@ fn conversions(v: Mut A | Mut B, w: Mut A | Mut B | Mut C) [] -> None {
     let _n = w :: Mut A | Mut B
 }
 
-type AOrB = A | B
+type AnyABC = A | B | C
 
 //--- a_union_of_borrowed_arms
 // `get(xs, 1) ?: label(1)` is a `Str` borrowed from `xs` or an owned one.
@@ -108,6 +115,10 @@ fn changes(v: Mut A | Mut B, o: Mut A | None, w: Mut A | Mut B | Mut C) [] -> No
     grow_opt(v ::)
 }
 
+type AnyABC = A | B | C
+type AnyABStr = Mut A | Mut B | Str
+type OwnedC = Mut A | Mut B | C
+
 //--- a_lend_keeps_the_claims_of_its_arms
 struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { n: Int }
@@ -120,3 +131,5 @@ fn lends(v: Mut NonEmpty List<Int> | Mut B) [] -> None {
     //~ error[qual-retype:place-union]
     plain(v ::)
 }
+
+type AnyListBA = List<Int> | B | A

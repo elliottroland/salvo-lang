@@ -675,5 +675,7 @@ export fn take_for_host(handle: Long) [] -> Mut InEntry => !handle {
     return e
 }
 
-type TakenIn = InEntry | Busy | Unknown
-type TakenOut = OutEntry | Busy | Unknown
+// What taking an entry out of the table answers: the entry, carried with its
+// `Mut` (the caller owns it until it is put back), or why there is none.
+type TakenIn = Mut InEntry | Busy | Unknown
+type TakenOut = Mut OutEntry | Busy | Unknown

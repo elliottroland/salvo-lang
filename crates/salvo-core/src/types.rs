@@ -976,7 +976,9 @@ impl Ty {
     /// [tag-claims] Whether the value carries the claim `name`, seen through
     /// its tags.
     pub fn has_claim(&self, name: &str) -> bool {
-        self.claims().iter().any(|q| q.name == name)
+        // [union-claim] A union value under `Mut` (`Mut Shape`, `Mut A | Mut B`) is `Mut` as a
+        // whole: the claim lives on every arm's payload.
+        self.claims().iter().any(|q| q.name == name) || (name == "Mut" && self.is_mut_set())
     }
 
     /// [proj-type] [proj-handle] The with a *top-level* projection qualifier
@@ -1293,6 +1295,15 @@ impl Ty {
                 if let Some(same) = self.map_set(&mut f).filter(|t| matches!(t, Ty::Subset { ceiling: c, .. } if (0..info.arms.len()).all(|i| c.arm_ty(i) == after[i]))) {
                     return Some(same);
                 }
+                // [union-claim] A claimed set whose claim the walker took off is the declaration's.
+                if let Some(plain) = self.unclaimed_set() {
+                    if matches!(&plain, Ty::Subset { ceiling: c, .. } if (0..info.arms.len()).all(|i| c.arm_ty(i) == after[i])) {
+                        return Some(plain);
+                    }
+                    if let Some(same) = plain.map_set(&mut f).filter(|t| matches!(t, Ty::Subset { ceiling: c, .. } if (0..info.arms.len()).all(|i| c.arm_ty(i) == after[i]))) {
+                        return Some(same);
+                    }
+                }
                 // The rewritten payloads are the arguments of a ceiling whose arm
                 // `i` is its parameter `#i`: equality compares them, and a later
                 // substitution ([`Ty::map_set`]) reaches them.
@@ -1317,11 +1328,61 @@ impl Ty {
                         ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() }
                     })
                     .collect();
-                let rewritten = Arc::new(UnionInfo { key: info.key.clone(), params, arms: decls });
+                let rewritten = Arc::new(UnionInfo { key: info.key.clone(), params, arms: decls, claimed: None });
                 Some(Ty::subset(Ceiling::new(rewritten, args), arms.clone()))
             }
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(f).collect())),
             _ => None,
+        }
+    }
+
+    /// [union-claim] `Mut` on a union value, which applies to the whole value
+    /// ([`Ty::is_mut_set`]): the set over the same ceiling with `Mut` on every
+    /// arm's payload, inside the arm's tag. A set of one arm is its payload and
+    /// takes the claim as any type does; `None` for it and for any type that is no set.
+    pub fn mut_set(&self) -> Option<Ty> {
+        if !self.is_set() || self.is_one_arm_subset() {
+            return None;
+        }
+        let mut_claim = || vec![Qual::plain("Mut", Vec::new())];
+        match self {
+            Ty::Subset { ceiling, arms, .. } => {
+                if ceiling.info.claimed.is_some() {
+                    return Some(self.clone());
+                }
+                let info = &ceiling.info;
+                let claimed = UnionInfo {
+                    key: info.key.clone(),
+                    params: info.params.clone(),
+                    arms: info.arms.iter().map(|d| ArmDecl { payload: d.payload.clone().qualify(mut_claim()), ..d.clone() }).collect(),
+                    claimed: Some(info.clone()),
+                };
+                Some(Ty::subset(Ceiling::new(Arc::new(claimed), ceiling.args.clone()), arms.clone()))
+            }
+            _ => self.rebuild_set(|arm| match arm {
+                Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new((**payload).clone().qualify(mut_claim())) },
+                other => other.clone().qualify(mut_claim()),
+            }),
+        }
+    }
+
+    /// [union-claim] A set under a `Mut` claim on the whole value without it: the
+    /// declaration's own ceiling, the same arms held. `None` for any other type.
+    pub fn unclaimed_set(&self) -> Option<Ty> {
+        match self {
+            Ty::Subset { ceiling, arms, .. } => ceiling.info.claimed.as_ref().map(|orig| Ty::subset(Ceiling::new(orig.clone(), ceiling.args.clone()), arms.clone())),
+            _ => None,
+        }
+    }
+
+    /// [union-claim] Whether this is a set (two or more arms) that carries `Mut` as a
+    /// whole: every arm's payload is `Mut`, which is how `Mut P | Mut Q` and
+    /// `Mut (P | Q)` are the one type. A set with `Mut` on some arms only holds the claim in
+    /// those arms' payloads.
+    pub fn is_mut_set(&self) -> bool {
+        match self.union_view() {
+            Ty::Union(arms) if self.is_set() => arms.iter().all(|a| a.is_mut()),
+            _ => false,
         }
     }
 
@@ -2559,7 +2620,7 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
     // [union-nominal] Two named unions are one only when they are one union: never by
     // their arms.
     match (a, b) {
-        (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) => return ca.key == cb.key && xa == xb && all(&ca.args, &cb.args),
+        (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) => return ca.key == cb.key && ca.info.claimed.is_some() == cb.info.claimed.is_some() && xa == xb && all(&ca.args, &cb.args),
         (s @ Ty::Subset { .. }, _) | (_, s @ Ty::Subset { .. }) if !s.is_one_arm_subset() => return false,
         _ => {}
     }
@@ -3694,6 +3755,10 @@ impl fmt::Display for Ty {
         // proper subset as its arms with the ceiling named on the first
         // (`Number.Int | Long`), a free union as its members.
         if let Ty::Subset { ceiling, arms, .. } = self {
+            // [union-claim] A `Mut` on the whole value reads as the claim on the set.
+            if let Some(plain) = self.unclaimed_set() {
+                return if arms.len() == 1 || arms.len() == ceiling.info.arms.len() { write!(f, "Mut {plain}") } else { write!(f, "Mut ({plain})") };
+            }
             let name = Ty::Named { name: ceiling.key.clone(), roots: Vec::new(), args: ceiling.args.clone() };
             // A set a walker rewrote ([`Ty::rebuild_set`]) reads as its arms.
             if ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)) {

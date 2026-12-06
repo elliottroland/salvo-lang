@@ -16,8 +16,8 @@ struct H {
 
 fn read(p: Person) [] -> None => p {}
 fn touch(p: Mut Person) [] -> None => p: Mut {}
-type Text = Proved NonEmpty Str | Unproved Str
-fn texts(n: Int) [] -> Text | Str { return Unproved "" }
+type Text = Proved NonEmpty Str | Unproved Str | Str
+fn texts(n: Int) [] -> Text { return Unproved "" }
 fn nested() [] -> Ok (Ok Int | Err Str) | Err Str { return err("e") }
 fn pick() [] -> Int | Str { return 1 }
 
@@ -67,7 +67,7 @@ fn the_bare_form_forgets_a_narrowing() [] -> None {
     }
 }
 
-fn places_that_cannot_be_assigned(p: Text | Str, h: H) [] -> None {
+fn places_that_cannot_be_assigned(p: Text, h: H) [] -> None {
     // A drop list writes nothing…
     if h.result is Ok {
         h.result ::= -Ok
@@ -101,7 +101,7 @@ fn a_constant() [] -> None {
 fn an_element_is_assigned() [] -> None {
     // A list of qualifiers on what is no narrowable place converts and
     // writes back, as any assignment of the value.
-    let xs = array_of<Text | Str>(Unproved "")
+    let xs = array_of<Text>(Unproved "")
     xs[0] ::= Str
 }
 

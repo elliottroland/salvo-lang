@@ -5500,12 +5500,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
         // [rs-mut-arg-hoist] One place lent mutably to two parameters of a
         // call (`both(t, t)` over two parameters holding a `Mut` field, or
-        // two `List<Mut T>` ones): Rust cannot take two `&mut` of it, and
+        // two `List<Mut T>` ones, or two unions with a `Mut` arm lent as
+        // unions of borrows): Rust cannot take two `&mut` of it, and
         // Kotlin hands one object to both.
         let lent_places: Vec<(&Place, &Expr)> = params
             .iter()
             .zip(args)
-            .filter(|(p, _)| super::lent_lends_mut(p) && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) && !is_copy_ty(&p.ty))
+            .filter(|(p, _)| (super::lent_lends_mut(p) || super::param_lends_mut(p)) && !matches!(p.ty.strip_quals(), Ty::Fn { .. }) && !is_copy_ty(&p.ty))
             .filter_map(|(_, a)| match &peel_wrappers(a).kind {
                 ExprKind::Read { place, .. } if place.steps.iter().all(|s| matches!(s, salvo_core::ir::Step::Field(_) | salvo_core::ir::Step::Tuple(_))) => Some((place, peel_wrappers(a))),
                 _ => None,

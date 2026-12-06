@@ -273,3 +273,6 @@ type COrD = C | D
 type AOrC = A | C
 
 type JsonOrStr = Json | Str
+
+type M1OrM2 = M1 | M2
+type O1OrO2 = O1 | O2

@@ -172,7 +172,7 @@ impl<'a, 'p> Modes<'a, 'p> {
                 return PassMode::LentMut;
             }
         }
-        kept_mode(&param.ty)
+        self.kept_mode(&param.ty)
     }
 
     /// The mode of an effect member's parameter (and of the handler members
@@ -192,7 +192,7 @@ impl<'a, 'p> Modes<'a, 'p> {
         if moved {
             PassMode::Moved
         } else {
-            kept_mode(&p.ty)
+            self.kept_mode(&p.ty)
         }
     }
 
@@ -205,7 +205,7 @@ impl<'a, 'p> Modes<'a, 'p> {
         if matches!(ty, Type::Fn { .. }) {
             return PassMode::Lent;
         }
-        kept_mode(ty)
+        self.kept_mode(ty)
     }
 
     /// [fn-param-mode] Whether this fn **stores** a callback it is given: a
@@ -220,6 +220,33 @@ impl<'a, 'p> Modes<'a, 'p> {
         }
         let Some(ret) = decl.return_type.as_ref().and_then(type_base_name) else { return false };
         self.symbols.structs.get(ret).is_some_and(|s| s.fields.iter().any(|f| matches!(f.ty.as_ref(), Some(Type::Fn { .. }))))
+    }
+
+    /// [`kept_mode`], and lent mutably too when the type names a union an arm of which is
+    /// `Mut` (`type Slot = Got Mut A | Busy Int`): a write through that arm lands in the
+    /// caller's value, as it does through a written `Mut A | Str` [union-claim].
+    fn kept_mode(&self, ty: &Type) -> PassMode {
+        if self.names_mut_arm_union(ty, 0) {
+            return PassMode::LentMut;
+        }
+        kept_mode(ty)
+    }
+
+    fn names_mut_arm_union(&self, ty: &Type, depth: u8) -> bool {
+        if depth > 8 {
+            return false;
+        }
+        match ty {
+            Type::Named { base, .. } => match self.symbols.type_aliases.get(self.checked.written_key(base)).and_then(|t| t.alias.as_ref()) {
+                Some(Type::Union { arms, .. }) => arms.iter().any(|a| type_has_mut(a) || type_has_elem_mut(a) || self.names_mut_arm_union(a, depth + 1)),
+                Some(Type::Nullable { inner, .. }) => self.names_mut_arm_union(inner, depth + 1),
+                _ => false,
+            },
+            Type::Nullable { inner, .. } | Type::Marked { inner, .. } => self.names_mut_arm_union(inner, depth + 1),
+            Type::QualifiedGroup { base, .. } => self.names_mut_arm_union(base, depth + 1),
+            Type::Union { arms, .. } => arms.iter().any(|a| self.names_mut_arm_union(a, depth + 1)),
+            _ => false,
+        }
     }
 
     fn fn_by_key(&self, key: DeclId) -> Option<&'a FnDecl> {

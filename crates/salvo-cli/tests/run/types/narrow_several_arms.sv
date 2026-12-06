@@ -9,7 +9,8 @@
 // optional `Mut A | Mut B`) to `Mut A | Mut B` and lends the result: to
 // `grow`, from a kept parameter, from an `is` test and from a `when` head,
 // from an optional, and from an owned local; re-wrapped into the wider
-// `grow3`; and through another name, `let w = u`. Each adds one element.
+// `grow3`. Each adds one element. (A local bound from the union shares
+// its fate and is read-only, as one bound from a `Mut` struct is.)
 struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
@@ -55,13 +56,6 @@ fn rewrap_mut(u: Mut A | Mut B | Mut C) -> None {
     }
 }
 
-fn alias_mut(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
-        let w = u
-        grow(w)
-    }
-}
-
 fn twice(u: Mut A | Mut B | Mut C) -> None {
     if u is Mut A | Mut B {
         when u {
@@ -81,13 +75,8 @@ fn main() [use] {
     }
     twice(m)
     rewrap_mut(m)
-    alias_mut(m)
     if m is Mut A | Mut B {
         grow3(m ::)
-    }
-    if m is Mut A | Mut B {
-        let w = m
-        grow(w)
     }
     if m is A {
         println("narrowed: ${size(m.xs)}")
@@ -103,8 +92,10 @@ fn main() [use] {
         println("other arm: ${b.name}")
     }
 }
+
+type AnyABC = A | B | C
 //= stdout
-//= narrowed: 9
+//= narrowed: 7
 //= optional: 3
 //= other arm: b
 
@@ -275,7 +266,7 @@ fn grow3(v: Mut A | Mut B | Mut C) -> None {
     }
 }
 
-fn pass_mut(v: Mut A | Mut B) -> None {
+fn pass_mut(v: Mut (AnyABC.A | B)) -> None {
     grow3(v ::)
 }
 
@@ -288,7 +279,7 @@ fn main() [use] {
     if u is A | B {
         println("narrowed: ${take(u ::)}")
     }
-    let m: Mut A | Mut B = Mut A { xs: Mut List(1) }
+    let m: Mut (AnyABC.A | B) = Mut A { xs: Mut List(1) }
     pass_mut(m)
     if m is A {
         println("written: ${size(m.xs)}")

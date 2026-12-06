@@ -361,6 +361,8 @@ pub fn declared_quals(ty: &Type) -> Vec<String> {
         }
         Type::Nullable { inner, .. } => declared_quals(inner),
         Type::Spread { inner, .. } | Type::Marked { inner, .. } => declared_quals(inner),
+        // [union-claim] `Mut P | Mut Q` is a `Mut` on the union of `P | Q`.
+        Type::Union { arms, .. } if arms.len() >= 2 && arms.iter().all(|a| declared_quals(a).iter().any(|q| q == "Mut")) => vec!["Mut".to_string()],
         _ => Vec::new(),
     }
 }

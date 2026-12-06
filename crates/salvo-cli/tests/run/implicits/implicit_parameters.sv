@@ -897,6 +897,8 @@ fn main() [use] {
         println("n ${n}")
     }
 }
+
+type ListIterOrInt = Mut ListIter<Int>(qs) | Int
 //= stdout
 //= got 1
 //= got 2

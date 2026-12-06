@@ -367,7 +367,41 @@ impl Ctx<'_, '_> {
         }
         let Some(Type::Union { arms, .. }) = &t.alias else { return false };
         let generics: Vec<&str> = t.generics.iter().map(|g| g.name.as_str()).collect();
-        arms.iter().all(|a| self.plain_arm(a, file, &generics, true, depth))
+        arms.iter().all(|a| self.plain_top(a, file, &generics, false, depth))
+    }
+
+    /// [union-claim] [`Ctx::nominal`]'s test of one arm at its top, where `Mut` stays in the
+    /// payload (`Mut InEntry`, `Got Mut A`) and so does a declared claim under a tag
+    /// (`Full NonEmpty Str`, no value arguments); the checker's `plain_union_arm` agrees.
+    fn plain_top(&self, ty: &Type, file: usize, generics: &[&str], tagged: bool, depth: u8) -> bool {
+        let scope = &self.scopes[file];
+        let language = |q: &salvo_syntax::ast::TypeRef| LANGUAGE_QUALIFIERS.contains(&q.name.name.as_str()) || q.name.name == "ref";
+        let declared = |q: &salvo_syntax::ast::TypeRef| scope.qualifiers.contains_key(q.name.name.as_str());
+        let split = |qs: &[salvo_syntax::ast::TypeRef]| -> Option<(Vec<salvo_syntax::ast::TypeRef>, bool)> {
+            let tagged = tagged || qs.iter().any(|q| !language(q) && !declared(q));
+            let kept = |q: &salvo_syntax::ast::TypeRef| q.from.is_empty() && q.args.is_empty() && q.value_args.is_empty() && (q.name.name == "Mut" || (tagged && declared(q)));
+            if qs.iter().any(|q| (language(q) || declared(q)) && !kept(q)) {
+                return None;
+            }
+            Some((qs.iter().filter(|q| !language(q) && !declared(q)).cloned().collect(), tagged))
+        };
+        match ty {
+            Type::Named { qualifiers, base } => {
+                let Some((tags, tagged)) = split(qualifiers) else { return false };
+                // An auto-tagged `Mut T` is a bare variable under its claim.
+                let claimed = tags.len() < qualifiers.len();
+                if claimed && !tagged && base.args.is_empty() && generics.contains(&base.name.name.as_str()) {
+                    return false;
+                }
+                self.plain_arm(&Type::Named { qualifiers: tags, base: base.clone() }, file, generics, true, depth)
+            }
+            Type::QualifiedGroup { qualifiers, base, .. } if !matches!(**base, Type::Union { .. }) => {
+                let Some((tags, tagged)) = split(qualifiers) else { return false };
+                let _ = tags;
+                self.plain_top(base, file, generics, tagged, depth)
+            }
+            other => self.plain_arm(other, file, generics, true, depth),
+        }
     }
 
     /// [union-nominal] [`Ctx::nominal`]'s test of one arm (`top`) or a type inside one.

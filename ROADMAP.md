@@ -322,7 +322,7 @@ Packages 6a-i and 6a-ii built `Ty::Tagged` in the checker and its lowering (COMP
 2026-12-05); the named-unions plan's N3 retired the `tag` item (tags are declared in unions).
 Transitional refusals still in place, and the plan package that removes each:
 `union-decl:tag-taken` (a tag told by its written name across the program, as Phase 1's
-`tag-decl:taken` was; when tags are keyed by their union), `union-tag-payload:not-yet` (N5c1, N5c2),
+`tag-decl:taken` was; when tags are keyed by their union), `union-tag-payload:not-yet` (N5c2; N5c1 lifted it for a `Mut` at the top of a payload),
 `union-tag-payload:nested-conversion` (N6b). For 6b's list:
 
 - The one-line claim predicates on `Ty` (`is_proj`, `is_ref`, `effect_claims`, `strip_erased_quals`)
@@ -430,15 +430,38 @@ works on both, which is what `run/tags/payload.sv` uses.
   unions deep (`Outer?` narrowed past `None` into `Outer`), and an arm entering a named-union arm by a tag dropped, are
   `union-nominal:nested-rewrap` until a conversion builds the nesting in steps (the backends wrap one level from the shapes).
 - **Three readings of "a named union of its own"**: the checker's (`Checker::whole_ceiling`, `plain_union_arm`), `unique_shape.rs`'s
-  `Ctx::nominal` and `comptime.rs`'s `World::is_nominal_body`. Since N5b they agree that a union with a claim, `Mut` or projection on
-  an arm (now always under a tag, `Full NonEmpty Str`) is structural; N5c1, which carries claims inside an arm's payload, must move
-  all three together. One AST predicate for all three is still the better fix.
+  `Ctx::nominal`/`plain_top` and `comptime.rs`'s `World::is_nominal_body`/`arm_has_claim_below`. Since N5c1 they agree that `Mut` at an
+  arm's top and a claim with no arguments at a tagged arm's top stay in the payload; a projection, a dependent claim or a claim below the
+  top keeps the union structural (N5c2 moves them, together). One AST predicate for all three is still the better fix.
 - **`Key3?` with `Key3 = Plain | Json` (two unions of the same arms) spells both out as `Num | Txt | None`** (T3, until N7a's
   `Option<Key3>`): a `Key3` passed through it loses which arm it was; reading it back as a `Key3` is refused as ambiguous
   (`union-arm-entry:several`), so no wrong value, but the information is gone.
 - **A written set the lookup gives a named union is read per arm by the operator placement** unless an arm names the union
   (`StrOrInt.Str | Int`): `fn to_str(x: Str | Int)` beside `type StrOrInt = Str | Int` is refused although `x` is a `StrOrInt`
   (a false refusal; `unique_shape.rs` runs before the checker's lookup).
+
+### 0cr — Left by N5c1, `Mut` on a union value (2026-12-06)
+
+- **A nested `when` over a narrowed named-union arm emits an empty pattern on Rust** (owner N13a1; predates N5c1, reachable since N5a):
+  `type Word = Proved Str | Unproved Str`, `type WordOrInt = Word | Int`, `let s: Word | Int = Proved "x"`, then `when s { is Int { … }
+  is Word { when s { is Proved { … } is Unproved { … } } } }` emits `if matches!(s__4_, ) {` and rustc refuses. Loud; Kotlin runs it.
+- **`if t is Mut A a { add(a.xs, 5) }` over an owned local that is not `Mut`** (owner N13a2; predates N5c1, legacy unions too:
+  `let t = take(true)` with `-> Mut A | Int | None`): the binding is `match &t { … }`, and rustc refuses the write behind `&`. Loud.
+- **A generic union under `Mut` lent where its variable is bound** (owner N13a2): `fn gen<T>(u: Mut Three<T>)` with `type Three<T> = Gen
+  T | IsA A | IsB B`, called at `Three<B>`, is `rs-opt-borrow:cannot-lend` on Rust (emit `unions/narrow_several_arms.sv#a_mut_union_with_a_variable_arm_is_refused`);
+  Kotlin runs it.
+- **A collapse does not reach into a named union held as an arm** (cut, owner N6b): `s ::= Str` over a `Word | Str` is
+  `union-nominal:nested-collapse`; narrow to the named arm and collapse it on its own.
+- **`Mut` below the top of a tag's payload** (`Good List<Mut P>`, `Good (Mut List<Int> | Str)`) stays `union-tag-payload:not-yet` (N5c2):
+  Rust refuses the writes through such an element (`rs-mut-field`), Kotlin would run them.
+- **A read-only union with a `Mut` arm given to two parameters of one call** (owner N13a2, with the Rust lend of `Mut` payloads):
+  `type Slot = Got Mut A | Busy Int`, `fn two(a: Slot, b: Slot)`, `two(s, s)` is accepted by the checker, as a struct with a `Mut`
+  field given twice is (`both(t, t)`); Rust refuses it at codegen (`[rs-mut-arg-hoist]`, "cannot lend one place mutably twice"),
+  Kotlin hands one object to both. Loud. Whether the checker should refuse both shapes (`proj-independent:shared`) is a user call;
+  `check/named_unions/claims.sv#a_slot_passed_twice_through_any_call_is_not_a_shared_lend` pins today's acceptance and
+  `run/named_unions/mut_union.sv#a_slot_is_passed_twice_to_one_call` is Kotlin only.
+- **`rs-opt-borrow:mut-copy` and `rs-mut-field:copied-binding`** have no union test left: the checker now refuses the shapes they
+  guarded (`fate-derived-readonly:shares-fate`). N13a2 decides whether they are still reachable.
 
 ### 0cq — Open defect: `by auto` on a union with declared tags (found by N5b, 2026-12-06)
 

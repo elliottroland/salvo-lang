@@ -661,8 +661,8 @@ struct H {
 
 fn read(p: Person) -> None => p {}
 fn nested() -> Ok (Ok Int | Err Str) | Err Str { return err(\"e\") }
-type Text = Proved NonEmpty Str | Unproved Str
-fn texts() -> Text | Str { return Unproved \"\" }
+type Text = Proved NonEmpty Str | Unproved Str | Str
+fn texts() -> Text { return Unproved \"\" }
 
 fn main() {
     let p = Mut Person { name: \"a\" }

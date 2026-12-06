@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! nu_codemod scan    [--root D] [--areas a,b] [--kind overlap|thrown-shape|claim-use] [--json F] [--sites F]
-//! nu_codemod declare [--root D] [--areas a,b] [--dry-run] [--named-arms] [--out D2] [--report F] [--analyze SALVO [--scratch D3]]
+//! nu_codemod declare [--root D] [--areas a,b] [--dry-run] [--named-arms] [--mut-arms] [--out D2] [--report F] [--analyze SALVO [--scratch D3]]
 //! nu_codemod overlap-review [--root D] [--areas a,b] [--report F]
 //! nu_codemod rewrite <result|iter|throw|literal|tags> [--root D] [--areas a,b] [--dry-run] [--out D2] [--report F]
 //! nu_codemod verify  --kind <declare|result|iter|throw|literal|tags> --before D --after D2 [--areas a,b]
@@ -1753,6 +1753,10 @@ fn ctor_in(ty: &Type, aliases: &HashMap<String, (Vec<String>, Type)>, bound: &[S
             }
             Some(base.name.name.rsplit('.').next().unwrap_or(&base.name.name).to_string())
         }
+        // `Mut` is a claim on the payload: the arm is auto-tagged by the type under it.
+        Type::Named { qualifiers, base } if qualifiers.iter().all(|q| q.name.name == "Mut" && q.args.is_empty() && q.value_args.is_empty()) => {
+            ctor_in(&Type::Named { qualifiers: Vec::new(), base: base.clone() }, aliases, bound, depth)
+        }
         Type::Array { .. } => Some("Array".into()),
         Type::Nullable { .. } => Some("Option".into()),
         _ => None,
@@ -1765,12 +1769,19 @@ struct DeclOpts {
     allow_phase1: bool,
     /// Sets with a named union as an arm (`Json | Str`) are declared too (`declare --named-arms`, N5a).
     allow_named: bool,
+    /// Sets with a `Mut` arm, and only those (`declare --mut-arms`, N5c1): a set whose every arm is
+    /// `Mut` and nothing else is declared without the `Mut` (it is a `Mut` on that union), any
+    /// other with its arms as written.
+    allow_mut: bool,
 }
 
 /// Why a written set is not declared by `declare`, with the detail.
 fn skip_reason(arms: &[Arm], cx: &ProgCtx, opts: DeclOpts) -> Option<(&'static str, String)> {
     // `--named-arms` declares the sets with a named-union arm, and only those.
     if opts.allow_named && !arms.iter().any(|a| a.named_union) {
+        return Some(("held", String::new()));
+    }
+    if opts.allow_mut && !arms.iter().any(|a| a.mut_) {
         return Some(("held", String::new()));
     }
     if arms.iter().any(|a| a.spread) {
@@ -1788,7 +1799,7 @@ fn skip_reason(arms: &[Arm], cx: &ProgCtx, opts: DeclOpts) -> Option<(&'static s
             return Some(("tagged", tags.iter().map(|t| t.as_str()).collect::<Vec<_>>().join(",")));
         }
     }
-    if arms.iter().any(|a| a.mut_) {
+    if !opts.allow_mut && arms.iter().any(|a| a.mut_) {
         return Some(("mut", String::new()));
     }
     if arms.iter().any(|a| a.proj) {
@@ -2021,7 +2032,12 @@ fn plan_declare(p: &Program, states: &[FileState], cx: &ProgCtx, opts: DeclOpts)
             plan.multi_file.push(format!("{} {}", p.label, arms_text(d)));
         }
         let name = make_name(&d.arms, cx, &mut used);
-        let text = format!("type {name} = {}", arms_text(d));
+        let all_mut = d.arms.iter().all(|a| a.mut_ && !a.proj && !a.dep && a.claims.is_empty());
+        let text = if opts.allow_mut && all_mut {
+            format!("type {name} = {}", d.arms.iter().map(|a| a.key.clone()).collect::<Vec<_>>().join(" | "))
+        } else {
+            format!("type {name} = {}", arms_text(d))
+        };
         // A declared set inside a skipped set: the skipped one keeps no declaration until its package
         // (or is declared by hand in N4a2), so the overlap is reported for review, not avoided.
         for (s, kind, _) in &skipped {
@@ -2830,6 +2846,7 @@ struct Opts {
     out: Option<PathBuf>,
     report: Option<PathBuf>,
     named_arms: bool,
+    mut_arms: bool,
 }
 
 /// What a rewrite assumes of the world it runs in.
@@ -2905,7 +2922,7 @@ fn run_cmd(cmd: Cmd, opts: &Opts, uni: &Universe) -> Res<(String, Vec<String>)> 
     let mut report;
     match cmd {
         Cmd::Declare => {
-            let t = collect_declare(&programs, &containers, uni, DeclOpts { allow_named: opts.named_arms, ..DeclOpts::default() }, &mut edits)?;
+            let t = collect_declare(&programs, &containers, uni, DeclOpts { allow_named: opts.named_arms, allow_mut: opts.mut_arms, ..DeclOpts::default() }, &mut edits)?;
             report = declare_report(&t, &opts.areas);
         }
         Cmd::Rewrite(kind) => {
@@ -2957,6 +2974,19 @@ fn written_arm_lists(m: &Module) -> HashSet<Vec<String>> {
         fn visit_type(&mut self, ty: &mut Type) {
             if let Type::Union { arms, .. } = ty {
                 self.0.insert(arms.iter().map(type_text).collect());
+                // A set of `Mut` arms is a `Mut` on the set of the arms without it (N5c1).
+                let bare: Option<Vec<String>> = arms
+                    .iter()
+                    .map(|a| match a {
+                        Type::Named { qualifiers, base } if !qualifiers.is_empty() && qualifiers.iter().all(|q| q.name.name == "Mut" && q.args.is_empty() && q.value_args.is_empty()) => {
+                            Some(type_text(&Type::Named { qualifiers: Vec::new(), base: base.clone() }))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if let Some(bare) = bare {
+                    self.0.insert(bare);
+                }
             }
         }
     }
@@ -3177,7 +3207,7 @@ fn parse_args(raw: &[String]) -> Args {
     let mut i = 0;
     while i < raw.len() {
         if let Some(name) = raw[i].strip_prefix("--") {
-            if name == "dry-run" || name == "named-arms" {
+            if name == "dry-run" || name == "named-arms" || name == "mut-arms" {
                 a.switches.insert(name.to_string());
             } else if let Some(v) = raw.get(i + 1) {
                 a.flags.insert(name.to_string(), v.clone());
@@ -3203,6 +3233,7 @@ fn opts_of(a: &Args, default_areas: &[Area]) -> Res<Opts> {
         out: a.flags.get("out").map(PathBuf::from),
         report: a.flags.get("report").map(PathBuf::from),
         named_arms: a.switches.contains("named-arms"),
+        mut_arms: a.switches.contains("mut-arms"),
     })
 }
 

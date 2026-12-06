@@ -1,6 +1,6 @@
-// [union-ceiling] A set with a `Mut` arm has no ceiling yet: it stays the
-// structural union with its claims, so a write through the narrowed arm
-// reaches the caller's value.
+// [union-claim] A set of `Mut` arms is a `Mut` on the subset of their union
+// (`Mut A | Mut B` is `Mut (AnyABC.A | B)`): it keeps its `Mut`, so a write
+// through the narrowed arm reaches the caller's value.
 
 //--- a_mut_set_keeps_its_mut
 struct A canbe Mut {

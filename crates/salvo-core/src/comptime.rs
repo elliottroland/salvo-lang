@@ -2542,7 +2542,29 @@ impl<'a> World<'a> {
     /// union structural, read by its arms, until claims on arms are built).
     fn is_nominal_body(&self, body: &Type) -> bool {
         let literal = |a: &Type| matches!(a, Type::Literal { .. } | Type::QualifiedLiteral { .. });
-        matches!(body, Type::Union { arms, .. } if !arms.iter().any(|a| Self::is_none_arm(a) || literal(a) || self.arm_has_claim(a)))
+        matches!(body, Type::Union { arms, .. } if !arms.iter().any(|a| Self::is_none_arm(a) || literal(a) || self.arm_has_claim_below(a, false)))
+    }
+
+    /// [union-claim] [`Self::arm_has_claim`] at an arm's top, where `Mut` stays in the
+    /// payload (`Mut InEntry`, `Got Mut A`) and so does a declared claim under a tag
+    /// (`Full NonEmpty Str`, no value arguments): the checker's `plain_union_arm` agrees.
+    fn arm_has_claim_below(&self, arm: &Type, tagged: bool) -> bool {
+        let quals = match arm {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers,
+            _ => return false,
+        };
+        let language = |q: &TypeRef| matches!(q.name.name.as_str(), "Mut" | "proj" | "ref" | "once" | "Linear" | "linear");
+        let declared = |q: &TypeRef| self.qual_named(&q.name.name, q.name.span).is_some();
+        let tagged = tagged || quals.iter().any(|q| !language(q) && !declared(q));
+        let kept = |q: &TypeRef| q.from.is_empty() && q.args.is_empty() && q.value_args.is_empty() && (q.name.name == "Mut" || (tagged && declared(q)));
+        if quals.iter().any(|q| (language(q) || declared(q)) && !kept(q)) {
+            return true;
+        }
+        match arm {
+            Type::QualifiedGroup { base, .. } if !matches!(**base, Type::Union { .. }) => self.arm_has_claim_below(base, tagged),
+            Type::QualifiedGroup { base, .. } => self.arm_has_claim(base),
+            _ => false,
+        }
     }
 
     /// Whether an arm carries a qualifier that is no tag: a declared qualifier (a claim or a

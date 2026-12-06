@@ -5647,6 +5647,10 @@ messages! {
     union_nominal_nested_rewrap = "union-nominal:nested-rewrap" (arm: &dyn std::fmt::Display, held: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "`{arm}` would enter `{held}`, an arm of `{to}`, where it is no arm of its own or is told apart from another only by its tag, and that conversion is not built yet: narrow it first and convert it in steps"
     );
+    /// [union-nominal] A collapse of a union one arm of which is a named union.
+    union_nominal_nested_collapse = "union-nominal:nested-collapse" (from: &dyn std::fmt::Display, arm: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "`{from}` cannot be collapsed into `{to}` yet: its arm `{arm}` is a named union, a value of its own that the collapse does not reach into; narrow it first and collapse each part"
+    );
     /// [union-set] A written set that no declared union in scope holds.
     union_set_none = "union-set:none" (set: &str) => format!(
         "no union in scope has the arms `{set}`: declare one (`type Name = {set}`) and write its name"
@@ -5662,6 +5666,11 @@ messages! {
     /// [union-set] A written set that several declared unions in scope hold.
     union_set_ambiguous = "union-set:ambiguous" (set: &str, unions: &str, example: &str) => format!(
         "`{set}` is held by several unions in scope ({unions}): qualify one arm with its union ({example})"
+    );
+    /// [union-set] A claim written on an arm named through its union that the arm
+    /// already declares (`Mut MAB.A` where `MAB` declares `Mut A`).
+    union_set_double_claim = "union-set:double-claim" (arm: &str, claim: &str, declared: &str) => format!(
+        "`{claim}` on `{arm}` is a second one: its union declares the arm `{declared}` already (drop this `{claim}`)"
     );
     /// [union-set] A set whose arms are qualified with different unions.
     union_set_mixed_qualifiers = "union-set:mixed-qualifiers" (set: &str, unions: &str) => format!(
@@ -5712,8 +5721,9 @@ messages! {
     );
     /// [union-tag-payload] A tag over a `Mut`, borrowed or linear payload.
     union_tag_payload_not_yet = "union-tag-payload:not-yet" (tag: &str, what: &str) => format!(
-        "`{tag}` cannot tag {what} yet: a tag's payload cannot carry `Mut`, a borrow, `once`, an \
-         effect, a claim about a place or a linear value"
+        "`{tag}` cannot tag {what} yet: a tag's payload cannot carry a borrow, `once`, an \
+         effect, a claim about a place or a linear value, nor `Mut` below its top (`Good Mut List<Int>` is \
+         accepted, `Good List<Mut P>` is not)"
     );
     /// [union-tag-payload] `Good (Int?) | None`: an optional whose one value arm is a
     /// tag over an optional payload.

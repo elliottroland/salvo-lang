@@ -306,8 +306,9 @@ fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
 ```
 
 A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
-carry yet: a `None` arm (`Int?`), a `Mut` or claim arm (`Mut A | Mut B`, `NonEmpty Str | Int`), a literal,
-a projection, or a provenance qualifier (`Ok`, `Err`, `Thrown`).
+carry yet: a `None` arm (`Int?`), a claim arm without a tag (`NonEmpty Str | Int`), a literal,
+a projection, or a provenance qualifier (`Ok`, `Err`, `Thrown`). A set of `Mut` arms is a `Mut` on a set
+(see [Claims on a union and on its arms](#claims-on-a-union-and-on-its-arms)).
 
 A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
 `Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a subset is refused too
@@ -522,6 +523,8 @@ fn grow3(v: Mut A | Mut B | Mut C) -> None {
 fn pass(v: Mut A | Mut B) -> None {
     grow3(v ::)             // lent again into the wider union; without `::` it is an error
 }
+
+type AnyABC = A | B | C
 ```
 
 **What cannot be converted:** a place (a `Mut` or borrowed union) into anything but that re-lend, since
@@ -1145,6 +1148,64 @@ differ only in literal types (`fn pick(x: "A")` and `fn pick(x: "B")`) are refus
 one function and `when` over it. And `"a" | Str` is a warning, since every `Str` is already an arm; the
 warning points at `Other Str`.
 
+### Claims on a union and on its arms
+
+A claim written on a union value is about the whole value: `Mut Shape` is a `Shape` that may be written
+through, and `Mut (Shape.Circle | Square)` is a mutable `Shape` known to hold a `Circle` or a `Square`.
+`Mut Circle | Mut Square` is the same type, spelled arm by arm. `Mut` applies to a union where it applies
+to every arm (each arm's type says `canbe Mut`). A write through any arm, narrowed by `is` or `when`, lands
+in the caller's value, and a `Mut` subset passed where its whole union is wanted is re-lent with `::`:
+
+```salvo
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+struct Tri canbe Mut { base: Int }
+type Shape = Circle | Square | Tri
+
+fn grow(s: Mut Shape) -> None {
+    when s {
+        is Circle { s.r = s.r + 1 }
+        is Square { s.side = s.side + 1 }
+        is Tri { s.base = s.base + 1 }
+    }
+}
+
+fn round(s: Mut (Shape.Circle | Square)) -> None {
+    grow(s ::)              // lent again into the whole union
+    if s is Circle {
+        s.r = 0
+    }
+}
+```
+
+A claim written inside an arm stays in that arm's payload: `type Slot = Got Mut Entry | Busy` holds an
+`Entry` that may be written through the `Got` arm, and `type Text = Full NonEmpty Str | Plain Str` gives
+the `Full` arm a non-empty string. An arm whose payload is `Mut` is written through as the payload is,
+whether the union value itself is `Mut` or not (as a `Mut` field is inside a read-only struct):
+
+```salvo
+struct Entry canbe Mut { lines: Mut List<Str> }
+struct Busy {}
+type Slot = Got Mut Entry | Wait Busy
+
+fn note(s: Slot) -> None {
+    if s is Got e {
+        add(e.lines, "seen")    // lands in the entry the caller's `Slot` holds
+    }
+}
+```
+
+An arm named through its union, `U.Tag`, is the arm as `U` declares it, its payload and claims
+included, and a claim written outside it applies on top. With `type AB = A | B` and `type MAB = Mut A |
+Mut B` both in scope:
+
+- `MAB.A | B` is `MAB`'s arms, `Mut A` and `Mut B`, with no `Mut` written;
+- `Mut (AB.A | B)` and `Mut AB.A | Mut B` are `AB` under `Mut`;
+- `Mut MAB.A` writes a second `Mut` on an arm already `Mut`, and is an error, as are `MAB.A | Mut B`,
+  `Mut (MAB.A | B)` and `Mut MAB`;
+- `Mut A | Mut B` alone is held by both unions and is ambiguous: qualify one arm;
+- `MAB.Mut A` is not a spelling: the qualifier names a tag, and `Mut` is none.
+
 ### Qualifiers on literals
 
 A literal can carry a qualifier like any other type: `Short "port" | Short "verbose" | "host"`. The
@@ -1155,7 +1216,7 @@ different qualifiers (`Short "port" | "port"`); that is an error naming both arm
 ## Not there yet
 
 **One layout per union type.** A written set that a declared union holds is laid out as that union.
-A set that keeps its structural form (a `None` arm, a `Mut` or claim arm, a literal) is still laid out
+A set that keeps its structural form (a `None` arm, a claim arm without a tag, a literal) is still laid out
 in its written order: a union value converts between two orders, but a container cannot, so a
 `List<Int | Str | None>` is not a `List<Str | Int | None>`.
 
@@ -1236,5 +1297,6 @@ A tag is its payload at run time. `Good Int | Bad Int` is a two-armed union of `
 `Int`, and `Timeout` is an empty struct of that name, written as a value without braces (`Timeout { }` is
 refused). A tag over an optional payload may not stand beside `None` (`Good (Int?) | None`).
 
-Not built yet: a tag whose payload is `Mut`, a borrow, `once` or a linear value is refused, and so is a union
+Not built yet: a tag whose payload is a borrow, `once` or a linear value, or carries `Mut` below its top
+(`Good List<Mut P>`), is refused, and so is a union
 that would need a tagged arm's payload converted inside it. A union declared with `?` arms, a row parameter or a recursive payload cannot be used yet.

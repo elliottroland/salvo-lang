@@ -282,6 +282,8 @@ fn main() [use] {
     grow(z)
     println(show(z) over P | Q | Int)
 }
+
+type AnyPQInt = Mut P | Mut Q | Int
 //= stdout
 //= P 4
 //= Q q!

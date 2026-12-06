@@ -1,20 +1,24 @@
-// [union-tag-payload] A tag whose payload is `Mut`, a borrow or a linear value is
-// refused until the claim readers see through tags.
+// [union-tag-payload] A tag whose payload is a borrow or a linear value, or carries `Mut`
+// below its top, is refused until the claim readers see through tags.
 
 //--- a_mut_payload
+// [union-claim] `Mut` at the top of a payload is read through the tag, written
+// inside it or over it.
 type Verdict<T> = Good T
 
-//~ error[union-tag-payload:not-yet]
-fn inside(x: Good Mut List<Int>) [] -> Int { return 1 }
+fn inside(x: Good Mut List<Int>) [] -> Int => x: Mut {
+    if x is Good {
+        add(x, 3)
+    }
+    return 1
+}
 
-//~ error[union-tag-payload:not-yet]
-fn outside(x: Mut Good List<Int>) [] -> Int { return 1 }
+fn outside(x: Mut Good List<Int>) [] -> Int { return inside(x) }
 
 fn applied() [] -> Int {
     let m = Mut List(1, 2)
-    //~ error[union-tag-payload:not-yet]
-    let _g = Good m
-    return 1
+    let g = Good m
+    return outside(g)
 }
 
 //--- a_borrowed_payload
@@ -76,6 +80,8 @@ fn union_arm(x: Good (Mut List<Int> | Str)) [] -> Int { return 1 }
 
 //~ error[union-tag-payload:not-yet]
 fn tuple_element(x: Good (Int, Mut List<Int>)) [] -> Int { return 1 }
+
+type ListOrStr = Mut List<Int> | Str
 
 //--- a_once_payload
 type Verdict<T> = Good T

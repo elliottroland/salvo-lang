@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 682
 expression: text
 ---
 module main
@@ -20,7 +19,7 @@ fn nested@main() -> (Int | Str) | Str {
   return make_union[(Int | Str) | Str]#1(call err@std.core.result<Str>("e"))
 }
 
-union Text = Proved Str | Unproved Str
+union Text = Proved Str | Unproved Str | Str
 
 fn texts@main() -> Proved Str | Unproved Str | Str {
   return make_union[Proved Str | Unproved Str | Str]#1("")
