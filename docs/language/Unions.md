@@ -212,6 +212,42 @@ reached from the wider one, because each of its arms fits it: with `show(j: Json
 ([Calling a function with a union](#calling-a-function-with-a-union)), as `when u { is Json { show(u) }
 is Str { show(u) } }` would.
 
+### Tags and `?` arms in a declaration *(new, declarations only)*
+
+A union declaration can name its arms. A word before an arm's type is the arm's **tag**, a bare name with
+no type is an arm with no payload, and a `?` before an arm marks it for the `?` operators:
+
+```salvo
+struct Circle { radius: Int }
+struct Square { side: Int }
+
+type Verdict = Good Int | Bad Int          // two arms of one payload type, told apart by tag
+type Wait = Timeout | Done                 // arms with no payload
+type Outcome<T, E> = Ok T | ?Err E         // `?` marks the arm the `?` operators remove
+type Expr = Num Int | Add (Expr, Expr)     // a union may name itself
+type Shape = Circle | Square               // an arm with no written tag is tagged by its type's name
+```
+
+An arm without a written tag takes the name of its type's outermost named constructor: `List<Int>` is
+`List`, `Int?` is `Option`, and an alias is read through (`type Names = List<Str>` makes a `Names` arm
+`List`). An arm that has no such name (a tuple, a function type, a projection, an alias of one) needs a
+written tag (`Pair (Int, Int)`), and so does an arm whose type is a type variable (`Left T`). A
+dotted type takes its last segment (`AttributeValue.S` is the arm `S`).
+
+In a declaration that uses a tag, a `?` arm, a row parameter or an arm with no payload, two arms may not share
+a tag (`union-decl:duplicate-tag`), may not be one type once their claims are erased
+(`union-decl:claim-only-arms`), and may not need a tag they lack (`union-decl:untagged-arm`,
+`union-decl:untagged-variable`). `NonEmpty Str | Str` in a declaration without any of those keeps
+compiling for now.
+
+A tag is a name wherever its union is in scope: written bare when only one union in scope declares it,
+and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`). A type of the tag's name
+is the type. A union you declare shadows a standard-library name in its module, so a module may declare
+its own `Ok`.
+
+Declarations are checked and recorded, but **using** one is not built yet: naming the union in a type, or
+applying one of its tags (`Good 3`), is `union-decl:not-yet`.
+
 ## Converting a union
 
 A conversion that keeps every arm apart (each arm into an arm of its own) is allowed anywhere: `Str |

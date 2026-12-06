@@ -5614,6 +5614,31 @@ messages! {
     union_decl_not_yet = "union-decl:not-yet" (what: &str) => format!(
         "{what} is not supported yet: named-union declarations are not built"
     );
+    /// [union-decl] An arm that has no named type constructor and no written
+    /// tag (a tuple, a function type, a projection, an alias of one).
+    union_decl_untagged_arm = "union-decl:untagged-arm" (written: &str) => format!(
+        "the arm `{written}` has no name to tag it by: write a tag (`Items {written}`)"
+    );
+    /// [union-decl] An arm whose type is a type variable and has no tag.
+    union_decl_untagged_variable = "union-decl:untagged-variable" (name: &str) => format!(
+        "an arm of type `{name}` must be tagged, since a type variable names no tag: write `Tag {name}`"
+    );
+    /// [union-decl] Two arms of one union with one tag.
+    union_decl_duplicate_tag = "union-decl:duplicate-tag" (tag: &str) => format!(
+        "two arms of this union are tagged `{tag}`: write a different tag on one of them"
+    );
+    /// [union-decl] Two auto-tagged arms of one type once claims are erased.
+    union_decl_claim_only_arms = "union-decl:claim-only-arms" (tag: &str) => format!(
+        "two arms are a `{tag}` once their claims are erased, so a value could not tell them apart: write a tag on each"
+    );
+    /// [union-decl] `Union.Tag` names the arm and also another declaration.
+    union_decl_ambiguous_qualified = "union-decl:ambiguous-qualified" (written: &str, tag: &str) => format!(
+        "`{written}` names the arm `{tag}` of this union and also another declaration: rename one of them"
+    );
+    /// [union-tag-scope] A bare tag that two unions in scope declare.
+    union_tag_scope_ambiguous = "union-tag-scope:ambiguous" (tag: &str, unions: &str) => format!(
+        "`{tag}` is a tag of several unions in scope ({unions}): write it with its union (`Union.{tag}`)"
+    );
     /// [union-row] A row parameter on a `fn` or an `effect`, a row argument
     /// `...E`, until rows are built.
     union_row_not_yet = "union-row:not-yet" (what: &str) => format!(

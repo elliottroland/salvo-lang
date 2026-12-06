@@ -3,12 +3,10 @@
 
 //--- a_row_parameter_before_another
 //~ error[union-row:param-position]
-//~ error[union-decl:not-yet]
 type Lead<...E, T> = Ok T
 
 //--- two_row_parameters
 //~ error[union-row:param-position]
-//~ error[union-decl:not-yet]
 type Pair<T, ...E, ...F> = Ok T
 
 //--- a_row_on_a_struct

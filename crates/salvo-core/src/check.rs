@@ -1471,6 +1471,9 @@ pub struct Checked {
     /// the statement: a drop or keep list on the place itself, which writes
     /// nothing.
     pub retypes: KeyMap<Retyping>,
+    /// [union-ceiling] The declared unions that hold each written set, by
+    /// the set's node: the lookup's answer, recorded and not yet used.
+    pub ceilings: KeyMap<crate::ceiling::Ceilings>,
     /// [is-narrowing] The tests, by the node that asks them: an `is`, a
     /// a `when` branch head, an [op-arm-eq] comparison. An `is` the
     /// checker decided statically has none.
@@ -2916,6 +2919,7 @@ fn check_program_walk<'p>(
     let sig_nodes = sig_node_index(program, resolution, &written_sigs);
     // [platform-factory] Computed by `check_once`, once the names are seeded.
     let no_closure = std::collections::BTreeSet::new();
+    let no_unions = crate::ceiling::UnionTable::default();
     let ctx = WalkCtx {
         program,
         resolution,
@@ -2926,6 +2930,7 @@ fn check_program_walk<'p>(
         type_annotations,
         written_sigs: &written_sigs,
         sig_nodes: &sig_nodes,
+        unions: &no_unions,
     };
     let t = crate::timing::phase("check: walk");
     let mut check_cache = check_cache;
@@ -3056,6 +3061,9 @@ struct WalkCtx<'a, 'p> {
     written_sigs: &'a WrittenIndex<'p>,
     /// [proj-root-slot] Every signature type's signature (`sig_node_index`).
     sig_nodes: &'a SigNodes<'p>,
+    /// [union-decl] Every declared union, built by `check_once` once the
+    /// names are seeded.
+    unions: &'a crate::ceiling::UnionTable<'p>,
 }
 
 /// [proj-root-slot] Each signature type of a fn whose signature writes a
@@ -3261,7 +3269,11 @@ fn check_once<'p>(
     let t = crate::timing::phase("  check: platform closure");
     let platform_closure = crate::abi::platform_closure_all(program, symbols);
     drop(t);
-    let ctx = &WalkCtx { platform_closure: &platform_closure, ..*ctx };
+    // [union-decl] Every declared union, read once the names are seeded.
+    let t = crate::timing::phase("  check: declared unions");
+    let unions = crate::ceiling::UnionTable::build(program, resolution, symbols);
+    drop(t);
+    let ctx = &WalkCtx { platform_closure: &platform_closure, unions: &unions, ..*ctx };
     let first = 0;
     let files: Vec<usize> = (first..program.files.len()).collect();
     let mut ifaces: Vec<FileIface<'p>> = (0..program.files.len()).map(|_| FileIface::default()).collect();
@@ -3403,6 +3415,7 @@ fn file_checker<'r, 'p>(
     checker.type_annotations = ctx.type_annotations;
     checker.written_sigs = Some(ctx.written_sigs);
     checker.sig_nodes = Some(ctx.sig_nodes);
+    checker.unions = Some(ctx.unions);
     checker.refused_slots = ctx.program.modules.iter().map(|m| m.refused_slots.0.clone()).collect();
     checker.runtime_files = ctx
         .program
@@ -4788,6 +4801,11 @@ struct Checker<'p, 'r> {
     /// there is no outer expression context here, only the declaration
     /// naming itself (user decision 2026-10-19).
     own_alias_namespace: Option<String>,
+    /// [union-decl] Every declared union of the program.
+    unions: Option<&'r crate::ceiling::UnionTable<'p>>,
+    /// [union-decl] The declaration whose payloads `check_union_decl` is
+    /// validating (by address): its own name is no use of it.
+    declaring_union: Option<usize>,
     /// [col-key-eligible] [cmp-carry] Set while a `let` annotation with an
     /// initializer is validated: the annotation is a **pattern** whose
     /// unwritten slots the value fills, so a keyed container in it is held to
@@ -5510,6 +5528,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             in_comptime_decl: false,
             in_struct_lit_ty: false,
             own_alias_namespace: None,
+            unions: None,
+            declaring_union: None,
             let_pattern: false,
             silenced_miss: false,
             type_annotations: None,
@@ -7204,8 +7224,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 // A `type` is all header.
                 Item::Type(t) if iface => {
-                    if let Some(row) = &t.row {
-                        self.error(row.span, messages::union_decl_not_yet("a row parameter on a type"));
+                    // [union-decl] A row parameter is a union declaration's.
+                    let declared = self.unions.and_then(|u| u.declared(t));
+                    if let (Some(row), None) = (&t.row, declared) {
+                        self.error(row.span, messages::union_row_not_yet("a row parameter on a type that declares no union"));
                     }
                     let saved = self.enter_generics(&t.generics);
                     self.in_comptime_decl = t.comptime;
@@ -7222,10 +7244,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // the flattened name's prefix names — not an outer
                         // expected type, since there is none here.
                         self.own_alias_namespace = t.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
-                        self.validate_type(alias);
-                        self.record_written_type(alias);
                         let marked = not_mut_names(&t.generic_not_canbe);
-                        let _ = self.check_not_mut_written(alias, &marked);
+                        match declared.filter(|d| d.new_style) {
+                            // [union-decl] A declaration with tags, `?` arms or a row:
+                            // its arms are read by the declaration rules, its payloads
+                            // validated one by one.
+                            Some(d) => self.check_union_decl(d, &marked),
+                            None => {
+                                self.validate_type(alias);
+                                self.record_written_type(alias);
+                                let _ = self.check_not_mut_written(alias, &marked);
+                            }
+                        }
                         self.own_alias_namespace = None;
                     }
                     // [linear-group] The opaque form of the legal-death
@@ -7320,6 +7350,82 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let own_roots: Vec<ast::Ident> = struct_roots(s).into_iter().cloned().collect();
         self.check_obligation_list(&s.name, &s.generics, &s.effect_generics, &own_roots, &s.obligations, s.obligations.len(), false);
+    }
+
+    /// [union-decl] A declaration with tags, `?` arms, a row or a unit arm:
+    /// the problems its arms have (`ceiling::analyze` found them), and each
+    /// payload validated as a written type. The arms are not lowered as one
+    /// union: a use of the declaration is not built yet.
+    fn check_union_decl(&mut self, d: &crate::ceiling::Declared<'p>, not_mut: &HashSet<String>) {
+        use crate::ceiling::Problem;
+        let saved = self.declaring_union.replace(d.decl as *const ast::TypeDecl as usize);
+        for p in &d.problems {
+            match p {
+                Problem::Untagged { span } => {
+                    let written = d.arms.iter().find(|a| a.span == *span).map(|a| salvo_syntax::print::type_text(a.ty)).unwrap_or_default();
+                    self.error(*span, messages::union_decl_untagged_arm(&written));
+                }
+                Problem::UntaggedVariable { span, name } => self.error(*span, messages::union_decl_untagged_variable(name)),
+                Problem::DuplicateTag { span, tag } => self.error(*span, messages::union_decl_duplicate_tag(tag)),
+                Problem::ClaimOnly { span, tag } => self.error(*span, messages::union_decl_claim_only_arms(tag)),
+                Problem::AmbiguousQualified { span, tag, written } => self.error(*span, messages::union_decl_ambiguous_qualified(written, tag)),
+            }
+        }
+        for arm in &d.arms {
+            let Some(payload) = &arm.payload else { continue };
+            // A row arm's payload is the row parameter itself (`Err ...E`).
+            if matches!(payload, ast::Type::Spread { .. }) {
+                continue;
+            }
+            self.validate_type(payload);
+            let _ = self.check_not_mut_written(payload, not_mut);
+        }
+        self.declaring_union = saved;
+    }
+
+    /// [union-ceiling] Records which declared unions hold the written set
+    /// `ty` (its `arms`), by the set's span; nothing about its type changes.
+    fn record_ceilings(&mut self, ty: &ast::Type, arms: &[&ast::Type]) {
+        let Some(unions) = self.unions else { return };
+        // A type a checker data annotation writes is lowered to be judged and kept nowhere;
+        // a callee's signature lowered at a call is that file's site, not this one's.
+        let span = ty.span();
+        if unions.is_body(ty) || self.judging_annotation || !span.is_written() || self.out.decls.file_of(span).is_some_and(|f| f != self.file_idx) {
+            return;
+        }
+        let writer = crate::ceiling::Writer { module: self.writer_module() };
+        if let Some(answer) = unions.ceilings(self.scope, &writer, arms) {
+            let key = self.key(ty.span());
+            self.out.ceilings.insert(key, answer);
+        }
+    }
+
+    /// [union-tag-scope] The module whose scope a written set or tag
+    /// resolves in: the template's for a stamped body, the file's otherwise.
+    fn writer_module(&self) -> &'p ModulePath {
+        let file = self.own_stamp.and_then(|s| s.template_file).unwrap_or(self.file_idx);
+        &self.files[file].module
+    }
+
+    /// [union-tag-scope] What the tag `name` written at `at` means among the
+    /// declared unions in scope, when it is one of theirs and no Phase 1 tag:
+    /// the refusal of its use (`union-decl:not-yet`) or its ambiguity.
+    /// `false` when `name` names no declared union's tag.
+    fn refuse_union_tag(&mut self, name: &str, at: Span) -> bool {
+        let Some(unions) = self.unions else { return false };
+        let writer = crate::ceiling::Writer { module: self.writer_module() };
+        match unions.resolve_tag(self.scope, &writer, name, None) {
+            crate::ceiling::TagLookup::Union { union, .. } => {
+                let what = format!("using the tag `{name}` of the union `{union}`");
+                self.error(at, messages::union_decl_not_yet(&what));
+                true
+            }
+            crate::ceiling::TagLookup::Ambiguous(names) => {
+                self.error(at, messages::union_tag_scope_ambiguous(name, &format!("`{}`", names.join("`, `"))));
+                true
+            }
+            crate::ceiling::TagLookup::Type | crate::ceiling::TagLookup::Unknown => false,
+        }
     }
 
     /// [group-obligation] The obligation clause of any type declaration — a
@@ -8134,7 +8240,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 base.args.iter().zip(generics).any(|(a, g)| type_mentions_generic(a, var) && inner.iter().any(|t| self.replies_with(t, &g.name, depth + 1)))
             }
             ast::Type::QualifiedGroup { base, .. } => self.replies_with(base, var, depth + 1),
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.replies_with(inner, var, depth + 1),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.replies_with(inner, var, depth + 1),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.replies_with(a, var, depth + 1)),
             _ => false,
         }
@@ -15817,6 +15923,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             return Ty::tagged(tag.name.name.clone(), Ty::unit_payload());
         }
+        // [union-tag-scope] A payload-less tag a declared union declares.
+        if self.refuse_union_tag(&id.name, id.span) {
+            return Ty::Unknown;
+        }
         // A name that *is* declared, but as something that is not a
         // value, says so instead — the same courtesy the effect and
         // handler rules already extend [effect-not-a-type].
@@ -20335,7 +20445,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     || base.args.iter().any(|a| self.ast_names_view(a, writable, seen))
             }
             ast::Type::QualifiedGroup { base, .. } => self.ast_names_view(base, writable, seen),
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.ast_names_view(inner, writable, seen),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.ast_names_view(inner, writable, seen),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.ast_names_view(a, writable, seen)),
             _ => false,
         }
@@ -22336,7 +22446,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A union value is one value, so an arm's obligation is the
             // union's — which is why writing one is a store.
             ast::Type::Union { arms, .. } => arms.iter().find_map(|a| self.ast_type_own_linear(a)),
-            ast::Type::Nullable { inner, .. } => self.ast_type_own_linear(inner),
+            ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => self.ast_type_own_linear(inner),
             _ => None,
         }
     }
@@ -22544,7 +22654,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 out
             }
             ast::Type::Named { .. } => self.claimed_effects(ty),
-            ast::Type::Nullable { inner, .. } => self.inherited_fn_effects(inner),
+            ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => self.inherited_fn_effects(inner),
             ast::Type::Union { arms, .. } => arms
                 .iter()
                 .flat_map(|a| self.inherited_fn_effects(a))
@@ -22577,7 +22687,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
-            ast::Type::Nullable { inner, .. } => out.extend(self.claimed_effects(inner)),
+            ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => out.extend(self.claimed_effects(inner)),
             ast::Type::Union { arms, .. } => {
                 for arm in arms {
                     for ty in self.claimed_effects(arm) {
@@ -26929,7 +27039,16 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// What the listing hook reads of this check.
     fn nu_cx(&self) -> crate::nu_list::Cx<'_> {
-        crate::nu_list::Cx { file_idx: self.file_idx, file: &self.files[self.file_idx], symbols: self.symbols, generics: &self.generics, decls: &self.resolution.decls }
+        crate::nu_list::Cx {
+            file_idx: self.file_idx,
+            file: &self.files[self.file_idx],
+            symbols: self.symbols,
+            generics: &self.generics,
+            decls: &self.resolution.decls,
+            unions: self.unions,
+            scope: self.scope,
+            writer: self.writer_module(),
+        }
     }
 
     /// Record (k) of the listing hook: a `T?` whose `T` is optional.
@@ -27004,6 +27123,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if crate::nu_list::enabled() {
                     crate::nu_list::site(&self.nu_cx(), ty);
                 }
+                self.record_ceilings(ty, &arms.iter().collect::<Vec<_>>());
                 let arms = arms
                     .iter()
                     .map(|a| self.lower_type_subst(a, subst, depth))
@@ -28615,6 +28735,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // resolution; user decision 2026-10-19). Saved/restored
                 // around the recursive lowering, since an alias may itself
                 // reference another alias in a different namespace.
+                // [union-decl] A union declared with tags, `?` arms or a row has
+                // no use yet, unless the use is inside its own declaration (a
+                // recursive payload).
+                if self.unions.is_some_and(|u| u.is_new_style(alias)) {
+                    if self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
+                        let what = format!("using the union `{}`, declared with tags, `?` arms or a row,", alias.name.name);
+                        self.error(base.span, messages::union_decl_not_yet(&what));
+                    }
+                    return Ty::Unknown;
+                }
                 let saved_ns = self.own_alias_namespace.take();
                 self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
                 // The declaration's own node, not a copy: its references are
@@ -29953,9 +30083,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                 }
             }
-            // [union-decl] A `?`-marked arm waits for named-union declarations.
+            // [union-decl] A `?`-marked arm of a declaration is read by
+            // `check_union_decl`; one reaching here is outside a declaration.
             ast::Type::Marked { inner, span } => {
-                self.error(*span, messages::union_decl_not_yet("a `?`-marked arm"));
+                self.error(*span, messages::union_decl_marked_outside());
                 self.validate_type(inner);
             }
             ast::Type::Spread { inner, span } => {
@@ -31599,7 +31730,7 @@ fn established_quals(ty: &ast::Type) -> Vec<(String, Span, Option<ast::Type>)> {
                     go(a, out);
                 }
             }
-            ast::Type::Nullable { inner, .. } => go(inner, out),
+            ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => go(inner, out),
             ast::Type::Array { elem, .. } => go(elem, out),
             ast::Type::Tuple { elems, .. } => {
                 for e in elems {
@@ -32497,7 +32628,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_tag_application(&mut self, tag: &Ident, payload: &'p Expr, span: Span) -> Ty {
         let payload_ty = self.check_expr(payload, None);
         let Some(decl) = self.scope.tags.get(tag.name.as_str()).copied() else {
-            self.error(tag.span, messages::tag_application_not_a_tag(&tag.name));
+            // [union-tag-scope] A tag a declared union declares.
+            if !self.refuse_union_tag(&tag.name, tag.span) {
+                self.error(tag.span, messages::tag_application_not_a_tag(&tag.name));
+            }
             return Ty::Unknown;
         };
         self.record_def_ref(tag.span, &tag.name);
@@ -50956,7 +51090,7 @@ fn first_qual_span(ty: &ast::Type, want: fn(&str) -> bool) -> Option<Span> {
             .iter()
             .find_map(in_ref)
             .or_else(|| first_qual_span(base, want)),
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => {
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Marked { inner, .. } => {
             first_qual_span(inner, want)
         }
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
@@ -51142,7 +51276,7 @@ fn nested_written_roots(ty: &ast::Type) -> Vec<String> {
             }
             ast::Type::Union { arms, .. } => arms.iter().for_each(|a| walk(a, nested, out)),
             ast::Type::Tuple { elems, .. } => elems.iter().for_each(|a| walk(a, true, out)),
-            ast::Type::Nullable { inner, .. } => walk(inner, nested, out),
+            ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => walk(inner, nested, out),
             ast::Type::Array { elem, .. } => walk(elem, true, out),
             _ => {}
         }
@@ -51173,7 +51307,7 @@ fn local_written_roots(ty: &ast::Type) -> Option<(Vec<String>, Span)> {
             let at = links.first()?.span;
             Some((links.iter().flat_map(|q| q.from.iter().map(|i| i.name.clone())).collect(), at))
         }
-        ast::Type::Nullable { inner, .. } => local_written_roots(inner),
+        ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => local_written_roots(inner),
         ast::Type::Union { arms, .. } => arms.iter().find_map(local_written_roots),
         _ => None,
     }
@@ -51289,7 +51423,7 @@ fn type_refs(ty: &ast::Type, deep: bool) -> Vec<&TypeRef> {
                 }
                 walk(base, deep, out);
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, deep, out),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => walk(inner, deep, out),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
                 for a in arms {
                     walk(a, deep, out);
@@ -51547,7 +51681,7 @@ fn proj_refs(ty: &ast::Type) -> Vec<&TypeRef> {
                 }
                 walk(base, out);
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => {
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Marked { inner, .. } => {
                 walk(inner, out)
             }
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
@@ -51673,7 +51807,7 @@ fn ast_mentions_effect_var(ty: &ast::Type, name: &str) -> bool {
         ast::Type::QualifiedGroup { qualifiers, base, .. } => {
             qualifiers.iter().any(|q| in_ref(q, name)) || ast_mentions_effect_var(base, name)
         }
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => ast_mentions_effect_var(inner, name),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Marked { inner, .. } => ast_mentions_effect_var(inner, name),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| ast_mentions_effect_var(a, name)),
         _ => false,
     }
@@ -51878,7 +52012,7 @@ pub(crate) fn type_mentions_generic(ty: &ast::Type, name: &str) -> bool {
         ast::Type::QualifiedGroup {
             qualifiers, base, ..
         } => qualifiers.iter().any(|q| in_ref(q, name)) || type_mentions_generic(base, name),
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => {
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Marked { inner, .. } => {
             type_mentions_generic(inner, name)
         }
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
@@ -52555,7 +52689,7 @@ fn ast_args_carry_mut(ty: &ast::Type) -> bool {
     match ty {
         ast::Type::Named { base, .. } => base.args.iter().any(carries),
         ast::Type::Array { elem, .. } => carries(elem),
-        ast::Type::Nullable { inner, .. } => ast_args_carry_mut(inner),
+        ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => ast_args_carry_mut(inner),
         _ => false,
     }
 }
@@ -52652,7 +52786,7 @@ fn result_arm_roots(t: &ast::Type, out: &mut Vec<Vec<String>>) {
     };
     match t {
         ast::Type::Union { arms, .. } => arms.iter().for_each(|a| result_arm_roots(a, out)),
-        ast::Type::Nullable { inner, .. } => result_arm_roots(inner, out),
+        ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => result_arm_roots(inner, out),
         ast::Type::QualifiedGroup { qualifiers, base, .. } => match proj_roots(qualifiers) {
             Some(r) => out.push(r),
             None => result_arm_roots(base, out),
@@ -53051,7 +53185,7 @@ fn ast_has_mut_var(t: &ast::Type, g: &str) -> bool {
             (qualifiers.iter().any(|q| q.name.name == "Mut") && matches!(&**base, ast::Type::Named { base: b, .. } if b.name.name == g && b.args.is_empty()))
                 || ast_has_mut_var(base, g)
         }
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => ast_has_mut_var(inner, g),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => ast_has_mut_var(inner, g),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| ast_has_mut_var(a, g)),
         _ => false,
     }
@@ -53074,7 +53208,7 @@ fn ast_holds_projection(t: &ast::Type, writable: bool) -> bool {
             let place = qualifiers.iter().any(|q| q.name.name == "ref") || (proj && qualifiers.iter().any(|q| q.name.name == "Mut"));
             (if writable { place } else { proj }) || ast_holds_projection(base, writable)
         }
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => ast_holds_projection(inner, writable),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => ast_holds_projection(inner, writable),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| ast_holds_projection(a, writable)),
         _ => false,
     }
@@ -53119,7 +53253,7 @@ fn view_part(decl: &FnDecl, i: usize) -> Option<Vec<Step>> {
     }
     fn answers(t: &ast::Type, elem: &str) -> bool {
         match t {
-            ast::Type::Nullable { inner, .. } => answers(inner, elem),
+            ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => answers(inner, elem),
             ast::Type::Union { arms, .. } => arms.iter().all(|a| answers(a, elem) || bare(a) == Some("None")),
             ast::Type::Named { qualifiers, base } => {
                 qualifiers.iter().any(|q| q.name.name == "proj" || q.name.name == "ref") && base.args.is_empty() && base.name.name == elem
@@ -53218,7 +53352,7 @@ fn locates_in(decl: &ast::FnDecl, param: &str) -> bool {
                 qualifiers.iter().any(|q| q.name.name == salvo_syntax::positions::POSITION && q.from.iter().any(param)) || names(base, param)
             }
             ast::Type::Union { arms, .. } => arms.iter().any(|a| names(a, param)),
-            ast::Type::Nullable { inner, .. } => names(inner, param),
+            ast::Type::Nullable { inner, .. } | ast::Type::Marked { inner, .. } => names(inner, param),
             _ => false,
         }
     }

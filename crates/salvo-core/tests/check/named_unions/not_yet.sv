@@ -1,15 +1,24 @@
 // The named-union syntax the checker does not build yet (NAMED_UNIONS_BUILD.md,
-// package N1): each form parses, and each is refused by a transitional id that
-// the package owning the form removes ([union-decl] [union-row]
+// package N1; N2b accepts the declarations): each form parses, and each is
+// refused by a transitional id that the package owning the form removes ([union-decl] [union-row]
 // [literal-qualified] [tag-leading-dot]).
 
-//--- a_marked_arm_is_not_built
-//~ error[union-decl:not-yet]
+//--- a_marked_arm_declares_and_its_use_waits
+// [union-decl] The declaration is accepted (N2b); a use of it waits for N3.
 type Outcome<T, E> = Ok T | ?Err E
 
-//--- a_row_on_a_type_is_not_built
 //~ error[union-decl:not-yet]
+fn consume(x: Outcome<Int, Str>) -> Int {
+    return 1
+}
+
+//--- a_row_on_a_type_declares_and_its_use_waits
 type Answer<T, ...E> = Ok T | Err T
+
+//~ error[union-decl:not-yet]
+fn consume(x: Answer<Int, Str>) -> Int {
+    return 1
+}
 
 //--- a_row_on_a_fn_is_not_built
 //~ error[union-row:not-yet]
@@ -53,3 +62,9 @@ fn ok() -> Int {
 fn after<T>(x: Err ...T) -> Int {
     return 1
 }
+
+//--- a_declared_union_in_another_declarations_payload_is_a_use
+type Inner = Mark Int | ?Gone
+
+//~ error[union-decl:not-yet]
+type Outer = Wrap Inner | Int

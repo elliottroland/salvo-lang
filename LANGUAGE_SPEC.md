@@ -795,16 +795,69 @@ Conventions:
   declaration of the program holds as its key is `tag-decl:taken`, and so is
   any tag named like a qualifier of another module outside `std.core` (a
   written type's approximation reads a tag by its name).
-* [union-decl] **A named union declaration marks arms with `?`** (user
-  decisions 2026-12, NAMED_UNIONS.md 4.1, 4.6; built as syntax only, the
-  named-union plan's N1): `type Result<T, ...E> = Ok T | ?Err ...E`. A `?`
-  before an arm (`?None`, `?Err E`) marks it for the `?` operators; any number
-  of arms may be marked. `Type::Marked` is legal only as an arm of a type
-  declaration's union: written anywhere else (a parameter, a type argument, a
-  field) it is `union-decl:marked-outside`, a parse error. The checker does not
-  build declarations that use the new forms yet: a marked arm or a row
-  parameter on a type is `union-decl:not-yet` (transitional, removed with the
-  declarations by the plan's N2b).
+* [union-decl] **A named union declaration names its arms** (user decisions
+  2026-12, NAMED_UNIONS.md 4.1, 4.6; syntax in the named-union plan's N1, the
+  declaration rules in N2b): `type Result<T, ...E> = Ok T | ?Err ...E`. An arm
+  is a tag and a payload (`Ok T`), a bare name no type answers to (a payload-less
+  tag, `Timeout`), or a type, auto-tagged. A `?` before an arm marks it for the
+  `?` operators; any number of arms may be marked, a type-variable arm
+  (`?Err E`) and a row arm (`?Err ...E`) included. `Type::Marked` is legal only
+  as an arm of a type declaration's union: written anywhere else (a parameter,
+  a type argument, a field) it is `union-decl:marked-outside`, a parse error.
+  A tag written before an optional payload (`Wrap Expr?`) is over the optional.
+  A one-arm declaration is a union (`type Code = Code Int`); two arms of one
+  payload type with different tags are legal (`Good Int | Bad Int`). A payload
+  that names the union itself, directly or through an argument, is recorded as
+  recursive (no check uses it yet).
+  *Which declarations the rules apply to.* A declaration is **new-style** when it
+  uses a tag no qualifier or Phase 1 tag answers to, a `?` arm, a row parameter
+  or a payload-less arm; a provenance qualifier (`Ok`, `Err`) leading an arm is
+  then a tag, and a user declaration shadows the std name in its module (U17).
+  Only a new-style declaration is refused for the problems below; every other
+  declaration keeps compiling with its claim-only and type-variable arms until
+  the plan's N5b (transitional). A bare name that resolves to no type is a
+  payload-less tag in any declaration, so a misspelled type there is a unit tag.
+  *Problems* (reported at the arm): two arms with one tag, written or derived
+  from colliding constructors (`union-decl:duplicate-tag`); two auto-tagged
+  arms of one type once claims are erased (`union-decl:claim-only-arms`); an arm
+  with no named constructor and no tag (`union-decl:untagged-arm`); a
+  type-variable arm with no tag (`union-decl:untagged-variable`); `Union.Tag`
+  naming the arm and also another declaration, as `namespace Number { struct
+  Int }` beside `type Number = Whole Int | Int` (`union-decl:ambiguous-qualified`).
+  *Uses wait.* Naming a new-style union in a type, or applying one of its tags
+  (`Ok 3`, a payload-less tag as a value), is `union-decl:not-yet` (transitional:
+  tags in expressions N3, types N4a1, rows N8a); a row parameter on a `type`
+  that declares no union is `union-row:not-yet`.
+* [union-decl-derive] **An auto-tagged arm's tag is its outermost named type
+  constructor** (user decision 2026-12, R5): `List<Int>` is `List`, `Array<T>` is
+  `Array`, `Int?` is `Option`, a namespaced `AttributeValue.S` is `S`, a literal
+  its value. A type alias is transparent (`type Names = List<Str>` makes a
+  `Names` arm `List`; an alias of a tuple or function type is that arm); a named
+  union used as an arm keeps its own name. An arm with no named constructor (a
+  tuple, a function type, a projection) must be written with a tag
+  (`union-decl:untagged-arm`), and so must two arms whose constructors collide
+  (`union-decl:duplicate-tag`).
+* [union-tag-scope] **A tag is a name wherever its union is in scope** (user
+  decisions 2026-12, NAMED_UNIONS.md 4.2, U10, U17): bare when one union in
+  scope declares it, `Union.Tag` always. A bare tag two unions declare is
+  `union-tag-scope:ambiguous` unless the expected union picks one; a bare tag
+  that is also a type name in scope is the type unless the expected type is the
+  union; a union declared in the writing module shadows a `std.core` union's
+  tag of the same name. A std module sees only std's unions (std is a fixed
+  point), and a stamped template reads its own module's scope. The lookup is
+  `ceiling::UnionTable::resolve_tag`; the checker uses it for a tag applied to
+  a payload and for a payload-less tag as a value, both still refused as
+  `union-decl:not-yet`.
+* [union-ceiling] **A written set names the declared unions that hold it**
+  (NAMED_UNIONS.md 4.2; the plan's N2b records the answer, N4a2 uses it):
+  `ceiling::UnionTable::ceilings` returns the one union, several, none, or
+  `Mixed` when two arms are qualified with different unions, for a set of two
+  or more arms besides `None` or any set with a tag. Arms match by tag when a
+  tag or `Union.Tag` is written, by type (claims erased) otherwise; qualifying
+  one arm limits the lookup to that union; a union is a candidate only when it
+  is in the writing scope. The checker records the answer by the set's node
+  (`Checked::ceilings`) and changes no type; the declaration's own body is no
+  set. The listing hook `SALVO_NU_LIST` reads the same function.
 * [union-row] **A declaration takes at most one row parameter, and it is the
   last** (user decision 2026-12, R2; NAMED_UNIONS.md 6.1): `type Result<T,
   ...E>`, `effect Throw<...M>`, `fn f<T, ...E>`. `...E` also stands as a type

@@ -360,7 +360,7 @@ pub fn declared_quals(ty: &Type) -> Vec<String> {
             names
         }
         Type::Nullable { inner, .. } => declared_quals(inner),
-        Type::Spread { inner, .. } => declared_quals(inner),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } => declared_quals(inner),
         _ => Vec::new(),
     }
 }
@@ -665,7 +665,7 @@ fn infer_body<'a, 'p>(
 /// move error on an alias and never unsound output.
 fn is_copy_scalar_param(ty: &Type) -> bool {
     match ty {
-        Type::Nullable { inner, .. } | Type::Spread { inner, .. } => is_copy_scalar_param(inner),
+        Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => is_copy_scalar_param(inner),
         _ => salvo_syntax::is_copy_scalar_type(ty),
     }
 }
@@ -1629,7 +1629,7 @@ fn type_has_proj(ty: &Type) -> bool {
         Type::QualifiedGroup {
             qualifiers, base, ..
         } => qualifiers.iter().any(in_ref) || type_has_proj(base),
-        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => type_has_proj(inner),
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => type_has_proj(inner),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => arms.iter().any(type_has_proj),
         _ => false,
     }

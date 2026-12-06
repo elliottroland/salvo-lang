@@ -8,6 +8,7 @@ pub mod partition;
 pub mod mut_lends;
 pub mod abi;
 pub mod case;
+pub mod ceiling;
 pub mod check;
 pub mod check_cache;
 pub mod comptime;

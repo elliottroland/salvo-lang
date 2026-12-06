@@ -92,6 +92,35 @@ pub struct Cx<'a> {
     pub symbols: &'a Symbols<'a>,
     pub generics: &'a HashSet<String>,
     pub decls: &'a crate::decl_id::DeclIndex,
+    /// [union-ceiling] The lookup the `ceiling` column reads: the declared
+    /// unions, the scope the set is written in and its writer.
+    pub unions: Option<&'a crate::ceiling::UnionTable<'a>>,
+    pub scope: &'a crate::resolve::ModuleScope<'a>,
+    pub writer: &'a crate::source::ModulePath,
+}
+
+impl Cx<'_> {
+    /// The arm count of each declared union holding a written set.
+    fn holder_sizes(&self, arms: &[&Type]) -> Vec<usize> {
+        let Some(unions) = self.unions else { return Vec::new() };
+        match unions.holders(self.scope, &crate::ceiling::Writer { module: self.writer }, arms) {
+            Some(crate::ceiling::Held::By(found)) => found.iter().map(|d| d.arms.len()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The ceiling column and the candidates of a written set.
+    fn ceiling_of(&self, arms: &[&Type]) -> (&'static str, String) {
+        use crate::ceiling::Ceilings;
+        let Some(unions) = self.unions else { return ("none", String::new()) };
+        match unions.ceilings(self.scope, &crate::ceiling::Writer { module: self.writer }, arms) {
+            None => ("-", String::new()),
+            Some(Ceilings::None) => ("none", String::new()),
+            Some(Ceilings::Unique(name)) => ("unique", name),
+            Some(Ceilings::Several(names)) => ("several", names.join(",")),
+            Some(Ceilings::Mixed(names)) => ("mixed", names.join(",")),
+        }
+    }
 }
 
 impl Cx<'_> {
@@ -131,16 +160,10 @@ impl Cx<'_> {
 
 /// The program's declared unions and tag names, built once per program.
 struct Tables {
-    unions: Vec<DeclaredUnion>,
     union_names: HashSet<String>,
     /// Provenance qualifiers and Phase 1 tags (what `notes/NU-survey.md` counts as tags).
     tags: HashSet<String>,
     phase1: HashSet<String>,
-}
-
-struct DeclaredUnion {
-    name: String,
-    arms: HashSet<String>,
 }
 
 fn base_name(key: &str) -> &str {
@@ -163,29 +186,18 @@ fn tables(cx: &Cx) -> Rc<Tables> {
     }
     let phase1: HashSet<String> = cx.symbols.tags.keys().map(|k| base_name(k).to_string()).collect();
     tags.extend(phase1.iter().cloned());
-    let mut built = Tables { unions: Vec::new(), union_names: HashSet::new(), tags, phase1 };
+    let mut built = Tables { union_names: HashSet::new(), tags, phase1 };
     let mut declared: Vec<(&str, &ast::TypeDecl)> = cx.symbols.type_aliases.iter().map(|(k, t)| (*k, *t)).collect();
     declared.sort_by_key(|(k, _)| *k);
     for (key, decl) in declared {
         if !decl.is_named_union() {
             continue;
         }
-        let name = base_name(key).to_string();
-        let arms = decl_arm_keys(decl.alias.as_ref().unwrap(), &built);
-        built.union_names.insert(name.clone());
-        built.unions.push(DeclaredUnion { name, arms: arms.into_iter().collect() });
+        built.union_names.insert(base_name(key).to_string());
     }
     let built = Rc::new(built);
     TABLES.with(|t| *t.borrow_mut() = Some((fingerprint, built.clone())));
     built
-}
-
-fn decl_arm_keys(alias: &Type, tables: &Tables) -> Vec<String> {
-    match alias {
-        Type::Union { arms, .. } => arms.iter().map(|a| info(a, tables, &HashSet::new())).filter(|a| !a.none).map(|a| a.key).collect(),
-        Type::Nullable { inner, .. } => vec![info(inner, tables, &HashSet::new()).key],
-        _ => Vec::new(),
-    }
 }
 
 /// One written arm, read for classification.
@@ -343,18 +355,6 @@ fn classify(arms: &[Arm], tables: &Tables) -> (String, Vec<&'static str>) {
     (kind.to_string(), flags)
 }
 
-/// Candidates: declared unions holding every non-`None` arm key.
-fn candidates(keys: &[String], tables: &Tables, own: Option<&str>) -> Vec<String> {
-    if keys.is_empty() {
-        return Vec::new();
-    }
-    let mut found: Vec<String> =
-        tables.unions.iter().filter(|u| Some(u.name.as_str()) != own && keys.iter().all(|k| u.arms.contains(k))).map(|u| u.name.clone()).collect();
-    found.sort();
-    found.dedup();
-    found
-}
-
 fn place(cx: &Cx, span: Span) -> String {
     let (line, col) = line_col(&cx.file.content, span.start);
     let name = if cx.file.is_std { format!("<std>/{}", cx.file.name) } else { cx.file.name.clone() };
@@ -456,16 +456,10 @@ pub fn site(cx: &Cx, ty: &Type) {
         Type::Union { arms, .. } => {
             let infos: Vec<Arm> = arms.iter().map(|a| info(a, &t, cx.generics)).collect();
             let (kind, flags) = classify(&infos, &t);
-            let keys: Vec<String> = infos.iter().filter(|a| !a.none).map(|a| a.key.clone()).collect();
-            let found = candidates(&keys, &t, None);
-            let ceiling = match found.len() {
-                _ if keys.len() < 2 => "-",
-                0 => "none",
-                1 => "unique",
-                _ => "several",
-            };
+            let written: Vec<&Type> = arms.iter().collect();
+            let (ceiling, found) = cx.ceiling_of(&written);
             let text = infos.iter().map(|a| a.key.clone()).collect::<Vec<_>>().join(" | ");
-            line("SITE", cx, span, &[&kind, &flags.join(","), &text, ceiling, &found.join(",")]);
+            line("SITE", cx, span, &[&kind, &flags.join(","), &text, ceiling, &found]);
         }
         Type::Nullable { inner, .. } => {
             let a = info(inner, &t, cx.generics);
@@ -487,18 +481,15 @@ pub fn is_set(cx: &Cx, check: &[TypeRef], span: Span) {
     if check.len() < 2 || !cx.own(span) {
         return;
     }
-    let t = tables(cx);
     let keys: Vec<String> = check
         .iter()
         .map(|r| type_text(&Type::Named { qualifiers: Vec::new(), base: r.clone() }))
         .collect();
-    let found = candidates(&keys, &t, None);
-    let ceiling = match found.len() {
-        0 => "none",
-        1 => "unique",
-        _ => "several",
-    };
-    line("SITE", cx, span, &["is-set", "", &keys.join(" | "), ceiling, &found.join(",")]);
+    let written: Vec<Type> = check.iter().map(|r| Type::Named { qualifiers: Vec::new(), base: r.clone() }).collect();
+    let refs: Vec<&Type> = written.iter().collect();
+    let (ceiling, found) = cx.ceiling_of(&refs);
+    let ceiling = if ceiling == "-" { "none" } else { ceiling };
+    line("SITE", cx, span, &["is-set", "", &keys.join(" | "), ceiling, &found]);
 }
 
 /// Names a user declaration may shadow in the future prelude.
@@ -692,9 +683,9 @@ fn host_fn(cx: &Cx, f: &FnDecl, position: &str) {
             let infos: Vec<Arm> = arms.iter().map(|a| info(a, &t, cx.generics)).collect();
             let (kind, _) = classify(&infos, &t);
             let text = infos.iter().map(|a| a.key.clone()).collect::<Vec<_>>().join(" | ");
-            let keys: Vec<String> = infos.iter().filter(|a| !a.none).map(|a| a.key.clone()).collect();
-            let holders: Vec<&DeclaredUnion> = t.unions.iter().filter(|d| !keys.is_empty() && keys.iter().all(|k| d.arms.contains(k))).collect();
-            let held = if holders.iter().any(|d| d.arms.len() > keys.len()) {
+            let written: Vec<&Type> = arms.iter().collect();
+            let holders = cx.holder_sizes(&written);
+            let held = if holders.iter().any(|len| *len > infos.iter().filter(|a| !a.none).count()) {
                 "strict-in-declared"
             } else if holders.is_empty() {
                 "no-declared"
