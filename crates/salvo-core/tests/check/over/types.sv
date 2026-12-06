@@ -33,3 +33,5 @@ fn same_type(a: Json | Str) [] -> Str {
 }
 
 type IntOrStr = Int | Str
+
+type JsonOrStr = Json | Str

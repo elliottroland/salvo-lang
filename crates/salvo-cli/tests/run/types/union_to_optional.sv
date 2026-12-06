@@ -31,6 +31,8 @@ fn main() [use] {
     println(parts("s"))
     println(parts(None))
 }
+
+type JsonOrStr = Json | Str
 //= stdout
 //= json
 //= s
@@ -90,6 +92,8 @@ fn main() [use] {
     println(whole(Nul { }))
     println(kept(Num { n: 2 }))
 }
+
+type JsonOrStr = Json | Str
 //= stdout
 //= txt
 //= s

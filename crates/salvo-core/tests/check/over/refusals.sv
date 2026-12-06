@@ -167,6 +167,8 @@ fn variadic(a: Int | Str, b: Int | Str) [] -> Int {
 
 type IntOrStr = Int | Str
 
+type JsonOrStr = Json | Str
+
 //--- sends
 // [actor-self-send] No send goes through `over`: a send member of an actor
 // effect, or one of the handler's own.

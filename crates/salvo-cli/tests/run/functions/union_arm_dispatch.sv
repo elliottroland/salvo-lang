@@ -40,6 +40,8 @@ fn main() [use] {
     println(both(Nul { }))
     println(both("s"))
 }
+
+type JsonOrStr = Json | Str
 //= stdout
 //= json json
 //= json json
@@ -82,6 +84,8 @@ fn main() [use] {
     println(both(Nul { }))
     println(both("s"))
 }
+
+type JsonOrStr = Json | Str
 //= stdout
 //= generic json
 //= generic json

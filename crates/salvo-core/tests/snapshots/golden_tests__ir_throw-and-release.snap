@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
+assertion_line: 29
 expression: text
 ---
 module main
@@ -116,7 +117,7 @@ fn main@main() -> None {
       unreachable("unhandled union arm") at main:142:5
     }
   }
-  bind#9 let mixed: Int | Str | Int = try[Int | Str | Int] {
+  bind#9 let mixed: Int | (Str | Int) = try[Int | (Str | Int)] {
     value call strict_port@main("")
   }
   switch#10 read mixed {

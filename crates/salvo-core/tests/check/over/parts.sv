@@ -60,6 +60,8 @@ fn inside(a: Json | Str, b: Json | Str) [] -> Int {
     return f(a, b) over (Key, Str) | * else { 0 }
 }
 
+type JsonOrStr = Json | Str
+
 //--- declarations
 struct Num { value: Int }
 struct Txt { value: Str }
@@ -91,6 +93,8 @@ fn uses(u: Json | Str) [] -> Str {
     let _b = show(u) over Typo
     return show(u) over G
 }
+
+type JsonOrStr = Json | Str
 
 //--- a_part_with_value_arguments
 // A part's value arguments name values: the list is as sound as the clause
@@ -144,6 +148,8 @@ fn private(u: Json | Str) [] -> Str {
     //~ error[name-resolve:unknown-type]
     return show(u) over Private
 }
+
+type JsonOrStr = Json | Str
 
 //--- its_types_are_its_own
 // FILE: keys.sv

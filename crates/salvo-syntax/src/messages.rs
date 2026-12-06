@@ -5633,6 +5633,16 @@ messages! {
     union_decl_tag_taken = "union-decl:tag-taken" (tag: &str) => format!(
         "the tag `{tag}` has the name of a type or qualifier another module declares: a tag is told apart by its name, so choose another"
     );
+    /// [union-nominal] An `is` check that no arm passes and that reaches into several
+    /// named-union arms.
+    union_nominal_reach_ambiguous = "union-nominal:reach-ambiguous" (subject: &dyn std::fmt::Display, arms: &str) => format!(
+        "no arm of `{subject}` is what this check tests, and several of its arms hold it ({arms}): test the arm first (`is` its union), then what it holds"
+    );
+    /// [union-nominal] An arm that enters a named-union arm of the target only through a
+    /// tag dropped or another union inside it.
+    union_nominal_nested_rewrap = "union-nominal:nested-rewrap" (arm: &dyn std::fmt::Display, held: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "`{arm}` would enter `{held}`, an arm of `{to}`, where it is no arm of its own or is told apart from another only by its tag, and that conversion is not built yet: narrow it first and convert it in steps"
+    );
     /// [union-set] A written set that no declared union in scope holds.
     union_set_none = "union-set:none" (set: &str) => format!(
         "no union in scope has the arms `{set}`: declare one (`type Name = {set}`) and write its name"

@@ -2,16 +2,17 @@
 // a stamped declaration that spells the union twice must spell the same arms
 // in the same order each time: a parameter or the return type spelled
 // otherwise is refused, naming both spellings. A named union and its arms
-// written out in its order are one spelling.
+// written out in its order are one spelling; a named union among the arms of
+// another is one arm, spelled by its name.
 struct Manual : Ordered<self> by auto { note: Str }
 struct Imported : Ordered<self> by auto { feed: Str }
 struct Extra : Ordered<self> by auto { x: Int }
-type Source = Manual | Imported
+type Source = Manual | Imported : Ordered<self> by auto
 type Wide = Source | Extra
 
 fn same(a: Source.Manual | Imported, b: Source.Manual | Imported) [] -> Int => a, b by cmp@auto
 fn named_and_written(a: Source, b: Source.Manual | Imported) [] -> Int => a, b by cmp@auto
-fn flattened(a: Wide, b: Manual | Imported | Extra) [] -> Int => a, b by cmp@auto
+fn nested(a: Wide, b: Wide.Source | Extra) [] -> Int => a, b by cmp@auto
 
 //~ error[fn-by:union-order]
 fn swapped(a: Source.Manual | Imported, b: Source.Imported | Manual) [] -> Int => a, b by cmp@auto
@@ -38,5 +39,5 @@ fn tag_ok(value: Source, extra: Int | Str) [] -> Int => value, extra by tagged
 //~ error[fn-by:param-type]
 fn tag_swapped(value: Source, extra: Str | Int) [] -> Int => value, extra by tagged
 
-type AnyManualImportedExtra = Manual | Imported | Extra
 type IntOrStr = Int | Str
+type ManualOrExtra = Manual | Extra

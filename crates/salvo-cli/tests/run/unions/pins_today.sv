@@ -6,17 +6,21 @@
 // is `wire_tests.rs`.
 
 //--- c_a_named_union_inside_another_is_spread
-// (c) `Json | Str` has the arms of `Json` and `Str` at run time: a `when` tests each
-// flattened arm.
+// (c) flipped by N5a: `Key = Json | Str` holds `Json` as one arm at run time. A
+// `when` names it, and `is Int` reaches into it.
 type Json = Int | Bool | Double
 type Key = Json | Str
 
 fn name(k: Key) -> Str => k {
-    when k {
-        is Int { return "int" }
-        is Bool { return "bool" }
-        is Double { return "double" }
-        is Str { return "str" }
+    if k is Int {
+        return "int"
+    }
+    if k is Bool {
+        return "bool"
+    }
+    return when k {
+        is Json { "double" }
+        is Str { "str" }
     }
 }
 

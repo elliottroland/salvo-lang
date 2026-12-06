@@ -211,9 +211,9 @@ export type Source = Manual | Imported : Ordered<self> by auto, Hashed<self> by 
 Arms order by their position as the union is spelled where it is stamped (here,
 as declared), and two values in one arm by that arm's own `cmp`, so each arm has
 to have one (and an `eq` and a `hash` for `Hashed`). A named union inside it is
-spelled out in place (flattened), and `eq` and `hash` tell arms apart by their
-type rather than their position. A union with an arm declared in another file
-cannot be stamped this way: stamp a function under a name of your own instead
+one arm, compared by its own `eq`, and `eq` and `hash` tell arms apart by their
+type rather than their position. A named union is declared in its file, so it
+can be stamped this way whatever files its arms come from
 ([Unions](Unions.md#stamping-at-a-union)).
 
 A named union also has a body, after the clause, in which its functions are

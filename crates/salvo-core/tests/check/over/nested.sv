@@ -50,3 +50,5 @@ fn four(a: Json | Str, b: Json | Str, c: Json | Str, d: Json | Str, e: Json | St
     //~ error[call-over:too-deep]
     return k(a, k(b, k(c, k(d, show(e) over Json | Str) over Json | Str) over Json | Str) over Json | Str) over Json | Str
 }
+
+type JsonOrStr = Json | Str

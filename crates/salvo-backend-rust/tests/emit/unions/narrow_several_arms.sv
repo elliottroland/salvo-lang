@@ -29,7 +29,7 @@ fn grow(v: Mut A | Mut B) -> None {
 fn wide(u: A | B | C) -> Int {
     //~ emits: return crate::show((match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"),
     if u is A | B {
-        return show(u)
+        return show(u ::)
     }
     return 0
 }
@@ -66,7 +66,7 @@ fn main() [use] {
     //~ emits: let mut m__7_ = (match &mut m { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_),
     let u: A | B | C = A { xs: Mut List(1) }
     if u is A | B {
-        println("${show(u)}")
+        println("${show(u ::)}")
     }
     let m: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1) }
     if m is Mut A | Mut B {

@@ -43,6 +43,8 @@ fn main() [use] {
 }
 
 type IntOrStr = Int | Str
+
+type JsonOrStr = Json | Str
 //= stdout
 //= json str generic
 //= json
@@ -73,6 +75,8 @@ fn main() [use] {
     println("${same(u, n, eq = by)} ${same(u, s, eq = by)} ${same(s, t, eq = by)}")
     println("${same(u, n, eq = (x, y) -> eq(x, y) over Json | Str else { false })}")
 }
+
+type JsonOrStr = Json | Str
 //= stdout
 //= true false true
 //= true
@@ -95,6 +99,7 @@ fn rank(x: Num) [] -> Int { return 0 }
 fn rank(x: Txt) [] -> Int { return 1 }
 fn rank(x: Nul) [] -> Int { return 2 }
 fn rank(x: Str) [] -> Int { return 3 }
+fn rank(x: Json) [] -> Int { return rank(x) over * }
 fn kc(a: Num, b: Num) [] -> Int { return cmp(a.value, b.value) }
 fn kc(a: Str, b: Str) [] -> Int { return cmp(a, b) }
 fn kc<A, B>(a: A, b: B, ?rank: (x: A) -> Int, ?rank: (x: B) -> Int) [] -> Int { return cmp(rank(a), rank(b)) }
@@ -116,6 +121,8 @@ fn main() [use] {
     let f: Json | Str = Nul {}
     println("${key_cmp(a, b)} ${key_cmp(b, a)} ${key_cmp(c, c)} ${key_cmp(d, e)} ${key_cmp(e, f)} ${key_cmp(f, f)}")
 }
+
+type JsonOrStr = Json | Str
 //= stdout
 //= 2
 //= -1 1 0 -1 1 0
@@ -157,6 +164,8 @@ fn main() [use] {
     add(keys, 4)
     println("${size(keys)}")
 }
+
+type AnyJsonStrInt = Json | Str | Int
 //= stdout
 //= 4
 
@@ -197,6 +206,8 @@ fn main() [use] {
 }
 
 type IntOrStr = Int | Str
+
+type JsonOrStr = Json | Str
 //= stdout
 //= next
 //= int 4 5
@@ -230,6 +241,8 @@ fn main() [use] {
     let n: Json | Str = Nul {}
     println("${show(wrap(a) over Json | Str) over Json | Str} ${show(wrap(n) over Json | Str) over Json | Str}")
 }
+
+type JsonOrStr = Json | Str
 //= stdout
 //= pick 1
 //= json
@@ -372,6 +385,8 @@ fn main() [use] {
 }
 
 type IntOrStr = Int | Str
+
+type JsonOrStr = Json | Str
 //= stdout
 //= true true false
 //= false true

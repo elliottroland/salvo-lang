@@ -50,7 +50,7 @@
 // `eq` and `hash` walk the same fields, so the three agree, as
 // [std.core.compare] requires. For a union, values in different arms order
 // by the arms' positions as the union is spelled where it is stamped (a named
-// union among its arms spelled out in place), and values in the same arm by
+// union among its arms is one arm), and values in the same arm by
 // that arm's own function; `eq` and `hash` tell arms apart by their types, so
 // two spellings of one union compare and hash alike. `to_str` prints a
 // struct in the shape of its literal, the same text on both backends.
@@ -141,8 +141,8 @@ export comptime fn to_str<T is Struct>(value: T) [] -> Str => value {
 
 // Orders two values of a union: by the position of their arms as the union
 // is spelled where it is stamped, and two values in the same arm by that
-// arm's own `cmp`. Two `None`s tie. A named union among the arms is spelled
-// out in place, in its own order, and its own `cmp` is not called.
+// arm's own `cmp`. Two `None`s tie. A named union among the arms is one arm,
+// ordered by its own `cmp`.
 //
 // ```
 // struct Manual : Ordered<self> by auto, Hashed<self> by auto { note: Str }

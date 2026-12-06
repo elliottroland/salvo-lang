@@ -78,6 +78,8 @@ fn operand_arity(u: Json | Str) [] -> Str {
 
 type IntOrStr = Int | Str
 
+type JsonOrStr = Json | Str
+
 //--- callees
 // `f@module`, an effect member, a namespaced fn, an implicit parameter of
 // the enclosing fn and a fn-typed local as the callee.
@@ -191,6 +193,8 @@ fn keys() [] -> Int {
     let s: Mut Set<Json | Str> = Mut Set(hash = hash over Json | Str, eq = eq over Json | Str else { false })
     return size(s)
 }
+
+type JsonOrStr = Json | Str
 
 //--- sends
 // [actor-self-send] No send goes through `over`, as the shorthand either;

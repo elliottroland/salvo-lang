@@ -130,7 +130,7 @@ fn show(v: AB) -> Int {
 
 fn wide(u: A | B | C) -> Int {
     if u is A | B {
-        return show(u)
+        return show(u ::)
     }
     return 0
 }
@@ -155,7 +155,7 @@ fn each(xs: List<A | B | C>) -> Int {
 
 fn field(h: Holder) -> Int {
     if h.u is A | B {
-        return show(h.u)
+        return show(h.u ::)
     }
     return 0
 }
@@ -190,7 +190,7 @@ fn ints(u: Int | A | B) -> Int {
 
 fn capture(u: A | B | C) -> Int {
     if u is A | B {
-        let f = () -> show(u)
+        let f = () -> show(u ::)
         return f()
     }
     return 0
@@ -198,7 +198,7 @@ fn capture(u: A | B | C) -> Int {
 
 fn stored(u: A | B | C) -> Int {
     if u is A | B {
-        let p = Probe { f: () -> show(u) }
+        let p = Probe { f: () -> show(u ::) }
         let f = p.f
         return f()
     }
@@ -210,7 +210,7 @@ fn main() [use] {
     let u: A | B | C = A { xs: List(1, 2, 3) }
     println("parameter: ${wide(u)} ${wide(C { n: 1 })}")
     if u is A | B {
-        println("local: ${show(u)}")
+        println("local: ${show(u ::)}")
     }
     println("after: ${wide(u)}")
     let o: AB? = B { name: "b" }
@@ -221,7 +221,7 @@ fn main() [use] {
     println("scalars: ${ints(4)} ${ints(A { xs: List(1) })} ${ints(B { name: "b" })}")
     println("captured: ${capture(A { xs: List(1, 2) })} ${stored(A { xs: List(1, 2, 3) })}")
     if u is A | B {
-        let p = Probe { f: () -> show(u) }
+        let p = Probe { f: () -> show(u ::) }
         let f = p.f
         println("stored local: ${f()}")
     }

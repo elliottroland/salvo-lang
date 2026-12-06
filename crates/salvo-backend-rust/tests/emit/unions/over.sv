@@ -67,6 +67,7 @@ fn rank(x: Num) [] -> Int { return 0 }
 fn rank(x: Txt) [] -> Int { return 1 }
 fn rank(x: Nul) [] -> Int { return 2 }
 fn rank(x: Str) [] -> Int { return 3 }
+fn rank(x: Json) [] -> Int { return rank(x) over * }
 fn kc(a: Num, b: Num) [] -> Int { return cmp(a.value, b.value) }
 fn kc(a: Str, b: Str) [] -> Int { return cmp(a, b) }
 fn kc<A, B>(a: A, b: B, ?rank: (x: A) -> Int, ?rank: (x: B) -> Int) [] -> Int { return cmp(rank(a), rank(b)) }
@@ -89,3 +90,5 @@ fn main() [use] {
     let b = stash(z) over Json | Str
     println(show(b.v) over Json | Str)
 }
+
+type JsonOrStr = Json | Str

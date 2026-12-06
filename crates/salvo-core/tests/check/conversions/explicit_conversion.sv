@@ -103,7 +103,9 @@ handler Sinking() for Sink {
     send fn take(v: A | B | C) {}
 
     send fn relay(v: AB, w: AB) {
-        //~ error[type-widen:explicit]
+        // [union-nominal] `AB` is a union of its own, which a send takes only
+        // rebuilt as `AnyABC`.
+        //~ error[call-resolve:no-overload]
         take@self(v)
         take@self(w ::)
     }

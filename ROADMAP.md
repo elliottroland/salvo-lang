@@ -411,6 +411,30 @@ works on both, which is what `run/tags/payload.sv` uses.
   `let q: (Int, Str) = (3, "b")` then `let r: (Number, Str) = q` is accepted (`repr_agrees` compares only union with union),
   and kotlinc and rustc refuse the generated code. Loud. A one-arm subset (`(Number.Int, Str)`) behaves the same.
 
+### 0cp — Left by N5a, a named union as one arm (2026-12-06)
+
+- **Rust lends a named union that is an arm of another as `&Union`** (owner N13a1, Rust union emission): a kept parameter or a
+  keyed container's function over `Key = Json | Str` (`Mut Set<Key>(key_hash, key_eq)`, a generic `same<T>(a: T, b: T, ?eq)`)
+  makes a closure taking `&Union2<Union3<Num, Txt, Nul>, String>` where the generic slot's lent form is `Union2<Union3<&Num, …>,
+  &str>`, and rustc refuses (E0631, E0308). Loud; Kotlin runs them. Red on Rust: `run/comptime/union_identity.sv#a_named_component_is_one_arm`
+  and four `run/functions/over.sv` cases (`an_implicit_lambda_carves_its_arguments`, `a_keyed_set_and_an_ordering_by_parts`,
+  `a_keyed_set_by_a_named_part_list`, `a_carved_function_value_reaches_each_parts_function`). Making `kept_union`/`borrowed_arms`
+  lend a nested union arm by arm moved the refusal to `cannot lend …` at the call sites, so it needs the lend paths together.
+- **`is` reaches one named union deep** (cut, NAMED_UNIONS.md 4.3 says the tags are reachable): `o is UnexpectedEnd` on `Outer = Code
+  | Bool` with `Code = ParseError | Timeout` is `is-union:no-arm-matches`; test `o is Code` first. A flat union read back two named
+  unions deep (`Outer?` narrowed past `None` into `Outer`), and an arm entering a named-union arm by a tag dropped, are
+  `union-nominal:nested-rewrap` until a conversion builds the nesting in steps (the backends wrap one level from the shapes).
+- **Three readings of "a named union of its own"**: the checker's (`Checker::whole_ceiling`, `plain_union_arm`), `unique_shape.rs`'s
+  `Ctx::nominal` and `comptime.rs`'s `World::is_nominal_body` (no `None` or literal arm only). They agree on plain arms; a union with a
+  claim arm is one arm to a stamp and read per arm by the operator placement (a false refusal at most). One AST predicate for all
+  three is the fix, or the N5b/N5c packages make claim arms tagged.
+- **`Key3?` with `Key3 = Plain | Json` (two unions of the same arms) spells both out as `Num | Txt | None`** (T3, until N7a's
+  `Option<Key3>`): a `Key3` passed through it loses which arm it was; reading it back as a `Key3` is refused as ambiguous
+  (`union-arm-entry:several`), so no wrong value, but the information is gone.
+- **A written set the lookup gives a named union is read per arm by the operator placement** unless an arm names the union
+  (`StrOrInt.Str | Int`): `fn to_str(x: Str | Int)` beside `type StrOrInt = Str | Int` is refused although `x` is a `StrOrInt`
+  (a false refusal; `unique_shape.rs` runs before the checker's lookup).
+
 ### 0cn — Open defect: a generic bound through an optional proper subset takes the flattened union (found 2026-12-06, owner N6c)
 
 With a written `Int | Long` now a subset of its declared union, `copy(xs.get(i)) ?: d` over `xs: List<Int | Long>` binds `T` to the flattened

@@ -3,7 +3,7 @@
 //! leaf's call reached, and the dump that shows them. The diagnostics are test
 //! data, `tests/check/over/` (TESTS.md T1).
 
-const JSON: &str = "struct Num { value: Int }\nstruct Txt { value: Str }\nstruct Nul {}\ntype Json = Num | Txt | Nul\n";
+const JSON: &str = "struct Num { value: Int }\nstruct Txt { value: Str }\nstruct Nul {}\ntype Json = Num | Txt | Nul\ntype JsonOrStr = Json | Str\n";
 
 /// The leaves of each `over` call in `src`'s own file, in source order, and
 /// whether its `else` is the trap.
@@ -38,7 +38,7 @@ fn five(u: Int | Str) [] -> Str {{ return pad(u, 2) over Int | Str }}
 type IntOrStr = Int | Str
 "
     );
-    assert_eq!(plans(&src), vec![(2, false), (8, true), (6, true), (16, true), (2, true)]);
+    assert_eq!(plans(&src), vec![(2, false), (4, true), (4, true), (4, true), (2, true)]);
 }
 
 /// [call-over] A named part list makes the calls its alternatives would,
@@ -58,7 +58,7 @@ fn four(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over Again }}
 fn two(a: Json | Str, b: Json | Str) [] -> Int {{ return g(a, b) over (Json, Json) | Every }}
 "
     );
-    assert_eq!(plans(&src), vec![(6, true), (16, true), (8, true)]);
+    assert_eq!(plans(&src), vec![(4, true), (4, true), (4, true)]);
 }
 
 /// [call-over-cells] The typed dump prints each leaf: its cell, the function
@@ -78,7 +78,7 @@ fn shown(u: Json | Str) [] -> Str {{ return show(u) over Json | Str }}
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
-    assert!(dump.contains("#{over: (Num@main | Txt@main | Nul@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+    assert!(dump.contains("#{over: (Json@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
 }
 
 /// [call-over-cells] The IR is the condition chain: one arm test per leaf,
@@ -131,7 +131,7 @@ type IntOrStr = Int | Str
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
-    assert!(dump.contains("show over Json | Str#{over: (Num@main | Txt@main | Nul@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
+    assert!(dump.contains("show over Json | Str#{over: (Json@main) show@main: Str, (Str) show@main: Str, else: unreachable}"), "{dump}");
     let some = &dump[dump.find("fn some").expect("some")..];
     assert!(some.contains("#{over: (Int) text@main: Str, (Str): Str, else: unreachable}"), "{some}");
 }
@@ -157,6 +157,6 @@ fn carved(a: Json | Str, b: Json | Str) [] -> Bool {{ return same(a, b, eq = ali
     let symbols = salvo_core::Symbols::collect(&out.program);
     let dump = salvo_core::round_trip::dump_file(&out.program, &symbols, &out.checked, user, false);
     let carved = &dump[dump.find("fn carved").expect("carved")..];
-    assert!(carved.contains("#{over: (Num@main | Txt@main | Nul@main, Num@main | Txt@main | Nul@main) alike@main: Bool, (Str, Str) alike@main: Bool}"), "{carved}");
+    assert!(carved.contains("#{over: (Json@main, Json@main) alike@main: Bool, (Str, Str) alike@main: Bool}"), "{carved}");
     assert_eq!(out.checked.over_fn_arity.iter().filter(|(k, _)| k.file() == user).map(|(_, n)| *n).collect::<Vec<_>>(), vec![2]);
 }

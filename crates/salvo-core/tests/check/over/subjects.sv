@@ -128,6 +128,8 @@ fn order_call(u: Json | Str) [] -> Str {
 type IntOrStr = Int | Str
 type PAOrPB = PA | PB
 
+type JsonOrStr = Json | Str
+
 //--- callees
 // [effect-at] A `@`-scoped callee and an effect member, and a namespaced
 // function (the namespace is not an operand).

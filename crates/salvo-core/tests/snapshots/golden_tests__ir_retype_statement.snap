@@ -1,5 +1,6 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
+assertion_line: 681
 expression: text
 ---
 module main
@@ -9,14 +10,14 @@ struct Person canbe Mut wire {
 }
 
 struct H wire {
-  result: Int | Str | Str
+  result: (Int | Str) | Str
 }
 
 fn read@main(lent p: Person@main) -> None {
 }
 
-fn nested@main() -> Int | Str | Str {
-  return make_union[Int | Str | Str]#1(call err@std.core.result<Str>("e"))
+fn nested@main() -> (Int | Str) | Str {
+  return make_union[(Int | Str) | Str]#1(call err@std.core.result<Str>("e"))
 }
 
 fn texts@main() -> NonEmpty Str | Str {
@@ -29,7 +30,7 @@ fn main@main() -> None {
   call read@main(drop_mut(read p))
   bind#3 let h: H@main = construct H@main { result: call nested@main() }
   branch#4 cond#0 check#5 (read h.result is arm 0) {
-    retype#6 h.result: Int | Str | Str -> Int | Str, reads Int | Str bound __retyped~1[branch#4.cond#0]
+    retype#6 h.result: (Int | Str) | Str -> Int | Str, reads Int | Str bound __retyped~1[branch#4.cond#0]
   }
   bind#7 let s: NonEmpty Str | Str = call texts@main()
   assign s = make_union[NonEmpty Str | Str]#1(collapse[NonEmpty Str | Str -> Str]#[0, 0](read s))

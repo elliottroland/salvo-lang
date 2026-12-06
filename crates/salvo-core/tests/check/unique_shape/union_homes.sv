@@ -2,8 +2,10 @@
 // defines every arm: an arm's base type's file, or, for an arm built from
 // type variables (`Ok T`, `Ok List<T>`), its qualifier's. `None` neither
 // gives nor denies a home; a bare type variable arm has none, nor does an arm
-// whose qualifiers are declared in several files. A named union is not its
-// own home. `std.core.union` is the one exempt file (`eq<T>(T?, T?)`).
+// whose qualifiers are declared in several files. [union-nominal] A named
+// union of plain arms is a type of its own and its file is its home, whatever
+// its arms are; one with a `None`, a claim or a type-variable arm is still
+// read per arm. `std.core.union` is the one exempt file (`eq<T>(T?, T?)`).
 
 //--- allowed_where_every_arm_is_defined
 // `json.sv` defines `Json`'s arms, the namespaced structs and the qualifiers
@@ -46,9 +48,10 @@ export fn eq(a: Twice<Num>, b: Twice<Num>) [] -> Bool => a, b { return true }
 // An alias of an alias keeps its argument: `Alias<V>` is `Good V | Nul`.
 export type Alias<T> = Wrapped<T>
 export fn eq<V>(a: Alias<V>, b: Alias<V>) [] -> Bool => a, b { return true }
-// The remedy for a custom identity: a stamp of another name.
+// A named union is its own home, a named union among its arms too: `Pair`
+// is declared here, so its `eq` is this file's.
 export type Pair = Json | Str
-export fn pair_eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
+export fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
 
 //--- refused_where_an_arm_is_another_files
 // FILE: json.sv
@@ -66,18 +69,14 @@ export provenance qualifier Bad<T> for T
 
 export fn eq(a: Json, b: Json) [] -> Bool => a, b { return true }
 export fn hash(j: Json) [] -> Long => j { return 0L }
-// `Str` is `std.core.string`'s.
-//~ error[union-arm-home:foreign-arm]
-export fn eq(a: Json | Str, b: Json | Str) [] -> Bool => a, b { return true }
-// A stamp is a declaration too: a clause's is refused at its `by` site
-// (`Hashed` stamps `eq` and `hash`; `hash` is no operator), and a written
-// one like any fn.
-//~ error[union-arm-home:by-clause]
+// A set written with an arm qualified by its union is that union's: this
+// file's.
+export fn to_str(a: Plain.Json | Str) [] -> Str => a { return "p" }
+// Each named union of the same arms is a type of its own, at home here: a
+// clause on one, or a written fn on another, is this file's.
 export type Key = Json | Str : Eq<self> by auto
-//~ error[union-arm-home:by-clause]
 export type HashedKey = Json | Str : Hashed<self> by auto
 export type Plain = Json | Str
-//~ error[union-arm-home:foreign-arm]
 export fn eq(a: Plain, b: Plain) [] -> Bool => a, b by auto
 // Through aliases: an alias of one type is that type (`Id<Str>` is `Str`),
 // a qualified alias is its qualifier's (`Okish<V>` is `Ok V`, `std.core.result`'s),
@@ -121,12 +120,14 @@ import json
 // `None` alone is `std.core.union`'s.
 //~ error[union-arm-home:only-none]
 fn eq(a: None, b: None) [] -> Bool => a, b { return true }
-// The arms of std's types are std's, whether written out or named.
+// The arms of std's types are std's where a set is written out and no arm
+// names its union, though a union of this file holds it; a union this file
+// names, or qualifies an arm with, is its own.
 //~ error[union-arm-home:foreign-arm]
 fn to_str(x: Str | Int) [] -> Str => x { return "u" }
 type StrOrInt = Str | Int
-//~ error[union-arm-home:foreign-arm]
 fn eq(a: StrOrInt, b: StrOrInt) [] -> Bool => a, b { return true }
+fn cmp(a: StrOrInt.Str | Int, b: StrOrInt.Str | Int) [] -> Int => a, b { return 0 }
 // `Ok T | Err S` is `std.core.result`'s, not this file's.
 //~ error[union-arm-home:foreign-arm]
 fn eq<T, S>(a: Ok T | Err S, b: Ok T | Err S) [] -> Bool => a, b { return true }
@@ -151,28 +152,25 @@ type IdPair = IdStr Id<Str> | IdInt Id<Int>
 //~ error[union-arm-home:foreign-arm]
 fn eq(a: IdStr Id<Str> | IdInt Id<Int>, b: IdStr Id<Str> | IdInt Id<Int>) [] -> Bool => a, b { return true }
 
-//--- an_imported_named_union_carries_no_operator_by_auto
-// The back door the rule closes: a named union is structural, so its `eq`
-// would be the `eq` of `Str | Int` in every file importing the name. The
-// clause is refused, and so `==` on the anonymous union finds nothing.
+//--- an_imported_named_union_carries_its_operator
+// A named union is a type of its own, so its `eq` is its own: a set written
+// out in an importing file names the union (it holds the set), and `==` on
+// it is the union's.
 // FILE: lib.sv
-//~ error[union-arm-home:by-clause]
 export type StrOrInt = Str | Int : Eq<self> by auto
 
 // FILE: main.sv
 import lib.StrOrInt
 
 fn same(a: Str | Int, b: Str | Int) [] -> Bool => a, b {
-    //~ error[call-resolve:no-overload]
     return a == b
 }
 
-//--- an_imported_named_union_carries_no_operator_from_its_body
-// The same through a function in the union's body: it would make `1 == "x"`
-// true in an importing file.
+//--- a_named_unions_operator_from_its_body
+// A function in the union's body is the union's own, declared in its file;
+// its operands lift into the union as any argument does.
 // FILE: lib.sv
 export type StrOrInt = Str | Int {
-    //~ error[union-arm-home:foreign-arm]
     fn eq(a: StrOrInt, b: StrOrInt) [] -> Bool => a, b { return true }
 }
 
@@ -181,8 +179,9 @@ import lib.StrOrInt
 
 fn main() [use] {
     use StdConsole()
-    //~ error[call-resolve:no-overload]
-    println("${1 == "x"}")
+    let a: StrOrInt = 1
+    let b: StrOrInt = "x"
+    println("${a == b}")
 }
 
 //--- an_unresolved_qualifier_is_reported_once

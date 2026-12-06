@@ -304,7 +304,11 @@ impl Ctx<'_, '_> {
             Type::Tuple { .. } => at(self.homes.basic, "tuples"),
             Type::Fn { .. } => at(self.homes.basic, "fn types"),
             Type::Array { .. } => at(self.homes.array, "arrays (`Array<T>`)"),
-            Type::Union { .. } | Type::Nullable { .. } => self.union_home(ty, &Env::new(file, generics), depth),
+            Type::Union { arms, .. } => match self.qualified_by(arms, file, depth) {
+                Some(home) => home,
+                None => self.union_home(ty, &Env::new(file, generics), depth),
+            },
+            Type::Nullable { .. } => self.union_home(ty, &Env::new(file, generics), depth),
             Type::Spread { .. } => Home::Unknown,
             Type::Marked { inner, .. } => self.home(inner, file, generics, depth),
         }
@@ -323,6 +327,11 @@ impl Ctx<'_, '_> {
             return Home::Unknown;
         }
         let inner = env.enter(t, alias_file, args);
+        // [union-nominal] A named union the type model carries is a type of its own,
+        // declared in its file, whatever its arms are.
+        if self.nominal(t, alias_file, depth) {
+            return Home::File(alias_file, format!("`{name}`"), true);
+        }
         match &t.alias {
             Some(target @ (Type::Union { .. } | Type::Nullable { .. })) => self.union_home(target, &inner, depth + 1),
             None => Home::File(alias_file, format!("`{name}`"), true),
@@ -331,6 +340,63 @@ impl Ctx<'_, '_> {
                 Home::Nowhere(n) if inner.is_var(&n) => Home::Unknown,
                 h => h,
             },
+        }
+    }
+
+    /// [union-nominal] The home of a written set one of whose arms names its union
+    /// (`Plain.Json | Str`): that union's, when it is one of its own ([`Ctx::nominal`]).
+    fn qualified_by(&self, arms: &[Type], file: usize, depth: u8) -> Option<Home> {
+        let scope = &self.scopes[file];
+        arms.iter().find_map(|a| {
+            let Type::Named { qualifiers, base } = a else { return None };
+            let (union, _) = base.name.name.rsplit_once('.')?;
+            let t = scope.type_aliases.get(union).filter(|_| qualifiers.is_empty())?;
+            let f = self.decls.file_of(t.name.span)?;
+            self.nominal(t, f, depth).then(|| Home::File(f, format!("`{union}`"), true))
+        })
+    }
+
+    /// [union-nominal] Whether the alias `t` (declared in `file`) declares a named union the
+    /// type model carries as a type of its own: a union of plain arms, each a type, a tag
+    /// over one or a named union of the same kind; no `None`, literal, spread, `?` mark,
+    /// claim, `Mut`, projection or bare type parameter arm (those stay the structural union
+    /// of their arms, whose home is per arm).
+    fn nominal(&self, t: &TypeDecl, file: usize, depth: u8) -> bool {
+        if depth >= 8 || t.row.is_some() {
+            return false;
+        }
+        let Some(Type::Union { arms, .. }) = &t.alias else { return false };
+        let generics: Vec<&str> = t.generics.iter().map(|g| g.name.as_str()).collect();
+        arms.iter().all(|a| self.plain_arm(a, file, &generics, true, depth))
+    }
+
+    /// [union-nominal] [`Ctx::nominal`]'s test of one arm (`top`) or a type inside one.
+    fn plain_arm(&self, ty: &Type, file: usize, generics: &[&str], top: bool, depth: u8) -> bool {
+        let scope = &self.scopes[file];
+        let claims = |qs: &[salvo_syntax::ast::TypeRef]| qs.iter().any(|q| LANGUAGE_QUALIFIERS.contains(&q.name.name.as_str()) || q.name.name == "ref" || scope.qualifiers.contains_key(q.name.name.as_str()));
+        match ty {
+            Type::Named { qualifiers, base } => {
+                let name = base.name.name.as_str();
+                if claims(qualifiers) || !base.from.is_empty() || !base.value_args.is_empty() || name == "None" && base.args.is_empty() {
+                    return false;
+                }
+                if top && qualifiers.is_empty() && base.args.is_empty() && generics.contains(&name) {
+                    return false;
+                }
+                if let Some(t) = scope.type_aliases.get(name) {
+                    if matches!(t.alias, Some(Type::Union { .. } | Type::Nullable { .. })) {
+                        return self.decls.file_of(t.name.span).is_some_and(|f| self.nominal(t, f, depth + 1));
+                    }
+                }
+                base.args.iter().all(|a| self.plain_arm(a, file, generics, false, depth))
+            }
+            Type::QualifiedGroup { qualifiers, base, .. } => !claims(qualifiers) && self.plain_arm(base, file, generics, false, depth),
+            Type::Tuple { elems, .. } => elems.iter().all(|e| self.plain_arm(e, file, generics, false, depth)),
+            Type::Array { elem, .. } => self.plain_arm(elem, file, generics, false, depth),
+            Type::Fn { params, ret, .. } => params.iter().all(|p| self.plain_arm(p, file, generics, false, depth)) && self.plain_arm(ret, file, generics, false, depth),
+            Type::Union { arms, .. } => !top && arms.iter().all(|a| self.plain_arm(a, file, generics, false, depth)),
+            Type::Nullable { inner, .. } => !top && self.plain_arm(inner, file, generics, false, depth),
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Spread { .. } | Type::Marked { .. } => false,
         }
     }
 
@@ -422,6 +488,11 @@ impl Ctx<'_, '_> {
                 let scope = &self.scopes[env.file];
                 if let Some(t) = scope.type_aliases.get(name) {
                     let Some(alias_file) = self.decls.file_of(t.name.span) else { return false };
+                    // [union-nominal] A named union among the arms is one arm, its file's.
+                    if self.nominal(t, alias_file, depth) {
+                        out.push(arm(ArmHome::File(alias_file)));
+                        return true;
+                    }
                     let Some(target) = &t.alias else {
                         out.push(arm(ArmHome::File(alias_file)));
                         return true;

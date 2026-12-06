@@ -1,6 +1,6 @@
-// [comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous]
+// [comptime-union-flat] [comptime-union-identity] [comptime-union-anonymous] [union-nominal]
 // What a stamp at a union sees: the arms as spelled where it is stamped, a
-// named union among them spelled out in place, and arms told apart by type.
+// named union among them one arm, and arms told apart by type.
 // A hash value is never printed [cmp-hash-values]; what is printed is
 // whether two hashes agree.
 
@@ -50,11 +50,12 @@ type StrOrInt = Str | Int
 //= eq true true true true
 //= apart false false
 
-//--- a_named_component_is_flattened
-// `Key = Json | Str` stamps as `Num | Txt | Nul | Str`, each arm with its
-// own `eq`: `Json`'s own `eq` (which says a `Txt` equals a `Nul`) is not
-// called, so the set holds 3, as it does at the flat spelling. The stamp
-// at the union written out, with no alias, agrees.
+//--- a_named_component_is_one_arm
+// `Key = Json | Str` stamps as two arms, `Json` and `Str`, and the `Json` arm
+// compares with `Json`'s own `eq` (which says a `Txt` equals a `Nul`), so the
+// set holds 2. Spelled out flat, `FlatKey`'s arms each compare with their own
+// `eq`, and the set holds 3. Two named unions of the same arms hash apart in
+// a stamp that holds both.
 struct Num : Hashed<self> by auto { value: Int }
 struct Txt : Hashed<self> by auto { value: Str }
 struct Nul : Hashed<self> by auto {}
@@ -82,25 +83,33 @@ type FlatKey = Num | Txt | Nul | Str
 fn flat_eq(a: FlatKey, b: FlatKey) -> Bool by eq@auto
 fn flat_hash(value: FlatKey) -> Long by hash@auto
 
-fn any_eq(a: Json | Str, b: Json | Str) -> Bool by eq@auto
-fn any_hash(value: Json | Str) -> Long by hash@auto
+comptime fn tags<T is Union>(value: T) [] -> Str => value {
+    let out: Mut Str = Mut Str("")
+    [for arm in T.arms] {
+        append@string(out, "${arm.tag} ")
+    }
+    return out
+}
+fn key_tags(value: Key) -> Str by tags
 
 fn main() [use] -> None {
     use StdConsole()
     let keyed: Mut Set<Key>(key_hash, key_eq) = Mut Set(hash = key_hash, eq = key_eq)
     let flat: Mut Set<FlatKey>(flat_hash, flat_eq) = Mut Set(hash = flat_hash, eq = flat_eq)
-    let any: Mut Set<Json | Str>(any_hash, any_eq) = Mut Set(hash = any_hash, eq = any_eq)
-    for v in List<Json | Str>(Txt { value: "a" }, Nul {}, "a", Txt { value: "a" }) {
-        add(keyed, copy(v))
-        add(flat, copy(v))
-        add(any, v)
-    }
-    println("${size(keyed)} ${size(flat)} ${size(any)}")
-    println("${key_hash("a") == flat_hash("a")} ${key_hash(Nul {}) == any_hash(Nul {})}")
+    let t: Json = Txt { value: "a" }
+    let n: Json = Nul {}
+    add(keyed, t)
+    add(keyed, n)
+    add(keyed, "a")
+    add(flat, Txt { value: "a" })
+    add(flat, Nul {})
+    add(flat, "a")
+    println("${size(keyed)} ${size(flat)}")
+    println("${key_hash("a") == flat_hash("a")} ${key_tags("a")}")
 }
 //= stdout
-//= 3 3 3
-//= true true
+//= 2 3
+//= true Json Str 
 
 //--- a_union_written_out_has_no_name
 // `T.name` is `None` for a union written out.
@@ -191,9 +200,10 @@ type AnyStrIntPoint = Str | Int | Point
 //= 5
 
 //--- a_component_from_another_file
-// A named union declared in another file is spelled out with its arms read
-// there: its `Num` is that file's, apart from this file's own `Num`, and the
-// same type however it is named here (`JNum`), so it hashes alike.
+// A named union declared in another file is one arm, compared by its own
+// `eq` and `hash`, declared in its file; its `Num` is that file's, apart from
+// this file's own `Num`, and the same type however it is named here (`JNum`),
+// so a stamp at a set naming it hashes alike.
 import json.Json
 import json.Txt
 import json.Nul
@@ -205,6 +215,7 @@ type Key = Json | Str | Num
 fn key_eq(a: Key, b: Key) -> Bool by eq@auto
 fn key_hash(value: Key) -> Long by hash@auto
 fn renamed_hash(value: JNum | Txt | Nul | Str) -> Long by hash@auto
+fn json_hash(value: Json) -> Long by hash@auto
 
 fn main() [use] -> None {
     use StdConsole()
@@ -212,9 +223,10 @@ fn main() [use] -> None {
     let b: Key = Num { other: 1 }
     let c: Key = JNum { value: 1 }
     let d: JNum | Txt | Nul | Str = JNum { value: 1 }
+    let j: Json = JNum { value: 1 }
     println("${key_eq(a, a)} ${key_eq(b, b)} ${key_eq(c, c)}")
     println("${key_eq(a, b)} ${key_eq(b, c)} ${key_eq(c, b)}")
-    println("renamed ${renamed_hash(d) == key_hash(c)}")
+    println("renamed ${renamed_hash(d) == json_hash(j)} ${key_hash(c) == key_hash(c)}")
 }
 
 type AnyJNumTxtNulStr = JNum | Txt | Nul | Str
@@ -222,8 +234,8 @@ type AnyJNumTxtNulStr = JNum | Txt | Nul | Str
 export struct Num : Hashed<self> by auto { value: Int }
 export struct Txt : Hashed<self> by auto { value: Str }
 export struct Nul : Hashed<self> by auto {}
-export type Json = Num | Txt | Nul
+export type Json = Num | Txt | Nul : Hashed<self> by auto
 //= stdout
 //= true true true
 //= false false false
-//= renamed true
+//= renamed true true

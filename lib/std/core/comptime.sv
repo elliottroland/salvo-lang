@@ -67,7 +67,8 @@ export comptime struct Struct {
 // A union type: a named one (`type Source = A | B | None`), or one written
 // out where a function is stamped (`fn key_eq(a: Json | Str, b: Json | Str)
 // -> Bool by eq@auto`). Its arms are as spelled there, a named union among
-// them spelled out in place in its own order, `None` included.
+// them one arm (spelled out in place, in its own order, only where the set
+// has a `None` arm or is an optional), `None` included.
 // @compilerrules [type-union-arm-identity, comptime-union-flat, comptime-union-anonymous]
 // @compilerknown
 export comptime struct Union {
@@ -266,6 +267,10 @@ export comptime struct Arm {
     // The struct's name for a struct arm, otherwise the type's text (`None`):
     // a literal of the union of the arm names.
     name: Str
+    // The arm's tag in its union: the tag written before it (`Ok` in
+    // `Ok Int`), else the name of its type (`Int`, `List`, a named union's
+    // own name).
+    tag: Str
     // The arm's type; usable as a type inside the body as `[arm.type]`, and
     // what kind of type it is as `arm.type.kind`.
     type: Type

@@ -399,7 +399,8 @@ Conventions:
     Json = (` / `Null` / `| Bool` / `)`, in every type position (an alias,
     with a body or an obligation clause after the `)`, a parameter, a
     return type, a field, a type argument, an effect member's signature).
-  * `Ty::Union` invariants: ≥ 2 arms, no nested unions (flattened), arms
+  * `Ty::Union` invariants: ≥ 2 arms, no nested unions (flattened) but a
+    named union kept as one arm [union-nominal], arms
     deduped, declaration order preserved. Arms dedup as **one type spelled
     two ways** (`same_but_spelling`, 2026-11-11): equal, except that a claim
     about a place compares by the value it is about, not by its spelling,
@@ -407,10 +408,13 @@ Conventions:
     [qual-depend-field]. Nothing else compares as a set: `List<A | B>` and
     `List<B | A>` stay two arms, since a nested union's arm order is its
     runtime identity [type-union-arm-identity].
-  * **A union never nests observably** (user decision 2026-10-12): a *bare*
+  * **A bare union never nests** (user decision 2026-10-12, narrowed by Q5
+    in 2026-12 [union-nominal]): a *bare*
     union written inside a union flattens — `(A | B) | C` ≡ `A | B | C`, and
     a type parameter bound to a union flattens the same way
-    [type-union-spread] — so there is one canonical flat shape. A union
+    [type-union-spread] — so there is one canonical flat shape. A **named**
+    union among the arms of another declared union is one arm of it, not
+    spread [union-nominal]. A union
     that is the **payload of a type constructor or tag** does *not* flatten:
     `List<A | B>`, `Ok (A | B)`, and `Err Str` are each one arm, since the
     constructor is what the arm's identity is. So `List<A|B> | B` has two
@@ -897,8 +901,7 @@ Conventions:
   positional union, so no generated code changes. A written arm list is not
   touched there: the written set is [union-set]'s.
   Declarations that keep the structural expansion: one with a `None` arm or an
-  optional body (`Number?`, `type K = A | None`), a named-union arm (`Json |
-  Str`, flattened until N5a), an arm with a claim, `Mut`, a root or a
+  optional body (`Number?`, `type K = A | None`), an arm with a claim, `Mut`, a root or a
   projection, a literal or a bare type-variable arm; one with `?` arms, a row
   or a recursive payload stays `union-decl:not-yet`.
 * [union-set] **A written set is a subset of the declared union that holds it**
@@ -969,6 +972,52 @@ Conventions:
   (`s is "json"` on `Int | Str`) keeps the structural narrowing [type-literal].
   A set that keeps the structural union (a `None`, `Mut` or claim arm, …) narrows
   structurally as before.
+* [union-nominal] **A named union is a type of its own, and one arm of
+  another** (the plan's N5a; NAMED_UNIONS.md 4.3, 4.9, Q5): `type Code =
+  ParseError | Timeout` has two arms, `ParseError` and `Timeout`, and a
+  `ParseError` value enters the `ParseError` arm whole (a `WrapUnion`; an arm of
+  `ParseError` enters it first, then the arm: `coerce_repr`). The declaration's
+  body and a ceiling's view keep a `Ty::Subset` arm (`Ty::union_of_arms`, used by
+  `union_view` and `runtime_view`), so the runtime union nests (`Union2<Union2<…>,
+  Timeout>`); the arm's tag is the union's name (`Ty::arm_tag`). Everywhere else
+  (a join of paths, a set with `None`, `Key?`) a named union is spelled out at
+  any depth, the flat legacy union of T3 (`Ty::union_of`, `Ty::spelled_arms`),
+  until optionals are named: such a flat union and the nested one meet by arm
+  type, a backend wrapping or spreading the named arm from the shapes (a
+  `Rewrap` arm entry of `None`, `rewrap_arms`), which is no narrowing
+  (`union_widening`).
+  * **Reaching through**: an `is` check no arm passes, whose type or tag the
+    arms of exactly one named-union arm hold, tests that arm and then its
+    payload (`c is UnexpectedEnd` on a `Code`; `Checker::reach_through`,
+    `UnionTest::reach`, lowered by the IR's `reach_test` as the arm's test and,
+    inside a branch on it, the payload's test). The subject narrows to what the
+    check picks in that union (`ParseError.UnexpectedEnd`); the other side keeps
+    the subject's type. Several such arms is `union-nominal:reach-ambiguous`. A
+    `when` arm does not reach: it names the arm. It reaches one named union deep
+    (a cut, ROADMAP 0cp).
+  * **A value enters a named-union arm one level deep**: an arm of that union is
+    wrapped into it from the shapes; an arm that would enter it through another
+    union inside it, by a tag dropped (`Ok Int` into `Nums = Int | Long` as an arm),
+    or that only its tag tells apart from another arm of that union once flat (`A Int`
+    of `AB = A Int | B Int` read back from a flat `Wrap?`), is
+    `union-nominal:nested-rewrap` (`rewrap_arms`), and so is not also a
+    `type-widen:explicit` narrowing. The other way, a named-union arm spread into a
+    flat union, is built from the shapes.
+  * **Two named unions of the same arms are two types**: `is_subtype` takes a
+    set of one named union into another only as a value of one of its arms (or
+    as the payload of a one-arm subset), never by its arms. A bare `::` rebuilds
+    it arm by arm (`types::converts_by_arms`); without one it is
+    `type-widen:explicit` ("rebuilt as") at a handler construction and no fit
+    at a call. Ceilings that differ only in their arguments compare by arm, as
+    before.
+  * **Its functions are its own**: a named union of plain arms (no `None`,
+    literal, claim, `Mut`, projection, spread, `?` mark or bare type-variable
+    arm, `unique_shape.rs`'s `Ctx::nominal`) is its own home for the shapes of
+    [op-unique-shape], declared in its file, and a written set that qualifies an
+    arm with such a union is that union's; [union-arm-home] still reads every
+    other union arm by arm. The `std.core.auto` templates stamp once per named
+    union, over its own arms (a named union among them is one arm, calling its
+    own `eq`, `cmp`, `hash`) [comptime-union-flat]; a subset uses its ceiling's.
 * [union-wire] **A subset is no wire or host type yet** (transitional, the plan's
   N15a): a proper subset of a named union in an actor message, a `Reply<T>`
   payload, a platform fn or effect result, or a field of a struct one of them
@@ -3082,8 +3131,8 @@ Conventions:
     `type-union-body:only-fns` (its data is in its arms), the parse resuming
     at the next `fn` or `refn`. An opaque type's
     body stays refinements only [qual-refn-type].
-  * Aliases being structural [type-alias], two named unions of the same arms
-    are one type, so a fn on one is a fn of both.
+  * Two named unions of the same arms are two types [union-nominal], so a fn
+    on one is a fn of that one only.
 * [type-unknown-lenient] A type the checker cannot *infer* is
   `Ty::Unknown`, compatible in both directions, and never an error by
   itself: one mistake yields one diagnostic instead of a cascade of
@@ -9358,12 +9407,13 @@ Conventions:
     T?, ?eq)` and `hash<T>(value: T?, ?hash)`, the optional's own equality
     and hash. Unions are opt-in: std declares no structural `eq` or `hash`
     for a union.
-  * **A named union is no longer its own home**, which closed a back door:
-    a named union is structural, so `type StrOrInt = Str | Int : Eq<self> by
-    auto`, or an `eq` in its body, was the `eq` of the anonymous `Str | Int`
-    in every file that merely imported `StrOrInt`. A custom identity is
-    stamped under another name (`fn key_eq(a: Key, b: Key) -> Bool by
-    eq@auto`) and passed explicitly.
+  * **A named union of plain arms is its own home** [union-nominal] (2026-12,
+    reversing the 2026-11-29 rule that it was not): it is a type of its own,
+    so `type StrOrInt = Str | Int : Eq<self> by auto`, or an `eq` in its body,
+    is `StrOrInt`'s and no other union's. A written set is read arm by arm
+    unless an arm names its union (`StrOrInt.Str | Int`); one the lookup gives
+    the union without such a qualifier is still refused here, which only
+    errs towards refusing.
   * **A stamp is a declaration too**: a `by` clause on a named union stamps
     its members as fns declared in the union's file before resolution, so
     `type Key = Json | Str : Hashed<self> by auto` is refused at its `by`
@@ -9800,18 +9850,20 @@ Conventions:
   * Several qualifiers on one arm call the fn named for the run
     (`A_B(value)`), which exists only where someone declared it.
 * [comptime-union-flat] **A stamp sees a union as it is spelled where it is
-  stamped, flattened** (user decisions 2026-11-29):
+  stamped** (user decisions 2026-11-29; a named union among the arms is one
+  arm from 2026-12, [union-nominal]):
   `T.arms` and a `[when value]` dispatch walk the arms in the order the stamp
   site spells them, for a named union (`type Source = Manual | Imported :
   Ordered<self> by auto`, its declared order) and a union written out (`fn
   cmp(a: Imported | Manual, b: Imported | Manual) -> Int by auto`) alike, so
   `arm.index` is that position and the structural `cmp` orders different arms
-  by it. A named union among the arms (with no qualifiers or type arguments)
-  is spelled out in place, in its own declared order: `type Key = Json | Str`
-  stamps as `Num | Txt | Nul | Str`, each arm calling its own function, and
-  `Json`'s own `eq` is never called (the non-flattened identity is written by
-  hand, with `over`). An arm spelled twice is walked once, where it is first
-  spelled. `World::flat_arms` in `comptime.rs`; the checker's own view of the
+  by it. A named union among the arms of a set with no `None` is one arm:
+  `type Key = Json | Str` stamps as `Json | Str`, `Json`'s own `eq` called
+  for its arm; a named union with a `None` arm, or one under `?`, is spelled
+  out in place, in its own declared order (`World::is_nominal_body`). `arm.tag`
+  is the arm's tag in its union: the tag written before it, else its type's
+  name (a named union's own name). An arm spelled twice is walked once, where
+  it is first spelled. `World::flat_arms` in `comptime.rs`; the checker's own view of the
   union is unchanged [type-union-arm-identity].
 * [comptime-union-order] **A stamped declaration spells its union one way**:
   every parameter and the return type that the template's bound union takes
@@ -9825,8 +9877,9 @@ Conventions:
   same type (within one stamp each arm is spelled once, so the same position
   is the same type), and `hash` mixes `arm.type_hash`, a `Long` constant the
   compiler derives from the arm's type (an FNV-1a hash, kept non-negative, of
-  its declaring module and declared name for a named type, a renamed import
-  and an alias read as what they name, and of its text with aliases expanded
+  its declaring module and declared name for a named type, a named union
+  included (two of the same arms hash apart), a renamed import
+  and any other alias read as what they name, and of its text with aliases expanded
   otherwise), in place of the position. So `Str | Int` and
   `Int | Str` stamps compare and hash alike. Where arms overlap (`"a" | Str`)
   the first arm spelled that holds a value takes it, so there the order still

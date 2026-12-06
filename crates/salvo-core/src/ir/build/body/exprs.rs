@@ -2471,6 +2471,9 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             return Expr { ty: bool_ty, span, kind: ExprKind::Bool(true) };
         };
+        if let Some(inner) = test.reach.clone() {
+            return self.reach_test(subject, binding, span, UnionTest { reach: None, ..test }, *inner);
+        }
         // [union-unwrap] A test inside one arm's payload union reads the subject through
         // its narrowing: the payload is the value it tests.
         let mut s = if test.inner { self.expr(subject) } else { self.expr_subject(subject) };
@@ -2510,6 +2513,79 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         }
         Expr { ty: bool_ty, span, kind: ExprKind::Test { id, subject: Box::new(s), test: arm_test(&test) } }
+    }
+
+    /// [union-nominal] `c is UnexpectedEnd` reaching through the arm `outer` picks (a
+    /// named union) to its payload, tested by `inner`: the arm's test, then, inside a
+    /// branch on it, the payload's test over the arm read out. Where it narrows, the
+    /// subject is narrowed to the arm and the arm to what `inner` picks, in turn.
+    fn reach_test(&mut self, subject: &AExpr, binding: Option<&ast::Ident>, span: Span, outer: UnionTest, inner: UnionTest) -> Expr {
+        let bool_ty = Ty::named("Bool");
+        let mut s = self.expr_subject(subject);
+        let mut place = self.stored_place_of(subject);
+        if place.is_none() {
+            // [is-bind-once] A subject that is no place is evaluated once.
+            let tmp = self.fresh("__subject");
+            let lid = self.id();
+            let sty = s.ty.clone();
+            self.pending.push(Stmt::Let { id: lid, local: tmp.clone(), ty: sty.clone(), value: s });
+            s = Expr { ty: sty, span: subject.span(), kind: ExprKind::Read { place: Place { root: tmp.clone(), steps: Vec::new() }, consume: false, moved: false } };
+            place = Some(Place { root: tmp, steps: Vec::new() });
+        }
+        let place = place.unwrap_or(Place { root: Local("<subject>".into()), steps: Vec::new() });
+        let from_ty = s.ty.clone();
+        let Some(arm_ty) = self.narrowed_ty_of_test(&from_ty, &outer) else {
+            return unsupported(bool_ty, span, "a test that reaches through a named union".to_string());
+        };
+        let (outer_id, inner_id) = (self.id(), self.id());
+        let held = self.fresh("__reach");
+        let nid = self.id();
+        let read_arm = Stmt::Narrow { id: nid, local: held.clone(), ty: arm_ty.clone(), from: place.clone(), from_ty: from_ty.clone(), because: Justification::Test { test: outer_id } };
+        let arm_read = Expr { ty: arm_ty.clone(), span, kind: ExprKind::Read { place: Place { root: held, steps: Vec::new() }, consume: false, moved: false } };
+        let inner_test = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Test { id: inner_id, subject: Box::new(arm_read), test: arm_test(&inner) } };
+        let outer_test = Expr { ty: bool_ty.clone(), span, kind: ExprKind::Test { id: outer_id, subject: Box::new(s), test: arm_test(&outer) } };
+        let bid = self.id();
+        let value = Expr {
+            ty: bool_ty.clone(),
+            span,
+            kind: ExprKind::Branch {
+                id: bid,
+                arms: vec![(outer_test, Block { stmts: vec![read_arm], value: Some(Box::new(inner_test)), span })],
+                otherwise: Some(Block { stmts: Vec::new(), value: Some(Box::new(Expr { ty: bool_ty, span, kind: ExprKind::Bool(false) })), span }),
+            },
+        };
+        if self.in_condition {
+            let name = match (binding, subject) {
+                (Some(b), _) => Some(b.name.clone()),
+                (None, AExpr::Ident(n)) => Some(n.name.clone()),
+                _ => None,
+            };
+            if let Some(name) = name {
+                let to_arm = self.narrow_in_arm(&name, place, from_ty, arm_ty.clone(), Justification::Test { test: outer_id });
+                let arm_local = match &to_arm {
+                    Stmt::Narrow { local, .. } => local.clone(),
+                    _ => unreachable!("narrow_in_arm makes a narrowing"),
+                };
+                self.pending_after_test.push(to_arm);
+                let mut last = None;
+                if let Some(t) = self.narrowed_ty_of_test(&arm_ty, &inner).filter(|t| !t.is_none_ty()) {
+                    let ty = match binding {
+                        Some(b) => self.ty_of(b.span).or_unknown(Some(t.clone())).unwrap_or(t),
+                        None => t,
+                    };
+                    let to_payload = self.narrow_in_arm(&name, Place { root: arm_local, steps: Vec::new() }, arm_ty, ty, Justification::Test { test: inner_id });
+                    if let Stmt::Narrow { id, .. } = &to_payload {
+                        last = Some(*id);
+                    }
+                    self.pending_after_test.push(to_payload);
+                }
+                // A binding names the payload the check picks, never the arm.
+                if let (Some(b), Some(id)) = (binding, last) {
+                    self.note_narrow_bind(id, b);
+                }
+            }
+        }
+        value
     }
 
     /// The subject of a test, read as stored (not through its narrowing).

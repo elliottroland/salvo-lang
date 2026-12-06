@@ -84,6 +84,8 @@ fn unknown_beside(u: Json | Str) [] -> Int {
 
 type IntOrStr = Int | Str
 
+type JsonOrStr = Json | Str
+
 //--- borrowed
 // [when-proj-subject] A borrowed union is a position, carved as its union;
 // each leaf reads its part borrowed.

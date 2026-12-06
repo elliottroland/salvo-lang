@@ -420,6 +420,10 @@ pub struct UnionTest {
     /// the subset `Verdict.Bad`), and the test is over that payload union: the IR reads
     /// the subject through its narrowing, so that the value tested is the payload.
     pub inner: bool,
+    /// [union-nominal] The test reaches through the one arm it picks, a named union
+    /// that holds what is tested (`c is UnexpectedEnd` on a `Code` with a
+    /// `ParseError` arm): once the arm is found, its payload is tested by this.
+    pub reach: Option<Box<UnionTest>>,
 }
 
 /// [is-narrowing] A **test** at one node (an `is`, a `when` branch
@@ -15621,14 +15625,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             let logical = logical.clone();
             let repr = self.repr_of(arg, &logical);
             let site = pairing_site(arg, self.note_site(arg.span(), CoerceSite::HandlerConstruction), CoerceSite::HandlerConstruction);
+            let widen_mark = self.out.errors.len();
             self.explicit_conversion(arg, &logical, &sp, false);
+            let widen_reported = self.out.errors.len() > widen_mark;
             self.maybe_coerce(arg.span(), &logical, &repr, &sp, site);
             // A constructor argument has to *fit* its parameter, exactly as a
             // call's argument does — a handler has no overload set, so nothing
             // else was reporting it and a claim the parameter demands
             // (`numbers: NE List<Double>`) was accepted from a value that does
             // not carry it. The argument is stored, so the position is owned.
-            if !logical.is_unknown() && !self.arg_fits_param(&logical, &sp, false) {
+            // [union-nominal] A set that converts to the parameter only by its arms was
+            // converted by a bare `::`, or reported as needing one.
+            let rebuilt = (is_bare_retype(arg) || widen_reported) && crate::types::converts_by_arms(logical.strip_quals(), sp.strip_quals());
+            if !logical.is_unknown() && !rebuilt && !self.arg_fits_param(&logical, &sp, false) {
                 let pname = value_params
                     .get(i)
                     .map(|p| p.name.name.clone())
@@ -27324,6 +27333,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(set) = self.written_subset(ty, arms, &lowered, depth) {
                     return set;
                 }
+                // [union-nominal] The body of a declared union keeps a named union
+                // among its arms as one arm; a set with a `None` stays flat (T3).
+                if self.unions.is_some_and(|u| u.is_body(ty)) && !lowered.iter().any(Ty::is_none_ty) {
+                    return Ty::union_of_arms(lowered);
+                }
                 self.mk_union(lowered)
             }
             ast::Type::Nullable { inner, .. } => {
@@ -28690,7 +28704,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             || unions.is_body(ty)
             || lowered.len() != written.len()
             || written.iter().any(|a| matches!(a, ast::Type::Spread { .. }))
-            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_union_like() || !plain_union_arm(a))
+            || lowered.iter().any(|a| a.is_none_ty() || a.is_unknown() || (a.is_union_like() && !matches!(a, Ty::Subset { .. })) || !plain_union_arm(a))
         {
             return None;
         }
@@ -28700,10 +28714,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             return None;
         }
         let (scope, module) = self.written_site(written);
-        // A named union as an arm waits for N5a; an actor's message face is no arm of a ceiling.
-        if lowered.iter().any(mentions_message)
-            || written.iter().any(|a| matches!(a, ast::Type::Named { base, .. } if base.name.name == known::MESSAGE_TYPE) || Self::arm_names_union(unions, scope, a))
-        {
+        // An actor's message face is no arm of a ceiling.
+        if lowered.iter().any(mentions_message) || written.iter().any(|a| matches!(a, ast::Type::Named { base, .. } if base.name.name == known::MESSAGE_TYPE)) {
             return None;
         }
         let refs: Vec<&ast::Type> = written.iter().collect();
@@ -28840,17 +28852,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::Named { base, .. } => base.args.is_empty() && !self.generics.contains(base.name.name.as_str()) && !names_type(&base.name.name, &self.named(base)),
             ast::Type::QualifiedGroup { base, .. } => self.arm_names_nothing(base),
             ast::Type::Marked { inner, .. } => self.arm_names_nothing(inner),
-            _ => false,
-        }
-    }
-
-    /// Whether the written arm is (a tag over, or a mark on) a name that is a
-    /// declared union in `scope`.
-    fn arm_names_union(unions: &crate::ceiling::UnionTable<'p>, scope: &ModuleScope<'p>, arm: &ast::Type) -> bool {
-        match arm {
-            ast::Type::Named { qualifiers, base } => qualifiers.is_empty() && scope.type_aliases.get(base.name.name.as_str()).is_some_and(|d| unions.declared(d).is_some()),
-            ast::Type::QualifiedGroup { base, .. } => Self::arm_names_union(unions, scope, base),
-            ast::Type::Marked { inner, .. } => Self::arm_names_union(unions, scope, inner),
             _ => false,
         }
     }
@@ -40206,7 +40207,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if args.is_empty() && name == lit.base() {
                 self.out.tests.insert(
                     self.key(*span),
-                    Test::Arms(UnionTest { size: 1, arms: vec![0], nullable: false, match_none: false, values: vec![(0, false, vec![lit.clone()])], set: false, inner: false }),
+                    Test::Arms(UnionTest { size: 1, arms: vec![0], nullable: false, match_none: false, values: vec![(0, false, vec![lit.clone()])], set: false, inner: false, reach: None }),
                 );
             } else {
                 self.error(*span, messages::type_literal_never_matches(&repr, &lit));
@@ -40233,12 +40234,20 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         // Narrowing math on the logical (possibly already narrowed) type.
         let narrow_subject = inner.as_ref().unwrap_or(&subj_ty);
-        let set_split = if pat.unresolved || is_predicate { None } else { self.split_set(narrow_subject, &pat, *span) };
+        // [union-nominal] A check no arm passes may reach into the one named-union arm
+        // that holds what it tests.
+        let reach = if pat.unresolved || is_predicate || inner.is_some() { Ok(None) } else { self.reach_through(narrow_subject, &repr, &pat, *span) };
+        let pat = CheckPat { unresolved: pat.unresolved || reach.is_err(), ..pat };
+        let reached = reach.ok().flatten();
+        let set_split = if pat.unresolved || is_predicate || reached.is_some() { None } else { self.split_set(narrow_subject, &pat, *span) };
         let (matched, remaining) = match narrow_subject.union_view() {
             // An unresolved check name was already reported: keep the
             // subject's type and narrow nothing, so nothing cascades
             // [name-resolve].
             _ if pat.unresolved => (subj_ty.clone(), None),
+            // [union-nominal] The arm's payload narrowed by the check; the other side
+            // keeps every arm, since the arm reached still holds the rest of its union.
+            _ if reached.is_some() => (reached.clone().unwrap_or(Ty::Never), Some(subj_ty.clone())),
             // [union-narrow] A set narrows to the subset of its ceiling the check
             // matches, the other side holding the rest.
             _ if set_split.is_some() => set_split.clone().unwrap_or((Ty::Never, None)),
@@ -40316,7 +40325,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-narrow] The IR binds no narrowed copy where the checker narrowed to a subset
         // of several arms: the subset is its ceiling's own runtime union.
         if let Some(Test::Arms(t)) = self.out.tests.get_mut(&self.key(*span)) {
-            t.set = matches!(matched, Ty::Subset { .. }) && inner.is_none();
+            match t.reach.as_mut() {
+                Some(r) => r.set = matches!(matched, Ty::Subset { .. }) && !matched.is_one_arm_subset(),
+                None => t.set = matches!(matched, Ty::Subset { .. }) && inner.is_none(),
+            }
         }
         // [union-unwrap] A test inside one arm's payload union leaves the value in that arm:
         // both sides keep its tags.
@@ -40379,6 +40391,50 @@ impl<'p, 'r> Checker<'p, 'r> {
             remaining,
             binding,
         }
+    }
+
+    /// [union-nominal] Where an `is` check on the set `subj` (stored as `repr`) reaches
+    /// through a named-union arm: no arm of `subj` passes it, and the arms of exactly
+    /// one arm that is a named union do. Records the test (the arm, then its payload)
+    /// and answers what the check narrows `subj` to: the subset of that union the check
+    /// picks. `Ok(None)` when it reaches nothing; `Err` when it reaches several arms,
+    /// which is reported.
+    fn reach_through(&mut self, subj: &Ty, repr: &Ty, pat: &CheckPat, span: Span) -> Result<Option<Ty>, ()> {
+        let Ty::Subset { ceiling, arms, .. } = subj else { return Ok(None) };
+        if pat.is_none || pat.exact.is_some() || !pat.quals.is_empty() || (pat.base.is_none() && pat.tags.is_empty()) {
+            return Ok(None);
+        }
+        let held: Vec<Ty> = arms.iter().map(|i| ceiling.arm_ty(i)).collect();
+        let refs: Vec<&Ty> = held.iter().collect();
+        if held.iter().any(|a| self.arm_matches_among(a, &refs, pat)) {
+            return Ok(None);
+        }
+        let hits: Vec<Ty> = held
+            .iter()
+            .filter(|a| match a {
+                Ty::Subset { ceiling: jc, arms: ja, .. } => {
+                    let inner: Vec<Ty> = ja.iter().map(|k| jc.arm_ty(k)).collect();
+                    let r: Vec<&Ty> = inner.iter().collect();
+                    inner.iter().any(|x| self.arm_matches_among(x, &r, pat))
+                }
+                _ => false,
+            })
+            .cloned()
+            .collect();
+        let arm = match hits.as_slice() {
+            [] => return Ok(None),
+            [one] => one.clone(),
+            several => {
+                let names: Vec<String> = several.iter().map(|a| format!("`{a}`")).collect();
+                self.error(span, messages::union_nominal_reach_ambiguous(&subj, &names.join(", ")));
+                return Err(());
+            }
+        };
+        let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![arm.clone()]), roots: Vec::new() };
+        let (Some(outer), Some(inner)) = (self.union_test_for(strip_proj_union(repr), &whole), self.union_test_for(&arm, pat)) else { return Ok(None) };
+        let matched = self.split_set(&arm, pat, span).map(|(m, _)| m).unwrap_or(arm);
+        self.out.tests.insert(self.key(span), Test::Arms(UnionTest { reach: Some(Box::new(inner)), ..outer }));
+        Ok(Some(matched))
     }
 
     /// [union-narrow] The subsets an `is` check splits the set `subj` into: the arms the check
@@ -40695,6 +40751,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 values: Vec::new(),
                 set: false,
                 inner: false,
+                reach: None,
             });
         }
         // [type-literal] [is-union] `v is "json"` on a `Str?` (or any union
@@ -40704,7 +40761,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let (Some(Ty::Lit(lit)), true) = (&pat.base, pat.quals.is_empty()) {
             let at = value_arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && name == lit.base()));
             if let Some(i) = at {
-                return Some(UnionTest { size, arms: vec![i], nullable, match_none: false, values: vec![(i, false, vec![lit.clone()])], set: false, inner: false });
+                return Some(UnionTest { size, arms: vec![i], nullable, match_none: false, values: vec![(i, false, vec![lit.clone()])], set: false, inner: false, reach: None });
             }
         }
         let arms: Vec<usize> = value_arms
@@ -40721,6 +40778,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             values: Vec::new(),
             set: false,
             inner: false,
+            reach: None,
         })
     }
 
@@ -40734,7 +40792,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let size = crate::literal::runtime_size(repr);
         let nullable = repr.has_none_arm();
         if pat.is_none {
-            return Some(UnionTest { size, arms: Vec::new(), nullable, match_none: true, values: Vec::new(), set: false, inner: false });
+            return Some(UnionTest { size, arms: Vec::new(), nullable, match_none: true, values: Vec::new(), set: false, inner: false, reach: None });
         }
         let runtime_of = |i: usize| crate::literal::runtime_arm(repr, i).unwrap_or(0);
         let matched: Vec<usize> =
@@ -40763,7 +40821,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 values.push((r, true, missed));
             }
         }
-        Some(UnionTest { size, arms, nullable, match_none: false, values, set: false, inner: false })
+        Some(UnionTest { size, arms, nullable, match_none: false, values, set: false, inner: false, reach: None })
     }
 
     // ================= if / when =================
@@ -41893,7 +41951,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // the union by what it is now, the `NonEmpty Str` arm of
             // `NonEmpty Str | Str`.
             logical.clone()
-        } else if repr.is_wrapper_union() && !logical.is_union_like() {
+        } else if repr.is_wrapper_union() && (!logical.is_union_like() || logical.is_one_arm_subset()) {
+            // [union-nominal] A one-arm subset is its payload, a named union's too.
             logical.clone()
         } else if repr.has_none_arm()
             && repr.is_union_like()
@@ -41959,6 +42018,25 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A one-arm subset is its payload, which the ceiling's union wraps.
             if matches!((&effective, expected), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b) && !effective.is_one_arm_subset() {
                 return;
+            }
+            // [union-nominal] A value of a named union that is an arm of the expected union
+            // enters that arm whole: it is wrapped, never spread into the union's arms. A
+            // subset of it is the same value.
+            if let (Ty::Subset { ceiling: c, .. }, false) = (&effective, effective.is_one_arm_subset()) {
+                if let Some(i) = expected.value_arms().iter().position(|a| matches!(a, Ty::Subset { ceiling: d, .. } if d == c)) {
+                    self.out.converts.insert(self.key(span), Convert::one(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) }));
+                    return;
+                }
+            }
+            // A one-arm subset whose arm is a named union (`Key.Json`) is a value of that
+            // union, which enters the arm of it.
+            if let Ty::Subset { ceiling, arms, .. } = &effective {
+                if let Some(Ty::Subset { ceiling: c, .. }) = arms.iter().next().filter(|_| arms.len() == 1).map(|i| ceiling.arm_ty(i)) {
+                    if let Some(i) = expected.value_arms().iter().position(|a| matches!(a, Ty::Subset { ceiling: d, .. } if *d == c)) {
+                        self.out.converts.insert(self.key(span), Convert::one(ConvertStep::WrapUnion { target: expected.clone(), arm: ceiling_arm(expected, i) }));
+                        return;
+                    }
+                }
             }
             if let Ty::Union(_) = effective.union_view() {
                 // [union-ceiling] Equal arms are one representation only where both are
@@ -42038,6 +42116,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // tag, its payload converted to the arm's payload first.
                     let mut steps: Vec<ConvertStep> = match (&effective, arms[matches[0]]) {
                         (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) if ta == tb => self.payload_steps(span, pa, pb, site),
+                        // [union-nominal] A value of an arm of a named union that is itself an arm
+                        // enters that union first (`Num` into `Json` into `Key`).
+                        (_, inner @ Ty::Subset { .. }) if effective != *inner => {
+                            let key = self.key(span);
+                            let before = self.out.converts.remove(&key);
+                            self.coerce_repr(span, &effective, &effective, inner, site);
+                            let steps = self.out.converts.remove(&key).map(|c| c.steps).unwrap_or_default();
+                            if let Some(b) = before {
+                                self.out.converts.insert(key, b);
+                            }
+                            steps
+                        }
                         _ => crate::types::nested_group_arm(&effective, arms[matches[0]])
                             .map(|(target, arm)| ConvertStep::WrapUnion { arm: ceiling_arm(&target, arm), target })
                             .into_iter()
@@ -42284,6 +42374,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                     return None;
                 }
                 most_specific_arm(&ta, &cands).map_err(|()| cands)
+            };
+            // [union-nominal] An arm of a named union that is itself an arm of the target
+            // enters it wrapped in that union, which a backend builds from the shapes.
+            let pick = match pick {
+                Ok(j) if key(ta[j]).is_set() && key(ta[j]) != key(f) => {
+                    // Only an arm of that union itself, which a backend wraps once: one that
+                    // enters it by a tag dropped or through another union inside it has no
+                    // conversion yet.
+                    // An arm that erases as another arm of that union does (`A Int | B Int`) is
+                    // told apart by nothing a backend can read once flat.
+                    let inner = key(ta[j]).value_arms().into_iter().cloned().collect::<Vec<Ty>>();
+                    let alike = |a: &Ty| !a.is_unit_tag() && !f.is_unit_tag() && a.untag() == f.untag();
+                    if !inner.iter().any(|a| key(a) == key(f)) || inner.iter().filter(|a| alike(a)).count() > 1 {
+                        self.error(span, messages::union_nominal_nested_rewrap(f, ta[j], to));
+                        return None;
+                    }
+                    map.push(None);
+                    used[j] = true;
+                    continue;
+                }
+                other => other,
             };
             match pick {
                 // [union-tag-payload] A re-wrap moves each arm's value as it is: a
@@ -43615,7 +43726,12 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         // qualified argument (`Ok Str`) could never match a union's
         // qualified arm (`Ok Str | Err Str`) [type-union].
         (Ty::Union(parms), _) => match arg.union_view() {
-            Ty::Union(aarms) => unify_union_arms(parms, aarms, subst),
+            // [union-nominal] A named union among the argument's arms meets a flat
+            // union spelled out.
+            Ty::Union(aarms) => {
+                unify_union_arms(parms, aarms, subst)
+                    || (aarms.iter().any(Ty::is_set) && unify_union_arms(parms, &arg.spelled_arms(), subst))
+            }
             // [when-proj-subject] A borrowed union meets a union pattern arm
             // by arm, each borrowed (`(A | B) in _ <: (A in _) | (B in _)`).
             Ty::Qualified { quals, base } if (**base).is_union_like() && quals.iter().all(|q| q.name == "proj") => {
@@ -44093,6 +44209,8 @@ enum Widening {
     AddNone,
     /// Arms merged, none added (`Ok Int | Err Int | Str` into `Int | Str`).
     Narrow,
+    /// [union-nominal] A set of one named union rebuilt as another, arm by arm.
+    Rebuild,
 }
 
 impl Widening {
@@ -44101,6 +44219,7 @@ impl Widening {
             Widening::Widen => "widened to",
             Widening::AddNone => "given a `None` arm, as",
             Widening::Narrow => "narrowed to",
+            Widening::Rebuild => "rebuilt as",
         }
     }
 }
@@ -44125,12 +44244,21 @@ fn arm_entries(arg: &Ty, param: &Ty) -> Option<(Vec<Ty>, Vec<usize>)> {
         }
         return arm_entries(arg.untag(), param);
     }
-    let from = runtime_union_arms(arg)?;
     let to = match (crate::literal::collapse_ty(&param.strip_quals().union_view().clone())).into_union_view() {
         Ty::Union(arms) => arms,
         _ => return None,
     };
-    if to.contains(arg) || to.contains(&crate::literal::collapse_ty(arg)) || !is_subtype(arg, param) {
+    // [union-nominal] A one-arm subset whose arm is a named union is one value of that
+    // union: it enters the target's arm of it, as a value that is no union is lifted.
+    if let Ty::Subset { ceiling, arms, .. } = arg.strip_quals() {
+        if let Some(arm @ Ty::Subset { .. }) = arms.iter().next().filter(|_| arms.len() == 1).map(|i| ceiling.arm_ty(i)) {
+            if to.iter().any(|t| matches!((t, &arm), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b)) {
+                return None;
+            }
+        }
+    }
+    let from = runtime_union_arms(arg)?;
+    if to.contains(arg) || to.contains(&crate::literal::collapse_ty(arg)) || !crate::types::converts_by_arms(arg, param) {
         return None;
     }
     let entered = |arm: &Ty| -> Option<usize> {
@@ -44215,9 +44343,25 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
     for &at in &entries {
         hits[at] += 1;
     }
-    let merged = hits.iter().any(|&n| n > 1);
+    // [union-nominal] The arms of a named union that is one arm of the target (a flat
+    // `Key?` read back as a `Key`) nest into it again, each into its own arm of that
+    // union: no arms merge. Anything else entering it (a tag dropped, two arms into one)
+    // is a narrowing.
+    let from = runtime_union_arms(arg).unwrap_or_default();
+    let nests = |at: usize| {
+        let inner = to[at].value_arms();
+        let entering: Vec<&Ty> = entries.iter().zip(&from).filter(|(e, _)| **e == at).map(|(_, f)| f).collect();
+        // A deeper or tag-dropping entry is refused where the value is rewrapped
+        // (`union-nominal:nested-rewrap`), so it is not reported a second time here.
+        let into = |f: &Ty| inner.contains(&f) || is_subtype(f, &to[at]);
+        to[at].is_set() && entering.iter().all(|f| into(f)) && entering.iter().enumerate().all(|(i, f)| !entering[..i].contains(f))
+    };
+    let merged = hits.iter().enumerate().any(|(at, &n)| n > 1 && !nests(at));
     let added: Vec<&Ty> = to.iter().zip(&hits).filter(|(_, n)| **n == 0).map(|(t, _)| t).collect();
+    // [union-nominal] Into another named union it fits only by its arms: a rebuild.
+    let across = matches!((arg.strip_quals(), param.strip_quals()), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a.key != b.key) && !is_subtype(arg, param);
     match (merged, added.as_slice()) {
+        (false, []) if across => Some(Widening::Rebuild),
         (false, []) => None,
         (true, []) => Some(Widening::Narrow),
         (false, [only]) if only.is_none_ty() => Some(Widening::AddNone),
@@ -47778,7 +47922,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// subject converts to.
     fn arg_fit_or_converts(e: &Expr, arg: &Ty, param: &Ty) -> ArgFit {
         if is_bare_retype(e) && !arg.is_unknown() && !param.is_unknown() {
-            return if is_subtype(arg.strip_quals(), param.strip_quals()) { ArgFit::Whole } else { ArgFit::No };
+            return if crate::types::converts_by_arms(arg.strip_quals(), param.strip_quals()) { ArgFit::Whole } else { ArgFit::No };
         }
         Self::arg_fit_fn_value(arg, param)
     }
@@ -48667,7 +48811,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // whose every arm fits it collapses at the pairing.
                         || (args.get(i).is_some_and(|e| is_bare_retype(e))
                             && !crate::types::mentions_var(p)
-                            && is_subtype(a.strip_quals(), p.strip_quals()))
+                            && crate::types::converts_by_arms(a.strip_quals(), p.strip_quals()))
                 }
             });
             // What the occurrences other than the bare projections bound.
@@ -48758,7 +48902,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let at_place = at_places.get(i).cloned().flatten().filter(|_| sp.is_proj());
                 let kept = kept || at_place.is_some();
                 let lent_written = || args.get(i).is_some_and(|a| over::lambda_like(a)).then(|| lambda_lent_written(p, &arg_tys[i], &subst)).flatten().is_some_and(|lw| self.arg_fits_param(&lw, &sp, kept));
-                let fits = lambda_place || at_place.as_ref().is_some_and(|at| self.arg_fits_param(at, &sp, kept)) || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits() || lent_written();
+                // [union-nominal] A bare `::` rebuilds a set as another named union, arm by arm.
+                let rebuilt = args.get(i).is_some_and(|e| is_bare_retype(e)) && crate::types::converts_by_arms(arg_tys[i].strip_quals(), sp.strip_quals());
+                let fits = lambda_place || rebuilt || at_place.as_ref().is_some_and(|at| self.arg_fits_param(at, &sp, kept)) || self.arg_fits_param(&arg_tys[i], &sp, kept) || handle_fits_effect_var(p, &arg_tys[i], &sp, &decl.effect_generics) || lent_fits() || lent_written();
                 if !fits {
                     // Remember when *only* the projection stood in the way,
                     // for the diagnostic below.

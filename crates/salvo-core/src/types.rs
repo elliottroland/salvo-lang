@@ -1133,6 +1133,18 @@ impl Ty {
     /// claim spelled `Idx(str) Int` and `Idx(a.str) Int` about one value is
     /// one arm.
     pub fn union_of(arms: Vec<Ty>) -> Ty {
+        Ty::union_of_in(arms, false)
+    }
+
+    /// [union-nominal] The arms of a named union as one union: a subset arm
+    /// (a named union used as an arm of another) stays the one arm it is, where
+    /// [`Ty::union_of`] reads it as the arms it holds. A declaration's body and
+    /// a ceiling's view are built so.
+    pub fn union_of_arms(arms: Vec<Ty>) -> Ty {
+        Ty::union_of_in(arms, true)
+    }
+
+    fn union_of_in(arms: Vec<Ty>, keep_named: bool) -> Ty {
         let mut flat: Vec<Ty> = Vec::new();
         let push = |ty: Ty, flat: &mut Vec<Ty>| {
             if ty == Ty::Never {
@@ -1164,14 +1176,14 @@ impl Ty {
             match arm {
                 // [union-model] A subset or a free union joins as the arms it
                 // holds: a set with `None` in it is a legacy union.
-                Ty::Subset { .. } | Ty::Free { .. } => match arm.union_view() {
-                    Ty::Union(inner) => {
-                        for a in inner {
-                            push(a.clone(), &mut flat);
-                        }
+                Ty::Subset { .. } if keep_named => push(arm, &mut flat),
+                // [union-nominal] Spelled out wholly, a named union among its arms too: a
+                // join, or a set with `None` in it, is a flat legacy union (T3).
+                Ty::Subset { .. } | Ty::Free { .. } => {
+                    for a in arm.spelled_arms() {
+                        push(a, &mut flat);
                     }
-                    one => push(one.clone(), &mut flat),
-                },
+                }
                 Ty::Union(inner) => {
                     for a in inner {
                         push(a, &mut flat);
@@ -1186,6 +1198,21 @@ impl Ty {
             1 => flat.pop().unwrap(),
             _ => Ty::Union(flat),
         }
+    }
+
+    /// [union-nominal] The arms of this type with every named union among them spelled
+    /// out, at any depth: what a flat legacy union of it holds (`Key = Json | Str` is
+    /// `Num | Txt | Str`). A type that is no union is its one arm.
+    pub fn spelled_arms(&self) -> Vec<Ty> {
+        fn spell(t: &Ty, out: &mut Vec<Ty>) {
+            match t.union_view() {
+                Ty::Union(inner) => inner.iter().for_each(|a| if a.is_set() { spell(a, out) } else { out.push(a.clone()) }),
+                one => out.push(one.clone()),
+            }
+        }
+        let mut out = Vec::new();
+        spell(self, &mut out);
+        out
     }
 
     /// [union-model] A named union (or a subset of one) over `ceiling`
@@ -1221,7 +1248,11 @@ impl Ty {
     /// as a union too.
     pub fn union_view(&self) -> &Ty {
         match self {
-            Ty::Subset { ceiling, arms, view } => view.get_or_init(|| Ty::union_of(arms.iter().map(|i| ceiling.arm_ty(i)).collect())),
+            Ty::Subset { ceiling, arms, view } => view.get_or_init(|| match Ty::union_of_arms(arms.iter().map(|i| ceiling.arm_ty(i)).collect()) {
+                // [union-nominal] A one-arm set holding a named union reads as that union's arms.
+                one @ Ty::Subset { .. } => one.union_view().clone(),
+                other => other,
+            }),
             Ty::Free { members, view } => view.get_or_init(|| Ty::union_of(members.clone())),
             other => other,
         }
@@ -1319,7 +1350,7 @@ impl Ty {
             // [union-unwrap] A one-arm subset is its arm's payload at run time:
             // it has no wrapper of the ceiling's union to read it out of.
             Ty::Subset { arms, .. } if arms.len() == 1 => std::borrow::Cow::Borrowed(self.union_view()),
-            Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect())),
+            Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of_arms((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect())),
             other => std::borrow::Cow::Borrowed(other.union_view()),
         }
     }
@@ -1358,6 +1389,8 @@ impl Ty {
             Ty::Tagged { tag, .. } => Some(tag),
             Ty::Named { name, .. } => Some(crate::typekey::plain(name).rsplit('.').next().unwrap_or(name)),
             Ty::Qualified { base, .. } => base.arm_tag(),
+            // [union-nominal] A named union used as an arm is tagged with its name.
+            Ty::Subset { ceiling, .. } => Some(crate::typekey::plain(&ceiling.key).rsplit('.').next().unwrap_or(&ceiling.key)),
             _ => None,
         }
     }
@@ -2523,6 +2556,13 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
     fn all(a: &[Ty], b: &[Ty]) -> bool {
         a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_but_spelling(x, y))
     }
+    // [union-nominal] Two named unions are one only when they are one union: never by
+    // their arms.
+    match (a, b) {
+        (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) => return ca.key == cb.key && xa == xb && all(&ca.args, &cb.args),
+        (s @ Ty::Subset { .. }, _) | (_, s @ Ty::Subset { .. }) if !s.is_one_arm_subset() => return false,
+        _ => {}
+    }
     match (a.union_view(), b.union_view()) {
         (Ty::ValueRef { roots: ra, at: aa, .. }, Ty::ValueRef { roots: rb, at: ab, .. }) if !ra.is_empty() && !rb.is_empty() => {
             same_identity(ra, aa, rb, ab)
@@ -2610,12 +2650,29 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
 /// rootless projection (an open type's) is fitted by any links and fits
 /// none, but in an invariant position takes the roots it meets
 /// ([`links_same`]).
+/// [union-nominal] Whether a value of `a` converts to `b` arm by arm, as a written `::`
+/// asks: it fits, or it is a union each of whose arms fits `b` (a set of one named
+/// union into another, rebuilt by its arms' types).
+pub fn converts_by_arms(a: &Ty, b: &Ty) -> bool {
+    is_subtype(a, b) || (a.is_union_like() && a.value_arms().iter().all(|x| is_subtype(x, b)) && (!a.has_none_arm() || b.has_none_arm()))
+}
+
 pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     if a.is_unknown() || b.is_unknown() {
         return true;
     }
     if a == b {
         return links_fit(a, b);
+    }
+    // [union-nominal] Two named unions are two types whatever their arms: a set fits a set of
+    // another union only as a value of one of its arms, or as the payload a one-arm set is.
+    if let (Ty::Subset { ceiling: ca, arms: held, .. }, Ty::Subset { ceiling: cb, arms: want, .. }) = (a, b) {
+        if ca.key != cb.key {
+            if let Some(i) = held.iter().next().filter(|_| held.len() == 1) {
+                return is_subtype(&ca.arm_ty(i), b);
+            }
+            return want.iter().any(|i| is_subtype(a, &cb.arm_ty(i)));
+        }
     }
     match (a.union_view(), b.union_view()) {
         (Ty::Never, _) => true,
@@ -3820,7 +3877,12 @@ impl fmt::Display for Ty {
                     if i > 0 {
                         write!(f, " | ")?;
                     }
-                    write!(f, "{arm}")?;
+                    // [union-nominal] A named union that is one arm, erased, keeps its bracket.
+                    if arm.is_union_like() && !arm.is_set() {
+                        write!(f, "({arm})")?;
+                    } else {
+                        write!(f, "{arm}")?;
+                    }
                 }
                 Ok(())
             }

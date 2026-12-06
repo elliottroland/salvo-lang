@@ -900,6 +900,7 @@ impl HoverRecorder<'_> {
                             ),
                             p @ ("first" | "last") => self.push_doc(*span, &format!("{}.{p}: Bool", b.name), "Whether this copy is for the first/last element.", elem, p),
                             "index" => self.push_doc(*span, &format!("{}.index: Int", b.name), "The position, from zero.", elem, "index"),
+                            "tag" if elem == known::COMPTIME_ARM => self.push_doc(*span, &format!("{}.tag: Str", b.name), "The arm's tag in its union.", elem, "tag"),
                             "type_hash" if elem == known::COMPTIME_ARM => self.push_doc(
                                 *span,
                                 &format!("{}.type_hash: Long", b.name),
@@ -1160,6 +1161,7 @@ impl HoverRecorder<'_> {
                             "name" if named => ("Str", "The declared name, as a literal in each copy."),
                             "index" => ("Int", "The position, from zero."),
                             "type_hash" if owner == known::COMPTIME_ARM => ("Long", "A constant of the arm's type, the same wherever that type is an arm."),
+                            "tag" if owner == known::COMPTIME_ARM => ("Str", "The arm's tag in its union."),
                             "first" => ("Bool", "Whether this copy is for the first element."),
                             "value" if named => (known::COMPTIME_VALUE, "The literal member itself, as a literal in each copy [comptime-literals]."),
                             "last" => ("Bool", "Whether this copy is for the last element."),
@@ -2493,22 +2495,26 @@ impl<'a> World<'a> {
     /// arm once, where it is first spelled.
     fn flat_arms(&self, ty: &Type) -> Vec<Type> {
         let mut out: Vec<Type> = Vec::new();
-        self.push_flat_arms(ty, 0, &mut out);
+        self.push_flat_arms(ty, 0, false, &mut out);
         out
     }
 
-    fn push_flat_arms(&self, ty: &Type, depth: u32, out: &mut Vec<Type>) {
+    /// `in_set`: `ty` is an arm of a union written with `|`, where a named
+    /// union is one arm [union-nominal]; at the top and under `?` it is
+    /// spelled out (a set with `None` stays flat).
+    fn push_flat_arms(&self, ty: &Type, depth: u32, in_set: bool, out: &mut Vec<Type>) {
         match ty {
             Type::Union { arms, .. } => {
+                let keep = !arms.iter().any(Self::is_none_arm);
                 for a in arms {
-                    self.push_flat_arms(a, depth, out);
+                    self.push_flat_arms(a, depth, keep, out);
                 }
             }
             Type::Nullable { inner, span } => {
-                self.push_flat_arms(inner, depth, out);
-                self.push_flat_arms(&Self::simple_named("None", *span), depth, out);
+                self.push_flat_arms(inner, depth, false, out);
+                self.push_flat_arms(&Self::simple_named("None", *span), depth, false, out);
             }
-            Type::QualifiedGroup { base, .. } => self.push_flat_arms(base, depth, out),
+            Type::QualifiedGroup { base, .. } => self.push_flat_arms(base, depth, in_set, out),
             Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && depth < 8 => {
                 let alias = self
                     .type_named(base.name.name.as_str(), base.name.span)
@@ -2516,12 +2522,26 @@ impl<'a> World<'a> {
                     .and_then(|t| t.alias.as_ref())
                     .filter(|a| matches!(a, Type::Union { .. } | Type::Nullable { .. }));
                 match alias {
-                    Some(alias) => self.push_flat_arms(alias, depth + 1, out),
+                    Some(alias) if in_set && Self::is_nominal_body(alias) => self.push_arm_once(ty, out),
+                    Some(alias) => self.push_flat_arms(alias, depth + 1, false, out),
                     None => self.push_arm_once(ty, out),
                 }
             }
             other => self.push_arm_once(other, out),
         }
+    }
+
+    fn is_none_arm(arm: &Type) -> bool {
+        matches!(arm, Type::Nullable { .. }) || matches!(arm, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == "None")
+    }
+
+    /// [union-nominal] Whether a union's body declares a union that is a type of its own,
+    /// one arm wherever it is an arm: one with no `None` arm (that one stays the flat
+    /// structural union until optionals are named) and no literal arm (a literal union
+    /// has no ceiling yet).
+    fn is_nominal_body(body: &Type) -> bool {
+        let literal = |a: &Type| matches!(a, Type::Literal { .. } | Type::QualifiedLiteral { .. });
+        matches!(body, Type::Union { arms, .. } if !arms.iter().any(|a| Self::is_none_arm(a) || literal(a)))
     }
 
     /// Each arm once: a bare name by the declaration it names where it is
@@ -2534,6 +2554,26 @@ impl<'a> World<'a> {
         let key = self.arm_identity(arm);
         if !out.iter().any(|a| self.arm_identity(a) == key) {
             out.push(arm.clone());
+        }
+    }
+
+    /// [union-nominal] An arm's tag: the tag written before it, else the name of
+    /// its outermost named type (a named union's own name), as a union's
+    /// declaration derives it.
+    fn arm_tag(&self, arm: &Type) -> String {
+        let last = |n: &str| n.rsplit('.').next().unwrap_or(n).to_string();
+        match arm {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. }
+                if qualifiers.first().is_some_and(|q| self.qual_named(&q.name.name, q.name.span).is_none() && !matches!(q.name.name.as_str(), "Mut" | "proj" | "ref" | "once")) =>
+            {
+                last(&qualifiers[0].name.name)
+            }
+            Type::QualifiedGroup { base, .. } => self.arm_tag(base),
+            Type::Named { base, .. } => last(&base.name.name),
+            Type::Nullable { .. } => "Option".to_string(),
+            Type::Array { .. } => "Array".to_string(),
+            Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
+            other => self.normalized(other),
         }
     }
 
@@ -2552,8 +2592,12 @@ impl<'a> World<'a> {
                     return format!("{module}.{}", s.name.name);
                 }
                 if let Some((module, t)) = self.type_decl(name, at) {
+                    // [union-nominal] A named union is its own type, apart from another of the
+                    // same arms.
                     if let (Some(alias), false, true) = (&t.alias, t.intrinsic, depth < 8) {
-                        return self.arm_identity_at(alias, depth + 1);
+                        if !Self::is_nominal_body(alias) {
+                            return self.arm_identity_at(alias, depth + 1);
+                        }
                     }
                     return format!("{module}.{}", t.name.name);
                 }
@@ -4691,6 +4735,8 @@ impl<'w> Expander<'w> {
                 "index" => CVal::Int(b.index as i64),
                 // [comptime-union-identity] An arm's type, as a hash.
                 "type_hash" if b.is_arm => CVal::Long(arm_type_hash(&self.world.arm_identity(&b.ty))),
+                // [union-nominal] The tag of the arm in its union.
+                "tag" if b.is_arm => CVal::Str(self.world.arm_tag(&b.ty)),
                 "first" => CVal::Bool(b.first),
                 "last" => CVal::Bool(b.last),
                 "type" => CVal::Type { label: format!("{}.type", b.name), ty: b.ty.clone(), root: None },
@@ -6006,6 +6052,7 @@ impl MutVisitor for Expander<'_> {
                         "first" => *expr = Expr::Bool { value: bd.first, span },
                         // [comptime-union-identity] A constant of the arm's
                         // type: alike for one arm however its union is spelled.
+                        "tag" if bd.is_arm => *expr = self.str_lit(&self.world.arm_tag(&bd.ty), span),
                         "type_hash" if bd.is_arm => {
                             *expr = Expr::Int {
                                 value: arm_type_hash(&self.world.arm_identity(&bd.ty)),

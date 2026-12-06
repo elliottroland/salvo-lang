@@ -53,6 +53,8 @@ fn diagonal(a: Json | Str, b: Json | Str) [] -> Int {
 
 type IntOrStr = Int | Str
 
+type JsonOrStr = Json | Str
+
 //--- dead_alternative_and_else
 type U = Int | Str
 

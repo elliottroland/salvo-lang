@@ -247,10 +247,9 @@ hashing](Comparison-and-Hashing.md#declaring-them-on-your-own-type)). A function
 is a separate overload: above, a `Circle` passed to `to_str` would still reach `Circle`'s own `to_str`
 if it had one, and a `Shape` reaches the union's.
 
-An operator in the body (`to_str` above, `eq`, `cmp`, …) follows the same rule as any operator on a
-union: it is allowed because `Circle` and `Square` are declared in this file
-([Writing an operator for a union](#writing-an-operator-for-a-union)). A name does not make the
-union the home of its own operators.
+An operator in the body (`to_str` above, `eq`, `cmp`, …) is the union's own: a named union is
+declared in its file, so that file may declare its operators, whatever files its arms come from
+([Writing an operator for a union](#writing-an-operator-for-a-union)).
 
 The body holds functions and [refinements](Qualifiers.md#where-refinements-live) only, since a union's
 data is in its arms. Only a union has one: an alias that names one type (`type Id = Int`) is another
@@ -260,8 +259,9 @@ A declared union is a type of its own, and its **whole ceiling** is what its nam
 takes a `Shape`, and a value of one arm enters it (`f(circle)`). The ceiling never narrows without a
 test: a `Shape` does not fit a set of fewer of its arms until an `is` or a `when` has said which arm
 it holds. `Circle | Square` written out is `Shape` itself, since `Shape` is the union that holds those
-arms. **A type of its own is a struct**: when a union needs an identity beyond
-its name (equality or text that its arms' functions should not decide), wrap it, `struct Shape { value: Circle | Square }`.
+arms. **Two named unions with the same arms are two types**: with `type Key = Json | Str` and `type
+Plain = Json | Str`, a `Plain` is not a `Key`, and each has its own functions. Converting one into the
+other is written, `key(p ::)`, and rebuilds the value arm by arm.
 
 ### Written sets
 
@@ -304,7 +304,7 @@ fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
 
 A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
 carry yet: a `None` arm (`Int?`), a `Mut` or claim-only arm (`Mut A | Mut B`, `NonEmpty Str | Str`), a literal,
-a type variable, a projection, a named union as an arm, or a provenance qualifier (`Ok`, `Err`, `Thrown`).
+a type variable, a projection, or a provenance qualifier (`Ok`, `Err`, `Thrown`).
 
 A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
 `Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a subset is refused too
@@ -312,12 +312,47 @@ A subset is not yet allowed where a value crosses a wire or the host boundary (a
 
 ### A named union inside another
 
-Inside another union, a named union's arms are spelled out: `Json?` is `Json`'s arms and `None`, and
-`code is Kms` on a `Code` tests for any of `Kms`'s arms. A function over the named union is still
-reached from the wider one, because each of its arms fits it: with `show(j: Json)` and `show(s: Str)`,
-`show(u) over *` on a `Json | Str` runs `show(Json)` for every `Json` arm and `show(Str)` for the `Str` arm
-([Calling a function with a union](#calling-a-function-with-a-union)), as `when u { is Json { show(u) }
-is Str { show(u) } }` would.
+A named union used as an arm of another is **one arm**: `type Code = ParseError | Timeout` has two arms,
+and a `ParseError` passed where a `Code` is wanted is wrapped in the `ParseError` arm, not spread into
+`Code`. A `when` over a `Code` names that arm, and inside it the value is a `ParseError`:
+
+```salvo
+struct Timeout { after: Int }
+type ParseError = UnexpectedEnd | InvalidValue Str
+type Code = ParseError | Timeout
+
+fn parse(p: ParseError) -> Str {
+    return when p {
+        is UnexpectedEnd { "end" }
+        is InvalidValue { "invalid ${p}" }
+    }
+}
+
+fn describe(c: Code) -> Str {
+    if c is UnexpectedEnd {                       // reaches into the `ParseError` arm
+        return "the input ended"
+    }
+    return when c {
+        is ParseError { parse(c) }               // the `ParseError` arm, a `ParseError` here
+        is Timeout { "timed out after ${c.after}" }
+    }
+}
+```
+
+The inner union's tags and arms are **reachable** through it where no other arm has them: `c is
+UnexpectedEnd` tests the `ParseError` arm and then its payload, and narrows `c` to that tag. When two
+arms hold what a check tests (`Boom` in both `A` and `B` of `A | B`), it is an error: test the arm
+first. A `when` does not reach through: its arms are the outer union's.
+
+A value of an arm of the inner union lifts through both: `let c: Code = UnexpectedEnd` is `UnexpectedEnd`
+in `ParseError`, in `Code`. A function over the named union is reached from the wider one as a value
+of that arm: with `show(j: Json)` and `show(s: Str)`, `show(u) over *` on a `Key = Json | Str` runs
+`show(Json)` for the `Json` arm and `show(Str)` for the `Str` arm ([Calling a function with a
+union](#calling-a-function-with-a-union)).
+
+**An optional is still flat.** Until optionals are a union of their own, `Key?` is the arms of `Json`
+spelled out, `Str` and `None`, and a value read back from it as a `Key` is wrapped into the `Json` arm
+again; nothing needs writing for either direction.
 
 ### Tags and `?` arms in a declaration *(new, declarations only)*
 
@@ -572,6 +607,8 @@ fn show(s: Str) -> Str { return "str" }
 fn print_it(u: Json | Str) [Console] {
     println(show(u) over *)   // "json" or "str", by the arm
 }
+
+type JsonOrStr = Json | Str
 ```
 
 Add `fn show<T>(x: T) -> Str { return "generic" }` anywhere in scope, and a plain `show(u)` is no longer
@@ -923,10 +960,10 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   union written out alike. So `cmp`, which orders values of different arms by their position, orders
   `Manual | Imported` with `Manual` first. A stamped declaration that spells one union twice (`a`, `b`,
   a return type) must spell it the same way, arms in the same order, or the error names both spellings.
-- **A stamp flattens**: a named union inside the one stamped at is spelled out in its own order, so
-  `Json | Str` stamps as `Num | Txt | Nul | Str`, and each of those arms compares with its own `eq`.
-  `Json`'s `eq` is not called; where you want it to decide for the `Json` arms, write the
-  function with `over Json | *` instead.
+- **A named union inside the one stamped at is one arm**: `Json | Str` stamps as `Json | Str`, so the
+  `Json` arm compares with `Json`'s own `eq` (which `Json` must have). An optional, `Json?`, is spelled
+  out: `Num | Txt | Nul | None`. In the template, `arm.tag` is the arm's tag, the name of its type
+  where none is written.
 - **`eq` and `hash` identify an arm by its type, not its position**, so `Str | Int` and `Int | Str`
   compare and hash alike (hash values are unspecified, so this changes nothing a program may rely on).
   Where arms overlap (`"a" | Str`), a value is taken by the first arm spelled that holds it, so there
@@ -981,9 +1018,13 @@ incompatible; std's other provenance qualifiers are compatible with each other.
 
 An operator is declared once per shape ([Comparison and
 hashing](Comparison-and-Hashing.md#one-per-type-where-an-operator-is-declared)), in the file that
-declares the type. A union is declared nowhere as a whole, so the rule is per arm: **an operator (`eq`,
-`cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`, `neg`, `to_str`, `iter`, `next`) may be declared
-on a union in a file only if every arm is defined in that file.** An arm is defined in a file when its
+declares the type. **A named union is declared in its file**, so its operators belong there, whatever
+its arms are: `type StrOrInt = Str | Int : Eq<self> by auto` gives `StrOrInt` an `eq` of its own, and
+no other union of `Str` and `Int`. A union written out (and a named union with a `None`, claim or
+type-variable arm, which is still read as its arms) is declared nowhere as a whole, so the rule there is
+per arm: **an operator (`eq`, `cmp`, `plus`, `minus`, `times`, `divide`, `rem`, `pow`, `neg`, `to_str`,
+`iter`, `next`) may be declared on such a union in a file only if every arm is defined in that file**;
+qualifying one arm with a named union (`StrOrInt.Str | Int`) makes the set that union's. An arm is defined in a file when its
 base type is declared there, or when its base is built from type variables and its qualifier is
 declared there (`Ok T` and `Ok List<T>` are `Ok`'s, so `std.core.result`'s). A bare type variable arm is
 defined nowhere, and neither is an arm carrying qualifiers from several files.
@@ -999,17 +1040,15 @@ T?)`. Tuples' and function types' operators stay in `std.core.basic`, arrays' in
 | `eq` over `Ok T \| Err S` | `std.core.result`, which declares `Ok` and `Err` (std declares none) | yes |
 | `eq` over `Ok Json.Number \| Err Json.ParseError` | `json.sv`: the bases are its | yes |
 | `eq(a: Json?, b: Json?)` | `json.sv`: `None` is neutral | yes |
-| `eq` over `Str \| Int`, or on `type StrOrInt = Str \| Int` | a file of yours: `Str` and `Int` are std's | no |
-| `eq` over `Json \| Str` | `json.sv`: `Str` is not its | no |
+| `eq` on `type StrOrInt = Str \| Int` | the file declaring `StrOrInt` | yes: the union is its own |
+| `eq` over `Str \| Int` written out | a file of yours: `Str` and `Int` are std's | no |
 | `eq(a: None, b: None)` | a file of yours | no |
 | `eq` over `Ok Int \| Err Str` | `std.core.result`: `Int` and `Str` are declared elsewhere | no |
-| `type Key = Json \| Str : Hashed<self> by auto` | `json.sv` | no: a stamp is a declaration too |
+| `type Key = Json \| Str : Hashed<self> by auto` | `json.sv` | yes: `Key` is declared there |
 
-**Why a name is not enough.** Named unions are structural: `type StrOrInt = Str | Int` is the union
-`Str | Int`, so an `eq` declared on it is an `eq` on every `Str | Int`. If naming the arms were enough to
-declare one, any module could change what `==` means on `Str | Int` for every file that imports it.
-A custom identity for a union of other people's types is a function under a name of your own,
-passed where it is wanted (see [Comparing unions](#comparing-unions)).
+**Why a name is enough.** A named union is a type of its own, not another spelling of its arms, so an
+`eq` declared on `StrOrInt` is `StrOrInt`'s alone: a second union of the same arms, or the arms
+themselves, are untouched by it.
 
 ## Unions of literals
 

@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! nu_codemod scan    [--root D] [--areas a,b] [--kind overlap|thrown-shape|claim-use] [--json F] [--sites F]
-//! nu_codemod declare [--root D] [--areas a,b] [--dry-run] [--out D2] [--report F] [--analyze SALVO [--scratch D3]]
+//! nu_codemod declare [--root D] [--areas a,b] [--dry-run] [--named-arms] [--out D2] [--report F] [--analyze SALVO [--scratch D3]]
 //! nu_codemod overlap-review [--root D] [--areas a,b] [--report F]
 //! nu_codemod rewrite <result|iter|throw|literal|tags> [--root D] [--areas a,b] [--dry-run] [--out D2] [--report F]
 //! nu_codemod verify  --kind <declare|result|iter|throw|literal|tags> --before D --after D2 [--areas a,b]
@@ -1745,7 +1745,10 @@ fn ctor_in(ty: &Type, aliases: &HashMap<String, (Vec<String>, Type)>, bound: &[S
             }
             if depth < 8 {
                 if let Some((generics, target)) = aliases.get(&base.name.name) {
-                    return ctor_in(target, aliases, generics, depth + 1);
+                    // A named union used as an arm keeps its own name.
+                    if !matches!(target, Type::Union { .. }) {
+                        return ctor_in(target, aliases, generics, depth + 1);
+                    }
                 }
             }
             Some(base.name.name.rsplit('.').next().unwrap_or(&base.name.name).to_string())
@@ -1760,10 +1763,16 @@ fn ctor_in(ty: &Type, aliases: &HashMap<String, (Vec<String>, Type)>, bound: &[S
 struct DeclOpts {
     /// Sets of Phase 1 tagged arms are declared too (`rewrite tags`).
     allow_phase1: bool,
+    /// Sets with a named union as an arm (`Json | Str`) are declared too (`declare --named-arms`, N5a).
+    allow_named: bool,
 }
 
 /// Why a written set is not declared by `declare`, with the detail.
 fn skip_reason(arms: &[Arm], cx: &ProgCtx, opts: DeclOpts) -> Option<(&'static str, String)> {
+    // `--named-arms` declares the sets with a named-union arm, and only those.
+    if opts.allow_named && !arms.iter().any(|a| a.named_union) {
+        return Some(("held", String::new()));
+    }
     if arms.iter().any(|a| a.spread) {
         return Some(("spread", String::new()));
     }
@@ -1797,7 +1806,7 @@ fn skip_reason(arms: &[Arm], cx: &ProgCtx, opts: DeclOpts) -> Option<(&'static s
     if arms.iter().any(|a| a.tyvar) {
         return Some(("tyvar", String::new()));
     }
-    if arms.iter().any(|a| a.named_union || a.nested) {
+    if arms.iter().any(|a| a.nested) || (!opts.allow_named && arms.iter().any(|a| a.named_union)) {
         return Some(("named-arm", arms.iter().filter(|a| a.named_union || a.nested).map(|a| a.text.clone()).collect::<Vec<_>>().join(",")));
     }
     // R5: every untagged arm needs a named constructor, and the constructors must differ.
@@ -2820,6 +2829,7 @@ struct Opts {
     dry: bool,
     out: Option<PathBuf>,
     report: Option<PathBuf>,
+    named_arms: bool,
 }
 
 /// What a rewrite assumes of the world it runs in.
@@ -2895,7 +2905,7 @@ fn run_cmd(cmd: Cmd, opts: &Opts, uni: &Universe) -> Res<(String, Vec<String>)> 
     let mut report;
     match cmd {
         Cmd::Declare => {
-            let t = collect_declare(&programs, &containers, uni, DeclOpts::default(), &mut edits)?;
+            let t = collect_declare(&programs, &containers, uni, DeclOpts { allow_named: opts.named_arms, ..DeclOpts::default() }, &mut edits)?;
             report = declare_report(&t, &opts.areas);
         }
         Cmd::Rewrite(kind) => {
@@ -3167,7 +3177,7 @@ fn parse_args(raw: &[String]) -> Args {
     let mut i = 0;
     while i < raw.len() {
         if let Some(name) = raw[i].strip_prefix("--") {
-            if name == "dry-run" {
+            if name == "dry-run" || name == "named-arms" {
                 a.switches.insert(name.to_string());
             } else if let Some(v) = raw.get(i + 1) {
                 a.flags.insert(name.to_string(), v.clone());
@@ -3192,6 +3202,7 @@ fn opts_of(a: &Args, default_areas: &[Area]) -> Res<Opts> {
         dry: a.switches.contains("dry-run"),
         out: a.flags.get("out").map(PathBuf::from),
         report: a.flags.get("report").map(PathBuf::from),
+        named_arms: a.switches.contains("named-arms"),
     })
 }
 

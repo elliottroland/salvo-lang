@@ -41,6 +41,8 @@ fn main() [use] {
     println(narrowed(None))
     println(narrowed(1))
 }
+
+type JsonOrInt = Json | Int
 //= stdout
 //= num
 //= txt

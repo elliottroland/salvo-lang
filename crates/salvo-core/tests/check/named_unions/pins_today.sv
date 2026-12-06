@@ -41,31 +41,7 @@ fn from_work(w: Work) [] -> Int => w {
 }
 
 
-//--- c_a_named_union_inside_another_is_spread
-// (c) `Json | Str` has the arms of `Json` plus `Str`: a `when` names each
-// flattened arm, and leaving one out is not exhaustive.
-type Json = Int | Bool | Double
-type Key = Json | Str
-
-fn flat(k: Key) [] -> Int => k {
-    //~ type[Int | Bool | Double | Str]
-    type?(k)
-    when k {
-        is Int { return 1 }
-        is Bool { return 2 }
-        is Double { return 3 }
-        is Str { return 4 }
-    }
-}
-
-fn one_short(k: Key) [] -> Int => k {
-    //~ error[when-exhaustive:missing-arms]
-    when k {
-        is Int { return 1 }
-        is Bool { return 2 }
-        is Str { return 4 }
-    }
-}
+// (c) moved: a named union inside another is one arm from N5a (named_unions/nested.sv).
 
 //--- d_nested_optionals_flatten
 // (d) `Int??` is `Int?` (one `None`), and a generic `T?` bound to an optional
