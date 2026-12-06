@@ -3742,6 +3742,9 @@ fn identity_below(base: &Identity, field: &str) -> Identity {
 /// what a variable is still known to be after a branch that may have broken
 /// the claims it had.
 fn strip_dependent_deep(ty: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(strip_dependent_deep) {
+        return set;
+    }
     let dependent: HashSet<String> = ty
         .quals()
         .iter()
@@ -3839,6 +3842,9 @@ fn rooted_value_refs(t: &Ty, out: &mut Vec<(String, Identity)>) {
 /// `respell` (given its spelling and identity) answers a new spelling; the
 /// identity is kept.
 fn map_rooted_value_refs(t: &Ty, respell: &mut dyn FnMut(&str, &[u32], &[String]) -> Option<String>) -> Ty {
+    if let Some(set) = t.rebuild_set(|a| map_rooted_value_refs(a, respell)) {
+        return set;
+    }
     match t.union_view() {
         Ty::ValueRef { path, roots, at } if !roots.is_empty() => match respell(path, roots, at) {
             Some(path) => Ty::ValueRef { path, roots: roots.clone(), at: at.clone() },
@@ -3957,6 +3963,9 @@ fn has_droppable_claim(t: &Ty) -> bool {
 /// erased, wherever it is: the shape two arms must share for one to absorb
 /// the other at a join.
 fn erase_claims(t: &Ty) -> Ty {
+    if let Some(set) = t.rebuild_set(erase_claims) {
+        return set;
+    }
     match t.union_view() {
         Ty::Qualified { quals, base } => erase_claims(base).qualify(
             quals
@@ -4117,6 +4126,9 @@ fn claim_marked(claim: &[Step]) -> bool {
 /// [qual-depend] `ty` without the qualifiers `stale` picks, at its top level
 /// and on its union arms (in place: no arm moves, so arm identity is kept).
 fn strip_quals_where(ty: &Ty, stale: &dyn Fn(&Qual) -> bool) -> Ty {
+    if let Some(set) = ty.rebuild_set(|a| strip_quals_where(a, stale)) {
+        return set;
+    }
     match ty.union_view() {
         Ty::Qualified { quals, base } => {
             let base = strip_quals_where(base, stale);
@@ -4805,6 +4817,10 @@ struct Checker<'p, 'r> {
     /// [union-decl] The declaration whose payloads `check_union_decl` is
     /// validating (by address): its own name is no use of it.
     declaring_union: Option<usize>,
+    /// [union-ceiling] The declared record of each union a use lowered as its
+    /// whole ceiling, by the declaration's address (`None`: the union stays a
+    /// structural alias for now).
+    ceiling_infos: HashMap<usize, Option<std::sync::Arc<crate::types::UnionInfo>>>,
     /// [col-key-eligible] [cmp-carry] Set while a `let` annotation with an
     /// initializer is validated: the annotation is a **pattern** whose
     /// unwritten slots the value fills, so a keyed container in it is held to
@@ -5528,6 +5544,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_alias_namespace: None,
             unions: None,
             declaring_union: None,
+            ceiling_infos: HashMap::new(),
             let_pattern: false,
             silenced_miss: false,
             type_annotations: None,
@@ -13721,12 +13738,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     strip.insert(name.clone());
                 }
-                ret_ty = match ret_ty.into_union_view() {
+                ret_ty = match ret_ty.rebuild_set(|a| a.clone().remove_quals(&strip)) {
+                    Some(set) => set,
+                    None => match ret_ty.into_union_view() {
                     Ty::Union(arms) => Ty::union_of(
                         arms.into_iter().map(|a| a.remove_quals(&strip)).collect(),
                     ),
                     other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.remove_quals(&strip),
                     other => other.remove_quals(&strip),
+                    },
                 };
             }
         }
@@ -17010,6 +17030,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn fill_roots_in(&self, ty: Ty, roots: &[Ty]) -> Ty {
+        if let Some(set) = ty.rebuild_set(|a| self.fill_roots_in(a.clone(), roots)) {
+            return set;
+        }
         let filled = || -> Vec<Ty> { if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots.to_vec())] } };
         match ty.into_union_view() {
             Ty::Qualified { quals, base } => {
@@ -25245,6 +25268,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// tuple's, each union arm of one): what a write that may reach any of
     /// its elements leaves known about them.
     fn mut_elems_state_dropped(&mut self, ty: &Ty, removed: &mut HashSet<String>) -> Ty {
+        if let Some(set) = ty.rebuild_set(|a| self.mut_elems_state_dropped(a, removed)) {
+            return set;
+        }
         match ty.union_view() {
             // [tag-claims] A tag holds its payload's claims.
             Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(self.mut_elems_state_dropped(payload, removed)) },
@@ -28444,6 +28470,72 @@ impl<'p, 'r> Checker<'p, 'r> {
         expand_message_in(self.symbols, ty)
     }
 
+    /// [union-ceiling] The type a use of the named union `alias` is: its whole
+    /// ceiling, a [`Ty::Subset`] holding every arm, where the declaration is
+    /// one the model carries yet. `lowered` is what the alias expands to
+    /// structurally under `args`; the subset reads as exactly that union
+    /// (`Ty::union_view`) and erases to the same positional union. `None`
+    /// leaves the structural expansion: a `None` arm (T3), a named-union arm,
+    /// an arm with a claim, a projection or a literal, a one-arm union, and
+    /// any shape whose arms do not read back as `lowered`.
+    fn whole_ceiling(&mut self, alias: &'p ast::TypeDecl, key: &str, args: &[Ty], lowered: &Ty, depth: usize) -> Option<Ty> {
+        let declared = self.unions?.declared(alias)?;
+        let arms = lowered.union_arms()?;
+        // A named-union arm flattens into the expansion, so the arm counts differ;
+        // the guard that the subset is the expansion is the comparison below.
+        if alias.row.is_some() || arms.len() != declared.info.arms.len() || args.len() != alias.generics.len() || arms.iter().any(Ty::is_none_ty) {
+            return None;
+        }
+        let addr = alias as *const ast::TypeDecl as usize;
+        let info = match self.ceiling_infos.get(&addr) {
+            Some(info) => info.clone(),
+            None => {
+                let info = self.ceiling_info(alias, key, lowered, depth);
+                self.ceiling_infos.insert(addr, info.clone());
+                info
+            }
+        }?;
+        let ceiling = crate::types::Ceiling::new(info.clone(), args.to_vec());
+        let whole = Ty::subset(ceiling, crate::types::ArmSet::all(info.arms.len()));
+        // [union-bridge] The subset must read back as what the alias expands to:
+        // it meets a structural union by those arms' types.
+        (whole.union_arms() == Some(arms)).then_some(whole)
+    }
+
+    /// [union-ceiling] The record of `alias`'s arms over its type parameters,
+    /// from the alias lowered once with each parameter left a variable.
+    /// The use already reported what is wrong with the body, so this lowering
+    /// says nothing.
+    fn ceiling_info(&mut self, alias: &'p ast::TypeDecl, key: &str, lowered: &Ty, depth: usize) -> Option<std::sync::Arc<crate::types::UnionInfo>> {
+        let target = alias.alias.as_ref()?;
+        let params: Vec<String> = alias.generics.iter().map(|g| g.name.clone()).collect();
+        let template = if params.is_empty() {
+            lowered.clone()
+        } else {
+            let vars: HashMap<String, Ty> = params.iter().map(|p| (p.clone(), Ty::Var(p.clone()))).collect();
+            let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+            let saved_ns = self.own_alias_namespace.take();
+            self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
+            let template = self.lower_type_subst(target, &vars, depth + 1);
+            self.own_alias_namespace = saved_ns;
+            self.out.errors.truncate(mark);
+            self.refusals.truncate(refused);
+            template
+        };
+        let arms = template.union_arms()?;
+        if arms.iter().any(|a| !plain_union_arm(a)) {
+            return None;
+        }
+        let decls = arms
+            .iter()
+            .map(|a| match a {
+                Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked: false, auto_tagged: false, home: String::new() },
+                other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked: false, auto_tagged: true, home: String::new() },
+            })
+            .collect();
+        Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls }))
+    }
+
     fn lower_base_ref_inner(&mut self, base: &TypeRef, subst: &HashMap<String, Ty>, depth: usize) -> Ty {
         // [mod-namespace] A leading-dot arm inside a `type` alias's own
         // union-arm list (`.Int` inside `namespace Arg { type Type = .Int |
@@ -28739,8 +28831,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // resolved in the alias's file [type-identity].
                 let lowered = self.lower_type_subst(target, &alias_subst, depth + 1);
                 self.own_alias_namespace = saved_ns;
-                if alias.is_named_union() && args.is_empty() && subset_all_switch() {
-                    if let Some(whole) = whole_ceiling(meaning.key(self.symbols).unwrap_or(name), &lowered) {
+                if alias.is_named_union() {
+                    if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &lowered, depth) {
                         return whole;
                     }
                 }
@@ -33692,6 +33784,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let ids: HashMap<String, u32> = names.iter().filter_map(|n| Some((n.clone(), self.lookup(n)?.id))).collect();
         fn root(t: &Ty, ids: &HashMap<String, u32>) -> Ty {
+            if let Some(set) = t.rebuild_set(|a| root(a, ids)) {
+                return set;
+            }
             match t.union_view() {
                 Ty::ValueRef { path, roots, .. } if roots.as_slice() == [PENDING_LOCAL] => match ids.get(path) {
                     Some(id) => Ty::ValueRef { path: path.clone(), roots: vec![*id], at: vec![String::new()] },
@@ -33991,6 +34086,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(decl) = self.symbols.structs.get(name.as_str()).copied() else { return fty.clone() };
         // `None`: a sibling ref with no identity, under `drop_unknown`.
         fn go(ty: &Ty, decl: &StructDecl, drop_unknown: bool, sibling: &dyn Fn(&str) -> Option<(String, Identity)>) -> Option<Ty> {
+            if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+                let mut whole = true;
+                let set = ty.rebuild_set(|a| match go(a, decl, drop_unknown, sibling) {
+                    Some(t) => t,
+                    None => {
+                        whole = false;
+                        a.clone()
+                    }
+                });
+                return if whole { set } else { None };
+            }
             Some(match ty.union_view() {
                 Ty::ValueRef { path, roots, .. } if roots.is_empty() => {
                     let mut parts = path.split('.');
@@ -44204,6 +44310,9 @@ fn root_positions_of(ty: &Ty, nested: bool, out: &mut RootPositions) {
 /// [let-in-roots] `ty` with its one root position's link replaced by
 /// `link` (see [`root_positions_of`]).
 fn reroot_one(ty: &Ty, link: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(|a| reroot_one(a, link)) {
+        return set;
+    }
     match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(reroot_one(payload, link)) },
@@ -44315,6 +44424,9 @@ fn fitting_roots_text(link: &Ty) -> String {
 /// union arm: what the flow pass's root checks answer for at a `let` and a
 /// `return` (fate links, by membership).
 fn unsay_top_links(ty: &Ty, structs: bool) -> Ty {
+    if let Some(set) = ty.rebuild_set(|a| unsay_top_links(a, structs)) {
+        return set;
+    }
     match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(unsay_top_links(payload, structs)) },
@@ -44331,6 +44443,9 @@ fn unsay_top_links(ty: &Ty, structs: bool) -> Ty {
 /// [proj-type] `ty` with every projection's links and every struct's roots
 /// left unsaid: a rootless projection, roots still to learn.
 fn unsay_links(ty: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(unsay_links) {
+        return set;
+    }
     match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(unsay_links(payload)) },
@@ -44365,6 +44480,9 @@ fn unsay_links(ty: &Ty) -> Ty {
 /// links, a projection whose links all go kept with none (rootless: roots
 /// still to learn).
 fn rootless_slots(ty: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(rootless_slots) {
+        return set;
+    }
     match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(rootless_slots(payload)) },
@@ -45708,6 +45826,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// [qual-const] Fills the root-free `ValueRef` templates naming a
     /// parameter whose argument is a literal with that constant.
     fn substitute_value_consts(ty: &Ty, map: &HashMap<String, crate::types::Const>) -> Ty {
+        if let Some(set) = ty.rebuild_set(|a| Self::substitute_value_consts(a, map)) {
+            return set;
+        }
         if map.is_empty() {
             return ty.clone();
         }
@@ -45738,6 +45859,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// signature type with the roots the call's arguments bring: the
     /// parameter type `KeyOf(map) K` becomes `KeyOf` of *this call's* map.
     fn substitute_value_refs(ty: &Ty, map: &HashMap<String, Identity>) -> Ty {
+        if let Some(set) = ty.rebuild_set(|a| Self::substitute_value_refs(a, map)) {
+            return set;
+        }
         match ty.union_view() {
             Ty::ValueRef { path, roots, .. } if roots.is_empty() => {
                 // [qual-depend-field] A whole path the caller rooted itself
@@ -46794,6 +46918,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Ty::Link(out)
         }
+        if let Some(set) = ty.rebuild_set(|a| Self::substitute_links(a, map)) {
+            return set;
+        }
         let rec = |t: &Ty| Self::substitute_links(t, map);
         match ty.union_view() {
             Ty::Qualified { quals, base } => Ty::Qualified {
@@ -46960,6 +47087,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// argument: `Idx(self.items)` *is* a claim about the source, whatever
     /// the field is called.
     fn fill_value_ref_roots(ty: &Ty, source: &Identity) -> Ty {
+        if let Some(set) = ty.rebuild_set(|a| Self::fill_value_ref_roots(a, source)) {
+            return set;
+        }
         if source.0.is_empty() {
             return ty.clone();
         }
@@ -51096,11 +51226,16 @@ fn emitted_arm_ty(ret: &Ty) -> Option<(Ty, usize, usize)> {
         }
     }
     let (elem, arm) = found?;
-    if finished {
-        Some((elem, arm, value_arms.len()))
-    } else {
-        None
+    if !finished {
+        return None;
     }
+    // [union-model] The positions are the runtime union's: a subset's arms sit
+    // where its ceiling's do.
+    let held = value_arms[arm];
+    let runtime = ret.runtime_view();
+    let runtime_arms: Vec<&Ty> = runtime.arms().iter().filter(|a| !a.is_none_ty()).collect();
+    let arm = runtime_arms.iter().position(|a| *a == held)?;
+    Some((elem, arm, runtime_arms.len()))
 }
 
 /// [proj-anywhere] [proj-handle] The span of the first `proj`/`ref`
@@ -51252,6 +51387,9 @@ fn has_nested_ref(ty: &Ty) -> bool {
 /// [proj-type] The type with every `proj`/`ref` removed, at every depth —
 /// the "same type on the JVM" reading, for diagnostics.
 fn strip_all_proj(ty: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(strip_all_proj) {
+        return set;
+    }
     match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(strip_all_proj(payload)) },
@@ -51279,6 +51417,9 @@ fn strip_all_proj(ty: &Ty) -> Ty {
 /// for fate links it is what a bare type variable was before slots reached
 /// the types (until WP-F reads fate links off the types).
 pub(crate) fn strip_slot_proj(ty: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(strip_slot_proj) {
+        return set;
+    }
     let slot_only = |q: &Qual| {
         crate::types::is_proj_name(&q.name)
             && !q.links.is_empty()
@@ -51905,34 +52046,25 @@ impl NotMut {
     }
 }
 
-/// [union-model] The debug switch `SALVO_NU_SUBSET_ALL=1` (compiled under
-/// `debug_assertions`, off by default): every declared, non-generic named
-/// union lowers as its whole-ceiling [`Ty::Subset`] instead of the legacy
-/// union it expands to, and the IR boundary erases it back. It exercises the
-/// readers moved to the helpers while nothing else builds a subset.
-fn subset_all_switch() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    cfg!(debug_assertions) && *ON.get_or_init(|| std::env::var("SALVO_NU_SUBSET_ALL").is_ok_and(|v| v == "1"))
-}
-
-/// [union-model] The whole-ceiling subset of the union `key` declares, whose
-/// arms are those of `lowered`; `None` when `lowered` is not a plain union of
-/// two or more arms without `None` (`Number?` stays a legacy union).
-fn whole_ceiling(key: &str, lowered: &Ty) -> Option<Ty> {
-    let arms = lowered.union_arms()?;
-    if arms.iter().any(Ty::is_none_ty) {
-        return None;
+/// [union-ceiling] Whether a union arm (as a declaration's template reads it)
+/// is one the model carries today: no claim, `Mut`, root or projection link
+/// anywhere in it, no literal or bare type variable as the arm itself. Those
+/// arms keep the structural union until the packages that own them.
+fn plain_union_arm(arm: &Ty) -> bool {
+    fn plain(t: &Ty) -> bool {
+        match t {
+            Ty::Qualified { .. } | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | Ty::ValueRef { .. } | Ty::Const(_) => false,
+            Ty::Named { roots, args, .. } => roots.is_empty() && args.iter().all(plain),
+            Ty::Tagged { payload, .. } => plain(payload),
+            Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().all(plain),
+            Ty::Array(x) => plain(x),
+            Ty::Fn { params, ret, effects, .. } => params.iter().all(plain) && plain(ret) && effects.iter().all(plain),
+            Ty::Subset { ceiling, .. } => ceiling.args.iter().all(plain),
+            Ty::Free { members, .. } => members.iter().all(plain),
+            _ => true,
+        }
     }
-    let decls: Vec<crate::types::ArmDecl> = arms
-        .iter()
-        .map(|a| match a {
-            Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked: false, auto_tagged: false, home: String::new() },
-            other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked: false, auto_tagged: true, home: String::new() },
-        })
-        .collect();
-    let n = decls.len();
-    let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params: Vec::new(), arms: decls });
-    Some(Ty::subset(crate::types::Ceiling::new(info, Vec::new()), crate::types::ArmSet::all(n)))
+    plain(arm) && !matches!(arm, Ty::Lit(_) | Ty::Var(_))
 }
 
 /// `ty` with the `Mut` at its top taken out, its other qualifiers kept.
@@ -51944,6 +52076,9 @@ fn without_top_mut(ty: &Ty) -> Ty {
 /// key type a `generic-canbe-mut:binds-mut` suggests (`List<Person>` for
 /// `List<Mut Person>`).
 fn without_mut(ty: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(without_mut) {
+        return set;
+    }
     let m: HashSet<String> = ["Mut".to_string()].into_iter().collect();
     match ty.clone().remove_quals(&m).into_union_view() {
         Ty::Qualified { quals, base } => Ty::Qualified { quals, base: Box::new(without_mut(&base)) },
@@ -52614,6 +52749,7 @@ fn strip_ret_arm_proj(ty: &Ty) -> Ty {
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
             params: params.clone(),
             ret: Box::new(match ret.as_ref().union_view() {
+                _ if matches!(ret.as_ref(), Ty::Subset { .. } | Ty::Free { .. }) => ret.rebuild_set(|a| a.strip_top_proj()).unwrap_or_else(|| ret.as_ref().clone()),
                 Ty::Union(arms) => Ty::Union(arms.iter().map(|a| a.strip_top_proj()).collect()),
                 other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.strip_top_proj(),
                 other => other.strip_top_proj(),
@@ -52918,6 +53054,9 @@ fn written_ref(t: &ast::Type) -> bool {
 /// [proj-handle] The mint's `proj → ref` promotion: every `proj` qualifier at
 /// the top level or in a union arm becomes `ref`.
 fn promote_proj_to_ref(ty: Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(|a| promote_proj_to_ref(a.clone())) {
+        return set;
+    }
     match ty.into_union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag, payload: Box::new(promote_proj_to_ref(*payload)) },
@@ -52943,6 +53082,9 @@ fn promote_proj_to_ref(ty: Ty) -> Ty {
 /// no place: every position at the top level or in a union arm becomes a
 /// plain borrow.
 fn demote_positions(ty: &Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(demote_positions) {
+        return set;
+    }
     match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(demote_positions(payload)) },
@@ -53362,6 +53504,9 @@ fn root_bases(w: &ast::Type) -> Vec<&TypeRef> {
 }
 
 pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
+    if let Some(set) = ty.rebuild_set(|a| expand_message_in(symbols, a.clone())) {
+        return set;
+    }
     if !mentions_message(&ty) {
         return ty;
     }

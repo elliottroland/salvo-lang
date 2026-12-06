@@ -3974,6 +3974,9 @@ impl OrUnknown for Ty {
 /// A declared type with the callee's generic parameters replaced by the
 /// call's type arguments.
 pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
+    if let Some(set) = t.map_set(|a| subst_vars(a, generics, args)) {
+        return set;
+    }
     match t.union_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
             args[generics.iter().position(|g| g == v).unwrap()].clone()
@@ -4213,6 +4216,9 @@ fn pack_fn_ty(t: &Ty, packs: &[usize]) -> Ty {
 /// `None`, or to nothing, adds no root, and a projection left with no link
 /// is no projection.
 fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
+    if let Some(set) = ty.rebuild_set(|a| bind_slots(a, bindings)) {
+        return set;
+    }
     let roots_of = |l: &Ty| -> Vec<Ty> {
         let Ty::Link(rs) = l else { return Vec::new() };
         rs.iter()

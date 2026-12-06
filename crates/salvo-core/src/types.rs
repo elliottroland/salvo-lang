@@ -7,6 +7,11 @@
 
 use std::collections::HashSet;
 use std::fmt;
+use std::sync::Arc;
+
+/// [union-model] The parameter names of a ceiling [`Ty::rebuild_set`] made:
+/// no written name starts so.
+const REWRITTEN_PARAM: &str = "#arm";
 
 pub use crate::union_model::{ArmDecl, ArmSet, Ceiling, UnionInfo, ViewCell};
 
@@ -1186,7 +1191,7 @@ impl Ty {
     /// as a union too.
     pub fn union_view(&self) -> &Ty {
         match self {
-            Ty::Subset { ceiling, arms, view } => view.get_or_init(|| Ty::union_of(arms.iter().map(|i| ceiling.info.arm_ty(i, &ceiling.args)).collect())),
+            Ty::Subset { ceiling, arms, view } => view.get_or_init(|| Ty::union_of(arms.iter().map(|i| ceiling.arm_ty(i)).collect())),
             Ty::Free { members, view } => view.get_or_init(|| Ty::union_of(members.clone())),
             other => other,
         }
@@ -1199,6 +1204,62 @@ impl Ty {
         match self {
             Ty::Subset { ceiling, arms, .. } => Some(Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(&mut f).collect()), arms.clone())),
             Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(&mut f).collect())),
+            _ => None,
+        }
+    }
+
+    /// [union-model] A set with `f` applied to every arm of its ceiling, for a
+    /// walker that rewrites the arms (it strips claims, fills roots, takes a
+    /// link out): the same set when no arm changed, so a named union stays
+    /// itself under a walker that has nothing to say about it; otherwise a
+    /// set over a ceiling of the rewritten arms, which keeps the union's name,
+    /// its tags and which arms the set holds, so its positions are still the
+    /// ceiling's. A free union is its rewritten members. `None` for any other
+    /// type. (A walker that substitutes type variables maps the arguments with
+    /// [`Ty::map_set`] instead.)
+    pub fn rebuild_set(&self, mut f: impl FnMut(&Ty) -> Ty) -> Option<Ty> {
+        match self {
+            Ty::Subset { ceiling, arms, .. } => {
+                let info = &ceiling.info;
+                let before: Vec<Ty> = (0..info.arms.len()).map(|i| ceiling.arm_ty(i)).collect();
+                let after: Vec<Ty> = before.iter().map(&mut f).collect();
+                if before == after {
+                    return Some(self.clone());
+                }
+                // Arms that are the declaration's under other arguments are that
+                // instantiation (`Verdict<Mut Int>` without its `Mut` is
+                // `Verdict<Int>`).
+                if let Some(same) = self.map_set(&mut f).filter(|t| matches!(t, Ty::Subset { ceiling: c, .. } if (0..info.arms.len()).all(|i| c.arm_ty(i) == after[i]))) {
+                    return Some(same);
+                }
+                // The rewritten payloads are the arguments of a ceiling whose arm
+                // `i` is its parameter `#i`: equality compares them, and a later
+                // substitution ([`Ty::map_set`]) reaches them.
+                let mut params = Vec::new();
+                let mut args = Vec::new();
+                let decls = info
+                    .arms
+                    .iter()
+                    .zip(after)
+                    .enumerate()
+                    .map(|(i, (decl, arm))| {
+                        let param = format!("{REWRITTEN_PARAM}{i}");
+                        let (tag, auto_tagged, payload) = match (decl.auto_tagged, arm) {
+                            (false, Ty::Tagged { tag, payload }) => (tag, false, *payload),
+                            (auto, arm) => {
+                                debug_assert!(auto, "a walker took the tag off the arm `{}`", decl.tag);
+                                (decl.tag.clone(), true, arm)
+                            }
+                        };
+                        params.push(param.clone());
+                        args.push(payload);
+                        ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() }
+                    })
+                    .collect();
+                let rewritten = Arc::new(UnionInfo { key: info.key.clone(), params, arms: decls });
+                Some(Ty::subset(Ceiling::new(rewritten, args), arms.clone()))
+            }
+            Ty::Free { members, .. } => Some(Ty::free_of(members.iter().map(f).collect())),
             _ => None,
         }
     }
@@ -1225,7 +1286,7 @@ impl Ty {
     /// what a reader that computes positions in the runtime union reads.
     pub fn runtime_view(&self) -> std::borrow::Cow<'_, Ty> {
         match self {
-            Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of((0..ceiling.info.arms.len()).map(|i| ceiling.info.arm_ty(i, &ceiling.args)).collect())),
+            Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect())),
             other => std::borrow::Cow::Borrowed(other.union_view()),
         }
     }
@@ -1968,6 +2029,9 @@ pub fn slots_over_vars(tys: &[&Ty]) -> Vec<(String, String)> {
 /// projection of no known root), a struct whose roots named a slot is
 /// rootless, and a rooted variable (`It(?i)`) is its variable.
 pub fn unslot(t: &Ty, over_vars: &[String]) -> Ty {
+    if let Some(set) = t.rebuild_set(|a| unslot(a, over_vars)) {
+        return set;
+    }
     fn has_slot(l: &Ty) -> bool {
         link_roots(l).iter().any(|r| matches!(r, Ty::RootSlot(_)))
     }
@@ -2026,6 +2090,9 @@ pub fn unslot(t: &Ty, over_vars: &[String]) -> Ty {
 /// with no link is rootless, a struct with an empty root link rootless), at
 /// every depth but inside a fn type, whose root references are its own.
 pub fn map_roots_outside_fns(t: &Ty, f: &mut dyn FnMut(&Ty) -> Option<Vec<Ty>>) -> Ty {
+    if let Some(set) = t.rebuild_set(|a| map_roots_outside_fns(a, f)) {
+        return set;
+    }
     fn link(l: &Ty, f: &mut dyn FnMut(&Ty) -> Option<Vec<Ty>>) -> Ty {
         let mut out: Vec<Ty> = Vec::new();
         for r in link_roots(l) {
@@ -3483,6 +3550,10 @@ impl fmt::Display for Ty {
         // (`Number.Int | Long`), a free union as its members.
         if let Ty::Subset { ceiling, arms, .. } = self {
             let name = Ty::Named { name: ceiling.key.clone(), roots: Vec::new(), args: ceiling.args.clone() };
+            // A set a walker rewrote ([`Ty::rebuild_set`]) reads as its arms.
+            if ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)) {
+                return write!(f, "{}", self.union_view());
+            }
             if arms.len() == ceiling.info.arms.len() {
                 return write!(f, "{name}");
             }
@@ -3493,7 +3564,7 @@ impl fmt::Display for Ty {
                     } else {
                         write!(f, " | ")?;
                     }
-                    write!(f, "{}", ceiling.info.arm_ty(i, &ceiling.args))?;
+                    write!(f, "{}", ceiling.arm_ty(i))?;
                 }
                 return Ok(());
             }
@@ -4706,6 +4777,7 @@ pub fn drops_only_mut(from: &Ty, to: &Ty) -> bool {
         return false;
     }
     let dropped = match from.union_view() {
+        _ if matches!(from, Ty::Subset { .. } | Ty::Free { .. }) => from.rebuild_set(|a| a.clone().remove_quals(&m)).unwrap_or_else(|| from.clone()),
         Ty::Union(arms) => Ty::Union(arms.iter().cloned().map(|a| a.remove_quals(&m)).collect()),
         t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => t.clone().remove_quals(&m),
         t => t.clone().remove_quals(&m),

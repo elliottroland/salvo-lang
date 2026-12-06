@@ -868,6 +868,28 @@ Conventions:
   is in the writing scope. The checker records the answer by the set's node
   (`Checked::ceilings`) and changes no type; the declaration's own body is no
   set. The listing hook `SALVO_NU_LIST` reads the same function.
+  **A declared union written by its name is its whole ceiling** (the plan's
+  N4a1): the type `Number`, `Shape` or `Verdict<Int>` is the `Ty::Subset`
+  holding every arm, arguments bound (`Checker::whole_ceiling`, where
+  `lower_base_ref_inner` expands the alias; the only producer of a subset from
+  a name). It reads as the union it used to expand to and erases to the same
+  positional union, so no generated code changes. A written arm list is not
+  touched: `Int | Long` stays a legacy structural union until the plan's N4a2.
+  Declarations that keep the structural expansion: one with a `None` arm or an
+  optional body (`Number?`, `type K = A | None`), a named-union arm (`Json |
+  Str`, flattened until N5a), an arm with a claim, `Mut`, a root or a
+  projection, a literal or a bare type-variable arm; one with `?` arms, a row
+  or a recursive payload stays `union-decl:not-yet`.
+* [union-bridge] **A named union and a structural union meet by arm type**
+  (the plan's T9, built in N4a1, transitional until the legacy union goes in
+  N17b): the ceiling enters a structural union, and a structural union enters
+  the ceiling, only where each arm finds the arm of the same type, by a
+  `Rewrap` whose arm map is computed by type (`types::read_arm_map`), never by
+  position: `Long | Int` and `(Int | Long)?` have positions of their own. A
+  structural union enters the ceiling only as an explicit conversion (`x ::`,
+  `type-widen:explicit` otherwise), the ceiling enters a structural union of
+  fewer arms only after a test and `::` (`qual-retype:missing-arms`), and one
+  of the same arms in any order as an annotated value does.
 * [union-row] **A declaration takes at most one row parameter, and it is the
   last** (user decision 2026-12, R2; NAMED_UNIONS.md 6.1): `type Result<T,
   ...E>`, `effect Throw<...M>`, `fn f<T, ...E>`. `...E` also stands as a type
@@ -898,16 +920,21 @@ Conventions:
   arm), `Ty::union_arms()` or `Ty::is_union_like()`, never a bare `Ty::Union`
   pattern (`ty_union_gate.rs`). At the IR boundary `erase` lowers a subset to the
   positional union of **all** its ceiling's arms in declared order, and a free
-  union to its members in canonical order. Nothing builds either in a normal run
-  yet; the debug switch `SALVO_NU_SUBSET_ALL=1` lowers every declared,
-  non-generic named union as its whole-ceiling subset, to exercise the readers.
-  Transitional: a walker that rebuilds a union from the arms it reads (the claim
-  and root mappers such as `strip_claims`, `unsay_links`, `fill_roots_in`) reads a
-  set as its arms and rebuilds a legacy union, and a reader that indexes the
-  arms (`emitted_arm_ty`, the actor `send` positions) reads the held arms, not
-  the ceiling's; only the substitutions (`map_set`) and the runtime-layout
-  readers (`runtime_view`) keep the ceiling. Harmless while only whole-ceiling
-  subsets exist; the plan's N4a1 retargets each one that can see a proper subset.
+  union to its members in canonical order. A declared union's name builds its
+  whole ceiling [union-ceiling]; nothing builds a proper subset or a free union
+  yet. A walker that rewrites the arms of a type (the claim and root mappers
+  such as `strip_claims`, `unsay_links`, `fill_roots_in`, `rootless_slots`,
+  `without_mut`) rewrites a set through `Ty::rebuild_set`: the same set when no
+  arm changed; the declaration's instantiation when the rewrite is one of its
+  arguments (`Verdict<Mut Int>` without its `Mut` is `Verdict<Int>`); otherwise a
+  set over a ceiling of the rewritten arms (its name, its tags and the arms it
+  holds kept, the rewritten payloads its arguments over parameters of its own,
+  so equality compares them, no instantiation equals it, and a substitution
+  reaches them) that reads as its arms in a message. Ceilings are equal by key,
+  parameters and arguments. A substitution maps the arguments (`map_set`). A reader
+  that indexes the arms (`emitted_arm_ty`, the actor `send` positions) reads
+  positions in the runtime union (`runtime_view`), a subset's being its
+  ceiling's.
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a

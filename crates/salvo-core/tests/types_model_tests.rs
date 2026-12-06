@@ -1,12 +1,11 @@
 //! [union-model] The type model of named and free unions: `Ty::Subset` and
 //! `Ty::Free` beside the legacy `Ty::Union`. Hand-built types for equality,
 //! hashing, arms, substitution, display and the recursion through a payload,
-//! and one program checked over std's cached rows with the debug switch
-//! `SALVO_NU_SUBSET_ALL=1` on (the switch is read once per process, so it is
-//! set before any test builds std).
+//! and one program checked over std's cached rows whose declared unions are
+//! whole-ceiling subsets.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 
 use salvo_core::types::{ArmDecl, ArmSet, Ceiling, Ty, UnionInfo};
 
@@ -201,36 +200,105 @@ fn a_type_is_send_and_sync_for_the_language_servers_cache() {
     needs::<Ty>();
 }
 
-static SWITCH: Once = Once::new();
-
-/// Turns the debug switch on before the first program of this process is built.
-fn switch_on() {
-    SWITCH.call_once(|| std::env::set_var("SALVO_NU_SUBSET_ALL", "1"));
-}
-
-const SHAPES: &str = "type Shape = Circle | Square\n\
+const WHOLE: &str = "type Shape = Circle | Square\n\
 struct Circle { r: Int }\n\
 struct Square { s: Int }\n\
+type Verdict<T> = Good T | Bad T\n\
+type Stops = Timeout | Cancelled\n\
 fn keep(s: Shape) [] -> Shape => !s {\n    return s\n}\n\
-fn first(n: Number) [] -> Number => !n {\n    return n\n}\n";
+fn first(n: Number) [] -> Number => !n {\n    return n\n}\n\
+fn judge(v: Verdict<Int>, w: Verdict<Str>, s: Stops) [] -> Int {\n    return 0\n}\n";
 
 #[test]
-fn with_the_switch_on_declared_unions_are_subsets_that_check_over_the_cached_std() {
-    switch_on();
-    let checked = salvo_testkit::front::check_main(SHAPES);
+fn a_declared_union_is_its_whole_ceiling_over_the_cached_std() {
+    let checked = salvo_testkit::front::check_main(WHOLE);
     assert_eq!(checked.errors(), Vec::<String>::new());
-    let sets: Vec<&Ty> = checked.checked.written_types.values().filter(|t| matches!(t, Ty::Subset { .. })).collect();
-    assert!(sets.iter().any(|t| t.to_string() == "Shape"), "Shape lowers as a whole-ceiling subset: {sets:?}");
-    assert!(sets.iter().any(|t| t.to_string() == "Number"), "std's Number lowers as one too: {sets:?}");
+    let sets: Vec<String> = checked.checked.written_types.values().filter(|t| matches!(t, Ty::Subset { .. })).map(|t| t.to_string()).collect();
+    for want in ["Shape", "Number", "Verdict<Int>", "Verdict<Str>", "Stops"] {
+        assert!(sets.iter().any(|t| t == want), "{want} lowers as a whole-ceiling subset: {sets:?}");
+    }
     // The second program reads std's rows from the cache the first one filled.
-    let again = salvo_testkit::front::check_main(SHAPES);
+    let again = salvo_testkit::front::check_main(WHOLE);
     assert_eq!(again.errors(), Vec::<String>::new());
-    let (a, b): (Vec<String>, Vec<String>) = (
+    let (mut a, mut b): (Vec<String>, Vec<String>) = (
         checked.checked.written_types.values().map(|t| t.to_string()).collect(),
         again.checked.written_types.values().map(|t| t.to_string()).collect(),
     );
-    let (mut a, mut b) = (a, b);
     a.sort();
     b.sort();
     assert_eq!(a, b);
+}
+
+#[test]
+fn a_walker_that_rewrites_arms_keeps_the_ceiling_and_its_positions() {
+    use salvo_core::ir::build::erase;
+    let whole = number(&[0, 1, 2]);
+    // A walker with nothing to say leaves the named union itself.
+    assert_eq!(whole.rebuild_set(|a| a.clone()), Some(whole.clone()));
+    // One that changes an arm keeps the name's arms, tags and positions.
+    let long_to_str = |a: &Ty| if *a == long() { Ty::named("Str") } else { a.clone() };
+    let rewritten = whole.rebuild_set(long_to_str).unwrap();
+    assert!(matches!(&rewritten, Ty::Subset { ceiling, .. } if ceiling.key == "Number"));
+    assert_eq!(rewritten.arms(), &[int(), Ty::named("Str"), Ty::named("Double")]);
+    assert_ne!(rewritten, whole);
+    assert_eq!(rewritten, whole.rebuild_set(long_to_str).unwrap());
+    assert_eq!(erase(&rewritten), Ty::Union(vec![int(), Ty::named("Str"), Ty::named("Double")]));
+    assert_eq!(rewritten.to_string(), "Int | Str | Double");
+    // A proper subset keeps the arms it holds, at the ceiling's positions.
+    let part = number(&[1, 2]).rebuild_set(long_to_str).unwrap();
+    assert_eq!(part.arms(), &[Ty::named("Str"), Ty::named("Double")]);
+    assert_eq!(erase(&part), Ty::Union(vec![int(), Ty::named("Str"), Ty::named("Double")]));
+    // A tag stays a tag, and a later substitution reaches the rewritten payloads.
+    let verdict = result_of(Ty::Var("T".to_string()), Ty::named("Str"), &[0, 1]);
+    let tagged = verdict.rebuild_set(|a| if let Ty::Tagged { tag, payload } = a { Ty::tagged(tag.clone(), Ty::Tuple(vec![(**payload).clone()])) } else { a.clone() }).unwrap();
+    assert_eq!(tagged.arms()[0], Ty::tagged("Ok", Ty::Tuple(vec![Ty::Var("T".to_string())])));
+    fn t_is_int(t: &Ty) -> Ty {
+        match t {
+            Ty::Var(v) if v == "T" => int(),
+            Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(t_is_int).collect()),
+            other => other.clone(),
+        }
+    }
+    let bound = tagged.map_set(t_is_int).unwrap();
+    assert_eq!(bound.arms()[0], Ty::tagged("Ok", Ty::Tuple(vec![int()])));
+}
+
+#[test]
+fn a_rewritten_ceiling_is_never_another_instantiation_by_accident() {
+    // `type Foo<A, B> = X B | Y A`: the arms run against the parameters.
+    let info = Arc::new(UnionInfo {
+        key: "Foo".to_string(),
+        params: vec!["A".to_string(), "B".to_string()],
+        arms: vec![arm("X", Ty::Var("B".to_string()), false), arm("Y", Ty::Var("A".to_string()), false)],
+    });
+    let foo = |a: Ty, b: Ty| Ty::subset(Ceiling::new(info.clone(), vec![a, b]), ArmSet::all(2));
+    let marked = |t: Ty| Ty::Tuple(vec![t]);
+    // `Foo<(Int), Str>` with the tuple taken off its arms is `X Str | Y Int`: it is
+    // `Foo<Int, Str>` again, never `Foo<Str, Int>`.
+    let unwrap = |a: &Ty| match a {
+        Ty::Tagged { tag, payload } => match payload.as_ref() {
+            Ty::Tuple(xs) if xs.len() == 1 => Ty::tagged(tag.clone(), xs[0].clone()),
+            _ => a.clone(),
+        },
+        _ => a.clone(),
+    };
+    let rewritten = foo(marked(int()), Ty::named("Str")).rebuild_set(unwrap).unwrap();
+    assert_eq!(rewritten.arms(), &[Ty::tagged("X", Ty::named("Str")), Ty::tagged("Y", int())]);
+    assert_ne!(rewritten, foo(Ty::named("Str"), int()));
+    // An arm rewrite no argument explains is a ceiling of its own, equal to
+    // no instantiation.
+    let odd = foo(int(), Ty::named("Str")).rebuild_set(|a| if let Ty::Tagged { tag, .. } = a { Ty::tagged(tag.clone(), long()) } else { a.clone() }).unwrap();
+    assert_eq!(odd.arms(), &[Ty::tagged("X", long()), Ty::tagged("Y", long())]);
+    assert_ne!(odd, foo(long(), long()));
+    assert_ne!(hash_of(&odd), hash_of(&foo(long(), long())));
+    // A rewrite that is a change of arguments is that instantiation.
+    let through_args = foo(marked(int()), Ty::named("Str")).rebuild_set(|a| match a {
+        Ty::Tuple(xs) if xs.len() == 1 => xs[0].clone(),
+        Ty::Tagged { tag, payload } => match payload.as_ref() {
+            Ty::Tuple(xs) if xs.len() == 1 => Ty::tagged(tag.clone(), xs[0].clone()),
+            _ => a.clone(),
+        },
+        _ => a.clone(),
+    });
+    assert_eq!(through_args, Some(foo(int(), Ty::named("Str"))));
 }

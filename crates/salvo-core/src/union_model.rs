@@ -52,8 +52,10 @@ impl UnionInfo {
 }
 
 /// A named union with its arguments: the ceiling every subset of it keeps.
-/// Equal by key and arguments, never by the record's address, so a type
-/// held across an edit (the LSP's `CheckCache`) still compares.
+/// Equal by key, parameters and arguments, never by the record's address, so
+/// a type held across an edit (the LSP's `CheckCache`) still compares. The
+/// parameters tell a declared instantiation from a ceiling `Ty::rebuild_set`
+/// made, whose arguments are its arms' payloads.
 #[derive(Clone, Debug)]
 pub struct Ceiling {
     pub key: String,
@@ -65,11 +67,16 @@ impl Ceiling {
     pub fn new(info: Arc<UnionInfo>, args: Vec<Ty>) -> Ceiling {
         Ceiling { key: info.key.clone(), args, info }
     }
+
+    /// Arm `i` as a type under this ceiling's arguments.
+    pub fn arm_ty(&self, i: usize) -> Ty {
+        self.info.arm_ty(i, &self.args)
+    }
 }
 
 impl PartialEq for Ceiling {
     fn eq(&self, other: &Ceiling) -> bool {
-        self.key == other.key && self.args == other.args
+        self.key == other.key && self.info.params == other.info.params && self.args == other.args
     }
 }
 
@@ -78,6 +85,7 @@ impl Eq for Ceiling {}
 impl std::hash::Hash for Ceiling {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.key.hash(state);
+        self.info.params.hash(state);
         self.args.hash(state);
     }
 }

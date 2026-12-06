@@ -512,7 +512,13 @@ pub(crate) fn forward_stmts(
     }
     let sw = id();
     let mut switch_arms = Vec::new();
-    for (pos, &k) in present.iter().enumerate() {
+    // [union-model] An arm's position is its place in the runtime union,
+    // which for a subset is its ceiling's.
+    let runtime = union_ty.strip_quals().runtime_view();
+    let runtime_arms: Vec<&Ty> = runtime.arms().iter().collect();
+    let position_of = |name: &str| runtime_arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name: n, .. } if n == name));
+    for &k in present.iter() {
+        let pos = position_of(&arms[k]).ok_or("`send` of a message that is not an arm of its union")?;
         let arm_ty = Ty::named_plain(arms[k].to_string(), Vec::new());
         let nar = fresh("__fwd_arm");
         let narrow = Stmt::Narrow { id: id(), local: nar.clone(), ty: arm_ty, from: Place { root: msg_l.clone(), steps: Vec::new() }, from_ty: union_ty.clone(), because: Justification::Arm { switch: sw, arm: pos } };
@@ -585,6 +591,9 @@ fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
 /// [actor-sent] `t` with each type parameter of `map` replaced, then each
 /// `Message<X>` it now names expanded to `X`'s arms.
 fn subst_ty(t: &Ty, map: &std::collections::HashMap<String, Ty>, rename: &dyn Fn(&str, &[Ty]) -> Option<String>) -> Ty {
+    if let Some(set) = t.map_set(|a| subst_ty(a, map, rename)) {
+        return set;
+    }
     let out = match t.union_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => map.get(v).cloned().unwrap_or_else(|| t.clone()),
         Ty::Named { name, roots, args } => {
