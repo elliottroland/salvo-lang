@@ -173,7 +173,7 @@ fn collect_fns<'a>(items: &'a [Item], out: &mut Vec<&'a FnDecl>) {
 /// types (a `Mut` one too), unions, tuples and arrays of them, with no other
 /// qualifier, borrow, identity or unknown part.
 fn spellable(t: &Ty) -> bool {
-    match t {
+    match t.union_view() {
         // [dump-spelling] A keyed type is written `Name@module`, as the
         // dumps spell it; an internal name (`_`) has no spelling.
         Ty::Named { name, args, .. } => !crate::typekey::plain(name).contains('_') && args.iter().all(spellable),

@@ -25,7 +25,7 @@ use crate::ir::*;
 
 /// Whether `ty` carries a `ref` qualifier at its top or in a union arm.
 pub fn has_ref(ty: &Ty) -> bool {
-    match ty {
+    match ty.union_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "ref") || has_ref(base),
         Ty::Union(arms) => arms.iter().any(has_ref),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -35,7 +35,7 @@ pub fn has_ref(ty: &Ty) -> bool {
 
 /// The container a handle type names (its `ref` qualifier's argument).
 pub fn ref_container(ty: &Ty) -> Option<&Ty> {
-    match ty {
+    match ty.union_view() {
         Ty::Qualified { quals, base } => quals.iter().find(|q| q.name == "ref").and_then(|q| q.args.first()).or_else(|| ref_container(base)),
         Ty::Union(arms) => arms.iter().find_map(ref_container),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
@@ -47,7 +47,7 @@ pub fn ref_container(ty: &Ty) -> Option<&Ty> {
 pub fn storage(ty: &Ty) -> Ty {
     let mut t = ty.strip_quals().clone();
     loop {
-        let next = match &t {
+        let next = match t.union_view() {
             Ty::Union(_) => t.without_none(),
             Ty::Qualified { .. } => t.strip_quals().clone(),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => return t,
@@ -61,6 +61,9 @@ pub fn storage(ty: &Ty) -> Ty {
 }
 
 fn set_container(ty: &mut Ty, c: &Ty) {
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        *ty = ty.runtime_union();
+    }
     match ty {
         Ty::Qualified { quals, base } => {
             for q in quals.iter_mut().filter(|q| q.name == "ref") {
@@ -81,6 +84,9 @@ fn is_scalar(t: &Ty) -> bool {
 /// A fn type lending a handle answers one into its first non-scalar,
 /// non-fn parameter (the locator convention [col-locate]); fixed throughout `ty`.
 fn fix_fn_types(ty: &mut Ty) {
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        *ty = ty.runtime_union();
+    }
     match ty {
         Ty::Fn { params, ret, effects, .. } => {
             params.iter_mut().chain(effects.iter_mut()).for_each(fix_fn_types);
@@ -112,7 +118,7 @@ type Lends = HashMap<DeclId, (Option<usize>, bool)>;
 
 /// The slots a type's top projection names (`T in ?r`, `(T in ?r)?`).
 fn top_slots(ty: &Ty) -> Vec<String> {
-    match ty {
+    match ty.union_view() {
         Ty::Qualified { quals, .. } => quals
             .iter()
             .filter(|q| crate::types::is_proj_name(&q.name))

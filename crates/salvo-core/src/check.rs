@@ -2595,7 +2595,7 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
         return met;
     }
     let whole = strip_dependent_deep(declared);
-    let qualified_union = |t: &Ty| matches!(t, Ty::Qualified { base, .. } if matches!(**base, Ty::Union(_)));
+    let qualified_union = |t: &Ty| matches!(t, Ty::Qualified { base, .. } if (**base).is_union_like());
     if qualified_union(declared) || states.iter().any(|t| qualified_union(t)) {
         return whole;
     }
@@ -2792,7 +2792,7 @@ fn answers_slotted_var_bare(f: &FnDecl) -> bool {
 pub(crate) fn holds_top_borrow(t: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims, so a tagged borrow is one.
     let top = |t: &Ty| t.is_proj();
-    match t.shape() {
+    match t.shape().union_view() {
         Ty::Union(arms) => top(t) || arms.iter().any(top),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => top(t),
         _ => top(t),
@@ -3736,7 +3736,7 @@ fn strip_dependent_deep(ty: &Ty) -> Ty {
         .filter(|q| q.args.iter().any(|a| matches!(a, Ty::ValueRef { .. } | Ty::Const(_))))
         .map(|q| q.name.clone())
         .collect();
-    let base = match ty.strip_quals() {
+    let base = match ty.strip_quals().union_view() {
         Ty::Union(arms) => Ty::Union(arms.iter().map(strip_dependent_deep).collect()),
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.clone(),
         other => other.clone(),
@@ -3749,7 +3749,7 @@ fn strip_dependent_deep(ty: &Ty) -> Ty {
 /// (`str` for `Idx(str) Int`, `inner.text` for `Idx(inner.text) Int`): the
 /// places a declared type's claims are about.
 fn value_ref_paths(t: &Ty, out: &mut Vec<String>) {
-    match t {
+    match t.union_view() {
         Ty::ValueRef { path, roots, .. } if roots.is_empty() => out.push(path.clone()),
         Ty::Qualified { quals, base } => {
             quals.iter().for_each(|q| q.args.iter().for_each(|a| value_ref_paths(a, out)));
@@ -3766,7 +3766,7 @@ fn value_ref_paths(t: &Ty, out: &mut Vec<String>) {
 /// arm, a type argument, a tuple element or an array element.
 fn ty_mentions_proj(t: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag() {
+    match t.untag().union_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || ty_mentions_proj(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(ty_mentions_proj),
         Ty::Array(e) => ty_mentions_proj(e),
@@ -3781,7 +3781,7 @@ fn ty_mentions_proj(t: &Ty) -> bool {
 /// projection cannot falsify.
 fn identity_claims_only(t: &Ty, sib: &str) -> bool {
     fn go(t: &Ty, sib: &str, ok: &mut bool) {
-        match t {
+        match t.union_view() {
             Ty::Qualified { quals, base } => {
                 for q in quals {
                     for a in &q.args {
@@ -3810,7 +3810,7 @@ fn identity_claims_only(t: &Ty, sib: &str) -> bool {
 /// [qual-depend-field] Every rooted place argument in `t`: its spelling and
 /// identity.
 fn rooted_value_refs(t: &Ty, out: &mut Vec<(String, Identity)>) {
-    match t {
+    match t.union_view() {
         Ty::ValueRef { path, roots, at } if !roots.is_empty() => out.push((path.clone(), (roots.clone(), at.clone()))),
         Ty::Qualified { quals, base } => {
             quals.iter().for_each(|q| q.args.iter().for_each(|a| rooted_value_refs(a, out)));
@@ -3827,7 +3827,7 @@ fn rooted_value_refs(t: &Ty, out: &mut Vec<(String, Identity)>) {
 /// `respell` (given its spelling and identity) answers a new spelling; the
 /// identity is kept.
 fn map_rooted_value_refs(t: &Ty, respell: &mut dyn FnMut(&str, &[u32], &[String]) -> Option<String>) -> Ty {
-    match t {
+    match t.union_view() {
         Ty::ValueRef { path, roots, at } if !roots.is_empty() => match respell(path, roots, at) {
             Some(path) => Ty::ValueRef { path, roots: roots.clone(), at: at.clone() },
             None => t.clone(),
@@ -3879,7 +3879,7 @@ fn drop_claims_about(t: &Ty, dead: &[Identity]) -> (Ty, bool) {
         let dropped = parts.iter().any(|(_, d)| *d);
         (parts.into_iter().map(|(e, _)| e).collect(), dropped)
     };
-    match t {
+    match t.union_view() {
         Ty::Qualified { quals, base } => {
             let (base, mut dropped) = drop_claims_about(base, dead);
             let mut kept = Vec::new();
@@ -3929,7 +3929,7 @@ fn drop_claims_about(t: &Ty, dead: &[Identity]) -> (Ty, bool) {
 /// (`droppable_claim`) anywhere: at the top, on a union's arms, in a type
 /// argument or a tuple element.
 fn has_droppable_claim(t: &Ty) -> bool {
-    match t {
+    match t.union_view() {
         Ty::Qualified { quals, base } => {
             quals.iter().any(|q| droppable_claim(q) || q.args.iter().any(has_droppable_claim)) || has_droppable_claim(base)
         }
@@ -3945,7 +3945,7 @@ fn has_droppable_claim(t: &Ty) -> bool {
 /// erased, wherever it is: the shape two arms must share for one to absorb
 /// the other at a join.
 fn erase_claims(t: &Ty) -> Ty {
-    match t {
+    match t.union_view() {
         Ty::Qualified { quals, base } => erase_claims(base).qualify(
             quals
                 .iter()
@@ -3968,7 +3968,7 @@ fn erase_claims(t: &Ty) -> Ty {
 /// `b` holds there too (`same_claim`, by identity).
 fn common_claims(a: &Ty, b: &Ty) -> Ty {
     let zip = |xs: &[Ty], ys: &[Ty]| -> Vec<Ty> { xs.iter().zip(ys).map(|(x, y)| common_claims(x, y)).collect() };
-    match (a, b) {
+    match (a.union_view(), b.union_view()) {
         (Ty::Qualified { .. }, _) | (_, Ty::Qualified { .. }) => {
             let kept: Vec<Qual> = a
                 .quals()
@@ -3993,7 +3993,7 @@ fn common_claims(a: &Ty, b: &Ty) -> Ty {
 /// arms `Idx(s) Int`, `None` and `Idx(a.str) Int`.
 fn flat_arms(arms: Vec<Ty>) -> Vec<Ty> {
     arms.into_iter()
-        .flat_map(|a| match a {
+        .flat_map(|a| match a.into_union_view() {
             Ty::Union(inner) => flat_arms(inner),
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
             other => vec![other],
@@ -4105,7 +4105,7 @@ fn claim_marked(claim: &[Step]) -> bool {
 /// [qual-depend] `ty` without the qualifiers `stale` picks, at its top level
 /// and on its union arms (in place: no arm moves, so arm identity is kept).
 fn strip_quals_where(ty: &Ty, stale: &dyn Fn(&Qual) -> bool) -> Ty {
-    match ty {
+    match ty.union_view() {
         Ty::Qualified { quals, base } => {
             let base = strip_quals_where(base, stale);
             let quals: Vec<Qual> = quals.iter().filter(|q| !stale(q)).cloned().collect();
@@ -6567,7 +6567,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// name two arms would share gets none.
     fn plan_factories(&mut self, ty: &Ty, key: Span) {
         use crate::abi::{BoundaryCheck, Factories, Factory};
-        let Ty::Union(arms) = ty.strip_quals() else { return };
+        let Ty::Union(arms) = ty.strip_quals().union_view() else { return };
         let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
         let nullable = values.len() < arms.len();
         let groups = crate::literal::runtime_groups(&values);
@@ -6681,7 +6681,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         visiting: &mut Vec<(String, bool)>,
     ) -> Option<crate::abi::BoundaryCheck> {
         use crate::abi::BoundaryCheck as C;
-        match ty {
+        match ty.union_view() {
             Ty::Qualified { quals, base } => {
                 let mut checked = Vec::new();
                 for q in quals {
@@ -7639,7 +7639,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             // (`slots_unsaid`): a type variable's own slot
                             // is no borrow the member answers.
                             let member_proj = match candidate.strip_quals() {
-                                Ty::Fn { ret, .. } => match ret.as_ref() {
+                                Ty::Fn { ret, .. } => match ret.as_ref().union_view() {
                                     Ty::Union(arms) => arms.iter().any(|a| first_ty_proj(a)),
                                     _ => false,
                                 },
@@ -7973,7 +7973,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if depth > 8 {
             return false;
         }
-        match ty.strip_quals() {
+        match ty.strip_quals().union_view() {
             Ty::Fn { .. } => true,
             Ty::Union(arms) | Ty::Tuple(arms) => {
                 arms.iter().any(|a| self.ty_holds_fn(a, depth + 1))
@@ -8027,7 +8027,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         };
-        match ty {
+        match ty.union_view() {
             Ty::Fn { params, ret, .. } => {
                 for p in params {
                     self.fn_held_walk(p, true, depth + 1, out);
@@ -10262,7 +10262,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                 .iter()
                                 .map(|p| {
                                     let proj = p.quals().iter().any(|q| crate::types::is_proj_name(&q.name));
-                                    if proj && !matches!(p.strip_quals(), Ty::Union(_)) {
+                                    if proj && !p.strip_quals().is_union_like() {
                                         p.clone().remove_quals(&crate::types::proj_names())
                                     } else {
                                         p.clone()
@@ -10541,7 +10541,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let collapsed = crate::literal::collapse_ty(p);
         // [tag-type] A tagged union (`Bad (Str | Bool)`) is read as the union
         // it holds.
-        let Ty::Union(arms) = collapsed.shape() else { return None };
+        let Ty::Union(arms) = collapsed.shape().union_view() else { return None };
         (arms.iter().filter(|a| !a.is_none_ty()).count() >= 2).then(|| arms.clone())
     }
 
@@ -12473,17 +12473,17 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn union_proj_fits(arg: &Ty, param: &Ty) -> bool {
         let projs: Vec<crate::types::Qual> = param.claims().iter().filter(|q| crate::types::is_proj_name(&q.name)).cloned().collect();
-        let Ty::Union(parms) = param.strip_top_proj() else {
+        let Ty::Union(parms) = param.strip_top_proj().into_union_view() else {
             return false;
         };
         let spread = Ty::Union(parms.into_iter().map(|p| if p.is_none_ty() { p } else { p.qualify(projs.clone()) }).collect());
-        matches!(arg, Ty::Union(_)) && is_subtype(arg, &spread)
+        arg.is_union_like() && is_subtype(arg, &spread)
     }
 
     fn union_borrow_fits(&self, arg: &Ty, param: &Ty) -> bool {
         let arg = crate::types::spread_union_quals(arg);
         let param = crate::types::spread_union_quals(param);
-        let (Ty::Union(arms), Ty::Union(parms)) = (&arg, &param) else {
+        let (Ty::Union(arms), Ty::Union(parms)) = (arg.union_view(), param.union_view()) else {
             return false;
         };
         if !arms.iter().any(|a| a.is_proj()) || parms.iter().any(|p| p.is_proj()) {
@@ -13639,7 +13639,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     strip.insert(name.clone());
                 }
-                ret_ty = match ret_ty {
+                ret_ty = match ret_ty.into_union_view() {
                     Ty::Union(arms) => Ty::union_of(
                         arms.into_iter().map(|a| a.remove_quals(&strip)).collect(),
                     ),
@@ -16200,7 +16200,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// the top, in a union's arm or tuple element, or under another tag.
     /// Names it for the message.
     fn tag_payload_blocker(&self, payload: &Ty) -> Option<String> {
-        match payload {
+        match payload.union_view() {
             Ty::Tagged { payload, .. } => self.tag_payload_blocker(payload),
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().find_map(|a| self.tag_payload_blocker(a)),
             Ty::Named { args, .. } => {
@@ -16243,7 +16243,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if self.symbols.tags.is_empty() {
             return None;
         }
-        match ty {
+        match ty.union_view() {
             Ty::Tagged { tag, payload } => {
                 if let Some(what) = self.tag_payload_blocker(payload) {
                     return Some(TagProblem::Payload(tag.clone(), what));
@@ -16617,7 +16617,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// its links.
     fn fully_rooted(&self, ty: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag() {
+        match ty.untag().union_view() {
             Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
                 Some(q) => !q.links.is_empty(),
                 None => self.fully_rooted(base),
@@ -16711,7 +16711,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn unsaid_roots_in(&self, ty: &Ty, through_fns: bool) -> bool {
         let deeper = |t: &Ty| self.unsaid_roots_in(t, through_fns);
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag() {
+        match ty.untag().union_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| (crate::types::is_proj_name(&q.name) && q.links.is_empty()) || q.args.iter().any(deeper)) || deeper(base),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(deeper),
             Ty::Array(e) => deeper(e),
@@ -16900,7 +16900,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// depth (fn types aside).
     fn partly_rooted(&self, ty: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag() {
+        match ty.untag().union_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(|a| self.partly_rooted(a))) || self.partly_rooted(base),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|x| self.partly_rooted(x)),
             Ty::Array(e) => self.partly_rooted(e),
@@ -16914,7 +16914,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn fill_roots_in(&self, ty: Ty, roots: &[Ty]) -> Ty {
         let filled = || -> Vec<Ty> { if roots.is_empty() { Vec::new() } else { vec![Ty::Link(roots.to_vec())] } };
-        match ty {
+        match ty.into_union_view() {
             Ty::Qualified { quals, base } => {
                 let quals = quals
                     .into_iter()
@@ -17406,7 +17406,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // elements are projections whose roots are known, and the
                 // result is a projection.
                 let result_proj = self.out.ty_of(self.file_idx, *span).is_some_and(|t| {
-                    t.is_proj() || matches!(crate::types::spread_union_quals(t), Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))
+                    t.is_proj() || matches!(crate::types::spread_union_quals(t).union_view(), Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))
                 });
                 for (k, idx) in borrow.from.iter().copied().enumerate() {
                     let Some(arg) = call_args.get(idx).copied() else { continue };
@@ -17761,7 +17761,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // them, and both backends reach the payload (Kotlin through the
         // wrapper's `.value`, Rust through the arm accessor). `None` arms are
         // already refused before this [interp-no-none].
-        if let Ty::Union(arms) = ty.strip_quals() {
+        if let Ty::Union(arms) = ty.strip_quals().union_view() {
             return arms.iter().all(Self::interp_native);
         }
         matches!(
@@ -18611,7 +18611,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .lookup(name)
             .map(|v| v.narrowed.clone())
             .is_some_and(|t| {
-                !matches!(t, Ty::Union(_))
+                !t.is_union_like()
                     && Self::interp_native(&t)
                     && t.strip_quals() != &Ty::named("Str")
             });
@@ -18858,7 +18858,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         // An arm that is `Mut`, or holds a field declared `Mut`, stays as it
         // is: an optional writable view has no rendering yet.
-        let optional = matches!(declared, Ty::Union(arms) if arms.len() == 2 && declared.has_none_arm() && declared.value_arms().iter().all(|a| viewable(a)))
+        let optional = matches!(declared.union_view(), Ty::Union(arms) if arms.len() == 2 && declared.has_none_arm() && declared.value_arms().iter().all(|a| viewable(a)))
             && !self.holds_declared_mut(declared, &mut Vec::new());
         if !optional && !viewable(declared) {
             return None;
@@ -18873,7 +18873,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let kind = if t.is_mut() { "ref" } else { "proj" };
             t.qualify(vec![Qual { name: kind.into(), args: Vec::new(), links: vec![Ty::Link(roots.clone())], effect: false }])
         };
-        Some(match declared {
+        Some(match declared.union_view() {
             Ty::Union(arms) if optional => Ty::Union(arms.iter().map(|a| if a.is_none_ty() { a.clone() } else { view(a) }).collect()),
             _ => view(declared),
         })
@@ -19162,7 +19162,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// projection arm of the result carries `Mut` (`next(it)` at `it =
     /// iter(squad)` over `Mut Player`s).
     fn answers_places_in_roots(&self, decl: &FnDecl, args: &[&Expr], span: Span, result: &Ty) -> bool {
-        let arms: Vec<&Ty> = match result {
+        let arms: Vec<&Ty> = match result.union_view() {
             Ty::Union(arms) => arms.iter().collect(),
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other],
             other => vec![other],
@@ -19311,7 +19311,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return true;
         }
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag() {
+        match ty.untag().union_view() {
             Ty::Named { args, .. } => args.iter().any(|a| self.ty_or_args_hold_proj(a, depth + 1)),
             Ty::Qualified { base, .. } => self.ty_or_args_hold_proj(base, depth + 1),
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.ty_or_args_hold_proj(a, depth + 1)),
@@ -19326,7 +19326,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn ty_holds_proj(&self, ty: &Ty) -> bool {
         fn names(ty: &Ty, out: &mut Vec<String>) {
             // [tag-claims] A tag holds its payload's claims.
-            match ty.untag() {
+            match ty.untag().union_view() {
                 Ty::Named { name, .. } => out.push(name.clone()),
                 Ty::Qualified { base, .. } => names(base, out),
                 Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().for_each(|a| names(a, out)),
@@ -19585,7 +19585,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Emitted (T in ?e)`; one in another parameter's `?f` is not).
     fn in_slots_only(ty: &Ty, result: &Ty) -> bool {
         fn arms(t: &Ty) -> Vec<&Ty> {
-            match t.strip_quals() {
+            match t.strip_quals().union_view() {
                 Ty::Union(arms) if !matches!(t, Ty::Qualified { .. }) => arms.iter().filter(|a| !a.is_none_ty()).collect(),
                 _ => vec![t],
             }
@@ -20045,7 +20045,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if ty.is_mut() {
             return true;
         }
-        match ty.shape() {
+        match ty.shape().union_view() {
             Ty::Named { name, args, .. } => {
                 if args.iter().any(|a| self.ty_transitively_mut(a, visited)) {
                     return true;
@@ -20214,7 +20214,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         // [tag-claims] A tag holds its payload's claims.
-        match t.untag() {
+        match t.untag().union_view() {
             Ty::Fn { params, ret, .. } => {
                 for p in params {
                     self.fn_param_held(p, false, subst, generics, depth + 1, out);
@@ -20283,7 +20283,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// may be one. `writable` asks only for positions (`Mut X in c`).
     fn ty_is_or_holds_projection(&self, ty: &Ty, writable: bool) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag() {
+        match ty.untag().union_view() {
             // A slotted type parameter of the current fn may be a
             // projection; whether it may be a place is its own callers'
             // question, so it is not counted writable here.
@@ -20530,7 +20530,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             me.not_mut_inside(t, marked, seen)
         };
-        match ty.shape() {
+        match ty.shape().union_view() {
             Ty::Var(v) | Ty::RootedVar { name: v, .. } => var(self, v),
             Ty::Named { name, args, .. } if args.is_empty() && self.generics.contains(name) => var(self, name),
             Ty::Named { name, args, .. } => {
@@ -20918,7 +20918,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn slot_container(&self, i: usize, pt: &Ty, pairings: &[(usize, Ty)], args: &[&Expr]) -> Option<(u32, String)> {
         fn holds(t: &Ty, e: &Ty) -> bool {
             crate::types::same_but_spelling(t, e)
-                || match t.untag() {
+                || match t.untag().union_view() {
                     Ty::Qualified { base, .. } => holds(base, e),
                     Ty::Named { args, .. } | Ty::Tuple(args) | Ty::Union(args) => args.iter().any(|a| holds(a, e)),
                     Ty::Array(x) => holds(x, e),
@@ -21252,9 +21252,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let (lw, rw) = (crate::literal::widen(l), crate::literal::widen(r));
         // Identify the union side and the value side.
-        let (subject_ty, value_ty, subject_is_lhs, subject_expr) = if matches!(lw, Ty::Union(_)) && !matches!(rw, Ty::Union(_)) {
+        let (subject_ty, value_ty, subject_is_lhs, subject_expr) = if lw.is_union_like() && !rw.is_union_like() {
             (&lw, &rw, true, lhs)
-        } else if matches!(rw, Ty::Union(_)) && !matches!(lw, Ty::Union(_)) {
+        } else if rw.is_union_like() && !lw.is_union_like() {
             (&rw, &lw, false, rhs)
         } else {
             return false;
@@ -22277,7 +22277,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// generic parameter) or the set is empty (the declaration check
     /// reports that separately).
     fn linear_discharge_hint(&self, ty: &Ty) -> String {
-        let name = match ty.shape() {
+        let name = match ty.shape().union_view() {
             Ty::Named { name, .. } => Some(name.clone()),
             Ty::Union(arms) => arms.iter().find_map(|a| match a.shape() {
                 Ty::Named { name, .. } if self.has_auto_linear(name) => Some(name.clone()),
@@ -24923,7 +24923,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => false,
                 };
                 let one = |t: &Ty| t.is_ref() && (Self::carries_mut(t) || generic(t));
-                one(t) || matches!(t, Ty::Union(arms) if arms.iter().any(one))
+                one(t) || matches!(t.union_view(), Ty::Union(arms) if arms.iter().any(one))
             };
             // (A write through a handle the IR flow pass sees poisoned is its
             // use there [flow-use-after-move]: the flow pass reports it, so
@@ -25148,7 +25148,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// tuple's, each union arm of one): what a write that may reach any of
     /// its elements leaves known about them.
     fn mut_elems_state_dropped(&mut self, ty: &Ty, removed: &mut HashSet<String>) -> Ty {
-        match ty {
+        match ty.union_view() {
             // [tag-claims] A tag holds its payload's claims.
             Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(self.mut_elems_state_dropped(payload, removed)) },
             Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(self.mut_elems_state_dropped(base, removed)) },
@@ -25168,7 +25168,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// One element type (or each arm of a union one): its state qualifiers
     /// go when it is writable, and the walk goes on into its own elements.
     fn elem_state_dropped(&mut self, t: &Ty, removed: &mut HashSet<String>) -> Ty {
-        if let Ty::Union(arms) = t {
+        if let Ty::Union(arms) = t.union_view() {
             return Ty::Union(arms.iter().map(|a| self.elem_state_dropped(a, removed)).collect());
         }
         let t = if t.is_mut() {
@@ -26749,7 +26749,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// At the head's type the next walk makes the same error again, where it
     /// is the last walk's.
     fn keep_known(back: &NarrowSnapshot, head: &NarrowSnapshot) -> NarrowSnapshot {
-        let unknown = |t: &Ty| t.is_unknown() || matches!(t, Ty::Union(arms) if arms.iter().any(Ty::is_unknown));
+        let unknown = |t: &Ty| t.is_unknown() || matches!(t.union_view(), Ty::Union(arms) if arms.iter().any(Ty::is_unknown));
         let mut back = back.clone();
         for (b, h) in back.iter_mut().zip(head) {
             for (name, state) in b.iter_mut() {
@@ -26934,7 +26934,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// Record (k) of the listing hook: a `T?` whose `T` is optional.
     fn nu_nested(&self, ty: &ast::Type, inner_ast: &ast::Type, inner: &Ty, subst: &HashMap<String, Ty>) {
-        let optional = |t: &Ty| matches!(t.strip_quals(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
+        let optional = |t: &Ty| matches!(t.strip_quals().union_view(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
         if !optional(inner) {
             return;
         }
@@ -27517,7 +27517,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         span: Span,
         out: &mut Vec<(String, Ty, Span, Option<String>)>,
     ) {
-        match ty {
+        match ty.union_view() {
             Ty::Qualified { quals, base } => {
                 for q in quals {
                     // [cmp-carry] A qualifier's type arguments come first, its
@@ -28621,6 +28621,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // resolved in the alias's file [type-identity].
                 let lowered = self.lower_type_subst(target, &alias_subst, depth + 1);
                 self.own_alias_namespace = saved_ns;
+                if alias.is_named_union() && args.is_empty() && subset_all_switch() {
+                    if let Some(whole) = whole_ceiling(meaning.key(self.symbols).unwrap_or(name), &lowered) {
+                        return whole;
+                    }
+                }
                 return lowered;
             }
         }
@@ -28834,7 +28839,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(expected) = expected else {
             return Err(messages::mod_namespace_no_expected_type(&written));
         };
-        match expected.strip_quals() {
+        match expected.strip_quals().union_view() {
             // A union resolves against its **arms** directly: the arm whose
             // dotted type ends with the suffix. The arm's own `Ty` is returned
             // so the check matches the arm regardless of how (or whether) its
@@ -29869,7 +29874,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let whole = self.lower_type_subst(ty, &HashMap::new(), 0);
                     self.out.errors.truncate(mark);
                     self.refusals.truncate(refused);
-                    if let Ty::Union(arms) = &whole {
+                    if let Ty::Union(arms) = whole.union_view() {
                         if let Some((tag, first, second)) = crate::types::tag_payload_conflict(arms) {
                             self.error(ty.span(), messages::type_union_tag_payload_conflict(&tag, &first, &second));
                         } else if let Some(TagProblem::NestedOptional(tag, arm)) = self.tag_problem(&whole) {
@@ -31127,7 +31132,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.validate_type(&q.of);
         let of_ty = self.lower_type(&q.of);
-        match &of_ty {
+        match of_ty.union_view() {
             Ty::Union(_) => self.error(q.of.span(), messages::qual_of_union_subject()),
             Ty::Tuple(_) => self.error(q.of.span(), messages::qual_of_tuple_subject()),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {}
@@ -31515,7 +31520,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         };
         let base = self.lower_type(rt);
-        match base.strip_quals() {
+        match base.strip_quals().union_view() {
             Ty::Union(_) => self.error(rt.span(), messages::qual_ctor_simple_union()),
             Ty::Tuple(_) => self.error(rt.span(), messages::qual_ctor_simple_tuple()),
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => {
@@ -32417,7 +32422,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // A keep list's base, when it names one, is the value's own: one
         // naming another (any, on a union) is a written type, converted to
         // before this is asked (`retype_written_type`).
-        let union = matches!(ty, Ty::Union(_));
+        let union = ty.is_union_like();
         if !keep {
             for q in &named {
                 if let Some(reason) = self.removal_block(q) {
@@ -32426,7 +32431,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        let arms: Vec<Ty> = match ty {
+        let arms: Vec<Ty> = match ty.union_view() {
             Ty::Union(arms) => arms.clone(),
             other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![other.clone()],
             other => vec![other.clone()],
@@ -32470,7 +32475,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let joined = self.mk_union(logical);
         let before = ty.value_arms().len();
-        if joined.value_arms().len() < before || !matches!(joined, Ty::Union(_)) && before > 1 {
+        if joined.value_arms().len() < before || !joined.is_union_like() && before > 1 {
             self.error(span, messages::qual_retype_arms_merge(ty, &joined));
             return None;
         }
@@ -32602,7 +32607,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.out.errors.truncate(mark);
             self.refusals.truncate(refused);
             let base = pat.base.filter(|_| !pat.unresolved)?;
-            let own = match ty {
+            let own = match ty.union_view() {
                 Ty::Union(_) => false,
                 other => retype_base_fits(&base, other),
             };
@@ -32632,8 +32637,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if from.is_unknown() || to.is_unknown() || matches!(from, Ty::Never) || from == to {
             return true;
         }
-        let place_union = matches!(from.strip_quals(), Ty::Union(_)) && is_place_union(from);
-        if !place_union && !matches!(from, Ty::Union(_)) && is_subtype(from, to) {
+        let place_union = from.strip_quals().is_union_like() && is_place_union(from);
+        if !place_union && !from.is_union_like() && is_subtype(from, to) {
             return true;
         }
         if matches!(to.without_none().strip_quals(), Ty::Var(_)) {
@@ -32649,8 +32654,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::qual_retype_place_union(from));
             return false;
         }
-        if let Ty::Union(_) = from {
-            let homes: Vec<&Ty> = match to {
+        if let Ty::Union(_) = from.union_view() {
+            let homes: Vec<&Ty> = match to.union_view() {
                 Ty::Union(_) => to.value_arms(),
                 other => vec![other],
             };
@@ -33485,7 +33490,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         let ids: HashMap<String, u32> = names.iter().filter_map(|n| Some((n.clone(), self.lookup(n)?.id))).collect();
         fn root(t: &Ty, ids: &HashMap<String, u32>) -> Ty {
-            match t {
+            match t.union_view() {
                 Ty::ValueRef { path, roots, .. } if roots.as_slice() == [PENDING_LOCAL] => match ids.get(path) {
                     Some(id) => Ty::ValueRef { path: path.clone(), roots: vec![*id], at: vec![String::new()] },
                     None => t.clone(),
@@ -33784,7 +33789,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let Some(decl) = self.symbols.structs.get(name.as_str()).copied() else { return fty.clone() };
         // `None`: a sibling ref with no identity, under `drop_unknown`.
         fn go(ty: &Ty, decl: &StructDecl, drop_unknown: bool, sibling: &dyn Fn(&str) -> Option<(String, Identity)>) -> Option<Ty> {
-            Some(match ty {
+            Some(match ty.union_view() {
                 Ty::ValueRef { path, roots, .. } if roots.is_empty() => {
                     let mut parts = path.split('.');
                     let first = parts.next().unwrap_or(path);
@@ -36571,7 +36576,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if Self::carries_mut(ty) && !ty.is_proj() {
             return true;
         }
-        match ty.shape() {
+        match ty.shape().union_view() {
             Ty::Union(arms) | Ty::Tuple(arms) => arms.clone().iter().any(|a| self.holds_declared_mut(a, seen)),
             Ty::Array(e) => self.holds_declared_mut(&e.clone(), seen),
             Ty::Tagged { payload, .. } => self.holds_declared_mut(&payload.clone(), seen),
@@ -37472,7 +37477,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let ty =
                 p.ty.as_ref()
                     .map(|t| self.lower_type(t))
-                    .or_else(|| lent_params.get(i).filter(|l| l.is_proj() || matches!(l, Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))).cloned())
+                    .or_else(|| lent_params.get(i).filter(|l| l.is_proj() || matches!(l.union_view(), Ty::Union(arms) if arms.iter().any(|a| a.is_proj()))).cloned())
                     .or_else(|| exp_params.as_ref().and_then(|ps| ps.get(i).cloned()))
                     .unwrap_or(Ty::Unknown);
             // [fn-lambda] A parameter's type is written or comes from the
@@ -37503,8 +37508,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // at a written owned type.
             let exp_i = exp_params.as_ref().and_then(|ps| ps.get(i));
             let lent_elem = match &p.ty {
-                Some(_) => exp_i.is_some_and(|e| e.is_proj() && !matches!(e.strip_top_proj().shape(), Ty::Union(_))) && !ty.is_proj(),
-                None => lent_params.get(i).is_some_and(|l| !l.is_proj() && !matches!(l, Ty::Union(_)) && exp_i != Some(l)),
+                Some(_) => exp_i.is_some_and(|e| e.is_proj() && !e.strip_top_proj().shape().is_union_like()) && !ty.is_proj(),
+                None => lent_params.get(i).is_some_and(|l| !l.is_proj() && !l.is_union_like() && exp_i != Some(l)),
             };
             if lent_elem {
                 if let Some(id) = self.lookup(&p.name.name).map(|v| v.id) {
@@ -39323,7 +39328,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// qualifiers — which is what makes its `true` prove them. An implied
     /// qualifier the subject already carries is not tested again.
     fn expand_implied_tests(&mut self, pat: CheckPat, subj_ty: &Ty, span: Span) -> CheckPat {
-        if pat.quals.is_empty() || matches!(subj_ty, Ty::Union(_)) || pat.is_none {
+        if pat.quals.is_empty() || subj_ty.is_union_like() || pat.is_none {
             return pat;
         }
         let have: Vec<String> = subj_ty.quals().iter().map(|q| q.name.clone()).collect();
@@ -39444,7 +39449,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .collect();
         let is_predicate = !pat.is_none
             && !pat.quals.is_empty()
-            && !matches!(subj_ty, Ty::Union(_))
+            && !subj_ty.is_union_like()
             && !subj_ty.is_unknown()
             && resolved.iter().all(|d| d.is_some_and(|d| d.has_body));
         // [tag-test] A subject that is one tagged value (a lone tag, or a
@@ -39454,7 +39459,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // is refused rather than read as decided.
         let lone_refused = if !is_predicate && pat.tags.is_empty() && pat.exact.is_none() && !pat.unresolved && matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) {
             let payload = subj_ty.strip_quals().untag();
-            if matches!(payload.strip_quals(), Ty::Union(_)) {
+            if payload.strip_quals().is_union_like() {
                 self.error(*span, messages::tag_test_payload_union(&subj_ty));
                 true
             } else if pat.is_none || pat.base.as_ref().is_some_and(|b| !is_subtype(payload.strip_quals(), b)) {
@@ -39503,7 +39508,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // recorded for a subject that is not a union, so the check is
             // refused rather than read as decided true.
             self.error(*span, messages::is_union_no_arm_matches());
-        } else if !pat.quals.is_empty() && !matches!(subj_ty, Ty::Union(_)) && !pat.unresolved {
+        } else if !pat.quals.is_empty() && !subj_ty.is_union_like() && !pat.unresolved {
             // [qual-constructive] no runtime test exists for constructive
             // qualifiers on non-union values.
             let constructive = pat
@@ -39519,7 +39524,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
 
         // Narrowing math on the logical (possibly already narrowed) type.
-        let (matched, remaining) = match &subj_ty {
+        let (matched, remaining) = match subj_ty.union_view() {
             // An unresolved check name was already reported: keep the
             // subject's type and narrow nothing, so nothing cascades
             // [name-resolve].
@@ -39550,8 +39555,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // where the value lives, not what it holds — an `in list`
             // element of a `List<P?>` — narrows like the union, each side
             // keeping the qualifier: the matched arm is still a view.
-            Ty::Qualified { quals, base } if matches!(base.as_ref(), Ty::Union(_)) && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => {
-                let Ty::Union(arms) = base.as_ref() else { unreachable!() };
+            Ty::Qualified { quals, base } if base.as_ref().is_union_like() && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => {
+                let Ty::Union(arms) = base.as_ref().union_view() else { unreachable!() };
                 let all: Vec<&Ty> = arms.iter().collect();
                 let (m, r): (Vec<Ty>, Vec<Ty>) = arms
                     .iter()
@@ -39613,7 +39618,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             p.narrowable() && self.lookup(&p.root).is_some()
         });
         let binding = binding.as_ref().map(|b| {
-            let bty = if matches!(matched, Ty::Union(_)) {
+            let bty = if matched.is_union_like() {
                 self.error(b.span, messages::is_binding_several_types());
                 matched.clone()
             } else {
@@ -39901,7 +39906,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// The runtime lowering of a check against a union representation.
     fn union_test_for(&mut self, repr: &Ty, pat: &CheckPat) -> Option<UnionTest> {
-        let Ty::Union(_) = repr else { return None };
+        let Ty::Union(_) = repr.union_view() else { return None };
         // [when-lowered] A hole holding `None` tests it as well as its value
         // arms.
         if pat.exact.as_ref().is_some_and(|e| e.iter().any(|a| a.is_none_ty())) {
@@ -40141,7 +40146,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // leaves nothing for the other side — refused like a pointless pick. Asked before
         // the subject's shape: a comptime copy can splice a value where the
         // `?:` was written over a place.
-        if origin.is_some() && !matches!(subj_ty, Ty::Union(_)) && !Self::is_borrowed_union(&subj_ty) {
+        if origin.is_some() && !subj_ty.is_union_like() && !Self::is_borrowed_union(&subj_ty) {
             match origin {
                 Some(ast::WhenOrigin::SafeNav) => self.error(span, messages::op_safe_nav_single_arm(&subj_ty)),
                 Some(ast::WhenOrigin::SafePipe { .. }) => self.error(span, messages::expr_safe_pipe_single_arm(&subj_ty)),
@@ -40189,7 +40194,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [op-safe-nav] A link applied to several kept arms resolves on their
         // union, as a dot call or field read on that union would; its
         // refusal says so.
-        let nav = match (origin, strip_proj_union(&subj_ty), branches.first().and_then(|b| nav_link(&b.body))) {
+        let nav = match (origin, strip_proj_union(&subj_ty).union_view(), branches.first().and_then(|b| nav_link(&b.body))) {
             (Some(ast::WhenOrigin::SafeNav), Ty::Union(arms), Some(link)) if arms.len() > 2 => {
                 let last = pick_last_arm(arms);
                 let kept: Vec<Ty> = arms.iter().enumerate().filter(|(i, _)| *i != last).map(|(_, a)| a.clone()).collect();
@@ -40250,7 +40255,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// read-only borrow (`(A | B) in _`), whose arms are the union's. A `ref`
     /// handle to a union is not one: its arms would be positions.
     fn is_borrowed_union(ty: &Ty) -> bool {
-        matches!(ty, Ty::Qualified { quals, base } if matches!(**base, Ty::Union(_)) && quals.iter().all(|q| q.name == "proj"))
+        matches!(ty, Ty::Qualified { quals, base } if (**base).is_union_like() && quals.iter().all(|q| q.name == "proj"))
     }
 
     /// [type-unknown-lenient] A `when` refused before its arms are matched:
@@ -40289,10 +40294,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // stays borrowed: `is .Str` makes the subject a `Json.Str in _`. The
         // qualifier says where the value lives, not what it holds, so its
         // arms are the union's — the reading `is` gives it [is-narrowing].
-        let (all_arms, borrow) = match subj_ty {
+        let (all_arms, borrow) = match subj_ty.union_view() {
             Ty::Union(arms) => (arms, Vec::new()),
             Ty::Qualified { quals, base } if Self::is_borrowed_union(subj_ty) => {
-                let Ty::Union(arms) = &**base else { unreachable!() };
+                let Ty::Union(arms) = (**base).union_view() else { unreachable!() };
                 (arms, quals.clone())
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _ => {
@@ -40307,11 +40312,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // [when-proj-subject] A borrow is not a claim: dropping it
                     // is no remedy.
                     Ty::Qualified { quals, base }
-                        if matches!(**base, Ty::Union(_)) && quals.iter().any(|q| crate::types::is_proj_name(&q.name)) =>
+                        if (**base).is_union_like() && quals.iter().any(|q| crate::types::is_proj_name(&q.name)) =>
                     {
                         messages::when_proj_subject_mutable(&subj_ty, &base)
                     }
-                    Ty::Qualified { quals, base } if matches!(**base, Ty::Union(_)) => {
+                    Ty::Qualified { quals, base } if (**base).is_union_like() => {
                         let qual = quals
                             .iter()
                             .map(|q| q.name.clone())
@@ -40420,7 +40425,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             let mut bindings = Vec::new();
             if let Some(b) = &branch.binding {
-                if matches!(strip_proj_union(&narrow_ty), Ty::Union(_)) {
+                if strip_proj_union(&narrow_ty).is_union_like() {
                     self.error(b.span, messages::when_bind_several_types());
                 }
                 self.out.expr_ty.insert(self.key(b.span), narrow_ty.clone());
@@ -40572,9 +40577,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // [tag-transparent] A tag over a union is its union where the
                 // payload is read.
                 let t = t.untag();
-                let arms = match t {
+                let arms = match t.union_view() {
                     Ty::Union(arms) => arms,
-                    Ty::Qualified { base, .. } if Self::is_borrowed_union(t) => match &**base {
+                    Ty::Qualified { base, .. } if Self::is_borrowed_union(t) => match (**base).union_view() {
                         Ty::Union(arms) => arms,
                         _ => return None,
                     },
@@ -40913,7 +40918,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // A single borrow is the one-arm case (`X in _` into a kept `X`):
         // the IR says it the same way, so every such reading is visible.
         let single = logical.is_proj()
-            && !matches!(crate::types::spread_union_quals(logical), Ty::Union(_))
+            && !crate::types::spread_union_quals(logical).is_union_like()
             && !matches!(logical.shape(), Ty::Fn { .. })
             && !crate::types::is_copy_scalar(logical.shape());
         if (single || crate::types::has_borrowed_arm(logical)) && !expected.is_proj() {
@@ -40921,7 +40926,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let owned = |a: &Ty| !(a.is_proj() || crate::types::mentions_var(a) || matches!(a.shape(), Ty::Any | Ty::Never | Ty::Unknown | Ty::Fn { .. }));
             // A single borrow wrapped into a union arm keeps its wrap: the
             // node is the one-arm reading, `X in _` → `X`.
-            let plain = match &to {
+            let plain = match to.union_view() {
                 Ty::Union(arms) => !single && arms.iter().all(owned),
                 t @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => owned(t),
                 t => owned(t),
@@ -40960,7 +40965,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// An optional whose one value arm carries `Mut`: `(Mut Str in _)?`.
     fn optional_of_mut(ty: &Ty) -> bool {
-        matches!(ty, Ty::Union(arms) if arms.len() == 2
+        matches!(ty.union_view(), Ty::Union(arms) if arms.len() == 2
             && arms.iter().any(|a| a.is_none_ty())
             && arms.iter().any(Self::carries_mut))
     }
@@ -40986,7 +40991,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// once the declaration's droppable qualifiers are set aside. Not for a
     /// union, whose arms are its runtime shape: a value has to be one of them.
     fn assign_drop_fits(&self, value: &Ty, declared: &Ty) -> bool {
-        if matches!(declared, Ty::Union(_)) || value.is_unknown() {
+        if declared.is_union_like() || value.is_unknown() {
             return false;
         }
         let droppable: HashSet<String> = declared
@@ -41071,8 +41076,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // is the same value at run time: its literal type is what fits.
             logical.clone()
         } else if expected.is_wrapper_union()
-            && !matches!(logical, Ty::Union(_))
-            && !matches!(repr, Ty::Union(_))
+            && !logical.is_union_like()
+            && !repr.is_union_like()
             && logical != repr
             && logical.strip_quals() == repr.strip_quals()
             && repr.quals().iter().all(|q| logical.quals().contains(q))
@@ -41083,17 +41088,17 @@ impl<'p, 'r> Checker<'p, 'r> {
             // the union by what it is now, the `NonEmpty Str` arm of
             // `NonEmpty Str | Str`.
             logical.clone()
-        } else if repr.is_wrapper_union() && !matches!(logical, Ty::Union(_)) {
+        } else if repr.is_wrapper_union() && !logical.is_union_like() {
             logical.clone()
         } else if repr.has_none_arm()
-            && matches!(repr, Ty::Union(_))
+            && repr.is_union_like()
             && !logical.has_none_arm()
             && !logical.is_none_ty()
-            && !matches!(logical, Ty::Union(_))
+            && !logical.is_union_like()
         {
             logical.clone()
-        } else if matches!(repr, Ty::Union(_))
-            && matches!(logical, Ty::Union(_))
+        } else if repr.is_union_like()
+            && logical.is_union_like()
             && logical != repr
             && logical.value_arms().iter().all(|a| repr.value_arms().contains(a))
             && (!logical.has_none_arm() || repr.has_none_arm())
@@ -41113,7 +41118,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // itself an arm of the expected union; otherwise it is physically
         // just the inner union and joins the representation math below.
         let effective = if let Ty::Qualified { base, .. } = &effective {
-            if matches!(**base, Ty::Union(_)) {
+            if (**base).is_union_like() {
                 if expected.is_wrapper_union() {
                     let arms = expected.value_arms();
                     if let Some(i) = arms.iter().position(|arm| **arm == effective) {
@@ -41144,7 +41149,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if effective == *expected {
                 return;
             }
-            if let Ty::Union(_) = effective {
+            if let Ty::Union(_) = effective.union_view() {
                 if effective.value_arms() == expected.value_arms()
                     && (!effective.has_none_arm() || expected.has_none_arm())
                 {
@@ -41265,7 +41270,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // type in the message looks like it should fit.
                     let deduplicated = arms.iter().any(|arm| match arm {
                         Ty::Qualified { quals, base } => {
-                            matches!(**base, Ty::Union(_))
+                            (**base).is_union_like()
                                 && effective
                                     .quals()
                                     .iter()
@@ -41323,12 +41328,12 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [type-nullable]: physical-optional backends (Rust) wrap it in
         // `Some(...)`; Kotlin nullability ignores it.
         if !expected.is_wrapper_union()
-            && matches!(expected, Ty::Union(_))
+            && expected.is_union_like()
             && expected.has_none_arm()
             && !effective.is_unknown()
             && !effective.is_none_ty()
             && !effective.has_none_arm()
-            && !matches!(effective, Ty::Union(_))
+            && !effective.is_union_like()
         {
             // [tag-type] A tagged value enters the optional of its own tag
             // over another payload type: the payload converts first.
@@ -41382,11 +41387,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// or a generic shape a collapse does not convert (a borrowed or `Mut`
     /// arm, a type variable).
     fn collapse_arms(&self, from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
-        if !matches!(from, Ty::Union(_)) || crate::literal::runtime_size(from) < 2 || (from.has_none_arm() && !to.has_none_arm()) {
+        if !from.is_union_like() || crate::literal::runtime_size(from) < 2 || (from.has_none_arm() && !to.has_none_arm()) {
             return None;
         }
         let slot = to.without_none();
-        if matches!(slot, Ty::Union(_))
+        if slot.is_union_like()
             || slot.is_proj()
             || Self::carries_mut(&slot)
             || crate::types::mentions_var(&slot)
@@ -41419,7 +41424,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut drop: HashSet<String> = crate::types::proj_names();
         drop.insert("Mut".to_string());
         let key = |t: &Ty| t.clone().remove_quals(&drop);
-        let reachable = |f: &Ty| from == logical || !matches!(logical, Ty::Union(_)) || logical.value_arms().contains(&f);
+        let reachable = |f: &Ty| from == logical || !logical.is_union_like() || logical.value_arms().contains(&f);
         let mut used = vec![false; ta.len()];
         let mut map = Vec::with_capacity(fa.len());
         for f in &fa {
@@ -41436,8 +41441,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             } else {
                 let cands: Vec<usize> = (0..ta.len()).filter(|&j| !ta[j].is_unknown() && is_subtype(f, ta[j])).collect();
                 if cands.is_empty() {
-                    let nested = matches!(f.strip_quals(), Ty::Union(_))
-                        || ta.iter().any(|t| crate::types::nested_group_arm(f, t).is_some() || matches!(t.strip_quals(), Ty::Union(_)));
+                    let nested = f.strip_quals().is_union_like()
+                        || ta.iter().any(|t| crate::types::nested_group_arm(f, t).is_some() || t.strip_quals().is_union_like());
                     // [type-unknown-lenient] An arm nothing could type takes
                     // what no other arm takes: its mistake is reported where
                     // it was made.
@@ -41561,7 +41566,7 @@ fn expr_literal(e: &Expr) -> Option<TypeLit> {
 /// type stays its base.
 fn adopt_literal(expected: Option<&Ty>, lit: TypeLit) -> Option<Ty> {
     fn lists(t: &Ty, lit: &TypeLit) -> bool {
-        match t {
+        match t.union_view() {
             Ty::Lit(l) => l == lit,
             Ty::Union(arms) => arms.iter().any(|a| lists(a, lit)),
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -41709,7 +41714,7 @@ fn lambda_lent_written(p: &Ty, a: &Ty, subst: &HashMap<String, Ty>) -> Option<Ty
         .map(|(pt, at)| {
             let Ty::Var(g) = pt else { return at.clone() };
             match subst.get(g) {
-                Some(b) if b.is_proj() && !at.is_proj() && !matches!(b.strip_top_proj().shape(), Ty::Union(_)) && is_subtype(&b.strip_top_proj(), at) => {
+                Some(b) if b.is_proj() && !at.is_proj() && !b.strip_top_proj().shape().is_union_like() && is_subtype(&b.strip_top_proj(), at) => {
                     changed = true;
                     b.clone()
                 }
@@ -41749,7 +41754,7 @@ fn ref_as_proj(t: &Ty) -> Ty {
 fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn Fn(&str) -> bool>, element_roots: Option<&dyn Fn(&Ty, &Ty) -> Option<Vec<Ty>>>) -> Option<(Option<String>, Vec<Ty>)> {
     let elem = subst.get(g)?;
     fn find(t: &Ty, elem: &Ty) -> Option<(Option<String>, Vec<Ty>)> {
-        match t {
+        match t.union_view() {
             Ty::Qualified { quals, base } => {
                 if let Some(q) = quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
                     if crate::types::same_shape(base.strip_quals(), elem.strip_quals()) {
@@ -41812,7 +41817,7 @@ fn held_projection_of(subst: &HashMap<String, Ty>, g: &str, views: Option<&dyn F
 /// `patterns` (`T in ?root` in `List<T in ?root>`), if one is.
 fn slot_over_var(patterns: &[Ty], g: &str) -> Option<String> {
     fn find(t: &Ty, g: &str) -> Option<String> {
-        match t {
+        match t.union_view() {
             Ty::Qualified { quals, base } => {
                 if matches!(&**base, Ty::Var(v) if v == g) {
                     for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
@@ -42119,7 +42124,7 @@ fn bind_arm_slots(q: &Qual, base: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>
     // container adds its arms unless a container decided.
     let nested = SLOT_NESTED.with(|c| c.get());
     let decided = |t: &Ty| matches!(t, Ty::Never) || slot_entry_exact(t);
-    let arms = match crate::types::spread_union_quals(arg) {
+    let arms = match crate::types::spread_union_quals(arg).into_union_view() {
         // Mixed: arms that differ in being a projection or in its roots
         // (`Str in xs | Str`). A borrowed union (`(A | B) in r`), or
         // arms one projection over all, are the joined entry's.
@@ -42174,7 +42179,7 @@ fn subst_arm_slots(quals: &[Qual], base: &Ty, subst: &HashMap<String, Ty>) -> Op
     let Ty::Union(arms) = (match entry {
         Ty::Qualified { base, .. } => &**base,
         other => other,
-    }) else {
+    }).union_view() else {
         return None;
     };
     let others: Vec<Qual> = quals.iter().filter(|q| !crate::types::is_proj_name(&q.name)).cloned().collect();
@@ -42184,7 +42189,7 @@ fn subst_arm_slots(quals: &[Qual], base: &Ty, subst: &HashMap<String, Ty>) -> Op
         return Some(Ty::union_of(arms.iter().map(with_others).collect()));
     }
     let union = Ty::union_of(arms.clone());
-    let (some, none): (Vec<Ty>, Vec<Ty>) = match union {
+    let (some, none): (Vec<Ty>, Vec<Ty>) = match union.into_union_view() {
         Ty::Union(arms) => arms.into_iter().partition(|a| !a.is_none_ty()),
         other => (vec![other], Vec::new()),
     };
@@ -42213,7 +42218,7 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
     if pattern.iter().all(|l| slots_of(l).is_empty()) {
         return;
     }
-    let arms: Vec<&Ty> = match arg {
+    let arms: Vec<&Ty> = match arg.union_view() {
         Ty::Union(arms) => arms.iter().collect(),
         other => vec![other],
     };
@@ -42478,7 +42483,7 @@ fn unify_payload(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool 
     if !matches!(arg, Ty::Tagged { .. }) {
         return unify(param, arg, subst);
     }
-    match param {
+    match param.union_view() {
         Ty::Tagged { .. } | Ty::Var(_) | Ty::RootedVar { .. } => unify(param, arg, subst),
         Ty::Union(arms) => {
             let is_var = |a: &&Ty| matches!(a, Ty::Var(_) | Ty::RootedVar { .. });
@@ -42502,7 +42507,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             return unify(param, &w, subst);
         }
     }
-    match (param, arg) {
+    match (param.union_view(), arg) {
         // [actor-message] `Message<E>` against a message of a concrete
         // effect: `E` is bound by the call's other arguments (`send`'s
         // `to: eff[E]`), and the substituted parameter is the effect's arms,
@@ -42729,7 +42734,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                 if pq.iter().any(|q| crate::types::is_proj_name(&q.name)) {
                     names.extend(crate::types::proj_names());
                 }
-                match arg {
+                match arg.union_view() {
                     // [proj-opt-slot] A union with borrowed arms read through
                     // `T in _` binds `T` to the owned union: `copy(get(xs,
                     // i))` is a `Str?` of its own.
@@ -42782,12 +42787,12 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
         // this must precede the qualifier-stripping arm below, or a
         // qualified argument (`Ok Str`) could never match a union's
         // qualified arm (`Ok Str | Err Str`) [type-union].
-        (Ty::Union(parms), _) => match arg {
+        (Ty::Union(parms), _) => match arg.union_view() {
             Ty::Union(aarms) => unify_union_arms(parms, aarms, subst),
             // [when-proj-subject] A borrowed union meets a union pattern arm
             // by arm, each borrowed (`(A | B) in _ <: (A in _) | (B in _)`).
-            Ty::Qualified { quals, base } if matches!(**base, Ty::Union(_)) && quals.iter().all(|q| q.name == "proj") => {
-                let Ty::Union(aarms) = crate::types::spread_union_quals(arg) else { unreachable!() };
+            Ty::Qualified { quals, base } if (**base).is_union_like() && quals.iter().all(|q| q.name == "proj") => {
+                let Ty::Union(aarms) = crate::types::spread_union_quals(arg).into_union_view() else { unreachable!() };
                 unify_union_arms(parms, &aarms, subst)
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => {
@@ -42805,7 +42810,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                     || parms.iter().filter(|p| is_var(p)).any(|p| unify(p, arg, subst))
                     // [tag-transparent] A tagged union payload meets the union
                     // as its payload, every tag dropped.
-                    || matches!(arg, Ty::Tagged { .. }) && matches!(arg.untag(), Ty::Union(_)) && unify(param, arg.untag(), subst)
+                    || matches!(arg, Ty::Tagged { .. }) && arg.untag().is_union_like() && unify(param, arg.untag(), subst)
             }
         },
         // `Qual T` can be passed where `T` is expected — except `once`,
@@ -43080,7 +43085,7 @@ pub(crate) fn effect_row_of(bound: &Ty) -> Vec<Ty> {
 /// [effect-var] The effect variables among `vars` whose handle `t` mentions
 /// (`eff[E]`).
 fn collect_handle_vars(t: &Ty, vars: &HashSet<&str>, out: &mut Vec<String>) {
-    match t {
+    match t.union_view() {
         Ty::Named { name, args, .. } => {
             if name == EFF_TYPE {
                 if let [Ty::Var(g)] = args.as_slice() {
@@ -43142,7 +43147,7 @@ fn unify_effect_row(pe: &[Ty], ae: &[Ty], subst: &mut HashMap<String, Ty>) -> bo
 /// when unbound). Foreign `Var`s (the caller's generics) are left alone.
 /// Does `ty` mention the type variable `g` anywhere? [call-type-args]
 fn ty_mentions_var(ty: &Ty, g: &str) -> bool {
-    match ty {
+    match ty.union_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => v == g,
         Ty::Named { args, .. } => args.iter().any(|a| ty_mentions_var(a, g)),
         Ty::Qualified { quals, base } => {
@@ -43172,7 +43177,7 @@ fn ty_mentions_vars(ty: &Ty, vars: &HashSet<String>) -> bool {
 /// nothing inferred, or a union with an arm that can. A qualified variable
 /// (`Ok A`) cannot: a lambda carries no qualifier.
 fn could_hold_fn(ty: &Ty) -> bool {
-    match ty {
+    match ty.union_view() {
         Ty::Fn { .. } | Ty::Var(_) | Ty::RootedVar { .. } | Ty::Any | Ty::Unknown => true,
         Ty::Qualified { base, .. } => matches!(base.strip_quals(), Ty::Fn { .. }),
         Ty::Union(arms) => arms.iter().any(could_hold_fn),
@@ -43217,7 +43222,7 @@ enum ArgFit {
 fn runtime_union_arms(ty: &Ty) -> Option<Vec<Ty>> {
     // [tag-transparent] A tag over a union is the union where its payload is
     // read.
-    match crate::literal::collapse_ty(ty.shape()) {
+    match (crate::literal::collapse_ty(&ty.shape().runtime_union())).into_union_view() {
         Ty::Union(arms) if arms.len() > 1 => Some(arms),
         _ => None,
     }
@@ -43235,7 +43240,7 @@ fn opaque_to_arms(ty: &Ty) -> bool {
 /// (an arm of it too), `Never`, a type variable and a union parameter are
 /// whole fits.
 fn arm_wise_only(arg: &Ty, param: &Ty) -> bool {
-    if opaque_to_arms(arg) || opaque_to_arms(param) || matches!(param.strip_quals(), Ty::Union(_)) || ty_mentions_unknown(arg) {
+    if opaque_to_arms(arg) || opaque_to_arms(param) || param.strip_quals().is_union_like() || ty_mentions_unknown(arg) {
         return false;
     }
     // [tag-transparent] A tag over a union into a parameter that is no tag
@@ -43246,7 +43251,7 @@ fn arm_wise_only(arg: &Ty, param: &Ty) -> bool {
         (Ty::Tagged { .. }, p) if !matches!(p, Ty::Tagged { .. }) => (arg.untag(), param),
         _ => (arg, param),
     };
-    if matches!(param.strip_quals(), Ty::Union(_)) {
+    if param.strip_quals().is_union_like() {
         return false;
     }
     runtime_union_arms(arg).is_some() && is_subtype(arg.strip_quals(), param.strip_quals())
@@ -43294,7 +43299,7 @@ fn arm_entries(arg: &Ty, param: &Ty) -> Option<(Vec<Ty>, Vec<usize>)> {
         return arm_entries(arg.untag(), param);
     }
     let from = runtime_union_arms(arg)?;
-    let to = match crate::literal::collapse_ty(param.strip_quals()) {
+    let to = match (crate::literal::collapse_ty(&param.strip_quals().runtime_union())).into_union_view() {
         Ty::Union(arms) => arms,
         _ => return None,
     };
@@ -43338,7 +43343,7 @@ fn is_relend(arg: &Ty, param: &Ty) -> bool {
         claims.dedup();
         (quals().any(|q| q.name == "Mut"), arm.is_proj() || whole.is_proj(), claims.join(" "))
     };
-    let (from_arms, to_arms) = match (crate::types::spread_union_quals(arg), crate::types::spread_union_quals(param)) {
+    let (from_arms, to_arms) = match (crate::types::spread_union_quals(arg).into_union_view(), crate::types::spread_union_quals(param).into_union_view()) {
         (Ty::Union(f), Ty::Union(t)) => (f, t),
         _ => return false,
     };
@@ -43398,7 +43403,7 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
 /// turn one un-inferred value into a second diagnostic
 /// [fn-overload-rank].
 fn ty_mentions_unknown(ty: &Ty) -> bool {
-    match ty {
+    match ty.union_view() {
         Ty::Unknown => true,
         Ty::Named { args, .. } => args.iter().any(ty_mentions_unknown),
         Ty::Qualified { quals, base } => {
@@ -43487,12 +43492,15 @@ fn subst_slot_links(q: &Qual, subst: &HashMap<String, Ty>, keep_unbound: bool) -
 }
 
 fn substitute_known(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>) -> Ty {
+    if let Some(set) = ty.map_set(|a| substitute_known(a, subst, callee_generics)) {
+        return set;
+    }
     if let Ty::Qualified { quals, base } = ty {
         if let Some(t) = subst_arm_slots(quals, base, subst) {
             return t;
         }
     }
-    match ty {
+    match ty.union_view() {
         Ty::Var(g) if callee_generics.contains(g) => {
             subst.get(g).cloned().unwrap_or_else(|| ty.clone())
         }
@@ -43627,7 +43635,7 @@ fn tys_match_renamed(
                 .zip(ys)
                 .all(|(x, y)| tys_match_renamed(x, y, fwd, rev))
     };
-    match (a, b) {
+    match (a.union_view(), b.union_view()) {
         // [proj-type-var] A rooted variable matches as its variable.
         (Ty::Var(x) | Ty::RootedVar { name: x, .. }, Ty::Var(y) | Ty::RootedVar { name: y, .. }) => {
             let f = fwd.entry(x.clone()).or_insert_with(|| y.clone());
@@ -43756,7 +43764,7 @@ struct FnSlotInfo {
 /// [type-slot-resolve] Whether an un-inferred type occurs anywhere in `t`: a
 /// slot wanted at one is not resolved [type-unknown-lenient].
 fn mentions_unknown(t: &Ty) -> bool {
-    match t {
+    match t.union_view() {
         Ty::Unknown => true,
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(mentions_unknown),
         Ty::Qualified { base, .. } => mentions_unknown(base),
@@ -43878,7 +43886,7 @@ fn positions_only(ty: &Ty, id: u32) -> bool {
     // (found as a position, found as a borrow)
     fn walk(t: &Ty, id: u32, top: bool, out: &mut (bool, bool)) {
         // [tag-claims] A tag holds its payload's claims.
-        match t.untag() {
+        match t.untag().union_view() {
             Ty::Qualified { quals, base } => {
                 let writable = quals.iter().any(|q| q.name == "Mut");
                 for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
@@ -43918,7 +43926,7 @@ fn positions_only(ty: &Ty, id: u32) -> bool {
 fn nested_mut(ty: &Ty) -> bool {
     fn any_mut(t: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match t.untag() {
+        match t.untag().union_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || any_mut(base),
             Ty::Named { args, .. } => args.iter().any(any_mut),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(any_mut),
@@ -43926,7 +43934,7 @@ fn nested_mut(ty: &Ty) -> bool {
             _ => false,
         }
     }
-    match ty.untag() {
+    match ty.untag().union_view() {
         Ty::Named { args, .. } => args.iter().any(any_mut),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(any_mut),
         Ty::Array(e) => any_mut(e),
@@ -43943,7 +43951,7 @@ fn substitute_vars(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashS
 /// signature's own check refuses (`proj-root:several`).
 fn writes_through_several_roots(ty: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match ty.untag() {
+    match ty.untag().union_view() {
         Ty::Qualified { quals, base } => {
             let mutable = quals.iter().any(|q| q.name == "Mut");
             quals.iter().any(|q| mutable && crate::types::is_proj_name(&q.name) && q.links.first().is_some_and(|l| crate::types::link_variables(l) > 1))
@@ -43972,7 +43980,7 @@ struct RootPositions {
 
 fn root_positions_of(ty: &Ty, nested: bool, out: &mut RootPositions) {
     // [tag-claims] A tag holds its payload's claims.
-    match ty.untag() {
+    match ty.untag().union_view() {
         Ty::Qualified { quals, base } => {
             for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
                 if q.links.len() > 1 {
@@ -44000,7 +44008,7 @@ fn root_positions_of(ty: &Ty, nested: bool, out: &mut RootPositions) {
 /// [let-in-roots] `ty` with its one root position's link replaced by
 /// `link` (see [`root_positions_of`]).
 fn reroot_one(ty: &Ty, link: &Ty) -> Ty {
-    match ty {
+    match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(reroot_one(payload, link)) },
         Ty::Qualified { quals, base } => Ty::Qualified {
@@ -44025,7 +44033,7 @@ fn reroot_one(ty: &Ty, link: &Ty) -> Ty {
 /// say precisely (no projection at the top, a slot, a temporary).
 fn precise_top_links(ty: &Ty) -> Option<Vec<Ty>> {
     fn walk(t: &Ty, out: &mut Vec<Ty>) -> bool {
-        match t.untag() {
+        match t.untag().union_view() {
             Ty::Qualified { quals, .. } => {
                 let mut any = false;
                 for q in quals.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
@@ -44111,7 +44119,7 @@ fn fitting_roots_text(link: &Ty) -> String {
 /// union arm: what the flow pass's root checks answer for at a `let` and a
 /// `return` (fate links, by membership).
 fn unsay_top_links(ty: &Ty, structs: bool) -> Ty {
-    match ty {
+    match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(unsay_top_links(payload, structs)) },
         Ty::Qualified { quals, base } => Ty::Qualified {
@@ -44127,7 +44135,7 @@ fn unsay_top_links(ty: &Ty, structs: bool) -> Ty {
 /// [proj-type] `ty` with every projection's links and every struct's roots
 /// left unsaid: a rootless projection, roots still to learn.
 fn unsay_links(ty: &Ty) -> Ty {
-    match ty {
+    match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(unsay_links(payload)) },
         Ty::Qualified { quals, base } => Ty::Qualified {
@@ -44161,7 +44169,7 @@ fn unsay_links(ty: &Ty) -> Ty {
 /// links, a projection whose links all go kept with none (rootless: roots
 /// still to learn).
 fn rootless_slots(ty: &Ty) -> Ty {
-    match ty {
+    match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(rootless_slots(payload)) },
         Ty::Qualified { quals, base } => Ty::Qualified {
@@ -44248,12 +44256,15 @@ fn contract_at_binding(contract: Option<&[FnParamContract]>, params: &[Ty], subs
 }
 
 fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet<String>, keep_slots: bool) -> Ty {
+    if let Some(set) = ty.map_set(|a| subst_vars_in(a, subst, callee_generics, keep_slots)) {
+        return set;
+    }
     if let Ty::Qualified { quals, base } = ty {
         if let Some(t) = subst_arm_slots(quals, base, subst) {
             return t;
         }
     }
-    match ty {
+    match ty.union_view() {
         Ty::Var(g) if callee_generics.contains(g) => subst.get(g).cloned().unwrap_or(Ty::Unknown),
         // [proj-type] A rooted variable is substituted as a variable is.
         Ty::RootedVar { name, .. } if callee_generics.contains(name) => subst.get(name).cloned().unwrap_or(Ty::Unknown),
@@ -44722,7 +44733,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // fn's slots is in what its caller passed: no argument's.
         let fate_ret = strip_slot_proj(&ret);
         let wholesale = fate_ret.is_proj()
-            || matches!(&fate_ret, Ty::Union(arms)
+            || matches!(fate_ret.union_view(), Ty::Union(arms)
                 if arms.iter().any(|a| a.is_proj()));
         // [fn-type-roots] A result whose every root names one of the
         // value's parameters by index borrows exactly those
@@ -45504,7 +45515,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if map.is_empty() {
             return ty.clone();
         }
-        match ty {
+        match ty.union_view() {
             Ty::ValueRef { path, roots, .. } if roots.is_empty() && !path.contains('.') => match map.get(path) {
                 Some(c) => Ty::Const(c.clone()),
                 None => ty.clone(),
@@ -45531,7 +45542,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// signature type with the roots the call's arguments bring: the
     /// parameter type `KeyOf(map) K` becomes `KeyOf` of *this call's* map.
     fn substitute_value_refs(ty: &Ty, map: &HashMap<String, Identity>) -> Ty {
-        match ty {
+        match ty.union_view() {
             Ty::ValueRef { path, roots, .. } if roots.is_empty() => {
                 // [qual-depend-field] A whole path the caller rooted itself
                 // (an annotation's, `root_annotation`).
@@ -45587,7 +45598,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// front of the substitutions above.
     fn ty_has_value_ref(ty: &Ty) -> bool {
         // [tag-claims] A tag holds its payload's claims.
-        match ty.untag() {
+        match ty.untag().union_view() {
             Ty::ValueRef { .. } => true,
             Ty::Qualified { quals, base } => {
                 quals.iter().any(|q| q.args.iter().chain(&q.links).any(Self::ty_has_value_ref))
@@ -45662,7 +45673,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         };
-        match ty.untag() {
+        match ty.untag().union_view() {
             Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
                 Some(q) => {
                     if let Some(l) = q.links.first() {
@@ -46279,8 +46290,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             b.arms = arm_keys
                 .into_iter()
                 .map(|k| &subst[k])
-                .find_map(|t| match t {
-                    Ty::Qualified { base, .. } if matches!(**base, Ty::Union(_)) => Some((**base).clone()),
+                .find_map(|t| match t.union_view() {
+                    Ty::Qualified { base, .. } if (**base).is_union_like() => Some((**base).clone()),
                     Ty::Union(_) => Some(t.clone()),
                     _ => None,
                 });
@@ -46309,7 +46320,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     Ty::Tuple(elems) => elems.get(*j).cloned(),
                     _ => None,
                 },
-                SlotStep::Inner => match at.shape() {
+                SlotStep::Inner => match at.shape().union_view() {
                     Ty::Array(e) => Some((**e).clone()),
                     // `T?`: the value arm, when there is one; a union of
                     // several stays whole (each arm's link is read).
@@ -46588,7 +46599,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Link(out)
         }
         let rec = |t: &Ty| Self::substitute_links(t, map);
-        match ty {
+        match ty.union_view() {
             Ty::Qualified { quals, base } => Ty::Qualified {
                 quals: quals
                     .iter()
@@ -46639,7 +46650,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Ty::Link(_) => link(ty, map),
             Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
-            Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown => ty.clone(),
+            Ty::FnName(_) | Ty::ValueRef { .. } | Ty::Const(_) | Ty::Lit(_) | Ty::Var(_) | Ty::Any | Ty::Never | Ty::Unknown | Ty::Subset { .. } | Ty::Free { .. } => ty.clone(),
         }
     }
 
@@ -46756,7 +46767,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if source.0.is_empty() {
             return ty.clone();
         }
-        match ty {
+        match ty.union_view() {
             Ty::ValueRef { path, roots, .. } if roots.is_empty() => Ty::ValueRef {
                 path: path.clone(),
                 roots: source.0.clone(),
@@ -47717,7 +47728,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     if !bare_arg(i, p) {
                         continue;
                     }
-                    if a.is_proj() && matches!(a.strip_top_proj().shape(), Ty::Union(_)) {
+                    if a.is_proj() && a.strip_top_proj().shape().is_union_like() {
                         // A borrowed union (a mixed value's place) is lent
                         // its element, as before.
                         temp.insert(g.clone());
@@ -47886,8 +47897,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // [proj-opt-slot] A union is judged by its arms: a
                         // borrowed arm against the parameter's `Mut` one.
                         let union_arm_mut = kept && crate::types::has_borrowed_arm(&arg_tys[i])
-                            && matches!(crate::types::spread_union_quals(&sp), Ty::Union(arms) if arms.iter().any(Self::carries_mut));
-                        let union_arm_handle = matches!(crate::types::spread_union_quals(&arg_tys[i]), Ty::Union(arms) if arms.iter().filter(|a| a.is_proj()).all(|a| a.is_ref()));
+                            && matches!(crate::types::spread_union_quals(&sp).union_view(), Ty::Union(arms) if arms.iter().any(Self::carries_mut));
+                        let union_arm_handle = matches!(crate::types::spread_union_quals(&arg_tys[i]).union_view(), Ty::Union(arms) if arms.iter().filter(|a| a.is_proj()).all(|a| a.is_ref()));
                         // [proj-root-slot] A writable list of positions the
                         // call's slot joined with a place in another root
                         // (`add(hurt, o)`, `o` in `other`): the owner rule.
@@ -48598,7 +48609,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // arms the value has at run time.
         if decl.intrinsic && decl.name.name == "copy" {
             for g in &decl.generics {
-                if let Some(Ty::Union(arms)) = subst.get(&g.name) {
+                if let Some(Ty::Union(arms)) = subst.get(&g.name).map(Ty::union_view) {
                     let merged = Ty::union_of(arms.clone());
                     subst.insert(g.name.clone(), merged);
                 }
@@ -48681,7 +48692,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [generic-canbe-mut]
         self.check_not_mut_instantiation(span, name, decl, &subst, &callee_generics);
         if crate::nu_list::enabled() {
-            let optional = |t: &Ty| matches!(t.strip_quals(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
+            let optional = |t: &Ty| matches!(t.strip_quals().union_view(), Ty::Union(arms) if arms.iter().any(|a| *a == Ty::none()));
             let bound = decl.generics.iter().filter_map(|g| subst.get(&g.name).map(|t| (&g.name, optional(t), t.to_string())));
             crate::nu_list::instantiation(&self.nu_cx(), span, name, decl, bound);
         }
@@ -49519,7 +49530,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if decl.intrinsic && matches!(decl.name.name.as_str(), "encode" | "decode") {
             let subject: Option<Ty> = match decl.name.name.as_str() {
                 "encode" => arg_tys.first().cloned(),
-                _ => match &result {
+                _ => match result.union_view() {
                     // `decode<T>` answers `T?`: the payload is the non-`None`
                     // arm.
                     Ty::Union(arms) => arms.iter().find(|a| !a.is_none_ty()).cloned(),
@@ -50222,7 +50233,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn holds_state(&self, ty: &Ty, seen: &mut Vec<String>) -> bool {
-        match ty {
+        match ty.union_view() {
             Ty::Qualified { quals, base } => quals.iter().any(|q| q.name == "Mut") || self.holds_state(base, seen),
             Ty::Fn { .. } | Ty::FnName(_) => true,
             Ty::Union(tys) | Ty::Tuple(tys) => tys.iter().any(|t| self.holds_state(t, seen)),
@@ -50813,7 +50824,7 @@ fn adopted_numeric(expected: Option<&Ty>, suffixed: bool, float_lit: bool) -> Op
 
 /// The single numeric type an expected type names, if it names one.
 fn numeric_expectation(expected: &Ty) -> Option<&'static str> {
-    match expected.strip_quals() {
+    match expected.strip_quals().union_view() {
         Ty::Named { name, .. } => match name.as_str() {
             "Int" => Some("Int"),
             "Long" => Some("Long"),
@@ -50849,7 +50860,7 @@ fn numeric_expectation(expected: &Ty) -> Option<&'static str> {
 /// the shape is the protocol, so anything else is deliberately not accepted
 /// rather than half-understood.
 fn emitted_arm_ty(ret: &Ty) -> Option<(Ty, usize, usize)> {
-    let Ty::Union(arms) = ret else { return None };
+    let Ty::Union(arms) = ret.union_view() else { return None };
     if arms.len() != 2 {
         return None;
     }
@@ -51031,7 +51042,7 @@ fn has_nested_ref(ty: &Ty) -> bool {
         t.is_ref() || inner(t)
     }
     fn inner(t: &Ty) -> bool {
-        match t.shape() {
+        match t.shape().union_view() {
             Ty::Named { args, .. } => args.iter().any(any_ref),
             Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(inner),
             Ty::Array(e) => any_ref(e),
@@ -51044,7 +51055,7 @@ fn has_nested_ref(ty: &Ty) -> bool {
 /// [proj-type] The type with every `proj`/`ref` removed, at every depth —
 /// the "same type on the JVM" reading, for diagnostics.
 fn strip_all_proj(ty: &Ty) -> Ty {
-    match ty {
+    match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(strip_all_proj(payload)) },
         Ty::Qualified { quals, base } => {
@@ -51076,7 +51087,7 @@ pub(crate) fn strip_slot_proj(ty: &Ty) -> Ty {
             && !q.links.is_empty()
             && q.links.iter().all(|l| crate::types::link_roots(l).iter().all(|r| matches!(r, Ty::RootSlot(_))))
     };
-    match ty {
+    match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(strip_slot_proj(payload)) },
         Ty::Qualified { quals, base } => {
@@ -51370,7 +51381,7 @@ fn template_root_paths(t: &Ty, out: &mut Vec<String>) {
             }
         }
     };
-    match t.untag() {
+    match t.untag().union_view() {
         Ty::Qualified { quals, base } => {
             for q in quals {
                 q.links.iter().for_each(|l| link(l, out));
@@ -51557,7 +51568,7 @@ fn proj_refs(ty: &ast::Type) -> Vec<&TypeRef> {
 /// reads a written one).
 fn first_ty_proj(t: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag() {
+    match t.untag().union_view() {
         Ty::Qualified { quals, base } => quals.iter().any(|q| crate::types::is_proj_name(&q.name)) || first_ty_proj(base),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(first_ty_proj),
         Ty::Array(e) => first_ty_proj(e),
@@ -51697,6 +51708,36 @@ impl NotMut {
     }
 }
 
+/// [union-model] The debug switch `SALVO_NU_SUBSET_ALL=1` (compiled under
+/// `debug_assertions`, off by default): every declared, non-generic named
+/// union lowers as its whole-ceiling [`Ty::Subset`] instead of the legacy
+/// union it expands to, and the IR boundary erases it back. It exercises the
+/// readers moved to the helpers while nothing else builds a subset.
+fn subset_all_switch() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(debug_assertions) && *ON.get_or_init(|| std::env::var("SALVO_NU_SUBSET_ALL").is_ok_and(|v| v == "1"))
+}
+
+/// [union-model] The whole-ceiling subset of the union `key` declares, whose
+/// arms are those of `lowered`; `None` when `lowered` is not a plain union of
+/// two or more arms without `None` (`Number?` stays a legacy union).
+fn whole_ceiling(key: &str, lowered: &Ty) -> Option<Ty> {
+    let arms = lowered.union_arms()?;
+    if arms.iter().any(Ty::is_none_ty) {
+        return None;
+    }
+    let decls: Vec<crate::types::ArmDecl> = arms
+        .iter()
+        .map(|a| match a {
+            Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked: false, auto_tagged: false, home: String::new() },
+            other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked: false, auto_tagged: true, home: String::new() },
+        })
+        .collect();
+    let n = decls.len();
+    let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params: Vec::new(), arms: decls });
+    Some(Ty::subset(crate::types::Ceiling::new(info, Vec::new()), crate::types::ArmSet::all(n)))
+}
+
 /// `ty` with the `Mut` at its top taken out, its other qualifiers kept.
 fn without_top_mut(ty: &Ty) -> Ty {
     ty.clone().remove_quals(&["Mut".to_string()].into_iter().collect())
@@ -51707,7 +51748,7 @@ fn without_top_mut(ty: &Ty) -> Ty {
 /// `List<Mut Person>`).
 fn without_mut(ty: &Ty) -> Ty {
     let m: HashSet<String> = ["Mut".to_string()].into_iter().collect();
-    match ty.clone().remove_quals(&m) {
+    match ty.clone().remove_quals(&m).into_union_view() {
         Ty::Qualified { quals, base } => Ty::Qualified { quals, base: Box::new(without_mut(&base)) },
         // [tag-claims] A tag holds its payload's claims; `remove_quals` took `Mut` out inside it.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag, payload: Box::new(without_mut(&payload)) },
@@ -52104,15 +52145,15 @@ fn computes_new_value(e: &Expr) -> bool {
 /// diagnostic only), or a callback's parameter the expected type roots.
 /// `None` where the two differ in shape.
 fn fill_unsaid_from(have: &Ty, from: &Ty) -> Option<Ty> {
-    match (have, from) {
+    match (have.union_view(), from.union_view()) {
         // One arm of a union, narrowed (`if p is Mut ListIter<Int>`), is
         // filled from the arm of its shape.
-        (h, Ty::Union(fs)) if !matches!(h.strip_quals(), Ty::Union(_)) => {
+        (h, Ty::Union(fs)) if !h.strip_quals().is_union_like() => {
             Some(fs.iter().filter(|f| same_arm(h, f)).find_map(|f| fill_unsaid_from(h, f)).unwrap_or_else(|| h.clone()))
         }
         // A value of one arm of a written union (`let p: Mut ListIter<Int>? =
         // iter(base)`) fills the arm of its shape.
-        (Ty::Union(xs), f) if !matches!(f.strip_quals(), Ty::Union(_)) => {
+        (Ty::Union(xs), f) if !f.strip_quals().is_union_like() => {
             let mut done = false;
             Some(Ty::Union(
                 xs.iter()
@@ -52194,7 +52235,7 @@ fn binder_roots_at(f: &Ty, v: &Ty, b: &str) -> Option<Vec<Ty>> {
                 }
             }
         };
-        match (f, v) {
+        match (f.union_view(), v.union_view()) {
             (Ty::Qualified { quals: fq, base: fb }, _) => {
                 let vq = v.quals();
                 for q in fq.iter().filter(|q| crate::types::is_proj_name(&q.name)) {
@@ -52241,7 +52282,7 @@ fn binder_roots_at(f: &Ty, v: &Ty, b: &str) -> Option<Vec<Ty>> {
 /// the place its value is in.
 fn top_proj_roots(t: &Ty) -> Vec<Ty> {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag() {
+    match t.untag().union_view() {
         Ty::Qualified { quals, base } => match quals.iter().find(|q| crate::types::is_proj_name(&q.name)) {
             Some(q) => q.links.first().map(|l| crate::types::link_roots(l).to_vec()).unwrap_or_default(),
             None => top_proj_roots(base),
@@ -52255,7 +52296,7 @@ fn top_proj_roots(t: &Ty) -> Vec<Ty> {
 /// it lives in. A fn type's roots are about its own calls.
 fn roots_outside_fn_types(t: &Ty) -> Vec<Ty> {
     fn walk(t: &Ty, out: &mut Vec<Ty>) {
-        match t.untag() {
+        match t.untag().union_view() {
             Ty::Fn { .. } => {}
             Ty::Qualified { quals, base } => {
                 for q in quals {
@@ -52295,7 +52336,7 @@ fn roots_writable(t: &Ty) -> bool {
 /// claims an annotation names, before `root_annotation` roots them).
 fn root_free_value_paths(t: &Ty, out: &mut Vec<String>) {
     // [tag-claims] A tag holds its payload's claims.
-    match t.untag() {
+    match t.untag().union_view() {
         Ty::ValueRef { path, roots, .. } if roots.is_empty() => out.push(path.clone()),
         Ty::Qualified { quals, base } => {
             for q in quals {
@@ -52375,7 +52416,7 @@ fn strip_ret_arm_proj(ty: &Ty) -> Ty {
     match ty {
         Ty::Fn { params, ret, contract, effects } => Ty::Fn {
             params: params.clone(),
-            ret: Box::new(match ret.as_ref() {
+            ret: Box::new(match ret.as_ref().union_view() {
                 Ty::Union(arms) => Ty::Union(arms.iter().map(|a| a.strip_top_proj()).collect()),
                 other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other.strip_top_proj(),
                 other => other.strip_top_proj(),
@@ -52465,7 +52506,7 @@ fn owned_part(ty: &Ty) -> Ty {
 
 fn strip_proj_union(ty: &Ty) -> &Ty {
     match ty {
-        Ty::Qualified { quals, base } if matches!(base.as_ref(), Ty::Union(_)) && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => base,
+        Ty::Qualified { quals, base } if base.as_ref().is_union_like() && quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => base,
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => other,
         other => other,
     }
@@ -52531,7 +52572,7 @@ fn takes_mut_callback(decl: &ast::FnDecl) -> bool {
 /// [proj-write-claims] Whether a type holds a writable projection among its
 /// type arguments (`List<Mut P in squad>`).
 fn holds_mut_proj(ty: &Ty) -> bool {
-    match ty.shape() {
+    match ty.shape().union_view() {
         Ty::Named { args, .. } => args.iter().any(|a| (a.is_proj() && a.is_mut()) || holds_mut_proj(a)),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| (a.is_proj() && a.is_mut()) || holds_mut_proj(a)),
         Ty::Array(elem) => (elem.is_proj() && elem.is_mut()) || holds_mut_proj(elem),
@@ -52637,7 +52678,7 @@ fn result_arm_roots(t: &ast::Type, out: &mut Vec<Vec<String>>) {
 /// union arm (an optional handle is `(Mut T in c)?`).
 fn has_ref_arm(ty: &Ty) -> bool {
     // [tag-claims] A tag holds its payload's claims.
-    match ty.untag() {
+    match ty.untag().union_view() {
         Ty::Union(arms) => arms.iter().any(has_ref_arm),
         Ty::Qualified { base, .. } => ty.is_ref() || has_ref_arm(base),
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => false,
@@ -52680,7 +52721,7 @@ fn written_ref(t: &ast::Type) -> bool {
 /// [proj-handle] The mint's `proj → ref` promotion: every `proj` qualifier at
 /// the top level or in a union arm becomes `ref`.
 fn promote_proj_to_ref(ty: Ty) -> Ty {
-    match ty {
+    match ty.into_union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag, payload: Box::new(promote_proj_to_ref(*payload)) },
         Ty::Union(arms) => Ty::Union(arms.into_iter().map(promote_proj_to_ref).collect()),
@@ -52705,7 +52746,7 @@ fn promote_proj_to_ref(ty: Ty) -> Ty {
 /// no place: every position at the top level or in a union arm becomes a
 /// plain borrow.
 fn demote_positions(ty: &Ty) -> Ty {
-    match ty {
+    match ty.union_view() {
         // [tag-claims] A tag holds its payload's claims.
         Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new(demote_positions(payload)) },
         Ty::Union(arms) => Ty::Union(arms.iter().map(demote_positions).collect()),
@@ -52980,7 +53021,7 @@ fn roots_by_param_only(ret: &Ty) -> Option<Vec<usize>> {
 
 /// [actor-message] Whether `ty` names `Message<…>` anywhere.
 fn mentions_message(ty: &Ty) -> bool {
-    match ty {
+    match ty.union_view() {
         Ty::Named { name, args, .. } => name == known::MESSAGE_TYPE || args.iter().any(mentions_message),
         Ty::Qualified { base, .. } => mentions_message(base),
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_message),
@@ -53127,7 +53168,7 @@ pub fn expand_message_in(symbols: &Symbols, ty: Ty) -> Ty {
     if !mentions_message(&ty) {
         return ty;
     }
-    match ty {
+    match ty.into_union_view() {
         Ty::Named { name, roots, args } if name == known::MESSAGE_TYPE && args.len() == 1 => {
             let arg = expand_message_in(symbols, args[0].clone());
             if let Ty::Named { name: effect, args: eargs, .. } = arg.strip_quals() {

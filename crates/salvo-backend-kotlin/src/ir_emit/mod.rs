@@ -509,6 +509,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
 
     fn ty(&mut self, t: &Ty) -> String {
         match t {
+            // [union-model] The IR erases a named or free union to its
+            // positional union before a backend sees a type.
+            Ty::Subset { .. } | Ty::Free { .. } => self.ty(&salvo_core::ir::build::erase(t)),
             Ty::Named { name, args, .. } => {
                 // [cmp-carry] an identity a container carries is not a type argument.
                 // [effect-generic-decl] an erased declaration's arguments are dropped.

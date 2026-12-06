@@ -2556,11 +2556,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         if test.match_none {
             let rest = UnionTest { match_none: false, ..test.clone() };
             let arms = self.narrowed_ty_of_test(subject, &rest)?;
-            let picked = match arms {
-                Ty::Union(v) => v,
-                one => vec![one],
+            let picked = match arms.union_view() {
+                Ty::Union(v) => v.clone(),
+                one => vec![one.clone()],
             };
-            let ordered: Vec<Ty> = match subject.strip_quals() {
+            let ordered: Vec<Ty> = match subject.strip_quals().union_view() {
                 Ty::Union(all) => all.iter().filter(|a| a.is_none_ty() || picked.contains(a)).cloned().collect(),
                 _ => Vec::new(),
             };
@@ -3974,7 +3974,7 @@ impl OrUnknown for Ty {
 /// A declared type with the callee's generic parameters replaced by the
 /// call's type arguments.
 pub(crate) fn subst_vars(t: &Ty, generics: &[String], args: &[Ty]) -> Ty {
-    match t {
+    match t.union_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } | Ty::Named { name: v, .. } if generics.iter().position(|g| g == v).is_some_and(|i| i < args.len()) => {
             args[generics.iter().position(|g| g == v).unwrap()].clone()
         }
@@ -4229,7 +4229,7 @@ fn bind_slots(ty: &Ty, bindings: &[crate::check::RootBinding]) -> Ty {
             .collect()
     };
     let has_slot = |l: &Ty| matches!(l, Ty::Link(rs) if rs.iter().any(|r| matches!(r, Ty::RootSlot(_))));
-    match ty {
+    match ty.union_view() {
         Ty::Qualified { quals, base } => {
             let mut kept = Vec::new();
             for q in quals {

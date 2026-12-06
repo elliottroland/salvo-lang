@@ -120,7 +120,7 @@ fn layout(value_arms: &[&Ty]) -> Layout {
 /// Whether a type mentions a literal anywhere (the cheap test that lets
 /// every other type through [`collapse_ty`] untouched).
 pub fn mentions_lit(ty: &Ty) -> bool {
-    match ty {
+    match ty.union_view() {
         Ty::Lit(_) => true,
         Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(mentions_lit),
         Ty::Named { args, .. } => args.iter().any(mentions_lit),
@@ -136,10 +136,16 @@ pub fn mentions_lit(ty: &Ty) -> bool {
 /// The runtime representation of a type: every literal becomes its base, and
 /// every union collapses its literals as the module documentation says.
 pub fn collapse_ty(ty: &Ty) -> Ty {
+    // [union-model] The runtime representation of a subset is its ceiling's,
+    // whose literal arms may be ones the subset does not hold.
+    if matches!(ty, Ty::Subset { .. }) {
+        let whole = ty.runtime_union();
+        return if mentions_lit(&whole) { collapse_ty(&whole) } else { ty.clone() };
+    }
     if !mentions_lit(ty) {
         return ty.clone();
     }
-    match ty {
+    match ty.union_view() {
         Ty::Lit(l) => Ty::named(l.base()),
         Ty::Union(arms) => {
             let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
@@ -177,7 +183,7 @@ pub fn widen(ty: &Ty) -> Ty {
     if !mentions_lit(ty) {
         return ty.clone();
     }
-    match ty {
+    match ty.union_view() {
         Ty::Lit(l) => Ty::named(l.base()),
         Ty::Union(arms) => {
             let values: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
@@ -215,7 +221,7 @@ pub fn widen(ty: &Ty) -> Ty {
 /// collapses with its neighbours.
 pub fn collapse_ty_with(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>) -> Ty {
     fn expand(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>, depth: usize) -> Ty {
-        match ty {
+        match ty.union_view() {
             Ty::Union(arms) if depth < 16 => Ty::union_of(
                 arms.iter()
                     .map(|a| match a {
@@ -249,6 +255,7 @@ pub fn collapse_ty_with(ty: &Ty, alias: &dyn Fn(&str) -> Option<Ty>) -> Ty {
 /// among the runtime union's value arms, or `None` when the runtime type is
 /// not a union at all (every value arm collapsed into one base).
 pub fn runtime_arm(union: &Ty, arm: usize) -> Option<usize> {
+    let union = union.runtime_view();
     let values = union.value_arms();
     let lay = layout(&values);
     if lay.runtime.len() < 2 {
@@ -308,6 +315,7 @@ pub fn borrow_arm_map(from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
 
 /// How many value arms the runtime union has (1 when it is not a union).
 pub fn runtime_size(union: &Ty) -> usize {
+    let union = union.runtime_view();
     layout(&union.value_arms()).runtime.len()
 }
 

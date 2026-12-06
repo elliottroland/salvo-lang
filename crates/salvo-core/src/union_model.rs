@@ -1,0 +1,184 @@
+//! The type model of named unions and free unions, beside the legacy
+//! structural union [`Ty::Union`] [union-model]. A [`Ty::Subset`] is a named
+//! union or a subset of one, a [`Ty::Free`] a free union. Both read as a
+//! legacy union through [`Ty::union_view`] until a package gives a reader
+//! their own meaning, and both erase to a positional legacy union at the IR
+//! boundary.
+
+use std::fmt;
+use std::sync::{Arc, OnceLock};
+
+use crate::types::Ty;
+
+/// One declared arm of a named union.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ArmDecl {
+    /// The arm's tag: the written one, or the last segment of an
+    /// auto-tagged arm's type name.
+    pub tag: String,
+    /// The payload type as declared, over the union's type parameters.
+    pub payload: Ty,
+    /// The arm carries the `?` mark.
+    pub marked: bool,
+    /// The arm has no written tag: its tag is its type's name.
+    pub auto_tagged: bool,
+    /// The module that declares the arm.
+    pub home: String,
+}
+
+/// What a named union declares, built once where the union is collected.
+/// A payload that names the union itself (a recursive union) holds the
+/// union's key and arguments, never a copy of this record, so the record is
+/// finite and a payload is computed on demand ([`UnionInfo::arm_ty`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct UnionInfo {
+    pub key: String,
+    pub params: Vec<String>,
+    pub arms: Vec<ArmDecl>,
+}
+
+impl UnionInfo {
+    /// Arm `i` as a type, its payload under `args` (one per type parameter):
+    /// the payload itself for an auto-tagged arm, the tag over it otherwise.
+    pub fn arm_ty(&self, i: usize, args: &[Ty]) -> Ty {
+        let decl = &self.arms[i];
+        let payload = subst_params(&decl.payload, &self.params, args);
+        if decl.auto_tagged {
+            payload
+        } else {
+            Ty::tagged(decl.tag.clone(), payload)
+        }
+    }
+}
+
+/// A named union with its arguments: the ceiling every subset of it keeps.
+/// Equal by key and arguments, never by the record's address, so a type
+/// held across an edit (the LSP's `CheckCache`) still compares.
+#[derive(Clone, Debug)]
+pub struct Ceiling {
+    pub key: String,
+    pub args: Vec<Ty>,
+    pub info: Arc<UnionInfo>,
+}
+
+impl Ceiling {
+    pub fn new(info: Arc<UnionInfo>, args: Vec<Ty>) -> Ceiling {
+        Ceiling { key: info.key.clone(), args, info }
+    }
+}
+
+impl PartialEq for Ceiling {
+    fn eq(&self, other: &Ceiling) -> bool {
+        self.key == other.key && self.args == other.args
+    }
+}
+
+impl Eq for Ceiling {}
+
+impl std::hash::Hash for Ceiling {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key.hash(state);
+        self.args.hash(state);
+    }
+}
+
+/// The arms of a ceiling a subset holds, as sorted indices into
+/// [`UnionInfo::arms`].
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ArmSet(Vec<usize>);
+
+impl ArmSet {
+    /// Every arm of a union of `n` arms: the whole ceiling.
+    pub fn all(n: usize) -> ArmSet {
+        ArmSet((0..n).collect())
+    }
+
+    /// The given arms, sorted and without repeats.
+    pub fn of(mut arms: Vec<usize>) -> ArmSet {
+        arms.sort_unstable();
+        arms.dedup();
+        ArmSet(arms)
+    }
+
+    pub fn contains(&self, arm: usize) -> bool {
+        self.0.binary_search(&arm).is_ok()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().copied()
+    }
+}
+
+/// The legacy union a [`Ty::Subset`] or [`Ty::Free`] reads as, computed on
+/// first use and shared by its clones. It is a function of the type's other
+/// fields, so it takes no part in equality or hashing.
+#[derive(Clone, Default)]
+pub struct ViewCell(Arc<OnceLock<Ty>>);
+
+impl ViewCell {
+    pub fn get_or_init(&self, f: impl FnOnce() -> Ty) -> &Ty {
+        self.0.get_or_init(f)
+    }
+}
+
+impl fmt::Debug for ViewCell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("..")
+    }
+}
+
+impl PartialEq for ViewCell {
+    fn eq(&self, _: &ViewCell) -> bool {
+        true
+    }
+}
+
+impl Eq for ViewCell {}
+
+impl std::hash::Hash for ViewCell {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
+/// `ty` with each type parameter in `params` replaced by the argument at the
+/// same position; a parameter without an argument stays.
+fn subst_params(ty: &Ty, params: &[String], args: &[Ty]) -> Ty {
+    if params.is_empty() {
+        return ty.clone();
+    }
+    let rec = |t: &Ty| subst_params(t, params, args);
+    match ty {
+        Ty::Var(name) | Ty::RootedVar { name, .. } => match params.iter().position(|p| p == name).and_then(|i| args.get(i)) {
+            Some(arg) => arg.clone(),
+            None => ty.clone(),
+        },
+        Ty::Named { name, roots, args: xs } => Ty::Named { name: name.clone(), roots: roots.clone(), args: xs.iter().map(rec).collect() },
+        Ty::Qualified { quals, base } => Ty::Qualified { quals: quals.clone(), base: Box::new(rec(base)) },
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), rec(payload)),
+        Ty::Union(xs) => Ty::union_of(xs.iter().map(rec).collect()),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(rec).collect()),
+        Ty::Array(x) => Ty::Array(Box::new(rec(x))),
+        Ty::Fn { params: ps, ret, contract, effects } => Ty::Fn {
+            params: ps.iter().map(rec).collect(),
+            ret: Box::new(rec(ret)),
+            contract: contract.clone(),
+            effects: effects.iter().map(rec).collect(),
+        },
+        Ty::Subset { ceiling, arms, .. } => Ty::subset(Ceiling::new(ceiling.info.clone(), ceiling.args.iter().map(rec).collect()), arms.clone()),
+        Ty::Free { members, .. } => Ty::free_of(members.iter().map(rec).collect()),
+        _ => ty.clone(),
+    }
+}
+
+/// The sort key of a free union's member: its qualified name as written
+/// (NAMED_UNIONS.md 6.3).
+pub fn member_key(ty: &Ty) -> String {
+    ty.to_string()
+}

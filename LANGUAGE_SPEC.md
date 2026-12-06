@@ -829,6 +829,28 @@ Conventions:
   [mod-namespace]. Parsed as `Expr::Tag` with `dot` set. Until tags resolve
   against the expected type it is `tag-leading-dot:not-yet` (transitional,
   removed by the plan's N3).
+* [union-model] **A named union and a free union are types beside the structural
+  union** (the named-union plan's N2a; compiler-internal, no surface syntax yet):
+  `Ty::Subset` is a named union or a subset of one, its ceiling (key, arguments,
+  arm declarations) and the arms it holds, a one-arm subset allowed; `Ty::Free`
+  is a free union, its members sorted by qualified name. Equality and hashing are
+  by ceiling key, arguments and arm set, never by the address of the arm record,
+  so a type held across an edit still compares. `Ty::Union` stays the legacy
+  structural union until the plan's N17b. A reader that means "a union" reads
+  `Ty::union_view()` (the legacy union of the arms a set holds, one arm as that
+  arm), `Ty::union_arms()` or `Ty::is_union_like()`, never a bare `Ty::Union`
+  pattern (`ty_union_gate.rs`). At the IR boundary `erase` lowers a subset to the
+  positional union of **all** its ceiling's arms in declared order, and a free
+  union to its members in canonical order. Nothing builds either in a normal run
+  yet; the debug switch `SALVO_NU_SUBSET_ALL=1` lowers every declared,
+  non-generic named union as its whole-ceiling subset, to exercise the readers.
+  Transitional: a walker that rebuilds a union from the arms it reads (the claim
+  and root mappers such as `strip_claims`, `unsay_links`, `fill_roots_in`) reads a
+  set as its arms and rebuilds a legacy union, and a reader that indexes the
+  arms (`emitted_arm_ty`, the actor `send` positions) reads the held arms, not
+  the ceiling's; only the substitutions (`map_set`) and the runtime-layout
+  readers (`runtime_view`) keep the ceiling. Harmless while only whole-ceiling
+  subsets exist; the plan's N4a1 retargets each one that can see a proper subset.
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a

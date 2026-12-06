@@ -1,0 +1,19 @@
+# [union-model] Patterns that name `Ty::Union` without reading through `Ty::union_view()`.
+# One entry per `file :: fn :: reason`; `*` stands for every function of the file.
+# The gate (`ty_union_gate.rs`) fails on a pattern not listed here and on an entry no
+# pattern uses. Both the gate and this list are deleted with the legacy variant (N17b).
+crates/salvo-backend-kotlin/src/ir_emit/actors.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-kotlin/src/ir_emit/mod.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/body.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/bundle.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/decls.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/generic_proj.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/lent.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/mixed.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/mod.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/paths.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/rooted.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/send.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-backend-rust/src/ir_emit/slots.rs :: * :: an emitter reads IR types, which `erase` has already lowered to the positional legacy union; N12 to N14a move the emitters to the union tables
+crates/salvo-core/src/ir/build/refs.rs :: set_container :: rewrites the arms of a legacy union in place, after a set is replaced by its view
+crates/salvo-core/src/ir/build/refs.rs :: fix_fn_types :: rewrites the arms of a legacy union in place, after a set is replaced by its view

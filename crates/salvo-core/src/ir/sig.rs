@@ -53,7 +53,7 @@ pub fn slot_over(sig: Sig<'_>, var: &str) -> bool {
 }
 
 fn has_rooted_var(t: &Ty, var: &str) -> bool {
-    match t {
+    match t.union_view() {
         Ty::RootedVar { name, .. } => name == var,
         Ty::Qualified { quals, base } => has_rooted_var(base, var) || quals.iter().any(|q| q.args.iter().any(|a| has_rooted_var(a, var))),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| has_rooted_var(a, var)),
@@ -135,7 +135,7 @@ pub fn fn_ty_ret_roots(ret: &Ty) -> Vec<usize> {
 
 fn result_root_params(t: &Ty) -> Vec<usize> {
     fn walk(t: &Ty) -> Option<Vec<usize>> {
-        match t {
+        match t.union_view() {
             Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
                 Some(q) => Some(q.links.first().and_then(params_of).unwrap_or_default()),
                 None => walk(base),
@@ -187,7 +187,7 @@ fn field_root_names<'t>(t: &'t Ty, out: &mut Vec<&'t str>) {
             _ => None,
         }))
     };
-    match t {
+    match t.union_view() {
         Ty::Qualified { quals, base } => match quals.iter().find(|q| is_proj_name(&q.name)) {
             Some(q) => {
                 if let Some(l) = q.links.first() {

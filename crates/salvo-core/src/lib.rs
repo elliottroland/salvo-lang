@@ -46,6 +46,7 @@ pub mod source;
 pub mod timing;
 pub mod typekey;
 pub mod types;
+pub mod union_model;
 pub mod unique_shape;
 pub mod wire;
 

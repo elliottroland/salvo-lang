@@ -534,12 +534,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn over_position(&self, operand: usize, t: &Ty) -> Option<Position> {
         let union = |arms: &Vec<Ty>| Some(Position { operand, ty: t.clone(), arms: arms.clone(), opaque: false });
         let opaque = || Some(Position { operand, ty: t.clone(), arms: vec![t.clone()], opaque: true });
-        match t {
+        match t.union_view() {
             Ty::Union(arms) => union(arms),
             // A union read through `proj`/`ref` alone tests as its union
             // (`is_info`, `strip_proj_union`); any other qualified union has
             // no test that narrows it, so it is not carved.
-            Ty::Qualified { quals, base } if quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => match base.as_ref() {
+            Ty::Qualified { quals, base } if quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => match base.as_ref().union_view() {
                 Ty::Union(arms) => union(arms),
                 _ => None,
             },
@@ -566,7 +566,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn over_part_selects(&self, all: &[Ty], a: usize, part: &Ty) -> bool {
         let arm = &all[a];
         let refs: Vec<&Ty> = all.iter().collect();
-        let parts: Vec<Ty> = match part {
+        let parts: Vec<Ty> = match part.union_view() {
             Ty::Union(arms) if arms.iter().any(|x| x.is_none_ty()) => {
                 let rest: Vec<Ty> = arms.iter().filter(|x| !x.is_none_ty()).cloned().collect();
                 let mut v = vec![Ty::none()];
@@ -919,7 +919,7 @@ pub(super) fn lambda_like(e: &Expr) -> bool {
 /// `known` (the enclosing declaration's): a callee's variable no argument
 /// has bound yet.
 fn mentions_unknown_var(t: &Ty, known: &HashSet<String>) -> bool {
-    match t {
+    match t.union_view() {
         Ty::Var(name) | Ty::RootedVar { name, .. } => !known.contains(name),
         Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| mentions_unknown_var(a, known)),
         Ty::Qualified { base, .. } => mentions_unknown_var(base, known),

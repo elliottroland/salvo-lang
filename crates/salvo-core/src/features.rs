@@ -189,7 +189,7 @@ fn spawns_or_binds_addr(checked: &Checked, file_idx: usize, ast: &Module) -> boo
 /// runtime. A plain-effect handle (a monitor) does not.
 fn ty_has_actor_addr(t: &crate::types::Ty, symbols: &crate::Symbols) -> bool {
     use crate::types::Ty;
-    match t {
+    match t.union_view() {
         Ty::Named { name, args, .. } => {
             if crate::typekey::plain(name) == "Eff" {
                 if let Some(arg) = args.first() {
@@ -215,7 +215,7 @@ fn ty_has_actor_addr(t: &crate::types::Ty, symbols: &crate::Symbols) -> bool {
 
 fn ty_root_names(t: &crate::types::Ty, out: &mut HashSet<String>) {
     use crate::types::Ty;
-    match t {
+    match t.union_view() {
         Ty::Named { name, args, .. } => {
             out.insert(crate::typekey::plain(name).to_string());
             args.iter().for_each(|a| ty_root_names(a, out));

@@ -192,13 +192,13 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                 let rparam = declared_params(receive)[0].clone();
                 let union_ty = rparam.ty.clone();
                 // The arms the parameter holds, by name, in its order.
-                let held: Vec<String> = match union_ty.strip_quals() {
+                let held: Vec<String> = match union_ty.strip_quals().union_view() {
                     Ty::Union(xs) => xs.iter().filter_map(|x| match x.strip_quals() { Ty::Named { name, .. } => Some(name.clone()), Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None, _ => None }).collect(),
                     Ty::Named { name, .. } => vec![name.clone()],
                     Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => Vec::new(),
                     _ => Vec::new(),
                 };
-                let single = !matches!(union_ty.strip_quals(), Ty::Union(_));
+                let single = !union_ty.strip_quals().is_union_like();
                 // The faces it answers: those whose every arm it holds.
                 let faces: Vec<String> = h
                     .faces
@@ -501,7 +501,7 @@ pub(crate) fn forward_stmts(
         Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
         _ => None,
     };
-    let present: Vec<usize> = match union_ty.strip_quals() {
+    let present: Vec<usize> = match union_ty.strip_quals().union_view() {
         Ty::Union(xs) => xs.iter().map(|x| arm_of(x).ok_or("`send` of a value that is not a message of its protocol")).collect::<Result<_, _>>()?,
         other @ (Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
         other => vec![arm_of(other).ok_or("`send` of a value that is not a message of its protocol")?],
@@ -562,7 +562,7 @@ fn lower_forwards(ctx: &Ctx<'_>, fd: &mut FnDecl) {
 
 /// [actor-sent] Calls `f` on every named type in `t`, at any depth.
 fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
-    match t {
+    match t.union_view() {
         Ty::Named { name, args, .. } => {
             f(name, args);
             for a in args {
@@ -585,7 +585,7 @@ fn each_named(t: &Ty, f: &mut impl FnMut(&str, &[Ty])) {
 /// [actor-sent] `t` with each type parameter of `map` replaced, then each
 /// `Message<X>` it now names expanded to `X`'s arms.
 fn subst_ty(t: &Ty, map: &std::collections::HashMap<String, Ty>, rename: &dyn Fn(&str, &[Ty]) -> Option<String>) -> Ty {
-    let out = match t {
+    let out = match t.union_view() {
         Ty::Var(v) | Ty::RootedVar { name: v, .. } => map.get(v).cloned().unwrap_or_else(|| t.clone()),
         Ty::Named { name, roots, args } => {
             let args: Vec<Ty> = args.iter().map(|a| subst_ty(a, map, rename)).collect();

@@ -1280,7 +1280,7 @@ impl Server<'_> {
                 shown
             } else if let Some(inner) = shown.strip_suffix('?').filter(|_| ty.has_none_arm() && ty.value_arms().len() == 1) {
                 format!("({inner} {rooted})?")
-            } else if matches!(ty.strip_quals(), Ty::Union(_) | Ty::Fn { .. }) {
+            } else if ty.strip_quals().is_union_like() || matches!(ty.strip_quals(), Ty::Fn { .. }) {
                 // `in` would take the last arm, or the fn type's result.
                 format!("({shown}) {rooted}")
             } else {

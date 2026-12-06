@@ -251,7 +251,7 @@ pub fn strip_probes(program: &mut Program) {
 pub fn unwrap_single_borrows(program: &mut Program) {
     exprs_mut(program, &mut |e| {
         let ExprKind::BorrowAs { value, arms } = &mut e.kind else { return };
-        if arms.len() != 1 || matches!(e.ty, Ty::Union(_)) || matches!(value.ty, Ty::Union(_)) {
+        if arms.len() != 1 || e.ty.is_union_like() || value.ty.is_union_like() {
             return;
         }
         let drops = arms[0].from.as_ref().is_some_and(|f| f.quals().iter().any(|q| q.name == "Mut"))

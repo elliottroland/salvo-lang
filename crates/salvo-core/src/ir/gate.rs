@@ -332,7 +332,7 @@ fn mentions(t: &Ty, keys: &HashSet<String>) -> bool {
     if keys.is_empty() {
         return false;
     }
-    match t {
+    match t.union_view() {
         Ty::Named { name, args, .. } => keys.contains(name) || args.iter().any(|a| mentions(a, keys)),
         Ty::Qualified { base, .. } => mentions(base, keys),
         Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions(a, keys)),

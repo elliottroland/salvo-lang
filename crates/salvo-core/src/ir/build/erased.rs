@@ -130,6 +130,12 @@ impl<'p> Ctx<'p> {
 /// [ir-types] Qualifiers are erased from every type the IR carries, except
 /// `Mut`, the one a backend may represent as a different type.
 pub fn erase(ty: &Ty) -> Ty {
+    // [union-model] A named or a free union is the positional union of its
+    // ceiling's arms (or its members) at this boundary, whatever its own arms
+    // are: lowered first, since a literal arm of the ceiling collapses there.
+    if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        return erase(&ty.runtime_union());
+    }
     // [type-union-spread] The `...T` marker is a signature-only fact for call-site
     // union matching; the IR and backends never see it.
     if ty.as_spread_marker().is_some() {
@@ -141,6 +147,7 @@ pub fn erase(ty: &Ty) -> Ty {
         return erase(&crate::literal::collapse_ty(ty));
     }
     match ty {
+        Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
         // [tag-type] Claims live inside a tag, so a claim written over one is
         // erased there.
         Ty::Qualified { quals, base } if matches!(**base, Ty::Tagged { .. }) => erase(&(**base).clone().qualify(quals.clone())),
@@ -305,6 +312,7 @@ pub fn rename_links(ty: &Ty, local: &dyn Fn(&str) -> Option<String>) -> Ty {
     };
     let rec = |t: &Ty| rename_links(t, local);
     match ty {
+        Ty::Subset { .. } | Ty::Free { .. } => rec(&ty.runtime_union()),
         Ty::Qualified { quals, base } => Ty::Qualified {
             quals: quals.iter().map(|q| Qual { args: q.args.iter().map(rec).collect(), links: q.links.iter().map(link).collect(), ..q.clone() }).collect(),
             base: Box::new(rec(base)),

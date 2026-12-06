@@ -70,6 +70,12 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     // ------------------------------------------------------------- types --
 
     pub fn ty(&mut self, t: &Ty) -> String {
+        // [union-model] The IR erases a named or free union to its positional
+        // union before a backend sees a type; a literal arm of its ceiling is
+        // collapsed there, so the set is lowered before the literal test.
+        if matches!(t, Ty::Subset { .. } | Ty::Free { .. }) {
+            return self.ty(&salvo_core::ir::build::erase(t));
+        }
         if let Ty::Named { name, args, .. } = t {
             if args.is_empty() && self.f.render_subst.contains_key(name) {
                 return self.ty(&Ty::Var(name.clone()));
@@ -88,6 +94,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return self.ty(&salvo_core::literal::collapse_ty(t));
         }
         match t {
+            Ty::Subset { .. } | Ty::Free { .. } => unreachable!("[union-model] lowered above"),
             Ty::Lit(l) => self.ty(&Ty::named(l.base())),
             // [tag-type] The IR erases tags before a backend sees a type; a
             // lone tag is its payload.

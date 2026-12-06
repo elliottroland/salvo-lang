@@ -70,7 +70,7 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
     if depth > 8 {
         return false;
     }
-    match ty.shape() {
+    match ty.shape().union_view() {
         Ty::Named { name, args, .. } => {
             if has_auto_linear(symbols, name) {
                 return true;
@@ -104,13 +104,14 @@ fn ty_own_linear_guarded(symbols: &Symbols, own: &HashSet<String>, ty: &Ty, dept
 /// is `Some(indices into the runtime arm layout)`; for a non-linear type,
 /// `None` with the caller checking `ty_own_linear` first.
 pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<Vec<usize>> {
-    let stripped = ty.shape();
-    let Ty::Union(_) = stripped else { return None };
+    let stripped = ty.shape().runtime_view();
+    let stripped = &*stripped;
+    let Ty::Union(_) = stripped.union_view() else { return None };
     // Runtime arm layout collapses a base's literals into one arm
     // [type-literal] and is positional over the non-`None` value arms
     // [type-union-arm-identity]; `literal::layout` is the one definition.
     let collapsed = crate::literal::collapse_ty(stripped);
-    let Ty::Union(arms) = collapsed.shape() else { return None };
+    let Ty::Union(arms) = collapsed.shape().union_view() else { return None };
     let value_arms: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
     let linear: Vec<usize> = value_arms
         .iter()
@@ -127,10 +128,11 @@ pub fn linear_arms(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Option<
 /// diagnostic can name the arm (`the `Err Checked<FsError>` arm`) rather than a
 /// bare index. Parallel to [`linear_arms`]: same indices, same runtime layout.
 pub fn linear_arm_names(symbols: &Symbols, own: &HashSet<String>, ty: &Ty) -> Vec<(usize, String)> {
-    let stripped = ty.shape();
-    let Ty::Union(_) = stripped else { return Vec::new() };
+    let stripped = ty.shape().runtime_view();
+    let stripped = &*stripped;
+    let Ty::Union(_) = stripped.union_view() else { return Vec::new() };
     let collapsed = crate::literal::collapse_ty(stripped);
-    let Ty::Union(arms) = collapsed.shape() else { return Vec::new() };
+    let Ty::Union(arms) = collapsed.shape().union_view() else { return Vec::new() };
     let value_arms: Vec<&Ty> = arms.iter().filter(|a| !a.is_none_ty()).collect();
     value_arms
         .iter()
@@ -295,7 +297,7 @@ pub fn discharge_hint(
     deductions: &dyn Contracts,
     ty: &Ty,
 ) -> String {
-    let name = match ty.shape() {
+    let name = match ty.shape().union_view() {
         Ty::Named { name, .. } => Some(name.clone()),
         Ty::Union(arms) => arms.iter().find_map(|a| match a.shape() {
             Ty::Named { name, .. } if has_auto_linear(symbols, name) => Some(name.clone()),
@@ -358,7 +360,7 @@ fn member_consumes_type(member: &salvo_syntax::ast::FnDecl, type_name: &str) -> 
 /// `None` when none applies.
 pub fn linear_type_name(symbols: &Symbols, _own: &HashSet<String>, ty: &Ty) -> Option<String> {
     let names_linear = |name: &str| has_auto_linear(symbols, name) || !linear_opt_in_positions(symbols, name).is_empty();
-    match ty.shape() {
+    match ty.shape().union_view() {
         Ty::Named { name, .. } if names_linear(name) => Some(name.clone()),
         Ty::Union(arms) => arms.iter().find_map(|a| match a.shape() {
             Ty::Named { name, .. } if names_linear(name) => Some(name.clone()),

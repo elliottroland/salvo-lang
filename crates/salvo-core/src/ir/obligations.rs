@@ -105,7 +105,7 @@ impl Annotator<'_, '_> {
         if ty.is_proj() {
             return false;
         }
-        if matches!(ty.strip_quals(), Ty::Union(_)) {
+        if ty.strip_quals().is_union_like() {
             return linear_arms(self.symbols, self.own, ty).is_some();
         }
         ty_own_linear(self.symbols, self.own, ty)

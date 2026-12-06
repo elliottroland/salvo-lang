@@ -98,7 +98,7 @@ fn wire_blocker_at(symbols: &Symbols<'_>, ty: &Ty, depth: usize) -> Option<WireB
     if depth > 8 {
         return None;
     }
-    match ty {
+    match ty.union_view() {
         Ty::Fn { .. } => Some(WireBlock::FnValue),
         Ty::Var(name) | Ty::RootedVar { name, .. } => Some(WireBlock::Generic(name.clone())),
         Ty::Qualified { quals, base } => {
@@ -372,7 +372,7 @@ fn canonical_ty(symbols: &Symbols<'_>, ty: &Ty, out: &mut String, depth: usize) 
         out.push_str("...");
         return;
     }
-    match ty {
+    match ty.union_view() {
         Ty::Qualified { base, .. } => canonical_ty(symbols, base, out, depth),
         // [tag-type] The protocol hash reads a tag as its payload (a
         // payload-less tag as an empty struct, as `Finished` hashes today).
