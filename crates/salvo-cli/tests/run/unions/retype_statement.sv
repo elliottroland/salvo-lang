@@ -7,11 +7,13 @@ fn shout(s: Str) [Console] -> None {
     println("${s}!")
 }
 
-fn texts(n: Int) -> NonEmpty Str | Str {
+type Text = Proved NonEmpty Str | Unproved Str
+
+fn texts(n: Int) -> Text {
     if n > 0 {
-        return "abc" as! NonEmpty
+        return Proved("abc" as! NonEmpty)
     }
-    return ""
+    return Unproved ""
 }
 
 fn pick(b: Bool) -> Int | Str {
@@ -33,10 +35,10 @@ fn main() [use] {
     n = n :: -Mut
     shout(n)
     // A collapse written back: the place holds the `Str` arm from here on.
-    let s = texts(1)
+    let s: Text | Str = texts(1)
     s ::= Str
     shout(s)
-    let t = texts(0)
+    let t: Text | Str = texts(0)
     t = t :: Str
     shout("[${t}]")
     // The bare form forgets a narrowing.

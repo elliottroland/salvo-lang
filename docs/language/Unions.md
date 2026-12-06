@@ -40,7 +40,7 @@ order, one union fitting where a wider one is expected. A name (`type Shape = Ci
 for the union, as a TypeScript type alias is, and can carry functions as a Kotlin `sealed` class
 does. Unlike a Rust `enum` or a sealed class, the arms are ordinary types declared elsewhere, a call carved
 over a union is a test of the arm rather than a virtual call, and the same type may appear twice under
-different [qualifiers](Qualifiers.md) (`NonEmpty Str | Str`).
+different tags (`type Text = Full NonEmpty Str | Plain Str`).
 
 A union you use more than once has a name, and a name is more than a shorthand. `type Shape = Circle |
 Rect` declares a **named union**, a type of its own whose arms are `Circle` and `Rect`. A set written out
@@ -160,23 +160,26 @@ of the test stay inside the tag: `r` is a `Bad Str` where it holds. (A `when` ov
 
 ## Which arm a value goes into
 
-**A value goes into its most specific arm.** When a value fits several arms of the target, it goes
-into the one every other fitting arm is wider than: a `NonEmpty Str` given to a `NonEmpty Str | Str`
-is in the `NonEmpty Str` arm, so it stays non-empty, and that holds for a variable narrowed by `is
-NonEmpty` too. When no arm is the most specific, the conversion is an error rather than a guess: a `P
-Q Str` (two qualifiers) given to `P Str | Q Str` could go into either.
+**A value goes into the arm of its type, or the arm its tag names.** A `NonEmpty Str` given to a
+`NonEmpty Str | Int` is in the `NonEmpty Str` arm, so it stays non-empty, and that holds for a variable
+narrowed by `is NonEmpty` too. Two arms of one type are told apart by their tags, never by a claim
+(`NonEmpty Str | Str` is refused), so a value fits one arm by its type, and where two arms share a type
+the tag it is given says which, whatever was proved about it.
 
 ```salvo
-fn label(u: NonEmpty Str | Str) -> Str {
+type Text = Proved NonEmpty Str | Unproved Str
+
+fn label(u: Text) -> Str {
     return when u {
-        is NonEmpty Str { "a name" }
-        is Str { "nothing" }
+        is Proved { "a name" }
+        is Unproved { "nothing" }
     }
 }
 
 let s = "abc"
 if s is NonEmpty {
-    let n = label(s)     // "a name"
+    let n = label(Proved s)     // "a name"
+    let m = label(Unproved s)   // "nothing": the tag decides
 }
 ```
 
@@ -303,8 +306,8 @@ fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
 ```
 
 A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
-carry yet: a `None` arm (`Int?`), a `Mut` or claim-only arm (`Mut A | Mut B`, `NonEmpty Str | Str`), a literal,
-a type variable, a projection, or a provenance qualifier (`Ok`, `Err`, `Thrown`).
+carry yet: a `None` arm (`Int?`), a `Mut` or claim arm (`Mut A | Mut B`, `NonEmpty Str | Int`), a literal,
+a projection, or a provenance qualifier (`Ok`, `Err`, `Thrown`).
 
 A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
 `Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a subset is refused too
@@ -376,11 +379,32 @@ An arm without a written tag takes the name of its type's outermost named constr
 written tag (`Pair (Int, Int)`), and so does an arm whose type is a type variable (`Left T`). A
 dotted type takes its last segment (`AttributeValue.S` is the arm `S`).
 
-In a declaration that uses a tag, a `?` arm, a row parameter or an arm with no payload, two arms may not share
-a tag (`union-decl:duplicate-tag`), may not be one type once their claims are erased
-(`union-decl:claim-only-arms`), and may not need a tag they lack (`union-decl:untagged-arm`,
-`union-decl:untagged-variable`). `NonEmpty Str | Str` in a declaration without any of those keeps
-compiling for now.
+In any declaration, two arms may not share a tag (`union-decl:duplicate-tag`), may not be one type
+once their claims are erased (`union-decl:claim-only-arms`), and may not need a tag they lack
+(`union-decl:untagged-arm`, `union-decl:untagged-variable`). One exception remains until the
+provenance qualifiers are replaced by tags: in a declaration with no tag, `?` arm, row or payload-less
+arm of its own, a provenance qualifier leading an arm (`Short Port | Short "verbose"`) is a claim on its
+payload, so two arms it leads are told apart by their payloads, and over one payload they are the
+claim-only error. So arms that differ only by a claim are
+written with tags, and the tag, not what was proved about a value, says which arm it is in:
+
+```salvo
+type Text = Full NonEmpty Str | Plain Str   // not `NonEmpty Str | Str`
+type Either<T> = Left T | Right Str         // not `T | Str`
+```
+
+A union written out in a signature is held to the same rules: `NonEmpty Str | Str` there is
+`union-set:claim-only` and `T | Str` is `union-set:untagged-variable`, each asking for a declared union
+with tags.
+
+A name in a union declaration that is no type declares a tag, so a misspelled type is a tag. When a
+tag's name is close to a type, qualifier or claim in scope, the compiler warns
+(`union-decl:tag-like-type`):
+
+```salvo no-check
+type A = Strng | Int        // warning: `Strng` declares a tag; did you mean the type `Str`?
+type B = Mutt List<Int> | Str   // warning: did you mean the qualifier `Mut`?
+```
 
 A tag is a name wherever its union is in scope: written bare when only one union in scope declares it,
 and a bare tag two unions declare is an ambiguity (`union-tag-scope:ambiguous`). A type of the tag's name
@@ -396,11 +420,10 @@ A union whose tags are all its own can be used: it names a type, and its tags ar
 A conversion that keeps every arm apart (each arm into an arm of its own) is allowed anywhere: `Str |
 Int` into `Int | Str`, `NonEmpty Str | Positive Int` into `Str | Int`, `Ok Int | None` into `Int?`. Each
 arm of the value enters its most specific arm of the target: `Ok Int | Str` into `Err Int | Ok Int | Str`
-puts an `Ok Int` into the `Ok Int` arm, and a `NonEmpty Str` into `NonEmpty Str | Str` enters the
-`NonEmpty Str` arm. Where two arms of the target fit an arm equally well (`A B Str` into `A Str | B
-Str`), the conversion is an error rather than a guess.
+puts an `Ok Int` into the `Ok Int` arm, and a `NonEmpty Str` into `NonEmpty Str | Int` enters the
+`NonEmpty Str` arm.
 
-A **collapse** sends two arms into one: `NonEmpty Str | Str` into `Str`, `Ok Int | Err Int` into `Int`. A
+A **collapse** sends two arms into one: a `Text` (`Full NonEmpty Str | Plain Str`) into `Str`, `Ok Int | Err Int` into `Int`. A
 collapse loses which arm the value was in, so it happens **only where the target type is written for the
 value**, and the value is then whichever arm's payload it held:
 
@@ -438,7 +461,7 @@ the call `to_str(u)` written out needs the `over *` or the `::`.
 `map` makes one.
 
 **Re-typing** with `::` converts explicitly, collapsing, widening or reordering. A type written after
-`::` is the target: `let t = s :: Str` makes an `s: NonEmpty Str | Str` a `Str`, `takes(read() :: Int)`
+`::` is the target: `let t = s :: Str` makes an `s: Text` a `Str`, `takes(read() :: Int)`
 collapses before the call, and `e :: Ok Int | Err Str | Timeout` widens. The type is read to the end
 of its line, a union included, so a pipeline after one needs parentheses (`(e :: Int | Str) |> f(_)`).
 The bare form, `::` with nothing after it, converts to the type the position expects:
@@ -460,8 +483,8 @@ already fits it (an `x: T` into `T?`). Every arm of the
 value needs a home in the target, and an error names the arms that have none. Qualifiers are never
 added: `xs :: NonEmpty List<Int>` on a plain `List<Int>` keeps a qualifier the value does not carry,
 an error rather than a conversion (test with `is NonEmpty`). `place ::= T` is `place = place :: T`,
-an assignment of the converted value: `s ::= Str`, for `s: NonEmpty Str | Str`, collapses `s` and
-writes it back, so `s` reads as `Str` from there on; the bare `s ::=` converts `s` to its declared
+an assignment of the converted value: `s ::= Str`, for `s: Text | Str`, collapses `s` into its `Str`
+arm and writes it back, so `s` reads as `Str` from there on; the bare `s ::=` converts `s` to its declared
 type, forgetting a narrowing. A list of qualifiers re-typing the place itself writes nothing.
 
 **Widening or narrowing a union is written.** A union handed to a call's parameter, or assigned to a
@@ -614,10 +637,10 @@ type JsonOrStr = Json | Str
 Add `fn show<T>(x: T) -> Str { return "generic" }` anywhere in scope, and a plain `show(u)` is no longer
 refused: the generic takes `Json | Str` whole, so it prints `generic` for every value. A plain `show(j)`
 on a `Json` is unaffected, since `show(Json)` is more specific there. The same happens to `==`: a
-generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`. A generic whose
-parameter is a union with one bare type variable arm takes it whole too, the variable taking the arms
-the others leave ([Generic union arms](Generics-and-Aliases.md#generic-union-arms-and-spreads)): with
-`fn show<T>(x: T | Str)` in scope, `show(u)` binds `T = Num | Txt | Nul` and prints `generic`.
+generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`. A generic over an
+optional of its variable takes it whole too, the variable taking the arms `None` leaves
+([Generic union arms](Generics-and-Aliases.md#generic-union-arms-and-spreads)): with
+`fn show<T>(x: T?)` in scope, `show(u)` on a `Json?` binds `T = Num | Txt | Nul` and prints `generic`.
 
 A call with `over` does not have the problem, since each part is a call at the narrowed type, where the
 most specific function wins. [`over`](#carving-a-union-over) is the `when` you would write by hand,
@@ -633,11 +656,11 @@ and never of a function value passed by name, an implicit fill, or a `Mut` or bo
 promoted value is a copy). A type variable bound by two arguments promotes the same way: `max(i, l)`
 with an `Int` and a `Long` binds `T = Long`.
 
-### Two bare type variables *(new)*
+### Bare type variables *(new)*
 
-Two bare type variables cannot split a union: `fn f<T, S>(x: T | S)` given a `Str | Int` could bind
-`T = Str, S = Int` or the reverse, and the compiler refuses to guess. Write the type arguments,
-`f<Str, Int>(u)`. The same goes for `fn f<T, S>(x: T | ...S)` when nothing else binds `T`.
+A bare type variable is no arm of a written union (`fn f<T, S>(x: T | S)` is
+`union-set:untagged-variable`): a variable names no tag, so the arms are tagged in a declared union,
+`type Either<T, S> = Left T | Right S`, and a value says which arm it is in.
 
 ## Carving a union: `over`
 

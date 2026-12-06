@@ -1,6 +1,6 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 681
+assertion_line: 682
 expression: text
 ---
 module main
@@ -20,8 +20,10 @@ fn nested@main() -> (Int | Str) | Str {
   return make_union[(Int | Str) | Str]#1(call err@std.core.result<Str>("e"))
 }
 
-fn texts@main() -> NonEmpty Str | Str {
-  return make_union[NonEmpty Str | Str]#1("")
+union Text = Proved Str | Unproved Str
+
+fn texts@main() -> Proved Str | Unproved Str | Str {
+  return make_union[Proved Str | Unproved Str | Str]#1("")
 }
 
 fn main@main() -> None {
@@ -32,6 +34,6 @@ fn main@main() -> None {
   branch#4 cond#0 check#5 (read h.result is arm 0) {
     retype#6 h.result: (Int | Str) | Str -> Int | Str, reads Int | Str bound __retyped~1[branch#4.cond#0]
   }
-  bind#7 let s: NonEmpty Str | Str = call texts@main()
-  assign s = make_union[NonEmpty Str | Str]#1(collapse[NonEmpty Str | Str -> Str]#[0, 0](read s))
+  bind#7 let s: Proved Str | Unproved Str | Str = call texts@main()
+  assign s = make_union[Proved Str | Unproved Str | Str]#2(collapse[Proved Str | Unproved Str | Str -> Str]#[0, 0, 0](read s))
 }

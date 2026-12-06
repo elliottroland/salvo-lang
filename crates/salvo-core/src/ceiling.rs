@@ -5,9 +5,9 @@
 //! once per program: its arms (tag written or derived, `?` mark, payload
 //! template), the problems a declaration has, whether it is recursive, and
 //! whether it is **new-style** (it uses a tag, a `?` arm, a row parameter or a
-//! unit arm) [union-decl]. The checker reports the problems of new-style
-//! declarations at the declaration; every other declaration keeps compiling
-//! with its claim-only or untagged-variable arms until every declaration is checked.
+//! unit arm) [union-decl]. The checker reports the problems of every declaration
+//! at the declaration; new-style says whether a provenance qualifier leading an
+//! arm is a tag and whether a use of the union is built yet.
 //!
 //! [`UnionTable::resolve_tag`] says what a written tag names in a scope
 //! [union-tag-scope]; [`UnionTable::ceilings`] says which declared unions
@@ -42,6 +42,9 @@ pub enum Problem {
     ClaimOnly { span: Span, tag: String },
     /// `Union.Tag` names the arm and also something else.
     AmbiguousQualified { span: Span, tag: String, written: String },
+    /// A declared tag whose name is close to a type, qualifier or claim in
+    /// scope (a warning): `near` is that name, `what` says which kind it is.
+    TagLikeType { span: Span, tag: String, near: String, what: &'static str },
 }
 
 /// One arm of a declaration, as written.
@@ -74,8 +77,10 @@ pub struct Declared<'p> {
     pub file: usize,
     pub info: Arc<UnionInfo>,
     pub arms: Vec<ArmSrc<'p>>,
-    /// Uses a tag, a `?` arm, a row parameter or a unit arm: the
-    /// declaration the new rules apply to.
+    /// Uses a tag, a `?` arm, a row parameter or a unit arm. Every
+    /// declaration's problems are reported; this says whether a provenance
+    /// qualifier leading an arm is a tag (here) or a claim (elsewhere), and
+    /// whether the arms' bare tags are names in scope.
     pub new_style: bool,
     /// A payload names the union itself, directly or through an argument.
     pub recursive: bool,
@@ -384,9 +389,8 @@ fn analyze<'p>(
     let key = symbols.key_of(t).unwrap_or(&t.name.name);
     let built = build_arms(&arm_nodes, t, scope, &params, &subst, symbols);
     let mut problems = Vec::new();
-    if built.new_style {
-        check_arms(&built.arms, t, scope, &mut problems);
-    }
+    check_arms(&built.arms, built.new_style, t, scope, &mut problems);
+    check_tag_names(&built.arms, scope, &params, &mut problems);
     let recursive = built.arms.iter().any(|a| a.payload.as_ref().is_some_and(|p| mentions(p, &t.name.name)));
     let info = UnionInfo {
         key: key.to_string(),
@@ -483,9 +487,10 @@ fn build_arms<'p>(
     Built { arms, payloads, new_style }
 }
 
-fn check_arms(arms: &[ArmSrc<'_>], t: &TypeDecl, scope: &ModuleScope<'_>, problems: &mut Vec<Problem>) {
+fn check_arms(arms: &[ArmSrc<'_>], new_style: bool, t: &TypeDecl, scope: &ModuleScope<'_>, problems: &mut Vec<Problem>) {
     let params: Vec<String> = t.generics.iter().map(|g| g.name.clone()).collect();
     let mut seen: HashMap<&str, &ArmSrc<'_>> = HashMap::new();
+    let mut claim_led: HashSet<(&str, &str)> = HashSet::new();
     for a in arms {
         let (inner, _) = marked(a.ty);
         if a.auto_tagged {
@@ -495,7 +500,14 @@ fn check_arms(arms: &[ArmSrc<'_>], t: &TypeDecl, scope: &ModuleScope<'_>, proble
                 Derived::Tag(_) => {}
             }
         }
-        if let Some(first) = seen.get(a.tag.as_str()) {
+        // A provenance name leading an arm of an old declaration is a claim on its payload, so
+        // two such arms are told apart by their payloads (`Short Port | Short "verbose"`).
+        let claim_lead = !new_style && !a.auto_tagged && !a.declared;
+        if claim_lead {
+            if !claim_led.insert((a.tag.as_str(), a.erased.as_str())) {
+                problems.push(Problem::ClaimOnly { span: a.span, tag: a.tag.clone() });
+            }
+        } else if let Some(first) = seen.get(a.tag.as_str()) {
             if a.auto_tagged && first.auto_tagged && a.erased == first.erased {
                 problems.push(Problem::ClaimOnly { span: a.span, tag: a.tag.clone() });
             } else {
@@ -509,6 +521,83 @@ fn check_arms(arms: &[ArmSrc<'_>], t: &TypeDecl, scope: &ModuleScope<'_>, proble
         let own = matches!(peel(inner).1, Type::Named { base, .. } if base.name.name == dotted);
         if !own && !a.unit && type_in_scope(&dotted, scope, &[]) {
             problems.push(Problem::AmbiguousQualified { span: a.span, tag: a.tag.clone(), written: dotted });
+        }
+    }
+}
+
+/// The edit distance of `a` and `b`, a swap of two neighbours counting one.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut rows = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for j in 0..=b.len() {
+        rows[0][j] = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            let mut d = (rows[i - 1][j] + 1).min(rows[i][j - 1] + 1).min(rows[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d = d.min(rows[i - 2][j - 2] + 1);
+            }
+            rows[i][j] = d;
+        }
+    }
+    rows[a.len()][b.len()]
+}
+
+/// Whether the tag `tag` reads as a misspelling of `name`. A typo keeps the first letter,
+/// so the two share it; then `tag` is `name` with one letter added, dropped or two
+/// neighbours swapped (`Mutt` for `Mut`; a changed letter, as in `Last` and `List`, is
+/// more often a word of its own), or, for a tag of five letters or more that starts with
+/// the same two, two letters added (`Strng` for `Str`). A plural (`Ints`) or a numbered name
+/// (`Other2`) is a name of its own.
+fn tag_is_close(tag: &str, name: &str) -> bool {
+    let (tn, nn) = (tag.chars().count(), name.chars().count());
+    if tag == name || tn < 4 || nn < 3 || tag.chars().next() != name.chars().next() {
+        return false;
+    }
+    let plural = |long: &str, short: &str| long.strip_suffix('s') == Some(short);
+    let numbered = |long: &str, short: &str| long.trim_end_matches(|c: char| c.is_ascii_digit()) == short;
+    if plural(tag, name) || plural(name, tag) || numbered(tag, name) || numbered(name, tag) {
+        return false;
+    }
+    match edit_distance(tag, name) {
+        // Of one length, one edit is a changed letter or a swap: only the swap.
+        1 => tn != nn || {
+            let (a, b): (Vec<char>, Vec<char>) = (tag.chars().collect(), name.chars().collect());
+            let diff: Vec<usize> = (0..tn).filter(|&i| a[i] != b[i]).collect();
+            diff.len() == 2 && diff[1] == diff[0] + 1
+        },
+        // Two letters added, never changed or dropped (`Good` is no misspelt `GoodOf`).
+        2 => tn == nn + 2 && tn >= 5 && tag.chars().take(2).eq(name.chars().take(2)),
+        _ => false,
+    }
+}
+
+/// [union-decl] A tag whose name is close to a type, qualifier or claim in scope is most
+/// likely a misspelling of it: a bare name that names no type declares a tag.
+fn check_tag_names(arms: &[ArmSrc<'_>], scope: &ModuleScope<'_>, generics: &[String], problems: &mut Vec<Problem>) {
+    if !arms.iter().any(|a| a.declared) {
+        return;
+    }
+    let mut names: Vec<(&str, &'static str)> = Vec::new();
+    names.extend(["None", "Never", "Any"].map(|n| (n, "type")));
+    names.extend(crate::types::BASIC_TYPES.iter().map(|n| (*n, "type")));
+    names.extend(generics.iter().map(|n| (n.as_str(), "type")));
+    names.extend(scope.structs.keys().map(|n| (*n, "type")));
+    names.extend(scope.opaque_types.keys().map(|n| (*n, "type")));
+    names.extend(scope.type_aliases.keys().map(|n| (*n, "type")));
+    names.extend(scope.effects.keys().map(|n| (*n, "type")));
+    names.extend(scope.handlers.keys().map(|n| (*n, "type")));
+    names.extend(BUILTIN_QUALIFIERS.iter().map(|n| (*n, "qualifier")));
+    names.extend(scope.qualifiers.keys().map(|n| (*n, "qualifier")));
+    names.sort();
+    for a in arms.iter().filter(|a| a.declared) {
+        if let Some((near, what)) = names.iter().find(|(n, _)| tag_is_close(&a.tag, n)) {
+            problems.push(Problem::TagLikeType { span: a.span, tag: a.tag.clone(), near: near.to_string(), what });
         }
     }
 }

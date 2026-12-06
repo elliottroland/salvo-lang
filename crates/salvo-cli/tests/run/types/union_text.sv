@@ -127,10 +127,19 @@ fn main() [use] {
 
 //--- a_field_and_a_forwarded_arm_print
 struct Holder { u: Str | Int }
+type Either<T, S> = Left T | Right S
 
-fn both<T>(x: T | Int, ?to_str: (x: T) -> Str) [Console] -> None => x, to_str {
-    println(x) over *
-    println("(${x})")
+fn both<T>(x: Either<T, Int>, ?to_str: (x: T) -> Str) [Console] -> None => x, to_str {
+    when x {
+        is Left t {
+            println(to_str(t))
+            println("(${to_str(t)})")
+        }
+        is Right k {
+            println(k)
+            println("(${k})")
+        }
+    }
 }
 
 struct Tag { n: Int }
@@ -144,13 +153,13 @@ fn main() [use] {
     let h = Holder { u: 9 }
     println("${h.u} and ${h.u}")
     println(h.u) over *
-    both(Tag { n: 1 })
-    let i: Tag | Int = 2
+    let t: Either<Tag, Int> = Left(Tag { n: 1 })
+    both(t)
+    let i: Either<Tag, Int> = Right(2)
     both(i)
 }
 
 type StrOrInt = Str | Int
-type TagOrInt = Tag | Int
 //= stdout
 //= 9 and 9
 //= 9

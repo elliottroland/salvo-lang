@@ -40,10 +40,12 @@ fn an_inferred_local_collapses_as_a_typed_local() [] -> None {
 }
 
 //--- arms_that_share_a_host_type
-fn label(s: Str) [] -> NonEmpty Str | Str
+type Text = Proved NonEmpty Str | Unproved Str
+
+fn label(s: Str) [] -> Text
 => !s {
-    if s is NonEmpty { return s }
-    return "-"
+    if s is NonEmpty { return Proved s }
+    return Unproved "-"
 }
 
 fn maybe(n: Int) [] -> Ok Int | Err Int | None {

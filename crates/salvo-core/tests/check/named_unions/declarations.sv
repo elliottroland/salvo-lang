@@ -41,15 +41,19 @@ namespace Number {
 //~ error[union-decl:ambiguous-qualified]
 type Number = Whole Int | Int
 
-//--- the_claim_only_pair_is_an_error_in_a_declaration_that_uses_tags
+//--- the_claim_only_pair_is_an_error_beside_a_tag
 //~ error[union-decl:claim-only-arms]
-type Text = Note Int | NonEmpty Str | Str
+type Text = Item Int | NonEmpty Str | Str
 
-//--- a_declaration_without_tags_keeps_its_claim_only_pair
+//--- a_claim_only_pair_is_an_error_in_a_declaration_without_tags
+//~ error[union-decl:claim-only-arms]
 type Plain = NonEmpty Str | Str
+
+//--- a_type_variable_arm_is_an_error_in_a_declaration_without_tags
+//~ error[union-decl:untagged-variable]
 type Anon<T> = T | Str
 
-//--- a_type_variable_arm_needs_a_tag_in_a_declaration_that_uses_tags
+//--- a_type_variable_arm_needs_a_tag_beside_a_tag
 //~ error[union-decl:untagged-variable]
 type Loose<T> = Left Int | T
 type Tight<T, S> = Left T | Right S

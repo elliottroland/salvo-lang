@@ -2149,70 +2149,31 @@ type ListOrStr = List<Int> | Str
 //= e=P(2)
 //= l=[1, 2]
 
-//--- union_spanning_generic
-
-struct Box2<C> { value: C }
-
-fn detach<T, C>(value: ...T | Box2<C>) -> T | C => !value {
-    when value {
-        is Box2<C> { return value.value }
-        is T { return value }
-    }
-}
-
-fn show(v: Str | Int | Bool) [Console] -> None {
-    when v {
-        is Str { println("str ${v}") }
-        is Int { println("int ${v}") }
-        is Bool { println("bool ${v}") }
-    }
-}
-
-fn main() [use] {
-    use StdConsole()
-    let a: Str | Int | Box2<Bool> = "hi"
-    let b: Str | Int | Box2<Bool> = 7
-    let c: Str | Int | Box2<Bool> = Box2<Bool> { value: true }
-    let d: Str | Int | Box2<Bool> = "tf"
-    show(detach(a))
-    show(detach(b))
-    show(detach(c))
-    show(detach<AnyStrIntBox2.Str | Int, Bool>(d))
-}
-
-type AnyStrIntBool = Str | Int | Bool
-type AnyStrIntBox2 = Str | Int | Box2<Bool>
-//= stdout
-//= str hi
-//= int 7
-//= bool true
-//= str tf
-
 //--- two_generic_union_arms
 
-fn swap<T, S>(v: T | S) -> S | T => !v {
+type Either<T, S> = Left T | Right S
+
+fn swap<T, S>(v: Either<T, S>) -> Either<S, T> => !v {
     when v {
-        is T { return v }
-        is S { return v }
+        is Left t { return Right t }
+        is Right s { return Left s }
     }
 }
 
-fn show(v: Int | Str) [Console] -> None {
+fn show(v: Either<Int, Str>) [Console] -> None {
     when v {
-        is Int { println("int ${v}") }
-        is Str { println("str ${v}") }
+        is Left n { println("int ${n}") }
+        is Right s { println("str ${s}") }
     }
 }
 
 fn main() [use] {
     use StdConsole()
-    let a: Str | Int = "hi"
-    let b: Int | Str = 7
+    let a: Either<Str, Int> = Left("hi")
+    let b: Either<Str, Int> = Right(7)
     show(swap(a))
     show(swap(b))
 }
-
-type IntOrStr = Int | Str
 //= stdout
 //= str hi
 //= int 7

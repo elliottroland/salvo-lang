@@ -34,15 +34,16 @@ export fn eq(a: Ok Json.Number | Err Json.ParseError, b: Ok Json.Number | Err Js
 // Arms built from type variables are their qualifiers'.
 export fn eq<T, S>(a: Good T | Bad S, b: Good T | Bad S) [] -> Bool => a, b { return true }
 export fn to_str<T>(a: Good List<T> | Bad T) [] -> Str => a { return "g" }
-// Qualifiers over a group of type parameters, alone or as an arm.
-export fn cmp<T, S>(a: Good (T | S), b: Good (T | S)) [] -> Int => a, b { return 0 }
-export fn cmp<T, S>(a: Good (T | S) | Nul, b: Good (T | S) | Nul) [] -> Int => a, b { return 0 }
+// Qualifiers over a group of type parameters (a tagged union of them), alone or as an arm.
+export type Both<T, S> = Left T | Right S
+export fn cmp<T, S>(a: Good Both<T, S>, b: Good Both<T, S>) [] -> Int => a, b { return 0 }
+export fn cmp<T, S>(a: Good Both<T, S> | Nul, b: Good Both<T, S> | Nul) [] -> Int => a, b { return 0 }
 // A generic alias's parameters are the arguments written at the use, through
 // aliases of aliases: `Wrapped<V>` is `Good V | Nul`, `Twice<Num>` is
 // `Num | Nul | Txt`.
 export type Wrapped<T> = Good T | Nul
 export fn to_str<V>(w: Wrapped<V>) [] -> Str => w { return "w" }
-export type Either<T> = T | Nul
+export type Either<T> = Some T | Nul
 export type Twice<U> = Either<U> | Txt
 export fn eq(a: Twice<Num>, b: Twice<Num>) [] -> Bool => a, b { return true }
 // An alias of an alias keeps its argument: `Alias<V>` is `Good V | Nul`.
@@ -51,7 +52,7 @@ export fn eq<V>(a: Alias<V>, b: Alias<V>) [] -> Bool => a, b { return true }
 // A named union is its own home, a named union among its arms too: `Pair`
 // is declared here, so its `eq` is this file's.
 export type Pair = Json | Str
-export fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
+export fn eq(a: Pair, b: Pair) [] -> Bool => a, b { return true }
 
 //--- refused_where_an_arm_is_another_files
 // FILE: json.sv
@@ -99,12 +100,15 @@ export type G<T> = Id<T>
 //~ error[op-unique-shape:outside-home]
 export fn to_str(g: G<Str>) [] -> Str => g { return "g" }
 // A clause on a generic named union is refused at its `by` site too.
+//~ error[union-decl:untagged-variable]
 //~ error[union-arm-home:by-clause]
 export type Opt<T> = T | Nul : Eq<self> by auto
 // `Ok T` is `std.core.result`'s.
 //~ error[union-arm-home:foreign-arm]
 export fn to_str<T>(a: Good T | Ok T) [] -> Str => a { return "m" }
 // A bare type variable arm has no home.
+//~ error[union-set:untagged-variable]
+//~ error[union-set:untagged-variable]
 //~ error[union-arm-home:no-home]
 export fn cmp<T>(a: T | Nul, b: T | Nul) [] -> Int => a, b { return 0 }
 // Nor has an arm whose qualifiers are declared in two files (`Good` here,

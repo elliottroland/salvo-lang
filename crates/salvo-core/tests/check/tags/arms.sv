@@ -131,7 +131,8 @@ fn deep_arm(c: Bool) [] -> Good (Bad (Int | Str)) | None {
     if c { return Good(Bad 3) }
     return None
 }
-fn most_specific(s: NonEmpty Str) [] -> Good (NonEmpty Str | Str) => !s { return Good s }
+type Text = Full NonEmpty Str | Plain Str
+fn most_specific(s: NonEmpty Str) [] -> Good Text => !s { return Good(Full s) }
 
 fn tag_arm_of_an_inner_tag() [] -> Good (Int | Good Int) {
     return Good(Good 3)
@@ -151,17 +152,6 @@ type B = Good Str
 
 //~ error[type-union:tag-payload-conflict]
 fn through_aliases(u: A | B) [] -> Int { return 1 }
-
-//--- a_union_of_tags_built_by_a_call
-type Verdict<T> = Good T
-
-fn both<X, Y>(x: X, y: Y) [] -> X | Y => !x, !y { return x }
-
-fn built() [] -> Int {
-    //~ error[type-union:tag-payload-conflict]
-    let _u = both(Good 1, Good "a")
-    return 1
-}
 
 //--- a_tag_over_a_union_is_its_union_where_the_payload_is_read
 type Verdict<T, E> = Good T | Bad E

@@ -206,60 +206,39 @@ if result is Err {
 
 ## Generic union arms and spreads
 
-A union type written in a signature may have **generic arms**. An arm that is
-not a bare type variable (a concrete one like `Str` or `None`, or one built
-with variables like `Box<C>` or `Ok T`) captures **exactly one** arm of the
-union it meets. When the union has **one** bare type variable arm, that arm
-captures **every arm the others leave**, one or more:
+A union type written in a signature may have **generic arms** built with
+variables, like `Box<C>` or `Ok T`; each captures **exactly one** arm of the
+union it meets. An arm that is a bare type variable has no name to tell it
+apart by, so it is written with a tag in a declared union, never bare
+(`T | Str` is `union-set:untagged-variable`):
 
 ```salvo
-struct Box<C> { value: C }
+type Either<T, S> = Left T | Right S
 
-// `T` takes every arm that is not a `Box<C>`.
-fn detach<T, C>(value: T | Box<C>) -> T | C => !value {
-    when value {
-        is Box<C> { return value.value }
-        is T { return value }
-    }
-}
-
-// `T = Str | Int`, `C = Bool`; the result is the flat `Str | Int | Bool`.
-let r = detach(some_str_int_or_box())
-```
-
-So `T?` meeting `Num | Txt | Nul | None` binds `T = Num | Txt | Nul` (the `None`
-arm takes `None`, `T` the rest), which is
-how std's `eq<T>(a: T?, b: T?)` compares two optional unions with the union's
-own `eq`, and `T | Str` meeting `A | B | Str` binds `T = A | B`. Each arm is
-first tried against one argument arm on its own, and only when that fails do
-the arms split this way, so a `T?` meeting `Int?` still binds `T = Int`.
-
-An arm other than the bare variable that fits **several** of the argument's
-arms makes the call **ambiguous**, and so do two arms that fit the same one:
-`T | Box<C>` meeting `Str | Box<A> | Box<B>` could take `C = A` or `C = B`,
-`T | Str` meeting `NonEmpty Str | Str | Int` could give `Str` either of its
-first two arms, and `Ok T | Err S` meeting `Ok A | Ok B | Err Str` does not
-bind `T = A | B` (a tag never spreads over a union). The error names the arms;
-write the type arguments (`detach<Str | Box<B>, A>(v)`), or carve the union
-at the call with `over` ([Unions](Unions.md)).
-
-With **two or more** bare type variable arms, each captures exactly one arm:
-
-```salvo
-// Reorders the two arms of any two-arm union.
-fn swap<T, S>(v: T | S) -> S | T => !v {
+// Reorders the two arms of any `Either`.
+fn swap<T, S>(v: Either<T, S>) -> Either<S, T> => !v {
     when v {
-        is T { return v }
-        is S { return v }
+        is Left t { return Right t }
+        is Right s { return Left s }
     }
 }
 ```
 
-`T | S` meeting a three-arm union does not match, since the split would be a
-guess. To say which variable takes the rest, write it as a spread `...T`:
-`...T | S` is "`...T` takes everything `S` does not". The arms the spread does
-not capture are matched first; whatever is left over is bound to `...T`. The
-rules:
+An optional of a variable is the one place a bare variable takes several arms:
+`T?` meeting `Num | Txt | Nul | None` binds `T = Num | Txt | Nul` (the `None`
+arm takes `None`, `T` the rest), which is how std's `eq<T>(a: T?, b: T?)`
+compares two optional unions with the union's own `eq`. The plain match is
+tried first, so a `T?` meeting `Int?` still binds `T = Int`.
+
+An arm that fits **several** of the argument's arms makes the call
+**ambiguous**: `Ok T | Err S` meeting `Ok A | Ok B | Err Str` does not bind
+`T = A | B` (a tag never spreads over a union). The error names the arms;
+write the type arguments, or carve the union at the call with `over`
+([Unions](Unions.md)).
+
+A spread `...T` takes several arms explicitly: `...T | Box<C>` is "`...T`
+takes everything `Box<C>` does not". The arms the spread does not capture are
+matched first; whatever is left over is bound to `...T`. The rules:
 
 * A union may have **at most one** spread.
 * The spread's type must be a bare generic in scope.

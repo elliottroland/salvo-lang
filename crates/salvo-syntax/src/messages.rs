@@ -5624,6 +5624,10 @@ messages! {
     union_decl_claim_only_arms = "union-decl:claim-only-arms" (tag: &str) => format!(
         "two arms are a `{tag}` once their claims are erased, so a value could not tell them apart: write a tag on each"
     );
+    /// [union-decl] A declared tag whose name is close to a type, qualifier or claim in scope (a warning).
+    union_decl_tag_like_type = "union-decl:tag-like-type" (tag: &str, near: &str, what: &str) => format!(
+        "`{tag}` declares a tag; did you mean the {what} `{near}`?"
+    );
     /// [union-decl] `Union.Tag` names the arm and also another declaration.
     union_decl_ambiguous_qualified = "union-decl:ambiguous-qualified" (written: &str, tag: &str) => format!(
         "`{written}` names the arm `{tag}` of this union and also another declaration: rename one of them"
@@ -5646,6 +5650,14 @@ messages! {
     /// [union-set] A written set that no declared union in scope holds.
     union_set_none = "union-set:none" (set: &str) => format!(
         "no union in scope has the arms `{set}`: declare one (`type Name = {set}`) and write its name"
+    );
+    /// [union-set] A written set with an arm whose type is a type variable.
+    union_set_untagged_variable = "union-set:untagged-variable" (set: &str, name: &str) => format!(
+        "an arm of type `{name}` in `{set}` has no tag, and a type variable names none: declare a union with a tag on it (`type Either<{name}> = Left {name} | Right Str`) and write its name"
+    );
+    /// [union-set] A written set with two arms of one type told apart only by a claim.
+    union_set_claim_only = "union-set:claim-only" (set: &str, first: &str, second: &str) => format!(
+        "the arms `{first}` and `{second}` of `{set}` differ only by a claim, so a value could not tell them apart: declare a union with a tag on each (`type Text = Full {first} | Plain {second}`) and write its name"
     );
     /// [union-set] A written set that several declared unions in scope hold.
     union_set_ambiguous = "union-set:ambiguous" (set: &str, unions: &str, example: &str) => format!(

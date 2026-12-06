@@ -7316,9 +7316,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                         match declared.filter(|d| d.new_style) {
                             // [union-decl] A declaration with tags, `?` arms or a row:
                             // its arms are read by the declaration rules, its payloads
-                            // validated one by one.
+                            // validated one by one. Any other declared union reports its
+                            // problems and is validated as the type it is written as.
                             Some(d) => self.check_union_decl(d, &marked),
                             None => {
+                                if let Some(d) = declared {
+                                    self.report_union_problems(d);
+                                }
                                 self.validate_type(alias);
                                 self.record_written_type(alias);
                                 let _ = self.check_not_mut_written(alias, &marked);
@@ -7390,24 +7394,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     /// [union-decl] A declaration with tags, `?` arms, a row or a unit arm:
-    /// the problems its arms have (`ceiling::analyze` found them), and each
+    /// the problems its arms have ([`Checker::report_union_problems`]), and each
     /// payload validated as a written type. The arms are not lowered as one
     /// union: a use of the declaration is not built yet.
     fn check_union_decl(&mut self, d: &crate::ceiling::Declared<'p>, not_mut: &HashSet<String>) {
-        use crate::ceiling::Problem;
         let saved = self.declaring_union.replace(d.decl as *const ast::TypeDecl as usize);
-        for p in &d.problems {
-            match p {
-                Problem::Untagged { span } => {
-                    let written = d.arms.iter().find(|a| a.span == *span).map(|a| salvo_syntax::print::type_text(a.ty)).unwrap_or_default();
-                    self.error(*span, messages::union_decl_untagged_arm(&written));
-                }
-                Problem::UntaggedVariable { span, name } => self.error(*span, messages::union_decl_untagged_variable(name)),
-                Problem::DuplicateTag { span, tag } => self.error(*span, messages::union_decl_duplicate_tag(tag)),
-                Problem::ClaimOnly { span, tag } => self.error(*span, messages::union_decl_claim_only_arms(tag)),
-                Problem::AmbiguousQualified { span, tag, written } => self.error(*span, messages::union_decl_ambiguous_qualified(written, tag)),
-            }
-        }
+        self.report_union_problems(d);
         // [union-decl] A tag is told apart by its name across the program (`Symbols::union_tags`):
         // one another module declares as a type or qualifier is no tag there. Reported
         // for a union whose uses are built: the others make no value of it yet.
@@ -7428,6 +7420,24 @@ impl<'p, 'r> Checker<'p, 'r> {
             let _ = self.check_not_mut_written(payload, not_mut);
         }
         self.declaring_union = saved;
+    }
+
+    /// [union-decl] The problems `ceiling::analyze` found in a declaration's arms.
+    fn report_union_problems(&mut self, d: &crate::ceiling::Declared<'p>) {
+        use crate::ceiling::Problem;
+        for p in &d.problems {
+            match p {
+                Problem::Untagged { span } => {
+                    let written = d.arms.iter().find(|a| a.span == *span).map(|a| salvo_syntax::print::type_text(a.ty)).unwrap_or_default();
+                    self.error(*span, messages::union_decl_untagged_arm(&written));
+                }
+                Problem::UntaggedVariable { span, name } => self.error(*span, messages::union_decl_untagged_variable(name)),
+                Problem::DuplicateTag { span, tag } => self.error(*span, messages::union_decl_duplicate_tag(tag)),
+                Problem::ClaimOnly { span, tag } => self.error(*span, messages::union_decl_claim_only_arms(tag)),
+                Problem::AmbiguousQualified { span, tag, written } => self.error(*span, messages::union_decl_ambiguous_qualified(written, tag)),
+                Problem::TagLikeType { span, tag, near, what } => self.warn(*span, messages::union_decl_tag_like_type(tag, near, what)),
+            }
+        }
     }
 
     /// [union-ceiling] Records which declared unions hold the written set
@@ -28691,6 +28701,55 @@ impl<'p, 'r> Checker<'p, 'r> {
         (whole.union_arms() == Some(arms)).then_some(whole)
     }
 
+    /// [union-set] A written set of two or more arms may not have a type variable as an arm, or two
+    /// arms of one type told apart only by a claim: a tag is what tells them apart, so the set
+    /// is declared as a union with tags (`union-set:untagged-variable`, `union-set:claim-only`).
+    fn check_written_arms(&mut self, ty: &ast::Type, lowered: &[Ty]) {
+        let span = ty.span();
+        let others = lowered.iter().filter(|a| !a.is_none_ty()).count();
+        if others < 2 || self.judging_annotation || !span.is_written() || self.out.decls.file_of(span).is_some_and(|f| f != self.file_idx) {
+            return;
+        }
+        if self.out.errors.iter().any(|e| e.span == span && e.id.is_some_and(|id| id.starts_with("union-set:"))) {
+            return;
+        }
+        let set_text = salvo_syntax::print::type_text(ty);
+        // A `Mut`, projection, root or provenance arm is its own package's (`Mut T | Mut A`,
+        // `T in ?s | T`, `Ok T | Err E`): a set holding one is not judged here.
+        let elsewhere = |q: &Qual| q.name == "Mut" || !q.links.is_empty() || crate::types::is_proj_name(&q.name) || self.is_provenance_qual(&q.name);
+        let theirs = |a: &Ty| match a {
+            Ty::Qualified { quals, base } => quals.iter().any(elsewhere) || ty_mentions_proj(base),
+            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | Ty::ValueRef { .. } => true,
+            Ty::Named { roots, .. } => !roots.is_empty(),
+            other => ty_mentions_proj(other),
+        };
+        if lowered.iter().any(theirs) {
+            return;
+        }
+        if let Some(Ty::Var(name)) = lowered.iter().find(|a| matches!(a, Ty::Var(_))) {
+            self.error(span, messages::union_set_untagged_variable(&set_text, name));
+            return;
+        }
+        // The claims that tell two arms apart (no argument: a dependent claim is its own package's).
+        let claim = |a: &Ty| match a {
+            Ty::Qualified { quals, base } if quals.iter().all(|q| q.args.is_empty()) => Some((**base).clone()),
+            _ => None,
+        };
+        let mut found = None;
+        'pairs: for (i, a) in lowered.iter().enumerate() {
+            for b in &lowered[i + 1..] {
+                let (ca, cb) = (claim(a), claim(b));
+                if (ca.is_some() || cb.is_some()) && ca.as_ref().unwrap_or(a) == cb.as_ref().unwrap_or(b) {
+                    found = Some((a.to_string(), b.to_string()));
+                    break 'pairs;
+                }
+            }
+        }
+        if let Some((first, second)) = found {
+            self.error(span, messages::union_set_claim_only(&set_text, &first, &second));
+        }
+    }
+
     /// [union-ceiling] The type of a written set whose arms a declared union
     /// holds: a [`Ty::Subset`] of that union, with the written arms (the whole
     /// ceiling when the set names every arm). `None` keeps the structural
@@ -28700,6 +28759,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// reported where the set is written.
     fn written_subset(&mut self, ty: &ast::Type, written: &[ast::Type], lowered: &[Ty], depth: usize) -> Option<Ty> {
         let unions = self.unions?;
+        if !self.structural_sets && !unions.is_body(ty) && lowered.len() == written.len() && !written.iter().any(|a| matches!(a, ast::Type::Spread { .. })) {
+            self.check_written_arms(ty, lowered);
+        }
         if self.structural_sets
             || unions.is_body(ty)
             || lowered.len() != written.len()

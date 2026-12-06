@@ -25,5 +25,6 @@ comptime fn arms<T is Union>(value: T) [] -> Int => value {
     return 0
 }
 
+//~ error[union-set:untagged-variable]
 //~ error[fn-by:generic-union]
 fn over_generic<V>(value: V | Manual) [] -> Int by arms

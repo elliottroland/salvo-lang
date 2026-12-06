@@ -54,11 +54,13 @@ fn main() [use] -> None {
 //= -1
 
 //--- a_claim_and_its_base
-// `NonEmpty Str | Str` into `Str`: the two arms share one host type.
-fn label(s: Str) -> NonEmpty Str | Str
+// `Text` into `Str`: its two arms share one host type.
+type Text = Proved NonEmpty Str | Unproved Str
+
+fn label(s: Str) -> Text
 => !s {
-    if s is NonEmpty { return s }
-    return "-"
+    if s is NonEmpty { return Proved s }
+    return Unproved "-"
 }
 
 fn main() [use] -> None {
@@ -107,16 +109,18 @@ fn shift(by: Int = read(-1)) -> Int {
     return by * 10
 }
 
-fn plain(s: NonEmpty Str | Str) -> Str {
+type Text = Proved NonEmpty Str | Unproved Str
+
+fn plain(s: Text) -> Str {
     return copy(s)
 }
 
-fn width(s: NonEmpty Str | Str) -> Int {
+fn width(s: Text) -> Int {
     let t: Str = s
     return t.size()
 }
 
-fn narrowed(s: NonEmpty Str | Str | Int) -> Int {
+fn narrowed(s: Text | Int) -> Int {
     if s !is Int {
         let t: Str = copy(s)
         return t.size()
@@ -145,11 +149,11 @@ fn main() [use] -> None {
     println("${shift()} ${shift(2)}")
     let e = "x"
     if e is NonEmpty {
-        println(plain(e))
+        println(plain(Proved e))
     }
-    println(plain(""))
-    println(width("abc"))
-    println(narrowed("abcd") + narrowed(10))
+    println(plain(Unproved ""))
+    println(width(Unproved "abc"))
+    println(narrowed(Unproved "abcd") + narrowed(10))
     println(next())
 }
 //= stdout

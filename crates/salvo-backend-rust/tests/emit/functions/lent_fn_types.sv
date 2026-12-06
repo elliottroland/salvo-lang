@@ -6,19 +6,15 @@
 
 //--- a_union_fn_type_is_its_union_of_borrows
 // `(v: AB) -> Int` is `Fn(Union2<&A, &B>)`, as `fab` takes it: the
-// adapters forward the union of borrows as it is.
+// adapters forward the union of borrows as it is, to a generic slot bound to `AB`.
 struct A { n: Int }
 struct B { s: Str }
-struct C { n: Int }
 
 //~ emits: pub f: std::sync::Arc<dyn Fn(crate::unions::Union2<&crate::A, &crate::B>) -> i32 + Send + Sync>,
 struct Holder { f: (v: AB) -> Int }
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
+fn apply<T>(x: T, ?f: (v: T) -> Int) -> Int => x {
+    return f(x)
 }
 
 fn fab(v: AB) -> Int {
@@ -26,10 +22,6 @@ fn fab(v: AB) -> Int {
         is A { v.n }
         is B { size(v.s) }
     }
-}
-
-fn g(v: C) -> Int {
-    return v.n * 100
 }
 
 //~ emits: let mut h = |__a0_: crate::unions::Union2<&crate::A, &crate::B>| crate::fab(__a0_);
@@ -41,59 +33,50 @@ fn g(v: C) -> Int {
 //~ !emits: .as_ref())
 fn main() [use] -> None {
     use StdConsole()
-    let u: A | B | C = B { s: "hello" }
+    let u: AB = B { s: "hello" }
     let h: (v: AB) -> Int = fab
-    println("${pair<AB, C>(u, f = h)}")
+    println("${apply<AB>(u, f = h)}")
     let hold = Holder { f: fab }
-    println("${pair<AB, C>(u, f = hold.f)}")
+    println("${apply<AB>(u, f = hold.f)}")
     let fs = List(copy(h))
     for k in fs {
-        println("${pair<AB, C>(u, f = k)}")
+        println("${apply<AB>(u, f = k)}")
     }
 }
 
-type AnyABC = A | B | C
 type AB = A | B
 
 //--- a_fn_over_a_union_of_variables_takes_the_arms_lent_forms
-// `?f: (v: T | S)` is `FnMut(Union2<Ref<'_, T>, Ref<'_, S>>)`, forwarded as
-// it is to a slot bound to `T | S`; the union parameter's lent arms share
-// one lifetime, so they regroup into the nested slot.
+// `?f: (v: Either<T, S>)` is `FnMut(Union2<Ref<'_, T>, Ref<'_, S>>)`, forwarded as it is to a
+// slot bound to `Either<T, S>`.
 struct A { n: Int }
 struct B { s: Str }
-struct C { n: Int }
+type Either<T, S> = Left T | Right S
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
+fn apply<X>(x: X, ?f: (v: X) -> Int) -> Int => x {
+    return f(x)
 }
 
-//~ emits: pub fn outer<'i_, 'u0_, T: crate::lent::Own + 'i_, S: crate::lent::Own + 'i_, U: crate::lent::Own + 'i_>(mut x: crate::unions::Union3<crate::lent::Ref<'u0_, T>, crate::lent::Ref<'u0_, S>, crate::lent::Ref<'u0_, U>>, f: &'i_ mut dyn FnMut(crate::unions::Union2<crate::lent::Ref<'_, T>, crate::lent::Ref<'_, S>>) -> i32, g: &'i_ mut dyn FnMut(crate::lent::Ref<'_, U>) -> i32) -> i32 {
-//~ emits: , &mut *f, &mut *g);
+//~ emits: pub fn outer<'i_, 'u0_, T: crate::lent::Own + 'i_, S: crate::lent::Own + 'i_>(mut x: crate::unions::Union2<crate::lent::Ref<'u0_, T>, crate::lent::Ref<'u0_, S>>, f: &'i_ mut dyn FnMut(crate::unions::Union2<crate::lent::Ref<'_, T>, crate::lent::Ref<'_, S>>) -> i32) -> i32 {
+//~ emits: return crate::apply::<crate::unions::Union2<T, S>>(x, &mut *f);
 //~ !emits: clone()
-fn outer<T, S, U>(x: T | S | U, ?f: (v: T | S) -> Int, ?g: (v: U) -> Int) -> Int => x {
-    return pair<T | S, U>(x)
+fn outer<T, S>(x: Either<T, S>, ?f: (v: Either<T, S>) -> Int) -> Int => x {
+    return apply<Either<T, S>>(x)
 }
 
-fn f(v: AB) -> Int {
-    return 1
-}
-
-fn g(v: C) -> Int {
-    return v.n
+fn f(v: Either<A, B>) -> Int {
+    return when v {
+        is Left a { a.n }
+        is Right b { size(b.s) }
+    }
 }
 
 //~ emits: &mut |__a0_: crate::unions::Union2<&crate::A, &crate::B>| crate::f(__a0_)
 fn main() [use] -> None {
     use StdConsole()
-    let u: A | B | C = A { n: 1 }
-    println("${outer<A, B, C>(u)}")
+    let u: Either<A, B> = Left(A { n: 1 })
+    println("${outer<A, B>(u)}")
 }
-
-type AnyABC = A | B | C
-type AB = A | B
 
 //--- a_stored_fn_field_over_a_variable_bounds_it
 // A struct's fn field over `T` takes `Ref<'_, T>` (`Mut<'_, T>` written
@@ -142,6 +125,7 @@ fn main() [use] -> None {
 // union of lent arms is its own, owned arm by arm.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type Either<T, S> = Left T | Right S
 
 struct Weigher<T> { weigh: (x: T) -> Int }
 
@@ -160,7 +144,7 @@ fn fix(v: Mut A | Mut B) -> None {
     }
 }
 
-fn wab(v: A | B) -> Int {
+fn wab(v: Either<A, B>) -> Int {
     return 1
 }
 
@@ -174,7 +158,7 @@ fn count<T, U>(o: Outer<T, U>) -> Int => o {
 }
 
 //~ emits: { let mut x: crate::unions::Union2<T, S> = match x { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(<T as crate::lent::Own>::own(__v_)), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(<S as crate::lent::Own>::own(__v_)) }; move || -> i32 {
-fn stash2<T, S>(x: T | S, ?w: (v: T | S) -> Int) -> () -> Int => x {
+fn stash2<T, S>(x: Either<T, S>, ?w: (v: Either<T, S>) -> Int) -> () -> Int => x {
     return () -> w(x)
 }
 
@@ -184,7 +168,8 @@ fn main() [use] -> None {
     let f = Fixer { fix: fix }
     let u: Mut A | Mut B = Mut B { s: "x" }
     f.fix(u)
-    let k = stash2<A, B>(A { n: 9 }, w = wab)
+    let a: Either<A, B> = Left(A { n: 9 })
+    let k = stash2<A, B>(a, w = wab)
     println("${k()}")
 }
 
@@ -239,26 +224,27 @@ fn main() [use] -> None {
 }
 
 //--- a_kept_closure_capturing_a_lent_arm_beside_a_borrow_is_refused
-// `T | A` is lent as `Union2<Ref<'_, T>, &A>`: no `Own` copies the `&A`
+// `Either<T, A>` is lent as `Union2<Ref<'_, T>, &A>`: no `Own` copies the `&A`
 // arm into the kept closure.
 struct A { n: Int }
+type Either<T, S> = Left T | Right S
 
 //~ refused[rs-lent:kept-capture]
-fn mix<T>(x: T | A, ?w: (v: T | A) -> Int) -> () -> Int => x {
+fn mix<T>(x: Either<T, A>, ?w: (v: Either<T, A>) -> Int) -> () -> Int => x {
     return () -> w(x)
 }
 
-fn wai(v: Int | A) -> Int {
+fn wai(v: Either<Int, A>) -> Int {
     return 1
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    let k = mix<Int>(3, w = wai)
+    let three: Either<Int, A> = Left(3)
+    let k = mix<Int>(three, w = wai)
     println("${k()}")
 }
 
-type IntOrA = Int | A
 
 //--- a_parameter_handed_to_a_fields_fn_value_stays_lent
 // A field's fn type takes its parameters' lent forms, so a parameter handed

@@ -839,19 +839,29 @@ Conventions:
   payload type with different tags are legal (`Good Int | Bad Int`). A payload
   that names the union itself, directly or through an argument, is recorded as
   recursive (no check uses it yet).
-  *Which declarations the rules apply to.* A declaration is **new-style** when it
-  uses a tag no qualifier or Phase 1 tag answers to, a `?` arm, a row parameter
-  or a payload-less arm; a provenance qualifier (`Ok`, `Err`) leading an arm is
-  then a tag, and a user declaration shadows the std name in its module (U17).
-  Only a new-style declaration is refused for the problems below; every other
-  declaration keeps compiling with its claim-only and type-variable arms until
-  the plan's N5b (transitional). A bare name that resolves to no type is a
-  payload-less tag in any declaration, so a misspelled type there is a unit tag.
-  *Problems* (reported at the arm): two arms with one tag, written or derived
+  *Which declarations the rules apply to: all of them* (the plan's N5b). A
+  declaration is **new-style** when it uses a tag no qualifier or Phase 1 tag
+  answers to, a `?` arm, a row parameter or a payload-less arm; a provenance
+  qualifier (`Ok`, `Err`) leading an arm is then a tag, and a user declaration
+  shadows the std name in its module (U17). In any other declaration a
+  provenance qualifier leading an arm is a claim on its payload, so two arms it
+  leads are told apart by their payloads (`Short Port | Short "verbose"`), and
+  two it leads over one payload type are `union-decl:claim-only-arms`. A bare
+  name that resolves to no type is a payload-less tag in any declaration, so a
+  misspelled type there is a unit tag; a declared tag whose name is close to a
+  type, qualifier or claim in scope is the warning `union-decl:tag-like-type`:
+  both start with the same letter, and the tag of four letters or more is the
+  name with one letter added, dropped or two neighbours swapped (`Mutt`, not
+  `Lost` for `List`), or, five letters or more starting with the same two, the
+  name with two letters added (`Strng`); a plural or numbered form (`Ints`,
+  `Other2`) is not close
+  ("`Strng` declares a tag; did you mean the type `Str`?", user, twelfth batch).
+  *Problems* (reported at the arm, for every declaration): two arms with one tag, written or derived
   from colliding constructors (`union-decl:duplicate-tag`); two auto-tagged
-  arms of one type once claims are erased (`union-decl:claim-only-arms`); an arm
+  arms of one type once claims are erased (`union-decl:claim-only-arms`, Q12:
+  `type Text = Full NonEmpty Str | Plain Str`, not `NonEmpty Str | Str`); an arm
   with no named constructor and no tag (`union-decl:untagged-arm`); a
-  type-variable arm with no tag (`union-decl:untagged-variable`); `Union.Tag`
+  type-variable arm with no tag (`union-decl:untagged-variable`, decision 4); `Union.Tag`
   naming the arm and also another declaration, as `namespace Number { struct
   Int }` beside `type Number = Whole Int | Int` (`union-decl:ambiguous-qualified`).
   *Uses.* A tag of a union applies and stands as a value [union-tag-apply], and
@@ -914,7 +924,14 @@ Conventions:
   subset, a whole ceiling when every arm is written. **None** is
   `union-set:none`; **several** is `union-set:ambiguous` (qualify one arm,
   `Number.Int | Long`); arms qualified with different unions is
-  `union-set:mixed-qualifiers`. A generic union that the payloads fix two ways does
+  `union-set:mixed-qualifiers`. **A written set of two or more arms is refused for
+  what a declaration would be** (the plan's N5b; Q12, decision 4): an arm that is a
+  bare type variable (`T | Str`, `T | S`) is `union-set:untagged-variable`, and two
+  arms of one type told apart only by a claim (`NonEmpty Str | Str`, `P Str | Q Str`)
+  are `union-set:claim-only`; each asks for a declared union with tags
+  (`type Either<T> = Left T | Right Str`, `type Text = Full NonEmpty Str | Plain Str`).
+  `Mut`, projection, root and provenance arms are not judged here (their own
+  packages'), nor is a set with a spread arm. A generic union that the payloads fix two ways does
   not hold the set when another union does. **A lone type names no ceiling**
   (Q3): `Int` is an `Int`; a lone tagged arm qualified with its generic union
   (`Result.Ok Int`) is a one-arm subset. A set of a generic union whose payloads do
@@ -2842,7 +2859,11 @@ Conventions:
   an earlier binding exactly as a later argument does.
 * [type-union-spread] **A `...T` spread arm binds a type parameter to a *span* of
   union arms** (user decision 2026-10-20, superseding the implicit
-  2026-10-12 grouping). In a union parameter or return type, an arm written
+  2026-10-12 grouping). **Since the named-union plan's N5b a written union
+  may not have a bare type-variable arm** ([union-set]'s
+  `union-set:untagged-variable`; NAMED_UNIONS.md decision 4): the rules below
+  for a bare variable arm now reach only `T?` (an optional of a variable, no
+  written set) and a set with a `...T` spread, until N6c retires the span. In a union parameter or return type, an arm written
   `...T` (`T` a generic in scope) captures **one or more** of the argument
   union's arms; every other arm captures **exactly one**, except that a union
   with exactly one *bare* generic arm lets that arm take the rest as a `...T`

@@ -10,29 +10,30 @@
 struct A { n: Int }
 struct B { s: Str }
 
+type Either<T, S> = Left T | Right S
+
 //~ emits: fn measure(&self, x: crate::unions::Union2<crate::lent::Ref<'_, T>, crate::lent::Ref<'_, S>>) -> i32;
 //~ emits: pub trait __Stateless_Measure_<T: 'static + crate::lent::Lent, S: 'static + crate::lent::Lent>: Send + Sync {
 effect Measure<T, S> {
-    fn measure(x: T | S) -> Int => x
+    fn measure(x: Either<T, S>) -> Int => x
 }
 
 handler Sizes for Measure<A, B> {
-    fn measure(x: A | B) -> Int {
+    fn measure(x: Either<A, B>) -> Int {
         return when x {
-            is A { x.n }
-            is B { size(x.s) }
+            is Left a { a.n }
+            is Right b { size(b.s) }
         }
     }
 }
 
-//~ emits: .measure(crate::unions::Union2::U2(&crate::B { s: String::from("four") }))
+//~ emits: .measure((&b).as_ref())
 fn main() [use] -> None {
     use StdConsole()
     use Sizes()
-    println("${measure<A, B>(B { s: "four" })}")
+    let b: Either<A, B> = Right(B { s: "four" })
+    println("${measure<A, B>(b)}")
 }
-
-type AOrB = A | B
 
 //--- an_effect_member_taking_mut_t_bounds_its_variable_lent_mut
 struct P canbe Mut { n: Int }

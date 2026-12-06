@@ -5,16 +5,18 @@
 // same. Emitted text: `salvo-backend-rust/tests/emit/functions/lent_generics.sv`.
 
 //--- pair_binds_a_union_from_a_lent_wider_union
-// `pair<AB, C>` at a lent `A | B | C`: `T` is a union, lent arm by arm.
+// `pair<AB, C>` at a lent `Either<AB, C>`: `T` is a named union, lent arm by arm (red on Rust
+// until a named union nested in another is lent, ROADMAP 0cp).
 struct A { n: Int }
 struct B { s: Str }
 struct C { n: Int }
 type AB = A | B
+type Either<T, S> = Left T | Right S
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
+fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is T { f(x) }
-        is S { g(x) }
+        is Left { f(x) }
+        is Right { g(x) }
     }
 }
 
@@ -29,36 +31,33 @@ fn g(v: C) -> Int {
     return v.n * 100
 }
 
-fn wide(u: A | B | C) -> Int => u {
+fn wide(u: Either<AB, C>) -> Int => u {
     return pair<AB, C>(u)
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    println("${wide(A { n: 1 })} ${wide(B { s: "abc" })} ${wide(C { n: 2 })}")
+    println("${wide(Left(A { n: 1 }))} ${wide(Left(B { s: "abc" }))} ${wide(Right(C { n: 2 }))}")
 }
 
-type AnyABC = A | B | C
 //= stdout
 //= 1 3 200
 
-//--- pair_binds_a_union_from_an_owned_local
+//--- pair_lends_an_owned_local
+// An owned local is lent to `pair<A, C>`, not moved or copied: it is there to lend again.
 struct A { n: Int }
-struct B { s: Str }
 struct C { n: Int }
+type Either<T, S> = Left T | Right S
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
+fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is T { f(x) }
-        is S { g(x) }
+        is Left { f(x) }
+        is Right { g(x) }
     }
 }
 
-fn f(v: A | B) -> Int {
-    return when v {
-        is A { v.n }
-        is B { size(v.s) }
-    }
+fn f(v: A) -> Int {
+    return v.n
 }
 
 fn g(v: C) -> Int {
@@ -67,14 +66,11 @@ fn g(v: C) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    let u: A | B | C = B { s: "hello" }
-    println("${pair<A | B, C>(u)}")
-    // The local is still there: it was lent, not moved or copied.
+    let u: Either<A, C> = Left(A { n: 5 })
+    println("${pair<A, C>(u)}")
     let w = u
-    println("${pair<A | B, C>(w)}")
+    println("${pair<A, C>(w)}")
 }
-
-type AnyABC = A | B | C
 //= stdout
 //= 5
 //= 5
@@ -82,11 +78,12 @@ type AnyABC = A | B | C
 //--- pair_binds_a_single_arm
 struct A { n: Int }
 struct B { s: Str }
+type Either<T, S> = Left T | Right S
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
+fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is T { f(x) }
-        is S { g(x) }
+        is Left { f(x) }
+        is Right { g(x) }
     }
 }
 
@@ -100,12 +97,11 @@ fn g(v: B) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    let u: A | B = A { n: 7 }
-    let v: A | B = B { s: "xy" }
+    let u: Either<A, B> = Left(A { n: 7 })
+    let v: Either<A, B> = Right(B { s: "xy" })
     println("${pair<A, B>(u)} ${pair<A, B>(v)}")
 }
 
-type AOrB = A | B
 //= stdout
 //= 7 2
 
@@ -196,11 +192,12 @@ fn main() [use] -> None {
 // `pair<X, Y>` at its own variables.
 struct A { n: Int }
 struct B { s: Str }
+type Either<T, S> = Left T | Right S
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
+fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is T { f(x) }
-        is S { g(x) }
+        is Left { f(x) }
+        is Right { g(x) }
     }
 }
 
@@ -212,7 +209,7 @@ fn one<T>(x: T, ?h: (v: T) -> Int) -> Int => x {
     return h(x)
 }
 
-fn outer<X, Y>(x: X | Y, ?f: (v: X) -> Int, ?g: (v: Y) -> Int) -> Int => x {
+fn outer<X, Y>(x: Either<X, Y>, ?f: (v: X) -> Int, ?g: (v: Y) -> Int) -> Int => x {
     return pair<X, Y>(x) + 1
 }
 
@@ -231,11 +228,10 @@ fn g(v: B) -> Int {
 fn main() [use] -> None {
     use StdConsole()
     let a = A { n: 21 }
-    let u: A | B = B { s: "four" }
+    let u: Either<A, B> = Right(B { s: "four" })
     println("${twice(a)} ${outer<A, B>(u)} ${a.n}")
 }
 
-type AOrB = A | B
 //= stdout
 //= 42 5 21
 
@@ -310,44 +306,6 @@ fn main() [use] -> None {
 //= stdout
 //= 42
 
-//--- a_narrowed_name_at_a_generic_slot
-// A name narrowed to `A | B` is lent to `pair<T, S>` at `T = A`, `S = B` as
-// the union of borrows it holds, not copied.
-struct A { n: Int }
-struct B { s: Str }
-struct C { n: Int }
-
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
-    return when x {
-        is T { f(x) }
-        is S { g(x) }
-    }
-}
-
-fn f(v: A) -> Int {
-    return v.n
-}
-
-fn g(v: B) -> Int {
-    return size(v.s)
-}
-
-fn wide(u: A | B | C) -> Int => u {
-    if u is A | B {
-        return pair(u)
-    }
-    return 0
-}
-
-fn main() [use] -> None {
-    use StdConsole()
-    println("${wide(A { n: 6 })} ${wide(B { s: "abc" })} ${wide(C { n: 1 })}")
-}
-
-type AnyABC = A | B | C
-//= stdout
-//= 6 3 0
-
 //--- a_mut_t_argument_beside_a_call_that_writes_it
 // The `Mut T` argument is lent where it stands, after the call beside it
 // has run: both writes reach `a`.
@@ -395,15 +353,16 @@ fn main() [use] -> None {
 //--- a_caller_with_the_callees_variable_names_swapped
 struct A { n: Int }
 struct B { s: Str }
+type Either<T, S> = Left T | Right S
 
-fn pair<T, S>(x: T | S, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
+fn pair<T, S>(x: Either<T, S>, ?f: (v: T) -> Int, ?g: (v: S) -> Int) -> Int => x {
     return when x {
-        is T { f(x) }
-        is S { g(x) }
+        is Left { f(x) }
+        is Right { g(x) }
     }
 }
 
-fn swapped<S, T>(x: S | T, ?f: (v: S) -> Int, ?g: (v: T) -> Int) -> Int => x {
+fn swapped<S, T>(x: Either<S, T>, ?f: (v: S) -> Int, ?g: (v: T) -> Int) -> Int => x {
     return pair<S, T>(x) + 100
 }
 
@@ -417,11 +376,10 @@ fn g(v: B) -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    let u: A | B = B { s: "abcd" }
+    let u: Either<A, B> = Right(B { s: "abcd" })
     println("${swapped<A, B>(u)}")
 }
 
-type AOrB = A | B
 //= stdout
 //= 104
 

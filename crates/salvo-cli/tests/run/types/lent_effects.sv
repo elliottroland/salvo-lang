@@ -1,5 +1,5 @@
 // [rs-lent] [rs-effects] An effect member over its own type variables takes
-// them in their lent forms, as a generic fn's parameter does: `x: T | S` is
+// them in their lent forms, as a generic fn's parameter does: `x: Either<T, S>` is
 // `Union2<Ref<'_, T>, Ref<'_, S>>` in the effect's traits, which at
 // `Measure<A, B>` is the handler's `Union2<&A, &B>`, and `x: Mut T` is
 // `Mut<'_, T>`, which bounds `T` `LentMut` in the traits and the handle.
@@ -10,16 +10,17 @@
 // `measure<A, B>` lends its argument at the handler's arguments.
 struct A { n: Int }
 struct B { s: Str }
+type Either<T, S> = Left T | Right S
 
 effect Measure<T, S> {
-    fn measure(x: T | S) -> Int => x
+    fn measure(x: Either<T, S>) -> Int => x
 }
 
 handler Sizes for Measure<A, B> {
-    fn measure(x: A | B) -> Int {
+    fn measure(x: Either<A, B>) -> Int {
         return when x {
-            is A { x.n }
-            is B { size(x.s) }
+            is Left a { a.n }
+            is Right b { size(b.s) }
         }
     }
 }
@@ -27,11 +28,9 @@ handler Sizes for Measure<A, B> {
 fn main() [use] -> None {
     use StdConsole()
     use Sizes()
-    println("${measure<A, B>(B { s: "four" })}")
-    println("${measure<A, B>(A { n: 7 })}")
+    println("${measure<A, B>(Right(B { s: "four" }))}")
+    println("${measure<A, B>(Left(A { n: 7 }))}")
 }
-
-type AOrB = A | B
 //= stdout
 //= 4
 //= 7
@@ -41,17 +40,18 @@ type AOrB = A | B
 // through generic fns that pass it on twice (each reborrowed).
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type Either<T, S> = Left T | Right S
 
 effect Measure<T, S> {
-    fn measure(x: T | S) -> Int => x
+    fn measure(x: Either<T, S>) -> Int => x
     fn grow(x: Mut T | Mut S) -> None => x: Mut
 }
 
 handler Sizes for Measure<A, B> {
-    fn measure(x: A | B) -> Int {
+    fn measure(x: Either<A, B>) -> Int {
         return when x {
-            is A { x.n }
-            is B { size(x.s) }
+            is Left a { a.n }
+            is Right b { size(b.s) }
         }
     }
     fn grow(x: Mut A | Mut B) -> None {
@@ -62,7 +62,7 @@ handler Sizes for Measure<A, B> {
     }
 }
 
-fn through<T, S>(x: T | S) [Measure<T, S>] -> Int => x {
+fn through<T, S>(x: Either<T, S>) [Measure<T, S>] -> Int => x {
     return measure<T, S>(x) * 10
 }
 
@@ -81,7 +81,7 @@ fn show(x: Mut A | Mut B) -> Str {
 fn main() [use] -> None {
     use StdConsole()
     use Sizes()
-    let u: A | B = B { s: "four" }
+    let u: Either<A, B> = Right(B { s: "four" })
     println("${measure<A, B>(u)} ${through<A, B>(u)}")
     let w: Mut A | Mut B = Mut A { n: 1 }
     grow<A, B>(w)

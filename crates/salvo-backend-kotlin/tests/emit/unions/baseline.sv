@@ -39,12 +39,14 @@ fn main() [] -> None {
 }
 
 //--- a_narrowed_claim_enters_its_own_arm
-// [union-arm-entry] A narrowed `NonEmpty Str` enters the `NonEmpty Str` arm
-// (the first) of `NonEmpty Str | Str`.
+// [union-arm-entry] A narrowed `NonEmpty Str` is the payload of the arm tagged `Full`
+// of `Text`.
+type Text = Full NonEmpty Str | Plain Str
+
 fn main() [] -> None {
     let s = "abc"
     if s is NonEmpty {
-        let _u: NonEmpty Str | Str = s
+        let _u: Text = Full s
         //~ emits: val _u: salvo.Union2<String, String> = salvo.Union2.U1<String, String>(s)
     }
 }

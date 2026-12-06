@@ -2522,7 +2522,7 @@ impl<'a> World<'a> {
                     .and_then(|t| t.alias.as_ref())
                     .filter(|a| matches!(a, Type::Union { .. } | Type::Nullable { .. }));
                 match alias {
-                    Some(alias) if in_set && Self::is_nominal_body(alias) => self.push_arm_once(ty, out),
+                    Some(alias) if in_set && self.is_nominal_body(alias) => self.push_arm_once(ty, out),
                     Some(alias) => self.push_flat_arms(alias, depth + 1, false, out),
                     None => self.push_arm_once(ty, out),
                 }
@@ -2537,11 +2537,26 @@ impl<'a> World<'a> {
 
     /// [union-nominal] Whether a union's body declares a union that is a type of its own,
     /// one arm wherever it is an arm: one with no `None` arm (that one stays the flat
-    /// structural union until optionals are named) and no literal arm (a literal union
-    /// has no ceiling yet).
-    fn is_nominal_body(body: &Type) -> bool {
+    /// structural union until optionals are named), no literal arm (a literal union has no
+    /// ceiling yet) and no arm carrying a claim, `Mut` or projection (the checker keeps such a
+    /// union structural, read by its arms, until claims on arms are built).
+    fn is_nominal_body(&self, body: &Type) -> bool {
         let literal = |a: &Type| matches!(a, Type::Literal { .. } | Type::QualifiedLiteral { .. });
-        matches!(body, Type::Union { arms, .. } if !arms.iter().any(|a| Self::is_none_arm(a) || literal(a)))
+        matches!(body, Type::Union { arms, .. } if !arms.iter().any(|a| Self::is_none_arm(a) || literal(a) || self.arm_has_claim(a)))
+    }
+
+    /// Whether an arm carries a qualifier that is no tag: a declared qualifier (a claim or a
+    /// provenance qualifier) or one of the language's (`Mut`, `proj`, `ref`, `once`).
+    fn arm_has_claim(&self, arm: &Type) -> bool {
+        let quals = match arm {
+            Type::Named { qualifiers, .. } | Type::QualifiedGroup { qualifiers, .. } => qualifiers,
+            _ => return false,
+        };
+        let inner = match arm {
+            Type::QualifiedGroup { base, .. } => self.arm_has_claim(base),
+            _ => false,
+        };
+        inner || quals.iter().any(|q| matches!(q.name.name.as_str(), "Mut" | "proj" | "ref" | "once" | "Linear" | "linear") || self.qual_named(&q.name.name, q.name.span).is_some())
     }
 
     /// Each arm once: a bare name by the declaration it names where it is
@@ -2595,7 +2610,7 @@ impl<'a> World<'a> {
                     // [union-nominal] A named union is its own type, apart from another of the
                     // same arms.
                     if let (Some(alias), false, true) = (&t.alias, t.intrinsic, depth < 8) {
-                        if !Self::is_nominal_body(alias) {
+                        if !self.is_nominal_body(alias) {
                             return self.arm_identity_at(alias, depth + 1);
                         }
                     }

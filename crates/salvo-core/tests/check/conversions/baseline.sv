@@ -79,8 +79,8 @@ fn the_assigned_local_reads_at_its_type() [use] -> None {
 
 //--- a_rewrap_across_tags_and_a_claim_arm
 // [ir-coerce] A union re-wrapped into one whose tags are in another order is
-// accepted, and a narrowed `NonEmpty Str` is accepted into a union with a
-// `NonEmpty Str` arm (the run data shows which arms they enter).
+// accepted, and a narrowed `NonEmpty Str` is accepted into the tagged arm that holds
+// a `NonEmpty Str` (the run data shows which arms they enter).
 fn y_of(b: Bool) [] -> Ok Int | Str {
     if b { return ok(1) }
     return "s"
@@ -91,9 +91,11 @@ fn rewrap() [] -> None {
     let _x: Err Int | Ok Int | Str = y
 }
 
-fn claim(s: Str) [] -> None {
+type Text = Full NonEmpty Str | Plain Str
+
+fn claim(s: Str) [] -> None => !s {
     if s is NonEmpty {
-        let _u: NonEmpty Str | Str = s
+        let _u: Text = Full s
     }
 }
 

@@ -420,20 +420,43 @@ works on both, which is what `run/tags/payload.sv` uses.
   and four `run/functions/over.sv` cases (`an_implicit_lambda_carves_its_arguments`, `a_keyed_set_and_an_ordering_by_parts`,
   `a_keyed_set_by_a_named_part_list`, `a_carved_function_value_reaches_each_parts_function`). Making `kept_union`/`borrowed_arms`
   lend a nested union arm by arm moved the refusal to `cannot lend …` at the call sites, so it needs the lend paths together.
+  **N5b added one** with the same cause, where a tagged generic union replaced a bare-variable set (`pair<AB, C>` at `Either<AB, C>`):
+  `rs-opt-borrow:cannot-lend` in `run/types/lent_generics.sv#pair_binds_a_union_from_a_lent_wider_union`. The `[generic-union-span]`
+  emit cases that showed a flat `A | B | C` lent into `Union2<Union2<&A, &B>, &C>` were deleted with the bare variable arms
+  (`emit/functions/lent_generics.sv#a_union_bound_arm_is_lent_nested`, `#a_narrowed_name_is_lent_to_a_generic_slot`); when this lands, add
+  an emit case for the nested `Either<AB, C>`.
 - **`is` reaches one named union deep** (cut, NAMED_UNIONS.md 4.3 says the tags are reachable): `o is UnexpectedEnd` on `Outer = Code
   | Bool` with `Code = ParseError | Timeout` is `is-union:no-arm-matches`; test `o is Code` first. A flat union read back two named
   unions deep (`Outer?` narrowed past `None` into `Outer`), and an arm entering a named-union arm by a tag dropped, are
   `union-nominal:nested-rewrap` until a conversion builds the nesting in steps (the backends wrap one level from the shapes).
 - **Three readings of "a named union of its own"**: the checker's (`Checker::whole_ceiling`, `plain_union_arm`), `unique_shape.rs`'s
-  `Ctx::nominal` and `comptime.rs`'s `World::is_nominal_body` (no `None` or literal arm only). They agree on plain arms; a union with a
-  claim arm is one arm to a stamp and read per arm by the operator placement (a false refusal at most). One AST predicate for all
-  three is the fix, or the N5b/N5c packages make claim arms tagged.
+  `Ctx::nominal` and `comptime.rs`'s `World::is_nominal_body`. Since N5b they agree that a union with a claim, `Mut` or projection on
+  an arm (now always under a tag, `Full NonEmpty Str`) is structural; N5c1, which carries claims inside an arm's payload, must move
+  all three together. One AST predicate for all three is still the better fix.
 - **`Key3?` with `Key3 = Plain | Json` (two unions of the same arms) spells both out as `Num | Txt | None`** (T3, until N7a's
   `Option<Key3>`): a `Key3` passed through it loses which arm it was; reading it back as a `Key3` is refused as ambiguous
   (`union-arm-entry:several`), so no wrong value, but the information is gone.
 - **A written set the lookup gives a named union is read per arm by the operator placement** unless an arm names the union
   (`StrOrInt.Str | Int`): `fn to_str(x: Str | Int)` beside `type StrOrInt = Str | Int` is refused although `x` is a `StrOrInt`
   (a false refusal; `unique_shape.rs` runs before the checker's lookup).
+
+### 0cq — Open defect: `by auto` on a union with declared tags (found by N5b, 2026-12-06)
+
+`type Named = Sure Int | Maybe Str : Eq<self> by auto` (or `fn e(a: Named, b: Named) -> Bool by eq@auto`) fails in the stamp: "in `eq`
+from `auto` for `Named`: unknown qualifier `Sure`", then an ambiguous `eq(Sure Int, Sure Int)`; with a tag std also declares (`Full`)
+it reads "declared in module `std.runtime` but not exported". The stamped `when` names each arm by its tag, which is no name where
+`std.core.auto` is checked. Loud. So a union of tags (and the claim unions N5b makes tagged) has no derived `eq`/`hash`/`cmp`;
+`run/named_unions/claim_arms.sv` compares by hand; add an `==` case there when this lands. Owner: unassigned (comptime splice of
+declared tags).
+- **Coverage N5b gave up, to restore with the packages that build what it needs:** `check/unique_shape/union_homes.sv` declared `Pair`'s
+  `eq` `by eq@auto`; once that file's `Either<T>` was tagged (`Some T | Nul`), the stamped `eq` on the arm `Pair.Json` became ambiguous
+  between `eq(Json?, Json?)` and `eq(Pair, Pair)` (`fn-overload-ambiguous:call`; before, `eq(Twice<Num>, Twice<Num>)`, whose structural
+  arms were `Json`'s, won, which hid it), so the `eq` is written out. A one-arm subset against a lifted optional has no ranking yet
+  (overload ranking, owner N6c). The `...T` span answering a flat `T | C` (`run/regressions/…#union_spanning_generic`,
+  `emit/unions/union_spread.sv`, Rust) was deleted: a tagged answer (`Picked<T, C> = Rest T | Inner C`) needs a union payload converted
+  inside a tag (`union-tag-payload:nested-conversion`) and a `when` over a one-arm subset holding a union, so the only spread test left is
+  `check/overloads/rank.sv`; N6c, which retires the span, decides what replaces it. `type-union-spread:ambiguous` is reachable only
+  through `T?` and has no test.
 
 ### 0cn — Open defect: a generic bound through an optional proper subset takes the flattened union (found 2026-12-06, owner N6c)
 

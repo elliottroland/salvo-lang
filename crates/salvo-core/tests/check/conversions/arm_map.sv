@@ -20,30 +20,34 @@ fn rewrap() [] -> None {
     let _y = take(read())
 }
 
-//--- the_most_specific_arm
-fn claim(s: Str) [] -> None {
+//--- a_claim_pair_is_told_apart_by_its_tags
+// [union-decl] Arms that differ only by a claim are tagged: the tag says which arm a value is in.
+type Text = Full NonEmpty Str | Plain Str
+type Either = Left Str | Right Str
+
+fn claim(s: Str) [] -> None => !s {
     if s is NonEmpty {
-        let _u: NonEmpty Str | Str = s
-        let _w: Int | NonEmpty Str | Str = _u
+        let _u: Text = Full s
+        let _w: Int | Text = _u
     }
+    let _v: Text = Plain s
+    let _e: Either = Right s
 }
 
-//--- no_arm_is_the_most_specific
+//--- no_arm_accepts_a_value_with_neither_claim
 qualifier P for Str
 qualifier Q for Str
+type Which = Pp P Str | Qq Q Str
 
-fn both(s: P Q Str) [] -> None {
-    //~ error[union-arm-entry:several]
-    let _u: P Str | Q Str = s
+fn neither(s: P Q Str) [] -> None {
+    //~ error[type-union:no-arm]
+    //~ error[var-let-infer:annotation-mismatch]
+    let _u: Which = s
 }
 
-fn both_in_a_union(s: P Q Str | Int) [] -> None {
-    //~ error[union-arm-entry:several]
-    let _u: P Str | Q Str | Int = s
-}
-
-fn one_is(s: P Q Str) [] -> None {
-    let _u: P Str | P Q Str | Q Str = s
+fn tagged(s: P Str, t: Q Str) [] -> None => !s, !t {
+    let _u: Which = Pp s
+    let _v: Which = Qq t
 }
 
 //--- no_arm_accepts

@@ -71,23 +71,25 @@ fn main() [use] -> None {
 //= ok str
 
 //--- a_claim_arm_keeps_its_claim
-// A `NonEmpty Str` arm re-wrapped into a union with both a `NonEmpty Str`
-// and a `Str` arm enters the `NonEmpty Str` one, as a narrowed value does.
+// A `NonEmpty Str` enters the arm whose tag it is given, beside a `Str` arm, and keeps its
+// claim through a wider union: the tag says which arm, not what was proved.
+type Text = Proved NonEmpty Str | Unproved Str
+
 fn main() [use] -> None {
     use StdConsole
     let word = "x"
     if word is NonEmpty {
-        let s: NonEmpty Str | Int = word
-        let t: Int | NonEmpty Str | Str = s
+        let s: Text | Int = Proved word
+        let t: Int | Text = s
         when t {
             is Int { println("int") }
-            is NonEmpty Str { println("nonempty") }
-            is Str { println("str") }
+            is Proved { println("proved") }
+            is Unproved { println("unproved") }
         }
     }
 }
 //= stdout
-//= nonempty
+//= proved
 
 //--- literal_arms_enter_their_base
 // A literal arm enters the arm of its base, at its runtime position.
@@ -114,12 +116,14 @@ type AnyBoolIntStr = Bool | Int | Str
 //= int 4
 
 //--- a_narrowed_claim_at_a_call
-// A place narrowed by `is NonEmpty` passed to a `NonEmpty Str | Str`
-// parameter enters the `NonEmpty Str` arm; a plain `Str` the `Str` arm.
-fn label(u: NonEmpty Str | Str) -> Str {
+// A place narrowed by `is NonEmpty` passed tagged `Proved` to a `Text` parameter enters that
+// arm; a plain `Str` the `Unproved` one.
+type Text = Proved NonEmpty Str | Unproved Str
+
+fn label(u: Text) -> Str {
     return when u {
-        is NonEmpty Str { "a name" }
-        is Str { "nothing" }
+        is Proved { "a name" }
+        is Unproved { "nothing" }
     }
 }
 
@@ -127,9 +131,9 @@ fn main() [use] -> None {
     use StdConsole
     let s = "abc"
     if s is NonEmpty {
-        println(label(s))
+        println(label(Proved s))
     }
-    println(label(""))
+    println(label(Unproved ""))
 }
 //= stdout
 //= a name

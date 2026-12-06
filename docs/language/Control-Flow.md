@@ -912,8 +912,9 @@ here:
 - **`::=` with a type converts and writes back.** `place ::= T` is `place =
   place :: T`, an assignment of the converted value, under every rule of an
   assignment: a parameter or a field of an immutable value refuses it, where
-  a list of qualifiers is accepted. `s ::= Str`, for `s: NonEmpty Str | Str`,
-  collapses `s`, which reads as `Str` from there on. The bare `place ::=`
+  a list of qualifiers is accepted. `s ::= Str`, for `s: Text | Str` with
+  `type Text = Full NonEmpty Str | Plain Str`, collapses `s` into its `Str`
+  arm, and `s` reads as `Str` from there on. The bare `place ::=`
   converts the place to its declared type, so it forgets a narrowing:
 
   ```salvo

@@ -102,19 +102,19 @@ fn main() [use] -> None {
 //= ok
 
 //--- a_narrowed_claim_enters_its_own_arm
-// [union-arm-entry] A narrowed `NonEmpty Str` enters the most specific arm
-// of `NonEmpty Str | Str`, the `NonEmpty Str` one (it entered the `Str` arm
-// before).
+// [union-arm-entry] A narrowed `NonEmpty Str` enters the arm of `Text` it is tagged with.
+type Text = Proved NonEmpty Str | Unproved Str
+
 fn main() [use] -> None {
     use StdConsole
     let s = "abc"
     if s is NonEmpty {
-        let u: NonEmpty Str | Str = s
+        let u: Text = Proved s
         when u {
-            is NonEmpty Str { println("nonempty") }
-            is Str { println("str") }
+            is Proved { println("proved") }
+            is Unproved { println("unproved") }
         }
     }
 }
 //= stdout
-//= nonempty
+//= proved
