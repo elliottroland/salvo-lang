@@ -412,7 +412,7 @@ Conventions:
     in 2026-12 [union-nominal]): a *bare*
     union written inside a union flattens — `(A | B) | C` ≡ `A | B | C`, and
     a type parameter bound to a union flattens the same way
-    [type-union-spread] — so there is one canonical flat shape. A **named**
+    [union-generic] — so there is one canonical flat shape. A **named**
     union among the arms of another declared union is one arm of it, not
     spread [union-nominal]. A union
     that is the **payload of a type constructor or tag** does *not* flatten:
@@ -3049,85 +3049,55 @@ Conventions:
   `Box<Str> { value: 7 }` is still reported. Each field's declared type is
   unified against its value's type, in field order, so a later field may widen
   an earlier binding exactly as a later argument does.
-* [type-union-spread] **A `...T` spread arm binds a type parameter to a *span* of
-  union arms** (user decision 2026-10-20, superseding the implicit
-  2026-10-12 grouping). **Since the named-union plan's N5b a written union
-  may not have a bare type-variable arm** ([union-set]'s
-  `union-set:untagged-variable`; NAMED_UNIONS.md decision 4): the rules below
-  for a bare variable arm now reach only `T?` (an optional of a variable, no
-  written set) and a set with a `...T` spread, until N6c retires the span. In a union parameter or return type, an arm written
-  `...T` (`T` a generic in scope) captures **one or more** of the argument
-  union's arms; every other arm captures **exactly one**, except that a union
-  with exactly one *bare* generic arm lets that arm take the rest as a `...T`
-  would (below, "One bare variable arm takes the rest"). `detach<T, C>(value:
-  ...T | Box2<C>) -> T | C` called with
-  `Str | Int | Box2<Bool>` binds `T = Str | Int`, `C = Bool`, and answers the
-  flat `Str | Int | Bool` ([type-union] flattens the result, so the span is
-  never observably nested).
-  * **Why explicit.** A bare `T` arm used to absorb the residual implicitly,
-    which worked for one variable arm but made `T | S` (two) unresolvable —
-    the split is not unique by inference. Spelling the absorbing arm `...T`
-    removes the guess: `T | S` is two single-arm captures, and `...T | S`
-    is "`...T` takes everything `S` does not". Spelled `...` for consistency
-    with the expression/argument spread. With one bare variable arm the
-    split is unique again, and since Q14 (2026-12-03) it absorbs the rest
-    without the `...`.
-  * **The split**: the argument's arms are matched against the union's
-    non-spread arms first; whatever is left is the span, bound to the one
-    `...` arm. **At most one spread per union** — a second would make the
-    partition ambiguous — and the spread's inner must be a bare generic
-    parameter in scope (nothing else can stand for a span). A `...` outside a
-    union is an error (it captures nothing on its own). Anonymous spreads
-    (`... | Bool`) are not a form: name the generic.
-  * **A bare generic arm captures exactly one arm** when the union has two or
-    more of them. `f<T, S>(T | S)` meeting a two-arm union binds one each;
-    meeting a three-arm union has no match (two parameter arms, three
-    argument arms), the error directing to a `...`. The count is as written:
-    an earlier argument binding `T` does not let `S` take the rest. An
-    explicit type argument (`detach<Str | Int, Bool>(…)`) names the split and
-    always applies.
-  * **One bare variable arm takes the rest** (user decision Q14,
-    2026-12-03). In a union parameter with at most one bare type variable
-    arm and no `...`, the plain match is tried first (each argument arm meets
-    one parameter arm, so `(T in ?r)?` at `Str in xs | Str | None` and `T?`
-    at `Int?` keep their meaning); if it fails, every other arm (`None`,
-    `Str`, `Box<C>`, `Ok T`) takes **exactly one** of the argument arms it
-    fits, and the bare variable every arm left, a `None` among them when no
-    other arm takes it, as `...T` would (`T | Str` at `Int | Str | None` is
-    `T = Int?`); a bare variable an earlier argument bound takes them as any
-    later argument does (the binding may widen). So `T?` at `Num |
-    Txt | Nul | None` is `T = Num | Txt | Nul` (std's `eq<T>(T?, T?)` and
-    `hash<T>(T?)` then reach `Json`'s own `eq` and `hash` for a `Json?`), `T |
-    Str` at `A | B | Str` is `T = A | B`, and `T | Box<C>` at `Str | Int |
-    Box<A>` is `C = A`, `T = Str | Int`. A bare variable written as a
-    projection (`T in ?r`) keeps the plain match. A non-union argument
-    binds the variable to itself, as before.
-    * **Ambiguity**: an arm that fits several argument arms (`T | Box<C>` at
-      `Str | Box<A> | Box<B>`; `T | Str` at `NonEmpty Str | Str | Int`, whose
-      `Str` fits two), or an argument arm two arms fit, is
-      `type-union-spread:ambiguous` when
-      no candidate fits the call: the call is not dispatched over the arms.
-      Tags never spread over a union: `Ok T | Err S` at `Ok A | Ok B | Err
-      Str` is ambiguous, not `T = A | B`. Written type arguments or `over`
-      settle it. With nothing to bind (no bare arm, and the arms fitting
-      twice bind no variable: `fn h(x: Str | Int)` at `NonEmpty Str | Str |
-      Bool`) there is no ambiguity: the call does not fit whole and is
-      dispatched over the arms, as before.
-    * **Meaning change**: a call that used to fail whole and dispatch over its
-      operand's arms may now resolve whole to such a generic: with `f<T>(x: T
-      | Str)`, `f(x: A)` and `f(x: B)`, `f(u)` over `A | B | Str` takes the
-      generic (`T = A | B`), as `f(v)` over `A | Str` already did.
-    * **Lowering** is the spread's: on Rust a flat argument is lent into the
-      nested slot (`T?` at `T = A | B` is `Option<Union2<&A, &B>>` both ways)
-      [rs-lent].
-  * **Lowering** is representation-only (`[backend-core-layers]`: a backend's spelling
-    of a flat fact). The callee is one generic body over the *nested* slot
-    (`Union2<T, Box2<C>>`, `T` one arm); the caller rewraps the flat argument
-    to that nested shape and the nested result back to flat, through the one
-    union-conversion primitive [rs-union-convert] [kt-union-convert]. No
-    per-arity monomorphisation of the body. The `...` marker is a
-    signature-only fact the checker reads at call-site union matching; the
-    body, the IR and the backends see the plain union it stands for.
+* [union-generic] **A generic binds the subset its arguments hold** (user decision, NAMED_UNIONS.md
+  Q8 option (b); the plan's N6c). `same(n)` with `n: Int | Long` of `Number` binds `T = Int | Long`
+  and answers `Int | Long`: the body is opaque in `T`, so it can make no value of `T` outside the
+  subset the caller gave it, and the subset is sound through any generic. Generic code is checked
+  once and emitted once per ceiling.
+  * **When the uses of `T` disagree**, `T` is the smallest subset of the ceiling that every value
+    flowing into it fits (`two(a, b)` with `a: Int | Long` and `b: Double` binds `T = Int | Long |
+    Double`; `Ty::subset_join`), and it must fit every position `T` flows out to (the result, a
+    callback's parameter): `apply(x, f)` with `x: Int | Long` and `f: (Number) -> Number` binds `T =
+    Number`, whose result then does not fit an `Int | Long` result. Where `T` is held invariant
+    (`Mut List<T>`) the argument and the other uses must be the same subset: `grow(xs, 2.5)` with
+    `xs: Mut List<Int | Long>` is `call-resolve:no-overload`. An explicit type argument names the
+    subset and always applies (`same<Int | Long>(n)`).
+  * **A union parameter's one bare type-variable arm takes the rest** (user decision Q14, 2026-12-03)
+    where a written set may still hold one (`T?`, an optional of a variable): the plain match is
+    tried first (each argument arm meets one parameter arm); if it fails, every other arm (`None`,
+    `Str`, `Box<C>`, `Ok T`) takes **exactly one** of the argument arms it fits and the bare
+    variable every arm left, a `None` among them when no other arm takes it. So `T?` at `Num | Txt |
+    Nul | None` is `T = Num | Txt | Nul` (std's `eq<T>(T?, T?)` and `hash<T>(T?)` then reach
+    `Json`'s own `eq` and `hash` for a `Json?`). A bare variable written as a projection (`T in ?r`)
+    keeps the plain match. A non-union argument binds the variable to itself. A written set with
+    two bare variable arms (`T | S`) is refused [union-set].
+    * **Ambiguity**: an arm that fits several argument arms (`T | Box<C>` at `Str | Box<A> |
+      Box<B>`), or an argument arm two arms fit, is `union-generic:ambiguous` when no candidate fits
+      the call: the call is not dispatched over the arms. Tags never spread over a union. Written
+      type arguments or `over` settle it. With nothing to bind there is no ambiguity: the call does
+      not fit whole and is dispatched over the arms.
+  * **The `...T` span spread is retired** (Q11): a union arm written `...T` is
+    `union-generic:spread-retired` (the parser keeps `...` for rows, which are not built
+    [union-row]). A function that took a span writes the tagged generic union the span stood for.
+  * **A partial set in a parameter is generic over its holes** (R6, the orchestrator's reading
+    shown at approval): `fn spend(l: Either.Left Lines)` is `fn spend<B>(l: Either.Left Lines)`,
+    where `B` is the argument of `Either<A, B>` its payload does not fix, inferred at each call
+    from the argument's own ceiling. Two overloads on `Either.Left Lines` and `Either.Right Lines`
+    are distinct, and a call picks one by the tag of its argument. An argument that fixes no hole
+    (a plain `Lines` lifted into the one-arm subset) leaves the candidate out
+    (`call-resolve:no-overload`). A hole in a `let` annotation is filled from the initializer; a
+    hole in a return type, a field or an alias stays `union-set:cannot-infer` [union-set].
+  * **Overload ranking: the arm outranks its payload** (user, fourteenth batch). A function taking
+    a one-arm subset (`f(x: Result.Ok Int)`, an `over` branch's arm) is more specific than one
+    taking its payload (`f(x: Int)`), so `show(p)` with `p: Text.Plain` beside `show(s: Str)` and
+    `show(t: Text.Plain)` takes the second. A subset is more specific than its ceiling
+    [fn-overload-rank].
+  * **A plain payload lifts into the union payload of its tag** (the orchestrator's call on N6b's
+    open reading): `Good Int` rebuilt as `Good (Int | Str)` lifts its payload into the union, as a
+    lift does anywhere [union-convert].
+  * **A `when` over a one-arm subset whose payload is a union** matches the payload's arms
+    (`when w { is Int i { … } is Str s { … } }` after `w is Good`): the subset is its payload by
+    value [union-unwrap].
 * [col-to-str] `to_str` of a collection is **the language's format, not the
   target's**, and both backends emit the same string: `[1, 2, 3]` for a
   list, `{1, 2, 3}` for a set, `{a: 1, b: 2}` for a map — a fixed display

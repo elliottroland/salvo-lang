@@ -2776,7 +2776,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [default-predicate] A parameter's default, applied at a call.
     fn param_default(&mut self, p: &ast::Param, d: &AExpr, span: Span, file: Option<usize>) -> Expr {
         let what = format!("parameter `{}`", p.name.name);
-        self.applied_default(d, self.ctx.written_ty_unerased(&p.ty).map(|t| t.strip_spread()).as_ref(), &what, span, file)
+        self.applied_default(d, self.ctx.written_ty_unerased(&p.ty).as_ref(), &what, span, file)
     }
 
     /// [comptime-default] `field.default` as the expansion placed it: the
@@ -3254,7 +3254,8 @@ impl<'a, 'p> Lower<'a, 'p> {
     pub(crate) fn when_expr(&mut self, binding: Option<&ast::Ident>, subject: &AExpr, branches: &[ast::WhenBranch], origin: Option<ast::WhenOrigin>, span: Span, value: bool) -> Expr {
         let ty = if value { self.ty_of(span) } else { Ty::none() };
         let s = self.expr_subject(subject);
-        let subj_ty = s.ty.clone();
+        // [union-unwrap] A one-arm subset whose payload is a union is that union by value.
+        let subj_ty = s.ty.payload_union().unwrap_or(&s.ty).clone();
         let id = self.id();
         // [when-bind] `when name = subject { … }`: bind the subject once into
         // the named local and switch on it; the arms narrow from that place.

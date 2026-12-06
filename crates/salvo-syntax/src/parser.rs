@@ -4168,9 +4168,8 @@ impl<'s> Parser<'s> {
     // --- Types ---
 
     pub fn parse_type(&mut self) -> Option<Type> {
-        // [type-union-spread] A leading `...` makes the first arm a spread; it is
-        // only meaningful in a union, so a lone `...T` with no `|` is still
-        // built as a `Spread` and refused by the checker outside a union.
+        // A leading `...` makes the first arm a spread: a lone `...T` with no `|` is still
+        // built as a `Spread`, and the checker reads it where it is written.
         let marked_ok = std::mem::take(&mut self.marked_ok);
         let first = self.parse_union_arm()?;
         let first = self.refuse_marked(first, marked_ok);
@@ -4229,9 +4228,7 @@ impl<'s> Parser<'s> {
         self.at_eof().then_some(ty)
     }
 
-    /// [type-union-spread] One arm of a union: a `...T` spread, or an ordinary
-    /// postfix type. The spread's inner type is a full postfix type, but the
-    /// checker requires it to be a bare generic name.
+    /// One arm of a union: a `...T` spread (a row, [union-generic]), or an ordinary postfix type.
     fn parse_union_arm(&mut self) -> Option<Type> {
         // [union-decl] `?Err E`: the arm is marked for the `?` operators.
         if self.at(&TokenKind::Question) {

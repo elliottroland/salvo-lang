@@ -2933,7 +2933,7 @@ the blanket rule:
     takes that form (`lent_arrival`). A call the IR gives no type arguments
     (an implicit's forwarding lambda) binds a union pattern's one bare
     variable arm to the arms its other arms leave (`bind_type_vars`), as the
-    checker did ([type-union-spread]). A span slot that is kept but not lent
+    checker did ([union-generic]). A span slot that is kept but not lent
     (`x: T | Box<C>`, a plain `&Union2<T, Box<C>>`) takes a borrow of the
     regrouped copy: the nested union owns its arms. A call of an effect member
     lends at the instance's arguments the same way (`Measure<A, B>`'s `x: T
@@ -3044,7 +3044,7 @@ the blanket rule:
   keeping `None`, owning a borrowed arm (`own = true` clones a `proj` payload
   into an owned slot — the former `own_borrowed_union`), and the flat↔nested
   spread of a union-spanning generic [generic-union-span] (the `...T` surface
-  is [type-union-spread]). `rewrap` is
+  is retired, [union-generic]; this code is unreachable until N13b removes it). `rewrap` is
   `convert_union` with `own = false`. Three arm shapes beyond a plain
   one-to-one map: a source arm that is itself a bare union the target
   *spreads* (recurse), a target arm that is a bare union the source

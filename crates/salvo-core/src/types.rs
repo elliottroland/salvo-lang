@@ -619,20 +619,11 @@ pub fn qualify_written(symbols: &crate::program::Symbols<'_>, ty: Ty, qualifiers
     tags.iter().rev().fold(ty.qualify(claims), |payload, tag| Ty::tagged(*tag, payload))
 }
 
-/// [type-union-spread] The name a `...T` union-arm spread lowers under:
-/// `Ty::Named { name: SPREAD_MARKER, args: [T] }`, where `T` is the spread's
-/// generic variable. It is never the type of a value a backend sees: it marks, inside a union *parameter* or *return* type, the
-/// one arm that captures **one or more** argument arms rather than exactly
-/// one. `unify_union_arms` reads it to bind the span; everywhere a concrete
-/// type is needed the marker is stripped back to its inner variable. A
-/// lowercase name, so no program type can collide [name-casing].
-pub const SPREAD_MARKER: &str = "...";
-
 /// [effect-var] What an effect variable is bound to at a call: the effects it
 /// stands for, `Ty::Named { name: EFFECT_ROW, args: effects }`. Lives only in
 /// a call's substitution — substituting it splices the effects into an effect
 /// list and turns `eff[E]` into the handle over them — and never reaches a
-/// backend. Unwritable, like [`SPREAD_MARKER`].
+/// backend. Unwritable.
 pub const EFFECT_ROW: &str = "[effects]";
 
 /// [effect-var] An effect variable nothing has bound yet, as it stands in a
@@ -698,54 +689,6 @@ pub fn effects_fit(have: &[Ty], want: &[Ty]) -> bool {
 }
 
 impl Ty {
-    /// [type-union-spread] `...T`, as lowered: the spread marker over its variable.
-    pub fn spread_marker(inner: Ty) -> Ty {
-        Ty::named_plain(SPREAD_MARKER.to_string(), vec![inner])
-    }
-
-    /// [type-union-spread] The inner type if this is a spread marker (`...T`).
-    pub fn as_spread_marker(&self) -> Option<&Ty> {
-        match self {
-            Ty::Named { name, args, .. } if name == SPREAD_MARKER && args.len() == 1 => Some(&args[0]),
-            Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => None,
-            _ => None,
-        }
-    }
-
-    /// [type-union-spread] Every spread marker replaced by its inner type — the
-    /// reading every position *except* call-site union unification needs: a
-    /// `...T` arm is just `T` to the body, the backends, and the IR. Applied
-    /// at the body-binding and `erase` boundaries so the marker survives only
-    /// to `unify_union_arms`.
-    pub fn strip_spread(&self) -> Ty {
-        if let Some(inner) = self.as_spread_marker() {
-            return inner.strip_spread();
-        }
-        if let Some(set) = self.map_set(Ty::strip_spread) {
-            return set;
-        }
-        match self.union_view() {
-            Ty::Named { .. } => self.map_named(|a| a.strip_spread()),
-            Ty::Qualified { quals, base } => Ty::Qualified {
-                quals: quals.clone(),
-                base: Box::new(base.strip_spread()),
-            },
-            Ty::Union(arms) => Ty::union_of(arms.iter().map(|a| a.strip_spread()).collect()),
-            Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| e.strip_spread()).collect()),
-            Ty::Array(e) => Ty::Array(Box::new(e.strip_spread())),
-            Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), payload.strip_spread()),
-            Ty::Fn { params, ret, contract, effects } => Ty::Fn {
-                params: params.iter().map(|p| p.strip_spread()).collect(),
-                ret: Box::new(ret.strip_spread()),
-                contract: contract.clone(),
-                effects: effects.iter().map(|e| e.strip_spread()).collect(),
-            },
-            Ty::Link(roots) => Ty::Link(roots.iter().map(|r| r.strip_spread()).collect()),
-            Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => self.clone(),
-            other => other.clone(),
-        }
-    }
-
     pub fn named(name: impl Into<String>) -> Ty {
         Ty::named_plain(name, Vec::new())
     }
@@ -1363,6 +1306,39 @@ impl Ty {
     /// reads as it by value and through `Mut`, and is that payload at run time.
     pub fn is_one_arm_subset(&self) -> bool {
         matches!(self, Ty::Subset { arms, .. } if arms.len() == 1)
+    }
+
+    /// [union-unwrap] The union a one-arm subset holds as its payload (`Wide.Good` over `Good
+    /// IntOrStr`): what a `when` over it matches, by value.
+    pub fn payload_union(&self) -> Option<&Ty> {
+        if !self.is_one_arm_subset() {
+            return None;
+        }
+        Some(self.union_view().untag()).filter(|p| p.is_union_like())
+    }
+
+    /// [union-generic] The smallest subset of one ceiling holding both `self` and `other`: two
+    /// subsets of it, or a subset and a plain value of one of its auto-tagged arms. `None`
+    /// when no one ceiling holds them both, or when one already fits the other.
+    pub fn subset_join(&self, other: &Ty) -> Option<Ty> {
+        let (Ty::Subset { ceiling, arms, .. }, rest) = (match (self, other) {
+            (Ty::Subset { .. }, _) => (self, other),
+            (_, Ty::Subset { .. }) => (other, self),
+            _ => return None,
+        }) else {
+            return None;
+        };
+        let mut held: Vec<usize> = arms.iter().collect();
+        match rest {
+            Ty::Subset { ceiling: c, arms: more, .. } if c == ceiling => held.extend(more.iter()),
+            Ty::Subset { .. } => return None,
+            plain if !matches!(plain, Ty::Qualified { .. } | Ty::Tagged { .. } | Ty::Free { .. }) && !plain.is_union_like() => {
+                let i = (0..ceiling.info.arms.len()).find(|&i| ceiling.info.arms[i].auto_tagged && ceiling.arm_ty(i) == *plain)?;
+                held.push(i);
+            }
+            _ => return None,
+        }
+        Some(Ty::subset(ceiling.clone(), crate::union_model::ArmSet::of(held)))
     }
 
     /// [union-model] Whether this is a named union or a subset of one, or a free union.
@@ -3624,6 +3600,14 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
     if a == b {
         return Some(Equal);
     }
+    // [union-generic] A one-arm subset (the arm itself) outranks its payload: a function taking
+    // `Result.Ok Int` is more specific than one taking `Int`.
+    if a.is_one_arm_subset() && !b.is_set() && a.union_view().untag() == b {
+        return Some(Greater);
+    }
+    if b.is_one_arm_subset() && !a.is_set() && b.union_view().untag() == a {
+        return Some(Less);
+    }
     // [proj-type-var] A rooted variable (`It(?i)`) ranks as its variable.
     let var = |t: &Ty| matches!(t, Ty::Var(_) | Ty::RootedVar { .. });
     match (a.union_view(), b.union_view()) {
@@ -4871,12 +4855,6 @@ mod tests {
         });
         assert_eq!(mapped.links, vec![link("ys")]);
         assert_eq!(mapped.name, "proj");
-        // A spread marker inside a link or a root is stripped like any other.
-        let spread_in_link = Ty::Link(vec![Ty::spread_marker(Ty::Var("S".into()))]);
-        assert_eq!(spread_in_link.strip_spread(), Ty::Link(vec![Ty::Var("S".into())]));
-        let rooted = Ty::Named { name: "Window".into(), roots: vec![spread_in_link], args: vec![] };
-        let Ty::Named { roots, .. } = rooted.strip_spread() else { unreachable!() };
-        assert_eq!(roots, vec![Ty::Link(vec![Ty::Var("S".into())])]);
         // A rooted variable is a type variable; a root reference is not one.
         assert!(mentions_var(&Ty::RootedVar { name: "It".into(), slot: "i".into() }));
         assert!(!mentions_var(&Ty::RootSlot("r".into())));

@@ -301,7 +301,7 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
         Type::Nullable { inner, .. } => {
             Some(Ty::Union(vec![approx_ty(inner, subst, symbols)?, Ty::none()]))
         }
-        Type::Spread { inner, .. } => Some(Ty::spread_marker(approx_ty(inner, subst, symbols)?)),
+        Type::Spread { inner, .. } => approx_ty(inner, subst, symbols),
         Type::Marked { inner, .. } => approx_ty(inner, subst, symbols),
         Type::Fn { .. } => Some(Ty::Fn {
             contract: None,

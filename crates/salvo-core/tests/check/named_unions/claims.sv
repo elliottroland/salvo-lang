@@ -237,9 +237,8 @@ fn make(s: NonEmpty Str) [] -> Text.Full NonEmpty Str => !s {
 //~ error[union-set:arm-claims]
 fn other_payload(t: Text.Full Str) [] -> Int { return 1 }
 
-// A generic union's arguments stay open as in any partial set: a parameter has no
-// value to fill them from.
-//~ error[union-set:cannot-infer]
+// A generic union's arguments stay open as in any partial set: a parameter leaves them to
+// its callers.
 fn open(t: Verdict.Good) [] -> Int { return 1 }
 
 // A tag with no union to qualify it is still a tag over no payload.

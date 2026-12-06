@@ -162,7 +162,9 @@ pub fn rebuild(from: &Ty, to: &Ty) -> Result<Rebuild, Fault> {
         let have = payload(f);
         let converted = if is_subtype(have, want) && no_rebuild(have, want) {
             None
-        } else if have.is_union_like() && want.is_union_like() {
+        } else if want.is_union_like() && (have.is_union_like() || is_subtype(have, want)) {
+            // [union-generic] A payload that is no union lifts into the union payload of the
+            // same tag, as a lift does anywhere (`Good Int` into `Good (Int | Str)`).
             match rebuild(have, want) {
                 Ok(r) => Some(Box::new(r)),
                 Err(fault) => return Err(fault),

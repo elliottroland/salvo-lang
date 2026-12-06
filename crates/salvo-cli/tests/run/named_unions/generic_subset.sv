@@ -1,0 +1,167 @@
+// [union-generic] A generic binds the subset its arguments hold, on both backends: the value
+// comes back as the same arm it went in as, two uses of `T` join into the smallest subset
+// holding both, a partial set in a parameter is generic over its open arguments, and a
+// function taking the arm itself outranks one taking its payload.
+
+//--- a_generic_returns_the_same_arm
+fn same<T>(x: T) -> T => !x {
+    return x
+}
+
+fn describe(n: Int | Long) -> Str => n {
+    return when n {
+        is Int { "int ${n}" }
+        is Long { "long ${n}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int | Long = 3
+    let b: Int | Long = 4L
+    println(describe(same(a)))
+    println(describe(same(b)))
+}
+//= stdout
+//= int 3
+//= long 4
+
+//--- two_uses_join_into_the_smallest_subset
+fn pick<T>(x: T, y: T, first: Bool) -> T => !x, !y {
+    return if first { x } else { y }
+}
+
+fn describe(n: Int | Long | Double) -> Str => n {
+    return when n {
+        is Int { "int ${n}" }
+        is Long { "long ${n}" }
+        is Double { "double ${n}" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Int | Long = 3
+    println(describe(pick(a, 2.5, true)))
+    let b: Int | Long = 5
+    println(describe(pick(b, 2.5, false)))
+}
+//= stdout
+//= int 3
+//= double 2.5
+
+//--- a_partial_set_in_a_parameter_is_generic_over_its_open_arguments
+type Either<A, B> = Left A | Right B
+
+fn spend(l: Either.Left Int) -> Str => l {
+    return "left ${l}"
+}
+
+fn spend(r: Either.Right Int) -> Str => r {
+    return "right ${r}"
+}
+
+fn left(e: Either<Int, Str>) -> Str => !e {
+    if e is Left {
+        return spend(e)
+    }
+    return "other"
+}
+
+fn right(e: Either<Str, Int>) -> Str => !e {
+    if e is Right {
+        return spend(e)
+    }
+    return "other"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Either<Int, Str> = Either.Left 1
+    let b: Either<Str, Int> = Either.Right 2
+    println(left(a))
+    println(right(b))
+}
+//= stdout
+//= left 1
+//= right 2
+
+//--- the_arm_outranks_its_payload
+type Verdict = Good Int | Bad Str
+
+fn rank(g: Verdict.Good) -> Str => g {
+    return "arm ${g}"
+}
+
+fn rank(n: Int) -> Str {
+    return "payload ${n}"
+}
+
+fn rank(b: Verdict.Bad) -> Str => b {
+    return "bad ${b}"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let v: Verdict = Verdict.Good 7
+    println(rank(v) over *)
+    println(rank(5))
+}
+//= stdout
+//= arm 7
+//= payload 5
+
+//--- a_payload_lifts_into_the_union_payload_of_its_tag
+type IntOrStr = Int | Str
+type Wide = Good IntOrStr | Bad Str
+type Narrow = Good Int | Bad Str
+
+fn name(w: Wide) -> Str => w {
+    return when w {
+        is Good { "good ${w}" }
+        is Bad { "bad ${w}" }
+    }
+}
+
+fn widen(n: Narrow) -> Wide => !n {
+    return n
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Narrow = Narrow.Good 1
+    let b: Narrow = Narrow.Bad "no"
+    println(name(widen(a)))
+    println(name(widen(b)))
+}
+//= stdout
+//= good 1
+//= bad no
+
+//--- a_when_over_a_one_arm_subset_matches_the_payload_union
+type IntOrStr = Int | Str
+type Wide = Good IntOrStr | Bad Str
+
+fn name(w: Wide) -> Str => !w {
+    if w is Good {
+        return when w {
+            is Int i { "int ${i}" }
+            is Str s { "str ${s}" }
+        }
+    }
+    return "bad"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Wide = Wide.Good 5
+    let b: Wide = Wide.Good "x"
+    let c: Wide = Wide.Bad "no"
+    println(name(a))
+    println(name(b))
+    println(name(c))
+}
+//= stdout
+//= int 5
+//= str x
+//= bad

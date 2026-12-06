@@ -2961,6 +2961,7 @@ fn check_program_walk<'p>(
     // [deduce-default] Every fn's contract is a function of its signature
     // (user decision 2026-10-11), so it is known before any body is walked
     // (the pipeline record step 2): the first walk is a real one.
+    let _param_nodes = install_param_type_nodes(program);
     let t = crate::timing::phase("check: contracts");
     let contracts = crate::deduce::contracts(program, &resolution.decls);
     drop(t);
@@ -3123,6 +3124,89 @@ struct WalkCtx<'a, 'p> {
 /// slot, by its node's address ([`written_type_key`]): the signature it is
 /// in. What `lower_type` reads a signature's root slots from.
 type SigNodes<'p> = HashMap<usize, &'p salvo_syntax::roots::WrittenSig>;
+
+thread_local! {
+    /// [union-generic] Every type node written inside a fn's parameter type, by address, with its
+    /// offset from the fn's name: a partial set of one arm there (`Either.Left Lines`) leaves its
+    /// open arguments as type variables of the fn. Addresses are of the program being checked,
+    /// installed before the walk reads any type and cleared when it ends.
+    static PARAM_TYPE_NODES: std::cell::RefCell<HashMap<usize, u32>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Clears [`PARAM_TYPE_NODES`] when the check that installed it ends.
+struct ParamTypeNodes;
+
+impl Drop for ParamTypeNodes {
+    fn drop(&mut self) {
+        PARAM_TYPE_NODES.with(|c| c.borrow_mut().clear());
+    }
+}
+
+fn install_param_type_nodes(program: &Program) -> ParamTypeNodes {
+    struct Collect(HashMap<usize, u32>, u32);
+    impl salvo_syntax::visit::Visitor for Collect {
+        fn visit_type(&mut self, t: &ast::Type) {
+            self.0.insert(written_type_key(t), t.span().start.saturating_sub(self.1));
+        }
+    }
+    let mut collect = Collect(HashMap::new(), 0);
+    for m in &program.modules {
+        let mut fns: Vec<&FnDecl> = Vec::new();
+        for item in &m.items {
+            match item {
+                Item::Fn(f) => fns.push(f),
+                Item::Struct(s) => fns.extend(s.fns.iter()),
+                Item::Type(t) => fns.extend(t.fns.iter()),
+                Item::Effect(e) => fns.extend(e.fns.iter()),
+                Item::Handler(h) => fns.extend(h.fns.iter().chain(h.init.iter())),
+                Item::Qualifier(q) => fns.extend(q.fns.iter()),
+                Item::Fns(g) => fns.extend(g.fns.iter()),
+                _ => {}
+            }
+        }
+        for f in fns {
+            collect.1 = f.name.span.start;
+            for p in f.params.iter().filter(|p| !p.implicit) {
+                salvo_syntax::visit::walk_type(&mut collect, &p.ty);
+            }
+        }
+    }
+    PARAM_TYPE_NODES.with(|c| *c.borrow_mut() = collect.0);
+    ParamTypeNodes
+}
+
+/// [union-generic] The offset from its fn's name of the type `ty`, when it is written inside a
+/// fn's parameter type.
+fn in_param_type(ty: &ast::Type) -> Option<u32> {
+    PARAM_TYPE_NODES.with(|c| c.borrow().get(&written_type_key(ty)).copied())
+}
+
+/// [union-generic] The type variable standing for the open argument `param` of the partial
+/// set written `at` bytes after its fn's name: a type variable of the fn whose parameter it
+/// is. The name cannot be written, and two identical signatures name it alike.
+fn hole_var(param: &str, at: u32) -> Ty {
+    Ty::Var(format!("{param}'{at}"))
+}
+
+/// [union-generic] Whether `ty` holds a hole variable that `subst` does not bind.
+fn has_unbound_hole(ty: &Ty, subst: &HashMap<String, Ty>) -> bool {
+    match ty {
+        Ty::Var(g) => is_hole_var(g) && !subst.contains_key(g),
+        Ty::Subset { ceiling, .. } => ceiling.args.iter().any(|a| has_unbound_hole(a, subst)),
+        Ty::Free { members, .. } => members.iter().any(|a| has_unbound_hole(a, subst)),
+        Ty::Named { args, .. } | Ty::Union(args) | Ty::Tuple(args) => args.iter().any(|a| has_unbound_hole(a, subst)),
+        Ty::Qualified { base, .. } => has_unbound_hole(base, subst),
+        Ty::Tagged { payload, .. } => has_unbound_hole(payload, subst),
+        Ty::Array(e) => has_unbound_hole(e, subst),
+        Ty::Fn { params, ret, .. } => params.iter().any(|a| has_unbound_hole(a, subst)) || has_unbound_hole(ret, subst),
+        _ => false,
+    }
+}
+
+/// [union-generic] Whether `name` is a hole variable (`hole_var`).
+pub(crate) fn is_hole_var(name: &str) -> bool {
+    name.contains('\'')
+}
 
 /// [proj-root-slot] The [`SigNodes`] of `program`: every fn's parameter,
 /// result and implicit-group types, each with its signature.
@@ -6142,7 +6226,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let Some(default) = &p.default else { continue };
                 let frame = self.read_only_frame(&h.params[..i]);
                 self.locals.push(frame);
-                let expected = self.lower_type(&p.ty).strip_spread();
+                let expected = self.lower_type(&p.ty);
                 self.check_default(default, &expected);
                 self.locals.pop();
             }
@@ -12872,30 +12956,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `next_random@Random<Int>()`), and with none written the one visible
     /// instance does.
     fn cand_seed(&mut self, cand: &CallCand<'p>, type_args: &'p [ast::Type]) -> HashMap<String, Ty> {
-        // [union-set] A generic written as an arm of a union parameter (`x: T | S`) is pinned by a
-        // written set as the set's own arms: a union-spanning generic does not bind a subset of a
-        // ceiling until N6c.
-        let generics: &[ast::Ident] = match cand {
-            CallCand::Fn(e) => &e.decl.generics,
-            CallCand::Own { decl, .. } => &decl.generics,
-            CallCand::Member { effect, .. } => &effect.generics,
-        };
-        let params: &[ast::Param] = match cand {
-            CallCand::Fn(e) => &e.decl.params,
-            CallCand::Own { decl, .. } | CallCand::Member { decl, .. } => &decl.params,
-        };
-        let targs: Vec<Ty> = type_args
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                let spans = generics.get(i).is_some_and(|g| params.iter().any(|p| spans_union(&p.ty, &g.name)));
-                let structural = self.structural_sets || spans;
-                let saved = std::mem::replace(&mut self.structural_sets, structural);
-                let lowered = self.lower_type(t);
-                self.structural_sets = saved;
-                lowered
-            })
-            .collect();
+        let targs: Vec<Ty> = type_args.iter().map(|t| self.lower_type(t)).collect();
         match cand {
             CallCand::Fn(e) => e.decl.generics.iter().map(|g| g.name.clone()).zip(targs).collect(),
             CallCand::Own { decl, .. } => decl.generics.iter().map(|g| g.name.clone()).zip(targs).collect(),
@@ -14078,9 +14139,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
         let mut top = HashMap::new();
         for p in extra_params.iter().chain(&f.params) {
-            // [type-union-spread] The body sees a `...T` arm as plain `T`: the
-            // spread marker is a call-site matching fact only.
-            let ty = self.lower_type(&p.ty).strip_spread();
+            let ty = self.lower_type(&p.ty);
             // Parameter names hover like the variables they are
             // [doc-hover-narrowed].
             self.out
@@ -14227,7 +14286,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             for p in &f.params {
                 if let Some(default) = &p.default {
                     *self.locals.last_mut().unwrap() = scope.clone();
-                    let expected = self.lower_type(&p.ty).strip_spread();
+                    let expected = self.lower_type(&p.ty);
                     self.check_default(default, &expected);
                 }
                 // The parameter joins the scope its own default could not see,
@@ -27558,14 +27617,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [union-decl] A marked arm is the arm it marks.
             ast::Type::Marked { inner, .. } => self.lower_type_subst(inner, subst, depth),
-            ast::Type::Spread { inner, .. } => {
-                // [type-union-spread] `...T` lowers to the spread marker over its
-                // lowered inner type; `unify_union_arms` reads it. Everywhere
-                // else the marker is stripped to its inner (an arm's concrete
-                // reading), so no position outside unification sees it.
-                let inner = self.lower_type_subst(inner, subst, depth);
-                Ty::spread_marker(inner)
-            }
+            // [union-generic] A `...T` lowers as `T`; `validate_type` is the only guard that
+            // refuses it (a retired span spread), and a row's `...E` is read where the row is.
+            ast::Type::Spread { inner, .. } => self.lower_type_subst(inner, subst, depth),
             ast::Type::Tuple { elems, .. } => Ty::Tuple(
                 elems
                     .iter()
@@ -29154,8 +29208,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         if let Some(at) = bound.iter().position(Option::is_none) {
             // [union-set] R6: a partial set written as a `let`'s annotation leaves the arguments
-            // its payloads do not fix to the initializer; anywhere else nothing can fix them.
-            if self.hole_site != Some(span) {
+            // its payloads do not fix to the initializer, and one written in a fn's parameter
+            // type leaves them to the fn's callers; anywhere else nothing can fix them.
+            let in_param = in_param_type(ty).filter(|_| indices.len() == 1);
+            if self.hole_site != Some(span) && in_param.is_none() {
                 if own {
                     let param = info.params[at].clone();
                     let filled = filled_full_type(key, &info.params, &bound.iter().map(Option::as_ref).collect::<Vec<_>>());
@@ -29164,7 +29220,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return None;
             }
         }
-        let args: Vec<Ty> = bound.into_iter().map(|b| b.unwrap_or(Ty::Unknown)).collect();
+        let args: Vec<Ty> = bound
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| b.unwrap_or_else(|| match in_param_type(ty).filter(|_| indices.len() == 1) { Some(at) => hole_var(&info.params[i], at), None => Ty::Unknown }))
+            .collect();
         let ceiling = crate::types::Ceiling::new(info, args);
         Some(Ty::subset(ceiling, crate::types::ArmSet::of(indices)))
     }
@@ -29218,9 +29278,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (decl, key, arm) = (hit.declared.decl, hit.declared.key, hit.arm);
         let info = self.ceiling_info_for(decl, key, depth)?;
         let span = ty.span();
-        let args: Vec<Ty> = info.params.iter().map(|_| Ty::Unknown).collect();
+        let held = in_param_type(ty);
+        let args: Vec<Ty> = info.params.iter().map(|p| match held { Some(at) => hole_var(p, at), None => Ty::Unknown }).collect();
         if let Some(param) = info.params.first() {
-            if self.hole_site != Some(span) {
+            if self.hole_site != Some(span) && held.is_none() {
                 if !self.judging_annotation && span.is_written() {
                     let full = format!("{}<{}>", crate::typekey::plain(key), info.params.join(", "));
                     self.error(span, messages::union_set_cannot_infer(&salvo_syntax::print::type_text(ty), param, &full));
@@ -30583,8 +30644,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::Union { .. } | ast::Type::Nullable { .. } => false,
             // A fn type neither owns nor stores what it is handed.
             ast::Type::Fn { .. } => false,
-            // [type-union-spread] A `...T` arm is a top-level union-arm position,
-            // not a composite that stores the variable.
+            // A `...T` arm is a top-level union-arm position, not a composite that stores the variable.
             ast::Type::Spread { .. } | ast::Type::Marked { .. } => false,
         }
     }
@@ -31110,34 +31170,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                         messages::type_literal_qualified_listed_twice(&lit, &a, &b),
                     );
                 }
+                // [union-generic] A `...T` union arm is the retired span spread.
                 for a in arms {
-                    // [type-union-spread] A spread arm is validated through its
-                    // inner here; `validate_type(Spread)` on its own is the
-                    // error for a spread outside a union.
                     match a {
-                        ast::Type::Spread { inner, .. } => self.validate_type(inner),
-                        other => self.validate_type(other),
-                    }
-                }
-                // [type-union-spread] At most one `...T` spread arm, and each
-                // spread's inner must be a bare generic type parameter in
-                // scope — the spread captures a span of arms, which only a
-                // generic can stand for.
-                let spreads: Vec<&ast::Type> =
-                    arms.iter().filter(|a| matches!(a, ast::Type::Spread { .. })).collect();
-                if spreads.len() > 1 {
-                    if let ast::Type::Spread { span, .. } = spreads[1] {
-                        self.error(*span, messages::type_union_spread_two_spreads());
-                    }
-                }
-                for s in &spreads {
-                    if let ast::Type::Spread { inner, span } = s {
-                        let bare_generic = matches!(inner.as_ref(), ast::Type::Named { qualifiers, base }
-                            if qualifiers.is_empty() && base.args.is_empty()
-                                && self.generics.contains(base.name.name.as_str()));
-                        if !bare_generic {
-                            self.error(*span, messages::type_union_spread_not_generic(&inner));
+                        ast::Type::Spread { inner, span } => {
+                            self.error(*span, messages::union_generic_spread_retired());
+                            self.validate_type(inner);
                         }
+                        other => self.validate_type(other),
                     }
                 }
                 // [type-literal] A literal beside its own bare base adds
@@ -31182,10 +31222,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.validate_type(inner);
             }
             ast::Type::Spread { inner, span } => {
-                // [type-union-spread] A `...T` is only meaningful as a union arm;
-                // elsewhere it captures nothing.
+                // [union-generic] A `...T` outside a row position names nothing.
                 self.validate_type(inner);
-                self.error(*span, messages::type_union_spread_alone());
+                self.error(*span, messages::union_generic_spread_retired());
             }
             ast::Type::Fn { params, ret, .. } => {
                         for p in params {
@@ -41839,10 +41878,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         branches: &'p [WhenBranch],
         span: Span,
     ) -> Ty {
+        // [union-unwrap] A one-arm subset whose payload is a union is that union by value: the
+        // `when` matches the payload's arms.
+        let unwrapped = subj_ty.payload_union().is_some();
+        let subj_ty = subj_ty.payload_union().unwrap_or(subj_ty);
         // For the binding form the subject reads at its declared type; for the
         // plain form `repr_of` recovers a narrowed variable's storage type.
         let repr = match binding {
             Some(_) => subj_ty.clone(),
+            None if unwrapped => subj_ty.clone(),
             None => self.repr_of(subject, subj_ty),
         };
         // [when-proj-subject] A borrowed union (`(A | B) in _`, an `in list`
@@ -43175,7 +43219,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                     let (pf, pt) = (f.strip_quals().untag(), ta[j].strip_quals().untag());
                     let rebuilt = if crate::types::no_rebuild(pf, pt) && is_subtype(pf, pt) && !(pf.is_union_like() || pt.is_union_like()) {
                         None
-                    } else if pf.is_union_like() && pt.is_union_like() {
+                    // [union-generic] A payload that is no union lifts into the union payload of the
+                    // same tag (`Good Int` into `Good (Int | Str)`), as a lift does anywhere.
+                    } else if pt.is_union_like() && (pf.is_union_like() || is_subtype(pf, pt)) {
                         match crate::union_convert::rebuild(pf, pt) {
                             Ok(r) => Some(Box::new(r)),
                             Err(_) => {
@@ -44026,87 +44072,26 @@ fn bind_pattern_slots(pattern: &[Ty], arg: &Ty, subst: &mut HashMap<String, Ty>)
     }
 }
 
-/// [type-union-spread] Unify a union *parameter* against a union *argument*. A
-/// parameter arm written `...T` (an explicit spread, [`Ty::as_spread_marker`])
-/// binds its variable to a **span** of ≥1 argument arms; every other
-/// parameter arm captures exactly one argument arm. So `detach<T, C>(...T |
-/// Box2<C>)` meeting `Str | Int | Box2<Bool>` binds `T = Str | Int`, `C =
-/// Bool`. With no spread arm, the plain match (each argument arm meeting a
-/// parameter arm) is tried first and [`unify_union_split`] second, where one
-/// bare `T` takes the arms the others leave; a bare `T | S` captures one arm
-/// each.
-///
-/// The spread's split is: match each argument arm against the parameter's
-/// *non-spread* arms first; the argument arms none of them claims are the
-/// residual, which goes to the lone `...T` spread arm. At most one spread
-/// per union (enforced where the type is written).
+/// [union-generic] Unify a union *parameter* against a union *argument*: the plain match
+/// first (each argument arm meeting a parameter arm), then [`unify_union_split`], where one
+/// bare `T` takes the arms the others leave. A bare `T | S` captures one arm each.
 fn unify_union_arms(parms: &[Ty], aarms: &[Ty], subst: &mut HashMap<String, Ty>) -> bool {
-    // A parameter arm is a *span slot* when it is an explicit `...T` spread
-    // whose variable the callee has not already bound to a concrete type.
-    let is_span_slot = |p: &Ty| {
-        matches!(p.as_spread_marker(), Some(Ty::Var(g))
-            if subst.get(g).map(|b| matches!(b, Ty::Var(_))).unwrap_or(true))
-    };
-    // A non-spread parameter arm matched against one argument arm: the spread
-    // marker (if any) is stripped to its inner variable, so `...T` as a plain
-    // match still binds `T` to a single arm when it is the only candidate.
-    let strip_spread = |p: &Ty| p.as_spread_marker().cloned().unwrap_or_else(|| p.clone());
-    let one_to_one = |subst: &mut HashMap<String, Ty>| {
-        aarms.iter().all(|a| {
-            parms.iter().any(|p| {
-                let p = strip_spread(p);
-                unify(&p, a, &mut subst.clone()) && unify(&p, a, subst)
-            })
-        })
-    };
-    let span_slots: Vec<&Ty> = parms.iter().filter(|p| is_span_slot(p)).collect();
-    // No span slot: the plain one-arm match first, each argument arm meeting
-    // some parameter arm; then, if that fails, the split with a bare variable
-    // arm taking the arms the others leave.
-    if span_slots.is_empty() {
-        let mut trial = subst.clone();
-        let ok = one_to_one(&mut trial) && {
-            *subst = trial;
-            true
-        };
-        // A fit says nothing ambiguous: what a trial inside it recorded
-        // must not be reported for a later failure.
-        if ok || unify_union_split(parms, aarms, subst) {
-            take_union_ambiguity();
-            return true;
-        }
-        return false;
+    let mut trial = subst.clone();
+    let one_to_one = aarms.iter().all(|a| parms.iter().any(|p| unify(p, a, &mut trial.clone()) && unify(p, a, &mut trial)));
+    if one_to_one {
+        *subst = trial;
     }
-    // The residual: argument arms no non-spread parameter arm claims, a
-    // `None` among them when no parameter arm is `None`.
-    let concrete: Vec<Ty> = parms.iter().filter(|p| !is_span_slot(p)).map(strip_spread).collect();
-    // More than one spread is refused where the type is written; defensively,
-    // if two reach here the partition is ambiguous, so fall back to one-to-one
-    // (a turbofish, having bound the variables, still satisfies it).
-    if span_slots.len() != 1 {
-        return one_to_one(subst);
-    }
-    let mut residual: Vec<Ty> = Vec::new();
-    for a in aarms {
-        let claimed = concrete.iter().any(|p| unify(p, a, &mut subst.clone()) && unify(p, a, subst));
-        if !claimed {
-            residual.push(a.clone());
-        }
-    }
-    let Some(Ty::Var(g)) = span_slots[0].as_spread_marker() else { return false };
-    // Nothing left over: every argument arm was a concrete match, so the
-    // span variable has no arms to bind. Leave it unbound (a later argument
-    // or the return context may still determine it) rather than binding the
-    // empty `Never`.
-    if residual.is_empty() {
+    // A fit says nothing ambiguous: what a trial inside it recorded must not be reported for
+    // a later failure.
+    if one_to_one || unify_union_split(parms, aarms, subst) {
+        take_union_ambiguity();
         return true;
     }
-    let span = Ty::union_of(residual);
-    unify(&Ty::Var(g.clone()), &span, subst)
+    false
 }
 
 thread_local! {
-    /// [type-union-spread] The last ambiguity [`unify_union_split`] found:
+    /// [union-generic] The last ambiguity [`unify_union_split`] found:
     /// the parameter arms and the argument arms they fit. The candidate loop
     /// clears it before fitting a candidate and takes it when the candidate
     /// fails, so a call no candidate fits reports it instead of the plain
@@ -44115,13 +44100,13 @@ thread_local! {
     static UNION_AMBIGUITY: std::cell::RefCell<Option<(Vec<Ty>, Vec<Ty>)>> = const { std::cell::RefCell::new(None) };
 }
 
-/// [type-union-spread] Takes the ambiguity [`unify_union_split`] last
+/// [union-generic] Takes the ambiguity [`unify_union_split`] last
 /// recorded, clearing it.
 fn take_union_ambiguity() -> Option<(Vec<Ty>, Vec<Ty>)> {
     UNION_AMBIGUITY.with(|a| a.borrow_mut().take())
 }
 
-/// [type-union-spread] The split of a union argument over a union parameter
+/// [union-generic] The split of a union argument over a union parameter
 /// with no `...` arm, once the plain one-arm match has failed (user decision
 /// Q14, 2026-12-03). With two or more bare type variable arms nothing
 /// changes: each takes one arm, which has already failed. Otherwise every
@@ -44234,8 +44219,30 @@ fn unify_payload(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool 
 }
 
 fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
+    // [union-generic] The open arguments of a partial set written in a parameter are bound from
+    // the argument's ceiling: `Either.Left Lines` against `Either<Lines, Int>.Left` binds the
+    // hole standing for `B` to `Int`. A hole bound two ways refuses the argument.
+    if let (Ty::Subset { ceiling: pc, .. }, Ty::Subset { ceiling: ac, .. }) = (param, arg) {
+        if pc.key == ac.key && pc.args.len() == ac.args.len() {
+            for (p, a) in pc.args.iter().zip(&ac.args) {
+                if let Ty::Var(g) = p {
+                    if is_hole_var(g) {
+                        match subst.get(g) {
+                            Some(seen) if seen != a => return false,
+                            Some(_) => {}
+                            None => {
+                                subst.insert(g.clone(), a.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // [union-unwrap] A one-arm subset unifies as its arm.
     let one_arm_param = param.is_one_arm_subset();
+    // [union-generic] A variable binds the one-arm subset itself, whose arm is no type of its own.
+    let bound_arg = arg;
     let (param, arg) = (if param.is_one_arm_subset() { param.union_view() } else { param }, if arg.is_one_arm_subset() { arg.union_view() } else { arg });
     if arg.is_unknown() || param.is_unknown() || *arg == Ty::Never {
         return true;
@@ -44329,6 +44336,7 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             unify(&Ty::Var(name.clone()), arg, subst)
         }
         (Ty::Var(g), _) => {
+            let arg = if bound_arg.is_one_arm_subset() { bound_arg } else { arg };
             // [fn-type-roots] A fn type's roots by parameter mean nothing
             // outside it: a variable bound to its result's type binds them
             // unsaid.
@@ -44355,6 +44363,12 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
                         // narrow binding would make the checker believe a
                         // possibly-`None` result is plain `T`.
                         subst.insert(g.clone(), arg.clone());
+                        true
+                    } else if let Some(joined) = bound.subset_join(arg) {
+                        // [union-generic] Two uses of `T` that neither fits the other: `T` is
+                        // the smallest subset of the ceiling both fit; a position that holds
+                        // `T` invariant, or sends it out, is checked against it after.
+                        subst.insert(g.clone(), joined);
                         true
                     } else if bound == *arg {
                         // [proj-type] Two occurrences one type but for their
@@ -45668,29 +45682,6 @@ fn fill_unwritten_args(ann: &Ty, value: &Ty) -> Ty {
     }
 }
 
-/// [union-set] Whether `ty` writes the generic `name` as an arm of a union (`T | S`, `T?`).
-fn spans_union(ty: &ast::Type, name: &str) -> bool {
-    fn is_var(t: &ast::Type, name: &str) -> bool {
-        match t {
-            ast::Type::Named { base, .. } => base.args.is_empty() && base.name.name == name,
-            ast::Type::QualifiedGroup { base, .. } => is_var(base, name),
-            ast::Type::Marked { inner, .. } | ast::Type::Spread { inner, .. } => is_var(inner, name),
-            _ => false,
-        }
-    }
-    match ty {
-        ast::Type::Union { arms, .. } => arms.iter().any(|a| is_var(a, name) || spans_union(a, name)),
-        ast::Type::Nullable { inner, .. } => is_var(inner, name) || spans_union(inner, name),
-        ast::Type::Named { base, .. } => base.args.iter().any(|a| spans_union(a, name)),
-        ast::Type::QualifiedGroup { base, .. } => spans_union(base, name),
-        ast::Type::Marked { inner, .. } | ast::Type::Spread { inner, .. } => spans_union(inner, name),
-        ast::Type::Tuple { elems, .. } => elems.iter().any(|e| spans_union(e, name)),
-        ast::Type::Array { elem, .. } => spans_union(elem, name),
-        ast::Type::Fn { params, ret, .. } => params.iter().any(|p| spans_union(p, name)) || spans_union(ret, name),
-        _ => false,
-    }
-}
-
 /// [union-set] The full type of a generic union as the cannot-infer message writes it:
 /// the arguments the arms fixed, and the parameter's own name where they did not.
 fn filled_full_type(key: &str, params: &[String], known: &[Option<&Ty>]) -> String {
@@ -46154,6 +46145,7 @@ fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet
         }
     }
     match ty.union_view() {
+        Ty::Var(g) if is_hole_var(g) => subst.get(g).cloned().unwrap_or_else(|| ty.clone()),
         Ty::Var(g) if callee_generics.contains(g) => subst.get(g).cloned().unwrap_or(Ty::Unknown),
         // [proj-type] A rooted variable is substituted as a variable is.
         Ty::RootedVar { name, .. } if callee_generics.contains(name) => subst.get(name).cloned().unwrap_or(Ty::Unknown),
@@ -46178,17 +46170,6 @@ fn subst_vars_in(ty: &Ty, subst: &HashMap<String, Ty>, callee_generics: &HashSet
             // [proj-root-none] A struct root whose slot bound `None` names
             // nothing, an explicit `None` root, as a written one is.
             let args: Vec<Ty> = args.iter().map(|a| subst_vars_in(a, subst, callee_generics, keep_slots)).collect();
-            // [type-union-spread] A spread whose variable is bound is the
-            // span it was bound to: `T | ...S` at `S = Int | None` is
-            // `T | Int | None`, which a union flattens, so a fn so
-            // instantiated fits a position that wants those arms.
-            if name == crate::types::SPREAD_MARKER {
-                if let [inner] = args.as_slice() {
-                    if !matches!(inner, Ty::Var(_)) {
-                        return inner.clone();
-                    }
-                }
-            }
             // [effect-var] `eff[E]` at `E`'s binding is the handle over its effects.
             if name == EFF_TYPE {
                 if let [one] = args.as_slice() {
@@ -49798,7 +49779,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             });
             if !ok {
-                // [type-union-spread] A union argument whose split over a
+                // [union-generic] A union argument whose split over a
                 // parameter is ambiguous is what kept the candidate out.
                 if let Some(amb) = take_union_ambiguity() {
                     ambiguous_split.get_or_insert(amb);
@@ -49810,6 +49791,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if consumed_blocked.is_none() {
                     consumed_blocked = consumed_borrow_block(&patterns, arg_tys, args, &decl.generics);
                 }
+                continue;
+            }
+            // [union-generic] A hole of a partial set in a parameter that no argument fixed is
+            // nothing to infer from: the candidate does not fit.
+            if patterns.iter().any(|p| has_unbound_hole(p, &subst)) {
                 continue;
             }
             let callee_generics: HashSet<String> = entry.generic_names();
@@ -49829,10 +49815,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // type (a union arm, a type argument) must match exactly.
             let contract = self.effective_contract(key, decl);
             for (i, p) in patterns.iter().enumerate() {
-                // [type-union-spread] The `...T` marker guides call-site union
-                // matching (above); the assignability check sees the plain
-                // union it stands for.
-                let sp = substitute_vars(p, &subst, &callee_generics).strip_spread();
+                let sp = substitute_vars(p, &subst, &callee_generics);
                 let kept = contract
                     .as_ref()
                     .and_then(|c| {
@@ -49995,7 +49978,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             if let Some((arms, fits)) = ambiguous_split {
                 let shown = |ts: &[Ty]| ts.iter().map(|a| format!("`{a}`")).collect::<Vec<_>>().join(" and ");
-                self.error(span, messages::type_union_spread_ambiguous(&name, &shown(&arms), arms.len() > 1, &shown(&fits)));
+                self.error(span, messages::union_generic_ambiguous(&name, &shown(&arms), arms.len() > 1, &shown(&fits)));
                 return None;
             }
             if let Some(hint) = consumed_blocked {
@@ -50583,7 +50566,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     );
                 }
                 let saved = self.enter_generics(&decl.generics);
-                let expected = substitute_vars(&self.lower_type(&p.ty), &subst, &callee_generics).strip_spread();
+                let expected = substitute_vars(&self.lower_type(&p.ty), &subst, &callee_generics);
                 self.generics = saved;
                 self.check_expr(&a.value, Some(&expected));
             }
@@ -52543,7 +52526,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if member.params[pi].default.is_none() {
                     self.error(a.span, messages::fn_param_default_named_without_default(&a.name.name));
                 }
-                let want = substitute_vars(&member_params[pi], &subst, &generic_set).strip_spread();
+                let want = substitute_vars(&member_params[pi], &subst, &generic_set);
                 self.check_expr(&a.value, Some(&want));
             }
         }

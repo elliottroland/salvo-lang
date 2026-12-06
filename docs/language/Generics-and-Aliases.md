@@ -204,7 +204,7 @@ if result is Err {
 }
 ```
 
-## Generic union arms and spreads
+## Generic union arms and subsets
 
 A union type written in a signature may have **generic arms** built with
 variables, like `Box<C>` or `Ok T`; each captures **exactly one** arm of the
@@ -236,13 +236,50 @@ An arm that fits **several** of the argument's arms makes the call
 write the type arguments, or carve the union at the call with `over`
 ([Unions](Unions.md)).
 
-A spread `...T` takes several arms explicitly: `...T | Box<C>` is "`...T`
-takes everything `Box<C>` does not". The arms the spread does not capture are
-matched first; whatever is left over is bound to `...T`. The rules:
+### A generic binds the subset
 
-* A union may have **at most one** spread.
-* The spread's type must be a bare generic in scope.
-* A `...` is only ever a union arm.
+A type parameter binds **one type**, and for a union argument that is the subset
+of its declared union the argument holds. `same(n)` with `n: Int | Long` (two
+arms of `Number`) binds `T = Int | Long` and answers an `Int | Long`, not a
+`Number`: the body knows nothing about `T`, so it can make no value of `T`
+outside the subset the caller gave it. Generic code is checked once and emitted
+once per declared union; a subset and its union share one representation.
+
+```salvo
+fn same<T>(x: T) -> T => !x {
+    return x
+}
+
+fn count<T>(xs: List<T>) -> Int {
+    return 0
+}
+
+fn use_them(n: Int | Long, xs: List<Int | Long>) -> Int | Long => !n {
+    count(xs)
+    return same(n)
+}
+```
+
+Where the uses of `T` disagree, `T` is the smallest subset that every value
+flowing **into** it fits, and it must fit every position `T` flows **out** to.
+`pick(a, b, flag)` with `a: Int | Long` and `b: Double` binds
+`T = Int | Long | Double`; `apply(x, f)` with `x: Int | Long` and `f: (Number) ->
+Number` binds `T = Number`, because `f` returns any `Number` into `T`, so an
+`Int | Long` result is refused. Where `T` is **invariant**, under a `Mut`, the
+two must be the same subset: `grow(xs, 2.5)` with `xs: Mut List<Int | Long>` is
+refused, since a `Double` does not fit it. A written type argument
+(`same<Int | Long>(n)`) names the subset.
+
+A partial tagged set in a **parameter** (`Either.Left Lines`) names one arm of
+`Either<A, B>` and says nothing of `B`: the function is generic over `B`, and
+each call infers it from its argument. Two overloads, `spend(l: Either.Left
+Lines)` and `spend(l: Either.Right Lines)`, are distinct, and a call picks one
+by the tag of its argument. A function that takes the arm itself outranks one
+that takes its payload: `f(x: Verdict.Good)` is chosen over `f(x: Int)` for a
+`Verdict.Good`, including inside an `over` branch ([Unions](Unions.md)).
+
+The `...T` span spread of earlier versions is retired: write a declared union
+with tags for the arms that used to be captured as a group.
 
 ## Type aliases
 

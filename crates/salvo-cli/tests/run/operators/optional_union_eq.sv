@@ -1,4 +1,4 @@
-// [type-union-spread] [op-equality] Two optional unions compare through
+// [union-generic] [op-equality] Two optional unions compare through
 // `eq<T>(a: T?, b: T?)` at `T` the union's other arms, so `Json`'s own `eq`
 // decides: here any two `Txt` are equal, which no structural comparison would
 // say. A generic `?eq` over `Json?`, a `Set<Json?>` (its `hash<T>(T?)`), and an

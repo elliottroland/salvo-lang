@@ -143,6 +143,9 @@ arm is wanted. It can be written as a type, `fn bump(n: Number.Int)`; `Either.Le
 union, and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to
 `Left`). What a container of one-arm subsets does (`List<Number.Int>` for a `List<Int>`) is settled by a later package.
 
+A `when` over a one-arm subset whose payload is a union (`w is Good`, then `when w { is Int i { … } is Str s { … } }` for a `Good IntOrStr`)
+matches the payload's arms, the subset being that union by value.
+
 A `when` over a subset lists **only the subset's arms**, and is exhaustive over them; the arms of the union it leaves out
 are never reached, because a value of a subset holds one of its arms:
 
@@ -383,8 +386,10 @@ fn widen(x: Int | Long) -> Number {       // `Int | Long` is a subset of `Number
   one open, the set is `union-set:cannot-infer` and asks for the type written in full (`Either<Int, B>`).
 - **A partial tagged set leaves the arguments its payloads do not fix to a `let`'s initializer**, as Rust's `Result<i32, _>` does:
   in `let t: X Int | Y Str = v` over `type Tri<A, B, C> = X A | Y B | Z C`, the `C` comes from the type of `v` when `v` is a set of
-  `Tri`. Where nothing can fix it (a parameter, a return type, a field, an alias, an initializer that does not say) it is an error
-  naming the full type with what was found (`Tri<Int, Str, C>`). A lone qualified tag, `Either.Left Int`, names its union the same
+  `Tri`. Where nothing can fix it (a return type, a field, an alias, an initializer that does not say) it is an error
+  naming the full type with what was found (`Tri<Int, Str, C>`). **In a function's parameter a partial set of one arm is generic over what its
+  payload leaves open**: `fn spend(l: Either.Left Lines)` takes the `Left` arm of any `Either<Lines, B>`, and each call infers `B` from
+  its argument ([Generics](Generics-and-Aliases.md#a-generic-binds-the-subset)); a partial set of several arms in a parameter is still the error. A lone qualified tag, `Either.Left Int`, names its union the same
   way, and is the one-arm subset of it ([Narrowing a named union to a subset](#narrowing-a-named-union-to-a-subset)); so is
   an arm named through its union, `Number.Int`.
 
@@ -580,7 +585,8 @@ An arm that is itself a named union maps as **one** arm (with `type Key = Json |
 = Str | Json`, a `Plain` holding a `Json` becomes the `Json` arm of `Key`), never spread into its own
 arms. Two arms of one tag over different payloads convert the payload by the same rule: with `type R1
 = Ok2 Int | Err2 PE` and `type R2 = Ok2 Int | Err2 PH`, a `PE` inside `Err2` is rebuilt as a `PH`.
-An arm with no home, an arm that lifts into several arms with none the most specific, and an arm of
+A payload that is no union lifts into the union payload of its tag (`Good Int` into `Good (Int | Str)`, with `Int | Str` a declared union),
+as a lift does anywhere. An arm with no home, an arm that lifts into several arms with none the most specific, and an arm of
 its tag whose payload does not convert (`Ok1 Int` into `Ok1 Long`) are errors naming the arm.
 
 The rebuild is implicit where the target type is written for the value (a `let` with a type, a
@@ -769,7 +775,7 @@ refused: the generic takes `Json | Str` whole, so it prints `generic` for every 
 on a `Json` is unaffected, since `show(Json)` is more specific there. The same happens to `==`: a
 generic `eq<T>` over the union compares it without ever calling `Json`'s own `eq`. A generic over an
 optional of its variable takes it whole too, the variable taking the arms `None` leaves
-([Generic union arms](Generics-and-Aliases.md#generic-union-arms-and-spreads)): with
+([Generic union arms](Generics-and-Aliases.md#generic-union-arms-and-subsets)): with
 `fn show<T>(x: T?)` in scope, `show(u)` on a `Json?` binds `T = Num | Txt | Nul` and prints `generic`.
 
 A call with `over` does not have the problem, since each part is a call at the narrowed type, where the

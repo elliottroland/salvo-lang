@@ -2860,7 +2860,7 @@ fn literal_types_parse() {
     assert!(errors_of("fn f(c: Str) [] -> Bool => c { return c is \"A\" }\n").is_empty());
 }
 
-// [type-union-spread] A `...T` union arm parses to `Type::Spread` wrapping its
+// [union-generic] A `...T` union arm parses to `Type::Spread` wrapping its
 // inner bare generic; ordinary arms beside it are unchanged.
 #[test]
 fn union_arm_spread_parses() {

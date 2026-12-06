@@ -1,4 +1,4 @@
-// [type-union-spread] A union parameter's one bare type variable arm takes
+// [union-generic] A union parameter's one bare type variable arm takes
 // every argument arm its other arms leave: `eq<T>(a: T?, b: T?)` meets a
 // `Json?` with `T = Num | Txt | Nul`, so a pair of optional unions compares
 // through `Json`'s own `eq`. Every other arm takes exactly one argument arm:

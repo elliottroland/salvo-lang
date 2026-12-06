@@ -1765,12 +1765,8 @@ pub enum Type {
     /// [literal-qualified] `Method."GET"`: a literal arm named through the
     /// union that lists it, as a type.
     QualifiedLiteral { qualifier: Ident, value: TypeLit, span: Span },
-    /// [type-union-spread] `...T` as a **union arm**: a generic type parameter that
-    /// captures one *or more* arms of the union it meets, rather than exactly
-    /// one. A bare `T` arm captures exactly one arm; `...T` is the explicit
-    /// spread that absorbs the rest. Only ever appears as an arm of a `Union`,
-    /// and `inner` is always a bare generic name. At most one spread per
-    /// union, and anonymous spreads are not a form (the name is required).
+    /// [union-generic] `...T`: a row (`...E`) where rows are built; as a union arm it is
+    /// the retired span spread, which the checker refuses.
     Spread { inner: Box<Type>, span: Span },
     /// [type-literal] A literal as a type — `"STANDARD"`, `3`, `-1`, `3L`,
     /// `true` — the type whose one value is that literal. Meant for unions

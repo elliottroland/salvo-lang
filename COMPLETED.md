@@ -164,6 +164,45 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-09 — Generics bind the subset, the `...T` span retires, parameter holes and the arm outranks its payload (NAMED_UNIONS_BUILD.md package N6c; [union-generic] [union-convert] [union-unwrap] [fn-overload-rank])
+
+**What was built.** A generic binds the subset its arguments hold (Q8, option (b)): most of it already held (`same(n)` with `n: Int | Long`
+binds `T` to the subset, and a callback taking the whole `Number` widens `T` to `Number`), and the missing piece is the join of two
+uses that neither fits the other: `Ty::subset_join` (two subsets of one ceiling, or a subset and a plain value of one of its auto-tagged
+arms) makes `two(a, b)` with `a: Int | Long`, `b: Double` bind `T = Int | Long | Double`. Invariant positions and outflows are checked
+against the joined `T` by the existing post-unify fit loop, so `grow(xs: Mut List<Int | Long>, 2.5)` is `call-resolve:no-overload` and an
+`Int | Long` result of `apply(n, f: (Number) -> Number)` is `fn-syntax:return-mismatch`. A variable binds a one-arm subset itself
+(it was bound to the bare `Tagged` arm). **The `...T` span retires**: `Ty::spread_marker`, `as_spread_marker`, `strip_spread`,
+`SPREAD_MARKER`, `unify_union_arms`'s span slots, `cand_seed`/`spans_union`'s structural lowering of explicit type arguments are gone
+(explicit `same<Int | Long>(n)` names the subset); a union-arm `...T` is `union-generic:spread-retired`; the bare-variable-takes-the-rest
+split for `T?` stays, its id renamed `union-generic:ambiguous`. The parser keeps `...` for rows; the Rust and Kotlin `[generic-union-span]`
+code is left in place, unreachable (N13b). **R6 for a parameter** (the orchestrator's reading): a partial set of **one arm** written in a
+fn's parameter type (`Either.Left Lines`) leaves the other ceiling arguments as hole type variables (`B'<offset>`, `hole_var`), bound at each
+call from the argument's own ceiling (`unify`), substituted into the pattern (`subst_vars_in` keeps an unbound hole), and a candidate whose
+hole no argument fixes is left out (`has_unbound_hole`): `spend(Either.Left Lines)` / `spend(Either.Right Lines)` are two overloads, a call
+picks by tag. The set of nodes inside parameter types is `PARAM_TYPE_NODES` (addresses, installed before `contracts`, cleared by a guard).
+A set of several arms in a parameter stays `union-set:cannot-infer`. **Ranking**: a one-arm subset outranks its payload (`spec_cmp`), so
+`f(x: Verdict.Good)` beats `f(x: Int)` in an `over` branch and `show(p: Text.Plain)` takes the one-arm overload (N6a2's hand-off). **The
+orchestrator's call on N6b**: a plain payload lifts into the union payload of its tag (`Good Int` into `Good (Int | Str)`), in
+`union_convert::rebuild` and `rewrap_arms` (the inner `Rebuild` has a non-union `from`; both backends' single-value branches build it).
+**`when` over a one-arm subset whose payload is a union** matches the payload's arms (`Ty::payload_union`, the checker's `check_when_body`
+and the IR's `when_expr`, test arms computed against the payload union).
+
+**Agent calls.** A partial set of several arms in a parameter stays refused (the runtime union of its ceiling mentions the hole in an
+arm the set does not hold, and no IR generic carries it: reviewer B1). Holes are named by parameter and offset from the fn's name, so two
+identical signatures are duplicates. The rule that the arm outranks its payload applies to every call, not only inside `over`.
+
+**Left (each loud).** `get(xs, i)` with `i: Good (Idx(xs) Int)`: not a ranking defect, the `Idx` overload does not fit the tagged
+argument (ROADMAP 0cs). A function type's result that needs a lift, and derived variance for a generic named union's arguments (N6a2),
+unchanged. 0cn (`copy(xs.get(i)) ?: d` over `List<Int | Long>`) is the flat `T?`, owner N7a. `union_homes.sv`'s `Pair` stays written out
+(N8c). The wiki was regenerated (`salvo docs`); it is a separate repository and was not committed.
+
+**Tests.** Check data `named_unions/generics.sv` (19 cases: binding, joins, invariance, callbacks, explicit arguments, one-arm joins, the
+retired spread), `one_arm_param.sv` (9), `over_arm_rank.sv` (4), `payload_lift.sv` (6); `overloads/rank.sv` lost its span case;
+`ceilings.sv`, `claims.sv`, `convert.sv` rewritten where a parameter's hole or a payload lift is no longer an error. Run data
+`named_unions/generic_subset.sv` (6, both backends). Warm nextest 986/987 (203 s warm, 290 s after the relink); the red test is `run_data`
+with N13a1's six Rust programs. `bash modules/aws/check.sh` passes.
+
 ### 2026-12-08 — Rebuild a named union as another by tag and retire the multi-arm collapse (NAMED_UNIONS_BUILD.md package N6b; [union-convert] [union-unwrap] [qual-retype] [union-arm-entry])
 
 **What was built.** A value of one named union given where another is wanted is **rebuilt**: each arm enters the target arm of its

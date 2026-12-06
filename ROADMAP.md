@@ -442,10 +442,9 @@ works on both, which is what `run/tags/payload.sv` uses.
   List<Mut P> | Bad Str) { if v is Good { for p in v { … } } }` checks, runs on Kotlin and fails rustc (`E0596`: the narrowed binding is a
   `&` of the union, `iter_mut` needs `&mut`); the plain `List<Mut P>` twin runs on both. Pinned `BACKENDS: kotlin` in
   `run/named_unions/unwrap_mut.sv`.
-- **`show(p)` with `p: Text.Plain` beside `show(s: Str)` and `show(t: Text.Plain)`** is `fn-overload-ambiguous:call` (both fit: the unwrap and
-  the exact one; predates N6a2, which made `show("x")` pick `Str`). Owner N6c, overload ranking.
 - **A function type's result that would be lifted** (`() -> Int` where `() -> Number` is wanted) is accepted by the checker for a named fn
-  (a lambda is coerced at its body); the toolchains refuse the named one. Loud. Owner N6c.
+  (a lambda is coerced at its body); the toolchains refuse the named one. Loud. Left by N6c (a result that needs a lift is compared
+  by `no_rebuild` where a lambda's inferred type is, which broke `h4(a, (y) -> Out copy(y))`); unassigned.
 - **`run/regressions/the_defect_round_of_2026_09_25.sv#unions_of_borrows`** (both backends) is `union-set:none` for the written
   `Mut A | Mut B` (N5c3: declare `type MAB = Mut A | Mut B`); a red the N5c3 count of seven did not include. Owner N5c3's follow-up.
 - **`rs-opt-borrow:mut-copy` is reachable again** (owner N13a2): the checker no longer refuses an owned copy of a
@@ -460,12 +459,14 @@ works on both, which is what `run/tags/payload.sv` uses.
 Each is loud: a tagged program refused where its plain twin is accepted, or refused with another id. Every repro declares
 `type Verdict<T> = Good T | Bad T`; the plain twin drops the tags.
 - **`get(xs, i)` with `i: Good (Idx(xs) Int)`** picks the `Int?` overload (`fn k(xs: List<Int>, i: Good (Idx(xs) Int)) -> Int {
-  return get(xs, i) }` is `fn-syntax:return-mismatch`, with a spurious `proj-consume:moved`); untagged, the `Idx` overload answers `Int` (owner N6c, overload ranking
-  through a tag's payload claims).
+  return get(xs, i) }` is `fn-syntax:return-mismatch`, with a spurious `proj-consume:moved`); untagged, the `Idx` overload answers `Int`. N6c found it
+  is no ranking defect: the `Idx` overload does not fit the tagged argument at all (`pick(xs: List<Int>, i: Idx(xs) Int)` called with the
+  `Good (Idx(xs) Int)` is `call-resolve:no-overload`, while `let n: Idx(xs) Int = i` first is accepted), so the dependent claim's identity
+  through the tag is lost between `unify` and the fit. Loud. Unassigned.
 - **`is Disjoint(a)` on a tagged value, and `to_set` over tagged `Mut` elements,** add `implicit-resolve:no-fit` beside what the plain
-  twin reports (left loud by UNION_TAGS 6b-3; owner N6c).
+  twin reports (left loud by UNION_TAGS 6b-3; N6c did not take it; unassigned).
 - **A written set of tags over `Mut` or linear payloads that no union holds** (`fn f(xs: Mut List<Good Str | Bad Int>)` beside
-  `Verdict<T>`, whose arms take one `T`) is `union-set:cannot-infer` where the plain set is `union-set:none` (owner N6c, generic sets).
+  `Verdict<T>`, whose arms take one `T`) is `union-set:cannot-infer` where the plain set is `union-set:none` (N6c did not take it; unassigned).
 - **A tagged borrow of a local returned** (UNION_TAGS 6b-3 probe t7, `return Good(get(xs, 0) ?: unreachable!())` of a local `xs`
   from a fn whose result names a parameter's slot) is `fn-syntax:return-mismatch` and `proj-infer:local-borrow` where the plain twin
   is `proj-consume:moved`.
@@ -511,23 +512,20 @@ declared tags).
 - **Coverage N5b gave up, to restore with the packages that build what it needs:** `check/unique_shape/union_homes.sv` declared `Pair`'s
   `eq` `by eq@auto`; once that file's `Either<T>` was tagged (`Some T | Nul`), the stamped `eq` on the arm `Pair.Json` became ambiguous
   between `eq(Json?, Json?)` and `eq(Pair, Pair)` (`fn-overload-ambiguous:call`; before, `eq(Twice<Num>, Twice<Num>)`, whose structural
-  arms were `Json`'s, won, which hid it), so the `eq` is written out. A one-arm subset against a lifted optional has no ranking yet
-  (overload ranking, owner N6c). The `...T` span answering a flat `T | C` (`run/regressions/…#union_spanning_generic`,
-  `emit/unions/union_spread.sv`, Rust) was deleted: a tagged answer (`Picked<T, C> = Rest T | Inner C`) needs a union payload converted
-  inside a tag (`union-tag-payload:nested-conversion`) and a `when` over a one-arm subset holding a union, so the only spread test left is
-  `check/overloads/rank.sv`; N6c, which retires the span, decides what replaces it. `type-union-spread:ambiguous` is reachable only
-  through `T?` and has no test.
+  arms were `Json`'s, won, which hid it), so the `eq` is written out; N6c's rule (a one-arm subset outranks its payload) does not rank a
+  subset against a lifted optional, and the file stays as it is until N8c's derived `eq` exists. The `...T` span answering a flat `T | C`
+  is retired (N6c); its tests are deleted.
 
-### 0cn — Open defect: a generic bound through an optional proper subset takes the flattened union (found 2026-12-06, owner N6c)
+### 0cn — Open defect: a generic bound through an optional proper subset takes the flattened union (found 2026-12-06, owner N7a)
 
 With a written `Int | Long` now a subset of its declared union, `copy(xs.get(i)) ?: d` over `xs: List<Int | Long>` binds `T` to the flattened
 `Int | Long | None` while the value is the ceiling's `Option<Union4>`; rustc and kotlinc both refuse the generated code. Loud. Repro (run both
 backends; the last `println` fails): `let s: List<Int | Long> = List<Int | Long>(1, 2L)`, `let w = s.get(0)`, `println(show2(copy(w) ?: 9))` with
-`fn show2(n: Int | Long) -> Str` a `when` over the two arms (the full program is in `notes/NU-N4a2.md`). The named-unions plan's N6c (generics bind
-subsets) owns it; until then an explicit type argument for a generic written as an arm of a union parameter is the structural union
-(`cand_seed`, `spans_union`), and a generic bound by inference is not. `spans_union` reads the parameter as written, so a parameter written
-through an alias whose body is `T | S` is not seen as spanning: such a call binds the subset (the case the pin exists for, `pair<A | B, C>(u)`
-over a lent `A | B | C`, which picked the wrong arm on Rust).
+`fn show2(n: Int | Long) -> Str` a `when` over the two arms (the full program is in `notes/NU-N4a2.md`). N6c (generics bind subsets) did not
+close it, and the cause is the optional, not the binding: `T` is bound to the subset, but `T?` is a flat legacy union (T3, until `Option` is a
+declared union), so `get`'s result is typed `Int | Long | None` while the value is the ceiling's `Option<Union4>`. It closes with N7a
+(`T?` is `Option<T>`). N6c removed `cand_seed`'s structural lowering of explicit type arguments (`spans_union`), so an explicit
+`pair<A | B, C>(u)` now names the subset.
 
 ### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
 

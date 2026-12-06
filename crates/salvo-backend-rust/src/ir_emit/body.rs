@@ -8821,7 +8821,7 @@ fn bind_type_vars(pat: &Ty, conc: &Ty, tps: &HashSet<String>, map: &mut HashMap<
                 bind_type_vars(p, c, tps, map);
             }
         }
-        // [type-union-spread] A union pattern's one bare variable arm takes
+        // [union-generic] A union pattern's one bare variable arm takes
         // the arms its other arms leave (`T?` at `A | B | None` is `T = A |
         // B`), as the checker bound it; each other arm meets the argument
         // arm of its own name.

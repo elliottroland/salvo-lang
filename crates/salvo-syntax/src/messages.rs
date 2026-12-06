@@ -6420,23 +6420,15 @@ messages! {
          arms of `{expected}`; narrow the value first"
     );
 
-    // [type-union-spread]
-    /// A union with two spread arms.
-    type_union_spread_two_spreads = "type-union-spread:two-spreads" () =>
-        "a union may have at most one `...` spread arm: a second spread would make the \
-         split of the arms it captures ambiguous";
-    /// A spread arm that is not a bare generic parameter.
-    type_union_spread_not_generic = "type-union-spread:not-generic" (inner: &dyn std::fmt::Display) => format!(
-        "`...{inner}` is not a valid spread arm: a `...` spread captures one or more \
-         arms, so its type must be a bare generic parameter in scope"
-    );
-    /// A spread outside a union.
-    type_union_spread_alone = "type-union-spread:alone" () =>
-        "a `...` spread is only a union arm (`...T | Bool`): it has no meaning on its own";
+    // [union-generic]
+    /// A `...T` span spread, the retired way to bind a type parameter to several arms of an argument.
+    union_generic_spread_retired = "union-generic:spread-retired" () =>
+        "the `...T` span spread is retired: a type parameter binds the subset of arms its arguments \
+         hold, so write `T` (a row's `...E` is not built yet)";
     /// A union parameter arm other than a bare type variable that fits several
     /// of the argument's arms, or two that fit one: `name` the callee, `arms`
     /// the parameter's arms (several: `both`), `fits` the argument's.
-    type_union_spread_ambiguous = "type-union-spread:ambiguous" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, both: bool, fits: &dyn std::fmt::Display) => format!(
+    union_generic_ambiguous = "union-generic:ambiguous" (name: &dyn std::fmt::Display, arms: &dyn std::fmt::Display, both: bool, fits: &dyn std::fmt::Display) => format!(
         "this call to `{name}` is ambiguous: {}, and an arm other than a bare type variable \
          takes exactly one of the argument's arms; write the type arguments (`{name}<…>(…)`), \
          or carve the union with `over`",

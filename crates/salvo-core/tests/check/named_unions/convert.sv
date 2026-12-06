@@ -230,12 +230,11 @@ fn used_after(a: A1) [] -> Str => !a {
     return "${c}"
 }
 
-//--- a_payload_that_would_lift_into_a_union_is_not_rebuilt
-// A plain payload into a union payload of its tag (`Good Int` into `Good (Int | Str)`) is not built.
+//--- a_plain_payload_lifts_into_a_union_payload_of_its_tag
+// A plain payload into a union payload of its tag (`Good Int` into `Good (Int | Str)`) lifts.
 type Verdict<T, E> = Good T | Bad E
 type AnyIntStr = Int | Str
 
 fn lift_payload(g: Good Int | Bad Int) [] -> Good (Int | Str) | Bad Int => !g {
-    //~ error[union-convert:payload]
     return g
 }

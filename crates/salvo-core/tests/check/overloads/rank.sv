@@ -191,24 +191,6 @@ fn a_variable_in_a_union_ranks_below_its_arm() -> None {
     let _union: Str = encode(maybe)
 }
 
-// A generic fn over `T | ...S`, filling its own implicit for the span it
-// captured: the candidate at `S = Int | None` is `T | Int | None`, which
-// fits the position `(Int?) -> Str` asks for. [type-union-spread]
-fn label(s: Str) [] -> Str { return "s" }
-fn label(i: Int) [] -> Str { return "i" }
-fn label(n: None) [] -> Str { return "n" }
-fn label<T, S>(value: T | ...S, ?label: (T) -> Str, ?label: (S) -> Str) [] -> Str {
-    return when value {
-        is T { "t" }
-        is S { label(value) }
-    }
-}
-
-fn a_span_is_filled_by_the_same_fn_at_its_arms() -> None {
-    let v: Str | Int | None = 4
-    let _text: Str = label(v)
-}
-
 // std's `eq` over optionals, in miniature: a generic over `T?` beside a
 // concrete overload. The concrete one wins where both fit, and the generic
 // takes what only it fits (an optional, or `None`). [fn-overload-rank]

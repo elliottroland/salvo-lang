@@ -514,7 +514,7 @@ Conventions:
   adapter, a nested span) has no map and pairs by the same **arm identity**
   [type-union-arm-identity] — exact type, then `erase_eq`. Besides the plain one-to-one map it
   handles the flat↔nested spread of a union-spanning generic
-  [generic-union-span] (the `...T` surface is [type-union-spread]): a source arm that is itself a bare union the target
+  [generic-union-span] (the `...T` surface is retired, [union-generic]; this code is unreachable until N13b removes it): a source arm that is itself a bare union the target
   *spreads* (recurse into the inner value), and a target arm that is a bare
   union the source *collapses into* (re-wrap into the inner union, then the
   outer arm). An identity reshape — both sides render to the same Kotlin type
