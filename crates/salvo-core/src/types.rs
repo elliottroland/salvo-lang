@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 /// [union-model] The parameter names of a ceiling [`Ty::rebuild_set`] made:
 /// no written name starts so.
-const REWRITTEN_PARAM: &str = "#arm";
+pub(crate) const REWRITTEN_PARAM: &str = "#arm";
 
 pub use crate::union_model::{ArmDecl, ArmSet, Ceiling, UnionInfo, ViewCell};
 
@@ -1286,7 +1286,10 @@ impl Ty {
                 let info = &ceiling.info;
                 let before: Vec<Ty> = (0..info.arms.len()).map(|i| ceiling.arm_ty(i)).collect();
                 let after: Vec<Ty> = before.iter().map(&mut f).collect();
-                if before == after {
+                // [union-root] Links take part: equality is blind to them, and a
+                // walker over links (a root filled, a link taken out) changes
+                // nothing else.
+                if before.iter().zip(&after).all(|(b, a)| b.same_with_links(a)) {
                     return Some(self.clone());
                 }
                 // Arms that are the declaration's under other arguments are that
@@ -2061,6 +2064,7 @@ impl Ty {
         fn all(a: &[Ty], b: &[Ty]) -> bool {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same_with_links(y))
         }
+        // [union-root] A set compares through its view, whose arms carry its roots.
         match (self.union_view(), other.union_view()) {
             (Ty::Named { name: na, roots: ra, args: aa }, Ty::Named { name: nb, roots: rb, args: ab }) => na == nb && all(ra, rb) && all(aa, ab),
             (Ty::Qualified { quals: qa, base: ba }, Ty::Qualified { quals: qb, base: bb }) => {

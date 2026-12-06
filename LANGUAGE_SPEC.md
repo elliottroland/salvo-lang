@@ -739,28 +739,42 @@ Conventions:
   where it is, so a consumed or changed root poisons the tagged value and
   two lends through tagged arguments meet as the payloads would. The rewrites
   of a type's claims (`strip_all_proj`, `without_mut`, `promote_proj_to_ref`,
-  the root respelling) keep the tags and change the claim inside them. A
-  `Mut` at the top of a payload is read through its tag by narrowing and the
-  flow (the plan's N5c1, [union-claim]). **Not yet** (transitional): those
-  readers for the other claims, the dependent claims (`Idx`, `KeyOf`,
-  `Disjoint` tests), the slot and generic bindings of a projection payload,
-  `is_borrowed_union` and `emitted_arm_ty` are looked at by a later package,
-  which is why a tag over a `proj`, `once`, effect-claimed or linear payload,
-  or with `Mut` below the payload's top, is refused [union-tag-payload].
-* [union-tag-payload] **A tag's payload carries no claim that may never be dropped
-  yet** (transitional; the narrowing, flow and dependent-claim readers of the
-  checker do not see through tags yet [tag-claims]): a `proj`
-  payload, a `once` or effect-claimed one and a linear payload (at the top of
-  the payload, in a union arm or tuple element, or under another tag) are
-  `union-tag-payload:not-yet`, so no claim reader that does not look inside a tag
-  can accept a wrong program. A claim about a place (`Good (Idx(xs) Int)`)
-  and a `Mut` below the payload's top (`Good List<Mut P>`, `Good (Mut List | Str)`,
-  `Bad (Good Mut List)`) are refused too. A `Mut` at the top (`Good Mut List`,
-  `Mut Good List`) is accepted since the plan's N5c1 [union-claim]. It is
-  checked where a type is written, where a tag is applied, and on the type
-  of every expression, since an instantiation can put a borrow inside a tag
-  no written type could (`first(xs)` over a `List<Good Str>`). Removed with
-  the readers.
+  the root respelling) keep the tags and change the claim inside them. The
+  narrowing and flow readers see through tags for every claim (the plan's
+  N5c1 for `Mut`, N5c2 for the rest): a `proj`, `once`, effect-claimed or
+  linear payload is read as the plain payload, a dependent claim under a tag
+  (`Good (Idx(xs) Int)`) drops when its place changes, and the join of paths
+  holding one tag is the tag over the join of their payloads, so a claim
+  inside it is kept only where every path keeps it (`join_types_on_paths`;
+  a branch that assigns a tagged variable compares bases under the tags,
+  `same_base_under_tags`). A projection arm's slot and generic bindings are
+  [union-root]'s. `emitted_arm_ty` still reads the untagged `Emitted` arm
+  (the plan's N16b).
+* [union-tag-payload] **A tag's payload has no `Mut` below its top**: a
+  `Mut` inside a payload's type arguments, union arms or tuple elements, or
+  under another tag (`Good List<Mut P>`, `Good (Mut List<Int> | Str)`, `Good
+  (Int, Mut List<Int>)`, `Bad (Good Mut List<Int>)`) is
+  `union-tag-payload:mut-below-top`, reported once, at the tag over the
+  problem. A `Mut` at the top (`Good Mut List`, `Mut Good List`) is accepted
+  [union-claim], and so is a `proj`, `once`, effect-claimed or linear payload
+  and a claim about a place [tag-claims]. It is checked where a type is
+  written, where a tag is applied, and on the type of every expression, since
+  an instantiation can put a `Mut` inside a tag no written type could.
+* [union-root] **A union may be generic over roots** (the plan's N5c2; Q29;
+  NAMED_UNIONS.md 8): `type Text(l) = View (Str in l) | Owned Str` declares the
+  roots its projection arms view in parentheses after its type parameters
+  (`type Either<T>(l) = In (T in l) | Out T`, `type Two(a, b) = …`), and is
+  named with them as a struct with roots is (`Text(xs)`, a slot `Text(?l)` on a
+  parameter, `Text(xs | ys)` for a join); a result type that leaves them out is
+  `proj-root-slot:unsaid`. The roots are the ceiling's: a subset or arm read of
+  `Text(xs)` views `xs`, an arm that views another root fits no arm
+  (`type-union:no-arm`), and an annotation naming other roots than the value's
+  is `proj-root-slot:mismatch`. A value of it is linked to its roots like a
+  projection [fate-link]: a change to a root poisons it (a test showing the
+  `Owned` arm keeps it readable [proj-mixed]), it cannot be returned out of the
+  call that owns a root (`proj-infer:local-borrow`), and a struct, list or
+  tuple holding one is a view of the same roots. An arm is applied with its
+  tag (`View v`, `Owned label(i)`).
 * [union-tag-test] **`is Tag` and a `when` arm select the arms over a tag**: a
   check that names tags (`is Good`, `is Good Bad`, `is Timeout`) matches an
   arm that is over exactly those tags, outermost first, and what follows the
@@ -935,8 +949,14 @@ Conventions:
   arms of one type told apart only by a claim (`NonEmpty Str | Str`, `P Str | Q Str`)
   are `union-set:claim-only`; each asks for a declared union with tags
   (`type Either<T> = Left T | Right Str`, `type Text = Full NonEmpty Str | Plain Str`).
-  Projection, root and provenance arms are not judged here (their own
-  packages'), nor is a set with a spread arm; a set of `Mut` arms is judged without
+  **A written set with a projection arm** (`Str in xs | Str`, `(A in ?r) | (B in
+  ?r)`) is `union-set:projection-arm`, and **two arms of one type told apart only
+  by what their claims are about** (`Idx(a.str) Int | Idx(b.str) Int`) are
+  `union-set:dependent-claims` (the plan's N5c2; Q29): each asks for a declared
+  union with tags, over a root for a projection arm [union-root]. A borrow of a
+  whole set (`(A | B) in ?r`) is a claim on the union, not a projection arm.
+  Provenance arms are not judged here (their own packages'), nor is a set with
+  a spread arm; a set of `Mut` arms is judged without
   its `Mut` [union-claim]. A generic union that the payloads fix two ways does
   not hold the set when another union does. **A lone type names no ceiling**
   (Q3): `Int` is an `Int`; a lone tagged arm qualified with its generic union
@@ -14661,8 +14681,8 @@ between endpoints and delivers what arrives into the scheduler.
     qualifiers and `?`s and before a union's `|`: `x: T in ?root`,
     `List<Mut Player in squad>`, `Int? in s` (a place in `s` holding an
     `Int?`). An unbracketed `in` takes **exactly one root**; several are
-    bracketed, `Player in (starting | bench)`, so `Str in strings | Str` is
-    `(Str in strings) | Str`. A qualified value brackets it (`Emitted (T in
+    bracketed, `Player in (starting | bench)`, so `View Str in strings |
+    Owned Str` is `View (Str in strings) | Owned Str`. A qualified value brackets it (`Emitted (T in
     e) | Finished`; `Emitted T in e` parses to the same type, both
     qualifiers on `T`). A type prints bracketed (user, 2026-11-26): `Mut`
     inside, as part of what the projection is, every other qualifier before
@@ -14897,7 +14917,10 @@ between endpoints and delivers what arrives into the scheduler.
     a result, a **named value** (a variable or a field of one: `let d =
     label(n)` then `add(views, d)` or `Holder { elem: d }`). Otherwise the
     type must say it is **mixed**:
-    `Str in xs | Str`, an ordinary union whose two arms are distinct. A
+    `Str in xs | Str`, an ordinary union whose two arms are distinct, which a
+    pick or a join infers; written, a mixed type is a union over the root with
+    tagged arms (`Text(xs)` of `type Text(l) = View (Str in l) | Owned Str`,
+    [union-root]; a written `Str in xs | Str` is `union-set:projection-arm`). A
     computed owned value given to a `T in xs` slot or result is
     `proj-type:owned-value`, naming the remedies (bind it with `let`, or
     write the mixed type); so is a mixed value no name holds (`add(views,
@@ -15110,8 +15133,9 @@ between endpoints and delivers what arrives into the scheduler.
     sources (its link chain terminates there); returns of projections do
     not consume. **Other values are free** (§0ca option (a), user
     2026-11-17; narrowed by K4 (C), 2026-11-18): `None`, a literal in a
-    read-only result, and an owned arm of a result union (`-> Str in s |
-    Int` may `return n`, `-> Str in xs | Str` a computed `Str`); any
+    read-only result, and an owned arm of a result union (`-> Text(xs)` of
+    `type Text(l) = View (Str in l) | Owned Str` may return `Owned` a computed
+    `Str`, [union-root]); any
     other owned value where only a projection is answered is
     `proj-type:owned-value` [proj-mixed]. An owned value returned is moved
     out, and the caller owns it. A writable result

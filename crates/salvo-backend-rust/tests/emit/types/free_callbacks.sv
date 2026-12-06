@@ -250,26 +250,21 @@ fn main() -> None {
 }
 
 //--- a_slot_and_its_bare_variable_in_one_result_union_are_refused
-// [rs-slot-root] `T in ?s | T`: Rust holds `T` as the projection the slot
-// is given, so the owned arm would be a borrow too (rustc's E0308, both
-// arms `&Player`). Kotlin runs both (run data
-// `regressions/rust_refusals_kotlin_runs.sv`).
+// [rs-slot-root] `Either<T>(?s)`, a union of `T in ?s` and `T`: Rust holds
+// `T` as the projection the slot is given, so the owned arm would be a
+// borrow too (rustc's E0308, both arms `&Player`). Kotlin runs it.
 struct Player canbe Mut { name: Str, hp: Int }
 
-fn h4<T>(x: T in ?s, f: (y: T in ?s) -> T in ?s | T) -> T in ?s | T {
-    return f(x)
-}
+type Either<T>(l) = In (T in l) | Out T
 
-fn h5<T>(x: T in ?s, o: T) -> T in ?s | T => !o {
-    if size("ab") > 5 { return x }
-    return o
+fn h5<T>(x: T in ?s, o: T) -> Either<T>(?s) => !o {
+    if size("ab") > 5 { return In x }
+    return Out o
 }
 
 fn main() -> None {
     let squad = List(Player { name: "a", hp: 1 })
     let a = get(squad, 0) ?: unreachable!()
-    //~ refused[rs-slot-root:element]
-    let _r = h4(a, copy)
     let b = Player { name: "b", hp: 2 }
     //~ refused[rs-slot-root:element]
     let _s = h5(a, b)

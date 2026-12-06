@@ -1,5 +1,6 @@
-// [union-tag-payload] A tag whose payload is a borrow or a linear value, or carries `Mut`
-// below its top, is refused until the claim readers see through tags.
+// [union-tag-payload] A tag over a borrow, a linear value, `once`, an effect or a
+// claim about a place is read through like the plain payload; a tag over a
+// payload with `Mut` below its top is refused.
 
 //--- a_mut_payload
 // [union-claim] `Mut` at the top of a payload is read through the tag, written
@@ -25,7 +26,6 @@ fn applied() [] -> Int {
 type Verdict<T> = Good T
 
 fn view(xs: List<Str>) [] -> Int {
-    //~ error[union-tag-payload:not-yet]
     let _g = Good first(xs)
     return 1
 }
@@ -40,11 +40,9 @@ linear struct Handle {
 fn close(h: Handle) [] -> None => !h {
 }
 
-//~ error[union-tag-payload:not-yet]
 fn takes(x: Good Handle) [] -> None => !x { }
 
 fn applied(h: Handle) [] -> None => !h {
-    //~ error[union-tag-payload:not-yet]
     let _g = Good h
 }
 
@@ -67,7 +65,6 @@ fn ok_payloads(p: P, xs: List<Int>, s: Str) [] -> Int => !p, !xs, !s {
 type Verdict<T> = Good T
 
 fn from_a_list(xs: List<Good Str>) [] -> Int {
-    //~ error[union-tag-payload:not-yet]
     let _g = first(xs)
     return 1
 }
@@ -75,10 +72,10 @@ fn from_a_list(xs: List<Good Str>) [] -> Int {
 //--- a_payload_in_a_union_or_a_tuple
 type Verdict<T> = Good T
 
-//~ error[union-tag-payload:not-yet]
+//~ error[union-tag-payload:mut-below-top]
 fn union_arm(x: Good (Mut List<Int> | Str)) [] -> Int { return 1 }
 
-//~ error[union-tag-payload:not-yet]
+//~ error[union-tag-payload:mut-below-top]
 fn tuple_element(x: Good (Int, Mut List<Int>)) [] -> Int { return 1 }
 
 type ListOrStr = Mut List<Int> | Str
@@ -86,7 +83,6 @@ type ListOrStr = Mut List<Int> | Str
 //--- a_once_payload
 type Verdict<T> = Good T
 
-//~ error[union-tag-payload:not-yet]
 fn once_fn(f: Good (once () -> Int)) [] -> Int { return 1 }
 
 //--- a_payload_deeper_in_the_type
@@ -96,15 +92,14 @@ struct P canbe Mut {
     n: Int
 }
 
-//~ error[union-tag-payload:not-yet]
+//~ error[union-tag-payload:mut-below-top]
 fn element(x: Good List<Mut P>) [] -> Int { return 1 }
 
 // Reported once, at the tag over the problem.
-//~ error[union-tag-payload:not-yet]
+//~ error[union-tag-payload:mut-below-top]
 fn nested(x: Bad (Good Mut List<Int>)) [] -> Int { return 1 }
 
 //--- a_claim_about_a_place
 type Verdict<T> = Good T
 
-//~ error[union-tag-payload:not-yet]
 fn at(xs: List<Int>, i: Good (Idx(xs) Int)) [] -> Int { return 1 }

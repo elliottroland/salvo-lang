@@ -366,6 +366,11 @@ impl Ctx<'_, '_> {
             return false;
         }
         let Some(Type::Union { arms, .. }) = &t.alias else { return false };
+        // [union-root] A union generic over a root is a type of its own (the
+        // checker's `whole_ceiling` gives it a ceiling whatever its arms project).
+        if t.fn_slots.iter().any(|s| matches!(s, salvo_syntax::ast::SlotDecl::Root(_))) {
+            return true;
+        }
         let generics: Vec<&str> = t.generics.iter().map(|g| g.name.as_str()).collect();
         arms.iter().all(|a| self.plain_top(a, file, &generics, false, depth))
     }

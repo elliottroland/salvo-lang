@@ -362,6 +362,10 @@ impl<'p> Walk<'_, '_, 'p> {
             // argument); a local holds what it was assigned.
             Expr::Ident(id) => {
                 if let Some(i) = self.param_index(&id.name) {
+                    // [copy-scalar-free] A Copy scalar is copied out, never lent.
+                    if salvo_syntax::is_copy_scalar_type(&self.decl.params[i].ty) {
+                        return Some(HashSet::new());
+                    }
                     return Some(HashSet::from([i]));
                 }
                 if id.name == "None" {

@@ -37,8 +37,10 @@ fn independent(persons: List<Person>) -> (Person in persons)? => persons {
     return Person {name: "made up", age: 1}
 }
 
-fn independent_mixed(persons: List<Person>) -> Person in persons | Person => persons {
-    return Person {name: "made up", age: 1}
+type Found(l) = Seen (Person in l) | Made Person
+
+fn independent_mixed(persons: List<Person>) -> Found(persons) => persons {
+    return Made(Person {name: "made up", age: 1})
 }
 
 fn bad_other(persons: List<Person>, others: List<Person>) -> (Person in persons)? => persons, others {

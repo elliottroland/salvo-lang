@@ -1,20 +1,15 @@
 // [proj-mixed] [proj-local] A slot typed `T in xs` holds only
 // projections: an owned value enters one through a literal (a constant
-// place) or a name, and a value that may be either says so in its type,
-// `Str in xs | Str`, an ordinary union whose arms a test tells apart. A
-// pick falls back to a literal as a projection, and to a computed value as
-// the mixed union; a result union answers an owned arm.
+// place) or a name, and a value that may be either is the mixed union
+// `Str in xs | Str` a pick or a join infers, whose arms a test tells apart;
+// written, such a type is a union generic over the root with tagged arms
+// (`type Text(l) = View (Str in l) | Owned Str`). A pick falls back to a
+// literal as a projection, and to a computed value as the mixed union; a
+// result union answers an owned arm.
 
 //--- a_pick_falls_back_to_a_literal_or_keeps_both_arms
 fn label(n: Int) [] -> Str {
     return "#${n}"
-}
-
-fn say(v: Str in ?root | Str) [Console] -> None {
-    when v {
-        is Str in _ { println("view ${v}") }
-        is Str { println("own ${v}") }
-    }
 }
 
 fn main() [use] {
@@ -24,19 +19,31 @@ fn main() [use] {
     let missing = get(xs, 5) ?: "anonymous"
     println("${name} ${missing}")
     let computed = get(xs, 7) ?: label(size(xs))
-    say(computed)
+    when computed {
+        is Str in _ { println("view ${computed}") }
+        is Str { println("own ${computed}") }
+    }
     let text = "hello"
     let part = substr(text, 1, 3) ?: ""
     let none = substr(text, 4, 9) ?: label(size(text))
     println("${part} [${substr(text, 9, 2) ?: ""}]")
-    say(none)
+    when none {
+        is Str in _ { println("view ${none}") }
+        is Str { println("own ${none}") }
+    }
     let c = size(xs) > 1
     let joined = if c { label(3) } else { get(xs, 0) ?: unreachable!() }
-    say(joined)
+    when joined {
+        is Str in _ { println("view ${joined}") }
+        is Str { println("own ${joined}") }
+    }
     let i = 0
     while i < 3 {
         let e = get(xs, i) ?: label(i)
-        say(e)
+        when e {
+            is Str in _ { println("view ${e}") }
+            is Str { println("own ${e}") }
+        }
         i = i + 1
     }
 }
@@ -89,16 +96,24 @@ fn up(s: Str) [] -> Str? {
     return None
 }
 
+type Text(l) = View (Str in l) | Owned Str
+
 fn walk_list(xs: List<Str>) [] -> Int => xs {
-    let k: (Str in xs | Str)? = get(xs, 0)
+    let first = get(xs, 0)
+    let k: Text(xs)? = if first is None { None } else { View first }
     let n = 0
     while k !is None {
         let here = when k {
-            is Str in _ { copy(k) }
-            is Str { copy(k) }
+            is View { copy(k) }
+            is Owned { copy(k) }
         }
         n = n + 1
-        k = up(here) ::
+        let next = up(here)
+        if next is None {
+            k = None
+        } else {
+            k = Owned next
+        }
     }
     return n
 }
@@ -121,18 +136,19 @@ fn main() [use] {
 //= literal
 
 //--- a_result_union_answers_an_owned_arm
-fn first_or_size(s: Str, n: Int) [] -> Str in s | Int => s {
+type Arm(l) = Seen (Str in l) | Count Int
+
+fn first_or_size(s: Str, n: Int) [] -> Arm(s) => s {
     if n > 0 {
-        return n
+        return Count n
     }
-    return s
+    return Seen s
 }
 
-fn show(r: Str | Int) [Console] -> None {
-    if r is Int {
-        println("int ${r}")
-    } else {
-        println("str ${r}")
+fn show(r: Arm(?l)) [Console] -> None {
+    when r {
+        is Count { println("int ${r}") }
+        is Seen { println("str ${r}") }
     }
 }
 
@@ -142,8 +158,6 @@ fn main() [use] {
     show(first_or_size(word, 3))
     show(first_or_size(word, 0))
 }
-
-type StrOrInt = Str | Int
 //= stdout
 //= int 3
 //= str word
@@ -224,8 +238,8 @@ fn main() [use] {
 //= a #3
 //= #5 b 3
 
-// [proj-mixed] A list of projections given computed values is written
-// mixed: `List<Str in xs | Str>` holds both, told apart by a test.
+// [proj-mixed] A list of projections given computed values is a list of the
+// mixed union: it holds both, told apart by a test.
 //--- a_list_of_mixed_values_holds_both_kinds
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -234,8 +248,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let views: Mut List<Str in xs | Str> = Mut List()
-    add(views, get(xs, 0) ?: unreachable!())
+    let views = Mut List(get(xs, 0) ?: label(0))
     add(views, label(3))
     add(views, get(xs, 9) ?: label(4))
     for v in views {
@@ -306,24 +319,26 @@ fn main() [use] {
 //= lit #3 qr
 
 // [proj-mixed] A result that may be a projection or an owned value the
-// function computes says so, `-> Str in xs | Str`, and a function
-// returning such a call passes it on.
+// function computes says so, `-> Text(xs)`, and a function returning such a
+// call passes it on.
 //--- a_mixed_result_answers_a_computed_owned_value
-fn label(xs: List<Str>, i: Int) [] -> Str in xs | Str {
+type Text(l) = View (Str in l) | Owned Str
+
+fn label(xs: List<Str>, i: Int) [] -> Text(xs) {
     if i < size(xs) {
-        return get(xs, i) ?: unreachable!()
+        return View(get(xs, i) ?: unreachable!())
     }
-    return to_str(i)
+    return Owned to_str(i)
 }
 
-fn relabel(xs: List<Str>, i: Int) [] -> Str in xs | Str {
+fn relabel(xs: List<Str>, i: Int) [] -> Text(xs) {
     return label(xs, i + 1)
 }
 
-fn show(v: Str in ?root | Str) [Console] -> None {
+fn show(v: Text(?root)) [Console] -> None {
     when v {
-        is Str in _ { println("<${v}>") }
-        is Str { println("(${v})") }
+        is View { println("<${v}>") }
+        is Owned { println("(${v})") }
     }
 }
 
@@ -355,17 +370,18 @@ fn main() [use] {
 // [proj-type] [proj-mixed] A union's projection arm given a named owned
 // value borrows it.
 //--- a_union_slot_holds_a_named_owned_value
-struct Tagged(r) { v: Str in r | Int }
+type Arm(l) = Seen (Str in l) | Count Int
+struct Tagged(r) { v: Arm(r) }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
 fn tell(x: Tagged(?r)) [Console] -> None {
-    if x.v is Int {
-        println("int ${x.v}")
-    } else {
-        println("str ${x.v}")
+    let v = x.v
+    when v {
+        is Count { println("int ${v}") }
+        is Seen { println("str ${v}") }
     }
 }
 
@@ -373,9 +389,9 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let l1 = label(1)
-    let t = Tagged { v: l1 }
-    let u = Tagged { v: get(xs, 0) ?: unreachable!() }
-    let w = Tagged { v: 3 }
+    let t = Tagged { v: Seen l1 }
+    let u = Tagged { v: Seen(get(xs, 0) ?: unreachable!()) }
+    let w = Tagged { v: Count 3 }
     tell(t)
     tell(u)
     tell(w)
@@ -507,22 +523,26 @@ fn main() [use] {
 // named owned values, borrows, `None` and scalars, read by narrowing, by
 // `?:`, by `when` and passed on.
 //--- optional_and_union_slots_are_read_every_way
-struct Tagged(r) { v: Str in r | Int }
+type Arm(l) = Seen (Str in l) | Count Int
+struct Tagged(r) { v: Arm(r) }
 struct Maybe(a) { v: (Str in a)? }
 
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn show(v: Str in ?root | Int) [Console] -> None {
-    if v is Str { println("show ${v}") } else { println("show int ${v}") }
+fn show(v: Arm(?root)) [Console] -> None {
+    when v {
+        is Seen { println("show ${v}") }
+        is Count { println("show int ${v}") }
+    }
 }
 
 fn head_of(xs: List<Str>) -> Maybe(xs) {
     return Maybe { v: get(xs, 0) }
 }
 
-fn retag(v: Str in ?root | Int) [Console] -> None {
+fn retag(v: Arm(?root)) [Console] -> None {
     let r = Tagged { v: v }
     show(r.v)
 }
@@ -536,12 +556,12 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
     let l1 = label(1)
-    let t = Tagged { v: l1 }
-    let u = Tagged { v: get(xs, 0) ?: unreachable!() }
+    let t = Tagged { v: Seen l1 }
+    let u = Tagged { v: Seen(get(xs, 0) ?: unreachable!()) }
     show(t.v)
     show(u.v)
     retag(t.v)
-    retag(7)
+    retag(Count 7)
     let l2 = label(2)
     let m = Maybe { v: l2 }
     let n = Maybe { v: None }
@@ -551,8 +571,8 @@ fn main() [use] {
     tell(o)
     let k = t.v
     when k {
-        is Str { println("k ${k}") }
-        is Int { println("k int ${k}") }
+        is Seen { println("k ${k}") }
+        is Count { println("k int ${k}") }
     }
 }
 //= stdout
@@ -568,10 +588,9 @@ fn main() [use] {
 //= a
 //= k #1
 
-// [proj-type] [proj-mixed] A named owned optional and a named owned union
-// stored whole into optional and union projection fields borrow them.
+// [proj-type] [proj-mixed] A named owned optional stored whole into an
+// optional projection field borrows it.
 //--- named_optionals_and_unions_fill_projection_fields_whole
-struct Tagged(r) { v: Str in r | Int }
 struct Maybe(a) { v: (Str in a)? }
 
 fn label(n: Int) [] -> Str {
@@ -581,15 +600,6 @@ fn label(n: Int) [] -> Str {
 fn find(n: Int) [] -> Str? {
     if n > 1 { return "f${n}" }
     return None
-}
-
-fn either(n: Int) [] -> Str | Int {
-    if n > 1 { return "e${n}" }
-    return n
-}
-
-fn tell(x: Tagged(?r)) [Console] -> None {
-    if x.v is Int { println("int ${x.v}") } else { println("str ${x.v}") }
 }
 
 fn main() [use] {
@@ -603,31 +613,18 @@ fn main() [use] {
     println(a.v ?: "none")
     println(b.v ?: "none")
     println(c.v ?: "none")
-    let l1 = label(1)
-    let e2 = either(2)
-    let e0 = either(0)
-    let t = Tagged { v: l1 }
-    let u = Tagged { v: e2 }
-    let w = Tagged { v: e0 }
-    tell(t)
-    tell(u)
-    tell(w)
 }
-
-type StrOrInt = Str | Int
 //= stdout
 //= f2
 //= none
 //= #3
-//= str #1
-//= str e2
-//= int 0
 
 // [proj-mixed] [rs-proj-mixed] A mixed field is read through its arms, a
 // named optional is lent into a field of borrowed arms, and a join whose
 // arms come in the other order is rewrapped into a mixed parameter.
 //--- a_mixed_field_and_a_lent_optional
-struct Holder(r) { elem: Str in r | Str }
+type Text(l) = View (Str in l) | Owned Str
+struct Holder(r) { elem: Text(r) }
 struct Maybe(a) { v: (Str in a)? }
 
 fn label(n: Int) [] -> Str {
@@ -639,22 +636,25 @@ fn find(n: Int) [] -> Str? {
     return None
 }
 
-fn say(v: Str in ?root | Str) [Console] -> None {
-    if v is Str in _ { println("view ${v}") } else { println("own ${v}") }
+fn say(v: Text(?root)) [Console] -> None {
+    when v {
+        is View { println("view ${v}") }
+        is Owned { println("own ${v}") }
+    }
 }
 
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let h = Holder { elem: label(2) }
-    let g = Holder { elem: get(xs, 1) ?: unreachable!() }
-    if h.elem is Str { println("own ${h.elem}") }
-    if g.elem is Str in _ { println("view ${g.elem}") }
+    let h = Holder { elem: Owned label(2) }
+    let g = Holder { elem: View(get(xs, 1) ?: unreachable!()) }
+    say(h.elem)
+    say(g.elem)
     let f = find(3)
     let m = Maybe { v: f }
     println(m.v ?: "none")
     let c = size(xs) > 1
-    let joined = if c { label(4) } else { get(xs, 0) ?: unreachable!() }
+    let joined: Text(xs) = if c { Owned label(4) } else { View(get(xs, 0) ?: unreachable!()) }
     say(joined)
 }
 //= stdout
@@ -662,51 +662,6 @@ fn main() [use] {
 //= view b
 //= f3
 //= own #4
-
-//--- a_named_value_is_lent_into_a_list_of_union_projections
-// [rs-proj-named] A named value stored in a list of union projections is a
-// root of it: the arm borrows the name (a string as a `&str`), never a copy.
-struct Num { n: Int }
-
-fn show(r: Str | Int) [Console] -> None {
-    if r is Int { println("int ${r}") } else { println("str ${r}") }
-}
-
-fn tell(r: Num | Int) [Console] -> None {
-    if r is Int { println("int ${r}") } else { println("num ${r.n}") }
-}
-
-fn main() [use] {
-    use StdConsole()
-    let xs = Mut List("a", "b")
-    let d: Str = "dee"
-    let vs: Mut List<Str in (xs | d) | Int> = Mut List()
-    add(vs, d)
-    add(vs, 3)
-    add(vs, get(xs, 0) ?: unreachable!())
-    for v in vs {
-        show(v)
-    }
-    let ns = Mut List(Num { n: 1 })
-    let e = Num { n: 7 }
-    let ws: Mut List<Num in (ns | e) | Int> = Mut List()
-    add(ws, e)
-    add(ws, get(ns, 0) ?: unreachable!())
-    for w in ws {
-        tell(w)
-    }
-    println(e.n)
-}
-
-type StrOrInt = Str | Int
-type NumOrInt = Num | Int
-//= stdout
-//= str dee
-//= int 3
-//= str a
-//= num 7
-//= num 1
-//= 7
 
 //--- a_concrete_list_of_projections_given_a_list_of_borrows
 // [rs-slot-root] A list `filter` answered over a read-only list is a list

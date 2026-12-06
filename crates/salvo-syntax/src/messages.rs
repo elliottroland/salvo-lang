@@ -5226,9 +5226,10 @@ messages! {
         "the root `{name}` comes after a fn slot: a struct's roots come first in its parentheses \
          (`struct Lookup<K, V>(m, ?hash: (K) -> Long)`), so a use names them first"
     );
-    /// A root declared by something other than a struct.
+    /// A root declared by something other than a struct or a named union.
     proj_root_slot_not_a_struct = "proj-root-slot:not-a-struct" (name: &dyn std::fmt::Display) => format!(
-        "`{name}` declares a root, which only a struct has (`struct Pair<T, U>(a, b)`): a type or \
+        "`{name}` declares a root, which only a struct (`struct Pair<T, U>(a, b)`) or a named union \
+         (`type Text(l) = View (Str in l) | Owned Str`) has: another type or a \
          qualifier's parentheses hold fn slots (`?name: (T) -> R`) and value slots (`name: T`)"
     );
     /// A use naming the wrong number of roots.
@@ -5663,6 +5664,17 @@ messages! {
     union_set_claim_only = "union-set:claim-only" (set: &str, first: &str, second: &str) => format!(
         "the arms `{first}` and `{second}` of `{set}` differ only by a claim, so a value could not tell them apart: declare a union with a tag on each (`type Text = Full {first} | Plain {second}`) and write its name"
     );
+    /// [union-set] A written set with two arms of one type told apart only by a
+    /// dependent claim (`Idx(a.str) Int | Idx(b.str) Int`).
+    union_set_dependent_claims = "union-set:dependent-claims" (set: &str, first: &str, second: &str) => format!(
+        "the arms `{first}` and `{second}` of `{set}` differ only by what their claims are about, so a value could not tell them apart: \
+         declare a union with a tag on each (`type Which = ByA Int | ByB Int`) and write the claims under the tags (`ByA {first} | ByB {second}`)"
+    );
+    /// [union-set] [union-root] A written set with an arm told apart by a projection.
+    union_set_projection_arm = "union-set:projection-arm" (set: &str, arm: &str) => format!(
+        "the arm `{arm}` of `{set}` is a projection, and an arm told apart by where it lives needs a tag: declare a union \
+         generic over the root (`type Text(l) = View (Str in l) | Owned Str`) and write its name with the root (`Text(xs)`)"
+    );
     /// [union-set] A written set that several declared unions in scope hold.
     union_set_ambiguous = "union-set:ambiguous" (set: &str, unions: &str, example: &str) => format!(
         "`{set}` is held by several unions in scope ({unions}): qualify one arm with its union ({example})"
@@ -5719,11 +5731,9 @@ messages! {
         "`{tag} ..` leaves the other arguments of `{union}` open and nothing here says which type is expected: \
          write the type (`let r: {union}<..> = {tag} ..`)"
     );
-    /// [union-tag-payload] A tag over a `Mut`, borrowed or linear payload.
-    union_tag_payload_not_yet = "union-tag-payload:not-yet" (tag: &str, what: &str) => format!(
-        "`{tag}` cannot tag {what} yet: a tag's payload cannot carry a borrow, `once`, an \
-         effect, a claim about a place or a linear value, nor `Mut` below its top (`Good Mut List<Int>` is \
-         accepted, `Good List<Mut P>` is not)"
+    /// [union-tag-payload] A tag over a payload with a `Mut` below its top.
+    union_tag_payload_mut_below_top = "union-tag-payload:mut-below-top" (tag: &str, what: &str) => format!(
+        "`{tag}` cannot tag {what} below the payload's top yet: `Good Mut List<Int>` is accepted, `Good List<Mut P>` is not"
     );
     /// [union-tag-payload] `Good (Int?) | None`: an optional whose one value arm is a
     /// tag over an optional payload.

@@ -1,9 +1,6 @@
 //! [tag-claims] The linear and written-type readers see through tags, as the
-//! checker's do. A tag over a linear, `Mut` or borrowed payload is
-//! `union-tag-payload:not-yet`, so no program shows these yet: they are asserted on
-//! the types and the written types a program would give them. Package 6b-4,
-//! which removes the refusal, turns each into a check-data case in
-//! `tests/check/tags/`.
+//! checker's do: asserted here on the types and written types a program gives
+//! them. The programs themselves are check data (`tests/check/tags/borrows.sv`).
 
 use std::collections::HashSet;
 

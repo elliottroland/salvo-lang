@@ -307,7 +307,10 @@ fn named(e: Left Int | Right Str) -> Int { return 2 }    // `Either<Int, Str>`
 
 A written set keeps the structural union it always was, with no ceiling, when it has an arm the model does not
 carry yet: a `None` arm (`Int?`), a claim arm without a tag (`NonEmpty Str | Int`), a literal,
-a projection, or a provenance qualifier (`Ok`, `Err`, `Thrown`). A set of `Mut` arms is a `Mut` on a set
+or a provenance qualifier (`Ok`, `Err`, `Thrown`). A written set with a projection arm (`Str in xs | Str`)
+is an error (`union-set:projection-arm`), and so is one whose arms are one type told apart only by what
+their claims are about (`Idx(a) Int | Idx(b) Int`, `union-set:dependent-claims`): each asks for a declared
+union with tags (see [Unions over a root](#unions-over-a-root)). A set of `Mut` arms is a `Mut` on a set
 (see [Claims on a union and on its arms](#claims-on-a-union-and-on-its-arms)).
 
 A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
@@ -1206,6 +1209,49 @@ Mut B` both in scope:
 - `Mut A | Mut B` alone is held by both unions and is ambiguous: qualify one arm;
 - `MAB.Mut A` is not a spelling: the qualifier names a tag, and `Mut` is none.
 
+### Unions over a root
+
+An arm that is a projection, a view into a value the function does not own, needs a tag, and a union
+that has one is **generic over the root** it views, as a struct with a projection field is. It is
+declared with its roots in parentheses and named with the places it views:
+
+```salvo
+type Text(l) = View (Str in l) | Owned Str
+
+fn label(xs: List<Str>, i: Int) -> Text(xs) {
+    let v = get(xs, i)
+    if v is None {
+        return Owned "#${i}"
+    }
+    return View v
+}
+
+fn show(t: Text(?l)) -> Str {      // a slot: any root
+    return when t {
+        is View { "view ${t}" }
+        is Owned { t }
+    }
+}
+```
+
+A value of `Text(xs)` is tied to `xs` as a projection is: a change to `xs` poisons its `View` arm (a
+value a test shows to hold its `Owned` arm stays readable), it cannot leave the call that owns `xs`, and
+a `View` of another root does not fit. A union may view several roots,
+`type Two(a, b) = A (Str in a) | B (Str in b) | Neither Int`, and take type parameters as well,
+`type Either<T>(l) = In (T in l) | Out T`. In Rust terms `Text(xs)` is a `Cow<'xs, str>`.
+
+Arms told apart by what a claim is about need tags in the same way: with `type Which = ByA Int | ByB Int`,
+`ByA Idx(a) Int | ByB Idx(b) Int` is a subset of `Which` whose arms say which list each index is in range
+for, and the claims drop when their list changes, as they do untagged.
+
+A tag over a borrow, a linear value, a `once` function or an effect is read as the payload would be: a
+`Good h` of a linear `h` is owed, and a `once` payload is spent by a call. A variable that holds one tag
+on every path keeps a claim of the payload only where every path keeps it (after `let g = a` and
+`if c { g = b }`, with `a: Good NonEmpty List<Int>` and `b: Good List<Int>`, `g` is a
+`Good List<Int>`); a value join of the two, `if c { a } else { b }`, is not built yet and is refused. A
+tag over a payload with `Mut` below its top (`Good List<Mut P>`, `Good (Int, Mut List<Int>)`) is refused
+(`union-tag-payload:mut-below-top`).
+
 ### Qualifiers on literals
 
 A literal can carry a qualifier like any other type: `Short "port" | Short "verbose" | "host"`. The
@@ -1297,6 +1343,5 @@ A tag is its payload at run time. `Good Int | Bad Int` is a two-armed union of `
 `Int`, and `Timeout` is an empty struct of that name, written as a value without braces (`Timeout { }` is
 refused). A tag over an optional payload may not stand beside `None` (`Good (Int?) | None`).
 
-Not built yet: a tag whose payload is a borrow, `once` or a linear value, or carries `Mut` below its top
-(`Good List<Mut P>`), is refused, and so is a union
-that would need a tagged arm's payload converted inside it. A union declared with `?` arms, a row parameter or a recursive payload cannot be used yet.
+Not built yet: a tag whose payload carries `Mut` below its top (`Good List<Mut P>`) is refused, and so
+is a union that would need a tagged arm's payload converted inside it. A union declared with `?` arms, a row parameter or a recursive payload cannot be used yet.

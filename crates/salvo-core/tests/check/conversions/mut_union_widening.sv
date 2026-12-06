@@ -79,17 +79,19 @@ fn conversions(v: Mut A | Mut B, w: Mut A | Mut B | Mut C) [] -> None {
 type AnyABC = A | B | C
 
 //--- a_union_of_borrowed_arms
-// `get(xs, 1) ?: label(1)` is a `Str` borrowed from `xs` or an owned one.
+// [union-root] A `Text(xs)` is a `Str` borrowed from `xs` or an owned one.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn takes(v: (Str in xs | Str)?, xs: List<Str>) [] -> Int {
+fn takes(v: Text(?l)?, xs: List<Str>) [] -> Int {
     return 1
 }
 
 fn lends(xs: List<Str>) [] -> Int {
-    let u = get(xs, 1) ?: label(1)
+    let u: Text(xs) = Owned label(1)
     //~ error[type-widen:explicit]
     let _a = takes(u, xs)
     return takes(u ::, xs)

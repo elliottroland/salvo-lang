@@ -61,8 +61,8 @@ fn write_through(v: Good Mut List<Int> | Bad Str) [] -> None {
 struct P canbe Mut { n: Int }
 type Verdict<T> = Good T | Bad Str
 
-//~ error[union-tag-payload:not-yet]
+//~ error[union-tag-payload:mut-below-top]
 fn element(x: Good List<Mut P> | Bad Str) [] -> Int { return 1 }
 
-//~ error[union-tag-payload:not-yet]
+//~ error[union-tag-payload:mut-below-top]
 fn in_a_tuple(x: Good (Int, Mut P) | Bad Str) [] -> Int { return 1 }

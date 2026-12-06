@@ -392,15 +392,8 @@ as a `match` whose every arm is `unreachable!`); the baseline compiler before th
 work does the same, and `Good None | Int` reaches it too. Kotlin runs it. Loud. `if r is Int`
 works on both, which is what `run/tags/payload.sv` uses.
 
-### 0co — Open defects found by N4b (2026-12-06; both predate it)
+### 0co — Open defects found by N4b (2026-12-06; both predate it; the `for` element of tagged values was fixed by N5c2)
 
-- **A `for` over a list of tagged elements types the element as unknown, silently** (owner N5c2, the unbuilt 6b-4 `for`
-  readers). `for v in vs` over `vs: List<Bad (Str | Bool)>` (or `List<Bad Str>`) gives `v` no type and no diagnostic, so
-  `if v is Str { … }` records no test and the IR reads the missing test as decided `true`: **silently wrong** (both
-  branches of `if v is Str … if v is Bool …` run for every element, on both backends). Repro: `type StrOrBool = Str | Bool`,
-  `type Verdict<T> = Bad T | Int`, `fn f(vs: List<Bad (Str | Bool)>) [Console] -> Int { for v in vs { if v is Str {
-  println("str") }; if v is Bool { println("bool") } } return 0 }` called with three `Verdict.Bad` values prints six lines.
-  Until it is built the element should be refused, not unknown.
 - **A kept closure capturing a kept union parameter on Rust** (owner N13a1, Rust union emission): `fn stored(u: A | B | C) -> Int {
   let p = Probe { f: () -> show3(u) } … }` with `struct Probe { f: () -> Int }` emits `let mut u = u.clone(); move || …` over a
   `Union3<&A, &B, &C>`, and rustc refuses (`'1` must outlive `'static`). Loud; Kotlin runs it. A narrowing used to hide it for
@@ -431,8 +424,9 @@ works on both, which is what `run/tags/payload.sv` uses.
   `union-nominal:nested-rewrap` until a conversion builds the nesting in steps (the backends wrap one level from the shapes).
 - **Three readings of "a named union of its own"**: the checker's (`Checker::whole_ceiling`, `plain_union_arm`), `unique_shape.rs`'s
   `Ctx::nominal`/`plain_top` and `comptime.rs`'s `World::is_nominal_body`/`arm_has_claim_below`. Since N5c1 they agree that `Mut` at an
-  arm's top and a claim with no arguments at a tagged arm's top stay in the payload; a projection, a dependent claim or a claim below the
-  top keeps the union structural (N5c2 moves them, together). One AST predicate for all three is still the better fix.
+  arm's top and a claim with no arguments at a tagged arm's top stay in the payload, and since N5c2 a union generic over a root is a type
+  of its own in the checker and `unique_shape` (`comptime.rs` does not read roots yet); a dependent claim or a claim below the top keeps
+  the union structural. One AST predicate for all three is still the better fix.
 - **`Key3?` with `Key3 = Plain | Json` (two unions of the same arms) spells both out as `Num | Txt | None`** (T3, until N7a's
   `Option<Key3>`): a `Key3` passed through it loses which arm it was; reading it back as a `Key3` is refused as ambiguous
   (`union-arm-entry:several`), so no wrong value, but the information is gone.
@@ -452,8 +446,8 @@ works on both, which is what `run/tags/payload.sv` uses.
   Kotlin runs it.
 - **A collapse does not reach into a named union held as an arm** (cut, owner N6b): `s ::= Str` over a `Word | Str` is
   `union-nominal:nested-collapse`; narrow to the named arm and collapse it on its own.
-- **`Mut` below the top of a tag's payload** (`Good List<Mut P>`, `Good (Mut List<Int> | Str)`) stays `union-tag-payload:not-yet` (N5c2):
-  Rust refuses the writes through such an element (`rs-mut-field`), Kotlin would run them.
+- **`Mut` below the top of a tag's payload** (`Good List<Mut P>`, `Good (Mut List<Int> | Str)`) is `union-tag-payload:mut-below-top`
+  (owner N6a2, containers and variance): Rust refuses the writes through such an element (`rs-mut-field`), Kotlin would run them.
 - **A read-only union with a `Mut` arm given to two parameters of one call** (owner N13a2, with the Rust lend of `Mut` payloads):
   `type Slot = Got Mut A | Busy Int`, `fn two(a: Slot, b: Slot)`, `two(s, s)` is accepted by the checker, as a struct with a `Mut`
   field given twice is (`both(t, t)`); Rust refuses it at codegen (`[rs-mut-arg-hoist]`, "cannot lend one place mutably twice"),
@@ -462,6 +456,36 @@ works on both, which is what `run/tags/payload.sv` uses.
   `run/named_unions/mut_union.sv#a_slot_is_passed_twice_to_one_call` is Kotlin only.
 - **`rs-opt-borrow:mut-copy` and `rs-mut-field:copied-binding`** have no union test left: the checker now refuses the shapes they
   guarded (`fate-derived-readonly:shares-fate`). N13a2 decides whether they are still reachable.
+
+### 0cs — Left by N5c2, projection and dependent arms (2026-12-06)
+
+Each is loud: a tagged program refused where its plain twin is accepted, or refused with another id. Every repro declares
+`type Verdict<T> = Good T | Bad T`; the plain twin drops the tags.
+- **A value join of `Good NonEmpty List<Int>` and `Good List<Int>`** (`fn j(c: Bool, a: Good NonEmpty List<Int>, b: Good List<Int>)
+  -> Int { let g = if c { a } else { b }; return 0 }`) is `type-union:tag-payload-conflict`; the plain twin joins to `List<Int>`, and
+  the flow join of an assigned variable already gives `Good List<Int>` (owner N6a1, joins).
+- **`get(xs, i)` with `i: Good (Idx(xs) Int)`** picks the `Int?` overload (`fn k(xs: List<Int>, i: Good (Idx(xs) Int)) -> Int {
+  return get(xs, i) }` is `fn-syntax:return-mismatch`, with a spurious `proj-consume:moved`); untagged, the `Idx` overload answers `Int` (owner N6c, overload ranking
+  through a tag's payload claims).
+- **`is Disjoint(a)` on a tagged value, and `to_set` over tagged `Mut` elements,** add `implicit-resolve:no-fit` beside what the plain
+  twin reports (left loud by UNION_TAGS 6b-3; owner N6c).
+- **A written set of tags over `Mut` or linear payloads that no union holds** (`fn f(xs: Mut List<Good Str | Bad Int>)` beside
+  `Verdict<T>`, whose arms take one `T`) is `union-set:cannot-infer` where the plain set is `union-set:none` (owner N6c, generic sets).
+- **A tagged borrow of a local returned** (UNION_TAGS 6b-3 probe t7, `return Good(get(xs, 0) ?: unreachable!())` of a local `xs`
+  from a fn whose result names a parameter's slot) is `fn-syntax:return-mismatch` and `proj-infer:local-borrow` where the plain twin
+  is `proj-consume:moved`.
+- **`is Bad Str` on a `Bad (Str | Bool)`** (a tag test followed by a payload test) is `is-union:no-arm-matches`; `is Str` reaches
+  through the tag, owned or borrowed (owner N7b, with the reach-through of `is`).
+- **A union over a root has no `eq`**: `a == b` over two `Text(xs)` is `call-resolve:no-overload`, as for any named union without
+  `by auto`, where the inferred mixed value (`Str in xs | Str`) compares as the value it holds (owner N9d, with `by auto` on tagged
+  unions, 0cq).
+- **A lambda capturing a projection escapes its root** (predates N5c2, plain and tagged alike): `struct Probe { f: () -> Int }`,
+  `fn captured() -> Probe { let local = List("q"); let t = get(local, 0) ?: unreachable!(); return Probe { f: () -> size(t) } }` is
+  accepted; rustc refuses it (E0515, E0597) and Kotlin runs it. The checker should refuse it as `proj-infer:local-borrow` (owner: the
+  projections lane, unscheduled).
+- **deduce.rs's `names_rooted_union` matches a union over a root by bare name** across every module (the checker's resolves the
+  reference): a same-named root-generic union in another module would make a struct field a borrow for the deductions only. Fold it
+  into the one AST predicate of 0cp's "three readings".
 
 ### 0cq — Open defect: `by auto` on a union with declared tags (found by N5b, 2026-12-06)
 

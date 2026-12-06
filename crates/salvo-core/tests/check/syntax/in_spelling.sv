@@ -12,11 +12,14 @@ fn either(a: List<Str>, b: List<Str>, left: Bool) -> (Str in (a | b))? => a, b {
     return get(b, 0)
 }
 
-fn owned_or_in(xs: List<Str>, keep: Bool) -> Str in xs | Str => xs {
+// [union-root] A projection arm is written under its tag.
+type Text(l) = View (Str in l) | Owned Str
+
+fn owned_or_in(xs: List<Str>, keep: Bool) -> Text(xs) => xs {
     if keep {
-        return get(xs, 0) ?: "none"
+        return View(get(xs, 0) ?: "none")
     }
-    return "owned"
+    return Owned "owned"
 }
 
 fn spellings(squad: Mut List<Mut Player>, xs: List<Str>, ys: List<Str>) -> None => squad: Mut {
@@ -32,22 +35,19 @@ fn spellings(squad: Mut List<Mut Player>, xs: List<Str>, ys: List<Str>) -> None 
     //~ type[(Str in (xs | ys))?]
     type?(_e)
     let _o = owned_or_in(xs, true)
-    //~ type[Str in xs | Str]
+    //~ type[Text(xs)]
     type?(_o)
 }
 
 //--- is_tests_name_roots_exactly
 // [proj-mixed] `is Str in xs` names the arm's roots exactly; `is Str in _`
 // is the projection arm in any root; a test naming no `in` is the owned arm.
-fn owned_or_in(xs: List<Str>, keep: Bool) -> Str in xs | Str => xs {
-    if keep {
-        return get(xs, 0) ?: "none"
-    }
+fn label() -> Str {
     return "owned"
 }
 
 fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
-    let v = owned_or_in(xs, true)
+    let v = get(xs, 0) ?: label()
     let n = 0
     if v is Str in xs {
         n++
@@ -116,22 +116,19 @@ fn either(a: List<Str>, b: List<Str>) -> (Str in (a, b))? => a, b {
 // [proj-mixed] After the roots only a binding may follow; `in None` is no
 // projection, as in a type; `in const` is the constant root; a slot names no
 // local; a chain is compared link by link, so it is not a one-of link.
-fn owned_or_in(xs: List<Str>, keep: Bool) -> Str in xs | Str => xs {
-    if keep {
-        return get(xs, 0) ?: "none"
-    }
+fn label() -> Str {
     return "owned"
 }
 
-fn either(a: List<Str>, b: List<Str>, left: Bool) -> Str in (a | b) | Int => a, b {
+fn either(a: List<Str>, b: List<Str>, left: Bool) -> (Str in (a | b))? => a, b {
     if left {
-        return get(a, 0) ?: 0
+        return get(a, 0)
     }
-    return get(b, 0) ?: 1
+    return get(b, 0)
 }
 
 fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
-    let v = owned_or_in(xs, true)
+    let v = get(xs, 0) ?: label()
     let n = 0
     if v is Str in xs s {
         //~ type[Str in xs]
@@ -147,14 +144,13 @@ fn tests(xs: List<Str>, ys: List<Str>) -> Int => xs, ys {
     if v is Str in ?r {
         n++
     }
-    let k = substr("hey", 0, 1) ?: ""
-    let u: Str in const | Int = k
+    let u = substr("hey", 0, 1) ?: 7
     if u is Str in const {
         //~ type[Str in const]
         type?(u)
         n++
     }
-    let e = either(xs, ys, true)
+    let e = either(xs, ys, true) ?: 0
     //~ error[is-union:no-arm-matches]
     if e is Str in xs & ys {
         n++

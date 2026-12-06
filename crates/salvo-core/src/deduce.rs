@@ -178,7 +178,7 @@ pub(crate) fn infer<'p>(
             let names: HashSet<String> = sd
                 .fields
                 .iter()
-                .filter(|f| f.ty.as_ref().is_some_and(type_has_proj))
+                .filter(|f| f.ty.as_ref().is_some_and(|t| type_has_proj(t) || names_rooted_union(t, &symbols.type_aliases)))
                 .map(|f| f.name.name.clone())
                 .collect();
             (!names.is_empty()).then(|| (k.to_string(), names))
@@ -245,6 +245,7 @@ pub(crate) fn infer<'p>(
             over_plans,
             over_fn_arity,
             &checked.converts,
+            &checked.lent_tags,
             decls,
         );
         let contract = &states[&f.key];
@@ -291,6 +292,7 @@ pub(crate) fn infer<'p>(
                     over_plans,
                     over_fn_arity,
                     &checked.converts,
+                    &checked.lent_tags,
                     decls,
                 );
                 validate_contract(file_idx, m, &contract, &inferred, &mut by_file.entry(file_idx).or_default()[2]);
@@ -632,6 +634,7 @@ fn infer_body<'a, 'p>(
     over_plans: &'a crate::check::KeyMap<crate::check::OverPlan>,
     over_fn_arity: &'a crate::check::KeyMap<u8>,
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
+    lent_tags: &'a crate::check::KeyMap<()>,
     decls: &'a crate::decl_id::DeclIndex,
 ) -> Vec<ParamDeduction> {
     let mut walk = Walk {
@@ -654,6 +657,7 @@ fn infer_body<'a, 'p>(
         over_plans,
         over_fn_arity,
         converts,
+        lent_tags,
     };
     walk.block(body);
     walk.params
@@ -796,6 +800,8 @@ struct Walk<'a, 'p> {
     /// [proj-mixed] The checker's conversions: a named value lent to a
     /// projection slot a callee stores is kept, not moved.
     converts: &'a crate::check::KeyMap<crate::check::Convert>,
+    /// [union-root] The checker's `lent_tags`.
+    lent_tags: &'a crate::check::KeyMap<()>,
 }
 
 /// The parameter an argument passes *itself* (spreads forward the value
@@ -1316,6 +1322,8 @@ impl<'p> Walk<'_, 'p> {
             Expr::Retype { subject, .. } => self.expr(subject),
             // [union-tag-apply] The payload is stored in the tagged value,
             // as a call argument is moved into the call.
+            // [union-root] Unless the tag holds it borrowed (`View s`).
+            Expr::Tag { payload, .. } if self.lent_tags.contains_key(&self.key(payload.span())) => self.expr(payload),
             Expr::Tag { payload, .. } => self.moving_expr(payload),
             // [throw-try] The delimiter's body is ordinary code: the calls in it
             // contribute to the enclosing fn's inferred contract. A throw
@@ -1620,6 +1628,22 @@ fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
     let mut out = Vec::new();
     walk(ty, &mut out);
     out
+}
+
+/// [union-root] Whether a written type names a union generic over a root,
+/// with the root written (`Text(r)`): its arms project, as a written `in` does.
+fn names_rooted_union(ty: &Type, aliases: &HashMap<&str, &salvo_syntax::ast::TypeDecl>) -> bool {
+    struct Find<'a, 'b>(&'a HashMap<&'b str, &'b salvo_syntax::ast::TypeDecl>, bool);
+    impl salvo_syntax::visit::Visitor for Find<'_, '_> {
+        fn visit_type_ref(&mut self, r: &salvo_syntax::ast::TypeRef) {
+            if !r.value_args.is_empty() && self.0.values().any(|t| t.name.name == r.name.name && t.fn_slots.iter().any(|s| matches!(s, salvo_syntax::ast::SlotDecl::Root(_)))) {
+                self.1 = true;
+            }
+        }
+    }
+    let mut f = Find(aliases, false);
+    salvo_syntax::visit::walk_type(&mut f, ty);
+    f.1
 }
 
 fn type_has_proj(ty: &Type) -> bool {

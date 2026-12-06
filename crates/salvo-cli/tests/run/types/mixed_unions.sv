@@ -52,8 +52,7 @@ fn main() [use] {
     let w = get(xs, 5) ?: label(3)
     println(same(u, w))
     println(eq(u, w))
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 1) ?: unreachable!())
+    let ms = Mut List(get(xs, 1) ?: label(0))
     println(contains(ms, w))
     println(eq(u, label(3)))
     println(u == w)
@@ -129,8 +128,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 0) ?: unreachable!())
+    let ms = Mut List(get(xs, 0) ?: label(0))
     add(ms, label(3))
     let u = get(xs, 5) ?: label(3)
     println(contains(ms, u))
@@ -171,8 +169,7 @@ fn main() [use] {
     let w = get(xs, 9) ?: label(2)
     show(u, to_str = (x) -> "${x}")
     show(w, to_str = (x) -> "${x}")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, u)
+    let ms = Mut List(u)
     add(ms, w)
     show_all(ms, to_str = (x) -> "${x}")
     println(count_all(ms))
@@ -185,7 +182,7 @@ fn main() [use] {
 //= 2
 
 //--- a_place_in_a_list_of_mixed_values_is_the_element
-// [rs-place] `second`'s place of an element of `List<Str in xs | Str>`
+// [rs-place] `second`'s place of an element of a list of mixed values
 // is a path into the list (`Owned`), read as the union it holds.
 fn label(n: Int) [] -> Str {
     return "#${n}"
@@ -198,16 +195,14 @@ fn second<T>(xs: List<T>) -> (T in xs)? => xs {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, label(3))
+    let ms = Mut List(get(xs, 7) ?: label(3))
     add(ms, get(xs, 1) ?: unreachable!())
     let s = second(ms) ?: label(7)
     println("${s}")
     add(ms, label(4))
     let t = second(ms)
     if t is None { println("none") } else { println("${t}") }
-    let one: Mut List<Str in xs | Str> = Mut List()
-    add(one, label(1))
+    let one = Mut List(get(xs, 9) ?: label(1))
     println("${second(one) ?: label(9)}")
 }
 //= stdout
@@ -239,8 +234,7 @@ fn main() [use] {
     let w = get(squad, 7) ?: mk(2)
     println(same(u, w))
     println(eq(u, w))
-    let ms: Mut List<P in squad | P> = Mut List()
-    add(ms, u)
+    let ms = Mut List(u)
     add(ms, mk(5))
     println(contains(ms, mk(5)))
     println(contains(ms, mk(6)))
@@ -256,18 +250,17 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn pick(xs: List<Str>, i: Int) -> Str in xs | Str | None => xs {
-    if i > 5 { return None }
-    return get(xs, i) ?: label(i)
-}
-
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let o = pick(xs, 0)
-    println(eq(o, pick(xs, 9)))
-    println(eq(o, pick(xs, 0)))
-    println(eq(pick(xs, 4), pick(xs, 4)))
+    let c = size(xs) > 5
+    let o = if c { None } else { get(xs, 0) ?: label(0) }
+    let none = if !c { None } else { get(xs, 0) ?: label(9) }
+    let owned = if c { None } else { get(xs, 4) ?: label(4) }
+    let again = if c { None } else { get(xs, 4) ?: label(4) }
+    println(eq(o, none))
+    println(eq(o, o))
+    println(eq(owned, again))
 }
 //= stdout
 //= false

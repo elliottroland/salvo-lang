@@ -27,8 +27,11 @@ fn main() [use] {
 }
 
 //--- a_list_of_mixed_values_is_a_list_of_unions
-// [proj-mixed] A list of projections given computed values is written
-// mixed, `List<Str in xs | Str>`: a `Vec` of the union.
+// [proj-mixed] [union-root] A list of projections given computed values is
+// written over a union generic over the root, `List<Text(xs)>`: a `Vec` of
+// the union.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -36,13 +39,13 @@ fn label(n: Int) -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a")
-    let views: Mut List<Str in xs | Str> = Mut List()
+    let views: Mut List<Text(xs)> = Mut List()
     //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U2(crate::label(1i32)));
-    add(views, label(1))
+    add(views, Owned label(1))
     //~ emits: crate::std_core_list::add_platform_(&mut views, crate::unions::Union2::U1({
-    add(views, get(xs, 0) ?: unreachable!())
+    add(views, View(get(xs, 0) ?: unreachable!()))
     for v in views {
-        if v is Str { println(v) }
+        if v is Owned { println(v) }
     }
 }
 
@@ -75,10 +78,12 @@ fn main() [use] {
 }
 
 //--- a_mixed_field_is_a_union
-// [proj-mixed] A struct field typed `Str in _ | Str` is the union of a
+// [proj-mixed] [union-root] A struct field typed `Text(r)` is the union of a
 // borrow and an owned value.
+type Text(l) = View (Str in l) | Owned Str
+
 //~ emits: pub elem: crate::unions::Union2<&'s_ str, String>,
-struct Holder(r) { elem: Str in r | Str }
+struct Holder(r) { elem: Text(r) }
 
 fn label(n: Int) -> Str {
     return "#${n}"
@@ -88,22 +93,24 @@ fn main() [use] {
     use StdConsole()
     let xs = List("a")
     //~ emits: crate::Holder { elem: crate::unions::Union2::U2(crate::label(2i32)) }
-    let h = Holder { elem: label(2) }
-    let g = Holder { elem: get(xs, 0) ?: unreachable!() }
-    if h.elem is Str { println(h.elem) }
-    if g.elem is Str in _ { println(g.elem) }
+    let h = Holder { elem: Owned label(2) }
+    let g = Holder { elem: View(get(xs, 0) ?: unreachable!()) }
+    if h.elem is Owned { println(h.elem) }
+    if g.elem is View { println(g.elem) }
 }
 
 //--- a_computed_owned_result_is_a_mixed_union
 // [proj-mixed] A fn whose read-only projection result may be an owned value
-// it computes says so, `-> Str in xs | Str`: it answers the union.
+// it computes says so, `-> Text(xs)`: it answers the union.
+type Text(l) = View (Str in l) | Owned Str
+
 //~ emits: pub fn label(xs: &Vec<String>, mut i: i32) -> crate::unions::Union2<&str, String> {
 //~ emits: return crate::unions::Union2::U2(format!("{}", i));
-fn label(xs: List<Str>, i: Int) -> Str in xs | Str {
+fn label(xs: List<Str>, i: Int) -> Text(xs) {
     if i < size(xs) {
-        return get(xs, i) ?: unreachable!()
+        return View(get(xs, i) ?: unreachable!())
     }
-    return to_str(i)
+    return Owned to_str(i)
 }
 
 fn main() [use] {
@@ -111,8 +118,8 @@ fn main() [use] {
     let xs = List("a")
     let r = label(xs, 3)
     when r {
-        is Str { println(r) }
-        is Str in _ { println(r) }
+        is Owned { println(r) }
+        is View { println(r) }
     }
 }
 

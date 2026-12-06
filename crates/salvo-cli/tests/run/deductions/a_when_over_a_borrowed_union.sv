@@ -217,9 +217,10 @@ fn main() [use] {
 //= -1 none nd absent
 
 //--- a_borrow_of_a_union_is_a_union_of_borrows
-// `(A | B | C) in _ <: (A in _) | (B in _) | (C in _)`, a borrowed union
-// narrowed by a guard passes on to a narrower `proj` union, Copy-scalar arms
-// read as values, and a kept `(A?) in _` parameter takes `?.`.
+// A borrowed union is a borrow of whichever arm it holds: matched, each arm
+// reads as a borrow; narrowed by a guard it passes on to a narrower `proj`
+// union, Copy-scalar arms read as values, and a kept `(A?) in _` parameter
+// takes `?.`.
 struct A { x: Int }
 struct B { s: Str }
 struct C {}
@@ -227,7 +228,7 @@ type ABC = A | B | C
 
 fn takes_int(n: Int) [] -> Int { return n + 1 }
 
-fn spread(v: (A in ?root) | (B in ?root) | (C in ?root)) [] -> Str {
+fn spread(v: ABC in ?root) [] -> Str {
     return when v {
         is A { "A${v.x}" }
         is B { v.s }
@@ -259,7 +260,7 @@ fn main() [use] {
     let l = List<ABC>(A { x: 1 }, B { s: "bee" }, C {})
     for v in l {
         println(spread(v))
-        let w: (A in v) | (B in v) | (C in v) = v
+        let w: ABC in v = v
         println(spread(w))
         println(narrowed_on(v))
     }

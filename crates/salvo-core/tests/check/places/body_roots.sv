@@ -53,7 +53,7 @@ fn replied() [spawn] -> Int {
 
 // A type test asks about a type, not a place: it names no roots.
 fn tested(xs: List<Str>) -> Int => xs {
-    let o: Str in xs | Int = get(xs, 0) ?: 0
+    let o = get(xs, 0) ?: 0
     if o is Str in _ {
         return size(o)
     }

@@ -1707,7 +1707,6 @@ impl<'s> Parser<'s> {
         let (generics, generic_canbe, generic_not_canbe, mut fn_slots) = self.parse_generics_slots();
         let row = self.row_param.take();
         let (block_slots, value_slots) = self.parse_slot_block();
-        let block_slots = self.refuse_roots(block_slots);
         fn_slots.extend(block_slots);
         for v in &value_slots {
             // [qual-depend] Value slots belong to qualifiers alone: a type's
@@ -1732,6 +1731,12 @@ impl<'s> Parser<'s> {
         } else {
             None
         };
+        // [union-root] A root belongs to a struct or to a named union: `type
+        // Text(l) = View (Str in l) | Owned Str`. Any other type declaration's
+        // bare slot name is refused and dropped.
+        if !TypeDecl::alias_is_union(alias.as_ref()) {
+            fn_slots = self.refuse_roots(fn_slots);
+        }
         // [group-obligation] [obligation-by] The clause closes a type
         // declaration (comptime round 2, R-1): `type Source = A | B : ToStr<self>
         // by auto`, `intrinsic type List<T> canbe Mut : Hashed<self>`. Last,
@@ -2189,8 +2194,9 @@ impl<'s> Parser<'s> {
         (slots, values)
     }
 
-    /// [proj-root-slot] Roots belong to a struct alone: a type or
-    /// qualifier declaration's bare slot name is refused and dropped.
+    /// [proj-root-slot] [union-root] Roots belong to a struct or a named union:
+    /// another type or a qualifier declaration's bare slot name is refused and
+    /// dropped.
     fn refuse_roots(&mut self, slots: Vec<SlotDecl>) -> Vec<SlotDecl> {
         let mut kept = Vec::with_capacity(slots.len());
         for s in slots {

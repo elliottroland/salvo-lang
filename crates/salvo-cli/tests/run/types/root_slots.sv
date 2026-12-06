@@ -32,8 +32,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 0) ?: unreachable!())
+    let ms = Mut List(get(xs, 0) ?: label(0))
     add(ms, label(3))
     let first = remove_first(ms)
     when first {
@@ -57,8 +56,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 0) ?: unreachable!())
+    let ms = Mut List(get(xs, 0) ?: label(0))
     add(ms, label(3))
     let both = map(ms, (v) -> v)
     for v in both {
@@ -70,7 +68,7 @@ fn main() [use] {
 //= own #3
 
 //--- a_copy_of_a_mixed_value_is_one_owned_value
-// [proj-mixed] Each arm of `Str in xs | Str` copies into the one `Str`.
+// [proj-mixed] Each arm of a mixed value copies into the one `Str`.
 fn show(xs: List<Str>, w: Str, i: Int) [Console] -> None {
     let m = get(xs, i) ?: w
     let c: Str = copy(m)

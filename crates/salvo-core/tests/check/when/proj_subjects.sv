@@ -157,8 +157,8 @@ fn walk() [] -> Int {
 type AOrB = A | B
 
 //--- a_borrow_of_a_union_is_a_union_of_borrows
-// `(A | B) in _ <: (A in _) | (B in _)`: a borrow of a union is a borrow of
-// whichever arm it holds.
+// A borrow of a union is a borrow of whichever arm it holds; a union of
+// borrowed arms is written with tags [union-root].
 struct A {}
 struct B {}
 
@@ -169,15 +169,9 @@ fn whole(v: (A | B) in ?root) [] -> Int {
     }
 }
 
+//~ error[union-set:projection-arm]
 fn arms(v: (A in ?root) | (B in ?root)) [] -> Int {
-    return when v {
-        is A { 0 }
-        is B { 1 }
-    }
-}
-
-fn forward(v: (A | B) in ?root) [] -> Int {
-    return arms(v)
+    return 0
 }
 
 type AOrB = A | B

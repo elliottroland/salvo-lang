@@ -1189,8 +1189,7 @@ fn main() [use] {
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
     println(eq(u, w))
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 0) ?: unreachable!())
+    let ms = Mut List(get(xs, 0) ?: label(0))
     add(ms, label(3))
     println(contains(ms, u))
 }

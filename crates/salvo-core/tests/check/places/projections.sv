@@ -160,6 +160,8 @@ fn roots(xs: List<Str>, ys: List<Str>) -> None {
 // remedies (bind it, or write the mixed type). A pick or a branch joining a
 // projection and a literal is the projection; joining a computed value, or a
 // named one, keeps both arms.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -181,7 +183,7 @@ fn main() -> None {
     //~ error[proj-local:root-mismatch]
     let _x: Str in xs = e
     let _x2: Str in (xs | e) = e
-    let _m: Str in xs | Str = label(5)
+    let _m: Text(xs) = Owned label(5)
     let _name = get(xs, 1) ?: "anonymous"
     //~ type[Str in xs]
     type?(_name)
@@ -214,11 +216,13 @@ fn main() -> None {
 // [proj-mixed] [proj-slot-store] [proj-consume] A list of read-only
 // projections, a struct's `proj` field and a union arm in one hold
 // projections, literals and named values; a computed owned value needs the
-// mixed type (`List<Str in xs | Str>`). Storing a projection into a
+// mixed type (`List<Text(xs)>`). Storing a projection into a
 // projection slot is not giving it away; an owned field refuses one, naming
 // `copy`, as the generic store does.
+type Text(l) = View (Str in l) | Owned Str
+type Arm(l) = Seen (Str in l) | Count Int
 struct Holder(r) { elem: Str in r }
-struct Mixed(r) { elem: Str in r | Str }
+struct Mixed(r) { elem: Text(r) }
 struct Owner { elem: Str }
 
 fn label(n: Int) -> Str {
@@ -245,27 +249,27 @@ fn main() -> None {
     add(named, e)
     add(named, get(xs, 0) ?: unreachable!())
     let _n = show_all(views) + show_all(named)
-    let mixed: Mut List<Str in xs | Str> = Mut List()
-    add(mixed, label(3))
-    add(mixed, get(xs, 0) ?: unreachable!())
+    let mixed: Mut List<Text(xs)> = Mut List()
+    add(mixed, Owned label(3))
+    add(mixed, View(get(xs, 0) ?: unreachable!()))
+    //~ error[call-resolve:no-overload]
     add(mixed, get(xs, 9) ?: label(4))
     //~ error[proj-type:owned-value]
     let _h = Holder { elem: label(5) }
     let _g = Holder { elem: get(xs, 1) ?: unreachable!() }
-    let _i = Mixed { elem: label(5) }
-    let arms: Mut List<Str in xs | Int> = Mut List()
-    add(arms, 1)
-    add(arms, get(xs, 0) ?: unreachable!())
+    let _i = Mixed { elem: Owned label(5) }
+    let arms: Mut List<Arm(xs)> = Mut List()
+    add(arms, Count 1)
+    add(arms, Seen(get(xs, 0) ?: unreachable!()))
     //~ error[proj-type:owned-value]
-    add(arms, label(6))
+    add(arms, Seen(label(6)))
     //~ error[proj-consume:moved]
     let _o = Owner { elem: get(xs, 0) ?: unreachable!() }
 }
 
 //--- a_mixed_value_is_tested_arm_by_arm
 // [proj-mixed] [is-union] A mixed union keeps its two arms apart: `is Str`
-// tests the owned arm, `is Str in _` the projection arm, as `when` heads too,
-// and an owned value converts into the owned arm.
+// tests the owned arm, `is Str in _` the projection arm, as `when` heads too.
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -273,7 +277,7 @@ fn label(n: Int) -> Str {
 fn main() -> None {
     let xs = List("a", "b")
     let _size = size(xs)
-    let m: Str in xs | Str = label(1)
+    let m = get(xs, 5) ?: label(1)
     if m is Str {
         //~ type[Str]
         type?(m)
@@ -303,7 +307,7 @@ fn label(n: Int) -> Str {
     return "#${n}"
 }
 
-fn take(v: Str in ?root | Str) -> Int {
+fn take<T>(v: T) -> Int {
     return 1
 }
 
@@ -388,12 +392,14 @@ fn main() -> None {
 //--- a_result_union_may_answer_an_owned_arm
 // [proj-readonly-return] Only the projection arms of a result union are
 // derived from its root; an owned arm is free, and so is a literal where a
-// read-only projection is answered [proj-mixed].
-fn f(s: Str, n: Int) -> Str in s | Int {
+// read-only projection is answered [proj-mixed] [union-root].
+type Arm(l) = Seen (Str in l) | Count Int
+
+fn f(s: Str, n: Int) -> Arm(s) {
     if n > 0 {
-        return n
+        return Count n
     }
-    return s
+    return Seen s
 }
 
 fn pick(s: Str, n: Int) -> Str in s {
@@ -406,7 +412,7 @@ fn pick(s: Str, n: Int) -> Str in s {
 fn main() -> None {
     let s = "abc"
     let _r = f(s, 3)
-    //~ type[Str in s | Int]
+    //~ type[Arm(s)]
     type?(_r)
     let _p = pick(s, 9)
 }
@@ -415,6 +421,8 @@ fn main() -> None {
 // [proj-readonly-return] [proj-mixed] A pick answers for each of its arms:
 // a projection of a root, or a literal default (a constant place); a
 // computed default needs the mixed result type.
+type Text(l) = View (Str in l) | Owned Str
+
 fn label(n: Int) -> Str {
     return "#${n}"
 }
@@ -428,8 +436,12 @@ fn g(xs: List<Str>, n: Int) -> Str in xs {
     return get(xs, 0) ?: label(n)
 }
 
-fn h(xs: List<Str>, n: Int) -> Str in xs | Str {
-    return get(xs, 0) ?: label(n)
+fn h(xs: List<Str>, n: Int) -> Text(xs) {
+    let v = get(xs, 0)
+    if v is None {
+        return Owned label(n)
+    }
+    return View v
 }
 
 fn k(xs: List<Str>, n: Int) -> Str in xs {
@@ -452,7 +464,7 @@ fn main() -> None {
     let xs = List("a")
     let _a = f(xs, xs)
     let _b = h(xs, 1)
-    //~ type[Str in xs | Str]
+    //~ type[Text(xs)]
     type?(_b)
 }
 

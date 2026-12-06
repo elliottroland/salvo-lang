@@ -52,8 +52,7 @@ fn label(n: Int) [] -> Str {
 fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 0) ?: unreachable!())
+    let ms = Mut List(get(xs, 0) ?: label(0))
     let u = get(xs, 5) ?: label(3)
     //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, match &(u) { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(&**__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(&**__v_) },
     //~ emits: crate::std_core_union::eq::<&str>(Some(match __i0_ { crate::unions::Union2::U1(__a_) => __a_, crate::unions::Union2::U2(__a_) => __a_ }),
@@ -74,8 +73,7 @@ fn count_all<T>(xs: List<T>) -> Int {
 fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "b")
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, label(3))
+    let ms = Mut List(get(xs, 9) ?: label(3))
     //~ emits: crate::count_all::<crate::unions::Union2<&str, String>>(&ms)
     println(count_all(ms))
 }
@@ -85,17 +83,14 @@ fn label(n: Int) [] -> Str {
     return "#${n}"
 }
 
-fn pick(xs: List<Str>, i: Int) -> Str in xs | Str | None => xs {
-    if i > 5 { return None }
-    return get(xs, i) ?: label(i)
-}
-
 fn main() [use] -> None {
     use StdConsole()
     let xs = List("a", "b")
-    let o = pick(xs, 0)
-    //~ emits: (match &o { Some(crate::unions::Union2::U1(__a_)) => Some(*__a_), Some(crate::unions::Union2::U2(__a_)) => Some(__a_.as_str()), None => None })
-    println(eq(o, pick(xs, 9)))
+    let c = size(xs) > 5
+    let o = if c { None } else { get(xs, 0) ?: label(0) }
+    let none = if !c { None } else { get(xs, 9) ?: label(9) }
+    //~ emits: crate::std_core_union::eq::<crate::unions::Union2<&str, String>>(match &(o) { Some(crate::unions::Union2::U1(__v_)) => Some(crate::unions::Union2::U1(&**__v_)), Some(crate::unions::Union2::U2(__v_)) => Some(crate::unions::Union2::U2(&**__v_)), None => None }
+    println(eq(o, none))
 }
 
 //--- a_fn_value_over_the_union_keeps_the_union

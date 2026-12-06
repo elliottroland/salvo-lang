@@ -77,15 +77,18 @@ fn copies(xs: List<Str>) -> None {
     type?(_c)
 }
 
+// [union-root] A union generic over a root binds the slot through its arms.
+type Text(l) = View (Str in l) | Owned Str
+
 fn mixed(xs: List<Str>) -> None {
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 0) ?: unreachable!())
-    add(ms, label(3))
+    let ms: Mut List<Text(xs)> = Mut List()
+    add(ms, View(get(xs, 0) ?: unreachable!()))
+    add(ms, Owned label(3))
     let _both = map(ms, (v) -> v)
-    //~ type[Mut List<Str in xs | Str>]
+    //~ type[Mut List<Text(xs)>]
     type?(_both)
     let _rm = remove_first(ms)
-    //~ type[Str in xs | Str | None]
+    //~ type[Text(xs)?]
     type?(_rm)
 }
 
@@ -144,9 +147,11 @@ fn temp(squad: Mut List<Mut Player>, c: Bool) -> None => squad: Mut {
 // takes an owned value there: only a slot of positions alone refuses one.
 struct Player canbe Mut { name: Str, hp: Int }
 
+type Slot(l) = Kept (Mut Player in l) | Own Mut Player
+
 fn mixed(squad: Mut List<Mut Player>) -> None => squad: Mut {
-    let ms: Mut List<Mut Player in squad | Mut Player> = Mut List()
-    add(ms, Mut Player { name: "o", hp: 1 })
+    let ms: Mut List<Slot(squad)> = Mut List()
+    add(ms, Own(Mut Player { name: "o", hp: 1 }))
     let _n = size(ms)
 }
 

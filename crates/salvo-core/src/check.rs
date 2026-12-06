@@ -1623,6 +1623,10 @@ pub struct Checked {
     /// a mutating call; an assignment statement): the variable, the action,
     /// and the message the IR reports when its binding stays borrow-mode.
     pub derived_uses: KeyMap<Vec<DerivedUse>>,
+    /// [union-root] The payloads a tag declared over a projection holds
+    /// borrowed (`View s` of `type Text(l) = View (Str in l) | Owned Str`), by
+    /// the payload: read where the contract inference would see a move.
+    pub lent_tags: KeyMap<()>,
     /// [actor-deadlock-cycle] Gated mints (`replyto!`) inside a handler's
     /// members: `(the handler's declaration, the mint's site)`. While a gated
     /// continuation is outstanding the actor serves *nothing else*, so
@@ -2459,6 +2463,16 @@ fn retag_like(like: &Ty, narrowed: Ty) -> Ty {
     }
 }
 
+/// [tag-claims] Whether two types are one base but for qualifiers, under the
+/// same tags: `Good NonEmpty List<Int>` and `Good List<Int>` are, as their
+/// payloads would be untagged.
+fn same_base_under_tags(a: &Ty, b: &Ty) -> bool {
+    match (a, b) {
+        (Ty::Tagged { tag: ta, payload: pa }, Ty::Tagged { tag: tb, payload: pb }) => ta == tb && same_base_under_tags(pa, pb),
+        _ => a.strip_quals() == b.strip_quals(),
+    }
+}
+
 /// The join of the narrowed types of a local on the paths that fall
 /// through: agreeing states win; `Never` on any path is `Never`; otherwise
 /// only the qualifiers every path keeps survive.
@@ -2608,6 +2622,19 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
     }
     if states.iter().any(|t| t.is_unknown()) {
         return Ty::Unknown;
+    }
+    // [tag-claims] Paths holding one tag join as the tag over the join of
+    // their payloads: what a claim inside it says is kept only where every
+    // path keeps it (`Good NonEmpty List<Int>` and `Good List<Int>` join to
+    // `Good List<Int>`).
+    if let Ty::Tagged { tag, .. } = first {
+        let payloads: Option<Vec<&Ty>> = states.iter().map(|t| match t {
+            Ty::Tagged { tag: other, payload } if other == tag => Some(&**payload),
+            _ => None,
+        }).collect();
+        if let (Some(payloads), Ty::Tagged { payload: declared_payload, .. }) = (payloads, declared) {
+            return Ty::tagged(tag.clone(), join_types_on_paths(&payloads, declared_payload));
+        }
     }
     if states.iter().all(|t| t.strip_quals() == first.strip_quals()) {
         return join_narrowed(states);
@@ -12381,6 +12408,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             param
         };
+        // [tag-transparent] [union-root] A narrowed arm (`View Str in l`) is its
+        // payload where a plain value is wanted, a borrowed payload too.
+        if (arg.is_one_arm_subset() || matches!(arg, Ty::Tagged { .. })) && !param.is_union_like() && !matches!(param, Ty::Tagged { .. }) && !is_subtype(arg, param) {
+            return self.arg_fits_param(arg.untag(), param, kept);
+        }
         is_subtype(arg, param)
             // [proj-root-slot] A read-only container of projections fits one
             // whose element projection a slot joined wider (`List<ref(squad)
@@ -12607,14 +12639,19 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `viewed` is `Some` on a result: the parameter its message's example
     /// names, when the fn has one.
     fn refuse_unsaid_view_roots(&mut self, r: &TypeRef, viewed: Option<Option<&str>>) {
-        let Some(decl) = self.named(r).structure else { return };
-        let declared: Vec<String> = struct_roots(decl).iter().map(|i| format!("?{}", i.name)).collect();
+        let meaning = self.named(r);
+        // [union-root] A named union's roots are written as a struct's are.
+        let (slots, generics, root_idents): (&[ast::SlotDecl], &[Ident], Vec<&Ident>) = match (meaning.structure, meaning.alias) {
+            (Some(decl), _) => (&decl.fn_slots, &decl.generics, struct_roots(decl)),
+            (None, Some(alias)) if !alias_roots(alias).is_empty() => (&alias.fn_slots, &alias.generics, alias_roots(alias)),
+            _ => return,
+        };
+        let declared: Vec<String> = root_idents.iter().map(|i| format!("?{}", i.name)).collect();
         if declared.is_empty() || !self.split_roots(r).0.is_empty() {
             return;
         }
         // A struct's fn slots follow its roots in the same parentheses.
-        let binders: Vec<String> = decl
-            .fn_slots
+        let binders: Vec<String> = slots
             .iter()
             .flat_map(|s| match s {
                 ast::SlotDecl::Root(_) => Vec::new(),
@@ -12622,7 +12659,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ast::SlotDecl::Group(g) => self.scope.fn_groups.get(g.name.name.as_str()).map_or_else(|| vec![format!("?{}", g.name.name)], |group| group.fns.iter().map(|m| format!("?{}", m.name.name)).collect()),
             })
             .collect();
-        let shown = if decl.generics.is_empty() { r.name.name.clone() } else { format!("{}<…>", r.name.name) };
+        let shown = if generics.is_empty() { r.name.name.clone() } else { format!("{}<…>", r.name.name) };
         let slots = declared.iter().chain(&binders).cloned().collect::<Vec<_>>().join(", ");
         let named = viewed.map(|v| v.map(|v| std::iter::repeat_n(v.to_string(), declared.len()).chain(binders.iter().cloned()).collect::<Vec<_>>().join(", ")));
         self.error(r.span, messages::proj_root_slot_unsaid(&shown, &slots, &named));
@@ -13929,6 +13966,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 v
             });
         let Some(inferred) = inferred else { return };
+        // A moved parameter is the result's own (`=> !d`, `return Out d`): no lend.
+        let kept = crate::lends::kept_params(f);
+        let inferred: Vec<usize> = inferred.into_iter().filter(|i| kept.contains(i)).collect();
         // Declared must cover inferred: a lend the body visibly performs
         // cannot go unwritten. The reverse is allowed — a generic body
         // (`add(out, x)` with `x` an element of an opaque pass) lends
@@ -16354,7 +16394,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let names_slot = |r: &TypeRef| r.from.iter().any(|f| slots.contains(&f.name.as_str()));
         let qual = |q: &TypeRef| (q.name.name == "proj" || q.name.name == "ref") && !names_slot(q);
         let in_base = |b: &TypeRef| -> bool {
-            if self.named(b).structure.is_some_and(|d| !struct_roots(d).is_empty()) {
+            let m = self.named(b);
+            if m.structure.is_some_and(|d| !struct_roots(d).is_empty()) || m.alias.is_some_and(|a| !alias_roots(a).is_empty()) {
                 let (written, _) = self.split_roots(b);
                 if !written.iter().flat_map(root_bases).any(|x| slots.contains(&x.name.name.as_str())) {
                     return true;
@@ -16372,8 +16413,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn split_roots<'t>(&self, base: &'t TypeRef) -> (&'t [ast::Type], &'t [ast::Type]) {
-        let structure = self.named(base).structure;
-        let n = structure.map(|d| struct_roots(d).len()).unwrap_or(0);
+        let meaning = self.named(base);
+        let structure = meaning.structure;
+        let n = structure.map(|d| struct_roots(d).len()).unwrap_or_else(|| meaning.alias.map_or(0, |a| alias_roots(a).len()));
         // [proj-root-slot] A root slot (`Enumerated<T>(?l)`) is written where
         // a root is: a binder counts as a root on a struct with no fn slots,
         // or where the use writes more binders than its fn slots take
@@ -16389,7 +16431,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 })
                 .sum::<usize>()
         });
-        let slot_roots = structure.is_some_and(|d| d.fn_slots.len() == n) || base.value_args.len() >= n + fn_binders && n > 0 && fn_binders > 0;
+        let slot_roots = structure.map(|d| d.fn_slots.len()).or_else(|| meaning.alias.map(|a| a.fn_slots.len())) == Some(n) || base.value_args.len() >= n + fn_binders && n > 0 && fn_binders > 0;
         let bare = |t: &ast::Type| {
             t.one_of_roots().is_some()
                 || matches!(t, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && (!base.binder || slot_roots) && base.at.is_none() && base.args.is_empty() && base.value_args.is_empty())
@@ -16475,57 +16517,35 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.names_tag(r).map(|t| t.name)
     }
 
-    /// [union-tag-payload] What a tag's payload carries that the claim readers
-    /// cannot see through a tag yet: a claim that may never be dropped (a
-    /// borrow, `once`, an effect, linearity) or a linear value, at the top, in a
-    /// union's arm or tuple element, or under another tag, and a `Mut` anywhere
-    /// but at the top. Names it for the message.
+    /// [union-tag-payload] What a tag's payload carries that no reader sees
+    /// below the tag's top: a `Mut` anywhere but at the top of the payload
+    /// (`Good Mut A` is read through the tag, `Good List<Mut A>` is not).
+    /// Borrows, `once`, effects, claims about a place and linear values are
+    /// read through a tag.
     fn tag_payload_blocker(&self, payload: &Ty) -> Option<String> {
-        // [union-claim] `Mut` at the top of the payload (`Got Mut A`) is read through the tag;
-        // one deeper in it is not yet.
         match payload {
             Ty::Qualified { quals, base } if quals.iter().any(|q| q.name == "Mut") => {
                 let rest: Vec<Qual> = quals.iter().filter(|q| q.name != "Mut").cloned().collect();
-                self.blocker_in((**base).clone().qualify(rest).union_view())
+                self.mut_below(&(**base).clone().qualify(rest).union_view())
             }
-            other => self.blocker_in(other.union_view()),
+            other => self.mut_below(&other.union_view()),
         }
     }
 
-    fn blocker_in(&self, payload: &Ty) -> Option<String> {
+    fn mut_below(&self, payload: &Ty) -> Option<String> {
         match payload.union_view() {
-            Ty::Tagged { payload, .. } => self.blocker_in(payload),
-            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().find_map(|a| self.blocker_in(a)),
-            Ty::Named { args, .. } => {
-                if self.ty_own_linear(payload) {
-                    return Some("a linear value".to_string());
-                }
-                args.iter().find_map(|a| self.blocker_in(a))
-            }
-            Ty::Array(elem) => self.blocker_in(elem),
+            Ty::Tagged { payload, .. } => self.mut_below(payload),
+            Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().find_map(|a| self.mut_below(a)),
+            Ty::Named { args, .. } => args.iter().find_map(|a| self.mut_below(a)),
+            Ty::Array(elem) => self.mut_below(elem),
             Ty::Qualified { quals, base } => {
-                if let Some(q) = quals.iter().find(|q| q.name == "Mut" || q.drop_block().is_some() || Self::claim_about_a_place(q)) {
-                    return Some(match q.name.as_str() {
-                        "Mut" => "a `Mut` value".to_string(),
-                        "Linear" | "linear" => "a linear value".to_string(),
-                        n if crate::types::is_proj_name(n) => "a borrow".to_string(),
-                        n if Self::claim_about_a_place(q) => format!("a claim about a place (`{n}`)"),
-                        n => format!("a `{n}` value"),
-                    });
+                if quals.iter().any(|q| q.name == "Mut") {
+                    return Some("a `Mut` value".to_string());
                 }
-                if self.ty_own_linear(payload) {
-                    return Some("a linear value".to_string());
-                }
-                self.blocker_in(base)
+                self.mut_below(base)
             }
             _ => None,
         }
-    }
-
-    /// [union-tag-payload] A claim about a place (`Idx(xs)`, `KeyOf(m)`): its flow
-    /// invalidation does not look inside a tag yet.
-    fn claim_about_a_place(q: &Qual) -> bool {
-        q.args.iter().any(|a| matches!(a, Ty::ValueRef { .. }))
     }
 
     /// [union-tag-type] The first thing wrong with the tags a type holds, anywhere
@@ -16607,7 +16627,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn refuse_tag_problem(&mut self, ty: &Ty, span: Span) -> bool {
         match self.tag_problem(ty) {
             Some(TagProblem::Payload(tag, what)) => {
-                self.error(span, messages::union_tag_payload_not_yet(&tag, &what));
+                self.error(span, messages::union_tag_payload_mut_below_top(&tag, &what));
                 true
             }
             Some(TagProblem::Conflict(tag, first, second)) => {
@@ -17304,6 +17324,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Expr::Call { args, named, span, .. } if args.len() == 1 && named.is_empty() && self.out.calls.get(&self.key(*span)).is_some_and(|c| matches!(c.callee, Callee::Tag)) => value = &args[0],
                 _ => return value,
             }
+        }
+    }
+
+    /// [union-root] Whether a tag application's tag is declared over a
+    /// projection (`View` of `type Text(l) = View (Str in l) | Owned Str`):
+    /// its payload is borrowed into the tagged value, not moved. Only a tag
+    /// one union in scope declares answers yes.
+    fn tag_projects(&self, value: &Expr) -> bool {
+        let name = match value {
+            Expr::Tag { tag, .. } => tag.name.as_str(),
+            Expr::Call { callee, .. } => match callee.as_ref() {
+                Expr::Ident(id) => id.name.as_str(),
+                _ => return false,
+            },
+            _ => return false,
+        };
+        let Some(unions) = self.unions else { return false };
+        let writer = crate::ceiling::Writer { module: self.writer_module() };
+        match unions.declared_tag(self.scope, &writer, name, None) {
+            crate::ceiling::Looked::Hit(hit) => hit.arm().payload.as_ref().is_some_and(|p| first_proj_span(p).is_some() || self.names_rooted_union(p)),
+            _ => false,
         }
     }
 
@@ -18178,6 +18219,12 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_interpolable_part(&mut self, expr: &'p Expr, ty: &Ty) {
         if ty.is_unknown() || matches!(ty, Ty::Never) {
             return;
+        }
+        // [tag-transparent] [union-root] A narrowed arm reads as its payload, a
+        // borrowed one too (`View Str in l`).
+        if (ty.is_one_arm_subset() || matches!(ty, Ty::Tagged { .. })) && ty.untag().is_proj() {
+            let payload = ty.untag().clone();
+            return self.check_interpolable_part(expr, &payload);
         }
         // [interp-to-str] [interp-union] The part is the call `to_str(part)`:
         // a `to_str` taking a union whole wins; otherwise the call is
@@ -19593,9 +19640,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         decl.fields
             .iter()
-            .filter(|f| f.ty.as_ref().is_some_and(|t| first_proj_span(t).is_some()))
+            .filter(|f| f.ty.as_ref().is_some_and(|t| first_proj_span(t).is_some() || self.names_rooted_union(t)))
             .map(|f| f.name.name.clone())
             .collect()
+    }
+
+    /// [union-root] Whether a written type names a union generic over a root
+    /// (`Text(r)`): its arms project, as a written `in` does.
+    fn names_rooted_union(&self, t: &ast::Type) -> bool {
+        all_type_refs(t).into_iter().any(|r| self.named(r).alias.is_some_and(|a| !alias_roots(a).is_empty()))
     }
 
     /// [actor-sendable] [`Self::ty_holds_proj`], and through type arguments
@@ -19611,6 +19664,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         match ty.untag().union_view() {
             Ty::Named { args, .. } => args.iter().any(|a| self.ty_or_args_hold_proj(a, depth + 1)),
             Ty::Qualified { base, .. } => self.ty_or_args_hold_proj(base, depth + 1),
+            // [union-root] An arm of a union over a root (`View (Str in l)`)
+            // is a borrow, though no `in` is written where the union is named.
+            Ty::Union(arms) if matches!(ty.untag().strip_quals(), Ty::Subset { .. }) => {
+                arms.iter().any(|a| a.is_proj() || self.ty_or_args_hold_proj(a, depth + 1))
+            }
             Ty::Union(arms) | Ty::Tuple(arms) => arms.iter().any(|a| self.ty_or_args_hold_proj(a, depth + 1)),
             Ty::Array(elem) => self.ty_or_args_hold_proj(elem, depth + 1),
             _ => false,
@@ -21510,7 +21568,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if expr_literal(value).is_some() {
             return true;
         }
-        let mut e = value;
+        // [union-root] A tag over a named value is held by that name.
+        let mut e = self.untagged_value(value);
         while let Expr::Field { base, .. } | Expr::TupleIndex { base, .. } = e {
             e = base;
         }
@@ -26757,7 +26816,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // condition picked an arm), the join of the pre-branch
                 // type, without the claims the branch may have broken,
                 // and what the branch left [flow-join].
-                if var.narrowed.strip_quals() == ty.strip_quals() {
+                if same_base_under_tags(&var.narrowed, &ty) {
                     continue;
                 }
                 self.join_on_paths(&[&strip_dependent_deep(&ty), &var.narrowed], &var.declared)
@@ -26808,7 +26867,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // the join kept only what every path has: that stands where
                 // the paths agree on the base. A narrowing to an arm does not
                 // survive an assignment that may have replaced it.
-                if var.narrowed.strip_quals() != var.declared.strip_quals() {
+                if !same_base_under_tags(&var.narrowed, &var.declared) {
                     // [qual-depend-field] The declaration's dependent claims
                     // do not come back with it: the assignment may have
                     // dropped them [var-drop-assign].
@@ -28776,6 +28835,31 @@ impl<'p, 'r> Checker<'p, 'r> {
         if alias.row.is_some() || arms.len() != declared.info.arms.len() || args.len() != alias.generics.len() || arms.iter().any(Ty::is_none_ty) {
             return None;
         }
+        // [union-root] A union generic over a root (`type Text(l) = View (Str in l) | Owned
+        // Str`): its arms' payloads, the roots the use wrote in them, are the
+        // ceiling's arguments, as a walker's rewritten set's are
+        // ([`Ty::rebuild_set`]), so the use's roots take part in its identity and
+        // every walker over links reaches them.
+        if !alias_roots(alias).is_empty() {
+            let mut params = Vec::new();
+            let mut payloads = Vec::new();
+            let mut decls = Vec::new();
+            for (i, (decl, arm)) in declared.info.arms.iter().zip(arms).enumerate() {
+                let (tag, auto_tagged, payload) = match arm {
+                    Ty::Tagged { tag, payload } if !decl.auto_tagged => (tag.clone(), false, (**payload).clone()),
+                    other if decl.auto_tagged => (decl.tag.clone(), true, other.clone()),
+                    _ => return None,
+                };
+                let param = format!("{}{i}", crate::types::REWRITTEN_PARAM);
+                params.push(param.clone());
+                payloads.push(payload);
+                decls.push(crate::types::ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() });
+            }
+            let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, claimed: None });
+            let n = info.arms.len();
+            let whole = Ty::subset(crate::types::Ceiling::new(info, payloads), crate::types::ArmSet::all(n));
+            return (whole.union_arms() == Some(arms)).then_some(whole);
+        }
         let info = self.ceiling_info_for(alias, key, depth)?;
         let ceiling = crate::types::Ceiling::new(info.clone(), args.to_vec());
         let whole = Ty::subset(ceiling, crate::types::ArmSet::all(info.arms.len()));
@@ -28797,6 +28881,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         let set_text = salvo_syntax::print::type_text(ty);
+        // [union-root] An arm told apart by a projection (`Str in xs | Str`) needs a tag, and
+        // the union that holds it is generic over the root.
+        // A provenance arm (`Emitted (T in ?l) | Finished`) is the package of its own.
+        let provenance = lowered.iter().any(|a| matches!(a, Ty::Qualified { quals, .. } if quals.iter().any(|q| self.is_provenance_qual(&q.name))));
+        if let Some(arm) = lowered.iter().filter(|_| !provenance).find(|a| matches!(a, Ty::Qualified { quals, .. } if quals.iter().any(|q| crate::types::is_proj_name(&q.name)))) {
+            self.error(span, messages::union_set_projection_arm(&set_text, &arm.to_string()));
+            return;
+        }
         // A `Mut`, projection, root or provenance arm is its own package's (`Mut T | Mut A`,
         // `T in ?s | T`, `Ok T | Err E`): a set holding one is not judged here.
         let elsewhere = |q: &Qual| q.name == "Mut" || !q.links.is_empty() || crate::types::is_proj_name(&q.name) || self.is_provenance_qual(&q.name);
@@ -28813,9 +28905,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::union_set_untagged_variable(&set_text, name));
             return;
         }
-        // The claims that tell two arms apart (no argument: a dependent claim is its own package's).
+        // The claims that tell two arms apart, a dependent one (`Idx(a.str) Int`) included.
         let claim = |a: &Ty| match a {
-            Ty::Qualified { quals, base } if quals.iter().all(|q| q.args.is_empty()) => Some((**base).clone()),
+            Ty::Qualified { quals, base } if quals.iter().all(|q| q.args.is_empty() || q.args.iter().all(|x| matches!(x, Ty::ValueRef { .. }))) => Some((**base).clone()),
             _ => None,
         };
         let mut found = None;
@@ -28823,13 +28915,18 @@ impl<'p, 'r> Checker<'p, 'r> {
             for b in &lowered[i + 1..] {
                 let (ca, cb) = (claim(a), claim(b));
                 if (ca.is_some() || cb.is_some()) && ca.as_ref().unwrap_or(a) == cb.as_ref().unwrap_or(b) {
-                    found = Some((a.to_string(), b.to_string()));
+                    let dependent = [a, b].iter().any(|t| t.claims().iter().any(|q| q.args.iter().any(|x| matches!(x, Ty::ValueRef { .. }))));
+                    found = Some((a.to_string(), b.to_string(), dependent));
                     break 'pairs;
                 }
             }
         }
-        if let Some((first, second)) = found {
-            self.error(span, messages::union_set_claim_only(&set_text, &first, &second));
+        if let Some((first, second, dependent)) = found {
+            if dependent {
+                self.error(span, messages::union_set_dependent_claims(&set_text, &first, &second));
+            } else {
+                self.error(span, messages::union_set_claim_only(&set_text, &first, &second));
+            }
         }
     }
 
@@ -29470,6 +29567,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // resolved in the alias's file [type-identity].
                 let lowered = self.lower_type_subst(target, &alias_subst, depth + 1);
                 self.own_alias_namespace = saved_ns;
+                // [union-root] A named union's roots (`type Text(l) = View (Str in l) | Owned
+                // Str`) stand for what the use writes (`Text(xs)`): the places its
+                // arms' projections name. A use that names none leaves them rootless.
+                let declared_roots = alias_roots(alias);
+                let lowered = if declared_roots.is_empty() {
+                    lowered
+                } else {
+                    let (written, _) = self.split_roots(base);
+                    let links = if written.len() == declared_roots.len() { self.written_root_links(written, true) } else { None };
+                    let heads: Vec<&str> = declared_roots.iter().map(|r| r.name.as_str()).collect();
+                    crate::types::map_roots_outside_fns(&lowered, &mut |r| {
+                        let Ty::ValueRef { path, .. } = r else { return None };
+                        let head = path.split('.').next().unwrap_or(path);
+                        let at = heads.iter().position(|h| *h == head)?;
+                        Some(links.as_ref().map_or_else(Vec::new, |ls| crate::types::link_roots(&ls[at]).to_vec()))
+                    })
+                };
                 if alias.is_named_union() {
                     if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &lowered, depth) {
                         return whole;
@@ -29497,8 +29611,15 @@ impl<'p, 'r> Checker<'p, 'r> {
         // left rootless.
         let (written_roots, _) = self.split_roots(base);
         let declared_roots = meaning.structure.map(|d| struct_roots(d).len()).unwrap_or(0);
-        let roots: Vec<Ty> = if declared_roots > 0 && written_roots.len() == declared_roots {
-            written_roots
+        let roots: Vec<Ty> = if declared_roots > 0 && written_roots.len() == declared_roots { self.written_root_links(written_roots, false).unwrap_or_default() } else { Vec::new() };
+        Ty::Named { name: meaning.key(self.symbols).unwrap_or(name).to_string(), roots, args }
+    }
+
+    /// [proj-type] [union-root] The link each written root of a struct or a
+    /// named union names (`ListIter<T>(hurt)`, `Text(xs)`), in declared order;
+    /// `None` when a root names no place.
+    fn written_root_links(&self, written_roots: &[ast::Type], union: bool) -> Option<Vec<Ty>> {
+        written_roots
                 .iter()
                 .map(|r| match r {
                     // [proj-root-slot] In a fn's body, a struct root named
@@ -29521,7 +29642,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // signature lowered as written, a binder where the struct
                     // declares roots (`split_roots`) is one, whether or not a
                     // projection names it too.
-                    ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.binder && self.slot_names.is_some() =>
+                    ast::Type::Named { qualifiers, base: b } if qualifiers.is_empty() && b.binder && (union || self.slot_names.is_some()) =>
                     {
                         Some(Ty::Link(vec![Ty::RootSlot(b.name.name.clone())]))
                     }
@@ -29531,12 +29652,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                         Ty::Link(places.iter().map(|p| Ty::ValueRef { path: p.name.name.clone(), roots: Vec::new(), at: Vec::new() }).collect())
                     }),
                 })
-                .collect::<Option<Vec<Ty>>>()
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        Ty::Named { name: meaning.key(self.symbols).unwrap_or(name).to_string(), roots, args }
+            .collect::<Option<Vec<Ty>>>()
     }
 
     /// [type-identity] The key of the type a *written* name means in this
@@ -30655,7 +30771,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // An unresolved name is reported as that alone.
                 let (roots, values) = self.split_roots(base);
                 // [proj-root-slot] Roots are named all or none.
-                let declared_roots = self.named(base).structure.map(|d| struct_roots(d).len()).unwrap_or(0);
+                let declared_roots = {
+                    let m = self.named(base);
+                    m.structure.map(|d| struct_roots(d).len()).unwrap_or_else(|| m.alias.map_or(0, |a| alias_roots(a).len()))
+                };
                 if !roots.is_empty() && roots.len() != declared_roots {
                     self.error(base.span, messages::proj_root_slot_arity(&base.name.name, &declared_roots, &roots.len()));
                 }
@@ -30857,7 +30976,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if any {
             let lowered = self.lower_type_subst(ty, &HashMap::new(), 0);
             match self.tag_problem(&lowered) {
-                Some(TagProblem::Payload(tag, what)) => self.error(ty.span(), messages::union_tag_payload_not_yet(&tag, &what)),
+                Some(TagProblem::Payload(tag, what)) => self.error(ty.span(), messages::union_tag_payload_mut_below_top(&tag, &what)),
                 Some(TagProblem::NestedOptional(tag, arm)) => self.error(ty.span(), messages::union_tag_payload_nested_optional(&tag, &arm)),
                 Some(TagProblem::OptionalBinding(var, t)) => self.error(ty.span(), messages::union_tag_payload_nested_optional_generic(&var, &t)),
                 _ => {}
@@ -35375,8 +35494,35 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Spread { operand, .. } => operand.as_ref(),
             _ => value,
         };
+        // [union-root] A tag over a borrow (`View v`, `View(get(xs, 0) ?: …)`)
+        // holds it, as a struct literal's `proj` field does: the tagged value
+        // travels as long as it does not outlive its roots, and the borrow is
+        // not given away.
+        let payload = self.untagged_value(inner);
+        if !std::ptr::eq(payload, inner) && (self.out.expr_ty.get(&self.key(payload.span())).is_some_and(holds_top_borrow) || self.tag_projects(inner)) {
+            let key = self.key(payload.span());
+            self.out.lent_tags.insert(key, ());
+            let links: Vec<FateLink> = self
+                .links_for_value(payload, span)
+                .into_iter()
+                .map(|mut l| {
+                    l.held = true;
+                    l
+                })
+                .collect();
+            // A borrow in the fn's own root slots (`In x` for `x: T in ?s`) is in
+            // the places the caller hands: nothing here to outlive.
+            let in_slots = self.out.expr_ty.get(&self.key(payload.span())).is_some_and(|t| {
+                let roots = Self::own_link_roots(t);
+                !roots.is_empty() && roots.iter().all(|r| matches!(r, Ty::RootSlot(_)))
+            });
+            if action == "return" && !links.is_empty() && !in_slots {
+                self.check_returned_view_roots(&links, inner.span());
+            }
+            return;
+        }
         // [tag-claims] A tag application moves what it holds, as its payload is.
-        let inner = self.untagged_value(inner);
+        let inner = payload;
         let Expr::Ident(id) = inner else {
             // [proj-anywhere] A *value* that borrows — the result of a
             // derived-return call (`iter(bag.items)`, `first(xs)`) or a
@@ -39548,7 +39694,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if !names(&top, &b.name) {
                     continue;
                 }
-                let own = match Place::of_expr(value).and_then(|pl| self.place_link_roots(&pl)) {
+                // [union-root] A tag over a named value (`Seen l1`) is in its place.
+                let own = match Place::of_expr(self.untagged_value(value)).and_then(|pl| self.place_link_roots(&pl)) {
                     Some(rs) => rs,
                     None => Self::own_link_roots(&vty),
                 };
@@ -39638,6 +39785,11 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `None`), which puts nothing in a root, rather than a value that may
     /// yield a local or whose roots are unsaid.
     fn owned_temporary(&self, e: &Expr, ty: &Ty) -> bool {
+        // [union-root] A tag over an owned temporary (`Owned label(5)`) is one.
+        let payload = self.untagged_value(e);
+        if !std::ptr::eq(payload, e) {
+            return self.out.expr_ty.get(&self.key(payload.span())).is_some_and(|t| self.owned_temporary(payload, t)) && !crate::types::has_rootless_proj(ty) && !self.has_unsaid_roots(ty);
+        }
         let owned = computes_new_value(e)
             || matches!(e, Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Char { .. } | Expr::Str { .. })
             || matches!(e, Expr::Ident(id) if id.name == "None");
@@ -40414,7 +40566,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             && pat.tags.is_empty()
             && pat.exact.is_none()
             && (matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) || subj_ty.is_one_arm_subset())
-            && subj_ty.untag().is_union_like()
+            // [tag-claims] A borrowed union under the tag is tested as one
+            // is untagged [when-proj-subject].
+            && strip_proj_union(subj_ty.untag()).is_union_like()
         {
             Some(subj_ty.untag().clone())
         } else {
@@ -46816,6 +46970,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             Ty::Union(arms) => Ty::Union(arms.iter().map(|a| Self::substitute_value_consts(a, map)).collect()),
             Ty::Tuple(elems) => Ty::Tuple(elems.iter().map(|e| Self::substitute_value_consts(e, map)).collect()),
             Ty::Array(elem) => Ty::Array(Box::new(Self::substitute_value_consts(elem, map))),
+            // [tag-claims] A tag holds its payload's claims.
+            Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), Self::substitute_value_consts(payload, map)),
             // A link names places, never constants.
             Ty::Link(_) => ty.clone(),
             Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } => ty.clone(),
@@ -46873,6 +47029,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .collect(),
             ),
             Ty::Array(elem) => Ty::Array(Box::new(Self::substitute_value_refs(elem, map))),
+            // [tag-claims] A tag holds its payload's claims.
+            Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), Self::substitute_value_refs(payload, map)),
             // [proj-root-subst] A link's places are substituted by
             // `substitute_links`, by the argument's place rather than by a
             // claim's identity.
@@ -47952,6 +48110,37 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// can never be assumed — that is the whole point of one — so this
     /// check runs before unification's leniency can.
     fn dependent_demands_met(pattern: &Ty, arg: &Ty) -> bool {
+        // [union-tag-payload] [qual-depend-field] A claim inside a tag or an arm is
+        // demanded of the value that arm holds: `ByA Idx(a.str) Int | ByB Idx(b.str) Int`
+        // takes a `ByA` only with a claim about `a`, and a `ByB` only with one about `b`.
+        if pattern.is_union_like() || matches!(pattern, Ty::Tagged { .. }) {
+            fn demands(t: &Ty) -> bool {
+                match t.union_view() {
+                    Ty::Qualified { quals, base } => quals.iter().any(|q| q.args.iter().any(|a| matches!(a, Ty::ValueRef { .. } | Ty::Const(_)))) || demands(base),
+                    Ty::Tagged { payload, .. } => demands(payload),
+                    Ty::Union(arms) => arms.iter().any(demands),
+                    _ => false,
+                }
+            }
+            if !demands(pattern) {
+                return true;
+            }
+            let wanted: Vec<&Ty> = match pattern.union_view() {
+                Ty::Union(arms) => arms.iter().collect(),
+                one => vec![one],
+            };
+            let had: Vec<&Ty> = match arg.union_view() {
+                Ty::Union(arms) => arms.iter().collect(),
+                one => vec![one],
+            };
+            return had.iter().all(|h| {
+                wanted.iter().any(|w| match (w, h) {
+                    (Ty::Tagged { tag: wt, payload: wp }, Ty::Tagged { tag: ht, payload: hp }) => wt == ht && Self::dependent_demands_met(wp, hp),
+                    (Ty::Tagged { .. }, _) | (_, Ty::Tagged { .. }) => false,
+                    (w, h) => Self::dependent_demands_met(w, h),
+                })
+            });
+        }
         let demanded: Vec<&Qual> = pattern
             .quals()
             .iter()
@@ -52152,6 +52341,28 @@ fn numeric_expectation(expected: &Ty) -> Option<&'static str> {
 /// `if` needs an `else`, `when` needs every branch to exit (exhaustiveness
 /// over union arms is enforced separately [when-exhaustive]).
 
+/// [iter-protocol] The element an `Emitted` arm carries: the arm without the
+/// protocol qualifier. The qualifier sits on the element's type, and inside
+/// it when the element is a tagged value (`Emitted (Bad Str)` is the tag
+/// over `Emitted Str`, [union-tag-claims]), where the tag stays on the
+/// element.
+fn emitted_element(arm: &Ty) -> Option<Ty> {
+    match arm {
+        Ty::Qualified { quals, base } if quals.iter().any(|q| q.name == known::EMITTED_QUALIFIER) => {
+            // [qual-depend] The element keeps every claim the arm
+            // carries beside the protocol tag: `Emitted (+Idx(…) Int)`
+            // emits an `Idx(…) Int`, which is how a pass mints a
+            // dependent claim per element. Flat lists [qual-group] make
+            // "Emitted applied to a claimed Int" and "two qualifiers on
+            // an Int" one shape, so this is a filter, not an unwrap.
+            let rest: Vec<Qual> = quals.iter().filter(|q| q.name != known::EMITTED_QUALIFIER).cloned().collect();
+            Some(if rest.is_empty() { (**base).clone() } else { Ty::Qualified { quals: rest, base: base.clone() } })
+        }
+        Ty::Tagged { tag, payload } => emitted_element(payload).map(|p| Ty::tagged(tag.clone(), p)),
+        _ => None,
+    }
+}
+
 /// [iter-protocol] The element type carried by a `next` return type — the
 /// `Emitted T` arm of `Emitted T | Finished` — or `None` when the type is not
 /// that shape, in which case the function is some other `next` and not a
@@ -52170,27 +52381,8 @@ fn emitted_arm_ty(ret: &Ty) -> Option<(Ty, usize, usize)> {
     let mut finished = false;
     for (i, arm) in value_arms.iter().enumerate() {
         match arm {
-            Ty::Qualified { quals, base } if quals.iter().any(|q| q.name == known::EMITTED_QUALIFIER) => {
-                // [qual-depend] The element keeps every claim the arm
-                // carries beside the protocol tag: `Emitted (+Idx(…) Int)`
-                // emits an `Idx(…) Int`, which is how a pass mints a
-                // dependent claim per element. Flat lists [qual-group] make
-                // "Emitted applied to a claimed Int" and "two qualifiers on
-                // an Int" one shape, so this is a filter, not an unwrap.
-                let rest: Vec<Qual> = quals
-                    .iter()
-                    .filter(|q| q.name != known::EMITTED_QUALIFIER)
-                    .cloned()
-                    .collect();
-                let elem = if rest.is_empty() {
-                    (**base).clone()
-                } else {
-                    Ty::Qualified {
-                        quals: rest,
-                        base: base.clone(),
-                    }
-                };
-                found = Some((elem, i));
+            Ty::Qualified { .. } | Ty::Tagged { .. } if emitted_element(arm).is_some() => {
+                found = emitted_element(arm).map(|elem| (elem, i));
             }
             Ty::Named { name, args, .. } if name == known::FINISHED_STRUCT && args.is_empty() => {
                 finished = true;
@@ -54513,6 +54705,14 @@ pub fn view_struct_names(symbols: &Symbols) -> HashSet<String> {
         .collect()
 }
 
+/// [union-root] The roots a named union declares (`type Text(l) = ...`).
+pub fn alias_roots(decl: &ast::TypeDecl) -> Vec<&Ident> {
+    decl.fn_slots.iter().filter_map(|s| match s {
+        ast::SlotDecl::Root(r) => Some(r),
+        _ => None,
+    }).collect()
+}
+
 pub fn struct_roots(decl: &StructDecl) -> Vec<&Ident> {
     decl.fn_slots.iter().map_while(|s| match s {
         ast::SlotDecl::Root(r) => Some(r),
@@ -54713,11 +54913,8 @@ struct TagInfo {
 }
 
 /// [tag-claims] The borrow and `Mut` readers see through tags: a tag holds
-/// the claims of its payload. A program cannot write a tag over a `Mut` or a
-/// borrow until `union-tag-payload:not-yet` goes, so these are the checks of each
-/// reader on the type it would be given then; the programs that reach each
-/// are in `tests/check/tags/borrows.sv` and, once the gate is gone, the
-/// notes of package 6b-3 list the programs to add.
+/// the claims of its payload. These check each reader on the type it is
+/// given; the programs that reach them are in `tests/check/tags/borrows.sv`.
 #[cfg(test)]
 mod tag_borrow_tests {
     use super::*;

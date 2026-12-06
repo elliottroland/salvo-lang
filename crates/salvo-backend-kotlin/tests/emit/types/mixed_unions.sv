@@ -13,11 +13,6 @@ fn same<T>(a: T, b: T, ?eq: (x: T, y: T) -> Bool) [] -> Bool {
     return eq(a, b)
 }
 
-fn pick(xs: List<Str>, i: Int) -> Str in xs | Str | None => xs {
-    if i > 5 { return None }
-    return get(xs, i) ?: label(i)
-}
-
 fn main() [use] {
     use StdConsole()
     let xs = List("a", "#3")
@@ -28,9 +23,11 @@ fn main() [use] {
     //~ emits: salvo.main.same(u, w, fun(__i0_: salvo.Union2<String, String>, __i1_: salvo.Union2<String, String>): Boolean {
     //~|         return salvo.std.core.union.eq((((__i0_) as salvo.Union2<*, *>).value as String), (((__i1_) as salvo.Union2<*, *>).value as String),
     println(same(u, w))
-    //~ emits: salvo.std.core.union.eq((((o) as salvo.Union2<*, *>?)?.value as String?),
-    let o = pick(xs, 0)
-    println(eq(o, pick(xs, 9)))
+    let c = size(xs) > 5
+    let o = if c { None } else { get(xs, 0) ?: label(0) }
+    let none = if !c { None } else { get(xs, 9) ?: label(9) }
+    //~ emits: salvo.std.core.union.eq(o, none,
+    println(eq(o, none))
 }
 
 //--- a_mixed_value_at_a_union_variable_keeps_its_wrapper
@@ -49,8 +46,7 @@ fn main() [use] {
     let xs = List("a", "#3")
     let u = get(xs, 1) ?: label(1)
     let w = get(xs, 5) ?: label(3)
-    let ms: Mut List<Str in xs | Str> = Mut List()
-    add(ms, get(xs, 1) ?: unreachable!())
+    let ms = Mut List(get(xs, 1) ?: label(0))
     //~ emits: salvo.std.core.list.contains(ms, w,
     println(contains(ms, w))
     //~ emits: salvo.main.twin(u, w,
