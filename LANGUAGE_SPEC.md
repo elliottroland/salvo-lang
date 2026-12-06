@@ -540,9 +540,10 @@ Conventions:
   (`f(x ::)`, `w = read() ::`) [qual-retype]. The refusal is a final error
   at the selected pairing (`explicit_conversion`), never a resolution
   refusal, so it never turns a call into a dispatch.
-  * **Implicit**: lifting a value that is no union into one (`Int` into
-    `Int?`, `Circle` into `Circle | Rect`), a union passed to a union of its
-    own arms (any order), a qualified group that is one arm of the target,
+  * **Implicit**: lifting a value that is no union into an `Option` (`Int`
+    into `Int?`; into any other union a call asks for the union's type or `::`,
+    [union-lift]), a subset passed to a wider subset of its own ceiling [union-widen],
+    a union passed to a union of its own arms (any order), a qualified group that is one arm of the target,
     and every target written for the value [union-collapse]: an annotated
     `let`, a return, a field (typed-field assignment included), a default,
     an element write (`xs[i] = u`, user decision 2026-12, decision 15) and a
@@ -1039,8 +1040,8 @@ Conventions:
   field: a kept parameter of a named union with a `Mut` arm is lent mutably
   (`param_mode::Modes::kept_mode`). Two lends of a `Mut` set meet as the
   payloads would (`proj-independent:shared`); a read-only union with a `Mut` arm given to two
-  parameters is accepted, as a struct with a `Mut` field is (Rust refuses it at codegen). Widening a `Mut` set within its
-  ceiling is the re-lend `::` of [type-widen] until the plan's N6a1.
+  parameters is accepted, as a struct with a `Mut` field is (Rust refuses it at codegen). A `Mut` set does not widen
+  within its ceiling by itself [union-widen]: `::` re-lends it [type-widen].
   **Transitional (until the plan's N13a2/N13b):** a `Mut` set erases to its
   ceiling's runtime union with every arm `Mut` (`Ty::runtime_union`, the legacy
   `Mut A | Mut B | Mut C`), so the backends still render a union of borrows,
@@ -1111,6 +1112,67 @@ Conventions:
   ceiling, unchecked (`Checker::refuse_wire_subset`). The whole ceiling is
   accepted, and so is a literal subset (a literal union has no ceiling until the
   plan's N11a).
+* [union-widen] **A subset widens inside its ceiling by itself** (the named-unions
+  plan's N6a1; NAMED_UNIONS.md 4.4, Q6; U13): a value of a subset (`Int | Long` of
+  `Number`) passed, assigned or returned where a wider subset or the whole ceiling of
+  **the same union and arguments** is expected is the same value at run time (a one-arm
+  subset is its payload at run time [union-unwrap], so it is wrapped as a lift is and keeps
+  that path) (a set is
+  positioned in its ceiling, [union-ceiling]), so it needs nothing written and no
+  conversion is made (`widens_within_ceiling`, read by `union_widening`). `::` there
+  is a legal no-op (U13), never a warning. **What is not widened by itself:** a union
+  into another union's arms (a rebuild, `::`), an arm added that is `None` (`Json`
+  into `Json?`, [type-widen] until `Option` is a declared union), arms merged, and a
+  **place**: a union of `Mut` or borrowed arms, or any value under `Mut`, is invariant
+  (a write through the wider type could put an arm the original cannot hold), so it
+  stays `type-widen:explicit` and `::` re-lends it [type-widen]. The variance of type
+  parameters (`List<Int | Long>` into `List<Number>`) is the plan's N6a2: a container
+  does not widen yet.
+* [union-lift] **A value lifts into the most specific arm that takes it, and a call
+  says where it lifts** (N6a1; NAMED_UNIONS.md 2 (decision 6, Q4, fifteenth batch), 4.4):
+  where the position names its type (an annotated `let`, a returned value, a field, a
+  default) a value that is no union enters the union's most specific accepting arm
+  [union-arm-entry], several equally specific arms or none being the errors of that
+  rule; an arm told apart by a tag takes only the value that carries it (`Done 3`).
+  **At a call, a function or an operator alike, an argument that is no union passed
+  where a union other than `Option` is expected is `union-lift:explicit`** unless the
+  argument is a tagged value or already a value of that union (or of a subset of it),
+  another argument passed to the same union is (it is the indication that this union
+  is meant: `(1 :: IntOrStr) == "x"`, `both(u, 3)`), or it is a bare `::` (`f(3 ::)`,
+  `3 :: IntOrStr`). Lifting into an `Option` stays implicit everywhere (`g(3)` for
+  `x: Int?`). A handler's construction, a send's payload and a call through a fn value
+  are calls. "An `Option`" is, until `Option` is a declared union (the plan's N7a), any
+  target with a `None` arm (`Int?`, `(A | B)?`, `Int | Str | None`). A witness argument
+  must be passed to the same parameter type and be a union value fitting it, or a bare `::`
+  (which converts to that parameter); the witness only lifts the error, never chooses an arm.
+  An implicit fill resolves the same way, so a function whose parameter would
+  lift the value its position hands it (`(IntOrStr, IntOrStr) -> Bool` at `(Int, Int) ->
+  Bool`) is no fit (`fn_value_fits`). Checker: `check_call_lifts`, `lifts_into_union`.
+  **Transitional:** the refusal is switched off (`SALVO_NU_LIFT=1` turns it on, and it
+  spares std's files), because about 600 programs of the repository lift at a call and
+  the sweep that adds their `::` is a package of its own (notes/NU-N6a1.md).
+* [union-join] **Values joined over one ceiling are its subset** (N6a1; NAMED_UNIONS.md
+  4.5). **A join with an expected union lifts each branch into it first** (user decision,
+  N6a1): at a return, an annotated `let`, a field or any position whose expected type is a
+  union (no `None` arm, no `Mut` arm), each branch that is no union enters the most specific
+  arm whose type, or whose tag's payload, takes it, a borrow into a borrowed arm and an owned
+  value into an owned one (`get(xs, i) ?: label(i)` for a `Text(xs) = View (Str in l) | Owned
+  Str` is `View` for the view, `Owned` for the label; `Done {..}` and `Failed {..}` for `Win
+  Done | Loss Failed`); the join is then that union (`lift_tails_into_expected`, the tail's
+  conversion a `WrapUnion` into the arm). A branch two arms take alike is not lifted, and
+  the rules below decide. A call's argument is typed before its parameter is known, so a
+  join there is not lifted: its branches carry the tags, or the join a `::`. Otherwise the join of an `if`, a `when`, a `?:` or a loop's exits whose branch types no
+  declared union holds yet takes the one declared union in scope that holds them all
+  (arms match by type, tag included, as [union-set]'s do): `1` and `1L` join to `Int |
+  Long` of `Number`. The type written for the value (`let x: Number = …`, a returned
+  value's) decides among several; with no such type **several** are
+  `union-join:ambiguous` and **none** is `union-join:none`, each asking for a type
+  (`join_in_ceiling`). Subsets of one ceiling merge into one subset as before
+  (`Ty::union_of`). Kept as the structural union they are: a join with `None` in it or
+  a type written for the value that holds every arm and has no ceiling (a set with
+  `None`), a `Mut`, a claim, a literal or a type variable among the branch types, one
+  tag over two payloads (`type-union:tag-payload-conflict` at its conversion) and an
+  arm beside its own payload (`Good Int` and `Int`, the one-arm unwrap).
 * [union-bridge] **A named union and a structural union meet by arm type**
   (the plan's T9, built in N4a1, transitional until the legacy union goes in
   N17b): the ceiling enters a structural union, and a structural union enters
@@ -4283,10 +4345,12 @@ Conventions:
     (`mk_union`): a written type (`x: Idx(a.str) Int | Idx(b.str) Int` is
     two arms), an `is` test's arms, a re-typing's, the messages a body
     throws; a value of either claim is passed to such a parameter. A join
-    never reads the type it is checked against (user decision 2026-11-11):
-    `let y: Idx(a.str) Int | Idx(b.str) Int = if c { a.pos } else { b.pos
-    }` joins to `Int`, which fits no arm, and is refused
-    (`type-union:no-arm`), however the paths nest; `let z: Int = …` over
+    with an expected union whose arms are tagged lifts each branch into it
+    first [union-join] (user decision, N6a1, replacing the 2026-11-11 rule
+    that a join never reads its expected type): `let y: ByA Idx(a.str) Int |
+    ByB Idx(b.str) Int = if c { a.pos } else { b.pos }` puts each branch in
+    the arm of its claim; a nested join that is no tail of it has joined to
+    `Int` already and fits no arm (`type-union:no-arm`); `let z: Int = …` over
     the same `if` checks, and so does `let o: (Idx(a.str) Int)? = if c {
     a.pos } else { None }`, whose arms are of different shapes. A claim on constants
     is a claim too: `if c { n } else { 0 }` over `n: InRange(0, 100) Int`

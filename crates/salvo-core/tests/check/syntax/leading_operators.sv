@@ -44,6 +44,8 @@ fn ops(a: Int, b: Int, ok: Bool, done: Bool, n: Int?) [] -> Int {
 //--- the_pick_binds_between_the_pipe_and_or
 // `?:` is looser than `||` and every tighter operator, so its right side
 // takes a comparison, and a pick after `&&` picks from the whole `&&`.
+type IntOrBool = Int | Bool
+
 fn picks(n: Int?, m: Bool?, ok: Bool) [] -> Int {
     let _compared = n ?: 0 > 5
     //~ type[Int | Bool]

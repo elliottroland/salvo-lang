@@ -650,15 +650,13 @@ fn untagged(a: Cursor(?r), b: Cursor(?r2), x: Idx(a.str) Int | Idx(b.str) Int) [
     return 0
 }
 
-// A join never reads the type it is checked against (user decision
-// 2026-11-11): the join of two claims is the plain `Int`, which fits no arm
-// of a written union of the claims, however the paths nest.
+// [union-join] A join with an expected union lifts each branch into it first
+// (user decision, N6a1, replacing "a join never reads the type it is checked
+// against" of 2026-11-11): `a.pos` enters `ByA` by its claim, `b.pos` `ByB`.
+// A nested join that is no tail of this one has already joined to the plain
+// `Int`, which fits no arm, and so does a branch with no claim.
 fn join_under_written_union(a: Cursor(?r), b: Cursor(?r2), c: Bool, d: Bool) [] -> Int => a, b {
-    //~ error[type-union:no-arm]
-    //~ error[var-let-infer:annotation-mismatch]
     let _y: ByA Idx(a.str) Int | ByB Idx(b.str) Int = if c { a.pos } else { b.pos }
-    //~ error[type-union:no-arm]
-    //~ error[var-let-infer:annotation-mismatch]
     let _w: ByA Idx(a.str) Int | ByB Idx(b.str) Int = when {
         c { b.pos }
         d { a.pos }

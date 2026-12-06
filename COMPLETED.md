@@ -164,6 +164,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-07 — Widen subsets within their ceiling and join values to a ceiling's subset (NAMED_UNIONS_BUILD.md package N6a1; [union-widen] [union-join] [union-lift] [type-widen])
+
+**What was built.** NAMED_UNIONS.md 4.4 and 4.5 within one ceiling, and the user's fifteenth batch (option (B) with the `Option`
+exception) as a checked rule that is **not yet switched on**.
+- **Widening inside a ceiling is implicit** (`widens_within_ceiling`, read first by `union_widening`): a subset passed, assigned or
+  returned where a wider subset of the same union and arguments is expected needs no `::` (U13: a `::` there is a legal no-op). A
+  place (`Mut` or borrowed arms) and any value under `Mut` stay `type-widen:explicit` with the `::` re-lend (Q6, invariance); a
+  container does not widen (N6a2's variance).
+- **Joins take a ceiling** (`join_in_ceiling`, after `join_union`'s own work): an `if`, `when`, `?:` or loop join of branch types that
+  no union holds yet becomes the subset of the one declared union in scope holding them all (arms matched by type and tag, arguments
+  bound as `union_model::bind_params` binds a written set's); the type written for the value picks among several; none is
+  `union-join:none`, several `union-join:ambiguous`. Joins with `None`, `Mut`, claims, literals or type variables stay structural.
+  One tag over two payloads now joins as the tag over the payloads' join (`Good NonEmpty List<Int>` and `Good List<Int>` are `Good
+  (NonEmpty List<Int> | List<Int>)`, as the untagged values are; ROADMAP 0cs's first item, before `type-union:tag-payload-conflict`).
+- **A join with an expected union lifts each branch into it first** (user decision during N6a1;
+  `lift_tails_into_expected`, `coerce_tail` reading `join_lifts`): the most specific arm by type, claim, borrow and tag payload,
+  so `get(xs, i) ?: label(i)` returns a `Text(xs)` with no tag written; a call's argument is typed before its parameter is known
+  and is not lifted so. Review fixes: a one-arm subset keeps the lift path into a wider set (it is its payload at run time); the
+  join's ceiling search tries type-variable arms last and picks the expected union only with the same arguments.
+- **The call-argument lift rule** (`check_call_lifts`, `lifts_into_union`, `union-lift:explicit`): at a call by name, a member or send
+  call, a handler construction, a send payload and a call through a fn value, a value that is no union passed where a non-`Option`
+  union is expected is refused unless it is tagged, another argument passed to the same union already has its type (the indication
+  the user asked for: `(1 :: IntOrStr) == "x"`), or it is a bare `::`. An implicit fill resolves the same way (`fn_value_fits` refuses a
+  candidate that would lift the position's value). **Measured first, as the plan required: 717 hand sites, so it is off** behind
+  `SALVO_NU_LIFT=1` (and spares std's files) until a sweep package adds the `::` (ROADMAP 0ct). The listing hook has `LIFT` and `JOIN`
+  records.
+- **The witness reading** (agent's call, from the decision's own example): the "indication" may come from another argument of the
+  same call, not only from the lifted one, so `u == 3` and `both(u, 3)` need nothing. Recorded for the user in the N6a1 report.
+- **Hand review of `notes/NU-0b-overlap.txt`** (widenings `A | B` into `A | B | C` that became within one ceiling): kept as implicit
+  widening tests where the subject was the widening (`conversions/explicit_conversion.sv` cases `widening_at_a_call` and
+  `assignment_to_a_local`, `tags/arms.sv#two_tags_over_one_payload_through_a_conversion`, `named_unions/pins_today.sv` (a),
+  `named_unions/whole_ceiling.sv`); the cross-ceiling and `None`-adding lines of those cases still need `::` and still say so; the
+  `Mut` programs (`mut_union_widening.sv`, check and run) are unchanged, their subject being the re-lend; the programs where a `::`
+  is now redundant keep it (U13, not swept). Joins over sets no union holds got a declaration (`IntOrStr` in
+  `dispatch/calls_over_only.sv`, `overloads/union_arms.sv`, `syntax/leading_operators.sv`) or a written type
+  (`run/functions/union_arms.sv`), and the golden `PICKS` dump reads `IntOrStr@main`.
+
+**Tests.** Check data `named_unions/lifting.sv` (5 programs), `joins.sv` (9), `widening_mut.sv` (3); `lift_tests.rs` (9 tests,
+with the switch on); run data `named_unions/widen_and_join.sv` (4, both backends); `flow/joins.sv` `join_under_written_union`
+rewritten for the join-lift decision. Suite: warm nextest 981/982, 244 s (4m31 wall); red: `run_data::every_program_runs`, the seven N13a1
+Rust programs (ROADMAP 0co, 0cp).
+
 ### 2026-12-06 — Tag projection and dependent-claim arms and add unions over a root (NAMED_UNIONS_BUILD.md package N5c2; [union-root] [union-set] [union-tag-payload] [tag-claims] [proj-mixed])
 
 **What was built.** NAMED_UNIONS.md Q29 (a) and the rest of the 6b-4 readers. **Unions over a root**: `type Text(l) = View (Str in l) |

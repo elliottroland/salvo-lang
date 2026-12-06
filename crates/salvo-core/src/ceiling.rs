@@ -655,7 +655,7 @@ impl<'p> UnionTable<'p> {
 
     /// The declared unions visible in `scope` to a writer in `writer`, each
     /// with the name it is visible under. A std writer sees std's unions only.
-    fn visible<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>) -> Vec<(String, &'a Declared<'p>)> {
+    pub fn visible<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>) -> Vec<(String, &'a Declared<'p>)> {
         let mut out: Vec<(String, &Declared<'p>)> = Vec::new();
         for (name, decl) in &scope.type_aliases {
             let Some(d) = self.declared(decl) else { continue };

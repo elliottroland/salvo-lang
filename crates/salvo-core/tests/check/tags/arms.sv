@@ -40,10 +40,30 @@ fn one_arm(u: Good (Int | Str) | None) [] -> Int { return 2 }
 type IntOrStr = Int | Str
 
 //--- a_join_of_one_tag_over_two_payloads
+// [union-join] One tag over two payloads joins as the tag over the payloads'
+// join, as the payloads would without it.
+type Verdict<T> = Good T
+type IntOrStr = Int | Str
+
+fn join(c: Bool) [] -> Int {
+    let _v = if c { Good 1 } else { Good "a" }
+    //~ type[Good IntOrStr]
+    type?(_v)
+    return 1
+}
+
+fn claims(c: Bool, a: Good NonEmpty List<Int>, b: Good List<Int>) -> Int {
+    let _g = if c { a } else { b }
+    //~ type[Good (NonEmpty List<Int> | List<Int>)]
+    type?(_g)
+    return 0
+}
+
+//--- a_join_of_one_tag_over_payloads_no_union_holds
 type Verdict<T> = Good T
 
 fn join(c: Bool) [] -> Int {
-    //~ error[type-union:tag-payload-conflict]
+    //~ error[union-join:none]
     let _v = if c { Good 1 } else { Good "a" }
     return 1
 }
@@ -108,9 +128,8 @@ fn narrow_back(v: Good Int | Bad Int) [] -> Int { return 2 }
 fn reorder(v: Bad Int | Good Int | Str) [] -> Int { return 3 }
 
 fn convert(u: Good Int | Bad Int) [] -> Int {
-    //~ error[type-widen:explicit]
+    // One ceiling, `Verdicts`: the subset widens by itself, in any order.
     let _w = wide(u)
-    //~ error[type-widen:explicit]
     let _r = reorder(u)
     return wide(u ::) + reorder(u ::) + narrow_back(u)
 }

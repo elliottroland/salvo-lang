@@ -1,12 +1,13 @@
 // [type-widen] [type-union] A union changes into another union only where
-// the program says so: widened, given `None` or narrowed at a call's argument
-// (a handler's construction and a send's payload included) or an assignment
-// to a local is `type-widen:explicit`, and `::` converts it. A union that fits
-// a parameter that is no union only arm by arm is `type-union:no-whole`, at
-// a call by name, through a fn value and through the enclosing fn's own
-// implicits. Lifting a value that is no union, returns, annotated `let`s,
-// fields, element writes and joins stay implicit; an interpolation runs per
-// arm.
+// the program says so: given `None`, or narrowed, or rebuilt into another
+// ceiling's arms, at a call's argument (a handler's construction and a send's
+// payload included) or an assignment to a local is `type-widen:explicit`, and
+// `::` converts it. A subset widened inside its own ceiling is no change and
+// needs nothing [union-widen]. A union that fits a parameter that is no union
+// only arm by arm is `type-union:no-whole`, at a call by name, through a fn
+// value and through the enclosing fn's own implicits. Lifting a value that is
+// no union, returns, annotated `let`s, fields, element writes and joins stay
+// implicit; an interpolation runs per arm.
 
 //--- widening_at_a_call
 struct A { n: Int }
@@ -24,15 +25,13 @@ fn spread(v: A) [] -> Int { return 7 }
 fn spread(v: B) [] -> Int { return 8 }
 
 fn calls(u: A | B, o: Ok A | Ok B | Err Str) [] -> Int {
-    //~ error[type-widen:explicit]
+    // Inside the one ceiling, `A | B` is `A | B | C` already: no `::`, which is a legal no-op.
     let _w = wide(u)
     //~ error[type-widen:explicit]
     let _n = maybe(u)
     //~ error[type-widen:explicit]
     let _g = grouped(o)
-    //~ error[type-widen:explicit]
     let _p = pick(u)
-    //~ error[type-widen:explicit]
     let _s = spread(u)
     return wide(u ::) + maybe(u ::) + grouped(o ::) + pick(u ::) + spread(u ::)
 }
@@ -46,11 +45,9 @@ fn takes(n: Int) [] -> Int { return n }
 fn other_changes(u: A | B, f: (v: A | B | C) -> Int) [] -> Int {
     //~ error[type-widen:explicit]
     let _e = either(read())
-    //~ error[type-widen:explicit]
     let _a = wide(u :: A | B)
     //~ error[type-union:no-whole]
     let _t = takes(read() :: Ok Int | Err Int)
-    //~ error[type-widen:explicit]
     let _f = f(u)
     return either(read() ::) + wide(u :: A | B | C) + f(u ::)
 }
@@ -127,12 +124,10 @@ fn read(b: Bool) [] -> A | B {
 
 fn locals(flag: Bool) [] -> A | B | C {
     let w: A | B | C = C {}
-    //~ error[type-widen:explicit]
     w = read(true)
     w = read(true) ::
     // A local whose type was inferred from its first value is held to it.
     let _i = wide()
-    //~ error[type-widen:explicit]
     _i = read(false)
     _i = read(false) ::
     // Implicit: an annotated `let`, a field, an element and a join.
@@ -145,7 +140,6 @@ fn locals(flag: Bool) [] -> A | B | C {
     // A tuple assignment: an element written in the literal is held to its
     // local; one a call answers cannot carry `::` and converts as before.
     let (p, q): (A | B | C, Int) = (C {}, 0)
-    //~ error[type-widen:explicit]
     (p, q) = (read(true), 1)
     (p, q) = (read(true) ::, 2)
     (p, q) = pair()

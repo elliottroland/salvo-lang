@@ -130,11 +130,11 @@ fn main() [use] {
         println("spent ${spend(ticket(n)) over *}")
         // Operators are the calls they name, narrowed to each arm.
         let l: Number.Int | Long = if n > 0 { 2 } else { 2L }
-        let plus1 = when l {
+        let plus1: AnyIntStrLong = when l {
             is Int { l + 1 }
             is Long { l + 1 }
         }
-        let negated = when l {
+        let negated: AnyIntStrLong = when l {
             is Int { -l }
             is Long { -l }
         }

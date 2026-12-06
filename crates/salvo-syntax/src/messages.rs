@@ -6381,6 +6381,27 @@ messages! {
         }
     );
 
+    // [union-lift]
+    /// A value that is no union passed where a union (other than `Option`) is
+    /// expected, with nothing at the call saying so.
+    union_lift_explicit = "union-lift:explicit" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "a `{from}` would be lifted into `{to}` here, and a call takes a union only from a value \
+         that already has its type (or a subset of it) or that says so with `::` \
+         (`f(x ::)`, `x :: {to}` where nothing is expected, an operand)"
+    );
+
+    // [union-join]
+    /// Values joined (`if`, `when`, `?:`, a loop) whose types no declared union holds.
+    union_join_none = "union-join:none" (arms: &str) => format!(
+        "the values joined here have the types `{arms}`, and no union in scope holds them all: \
+         write the type they join to (`let x: T = …`), or declare a union with these arms"
+    );
+    /// Values joined whose types several declared unions hold.
+    union_join_ambiguous = "union-join:ambiguous" (arms: &str, names: &str) => format!(
+        "the values joined here have the types `{arms}`, which `{names}` all hold: write the \
+         type they join to (`let x: T = …`)"
+    );
+
     // [union-arm-entry]
     /// A value several arms of the expected union accept, none of them the
     /// most specific (every other accepting arm a supertype of it).

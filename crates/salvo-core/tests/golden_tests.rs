@@ -460,8 +460,9 @@ fn the_type_check_dump_shows_a_lowered_pick_as_its_when() {
     }
     let typed = salvo_core::round_trip::dump_file(&program, &symbols, &checked, file, true);
     assert!(typed.contains("is #{kept: Int} {\n            __pick1_#{narrowed from Int?}#{: Int}\n        }"), "{typed}");
-    // [op-elvis-last] Every arm but the last is kept, `None` the last.
-    assert!(text.contains("    let _k: Int | Str = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Int | Str} {\n            t#{narrowed from Int | Str | None}\n        }\n        is #{last: None} {\n            0#{as Int | Str}\n        }\n    }"), "{text}");
+    // [op-elvis-last] Every arm but the last is kept, `None` the last; the join of the kept arm's
+    // `Int | Str` and the `0` is the subset of the one union holding them [union-join].
+    assert!(text.contains("    let _k: IntOrStr@main = when t {\n        // desugared from `t ?: 0`\n        is #{kept: Int | Str} {\n            t#{narrowed from Int | Str | None}\n        }\n        is #{last: None} {\n            0#{as IntOrStr@main}\n        }\n    }"), "{text}");
     // The round trip writes the operators, which parse and check back.
     let source = salvo_core::round_trip::write_out(&program, &symbols, &checked, file).text;
     for want in ["let a: Int = f@main() ?: 0", "let n: Int? = p.name?.size()", "y ?> plus@std.core.basic(_, 1)", "p.name ?: \"none\"", "x ?: (return 2)"] {

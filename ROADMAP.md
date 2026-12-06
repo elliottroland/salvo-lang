@@ -461,9 +461,6 @@ works on both, which is what `run/tags/payload.sv` uses.
 
 Each is loud: a tagged program refused where its plain twin is accepted, or refused with another id. Every repro declares
 `type Verdict<T> = Good T | Bad T`; the plain twin drops the tags.
-- **A value join of `Good NonEmpty List<Int>` and `Good List<Int>`** (`fn j(c: Bool, a: Good NonEmpty List<Int>, b: Good List<Int>)
-  -> Int { let g = if c { a } else { b }; return 0 }`) is `type-union:tag-payload-conflict`; the plain twin joins to `List<Int>`, and
-  the flow join of an assigned variable already gives `Good List<Int>` (owner N6a1, joins).
 - **`get(xs, i)` with `i: Good (Idx(xs) Int)`** picks the `Int?` overload (`fn k(xs: List<Int>, i: Good (Idx(xs) Int)) -> Int {
   return get(xs, i) }` is `fn-syntax:return-mismatch`, with a spurious `proj-consume:moved`); untagged, the `Idx` overload answers `Int` (owner N6c, overload ranking
   through a tag's payload claims).
@@ -486,6 +483,24 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **deduce.rs's `names_rooted_union` matches a union over a root by bare name** across every module (the checker's resolves the
   reference): a same-named root-generic union in another module would make a struct field a borrow for the deductions only. Fold it
   into the one AST predicate of 0cp's "three readings".
+
+### 0ct — Left by N6a1, lifting, joins and widening in a ceiling (2026-12-07)
+
+- **The call-argument lift sweep (a package of its own, to schedule; the plan's stop rule for N6a1).** `union-lift:explicit` (the user's fifteenth batch: a value
+  that is no union passed where a non-`Option` union is expected at a call needs that union's type, another argument of it, or `::`) is
+  built and tested (`crates/salvo-core/tests/lift_tests.rs`) but **switched off** (`SALVO_NU_LIFT=1` turns it on; std's own files are
+  spared even then), because the measurement found **717 hand sites** (stop line about 250): std 69 (`args.sv` 18, `fs/mem.sv` 14,
+  `args/lex.sv` 6, `runtime/routing.sv` 6, `stream.sv` 3, `stream/host.sv` 2, `fs.sv`, `fs/restricted.sv`), modules/aws 2, examples 0,
+  check data 39, run data 283, emit data 14, inline Rust-source, doc and std-example programs 299, other tests 11; 111 of them were tagged
+  values, which the rule now accepts (a tag names its arm), leaving about 600. The commonest: a struct passed where its error union is
+  expected (`ArgError`, `FsError`, `StreamError`, `Token`, `Frame` in std). The listing hook writes `LIFT` lines
+  (`SALVO_NU_LIST=… SALVO_NU_LIFT=1 cargo test`); the package that sweeps them adds `::`, removes the switch (`lift_enforced`, check.rs) and
+  std's exemption, and decides with the user whether std's error constructors should take the union instead.
+- **A kept union parameter assigned to an owned local** (`fn same(x: Any3) -> Int { let w: Any3 = A { n: 0 }; w = x; return 1 }`) emits
+  `w = x.clone()` of the borrowed `Union3<&A, &B, &C>` on Rust: rustc refuses (E0308), Kotlin runs. Predates N6a1 (the same for one
+  type); a subset widening into it is the same shape. Loud. Owner N13a1 (kept unions on Rust).
+- **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
+  a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
 ### 0cq — Open defect: `by auto` on a union with declared tags (found by N5b, 2026-12-06)
 

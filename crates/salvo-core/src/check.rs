@@ -5206,6 +5206,11 @@ struct Checker<'p, 'r> {
     /// written by the statement or call path before (or as) it coerces the
     /// value, read and never consumed by the coercion.
     site_of: HashMap<Key, CoerceSite>,
+    /// [union-join] A branch's tail lifted into an arm of the expected union before the join:
+    /// the arm (an index into the union's value arms), read by `coerce_tail`.
+    join_lifts: HashMap<Key, usize>,
+    /// [union-lift] The spans of those tails, for a call whose argument is such a join.
+    join_lift_spans: Vec<(usize, Span)>,
     /// [qual-retype] The bare re-typings (`x ::`) checked where a call's
     /// arguments are typed before its pairing is chosen: converted at the
     /// selected pairing, against its parameter.
@@ -5704,6 +5709,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             nav_site: None,
             place_target_fields: HashSet::new(),
             site_of: HashMap::new(),
+            join_lifts: HashMap::new(),
+            join_lift_spans: Vec::new(),
             retype_args: HashSet::new(),
             arg_site: CoerceSite::Argument,
             link_keys: HashMap::new(),
@@ -15669,6 +15676,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         self.out.constructions.insert(self.key(span), Construction { handler, type_args, deps: Vec::new() });
         // Record argument coercions against the substituted param types.
+        // [union-lift] A value lifted into a union is told apart from one that has its type.
+        let lifts: Vec<(&'p Expr, Ty, Ty)> = given
+            .iter()
+            .zip(&arg_tys)
+            .filter_map(|(&(i, arg), logical)| Some((arg, logical.clone(), substitute_vars(param_tys.get(i)?, &subst, &generic_set))))
+            .collect();
+        self.check_call_lifts(&lifts);
         for (&(i, arg), logical) in given.iter().zip(&arg_tys) {
             let Some(p) = param_tys.get(i) else { continue };
             let sp = substitute_vars(p, &subst, &generic_set);
@@ -24014,6 +24028,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(what) = shape {
             self.error(span, messages::actor_send_fn_message_shape(&target.name.name, &what));
         }
+        // [union-lift] A value lifted into a union is told apart from one that has its type.
+        let lifts: Vec<(&'p Expr, Ty, Ty)> = best
+            .pairings
+            .iter()
+            .filter_map(|(i, pt)| Some((*args.get(*i)?, arg_tys.get(*i)?.clone(), pt.clone())))
+            .collect();
+        self.check_call_lifts(&lifts);
         for (i, pt) in best.pairings.clone() {
             let (Some(a), Some(logical)) = (args.get(i), arg_tys.get(i)) else { continue };
             let repr = self.repr_of(a, logical);
@@ -29692,16 +29713,203 @@ impl<'p, 'r> Checker<'p, 'r> {
         Ty::union_of(arms)
     }
 
+    /// [union-join] The join of an `if` or a `when`, whose expected type is
+    /// `value_expected` (a loop's value is joined by [`Self::join_union`] alone: the
+    /// expected type it would read is an enclosing branch's).
+    fn join_branches(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> Ty {
+        if let Some(expected) = self.lift_tails_into_expected(&arms, tails) {
+            return expected;
+        }
+        self.join_union(arms, tails)
+    }
+
     /// [qual-depend-field] The **join of paths** (an `if`/`when`/`?:` or
     /// loop value, the facts kept after a guard, an `||` of tests): a claim
     /// is spelled as it names its value here, and one nothing here names is
     /// dropped (`respell_claims`); then the arms of one shape are one arm,
     /// keeping only the claims every path holds (`join_arms`), so
     /// `if c { a.pos } else { b.pos }` is `Int`. A variable's state after
-    /// branches is `merge_fallthrough`'s. The join never reads an expected
-    /// type: under `let y: Idx(a.str) Int | Idx(b.str) Int = …` that join is
-    /// still `Int`, and the annotation refuses it.
+    /// branches is `merge_fallthrough`'s. The join reads no expected type:
+    /// [`Self::join_branches`] lifts an `if`'s or a `when`'s branches into one first.
     fn join_union(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> Ty {
+        // [union-join] Values under one tag join as that tag over their payloads' join, as the
+        // values without the tag would (`Good NonEmpty List<Int>` and `Good List<Int>`).
+        let mut merged: Vec<Ty> = Vec::new();
+        let mut done: Vec<String> = Vec::new();
+        for a in &arms {
+            let Ty::Tagged { tag, .. } = a else {
+                merged.push(a.clone());
+                continue;
+            };
+            if done.contains(tag) {
+                continue;
+            }
+            let payloads: Vec<Ty> = arms.iter().filter_map(|b| match b {
+                Ty::Tagged { tag: t, payload } if t == tag => Some((**payload).clone()),
+                _ => None,
+            }).collect();
+            done.push(tag.clone());
+            if payloads.len() > 1 && payloads.iter().any(|p| !crate::types::same_but_spelling(p, &payloads[0])) {
+                merged.push(Ty::tagged(tag.clone(), self.join_union(payloads, tails)));
+            } else {
+                merged.push(a.clone());
+            }
+        }
+        let arms = if done.is_empty() { arms } else { merged };
+        let joined = self.join_union_arms(arms, tails);
+        let at = tails.first().map(|t| t.span).unwrap_or_default();
+        self.join_in_ceiling(joined, at)
+    }
+
+    /// [union-join] A join with an expected named union lifts each branch into it before
+    /// joining (user decision, N6a1): a branch that is no union enters the most specific arm
+    /// whose type, or whose tag's payload, takes it, by type and claim and by being a borrow or
+    /// not (`get(xs, i) ?: label(i)` for a `Text(xs) = View (Str in l) | Owned Str` lifts the
+    /// view into `View` and the owned `Str` into `Owned`). Answers the expected union when
+    /// every branch fits it so and one had to be lifted by its payload; `None` leaves the join
+    /// to the rules below. Not a call argument's: a call asks for the tag or `::` there.
+    fn lift_tails_into_expected(&mut self, arms: &[Ty], tails: &[&TailInfo]) -> Option<Ty> {
+        let expected = self.value_expected.clone()?;
+        let target = expected.strip_quals();
+        if !target.is_union_like() || target.has_none_arm() || target.is_one_arm_subset() || expected.is_mut() || target.value_arms().iter().any(|a| a.untag().is_mut()) || tails.is_empty() {
+            return None;
+        }
+        // Every value of the join is one of the tails (a branch that leaves adds `Never`).
+        if arms.iter().filter(|a| !matches!(a, Ty::Never)).count() != tails.len() {
+            return None;
+        }
+        let target_arms: Vec<Ty> = target.value_arms().into_iter().cloned().collect();
+        // Literal arms share a runtime arm, so a written arm's index is not its runtime one.
+        if target_arms.iter().any(crate::literal::mentions_lit) {
+            return None;
+        }
+        let mut picks: Vec<(Key, usize)> = Vec::new();
+        for t in tails {
+            let v = &t.logical;
+            if v.is_unknown() || v.is_union_like() || v.is_set() || v.is_none_ty() || matches!(v, Ty::Never) {
+                if is_subtype(v, target) && !v.is_unknown() {
+                    continue;
+                }
+                return None;
+            }
+            if target_arms.iter().any(|a| is_subtype(v, a)) {
+                continue;
+            }
+            let payloads: Vec<&Ty> = target_arms.iter().map(|a| a.untag()).collect();
+            let fits: Vec<usize> = (0..payloads.len()).filter(|&i| matches!(target_arms[i], Ty::Tagged { .. }) && is_subtype(v, payloads[i])).collect();
+            let alike: Vec<usize> = fits.iter().copied().filter(|&i| payloads[i].is_proj() == holds_top_borrow(v)).collect();
+            let fits = if fits.len() > 1 && alike.len() == 1 { alike } else { fits };
+            let at = match fits.len() {
+                1 => fits[0],
+                0 => return None,
+                _ => most_specific_arm(&payloads, &fits).ok()?,
+            };
+            picks.push((self.key(t.span), at));
+            self.join_lift_spans.push((self.file_idx, t.span));
+        }
+        if picks.is_empty() {
+            return None;
+        }
+        self.join_lifts.extend(picks);
+        Some(expected)
+    }
+
+    /// [union-join] The join of values that no union holds yet takes the one
+    /// declared union in scope that holds their types, as that union's subset
+    /// (`1` and `1L` join to `Int | Long` of `Number`); the expected type's
+    /// union decides among several. No union holding them all, or several with
+    /// nothing to decide, is an error asking for the type. Joins the model
+    /// has no ceiling for yet (a `None`, a claim, a `Mut`, a literal) stay the
+    /// structural union they are.
+    fn join_in_ceiling(&mut self, joined: Ty, at: Span) -> Ty {
+        let Ty::Union(arms) = &joined else { return joined };
+        let Some(unions) = self.unions else { return joined };
+        if arms.len() < 2
+            || self.structural_sets
+            || arms.iter().any(|a| a.is_none_ty() || a.is_unknown() || a.is_set() || a.is_mut() || matches!(a, Ty::Never) || !plain_union_arm(a))
+        {
+            return joined;
+        }
+        // A tag over two payloads, or an arm beside its own payload (`Good Int` and `Int`), is
+        // told where the value is converted (`type-union:tag-payload-conflict`, the one-arm unwrap).
+        let tags: Vec<&Ty> = arms.iter().map(Ty::untag).collect();
+        if tags.iter().enumerate().any(|(i, t)| tags[..i].contains(t)) {
+            return joined;
+        }
+        let tag_of = |a: &Ty| if let Ty::Tagged { tag, .. } = a { Some(tag.clone()) } else { None };
+        let names: Vec<String> = arms.iter().filter_map(tag_of).collect();
+        if names.iter().enumerate().any(|(i, t)| names[..i].contains(t)) {
+            return joined;
+        }
+        // A type written for the value that holds every arm and has no ceiling of its own
+        // (a set with `None` in it) is what the join is.
+        if let Some(expected) = self.value_expected.as_ref().map(Ty::strip_quals) {
+            if expected.is_union_like() && !expected.is_set() && arms.iter().all(|a| expected.value_arms().contains(&a)) {
+                return joined;
+            }
+        }
+        let writer = crate::ceiling::Writer { module: self.writer_module() };
+        let visible = unions.visible(self.scope, &writer);
+        let mut found: Vec<(String, Ty)> = Vec::new();
+        for (name, d) in visible {
+            if d.decl.row.is_some() {
+                continue;
+            }
+            let Some(info) = self.ceiling_info_for(d.decl, d.key, 0) else { continue };
+            let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
+            let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
+            let mut used: Vec<usize> = Vec::new();
+            // An arm that is a bare type variable takes any value: the other arms are tried first.
+            let mut order: Vec<usize> = (0..info.arms.len()).collect();
+            order.sort_by_key(|&i| matches!(info.arm_ty(i, &vars).untag(), Ty::Var(_)));
+            let holds = arms.iter().all(|a| {
+                order.iter().copied().any(|i| {
+                    let mut trial = bound.clone();
+                    let fits = !used.contains(&i) && crate::union_model::bind_params(&info.arm_ty(i, &vars), a, &info.params, &mut trial);
+                    if fits {
+                        bound = trial;
+                        used.push(i);
+                    }
+                    fits
+                })
+            });
+            if !holds || bound.iter().any(Option::is_none) {
+                continue;
+            }
+            let args: Vec<Ty> = bound.into_iter().flatten().collect();
+            found.push((name, Ty::subset(crate::types::Ceiling::new(info, args), crate::types::ArmSet::of(used))));
+        }
+        let text = arms.iter().map(|a| a.to_string()).collect::<Vec<_>>().join("`, `");
+        if let Some(Ty::Subset { ceiling, .. }) = self.value_expected.as_ref().map(|e| e.strip_quals().clone()) {
+            if let Some((_, set)) = found.iter().find(|(_, t)| matches!(t, Ty::Subset { ceiling: c, .. } if c.key == ceiling.key && c.args == ceiling.args)) {
+                return set.clone();
+            }
+        }
+        match found.len() {
+            1 => found.remove(0).1,
+            0 => {
+                if at.is_written() && !self.judging_annotation {
+                    if crate::nu_list::enabled() {
+                        crate::nu_list::join(&self.nu_cx(), at, "none", &text);
+                    }
+                    self.error(at, messages::union_join_none(&text));
+                }
+                joined
+            }
+            _ => {
+                if at.is_written() && !self.judging_annotation {
+                    let names: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
+                    if crate::nu_list::enabled() {
+                        crate::nu_list::join(&self.nu_cx(), at, "several", &text);
+                    }
+                    self.error(at, messages::union_join_ambiguous(&text, &names.join("`, `")));
+                }
+                joined
+            }
+        }
+    }
+
+    fn join_union_arms(&mut self, arms: Vec<Ty>, tails: &[&TailInfo]) -> Ty {
         // [proj-mixed] The owned tails that are no literal: their arms do
         // not fold into a projection.
         // A mixed tail's owned arms count too: in `if c { get(xs, 0) ?:
@@ -41335,7 +41543,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.install_narrows(&facts);
         }
         let tail_refs: Vec<&TailInfo> = tails.iter().flatten().collect();
-        let join = self.join_union(branch_tys, &tail_refs);
+        let join = self.join_branches(branch_tys, &tail_refs);
         for tail in tails.into_iter().flatten() {
             self.coerce_tail(&tail, &join);
         }
@@ -41764,7 +41972,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             );
         }
         let tail_refs: Vec<&TailInfo> = tails.iter().flatten().collect();
-        let join = self.join_union(branch_tys, &tail_refs);
+        let join = self.join_branches(branch_tys, &tail_refs);
         for tail in tails.into_iter().flatten() {
             self.coerce_tail(&tail, &join);
         }
@@ -42113,6 +42321,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         if absent && join.is_none_ty() {
             self.out.converts.insert(self.key(tail.span), Convert::one(ConvertStep::NoneUnit));
             return;
+        }
+        // [union-join] A tail lifted into an arm of the expected union by its tag's payload.
+        if let Some(&arm) = self.join_lifts.get(&self.key(tail.span)) {
+            let target = join.strip_quals();
+            if let Some(Ty::Tagged { payload, .. }) = target.value_arms().get(arm).copied() {
+                let payload = (**payload).clone();
+                let mut steps = self.payload_steps(tail.span, &tail.logical, &payload, CoerceSite::Join);
+                steps.push(ConvertStep::WrapUnion { target: join.clone(), arm: ceiling_arm(join, arm) });
+                self.out.converts.insert(self.key(tail.span), Convert { steps });
+                self.note_held(tail.span, &tail.logical, join);
+                return;
+            }
         }
         let site = self.site_at(tail.span, CoerceSite::Join);
         self.maybe_coerce(tail.span, &tail.logical, &tail.repr, join, site);
@@ -43308,7 +43528,10 @@ fn fn_value_fits(candidate: &Ty, want: &Ty) -> bool {
         ) => {
             cp.len() == wp.len()
                 && cp.iter().zip(wp).enumerate().all(|(i, (c, w))| {
-                    is_subtype(w, c) || (crate::types::fn_param_reads_borrow(c, w) && crate::types::fn_contract_keeps(cc.as_deref(), i))
+                    // [union-lift] A candidate that would lift the position's value into a union
+                    // is no fit, as a call's argument needs the union's type or a `::`.
+                    (is_subtype(w, c) && !(lift_enforced() && lifts_into_union(w, c)))
+                        || (crate::types::fn_param_reads_borrow(c, w) && crate::types::fn_contract_keeps(cc.as_deref(), i))
                 })
                 && {
                     let cr = crate::types::fn_result_as_expected(cr, wr, wp);
@@ -44623,6 +44846,54 @@ fn arm_wise_only(arg: &Ty, param: &Ty) -> bool {
     runtime_union_arms(arg).is_some() && is_subtype(arg.strip_quals(), param.strip_quals())
 }
 
+/// [union-widen] Whether the value of type `arg` is a subset of the very ceiling `param`
+/// is a subset of, with every arm `arg` holds in `param`, and neither is a place
+/// or carries `Mut`: a widening that changes no run-time value and cannot be
+/// written through.
+fn widens_within_ceiling(arg: &Ty, param: &Ty) -> bool {
+    if is_place_union(arg) || is_place_union(param) || arg.is_mut() || param.is_mut() {
+        return false;
+    }
+    match (arg.strip_quals(), param.strip_quals()) {
+        // A one-arm subset is its payload at run time [union-unwrap]: into a wider set it is
+        // wrapped, as a lift is, so it keeps that path.
+        (Ty::Subset { ceiling: a, arms: held, .. }, Ty::Subset { ceiling: b, arms: wide, .. }) => held.len() > 1 && a == b && held.iter().all(|i| wide.contains(i)),
+        _ => false,
+    }
+}
+
+/// [union-lift] TRANSITIONAL (N6a1, removed by the package that sweeps the call-argument
+/// lifts): the refusal of a lift at a call is on only with `SALVO_NU_LIFT=1`.
+fn lift_enforced() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("SALVO_NU_LIFT").is_some_and(|v| !v.is_empty() && v != "0"))
+}
+
+/// [union-lift] Whether passing a value of type `arg` where `param` is expected lifts a
+/// value that is no union into a union that is no `Option`.
+fn lifts_into_union(arg: &Ty, param: &Ty) -> bool {
+    if opaque_to_arms(arg) || opaque_to_arms(param) || ty_mentions_unknown(arg) || ty_mentions_unknown(param) {
+        return false;
+    }
+    let (a, p) = (arg.strip_quals(), param.strip_quals());
+    // A tagged value names its arm, as a value of a subset of the union does.
+    if a.is_set() || a.is_union_like() || a.is_none_ty() || matches!(a, Ty::Tagged { .. } | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) {
+        return false;
+    }
+    if p.has_none_arm() || runtime_union_arms(p).is_none() {
+        return false;
+    }
+    let arms = p.value_arms();
+    arms.iter().any(|arm| !arm.is_unknown() && is_subtype(a, arm)) || arms.iter().any(|arm| matches!(arm, Ty::Tagged { .. }))
+}
+
+/// [union-lift] Whether a value of type `arg` is a union value of `param`'s
+/// type or a subset of it, which is what lets another argument lift into it.
+fn union_value_of(arg: &Ty, param: &Ty) -> bool {
+    let a = arg.strip_quals();
+    !arg.is_unknown() && (a.is_set() || a.is_union_like()) && is_subtype(a, param.strip_quals())
+}
+
 /// [type-widen] How a union changes into another union it fits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Widening {
@@ -44758,6 +45029,13 @@ fn is_relend(arg: &Ty, param: &Ty) -> bool {
 /// the call writes `::`, which lends it again; any other change of a place
 /// is not implicit either, and `::` refuses it.
 fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
+    // [union-widen] Within one ceiling a subset widens by value, implicitly: the
+    // value is the same at run time (a set is positioned in its ceiling). A place
+    // (`Mut` or borrowed arms) re-lends instead, through `::`, and a `Mut` on
+    // either side keeps the subset invariant.
+    if widens_within_ceiling(arg, param) {
+        return None;
+    }
     let (to, entries) = arm_entries(arg, param)?;
     if is_place_union(arg) && !is_relend(arg, param) {
         return None;
@@ -48453,6 +48731,49 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [union-lift] The arguments of one call, each with the type it has and
+    /// the parameter type it is passed to. A value that is no union lifted into
+    /// a union that is not an `Option` needs a witness: the lift is refused
+    /// unless another argument passed to the same union already has its type
+    /// (or a subset of it), or a bare `::` made it that type. The first
+    /// operand of `(1 :: IntOrStr) == "x"` is the witness for the second.
+    fn check_call_lifts(&mut self, args: &[(&'p Expr, Ty, Ty)]) {
+        // Switched off until the sweep it needs is decided (notes/NU-N6a1.md).
+        if !lift_enforced() || self.writer_module().is_std_rooted() {
+            return;
+        }
+        for (i, (e, arg, param)) in args.iter().enumerate() {
+            if is_bare_retype(e) {
+                continue;
+            }
+            // A join lifted into the parameter's union branch by branch is a lift too.
+            let span = e.span();
+            let joined = self.join_lift_spans.iter().any(|(f, t)| *f == self.file_idx && t.start >= span.start && t.end <= span.end && t.is_written() == span.is_written());
+            let Some(kind) = self.lift_kind(arg, param).or(joined.then_some("join")) else { continue };
+            let witnessed = args.iter().enumerate().any(|(j, (other, o_arg, o_param))| {
+                j != i && o_param.strip_quals() == param.strip_quals() && (is_bare_retype(other) || union_value_of(o_arg, o_param))
+            });
+            if witnessed {
+                continue;
+            }
+            if crate::nu_list::enabled() {
+                crate::nu_list::lift(&self.nu_cx(), e.span(), kind, &arg.to_string(), &param.to_string());
+            }
+            self.error(e.span(), messages::union_lift_explicit(arg, param));
+        }
+    }
+
+    /// [union-lift] Whether passing a value of type `arg` where `param` is
+    /// expected lifts a non-union value into a union that is not an `Option`:
+    /// `plain` for a value of an arm's type, `tag` for a tagged value, `prov`
+    /// for one a provenance qualifier marks.
+    fn lift_kind(&self, arg: &Ty, param: &Ty) -> Option<&'static str> {
+        if !lifts_into_union(arg, param) {
+            return None;
+        }
+        Some(if arg.quals().iter().any(|q| self.is_provenance_qual(&q.name)) { "prov" } else { "plain" })
+    }
+
     /// [type-widen] The widening half of [`Self::explicit_conversion`],
     /// alone where a union collapses into a written type implicitly (an
     /// assignment to a local [union-collapse]). Answers whether it reported.
@@ -48492,6 +48813,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let Some(identity) = self.claim_identity(&place) else { continue };
             roots_by_name.insert(name, identity);
         }
+        let mut lifts: Vec<(&'p Expr, Ty, Ty)> = Vec::new();
         for (i, a) in args.iter().enumerate() {
             let aty = match &typed {
                 Some(tys) => tys[i].clone(),
@@ -48527,6 +48849,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ArgFit::Whole => {
                     if !self.over_leaf_operands.get(&span).is_some_and(|ops| ops.contains(&(i as u8))) {
                         self.explicit_widening(a, &aty, p);
+                        lifts.push((*a, aty.clone(), p.clone()));
                     }
                 }
                 // [type-union] A union the parameter takes only arm by arm.
@@ -48556,6 +48879,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 );
             }
         }
+        self.check_call_lifts(&lifts);
         if args.len() != params.len() && !args.iter().any(|a| matches!(a, Expr::Spread { .. })) {
             self.error(
                 span,
@@ -49824,6 +50148,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         // Record argument coercions against the selected parameter types.
+        // [union-lift] A value lifted into a union is told apart from one that has its type.
+        if !typed_only {
+            let lifts: Vec<(&'p Expr, Ty, Ty)> = best
+                .pairings
+                .iter()
+                .filter(|(i, _)| !self.over_leaf_operands.get(&span).is_some_and(|ops| ops.contains(&(*i as u8))))
+                .map(|(i, pt)| (args[*i], arg_tys[*i].clone(), pt.clone()))
+                .collect();
+            self.check_call_lifts(&lifts);
+        }
         let pairings = best.pairings.clone();
         for (i, pt) in best.pairings.clone().into_iter().filter(|_| !typed_only) {
             let logical = arg_tys[i].clone();
@@ -51946,6 +52280,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     other => other,
                 }
             });
+            let mut lifts: Vec<(&'p Expr, Ty, Ty)> = Vec::new();
             for (i, a) in args.iter().enumerate() {
                 let Some(logical) = arg_tys.get(i).cloned() else { break };
                 if matches!(a, Expr::Spread { .. }) {
@@ -51963,12 +52298,14 @@ impl<'p, 'r> Checker<'p, 'r> {
                 let over = self.operator_site.is_none() && self.for_site.is_none();
                 if !self.over_leaf_operands.get(&span).is_some_and(|ops| ops.contains(&(i as u8))) {
                     self.explicit_conversion(a, &logical, &sp, over);
+                    lifts.push((*a, logical.clone(), sp.clone()));
                 }
                 self.maybe_coerce(a.span(), &logical, &repr, &sp, site);
                 // [type-none-unit] As for a fn call: a `None`-typed slot
                 // takes the unit value.
                 self.note_none_unit(a, &sp);
             }
+            self.check_call_lifts(&lifts);
         }
         // [linear-generics] The instantiation ban reaches effect members'
         // *own* generics too: a member `log<T>(x: T)` binding `T` to a linear

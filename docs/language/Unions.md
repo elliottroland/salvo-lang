@@ -189,6 +189,61 @@ Ok Int | Str` puts the `Ok Int` value into the `Ok Int` arm, never into `Err Int
 `Int`. Arm order does not matter: an `Ok Int | Err Int` passed to a function over `Err Int | Ok Int`
 keeps every value's tag.
 
+## Lifting, widening and joining inside one union *(new)*
+
+Every union has a **ceiling**, the declared union that holds its arms, and a written set such as
+`Int | Long` is a subset of its ceiling (`Number`). Three things happen inside one ceiling without a
+`::`, because the value is the same at run time:
+
+```salvo
+struct Circle { r: Int }
+struct Square { s: Int }
+struct Tri { b: Int }
+type Shape = Circle | Square | Tri
+
+fn area(s: Shape) -> Int {
+    return when s {
+        is Circle { s.r * s.r }
+        is Square { s.s * s.s }
+        is Tri { s.b }
+    }
+}
+
+fn demo(flat: Circle | Square, c: Bool) -> Int {
+    let n: Number = 3                                  // lifted into the `Int` arm of `Number`
+    let w: Shape = flat                                // a subset widens into its ceiling
+    let j = if c { Circle { r: 1 } } else { Tri { b: 2 } }   // joins to `Circle | Tri` of `Shape`
+    return area(w) + area(j) + area(flat)
+}
+```
+
+- **Lifting.** Where the position names its type (an annotated `let`, a return, a field) a value that is
+  no union enters the most specific arm that takes it. An arm with a tag (`Done Int`) takes only a
+  value that carries the tag (`Done 3`), so `let r: Outcome<Int, Int> = 3` is an error asking for it.
+- **Widening.** A subset of a union passes anywhere a wider subset, or the whole union, is expected: a
+  call, an assignment, a return. A `::` there does nothing and is not an error. What does not widen by
+  itself is a value somebody may write through: under `Mut`, and a union of `Mut` or borrowed arms, which
+  `::` lends again (below), and, until [variance](#not-there-yet) is built, a `List<Int | Long>` where a
+  `List<Number>` is wanted.
+- **Joining into a written type.** Where the join has a union written for it (a return type, a
+  `let` with a type, a field), each branch is lifted into that union first, as a single value would
+  be, and a tag's payload counts: with `type Text(l) = View (Str in l) | Owned Str`,
+  `fn pick(xs: List<Str>, i: Int) -> Text(xs) { return get(xs, i) ?: label(i) }` puts the view into
+  `View` and the label into `Owned`. A branch two arms take alike (an `Int` for `Win Int | Loss Int`)
+  needs its tag.
+- **Joining.** The branches of an `if`, a `when` or a `?:` whose types no union holds yet join to the
+  subset of the one union in scope that holds them all (`1` and `1L` to `Int | Long` of `Number`). With
+  none, or with several and no written type to choose (`let x: Number = …` chooses), it is an error
+  asking for the type.
+
+**At a call, a lift is written.** A value that is no union and is passed where a union (other than an
+optional) is expected needs that union's type already, or a `::`: `f(3 ::)` for `fn f(u: IntOrStr)`,
+where `f(3)` is an error. One argument that already has the union's type is enough for the others at
+the same call, so an operator reads `(1 :: IntOrStr) == "x"`, and `u == 3` for a `u: IntOrStr`. An
+optional is the exception: `g(3)` for `fn g(x: Int?)` lifts as it always did, and a returned value, an
+annotated `let` and a field lift as above. A function an implicit fills (`?eq`) is held to the same
+rule, so one that would lift the value its position hands it does not fit.
+
 ## Which unions fit where *(new)*
 
 One union fits where another is expected when **every arm of the first fits some arm of the second**.
@@ -491,8 +546,8 @@ an assignment of the converted value: `s ::= Str`, for `s: Text | Str`, collapse
 arm and writes it back, so `s` reads as `Str` from there on; the bare `s ::=` converts `s` to its declared
 type, forgetting a narrowing. A list of qualifiers re-typing the place itself writes nothing.
 
-**Widening or narrowing a union is written.** A union handed to a call's parameter, or assigned to a
-local, of a union with other arms is an error unless `::` converts it: `report(read())` above, `w =
+**Widening or narrowing a union into another union is written.** A union handed to a call's parameter, or assigned to a
+local, of a union with other arms **that is not a wider subset of its own ceiling** is an error unless `::` converts it: `report(read())` above, `w =
 read()` for a `w: Ok Int | Err Str | Timeout`, and adding `None` (a `Json` given to a `Json?`) too. A
 handler's construction and a send's payload are call arguments here. The same value is converted
 implicitly where its target type is written for it: a `let` with a type, a declared return, a field, a

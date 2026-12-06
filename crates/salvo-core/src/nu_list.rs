@@ -782,3 +782,21 @@ pub fn alias_is_optional(cx: &Cx, name: &str) -> bool {
         .iter()
         .any(|(k, d)| base_name(k) == name && matches!(d.alias, Some(Type::Nullable { .. })) )
 }
+
+/// A value that is no union lifted into a union at a call (N6a1's
+/// measurement): `kind` is `plain`, `tag` or `prov`.
+pub fn lift(cx: &Cx, span: Span, kind: &str, from: &str, to: &str) {
+    if !cx.own(span) {
+        return;
+    }
+    line("LIFT", cx, span, &[kind, from, to]);
+}
+
+/// A join of values no declared union holds (`none`) or several do (`several`),
+/// N6a1's measurement.
+pub fn join(cx: &Cx, span: Span, kind: &str, arms: &str) {
+    if !cx.own(span) {
+        return;
+    }
+    line("JOIN", cx, span, &[kind, arms]);
+}

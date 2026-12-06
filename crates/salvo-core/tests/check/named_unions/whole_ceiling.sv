@@ -1,8 +1,8 @@
 // [union-ceiling] [union-bridge] A declared union written by its name is its
 // whole ceiling: a type of its own, beside the structural union an arm list
 // writes. A value enters it as an arm, and a structural union enters it by arm
-// type, explicitly; the ceiling never narrows into fewer arms without a test
-// and a `::`.
+// type, explicitly; a subset widens into its ceiling by itself [union-widen],
+// and the ceiling never narrows into fewer arms without a test and a `::`.
 
 fn take(n: Number) -> Int {
     return 1
@@ -20,8 +20,7 @@ fn a_legacy_union_converts_by_type(x: Int | Long) -> Int {
     return take(x ::)
 }
 
-fn a_legacy_union_converts_only_where_written(x: Int | Long) -> Int {
-    //~ error[type-widen:explicit]
+fn a_subset_widens_into_its_ceiling(x: Int | Long) -> Int {
     return take(x)
 }
 

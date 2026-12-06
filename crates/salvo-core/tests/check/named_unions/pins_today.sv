@@ -4,14 +4,13 @@
 // in its commit. Nothing here is a design statement.
 
 //--- a_int_long_beside_number
-// (a) `Int | Long` is a structural union beside std's `Number`: it is not
-// resolved to `Number`'s subset, and reaching `Number` needs `::`.
+// (a) `Int | Long` is a subset of std's `Number` [union-ceiling]: it widens to
+// `Number` by itself [union-widen], and a `::` there is a legal no-op.
 fn show(n: Number) [] -> Int => n { return 1 }
 
-fn needs_the_conversion(x: Int | Long) [] -> Int => x {
+fn widens_by_itself(x: Int | Long) [] -> Int => x {
     //~ type[Int | Long]
     type?(x)
-    //~ error[type-widen:explicit]
     return show(x)
 }
 

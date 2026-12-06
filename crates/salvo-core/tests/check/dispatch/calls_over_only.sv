@@ -106,6 +106,7 @@ fn arm_wise() [] -> None {
 }
 
 type AnyABC = A | B | C
+type IntOrStr = Int | Str
 type COrD = C | D
 
 //--- effect_members_are_calls_too

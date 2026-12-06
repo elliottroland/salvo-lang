@@ -5,6 +5,7 @@
 // over its `None`; implicits are not dispatched.
 
 type AB = A | B
+type IntOrStr = Int | Str
 
 struct A { x: Int }
 struct B { x: Str }
