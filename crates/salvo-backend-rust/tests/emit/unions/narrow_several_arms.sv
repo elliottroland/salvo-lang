@@ -27,8 +27,7 @@ fn grow(v: Mut A | Mut B) -> None {
 
 // A kept parameter: its shared borrows moved into the narrower union.
 fn wide(u: A | B | C) -> Int {
-    //~ emits: let mut u__3_ = (match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"),
-    //~ emits: return crate::show(u__3_);
+    //~ emits: return crate::show((match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"),
     if u is A | B {
         return show(u)
     }
@@ -63,9 +62,8 @@ fn wide_mut(u: Mut A | Mut B | Mut C) -> None {
 fn main() [use] {
     use StdConsole()
     // An owned local: matched by reference, `&mut` where it is written.
-    //~ emits: let mut u__5_ = (match &u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_),
-    //~ emits: crate::show(u__5_)
-    //~ emits: let mut m__8_ = (match &mut m { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_),
+    //~ emits: crate::show((match &u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"),
+    //~ emits: let mut m__7_ = (match &mut m { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_),
     let u: A | B | C = A { xs: Mut List(1) }
     if u is A | B {
         println("${show(u)}")

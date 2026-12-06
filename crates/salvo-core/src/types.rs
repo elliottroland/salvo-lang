@@ -804,13 +804,22 @@ impl Ty {
     /// operator on a basic type is the host's own; on anything else (`Str`
     /// included) an operator is a call to the function it resolved to.
     pub fn is_basic(&self) -> bool {
-        matches!(self.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && BASIC_TYPES.contains(&name.as_str()))
+        matches!(self.read_as_value(), Ty::Named { name, args, .. } if args.is_empty() && BASIC_TYPES.contains(&name.as_str()))
+    }
+
+    /// [union-unwrap] The type a *value* use reads: qualifiers stripped, and a one-arm
+    /// subset as its arm. A tag stays a tag here (`Good Bool` is no condition, as before).
+    fn read_as_value(&self) -> &Ty {
+        match self.strip_quals() {
+            s @ Ty::Subset { .. } if s.is_one_arm_subset() => s.union_view().strip_quals(),
+            other => other,
+        }
     }
 
     /// Whether this is `Bool` — qualifiers ignored, since a claim about a
     /// boolean is still a boolean [expr-cond-bool].
     pub fn is_bool(&self) -> bool {
-        matches!(self.strip_quals(), Ty::Named { name, args, .. } if name == "Bool" && args.is_empty())
+        matches!(self.read_as_value(), Ty::Named { name, args, .. } if name == "Bool" && args.is_empty())
     }
 
     pub fn is_unknown(&self) -> bool {
@@ -897,10 +906,14 @@ impl Ty {
     /// arms, a type argument or a tuple are the position's own business.
     pub fn untag(&self) -> &Ty {
         let mut t = self;
-        while let Ty::Tagged { payload, .. } = t {
-            t = payload;
+        loop {
+            match t {
+                Ty::Tagged { payload, .. } => t = payload,
+                // [union-unwrap] A one-arm subset reads as its arm's payload.
+                Ty::Subset { arms, .. } if arms.len() == 1 => t = t.union_view(),
+                _ => return t,
+            }
         }
-        t
     }
 
     /// [union-tag-type] The type's **shape**: `untag()` followed by `strip_quals()`,
@@ -914,6 +927,8 @@ impl Ty {
             match t {
                 Ty::Tagged { payload, .. } => t = payload,
                 Ty::Qualified { base, .. } => t = base,
+                // [union-unwrap] A one-arm subset reads as its arm's payload.
+                Ty::Subset { arms, .. } if arms.len() == 1 => t = t.union_view(),
                 _ => return t,
             }
         }
@@ -925,6 +940,8 @@ impl Ty {
     pub fn claims(&self) -> &[Qual] {
         match self {
             Ty::Tagged { payload, .. } => payload.claims(),
+            // [union-unwrap] A one-arm subset holds the claims of its arm.
+            Ty::Subset { arms, .. } if arms.len() == 1 => self.union_view().claims(),
             other => {
                 // A qualified type is never over a tag (`qualify` writes the
                 // claims inside it): were it built so, its claims would
@@ -1299,9 +1316,19 @@ impl Ty {
     /// what a reader that computes positions in the runtime union reads.
     pub fn runtime_view(&self) -> std::borrow::Cow<'_, Ty> {
         match self {
+            // [union-unwrap] A one-arm subset is its arm's payload at run time:
+            // it has no wrapper of the ceiling's union to read it out of.
+            Ty::Subset { arms, .. } if arms.len() == 1 => std::borrow::Cow::Borrowed(self.union_view()),
             Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect())),
             other => std::borrow::Cow::Borrowed(other.union_view()),
         }
+    }
+
+    /// [union-unwrap] Whether this is a subset holding one arm (`Number.Int`,
+    /// `Result.Ok Int`): a value that is its arm's payload,
+    /// reads as it by value and through `Mut`, and is that payload at run time.
+    pub fn is_one_arm_subset(&self) -> bool {
+        matches!(self, Ty::Subset { arms, .. } if arms.len() == 1)
     }
 
     /// [union-model] Whether this is a named union or a subset of one, or a free union.
@@ -3618,7 +3645,7 @@ impl fmt::Display for Ty {
             if arms.len() == ceiling.info.arms.len() {
                 return write!(f, "{name}");
             }
-            if arms.len() > 1 {
+            if arms.len() >= 1 {
                 for (n, i) in arms.iter().enumerate() {
                     if n == 0 {
                         write!(f, "{}.", crate::typekey::plain(&ceiling.key))?;

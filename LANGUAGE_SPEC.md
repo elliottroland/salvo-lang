@@ -673,9 +673,25 @@ Conventions:
   * **A tag named in a re-typing's drop or keep list** (`x :: -Good`) is
     `qual-retype:tag-not-claim`: a tag is not a claim. A list that names a
     tag is a written type (`x :: Good Int | Bad Int`).
-* [union-unwrap] **A tag is transparent** (user decision 2026-12): where
-  a plain payload is wanted, a tagged value stands for it with **every** tag
-  dropped. `Good (Bad 3)` passes to `f(Int)`; `Good x + 1` is `(Good x) + 1`,
+* [union-unwrap] **A tag is transparent, and so is a one-arm subset** (user
+  decisions 2026-12; NAMED_UNIONS.md 4.3, decision 5): where a plain payload is
+  wanted, a tagged value stands for it with **every** tag dropped, and so does
+  the one-arm subset of a named union (`Number.Int`, `Result.Ok Int`, written
+  or reached by narrowing): `Ty::untag`, `Ty::shape` and `Ty::claims` step
+  through it, `Ty::union_view` already is its arm, so every reader of a value's
+  shape, the fits and the unification see its payload. **By value and through
+  `Mut`**: it is a field read, an operator operand, an argument, a `for` subject,
+  and it is written where it is narrowed (`x += 1`, `x++`, `x = v` on a place
+  narrowed to `Number.Int`), since at run time a one-arm subset **is its arm's
+  payload** (`Ty::runtime_view`, `erase`): the narrowing of a place to one arm is
+  the IR's `Narrow` to the arm, the write goes to the storage behind it, and a
+  one-arm subset entering a wider set of its ceiling is the arm entering the
+  union (`WrapUnion`, the lift). An `is_bool` or `is_basic` question sees a
+  one-arm subset of an auto-tagged arm as that arm and a tagged one as the tag
+  (`Good Bool` is no condition, as before). Inside a container
+  (`List<Result.Ok Int>` for a `List<Int>`) it is the plan's N6a2's.
+
+  `Good (Bad 3)` passes to `f(Int)`; `Good x + 1` is `(Good x) + 1`,
   which is `plus(Int, Int)` and an `Int`; a field read, a dot call and a
   `for` over a tagged value are the payload's. Transparency is for a
   position that wants the payload itself, not for one that holds it:
@@ -753,8 +769,13 @@ Conventions:
   type: a check the payload passes is decided, one it never passes (`is
   Str` or `is None` on a `Good Int`) is `is-union:no-arm-matches`, and a
   check of an arm of a payload union inside its tag (`is Str` on a `Bad (Str
-  | Bool)`) is `union-tag-test:payload-union` (transitional), never a test read as
-  decided.
+  | Bool)`) is a test of that union (the plan's N4b removed
+  `union-tag-test:payload-union`): the subject is read through its narrowing
+  as the payload union, `UnionTest::inner` says so, and both sides of the
+  check keep the tag (`Bad Str`, `Bad Bool`). A `when` over such a subject is
+  still `when-union-subject:not-a-union`.
+  `is Ok` and `is Result.Ok` select the arm by its tag, the qualified spelling
+  naming the ceiling [union-narrow].
 * [tag-ir] **A tag is lowered at the IR boundary**: a tag application
   (`Good x`, `Good(x)`) is its payload's value, typed as the tagged type
   erases [tag-erasure]; the conversion into a union that holds the tag's
@@ -901,9 +922,9 @@ Conventions:
   (`Either<Int, B>`). An explicit type argument for a generic written as an arm of a
   union parameter (`pair<A | B, C>` for `x: T | S`) is the structural union, unresolved
   and unreported, until the plan's N6c binds subsets in generics. A one-arm set (a lone
-  qualified tag) reports what cannot be inferred and keeps its tagged arm as its type
-  until the plan's N4b builds the one-arm unwrap.
-  **At run time a subset is its ceiling**: the arms sit at the ceiling's
+  qualified tag, or an arm named through its union, `Number.Int`) is a one-arm subset
+  [union-subset].
+  **At run time a subset of several arms is its ceiling**: the arms sit at the ceiling's
   positions; subsets of one ceiling join into one subset (`union_of`) and a set
   and a union of other runtime arms in a position no conversion reaches do not
   fit (`repr_agrees`). A set that keeps the structural union: a `None` arm, a
@@ -912,6 +933,42 @@ Conventions:
   and a borrowed `(A | B) in _` (`structural_sets`). A `?:`, `?.` or `?>` over a
   set is `union-set:pick-not-yet` (transitional, replaced by the `?` arms of the
   plan's N7b): a set's arms are in its union's order, not as written.
+* [union-subset] **A one-arm subset** (the plan's N4b; NAMED_UNIONS.md 4.2, 4.3,
+  decision 5): `Number.Int`, `Result.Ok Int` and `Verdict.Good Int` are the
+  subset of one arm of the named union, **written** (a lone arm named through its
+  union, `Checker::qualified_arm`; a lone tag qualified with its generic union,
+  with R6's holes in a `let`) **or reached by narrowing**. It prints with its
+  ceiling (`Number.Int`), is no union (`is_union_like` is false: one arm leaves
+  nothing to test), reads as its payload [union-unwrap] and is that payload at
+  run time. An arm written inside a written set (`Round.Circle | Square`) is the
+  set's arm, no subset of its own (`Checker::set_arm`). `Number.Int` and `Int`
+  fit each other; `Number.Int` fits `Number` and any subset holding the arm (a
+  lift), and a payload that is another arm's (`Double` for a `Number.Int`) is no
+  fit. A `when` over a one-arm subset whose payload is no union is
+  `when-union-subject:not-a-union`, as over any value of one tag.
+* [union-narrow] **`is` and a `when` arm narrow a set to a subset of its
+  ceiling** (the plan's N4b; NAMED_UNIONS.md 4.3): `x is Int` on a `Number`
+  narrows `x` to `Number.Int` and the else side to the rest, `Number.Long |
+  Double`; `x is Int | Long` (and `x is Number.Int | Long`, `x is Good | Bad`,
+  `x !is …`) to the subset of the arms it names. `Checker::split_set` computes
+  both sides from the arms of the subject's subset (a side no arm falls on is
+  `Never`; a check no arm matches is `is-union:no-arm-matches`), positions stay the
+  ceiling's, and paths that narrow one place to subsets of one ceiling join as
+  the subset holding the arms of any of them (`join_types_on_paths`, so `is Int |
+  Long` is `is Int || is Long`). A `when` over a set lists only the set's arms: it
+  is exhaustive over them (`when-exhaustive:missing-arms`, no `else`,
+  `when-union-subject:else`), each arm narrows the subject to the subset it takes
+  (`arms_as_set`), and the IR gives the else of the `Switch` an `Unreachable` trap
+  for the ceiling's other arms (`when_missing` empty with no `Else` arm: the
+  existing dead-else, spelled by both backends), which no program reaches: a value
+  of a set holds one of its arms, wherever the type checker lets it in. **No copy
+  is made** for a narrowing to several arms: the subset is the ceiling's own
+  runtime union, so `UnionTest::set` makes the IR bind no narrowed local for
+  several picked arms and a read of the name is the declared local; a narrowing to
+  one arm is the IR's `Narrow` to the arm [union-unwrap]. A literal on a base arm
+  (`s is "json"` on `Int | Str`) keeps the structural narrowing [type-literal].
+  A set that keeps the structural union (a `None`, `Mut` or claim arm, …) narrows
+  structurally as before.
 * [union-wire] **A subset is no wire or host type yet** (transitional, the plan's
   N15a): a proper subset of a named union in an actor message, a `Reply<T>`
   payload, a platform fn or effect result, or a field of a struct one of them
@@ -957,9 +1014,10 @@ Conventions:
   structural union until the plan's N17b. A reader that means "a union" reads
   `Ty::union_view()` (the legacy union of the arms a set holds, one arm as that
   arm), `Ty::union_arms()` or `Ty::is_union_like()`, never a bare `Ty::Union`
-  pattern (`ty_union_gate.rs`). At the IR boundary `erase` lowers a subset to the
-  positional union of **all** its ceiling's arms in declared order, and a free
-  union to its members in canonical order. A declared union's name builds its
+  pattern (`ty_union_gate.rs`). At the IR boundary `erase` lowers a subset of several arms to the
+  positional union of **all** its ceiling's arms in declared order, a one-arm
+  subset to its arm's payload [union-unwrap], and a free union to its members in
+  canonical order. A declared union's name builds its
   whole ceiling [union-ceiling], and a written set a subset of one [union-set];
   nothing builds a free union yet. A walker that rewrites the arms of a type (the claim and root mappers
   such as `strip_claims`, `unsay_links`, `fill_roots_in`, `rootless_slots`,

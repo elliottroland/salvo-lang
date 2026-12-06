@@ -1147,7 +1147,7 @@ type IntOrStr = Int | Str
     // position, with the declared type when narrowing changed it.
     let value = hover(&mut lsp, 23, &uri, 21, 16);
     assert!(
-        value.starts_with("```salvo\nStr\n```"),
+        value.starts_with("```salvo\nIntOrStr.Str\n```"),
         "unexpected narrowed hover: {value}"
     );
     assert!(

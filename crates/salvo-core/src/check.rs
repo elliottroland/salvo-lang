@@ -412,6 +412,14 @@ pub struct UnionTest {
     /// the *runtime* union's; `size` 1 with no `None` arm means there is no
     /// wrapper at all and only the value is tested.
     pub values: Vec<(usize, bool, Vec<salvo_syntax::ast::TypeLit>)>,
+    /// [union-narrow] The subject is a set of a ceiling: `arms` are the ceiling's positions,
+    /// and a test that picks several of them narrows nothing in the IR, since the subset
+    /// is the ceiling's own representation.
+    pub set: bool,
+    /// [union-unwrap] The subject is one arm that holds a union (`Bad (Str | Bool)`,
+    /// the subset `Verdict.Bad`), and the test is over that payload union: the IR reads
+    /// the subject through its narrowing, so that the value tested is the payload.
+    pub inner: bool,
 }
 
 /// [is-narrowing] A **test** at one node (an `is`, a `when` branch
@@ -2438,6 +2446,15 @@ impl HoldOutcome for bool {
     }
 }
 
+/// [union-unwrap] `narrowed` under the tags of `like`, outermost first: a payload narrowed
+/// inside its arm stays that arm's.
+fn retag_like(like: &Ty, narrowed: Ty) -> Ty {
+    match like {
+        Ty::Tagged { tag, payload } => Ty::tagged(tag.clone(), retag_like(payload, narrowed)),
+        _ => narrowed,
+    }
+}
+
 /// The join of the narrowed types of a local on the paths that fall
 /// through: agreeing states win; `Never` on any path is `Never`; otherwise
 /// only the qualifiers every path keeps survive.
@@ -2596,6 +2613,11 @@ fn join_types_on_paths(states: &[&Ty], declared: &Ty) -> Ty {
     // path keeps, at every depth.
     if let Some(met) = meet_quals_deep(states) {
         return met;
+    }
+    // [union-narrow] Paths that narrow a set to subsets of one ceiling join as the subset
+    // holding the arms of any of them.
+    if matches!(first, Ty::Subset { .. }) && states.iter().all(|t| matches!((t, first), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b)) {
+        return Ty::union_of(states.iter().map(|t| (*t).clone()).collect());
     }
     let whole = strip_dependent_deep(declared);
     let qualified_union = |t: &Ty| matches!(t, Ty::Qualified { base, .. } if (**base).is_union_like());
@@ -4837,6 +4859,9 @@ struct Checker<'p, 'r> {
     /// [union-set] The written sets already reported: a type is lowered more than once.
     /// [union-ceiling] Lowering the base of a borrowed group: its set stays structural.
     structural_sets: bool,
+    /// [union-subset] The arm of a written set being lowered: `Number.Int` there is the arm
+    /// type the set is looked up by, no subset of its own.
+    set_arm: Option<Span>,
     /// [col-key-eligible] [cmp-carry] Set while a `let` annotation with an
     /// initializer is validated: the annotation is a **pattern** whose
     /// unwritten slots the value fills, so a keyed container in it is held to
@@ -5565,6 +5590,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             declaring_union: None,
             ceiling_infos: HashMap::new(),
             structural_sets: false,
+            set_arm: None,
             let_pattern: false,
             silenced_miss: false,
             type_annotations: None,
@@ -27244,6 +27270,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::QualifiedLiteral { .. } => Ty::Unknown,
             ast::Type::Named { qualifiers, base } => {
                 let lowered = self.lower_base_ref(base, subst, depth);
+                // [union-subset] `Number.Int`: the one-arm subset of the union that has the arm.
+                if qualifiers.is_empty() && self.set_arm != Some(ty.span()) && !lowered.is_unknown() && self.qualified_arm(base).is_some() {
+                    if let Some(set) = self.written_subset(ty, std::slice::from_ref(ty), std::slice::from_ref(&lowered), depth) {
+                        return set;
+                    }
+                }
                 // [union-set] R6: `Result.Ok Int`, a lone qualified tag of a generic union, is a one-arm subset of it.
                 if let [q] = qualifiers.as_slice() {
                     if q.name.name.contains('.') && !lowered.is_unknown() {
@@ -27282,7 +27314,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.record_ceilings(ty, &arms.iter().collect::<Vec<_>>());
                 let lowered: Vec<Ty> = arms
                     .iter()
-                    .map(|a| self.lower_type_subst(a, subst, depth))
+                    .map(|a| {
+                        let saved = self.set_arm.replace(a.span());
+                        let lowered = self.lower_type_subst(a, subst, depth);
+                        self.set_arm = saved;
+                        lowered
+                    })
                     .collect();
                 if let Some(set) = self.written_subset(ty, arms, &lowered, depth) {
                     return set;
@@ -28727,8 +28764,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         };
         let (decl, key) = (declared.decl, declared.key);
-        // A lone arm is a one-arm subset only of a generic union (R6); `Number.Int` waits for N4b.
-        if decl.row.is_some() || written.len() == 1 && decl.generics.is_empty() {
+        if decl.row.is_some() {
             return None;
         }
         let info = self.ceiling_info_for(decl, key, depth)?;
@@ -28762,11 +28798,6 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 return None;
             }
-        }
-        // A one-arm set reads as its payload in the checker and as its ceiling in the IR until
-        // N4b's one-arm unwrap: it keeps the tagged arm it was.
-        if indices.len() == 1 {
-            return None;
         }
         let args: Vec<Ty> = bound.into_iter().map(|b| b.unwrap_or(Ty::Unknown)).collect();
         let ceiling = crate::types::Ceiling::new(info, args);
@@ -40115,17 +40146,30 @@ impl<'p, 'r> Checker<'p, 'r> {
             && !subj_ty.is_union_like()
             && !subj_ty.is_unknown()
             && resolved.iter().all(|d| d.is_some_and(|d| d.has_body));
+        // [union-unwrap] A subject that is one tagged arm holding a union (a lone
+        // tag, or a subset narrowed to the arm) is tested by the arms of that
+        // union, which is what it reads as.
+        let inner: Option<Ty> = if !is_predicate
+            && !pat.unresolved
+            && pat.tags.is_empty()
+            && pat.exact.is_none()
+            && (matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) || subj_ty.is_one_arm_subset())
+            && subj_ty.untag().is_union_like()
+        {
+            Some(subj_ty.untag().clone())
+        } else {
+            None
+        };
         // [union-tag-test] A subject that is one tagged value (a lone tag, or a
         // union narrowed to one tagged arm) holds no union to test unless its
-        // payload is one, which is not selected inside a tag yet; a check
-        // its payload's type decides is decided, and one it can never pass
-        // is refused rather than read as decided.
-        let lone_refused = if !is_predicate && pat.tags.is_empty() && pat.exact.is_none() && !pat.unresolved && matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) {
+        // payload is one; a check its payload's type decides is decided, and
+        // one it can never pass is refused rather than read as decided.
+        let lone = matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) || subj_ty.strip_quals().is_one_arm_subset();
+        let lone_refused = if !is_predicate && inner.is_none() && pat.tags.is_empty() && pat.exact.is_none() && !pat.unresolved && lone {
             let payload = subj_ty.strip_quals().untag();
-            if payload.strip_quals().is_union_like() {
-                self.error(*span, messages::union_tag_test_payload_union(&subj_ty));
-                true
-            } else if pat.is_none || pat.base.as_ref().is_some_and(|b| !is_subtype(payload.strip_quals(), b)) {
+            // [type-literal] `s is "json"` on a `Str` tests the value.
+            let on_base = matches!((&pat.base, payload.strip_quals()), (Some(Ty::Lit(l)), Ty::Named { name, args, .. }) if args.is_empty() && name == l.base());
+            if pat.is_none || pat.base.as_ref().is_some_and(|b| !on_base && !is_subtype(payload.strip_quals(), b)) {
                 self.error(*span, messages::is_union_no_arm_matches());
                 true
             } else {
@@ -40146,9 +40190,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             dependent_args = self.check_predicate_quals(&pat, &resolved, &subj_ty, *span);
-        } else if let Some(test) = self.union_test_for(strip_proj_union(&repr), &pat) {
+        } else if let Some(test) = self.union_test_for(strip_proj_union(inner.as_ref().unwrap_or(&repr)), &pat) {
             // Runtime lowering against the declared union representation
             // [is-narrowing] [is-precise].
+            let test = UnionTest { inner: inner.is_some(), ..test };
             self.out.tests.insert(self.key(*span), Test::Arms(test));
         } else if let (Some(Ty::Lit(lit)), true, Ty::Named { name, args, .. }) =
             (&pat.base, pat.quals.is_empty(), repr.strip_quals())
@@ -40161,12 +40206,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             if args.is_empty() && name == lit.base() {
                 self.out.tests.insert(
                     self.key(*span),
-                    Test::Arms(UnionTest { size: 1, arms: vec![0], nullable: false, match_none: false, values: vec![(0, false, vec![lit.clone()])] }),
+                    Test::Arms(UnionTest { size: 1, arms: vec![0], nullable: false, match_none: false, values: vec![(0, false, vec![lit.clone()])], set: false, inner: false }),
                 );
             } else {
                 self.error(*span, messages::type_literal_never_matches(&repr, &lit));
             }
-        } else if !pat.tags.is_empty() && !pat.unresolved && !subj_ty.is_unknown() && !self.arm_matches(subj_ty.strip_quals(), &pat) {
+        } else if !pat.tags.is_empty() && !pat.unresolved && !subj_ty.is_unknown() && !self.arm_matches(subj_ty.strip_quals().union_view(), &pat) {
             // [union-tag-test] A value of one tag is never another: no test is
             // recorded for a subject that is not a union, so the check is
             // refused rather than read as decided true.
@@ -40187,11 +40232,16 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
 
         // Narrowing math on the logical (possibly already narrowed) type.
-        let (matched, remaining) = match subj_ty.union_view() {
+        let narrow_subject = inner.as_ref().unwrap_or(&subj_ty);
+        let set_split = if pat.unresolved || is_predicate { None } else { self.split_set(narrow_subject, &pat, *span) };
+        let (matched, remaining) = match narrow_subject.union_view() {
             // An unresolved check name was already reported: keep the
             // subject's type and narrow nothing, so nothing cascades
             // [name-resolve].
             _ if pat.unresolved => (subj_ty.clone(), None),
+            // [union-narrow] A set narrows to the subset of its ceiling the check
+            // matches, the other side holding the rest.
+            _ if set_split.is_some() => set_split.clone().unwrap_or((Ty::Never, None)),
             // [is-union] [type-literal] `s is "json"` on a `Str?` (or any
             // union with the literal's base arm): the `Str` arm holding that
             // value. It matched no arm (a `Str` is not a `"json"`), so the
@@ -40263,6 +40313,20 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         };
 
+        // [union-narrow] The IR binds no narrowed copy where the checker narrowed to a subset
+        // of several arms: the subset is its ceiling's own runtime union.
+        if let Some(Test::Arms(t)) = self.out.tests.get_mut(&self.key(*span)) {
+            t.set = matches!(matched, Ty::Subset { .. }) && inner.is_none();
+        }
+        // [union-unwrap] A test inside one arm's payload union leaves the value in that arm:
+        // both sides keep its tags.
+        let (matched, remaining) = match inner {
+            Some(_) => {
+                let retag = |t: Ty| if matches!(t, Ty::Never) { t } else { retag_like(subj_ty.union_view(), t) };
+                (retag(matched), remaining.map(retag))
+            }
+            None => (matched, remaining),
+        };
         // [is-narrow-step] A prefix step's value is the stepped place's new
         // value, so `++i is Idx(s)` narrows `i` itself. The step has already
         // happened when the test runs, either way it goes: the failed side
@@ -40315,6 +40379,39 @@ impl<'p, 'r> Checker<'p, 'r> {
             remaining,
             binding,
         }
+    }
+
+    /// [union-narrow] The subsets an `is` check splits the set `subj` into: the arms the check
+    /// matches and the arms it leaves. Positions stay the ceiling's, so narrowing changes no
+    /// value; a side no arm falls on is `Never`. `None` for a type that is no set.
+    fn split_set(&mut self, subj: &Ty, pat: &CheckPat, span: Span) -> Option<(Ty, Option<Ty>)> {
+        let Ty::Subset { ceiling, arms, .. } = subj else { return None };
+        // A one-arm subset is its payload: a check on it is decided by the payload's type.
+        if arms.len() < 2 {
+            return None;
+        }
+        // [type-literal] `is "json"` on a `Str` arm tests the value, which the structural
+        // narrowing below knows how to say.
+        if let Ty::Union(view) = subj.union_view() {
+            if Self::literal_on_base_arm(view, pat) {
+                return None;
+            }
+        }
+        let held: Vec<(usize, Ty)> = arms.iter().map(|i| (i, ceiling.arm_ty(i))).collect();
+        let all: Vec<&Ty> = held.iter().map(|(_, t)| t).collect();
+        let (m, r): (Vec<usize>, Vec<usize>) = held.iter().map(|(i, t)| (*i, self.arm_matches_among(t, &all, pat))).fold((Vec::new(), Vec::new()), |(mut m, mut r), (i, hit)| {
+            if hit { m.push(i) } else { r.push(i) }
+            (m, r)
+        });
+        if m.is_empty() {
+            self.error(span, messages::is_union_no_arm_matches());
+        }
+        let side = |idx: Vec<usize>| match idx.len() {
+            0 => Ty::Never,
+            n if n == held.len() => subj.clone(),
+            _ => Ty::subset(ceiling.clone(), crate::types::ArmSet::of(idx)),
+        };
+        Some((side(m), Some(side(r))))
     }
 
     /// Splits an `is` check into qualifier names and an optional base type.
@@ -40596,6 +40693,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 nullable,
                 match_none: true,
                 values: Vec::new(),
+                set: false,
+                inner: false,
             });
         }
         // [type-literal] [is-union] `v is "json"` on a `Str?` (or any union
@@ -40605,7 +40704,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let (Some(Ty::Lit(lit)), true) = (&pat.base, pat.quals.is_empty()) {
             let at = value_arms.iter().position(|a| matches!(a.strip_quals(), Ty::Named { name, args, .. } if args.is_empty() && name == lit.base()));
             if let Some(i) = at {
-                return Some(UnionTest { size, arms: vec![i], nullable, match_none: false, values: vec![(i, false, vec![lit.clone()])] });
+                return Some(UnionTest { size, arms: vec![i], nullable, match_none: false, values: vec![(i, false, vec![lit.clone()])], set: false, inner: false });
             }
         }
         let arms: Vec<usize> = value_arms
@@ -40620,6 +40719,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             nullable,
             match_none: false,
             values: Vec::new(),
+            set: false,
+            inner: false,
         })
     }
 
@@ -40633,7 +40734,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let size = crate::literal::runtime_size(repr);
         let nullable = repr.has_none_arm();
         if pat.is_none {
-            return Some(UnionTest { size, arms: Vec::new(), nullable, match_none: true, values: Vec::new() });
+            return Some(UnionTest { size, arms: Vec::new(), nullable, match_none: true, values: Vec::new(), set: false, inner: false });
         }
         let runtime_of = |i: usize| crate::literal::runtime_arm(repr, i).unwrap_or(0);
         let matched: Vec<usize> =
@@ -40662,7 +40763,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 values.push((r, true, missed));
             }
         }
-        Some(UnionTest { size, arms, nullable, match_none: false, values })
+        Some(UnionTest { size, arms, nullable, match_none: false, values, set: false, inner: false })
     }
 
     // ================= if / when =================
@@ -41091,10 +41192,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                     (a, b) => a.or(b),
                 };
             }
+            // [union-narrow] A set narrows to the subset of its arms the branch takes, and the
+            // IR binds no narrowed copy of it.
+            let narrow_ty = match Self::arms_as_set(&subj_ty, all_arms, &matched) {
+                Some(set) if borrow.is_empty() && branch.hole.is_none() => set,
+                _ => borrowed(self, matched.clone()),
+            };
             if let Some(test) = test {
-                self.out.tests.insert(self.key(branch.span), Test::Arms(test));
+                let set = matches!(narrow_ty, Ty::Subset { .. });
+                self.out.tests.insert(self.key(branch.span), Test::Arms(UnionTest { set, ..test }));
             }
-            let narrow_ty = borrowed(self, matched.clone());
             if branch.hole.is_some() {
                 self.out.hole_arms.insert(self.key(branch.span), narrow_ty.clone());
             }
@@ -41159,7 +41266,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         if some_exit && binding.is_none() && !through_arms.is_empty() && !unresolved_check {
             // [flow-join] In the subject's arm order.
             let through: Vec<&Ty> = through_arms.iter().collect();
-            let joined = self.join_on_paths(&through, &Ty::union_of(all_arms.clone()));
+            let joined = match Self::arms_as_set(&subj_ty, all_arms, &through_arms) {
+                Some(set) if borrow.is_empty() => set,
+                _ => self.join_on_paths(&through, &Ty::union_of(all_arms.clone())),
+            };
             let narrowed = borrowed(self, vec![joined]);
             if narrowed != repr {
                 self.install_narrows(&[Narrow { place: subject_place.clone(), narrowed, declared: repr.clone() }]);
@@ -41196,6 +41306,26 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.reset_assigned(&branch.body);
         }
         join
+    }
+
+    /// [union-narrow] The subset of `subj`'s ceiling that holds the arms `taken` (each one of
+    /// `all_arms`, the arms `subj` holds, in order), when `subj` is a set and every arm
+    /// taken is one of them.
+    fn arms_as_set(subj: &Ty, all_arms: &[Ty], taken: &[Ty]) -> Option<Ty> {
+        let Ty::Subset { ceiling, arms: held, .. } = subj else { return None };
+        if taken.is_empty() {
+            return None;
+        }
+        let held: Vec<usize> = held.iter().collect();
+        let mut picked = Vec::new();
+        for t in taken {
+            match t {
+                // A branch that wrote the subject hands on the subset it left.
+                Ty::Subset { ceiling: c, arms, .. } if c == ceiling => picked.extend(arms.iter()),
+                _ => picked.push(all_arms.iter().position(|a| a == t).and_then(|k| held.get(k).copied())?),
+            }
+        }
+        Some(Ty::subset(ceiling.clone(), crate::types::ArmSet::of(picked)))
     }
 
     /// [union-refusal] A place an assignment or a step writes, checked as a
@@ -41826,7 +41956,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [union-ceiling] Two sets of one ceiling are one representation (T4): which
             // arms a set holds is the type's business, the value is the same.
-            if matches!((&effective, expected), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b) {
+            // A one-arm subset is its payload, which the ceiling's union wraps.
+            if matches!((&effective, expected), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b) && !effective.is_one_arm_subset() {
                 return;
             }
             if let Ty::Union(_) = effective.union_view() {
@@ -43189,6 +43320,8 @@ fn unify_payload(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool 
 }
 
 fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
+    // [union-unwrap] A one-arm subset unifies as its arm.
+    let (param, arg) = (if param.is_one_arm_subset() { param.union_view() } else { param }, if arg.is_one_arm_subset() { arg.union_view() } else { arg });
     if arg.is_unknown() || param.is_unknown() || *arg == Ty::Never {
         return true;
     }

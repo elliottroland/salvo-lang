@@ -2471,10 +2471,15 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             return Expr { ty: bool_ty, span, kind: ExprKind::Bool(true) };
         };
-        let mut s = self.expr_subject(subject);
+        // [union-unwrap] A test inside one arm's payload union reads the subject through
+        // its narrowing: the payload is the value it tests.
+        let mut s = if test.inner { self.expr(subject) } else { self.expr_subject(subject) };
         let id = self.id();
         let arm_ty = self.narrowed_ty_of_test(&s.ty, &test);
-        let mut place = self.stored_place_of(subject);
+        let mut place = match (&s.kind, test.inner) {
+            (ExprKind::Read { place, .. }, true) if place.steps.is_empty() => Some(place.clone()),
+            _ => self.stored_place_of(subject),
+        };
         if place.is_none() && binding.is_some() {
             // [is-bind-once] a non-place subject is evaluated once, into a
             // temporary both the test and the binding read.
@@ -2590,6 +2595,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         match picked.len() {
             0 => None,
             1 => Some(picked[0].clone()),
+            // [union-narrow] A subset of a ceiling is the ceiling's runtime union: the subject
+            // narrows to several of its arms without a new value.
+            _ if test.set => None,
             _ => Some(Ty::Union(picked)),
         }
     }

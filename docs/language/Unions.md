@@ -105,13 +105,58 @@ not. A variable or a field chain is unrestricted, because reading one twice cost
 
 ### Testing several arms at once
 
-`is` with several types tests several arms of a union in one go: on an `Int | Str | Bool`, `x is Int |
-Str` narrows `x` to `Int | Str`. It means the tests joined with `||`, which narrows the same way, so it
+`is` with several types tests several arms of a union in one go: on a `Number = Int | Long | Double`, `x is Int |
+Long` narrows `x` to `Number.Int | Long`. It means the tests joined with `||`, which narrows the same way, so it
 is written over a variable or a field (bind a call's result first), and it binds nothing.
 
 A `when` arm's head takes the same form, `is Int | Str { … }`, and `None` may be one of the types it
 lists: on a `Str | None | Int`, the arm `is Str | None { … }` (or `is None | Str`) takes both, and the
 subject inside it is a `Str?`.
+
+### Narrowing a named union to a subset
+
+A test on a value of a named union narrows it to a **subset of the union** (its *ceiling*): `x is Int` on a
+`Number` makes `x` a `Number.Int`, and the `else` side holds the rest, `Number.Long | Double`. Nothing is
+converted: the value is the same one, and the type says which arms it can still hold.
+
+```salvo
+type Number = Int | Long | Double
+
+fn f(n: Number) -> Int {
+    if n is Int {
+        return n + 1             // `n` is a `Number.Int`, which reads as its payload, an `Int`
+    }
+    if n is Long | Double {
+        return 0                 // `n` is a `Number.Long | Double`
+    }
+    return 2                     // dead: the two tests took every arm
+}
+```
+
+A tag works the same way: `v is Good` on a `Verdict` narrows to `Verdict.Good Int`, and `is Verdict.Good` names the union
+when the tag alone would be ambiguous.
+
+A subset of **one arm** (`Number.Int`, `Verdict.Good Int`, `Result.Ok Int`) is its arm's payload at run time, so it
+**passes where the payload is wanted**: as an operand, a field read, an argument, the subject of a `for`, and it is written
+where it is narrowed (`x += 1`, `x++`, `x = v` under `if x is Int`). It also passes where its union or any subset holding its
+arm is wanted. It can be written as a type, `fn bump(n: Number.Int)`; `Either.Left Int` names the one arm of a generic
+union, and in a `let` the other arguments come from the initializer (`let x: Either.Left Int = e` for an `e` narrowed to
+`Left`). What a container of one-arm subsets does (`List<Number.Int>` for a `List<Int>`) is settled by a later package.
+
+A `when` over a subset lists **only the subset's arms**, and is exhaustive over them; the arms of the union it leaves out
+are never reached, because a value of a subset holds one of its arms:
+
+```salvo
+fn read(x: Int | Long) -> Str {
+    return when x {
+        is Int { "int" }
+        is Long { "long" }      // no arm for `Double`, and no `else`
+    }
+}
+```
+
+On a subject that is one tagged arm holding a union, `r is Str` on a `Bad (Str | Bool)` tests that inner union, and both sides
+of the test stay inside the tag: `r` is a `Bad Str` where it holds. (A `when` over such a subject is not built yet.)
 
 ## Which arm a value goes into
 
@@ -246,7 +291,8 @@ fn widen(x: Int | Long) -> Number {       // `Int | Long` is a subset of `Number
   in `let t: X Int | Y Str = v` over `type Tri<A, B, C> = X A | Y B | Z C`, the `C` comes from the type of `v` when `v` is a set of
   `Tri`. Where nothing can fix it (a parameter, a return type, a field, an alias, an initializer that does not say) it is an error
   naming the full type with what was found (`Tri<Int, Str, C>`). A lone qualified tag, `Either.Left Int`, names its union the same
-  way; as a type it is still its tagged payload.
+  way, and is the one-arm subset of it ([Narrowing a named union to a subset](#narrowing-a-named-union-to-a-subset)); so is
+  an arm named through its union, `Number.Int`.
 
 ```salvo
 type Either<A, B> = Left A | Right B
@@ -1090,7 +1136,7 @@ for `type Outcome<T, E> = Fine T | Broke E` the value `Fine 3` leaves `E` open, 
 
 A tag is transparent where a plain payload is wanted: a `Good (Bad 3)` passes to `f(Int)`, `Good x + 1`
 is `(Good x) + 1` and an `Int`, and a field read, a dot call or a `for` over a tagged value is the
-payload's. A container is not: a `List<Good Int>` is no `List<Int>`.
+payload's. So is a one-arm subset of a named union. A container is not: a `List<Good Int>` is no `List<Int>`.
 
 ```salvo
 type Verdict<T> = Good T | Bad T

@@ -323,8 +323,7 @@ Packages 6a-i and 6a-ii built `Ty::Tagged` in the checker and its lowering (COMP
 Transitional refusals still in place, and the plan package that removes each:
 `union-decl:tag-taken` (a tag told by its written name across the program, as Phase 1's
 `tag-decl:taken` was; when tags are keyed by their union), `union-tag-payload:not-yet` (N5c1, N5c2),
-`union-tag-payload:nested-conversion` (N6b), `union-tag-test:payload-union` (`is Str` on one
-`Bad (Str | Bool)`; N4b). For 6b's list:
+`union-tag-payload:nested-conversion` (N6b). For 6b's list:
 
 - The one-line claim predicates on `Ty` (`is_proj`, `is_ref`, `effect_claims`, `strip_erased_quals`)
   and `moves_for_free` see through tags (package 6b-1). **DECISION:** `is_bool` and `is_basic` do not,
@@ -392,6 +391,25 @@ called with `ok(None)` stops with `unreachable union arm` on Rust (the arm's bin
 as a `match` whose every arm is `unreachable!`); the baseline compiler before the declared-tags
 work does the same, and `Good None | Int` reaches it too. Kotlin runs it. Loud. `if r is Int`
 works on both, which is what `run/tags/payload.sv` uses.
+
+### 0co — Open defects found by N4b (2026-12-06; both predate it)
+
+- **A `for` over a list of tagged elements types the element as unknown, silently** (owner N5c2, the unbuilt 6b-4 `for`
+  readers). `for v in vs` over `vs: List<Bad (Str | Bool)>` (or `List<Bad Str>`) gives `v` no type and no diagnostic, so
+  `if v is Str { … }` records no test and the IR reads the missing test as decided `true`: **silently wrong** (both
+  branches of `if v is Str … if v is Bool …` run for every element, on both backends). Repro: `type StrOrBool = Str | Bool`,
+  `type Verdict<T> = Bad T | Int`, `fn f(vs: List<Bad (Str | Bool)>) [Console] -> Int { for v in vs { if v is Str {
+  println("str") }; if v is Bool { println("bool") } } return 0 }` called with three `Verdict.Bad` values prints six lines.
+  Until it is built the element should be refused, not unknown.
+- **A kept closure capturing a kept union parameter on Rust** (owner N13a1, Rust union emission): `fn stored(u: A | B | C) -> Int {
+  let p = Probe { f: () -> show3(u) } … }` with `struct Probe { f: () -> Int }` emits `let mut u = u.clone(); move || …` over a
+  `Union3<&A, &B, &C>`, and rustc refuses (`'1` must outlive `'static`). Loud; Kotlin runs it. A narrowing used to hide it for
+  several arms of a union (the IR's narrowed copy was owned arm by arm); since N4b a narrowing of a named union to several arms
+  makes no copy, so `run/types/narrow_several_arms.sv#a_union_narrowed_to_several_arms_is_read_where_it_stands` (its `stored`
+  and "stored local" lines) fails on Rust with the same rustc error until the capture owns the union arm by arm.
+- **A non-union value in a tuple element where the element is a union** (owner N6a2, positions no conversion reaches):
+  `let q: (Int, Str) = (3, "b")` then `let r: (Number, Str) = q` is accepted (`repr_agrees` compares only union with union),
+  and kotlinc and rustc refuse the generated code. Loud. A one-arm subset (`(Number.Int, Str)`) behaves the same.
 
 ### 0cn — Open defect: a generic bound through an optional proper subset takes the flattened union (found 2026-12-06, owner N6c)
 

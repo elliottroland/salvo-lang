@@ -183,7 +183,7 @@ fn g(v: B) -> Int {
     return size(v.s)
 }
 
-//~ emits: return crate::pair::<crate::A, crate::B>(u__3_, &mut |__a0_: &crate::A| crate::f(__a0_), &mut |__a0_: &crate::B| crate::g(__a0_));
+//~ emits: return crate::pair::<crate::A, crate::B>((match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") }), &mut |__a0_: &crate::A| crate::f(__a0_), &mut |__a0_: &crate::B| crate::g(__a0_));
 //~ !emits: clone()
 fn wide(u: A | B | C) -> Int => u {
     if u is A | B {

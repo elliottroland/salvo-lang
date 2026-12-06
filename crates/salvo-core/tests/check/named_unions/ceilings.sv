@@ -178,8 +178,15 @@ struct Holder {
 //~ error[union-set:cannot-infer]
 type Alias = Either.Left Int
 
-// In a `let` the other argument is the initializer's to give; a one-arm set keeps
-// its tagged arm as its type until the one-arm unwrap is built.
-fn a_let_leaves_the_other_argument_to_its_initializer() -> None {
+// In a `let` the other argument is the initializer's to give: a subset of the same union (a
+// narrowing, here) fills it, and a constructor has no other argument to give.
+fn a_let_takes_the_other_argument_from_a_subset(e: Either<Int, Str>) -> None {
+    if e is Left {
+        let _x: Either.Left Int = e
+    }
+}
+
+fn a_let_with_a_constructor_has_nothing_to_infer_from() -> None {
+    //~ error[union-set:cannot-infer]
     let _e: Either.Left Int = Either.Left 3
 }

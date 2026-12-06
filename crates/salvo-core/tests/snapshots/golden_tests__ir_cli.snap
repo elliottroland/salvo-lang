@@ -118,8 +118,7 @@ fn show@main(lent console_: Console; lent line: List<Str>) -> None {
           narrow#11[check#10] one~3: HelpRequested = one
           member print@Console(read console_, read one~3.text)
         } else {
-          narrow#12[after branch#0.cond#0] one~4: UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand = one
-          call println(Str)@std.core.console(read console_, concat("  error: ", call message@std.args(rewrap[UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand -> UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested]#[0, 1, 2, 3, 4, 5, 6, 7, 8, 9](read one~4))))
+          call println(Str)@std.core.console(read console_, concat("  error: ", call message@std.args(read one)))
         }
       }
     }

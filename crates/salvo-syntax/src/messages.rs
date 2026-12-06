@@ -5710,11 +5710,6 @@ messages! {
         "the arm `{from}` would enter `{to}`, which needs its payload converted inside the union, \
          and that cannot be done yet: narrow the value to the arm first (`if u is ...`)"
     );
-    /// [union-tag-test] An `is` check on a tagged value whose payload is a union.
-    union_tag_test_payload_union = "union-tag-test:payload-union" (ty: &dyn std::fmt::Display) => format!(
-        "`{ty}` is one tagged value whose payload is a union, and testing an arm of a payload inside its tag cannot be done yet: \
-         test the tag (`is` followed by the tag's name) or pass the value to a function over the payload union"
-    );
     /// [tag-unit] A struct literal written with a tag's name.
     tag_unit_not_a_struct = "tag-unit:not-a-struct" (tag: &str, has_payload: bool) => if has_payload {
         format!("`{tag}` is a tag, not a struct: write the value it tags after it (`{tag} x`)")

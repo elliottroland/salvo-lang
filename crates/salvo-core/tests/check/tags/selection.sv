@@ -63,13 +63,13 @@ fn g() -> Int {
     return 2
 }
 
-//--- a_check_on_a_lone_tag_over_a_union_is_refused
-// A lone tag over a union holds its payload union; testing an arm of it
-// inside the tag is not built yet.
+//--- a_check_on_a_lone_tag_over_a_union_tests_the_payload_union
+// A lone tag over a union reads as its payload union: a check of one of its arms is a test of
+// that union, the value staying in its tag [union-unwrap].
+type StrOrBool = Str | Bool
 type Verdict<T> = Bad T | Int
 
 fn f(r: Bad (Str | Bool)) -> Str {
-    //~ error[union-tag-test:payload-union]
     if r is Str { return "str" }
     if r is Bad { return "bad" }
     return "bool"
@@ -77,12 +77,30 @@ fn f(r: Bad (Str | Bool)) -> Str {
 
 fn g(x: Bad (Str | Bool) | Int) -> Str {
     if x is Int { return "int" }
-    //~ error[union-tag-test:payload-union]
     if x is Str { return "str" }
     return "bool"
 }
 
+fn h(r: Bad (Str | Bool)) -> Str {
+    if r is Str {
+        //~ type[Bad Str]
+        type?(r)
+        return "str"
+    }
+    //~ type[Bad Bool]
+    type?(r)
+    return "bool"
+}
+
+//--- a_check_the_payload_union_never_passes_is_refused
 type StrOrBool = Str | Bool
+type Verdict<T> = Bad T | Int
+
+fn f(r: Bad (Str | Bool)) -> Str {
+    //~ error[is-union:no-arm-matches]
+    if r is Int { return "int" }
+    return "other"
+}
 
 //--- a_check_its_payload_decides_on_a_lone_tag
 type Verdict<T> = Good T
