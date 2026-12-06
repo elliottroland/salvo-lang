@@ -795,6 +795,40 @@ Conventions:
   declaration of the program holds as its key is `tag-decl:taken`, and so is
   any tag named like a qualifier of another module outside `std.core` (a
   written type's approximation reads a tag by its name).
+* [union-decl] **A named union declaration marks arms with `?`** (user
+  decisions 2026-12, NAMED_UNIONS.md 4.1, 4.6; built as syntax only, the
+  named-union plan's N1): `type Result<T, ...E> = Ok T | ?Err ...E`. A `?`
+  before an arm (`?None`, `?Err E`) marks it for the `?` operators; any number
+  of arms may be marked. `Type::Marked` is legal only as an arm of a type
+  declaration's union: written anywhere else (a parameter, a type argument, a
+  field) it is `union-decl:marked-outside`, a parse error. The checker does not
+  build declarations that use the new forms yet: a marked arm or a row
+  parameter on a type is `union-decl:not-yet` (transitional, removed with the
+  declarations by the plan's N2b).
+* [union-row] **A declaration takes at most one row parameter, and it is the
+  last** (user decision 2026-12, R2; NAMED_UNIONS.md 6.1): `type Result<T,
+  ...E>`, `effect Throw<...M>`, `fn f<T, ...E>`. `...E` also stands as a type
+  argument (`Result<U, ...E>`), as an arm of a union (`...E | Timeout`) and
+  after a tag (`Err ...E`), and a row may take zero arguments (`Result<Int>`,
+  `Throw<>`). The row parameter is in the declaration's `generics` too, at its
+  written position, so type arguments stay positional; `row` says which one.
+  A second row parameter, or a parameter after the row, is
+  `union-row:param-position`; a row on any other declaration is
+  `union-row:param-misplaced`. The checker gives rows no meaning yet: a row
+  parameter on a fn or an effect, and `...E` as a type argument, are
+  `union-row:not-yet` (transitional, replaced by the row rules of the plan's
+  N8a).
+* [literal-qualified] **A literal named through the union that lists it**
+  (user decision 2026-12, NAMED_UNIONS.md 4.7): `Method."GET"`, as a type and
+  as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
+  the dot touching the literal. Until literal unions are named it is
+  `literal-qualified:not-yet` (transitional, removed by the plan's N11a).
+* [tag-leading-dot] **A tag applied with a leading dot** (user decision 2026-12,
+  NAMED_UNIONS.md 4.2): `.Ok 3` applies the tag `Ok` to `3`, the tag resolved
+  against the expected type, as `.S` resolves a namespaced type
+  [mod-namespace]. Parsed as `Expr::Tag` with `dot` set. Until tags resolve
+  against the expected type it is `tag-leading-dot:not-yet` (transitional,
+  removed by the plan's N3).
 * [type-literal] **A literal is a type** (user decisions 2026-09-30): the
   type whose one value is that literal — `"STANDARD"`, `3`, `-1`, `3L`,
   `true`; a float is a parse error (equality on floats does not name a

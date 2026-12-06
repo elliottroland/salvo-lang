@@ -1387,6 +1387,7 @@ impl<'p> Walk<'_, 'p> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => {}
             // [syntax-lowered] Lowered before resolution.
             Expr::Sugar(_) => {}
@@ -1592,7 +1593,7 @@ fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
     }
     fn walk(ty: &Type, out: &mut Vec<salvo_syntax::ast::Ident>) {
         match ty {
-            Type::Literal { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
             Type::Named { qualifiers, base } => {
                 for q in qualifiers {
                     in_ref(q, out);
@@ -1610,7 +1611,7 @@ fn proj_sources_of(ty: &Type) -> Vec<salvo_syntax::ast::Ident> {
                     walk(a, out);
                 }
             }
-            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => walk(elem, out),
+            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => walk(elem, out),
             Type::Fn { .. } => {}
         }
     }

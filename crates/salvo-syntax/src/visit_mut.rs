@@ -232,6 +232,14 @@ pub fn walk_type<V: MutVisitor>(v: &mut V, t: &mut Type) {
             v.visit_span(span);
             walk_type(v, inner);
         }
+        Type::Marked { inner, span } => {
+            v.visit_span(span);
+            walk_type(v, inner);
+        }
+        Type::QualifiedLiteral { qualifier, value: _, span } => {
+            v.visit_span(span);
+            v.visit_ident(qualifier);
+        }
         Type::Fn {
             params,
             param_names,
@@ -704,10 +712,14 @@ pub fn walk_expr<V: MutVisitor>(v: &mut V, e: &mut Expr) {
             walk_expr(v, subject);
             walk_retype(v, retype);
         }
-        Expr::Tag { tag, payload, span } => {
+        Expr::Tag { tag, payload, dot: _, span } => {
             v.visit_span(span);
             v.visit_ident(tag);
             walk_expr(v, payload);
+        }
+        Expr::QualifiedLiteral { qualifier, value: _, span } => {
+            v.visit_span(span);
+            v.visit_ident(qualifier);
         }
         Expr::SafeNav { base, access, span } => {
             v.visit_span(span);

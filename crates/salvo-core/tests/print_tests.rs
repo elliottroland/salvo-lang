@@ -606,7 +606,8 @@ const DOCS_ON_A_SHARED_LINE: &[&str] = &[
 ///   on one line and broken, in parentheses of the printer's outside
 ///   brackets (`over_clauses`), a named part list on its line
 ///   (`over_parts`), a function value carved by `over` as written
-///   (`over_fn_values`);
+///   (`over_fn_values`), the named-union forms (`union_declarations`: `?` arms,
+///   row parameters and arguments, a qualified literal, a leading-dot tag);
 /// - the example of `docs/language/Formatting.md` (its first two `salvo`
 ///   fences) formats as the page shows.
 #[test]

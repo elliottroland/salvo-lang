@@ -790,7 +790,7 @@ impl Occurrences<'_> {
                     path.pop();
                 }
             }
-            Type::Array { elem: inner, .. } | Type::Nullable { inner, .. } | Type::Spread { inner, .. } => {
+            Type::Array { elem: inner, .. } | Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => {
                 path.push(SlotStep::Inner);
                 self.ty(inner, site, path);
                 path.pop();
@@ -805,7 +805,7 @@ impl Occurrences<'_> {
                 self.ty(ret, site, path);
                 path.pop();
             }
-            Type::Literal { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
         }
     }
 }

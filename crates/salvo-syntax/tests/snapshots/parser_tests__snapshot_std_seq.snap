@@ -114,6 +114,7 @@ Module {
                         span: 3269..3270,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -626,6 +627,7 @@ Module {
                         span: 4083..4084,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -1195,6 +1197,7 @@ Module {
                         span: 4945..4946,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -1688,6 +1691,7 @@ Module {
                         span: 5262..5263,
                     },
                 ],
+                row: None,
                 generic_canbe: [],
                 generic_not_canbe: [],
                 effect_generics: [
@@ -2086,6 +2090,7 @@ Module {
                         span: 6817..6818,
                     },
                 ],
+                row: None,
                 generic_canbe: [],
                 generic_not_canbe: [],
                 effect_generics: [
@@ -2571,6 +2576,7 @@ Module {
                         span: 7156..7157,
                     },
                 ],
+                row: None,
                 generic_canbe: [],
                 generic_not_canbe: [],
                 effect_generics: [
@@ -2963,6 +2969,7 @@ Module {
                         span: 8219..8220,
                     },
                 ],
+                row: None,
                 generic_canbe: [],
                 generic_not_canbe: [],
                 effect_generics: [],
@@ -3537,6 +3544,7 @@ Module {
                         span: 9377..9378,
                     },
                 ],
+                row: None,
                 generic_canbe: [],
                 generic_not_canbe: [],
                 effect_generics: [],
@@ -4187,6 +4195,7 @@ Module {
                         span: 10154..10155,
                     },
                 ],
+                row: None,
                 generic_canbe: [],
                 generic_not_canbe: [],
                 effect_generics: [],
@@ -4876,6 +4885,7 @@ Module {
                         span: 11747..11748,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -5516,6 +5526,7 @@ Module {
                         span: 13126..13127,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -6320,6 +6331,7 @@ Module {
                         span: 13656..13657,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -7176,6 +7188,7 @@ Module {
                         span: 14192..14193,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -7802,6 +7815,7 @@ Module {
                         span: 15006..15007,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -8514,6 +8528,7 @@ Module {
                         span: 15535..15536,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -9264,6 +9279,7 @@ Module {
                         span: 16055..16056,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -9803,6 +9819,7 @@ Module {
                         span: 16839..16840,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -10444,6 +10461,7 @@ Module {
                         span: 17315..17316,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -11296,6 +11314,7 @@ Module {
                         span: 17904..17905,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -11998,6 +12017,7 @@ Module {
                         span: 18872..18873,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -12723,6 +12743,7 @@ Module {
                         span: 19420..19421,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -13474,6 +13495,7 @@ Module {
                         span: 19936..19937,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -14091,6 +14113,7 @@ Module {
                         span: 20778..20779,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -14732,6 +14755,7 @@ Module {
                         span: 21274..21275,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -15585,6 +15609,7 @@ Module {
                         span: 21915..21916,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -16301,6 +16326,7 @@ Module {
                         span: 22901..22902,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -17027,6 +17053,7 @@ Module {
                         span: 23461..23462,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -17328,6 +17355,7 @@ Module {
                         span: 24067..24068,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -17767,6 +17795,7 @@ Module {
                         span: 24484..24485,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -18126,6 +18155,7 @@ Module {
                         span: 25670..25671,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {

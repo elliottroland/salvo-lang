@@ -340,7 +340,7 @@ fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)
             }
             mark_held(base, inside_arg, mark);
         }
-        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => mark_held(inner, inside_arg, mark),
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => mark_held(inner, inside_arg, mark),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             for a in arms {
                 mark_held(a, inside_arg, mark);
@@ -355,7 +355,7 @@ fn mark_held(ty: &mut Type, inside_arg: bool, mark: &mut dyn FnMut(&mut TypeRef)
             }
             mark_held(ret, false, mark);
         }
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
     }
 }
 
@@ -380,13 +380,13 @@ fn mark_generic_held(ty: &mut Type, inside_arg: bool, elem_roots: &[(String, Str
                 mark_generic_held(a, true, elem_roots);
             }
         }
-        Type::QualifiedGroup { base, .. } | Type::Nullable { inner: base, .. } | Type::Array { elem: base, .. } | Type::Spread { inner: base, .. } => mark_generic_held(base, inside_arg, elem_roots),
+        Type::QualifiedGroup { base, .. } | Type::Nullable { inner: base, .. } | Type::Array { elem: base, .. } | Type::Spread { inner: base, .. } | Type::Marked { inner: base, .. } => mark_generic_held(base, inside_arg, elem_roots),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             for a in arms {
                 mark_generic_held(a, inside_arg, elem_roots);
             }
         }
-        Type::Literal { .. } | Type::Fn { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Fn { .. } => {}
     }
 }
 

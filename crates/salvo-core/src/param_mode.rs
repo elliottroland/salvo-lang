@@ -254,7 +254,7 @@ pub fn type_has_mut(ty: &Type) -> bool {
         // [tag-claims] A group's qualifiers (a tag among them) hold the claims
         // of the type they are over: `Good (Mut List<T>)` is `Mut`.
         Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(|q| q.name.name == "Mut") || type_has_mut(base),
-        Type::Nullable { inner, .. } => type_has_mut(inner),
+        Type::Nullable { inner, .. } | Type::Marked { inner, .. } => type_has_mut(inner),
         // A union whose arm is `Mut` (`Mut A | Mut B`) is mutated through
         // that arm, as an optional is [proj-opt-slot].
         Type::Union { arms, .. } => arms.iter().any(type_has_mut),
@@ -272,7 +272,7 @@ pub fn type_has_elem_mut(ty: &Type) -> bool {
         // `ArrayList<Mut Player>` alike.
         Type::Named { base, .. } => base.args.iter().any(type_has_mut),
         Type::Array { elem, .. } => type_has_mut(elem),
-        Type::Nullable { inner, .. } => type_has_elem_mut(inner),
+        Type::Nullable { inner, .. } | Type::Marked { inner, .. } => type_has_elem_mut(inner),
         _ => false,
     }
 }
@@ -280,7 +280,7 @@ pub fn type_has_elem_mut(ty: &Type) -> bool {
 fn type_base_name(ty: &Type) -> Option<&str> {
     match ty {
         Type::Named { base, .. } => Some(base.name.name.as_str()),
-        Type::Nullable { inner, .. } => type_base_name(inner),
+        Type::Nullable { inner, .. } | Type::Marked { inner, .. } => type_base_name(inner),
         Type::QualifiedGroup { base, .. } => type_base_name(base),
         _ => None,
     }

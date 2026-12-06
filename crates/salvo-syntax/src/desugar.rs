@@ -478,6 +478,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         by: None,
         stamped: None,
         generics: f.generics.clone(),
+        row: f.row.clone(),
         generic_canbe: f.generic_canbe.clone(),
         generic_not_canbe: f.generic_not_canbe.clone(),
         effect_generics: f.effect_generics.clone(),
@@ -612,6 +613,7 @@ fn expand(f: &FnDecl, diags: &mut Vec<Diagnostic>) -> Option<Vec<Item>> {
         by: None,
         stamped: None,
         generics: f.generics.clone(),
+        row: f.row.clone(),
         generic_canbe: f.generic_canbe.clone(),
         generic_not_canbe: f.generic_not_canbe.clone(),
         effect_generics: f.effect_generics.clone(),
@@ -803,6 +805,7 @@ pub fn test_body_fn(test: &TestDecl, fn_name: String, effects: Vec<EffectRef>) -
         by: None,
         stamped: None,
         generics: Vec::new(),
+        row: None,
         generic_canbe: Vec::new(),
         generic_not_canbe: Vec::new(),
         effect_generics: Vec::new(),
@@ -934,6 +937,7 @@ impl Rewrite {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => {}
             // [syntax-lowered] Lowered before the `iter fn` expansion.
             Expr::Sugar(_) => {}
@@ -1461,6 +1465,7 @@ fn collect_shadowing(body: &Block, reserved: &[&Ident], out: &mut Vec<(String, S
             | Expr::Bool { .. }
             | Expr::Char { .. }
             | Expr::Ident(_)
+            | Expr::QualifiedLiteral { .. }
             | Expr::FieldDefault { .. } | Expr::Error { .. } => {}
             // [syntax-lowered] Lowered before the `iter fn` expansion.
             Expr::Sugar(_) => {}
@@ -1531,7 +1536,8 @@ fn rename_proj_source(ty: &mut Type, old: &str, new: &str) {
         Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } => {
             rename_proj_source(elem, old, new)
         }
-        Type::Spread { inner, .. } => rename_proj_source(inner, old, new),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } => rename_proj_source(inner, old, new),
+        Type::QualifiedLiteral { .. } => {}
         Type::Fn { .. } => {}
     }
 }
@@ -1595,7 +1601,8 @@ fn rename_value_arg_root(ty: &mut Type, old: &str, new: &str) {
         Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } => {
             rename_value_arg_root(elem, old, new)
         }
-        Type::Spread { inner, .. } => rename_value_arg_root(inner, old, new),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } => rename_value_arg_root(inner, old, new),
+        Type::QualifiedLiteral { .. } => {}
         Type::Fn { .. } => {}
     }
 }

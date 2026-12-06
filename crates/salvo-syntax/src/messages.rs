@@ -5604,6 +5604,39 @@ messages! {
     tag_application_arguments = "tag-application:arguments" (tag: &str) => format!(
         "`{tag}` takes no type arguments: its payload is the type written after it (`{tag} Int`)"
     );
+    /// [union-decl] A `?`-marked arm outside a type declaration's union
+    /// (`fn f(x: ?Err E)`, `Result<?Ok T, E>`).
+    union_decl_marked_outside = "union-decl:marked-outside" () =>
+        "a `?` before an arm marks it for the `?` operators, and only an arm of a type declaration's union can be marked: \
+         write `type Result<T, E> = Ok T | ?Err E`";
+    /// [union-decl] A declaration with a `?`-marked arm or a row parameter,
+    /// until the checker builds named-union declarations.
+    union_decl_not_yet = "union-decl:not-yet" (what: &str) => format!(
+        "{what} is not supported yet: named-union declarations are not built"
+    );
+    /// [union-row] A row parameter on a `fn` or an `effect`, a row argument
+    /// `...E`, until rows are built.
+    union_row_not_yet = "union-row:not-yet" (what: &str) => format!(
+        "{what} is not supported yet: row parameters are not built"
+    );
+    /// [union-row] A row parameter written other than last in a generics
+    /// list, or a second one.
+    union_row_param_position = "union-row:param-position" (second: bool) => if second {
+        "a declaration has at most one row parameter (`...E`)".to_string()
+    } else {
+        "the row parameter (`...E`) is the last parameter of a declaration".to_string()
+    };
+    /// [union-row] A row parameter on a declaration that takes none.
+    union_row_param_misplaced = "union-row:param-misplaced" () =>
+        "only a `type`, an `effect` or a `fn` takes a row parameter (`...E`)";
+    /// [literal-qualified] `Method."GET"`, until literal unions are named.
+    literal_qualified_not_yet = "literal-qualified:not-yet" (written: &str) => format!(
+        "`{written}`, a literal named through its union, is not supported yet"
+    );
+    /// [tag-leading-dot] `.Ok 3`, until tags resolve against the expected type.
+    tag_leading_dot_not_yet = "tag-leading-dot:not-yet" (tag: &str) => format!(
+        "`.{tag}`, a tag resolved against the expected type, is not supported yet"
+    );
     /// [tag-payload] A tag over a `Mut`, borrowed or linear payload.
     tag_payload_not_yet = "tag-payload:not-yet" (tag: &str, what: &str) => format!(
         "`{tag}` cannot tag {what} yet: a tag's payload cannot carry `Mut`, a borrow, `once`, an \

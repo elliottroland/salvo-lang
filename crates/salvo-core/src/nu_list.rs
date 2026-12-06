@@ -717,13 +717,13 @@ fn walk_unions<'t>(ty: &'t Type, f: &mut dyn FnMut(&'t Type)) {
             base.args.iter().for_each(|a| walk_unions(a, f));
         }
         Type::QualifiedGroup { base, .. } => walk_unions(base, f),
-        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } => walk_unions(inner, f),
+        Type::Nullable { inner, .. } | Type::Array { elem: inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => walk_unions(inner, f),
         Type::Tuple { elems, .. } => elems.iter().for_each(|e| walk_unions(e, f)),
         Type::Fn { params, ret, .. } => {
             params.iter().for_each(|p| walk_unions(p, f));
             walk_unions(ret, f);
         }
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
     }
 }
 
@@ -773,13 +773,13 @@ fn nullable_vars(ty: &Type, out: &mut HashSet<String>) {
         Type::Union { arms, .. } => arms.iter().for_each(|a| nullable_vars(a, out)),
         Type::Named { base, .. } => base.args.iter().for_each(|a| nullable_vars(a, out)),
         Type::QualifiedGroup { base, .. } => nullable_vars(base, out),
-        Type::Array { elem, .. } | Type::Spread { inner: elem, .. } => nullable_vars(elem, out),
+        Type::Array { elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => nullable_vars(elem, out),
         Type::Tuple { elems, .. } => elems.iter().for_each(|e| nullable_vars(e, out)),
         Type::Fn { params, ret, .. } => {
             params.iter().for_each(|p| nullable_vars(p, out));
             nullable_vars(ret, out);
         }
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
     }
 }
 

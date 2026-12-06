@@ -148,7 +148,7 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::Struct(s) => out.push(Decl::Struct(struct_decl(ctx, file_idx, id, s, errors))),
             Item::Type(t) => {
                 if let Some(alias) = &t.alias {
-                    if matches!(alias, ast::Type::Union { .. } | ast::Type::Nullable { .. }) {
+                    if matches!(alias, ast::Type::Union { .. } | ast::Type::Nullable { .. } | ast::Type::Marked { .. }) {
                         out.push(Decl::Union(UnionDecl {
                             id,
                             name: t.name.name.clone(),
@@ -723,7 +723,7 @@ fn proj_from(t: &ast::Type, own: &[salvo_syntax::span::Span], out: &mut Vec<ast:
             proj_from(base, own, out);
         }
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| proj_from(a, own, out)),
-        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } => proj_from(elem, own, out),
+        ast::Type::Array { elem, .. } | ast::Type::Nullable { inner: elem, .. } | ast::Type::Marked { inner: elem, .. } => proj_from(elem, own, out),
         _ => {}
     }
 }

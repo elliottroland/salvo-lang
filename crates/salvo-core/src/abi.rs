@@ -159,14 +159,14 @@ impl Walk<'_, '_> {
                     self.ty(a);
                 }
             }
-            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => self.ty(elem),
+            Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => self.ty(elem),
             Type::Fn { params, ret, .. } => {
                 for p in params {
                     self.ty(p);
                 }
                 self.ty(ret);
             }
-            Type::Literal { .. } => {}
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
         }
     }
 }

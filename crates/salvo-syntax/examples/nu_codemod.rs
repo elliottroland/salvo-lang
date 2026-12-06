@@ -924,9 +924,9 @@ fn mentions_generic(ty: &Type, names: &HashSet<String>) -> bool {
         Type::Union { arms, .. } => arms.iter().any(|a| mentions_generic(a, names)),
         Type::Tuple { elems, .. } => elems.iter().any(|a| mentions_generic(a, names)),
         Type::Array { elem, .. } => mentions_generic(elem, names),
-        Type::Nullable { inner, .. } | Type::Spread { inner, .. } => mentions_generic(inner, names),
+        Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => mentions_generic(inner, names),
         Type::Fn { params, ret, .. } => params.iter().any(|a| mentions_generic(a, names)) || mentions_generic(ret, names),
-        Type::Literal { .. } => false,
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => false,
     }
 }
 
@@ -2625,7 +2625,7 @@ impl MutVisitor for Rewriter<'_> {
                     *self.counts.entry("throw-constructor").or_default() += 1;
                     self.suppress = Some((s.start, s.end));
                     if self.apply {
-                        *e = Expr::Tag { tag: mk_ident("Err", s), payload: Box::new(arg), span: s };
+                        *e = Expr::Tag { tag: mk_ident("Err", s), payload: Box::new(arg), dot: false, span: s };
                     } else {
                         self.edits.push(Edit { start: s.start as usize, end: s.end as usize, text: format!("Err {inner}") });
                     }
@@ -2678,7 +2678,7 @@ impl MutVisitor for Rewriter<'_> {
                 *self.counts.entry("literal-other").or_default() += 1;
                 self.suppress = Some((s.start, s.end));
                 if self.apply {
-                    *e = Expr::Tag { tag: mk_ident("Other", s), payload: Box::new(arg), span: s };
+                    *e = Expr::Tag { tag: mk_ident("Other", s), payload: Box::new(arg), dot: false, span: s };
                 } else {
                     self.edits.push(Edit { start: s.start as usize, end: s.end as usize, text: format!("Other {inner}") });
                 }

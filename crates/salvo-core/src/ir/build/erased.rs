@@ -67,7 +67,7 @@ impl<'p> Ctx<'p> {
             return None;
         }
         match t {
-            ast::Type::Literal { value, .. } => Some(Ty::Lit(value.clone())),
+            ast::Type::Literal { value, .. } | ast::Type::QualifiedLiteral { value, .. } => Some(Ty::Lit(value.clone())),
             ast::Type::Named { qualifiers, base } => {
                 if qualifiers.is_empty() && base.args.is_empty() {
                     if let Some(ty) = subst.get(&base.name.name) {
@@ -101,6 +101,7 @@ impl<'p> Ctx<'p> {
             ast::Type::Array { elem, .. } => Some(Ty::Array(Box::new(self.approx_keyed(elem, subst, depth + 1)?))),
             ast::Type::Nullable { inner, .. } => Some(Ty::union_of(vec![self.approx_keyed(inner, subst, depth + 1)?, Ty::none()])),
             ast::Type::Spread { inner, .. } => Some(Ty::spread_marker(self.approx_keyed(inner, subst, depth + 1)?)),
+            ast::Type::Marked { inner, .. } => self.approx_keyed(inner, subst, depth + 1),
             ast::Type::Fn { params, effects, ret, .. } => {
                 // [fn-effects] the effects a fn value performs lead its type.
                 let effects: Vec<Ty> = effects

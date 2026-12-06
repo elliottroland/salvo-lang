@@ -1626,7 +1626,7 @@ impl<'n> Printer<'n> {
                 }
                 self.push("tag ");
                 self.decl_name(&t.name, strip);
-                self.generics(&t.generics, &[], &[], &[]);
+                self.generics(&t.generics, None, &[], &[], &[]);
             }
             Item::Effect(e) => self.effect(e, strip),
             Item::Handler(h) => self.handler(h, strip),
@@ -1768,8 +1768,8 @@ impl<'n> Printer<'n> {
         self.record(i.span, s, e, s, e);
     }
 
-    /// `<A, B canbe linear, [E]>`.
-    fn generics(&mut self, generics: &[Ident], canbe: &[(Ident, TypeRef)], not_canbe: &[(Ident, TypeRef)], effect_generics: &[Ident]) {
+    /// `<A, B canbe linear, [E], ...R>`.
+    fn generics(&mut self, generics: &[Ident], row: Option<&Ident>, canbe: &[(Ident, TypeRef)], not_canbe: &[(Ident, TypeRef)], effect_generics: &[Ident]) {
         if generics.is_empty() {
             return;
         }
@@ -1780,6 +1780,10 @@ impl<'n> Printer<'n> {
                 p.ident(g);
                 p.push("]");
             } else {
+                // [union-row] The row parameter is written `...E`.
+                if row.is_some_and(|r| r.name == g.name) {
+                    p.push("...");
+                }
                 p.ident(g);
             }
             // [linear-generics] Several opt-ins are one `canbe`, joined
@@ -1905,7 +1909,7 @@ impl<'n> Printer<'n> {
         }
         self.push("type ");
         self.decl_name(&t.name, strip);
-        self.generics(&t.generics, &t.generic_canbe, &t.generic_not_canbe, &[]);
+        self.generics(&t.generics, t.row.as_ref(), &t.generic_canbe, &t.generic_not_canbe, &[]);
         self.slot_block(&t.fn_slots, &[]);
         self.canbe(&t.auto_qualifiers);
         if let Some(a) = &t.alias {
@@ -1962,7 +1966,7 @@ impl<'n> Printer<'n> {
         }
         self.push("struct ");
         self.decl_name(&st.name, strip);
-        self.generics(&st.generics, &st.generic_canbe, &st.generic_not_canbe, &st.effect_generics);
+        self.generics(&st.generics, None, &st.generic_canbe, &st.generic_not_canbe, &st.effect_generics);
         self.slot_block(&st.fn_slots, &[]);
         self.obligations(&st.obligations);
         self.canbe(&st.auto_qualifiers);
@@ -2023,7 +2027,7 @@ impl<'n> Printer<'n> {
         }
         self.push("qualifier ");
         self.decl_name(&q.name, strip);
-        self.generics(&q.generics, &q.generic_canbe, &q.generic_not_canbe, &[]);
+        self.generics(&q.generics, None, &q.generic_canbe, &q.generic_not_canbe, &[]);
         self.slot_block(&q.fn_slots, &q.value_slots);
         self.push(" for ");
         self.ty(&q.of);
@@ -2050,7 +2054,7 @@ impl<'n> Printer<'n> {
         }
         self.push("effect ");
         self.decl_name(&ef.name, strip);
-        self.generics(&ef.generics, &[], &ef.generic_not_canbe, &[]);
+        self.generics(&ef.generics, ef.row.as_ref(), &[], &ef.generic_not_canbe, &[]);
         if !ef.prereqs.is_empty() {
             self.push(" ");
             self.effect_list(&ef.prereqs);
@@ -2079,7 +2083,7 @@ impl<'n> Printer<'n> {
         }
         self.push("handler ");
         self.decl_name(&h.name, strip);
-        self.generics(&h.generics, &[], &h.generic_not_canbe, &[]);
+        self.generics(&h.generics, None, &[], &h.generic_not_canbe, &[]);
         // [ast-print] A constructor with no parameters is written without
         // brackets: `handler H for E`.
         if !h.params.is_empty() {
@@ -2129,7 +2133,7 @@ impl<'n> Printer<'n> {
         }
         self.push("fns ");
         self.decl_name(&g.name, strip);
-        self.generics(&g.generics, &[], &[], &g.effect_generics);
+        self.generics(&g.generics, None, &[], &[], &g.effect_generics);
         if !g.deductions.is_empty() {
             self.push(" => ");
             self.deductions(&g.deductions.iter().collect::<Vec<_>>());
@@ -2250,7 +2254,7 @@ impl<'n> Printer<'n> {
             self.push("@");
             self.ident(at);
         }
-        self.generics(&r.generics, &[], &[], &[]);
+        self.generics(&r.generics, None, &[], &[], &[]);
         self.push("(");
         self.list(&r.params, ", ", |p, param| p.param(param));
         if r.wildcard {
@@ -2309,7 +2313,7 @@ impl<'n> Printer<'n> {
         self.ident(&r.name);
         self.push(" = ");
         self.ident(&r.target);
-        self.generics(&r.generics, &[], &[], &[]);
+        self.generics(&r.generics, None, &[], &[], &[]);
         self.params(&r.params, &[], after_generics(r.target.span, &r.generics, &[]));
         let e = self.at();
         self.record(r.span, s, e, s, e);
@@ -2411,7 +2415,7 @@ impl<'n> Printer<'n> {
                         self.push(kind.word());
                         self.push(">");
                     }
-                    None => self.generics(&f.generics, &f.generic_canbe, &f.generic_not_canbe, &f.effect_generics),
+                    None => self.generics(&f.generics, f.row.as_ref(), &f.generic_canbe, &f.generic_not_canbe, &f.effect_generics),
                 }
             }
         }
@@ -2883,7 +2887,23 @@ impl<'n> Printer<'n> {
                     self.push(")");
                 }
             }
+            Type::Marked { inner, .. } => {
+                self.push("?");
+                let paren = inner.parens() == 0 && (matches!(**inner, Type::Union { .. }) || split_in(inner).is_some());
+                if paren {
+                    self.push("(");
+                }
+                self.ty(inner);
+                if paren {
+                    self.push(")");
+                }
+            }
             Type::Literal { value, .. } => self.push(&value.to_string()),
+            Type::QualifiedLiteral { qualifier, value, .. } => {
+                self.ident(qualifier);
+                self.push(".");
+                self.push(&value.to_string());
+            }
             Type::Tuple { elems, span } => {
                 self.group += 1;
                 self.bracketed(elems, Type::span, "(", ")", false, Some(span.start), Some(span.end.saturating_sub(1)), *span, |p, e| p.ty(e));
@@ -3478,6 +3498,11 @@ impl<'n> Printer<'n> {
             Expr::Float { value, single, .. } => self.push(&float_text(*value, *single)),
             Expr::Bool { value, .. } => self.push(if *value { "true" } else { "false" }),
             Expr::Char { value, .. } => self.push(&quote_char(*value)),
+            Expr::QualifiedLiteral { qualifier, value, .. } => {
+                self.ident(qualifier);
+                self.push(".");
+                self.push(&value.to_string());
+            }
             Expr::Str { parts, .. } => {
                 self.push("\"");
                 let saved = std::mem::replace(&mut self.no_struct, false);
@@ -3684,7 +3709,10 @@ impl<'n> Printer<'n> {
             // [tag-application] `Good x`: the payload is a postfix expression,
             // so anything looser is parenthesized (and reads back as the call
             // `Good(..)`, which means the same).
-            Expr::Tag { tag, payload, .. } => {
+            Expr::Tag { tag, payload, dot, .. } => {
+                if *dot {
+                    self.push(".");
+                }
                 self.ident(tag);
                 self.push(" ");
                 // A nested tag reads back bare: `Good Bad x`.
@@ -4738,18 +4766,19 @@ fn ends_in_fn(t: &Type) -> bool {
         && match t {
             Type::Fn { .. } => true,
             Type::QualifiedGroup { base, .. } => ends_in_fn(base),
+            Type::Marked { inner, .. } => ends_in_fn(inner),
             _ => false,
         }
 }
 
 /// [ast-print] Whether a qualified group's base needs parentheses the tree
 /// does not record. A tuple, a fn type and a literal stand after qualifiers
-/// as they are (`Ok (A, B)`, `once () -> R`, `Short "port"`, and `Ok (1, 2)`,
+/// as they are (`Ok (A, B)`, `once () -> R`, `Short "port"`, `Err ...E`, and `Ok (1, 2)`,
 /// a tuple of literal types, which the space tells from `Ok(1, 2)`, the
 /// qualifier `Ok` with two constants [syntax-space]); anything else is
 /// grouped (`Ok (Ok Str | Err Int)`).
 fn group_base_needs_parens(base: &Type) -> bool {
-    base.parens() == 0 && !matches!(base, Type::Tuple { .. } | Type::Fn { .. } | Type::Literal { .. } | Type::Array { .. })
+    base.parens() == 0 && !matches!(base, Type::Tuple { .. } | Type::Fn { .. } | Type::Literal { .. } | Type::Array { .. } | Type::Spread { .. })
 }
 
 /// [fmt-blank-lines] An element of a module's (or a namespace's) run.

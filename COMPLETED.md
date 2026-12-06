@@ -164,6 +164,36 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-06 — Parse named-union declarations, rows, qualified literals and leading-dot tags (NAMED_UNIONS_BUILD.md package N1)
+
+**What was built** (package N1: syntax only; the checker refuses each new form). `salvo-syntax` parses `?`-marked arms (`Type::Marked`, an arm
+of a type declaration's union only: `union-decl:marked-outside` elsewhere, read on as the arm it marks), a row parameter on a `type`, an
+`effect` and a `fn` (`TypeDecl.row`, `EffectDecl.row`, `FnDecl.row`), `...E` as a type argument, as an arm and after a tag (`Err ...E`, a
+`QualifiedGroup` over a `Spread`), a literal named through its union (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`: `Method."GET"`,
+the name, dot and literal touching) and the leading-dot tag application (`Expr::Tag` gains `dot`: `.Ok 3`, `.Ok .Err x`). The printer,
+visitors, node ids, positions, roots and the `Display` impl have arms for each; the formatter round-trips every form. R2 is enforced in the
+parser: a row after another or before a parameter is `union-row:param-position`, a row on any other declaration `union-row:param-misplaced`.
+The checker refuses with the four transitional ids (`union-decl:not-yet` for a `?` arm and a row on a type, `union-row:not-yet` for a row on a
+fn or effect, `...E` as an argument and `Err ...E`, `literal-qualified:not-yet`, `tag-leading-dot:not-yet`); LANGUAGE_SPEC.md gains `[union-decl]`,
+`[union-row]`, `[literal-qualified]` and `[tag-leading-dot]`.
+
+- **The row is in `generics` too.** `row` names which generic is the row, and the identifier stays in `generics` at its written position, as an
+  effect variable does, so type-argument arity stays positional and no pass that reads `generics` sees an unknown name. N2b and N8a decide
+  whether to keep that.
+- **Snapshots.** A derived `Debug` prints every field, so the 25 AST snapshots of salvo-syntax gain `row: None,` (407 lines) and `dot: false,`
+  (9 lines) and nothing else; the new corpus file has its own snapshot. Every generated tree and every other snapshot is unchanged; all stamps hit.
+- **What fell out.** `Throw<>` parses and prints as `Throw` (the tree is the same, the brackets are not kept). Matches over `ast::Type` that end
+  in `_ =>` do not look through `Marked`: the ones that matter (`Mut` and linear readers, `proj_from`, `inherited_effects`, `literal.rs`) were
+  taught to; the rest (`replies_with`, `ast_has_mut_var`, `ast_holds_projection`, `deduce.rs::type_has_proj`) are unreachable while
+  `union-decl:not-yet` refuses every marked arm, and N2b must sweep them when it removes the refusal. A `.S(x)` or `.S(1)` stays a struct
+  literal with value arguments (existing behaviour, not a call).
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 929 tests, 929 passed, 232s (the first run after a `salvo-core` rebuild); `modules/aws/check.sh`
+passes. New tests: 6 parser tests (`named_union_marked_arms`, `named_union_row_params`, `named_union_row_args`,
+`qualified_literal_type_and_value`, `leading_dot_tag_application`, `marked_arm_outside_declaration_refused`), the corpus file
+`union_declarations.sv` (inside `every_corpus_file_parses_to_its_snapshot`), the fmt pair `canonical/union_declarations`, and check data
+`named_unions/not_yet.sv` (8 cases) and `union_row_params.sv` (4), the last two inside the existing `named_unions` area test.
+
 ### 2026-12-06 — Declare the maximal union sets ahead (NAMED_UNIONS_BUILD.md package N0c)
 
 **What was built** (package N0c: data only, no change to the compiler or to any generated output). Every program's maximal anonymous

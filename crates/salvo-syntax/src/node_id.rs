@@ -317,6 +317,7 @@ fn fn_decl<V: MutVisitor>(n: &mut V, f: &mut FnDecl) {
         by,
         stamped,
         generics,
+        row: _,
         generic_canbe,
         generic_not_canbe,
         effect_generics,
@@ -463,6 +464,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
         iterable: _,
         name,
         generics,
+        row: _,
         generic_canbe,
         generic_not_canbe,
         fn_slots,
@@ -496,7 +498,7 @@ fn type_decl<V: MutVisitor>(n: &mut V, t: &mut TypeDecl) {
 }
 
 fn effect_decl<V: MutVisitor>(n: &mut V, e: &mut EffectDecl) {
-    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, generic_not_canbe, prereqs, fns: _, span } = e;
+    let EffectDecl { docs: _, exported: _, is_actor: _, name, generics, row: _, generic_not_canbe, prereqs, fns: _, span } = e;
     n.visit_span(span);
     n.visit_ident(name);
     idents(n, generics);

@@ -2772,9 +2772,10 @@ impl<'a> World<'a> {
 
     fn classify(&self, ty: &Type, generics: &[String], depth: u32) -> TypeKindWord {
         match ty {
-            Type::Literal { .. } => TypeKindWord::Basic,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } => TypeKindWord::Basic,
             Type::Union { .. } | Type::Nullable { .. } => TypeKindWord::Union,
             Type::Spread { .. } => TypeKindWord::Union,
+            Type::Marked { inner, .. } => self.classify(inner, generics, depth),
             Type::Tuple { .. } => TypeKindWord::Tuple,
             Type::Fn { .. } => TypeKindWord::FnType,
             Type::Array { .. } => TypeKindWord::Basic,
@@ -2833,7 +2834,7 @@ impl<'a> World<'a> {
     /// [qual-erasure], for the compile-time `is <Type>` test.
     fn normalized(&self, ty: &Type) -> String {
         match ty {
-            Type::Literal { value, .. } => value.to_string(),
+            Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
             Type::Named { base, .. } => {
                 if let Some(t) = self.type_named(base.name.name.as_str(), base.name.span) {
                     if let Some(alias) = &t.alias {
@@ -2860,6 +2861,7 @@ impl<'a> World<'a> {
             }
             Type::Nullable { inner, .. } => format!("{} | None", self.normalized(inner)),
             Type::Spread { inner, .. } => format!("...{}", self.normalized(inner)),
+            Type::Marked { inner, .. } => format!("?{}", self.normalized(inner)),
             Type::Tuple { elems, .. } => {
                 let elems: Vec<String> = elems.iter().map(|e| self.normalized(e)).collect();
                 format!("({})", elems.join(", "))
@@ -4227,7 +4229,7 @@ impl<'w> Expander<'w> {
                 ok
             }
             Type::Union { arms, .. } => arms.iter().fold(true, |ok, a| self.check_type_names(a, span, allowed) && ok),
-            Type::Nullable { inner, .. } | Type::Spread { inner, .. } => self.check_type_names(inner, span, allowed),
+            Type::Nullable { inner, .. } | Type::Spread { inner, .. } | Type::Marked { inner, .. } => self.check_type_names(inner, span, allowed),
             Type::QualifiedGroup { base, .. } => self.check_type_names(base, span, allowed),
             Type::Tuple { elems, .. } => elems.iter().fold(true, |ok, e| self.check_type_names(e, span, allowed) && ok),
             Type::Array { elem, .. } => self.check_type_names(elem, span, allowed),
@@ -4235,7 +4237,7 @@ impl<'w> Expander<'w> {
                 params.iter().fold(true, |ok, p| self.check_type_names(p, span, allowed) && ok)
                     && self.check_type_names(ret, span, allowed)
             }
-            Type::Literal { .. } => true,
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } => true,
         }
     }
 
@@ -6449,14 +6451,14 @@ fn collect_type_names(ty: &Type, out: &mut Vec<Ident>) {
         }
         Type::QualifiedGroup { base, .. } => collect_type_names(base, out),
         Type::Union { arms, .. } => arms.iter().for_each(|a| collect_type_names(a, out)),
-        Type::Spread { inner, .. } | Type::Nullable { inner, .. } => collect_type_names(inner, out),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } | Type::Nullable { inner, .. } => collect_type_names(inner, out),
         Type::Array { elem, .. } => collect_type_names(elem, out),
         Type::Tuple { elems, .. } => elems.iter().for_each(|e| collect_type_names(e, out)),
         Type::Fn { params, ret, .. } => {
             params.iter().for_each(|p| collect_type_names(p, out));
             collect_type_names(ret, out);
         }
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
     }
 }
 
@@ -6507,6 +6509,10 @@ fn subst_generics(ty: &Type, map: &HashMap<String, Type>) -> Type {
             arms: arms.iter().map(|a| subst_generics(a, map)).collect(),
             span: *span,
         },
+        Type::Marked { inner, span } => Type::Marked {
+            inner: Box::new(subst_generics(inner, map)),
+            span: *span,
+        },
         Type::Spread { inner, span } => Type::Spread {
             inner: Box::new(subst_generics(inner, map)),
             span: *span,
@@ -6538,7 +6544,7 @@ fn subst_generics(ty: &Type, map: &HashMap<String, Type>) -> Type {
             ret: Box::new(subst_generics(ret, map)),
             span: *span,
         },
-        Type::Literal { .. } => ty.clone(),
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => ty.clone(),
     }
 }
 

@@ -188,6 +188,7 @@ Module {
                         span: 3264..3265,
                     },
                 ],
+                row: None,
                 generic_canbe: [
                     (
                         Ident {
@@ -344,6 +345,7 @@ Module {
                 by: None,
                 stamped: None,
                 generics: [],
+                row: None,
                 generic_canbe: [],
                 generic_not_canbe: [],
                 effect_generics: [],
@@ -507,6 +509,7 @@ Module {
                         by: None,
                         stamped: None,
                         generics: [],
+                        row: None,
                         generic_canbe: [],
                         generic_not_canbe: [],
                         effect_generics: [],
@@ -767,6 +770,7 @@ Module {
                         by: None,
                         stamped: None,
                         generics: [],
+                        row: None,
                         generic_canbe: [],
                         generic_not_canbe: [],
                         effect_generics: [],
@@ -864,6 +868,7 @@ Module {
                         by: None,
                         stamped: None,
                         generics: [],
+                        row: None,
                         generic_canbe: [],
                         generic_not_canbe: [],
                         effect_generics: [],

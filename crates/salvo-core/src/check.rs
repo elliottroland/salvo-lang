@@ -5814,6 +5814,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         let (iface, body) = (self.pass.interface(), self.pass == self.body_pass_of(f));
         if iface {
             self.out.fn_refs.insert(self.key(f.name.span), key);
+            if let Some(row) = &f.row {
+                self.error(row.span, messages::union_row_not_yet("a row parameter on a fn"));
+            }
         }
         // [fate-move-mode] The fn's own effective contract
         // decides whether a parameter root is owned.
@@ -7063,6 +7066,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Item::OverParts(o) if iface => self.check_over_parts(o),
                 // An effect is all header: its members have no bodies.
                 Item::Effect(e) if iface => {
+                    if let Some(row) = &e.row {
+                        self.error(row.span, messages::union_row_not_yet("a row parameter on an effect"));
+                    }
                     self.check_effect_prereqs(e);
                     self.check_effect_member_signatures(e);
                     // [actor-effect-kind] The kind's own rules: what an
@@ -7198,6 +7204,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 // A `type` is all header.
                 Item::Type(t) if iface => {
+                    if let Some(row) = &t.row {
+                        self.error(row.span, messages::union_decl_not_yet("a row parameter on a type"));
+                    }
                     let saved = self.enter_generics(&t.generics);
                     self.in_comptime_decl = t.comptime;
                     self.check_fn_slots(&t.name.name, &t.fn_slots, &t.generics);
@@ -8092,10 +8101,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::QualifiedGroup { qualifiers, base, .. } => {
                 qualifiers.iter().any(|q| q.args.iter().any(|a| self.ast_fn_over(a, g, in_fn, depth + 1))) || self.ast_fn_over(base, g, in_fn, depth + 1)
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.ast_fn_over(inner, g, in_fn, depth + 1),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.ast_fn_over(inner, g, in_fn, depth + 1),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.ast_fn_over(a, g, in_fn, depth + 1)),
             ast::Type::Fn { params, ret, .. } => params.iter().any(|p| self.ast_fn_over(p, g, true, depth + 1)) || self.ast_fn_over(ret, g, true, depth + 1),
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
         }
     }
 
@@ -8139,7 +8148,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             return false;
         }
         match ty {
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
             ast::Type::Fn { .. } => true,
             ast::Type::Union { arms, .. } => arms.iter().any(|a| self.ast_type_holds_fn(a, depth + 1)),
             ast::Type::Tuple { elems, .. } => {
@@ -8147,7 +8156,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             ast::Type::Array { elem, .. } => self.ast_type_holds_fn(elem, depth + 1),
             ast::Type::Nullable { inner, .. } => self.ast_type_holds_fn(inner, depth + 1),
-            ast::Type::Spread { inner, .. } => self.ast_type_holds_fn(inner, depth + 1),
+            ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.ast_type_holds_fn(inner, depth + 1),
             ast::Type::QualifiedGroup { base, .. } => self.ast_type_holds_fn(base, depth + 1),
             ast::Type::Named { base, .. } => {
                 if base.args.iter().any(|a| self.ast_type_holds_fn(a, depth + 1)) {
@@ -12426,8 +12435,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ast::Type::Named { qualifiers, base } => named(qualifiers, Some(base)),
                 ast::Type::QualifiedGroup { qualifiers, base, .. } => named(qualifiers, None) || has_mut(base, mut_vars),
                 ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| has_mut(a, mut_vars)),
-                ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } => has_mut(inner, mut_vars),
-                ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+                ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => has_mut(inner, mut_vars),
+                ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::Fn { .. } => false,
             }
         }
         fn writes_into(ty: &ast::Type, root: &str, mut_vars: &[&str]) -> bool {
@@ -12436,8 +12445,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ast::Type::Named { qualifiers, base } => (projects(qualifiers) && has_mut(ty, mut_vars)) || base.args.iter().any(|a| writes_into(a, root, mut_vars)),
                 ast::Type::QualifiedGroup { qualifiers, base, .. } => (projects(qualifiers) && has_mut(ty, mut_vars)) || writes_into(base, root, mut_vars),
                 ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| writes_into(a, root, mut_vars)),
-                ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } => writes_into(inner, root, mut_vars),
-                ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+                ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => writes_into(inner, root, mut_vars),
+                ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::Fn { .. } => false,
             }
         }
         let Some(decl) = self.named(r).structure else { return };
@@ -16089,7 +16098,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.root_positions(elem, root, slots, at, out);
                 at.pop();
             }
-            ast::Type::Spread { .. } | ast::Type::Literal { .. } | ast::Type::Fn { .. } => {
+            ast::Type::Spread { .. } | ast::Type::Marked { .. } | ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::Fn { .. } => {
                 if mentions(ty) {
                     out.push(at.clone());
                 }
@@ -16116,9 +16125,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         match t {
             ast::Type::Named { qualifiers, base } => qualifiers.iter().any(qual) || in_base(base),
             ast::Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(qual) || self.holds_unslotted_borrow(base, slots),
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => self.holds_unslotted_borrow(inner, slots),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.holds_unslotted_borrow(inner, slots),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| self.holds_unslotted_borrow(a, slots)),
-            ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::Fn { .. } => false,
         }
     }
 
@@ -20642,7 +20651,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 None
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::QualifiedGroup { base: inner, .. } => {
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } | ast::Type::QualifiedGroup { base: inner, .. } => {
                 self.check_not_mut_written(inner, marked)
             }
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().find_map(|a| self.check_not_mut_written(a, marked)),
@@ -20658,7 +20667,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     _ => None,
                 })
             }
-            ast::Type::Literal { .. } => None,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => None,
         }
     }
 
@@ -22401,7 +22410,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [linear-container] LC-3's positions, which explain themselves.
         let mut reasoned: Vec<(Span, String, String)> = Vec::new();
         match ty {
-            ast::Type::Literal { .. } => {}
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => {}
             ast::Type::Named { base, .. } => {
                 let opted = self.linear_opt_in_positions(&self.written_key_of(base));
                 for (i, a) in base.args.iter().enumerate() {
@@ -22442,7 +22451,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // rules are the IR's ledger (`ir::check`); nothing to refuse here.
             ast::Type::Union { .. } | ast::Type::Nullable { .. } => {}
             ast::Type::QualifiedGroup { .. } | ast::Type::Fn { .. } => {}
-            ast::Type::Spread { .. } => {}
+            ast::Type::Spread { .. } | ast::Type::Marked { .. } => {}
         }
         for (span, linear, position) in found {
             self.refuse_linear_composite(span, &linear, position);
@@ -24602,6 +24611,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::Str { .. }
             | Expr::Ident(_)
             | Expr::Field { .. }
@@ -24712,6 +24722,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::Str { .. }
             | Expr::Ident(_)
             | Expr::Field { .. }
@@ -24748,7 +24759,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// are declared syntactically [fate-move-mode].
     fn ast_type_mut(&self, ty: &ast::Type, visited: &mut HashSet<String>) -> bool {
         match ty {
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
             ast::Type::Named { qualifiers, base } => {
                 if qualifiers.iter().any(|q| q.name.name == "Mut") {
                     return true;
@@ -24775,7 +24786,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::Tuple { elems, .. } => elems.iter().any(|e| self.ast_type_mut(e, visited)),
             ast::Type::Array { elem, .. } => self.ast_type_mut(elem, visited),
             ast::Type::Nullable { inner, .. } => self.ast_type_mut(inner, visited),
-            ast::Type::Spread { inner, .. } => self.ast_type_mut(inner, visited),
+            ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.ast_type_mut(inner, visited),
             ast::Type::Fn { .. } => false,
         }
     }
@@ -26971,6 +26982,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         match ty {
             ast::Type::Literal { value, .. } => Ty::Lit(value.clone()),
+            // [literal-qualified] Refused where it is validated.
+            ast::Type::QualifiedLiteral { .. } => Ty::Unknown,
             ast::Type::Named { qualifiers, base } => {
                 let lowered = self.lower_base_ref(base, subst, depth);
                 // [tag-type] The tags of the run wrap the payload, the
@@ -27008,6 +27021,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 self.mk_union(vec![inner, Ty::none()])
             }
+            // [union-decl] A marked arm is the arm it marks.
+            ast::Type::Marked { inner, .. } => self.lower_type_subst(inner, subst, depth),
             ast::Type::Spread { inner, .. } => {
                 // [type-union-spread] `...T` lowers to the spread marker over its
                 // lowered inner type; `unify_union_arms` reads it. Everywhere
@@ -29315,7 +29330,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let inside =
             |c: &ast::Type| Self::type_mentions_var(c, var) || self.var_in_composite(c, var);
         match ty {
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
             // [linear-container] A type argument to a *conditional
             // container's* opted-in parameter is not a refused store (user
             // decision 2026-09-12, extended to opaque containers like `List`
@@ -29346,7 +29361,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::Fn { .. } => false,
             // [type-union-spread] A `...T` arm is a top-level union-arm position,
             // not a composite that stores the variable.
-            ast::Type::Spread { .. } => false,
+            ast::Type::Spread { .. } | ast::Type::Marked { .. } => false,
         }
     }
 
@@ -29364,7 +29379,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// Whether a written type mentions the type variable `var` anywhere.
     fn type_mentions_var(ty: &ast::Type, var: &str) -> bool {
         match ty {
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
             ast::Type::Named { base, .. } => {
                 base.name.name == var || base.args.iter().any(|a| Self::type_mentions_var(a, var))
             }
@@ -29373,7 +29388,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::Tuple { elems, .. } => elems.iter().any(|e| Self::type_mentions_var(e, var)),
             ast::Type::Union { arms, .. } => arms.iter().any(|a| Self::type_mentions_var(a, var)),
             ast::Type::Nullable { inner, .. } => Self::type_mentions_var(inner, var),
-            ast::Type::Spread { inner, .. } => Self::type_mentions_var(inner, var),
+            ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => Self::type_mentions_var(inner, var),
             ast::Type::Fn { params, ret, .. } => {
                 params.iter().any(|p| Self::type_mentions_var(p, var))
                     || Self::type_mentions_var(ret, var)
@@ -29448,14 +29463,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             return false;
         }
         match ty {
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
             // An array indirects (`Vec<T>`), so it is not a cycle edge.
             ast::Type::Array { .. } => false,
             ast::Type::Fn { .. } => false,
             ast::Type::Nullable { inner, .. } => {
                 self.type_reaches(inner, target, seen, depth + 1)
             }
-            ast::Type::Spread { inner, .. } => {
+            ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => {
                 self.type_reaches(inner, target, seen, depth + 1)
             }
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms
@@ -29550,10 +29565,10 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     fn type_stores_inline(&self, ty: &ast::Type, param: &str, depth: usize) -> bool {
         match ty {
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
             ast::Type::Array { .. } | ast::Type::Fn { .. } => false,
             ast::Type::Nullable { inner, .. } => self.type_stores_inline(inner, param, depth),
-            ast::Type::Spread { inner, .. } => self.type_stores_inline(inner, param, depth),
+            ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.type_stores_inline(inner, param, depth),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
                 arms.iter().any(|a| self.type_stores_inline(a, param, depth))
             }
@@ -29680,6 +29695,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.check_linear_components(ty);
         match ty {
             ast::Type::Literal { .. } => {}
+            // [literal-qualified] `Method."GET"` waits for named literal unions.
+            ast::Type::QualifiedLiteral { qualifier, value, span } => {
+                self.error(*span, messages::literal_qualified_not_yet(&format!("{}.{value}", qualifier.name)));
+            }
             ast::Type::Named { qualifiers, base } => {
                 // [effect-var] An effect row outside a struct's argument list.
                 if base.name.name == salvo_syntax::ast::EFFECT_ROW_TYPE_NAME {
@@ -29740,6 +29759,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                     });
                     if wants_row {
                         self.error(a.span(), messages::effect_var_row_expected(&base.name.name));
+                        continue;
+                    }
+                    // [union-row] `Result<U, ...E>`: a row as a type argument.
+                    if let ast::Type::Spread { span, .. } = a {
+                        self.error(*span, messages::union_row_not_yet("a row argument (`...E`)"));
                         continue;
                     }
                     self.validate_type(a);
@@ -29809,6 +29833,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::QualifiedGroup {
                 qualifiers, base, ..
             } => {
+                // [union-row] `Err ...E`: a tag over a row.
+                if let ast::Type::Spread { span, .. } = base.as_ref() {
+                    self.error(*span, messages::union_row_not_yet("a row after a tag (`Err ...E`)"));
+                    return;
+                }
                 self.validate_type(base);
                 let empty = HashMap::new();
                 let lowered = self.lower_type_subst(base, &empty, 0);
@@ -29888,7 +29917,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // nothing: every value of the base is already an arm. The
                 // open arm is spelled `Other Str`.
                 for a in arms {
-                    if let ast::Type::Literal { value, span } = a {
+                    if let ast::Type::Literal { value, span } | ast::Type::QualifiedLiteral { value, span, .. } = a {
                         let base = value.base();
                         let bare = arms.iter().any(|b| {
                             matches!(b, ast::Type::Named { qualifiers, base: r }
@@ -29918,6 +29947,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                         self.error(ty.span(), messages::tag_payload_nested_optional(&tag, &arm));
                     }
                 }
+            }
+            // [union-decl] A `?`-marked arm waits for named-union declarations.
+            ast::Type::Marked { inner, span } => {
+                self.error(*span, messages::union_decl_not_yet("a `?`-marked arm"));
+                self.validate_type(inner);
             }
             ast::Type::Spread { inner, span } => {
                 // [type-union-spread] A `...T` is only meaningful as a union arm;
@@ -32032,6 +32066,7 @@ fn collect_assigned_expr(expr: &Expr, out: &mut Assigned<'_>) {
         | Expr::Float { .. }
         | Expr::Bool { .. }
         | Expr::Char { .. }
+        | Expr::QualifiedLiteral { .. }
         | Expr::Ident(_)
         | Expr::FieldDefault { .. } | Expr::Error { .. } => {}
         // [syntax-lowered] Lowered before resolution.
@@ -32228,6 +32263,7 @@ pub(crate) fn expr_mentions(expr: &Expr, name: &str) -> bool {
         | Expr::Float { .. }
         | Expr::Bool { .. }
         | Expr::Char { .. }
+        | Expr::QualifiedLiteral { .. }
         | Expr::FieldDefault { .. } | Expr::Error { .. } => false,
         // [syntax-lowered] Lowered before resolution.
         Expr::Sugar(_) => false,
@@ -35099,7 +35135,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Ty::named("Bool")
             }
             Expr::Retype { subject, retype, span } => self.check_retype_expr(subject, retype, *span, expected),
-            Expr::Tag { tag, payload, span } => self.check_tag_application(tag, payload, *span),
+            // [tag-leading-dot] `.Ok 3` waits for tags that resolve against the
+            // expected type.
+            Expr::Tag { tag, payload, dot: true, span } => {
+                let _ = self.check_expr(payload, None);
+                self.error(*span, messages::tag_leading_dot_not_yet(&tag.name));
+                Ty::Unknown
+            }
+            Expr::Tag { tag, payload, dot: false, span } => self.check_tag_application(tag, payload, *span),
+            // [literal-qualified] `Method."GET"` waits for literal unions that
+            // are named.
+            Expr::QualifiedLiteral { qualifier, value, span } => {
+                self.error(*span, messages::literal_qualified_not_yet(&format!("{}.{value}", qualifier.name)));
+                Ty::Unknown
+            }
             // [when-lowered] Lowered to a `when` after parsing.
             Expr::SafeNav { span, .. } => {
                 self.error(*span, messages::op_safe_nav_not_lowered());
@@ -50207,11 +50256,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             ast::Type::QualifiedGroup { qualifiers, base, .. } => muts(qualifiers) || self.written_holds_state(base, seen),
             ast::Type::Union { arms: ts, .. } | ast::Type::Tuple { elems: ts, .. } => ts.iter().any(|a| self.written_holds_state(a, seen)),
-            ast::Type::Spread { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } => {
+            ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Nullable { inner, .. } => {
                 self.written_holds_state(inner, seen)
             }
             ast::Type::Fn { .. } => true,
-            ast::Type::Literal { .. } => false,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
         }
     }
 
@@ -50922,7 +50971,7 @@ fn proj_refs_in_type_args(ty: &ast::Type) -> Vec<&TypeRef> {
             }
         }
         match ty {
-            ast::Type::Literal { .. } => {}
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => {}
             ast::Type::Named { qualifiers, base } => {
                 for q in qualifiers {
                     in_ref(q, inside_arg, out);
@@ -50942,7 +50991,7 @@ fn proj_refs_in_type_args(ty: &ast::Type) -> Vec<&TypeRef> {
                     walk(a, inside_arg, out);
                 }
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => {
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => {
                 walk(inner, inside_arg, out)
             }
             ast::Type::Fn { .. } => {}
@@ -51136,14 +51185,14 @@ fn fn_types_in(ty: &ast::Type) -> Vec<(&[ast::Type], &ast::Type)> {
                 qualifiers.iter().for_each(|r| in_ref(r, out));
                 walk(base, out);
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, out),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => walk(inner, out),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| walk(a, out)),
             ast::Type::Fn { params, ret, .. } => {
                 out.push((params.as_slice(), &**ret));
                 params.iter().for_each(|p| walk(p, out));
                 walk(ret, out);
             }
-            ast::Type::Literal { .. } => {}
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => {}
         }
     }
     let mut out = Vec::new();
@@ -51165,10 +51214,10 @@ fn slot_bound_outside_fn_results(ty: &ast::Type, slot: &str) -> bool {
     match ty {
         ast::Type::Named { qualifiers, base } => qualifiers.iter().chain(std::iter::once(base)).any(in_ref),
         ast::Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(in_ref) || slot_bound_outside_fn_results(base, slot),
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => slot_bound_outside_fn_results(inner, slot),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => slot_bound_outside_fn_results(inner, slot),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| slot_bound_outside_fn_results(a, slot)),
         ast::Type::Fn { params, .. } => params.iter().any(|p| slot_bound_outside_fn_results(p, slot)),
-        ast::Type::Literal { .. } => false,
+        ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
     }
 }
 
@@ -51185,14 +51234,14 @@ fn fn_type_params(ty: &ast::Type) -> Vec<&ast::Type> {
                 qualifiers.iter().for_each(|r| in_ref(r, out));
                 walk(base, out);
             }
-            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => walk(inner, out),
+            ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => walk(inner, out),
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().for_each(|a| walk(a, out)),
             ast::Type::Fn { params, ret, .. } => {
                 out.extend(params.iter());
                 params.iter().for_each(|p| walk(p, out));
                 walk(ret, out);
             }
-            ast::Type::Literal { .. } => {}
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => {}
         }
     }
     let mut out = Vec::new();
@@ -51273,13 +51322,13 @@ fn proj_roots_in<'a>(ty: &'a ast::Type, out: &mut Vec<&'a Ident>) {
             in_quals(qualifiers, out);
             proj_roots_in(base, out);
         }
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => proj_roots_in(inner, out),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => proj_roots_in(inner, out),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => {
             for a in arms {
                 proj_roots_in(a, out);
             }
         }
-        ast::Type::Literal { .. } | ast::Type::Fn { .. } => {}
+        ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::Fn { .. } => {}
     }
 }
 
@@ -51302,9 +51351,9 @@ fn struct_arg_rooted(ty: &ast::Type, generic: &dyn Fn(&str) -> bool) -> bool {
         ast::Type::QualifiedGroup { qualifiers, base, .. } => {
             qualifiers.iter().all(|q| !crate::types::is_proj_name(&q.name.name) || q.from.iter().any(|f| !salvo_syntax::roots::is_slot(f))) && struct_arg_rooted(base, generic)
         }
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => struct_arg_rooted(inner, generic),
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => struct_arg_rooted(inner, generic),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().all(|a| struct_arg_rooted(a, generic)),
-        ast::Type::Literal { .. } | ast::Type::Fn { .. } => true,
+        ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::Fn { .. } => true,
     }
 }
 
@@ -53003,8 +53052,8 @@ fn type_mentions_root(ty: &ast::Type, root: &str) -> bool {
         ast::Type::Named { qualifiers, base } => qualifiers.iter().any(in_ref) || in_ref(base),
         ast::Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(in_ref) || type_mentions_root(base, root),
         ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(|a| type_mentions_root(a, root)),
-        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } => type_mentions_root(inner, root),
-        ast::Type::Literal { .. } | ast::Type::Fn { .. } => false,
+        ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => type_mentions_root(inner, root),
+        ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } | ast::Type::Fn { .. } => false,
     }
 }
 

@@ -466,6 +466,11 @@ pub struct TypeDecl {
     pub iterable: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// [union-row] The row parameter written last in the generics, `type
+    /// Result<T, ...E>`. It is in `generics` too, at its written position, as
+    /// an effect variable is, so type arguments stay positional; this says
+    /// which one is the row.
+    pub row: Option<Ident>,
     /// [linear-container] Per-parameter `canbe` opt-ins, exactly as a
     /// struct's (`intrinsic type List<T canbe linear>`, user decision
     /// 2026-09-16): an opaque container opts a parameter into holding
@@ -523,7 +528,7 @@ impl TypeDecl {
     /// test [`TypeDecl::is_named_union`] makes, for the parser, which asks
     /// before the declaration is built.
     pub fn alias_is_union(alias: Option<&Type>) -> bool {
-        matches!(alias, Some(Type::Union { .. } | Type::Nullable { .. }))
+        matches!(alias, Some(Type::Union { .. } | Type::Nullable { .. } | Type::Marked { .. }))
     }
 }
 
@@ -1235,6 +1240,9 @@ pub struct EffectDecl {
     pub is_actor: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// [union-row] The row parameter, `effect Throw<...M>`; in `generics` too,
+    /// as a type's is.
+    pub row: Option<Ident>,
     /// [generic-canbe-mut] The type parameters written `T !canbe Mut`
     /// (`effect Registry<T !canbe Mut>`): they never bind a type carrying
     /// `Mut`, so the members may key a container by them.
@@ -1443,6 +1451,9 @@ pub struct FnDecl {
     /// everything written by hand.
     pub stamped: Option<Stamp>,
     pub generics: Vec<Ident>,
+    /// [union-row] The row parameter written last in the generics, `fn
+    /// f<T, ...E>`; in `generics` too, as a type's is.
+    pub row: Option<Ident>,
     /// Per-type-parameter opt-ins: `<T canbe linear>` [linear-generics].
     pub generic_canbe: Vec<(Ident, TypeRef)>,
     /// [generic-canbe-mut] `<T !canbe Mut>`: the type parameters that never
@@ -1774,6 +1785,13 @@ pub enum Type {
     },
     /// `A | B | C`
     Union { arms: Vec<Type>, span: Span },
+    /// [union-decl] `?Err E`, `?None`: an arm of a type declaration's union
+    /// marked with a leading `?`, the arms the `?` operators remove. Legal only
+    /// as an arm of a declaration's union (`union-decl:marked-outside`).
+    Marked { inner: Box<Type>, span: Span },
+    /// [literal-qualified] `Method."GET"`: a literal arm named through the
+    /// union that lists it, as a type.
+    QualifiedLiteral { qualifier: Ident, value: TypeLit, span: Span },
     /// [type-union-spread] `...T` as a **union arm**: a generic type parameter that
     /// captures one *or more* arms of the union it meets, rather than exactly
     /// one. A bare `T` arm captures exactly one arm; `...T` is the explicit
@@ -1836,6 +1854,8 @@ impl Type {
             | Type::Nullable { span, .. }
             | Type::Fn { span, .. }
             | Type::Spread { span, .. }
+            | Type::Marked { span, .. }
+            | Type::QualifiedLiteral { span, .. }
             | Type::QualifiedGroup { span, .. } => *span,
         }
     }
@@ -1852,6 +1872,8 @@ impl Type {
             | Type::Nullable { span, .. }
             | Type::Fn { span, .. }
             | Type::Spread { span, .. }
+            | Type::Marked { span, .. }
+            | Type::QualifiedLiteral { span, .. }
             | Type::QualifiedGroup { span, .. } => span,
         }
     }
@@ -2131,6 +2153,9 @@ impl fmt::Display for Type {
             Type::Nullable { inner, .. } if crate::print::split_in(inner).is_some() => write!(f, "({inner})?"),
             Type::Nullable { inner, .. } => write!(f, "{inner}?"),
             Type::Spread { inner, .. } => write!(f, "...{inner}"),
+            Type::Marked { inner, .. } if matches!(**inner, Type::Union { .. }) => write!(f, "?({inner})"),
+            Type::Marked { inner, .. } => write!(f, "?{inner}"),
+            Type::QualifiedLiteral { qualifier, value, .. } => write!(f, "{}.{value}", qualifier.name),
             Type::Fn {
                 params,
                 effects,
@@ -2561,9 +2586,20 @@ pub enum Expr {
     /// expression, so `Good f(x)` and `Good x.y` tag the call and the field
     /// read, and `Good x + 1` is `(Good x) + 1`. A payload-less tag value is
     /// a plain [`Expr::Ident`], and `Good(x)` a call to the tag's name.
+    ///
+    /// [tag-leading-dot] `dot` is set for the leading-dot form `.Ok 3`, the
+    /// tag resolved against the expected type.
     Tag {
         tag: Ident,
         payload: Box<Expr>,
+        dot: bool,
+        span: Span,
+    },
+    /// [literal-qualified] `Method."GET"`: a literal named through the union
+    /// that lists it, as a value.
+    QualifiedLiteral {
+        qualifier: Ident,
+        value: TypeLit,
         span: Span,
     },
     /// `base?.field` or `base?.method(args)` — safe navigation [op-safe-nav].
@@ -3282,6 +3318,7 @@ impl Expr {
             | Expr::Is { span, .. }
             | Expr::Retype { span, .. }
             | Expr::Tag { span, .. }
+            | Expr::QualifiedLiteral { span, .. }
             | Expr::SafeNav { span, .. }
             | Expr::Assert { span, .. }
             | Expr::Unreachable { span, .. }
@@ -3348,6 +3385,7 @@ impl Expr {
             | Expr::Is { span, .. }
             | Expr::Retype { span, .. }
             | Expr::Tag { span, .. }
+            | Expr::QualifiedLiteral { span, .. }
             | Expr::SafeNav { span, .. }
             | Expr::Assert { span, .. }
             | Expr::Unreachable { span, .. }

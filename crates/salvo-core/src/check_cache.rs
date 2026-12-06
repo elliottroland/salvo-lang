@@ -1254,6 +1254,7 @@ fn func<V: Visitor>(c: &mut V, f: &ast::FnDecl) {
         by: _,
         stamped: _,
         generics: _,
+        row: _,
         generic_canbe: _,
         generic_not_canbe: _,
         effect_generics,
@@ -1364,6 +1365,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             iterable: _,
             name: _,
             generics: _,
+            row: _,
             generic_canbe,
             generic_not_canbe,
             fn_slots,
@@ -1468,7 +1470,7 @@ fn walk_item_in<V: Visitor>(c: &mut V, it: &Item) {
             }
         }
         Item::Tag(ast::TagDecl { docs: _, exported: _, name: _, generics: _, span: _ }) => {}
-        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, generic_not_canbe, prereqs, fns, span: _ }) => {
+        Item::Effect(ast::EffectDecl { docs: _, exported: _, is_actor: _, name: _, generics: _, row: _, generic_not_canbe, prereqs, fns, span: _ }) => {
             canbe(c, generic_not_canbe);
             for r in prereqs {
                 v::walk_effect_ref(c, r);

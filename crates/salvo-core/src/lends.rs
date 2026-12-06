@@ -51,7 +51,7 @@ pub fn type_has_proj(ty: &Type) -> bool {
         crate::types::is_proj_name(&r.name.name) || r.args.iter().any(type_has_proj)
     }
     match ty {
-        Type::Literal { .. } => false,
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => false,
         Type::Named { qualifiers, base } => qualifiers.iter().any(in_ref) || in_ref(base),
         Type::QualifiedGroup {
             qualifiers, base, ..
@@ -59,7 +59,7 @@ pub fn type_has_proj(ty: &Type) -> bool {
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             arms.iter().any(type_has_proj)
         }
-        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => type_has_proj(elem),
+        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => type_has_proj(elem),
         Type::Fn { .. } => false,
     }
 }
@@ -71,7 +71,7 @@ pub fn type_arg_has_proj(ty: &Type) -> bool {
         r.args.iter().any(type_has_proj)
     }
     match ty {
-        Type::Literal { .. } => false,
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => false,
         Type::Named { qualifiers, base } => qualifiers.iter().any(in_ref) || in_ref(base),
         Type::QualifiedGroup {
             qualifiers, base, ..
@@ -79,7 +79,7 @@ pub fn type_arg_has_proj(ty: &Type) -> bool {
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             arms.iter().any(type_arg_has_proj)
         }
-        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => type_arg_has_proj(elem),
+        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => type_arg_has_proj(elem),
         Type::Fn { .. } => false,
     }
 }
@@ -89,13 +89,13 @@ pub fn type_arg_has_proj(ty: &Type) -> bool {
 /// sit in).
 fn struct_names(ty: &Type, out: &mut Vec<String>) {
     match ty {
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
         Type::Named { base, .. } => out.push(base.name.name.clone()),
         Type::QualifiedGroup { base, .. } => struct_names(base, out),
         Type::Union { arms, .. } | Type::Tuple { elems: arms, .. } => {
             arms.iter().for_each(|a| struct_names(a, out))
         }
-        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } => struct_names(elem, out),
+        Type::Array { elem, .. } | Type::Nullable { inner: elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => struct_names(elem, out),
         Type::Fn { .. } => {}
     }
 }
@@ -443,6 +443,7 @@ impl<'p> Walk<'_, '_, 'p> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::Str { .. }
             | Expr::Is { .. }
             | Expr::Binary { .. }

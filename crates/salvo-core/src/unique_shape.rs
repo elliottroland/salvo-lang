@@ -219,7 +219,8 @@ impl Env {
             Type::QualifiedGroup { base, .. } => self.mentions_var(base),
             Type::Union { arms, .. } => arms.iter().any(|a| self.mentions_var(a)),
             Type::Spread { .. } => true,
-            Type::Literal { .. } => false,
+            Type::Marked { inner, .. } => self.mentions_var(inner),
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } => false,
             Type::Tuple { elems, .. } => elems.iter().any(|a| self.mentions_var(a)),
             Type::Array { elem, .. } => self.mentions_var(elem),
             Type::Nullable { inner, .. } => self.mentions_var(inner),
@@ -292,7 +293,7 @@ impl Ctx<'_, '_> {
                 self.union_home(ty, &Env::new(file, generics), depth)
             }
             Type::QualifiedGroup { base, .. } => self.home(base, file, generics, depth),
-            Type::Literal { value, .. } => {
+            Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => {
                 let base = value.base();
                 let scope = &self.scopes[file];
                 match scope.opaque_type_files.get(base) {
@@ -305,6 +306,7 @@ impl Ctx<'_, '_> {
             Type::Array { .. } => at(self.homes.array, "arrays (`Array<T>`)"),
             Type::Union { .. } | Type::Nullable { .. } => self.union_home(ty, &Env::new(file, generics), depth),
             Type::Spread { .. } => Home::Unknown,
+            Type::Marked { inner, .. } => self.home(inner, file, generics, depth),
         }
     }
 
@@ -399,6 +401,7 @@ impl Ctx<'_, '_> {
                 out.push(arm(ArmHome::Nowhere("a spread of a type parameter")));
                 true
             }
+            Type::Marked { inner, .. } => self.union_arms(inner, env, depth + 1, out),
             Type::Named { qualifiers, base } => {
                 let name = base.name.name.as_str();
                 if let Some(b) = env.bound(name) {
@@ -439,7 +442,7 @@ impl Ctx<'_, '_> {
                     self.union_arms(base, env, depth + 1, out)
                 }
             }
-            Type::Literal { .. } | Type::Tuple { .. } | Type::Fn { .. } | Type::Array { .. } => {
+            Type::Literal { .. } | Type::QualifiedLiteral { .. } | Type::Tuple { .. } | Type::Fn { .. } | Type::Array { .. } => {
                 self.base_arm(ty, ty, env, depth, out)
             }
         }

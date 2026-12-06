@@ -268,7 +268,7 @@ pub fn struct_has_wire_form(symbols: &Symbols<'_>, decl: &StructDecl) -> bool {
 /// emitter's private helper until the wire needed it in three places).
 pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -> Option<Ty> {
     match t {
-        Type::Literal { value, .. } => Some(Ty::Lit(value.clone())),
+        Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => Some(Ty::Lit(value.clone())),
         Type::Named { qualifiers, base } => {
             if qualifiers.is_empty() && base.args.is_empty() {
                 if let Some(ty) = subst.get(&base.name.name) {
@@ -302,6 +302,7 @@ pub fn approx_ty(t: &Type, subst: &HashMap<String, Ty>, symbols: &Symbols<'_>) -
             Some(Ty::Union(vec![approx_ty(inner, subst, symbols)?, Ty::none()]))
         }
         Type::Spread { inner, .. } => Some(Ty::spread_marker(approx_ty(inner, subst, symbols)?)),
+        Type::Marked { inner, .. } => approx_ty(inner, subst, symbols),
         Type::Fn { .. } => Some(Ty::Fn {
             contract: None,
             effects: Vec::new(),

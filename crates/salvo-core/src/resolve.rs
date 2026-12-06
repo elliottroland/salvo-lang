@@ -2567,14 +2567,14 @@ fn add_namespace_items<'p>(
 fn mentions_type(ty: &salvo_syntax::ast::Type, name: &str) -> bool {
     use salvo_syntax::ast::Type as T;
     match ty {
-        T::Literal { .. } => false,
+        T::Literal { .. } | T::QualifiedLiteral { .. } => false,
         T::Named { base, .. } => {
             base.name.name == name || base.args.iter().any(|a| mentions_type(a, name))
         }
         T::QualifiedGroup { base, .. } => mentions_type(base, name),
         T::Union { arms, .. } => arms.iter().any(|a| mentions_type(a, name)),
         T::Nullable { inner, .. } => mentions_type(inner, name),
-        T::Spread { inner, .. } => mentions_type(inner, name),
+        T::Spread { inner, .. } | T::Marked { inner, .. } => mentions_type(inner, name),
         T::Tuple { elems, .. } => elems.iter().any(|e| mentions_type(e, name)),
         T::Array { elem, .. } => mentions_type(elem, name),
         T::Fn { params, ret, .. } => {

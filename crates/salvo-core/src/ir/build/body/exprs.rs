@@ -455,6 +455,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             // [when-lowered] Lowered to a `when` before checking.
             AExpr::SafeNav { .. } => unsupported(self.ty_of(span), span, "unlowered `?.`"),
+            // [literal-qualified] Refused by the checker until literal unions are named.
+            AExpr::QualifiedLiteral { .. } => unsupported(self.ty_of(span), span, "a qualified literal"),
             // [tag-ir] A tagged value is its payload at run time; the
             // conversion into a union that holds the tag's arm is the
             // checker's, applied around this node.

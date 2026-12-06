@@ -356,6 +356,9 @@ pub fn collapse_ast_with<'a>(ty: &ast::Type, alias: &dyn Fn(&str) -> Option<&'a 
             ast::Type::Spread { inner, span } => {
                 ast::Type::Spread { inner: Box::new(expand(inner, alias, depth + 1)), span: *span }
             }
+            ast::Type::Marked { inner, span } => {
+                ast::Type::Marked { inner: Box::new(expand(inner, alias, depth + 1)), span: *span }
+            }
             other => other.clone(),
         }
     }
@@ -374,10 +377,10 @@ pub fn collapse_ast_with<'a>(ty: &ast::Type, alias: &dyn Fn(&str) -> Option<&'a 
 pub fn collapse_ast(ty: &ast::Type) -> ast::Type {
     fn mentions(ty: &ast::Type) -> bool {
         match ty {
-            ast::Type::Literal { .. } => true,
+            ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => true,
             ast::Type::Union { arms, .. } | ast::Type::Tuple { elems: arms, .. } => arms.iter().any(mentions),
             ast::Type::Nullable { inner, .. } | ast::Type::Array { elem: inner, .. } => mentions(inner),
-            ast::Type::Spread { inner, .. } => mentions(inner),
+            ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => mentions(inner),
             ast::Type::QualifiedGroup { base, .. } => mentions(base),
             ast::Type::Named { base, .. } => base.args.iter().any(mentions),
             ast::Type::Fn { params, ret, .. } => params.iter().any(mentions) || mentions(ret),
@@ -396,8 +399,8 @@ pub fn collapse_ast(ty: &ast::Type) -> ast::Type {
     // not: the qualifier erases, so both are the literal's base at run time.
     fn lit_of(ty: &ast::Type) -> Option<(&TypeLit, salvo_syntax::span::Span)> {
         match ty {
-            ast::Type::Literal { value, span } => Some((value, *span)),
-            ast::Type::QualifiedGroup { base, .. } => lit_of(base),
+            ast::Type::Literal { value, span } | ast::Type::QualifiedLiteral { value, span, .. } => Some((value, *span)),
+            ast::Type::QualifiedGroup { base, .. } | ast::Type::Marked { inner: base, .. } => lit_of(base),
             _ => None,
         }
     }

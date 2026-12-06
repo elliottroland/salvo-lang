@@ -174,7 +174,7 @@ fn field_ty_linear(symbols: &Symbols, own: &HashSet<String>, t: &salvo_syntax::a
     use salvo_syntax::ast::Type;
     match t {
         Type::Union { arms, .. } => arms.iter().any(|a| field_ty_linear(symbols, own, a, subst, generics)),
-        Type::Nullable { inner, .. } => field_ty_linear(symbols, own, inner, subst, generics),
+        Type::Nullable { inner, .. } | Type::Marked { inner, .. } => field_ty_linear(symbols, own, inner, subst, generics),
         Type::QualifiedGroup { base, .. } => field_ty_linear(symbols, own, base, subst, generics),
         _ => {
             if let Some(gname) = bare_name(t).filter(|n| generics.contains(n.as_str())) {

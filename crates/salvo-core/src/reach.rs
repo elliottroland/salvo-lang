@@ -508,7 +508,7 @@ fn retype_names<'p>(retype: &'p salvo_syntax::ast::Retype, used: &mut HashSet<&'
 
 pub(crate) fn type_names<'p>(ty: &'p Type, used: &mut HashSet<&'p str>) {
     match ty {
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
         Type::Named { qualifiers, base } => {
             for q in qualifiers {
                 type_ref_names(q, used);
@@ -535,7 +535,7 @@ pub(crate) fn type_names<'p>(ty: &'p Type, used: &mut HashSet<&'p str>) {
         }
         Type::Array { elem, .. } => type_names(elem, used),
         Type::Nullable { inner, .. } => type_names(inner, used),
-        Type::Spread { inner, .. } => type_names(inner, used),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } => type_names(inner, used),
         Type::Fn { params, ret, .. } => {
             for p in params {
                 type_names(p, used);
@@ -635,7 +635,7 @@ fn expr_names<'p>(expr: &'p Expr, used: &mut HashSet<&'p str>) {
                 }
             }
         }
-        Expr::Placeholder { .. } => {}
+        Expr::Placeholder { .. } | Expr::QualifiedLiteral { .. } => {}
         Expr::Ident(id) => {
             used.insert(&id.name);
         }

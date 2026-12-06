@@ -544,7 +544,7 @@ impl<'b, 'p> Binder<'b, 'p> {
         match ty {
             Type::Fn { effects, .. } => self.effect_refs(effects.as_deref().unwrap_or(&[]), true, out),
             Type::QualifiedGroup { base, .. } => self.inherited_effects(base, out),
-            Type::Nullable { inner, .. } => self.inherited_effects(inner, out),
+            Type::Nullable { inner, .. } | Type::Marked { inner, .. } => self.inherited_effects(inner, out),
             Type::Union { arms, .. } => {
                 for a in arms {
                     self.inherited_effects(a, out);
@@ -793,6 +793,7 @@ impl<'b, 'p> Binder<'b, 'p> {
             | Expr::Float { .. }
             | Expr::Bool { .. }
             | Expr::Char { .. }
+            | Expr::QualifiedLiteral { .. }
             | Expr::Placeholder { .. }
             | Expr::Continue { .. }
             | Expr::Error { .. }

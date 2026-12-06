@@ -893,7 +893,7 @@ fn strip_all_quals(ty: &Type) -> &Type {
 /// excluded: `Mut` and friends are the language's, not declarations).
 fn base_names<'t>(ty: &'t Type, out: &mut Vec<&'t Ident>) {
     match ty {
-        Type::Literal { .. } => {}
+        Type::Literal { .. } | Type::QualifiedLiteral { .. } => {}
         Type::Named { base, .. } => {
             out.push(&base.name);
             for a in &base.args {
@@ -905,7 +905,7 @@ fn base_names<'t>(ty: &'t Type, out: &mut Vec<&'t Ident>) {
         Type::Tuple { elems, .. } => elems.iter().for_each(|e| base_names(e, out)),
         Type::Array { elem, .. } => base_names(elem, out),
         Type::Nullable { inner, .. } => base_names(inner, out),
-        Type::Spread { inner, .. } => base_names(inner, out),
+        Type::Spread { inner, .. } | Type::Marked { inner, .. } => base_names(inner, out),
         Type::Fn { params, ret, .. } => {
             params.iter().for_each(|p| base_names(p, out));
             base_names(ret, out);
@@ -1077,7 +1077,7 @@ fn normalize(ty: &Type, generics: &[&str]) -> String {
         s
     };
     match ty {
-        Type::Literal { value, .. } => value.to_string(),
+        Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
         Type::Named { qualifiers, base } => {
             let mut s = String::new();
             // [proj-root-slot] A type variable's own slot (`T in ?r`)
@@ -1120,6 +1120,7 @@ fn normalize(ty: &Type, generics: &[&str]) -> String {
         Type::Array { elem, .. } => format!("Array<{}>", normalize(elem, generics)),
         Type::Nullable { inner, .. } => format!("{}?", normalize(inner, generics)),
         Type::Spread { inner, .. } => format!("...{}", normalize(inner, generics)),
+        Type::Marked { inner, .. } => format!("?{}", normalize(inner, generics)),
         Type::Fn {
             params,
             effects,
