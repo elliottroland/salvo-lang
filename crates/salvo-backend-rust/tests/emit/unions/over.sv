@@ -27,8 +27,9 @@ type AnyPQInt = Mut P | Mut Q | Int
 
 //--- an_owned_copy_of_the_narrowed_subject_is_refused
 // `else { return }` leaves `u` narrowed to `Mut P | Mut Q`, borrows of the
-// caller's arms; a write through `v`, bound from it, is refused by the checker
-// on every backend (a copy would take the write away from the caller's value).
+// caller's arms; a write through `v`, bound from it, would be a copy that takes
+// the write away from the caller's value, which Rust refuses (the checker no
+// longer does: ROADMAP 0cr, owner N13a2).
 struct P canbe Mut { n: Int }
 struct Q canbe Mut { s: Str }
 
@@ -41,7 +42,7 @@ fn grow(v: Mut P | Mut Q) [] -> None {
 fn after(u: Mut P | Mut Q | Int) [] -> None {
     bump(u) over Mut P | Mut Q else { return }
     let v = u
-    //~ refused[fate-derived-readonly:shares-fate]
+    //~ refused[rs-opt-borrow:mut-copy]
     grow(v)
     v = Mut Q { s: "x" }
 }

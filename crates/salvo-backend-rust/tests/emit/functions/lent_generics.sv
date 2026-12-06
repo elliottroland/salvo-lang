@@ -98,7 +98,7 @@ fn touch<T>(v: Mut T, f: (x: Mut T) -> None) -> None {
     f(v)
 }
 
-fn poke(x: Mut A | Mut B) -> None {
+fn poke(x: MAB) -> None {
     when x {
         is A { add(x.xs, 9) }
         is B { x.name = "poked" }
@@ -108,18 +108,20 @@ fn poke(x: Mut A | Mut B) -> None {
 // The narrowed arm is lent where it stands: no copy of the `A`.
 //~ emits: crate::touch::<crate::A>(&mut *u__3_, &mut |mut x| {
 //~ !emits: clone()
-fn wide(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
+fn wide(u: MAbc) -> None {
+    if u is A | B {
         touch(u, (x) -> poke(x)) over *
     }
 }
 
 fn main() -> None {
-    let m: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1, 2) }
+    let m: MAbc = Mut A { xs: Mut List(1, 2) }
     wide(m)
 }
 
 type AnyABC = A | B | C
+type MAB = Mut A | Mut B
+type MAbc = Mut A | Mut B | Mut C
 
 //--- a_read_before_a_later_argument_writes_it_is_refused
 // [rs-mut-arg-hoist] A lent `T` read while a later argument writes its root:
@@ -168,9 +170,9 @@ fn main() -> None {
 
 //--- a_mut_union_of_a_variable_is_lent_after_the_call_beside_it
 struct P canbe Mut { xs: Mut List<Int> }
-type Either<T> = Left T | Right Str
+type Either<T> = Left Mut T | Right Str
 
-fn bump(e: Mut Either<P>) -> Int {
+fn bump(e: Either<P>) -> Int {
     if e is Left {
         add(e.xs, 1)
         return size(e.xs)
@@ -178,15 +180,15 @@ fn bump(e: Mut Either<P>) -> Int {
     return 0
 }
 
-fn q<T>(x: Mut Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
+fn q<T>(x: Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
     if x is Left {
         f(x)
     }
 }
 
 fn main() -> None {
-    let e: Mut Either<P> = Left(Mut P { xs: Mut List<Int>() })
-    //~ emits: { let __arg1__ = crate::bump((&mut e).as_mut()); crate::q::<crate::P>((&mut e).as_mut(), __arg1__, &mut |mut v| {
+    let e: Either<P> = Left(Mut P { xs: Mut List<Int>() })
+    //~ emits: { let __arg1__ = crate::bump(match &mut e { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) }); crate::q::<crate::P>(match &mut e { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(__v_) }, __arg1__, &mut |mut v| {
     //~ !emits: clone()
     q(e, bump(e), (v) -> { add(v.xs, 7) })
 }

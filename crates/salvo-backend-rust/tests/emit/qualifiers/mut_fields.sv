@@ -104,9 +104,9 @@ fn heal(xs: List<Mut Player>, ys: List<Mut Player>) -> None {
 }
 
 fn twice(t: Team, xs: List<Mut Player>) -> None {
-    //~ refused[rs-mut-arg-hoist:lent-mut-twice]
+    //~ refused[proj-independent:shared]
     both(t, t)
-    //~ refused[rs-mut-arg-hoist:lent-mut-twice]
+    //~ refused[proj-independent:shared]
     heal(xs, xs)
 }
 

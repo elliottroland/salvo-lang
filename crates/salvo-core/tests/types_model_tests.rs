@@ -23,7 +23,7 @@ fn arm(tag: &str, payload: Ty, auto_tagged: bool) -> ArmDecl {
 
 /// `type Number = Int | Long | Double`, auto-tagged.
 fn number_info() -> Arc<UnionInfo> {
-    Arc::new(UnionInfo { key: "Number".to_string(), params: Vec::new(), arms: vec![arm("Int", int(), true), arm("Long", long(), true), arm("Double", Ty::named("Double"), true)], claimed: None })
+    Arc::new(UnionInfo { key: "Number".to_string(), params: Vec::new(), arms: vec![arm("Int", int(), true), arm("Long", long(), true), arm("Double", Ty::named("Double"), true)] })
 }
 
 fn number(arms: &[usize]) -> Ty {
@@ -36,7 +36,6 @@ fn result_info() -> Arc<UnionInfo> {
         key: "Result".to_string(),
         params: vec!["T".to_string(), "E".to_string()],
         arms: vec![arm("Ok", Ty::Var("T".to_string()), false), arm("Err", Ty::Var("E".to_string()), false)],
-        claimed: None,
     })
 }
 
@@ -47,7 +46,7 @@ fn result_of(t: Ty, e: Ty, arms: &[usize]) -> Ty {
 /// `type Expr = Num Int | Add (Expr, Expr)`: a payload that names the union.
 fn expr_info() -> Arc<UnionInfo> {
     let me = Ty::named("Expr");
-    Arc::new(UnionInfo { key: "Expr".to_string(), params: Vec::new(), arms: vec![arm("Num", int(), false), arm("Add", Ty::Tuple(vec![me.clone(), me]), false)], claimed: None })
+    Arc::new(UnionInfo { key: "Expr".to_string(), params: Vec::new(), arms: vec![arm("Num", int(), false), arm("Add", Ty::Tuple(vec![me.clone(), me]), false)] })
 }
 
 fn hash_of(t: &Ty) -> u64 {
@@ -195,7 +194,7 @@ fn a_literal_arm_of_the_ceiling_collapses_in_the_erased_union_of_a_proper_subset
     use salvo_syntax::ast::TypeLit;
     // `type Mode = "a" | "b" | Int`: the two literals share one runtime arm.
     let lit = |v: &str| Ty::Lit(TypeLit::Str(v.to_string()));
-    let info = Arc::new(UnionInfo { key: "Mode".to_string(), params: Vec::new(), arms: vec![arm("a", lit("a"), true), arm("b", lit("b"), true), arm("Int", int(), true)], claimed: None });
+    let info = Arc::new(UnionInfo { key: "Mode".to_string(), params: Vec::new(), arms: vec![arm("a", lit("a"), true), arm("b", lit("b"), true), arm("Int", int(), true)] });
     let mode = |arms: &[usize]| Ty::subset(Ceiling::new(info.clone(), Vec::new()), ArmSet::of(arms.to_vec()));
     let whole = Ty::Union(vec![Ty::named("Str"), int()]);
     assert_eq!(erase(&mode(&[0, 1, 2])), whole);
@@ -285,7 +284,6 @@ fn a_rewritten_ceiling_is_never_another_instantiation_by_accident() {
         key: "Foo".to_string(),
         params: vec!["A".to_string(), "B".to_string()],
         arms: vec![arm("X", Ty::Var("B".to_string()), false), arm("Y", Ty::Var("A".to_string()), false)],
-        claimed: None,
     });
     let foo = |a: Ty, b: Ty| Ty::subset(Ceiling::new(info.clone(), vec![a, b]), ArmSet::all(2));
     let marked = |t: Ty| Ty::Tuple(vec![t]);
@@ -317,28 +315,4 @@ fn a_rewritten_ceiling_is_never_another_instantiation_by_accident() {
         _ => a.clone(),
     });
     assert_eq!(through_args, Some(foo(int(), Ty::named("Str"))));
-}
-
-/// [union-claim] A claim on the whole value is a ceiling of its own: it is no
-/// plain set, and dropping it leaves arms without `Mut`, even where the
-/// declaration has a `Mut` arm itself.
-#[test]
-fn a_claim_on_a_set_is_not_the_plain_set_and_dropping_it_drops_every_mut() {
-    use salvo_core::types::{drop_mut_ty, same_but_spelling, Qual};
-    let mut_of = |t: Ty| t.qualify(vec![Qual::plain("Mut", Vec::new())]);
-    let info = Arc::new(UnionInfo {
-        key: "Slot".to_string(),
-        params: Vec::new(),
-        arms: vec![arm("Got", mut_of(Ty::named("A")), false), arm("Busy", int(), false)],
-        claimed: None,
-    });
-    let plain = Ty::subset(Ceiling::new(info, Vec::new()), ArmSet::all(2));
-    let claimed = plain.mut_set().expect("a set of two arms takes the claim");
-    assert!(claimed.is_mut_set());
-    assert_ne!(claimed, plain);
-    assert!(!same_but_spelling(&claimed, &plain));
-    let dropped = drop_mut_ty(&claimed);
-    assert!(!dropped.is_mut_set());
-    assert_eq!(dropped.arms(), &[Ty::tagged("Got", Ty::named("A")), Ty::tagged("Busy", int())]);
-    assert_ne!(dropped, plain, "the declaration's own `Mut` arm is dropped too");
 }

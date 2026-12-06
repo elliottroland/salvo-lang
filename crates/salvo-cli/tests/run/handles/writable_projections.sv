@@ -178,7 +178,7 @@ struct B canbe Mut { y: Int }
 
 fn main() [use] {
     use StdConsole()
-    let xs = Mut List<Mut A | Mut B>()
+    let xs = Mut List<MAB>()
     add(xs, Mut A { x: 1 })
     add(xs, Mut B { y: 2 })
     let h = get(xs, 0) ?: unreachable!()
@@ -192,6 +192,7 @@ fn main() [use] {
 }
 
 type AOrB = A | B
+type MAB = Mut A | Mut B
 //= stdout
 //= 1 2
 //= 2

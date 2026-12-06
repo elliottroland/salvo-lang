@@ -148,7 +148,7 @@ fn main() [use] {
         }))
     }
     // A `Mut` handle of each arm is mutated through.
-    let m: Mut P | Mut Q = Mut Q { items: Mut List<Int>() }
+    let m: MPQ = Mut Q { items: Mut List<Int>() }
     m.extend() over *
     m.bump() over *
     when m {
@@ -162,6 +162,7 @@ type TicketOrPass = Ticket | Pass
 type AnyIntStrLong = Int | Str | Long
 
 type POrQ = P | Q
+type MPQ = Mut P | Mut Q
 //= stdout
 //= str b:s str b:s str 7s
 //= str b:s

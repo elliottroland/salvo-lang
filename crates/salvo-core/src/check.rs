@@ -16507,6 +16507,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         })
     }
 
+    /// [union-tag-type] Whether `r` is a tag qualified with the union that declares it
+    /// (`Text.Full`), which in a type is the declared arm.
+    fn names_declared_arm(&self, r: &TypeRef) -> bool {
+        let Some(unions) = self.unions else { return false };
+        let module = self.resolution.file_of(r).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        r.name.name.contains('.')
+            && matches!(
+                unions.declared_tag(self.scope_of(r), &crate::ceiling::Writer { module }, &r.name.name, None),
+                crate::ceiling::Looked::Hit(hit) if hit.qualified
+            )
+    }
+
     /// [union-decl] The tag a union in scope declares as its own under `name`,
     /// as a type position reads it: a name several unions declare is the tag
     /// all the same (the written set's ceiling decides which, N4a2).
@@ -18471,7 +18483,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// itself) is refused when another parameter of the same call receives
     /// `r` mutably (a kept `Mut` position, a lambda capturing it mutably) or
     /// consumes it, unless the two are anchored together [proj-anchor].
-    /// Read-only sharing stays legal. Two writable positions are
+    /// Read-only sharing of values with nothing to write stays legal; a value holding a `Mut`
+    /// given to two parameters either of which may write it is refused too (no owned value is
+    /// passed twice). Two writable positions are
     /// [fate-elem-distinct]'s pair rule, and a consumed value an earlier
     /// argument already moved is the flow pass's use after move.
     fn check_independent_args(
@@ -18482,6 +18496,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         consumed: &[bool],
         anchors: &[Vec<usize>],
         held: &ArgsHeld,
+        may_write: &[bool],
     ) {
         #[derive(PartialEq)]
         enum Take {
@@ -18716,6 +18731,47 @@ impl<'p, 'r> Checker<'p, 'r> {
                         break 'links;
                     }
                 }
+            }
+        }
+        // [proj-independent] No owned value is passed twice: the parameters of a call are
+        // independent of each other, and one holding a `Mut` (a struct's `Mut` field, a union's
+        // `Mut` arm, `List<Mut T>`) could be written through one and read through the other.
+        // A projection opts in through an anchor [proj-anchor]; a moved value is the flow
+        // pass's.
+        // A re-lend `x ::` is the place it re-lends.
+        let place_of = |e: &Expr| {
+            let mut e = e;
+            while let Expr::Retype { subject, .. } = e {
+                e = subject;
+            }
+            Place::of_expr(e)
+        };
+        for j in 1..args.len() {
+            for i in 0..j {
+                if consumed.get(i).copied().unwrap_or(false)
+                    || consumed.get(j).copied().unwrap_or(false)
+                    || !(may_write.get(i).copied().unwrap_or(false) || may_write.get(j).copied().unwrap_or(false))
+                    || anchored_together(i, j)
+                    || reported.contains(&(i, j))
+                {
+                    continue;
+                }
+                let (Some(pi), Some(pj)) = (place_of(args[i]), place_of(args[j])) else { continue };
+                if pi.root != pj.root || !pi.overlaps(&pj) {
+                    continue;
+                }
+                // The place holding the `Mut` may be either one (`f(t.m.ys, t)`); a copied scalar
+                // read off it is no lend (`f(t, t.count)`).
+                let types: Vec<Ty> = [i, j].iter().filter_map(|k| self.out.ty_of(self.file_idx, args[*k].span()).cloned()).collect();
+                if types.len() != 2 || types.iter().any(|t| t.is_proj() || crate::types::is_copy_scalar(t)) {
+                    continue;
+                }
+                if !types.iter().any(|t| self.holds_declared_mut(t, &mut Vec::new())) {
+                    continue;
+                }
+                let first = names.get(i).cloned().unwrap_or_else(|| format!("argument {}", i + 1));
+                self.error(args[j].span(), messages::proj_independent_shared(&pi, &first, &"is also given (a value holding a `Mut` it could write through)"));
+                reported.insert((i, j));
             }
         }
     }
@@ -20107,14 +20163,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             .map(|i| {
                 let declared_q: Vec<String> = params
                     .get(i)
-                    .map(|t| {
-                        let mut q: Vec<String> = t.quals().iter().map(|q| q.name.clone()).collect();
-                        // [union-claim] A union under `Mut` carries it on its arms.
-                        if t.is_mut_set() {
-                            q.push("Mut".to_string());
-                        }
-                        q
-                    })
+                    .map(|t| t.quals().iter().map(|q| q.name.clone()).collect())
                     .unwrap_or_default();
                 match contract.and_then(|c| c.get(i)) {
                     Some(e) => e.clone(),
@@ -20191,7 +20240,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     .unwrap_or_else(|| format!("argument {}", i + 1))
             })
             .collect();
-        self.check_independent_args(args, &names, &mut_kept, &consumed, &[], &ArgsHeld::default());
+        let may_write: Vec<bool> = (0..args.len()).map(|i| params.get(i).is_some_and(|t| self.holds_declared_mut(t, &mut Vec::new()))).collect();
+        self.check_independent_args(args, &names, &mut_kept, &consumed, &[], &ArgsHeld::default(), &may_write);
         for (i, arg) in args.iter().enumerate() {
             let param_ty = params.get(i);
             let declared_q: Vec<String> = param_ty
@@ -20782,7 +20832,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let ast::Type::Fn { params: cb, .. } = &p.ty else { continue };
             for g in cb.iter().filter_map(|t| mut_bare_var(t)).filter(|g| generics.contains(*g)) {
                 let elem = decl.params.iter().any(|q| !q.implicit && !matches!(q.ty, ast::Type::Fn { .. }) && !Self::type_is_bare_var(&q.ty, g) && type_mentions_generic(&q.ty, g));
-                let writable_by_sig = decl.params.iter().any(|q| !q.implicit && !matches!(q.ty, ast::Type::Fn { .. }) && (ast_has_mut_var(&q.ty, g) || self.mut_union_payload_var(&q.ty, g)));
+                let writable_by_sig = decl.params.iter().any(|q| !q.implicit && !matches!(q.ty, ast::Type::Fn { .. }) && (ast_has_mut_var(&q.ty, g) || self.mut_arm_payload_var(&q.ty, g)));
                 let slotted = self.slot_instantiations(decl, subst);
                 let Some(ty) = slotted.get(g).or_else(|| subst.get(g)) else { continue };
                 if elem && !writable_by_sig && !ty.is_unknown() && !crate::types::mentions_var(ty) && !Self::carries_mut(ty) {
@@ -21047,27 +21097,24 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [union-claim] Whether `t` is `Mut` on a named union one arm of which has the bare
-    /// type argument `g` as its whole payload (`Mut Either<T>` for `type Either<T> = Left T |
-    /// Right Str`): the claim is on that payload, so `g`'s values are writable through it.
-    fn mut_union_payload_var(&self, t: &ast::Type, g: &str) -> bool {
-        let (qualifiers, base) = match t {
-            ast::Type::Named { qualifiers, base } => (qualifiers, base),
-            ast::Type::QualifiedGroup { qualifiers, base, .. } => match &**base {
-                ast::Type::Named { qualifiers: inner, base } if inner.is_empty() => (qualifiers, base),
+    /// [union-claim] Whether `t` names a union declared with a `Mut` arm whose whole payload is
+    /// a type parameter that `t` binds to `g` (`type Either<T> = Left Mut T | Right Str`,
+    /// `Either<T>`): `g`'s values are writable through it.
+    fn mut_arm_payload_var(&self, t: &ast::Type, g: &str) -> bool {
+        let base = match t {
+            ast::Type::Named { base, .. } => base,
+            ast::Type::QualifiedGroup { base, .. } => match &**base {
+                ast::Type::Named { base, .. } => base,
                 _ => return false,
             },
             _ => return false,
         };
-        if !qualifiers.iter().any(|q| q.name.name == "Mut") {
-            return false;
-        }
-        let key = Self::key_in(self.symbols, self.scope_of(base), &base.name.name);
-        let Some(alias) = self.symbols.type_aliases.get(key.as_str()) else { return false };
+        let meaning = self.named(base);
+        let Some(alias) = meaning.alias else { return false };
         let Some(ast::Type::Union { arms, .. }) = &alias.alias else { return false };
         arms.iter().any(|arm| {
-            let ast::Type::Named { base: payload, .. } = arm else { return false };
-            if !payload.args.is_empty() {
+            let ast::Type::Named { qualifiers, base: payload } = arm else { return false };
+            if !payload.args.is_empty() || !qualifiers.iter().any(|q| q.name.name == "Mut") {
                 return false;
             }
             alias.generics.iter().position(|p| p.name == payload.name.name).is_some_and(|at| {
@@ -25204,6 +25251,37 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// [proj-independent] Whether a parameter of this written type may be written
+    /// through by its callee: `Mut` anywhere in it, in a struct field it names or in an arm of
+    /// a named union. A bare type variable is read-only.
+    fn param_may_write(&self, ty: &ast::Type, visited: &mut HashSet<String>, callbacks: &HashSet<String>) -> bool {
+        match ty {
+            ast::Type::Named { qualifiers, base } => {
+                if qualifiers.iter().any(|q| q.name.name == "Mut") || base.args.iter().any(|a| self.param_may_write(a, visited, callbacks)) {
+                    return true;
+                }
+                // A type variable a callback of the same call takes may be written through it.
+                if base.args.is_empty() && callbacks.contains(&base.name.name) {
+                    return true;
+                }
+                if !visited.insert(base.name.name.clone()) {
+                    return false;
+                }
+                let meaning = self.named(base);
+                if let Some(decl) = meaning.structure {
+                    return decl.fields.iter().any(|f| f.ty.as_ref().is_some_and(|t| self.param_may_write(t, visited, callbacks)));
+                }
+                meaning.alias.and_then(|a| a.alias.as_ref()).is_some_and(|t| self.param_may_write(t, visited, callbacks))
+            }
+            ast::Type::QualifiedGroup { qualifiers, base, .. } => qualifiers.iter().any(|q| q.name.name == "Mut") || self.param_may_write(base, visited, callbacks),
+            ast::Type::Union { arms, .. } => arms.iter().any(|a| self.param_may_write(a, visited, callbacks)),
+            ast::Type::Tuple { elems, .. } => elems.iter().any(|e| self.param_may_write(e, visited, callbacks)),
+            ast::Type::Array { elem, .. } => self.param_may_write(elem, visited, callbacks),
+            ast::Type::Nullable { inner, .. } | ast::Type::Spread { inner, .. } | ast::Type::Marked { inner, .. } => self.param_may_write(inner, visited, callbacks),
+            ast::Type::Fn { .. } | ast::Type::Literal { .. } | ast::Type::QualifiedLiteral { .. } => false,
+        }
+    }
+
     /// Handles a whole-variable mutation event on `name` (a `Mut` call
     /// argument, a projection assignment through it, or `++`): mutating a
     /// derived variable is an error [fate-derived-readonly]; mutating a
@@ -27417,15 +27495,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             ast::Type::QualifiedLiteral { .. } => Ty::Unknown,
             ast::Type::Named { qualifiers, base } => {
                 let lowered = self.lower_base_ref(base, subst, depth);
-                // [union-set] An arm named through its union is the arm as declared, claims
-                // included: a `Mut` written on one already `Mut` is a second one.
-                if qualifiers.first().is_some_and(|q| q.name.name == "Mut") {
-                    if let Some(arm) = self.qualified_arm(base) {
-                        if matches!(arm, ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } if qualifiers.iter().any(|q| q.name.name == "Mut")) {
-                            let declared = self.lower_type_subst(arm, &HashMap::new(), depth + 1);
-                            self.report_double_claim(ty, &declared);
-                            return Ty::Unknown;
-                        }
+                // [union-tag-type] `Text.Full`: a qualified tag with no payload written is the
+                // arm as its union declares it.
+                if qualifiers.is_empty() && lowered.is_unknown() && self.set_arm != Some(ty.span()) {
+                    if let Some(arm) = self.declared_tag_arm(ty, base, depth) {
+                        return arm;
                     }
                 }
                 // [union-subset] `Number.Int`: the one-arm subset of the union that has the arm.
@@ -27449,11 +27523,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // leftmost outermost; every claim goes inside them.
                 let (tags, claims) = self.split_tags(qualifiers);
                 let quals = self.lower_quals(&claims, subst, depth, Some(&lowered));
-                if self.doubles_a_mut_arm(ty, &lowered, &quals) {
-                    return Ty::Unknown;
-                }
-                let qualified = Self::qualify_value(lowered, quals);
-                self.wrap_tags(qualified, &tags)
+                let quals = match self.mut_on_union(ty, &lowered, quals, subst) {
+                    Some(quals) => quals,
+                    None => return Ty::Unknown,
+                };
+                self.wrap_tags(lowered.qualify(quals), &tags)
             }
             ast::Type::QualifiedGroup {
                 qualifiers, base, ..
@@ -27467,11 +27541,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.structural_sets = saved;
                 let (tags, claims) = self.split_tags(qualifiers);
                 let quals = self.lower_quals(&claims, subst, depth, Some(&lowered));
-                if self.doubles_a_mut_arm(ty, &lowered, &quals) {
-                    return Ty::Unknown;
-                }
-                let qualified = Self::qualify_value(lowered, quals);
-                self.wrap_tags(qualified, &tags)
+                let quals = match self.mut_on_union(ty, &lowered, quals, subst) {
+                    Some(quals) => quals,
+                    None => return Ty::Unknown,
+                };
+                self.wrap_tags(lowered.qualify(quals), &tags)
             }
             ast::Type::Union { arms, .. } => {
                 if crate::nu_list::enabled() {
@@ -27563,19 +27637,28 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [union-claim] `claims` written on `lowered`: `Mut` on a union value applies to the whole
-    /// value, so on a set of two or more arms it is carried by every arm's payload
-    /// ([`Ty::mut_set`]); the other claims qualify the value as they do any type.
-    fn qualify_value(lowered: Ty, mut quals: Vec<Qual>) -> Ty {
-        if lowered.is_set() && !lowered.is_one_arm_subset() {
-            if let Some(at) = quals.iter().position(|q| q.name == "Mut") {
-                if let Some(set) = lowered.mut_set() {
-                    quals.remove(at);
-                    return set.qualify(quals);
-                }
-            }
+    /// [union-claim] `Mut` written on a union value (`Mut Shape`, `Mut (Shape.Circle | Square)`):
+    /// a union is a fixed type that is never mutated as a whole, so the claim is refused (`None`)
+    /// and the union declares `Mut` on the arms that are written through. A one-arm subset is its
+    /// payload and takes the claim as any type does. A type variable instantiated at a union
+    /// (`Mut T` at `T = Shape`) is the generic's, not a written claim: the `Mut` it carries is
+    /// dropped, the union's own arms saying what may be written.
+    fn mut_on_union(&mut self, ty: &ast::Type, lowered: &Ty, quals: Vec<Qual>, subst: &HashMap<String, Ty>) -> Option<Vec<Qual>> {
+        if !quals.iter().any(|q| q.name == "Mut") || !lowered.is_set() || lowered.is_one_arm_subset() {
+            return Some(quals);
         }
-        lowered.qualify(quals)
+        let mut base = ty;
+        while let ast::Type::QualifiedGroup { base: inner, .. } = base {
+            base = inner;
+        }
+        if matches!(base, ast::Type::Named { base: r, .. } if r.args.is_empty() && subst.contains_key(&r.name.name)) {
+            return Some(quals.into_iter().filter(|q| q.name != "Mut").collect());
+        }
+        let span = ty.span();
+        if !self.judging_annotation && span.is_written() {
+            self.error(span, messages::union_claim_mut_on_union(&lowered.to_string()));
+        }
+        None
     }
 
     /// [union-tag-type] A written qualifier run split into its tags (by name) and
@@ -27638,9 +27721,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let declared_quals = |t: &ast::Type| -> Vec<String> {
             match t {
                 ast::Type::Named { qualifiers, .. } => qualifiers.iter().map(crate::deduce::qual_name).collect(),
-                // [tag-claims] A group says the claims of the type it is over;
-                // [union-claim] a set of `Mut` arms is a `Mut` on the set.
-                ast::Type::QualifiedGroup { .. } | ast::Type::Union { .. } => crate::deduce::declared_quals(t),
+                // [tag-claims] A group says the claims of the type it is over.
+                ast::Type::QualifiedGroup { .. } => crate::deduce::declared_quals(t),
                 _ => Vec::new(),
             }
         };
@@ -28876,7 +28958,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 payloads.push(payload);
                 decls.push(crate::types::ArmDecl { tag, auto_tagged, payload: Ty::Var(param), ..decl.clone() });
             }
-            let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, claimed: None });
+            let info = std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls });
             let n = info.arms.len();
             let whole = Ty::subset(crate::types::Ceiling::new(info, payloads), crate::types::ArmSet::all(n));
             return (whole.union_arms() == Some(arms)).then_some(whole);
@@ -28959,44 +29041,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// named union, a provenance qualifier) or no union holds it, which is
     /// reported where the set is written.
     fn written_subset(&mut self, ty: &ast::Type, written: &[ast::Type], lowered: &[Ty], depth: usize) -> Option<Ty> {
-        // [union-claim] `Mut P | Mut Q` is a `Mut` on the union of `P | Q`: the set of the arms
-        // without their `Mut`, which the claim then covers as a whole.
-        if lowered.len() >= 2 && lowered.iter().all(|a| matches!(a, Ty::Qualified { quals, .. } if matches!(quals.as_slice(), [q] if q.name == "Mut" && q.args.is_empty()))) {
-            let bare: Vec<Ty> = lowered.iter().map(without_top_mut).collect();
-            let mark = self.out.errors.len();
-            if let Some(set) = self.written_subset_of(ty, written, &bare, depth) {
-                // [union-set] A union whose arms' payloads are `Mut` holds the set as written
-                // too: two holders, so the set names neither.
-                let mark = self.out.errors.len();
-                let other = self.written_subset_of(ty, written, lowered, depth);
-                self.out.errors.truncate(mark);
-                if let (Some(Ty::Subset { ceiling: a, .. }), Ty::Subset { ceiling: b, .. }) = (&other, &set) {
-                    let span = ty.span();
-                    if a.key != b.key {
-                        if !self.judging_annotation && span.is_written() && !self.out.errors.iter().any(|e| e.span == span && e.id.is_some_and(|id| id.starts_with("union-set:"))) {
-                            let names = format!("`{}`, `{}`", crate::typekey::plain(&b.key), crate::typekey::plain(&a.key));
-                            let first = bare.first().map(|a| a.to_string()).unwrap_or_default();
-                            let example = format!("`{}.{first}`", crate::typekey::plain(&b.key));
-                            self.error(span, messages::union_set_ambiguous(&salvo_syntax::print::type_text(ty), &names, &example));
-                        }
-                        return None;
-                    }
-                }
-                return set.mut_set();
-            }
-            // A union whose arms' payloads are `Mut` holds the set as written.
-            let reported = self.out.errors.split_off(mark);
-            if let Some(set) = self.written_subset_of(ty, written, lowered, depth) {
-                return Some(set);
-            }
-            self.out.errors.truncate(mark);
-            self.out.errors.extend(reported);
-            return None;
-        }
-        self.written_subset_of(ty, written, lowered, depth)
-    }
-
-    fn written_subset_of(&mut self, ty: &ast::Type, written: &[ast::Type], lowered: &[Ty], depth: usize) -> Option<Ty> {
         let unions = self.unions?;
         if !self.structural_sets && !unions.is_body(ty) && lowered.len() == written.len() && !written.iter().any(|a| matches!(a, ast::Type::Spread { .. })) {
             self.check_written_arms(ty, lowered);
@@ -29085,23 +29129,34 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut bound: Vec<Option<Ty>> = vec![None; info.params.len()];
         let full = format!("{}<{}>", crate::typekey::plain(key), info.params.join(", "));
         // [union-set] A set qualified with its union names each arm as the union declares it,
-        // its claims included (`MAB.A | B` over `type MAB = Mut A | Mut B` is `Mut A | Mut B`, `Text.Plain Str | Full Str`
-        // over `type Text = Full NonEmpty Str | Plain Str` is `Text`).
+        // its claims included: an arm written by its type alone takes the declared claims
+        // (`MAB.A | B` over `type MAB = Mut A | Mut B` is `Mut A | Mut B`), one written with a tag
+        // and a payload must be the declared one (`Text.Plain Str | Full NonEmpty Str`).
         let qualified = written.iter().any(|a| self.written_arm_qualified(a));
         if qualified {
-            // A `Mut` written on an arm its union already declares `Mut` is a second one.
+            // A claim written on an arm that its union does not declare there is no arm of it:
+            // the arms are the declared ones, claims included.
             let vars: Vec<Ty> = info.params.iter().map(|p| Ty::Var(p.clone())).collect();
-            let mut doubled = false;
-            for (arm, w) in indices.iter().zip(written) {
+            for (arm, actual) in indices.iter().zip(lowered) {
                 let template = info.arm_ty(*arm, &vars);
-                let leads_mut = matches!(w, ast::Type::Named { qualifiers, .. } | ast::Type::QualifiedGroup { qualifiers, .. } if qualifiers.first().is_some_and(|q| q.name.name == "Mut"));
-                if leads_mut && !matches!(template, Ty::Tagged { .. }) && template.is_mut() {
-                    doubled = true;
-                    self.report_double_claim(w, &template);
+                let completed = with_declared_top_claims(&template, actual);
+                let actual = completed.as_ref().unwrap_or(actual);
+                let top = |t: &Ty| match t {
+                    Ty::Tagged { payload, .. } => (**payload).clone(),
+                    other => other.clone(),
+                };
+                let (declared_payload, written_payload) = (top(&template), top(actual));
+                if matches!(declared_payload, Ty::Var(_)) {
+                    continue;
                 }
-            }
-            if doubled {
-                return None;
+                let added = written_payload.quals().iter().find(|q| !declared_payload.quals().iter().any(|d| d.name == q.name)).map(|q| ("puts", q.name.clone()));
+                let left_off = declared_payload.quals().iter().find(|d| !written_payload.quals().iter().any(|q| q.name == d.name)).map(|d| ("leaves off", d.name.clone()));
+                if let Some((verb, claim)) = added.or(left_off) {
+                    if own {
+                        self.error(span, messages::union_set_arm_claims(&set_text, verb, &claim, &template.to_string(), crate::typekey::plain(key)));
+                    }
+                    return None;
+                }
             }
         }
         for (arm, actual) in indices.iter().zip(lowered) {
@@ -29169,49 +29224,44 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [union-set] Whether `Mut` written on a union value lands on an arm its union already
-    /// declares `Mut` (`Mut (MAB.A | B)`, `Mut MAB` over `type MAB = Mut A | Mut B`): reported
-    /// as the second claim it is.
-    fn doubles_a_mut_arm(&mut self, ty: &ast::Type, lowered: &Ty, quals: &[Qual]) -> bool {
-        if !quals.iter().any(|q| q.name == "Mut") {
-            return false;
+    /// [union-tag-type] A tag written qualified with its union and no payload
+    /// (`Text.Full` for `type Text = Full NonEmpty Str | Plain Str`): the one-arm subset
+    /// holding the arm as the declaration says it (`Full NonEmpty Str`). A generic union's
+    /// parameters are left open for the annotation's initializer to fill, as a partial set's
+    /// are (`Result.Ok`); a payload is written after the tag (`Text.Full NonEmpty Str`) and must
+    /// be the declared one. `None` when the name is no declared tag of a union with a payload.
+    fn declared_tag_arm(&mut self, ty: &ast::Type, base: &TypeRef, depth: usize) -> Option<Ty> {
+        if !base.args.is_empty() || !base.name.name.contains('.') {
+            return None;
         }
-        // `Mut (MAB.A)`: the one arm, already `Mut`.
-        if lowered.is_one_arm_subset() && (lowered.is_mut() || matches!(lowered.union_view(), Ty::Union(arms) if arms.iter().any(|a| a.is_mut()))) {
-            let arm = lowered.union_view().clone();
-            self.report_double_claim(ty, &arm);
-            return true;
+        let unions = self.unions?;
+        let module = self.resolution.file_of(base).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        let writer = crate::ceiling::Writer { module };
+        let crate::ceiling::Looked::Hit(hit) = unions.declared_tag(self.scope_of(base), &writer, &base.name.name, None) else { return None };
+        if !hit.has_payload() || !hit.qualified {
+            return None;
         }
-        if !lowered.is_set() || lowered.is_one_arm_subset() {
-            return false;
+        let (decl, key, arm) = (hit.declared.decl, hit.declared.key, hit.arm);
+        let info = self.ceiling_info_for(decl, key, depth)?;
+        let span = ty.span();
+        let args: Vec<Ty> = info.params.iter().map(|_| Ty::Unknown).collect();
+        if let Some(param) = info.params.first() {
+            if self.hole_site != Some(span) {
+                if !self.judging_annotation && span.is_written() {
+                    let full = format!("{}<{}>", crate::typekey::plain(key), info.params.join(", "));
+                    self.error(span, messages::union_set_cannot_infer(&salvo_syntax::print::type_text(ty), param, &full));
+                }
+                return Some(Ty::Unknown);
+            }
         }
-        let top_mut = |a: &Ty| match a {
-            Ty::Tagged { payload, .. } => payload.is_mut(),
-            other => other.is_mut(),
-        };
-        let Ty::Union(arms) = lowered.union_view() else { return false };
-        let Some(arm) = arms.iter().find(|a| top_mut(a)).cloned() else { return false };
-        self.report_double_claim(ty, &arm);
-        true
-    }
-
-    /// [union-set] `Mut` written on an arm its union declares `Mut` (`Mut MAB.A`), once per arm.
-    fn report_double_claim(&mut self, arm: &ast::Type, declared: &Ty) {
-        let span = arm.span();
-        if self.judging_annotation || !span.is_written() || self.out.errors.iter().any(|e| e.span == span && e.id == Some("union-set:double-claim")) {
-            return;
-        }
-        self.error(span, messages::union_set_double_claim(&salvo_syntax::print::type_text(arm), "Mut", &declared.to_string()));
+        Some(Ty::subset(crate::types::Ceiling::new(info, args), crate::types::ArmSet::of(vec![arm])))
     }
 
     /// [union-set] Whether a written arm is named through its union: `AB.A`, or a tag
     /// qualified with it (`Result.Ok Int`).
     fn written_arm_qualified(&self, arm: &ast::Type) -> bool {
         match arm {
-            ast::Type::Named { qualifiers, base } => match qualifiers.first() {
-                Some(q) => q.name.name.contains('.'),
-                None => self.qualified_arm(base).is_some(),
-            },
+            ast::Type::Named { qualifiers, base } => qualifiers.first().is_some_and(|q| q.name.name.contains('.')) || self.qualified_arm(base).is_some(),
             ast::Type::QualifiedGroup { qualifiers, .. } => qualifiers.first().is_some_and(|q| q.name.name.contains('.')),
             ast::Type::Marked { inner, .. } => self.written_arm_qualified(inner),
             _ => false,
@@ -29286,7 +29336,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked: false, auto_tagged: true, home: String::new() },
             })
             .collect();
-        Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls, claimed: None }))
+        Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls }))
     }
 
     fn lower_base_ref_inner(&mut self, base: &TypeRef, subst: &HashMap<String, Ty>, depth: usize) -> Ty {
@@ -31176,7 +31226,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 any = true;
                 if !b.args.is_empty() || !b.value_args.is_empty() {
                     self.error(b.span, messages::union_tag_apply_arguments(&tag.name));
-                } else if tag.has_payload {
+                } else if tag.has_payload && !self.names_declared_arm(b) {
                     self.error(b.span, messages::union_tag_apply_payload_missing(&tag.name));
                 }
             }
@@ -31305,7 +31355,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // on declarations that opt in with `canbe Mut`
                 // [struct-mut] [type-canbe-mut].
                 if q.name.name == "Mut" {
-                    if !self.has_auto_mut(base) {
+                    // [union-claim] A union is refused where it is lowered.
+                    if !self.has_auto_mut(base) && !(base.is_set() && !base.is_one_arm_subset()) {
                         self.error(q.span, messages::struct_mut_not_canbe_mut(&base));
                     }
                     continue;
@@ -31932,10 +31983,6 @@ impl<'p, 'r> Checker<'p, 'r> {
     }
 
     fn has_auto_mut(&self, base: &Ty) -> bool {
-        // [union-claim] `Mut` on a union value applies where it applies to every arm's payload.
-        if base.is_set() && !base.is_one_arm_subset() {
-            return base.union_arms().is_some_and(|arms| arms.iter().all(|a| matches!(a.shape(), Ty::Var(_) | Ty::Unknown) || self.has_auto_mut(a)));
-        }
         // [type-array] A `Mut Array<T>` may have its elements replaced and
         // rearranged, never resized.
         if let Ty::Array(_) = base.shape() {
@@ -50624,7 +50671,26 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .collect();
             let names: Vec<String> = decl.params.iter().filter(|p| !p.implicit).map(|p| p.name.name.clone()).collect();
             let held = self.args_held(decl, &mut_kept, contract, &subst, &callee_generics);
-            self.check_independent_args(args, &names, &mut_kept, &consumed, &all_anchors, &held);
+            let writable_params: Vec<&ast::Param> = decl.params.iter().filter(|p| !p.implicit).collect();
+            let callbacks: HashSet<String> = decl
+                .generics
+                .iter()
+                .filter(|g| {
+                    // An implicit callback (`?eq`, `?cmp`) is the type's own reading function.
+                    decl.params.iter().filter(|q| !q.implicit).any(|q| match &q.ty {
+                        ast::Type::Fn { params, .. } => params.iter().any(|p| type_mentions_generic(p, &g.name)),
+                        _ => false,
+                    })
+                })
+                .map(|g| g.name.clone())
+                .collect();
+            let may_write: Vec<bool> = (0..args.len())
+                .map(|i| {
+                    let p = writable_params.get(i).or_else(|| writable_params.last().filter(|p| p.variadic));
+                    p.is_some_and(|p| self.param_may_write(&p.ty, &mut HashSet::new(), &callbacks))
+                })
+                .collect();
+            self.check_independent_args(args, &names, &mut_kept, &consumed, &all_anchors, &held, &may_write);
         }
         if let Some(contract) = contract {
             let fixed_count = decl
@@ -53602,22 +53668,14 @@ fn named_union_arm(arm: &Ty) -> bool {
     t.is_set() && !t.is_one_arm_subset()
 }
 
-/// [union-set] `actual` with the claims the declared arm `template` has at its payload's top
-/// (`Mut`, `NonEmpty`) that the written arm left out; `None` when there is nothing to add.
+/// [union-set] A type-named arm `actual` written with no claim of its own, with the claims the
+/// declared arm `template` has at its top (`Mut A | Mut B`'s `B`); `None` for a tagged arm, whose
+/// written payload must be the declared one, and for an arm that writes claims.
 fn with_declared_top_claims(template: &Ty, actual: &Ty) -> Option<Ty> {
-    let payload = |t: &Ty| match t {
-        Ty::Tagged { payload, .. } => (**payload).clone(),
-        other => other.clone(),
-    };
-    let (declared, written) = (payload(template), payload(actual));
-    let missing: Vec<crate::types::Qual> = declared.quals().iter().filter(|q| !written.quals().iter().any(|w| w.name == q.name)).cloned().collect();
-    if missing.is_empty() || matches!(template, Ty::Tagged { .. }) != matches!(actual, Ty::Tagged { .. }) {
+    if matches!(template, Ty::Tagged { .. }) || matches!(actual, Ty::Tagged { .. }) || !actual.quals().is_empty() || template.quals().is_empty() {
         return None;
     }
-    Some(match actual {
-        Ty::Tagged { tag, payload } => Ty::Tagged { tag: tag.clone(), payload: Box::new((**payload).clone().qualify(missing)) },
-        other => other.clone().qualify(missing),
-    })
+    Some(actual.clone().qualify(template.quals().to_vec()))
 }
 
 /// `ty` with the `Mut` at its top taken out, its other qualifiers kept.

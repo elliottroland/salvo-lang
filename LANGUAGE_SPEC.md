@@ -554,9 +554,9 @@ Conventions:
     make on their subject, and a tuple assignment's element
     that is not written in a tuple literal.
   * **A place is widened with `::` too** (user decision 2026-12, for
-    consistency): a union of `Mut` or borrowed
-    arms into a wider union of the same kind of arms (`grow3(v ::)` with
-    `v: Mut A | Mut B` and `grow3(v: Mut A | Mut B | Mut C)`) is a
+    consistency): a subset of a union declared with `Mut` or borrowed
+    arms into a wider subset of the same union (`grow3(v ::)` with
+    `v: MAbc.A | B` and `grow3(v: MAbc)`, `type MAbc = Mut A | Mut B | Mut C`) is a
     widening like any other, so the same call without `::` is
     `type-widen:explicit`, and `::` **re-lends** it: each arm of the
     place enters an arm of its own [union-arm-entry], of the same kind
@@ -957,8 +957,8 @@ Conventions:
   union with tags, over a root for a projection arm [union-root]. A borrow of a
   whole set (`(A | B) in ?r`) is a claim on the union, not a projection arm.
   Provenance arms are not judged here (their own packages'), nor is a set with
-  a spread arm; a set of `Mut` arms is judged without
-  its `Mut` [union-claim]. A generic union that the payloads fix two ways does
+  a spread arm; a set's arms are the declared arms, claims included
+  [union-claim]. A generic union that the payloads fix two ways does
   not hold the set when another union does. **A lone type names no ceiling**
   (Q3): `Int` is an `Int`; a lone tagged arm qualified with its generic union
   (`Result.Ok Int`) is a one-arm subset. A set of a generic union whose payloads do
@@ -1016,48 +1016,47 @@ Conventions:
   (`s is "json"` on `Int | Str`) keeps the structural narrowing [type-literal].
   A set that keeps the structural union (a `None`, `Mut` or claim arm, …) narrows
   structurally as before.
-* [union-claim] **A claim on a union value applies to the whole value; a claim
-  inside an arm stays in its payload** (the plan's N5c1; NAMED_UNIONS.md 8).
-  `Mut Shape` and `Mut (Shape.Circle | Square)` are the set under `Mut`
-  (`Checker::qualify_value`, `Ty::mut_set`): the same ceiling and arms held,
-  over a record of the declaration with every arm's payload `Mut` inside its
-  tag (`UnionInfo::claimed` holds the declaration's own, `Ty::unclaimed_set`
-  gives it back, and a walker that takes the `Mut` off gets the declaration's
-  ceiling again). It prints `Mut Shape`, `Mut (Shape.Circle | Square)`, and
-  is no `Shape` (`Ceiling` equality reads the claim). A written set whose
-  every arm is `Mut` and nothing else (`Mut Circle | Mut Square`) is the same
-  type: `written_subset` resolves it without the `Mut` and puts the claim on
-  the set, or, when only a union whose arms' payloads are `Mut` holds it, is
-  that union's subset. `Mut` applies to a union only where it applies to every
-  arm's payload (`struct-mut:not-canbe-mut`). A claim written inside an arm
-  stays in the payload: `Mut` at the top of any arm (`Mut InEntry | Busy`,
+* [union-claim] **`Mut` never applies to a union; a union whose payloads are written
+  through declares `Mut` on those arms** (the plan's N5c3; NAMED_UNIONS.md 2, seventeenth
+  batch). A named union is a type of its own and a fixed one: `Mut Shape`, `Mut
+  (Shape.Circle | Square)` and `Mut MAB` are `union-claim:mut-on-union` (`Checker::mut_on_union`),
+  asking for the arms to be declared (`type Shapes = Mut Circle | Mut Square`). A
+  one-arm subset is its payload and takes `Mut` as any type does; a type variable
+  instantiated at a union is the generic's to bind, and an instantiation that would write
+  through one finds no overload. **A subset's arms are the declared arms, claims
+  included**: a written `Mut A | Mut B` is the union declaring `Mut A | Mut B`
+  and no other, `A | B` is the union declaring `A | B`, and neither stands for the
+  other (with only one of them in scope the other spelling is `union-set:none`). A set
+  named through its union (`MAB.A | B`) takes the declared claims on an arm written by its
+  type alone, and an arm written with a tag and a payload, or with claims of its own,
+  must be the declared one: a claim added or left off is `union-set:arm-claims`
+  (`Text.Full Str` over `type Text = Full NonEmpty Str | Plain Str`). `MAB.Mut A` is no
+  spelling (an unknown qualifier). Other claims and qualifiers on a union, and borrows or
+  projections of a whole union (`(A | B) in ?r`, `proj (A | B)`), are kept. A claim
+  inside an arm stays in its payload: `Mut` at the top of any arm (`Mut InEntry | Busy`,
   `Got Mut A`) and a claim with no arguments at the top of a tagged arm (`Full
   NonEmpty Str`) are arms of a named union (`plain_union_arm`, `unique_shape`'s
   `Ctx::nominal`, comptime's `is_nominal_body`: the three agree); a holder whose
-  arm payloads do not bind the written ones drops out when another holds the set. A `Mut` payload
-  is narrowed and written through as the payload is, and the write lands in the
-  value the union holds even through a read-only union, as through a `Mut`
-  field: a kept parameter of a named union with a `Mut` arm is lent mutably
-  (`param_mode::Modes::kept_mode`). Two lends of a `Mut` set meet as the
-  payloads would (`proj-independent:shared`); a read-only union with a `Mut` arm given to two
-  parameters is accepted, as a struct with a `Mut` field is (Rust refuses it at codegen). A `Mut` set does not widen
-  within its ceiling by itself [union-widen]: `::` re-lends it [type-widen].
-  **Transitional (until the plan's N13a2/N13b):** a `Mut` set erases to its
-  ceiling's runtime union with every arm `Mut` (`Ty::runtime_union`, the legacy
-  `Mut A | Mut B | Mut C`), so the backends still render a union of borrows,
-  at the ceiling's positions (a subset of a larger ceiling is the wider union).
-  **A qualified arm is the arm as its union declares it** (user decision, N5c1):
-  `U.Tag` names `U`'s arm with its payload and claims, and a claim written outside
-  it applies on top; in a set qualified with `U` every arm is `U`'s as declared
-  (`written_subset_of`, `with_declared_top_claims`: `Text.Plain Str | Full Str`
-  over `type Text = Full NonEmpty Str | Plain Str` is `Text`). With `type AB = A | B` and
-  `type MAB = Mut A | Mut B` in scope, `MAB.A | B` is `MAB`; `Mut (AB.A | B)` and
-  `Mut AB.A | Mut B` are `Mut AB`; a bare `Mut A | Mut B` has two holders and is
-  `union-set:ambiguous`; a `Mut` written on an arm its union declares `Mut`
-  (`Mut MAB.A`, `MAB.A | Mut B`), and on a union value with such an arm (`Mut
-  (MAB.A | B)`, `Mut MAB`, `Mut (MAB.A)`, `Checker::doubles_a_mut_arm`), is `union-set:double-claim`
-  (`Checker::report_double_claim`); `MAB.Mut A` is no spelling (an unknown qualifier).
-  A lone qualified tag inside a written set is that set's arm, no one-arm subset of
+  arm payloads do not bind the written ones drops out when another holds the set. A `Mut`
+  payload is narrowed and written through as the payload is, and the write lands in the
+  value the union holds even through a read-only union, as through a `Mut` field: a kept
+  parameter of a named union with a `Mut` arm is lent mutably
+  (`param_mode::Modes::kept_mode`), and only the declared `Mut` arms say so. A subset of
+  such a union does not widen within its ceiling by itself [union-widen]: `::` re-lends it
+  [type-widen]. **No owned value is passed twice to one call** (the eighteenth batch):
+  the parameters of a call are independent, so a value holding a `Mut` (a union with a
+  `Mut` arm, a struct with a `Mut` field, `List<Mut T>`) given to two parameters, either of
+  which may write it, is `proj-independent:shared`, whether the callee is a fn, a fn
+  value, an effect member or a generic bound at a concrete type (`Checker::check_independent_args`);
+  a projection opts in by anchoring its parameters in a third [proj-anchor], and a bare
+  type variable parameter is read-only. **Transitional (until the plan's N13a2/N13b):** the
+  backends still render a union with `Mut` arms as a union of borrows at the ceiling's
+  positions (`Ty::runtime_union`).
+  **A qualified arm is the arm as its union declares it:** `U.Tag` names `U`'s arm with
+  its payload and claims, and a lone tag qualified with its union and no payload
+  (`Text.Full`) is that arm in a type (`Full NonEmpty Str`; `Checker::declared_tag_arm`);
+  for a generic union its arguments stay open as a partial set's do (`Result.Ok`, [union-set]
+  R6). A lone qualified tag inside a written set is that set's arm, no one-arm subset of
   its own (`set_arm`, as for `Number.Int`).
 * [union-nominal] **A named union is a type of its own, and one arm of
   another** (the plan's N5a; NAMED_UNIONS.md 4.3, 4.9, Q5): `type Code =
@@ -5995,7 +5994,7 @@ Conventions:
     (`(A?) in _`, an element of a `List<A?>`) go through the same path: the
     rest arm reads as `None` ([ir-narrow]).
   * **Only a read-only `proj` reads through**: a handle to a union (`ref
-    (Mut A | Mut B)`, what `get` answers over a `List<Mut A | Mut B>`), or a
+    MAB`, what `get` answers over a `List<MAB>`, `type MAB = Mut A | Mut B`), or a
     borrow carrying `Mut`, is refused with `when-proj-subject:mutable` —
     narrowing a mutable borrow to its arms is the open question of
     ROADMAP §8, and on Rust a handle's arms are positions, not references.
@@ -15507,7 +15506,7 @@ between endpoints and delivers what arrives into the scheduler.
     `Mut` value: `heal(e: Mut Entity?)` takes `get(es, i)` on a `List<Mut
     Entity>` and a bound optional position, any number of times; a read-only
     projection, or one with no place, is refused. A
-    union parameter with a `Mut` arm (`Mut A | Mut B`, `Ok Mut List<Int> |
+    union parameter with a `Mut` arm (`type MAB = Mut A | Mut B`, `Ok Mut List<Int> |
     Err Str`) is lent mutably, as a `Mut T?` is.
   * **A type variable** binds to the argument's own arm, borrow included,
     so a union mentioning one (`T?`, `Box<A> | Int`) is left to

@@ -5652,6 +5652,10 @@ messages! {
     union_nominal_nested_collapse = "union-nominal:nested-collapse" (from: &dyn std::fmt::Display, arm: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "`{from}` cannot be collapsed into `{to}` yet: its arm `{arm}` is a named union, a value of its own that the collapse does not reach into; narrow it first and collapse each part"
     );
+    /// [union-claim] `Mut` written on a union value.
+    union_claim_mut_on_union = "union-claim:mut-on-union" (ty: &str) => format!(
+        "`Mut` does not apply to a union (`{ty}`): a union is a fixed type; declare `Mut` on the arms that are written through (`type Shapes = Mut Circle | Mut Square`)"
+    );
     /// [union-set] A written set that no declared union in scope holds.
     union_set_none = "union-set:none" (set: &str) => format!(
         "no union in scope has the arms `{set}`: declare one (`type Name = {set}`) and write its name"
@@ -5679,10 +5683,9 @@ messages! {
     union_set_ambiguous = "union-set:ambiguous" (set: &str, unions: &str, example: &str) => format!(
         "`{set}` is held by several unions in scope ({unions}): qualify one arm with its union ({example})"
     );
-    /// [union-set] A claim written on an arm named through its union that the arm
-    /// already declares (`Mut MAB.A` where `MAB` declares `Mut A`).
-    union_set_double_claim = "union-set:double-claim" (arm: &str, claim: &str, declared: &str) => format!(
-        "`{claim}` on `{arm}` is a second one: its union declares the arm `{declared}` already (drop this `{claim}`)"
+    /// [union-set] A claim added to or left off an arm of a set named through its union.
+    union_set_arm_claims = "union-set:arm-claims" (set: &str, verb: &str, claim: &str, declared: &str, union: &str) => format!(
+        "`{set}` {verb} `{claim}` on an arm that `{union}` declares as `{declared}`: a set's arms are the declared arms, claims included (write the arm as declared)"
     );
     /// [union-set] A set whose arms are qualified with different unions.
     union_set_mixed_qualifiers = "union-set:mixed-qualifiers" (set: &str, unions: &str) => format!(

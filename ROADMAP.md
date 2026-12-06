@@ -441,21 +441,16 @@ works on both, which is what `run/tags/payload.sv` uses.
   is Word { when s { is Proved { … } is Unproved { … } } } }` emits `if matches!(s__4_, ) {` and rustc refuses. Loud; Kotlin runs it.
 - **`if t is Mut A a { add(a.xs, 5) }` over an owned local that is not `Mut`** (owner N13a2; predates N5c1, legacy unions too:
   `let t = take(true)` with `-> Mut A | Int | None`): the binding is `match &t { … }`, and rustc refuses the write behind `&`. Loud.
-- **A generic union under `Mut` lent where its variable is bound** (owner N13a2): `fn gen<T>(u: Mut Three<T>)` with `type Three<T> = Gen
-  T | IsA A | IsB B`, called at `Three<B>`, is `rs-opt-borrow:cannot-lend` on Rust (emit `unions/narrow_several_arms.sv#a_mut_union_with_a_variable_arm_is_refused`);
-  Kotlin runs it.
 - **A collapse does not reach into a named union held as an arm** (cut, owner N6b): `s ::= Str` over a `Word | Str` is
   `union-nominal:nested-collapse`; narrow to the named arm and collapse it on its own.
 - **`Mut` below the top of a tag's payload** (`Good List<Mut P>`, `Good (Mut List<Int> | Str)`) is `union-tag-payload:mut-below-top`
   (owner N6a2, containers and variance): Rust refuses the writes through such an element (`rs-mut-field`), Kotlin would run them.
-- **A read-only union with a `Mut` arm given to two parameters of one call** (owner N13a2, with the Rust lend of `Mut` payloads):
-  `type Slot = Got Mut A | Busy Int`, `fn two(a: Slot, b: Slot)`, `two(s, s)` is accepted by the checker, as a struct with a `Mut`
-  field given twice is (`both(t, t)`); Rust refuses it at codegen (`[rs-mut-arg-hoist]`, "cannot lend one place mutably twice"),
-  Kotlin hands one object to both. Loud. Whether the checker should refuse both shapes (`proj-independent:shared`) is a user call;
-  `check/named_unions/claims.sv#a_slot_passed_twice_through_any_call_is_not_a_shared_lend` pins today's acceptance and
-  `run/named_unions/mut_union.sv#a_slot_is_passed_twice_to_one_call` is Kotlin only.
-- **`rs-opt-borrow:mut-copy` and `rs-mut-field:copied-binding`** have no union test left: the checker now refuses the shapes they
-  guarded (`fate-derived-readonly:shares-fate`). N13a2 decides whether they are still reachable.
+- **`rs-opt-borrow:mut-copy` is reachable again** (owner N13a2): the checker no longer refuses an owned copy of a
+  narrowed union of declared `Mut` arms (`fate-derived-readonly:shares-fate` read `Mut A | Mut B`, which N5c3 removed), so
+  `emit/unions/over.sv#an_owned_copy_of_the_narrowed_subject_is_refused` pins Rust's refusal (`let v = u` after `bump(u) over
+  MPQ else { return }`, then `v` written); Kotlin runs it. `rs-mut-field:copied-binding` still has no union test.
+- **A generic union with a `Mut` arm over a variable** (`type Three<T> = Gen Mut T | IsA A`) lent where its variable is bound
+  has no Rust test since N5c3 removed `Mut Three<T>`; N13a2 re-checks `rs-opt-borrow:cannot-lend` against the declared form.
 
 ### 0cs — Left by N5c2, projection and dependent arms (2026-12-06)
 

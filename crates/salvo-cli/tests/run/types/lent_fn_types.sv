@@ -153,7 +153,7 @@ type Either<T, S> = Left T | Right S
 struct Weigher<T> { weigh: (x: T) -> Int }
 struct Outer<T, U> { a: Weigher<T>, b: Weigher<U> }
 struct Toucher<T> { touch: (x: Mut T) -> None }
-struct Fixer { fix: (v: Mut A | Mut B) -> None }
+struct Fixer { fix: (v: MAB) -> None }
 
 fn size_of(s: Str) -> Int {
     return size(s)
@@ -167,7 +167,7 @@ fn bump(a: Mut A) -> None {
     a.n = a.n + 1
 }
 
-fn fix(v: Mut A | Mut B) -> None {
+fn fix(v: MAB) -> None {
     when v {
         is A { v.n = v.n + 100 }
         is B { v.s = "fixed" }
@@ -186,7 +186,7 @@ fn stash2<T, S>(x: Either<T, S>, ?w: (v: Either<T, S>) -> Int) -> () -> Int => x
     return () -> w(x)
 }
 
-fn wab(v: A | B) -> Int {
+fn wab(v: MAB) -> Int {
     return when v {
         is A { v.n }
         is B { size(v.s) }
@@ -207,9 +207,9 @@ fn main() [use] -> None {
     let t = Toucher<A> { touch: bump }
     println("${holds(t)}")
     let f = Fixer { fix: fix }
-    let u: Mut A | Mut B = Mut B { s: "x" }
+    let u: MAB = Mut B { s: "x" }
     f.fix(u)
-    let w: Mut A | Mut B = Mut A { n: 1 }
+    let w: MAB = Mut A { n: 1 }
     f.fix(w)
     println("${wab(u)} ${wab(w)}")
     let first: Either<A, B> = Left(A { n: 9 })
@@ -218,6 +218,7 @@ fn main() [use] -> None {
 }
 
 type AOrB = A | B
+type MAB = Mut A | Mut B
 //= stdout
 //= 11
 //= 1

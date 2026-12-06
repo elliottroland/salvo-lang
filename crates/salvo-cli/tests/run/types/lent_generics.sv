@@ -236,8 +236,8 @@ fn main() [use] -> None {
 //= 42 5 21
 
 //--- a_mut_t_at_a_union_narrowed_from_a_wider_mut_union
-// A writable `T` given the narrowed `Mut A | Mut B` of a `Mut A | Mut B |
-// Mut C`: the call is made per arm (`T = A`, `T = B`), each lent `Mut`, and
+// A writable `T` given the narrowed `MAbc.A | B` of a `MAbc` (a union declared
+// with `Mut` arms): the call is made per arm (`T = A`, `T = B`), each lent `Mut`, and
 // the write reaches the original.
 struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
@@ -248,27 +248,27 @@ fn touch<T>(v: Mut T, f: (x: Mut T) -> None) -> None {
     f(v)
 }
 
-fn poke(x: Mut A | Mut B) -> None {
+fn poke(x: MAbc.A | B) -> None {
     when x {
         is A { add(x.xs, 9) }
         is B { x.name = "${x.name}!" }
     }
 }
 
-fn wide(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
+fn wide(u: MAbc) -> None {
+    if u is A | B {
         touch(u, (x) -> poke(x)) over *
     }
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    let m: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1, 2) }
+    let m: MAbc = Mut A { xs: Mut List(1, 2) }
     wide(m)
     if m is A {
         println("${size(m.xs)}")
     }
-    let n: Mut A | Mut B | Mut C = Mut B { name: "b" }
+    let n: MAbc = Mut B { name: "b" }
     wide(n)
     if n is B {
         println(n.name)
@@ -276,6 +276,7 @@ fn main() [use] -> None {
 }
 
 type AnyABC = A | B | C
+type MAbc = Mut A | Mut B | Mut C
 //= stdout
 //= 4
 //= b!!
@@ -411,12 +412,12 @@ fn main() [use] -> None {
 
 
 //--- a_mut_union_of_a_variable_beside_a_call_that_writes_it
-// A `Mut Either<T>` parameter is lent mutably too: the call beside it runs
+// An `Either<T>` parameter with a `Mut` arm is lent mutably too: the call beside it runs
 // first, then the place is lent where it stands.
 struct P canbe Mut { xs: Mut List<Int> }
-type Either<T> = Left T | Right Str
+type Either<T> = Left Mut T | Right Str
 
-fn bump(e: Mut Either<P>) -> Int {
+fn bump(e: Either<P>) -> Int {
     if e is Left {
         add(e.xs, 1)
         return size(e.xs)
@@ -424,7 +425,7 @@ fn bump(e: Mut Either<P>) -> Int {
     return 0
 }
 
-fn q<T>(x: Mut Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
+fn q<T>(x: Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
     if x is Left {
         f(x)
     }
@@ -432,7 +433,7 @@ fn q<T>(x: Mut Either<T>, n: Int, f: (v: Mut T) -> None) -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    let e: Mut Either<P> = Left(Mut P { xs: Mut List<Int>() })
+    let e: Either<P> = Left(Mut P { xs: Mut List<Int>() })
     q(e, bump(e), (v) -> { add(v.xs, 7) })
     if e is Left {
         println("${size(e.xs)}")

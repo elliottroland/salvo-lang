@@ -35,10 +35,6 @@ pub struct UnionInfo {
     pub key: String,
     pub params: Vec<String>,
     pub arms: Vec<ArmDecl>,
-    /// [union-claim] The declaration's own record when this one is it under a `Mut` claim
-    /// on the whole value (`Mut Shape`, `Mut (Shape.Circle | Square)`): the same parameters
-    /// and arms, each payload `Mut` inside its tag ([`Ty::mut_set`]).
-    pub claimed: Option<Arc<UnionInfo>>,
 }
 
 impl UnionInfo {
@@ -59,8 +55,7 @@ impl UnionInfo {
 /// Equal by key, parameters and arguments, never by the record's address, so
 /// a type held across an edit (the LSP's `CheckCache`) still compares. The
 /// parameters tell a declared instantiation from a ceiling `Ty::rebuild_set`
-/// made, whose arguments are its arms' payloads, and a `Mut` claim on the whole
-/// value ([`UnionInfo::claimed`]) from the declaration without it.
+/// made, whose arguments are its arms' payloads.
 #[derive(Clone, Debug)]
 pub struct Ceiling {
     pub key: String,
@@ -81,7 +76,7 @@ impl Ceiling {
 
 impl PartialEq for Ceiling {
     fn eq(&self, other: &Ceiling) -> bool {
-        self.key == other.key && self.info.params == other.info.params && self.args == other.args && self.info.claimed.is_some() == other.info.claimed.is_some()
+        self.key == other.key && self.info.params == other.info.params && self.args == other.args
     }
 }
 
@@ -92,7 +87,6 @@ impl std::hash::Hash for Ceiling {
         self.key.hash(state);
         self.info.params.hash(state);
         self.args.hash(state);
-        self.info.claimed.is_some().hash(state);
     }
 }
 

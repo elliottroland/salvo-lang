@@ -2741,7 +2741,7 @@ the blanket rule:
   2026-10-10, with [proj-opt-slot]): a kept parameter of a union type
   renders each non-`Copy` value arm borrowed and takes the union by value —
   `Option<&str>`, `Union2<&A, &B>`, `Union2<i32, &str>` (a `Copy`
-  arm stays by value) — and a mutated one (`Mut T?`, `Mut A | Mut B`)
+  arm stays by value) — and a mutated one (`Mut T?`, a union declared with `Mut` arms, `type MAB = Mut A | Mut B`)
   borrows each arm mutably: `Option<&mut Entity>`, `Union2<&mut Vec<i32>,
   &str>` (a read-only string arm; a `Mut Str` arm is `&mut String`). Nothing needs the `&mut Option<T>`: a parameter is never
   reassigned [fn-param-const]. On fns, effect members and handler members
@@ -3300,7 +3300,7 @@ the blanket rule:
     reborrows it and one narrowed to several holds the arms as borrows
     ([rs-narrow-mut]), so no leaf clones its subject. An owned copy of such
     a narrowing after the call (`let v = u`, `v` reassigned, after `f(u)
-    over Mut A | Mut B else { return }`) is `rs-opt-borrow:mut-copy`, as
+    over MAB else { return }`) is `rs-opt-borrow:mut-copy`, as
     for any narrowing.
 
 ## Control flow

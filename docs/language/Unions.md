@@ -365,7 +365,7 @@ carry yet: a `None` arm (`Int?`), a claim arm without a tag (`NonEmpty Str | Int
 or a provenance qualifier (`Ok`, `Err`, `Thrown`). A written set with a projection arm (`Str in xs | Str`)
 is an error (`union-set:projection-arm`), and so is one whose arms are one type told apart only by what
 their claims are about (`Idx(a) Int | Idx(b) Int`, `union-set:dependent-claims`): each asks for a declared
-union with tags (see [Unions over a root](#unions-over-a-root)). A set of `Mut` arms is a `Mut` on a set
+union with tags (see [Unions over a root](#unions-over-a-root)). A set's arms are the declared arms, claims included
 (see [Claims on a union and on its arms](#claims-on-a-union-and-on-its-arms)).
 
 A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
@@ -556,21 +556,21 @@ into one anywhere (an `Int` into `Int?`, a `Circle` into `Circle | Rect`), and a
 passed back to its declared type needs the `::` too (`if u is A | B { wide(u ::) }`), since the value
 the program holds there is the narrower union. Merging arms counts too: an `Ok Int | Err Int` given
 to an `Int | Str` merges two arms and adds one. A call through a function value is a call. Not written:
-an `over` handing each part to its function. A union of `Mut` or borrowed arms is a place, and `::` on it
-**lends it again** into a wider union of the same kind of arms, with nothing copied (see below).
+an `over` handing each part to its function. A union declared with `Mut` arms, or of borrowed ones, is a place, and `::` on a
+subset of it **lends it again** into a wider subset of the same union, with nothing copied (see below).
 
-**A place is lent again, not converted.** A union of `Mut` arms (or of borrowed ones) widened at a call is
-written `::` like any other, and then `::` re-lends the place into the wider union: every arm of the
-place enters an arm of its own, of the same kind (`Mut` into `Mut`, borrowed into borrowed) and the same claims, and the
-arms the target adds are lent too (`None` may be added). A write through the wider union reaches the
-original.
+**A place is lent again, not converted.** A subset of a union declared with `Mut` arms (or of borrowed ones), widened at a
+call, is written `::` like any other, and then `::` re-lends the place into the wider subset: every arm of the
+place enters the arm of its own, of the same kind (`Mut` into `Mut`, borrowed into borrowed) and the same claims, and the
+arms the target adds are lent too. A write through the wider union reaches the original.
 
 ```salvo
 struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
+type MAbc = Mut A | Mut B | Mut C
 
-fn grow3(v: Mut A | Mut B | Mut C) -> None {
+fn grow3(v: MAbc) -> None {
     when v {
         is A { add(v.xs, 7) }
         is B { }
@@ -578,11 +578,9 @@ fn grow3(v: Mut A | Mut B | Mut C) -> None {
     }
 }
 
-fn pass(v: Mut A | Mut B) -> None {
-    grow3(v ::)             // lent again into the wider union; without `::` it is an error
+fn pass(v: MAbc.A | B) -> None {
+    grow3(v ::)             // lent again into the whole union; without `::` it is an error
 }
-
-type AnyABC = A | B | C
 ```
 
 **What cannot be converted:** a place (a `Mut` or borrowed union) into anything but that re-lend, since
@@ -1208,19 +1206,19 @@ warning points at `Other Str`.
 
 ### Claims on a union and on its arms
 
-A claim written on a union value is about the whole value: `Mut Shape` is a `Shape` that may be written
-through, and `Mut (Shape.Circle | Square)` is a mutable `Shape` known to hold a `Circle` or a `Square`.
-`Mut Circle | Mut Square` is the same type, spelled arm by arm. `Mut` applies to a union where it applies
-to every arm (each arm's type says `canbe Mut`). A write through any arm, narrowed by `is` or `when`, lands
-in the caller's value, and a `Mut` subset passed where its whole union is wanted is re-lent with `::`:
+**`Mut` never applies to a union.** A named union is a type of its own and a fixed one, so `Mut Shape` and
+`Mut (Shape.Circle | Square)` are errors (`union-claim:mut-on-union`). A union whose payloads are written
+through says so in its declaration, on the arms: `type Shapes = Mut Circle | Mut Square`. A write through an arm,
+narrowed by `is` or `when`, then lands in the caller's value, and a subset of it passed where the whole union is
+wanted is re-lent with `::`:
 
 ```salvo
 struct Circle canbe Mut { r: Int }
 struct Square canbe Mut { side: Int }
 struct Tri canbe Mut { base: Int }
-type Shape = Circle | Square | Tri
+type Shapes = Mut Circle | Mut Square | Mut Tri
 
-fn grow(s: Mut Shape) -> None {
+fn grow(s: Shapes) -> None {
     when s {
         is Circle { s.r = s.r + 1 }
         is Square { s.side = s.side + 1 }
@@ -1228,7 +1226,7 @@ fn grow(s: Mut Shape) -> None {
     }
 }
 
-fn round(s: Mut (Shape.Circle | Square)) -> None {
+fn round(s: Shapes.Circle | Square) -> None {
     grow(s ::)              // lent again into the whole union
     if s is Circle {
         s.r = 0
@@ -1236,10 +1234,15 @@ fn round(s: Mut (Shape.Circle | Square)) -> None {
 }
 ```
 
+**A subset's arms are the declared arms, claims included.** A written set cannot add or drop a claim on an arm:
+with `type MAB = Mut A | Mut B`, a written `Mut A | Mut B` is `MAB`, and `A | B` is the union declaring `A | B`
+(an error if only `MAB` exists). Other claims and qualifiers on a union, and a borrow or projection of a whole union
+(`(A | B) in c`), are unchanged. A later opt-in such as `Circle canbe Mut` is not part of the language yet.
+
 A claim written inside an arm stays in that arm's payload: `type Slot = Got Mut Entry | Busy` holds an
 `Entry` that may be written through the `Got` arm, and `type Text = Full NonEmpty Str | Plain Str` gives
 the `Full` arm a non-empty string. An arm whose payload is `Mut` is written through as the payload is,
-whether the union value itself is `Mut` or not (as a `Mut` field is inside a read-only struct):
+even where the union value is read-only (as a `Mut` field is inside a read-only struct):
 
 ```salvo
 struct Entry canbe Mut { lines: Mut List<Str> }
@@ -1253,16 +1256,23 @@ fn note(s: Slot) -> None {
 }
 ```
 
-An arm named through its union, `U.Tag`, is the arm as `U` declares it, its payload and claims
-included, and a claim written outside it applies on top. With `type AB = A | B` and `type MAB = Mut A |
+An arm named through its union, `U.Tag`, is the arm as `U` declares it, its payload and claims included. A tag
+named through its union alone is that arm as a type: with `type Text = Full NonEmpty Str | Plain Str`, `fn f(t:
+Text.Full)` takes a `Full NonEmpty Str`. A payload written after it must be the declared one (`Text.Full NonEmpty
+Str`; `Text.Full Str` is `union-set:arm-claims`), and for a generic union the payload fixes the type arguments
+(`Result.Ok Int`) while a bare `Result.Ok` leaves them open as a partial set does. In a set named through its
+union, an arm written by its type alone takes the declared claims. With `type AB = A | B` and `type MAB = Mut A |
 Mut B` both in scope:
 
-- `MAB.A | B` is `MAB`'s arms, `Mut A` and `Mut B`, with no `Mut` written;
-- `Mut (AB.A | B)` and `Mut AB.A | Mut B` are `AB` under `Mut`;
-- `Mut MAB.A` writes a second `Mut` on an arm already `Mut`, and is an error, as are `MAB.A | Mut B`,
-  `Mut (MAB.A | B)` and `Mut MAB`;
-- `Mut A | Mut B` alone is held by both unions and is ambiguous: qualify one arm;
+- `MAB.A | B` is `MAB`'s arms, `Mut A` and `Mut B`;
+- `AB.A | Mut B` puts a claim on `B` that `AB` does not declare: `union-set:arm-claims`;
+- `Mut A | Mut B` is `MAB`, and `A | B` is `AB`: neither stands for the other;
 - `MAB.Mut A` is not a spelling: the qualifier names a tag, and `Mut` is none.
+
+**No owned value is passed twice to one call.** The parameters of a call are independent of each other, so a value
+holding a `Mut` (a union with a `Mut` arm, a struct with a `Mut` field) given to two parameters that may write it is
+an error (`proj-independent:shared`). Pass a `copy(...)` of one, or anchor the parameters in a third (see
+[Projections](Projections.md)) when the callee means to share it.
 
 ### Unions over a root
 

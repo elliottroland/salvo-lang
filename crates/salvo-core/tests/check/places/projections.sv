@@ -473,12 +473,13 @@ fn main() -> None {
 // is read through the arm; writing through it is not supported yet.
 struct A canbe Mut { x: Int }
 struct B canbe Mut { y: Int }
+type MAB = Mut A | Mut B
 
 fn bump(a: Mut A) -> None {
     a.x = a.x + 1
 }
 
-fn uses(xs: List<Mut A | Mut B>) -> Int {
+fn uses(xs: List<MAB>) -> Int {
     let h = get(xs, 0) ?: unreachable!()
     if h is A {
         //~ error[proj-handle:narrowed-union-write]

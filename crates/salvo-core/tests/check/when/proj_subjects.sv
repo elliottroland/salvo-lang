@@ -142,9 +142,10 @@ type AOrB = A | B
 // narrowing a handle to its arms is ROADMAP §8's open question.
 struct A canbe Mut { x: Int }
 struct B canbe Mut {}
+type MAB = Mut A | Mut B
 
 fn walk() [] -> Int {
-    let xs = Mut List<Mut A | Mut B>()
+    let xs = Mut List<MAB>()
     xs.add(Mut A { x: 1 })
     let h = get(xs, 0) ?: unreachable!()
     //~ error[when-proj-subject:mutable]

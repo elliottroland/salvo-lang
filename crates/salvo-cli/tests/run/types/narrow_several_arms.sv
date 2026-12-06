@@ -5,8 +5,8 @@
 // and nothing is copied.
 
 //--- a_write_through_a_union_narrowed_to_several_arms_reaches_the_original
-// [rs-narrow-mut] Each writer narrows `Mut A | Mut B | Mut C` (or an
-// optional `Mut A | Mut B`) to `Mut A | Mut B` and lends the result: to
+// [rs-narrow-mut] Each writer narrows `MAbc` (or an optional `MAb`, unions
+// declared with `Mut` arms) to `MAbc.A | B` and lends the result: to
 // `grow`, from a kept parameter, from an `is` test and from a `when` head,
 // from an optional, and from an owned local; re-wrapped into the wider
 // `grow3`. Each adds one element. (A local bound from the union shares
@@ -15,34 +15,34 @@ struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
 
-fn grow(v: Mut A | Mut B) -> None {
+fn grow(v: MAbc.A | B) -> None {
     when v {
         is A { add(v.xs, 9) }
         is B { }
     }
 }
 
-fn wide_mut(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
+fn wide_mut(u: MAbc) -> None {
+    if u is A | B {
         grow(u)
     }
 }
 
-fn when_mut(u: Mut A | Mut B | Mut C) -> None {
+fn when_mut(u: MAbc) -> None {
     when u {
-        is Mut A | Mut B { grow(u) }
+        is A | B { grow(u) }
         is C { }
     }
 }
 
-fn opt_mut(o: Mut A | Mut B | None) -> None {
+fn opt_mut(o: MAb?) -> None {
     if o !is None {
         grow(o)
         grow(o)
     }
 }
 
-fn grow3(v: Mut A | Mut B | Mut C) -> None {
+fn grow3(v: MAbc) -> None {
     when v {
         is A { add(v.xs, 7) }
         is B { }
@@ -50,14 +50,14 @@ fn grow3(v: Mut A | Mut B | Mut C) -> None {
     }
 }
 
-fn rewrap_mut(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
+fn rewrap_mut(u: MAbc) -> None {
+    if u is A | B {
         grow3(u ::)
     }
 }
 
-fn twice(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
+fn twice(u: MAbc) -> None {
+    if u is A | B {
         when u {
             is A { add(u.xs, 5) }
             is B { }
@@ -67,26 +67,26 @@ fn twice(u: Mut A | Mut B | Mut C) -> None {
 
 fn main() [use] {
     use StdConsole()
-    let m: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1) }
+    let m: MAbc = Mut A { xs: Mut List(1) }
     wide_mut(m)
     when_mut(m)
-    if m is Mut A | Mut B {
+    if m is A | B {
         grow(m)
     }
     twice(m)
     rewrap_mut(m)
-    if m is Mut A | Mut B {
+    if m is A | B {
         grow3(m ::)
     }
     if m is A {
         println("narrowed: ${size(m.xs)}")
     }
-    let n: Mut A | Mut B | None = Mut A { xs: Mut List(1) }
+    let n: MAb? = Mut A { xs: Mut List(1) }
     opt_mut(n)
     if n is A {
         println("optional: ${size(n.xs)}")
     }
-    let b: Mut A | Mut B | Mut C = Mut B { name: "b" }
+    let b: MAbc = Mut B { name: "b" }
     wide_mut(b)
     if b is B {
         println("other arm: ${b.name}")
@@ -94,6 +94,8 @@ fn main() [use] {
 }
 
 type AnyABC = A | B | C
+type MAbc = Mut A | Mut B | Mut C
+type MAb = Mut A | Mut B
 //= stdout
 //= narrowed: 7
 //= optional: 3
@@ -235,7 +237,7 @@ type AnyIntAB = Int | A | B
 
 //--- a_kept_union_re_wraps_into_a_wider_kept_parameter
 // [rs-union-convert] [rs-opt-borrow] `A | B` handed to a kept `A | B | C`:
-// from a kept parameter (struct arms, a named union, `Mut` arms), from an
+// from a kept parameter (struct arms, a named union, a union of `Mut` arms), from an
 // owned local, and from a narrowing.
 struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { s: Str }
@@ -258,7 +260,7 @@ fn pass_named(v: AB) -> Str {
     return take(v ::)
 }
 
-fn grow3(v: Mut A | Mut B | Mut C) -> None {
+fn grow3(v: MAbc) -> None {
     when v {
         is A { add(v.xs, 7) }
         is B { }
@@ -266,7 +268,7 @@ fn grow3(v: Mut A | Mut B | Mut C) -> None {
     }
 }
 
-fn pass_mut(v: Mut (AnyABC.A | B)) -> None {
+fn pass_mut(v: MAbc.A | B) -> None {
     grow3(v ::)
 }
 
@@ -279,7 +281,7 @@ fn main() [use] {
     if u is A | B {
         println("narrowed: ${take(u ::)}")
     }
-    let m: Mut (AnyABC.A | B) = Mut A { xs: Mut List(1) }
+    let m: MAbc.A | B = Mut A { xs: Mut List(1) }
     pass_mut(m)
     if m is A {
         println("written: ${size(m.xs)}")
@@ -287,6 +289,7 @@ fn main() [use] {
 }
 
 type AnyABC = A | B | C
+type MAbc = Mut A | Mut B | Mut C
 //= stdout
 //= A1 Bb Bn
 //= local: Bw

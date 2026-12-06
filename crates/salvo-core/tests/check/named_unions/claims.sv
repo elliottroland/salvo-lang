@@ -1,15 +1,42 @@
-// [union-claim] A claim on a union value applies to the whole value: `Mut
-// Shape` and `Mut (Shape.Circle | Square)` are a `Shape` (or a subset of it)
-// that may be written through, and `Mut Circle | Mut Square` is the same type
-// as `Mut (Circle | Square)`. A claim inside an arm stays in its payload.
+// [union-claim] `Mut` never applies to a union: a named union is a type of its own
+// and a fixed one. A union whose payloads are written through declares `Mut` on
+// those arms (`type MAB = Mut A | Mut B`), and a written set's arms are the
+// declared arms, claims included. Other claims, qualifiers and borrows of a
+// whole union are kept.
 
-//--- a_mut_on_a_union_is_on_the_whole_value
+//--- mut_on_a_union_is_refused
 struct Circle canbe Mut { r: Int }
 struct Square canbe Mut { side: Int }
 struct Tri canbe Mut { base: Int }
 type Shape = Circle | Square | Tri
+type Shapes = Mut Circle | Mut Square
 
-fn grow(s: Mut Shape) [] -> None {
+//~ error[union-claim:mut-on-union]
+fn whole(s: Mut Shape) [] -> None {}
+
+//~ error[union-claim:mut-on-union]
+fn some(s: Mut (Shape.Circle | Square)) [] -> None {}
+
+//~ error[union-claim:mut-on-union]
+fn declared(s: Mut Shapes) [] -> None {}
+
+fn local() [] -> None {
+    //~ error[union-claim:mut-on-union]
+    let _s: Mut Shape = Circle { r: 1 }
+}
+
+// A one-arm subset is its payload and takes the claim as any type does.
+fn one_arm(s: Mut Shape.Circle) [] -> None {
+    s.r = 1
+}
+
+//--- a_declared_mut_arm_is_written_through
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+struct Tri canbe Mut { base: Int }
+type Shapes = Mut Circle | Mut Square | Mut Tri
+
+fn grow(s: Shapes) [] -> None {
     when s {
         is Circle { s.r = s.r + 1 }
         is Square { s.side = s.side + 1 }
@@ -17,64 +44,27 @@ fn grow(s: Mut Shape) [] -> None {
     }
 }
 
-fn round(s: Mut (Shape.Circle | Square)) [] -> None {
+fn round(s: Shapes.Circle | Square) [] -> None {
     if s is Circle {
         s.r = 0
     }
 }
 
-fn spelled(s: Mut Circle | Mut Square) [] -> None {
-    // The two spellings are one type.
-    round(s)
-    //~ type[Mut (Circle | Square)]
-    type?(s)
-}
-
-fn both(s: Mut Shape) [] -> None {
-    //~ type[Mut Shape]
+fn both(s: Shapes) [] -> None {
+    //~ type[Shapes]
     type?(s)
     if s is Circle | Square {
-        //~ type[Mut (Circle | Square)]
+        //~ type[Shapes.Circle | Square]
         type?(s)
         round(s)
-        spelled(s)
     }
     grow(s)
 }
 
-fn reads(s: Shape) [] -> Int {
-    return 1
-}
-
-fn drops(s: Mut Shape) [] -> Int {
-    // A read-only position takes the value without its claim.
-    return reads(s)
-}
-
-//--- what_a_mut_union_refuses
+//--- a_union_without_mut_arms_cannot_be_written_through
 struct Circle canbe Mut { r: Int }
 struct Square canbe Mut { side: Int }
-struct Tri canbe Mut { base: Int }
-type Shape = Circle | Square | Tri
-type Mixed = Circle | Int
-
-fn grow(s: Mut Shape) [] -> None {}
-fn round(s: Mut (Shape.Circle | Square)) [] -> None {}
-
-fn refusals(whole: Mut Shape, some: Mut (Shape.Circle | Square), plain: Shape, part: Shape.Circle | Square) [] -> None {
-    // A wider `Mut` takes a subset only by a `::` that re-lends it.
-    //~ error[type-widen:explicit]
-    grow(some)
-    grow(some ::)
-    // A subset is no narrowing of the whole.
-    //~ error[call-resolve:no-overload]
-    round(whole)
-    // Without the claim the value cannot be written through.
-    //~ error[call-resolve:no-overload]
-    grow(plain)
-    //~ error[call-resolve:no-overload]
-    round(part)
-}
+type Shape = Circle | Square
 
 fn write_without(s: Shape) [] -> None {
     if s is Square {
@@ -83,49 +73,67 @@ fn write_without(s: Shape) [] -> None {
     }
 }
 
-// `Mut` applies to a union only where it applies to every arm.
-//~ error[struct-mut:not-canbe-mut]
-fn not_every_arm(m: Mut Mixed) [] -> None {}
+//--- a_set_of_mut_arms_is_the_union_declaring_them
+struct A canbe Mut { n: Int }
+struct B canbe Mut { m: Int }
+type MAB = Mut A | Mut B
 
-//--- two_lends_through_union_arms_are_one_place
-struct Circle canbe Mut { r: Int }
-struct Square canbe Mut { side: Int }
-type Shape = Circle | Square
-
-fn two(s: Mut Shape, c: Mut Circle) [] -> None {}
-fn two_sets(s: Mut Shape, t: Mut Shape) [] -> None {}
-
-fn aliases(c: Mut Circle, s: Mut Shape) [] -> None {
-    //~ error[proj-independent:shared]
-    two(c, c)
-    //~ error[proj-independent:shared]
-    two_sets(s, s)
-    if s is Circle {
-        //~ error[proj-independent:shared]
-        two(s, s)
+fn takes(x: Mut A | Mut B) [] -> None {
+    //~ type[MAB]
+    type?(x)
+    if x is A {
+        x.n = 1
     }
 }
 
-//--- a_local_bound_from_a_mut_union_is_read_only
-// A local bound from a `Mut` union shares its fate, as one bound from a `Mut`
-// struct does, whichever way the union is spelled.
-struct A canbe Mut { xs: Mut List<Int> }
-struct B canbe Mut { name: Str }
-struct C canbe Mut { n: Int }
-type Abc = A | B | C
+fn caller(a: Mut A) [] -> None {
+    takes(a)
+}
 
-fn whole(v: Mut Abc) [] -> None {}
-fn spelled(v: Mut A | Mut B | Mut C) [] -> None {}
+//--- a_set_that_adds_or_drops_a_claim_is_not_the_union
+struct A canbe Mut { n: Int }
+struct B canbe Mut { m: Int }
+type MAB = Mut A | Mut B
+type Only = A | B
 
-fn bound(v: Mut (A | B)) [] -> None {
-    let w: Mut Abc = v ::
-    //~ error[fate-derived-readonly:shares-fate]
-    whole(w)
-    let x: Mut Abc = v ::
-    //~ error[fate-derived-readonly:shares-fate]
-    spelled(x)
-    // The place itself is lent again.
-    whole(v ::)
+// Only `Only` declares these arms without `Mut`; `MAB` declares them with it.
+fn plain(x: A | B) [] -> None {
+    //~ type[Only]
+    type?(x)
+}
+
+fn claimed(x: Mut A | Mut B) [] -> None {
+    //~ type[MAB]
+    type?(x)
+}
+
+//--- a_set_of_bare_arms_with_only_a_mut_union_in_scope_is_none
+struct A canbe Mut { n: Int }
+struct B canbe Mut { m: Int }
+type MAB = Mut A | Mut B
+
+//~ error[union-set:none]
+fn plain(x: A | B) [] -> None {}
+
+//--- a_set_of_mut_arms_with_only_a_plain_union_in_scope_is_none
+struct A canbe Mut { n: Int }
+struct B canbe Mut { m: Int }
+type AB = A | B
+
+//~ error[union-set:none]
+fn claimed(x: Mut A | Mut B) [] -> None {}
+
+//--- a_borrow_of_a_whole_union_is_kept
+struct Circle { r: Int }
+struct Square { side: Int }
+type Shape = Circle | Square
+
+fn area(s: Shape in ?root) [] -> Int {
+    return 1
+}
+
+fn reads(s: Shape) [] -> Int {
+    return area(s)
 }
 
 //--- a_claim_inside_an_arm_stays_in_its_payload
@@ -147,18 +155,21 @@ fn make(s: Str) [] -> Text => !s {
     return Plain s
 }
 
-//--- a_written_set_of_mut_arms_held_two_ways_is_ambiguous
-struct A canbe Mut { n: Int }
-struct B canbe Mut { m: Int }
-type AB = A | B
-type MAB = Mut A | Mut B
+//--- a_declared_mut_union_is_re_lent_with_a_double_colon
+struct A canbe Mut { xs: Mut List<Int> }
+struct B canbe Mut { name: Str }
+struct C canbe Mut { n: Int }
+type MAbc = Mut A | Mut B | Mut C
 
-//~ error[union-set:ambiguous]
-fn both(x: Mut A | Mut B) [] -> None {}
+fn whole(v: MAbc) [] -> None {}
+
+fn bound(v: MAbc.A | B) [] -> None {
+    whole(v ::)
+}
 
 //--- a_qualified_arm_is_the_arm_as_its_union_declares_it
-// `U.Tag` names the arm as `U` declares it, its claims included; a claim
-// written outside it applies on top.
+// `U.Tag` names the arm as `U` declares it, its claims included; a claim the
+// declaration does not make on it is no arm of `U`.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { m: Int }
 type AB = A | B
@@ -172,18 +183,9 @@ fn through_mab(x: MAB.A | B) [] -> None {
     }
 }
 
-fn claimed_group(x: Mut (AB.A | B)) [] -> None {
-    //~ type[Mut AB]
-    type?(x)
-}
-
-fn claimed_arms(x: Mut AB.A | Mut B) [] -> None {
-    //~ type[Mut AB]
-    type?(x)
-    claimed_group(x)
-}
-
 fn plain(x: AB.A | B) [] -> None {
+    //~ type[AB]
+    type?(x)
     if x is A {
         //~ error[struct-mut:immutable-field-assign]
         x.n = 1
@@ -192,62 +194,217 @@ fn plain(x: AB.A | B) [] -> None {
 
 type Text = Full NonEmpty Str | Plain Str
 
-fn declared_claims(x: Text.Plain Str | Full Str, y: Text.Plain Str | Text.Full Str) [] -> None {
+fn declared_claims(x: Text.Plain Str | Full NonEmpty Str, y: Text.Plain Str | Text.Full NonEmpty Str) [] -> None {
     //~ type[Text]
     type?(x)
     //~ type[Text]
     type?(y)
 }
 
-//~ error[union-set:double-claim]
-fn twice(x: Mut MAB.A | B) [] -> None {}
+// An arm written with a tag and a payload is the declared one: no claim left off.
+//~ error[union-set:arm-claims]
+fn leaves_off_non_empty(x: Text.Plain Str | Full Str) [] -> None {}
 
-//~ error[union-set:double-claim]
-fn twice_alone(x: Mut MAB.A) [] -> None {}
+// A claim it does not make cannot be put on one.
+//~ error[union-set:arm-claims]
+fn adds_mut(x: AB.A | Mut B) [] -> None {}
 
-//~ error[union-set:double-claim]
-fn twice_on_the_other_arm(x: MAB.A | Mut B) [] -> None {}
-
-//~ error[union-set:double-claim]
-fn twice_on_both(x: Mut MAB.A | Mut B) [] -> None {}
-
-//~ error[union-set:double-claim]
-fn twice_on_the_set(x: Mut (MAB.A | B)) [] -> None {}
-
-//~ error[union-set:double-claim]
-fn twice_on_the_union(x: Mut MAB) [] -> None {}
-
-//~ error[union-set:double-claim]
-fn twice_on_one_grouped_arm(x: Mut (MAB.A)) [] -> None {}
+//~ error[union-set:arm-claims]
+fn adds_mut_to_both(x: Mut AB.A | Mut B) [] -> None {}
 
 //~ error[name-resolve:unknown-type]
 fn not_a_spelling(x: MAB.Mut A | B) [] -> None {}
 
-//--- a_slot_passed_twice_through_any_call_is_not_a_shared_lend
-// A read-only union with a `Mut` arm given to two parameters is accepted, as a
-// struct with a `Mut` field is: no call reports it. Rust cannot lend the place
-// mutably twice and refuses the call at codegen (ROADMAP 0cr).
+//--- a_qualified_tag_alone_is_the_declared_arm
+type Text = Full NonEmpty Str | Plain Str
+type Verdict<T, E> = Good T | Bad E
+
+fn first(t: Text.Full) [] -> Int {
+    //~ type[Text.Full NonEmpty Str]
+    type?(t)
+    return 1
+}
+
+fn written_payload(t: Text.Full NonEmpty Str) [] -> Int {
+    return first(t)
+}
+
+fn make(s: NonEmpty Str) [] -> Text.Full NonEmpty Str => !s {
+    return Full s
+}
+
+// The payload written must be the declared one.
+//~ error[union-set:arm-claims]
+fn other_payload(t: Text.Full Str) [] -> Int { return 1 }
+
+// A generic union's arguments stay open as in any partial set: a parameter has no
+// value to fill them from.
+//~ error[union-set:cannot-infer]
+fn open(t: Verdict.Good) [] -> Int { return 1 }
+
+// A tag with no union to qualify it is still a tag over no payload.
+//~ error[union-tag-apply:payload-missing]
+fn bare(t: Full) [] -> Int { return 1 }
+
+//--- one_arm_of_a_declared_mut_union_is_its_payload
+struct A canbe Mut { n: Int }
+struct B canbe Mut { m: Int }
+type MAB = Mut A | Mut B
+
+fn one(x: MAB.A) [] -> None {
+    x.n = 1
+}
+
+//--- no_owned_value_is_passed_twice_to_one_call
+// The parameters of a call are independent: a union with a `Mut` arm or a struct
+// with a `Mut` field given to two of them could be written through one and read
+// through the other, and Rust cannot lend the place mutably twice.
 struct A canbe Mut { xs: Mut List<Int> }
 struct Busy {}
 type Slot = Got Mut A | Wait Busy
 type Taken = Mut A | Busy
+struct T { f: Mut List<Int> }
+struct P { n: Int }
 
 fn two(a: Slot, b: Slot) [] -> None {}
 fn two_taken(a: Taken, b: Taken) [] -> None {}
+fn both(a: T, b: T) [] -> None {}
+fn plain(a: P, b: P) [] -> None {}
+fn generic<X>(a: X, b: X) [] -> None {}
 
 effect Pair {
-    fn both(a: Slot, b: Slot) -> None => a, b
+    fn both_slots(a: Slot, b: Slot) -> None => a, b
+}
+
+fn direct(s: Slot, k: Taken, t: T, p: P) [] -> None {
+    //~ error[proj-independent:shared]
+    two(s, s)
+    //~ error[proj-independent:shared]
+    two_taken(k, k)
+    //~ error[proj-independent:shared]
+    both(t, t)
+    // A bare type variable is read-only, another value, a copy, and a value with
+    // nothing to write are fine.
+    generic(t, t)
+    both(t, copy(t))
+    plain(p, p)
 }
 
 fn through_value(f: (a: Slot, b: Slot) -> None, s: Slot) [] -> None {
+    //~ error[proj-independent:shared]
     f(s, s)
 }
 
 fn through_effect(s: Slot) [Pair] -> None {
-    both(s, s)
+    //~ error[proj-independent:shared]
+    both_slots(s, s)
 }
 
-fn direct(s: Slot, t: Taken) [] -> None {
-    two(s, s)
-    two_taken(t, t)
+fn through_a_field(t: T) [] -> None {
+    //~ error[proj-independent:shared]
+    both(t, t)
+}
+
+fn through_an_arm(s: Slot) [] -> None {
+    if s is Got {
+        //~ error[proj-independent:shared]
+        two(s, s)
+    }
+}
+
+//--- overlapping_places_and_re_lends_are_one_value
+struct A canbe Mut { xs: Mut List<Int> }
+struct Busy {}
+type Slot = Got Mut A | Wait Busy
+struct Inner canbe Mut { ys: List<Int> }
+struct T { m: Mut Inner, count: Int }
+
+fn deep_first(ys: List<Int>, t: T) [] -> Int { return size(ys) }
+fn deep_last(t: T, ys: List<Int>) [] -> Int { return size(ys) }
+fn scalar(t: T, n: Int) [] -> Int { return n }
+fn two(a: Slot, b: Slot) [] -> None {}
+
+fn places(t: T, s: Slot) [] -> Int {
+    //~ error[proj-independent:shared]
+    let a = deep_first(t.m.ys, t)
+    //~ error[proj-independent:shared]
+    let b = deep_last(t, t.m.ys)
+    // A copied scalar read off the value is no lend of it.
+    let c = scalar(t, t.count)
+    //~ error[proj-independent:shared]
+    two(s, s ::)
+    return a + b + c
+}
+
+//--- a_callback_may_write_a_generic_value_passed_twice
+struct A canbe Mut { xs: Mut List<Int> }
+struct Busy {}
+type Slot = Got Mut A | Wait Busy
+
+fn bump(s: Slot) [] -> None {
+    if s is Got a {
+        add(a.xs, 1)
+    }
+}
+
+fn apply2<X>(a: X, b: X, f: (x: X) -> None) [] -> None {
+    f(a)
+}
+
+fn read2<X>(a: X, b: X) [] -> None {}
+fn implicit2<X>(a: X, b: X, ?f: (x: X) -> None) [] -> None {}
+
+fn through(s: Slot) [] -> None {
+    //~ error[proj-independent:shared]
+    apply2(s, s, bump)
+    // No callback takes the variable: nothing to write through it. An implicit one is the
+    // type's own reading function.
+    read2(s, s)
+    implicit2(s, s, f = bump)
+}
+
+//--- mut_on_a_type_variable_bound_to_a_union_is_dropped
+struct Circle canbe Mut { r: Int }
+struct Square canbe Mut { side: Int }
+type Shape = Circle | Square
+struct Box<X> { v: Mut X }
+
+fn holds(b: Box<Shape>) [] -> None {
+    if b.v is Circle {
+        //~ error[struct-mut:immutable-field-assign]
+        b.v.r = 9
+    }
+}
+
+//--- a_declared_mut_arm_over_a_variable_keeps_its_mut
+type Cell<X> = Full Mut X | Empty
+
+// Reported for the set and for its qualified tag read alone.
+//~ error[union-set:arm-claims]
+//~ error[union-set:arm-claims]
+fn leaves_off(c: Cell.Full List<Int> | Empty) [] -> None {}
+
+//--- the_rule_is_decided_by_type_not_by_what_the_callee_does
+// A callee that only reads is refused the same value twice when its parameters
+// hold a `Mut`: the parameters are presumed independent, and a callee's body is
+// no part of its signature.
+struct T { f: Mut List<Int> }
+
+fn reads(a: T, b: T) [] -> Int {
+    return size(a.f) + size(b.f)
+}
+
+fn compare(a: T, b: T) [] -> Bool {
+    return true
+}
+
+fn go(t: T) [] -> Int {
+    //~ error[proj-independent:shared]
+    let n = reads(t, t)
+    //~ error[proj-independent:shared]
+    let same = compare(t, t)
+    if same {
+        return n
+    }
+    return 0
 }

@@ -80,8 +80,8 @@ fn main() [use] {
 //--- unions_of_borrows
 // [proj-opt-slot] [rs-opt-borrow] Unions of borrows: a `Mut A in _ | B`
 // value, an owned union and an optional `get` all reach kept `A | B` and
-// `(A | B)?` parameters, which bind, narrow and pass the union on; a `Mut A
-// | Mut B` parameter is mutated through its arm; `copy` of a borrowed union
+// `(A | B)?` parameters, which bind, narrow and pass the union on; a `MAB`
+// (declared with `Mut` arms) parameter is mutated through its arm; `copy` of a borrowed union
 // is an owned one.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
@@ -113,13 +113,20 @@ fn maybe(x: (A | B)?) -> Str => x {
 }
 
 //~ emits: x: crate::unions::Union2<&mut crate::A, &mut crate::B>
-fn bump(x: Mut A | Mut B) -> None => x: None {
+fn bump(x: MAB) -> None => x: None {
     if x is A {
         x.n = x.n + 1
     }
     if x is B {
         x.s = "${x.s}+"
     }
+}
+
+fn describe_mab(x: MAB) -> Str => x {
+    if x is A {
+        return "a${x.n}"
+    }
+    return "b"
 }
 
 fn pick(flag: Bool, xs: List<Mut A>, b: B) -> Str => xs, b {
@@ -134,19 +141,20 @@ fn main() [use] {
     println("${pick(true, xs, b)} ${pick(false, xs, b)}")
     let own: A | B = A { n: 7 }
     println("${describe(own)} ${relay(own)} ${maybe(own ::)} ${maybe(None)} ${maybe(get(xs, 0))} ${maybe(get(xs, 3))}")
-    let m: Mut A | Mut B = Mut B { s: "q" }
+    let m: MAB = Mut B { s: "q" }
     bump(m)
     bump(m)
     let h = get(xs, 0) ?: unreachable!()
-    let w: Mut A | Mut B = Mut A { n: 0 }
+    let w: MAB = Mut A { n: 0 }
     bump(w)
-    println("${describe(m)} ${describe(w)} ${(get(xs, 0) ?: unreachable!()).n}")
+    println("${describe_mab(m)} ${describe_mab(w)} ${(get(xs, 0) ?: unreachable!()).n}")
     let c = copy(if true { get(xs, 0) ?: unreachable!() } else { b })
     println(describe(c))
     let _ = h
 }
 
 type AOrB = A | B
+type MAB = Mut A | Mut B
 
 //--- mut_optional_slots
 // [proj-opt-slot] [rs-opt-borrow] A `Mut T?` parameter takes an optional

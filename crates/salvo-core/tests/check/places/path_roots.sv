@@ -143,9 +143,9 @@ fn two(a: Team, b: Team, l: Bool) -> (Player in (a.members | b.bench))? => a, b 
     return if l { get(a.members, 0) } else { get(b.bench, 0) }
 }
 
-fn two_args(t: Mut Team, other: Mut List<Mut Player>) -> None {
-    let r = two(t, t, false) ?: return
-    t.bench = other
+fn two_args(t: Mut Team, u: Mut Team, other: Mut List<Mut Player>) -> None {
+    let r = two(t, u, false) ?: return
+    u.bench = other
     //~ error[fate-poison:shared-root]
     let _h = r.hp
 }

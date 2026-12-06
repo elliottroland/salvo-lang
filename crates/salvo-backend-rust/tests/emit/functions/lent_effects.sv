@@ -128,15 +128,15 @@ fn main() [use] -> None {
 //--- a_writable_union_of_lent_arms_is_reborrowed_each_time
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
-type Either<T, S> = Left T | Right S
+type Either<T, S> = Left Mut T | Right Mut S
 
 effect Grow<T, S> {
-    fn grow(x: Mut Either<T, S>) -> None => x: Mut
+    fn grow(x: Either<T, S>) -> None => x: Mut
 }
 
 handler Grower for Grow<A, B> {
     //~ emits: let mut x = x;
-    fn grow(x: Mut Either<A, B>) -> None {
+    fn grow(x: Either<A, B>) -> None {
         when x {
             is Left { x.n += 1 }
             is Right { x.s = "${x.s}!" }
@@ -145,7 +145,7 @@ handler Grower for Grow<A, B> {
 }
 
 //~ emits 2: grow(match &mut x { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U1(<T as crate::lent::LentMut>::reborrow(__v_)), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U2(<S as crate::lent::LentMut>::reborrow(__v_)) });
-fn grow_twice<T, S>(x: Mut Either<T, S>) [Grow<T, S>] -> None {
+fn grow_twice<T, S>(x: Either<T, S>) [Grow<T, S>] -> None {
     grow<T, S>(x)
     grow<T, S>(x)
 }
@@ -153,7 +153,7 @@ fn grow_twice<T, S>(x: Mut Either<T, S>) [Grow<T, S>] -> None {
 fn main() [use] -> None {
     use StdConsole()
     use Grower()
-    let w: Mut Either<A, B> = Left(Mut A { n: 1 })
+    let w: Either<A, B> = Left(Mut A { n: 1 })
     grow_twice<A, B>(w)
     when w {
         is Left { println("${w.n}") }

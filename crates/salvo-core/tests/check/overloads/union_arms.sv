@@ -198,10 +198,11 @@ fn refused(u: A | B, v: C | D, w: A | C, o: Int?) [] -> None {
 
 struct M1 canbe Mut { x: Int }
 struct M2 canbe Mut { x: Int }
+type M12 = Mut M1 | Mut M2
 
 // An assignment writes a place, so it is not dispatched: a field of a union
 // is no place.
-fn not_a_place(u: Mut M1 | Mut M2) [] -> None {
+fn not_a_place(u: M12) [] -> None {
     //~ error[struct-field-resolve:not-a-struct]
     u.x = 1
     //~ error[struct-field-resolve:not-a-struct]
@@ -212,6 +213,7 @@ fn not_a_place(u: Mut M1 | Mut M2) [] -> None {
 
 struct O1 canbe Mut { items: List<Int> }
 struct O2 canbe Mut { items: List<Int> }
+type O12 = Mut O1 | Mut O2
 
 fn grow(xs: Mut List<Int>) [] -> None {
     xs.add(1)
@@ -219,7 +221,7 @@ fn grow(xs: Mut List<Int>) [] -> None {
 
 // An owned field read off each arm is no `Mut` handle, as it is not off one
 // struct: nothing is mutated through it.
-fn owned_fields(u: Mut O1 | Mut O2, one: Mut O1) [] -> None {
+fn owned_fields(u: O12, one: Mut O1) [] -> None {
     //~ error[struct-field-resolve:not-a-struct]
     grow(u.items)
     //~ error[call-resolve:no-overload]

@@ -223,8 +223,9 @@ impl<'a, 'p> Modes<'a, 'p> {
     }
 
     /// [`kept_mode`], and lent mutably too when the type names a union an arm of which is
-    /// `Mut` (`type Slot = Got Mut A | Busy Int`): a write through that arm lands in the
-    /// caller's value, as it does through a written `Mut A | Str` [union-claim].
+    /// declared `Mut` (`type Slot = Got Mut A | Busy Int`): a write through that arm lands in
+    /// the caller's value. Only the declared arms say so: `Mut` never applies to a union
+    /// itself [union-claim].
     fn kept_mode(&self, ty: &Type) -> PassMode {
         if self.names_mut_arm_union(ty, 0) {
             return PassMode::LentMut;

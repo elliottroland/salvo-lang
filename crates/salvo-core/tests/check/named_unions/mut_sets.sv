@@ -1,5 +1,4 @@
-// [union-claim] A set of `Mut` arms is a `Mut` on the subset of their union
-// (`Mut A | Mut B` is `Mut (AnyABC.A | B)`): it keeps its `Mut`, so a write
+// [union-claim] A subset of a union declared with `Mut` arms keeps them: a write
 // through the narrowed arm reaches the caller's value.
 
 //--- a_mut_set_keeps_its_mut
@@ -12,9 +11,9 @@ struct B canbe Mut {
 struct C canbe Mut {
     n: Int
 }
-type AnyABC = A | B | C
+type MAnyABC = Mut A | Mut B | Mut C
 
-fn grow(v: Mut A | Mut B) -> None {
+fn grow(v: MAnyABC.A | B) -> None {
     when v {
         is A { add(v.xs, 9) }
         is B { }

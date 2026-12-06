@@ -120,12 +120,13 @@ fn main() [use] -> None {
 
 //--- bounds_reach_through_fields_and_a_kept_closure_owns_lent_arms
 // A struct reached twice through fields bounds both variables; a fn naming
-// a `Mut`-lending struct bounds its variable `LentMut`; `Mut A | Mut B` in
+// a `Mut`-lending struct bounds its variable `LentMut`; a union declared with `Mut` arms in
 // a fn type is a union of `&mut` borrows; a kept closure's capture of a
 // union of lent arms is its own, owned arm by arm.
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
 type Either<T, S> = Left T | Right S
+type MAB = Mut A | Mut B
 
 struct Weigher<T> { weigh: (x: T) -> Int }
 
@@ -135,9 +136,9 @@ struct Outer<T, U> { a: Weigher<T>, b: Weigher<U> }
 struct Toucher<T> { touch: (x: Mut T) -> None }
 
 //~ emits: pub fix: std::sync::Arc<dyn Fn(crate::unions::Union2<&mut crate::A, &mut crate::B>) + Send + Sync>,
-struct Fixer { fix: (v: Mut A | Mut B) -> None }
+struct Fixer { fix: (v: MAB) -> None }
 
-fn fix(v: Mut A | Mut B) -> None {
+fn fix(v: MAB) -> None {
     when v {
         is A { v.n = v.n + 100 }
         is B { v.s = "fixed" }
@@ -166,7 +167,7 @@ fn stash2<T, S>(x: Either<T, S>, ?w: (v: Either<T, S>) -> Int) -> () -> Int => x
 fn main() [use] -> None {
     use StdConsole()
     let f = Fixer { fix: fix }
-    let u: Mut A | Mut B = Mut B { s: "x" }
+    let u: MAB = Mut B { s: "x" }
     f.fix(u)
     let a: Either<A, B> = Left(A { n: 9 })
     let k = stash2<A, B>(a, w = wab)

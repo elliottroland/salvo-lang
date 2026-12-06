@@ -1,7 +1,7 @@
 // [union-widen] A subset widens into a wider subset of its ceiling by
-// itself, by value. A place does not: a union of `Mut` arms widens only by
-// re-lending it with `::`, and what is written through a `Mut` container of a
-// subset is invariant, so it does not widen at all.
+// itself, by value. A place does not: a subset of a union declared with `Mut`
+// arms widens only by re-lending it with `::`, and what is written through a
+// `Mut` container of a subset is invariant, so it does not widen at all.
 
 //--- a_subset_widens_by_value
 struct A { n: Int }
@@ -21,11 +21,11 @@ fn by_value(u: A | B) [] -> Int {
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
 struct C canbe Mut { b: Bool }
-type AnyABC = A | B | C
+type MAnyABC = Mut A | Mut B | Mut C
 
-fn grow(v: Mut A | Mut B | Mut C) [] -> None {}
+fn grow(v: MAnyABC) [] -> None {}
 
-fn lends(v: Mut A | Mut B) [] -> None {
+fn lends(v: MAnyABC.A | B) [] -> None {
     //~ error[type-widen:explicit]
     grow(v)
     grow(v ::)

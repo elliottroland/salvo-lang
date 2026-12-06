@@ -68,23 +68,24 @@ struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
 type AnyABC = A | B | C
+type MAbc = Mut A | Mut B | Mut C
 
-fn grow(v: Mut A | Mut B) -> None {
+fn grow(v: MAbc.A | B) -> None {
     when v {
         is A { add(v.xs, 9) }
         is B { }
     }
 }
 
-fn wide_mut(u: Mut A | Mut B | Mut C) -> None {
-    if u is Mut A | Mut B {
+fn wide_mut(u: MAbc) -> None {
+    if u is A | B {
         grow(u)
     }
 }
 
 fn main() [use] -> None {
     use StdConsole()
-    let u: Mut A | Mut B | Mut C = Mut A { xs: Mut List(1) }
+    let u: MAbc = Mut A { xs: Mut List(1) }
     wide_mut(u)
     if u is A {
         println(size(u.xs))

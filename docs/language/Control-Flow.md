@@ -256,7 +256,7 @@ a borrow of whichever arm it holds, so `(A | B) in _` is usable as `(A in _) |
 (B in _)`.
 
 Only a read-only borrow reads through to the arms this way. A writable
-projection of a union (what `get` gives over a `List<Mut A | Mut B>`) cannot
+projection of a union (what `get` gives over a list of a union declared with `Mut` arms) cannot
 be matched arm by arm yet. Any other qualifier on a union is a claim *about* the union,
 and `when` refuses it: for `Ok (A | B)`, drop the claim first (`v ::= -Ok`)
 and match the `A | B` it leaves.
