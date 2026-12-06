@@ -62,3 +62,5 @@ fn arms(m: Int | Str | Bool) -> Int {
 fn keep(b: Bool) -> Bool {
     return b
 }
+
+type AnyIntStrBool = Int | Str | Bool

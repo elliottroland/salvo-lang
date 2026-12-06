@@ -166,7 +166,9 @@ fn a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to() {
 fn a_union_operand_nothing_takes_whole_asks_for_narrowing() {
     let src = "struct A { x: Int }\nstruct B { x: Int }\nstruct C { x: Int }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Int {\n    return b.x\n}\n\n\
                fn wider(v: A | B | C) [] -> Int {\n    return 0\n}\n\n\
-               fn probe(l: Int | Long, u: A | B, o: A | B | None) [] -> None {\n    let _a = l + 1\n    let _b = u.x\n    let _c = o ?> f(_)\n    let _d = o?.wider()\n}\n";
+               fn probe(l: Int | Long, u: A | B, o: A | B | None) [] -> None {\n    let _a = l + 1\n    let _b = u.x\n    let _c = o ?> f(_)\n    let _d = o?.wider()\n}\n
+type AnyABC = A | B | C
+";
     let out = salvo_testkit::front::check_main(src);
     let messages = out.error_messages();
     assert_eq!(messages.len(), 4, "{messages:#?}");

@@ -8,3 +8,5 @@ fn f(t1: Json | Str, t2: Json | Str) -> Bool {
         false
     })
 }
+
+type JsonOrStr = Json | Str

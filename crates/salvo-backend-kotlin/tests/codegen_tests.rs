@@ -979,6 +979,8 @@ fn main() [use] -> None {
     nested(ok(3))
     nested(err("bad"))
 }
+
+type StrOrInt = Str | Int
 "#;
 
 /// [kt-when-cond] Kotlin has the same construct, so the source shape

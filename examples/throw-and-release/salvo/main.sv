@@ -196,3 +196,5 @@ fn main() [use] {
         }
     }
 }
+
+type StrOrInt = Str | Int

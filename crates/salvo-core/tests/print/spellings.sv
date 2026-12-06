@@ -82,3 +82,6 @@ fn constants(t: (Int, Str), p: Point) -> Str {
     let c: Str in const = "c"
     return s
 }
+
+type IntOrStr = Int | Str
+type AOrB = A | B

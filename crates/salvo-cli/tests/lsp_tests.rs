@@ -1065,6 +1065,8 @@ fn narrow(value: Int | Str) -> Str => !value {
     }
     return \"other\"
 }
+
+type IntOrStr = Int | Str
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
     let mut lsp = start(&root);
@@ -4319,7 +4321,9 @@ fn references_count_a_per_arm_link_once() {
     std::fs::create_dir_all(&root).unwrap();
     let mut lsp = start(&root);
     let uri = format!("file://{}", root.join("main.sv").display());
-    let text = "struct A { x: Int }\nstruct B { x: Int }\nstruct K { v: Int }\n\nfn f(v: A | B, k: K) -> Int {\n    return k.v\n}\n\nfn g(ab: A | B | None) -> Int? {\n    return ab?.f(K { v: 1 })\n}\n";
+    let text = "struct A { x: Int }\nstruct B { x: Int }\nstruct K { v: Int }\n\nfn f(v: A | B, k: K) -> Int {\n    return k.v\n}\n\nfn g(ab: A | B | None) -> Int? {\n    return ab?.f(K { v: 1 })\n}\n
+type AOrB = A | B
+";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
     send(
@@ -5650,6 +5654,8 @@ fn pad(s: Str, n: Long) -> Str { return \"str\" }
 fn padded(u: Int | Str) -> Str {
     return pad(u, 40) over Int | Str
 }
+
+type IntOrStr = Int | Str
 ";
     std::fs::write(root.join("main.sv"), source).unwrap();
     let mut lsp = start(&root);
@@ -5737,6 +5743,8 @@ fn same(a: Str, b: Str) [] -> Bool { return a == b }
 fn same(a: Str, b: Num) [] -> Bool { return false }
 fn key_eq(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over More else { false } }
 fn plain(a: Num | Str, b: Num | Str) [] -> Bool { return same(a, b) over Key else { false } }
+
+type NumOrStr = Num | Str
 ";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.iter().all(|d| d["severity"] != json!(1)), "{diags:?}");
@@ -5783,6 +5791,8 @@ fn apply<T, R>(x: T, g: (v: T) -> R) -> R { return g(x) }
 fn padded(u: Int | Str) -> Str {
     return apply(u, pad over Int | Str)
 }
+
+type IntOrStr = Int | Str
 ";
     let diags = set_text(&mut lsp, &uri, 1, text);
     assert!(diags.is_empty(), "{diags:?}");

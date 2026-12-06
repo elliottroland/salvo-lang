@@ -185,3 +185,6 @@ fn main() [use] -> None {
     let tool: Tool = args_or_exit(args())
     println("argv: ${describe(tool)}")
 }
+
+type ServeOrFetch = Serve | Fetch
+type AnyFromUrlFromFileFromStdin = FromUrl | FromFile | FromStdin

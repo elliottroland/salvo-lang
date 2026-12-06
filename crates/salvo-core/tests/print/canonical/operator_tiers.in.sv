@@ -83,3 +83,5 @@ fn f(a: Int, b: Int, ok: Bool, done: Bool, m: Int? | Str, xs: List<Int>) -> Int 
     } ||
         ok
 }
+
+type OptionOrStr = Int? | Str

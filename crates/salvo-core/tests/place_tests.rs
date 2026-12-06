@@ -212,7 +212,9 @@ fn a_join_keeps_the_declared_arm_order() {
                let g = x\n    \
                if g !is Bool {\n        return\n    }\n    \
                let k = 0\n    \
-               do {\n        type?(g)\n        g = step(k)\n        k++\n    } while g is Int\n}\n\nfn main() {}\n";
+               do {\n        type?(g)\n        g = step(k)\n        k++\n    } while g is Int\n}\n\nfn main() {}\n
+type AnyIntStrBool = Int | Str | Bool
+";
     let out = salvo_testkit::front::check_main(src);
     let user = out.program.files.iter().position(|f| !f.is_std).expect("main.sv");
     let shown: Vec<&str> = out.diagnostics().filter(|d| d.file == user).map(|d| d.message.as_str()).collect();

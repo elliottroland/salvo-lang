@@ -141,3 +141,5 @@ fn alias_is_a_name() -> Int {
     let alias = 1
     return alias
 }
+
+type StrOrInt = Str | Int

@@ -92,6 +92,8 @@ fn f(a: Int | Str, b: Int | Str, s: S) -> Int {
         over (Int, Int)
            | (*, *))
 }
+
+type IntOrStr = Int | Str
 ";
 
 /// [cli-fmt] Every CLI scenario of `salvo fmt`, each in its own directory of

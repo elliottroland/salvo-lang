@@ -179,3 +179,5 @@ fn main@main() -> None {
     }
   }
 }
+
+union StrOrInt = Str | Int

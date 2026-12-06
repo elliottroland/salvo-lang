@@ -25,3 +25,5 @@ fn bound(v: Str in xs | Str) -> Int {
     }
     return 0
 }
+
+type AOrB = A | B

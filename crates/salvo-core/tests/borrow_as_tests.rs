@@ -31,6 +31,8 @@ fn main() [use] -> None {
     let v = if n > 0 { get(xs, 0) ?: unreachable!() } else { b }
     let m = either(v)
 }
+
+type AOrB = A | B
 "#;
 
 fn dump(src: &str) -> String {

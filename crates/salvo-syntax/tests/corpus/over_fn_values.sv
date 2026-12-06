@@ -15,3 +15,6 @@ fn callees(u: Int | Str) -> Int {
     let b = apply(u, shut@Pipe over Int | Str)
     return apply(u, Geo.area over Key)
 }
+
+type JsonOrStr = Json | Str
+type IntOrStr = Int | Str

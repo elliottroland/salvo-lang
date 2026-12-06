@@ -12,3 +12,6 @@ fn calls(u: Json | Str, n: Int | Str, s: Shape) -> None {
     let g = Geo.area(s) over *
     let h = pad(n, 2) over Int | Str
 }
+
+type JsonOrStr = Json | Str
+type IntOrStr = Int | Str

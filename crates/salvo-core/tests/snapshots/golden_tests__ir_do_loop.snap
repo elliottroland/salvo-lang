@@ -34,3 +34,5 @@ fn walk@main(lent x: Int | Str) -> Int {
   }
   return !read total
 }
+
+union IntOrStr = Int | Str

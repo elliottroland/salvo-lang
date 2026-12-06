@@ -183,7 +183,9 @@ export fn narrowed_in_an_arm(t: Tok | Str) -> None => !t {\n\
     if t is Tok k {\n\
         drop_tok(k)\n\
     }\n\
-}\n";
+}\n
+type TokOrStr = Tok | Str
+";
     let (errors, leaks) = errors_and_leaks_of(src);
     assert!(errors.is_empty(), "the checker refused a binding that takes ownership: {errors:?}");
     assert!(leaks.is_empty(), "the IR reported a leak: {leaks:?}");

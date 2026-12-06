@@ -121,6 +121,8 @@ fn text(s: Str) [] -> Str {{ return \"s\" }}
 fn apply<T, R>(x: T, g: (v: T) -> R) [] -> R {{ return g(x) }}
 fn shown(u: Json | Str) [] -> Str {{ return apply(u, show over Json | Str) }}
 fn some(u: Int | Str, ?text: (x: Str) -> Str) [] -> Str {{ return apply(u, text over Int | Str) }}
+
+type IntOrStr = Int | Str
 "
     );
     let out = salvo_testkit::front::check_main(&src);

@@ -149,6 +149,10 @@ fn main@main() -> None {
   call println(Str)@std.core.console(read __handle~2, concat("argv: ", call describe@main(read tool)))
 }
 
+union ServeOrFetch = Serve@main | Fetch@main
+
+union AnyFromUrlFromFileFromStdin = FromUrl@main | FromFile@main | FromStdin@main
+
 fn arg_spec()@main() -> Spec<Tool@main> {
   bind#1 let opts: Mut List<OptSpec> = call Mut_List()@std.core.list<OptSpec>()
   bind#2 let args: Mut List<ArgSpec> = call Mut_List()@std.core.list<ArgSpec>()

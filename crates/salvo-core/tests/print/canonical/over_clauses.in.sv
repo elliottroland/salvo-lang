@@ -27,3 +27,5 @@ fn argument(a: Json | Str) -> Str {
 fn grouped(a: Json | Str, p: (Int, Int) | Str) -> Int {
     return f(a, p) over (Str | None, *) | (Json | Str) | ((Int, Int)) else { 0 }
 }
+
+type JsonOrStr = Json | Str

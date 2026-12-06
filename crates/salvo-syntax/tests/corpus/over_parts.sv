@@ -9,3 +9,5 @@ over All = Key | Cross | ((Int, Int)) | (Str | None)
 
 fn key_hash(k: Json | Str) -> Long { return hash(k) over Key }
 fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key | (Str, Json) else { false } }
+
+type JsonOrStr = Json | Str

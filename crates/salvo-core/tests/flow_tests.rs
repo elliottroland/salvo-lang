@@ -148,7 +148,9 @@ const CASES: &[(&str, &str)] = &[
     ("both_arms", "fn f(c: Bool) [] -> Int {\n    let s = mk()\n    if c {\n        eat(s)\n    } else {\n        eat(s)\n    }\n    return look(s)\n}\n"),
     // An arm that leaves takes its move with it.
     ("arm_exits", "fn f(c: Bool) [] -> Int {\n    let s = mk()\n    if c {\n        eat(s)\n        return 0\n    }\n    return look(s)\n}\n"),
-    ("when_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    when v {\n        is Int {\n            eat(s)\n        }\n        is Bool {\n        }\n    }\n    return look(s)\n}\n"),
+    ("when_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    when v {\n        is Int {\n            eat(s)\n        }\n        is Bool {\n        }\n    }\n    return look(s)\n}\n
+type IntOrBool = Int | Bool
+"),
     // A move in a loop: the next iteration's move is a use, and so is the
     // read after the loop.
     ("loop_then_after", "fn f(c: Bool) [] -> Int {\n    let s = mk()\n    while c {\n        eat(s)\n    }\n    return look(s)\n}\n"),
@@ -169,8 +171,12 @@ const CASES: &[(&str, &str)] = &[
     // A narrowed union's move is judged by the value's own type
     // [copy-scalar-free]: narrowed to `Int`, it is a copy (ROADMAP 0o,
     // over-strict until R8 piece 5).
-    ("narrowed_scalar", "fn f(v: Int | Bool) [] -> None => !v {\n    if v is Int {\n        take(v)\n    }\n    take(v)\n}\n"),
-    ("narrowed_scalar_twice", "fn f(v: Int | Bool) [] -> Int => !v {\n    if v is Int {\n        take(v)\n        take(v)\n        return v\n    }\n    return 0\n}\n"),
+    ("narrowed_scalar", "fn f(v: Int | Bool) [] -> None => !v {\n    if v is Int {\n        take(v)\n    }\n    take(v)\n}\n
+type IntOrBool = Int | Bool
+"),
+    ("narrowed_scalar_twice", "fn f(v: Int | Bool) [] -> Int => !v {\n    if v is Int {\n        take(v)\n        take(v)\n        return v\n    }\n    return 0\n}\n
+type IntOrBool = Int | Bool
+"),
     ("narrowed_consume", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str {\n        eat(v)\n    }\n    if v is Str {\n        return look(v)\n    }\n    return 0\n}\n"),
     ("narrowed_after_guard", "fn f(v: Str?) [] -> Int => !v {\n    if v is None {\n        return 0\n    }\n    eat(v)\n    return look(v)\n}\n"),
     // A narrowing that persists from a guard is the variable's: a move
@@ -201,11 +207,15 @@ const CASES: &[(&str, &str)] = &[
     ("assign_then_consume_in_loop", "fn f(c: Bool) [] -> Int {\n    let s = mk()\n    while c {\n        s = mk()\n        eat(s)\n    }\n    return look(s)\n}\n"),
     // A `when` arm that assigns and leaves revives nothing after it: the
     // `Bool` path reaches the read with `s` moved (accepted until piece 5).
-    ("when_assign_in_leaving_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    eat(s)\n    when v {\n        is Int {\n            s = mk()\n            return look(s)\n        }\n        is Bool {\n        }\n    }\n    return look(s)\n}\n"),
+    ("when_assign_in_leaving_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    eat(s)\n    when v {\n        is Int {\n            s = mk()\n            return look(s)\n        }\n        is Bool {\n        }\n    }\n    return look(s)\n}\n
+type IntOrBool = Int | Bool
+"),
     // Near misses: every falling-through arm assigns; a `continue` after
     // the assignment; a top-level `break s` (refused until piece 5: the
     // body's end was taken as a back edge).
-    ("when_assign_every_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    eat(s)\n    when v {\n        is Int {\n            s = mk()\n        }\n        is Bool {\n            s = mk()\n        }\n    }\n    return look(s)\n}\n"),
+    ("when_assign_every_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    eat(s)\n    when v {\n        is Int {\n            s = mk()\n        }\n        is Bool {\n            s = mk()\n        }\n    }\n    return look(s)\n}\n
+type IntOrBool = Int | Bool
+"),
     ("continue_after_assign", "fn f(c: Bool, d: Bool) [] -> Int {\n    let s = mk()\n    let n = 0\n    while c {\n        n = n + look(s)\n        if d {\n            eat(s)\n            s = mk()\n            continue\n        }\n    }\n    return n + look(s)\n}\n"),
     ("break_top_level", "fn f(c: Bool) [] -> Int {\n    let s = mk()\n    let r = while c {\n        break s\n    }\n    return 0\n}\n"),
     // A loop that only `return`s never falls through.
@@ -276,7 +286,9 @@ const CASES: &[(&str, &str)] = &[
     // Branches and loops: moved on any path is moved.
     ("part_in_arm", "fn f(c: Bool) [] -> Int {\n    let p = newrec()\n    if c {\n        eatl(p.tags)\n    }\n    return peek(p.tags)\n}\n"),
     ("part_arm_exits", "fn f(c: Bool) [] -> Int {\n    let p = newrec()\n    if c {\n        eatl(p.tags)\n        return 0\n    }\n    return peek(p)\n}\n"),
-    ("part_when_arm", "fn f(v: Int | Bool) [] -> Int {\n    let p = newrec()\n    when v {\n        is Int {\n            eatl(p.tags)\n        }\n        is Bool {\n        }\n    }\n    return peek(p)\n}\n"),
+    ("part_when_arm", "fn f(v: Int | Bool) [] -> Int {\n    let p = newrec()\n    when v {\n        is Int {\n            eatl(p.tags)\n        }\n        is Bool {\n        }\n    }\n    return peek(p)\n}\n
+type IntOrBool = Int | Bool
+"),
     ("part_arm_reassigns", "fn f(c: Bool) [] -> Int {\n    let p = newrec()\n    eatl(p.tags)\n    if c {\n        p = newrec()\n    }\n    return peek(p)\n}\n"),
     ("part_in_loop", "fn f(c: Bool) [] -> Int {\n    let p = newrec()\n    while c {\n        eatl(p.tags)\n    }\n    return peek(p.tags)\n}\n"),
     ("part_loop_reassign", "fn f(c: Bool) [] -> Int {\n    let p = Mut Rec { name: mk(), tags: Mut List<Str>() }\n    while c {\n        eatl(p.tags)\n        p.tags = Mut List<Str>()\n    }\n    return peek(p)\n}\n"),
@@ -319,7 +331,9 @@ const CASES: &[(&str, &str)] = &[
     // Branches and loops.
     ("poison_in_arm", "fn f(c: Bool) [] -> Int {\n    let s = mk()\n    let t = s\n    if c {\n        eat(s)\n    }\n    return look(t)\n}\n"),
     ("poison_arm_exits", "fn f(c: Bool) [] -> Int {\n    let s = mk()\n    let t = s\n    if c {\n        eat(s)\n        return 0\n    }\n    return look(t)\n}\n"),
-    ("poison_when_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    let t = s\n    when v {\n        is Int {\n            s = mk()\n        }\n        is Bool {\n        }\n    }\n    return look(t)\n}\n"),
+    ("poison_when_arm", "fn f(v: Int | Bool) [] -> Int {\n    let s = mk()\n    let t = s\n    when v {\n        is Int {\n            s = mk()\n        }\n        is Bool {\n        }\n    }\n    return look(t)\n}\n
+type IntOrBool = Int | Bool
+"),
     // An arm that links `t` and then mutates its root: the poison reaches
     // the join (until R8 piece 5 the arm's assignment revived `t` after
     // it, and the backends disagreed: 0 on Rust, 1 on Kotlin).
@@ -377,7 +391,9 @@ const CASES: &[(&str, &str)] = &[
     // mutation — and its move is then not made (no second error); an owned
     // root's `is` binding takes ownership.
     ("s1_kept_param", "fn f(v: Str) [] -> Str => v {\n    let w = v\n    return w\n}\n"),
-    ("s1_is_binding_kept", "fn f(v: Str | Int) [] -> Str => v {\n    if v is Str s {\n        return s\n    }\n    return mk()\n}\n"),
+    ("s1_is_binding_kept", "fn f(v: Str | Int) [] -> Str => v {\n    if v is Str s {\n        return s\n    }\n    return mk()\n}\n
+type StrOrInt = Str | Int
+"),
     ("s1_mutate_kept", "fn f(xs: Mut List<Str>) [] -> Int => xs {\n    let ys = xs\n    add(ys, mk())\n    return 0\n}\n"),
     ("s1_no_cascade", "fn f(v: Str) [] -> Int => v {\n    let w = v\n    eat(w)\n    return look(w)\n}\n"),
     ("mode_is_binding_owned", "fn f(v: Str?) [] -> Int => !v {\n    if v is Str s {\n        eat(s)\n    }\n    return 0\n}\n"),

@@ -651,6 +651,8 @@ fn back(p: Mut Rec) -> None => !p {
 
 fn main() {
 }
+
+type IntOrBool = Int | Bool
 "#).unwrap();
     let wanted = [
         "`s` cannot be used here: it was consumed (moved) at line 31; reassign it before use, or `copy` it where it is moved --> main.sv:33:17",

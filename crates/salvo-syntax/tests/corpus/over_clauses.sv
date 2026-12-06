@@ -21,3 +21,5 @@ fn clauses(a: Json | Str, b: Json | Str) -> Int {
            | (Str, Json)
         else { 0 })
 }
+
+type JsonOrStr = Json | Str

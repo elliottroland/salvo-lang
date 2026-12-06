@@ -164,6 +164,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-06 — Declare the maximal union sets ahead (NAMED_UNIONS_BUILD.md package N0c)
+
+**What was built** (package N0c: data only, no change to the compiler or to any generated output). Every program's maximal anonymous
+union sets are now also declared as plain unions (`type IntOrStr = Int | Str`), appended at the end of the program, so that N4a2's
+ceiling lookup finds one. Four slices, one commit each: std (5 declarations by hand: `Enqueued`, `PoolWork`, `HandshakeReply`, `TakenIn`,
+`TakenOut`, unexported, the `Mut` and `None` forms stay legacy), check data (104), run and emit data (123), and print pairs, corpus, inline
+Rust strings and two examples (51 by the tool, 7 by hand in the `format!`-built programs of `comptime_tests.rs`, `tag_tests.rs` and
+`over_tests.rs`). The tool ran with its `--analyze` oracle, which refused 2 programs (hand: one declaration in
+`check/conversions/arm_map.sv`, none in `check/groups/groups.sv`, where the set is already an error).
+
+- **No new diagnostic, no changed output.** All stamps of run data and examples hit; `lib/platform` and `examples/*/{rust,kotlin}` are
+  unchanged. What does show a declaration is the IR dump: three golden snapshots (`ir_cli`, `ir_do_loop`, `ir_throw-and-release`) gain
+  their `union X = ...` lines, and five corpus parser snapshots gain a trailing `Type` item (spans of existing items unchanged).
+- **What fell out.** The ceilings (`notes/NU-0-ceilings.txt`) show 36 sites with several candidates, not the known 7 plus N0b's 3
+  `ambiguous-by-construction` programs: 26 more sites in 5 programs write a set that an existing union holds (so `declare` skipped it as
+  held) and that also lies inside a maximal set `declare` then declared. The tool's maximal rule counted only declared sets, not held
+  ones. They are listed in `notes/NU-0c-skipped.txt` for N4a2 (number to bring to 0: 36 sites in 12 programs). Std's `RunActor | RunTask`
+  (the two `virtual_work` sites) gained `PoolWork` as a third candidate beside `Work` and `WaitStep`. Inline literals that are
+  single-line strings keep their closing `"` after the appended text, so the diff of those files shows the literal's last line
+  changed.
+
+**Measured.** Warm `cargo nextest run --no-fail-fast`: 923 tests, 923 passed, 181s; the first run after the std edit re-ran the
+corpus builds (1400 stamps, keyed on std), not run-data or example stamps.
+
 ### 2026-12-06 — Add the named-unions codemod (NAMED_UNIONS_BUILD.md package N0b)
 
 **What was built** (package N0b: the sweep tool of the named-unions build, no change to the compiler). A cargo example of

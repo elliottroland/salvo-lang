@@ -12,3 +12,5 @@ fn key_eq(a: Json | Str, b: Json | Str) -> Bool {
         false
     }
 }
+
+type JsonOrStr = Json | Str

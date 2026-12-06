@@ -210,3 +210,5 @@ fn empty_lists(
 }
 
 // The last comment of the file, after every declaration.
+
+type IntOrStr = Int | Str

@@ -7,3 +7,5 @@ over  Key=Json|*
 export over Cross = (Json,Str)|(Str ,Json)
 over Grouped = (Str | None) | ((Int, Int)) | Str?
 fn key_eq(a: Json | Str, b: Json | Str) -> Bool { return eq(a, b) over Key | Cross else { false } }
+
+type JsonOrStr = Json | Str

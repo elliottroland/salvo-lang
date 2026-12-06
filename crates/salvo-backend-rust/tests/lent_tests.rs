@@ -39,6 +39,8 @@ fn main() [use] {
     let bx = Box2 { value: A { xs: List(1, 2) } }
     println("${show(bx.value)} ${first_name(None)} ${drop_lin(Lin { id: 3 })}")
 }
+
+type AOrB = A | B
 "#;
 
 /// The generic bodies are written as packages 2 and 3 of the lent form will

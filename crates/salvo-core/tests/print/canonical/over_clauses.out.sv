@@ -39,3 +39,5 @@ fn grouped(a: Json | Str, p: (Int, Int) | Str) -> Int {
         0
     }
 }
+
+type JsonOrStr = Json | Str

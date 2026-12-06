@@ -495,7 +495,9 @@ fn a_refused_call_over_a_union_names_over() {
     let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
                fn two(a: A, b: A) [] -> Int {\n    return 1\n}\n\n\
                fn next() [] -> Int {\n    return 1\n}\n\nfn add(n: Int, a: A) [] -> Int {\n    return n\n}\n\n\
-               fn k(u: A | B, v: A | B) [] -> None {\n    let _a = f(u)\n    let _b = two(u, v)\n    let _c = add(next(), u)\n}\n";
+               fn k(u: A | B, v: A | B) [] -> None {\n    let _a = f(u)\n    let _b = two(u, v)\n    let _c = add(next(), u)\n}\n
+type AOrB = A | B
+";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let symbols = salvo_core::Symbols::collect(&program);
     let resolution = salvo_core::resolve(&program);
@@ -515,7 +517,9 @@ fn a_refused_call_over_a_union_names_over() {
 #[test]
 fn a_refused_fill_over_a_union_names_the_carved_form() {
     let src = "fn read(n: Int) [] -> Ok Int | Err Int {\n    if n > 0 {\n        return ok(n)\n    }\n    return err(n)\n}\n\n\
-               fn k(u: Int | Str, xs: List<Str | Int>) [Console] -> None {\n    println(u)\n    println(read(1))\n    println(xs)\n    println(\"${xs}\")\n    println(u) over *\n}\n";
+               fn k(u: Int | Str, xs: List<Str | Int>) [Console] -> None {\n    println(u)\n    println(read(1))\n    println(xs)\n    println(\"${xs}\")\n    println(u) over *\n}\n
+type IntOrStr = Int | Str
+";
     let out = salvo_testkit::front::check_main(src);
     let messages = out.error_messages();
     let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
@@ -531,7 +535,10 @@ fn a_refused_fill_over_a_union_names_the_carved_form() {
 #[test]
 fn the_ir_of_an_over_call_has_a_branch_per_arm() {
     let src = "struct A { x: Int }\nstruct B { x: Str }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Str {\n    return b.x.copy()\n}\n\n\
-               fn k(u: A | B) [] -> Int | Str {\n    return f(u) over *\n}\n";
+               fn k(u: A | B) [] -> Int | Str {\n    return f(u) over *\n}\n
+type AOrB = A | B
+type IntOrStr = Int | Str
+";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
@@ -580,6 +587,8 @@ fn show(p: Point) [Console] {
     println(names(q))
     // closing show
 }
+
+type IntOrStr = Int | Str
 ";
 
 /// [dump-resolve] [dump-type-check] [expr-group] [lit-spelling]
@@ -623,7 +632,9 @@ fn the_dumps_show_what_was_written() {
 fn a_do_loop_dumps_as_a_flag_loop() {
     let src = "\
 fn step(n: Int) -> Int | Str {\n    if n > 2 {\n        return \"done\"\n    }\n    return n\n}\n\n\
-fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        return 0\n    }\n    let total = 0\n    do {\n        total = total + v\n        if total > 10 {\n            continue\n        }\n        v = step(v + 1)\n    } while v is Int\n    return total\n}\n";
+fn walk(x: Int | Str) -> Int {\n    let v = x\n    if v !is Int {\n        return 0\n    }\n    let total = 0\n    do {\n        total = total + v\n        if total > 10 {\n            continue\n        }\n        v = step(v + 1)\n    } while v is Int\n    return total\n}\n
+type IntOrStr = Int | Str
+";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("checks");
     assert!(errors.is_empty(), "{errors:?}");
