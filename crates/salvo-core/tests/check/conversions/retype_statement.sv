@@ -36,15 +36,13 @@ fn drops_mut(p: Mut Person, q: Mut Person) [] -> None => p: Mut, q: Mut {
     touch(q)
 }
 
-fn collapses() [] -> None {
+fn no_collapse() [] -> None {
     let s = texts(1)
+    //~ error[qual-retype:missing-arms]
     s ::= Str
-    //~ type[Str]
-    type?(s)
     let t = texts(2)
+    //~ error[qual-retype:missing-arms]
     t = t :: Str
-    //~ type[Str]
-    type?(t)
 }
 
 fn a_field_path() [] -> None {
@@ -75,6 +73,7 @@ fn places_that_cannot_be_assigned(p: Text, h: H) [] -> None {
     // …a conversion writes the place, which a parameter and a field of an
     // immutable value refuse.
     //~ error[fn-param-const:assigned]
+    //~ error[qual-retype:missing-arms]
     p ::= Str
     //~ error[fn-param-const:assigned]
     p ::=
@@ -102,6 +101,7 @@ fn an_element_is_assigned() [] -> None {
     // A list of qualifiers on what is no narrowable place converts and
     // writes back, as any assignment of the value.
     let xs = array_of<Text>(Unproved "")
+    //~ error[qual-retype:missing-arms]
     xs[0] ::= Str
 }
 

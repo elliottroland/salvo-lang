@@ -354,7 +354,8 @@ test: a `Shape` does not fit a set of fewer of its arms until an `is` or a `when
 it holds. `Circle | Square` written out is `Shape` itself, since `Shape` is the union that holds those
 arms. **Two named unions with the same arms are two types**: with `type Key = Json | Str` and `type
 Plain = Json | Str`, a `Plain` is not a `Key`, and each has its own functions. Converting one into the
-other is written, `key(p ::)`, and rebuilds the value arm by arm.
+other is written, `key(p ::)`, and rebuilds the value arm by tag ([Converting one named union into
+another](#converting-one-named-union-into-another)).
 
 ### Written sets
 
@@ -517,46 +518,83 @@ arm of the value enters its most specific arm of the target: `Ok Int | Str` into
 puts an `Ok Int` into the `Ok Int` arm, and a `NonEmpty Str` into `NonEmpty Str | Int` enters the
 `NonEmpty Str` arm.
 
-A **collapse** sends two arms into one: a `Text` (`Full NonEmpty Str | Plain Str`) into `Str`, `Ok Int | Err Int` into `Int`. A
-collapse loses which arm the value was in, so it happens **only where the target type is written for the
-value**, and the value is then whichever arm's payload it held:
+**A union of several arms is never a value of a type that is not a union.** `Ok Int | Err Int` is not
+an `Int`, though each of its arms holds one, and `Text` (`Full NonEmpty Str | Plain Str`) is not a
+`Str`: giving such a union where one is wanted would lose which arm the value was in, so it is an error
+at a `let` with a type, a return, a field, a default, an assignment and a call alike. Test it first; the
+arm it is narrowed to *is* its payload ([one-arm subsets](#narrowing-a-named-union-to-a-subset)):
 
 ```salvo
 fn read() -> Ok Int | Err Int { … }
 
-let n: Int = read()               // a `let` with a type: collapses
-fn first() -> Int {
-    return read()                 // a declared return type: collapses
+let n: Int = read()               // error: the union fits `Int` only arm by arm
+let r = read()
+if r is Ok {
+    let n: Int = r                // fine: `r` is the `Ok` arm here, an `Int`
 }
-let p = Pair { left: read() }     // a struct field `left: Int`: collapses
 ```
 
-The other places are a local assigned to (`let c: Int = 0`, then `c = read()`; `c` is an `Int`
-afterwards, in no arm), whose type is written or inferred from its first value (`let c = 0` holds an
-`Int` as surely as `let c: Int = 0` does), a field assigned to, a default value, a lambda's return
-against its written or expected return type, and a branch (`if`, `when`, `?:`) whose value meets one of
-these: the branches join first, and the join converts. The target may be the
-optional of the type (`let o: Int? = maybe()` for an `Ok Int | Err Int | None`), whose `None` takes the
-value's `None`. Unions of literals collapse everywhere, since their arms are one arm at run time.
+Unions of literals are their base everywhere, since their arms are one arm at run time.
 
-**A call never collapses its argument by itself.** With only `takes(Int)`, `takes(read())` is an error:
-the union fits `Int` only arm by arm (an `Ok Int` is an `Int`, and so is an `Err Int`), and nothing
-takes it whole. Say which you mean: `takes(read() ::)` collapses it into the parameter, and
+**A call over the arms is written `over`.** With only `takes(Int)`, `takes(read())` is an error, and
 `takes(read()) over *` runs `takes` once per arm, which matters when there is more than one overload
 (with `takes(Int)` and `takes(Ok Int)`, the `Ok` arm reaches `takes(Ok Int)`). The same holds wherever a
 function is chosen for the argument: a generic one (`xs.add(read())` on a `List<Int>`), a function value
 (`f(u)` with `f: (n: Int) -> Str`), the enclosing function's own implicit (`to_str(u)`, `u == w`, `-u`
 and `u + 1` through a `?to_str`, `?eq`, `?neg` or `?plus` over `Int`, and a `for` over the union through
-an own `?iter` or `?next`), a capture, and a function passed by name whose result would collapse. An
+an own `?iter` or `?next`), a capture, and a function passed by name. An
 interpolation is the exception: `"${u}"` runs `to_str` for each arm, as `to_str(u) over *` does, while
-the call `to_str(u)` written out needs the `over *` or the `::`.
+the call `to_str(u)` written out needs the `over *`.
 
 **A union inside a type argument is not converted**: a `List<Ok Int | Err Int>` is no `List<Int>`;
 `map` makes one.
 
-**Re-typing** with `::` converts explicitly, collapsing, widening or reordering. A type written after
-`::` is the target: `let t = s :: Str` makes an `s: Text` a `Str`, `takes(read() :: Int)`
-collapses before the call, and `e :: Ok Int | Err Str | Timeout` widens. The type is read to the end
+### Converting one named union into another
+
+Two named unions are two types, even with the same arms, and a value of one is **rebuilt** as the
+other: each arm of the value enters the arm of the target **with the same tag**, whatever its position
+and its type, or, for an arm with no written tag and no arm of its tag in the target, the one arm its
+value lifts into. Only the arms the value's own type holds count, so a value narrowed to some arms
+needs a home for those only.
+
+```salvo
+type Fst2 = Fst Int | Snd Int
+type Snd2 = Snd Int | Fst Int
+
+fn swap(a: Fst2) -> Snd2 => !a {
+    return a                      // `Fst 1` is `Snd2.Fst 1`: by tag, not by position
+}
+
+type Wide = Bad Str | Ok1 Int | Extra Long
+type Small = Ok1 Int | Bad Str
+
+fn narrow(w: Wide) -> Small => !w {
+    if w is Ok1 | Bad {
+        return w ::               // `Extra` is not in `w` here, so it needs no home
+    }
+    return Small.Bad "extra"
+}
+```
+
+An arm that is itself a named union maps as **one** arm (with `type Key = Json | Str` and `type Plain
+= Str | Json`, a `Plain` holding a `Json` becomes the `Json` arm of `Key`), never spread into its own
+arms. Two arms of one tag over different payloads convert the payload by the same rule: with `type R1
+= Ok2 Int | Err2 PE` and `type R2 = Ok2 Int | Err2 PH`, a `PE` inside `Err2` is rebuilt as a `PH`.
+An arm with no home, an arm that lifts into several arms with none the most specific, and an arm of
+its tag whose payload does not convert (`Ok1 Int` into `Ok1 Long`) are errors naming the arm.
+
+The rebuild is implicit where the target type is written for the value (a `let` with a type, a
+return, a field, a default) and written `::` at a call argument (`key(p ::)`). It is **by value
+only**: it consumes the value it rebuilds, so a parameter is given up (`=> !p`) or copied (`copy(p)
+::`); a union whose payloads are all scalars is copied for free and stays. A field of a value the
+function only borrows, rebuilt, is an error (`copy(b.v) ::` converts a copy), a union of `Mut` or
+borrowed arms is never rebuilt (it is a place), and a container is converted element by element with
+`map`. Within one named union nothing is rebuilt: a subset widens in place, and a `::` there does
+nothing.
+
+**Re-typing** with `::` converts explicitly, widening, reordering or rebuilding. A type written after
+`::` is the target: `e :: Ok Int | Err Str | Timeout` widens, and `p :: Key` rebuilds a `Plain` as a
+`Key`. The type is read to the end
 of its line, a union included, so a pipeline after one needs parentheses (`(e :: Int | Str) |> f(_)`).
 The bare form, `::` with nothing after it, converts to the type the position expects:
 
@@ -565,7 +603,6 @@ fn read() -> Ok Int | Err Str { … }
 fn report(r: Ok Int | Err Str | Timeout) -> None { … }
 
 report(read() ::)                       // widens into the parameter's union
-let n: Int = count() ::                 // collapses, with `count() -> Ok Int | Err Int`
 return read() ::                        // into the declared return type
 ```
 
@@ -577,8 +614,7 @@ already fits it (an `x: T` into `T?`). Every arm of the
 value needs a home in the target, and an error names the arms that have none. Qualifiers are never
 added: `xs :: NonEmpty List<Int>` on a plain `List<Int>` keeps a qualifier the value does not carry,
 an error rather than a conversion (test with `is NonEmpty`). `place ::= T` is `place = place :: T`,
-an assignment of the converted value: `s ::= Str`, for `s: Text | Str`, collapses `s` into its `Str`
-arm and writes it back, so `s` reads as `Str` from there on; the bare `s ::=` converts `s` to its declared
+an assignment of the converted value; the bare `s ::=` converts `s` to its declared
 type, forgetting a narrowing. A list of qualifiers re-typing the place itself writes nothing.
 
 **Widening or narrowing a union into another union is written.** A union handed to a call's parameter, or assigned to a
@@ -619,7 +655,7 @@ fn pass(v: MAbc.A | B) -> None {
 ```
 
 **What cannot be converted:** a place (a `Mut` or borrowed union) into anything but that re-lend, since
-a conversion would copy it (a collapse, arms merged, `Mut` or a claim dropped, an owned arm added, a reshape); a container whose elements would convert
+a conversion would copy it (a rebuild into another named union, arms merged, `Mut` or a claim dropped, an owned arm added, a reshape); a container whose elements would convert
 (`List<Ok Int | Err Str>` into `List<Ok Int | Err Str | Timeout>`), which `map` converts element by
 element; and a value into a type it has no conversion to (`3 :: Str`). Each is an error saying which.
 *(new)* What a locator answers, and an arm of a [linear](Linear-Types.md) or non-copyable type at a
@@ -673,7 +709,7 @@ the join of the arms' results. The refusal of `f(u)` names `over`, so the way ou
 
 - **One function for every arm is not a carve.** When each arm reaches the same function, and its
   parameter is no union, the union fits it only arm by arm: that is the error of [Converting a
-  union](#converting-a-union), with `::` to collapse and `over *` to run it per arm.
+  union](#converting-a-union), with `over *` to run it per arm.
 - **A function that takes the union wins.** The call is resolved as written first. A function over `A |
   B`, a generic `T`, or a named union's own function takes the whole value, and no `over` is needed; a
   call with `over` never reaches such a function, since it is made at each part (see [below](#when-a-function-takes-the-whole-union)).

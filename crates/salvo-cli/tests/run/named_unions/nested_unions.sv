@@ -113,7 +113,7 @@ fn name(v: ABC) -> Str {
     }
 }
 
-fn conv(w: AB) -> Str {
+fn conv(w: AB) -> Str => !w {
     return name(w ::)
 }
 

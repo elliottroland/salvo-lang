@@ -1598,15 +1598,9 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     None => v,
                 }
             }
-            ExprKind::Rewrap { from, value, arms } => {
+            ExprKind::Rewrap { from, value, arms, inner } => {
                 let v = self.expr(value, indent);
-                self.rewrap_by(&v, from, &e.ty, Some(arms))
-            }
-            // [kt-union-convert] [union-collapse] A union collapsed into its written
-            // non-union type: the payload of whichever arm it is in.
-            ExprKind::Collapse { from, value, arms } => {
-                let v = self.expr(value, indent);
-                self.rewrap_by(&v, from, &e.ty, Some(arms))
+                self.rewrap_inner(&v, from, &e.ty, Some(arms), Some(inner))
             }
             ExprKind::Spread { value } => {
                 // [kt-variadic] Kotlin's spread of an array into a vararg.
@@ -2635,6 +2629,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     /// `Rewrap`'s); without one (a conversion this backend builds itself),
     /// the arm of the same identity.
     fn rewrap_by(&mut self, code: &str, from: &Ty, to: &Ty, arms: Option<&[Option<usize>]>) -> String {
+        self.rewrap_inner(code, from, to, arms, None)
+    }
+
+    /// [union-convert] [`Self::rewrap_by`] where an arm's payload is rebuilt as well:
+    /// `inner[i]` is the core's rebuild of source arm `i`'s payload.
+    fn rewrap_inner(&mut self, code: &str, from: &Ty, to: &Ty, arms: Option<&[Option<usize>]>, inner: Option<&[Option<Box<salvo_core::union_convert::Rebuild>>]>) -> String {
+        let rebuilt = inner.is_some_and(|v| v.iter().any(Option::is_some));
         let from_arms: Vec<Ty> = from.strip_quals().value_arms().into_iter().cloned().collect();
         let to_arms: Vec<Ty> = to.strip_quals().value_arms().into_iter().cloned().collect();
         debug_assert!(
@@ -2654,7 +2655,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             && from_arms.len() >= 2
             && from_arms.iter().any(|a| a.is_proj())
             && from_arms.iter().map(|a| a.is_proj()).ne(to_arms.iter().map(|a| a.is_proj()));
-        if !permuted && identity && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
+        if !permuted && !rebuilt && identity && self.ty(from) == self.ty(to) && from.strip_quals().has_none_arm() == to.strip_quals().has_none_arm() {
             return code.to_string();
         }
         // Where source arm `a` lands directly in the target.
@@ -2728,7 +2729,11 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 Some(j) => {
                     if let Some((ctor, _)) = self.union_arm(to, j) {
                         let at = self.ty(a);
-                        arms.push(format!("{lhs} -> {ctor}({payload} as {at})"));
+                        let value = match inner.and_then(|v| v.get(i)).and_then(|r| r.as_deref()) {
+                            Some(r) => self.rewrap_inner(&format!("({payload} as {at})"), &r.from, &r.to, Some(&r.arms), Some(&r.inner)),
+                            None => format!("{payload} as {at}"),
+                        };
+                        arms.push(format!("{lhs} -> {ctor}({value})"));
                     }
                 }
                 None => {
@@ -3111,7 +3116,7 @@ fn assigned_locals(b: &Block) -> HashSet<Local> {
                     expr(v, out);
                 }
             }
-            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
+            ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => expr(value, out),
             _ => {}
         }
     }

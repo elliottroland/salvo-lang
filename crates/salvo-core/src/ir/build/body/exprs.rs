@@ -116,7 +116,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             mark_root_move(e, &mut raw);
         }
         let raw = match self.ctx.checked.converts.get(&self.key(e.span())) {
-            Some(c) => apply_convert(c, raw, e.span()),
+            Some(c) => {
+                // [union-convert] A value rebuilt as another named union is consumed.
+                let mut raw = raw;
+                if c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Rewrap { from, to, .. } if crate::union_convert::rebuilds(from, to) && !crate::union_convert::payloads_free(from))) {
+                    self.consume_if_owned(&mut raw);
+                }
+                apply_convert(c, raw, e.span())
+            }
             None => raw,
         };
         // [effect-var] A fn value the callee calls with an effect variable's
@@ -447,6 +454,11 @@ impl<'a, 'p> Lower<'a, 'p> {
             // span, against the type the position expects.
             AExpr::Retype { subject, .. } => {
                 let mut v = self.expr(subject);
+                // [union-convert] A rebuild across two ceilings consumes its source.
+                let rebuilds = |at: Span| self.ctx.checked.converts.get(&self.key(at)).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Rewrap { from, to, .. } if crate::union_convert::rebuilds(from, to) && !crate::union_convert::payloads_free(from))));
+                if rebuilds(span) || rebuilds(subject.span()) {
+                    self.consume_if_owned(&mut v);
+                }
                 let drops_mut = self.ctx.checked.converts.get(&self.key(span)).is_some_and(|c| matches!(c.steps.first(), Some(crate::check::ConvertStep::DropMut { .. })));
                 if !drops_mut {
                     v.ty = self.ty_of(span);
@@ -4170,7 +4182,7 @@ fn visit_reads(e: &Expr, f: &mut dyn FnMut(&Local)) {
                 visit_reads(v, f);
             }
         }
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::BorrowAs { value, .. } | ExprKind::Widen { value } | ExprKind::Present { value } | ExprKind::Spread { value } => visit_reads(value, f),
         ExprKind::Branch { arms, otherwise, .. } => {
             for (c, b) in arms {
                 visit_reads(c, f);
@@ -4262,7 +4274,7 @@ fn loop_body_value(v: &Expr) -> bool {
 /// is the expression's own, so the read is never a borrow being returned.
 fn consume_under_coercions(e: &mut Expr) {
     match &mut e.kind {
-        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
+        ExprKind::MakeUnion { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Present { value } | ExprKind::Widen { value } => consume_under_coercions(value),
         ExprKind::Read { place, consume, .. } if place.steps.is_empty() => *consume = true,
         _ => {}
     }

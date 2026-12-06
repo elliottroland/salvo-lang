@@ -879,14 +879,14 @@ The rules:
 
 After `::`, a type that is not a list of the value's own qualifiers and base
 is a **conversion** to that type: a union of any shape (`r :: Ok Int | Err
-Str | Timeout`), an optional, or a base the value does not have (`read() ::
-Int`, for a `read() -> Ok Int | Err Int`). The bare form, `::` with nothing
+Str | Timeout`), an optional, or another named union, rebuilt arm by tag
+(`p :: Key`; [Unions](Unions.md#converting-one-named-union-into-another)). A
+union of several arms converts to no type that is not a union. The bare form, `::` with nothing
 after it, converts to the type the position expects: a parameter, a typed
 `let` or local, a return.
 
 ```salvo
 report(read() ::)                   // into `report`'s parameter type
-let n: Int = count() ::             // collapses `Ok Int | Err Int` into `Int`
 return read() ::                    // into the declared return type
 ```
 
@@ -912,9 +912,7 @@ here:
 - **`::=` with a type converts and writes back.** `place ::= T` is `place =
   place :: T`, an assignment of the converted value, under every rule of an
   assignment: a parameter or a field of an immutable value refuses it, where
-  a list of qualifiers is accepted. `s ::= Str`, for `s: Text | Str` with
-  `type Text = Full NonEmpty Str | Plain Str`, collapses `s` into its `Str`
-  arm, and `s` reads as `Str` from there on. The bare `place ::=`
+  a list of qualifiers is accepted. The bare `place ::=`
   converts the place to its declared type, so it forgets a narrowing:
 
   ```salvo

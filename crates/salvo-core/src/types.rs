@@ -2658,6 +2658,16 @@ fn same_type_with(a: &Ty, b: &Ty, links: bool) -> bool {
 /// asks: it fits, or it is a union each of whose arms fits `b` (a set of one named
 /// union into another, rebuilt by its arms' types).
 pub fn converts_by_arms(a: &Ty, b: &Ty) -> bool {
+    // [union-convert] A union of several arms does not give its payload to a type that is no
+    // union: `::` converts across unions, never into one value's type.
+    if a.is_wrapper_union() && !b.is_union_like() {
+        return matches!(b.strip_quals(), Ty::Any | Ty::Unknown | Ty::Never) && is_subtype(a, b);
+    }
+    // [union-convert] Two named unions of different ceilings rebuild arm by arm; the arm that
+    // has no home, or whose payload does not convert, is reported where the rebuild is made.
+    if crate::union_convert::across_ceilings(a, b) {
+        return true;
+    }
     is_subtype(a, b) || (a.is_union_like() && a.value_arms().iter().all(|x| is_subtype(x, b)) && (!a.has_none_arm() || b.has_none_arm()))
 }
 

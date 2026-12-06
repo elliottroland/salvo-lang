@@ -455,6 +455,15 @@ fn stmt(s: &Stmt, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
     }
 }
 
+/// [union-convert] The types of a payload rebuild.
+fn rebuild_visit(r: &crate::union_convert::Rebuild, t: &mut impl FnMut(&Ty)) {
+    t(&r.from);
+    t(&r.to);
+    for r in r.inner.iter().flatten() {
+        rebuild_visit(r, t);
+    }
+}
+
 fn all(xs: &[Expr], e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
     for x in xs {
         expr(x, e, t);
@@ -497,8 +506,11 @@ fn expr(x: &Expr, e: &mut impl FnMut(&Expr), t: &mut impl FnMut(&Ty)) {
                 expr(v, e, t);
             }
         }
-        ExprKind::Rewrap { from, value, .. } | ExprKind::Collapse { from, value, .. } => {
+        ExprKind::Rewrap { from, value, inner, .. } => {
             t(from);
+            for r in inner.iter().flatten() {
+                rebuild_visit(r, t);
+            }
             expr(value, e, t);
         }
         ExprKind::MakeUnion { value, .. }

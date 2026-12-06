@@ -443,6 +443,13 @@ impl<'a> Dumper<'a> {
         }
     }
 
+    /// [union-convert] One payload rebuild, as the dump prints it.
+    fn rebuild(r: &crate::union_convert::Rebuild) -> String {
+        let map: Vec<String> = r.arms.iter().map(|a| a.map_or("_".to_string(), |j| j.to_string())).collect();
+        let inner: String = r.inner.iter().enumerate().filter_map(|(i, r)| r.as_ref().map(|r| format!("{{{i}: {}}}", Self::rebuild(r)))).collect();
+        format!("[{} -> {}]#[{}]{inner}", r.from, r.to, map.join(", "))
+    }
+
     pub fn expr(&mut self, e: &Expr, indent: usize) {
         match &e.kind {
             ExprKind::Int(v) => {
@@ -570,15 +577,15 @@ impl<'a> Dumper<'a> {
                 self.expr(value, indent);
                 self.out.push(')');
             }
-            ExprKind::Rewrap { from, value, arms } => {
+            ExprKind::Rewrap { from, value, arms, inner } => {
                 let map: Vec<String> = arms.iter().map(|a| a.map_or("_".to_string(), |j| j.to_string())).collect();
-                let _ = write!(self.out, "rewrap[{from} -> {}]#[{}](", e.ty, map.join(", "));
-                self.expr(value, indent);
-                self.out.push(')');
-            }
-            ExprKind::Collapse { from, value, arms } => {
-                let map: Vec<String> = arms.iter().map(|a| a.map_or("_".to_string(), |j| j.to_string())).collect();
-                let _ = write!(self.out, "collapse[{from} -> {}]#[{}](", e.ty, map.join(", "));
+                let _ = write!(self.out, "rewrap[{from} -> {}]#[{}]", e.ty, map.join(", "));
+                for (i, r) in inner.iter().enumerate() {
+                    if let Some(r) = r {
+                        let _ = write!(self.out, "{{{i}: {}}}", Self::rebuild(r));
+                    }
+                }
+                self.out.push('(');
                 self.expr(value, indent);
                 self.out.push(')');
             }

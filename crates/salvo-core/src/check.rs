@@ -604,16 +604,17 @@ impl CoerceSite {
         }
     }
 
-    /// [union-collapse] Whether the value's target type is written for it
+    /// [union-convert] Whether the value's target type is written for it
     /// (an annotated `let`, a declared return type, a field, a default, a
     /// local, its type written or inferred from its first value, a
-    /// re-typing): where a union may collapse.
+    /// re-typing): where a union is refused as a non-union type's value.
     fn writes_target(self) -> bool {
         matches!(
             self,
             CoerceSite::AnnotatedLet
                 | CoerceSite::Return
                 | CoerceSite::Field
+                | CoerceSite::Element
                 | CoerceSite::Default
                 | CoerceSite::TypedLocal
                 | CoerceSite::InferredLocal
@@ -638,15 +639,11 @@ pub enum ConvertStep {
     /// and claims included — or `None` where no one arm of `to` takes it
     /// whole (a source arm the target spreads, or one entering a nested
     /// group arm, which a backend builds from the shapes).
-    Rewrap { from: Ty, to: Ty, arms: Vec<Option<usize>> },
-    /// [union-collapse] [ir-coerce] A union stored where its target type is
-    /// written as a non-union (`let n: Int = read()` for an `Ok Int | Err
-    /// Int`): each runtime value arm of `from` gives its payload to the one
-    /// value slot of `to` (`to` may be that type's optional, `Int?`, whose
-    /// `None` takes the value's `None`). `arms` is the arm map in runtime
-    /// arms, as for a re-wrap: `Some(0)` for every arm the value holds,
-    /// `None` for one it cannot hold.
-    Collapse { from: Ty, to: Ty, arms: Vec<Option<usize>> },
+    ///
+    /// [union-convert] `inner[i]` is the rebuild of arm `i`'s payload where the
+    /// payload changes representation on the way (`Err ParseError` into `Err
+    /// (ParseError | HttpError)`); empty when no payload does.
+    Rewrap { from: Ty, to: Ty, arms: Vec<Option<usize>>, inner: Vec<Option<Box<crate::union_convert::Rebuild>>> },
     /// Wrap a bare value into an optional (`T?`-style) representation
     /// [type-nullable]. Backends whose optionals are physical wrap
     /// (`Some(...)` in Rust); backends with transparent nullability
@@ -723,7 +720,7 @@ impl Convert {
     pub fn to_ty(&self) -> Option<Ty> {
         self.steps.last().map(|s| match s {
             ConvertStep::WrapUnion { target, .. } | ConvertStep::WrapOption { target } => target.clone(),
-            ConvertStep::Rewrap { to, .. } | ConvertStep::Collapse { to, .. } | ConvertStep::BorrowAs { to, .. } | ConvertStep::Promote { to } => to.clone(),
+            ConvertStep::Rewrap { to, .. } | ConvertStep::BorrowAs { to, .. } | ConvertStep::Promote { to } => to.clone(),
             ConvertStep::NoneUnit => Ty::none(),
             ConvertStep::DropMut { from } => crate::types::drop_mut_ty(from),
             ConvertStep::IntoMut { to } | ConvertStep::Held { to, .. } => to.clone(),
@@ -5218,6 +5215,11 @@ struct Checker<'p, 'r> {
     /// arguments are typed before its pairing is chosen: converted at the
     /// selected pairing, against its parameter.
     retype_args: HashSet<Key>,
+    /// [union-convert] The subject of each re-typing, by the re-typing's span: what a
+    /// rebuild consumes.
+    retype_subjects: HashMap<Key, &'p Expr>,
+    /// [union-convert] The expression whose value `maybe_coerce` is converting, by its span.
+    coerce_value: Option<(Key, &'p Expr)>,
     /// [ir-coerce] The position the arguments a selection types are at:
     /// `Argument`, or `SendPayload` while a send's member is selected.
     arg_site: CoerceSite,
@@ -5715,6 +5717,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             join_lifts: HashMap::new(),
             join_lift_spans: Vec::new(),
             retype_args: HashSet::new(),
+            retype_subjects: HashMap::new(),
+            coerce_value: None,
             arg_site: CoerceSite::Argument,
             link_keys: HashMap::new(),
             link_operands: HashSet::new(),
@@ -18201,8 +18205,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             return;
         }
         let from = ty.strip_quals().clone();
-        if let Some(arms) = self.rewrap_arms(at, &from, &from, &to) {
-            self.out.converts.insert(key, Convert::one(ConvertStep::Rewrap { from, to, arms }));
+        if let Some((arms, inner)) = self.rewrap_arms(at, &from, &from, &to) {
+            self.out.converts.insert(key, Convert::one(ConvertStep::Rewrap { from, to, arms, inner }));
         }
     }
 
@@ -28192,7 +28196,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     fn check_default(&mut self, default: &'p ast::Expr, expected: &Ty) {
         self.note_site(default.span(), CoerceSite::Default);
         let got = self.check_expr(default, Some(expected));
-        if got.is_unknown() || expected.is_unknown() || is_subtype(&got, expected) {
+        if got.is_unknown() || expected.is_unknown() || is_subtype(&got, expected) || crate::union_convert::across_ceilings(&got, expected) {
             return;
         }
         let missing: Vec<&Qual> = expected
@@ -29740,7 +29744,25 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(expected) = self.lift_tails_into_expected(&arms, tails) {
             return expected;
         }
+        if let Some(expected) = self.unwrap_tails_into_expected(&arms, tails) {
+            return expected;
+        }
         self.join_union(arms, tails)
+    }
+
+    /// [union-unwrap] A join with an expected type that is no union, one of whose values is a
+    /// one-arm subset: each value is its payload where it is read (`is Good { v }` beside
+    /// `0 - v`), so the join is the expected type when every value fits it.
+    fn unwrap_tails_into_expected(&self, arms: &[Ty], tails: &[&TailInfo]) -> Option<Ty> {
+        let expected = self.value_expected.clone()?;
+        if expected.is_unknown() || expected.is_union_like() || expected.is_set() || crate::types::mentions_var(&expected) || tails.is_empty() {
+            return None;
+        }
+        if arms.iter().filter(|a| !matches!(a, Ty::Never)).count() != tails.len() {
+            return None;
+        }
+        let fits = |t: &&TailInfo| matches!(t.logical, Ty::Never) || (crate::literal::runtime_size(&t.logical) < 2 && is_subtype(&t.logical, &expected));
+        (tails.iter().any(|t| t.logical.is_one_arm_subset()) && tails.iter().all(fits)).then_some(expected)
     }
 
     /// [qual-depend-field] The **join of paths** (an `if`/`when`/`?:` or
@@ -33808,6 +33830,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// pairing.
     fn check_retype_expr(&mut self, subject: &'p Expr, retype: &'p Retype, span: Span, expected: Option<&Ty>) -> Ty {
         let key = self.key(span);
+        self.retype_subjects.insert(key, subject);
         let bare = matches!(retype.kind, RetypeKind::Expected);
         if bare && matches!(self.site_of.get(&key), Some(CoerceSite::Argument | CoerceSite::HandlerConstruction | CoerceSite::SendPayload)) {
             self.retype_args.insert(key);
@@ -33932,13 +33955,28 @@ impl<'p, 'r> Checker<'p, 'r> {
         if place_union {
             // [type-widen] A place re-lends into a wider union of the same
             // kind of arms; any other conversion would copy it.
-            if is_relend(from, to) {
+            // [union-convert] Not across two ceilings: that is a rebuild, which copies.
+            if is_relend(from, to) && !crate::union_convert::across_ceilings(from, to) {
                 return true;
             }
             self.error(span, messages::qual_retype_place_union(from));
             return false;
         }
         if let Ty::Union(_) = from.union_view() {
+            // [union-convert] Across two ceilings (or between tagged arms) each arm enters the
+            // arm of its tag, rebuilding the value: by value only.
+            if crate::union_convert::rebuilds(from, to) {
+                if self.rebuild_arms(span, from, to).is_none() {
+                    return false;
+                }
+                return !self.refuse_rebuild_source(span, from);
+            }
+            // [union-convert] A union does not give its payload to a type that is no union.
+            if !to.is_union_like() && crate::literal::runtime_size(from) >= 2 {
+                let all: Vec<String> = from.value_arms().iter().map(|a| format!("`{a}`")).collect();
+                self.error(span, messages::qual_retype_missing_arms(from, to, &all.join(", ")));
+                return false;
+            }
             let homes: Vec<&Ty> = match to.union_view() {
                 Ty::Union(_) => to.value_arms(),
                 other => vec![other],
@@ -33967,6 +34005,38 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::qual_retype_container(from, to));
         } else {
             self.error(span, messages::qual_retype_no_conversion(from, to));
+        }
+        false
+    }
+
+    /// [union-convert] Whether the re-typing at `span` may not rebuild a value of type
+    /// `from`: a rebuild consumes its source, so a union of `Mut` or borrowed arms, a
+    /// borrowed value, and a place read whose payloads are not copied for free are
+    /// refused (`copy(x) ::` converts a copy). Reports and answers whether it refused.
+    fn refuse_rebuild_source(&mut self, span: Span, from: &Ty) -> bool {
+        if is_place_union(from) {
+            self.error(span, messages::qual_retype_place_union(from));
+            return true;
+        }
+        let key = self.key(span);
+        let subject = self.retype_subjects.get(&key).copied().or_else(|| self.coerce_value.filter(|(k, _)| *k == key).map(|(_, e)| e));
+        let Some(subject) = subject else { return false };
+        // A join is rebuilt from whichever of its values runs.
+        fn reads_place(e: &Expr) -> bool {
+            match join_tails(e) {
+                Some(tails) => tails.into_iter().any(reads_place),
+                None => matches!(e, Expr::Field { .. } | Expr::Index { .. } | Expr::TupleIndex { .. }),
+            }
+        }
+        let what = match subject {
+            _ if from.is_mut() || from.is_proj() => "the value",
+            e if reads_place(e) => "the place it reads",
+            _ => return false,
+        };
+        let free = crate::union_convert::payloads_free(from);
+        if !free || from.is_mut() || from.is_proj() {
+            self.error(span, messages::union_convert_borrowed(from, what));
+            return true;
         }
         false
     }
@@ -34298,7 +34368,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // A mismatch only in the annotation's own struct roots
                     // (`Pair<…>(ys, xs)`) is reported after the written
                     // roots' own check below, unless that check reports it.
-                    let fits = is_subtype(&value_ty, ann) || listed_elsewhere || self.local_widens(value, &value_ty, ann);
+                    // [union-convert] A union of another ceiling is rebuilt as the annotated one.
+                    let fits = is_subtype(&value_ty, ann) || listed_elsewhere || self.local_widens(value, &value_ty, ann) || crate::union_convert::across_ceilings(&value_ty, ann);
                     let top_only = is_subtype(&value_ty, &unsay_top_links(ann, true));
                     struct_roots_mismatch = !fits && top_only && !is_subtype(&value_ty, &unsay_top_links(ann, false));
                     if !fits && !top_only {
@@ -34642,19 +34713,21 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(place) = Place::of_expr(target).filter(|p| !p.is_root() && is_assignable_place(target)) {
                     self.strip_place_claims(&place);
                 }
-                if !drops_fit && (!is_subtype(&value_ty, &target_ty) || claim_missing) && (claim_missing || !self.assign_widens(target, Some(value), &value_ty, &target_ty)) {
+                // [union-convert] A field takes a union of another ceiling rebuilt as its own.
+                let rebuilt_field = matches!(site, CoerceSite::Field) && crate::union_convert::across_ceilings(&value_ty, &target_ty);
+                if !drops_fit && !rebuilt_field && (!is_subtype(&value_ty, &target_ty) || claim_missing) && (claim_missing || !self.assign_widens(target, Some(value), &value_ty, &target_ty)) {
                     self.refuse_assign_mismatch(value.span(), target, Some(value), &value_ty, &target_ty);
                 } else if let Expr::Ident(id) = target {
                     // [var-local-widen] A value fitting by widening is held
                     // at the local's type: its element roots are the local's.
                     let widened_fit = !drops_fit && !is_subtype(&value_ty, &target_ty);
-                    // [union-collapse] A collapsed union is the written type's
-                    // value from here on: it holds no arm.
-                    let widened_fit = widened_fit || self.collapsed_at(value.span());
                     // [qual-retype] The bare `place = place ::` (so `place ::=`)
                     // gives the place its declared type back, forgetting a
                     // narrowing.
                     let widened_fit = widened_fit || self.retypes_itself_bare(target, value);
+                    // [union-convert] A union refused as a non-union type's value leaves the
+                    // local at the type it is declared with: one mistake, one diagnostic.
+                    let widened_fit = widened_fit || self.fits_arm_wise_only(&value_ty, &target_ty);
                     let value_ty = value_ty.clone();
                     // [proj-local] [proj-mixed] A variable of a read-only
                     // projected type may be given an owned value only through
@@ -35943,7 +36016,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(exp) = expected {
             let repr = self.repr_of(expr, &ty);
             let site = self.site_at(expr.span(), CoerceSite::Expression);
+            let saved = self.coerce_value.replace((self.key(expr.span()), expr));
             self.maybe_coerce(expr.span(), &ty, &repr, exp, site);
+            self.coerce_value = saved;
         }
         ty
     }
@@ -36855,6 +36930,9 @@ impl<'p, 'r> Checker<'p, 'r> {
                         if !ref_mint
                             && !self.ret_refused
                             && !is_subtype(&vty, &expected)
+                            // [union-convert] A union of another ceiling is rebuilt as the
+                            // declared one; the rebuild reports what has no arm to enter.
+                            && !crate::union_convert::across_ceilings(&vty, &expected)
                             // [proj-readonly-return] Which roots a returned
                             // value itself is in is the flow pass's to judge
                             // (its fate links) until WP-F: a mismatch only in
@@ -38945,7 +39023,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             // Kotlin emitted a `Unit` function where a `String?` one was
             // expected (found building `args`, 2026-10-20).
             LambdaBody::Expr(e) => {
-                // [union-collapse] The body is the lambda's answer.
+                // The body is the lambda's answer.
                 if exp_ret.is_some() {
                     self.note_site(e.span(), CoerceSite::Return);
                 }
@@ -38954,10 +39032,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(want) = exp_ret.as_ref().filter(|_| !lent_refused) {
                     let _ = self.refuse_owned_answer(e, &t, want);
                 }
-                let collapsed = self.collapsed_at(e.span());
                 match &exp_ret {
                     Some(want) if t.is_none_ty() && !want.is_none_ty() && want.has_none_arm() => want.clone(),
-                    Some(want) if collapsed => want.clone(),
                     _ => t,
                 }
             }
@@ -39597,7 +39673,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                                     format!("stored in field `{}.{}`", decl.name.name, name.name),
                                 );
                             }
-                            if !is_subtype(&vty, &fty) && !claim_missing {
+                            if !is_subtype(&vty, &fty) && !claim_missing && !crate::union_convert::across_ceilings(&vty, &fty) {
                                 // [proj-consume] An owned field given a
                                 // projection would take it away: the generic
                                 // store's error, naming `copy`.
@@ -42443,7 +42519,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             && !matches!(logical.shape(), Ty::Fn { .. })
             && !crate::types::is_copy_scalar(logical.shape());
         if (single || crate::types::has_borrowed_arm(logical)) && !expected.is_proj() {
+            // [union-ceiling] A set is read at its ceiling's positions (T4).
             let to = crate::types::spread_union_quals(expected);
+            let to = if to.is_set() { to.runtime_union() } else { to };
             let owned = |a: &Ty| !(a.is_proj() || crate::types::mentions_var(a) || matches!(a.shape(), Ty::Any | Ty::Never | Ty::Unknown | Ty::Fn { .. }));
             // A single borrow wrapped into a union arm keeps its wrap: the
             // node is the one-arm reading, `X in _` → `X`.
@@ -42636,6 +42714,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             repr.clone()
         };
+        // [union-unwrap] A one-arm subset whose payload is a union is that union where one is
+        // wanted (`Err2 PH` for a `PH`): its payload is what it is at run time.
+        let unwrapped = match (&effective, expected.strip_quals()) {
+            (Ty::Subset { ceiling, arms, .. }, Ty::Subset { ceiling: want, .. }) if arms.len() == 1 && expected.is_wrapper_union() => {
+                match arms.iter().next().map(|i| ceiling.arm_ty(i)) {
+                    Some(arm) if matches!(arm.untag(), Ty::Subset { ceiling: c, .. } if c == want) && is_subtype(arm.untag(), expected) => Some(arm.untag().clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let effective = unwrapped.unwrap_or(effective);
         // A qualified union group (`Ok (A | B)`) wraps as a whole when it is
         // itself an arm of the expected union; otherwise it is physically
         // just the inner union and joins the representation math below.
@@ -42697,6 +42787,24 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
             if let Ty::Union(_) = effective.union_view() {
+                // [union-convert] Two ceilings are two types, so the value is rebuilt (and
+                // consumed) even where the arms sit alike at run time: the backend that
+                // gives each union its own type builds it.
+                // Only the arms the value's own type holds count: a narrowed place is its narrowing.
+                let held = match (logical.strip_quals(), effective.strip_quals()) {
+                    (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a == b => logical.clone(),
+                    _ => effective.clone(),
+                };
+                if crate::union_convert::across_ceilings(&held, expected) {
+                    // `::` has refused its source already (`retype_converts`).
+                    if site != CoerceSite::Retype && self.refuse_rebuild_source(span, &held) {
+                        return;
+                    }
+                    if let Some(r) = self.rebuild_arms(span, &held, expected) {
+                        self.out.converts.insert(self.key(span), Convert::one(ConvertStep::Rewrap { from: held, to: expected.clone(), arms: r.arms, inner: r.inner }));
+                    }
+                    return;
+                }
                 // [union-ceiling] Equal arms are one representation only where both are
                 // positioned alike: a set sits in its ceiling's runtime union.
                 if effective.runtime_view().value_arms() == expected.runtime_view().value_arms()
@@ -42713,10 +42821,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     return;
                 }
-                if let Some(arms) = self.rewrap_arms(span, logical, &effective, expected) {
+                if let Some((arms, inner)) = self.rewrap_arms(span, logical, &effective, expected) {
                     self.out.converts.insert(
                         self.key(span),
-                        Convert::one(ConvertStep::Rewrap { from: effective, to: expected.clone(), arms }),
+                        Convert::one(ConvertStep::Rewrap { from: effective, to: expected.clone(), arms, inner }),
                     );
                 }
                 return;
@@ -42871,24 +42979,11 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return;
             }
         }
-        // [union-collapse] A union stored where a non-union type is written
-        // for it gives its payload to that type, whichever arm it is in.
-        if site.writes_target() && !expected.is_wrapper_union() {
-            if let Some(arms) = self.collapse_arms(&effective, expected) {
-                self.out.converts.insert(
-                    self.key(span),
-                    Convert::one(ConvertStep::Collapse { from: effective, to: expected.clone(), arms }),
-                );
-                return;
-            }
-            // [union-nominal] A union holding a named union as one arm, stored where a
-            // non-union type is written: the collapse would read that arm as the payload.
-            if effective.is_union_like() && !expected.is_union_like() {
-                if let Some(arm) = effective.value_arms().into_iter().find(|a| named_union_arm(a)) {
-                    self.error(span, messages::union_nominal_nested_collapse(&effective, arm, expected));
-                    return;
-                }
-            }
+        // [union-convert] A union does not give its payload to a non-union type, whichever
+        // arm it is in: the value is narrowed to an arm first.
+        if site.writes_target() && !expected.is_wrapper_union() && self.fits_arm_wise_only(&effective, expected) {
+            self.error(span, messages::type_union_no_whole(&logical, expected, false));
+            return;
         }
         // Nullable-style or plain expected types need no union wrapping; a
         // wrapper-union value in a non-union slot is a plain type error
@@ -42940,24 +43035,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         steps
     }
 
-    /// [union-collapse] Whether the value at `span` collapses: it is the
-    /// written type's value from there on, in no arm.
-    fn collapsed_at(&self, span: Span) -> bool {
-        self.out.converts.get(&self.key(span)).is_some_and(|c| c.steps.iter().any(|s| matches!(s, ConvertStep::Collapse { .. })))
-    }
-
-    /// [union-collapse] [ir-coerce] The arm map of a collapse of `from` into
-    /// `to`, a type written for the value that is not a union of several
-    /// value arms (`Int`, or `Int?` for a value that may be `None`): every
-    /// runtime value arm of `from` enters its one value slot. `None` when it
-    /// is no collapse: `from` is not a union of several runtime arms (a union
-    /// of literals is its base already [type-literal]), an arm does not fit
-    /// the slot (the slot reports it), or the value or the slot is a place
-    /// or a generic shape a collapse does not convert (a borrowed or `Mut`
-    /// arm, a type variable).
-    fn collapse_arms(&self, from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
+    /// [union-convert] Whether a union stored where the non-union type `to` is written fits
+    /// it only arm by arm: every runtime value arm of `from` fits the slot, which no union
+    /// value is. `false` for a union of one runtime arm (a union of literals is its base
+    /// already [type-literal]), a place or generic slot, and an arm that is not typed yet.
+    fn fits_arm_wise_only(&self, from: &Ty, to: &Ty) -> bool {
         if !from.is_union_like() || crate::literal::runtime_size(from) < 2 || (from.has_none_arm() && !to.has_none_arm()) {
-            return None;
+            return false;
         }
         let slot = to.without_none();
         if slot.is_union_like()
@@ -42967,19 +43051,36 @@ impl<'p, 'r> Checker<'p, 'r> {
             || matches!(slot.strip_quals(), Ty::Any | Ty::Never | Ty::Unknown | Ty::Fn { .. })
             || crate::types::has_borrowed_arm(from)
         {
-            return None;
+            return false;
         }
         let fa = from.value_arms();
-        // [union-nominal] A named union held as one arm is a union value of its own at run time:
-        // a collapse does not reach into it yet.
-        if fa.iter().any(|a| a.is_unknown() || a.is_proj() || Self::carries_mut(a) || crate::types::mentions_var(a) || named_union_arm(a)) {
-            return None;
+        if fa.iter().any(|a| a.is_unknown() || a.is_proj() || Self::carries_mut(a) || crate::types::mentions_var(a)) {
+            return false;
         }
-        let map: Vec<Option<usize>> = fa.iter().map(|a| is_subtype(a, &slot).then_some(0)).collect();
-        if map.iter().any(Option::is_none) {
-            return None;
+        fa.iter().all(|a| is_subtype(a, &slot))
+    }
+
+    /// [union-convert] The rebuild of `from` as `to`, or the error naming the arm that has
+    /// no home, has several, or whose payload does not convert.
+    fn rebuild_arms(&mut self, span: Span, from: &Ty, to: &Ty) -> Option<crate::union_convert::Rebuild> {
+        use crate::union_convert::Fault;
+        match crate::union_convert::rebuild(from, to) {
+            Ok(r) => Some(r),
+            Err(fault) => {
+                let msg = match fault {
+                    Fault::NoTarget { arm } => messages::union_arm_entry_no_arm(&arm, from, to),
+                    Fault::Several { arm, targets } => {
+                        let fitting: Vec<String> = targets.iter().map(|t| format!("`{t}`")).collect();
+                        messages::union_arm_entry_several(&arm, to, &fitting.join(", "))
+                    }
+                    Fault::Payload { arm, to: target } => messages::union_convert_payload(&arm, &target),
+                    Fault::Nested { arm, held } => messages::union_nominal_nested_rewrap(&arm, &held, to),
+                    Fault::Split { a, b } => messages::union_arm_entry_split(&a, &b, from, to),
+                };
+                self.error(span, msg);
+                None
+            }
         }
-        crate::literal::runtime_arm_map(&fa, &[&slot], &map).ok()
     }
 
     /// [ir-coerce] [union-arm-entry] The arm map of a re-wrap of `from` (a union; `logical` the
@@ -42990,7 +43091,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// nested group or a spread can take has no entry (the backend builds it
     /// from the shapes), and one the value cannot hold is unreachable. `None`
     /// when an arm has no home or no most specific one (reported here).
-    fn rewrap_arms(&mut self, span: Span, logical: &Ty, from: &Ty, to: &Ty) -> Option<Vec<Option<usize>>> {
+    /// [union-convert] Beside the map, per runtime arm, the rebuild of a tagged arm's payload
+    /// that changes on the way (`Good (Int | Str)` into `Good (Int | Str | Bool)`).
+    fn rewrap_arms(&mut self, span: Span, logical: &Ty, from: &Ty, to: &Ty) -> Option<(Vec<Option<usize>>, Vec<Option<Box<crate::union_convert::Rebuild>>>)> {
         // [union-ceiling] A set is positioned in its ceiling's runtime union (T4): the map
         // is over those arms, an arm the set does not hold is one the value cannot be in,
         // and no value enters a target arm its set does not hold.
@@ -43006,6 +43109,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let reachable = |f: &Ty| from == logical || !logical.is_union_like() || logical.value_arms().contains(&f);
         let mut used = vec![false; ta.len()];
         let mut map = Vec::with_capacity(fa.len());
+        let mut inner: Vec<Option<Box<crate::union_convert::Rebuild>>> = vec![None; fa.len()];
         for (fi, f) in fa.iter().enumerate() {
             let f: &Ty = f;
             if !held(from, fi) {
@@ -43065,13 +43169,27 @@ impl<'p, 'r> Checker<'p, 'r> {
                 other => other,
             };
             match pick {
-                // [union-tag-payload] A re-wrap moves each arm's value as it is: a
-                // tagged arm whose payload would have to change on the way
-                // (`Good (Int | Str)` into `Good (Int | Str | Bool)`, or out
-                // of its tag into a union arm) has no conversion yet.
-                Ok(j) if matches!(f, Ty::Tagged { .. }) && key(ta[j]) != key(f) => {
-                    self.error(span, messages::union_tag_payload_nested_conversion(f, ta[j]));
-                    return None;
+                // [union-convert] A tagged arm whose payload changes on the way is rebuilt
+                // inside its arm: the payload by the same rule, or an error.
+                Ok(j) if matches!(f.strip_quals(), Ty::Tagged { .. }) && key(ta[j]) != key(f) => {
+                    let (pf, pt) = (f.strip_quals().untag(), ta[j].strip_quals().untag());
+                    let rebuilt = if crate::types::no_rebuild(pf, pt) && is_subtype(pf, pt) && !(pf.is_union_like() || pt.is_union_like()) {
+                        None
+                    } else if pf.is_union_like() && pt.is_union_like() {
+                        match crate::union_convert::rebuild(pf, pt) {
+                            Ok(r) => Some(Box::new(r)),
+                            Err(_) => {
+                                self.error(span, messages::union_convert_payload(f, ta[j]));
+                                return None;
+                            }
+                        }
+                    } else {
+                        self.error(span, messages::union_convert_payload(f, ta[j]));
+                        return None;
+                    };
+                    used[j] = true;
+                    map.push(Some(j));
+                    inner[fi] = rebuilt;
                 }
                 Ok(j) => {
                     used[j] = true;
@@ -43085,7 +43203,19 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         match crate::literal::runtime_arm_map(&fa, &ta, &map) {
-            Ok(arms) => Some(arms),
+            Ok(arms) => {
+                let positions = crate::literal::runtime_positions(&fa);
+                let mut inner_rt: Vec<Option<Box<crate::union_convert::Rebuild>>> = vec![None; arms.len()];
+                for (i, r) in inner.into_iter().enumerate() {
+                    if let (Some(r), Some(&at)) = (r, positions.get(i)) {
+                        inner_rt[at].get_or_insert(r);
+                    }
+                }
+                if inner_rt.iter().all(Option::is_none) {
+                    inner_rt.clear();
+                }
+                Some((arms, inner_rt))
+            }
             // [type-literal] Arms that share one runtime arm of the value but
             // enter different arms of the target cannot be told apart.
             Err((a, b)) => {
@@ -43100,7 +43230,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 /// arms `cands` (indices into `arms`): the one every other accepting arm is a
 /// supertype of. `Err` when none accepts, or several do and none is the most
 /// specific.
-fn most_specific_arm(arms: &[&Ty], cands: &[usize]) -> Result<usize, ()> {
+pub(crate) fn most_specific_arm(arms: &[&Ty], cands: &[usize]) -> Result<usize, ()> {
     let least: Vec<usize> = cands.iter().copied().filter(|&c| cands.iter().all(|&d| d == c || is_subtype(arms[c], arms[d]))).collect();
     match least[..] {
         [one] => Ok(one),
@@ -48821,7 +48951,7 @@ impl<'p, 'r> Checker<'p, 'r> {
 
     /// [type-widen] The widening half of [`Self::explicit_conversion`],
     /// alone where a union collapses into a written type implicitly (an
-    /// assignment to a local [union-collapse]). Answers whether it reported.
+    /// assignment to a local). Answers whether it reported.
     fn explicit_widening(&mut self, value: &Expr, arg: &Ty, param: &Ty) -> bool {
         if is_bare_retype(value) {
             return false;
@@ -53656,16 +53786,6 @@ fn plain_union_arm(arm: &Ty) -> bool {
     shaped && !matches!(arm, Ty::Lit(_) | Ty::Var(_))
 }
 
-/// [union-nominal] Whether a union's arm is a named union of several arms held as one arm
-/// (under its claims): a union value of its own at run time.
-fn named_union_arm(arm: &Ty) -> bool {
-    let mut t = arm;
-    while let Ty::Qualified { base, .. } = t {
-        t = base;
-    }
-    t.is_set() && !t.is_one_arm_subset()
-}
-
 /// [union-set] A type-named arm `actual` written with no claim of its own, with the claims the
 /// declared arm `template` has at its top (`Mut A | Mut B`'s `B`); `None` for a tagged arm, whose
 /// written payload must be the declared one, and for an arm that writes claims.
@@ -54376,7 +54496,7 @@ fn strip_ret_arm_proj(ty: &Ty) -> Ty {
 /// of an `if` with an `else`, and of each
 /// arm of a `when` (a pick's present arm, a `when` binding or an arm's own
 /// binding read as the tail, is the subject).
-fn join_tails(value: &Expr) -> Option<Vec<&Expr>> {
+pub(crate) fn join_tails(value: &Expr) -> Option<Vec<&Expr>> {
     fn tail(b: &Block) -> Option<&Expr> {
         match b.stmts.last() {
             Some(Stmt::Expr(e)) => Some(e),

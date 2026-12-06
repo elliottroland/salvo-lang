@@ -101,6 +101,7 @@ fn read() [] -> Ok Int | Err Int {
 fn arm_wise() [] -> None {
     //~ error[type-union:no-whole]
     let _a = takes(read())
+    //~ error[type-union:no-whole]
     let _b = takes(read() ::)
     let _c = takes(read()) over *
 }

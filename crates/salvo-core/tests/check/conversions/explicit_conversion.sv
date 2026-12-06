@@ -164,17 +164,19 @@ fn argument() [] -> Int {
     let xs = Mut List<Int>()
     //~ error[type-union:no-whole]
     xs.add(read())
+    //~ error[qual-retype:missing-arms]
     xs.add(read() ::)
     //~ error[type-union:no-whole]
     let _t = takes(read())
-    // The collapse, a per-arm call, and a written target.
+    // A per-arm call is the way; `::` gives no union's payload to an `Int`.
+    //~ error[type-union:no-whole]
     let _c = takes(read() ::) + (takes(read()) over *)
+    //~ error[type-union:no-whole]
     let n: Int = read()
     return n + xs.size()
 }
 
-// An interpolation runs `to_str` per arm; an explicit call needs `over` or
-// a collapse.
+// An interpolation runs `to_str` per arm; an explicit call needs `over`.
 fn texts(u: Ok Int | Err Int) [] -> Str {
     let a = "${u}"
     //~ error[type-union:no-whole]
@@ -193,6 +195,7 @@ fn through_a_local(f: (n: Int) -> Str) [] -> Str {
     let u = read()
     //~ error[type-union:no-whole]
     let _s = f(u)
+    //~ error[qual-retype:missing-arms]
     return f(u ::)
 }
 
@@ -204,6 +207,7 @@ fn compared(u: Ok Int | Err Int, w: Ok Int | Err Int, ?eq: (a: Int, b: Int) -> B
 fn shown<T>(u: Ok Int | Err Int, ?to_str: (n: Int) -> Str) [] -> Str {
     //~ error[type-union:no-whole]
     let _s = to_str(u)
+    //~ error[type-union:no-whole]
     return to_str(u ::)
 }
 
@@ -212,6 +216,7 @@ fn shown<T>(u: Ok Int | Err Int, ?to_str: (n: Int) -> Str) [] -> Str {
 fn picked(u: Ok Int | Err Int, ?label: (n: Int) -> Str, ?label: (s: Bool) -> Str) [] -> Str {
     //~ error[type-union:no-whole]
     let _l = label(u)
+    //~ error[qual-retype:missing-arms]
     return "${label(u ::)}${label(true)}"
 }
 

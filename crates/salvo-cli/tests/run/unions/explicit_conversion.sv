@@ -43,7 +43,9 @@ type AnyABC = A | B | C
 //= C
 //= Bb
 
-//--- collapsed_into_a_non_union
+//--- a_union_reaches_a_non_union_one_arm_at_a_time
+// A union of several arms gives no `Int` its payload: a per-arm call with `over`, an interpolation
+// (which calls `to_str` per arm), or a narrowing.
 fn read(n: Int) -> Ok Int | Err Int {
     if n > 0 { return ok(n) }
     return err(n)
@@ -51,29 +53,15 @@ fn read(n: Int) -> Ok Int | Err Int {
 
 fn takes(n: Int) -> Int { return n * 10 }
 
-fn through(f: (n: Int) -> Str) -> Str {
-    return f(read(-4) ::)
-}
-
-fn shown(u: Ok Int | Err Int, ?to_str: (n: Int) -> Str) -> Str {
-    return to_str(u ::)
-}
-
 fn main() [use] -> None {
     use StdConsole
-    let xs = Mut List<Int>()
-    xs.add(read(1) ::)
-    xs.add(read(-2) ::)
-    println("${xs.size()} ${takes(read(3) ::)} ${takes(read(-3)) over *}")
     let u = read(5)
-    println("${u} ${to_str(u) over *} ${to_str(u :: Int)}")
-    println(u)
-    println(through((n) -> "n${n}"))
-    println(shown(read(6), to_str = (n) -> "s${n}"))
+    println("${u} ${to_str(u) over *} ${takes(read(-3)) over *}")
+    let w = read(-4)
+    if w is Err {
+        println(takes(w))
+    }
 }
 //= stdout
-//= 2 30 -30
-//= 5 5 5
-//= 5
-//= n-4
-//= s6
+//= 5 5 -30
+//= -40

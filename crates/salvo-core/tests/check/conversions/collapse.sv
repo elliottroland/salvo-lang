@@ -1,45 +1,45 @@
-// [union-collapse] A union collapses into a non-union type written for it:
-// an annotated `let`, a declared return type, a struct field (a literal's or
-// an assigned one), a default and an assignment to a local, its type written
-// or inferred from its first value. The arms may share a host type. A union
-// of literals is its base everywhere; a union inside a type argument is not
-// converted.
+// [union-convert] A union does not give its payload to a type that is no union, whichever arm it is
+// in: an annotated `let`, a declared return type, a struct field (a literal's or an assigned one), a
+// default and an assignment to a local are each refused, the arms sharing a host type or not. The
+// value is narrowed to an arm first. What stays: a union of literals is its base everywhere, and a
+// one-arm subset is its payload.
 
-//--- at_every_written_target
+//--- refused_at_every_written_target
 fn read() [] -> Ok Int | Err Int { return ok(1) }
 
 struct Pair canbe Mut {
     left: Int
+    //~ error[type-union:no-whole]
     right: Int = read()
 }
 
 fn first() [] -> Int {
+    //~ error[type-union:no-whole]
     return read()
 }
 
 fn written() [] -> Int {
+    //~ error[type-union:no-whole]
     let n: Int = read()
-    //~ type[Int]
-    type?(n)
     let c: Int = 0
+    //~ error[type-union:no-whole]
     c = read()
-    //~ type[Int]
-    type?(c)
+    //~ error[type-union:no-whole]
     let p = Mut Pair { left: read() }
+    //~ error[type-union:no-whole]
     p.left = read()
+    //~ error[type-union:no-whole]
     let j: Int = if n > 0 { read() } else { 0 }
     return n + c + p.left + p.right + j + first()
 }
 
-fn an_inferred_local_collapses_as_a_typed_local() [] -> None {
-    // Its type comes from its first value, and holds as a written one does.
+fn an_inferred_local_is_a_written_target() [] -> None {
     let _c = 0
+    //~ error[type-union:no-whole]
     _c = read()
-    //~ type[Int]
-    type?(_c)
 }
 
-//--- arms_that_share_a_host_type
+//--- arms_that_share_a_host_type_are_refused
 type Text = Proved NonEmpty Str | Unproved Str
 
 fn label(s: Str) [] -> Text
@@ -54,12 +54,22 @@ fn maybe(n: Int) [] -> Ok Int | Err Int | None {
 }
 
 fn shared() [] -> None {
+    //~ error[type-union:no-whole]
     let _s: Str = label("a")
-    //~ type[Str]
-    type?(_s)
+    //~ error[type-union:no-whole]
     let _o: Int? = maybe(1)
-    //~ type[Int?]
-    type?(_o)
+}
+
+//--- narrowing_to_an_arm_is_the_way
+fn read() [] -> Ok Int | Err Int { return ok(1) }
+
+fn narrowed() [] -> Int {
+    let r = read()
+    if r is Ok {
+        let n: Int = r
+        return n
+    }
+    return 0
 }
 
 //--- a_union_of_literals_is_its_base
@@ -77,6 +87,36 @@ fn literals() [] -> Int {
     //~ type[Str]
     type?(_s)
     return takes(mode(false))
+}
+
+//--- a_one_arm_subset_is_its_payload
+type Verdict<T> = Good T | Bad T
+
+fn judge(v: Verdict<Int>) [] -> Int {
+    return when v {
+        is Good { v }
+        is Bad { 0 - v }
+    }
+}
+
+//--- a_join_beside_a_one_arm_subset_is_no_collapse
+type Verdict = Good Int | Bad Int
+fn read() [] -> Ok Int | Err Int { return ok(1) }
+
+fn judge(v: Verdict) [] -> Int {
+    //~ error[type-union:no-whole]
+    return when v {
+        is Good { v }
+        is Bad { read() }
+    }
+}
+
+//--- an_element_write_is_a_written_target
+fn read() [] -> Ok Int | Err Int { return ok(1) }
+
+fn store(xs: Mut Array<Int>) [] -> None {
+    //~ error[type-union:no-whole]
+    xs[0] = read()
 }
 
 //--- a_union_inside_a_type_argument

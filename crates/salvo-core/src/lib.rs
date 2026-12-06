@@ -48,6 +48,7 @@ pub mod timing;
 pub mod typekey;
 pub mod types;
 pub mod union_model;
+pub mod union_convert;
 pub mod unique_shape;
 pub mod variance;
 pub mod wire;

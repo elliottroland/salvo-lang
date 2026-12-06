@@ -341,12 +341,9 @@ fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
             Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value) } }
         }
         // [ir-coerce] The arm map is the checker's, in runtime arms.
-        ConvertStep::Rewrap { from, to, arms } => {
-            Expr { ty: erase(to), span, kind: ExprKind::Rewrap { from: erase(from), value: Box::new(value), arms: arms.clone() } }
-        }
-        // [union-collapse] Likewise the collapse's.
-        ConvertStep::Collapse { from, to, arms } => {
-            Expr { ty: erase(to), span, kind: ExprKind::Collapse { from: erase(from), value: Box::new(value), arms: arms.clone() } }
+        ConvertStep::Rewrap { from, to, arms, inner } => {
+            let inner = inner.iter().map(|r| r.as_ref().map(|r| Box::new(r.map_types(&erase)))).collect();
+            Expr { ty: erase(to), span, kind: ExprKind::Rewrap { from: erase(from), value: Box::new(value), arms: arms.clone(), inner } }
         }
         ConvertStep::WrapOption { target } => {
             // The absent arm is `MakeNone`; a present value is itself, typed

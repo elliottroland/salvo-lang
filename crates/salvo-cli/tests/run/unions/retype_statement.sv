@@ -1,19 +1,10 @@
 // [qual-retype] [ir-retype] `place ::= L` is `place = place :: L`: a drop or
-// keep list re-types the place and writes nothing; a written type or the
-// bare form converts the place's value and writes it back.
+// keep list re-types the place and writes nothing; the bare form converts the
+// place's value to its declared type and writes it back.
 
 //--- retyping_statements
 fn shout(s: Str) [Console] -> None {
     println("${s}!")
-}
-
-type Text = Proved NonEmpty Str | Unproved Str | Str
-
-fn texts(n: Int) -> Text {
-    if n > 0 {
-        return Proved("abc" as! NonEmpty)
-    }
-    return Unproved ""
 }
 
 fn pick(b: Bool) -> Int | Str {
@@ -34,13 +25,6 @@ fn main() [use] {
     let n = Mut Str("x")
     n = n :: -Mut
     shout(n)
-    // A collapse written back: the place holds the `Str` arm from here on.
-    let s = texts(1)
-    s ::= Str
-    shout(s)
-    let t = texts(0)
-    t = t :: Str
-    shout("[${t}]")
     // The bare form forgets a narrowing.
     let u = pick(true)
     if u is Int {
@@ -56,6 +40,4 @@ type IntOrStr = Int | Str
 //= stdout
 //= abc!
 //= x!
-//= abc!
-//= []!
 //= int 7

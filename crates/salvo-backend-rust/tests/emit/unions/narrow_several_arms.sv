@@ -11,7 +11,7 @@ struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { name: Str }
 struct C canbe Mut { n: Int }
 
-fn show(v: AB) -> Int {
+fn show(v: AnyABC.A | B) -> Int {
     return when v {
         is A { size(v.xs) }
         is B { 1 }
@@ -25,9 +25,9 @@ fn grow(v: MAbc.A | B) -> None {
     }
 }
 
-// A kept parameter: its shared borrows moved into the narrower union.
+// A kept parameter: its shared borrows, at its ceiling's positions, passed as they are.
 fn wide(u: A | B | C) -> Int {
-    //~ emits: return crate::show((match u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"),
+    //~ emits: return crate::show(u);
     if u is A | B {
         return show(u ::)
     }
@@ -63,7 +63,7 @@ fn wide_mut(u: MAbc) -> None {
 fn main() [use] {
     use StdConsole()
     // An owned local: matched by reference, `&mut` where it is written.
-    //~ emits: crate::show((match &u { crate::unions::Union3::U1(__v_) => crate::unions::Union2::U1(__v_), crate::unions::Union3::U2(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union3::U3(__v_) => unreachable!("salvo: unreachable union arm"),
+    //~ emits: crate::show((&u).as_ref())
     //~ emits: crate::grow((&mut m).as_mut());
     let u: A | B | C = A { xs: Mut List(1) }
     if u is A | B {
@@ -90,16 +90,16 @@ fn show3(v: A | B | C) -> Int {
 }
 
 // From a kept parameter: its references moved.
-fn pass(v: AB) -> Int {
-    //~ emits: return crate::show3((match v { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(__v_),
+fn pass(v: AnyABC.A | B) -> Int {
+    //~ emits: return crate::show3(v);
     return show3(v ::)
 }
 
 fn main() [use] {
     use StdConsole()
     // From an owned local: borrowed where it stands.
-    //~ emits: crate::show3((match &w { crate::unions::Union2::U1(__v_) => crate::unions::Union3::U1(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union3::U2(__v_),
-    let w: AB = B { s: "w" }
+    //~ emits: crate::show3((&w).as_ref())
+    let w: AnyABC.A | B = B { s: "w" }
     println("${show3(w ::)}")
 }
 

@@ -20,6 +20,19 @@ fn rewrap() [] -> None {
     let _y = take(read())
 }
 
+//--- a_rewrap_across_ceilings_pairs_the_arms_by_tag
+// [union-convert] Two named unions of the same arms in another order: each arm enters the arm of
+// its tag, whatever the arms' types and positions.
+type Fst2 = Fst Int | Snd Int
+type Snd2 = Snd Int | Fst Int
+
+fn conv(a: Fst2) [] -> Snd2 => !a {
+    let b: Snd2 = a
+    //~ type[Snd2]
+    type?(b)
+    return b
+}
+
 //--- a_claim_pair_is_told_apart_by_its_tags
 // [union-decl] Arms that differ only by a claim are tagged: the tag says which arm a value is in.
 type Text = Full NonEmpty Str | Plain Str
@@ -59,7 +72,7 @@ fn bare(n: Int) [] -> None {
 }
 
 fn an_arm(n: Int | Str) [] -> None {
-    //~ error[var-let-infer:annotation-mismatch]
+    //~ error[union-arm-entry:no-arm]
     let _u: Str | Bool = n
 }
 

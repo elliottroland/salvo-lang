@@ -2048,8 +2048,19 @@ export fn main() [use] -> None {
 
 struct A canbe Mut { n: Int }
 struct B canbe Mut { s: Str }
+type MAB = Mut A | Mut B
 
 fn describe(x: A | B) -> Str => x {
+    if x is A {
+        return "a${x.n}"
+    }
+    if x is B {
+        return "b${x.s}"
+    }
+    return "?"
+}
+
+fn describe_m(x: MAB) -> Str => x {
     if x is A {
         return "a${x.n}"
     }
@@ -2074,7 +2085,7 @@ fn maybe(x: (A | B)?) -> Str => x {
     return "other"
 }
 
-fn bump(x: Mut A | Mut B) -> None => x: None {
+fn bump(x: MAB) -> None => x: None {
     if x is A {
         x.n = x.n + 1
     }
@@ -2095,13 +2106,13 @@ fn main() [use] {
     println("${pick(true, xs, b)} ${pick(false, xs, b)}")
     let own: A | B = A { n: 7 }
     println("${describe(own)} ${relay(own)} ${maybe(own ::)} ${maybe(None)} ${maybe(get(xs, 0))} ${maybe(get(xs, 3))}")
-    let m: Mut A | Mut B = Mut B { s: "q" }
+    let m: MAB = Mut B { s: "q" }
     bump(m)
     bump(m)
     let h = get(xs, 0) ?: unreachable!()
-    let w: Mut A | Mut B = Mut A { n: 0 }
+    let w: MAB = Mut A { n: 0 }
     bump(w)
-    println("${describe(m)} ${describe(w)} ${(get(xs, 0) ?: unreachable!()).n}")
+    println("${describe_m(m)} ${describe_m(w)} ${(get(xs, 0) ?: unreachable!()).n}")
     let c = copy(if true { get(xs, 0) ?: unreachable!() } else { b })
     println(describe(c))
     let _ = h

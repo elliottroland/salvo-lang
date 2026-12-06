@@ -439,7 +439,9 @@ Conventions:
     fn type's. The probes that choose (the own-implicit `fits` closures, the
     `for` probes, `uniform_reaches`) count an arm-wise fit as none. A bare
     `::` argument fits a parameter of no type variable its subject converts
-    to, so `takes(read() ::)` collapses at the call [qual-retype].
+    to [qual-retype]; a union of several arms converts to no non-union
+    parameter, so `takes(read() ::)` is `qual-retype:missing-arms`
+    [union-convert].
   * **An interpolation is exempt**: `"${u}"` with only `to_str(Int)` runs
     `to_str` per arm ([interp-to-str]; `interp_has_text` counts only a
     whole-union `to_str`), while the call `to_str(u)` is `type-union:no-whole`.
@@ -502,31 +504,54 @@ Conventions:
     not say which it is.
   * [qual-arm-infer] is unchanged: it applies only where no arm accepts the
     value by subtyping.
-* [union-collapse] **A union collapses where its target type is written**
-  (user decision 2026-12, the declared-tags plan; ROADMAP 6.3): a union
-  stored where a type that is not a union of several value arms is written
-  for it gives that type the payload of whichever arm it is in (`let n: Int
-  = read()` for an `Ok Int | Err Int`). The places are an annotated `let`, a
-  declared return type (a lambda's return against its written or expected
-  return type), a struct literal's field and an assigned field, a default,
-  and an assignment to a local, its type written or inferred from its first
-  value (`let c: Int = 0` or `let c = 0`, then `c = read()`: `c` reads as an
-  `Int` afterwards; user decision 2026-12, the declared-tags plan's decision
-  14: `CoerceSite::InferredLocal` is a written target). A branch under such a
-  type joins first and the join collapses.
-  * **Arms that share a host type collapse** (decision 12b.4): `Ok Int |
-    Err Int` into `Int`, `NonEmpty Str | Str` into `Str`.
-  * **The target may be the type's optional**: `Ok Int | Err Int | None`
-    into `Int?`, whose `None` takes the value's; a value without `None` too.
-  * **Unions of literals** are their base at run time [type-literal]: they
-    fit their base everywhere and need no conversion.
-  * **Not a collapse**: a union inside a type argument (`List<Ok Int | Err
-    Int>` is no `List<Int>`, refused by the slot); a call's argument
-    (`type-union:no-whole` [type-union], unless `::` collapses it); and a
-    borrowed or `Mut` arm or slot, or a type variable as the slot (left as
-    they were).
-  * The conversion is `ConvertStep::Collapse` with an arm map in runtime
-    arms [ir-coerce].
+* [union-convert] **`::` rebuilds a value of one named union as another** (the plan's N6b;
+  NAMED_UNIONS.md 4.4, Q5, U8): each arm of the source enters the arm of the target with
+  the same tag, or, for an auto-tagged arm with no arm of its tag, the one arm its value
+  lifts into, the most specific [union-arm-entry] (an arm whose type takes it first; a
+  tagged arm by its payload only where none does, as `let t: T = 3` picks) (`union_convert::rebuild`, the one
+  definition; `Checker::rebuild_arms` reports). Only the arms the source's type holds
+  count: a value narrowed to `Wide.Ok1 | Bad` maps those two. An arm that is itself a
+  named union maps as one arm (it enters the target's arm of that union, or is rebuilt
+  as any arm of its tag is; it is never spread). Two arms of one tag over different
+  payloads convert their payloads by the same rule, recursively (`Err2 PE` into `Err2
+  PH`, a rebuild of the payload inside the arm's: `Rebuild::inner`, the IR `Rewrap`'s
+  `inner`, which each backend spells one `match` down). The map, and each payload's,
+  is moved to runtime arms (`literal::runtime_arm_map`: literals of one base are one
+  arm), and two arms of one runtime arm entering two are `union-arm-entry:split`.
+  A structural re-wrap keeps pairing arms by identity (`rewrap_arms`), and a tagged
+  arm there whose payload union changes (`Good (Int | Str)` into `Good (Int | Str |
+  Bool)`) is rebuilt inside its arm the same way (`union-convert:payload` where it
+  cannot be).
+  * **Errors**, each naming the arm: no arm of its tag and none it lifts into
+    (`union-arm-entry:no-arm`), several it lifts into with none the most specific
+    (`union-arm-entry:several`), an arm of its tag whose payload does not convert
+    (`union-convert:payload`, `Ok1 Int` into `Ok1 Long`), an arm entering a named-union
+    arm of the target where it is no arm of that union (`union-nominal:nested-rewrap`).
+  * **Where**: implicit at a return, an annotated `let`, a struct field (a literal's, an
+    assigned one) and a default, as Phase 1 made it; written `::` at a call argument
+    (without it the call does not fit: two named unions are two types, [union-nominal]).
+    Within one ceiling no rebuild is made: a subset widens in place [union-widen], and a
+    redundant `::` is a no-op.
+  * **By value only**, written or implicit alike: a rebuild consumes its source (the
+    deduction walk moves the value, `Walk::rebuilds_at`; the IR reads it consuming),
+    so a kept parameter rebuilt is `deduce-default:kept-by-default-moved` and is
+    written `=> !p` or `copy(p) ::`; a join (`if c { a } else { b }`) is rebuilt from
+    whichever value runs, so each tail is consumed, and refused when one reads a borrowed
+    place. A plain payload into a union payload of its tag (`Good Int` into `Good (Int |
+    Str)`) is not built: `union-convert:payload`. A source whose payloads are all copied for free (scalars,
+    `union_convert::payloads_free`) is not consumed. A place read that the program only
+    borrows (a field of a kept parameter) with a payload not copied for free is
+    `union-convert:borrowed` (`refuse_rebuild_source`); a union of `Mut` or borrowed
+    arms is `qual-retype:place-union`; a container (`List<R1>` into `List<R2>`) is
+    `qual-retype:container` with `::` and no fit without it [union-variance].
+  * **A union of several arms is no value of a non-union type** (U8: the multi-arm
+    collapse of Phase 1 is removed): `let n: Int = read()` for an `Ok Int | Err Int`, a
+    return, a field, a default and an assignment are `type-union:no-whole`; a written
+    `x :: Int` and `x ::` into a non-union are `qual-retype:missing-arms`, naming every
+    arm. An element write (`xs[i] = u`) is a written target too, and a join is no way
+    round it: a branch of several runtime arms beside a one-arm subset is refused
+    (`unwrap_tails_into_expected`). The value is narrowed to one arm first, whose one-arm subset is its payload
+    [union-unwrap]; a union of literals is its base [type-literal].
 * [type-widen] **A union changes into another union only where the program
   says so** (user decisions 2026-12, the declared-tags plan's decisions 7 and
   8; package 4a): a union widened (an arm of the target that none of its
@@ -544,10 +569,10 @@ Conventions:
     into `Int?`; into any other union a call asks for the union's type or `::`,
     [union-lift]), a subset passed to a wider subset of its own ceiling [union-widen],
     a union passed to a union of its own arms (any order), a qualified group that is one arm of the target,
-    and every target written for the value [union-collapse]: an annotated
+    and every target written for the value: an annotated
     `let`, a return, a field (typed-field assignment included), a default,
     an element write (`xs[i] = u`, user decision 2026-12, decision 15) and a
-    join. A union of literals into its base is not a union at run time.
+    join; across two named unions these rebuild [union-convert]. A union of literals into its base is not a union at run time.
   * **Not refused, since `::` cannot be written there**: an `over`
     expansion handing a part to its leaf's parameter (`f(u) over Json |
     Str` with `f(Json | Str)`), the calls a `for` and an interpolation
@@ -566,14 +591,15 @@ Conventions:
     target adds are lent too (`None` may be added). No `Mut` or borrowed
     arm is copied: a write through the wider union reaches the original, and each backend spells it as it spells a lent re-wrap
     [rs-union-convert] [kt-union-convert]. Any other change of a place (a
-    collapse, merged arms, `Mut` dropped, a claim dropped, an owned arm
+    rebuild across ceilings, merged arms, `Mut` dropped, a claim dropped, an owned arm
     added) is no
     widening, never implicit, and `::` refuses it
     (`qual-retype:place-union`). Only the bare `::` exempts an argument;
     any other re-typing has made its value, which the pairing holds to the
     parameter as any argument.
   * **A union fitting a non-union only arm by arm** is `type-union:no-whole`
-    [type-union], naming `::` and, for a call by name, `over`.
+    [type-union], naming the narrowing and, for a call by name, `over`
+    [union-convert].
 * **The standalone `tag` item is retired** (user decision 2026-12, the named-unions
   plan, N3): a tag is declared only as an arm of a union [union-decl]
   (`type Verdict<T> = Good T | Bad T`, `type Stops = Timeout | Cancelled`),
@@ -671,10 +697,9 @@ Conventions:
     `::` as any union's does [type-widen]), under nested tags and as a value
     entering an arm of an outer union alike. A tagged union payload that no
     arm of an expected union takes as it is enters as its payload, tags
-    dropped. **Not yet** (transitional): a union re-wrapped where one of its
-    tagged arms would need its payload converted (`Good (Int | Str) | Bad
-    Int` into `Good (Int | Str | Bool) | Bad Int`) is
-    `union-tag-payload:nested-conversion` [union-tag-payload].
+    dropped. A union re-wrapped where one of its tagged arms needs its payload
+    converted (`Good (Int | Str) | Bad Int` into `Good (Int | Str | Bool) | Bad
+    Int`) rebuilds the payload inside the arm [union-convert].
   * **A tag named in a re-typing's drop or keep list** (`x :: -Good`) is
     `qual-retype:tag-not-claim`: a tag is not a claim. A list that names a
     tag is a written type (`x :: Good Int | Bad Int`).
@@ -1088,7 +1113,7 @@ Conventions:
   * **Two named unions of the same arms are two types**: `is_subtype` takes a
     set of one named union into another only as a value of one of its arms (or
     as the payload of a one-arm subset), never by its arms. A bare `::` rebuilds
-    it arm by arm (`types::converts_by_arms`); without one it is
+    it arm by tag [union-convert] (`types::converts_by_arms`); without one it is
     `type-widen:explicit` ("rebuilt as") at a handler construction and no fit
     at a call. Ceilings that differ only in their arguments compare by arm, as
     before.
@@ -5911,11 +5936,12 @@ Conventions:
     negative number is a literal type. The bare form converts to the
     expected type, and where there is none (`let v = e ::`) it is
     `qual-retype:no-expected`. **What converts** (the site is "re-typing",
-    a written target [union-collapse], for every form: a drop or keep list
-    that leaves a union where a non-union type is written collapses too): the same type; a union into a union
+    a written target, for every form): the same type; a union into a union
     with a home for each of its arms, its most specific [union-arm-entry]
-    (a widening, adding `None` included); a union into a type each arm fits
-    (a collapse); a value into a type it fits, a union it enters included.
+    (a widening, adding `None` included); a named union into another, arm by
+    tag [union-convert]; a value into a type it fits, a union it enters included.
+    A union of several arms into a type that is no union is
+    `qual-retype:missing-arms` [union-convert].
     **Refused:** a target that is a bare type variable (`T` or `T?`, while
     nothing binds `T`), for a value that does not already fit it (an `x: T`
     into `T?` does), is `qual-retype:type-variable-target`, while a
@@ -20088,12 +20114,11 @@ replaced the working document TESTING.md).
     (`BorrowArm.from_arm`), taken over the checker's types: on the erased
     types a wrapper tag survives only where two arms clash, so pairing
     there could lose an arm.
-  * **A collapse carries its arm map too** (2026-12, the declared-tags
-    plan, package 1b) [union-collapse]: `ConvertStep::Collapse { arms }`
-    and the IR's `Collapse { from, arms }`, typed at the written non-union
-    type (or its optional), give `Some(0)` for each runtime value arm of
-    the value (`None` for one it cannot hold); the dump prints
-    `collapse[Ok Int | Err Int -> Int]#[0, 0]`.
+  * **A rebuild across ceilings carries its payload rebuilds** [union-convert]:
+    `Rewrap { inner }` holds, per runtime arm of the value, the rebuild of that arm's
+    payload where it changes representation (a named union of another ceiling); the
+    dump prints each after the map (`rewrap[…]#[0, 1]{1: [Str | Int -> Http Int | Str |
+    Eof Int]#[1, 2]}`).
   * **A re-typing of a place is one node** (2026-12, the declared-tags
     plan, package 3b) [ir-retype]: a conversion `place ::= L` writes back is
     an `Assign` of the converted value; one that writes nothing is the
@@ -20113,7 +20138,7 @@ replaced the working document TESTING.md).
   Both spell it with `salvo_backend::retype::spell_as_narrowings`: the
   `Narrow` of the local it binds, or nothing. The dump prints `retype#n
   place: T -> U, reads V`, then `by drop-mut` and `bound local[why]` where
-  they apply. A conversion written back (`Collapse`, `Rewrap`) is the
+  they apply. A conversion written back (`Rewrap`) is the
   assigned value's [ir-coerce].
 * [ir-read] A read of a place carries `consume`: the value's life ends here.
   The IR marks consumption, never duplication; a backend with ownership

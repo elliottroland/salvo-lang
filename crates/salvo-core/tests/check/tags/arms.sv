@@ -178,7 +178,6 @@ type Verdict<T, E> = Good T | Bad E
 fn plain(n: Int) [] -> Int { return n }
 fn wide(g: Good (Int | Str | Bool)) [] -> Int { return 1 }
 fn rewrap(u: Good (Int | Str) | Bad Int) [] -> Good (Int | Str | Bool) | Bad Int => !u {
-    //~ error[union-tag-payload:nested-conversion]
     return u
 }
 

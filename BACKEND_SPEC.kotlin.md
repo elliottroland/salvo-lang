@@ -527,12 +527,9 @@ Conventions:
     that arm's payload, `null` kept: `x.let { when (it) { null -> null; is
     UnionN.Ui<*…> -> (it.value as T); else -> throw … } }`. It was a cast of
     the wrapper (`(x as String?)`), a `ClassCastException` at run time.
-  * **A collapse** [union-collapse] (2026-12, the declared-tags plan,
-    package 1b) is the same one-arm shape over the core's map, every arm
-    the map sends into the slot read as its payload: `rr().let { when (it) {
-    is Union2.U1<*, *> -> (it.value as Int); is Union2.U2<*, *> -> (it.value
-    as Int); else -> throw … } }` for `let e: Int = rr()` with `rr() -> Ok
-    Int | Err Int`, `null -> null` first when both sides hold `None`.
+  * **A rebuild across ceilings** [union-convert] is the same re-wrap over the core's
+    map, by tag; where an arm's payload is rebuilt too (`Rewrap.inner`), the payload is
+    re-wrapped in turn inside the target arm's constructor (`rewrap_inner`).
 * [kt-union-nullable] A `None` arm becomes outer nullability
   (`Union2<..>?`); exactly one non-`None` arm stays plain `T?` (no
   wrapper).

@@ -1,7 +1,7 @@
 // [qual-retype] `::` with a written type converts the value to it, and the
 // bare `x ::` to the type its position expects: a union widens into a larger
-// one, collapses into a type each of its arms fits, and a value enters a
-// union it fits. A container, a union of places, arms with no home and a
+// one, and a value enters a union it fits [union-convert]; a union does not
+// give its payload to a type that is no union. A container, a union of places, arms with no home and a
 // bare type variable are refused. The statement `place ::= L` is in
 // retype_statement.sv.
 
@@ -33,13 +33,12 @@ fn widens() [] -> Ok Int | Err Str | Timeout {
     return r ::
 }
 
-fn collapses() [] -> Int {
+fn no_collapse() [] -> Int {
+    //~ error[qual-retype:missing-arms]
     let n: Int = both() ::
-    //~ type[Int]
-    type?(n)
+    //~ error[qual-retype:missing-arms]
     let m = both() :: Int
-    //~ type[Int]
-    type?(m)
+    //~ error[type-union:no-whole]
     return n + m + takes(both() ::)
 }
 

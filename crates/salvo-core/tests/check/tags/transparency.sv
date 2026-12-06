@@ -70,6 +70,7 @@ fn arms(u: Good Int | Bad Int) [] -> Int {
 }
 
 fn collapsed(u: Good Int | Bad Int) [] -> Int {
+    //~ error[type-union:no-whole]
     return plain(u ::)
 }
 

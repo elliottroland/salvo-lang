@@ -19,12 +19,6 @@ fn nested@main() -> (Int | Str) | Str {
   return make_union[(Int | Str) | Str]#1(call err@std.core.result<Str>("e"))
 }
 
-union Text = Proved Str | Unproved Str | Str
-
-fn texts@main() -> Proved Str | Unproved Str | Str {
-  return make_union[Proved Str | Unproved Str | Str]#1("")
-}
-
 fn main@main() -> None {
   bind#1 let p: Mut Person@main = construct Mut Person@main { name: "a" }
   retype#2 p: Mut Person@main -> Mut Person@main, reads Person@main by drop-mut
@@ -33,6 +27,4 @@ fn main@main() -> None {
   branch#4 cond#0 check#5 (read h.result is arm 0) {
     retype#6 h.result: (Int | Str) | Str -> Int | Str, reads Int | Str bound __retyped~1[branch#4.cond#0]
   }
-  bind#7 let s: Proved Str | Unproved Str | Str = call texts@main()
-  assign s = make_union[Proved Str | Unproved Str | Str]#2(collapse[Proved Str | Unproved Str | Str -> Str]#[0, 0, 0](read s))
 }

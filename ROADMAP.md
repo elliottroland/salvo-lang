@@ -322,8 +322,8 @@ Packages 6a-i and 6a-ii built `Ty::Tagged` in the checker and its lowering (COMP
 2026-12-05); the named-unions plan's N3 retired the `tag` item (tags are declared in unions).
 Transitional refusals still in place, and the plan package that removes each:
 `union-decl:tag-taken` (a tag told by its written name across the program, as Phase 1's
-`tag-decl:taken` was; when tags are keyed by their union), `union-tag-payload:not-yet` (N5c2; N5c1 lifted it for a `Mut` at the top of a payload),
-`union-tag-payload:nested-conversion` (N6b). For 6b's list:
+`tag-decl:taken` was; when tags are keyed by their union), `union-tag-payload:not-yet` (N5c2; N5c1 lifted it for a `Mut` at the top of a payload).
+(`union-tag-payload:nested-conversion` was removed by N6b: a payload is rebuilt inside its arm.) For 6b's list:
 
 - The one-line claim predicates on `Ty` (`is_proj`, `is_ref`, `effect_claims`, `strip_erased_quals`)
   and `moves_for_free` see through tags (package 6b-1). **DECISION:** `is_bool` and `is_basic` do not,
@@ -438,8 +438,6 @@ works on both, which is what `run/tags/payload.sv` uses.
   is Word { when s { is Proved { … } is Unproved { … } } } }` emits `if matches!(s__4_, ) {` and rustc refuses. Loud; Kotlin runs it.
 - **`if t is Mut A a { add(a.xs, 5) }` over an owned local that is not `Mut`** (owner N13a2; predates N5c1, legacy unions too:
   `let t = take(true)` with `-> Mut A | Int | None`): the binding is `match &t { … }`, and rustc refuses the write behind `&`. Loud.
-- **A collapse does not reach into a named union held as an arm** (cut, owner N6b): `s ::= Str` over a `Word | Str` is
-  `union-nominal:nested-collapse`; narrow to the named arm and collapse it on its own.
 - **A narrowed `Good List<Mut P>` on Rust** (owner N13a2): since N6a2 lifted `union-tag-payload:mut-below-top`, `fn total(v: Good
   List<Mut P> | Bad Str) { if v is Good { for p in v { … } } }` checks, runs on Kotlin and fails rustc (`E0596`: the narrowed binding is a
   `&` of the union, `iter_mut` needs `&mut`); the plain `List<Mut P>` twin runs on both. Pinned `BACKENDS: kotlin` in
@@ -1167,6 +1165,10 @@ A type that needs an identity of its own is a struct wrapping the union.
 
 ###### 6.3 Where a union may collapse
 
+**Superseded (N6b, U8):** the multi-arm collapse below is removed; a union of several arms is no value
+of a non-union type, and only a one-arm subset gives its payload ([union-convert], [union-unwrap]).
+The text is kept as the record of what Phase 1 built.
+
 A **collapse** is a conversion of a union that sends two of its arms into one arm of the target
 (`NonEmpty Str | Str` into `Str`; `Ok Int | Err Int` into `Int`).
 
@@ -1176,7 +1178,7 @@ A **collapse** is a conversion of a union that sends two of its arms into one ar
   return against its written or expected return type), a field of a written type (a struct literal's
   field, an assignment to a typed field), a default, and a re-typing (6.5). A branch value (`if`,
   `when`, `?:`) under such a type collapses **at the join**: the join is computed as today and then
-  converted. **Built**, the re-typing included (UNION_TAGS.md packages 1b, 3 and 4a, `[union-collapse]`,
+  converted. **Built**, the re-typing included (UNION_TAGS.md packages 1b, 3 and 4a, the collapse rule N6b removed,
   `[qual-retype]`).
 - **At a call only with `::`** (an argument against a parameter): a union that fits a parameter that
   is no union only arm by arm is `type-union:no-whole` (built, UNION_TAGS.md package 4a,
@@ -1194,7 +1196,7 @@ A conversion that is not a collapse (each arm into an arm of its own: `Str | Int
 
 A converted value goes into its **most specific accepting arm**, and the arm map of a re-wrap is
 computed in core and spelled by each backend: **built** (UNION_TAGS.md package 1a, `[union-arm-entry]`,
-`[ir-coerce]`), and so is the `Collapse` step at a written target (package 1b, `[union-collapse]`). What
+`[ir-coerce]`), and so is the `Collapse` step at a written target (package 1b; removed by N6b). What
 is left of this section: the refusals below. A conversion copies one
 value. It is done for a value passed, returned or bound, and refused (with its own id) for a place (a
 `Mut` union, a borrowed union, a locator's answer), for a union inside a type argument, for a linear or

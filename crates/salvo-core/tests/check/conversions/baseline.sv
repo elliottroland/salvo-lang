@@ -47,19 +47,18 @@ fn carve(e: Err (Str | Bool)) [] -> Int {
 type StrOrBool = Str | Bool
 
 //--- a_union_into_a_non_union
-// [union-collapse] [type-union] A union is accepted into a non-union at an
-// annotated `let` and a typed-local assignment, where it collapses (the
-// assigned local reads at its written type afterwards, so `println(c)` takes
-// an `Int`); at a call's argument, generic or plain `Int`, it fits only arm
-// by arm and is refused.
+// [union-convert] [type-union] A union is no value of a non-union type: an
+// annotated `let`, a typed-local assignment and a call's argument, generic or
+// plain `Int`, fit it only arm by arm and are refused (the local keeps its
+// written type, so `println(c)` takes an `Int`).
 fn read() [] -> Ok Int | Err Int { return ok(1) }
 fn takes(n: Int) [] -> Int { return n }
 
-fn collapses() [] -> Int {
+fn refused() [] -> Int {
+    //~ error[type-union:no-whole]
     let n: Int = read()
-    //~ type[Int]
-    type?(n)
     let _c: Int = 0
+    //~ error[type-union:no-whole]
     _c = read()
     //~ type[Int]
     type?(_c)
@@ -73,6 +72,7 @@ fn collapses() [] -> Int {
 fn the_assigned_local_reads_at_its_type() [use] -> None {
     use StdConsole
     let c: Int = 0
+    //~ error[type-union:no-whole]
     c = read()
     println(c)
 }

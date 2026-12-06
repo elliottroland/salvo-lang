@@ -5648,10 +5648,6 @@ messages! {
     union_nominal_nested_rewrap = "union-nominal:nested-rewrap" (arm: &dyn std::fmt::Display, held: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
         "`{arm}` would enter `{held}`, an arm of `{to}`, where it is no arm of its own or is told apart from another only by its tag, and that conversion is not built yet: narrow it first and convert it in steps"
     );
-    /// [union-nominal] A collapse of a union one arm of which is a named union.
-    union_nominal_nested_collapse = "union-nominal:nested-collapse" (from: &dyn std::fmt::Display, arm: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
-        "`{from}` cannot be collapsed into `{to}` yet: its arm `{arm}` is a named union, a value of its own that the collapse does not reach into; narrow it first and collapse each part"
-    );
     /// [union-claim] `Mut` written on a union value.
     union_claim_mut_on_union = "union-claim:mut-on-union" (ty: &str) => format!(
         "`Mut` does not apply to a union (`{ty}`): a union is a fixed type; declare `Mut` on the arms that are written through (`type Shapes = Mut Circle | Mut Square`)"
@@ -5745,11 +5741,16 @@ messages! {
         "`{var}` would be `{ty}`, a tag over a payload that may be `None`: generic code may hold a `{var}` as an optional, which \
          could not be told from the absent value, so a type variable cannot be one yet; pass a value whose payload is not optional"
     );
-    /// [union-tag-payload] A union re-wrapped where a tagged arm's payload would
-    /// change on the way.
-    union_tag_payload_nested_conversion = "union-tag-payload:nested-conversion" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
-        "the arm `{from}` would enter `{to}`, which needs its payload converted inside the union, \
-         and that cannot be done yet: narrow the value to the arm first (`if u is ...`)"
+    /// [union-convert] An arm enters the arm of its tag, whose payload its own payload does
+    /// not convert to.
+    union_convert_payload = "union-convert:payload" (arm: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(
+        "the `{arm}` arm would enter `{to}`, the arm of its tag, but its payload does not convert to that arm's: \
+         a payload converts as it is, or as a union rebuilt arm by arm; convert it first"
+    );
+    /// [union-convert] A rebuild of a value the program only borrows.
+    union_convert_borrowed = "union-convert:borrowed" (from: &dyn std::fmt::Display, what: &str) => format!(
+        "`::` rebuilds `{from}` and consumes it, and {what} is borrowed: the rebuilt value would take payloads that are not copied for free; \
+         convert an owned value (`copy(x) ::` to convert a copy)"
     );
     /// [tag-unit] A struct literal written with a tag's name.
     tag_unit_not_a_struct = "tag-unit:not-a-struct" (tag: &str, has_payload: bool) => if has_payload {
@@ -6360,8 +6361,7 @@ messages! {
     /// by arm.
     type_union_no_whole = "type-union:no-whole" (from: &dyn std::fmt::Display, to: &dyn std::fmt::Display, over: bool) => format!(
         "`{from}` fits `{to}` only arm by arm, and nothing here takes the union whole: \
-         collapse it with `::` (`f(x ::)` gives `{to}` the payload of whichever arm it is in; \
-         `x :: {to}` where nothing is expected, an operand){}",
+         narrow it to an arm first (`is` / `when`){}",
         if over { ", or call once per arm with `over` (`f(x) over *`)" } else { "" }
     );
 

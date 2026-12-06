@@ -164,6 +164,42 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-08 — Rebuild a named union as another by tag and retire the multi-arm collapse (NAMED_UNIONS_BUILD.md package N6b; [union-convert] [union-unwrap] [qual-retype] [union-arm-entry])
+
+**What was built.** A value of one named union given where another is wanted is **rebuilt**: each arm enters the target arm of its
+tag, an auto-tagged arm with no arm of its tag the one arm its value lifts into (an arm whose type takes it before a tagged arm by
+its payload), only the arms the source's type holds count (a narrowed `Wide.Ok1 | Bad` maps two), a named union held as an arm maps
+as one arm, and two arms of one tag over different payloads rebuild the payload in turn (`Err2 PE` into `Err2 PH`). One definition,
+`crates/salvo-core/src/union_convert.rs` (`rebuild`, `Rebuild { arms, inner }`, `Fault`), its map moved to runtime arms by
+`literal::runtime_arm_map` (literals of one base are one arm; `union-arm-entry:split`). Implicit at a return, an annotated `let`, a
+field and a default; `::` at a call argument. **By value only**: the deduction walk and the IR consume the source (a join's tails
+too); a kept parameter rebuilt is `deduce-default:kept-by-default-moved`; a borrowed place read with payloads not copied for free is
+`union-convert:borrowed`; a `Mut` or borrowed union is `qual-retype:place-union`; scalar payloads are copied for free. The IR's
+`Rewrap` carries `inner` (the payload rebuilds), spelled by Rust `convert_union_inner` and Kotlin `rewrap_inner` one `match` down.
+A structural tagged arm whose payload union changes (`Good (Int | Str)` into `Good (Int | Str | Bool)`) is rebuilt inside its arm the
+same way (`union-tag-payload:nested-conversion` is gone). **U8: the multi-arm collapse is removed**: `ConvertStep::Collapse`, IR
+`ExprKind::Collapse`, `[union-collapse]`, `collapse_arms`, `union-nominal:nested-collapse`. A union of several arms at a written
+non-union target (a `let`, return, field, default, assignment, element write) is `type-union:no-whole`; `x :: Int` and a bare `::`
+into a non-union are `qual-retype:missing-arms`; a join of a one-arm subset beside a multi-arm value is refused. The one-arm subset
+is still its payload, and a one-arm subset whose payload is a named union is that union where it is wanted.
+
+**Leftover fixed.** `run/regressions/…#unions_of_borrows` declares its `Mut A | Mut B` set (N5c3's declared-arms rule); no other
+undeclared written `Mut … | Mut …` set is left in the test data.
+
+**Agent calls.** A plain payload lifting into a union payload of its tag (`Good Int` into `Good (Int | Str)`) is not built
+(`union-convert:payload`). New ids `union-convert:payload`, `union-convert:borrowed`; `type-union:no-whole` no longer suggests `::`.
+
+**Gotchas.** A rebuild between two named unions whose runtime arms look alike (`Plain = Json | Str` into `Key = Json | Str`) still
+records a `Rewrap`: the arms coincide today, but each union becomes its own type in N13. A rebuild's map is over declared arms until
+moved: forgetting `runtime_arm_map` sends `Err` into `Extra` when literals sit before them (round-1 review). Deleted with the
+collapse: the `collapse` goldens, the collapse cases of `run/unions/{collapse,explicit_conversion,retype_expected,retype_statement}`
+and of `emit/unions/baseline.sv`, and the `Text` collapse of `ir_retype_statement`.
+
+**Tests.** Check data `named_unions/convert.sv` (13 cases), `conversions/collapse.sv` rewritten (refusals, one-arm unwrap, join,
+element), `conversions/arm_map.sv` (+ by-tag case) and the conversions/tags/dispatch/nested annotations; golden
+`a_rebuild_across_ceilings_carries_the_arm_map_and_the_payload_rebuilds`; run data `named_unions/convert_across.sv` (9, both
+backends), `unions/collapse.sv` rewritten. Warm nextest 986/987 (252 s); the red test is `run_data` with N13a1's six Rust programs.
+
 ### 2026-12-08 — Containers and variance, a value into a one-arm subset, `Mut` below a tag's payload (NAMED_UNIONS_BUILD.md package N6a2; [union-variance] [union-lift-one-arm] [union-tag-payload])
 
 **What was built.** A subset of a union now changes into a wider subset of its ceiling inside a type argument where the type only

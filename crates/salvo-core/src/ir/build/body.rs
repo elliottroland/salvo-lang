@@ -205,7 +205,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         match &mut e.kind {
             // [proj-mixed] A named value lent to a projection slot is read.
             ExprKind::Held { lent: true, .. } => return,
-            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } => {
+            ExprKind::DropMut { value } | ExprKind::IntoMut { value } | ExprKind::Held { value, .. } | ExprKind::Rewrap { value, .. } => {
                 return self.consume_if_owned(value);
             }
             _ => {}

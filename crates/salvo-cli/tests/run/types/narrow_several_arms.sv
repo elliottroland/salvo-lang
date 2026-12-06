@@ -121,9 +121,16 @@ fn show(v: AB) -> Int {
     }
 }
 
+fn show_sub(v: AnyABC.A | B) -> Int {
+    return when v {
+        is A { size(v.xs) }
+        is B { 1 }
+    }
+}
+
 fn wide(u: A | B | C) -> Int {
     if u is A | B {
-        return show(u ::)
+        return show_sub(u)
     }
     return 0
 }
@@ -139,7 +146,7 @@ fn each(xs: List<A | B | C>) -> Int {
     let n = 0
     for v in xs {
         when v {
-            is A | B { n = n + show(v) }
+            is A | B { n = n + show_sub(v) }
             is C { }
         }
     }
@@ -148,7 +155,7 @@ fn each(xs: List<A | B | C>) -> Int {
 
 fn field(h: Holder) -> Int {
     if h.u is A | B {
-        return show(h.u ::)
+        return show_sub(h.u)
     }
     return 0
 }
@@ -183,7 +190,7 @@ fn ints(u: Int | A | B) -> Int {
 
 fn capture(u: A | B | C) -> Int {
     if u is A | B {
-        let f = () -> show(u ::)
+        let f = () -> show_sub(u)
         return f()
     }
     return 0
@@ -191,7 +198,8 @@ fn capture(u: A | B | C) -> Int {
 
 fn stored(u: A | B | C) -> Int {
     if u is A | B {
-        let p = Probe { f: () -> show(u ::) }
+        let c = copy(u)
+        let p = Probe { f: () -> show_sub(c) }
         let f = p.f
         return f()
     }
@@ -203,7 +211,7 @@ fn main() [use] {
     let u: A | B | C = A { xs: List(1, 2, 3) }
     println("parameter: ${wide(u)} ${wide(C { n: 1 })}")
     if u is A | B {
-        println("local: ${show(u ::)}")
+        println("local: ${show_sub(u)}")
     }
     println("after: ${wide(u)}")
     let o: AB? = B { name: "b" }
@@ -214,7 +222,8 @@ fn main() [use] {
     println("scalars: ${ints(4)} ${ints(A { xs: List(1) })} ${ints(B { name: "b" })}")
     println("captured: ${capture(A { xs: List(1, 2) })} ${stored(A { xs: List(1, 2, 3) })}")
     if u is A | B {
-        let p = Probe { f: () -> show(u ::) }
+        let c = copy(u)
+        let p = Probe { f: () -> show_sub(c) }
         let f = p.f
         println("stored local: ${f()}")
     }
@@ -236,15 +245,15 @@ type AnyIntAB = Int | A | B
 //= stored local: 3
 
 //--- a_kept_union_re_wraps_into_a_wider_kept_parameter
-// [rs-union-convert] [rs-opt-borrow] `A | B` handed to a kept `A | B | C`:
-// from a kept parameter (struct arms, a named union, a union of `Mut` arms), from an
-// owned local, and from a narrowing.
+// [rs-union-convert] [rs-opt-borrow] `ABC.A | B` handed to a kept `ABC`: from a kept
+// parameter, from an owned local, and from a narrowing (a subset of its ceiling
+// widens in place, with or without a redundant `::`), and a union of `Mut` arms.
 struct A canbe Mut { xs: Mut List<Int> }
 struct B canbe Mut { s: Str }
 struct C canbe Mut { n: Int }
-type AB = A | B
+type ABC = A | B | C
 
-fn take(v: A | B | C) -> Str {
+fn take(v: ABC) -> Str {
     return when v {
         is A { "A${size(v.xs)}" }
         is B { "B${v.s}" }
@@ -252,12 +261,8 @@ fn take(v: A | B | C) -> Str {
     }
 }
 
-fn pass(v: AB.A | B) -> Str {
-    return take(v ::)
-}
-
-fn pass_named(v: AB) -> Str {
-    return take(v ::)
+fn pass(v: ABC.A | B) -> Str {
+    return take(v)
 }
 
 fn grow3(v: MAbc) -> None {
@@ -274,10 +279,10 @@ fn pass_mut(v: MAbc.A | B) -> None {
 
 fn main() [use] {
     use StdConsole()
-    println("${pass(A { xs: Mut List(1) })} ${pass(B { s: "b" })} ${pass_named(B { s: "n" })}")
-    let w: AB.A | B = B { s: "w" }
-    println("local: ${take(w ::)}")
-    let u: A | B | C = A { xs: Mut List(1, 2) }
+    println("${pass(A { xs: Mut List(1) })} ${pass(B { s: "b" })}")
+    let w: ABC.A | B = B { s: "w" }
+    println("local: ${take(w)}")
+    let u: ABC = A { xs: Mut List(1, 2) }
     if u is A | B {
         println("narrowed: ${take(u ::)}")
     }
@@ -288,10 +293,9 @@ fn main() [use] {
     }
 }
 
-type AnyABC = A | B | C
 type MAbc = Mut A | Mut B | Mut C
 //= stdout
-//= A1 Bb Bn
+//= A1 Bb
 //= local: Bw
 //= narrowed: A2
 //= written: 2

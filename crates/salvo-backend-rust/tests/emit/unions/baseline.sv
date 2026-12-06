@@ -1,27 +1,6 @@
 // Pins of the emitted text for the union conversions of ROADMAP 0cf, taken
 // before the declared-tags work: each annotation is what is emitted now (the
-// collapse at a written type, the re-wrap and the claim arm are corrected,
-// and a union passed to a non-union argument collapses with `::`).
-
-//--- a_union_into_a_non_union
-// [ir-coerce] [union-collapse] `Ok Int | Err Int` collapses into `Int` at an
-// annotated `let`, a typed-local assignment and a generic argument written
-// with `::` (the payload of either arm).
-fn rr() [] -> Ok Int | Err Int {
-    return ok(1)
-}
-
-fn main() [] -> None {
-    let e: Int = rr()
-    //~ emits: let mut e: i32 = (match crate::rr() { crate::unions::Union2::U1(__v_) => __v_, crate::unions::Union2::U2(__v_) => __v_, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
-    let c: Int = 0
-    c = rr()
-    //~ emits: c = (match crate::rr() { crate::unions::Union2::U1(__v_) => __v_, crate::unions::Union2::U2(__v_) => __v_, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
-    let b = Mut List<Int>()
-    b.add(rr() ::)
-    //~ emits: crate::std_core_list::add_platform_::<i32>(&mut b, (match crate::rr() { crate::unions::Union2::U1(__v_) => __v_, crate::unions::Union2::U2(__v_) => __v_, #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") }));
-    let _n = e + c + b.size()
-}
+// re-wrap and the claim arm are corrected).
 
 //--- a_rewrap_across_tags
 // [ir-coerce] [union-arm-entry] The re-wrap spells the core's arm map: the

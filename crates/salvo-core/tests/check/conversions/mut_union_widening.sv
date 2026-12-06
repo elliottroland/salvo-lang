@@ -2,7 +2,7 @@
 // places: a subset of it widens into a wider subset of the same union only by
 // re-lending it with `::` (every arm entering its own, nothing copied), and
 // without the `::` the call is `type-widen:explicit`. A `::` that would convert
-// the place into another union (a collapse, merged arms, a reshape, dropping
+// the place into another union (merged arms, a reshape, dropping
 // `Mut`) is `qual-retype:place-union`.
 
 //--- a_declared_mut_union_widens_within_its_ceiling
@@ -75,6 +75,6 @@ fn mixed(v: MABStr) [] -> None {}
 
 fn changes(w: MAbc) [] -> None {
     // Another union's arms are no re-lend of this one's.
-    //~ error[call-resolve:no-overload]
+    //~ error[qual-retype:place-union]
     mixed(w ::)
 }

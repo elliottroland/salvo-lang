@@ -479,17 +479,14 @@ pub fn lower_tables(out: &mut crate::check::Checked) {
             ConvertStep::WrapOption { target } if mentions_lit(target) => {
                 Some(ConvertStep::WrapOption { target: collapse_ty(target) })
             }
-            ConvertStep::Rewrap { from, to, arms } if (mentions_lit(from) || mentions_lit(to)) => {
+            ConvertStep::Rewrap { from, to, arms, inner } if (mentions_lit(from) || mentions_lit(to)) => {
                 // The arm map is in runtime arms already.
                 let (f, t) = (collapse_ty(from), collapse_ty(to));
                 if f == t && arms.iter().enumerate().all(|(i, j)| *j == Some(i)) {
                     None
                 } else {
-                    Some(ConvertStep::Rewrap { from: f, to: t, arms: arms.clone() })
+                    Some(ConvertStep::Rewrap { from: f, to: t, arms: arms.clone(), inner: inner.clone() })
                 }
-            }
-            ConvertStep::Collapse { from, to, arms } if (mentions_lit(from) || mentions_lit(to)) => {
-                Some(ConvertStep::Collapse { from: collapse_ty(from), to: collapse_ty(to), arms: arms.clone() })
             }
             ConvertStep::BorrowAs { from, to, arms } if (mentions_lit(from) || mentions_lit(to)) => {
                 Some(ConvertStep::BorrowAs { from: collapse_ty(from), to: collapse_ty(to), arms: arms.clone() })

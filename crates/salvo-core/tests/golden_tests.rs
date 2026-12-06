@@ -662,8 +662,6 @@ struct H {
 
 fn read(p: Person) -> None => p {}
 fn nested() -> Ok (Ok Int | Err Str) | Err Str { return err(\"e\") }
-type Text = Proved NonEmpty Str | Unproved Str | Str
-fn texts() -> Text { return Unproved \"\" }
 
 fn main() {
     let p = Mut Person { name: \"a\" }
@@ -673,8 +671,6 @@ fn main() {
     if h.result is Ok {
         h.result ::= -Ok
     }
-    let s = texts()
-    s ::= Str
 }
 ";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
@@ -712,9 +708,7 @@ fn level(x: \"debug\" | \"info\" | None | Int) -> Str {
 }
 
 /// [ir-coerce] [union-arm-entry] Pins of the IR for the union conversions of
-/// ROADMAP 0cf, taken before the declared-tags work. A union collapses into
-/// a non-union type written for it [union-collapse], and into a non-union
-/// argument where `::` says so [type-union]; a re-wrap across
+/// ROADMAP 0cf, taken before the declared-tags work. A re-wrap across
 /// tags carries the core's arm map (`Ok Int` into the `Ok Int` arm); a
 /// narrowed `NonEmpty Str` tagged `Proved` enters that arm.
 #[test]
@@ -722,14 +716,11 @@ fn union_conversions_lower_as_before_the_tags_work() {
     let src = "\
 fn rr() -> Ok Int | Err Int {\n    return ok(1)\n}\n\
 fn y_of(b: Bool) -> Ok Int | Str {\n    if b { return ok(1) }\n    return \"s\"\n}\n\
-fn main() -> None {\n    let e: Int = rr()\n    let c: Int = 0\n    c = rr()\n    let b = Mut List<Int>()\n    b.add(rr() ::)\n    let _n = e + c + b.size()\n    let y = y_of(true)\n    let _x: Err Int | Ok Int | Str = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: Text = Proved s\n    }\n}\ntype Text = Proved NonEmpty Str | Unproved Str\n";
+fn main() -> None {\n    let _r = rr()\n    let y = y_of(true)\n    let _x: Err Int | Ok Int | Str = y\n    let s = \"abc\"\n    if s is NonEmpty {\n        let _u: Text = Proved s\n    }\n}\ntype Text = Proved NonEmpty Str | Unproved Str\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
     assert!(errors.is_empty(), "{errors:?}");
     for line in [
-        "let e: Int = collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main())",
-        "assign c = collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main())",
-        "call add@std.core.list<Int>(read b, collapse[Ok Int | Err Int -> Int]#[0, 0](call rr@main()))",
         "let _x: Err Int | Ok Int | Str = rewrap[Int | Str -> Err Int | Ok Int | Str]#[1, 2](read y)",
         "let _u: Proved Str | Unproved Str = make_union[Proved Str | Unproved Str]#0(read s)",
     ] {
@@ -737,26 +728,33 @@ fn main() -> None {\n    let e: Int = rr()\n    let c: Int = 0\n    c = rr()\n  
     }
 }
 
-/// [union-collapse] [ir-coerce] A union collapses at every target written for
-/// it: a field's default and a struct literal's field, a declared return, a
-/// parameter's default (filled at the call), an assigned field, a branch's
-/// join and an expression lambda's body.
+/// [union-convert] [ir-coerce] A value of one named union rebuilt as another carries the core's
+/// arm map, paired by tag (`Fst` enters `Fst` whichever position it has), and, where an arm's payload
+/// is a named union of another ceiling, that payload's own rebuild.
 #[test]
-fn a_union_collapses_where_its_target_type_is_written() {
-    let src = "fn read() -> Ok Int | Err Int {\n    return ok(1)\n}\n\nstruct Pair canbe Mut {\n    left: Int\n    right: Int = read()\n}\n\nfn first() -> Int {\n    return read()\n}\n\nfn shift(by: Int = read()) -> Int {\n    return by\n}\n\nfn main() -> None {\n    let p = Mut Pair { left: read() }\n    p.left = read()\n    let j: Int = if p.left > 0 { read() } else { 0 }\n    let h: (x: Int) -> Int = (x) -> read()\n    let _n = j + h(1) + first() + shift()\n}\n";
+fn a_rebuild_across_ceilings_carries_the_arm_map_and_the_payload_rebuilds() {
+    let src = "type Fst2 = Fst Int | Snd Int
+type Snd2 = Snd Int | Fst Int
+type PE = InvalidValue Str | Eof Int
+type PH = Http Int | InvalidValue Str | Eof Int
+type R1 = Ok2 Int | Err2 PE
+type R2 = Ok2 Int | Err2 PH
+
+fn swap(a: Fst2) -> Snd2 => !a {
+    return a
+}
+
+fn deep(r: R1) -> R2 => !r {
+    return r
+}
+";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).expect("the IR dumps");
     assert!(errors.is_empty(), "{errors:?}");
-    let one = "collapse[Ok Int | Err Int -> Int]#[0, 0](call read@main())";
     for line in [
-        format!("right: Int = {one}"),
-        format!("return {one}"),
-        format!("left: {one}, right: {one} }}"),
-        format!("assign p.left = {one}"),
-        "let j: Int = collapse[Ok Int | Err Int | Int -> Int]#[0, 0, 0](branch".to_string(),
-        format!("value {one}"),
-        format!("call shift@main({one})"),
+        "return rewrap[Fst Int | Snd Int -> Snd Int | Fst Int]#[1, 0](!read a)",
+        "#[0, 1]{1: [Str | Int -> Http Int | Str | Eof Int]#[1, 2]}(!read r)",
     ] {
-        assert!(text.contains(&line), "`{line}` is not in the IR:\n{text}");
+        assert!(text.contains(line), "`{line}` is not in the IR:\n{text}");
     }
 }

@@ -1012,7 +1012,8 @@ impl<'p> Walk<'_, 'p> {
             // its value could escape the function is a checker error
             // until `copy` makes it independent.
             Stmt::Let { value, .. } => {
-                if bare_ident(value).is_none() {
+                // [union-convert] A local bound to a rebuild holds the rebuilt value, not the name.
+                if bare_ident(value).is_none() || self.rebuilds_at(value.span()) {
                     self.expr(value);
                 }
             }
@@ -1040,7 +1041,7 @@ impl<'p> Walk<'_, 'p> {
                     self.tuple_value(value, &lent);
                 } else if into_state {
                     self.moving_expr(value);
-                } else if bare_ident(value).is_none() {
+                } else if bare_ident(value).is_none() || self.rebuilds_at(value.span()) {
                     self.expr(value);
                 }
             }
@@ -1110,6 +1111,12 @@ impl<'p> Walk<'_, 'p> {
         }
     }
 
+    /// [union-convert] Whether the checker recorded a rebuild of a union as another across
+    /// two ceilings at `span`: a value rebuilt is consumed.
+    fn rebuilds_at(&self, span: Span) -> bool {
+        self.converts.get(&self.key(span)).is_some_and(|c| c.steps.iter().any(|s| matches!(s, crate::check::ConvertStep::Rewrap { from, to, .. } if crate::union_convert::rebuilds(from, to) && !crate::union_convert::payloads_free(from))))
+    }
+
     /// An expression whose value flows somewhere the caller keeps:
     /// passing a bare parameter here moves it.
     fn moving_expr(&mut self, e: &Expr) {
@@ -1123,6 +1130,24 @@ impl<'p> Walk<'_, 'p> {
     }
 
     fn expr(&mut self, e: &Expr) {
+        // [union-convert] A value rebuilt as another named union is consumed wherever the
+        // rebuild is made (a return, a `let`, a field, an argument).
+        if self.rebuilds_at(e.span()) {
+            if let Some(name) = bare_ident(e) {
+                let name = name.to_string();
+                self.mark_moved(&name);
+                return;
+            }
+            // A join is rebuilt from whichever of its values runs: each is consumed.
+            if let Some(tails) = crate::check::join_tails(e) {
+                for t in tails {
+                    if let Some(name) = bare_ident(t) {
+                        let name = name.to_string();
+                        self.mark_moved(&name);
+                    }
+                }
+            }
+        }
         if let Expr::Over { span, .. } = e {
             if let Some(when) = self.over_plans.get(&self.key(*span)).and_then(|p| p.when_of(e)) {
                 return self.expr(&when);
@@ -1316,8 +1341,15 @@ impl<'p> Walk<'_, 'p> {
                 LambdaBody::Block(b) => self.cond_block(b),
                 LambdaBody::Terminal => {}
             },
-            // [qual-retype] A re-typing reads its subject.
-            Expr::Retype { subject, .. } => self.expr(subject),
+            // [qual-retype] A re-typing reads its subject. [union-convert] A rebuild
+            // across two ceilings consumes it.
+            Expr::Retype { subject, span, .. } => {
+                if self.rebuilds_at(*span) || self.rebuilds_at(subject.span()) {
+                    self.moving_expr(subject)
+                } else {
+                    self.expr(subject)
+                }
+            }
             // [union-tag-apply] The payload is stored in the tagged value,
             // as a call argument is moved into the call.
             // [union-root] Unless the tag holds it borrowed (`View s`).

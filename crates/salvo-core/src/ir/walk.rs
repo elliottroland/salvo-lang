@@ -132,7 +132,7 @@ fn expr(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
             }
         }
         ExprKind::MakeUnion { value, .. }
-        | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. }
+        | ExprKind::Rewrap { value, .. }
         | ExprKind::DropMut { value }
         | ExprKind::IntoMut { value } | ExprKind::Held { value, .. }
         | ExprKind::Present { value }
@@ -414,6 +414,15 @@ fn stmt_tys(s: &mut Stmt, f: &mut impl FnMut(&mut Ty)) {
     }
 }
 
+/// [union-convert] The types of a payload rebuild.
+fn rebuild_tys(r: &mut crate::union_convert::Rebuild, f: &mut impl FnMut(&mut Ty)) {
+    f(&mut r.from);
+    f(&mut r.to);
+    for r in r.inner.iter_mut().flatten() {
+        rebuild_tys(r, f);
+    }
+}
+
 fn exprs_tys(xs: &mut [Expr], f: &mut impl FnMut(&mut Ty)) {
     for x in xs {
         expr_tys(x, f);
@@ -460,8 +469,11 @@ fn expr_tys(e: &mut Expr, f: &mut impl FnMut(&mut Ty)) {
                 expr_tys(v, f);
             }
         }
-        ExprKind::Rewrap { from, value, .. } | ExprKind::Collapse { from, value, .. } => {
+        ExprKind::Rewrap { from, value, inner, .. } => {
             f(from);
+            for r in inner.iter_mut().flatten() {
+                rebuild_tys(r, f);
+            }
             expr_tys(value, f);
         }
         ExprKind::BorrowAs { value, arms } => {

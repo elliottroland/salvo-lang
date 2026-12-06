@@ -240,7 +240,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     pub fn pos_list_arg(&self, a: &salvo_core::ir::Expr) -> Option<String> {
         use salvo_core::ir::ExprKind;
         let mut a = a;
-        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } | ExprKind::Collapse { value, .. } = &a.kind {
+        while let ExprKind::DropMut { value } | ExprKind::BorrowAs { value, .. } | ExprKind::Rewrap { value, .. } = &a.kind {
             a = value;
         }
         match &a.kind {

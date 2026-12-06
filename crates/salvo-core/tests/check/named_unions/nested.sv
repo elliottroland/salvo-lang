@@ -101,10 +101,10 @@ type Plain = Json | Str
 
 fn key(k: Key) [] -> Int => k { return 1 }
 
-fn passes(k: Key, p: Plain) [] -> Int => k, p {
+fn passes(k: Key, p: Plain) [] -> Int => k, !p {
     //~ error[call-resolve:no-overload]
     let _a = key(p)
-    // `::` rebuilds it arm by arm.
+    // `::` rebuilds it arm by arm, and consumes it.
     return key(p ::) + key(k)
 }
 
