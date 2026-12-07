@@ -486,10 +486,10 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0ct — Left by N6a1, lifting, joins and widening in a ceiling (2026-12-07)
 
-- **A literal arm cannot be passed with `::`** (left by N6a1b): `conv("y" ::)` and `"y" :: Lit1` for `type Lit1 = "x" | "y" | Fst Int | Snd Int`
-  are refused (`call-resolve:no-overload`, `qual-retype:no-conversion`: the literal is typed `Str`, which has no conversion to a literal arm),
-  so the rule of the fifteenth batch leaves only `let y: Lit1 = "y"` then `conv(y)`. `run/named_unions/convert_across.sv` binds first. A
-  language call (does `::` on a literal pick the literal arm of the expected union?): the user's.
+- **`::` on a literal is refused** (left by N6a1b, narrowed by N11a): `conv("y" ::)` and `"y" :: Lit1` for `type Lit1 = "x" | "y" | Fst Int | Snd Int`
+  are refused (`no matching overload`, `qual-retype:no-conversion`: the literal is typed `Str`). N11a made them unnecessary: a bare
+  `conv("y")` is accepted, since a literal is its own subset and no lift. Whether `::` on a literal should also pick the literal arm
+  is a language call (the user's); the recommendation is to leave it refused.
 - **A lift into an inferred type variable** (left by N6a1b): `h3(a, (p) -> if c { p } else { copy(p) })` over `fn h3<T>(x: T in ?s, f: …)`
   infers `T` as the join `Player in squad | Player` from the lambda, and `a` then lifts into that union at the call (`union-lift:explicit`,
   spelled `a ::` in `check/places/owned_answers.sv`). An inferred `T` is perhaps no lift target; the user's call.

@@ -467,8 +467,17 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
             // [when-lowered] Lowered to a `when` before checking.
             AExpr::SafeNav { .. } => unsupported(self.ty_of(span), span, "unlowered `?.`"),
-            // [literal-qualified] Refused by the checker until literal unions are named.
-            AExpr::QualifiedLiteral { .. } => unsupported(self.ty_of(span), span, "a qualified literal"),
+            // [literal-qualified] The literal itself; the checker's conversion into the union
+            // that lists it is applied around this node.
+            AExpr::QualifiedLiteral { value, .. } => {
+                let (ty, kind) = match value {
+                    ast::TypeLit::Str(s) => (Ty::named("Str"), ExprKind::Str(s.clone())),
+                    ast::TypeLit::Int(n) => (Ty::named("Int"), ExprKind::Int(*n)),
+                    ast::TypeLit::Long(n) => (Ty::named("Long"), ExprKind::Long(*n)),
+                    ast::TypeLit::Bool(b) => (Ty::named("Bool"), ExprKind::Bool(*b)),
+                };
+                Expr { ty, span, kind }
+            }
             // [tag-ir] A tagged value is its payload at run time; the
             // conversion into a union that holds the tag's arm is the
             // checker's, applied around this node.

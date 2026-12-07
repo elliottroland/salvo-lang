@@ -27770,8 +27770,11 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         match ty {
             ast::Type::Literal { value, .. } => Ty::Lit(value.clone()),
-            // [literal-qualified] Refused where it is validated.
-            ast::Type::QualifiedLiteral { .. } => Ty::Unknown,
+            // [literal-qualified] The one-literal subset, when the named union lists it.
+            ast::Type::QualifiedLiteral { qualifier, value, span } => match self.qualified_literal_union(qualifier, *span) {
+                Some(union) if adopt_literal(Some(&union), value.clone()).is_some() => Ty::Lit(value.clone()),
+                _ => Ty::Unknown,
+            },
             ast::Type::Named { qualifiers, base } => {
                 let lowered = self.lower_base_ref(base, subst, depth);
                 // [union-tag-type] `Text.Full`: a qualified tag with no payload written is the
@@ -31404,9 +31407,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.check_linear_components(ty);
         match ty {
             ast::Type::Literal { .. } => {}
-            // [literal-qualified] `Method."GET"` waits for named literal unions.
+            // [literal-qualified] `Method."GET"` names a literal the union lists.
             ast::Type::QualifiedLiteral { qualifier, value, span } => {
-                self.error(*span, messages::literal_qualified_not_yet(&format!("{}.{value}", qualifier.name)));
+                self.require_qualified_literal(qualifier, value, *span);
             }
             ast::Type::Named { qualifiers, base } => {
                 // [effect-var] An effect row outside a struct's argument list.
@@ -34384,6 +34387,39 @@ impl<'p, 'r> Checker<'p, 'r> {
         Some((joined, self.mk_union(view)))
     }
 
+    /// [literal-qualified] The type a qualified literal's qualifier names, `None` when it names no type.
+    fn qualified_literal_union(&mut self, qualifier: &Ident, span: Span) -> Option<Ty> {
+        let base = TypeRef {
+            name: qualifier.clone(),
+            args: Vec::new(),
+            value_args: Vec::new(),
+            from: Vec::new(),
+            at: None,
+            binder: false,
+            established: false,
+            alias: None,
+            span,
+        };
+        let ty = self.lower_type(&ast::Type::Named { qualifiers: Vec::new(), base });
+        (!ty.is_unknown()).then_some(ty)
+    }
+
+    /// [literal-qualified] `Method."GET"` written: the qualifier must be a type that lists the
+    /// literal. Answers the type, `None` after reporting.
+    fn require_qualified_literal(&mut self, qualifier: &Ident, value: &TypeLit, span: Span) -> Option<Ty> {
+        let Some(union) = self.qualified_literal_union(qualifier, span) else {
+            self.error(qualifier.span, messages::literal_qualified_not_a_union(&qualifier.name));
+            return None;
+        };
+        if adopt_literal(Some(&union), value.clone()).is_some() {
+            return Some(union);
+        }
+        let base = Ty::named(value.base());
+        let message = literal_refusal(&union, &base, Some(value)).unwrap_or_else(|| messages::literal_qualified_not_a_union(&qualifier.name));
+        self.error(span, message);
+        None
+    }
+
     /// [union-tag-apply] `Good x`: the payload is checked, and the value is
     /// `Good` over the payload's type (`Good 3` is a `Good Int`). The payload
     /// is checked against the arm's declared payload type where the union is
@@ -37324,12 +37360,16 @@ impl<'p, 'r> Checker<'p, 'r> {
             Expr::Retype { subject, retype, span } => self.check_retype_expr(subject, retype, *span, expected),
             // [union-tag-apply] `.Ok 3` is `Ok 3`, written to be read against the expected type.
             Expr::Tag { tag, payload, span, .. } => self.check_tag_application(tag, payload, *span, expected),
-            // [literal-qualified] `Method."GET"` waits for literal unions that
-            // are named.
-            Expr::QualifiedLiteral { qualifier, value, span } => {
-                self.error(*span, messages::literal_qualified_not_yet(&format!("{}.{value}", qualifier.name)));
-                Ty::Unknown
-            }
+            // [literal-qualified] `Method."GET"` is the literal, typed as the union that lists it.
+            Expr::QualifiedLiteral { qualifier, value, span } => match self.require_qualified_literal(qualifier, value, *span) {
+                Some(union) => {
+                    let lit = Ty::Lit(value.clone());
+                    // The literal's own conversion into the union, whatever the site: a literal's lift has no site rule.
+                    self.coerce_repr(*span, &lit, &lit, &union, CoerceSite::Argument);
+                    union
+                }
+                None => Ty::Unknown,
+            },
             // [when-lowered] Lowered to a `when` after parsing.
             Expr::SafeNav { span, .. } => {
                 self.error(*span, messages::op_safe_nav_not_lowered());
@@ -50165,6 +50205,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             // A call a std template's stamp makes (a `by auto` body) is no call anyone wrote: there
             // is no place to write `::`.
             if is_bare_retype(e) || (e.span().is_expanded() && self.writer_module().is_std_rooted()) {
+                continue;
+            }
+            // [literal-subset] A literal the parameter's union lists is that literal's own subset,
+            // not a lift.
+            if expr_literal(e).is_some_and(|lit| adopt_literal(Some(param), lit).is_some()) {
                 continue;
             }
             // A join lifted into the parameter's union branch by branch is a lift too.

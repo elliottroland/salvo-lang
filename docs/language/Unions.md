@@ -1518,6 +1518,36 @@ type Code = Kms | "QueueDoesNotExist" | Other Str
 if code is Kms { … }
 ```
 
+### A literal union is a subset of its base
+
+A union of literals is a subset of its base type: `Direction` is a `Str` that is known to be one of four
+values, and each literal is its own one-value subset. A bare literal therefore fits every union that
+lists it, with no `::`, including a union that mixes literals with other arms (`type Mixed = "x" | "y"
+| Fst Int`: `name("y")` is fine). That is not a lift: `"y"` passed to `Int | Str` is a `Str` entering an
+arm and still needs `::`.
+
+When two unions list the same literal, a bare `"GET"` fits both and an overload on each is ambiguous.
+Write the literal through the union that names it, `Method."GET"`, to pick one: the expression is a
+`Method`, and it is a plain `"GET"` at run time.
+
+```salvo
+type Method = "GET" | "POST"
+type Verb = "GET" | "PUT"
+
+fn describe(m: Method) -> Str { return "method ${m}" }
+fn describe(v: Verb) -> Str { return "verb ${v}" }
+
+fn demo() -> Str {
+    let a = describe(Method."GET")     // method GET
+    let b = describe("POST")           // method POST
+    return "${a}, ${b}"
+}
+```
+
+`Method."GET"` is also a type, the one-literal subset. The qualifier has to be a type that lists the
+literal. A body on a literal union may declare functions but not `eq`, `hash` or `cmp`: a `Direction`
+compares and hashes as the `Str` it is.
+
 ### Open sets: `Other`
 
 Many sets of values are open: a service may add a code this program has never heard of.

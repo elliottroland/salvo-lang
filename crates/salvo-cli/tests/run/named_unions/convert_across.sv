@@ -172,8 +172,7 @@ fn name(b: Lit2) -> Str {
 fn main() [use] -> None {
     use StdConsole()
     println(name(conv(Lit1.Snd 2)))
-    let y: Lit1 = "y"
-    println(name(conv(y)))
+    println(name(conv("y")))
     println(name(conv(Lit1.Fst 1)))
 }
 //= stdout

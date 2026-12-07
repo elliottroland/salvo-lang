@@ -1568,8 +1568,29 @@ Conventions:
 * [literal-qualified] **A literal named through the union that lists it**
   (user decision 2026-12, NAMED_UNIONS.md 4.7): `Method."GET"`, as a type and
   as a value (`Type::QualifiedLiteral`, `Expr::QualifiedLiteral`), the name and
-  the dot touching the literal. Until literal unions are named it is
-  `literal-qualified:not-yet` (transitional, removed by the plan's N11a).
+  the dot touching the literal. As a value it is the literal, typed as the
+  union that names it (`Method`), so an overload on `Method` and one on `Verb`
+  that both list `"GET"` are told apart by it; the checker records the
+  conversion of the literal into that union like any literal's, and the IR
+  builds the literal node. As a type it is the one-literal subset. The
+  qualifier must be a type that lists the literal: a literal it does not list is
+  `type-literal:not-listed`, a qualifier that is no union of literals
+  `literal-qualified:not-a-union`. Tests: check `named_unions/literal_subset.sv`;
+  run `named_unions/literal_subset.sv` (both backends).
+* [literal-subset] **A union of literals is a subset of its base type**
+  (user decision 2026-12, NAMED_UNIONS.md 4.7, Q15 and Q23): its ceiling is
+  the base (`Str`, `Int`, ...), each literal is self-tagged by its value, and the
+  run-time value is the base value (`literal.rs` keeps the collapse). A bare
+  literal fits every union that lists it with no `::`: it is the literal's own
+  subset, not a lift [union-lift], so `check_call_lifts` skips a literal
+  argument its parameter lists; two unions that list the same literal make a bare
+  one ambiguous, as before, and `Method."GET"` picks. A literal into a base arm
+  (`"y"` for `Int | Str`) is still a lift. A body may declare functions but not
+  `eq`, `hash` or `cmp` (refused by `union-arm-home:foreign-arm`: the arm is the
+  base type's). A literal union flattens inside another union; mixed bases make
+  one arm per base. A literal union is not a free-union member. A literal subset
+  in a wire or host position keeps today's unchecked decode until N15a
+  [union-wire]. Tests: as [literal-qualified].
 * [union-model] **A named union and a free union are types beside the structural
   union** (the named-union plan's N2a; compiler-internal, no surface syntax yet):
   `Ty::Subset` is a named union or a subset of one, its ceiling (key, arguments,

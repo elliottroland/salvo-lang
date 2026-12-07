@@ -5837,9 +5837,9 @@ messages! {
     /// [union-row] A row parameter on a declaration that takes none.
     union_row_param_misplaced = "union-row:param-misplaced" () =>
         "only a `type`, an `effect` or a `fn` takes a row parameter (`...E`)";
-    /// [literal-qualified] `Method."GET"`, until literal unions are named.
-    literal_qualified_not_yet = "literal-qualified:not-yet" (written: &str) => format!(
-        "`{written}`, a literal named through its union, is not supported yet"
+    /// [literal-qualified] `Method."GET"` where `Method` is no union that lists literals.
+    literal_qualified_not_a_union = "literal-qualified:not-a-union" (name: &str) => format!(
+        "`{name}` names no union of literals, so `{name}.` cannot name one of its literals"
     );
     /// [union-tag-apply] A tag of a generic union applied where nothing fixes
     /// the union's other arguments (`let r = Ok 3`).

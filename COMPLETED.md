@@ -164,6 +164,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-24 — A literal union is a subset of its base; `Method."GET"` is built (NAMED_UNIONS_BUILD.md package N11a; [literal-subset] [literal-qualified])
+
+**What was built.** Most of `[literal-subset]` was already true (a named literal union is its base at run time, a bare literal
+adopts a union that lists it, `is "a" | "b"` narrows a `Str`, a body may not declare `eq`/`hash`/`cmp`, a literal union flattens inside
+another): N11a pins it with `check/named_unions/literal_subset.sv` and `run/named_unions/literal_subset.sv`. Two gaps closed.
+(1) The call-lift rule of N6a1b treated a literal argument into a mixed union's literal arm (`conv("y")` for `"x" | "y" | Fst Int`)
+as a lift of a `Str`; `check_call_lifts` now skips a literal expression its parameter lists (`adopt_literal`), so
+`convert_across.sv` writes `conv("y")` directly. A literal into a base arm (`"y"` for `Int | Str`) is still a lift. (2) The qualified
+literal: as a type `Method."GET"` is the one-literal subset (`Ty::Lit`), as a value it is typed as the union that names it (so an
+overload on `Method` and one on `Verb` are told apart), the checker records the literal's conversion into the union (`coerce_repr`)
+and the IR builds the literal node. `literal-qualified:not-yet` is gone; `literal-qualified:not-a-union` is new, and a literal the
+union does not list is `type-literal:not-listed`. `named_unions/not_yet.sv` (its one case) was deleted.
+
+**Left.** `"y" ::` and `"y" :: Lit1` stay refused and are unneeded (ROADMAP 0ct). Literal subsets in wire and host positions keep the
+unchecked decode until N15a.
+
 ### 2026-12-23 — The call-lift rule is on: every call-argument lift is spelled `::` (NAMED_UNIONS_BUILD.md package N6a1b, second slice; [union-lift])
 
 **What was built.** `SALVO_NU_LIFT`, `lift_enforced` and std's exemption are gone: `union-lift:explicit` holds everywhere, for std too.
