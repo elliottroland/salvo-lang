@@ -7,7 +7,7 @@
 //
 // Compile-and-run data ([test-run-data]).
 
-//--- an arm into the union parameter of an implicit fill
+//--- a union filling an implicit over the narrowed union
 struct Num { n: Int }
 struct Txt { t: Str }
 type Json = Num | Txt
@@ -23,10 +23,6 @@ fn opt<T>(x: T?, ?show: (v: T) -> Str) -> Str {
     return if x is None { "none" } else { show(x) }
 }
 
-fn plain(n: Num) -> Str {
-    return opt(n)
-}
-
 fn narrowed(u: (Json | Int)?) -> Str {
     if u is Int {
         return "int"
@@ -36,7 +32,6 @@ fn narrowed(u: (Json | Int)?) -> Str {
 
 fn main() [use] {
     use StdConsole()
-    println(plain(Num { n: 1 }))
     println(narrowed(Txt { t: "a" }))
     println(narrowed(None))
     println(narrowed(1))
@@ -44,7 +39,6 @@ fn main() [use] {
 
 type JsonOrInt = Json | Int
 //= stdout
-//= num
 //= txt
 //= none
 //= int

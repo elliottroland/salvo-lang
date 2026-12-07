@@ -35,8 +35,8 @@ fn shadowing_do(x: Int | Str, n: Int) [Console] -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    shadowing(10, 2)
-    shadowing_do(10, 2)
+    shadowing(10 ::, 2)
+    shadowing_do(10 ::, 2)
 }
 
 type IntOrStr = Int | Str
@@ -83,8 +83,8 @@ fn spelled(x: Int | Str, n: Int) [Console] -> None {
 
 fn main() [use] -> None {
     use StdConsole()
-    spelled(7, 2)
-    spelled("s", 0)
+    spelled(7 ::, 2)
+    spelled("s" ::, 0)
 }
 
 type IntOrStr = Int | Str

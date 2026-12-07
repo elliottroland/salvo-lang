@@ -170,7 +170,7 @@ fn main() [use] -> None {
     let p: Plain = Txt { value: "p" }
     let q: Key3 = p
     println(via(j))
-    println(via("s"))
+    println(via("s" ::))
     println(k3(q))
 }
 //= stdout

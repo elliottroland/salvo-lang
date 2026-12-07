@@ -97,7 +97,7 @@ fn sa(v: A) -> Int => v {
 
 fn main() [use] -> None {
     use StdConsole()
-    let us: List<A | B> = List<A | B>(B { s: "x" }, A { n: 2 })
+    let us: List<A | B> = List<A | B>(B { s: "x" } ::, A { n: 2 } ::)
     let u0 = get(us, 0) ?: return
     let u1 = get(us, 1) ?: return
     let pu = pick(u0, u1, false)
@@ -246,7 +246,7 @@ fn main() [use] -> None {
     println("${rank(o, k)} ${rank(o, A { n: 6 })}")
     let m = Map((A { n: 7 }, 1), (A { n: 8 }, 2))
     println("${look(m, A { n: 8 })} ${look(m, k)}")
-    let xs = sort(List<A | B>(B { s: "bbb" }, A { n: 1 }, A { n: 2 }), cmp = by)
+    let xs = sort(List<A | B>(B { s: "bbb" } ::, A { n: 1 } ::, A { n: 2 } ::), cmp = by)
     let kb: A | B = B { s: "bbb" }
     let ka: A | B = A { n: 9 }
     println("${binary_search(xs, kb) ?: -1} ${binary_search(xs, ka) ?: -1}")

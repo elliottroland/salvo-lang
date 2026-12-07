@@ -108,7 +108,7 @@ handler MemSqs for Sqs {
     => !input, !reply {
         let url = "mem://${input.queue_name}"
         if !contains_key(queues, url) {
-            reply.send(Err(checked<SqsFailure>(no_queue(url))))
+            reply.send(Err(checked<SqsFailure>(no_queue(url) ::)))
             return None
         }
         reply.send(Ok(GetQueueUrlOutput { queue_url: url }))
@@ -118,7 +118,7 @@ handler MemSqs for Sqs {
     => !input, !reply {
         let held = get(queues, input.queue_url)
         if held is None {
-            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)))))
+            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
         let grown = Mut List<Str>()
@@ -139,7 +139,7 @@ handler MemSqs for Sqs {
     => !input, !reply {
         let held = get(queues, input.queue_url)
         if held is None {
-            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)))))
+            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
         let out = Mut List<Message>()
@@ -160,7 +160,7 @@ handler MemSqs for Sqs {
     fn delete_queue(input: DeleteQueueInput, reply: Reply<Result<None, Checked<SqsFailure>>>) -> None
     => !input, !reply {
         if !contains_key(queues, input.queue_url) {
-            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)))))
+            reply.send(Err(checked<SqsFailure>(no_queue(copy(input.queue_url)) ::)))
             return None
         }
         remove(queues, input.queue_url)

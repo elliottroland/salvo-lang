@@ -69,7 +69,7 @@ fn keyed(Key k: Str) [] -> Str => !k {
 }
 
 fn main() {
-    let _a = describe(Inventory.Restock { qty: 1 })
+    let _a = describe(Inventory.Restock { qty: 1 } ::)
     let _b = ping_text(Ping.Ping {})
 }
 

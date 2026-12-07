@@ -59,7 +59,7 @@ comptime fn build() [] -> Int {
     [for arm in U.arms] {
         //~ error[struct-defaults:missing-field]
         let v: [arm.type] = [arm.type] { n: arm.index }
-        total = total + keep(v)
+        total = total + keep(v ::)
     }
     return total
 }

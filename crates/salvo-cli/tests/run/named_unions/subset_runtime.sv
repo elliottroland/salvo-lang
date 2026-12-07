@@ -33,7 +33,7 @@ fn main() [use] -> None {
     println(read(b))
     println(describe(whole_of_a_subset(a)))
     println(describe(whole_of_a_subset(b)))
-    println(describe(2.5))
+    println(describe(2.5 ::))
 }
 //= stdout
 //= int
@@ -143,7 +143,7 @@ fn main() [use] -> None {
     println(describe(copy(a) ::))
     println(describe(copy(b) ::))
     println(back(copy(a) ::))
-    println(back(3))
+    println(back(3 ::))
     println(read(pick(false, copy(a), copy(b))))
     let t: (Long | Double, Int) = (copy(b), 1)
     println(read(t.0))

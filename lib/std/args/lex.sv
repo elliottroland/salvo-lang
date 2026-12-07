@@ -78,27 +78,27 @@ export fn lex(args: List<Str>) [] -> List<Token> => args {
         let a = copy(arg)
         when {
             ended {
-                add(out, WordToken { value: a })
+                add(out, WordToken { value: a } ::)
             }
             a == "--" {
                 ended = true
-                add(out, EndToken {})
+                add(out, EndToken {} ::)
             }
             starts_with(a, "--") {
                 let body = trim_prefix(a, "--")
                 let parts = split_once(body, "=")
                 if parts is None {
-                    add(out, LongToken { name: body, value: None })
+                    add(out, LongToken { name: body, value: None } ::)
                 } else {
                     let (name, value) = parts
-                    add(out, LongToken { name: name, value: value })
+                    add(out, LongToken { name: name, value: value } ::)
                 }
             }
             starts_with(a, "-") && a != "-" && !is_number(a) {
-                add(out, ShortToken { letters: trim_prefix(a, "-") })
+                add(out, ShortToken { letters: trim_prefix(a, "-") } ::)
             }
             else {
-                add(out, WordToken { value: a })
+                add(out, WordToken { value: a } ::)
             }
         }
     }

@@ -410,7 +410,7 @@ works on both, which is what `run/tags/payload.sv` uses.
   and four `run/functions/over.sv` cases (`an_implicit_lambda_carves_its_arguments`, `a_keyed_set_and_an_ordering_by_parts`,
   `a_keyed_set_by_a_named_part_list`, `a_carved_function_value_reaches_each_parts_function`). Making `kept_union`/`borrowed_arms`
   lend a nested union arm by arm moved the refusal to `cannot lend …` at the call sites, so it needs the lend paths together.
-  Since N7a also `run/functions/fn_values_over_union_parameters.sv#an arm into the union parameter of an implicit fill`: `u is Int`
+  Since N7a also `run/functions/fn_values_over_union_parameters.sv#a union filling an implicit over the narrowed union` (renamed by N6a1b, which dropped its `plain` function: an arm passed to an implicit fill over its union is a lift, no fit now): `u is Int`
   on a `(Json | Int)?` leaves `Option<JsonOrInt.Json>`, whose one value arm is the `Json` union (`Union2<Num, Txt>?`), and lending
   it to `opt<T>(x: T?)` as `(Num in _ | Txt in _)?` is `rs-opt-borrow:cannot-lend` (loud; Kotlin runs it).
   **N5b added one** with the same cause, where a tagged generic union replaced a bare-variable set (`pair<AB, C>` at `Either<AB, C>`):
@@ -486,16 +486,16 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0ct — Left by N6a1, lifting, joins and widening in a ceiling (2026-12-07)
 
-- **The call-argument lift sweep (a package of its own, to schedule; the plan's stop rule for N6a1).** `union-lift:explicit` (the user's fifteenth batch: a value
-  that is no union passed where a non-`Option` union is expected at a call needs that union's type, another argument of it, or `::`) is
-  built and tested (`crates/salvo-core/tests/lift_tests.rs`) but **switched off** (`SALVO_NU_LIFT=1` turns it on; std's own files are
-  spared even then), because the measurement found **717 hand sites** (stop line about 250): std 69 (`args.sv` 18, `fs/mem.sv` 14,
-  `args/lex.sv` 6, `runtime/routing.sv` 6, `stream.sv` 3, `stream/host.sv` 2, `fs.sv`, `fs/restricted.sv`), modules/aws 2, examples 0,
-  check data 39, run data 283, emit data 14, inline Rust-source, doc and std-example programs 299, other tests 11; 111 of them were tagged
-  values, which the rule now accepts (a tag names its arm), leaving about 600. The commonest: a struct passed where its error union is
-  expected (`ArgError`, `FsError`, `StreamError`, `Token`, `Frame` in std). The listing hook writes `LIFT` lines
-  (`SALVO_NU_LIST=… SALVO_NU_LIFT=1 cargo test`); the package that sweeps them adds `::`, removes the switch (`lift_enforced`, check.rs) and
-  std's exemption, and decides with the user whether std's error constructors should take the union instead.
+- **A literal arm cannot be passed with `::`** (left by N6a1b): `conv("y" ::)` and `"y" :: Lit1` for `type Lit1 = "x" | "y" | Fst Int | Snd Int`
+  are refused (`call-resolve:no-overload`, `qual-retype:no-conversion`: the literal is typed `Str`, which has no conversion to a literal arm),
+  so the rule of the fifteenth batch leaves only `let y: Lit1 = "y"` then `conv(y)`. `run/named_unions/convert_across.sv` binds first. A
+  language call (does `::` on a literal pick the literal arm of the expected union?): the user's.
+- **A lift into an inferred type variable** (left by N6a1b): `h3(a, (p) -> if c { p } else { copy(p) })` over `fn h3<T>(x: T in ?s, f: …)`
+  infers `T` as the join `Player in squad | Player` from the lambda, and `a` then lifts into that union at the call (`union-lift:explicit`,
+  spelled `a ::` in `check/places/owned_answers.sv`). An inferred `T` is perhaps no lift target; the user's call.
+- **An implicit fill whose candidate would lift is no fit** (`fn_value_fits`), so the ambiguity and tie tests in
+  `check/implicits/implicits.sv` (`tie`, `g`) use subsets of one declared union (`P | Q | R` and `P | Q | S` at `P | Q`) rather than
+  `Int | Bool` at `Int`. No leftover; recorded because the old spelling now says `implicit-resolve:no-fit`.
 - **A kept union parameter assigned to an owned local** (`fn same(x: Any3) -> Int { let w: Any3 = A { n: 0 }; w = x; return 1 }`) emits
   `w = x.clone()` of the borrowed `Union3<&A, &B, &C>` on Rust: rustc refuses (E0308), Kotlin runs. Predates N6a1 (the same for one
   type); a subset widening into it is the same shape. Loud. Owner N13a1 (kept unions on Rust).

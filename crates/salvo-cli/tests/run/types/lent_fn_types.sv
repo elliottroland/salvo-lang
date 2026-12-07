@@ -36,7 +36,7 @@ fn main() [use] -> None {
     for k in fs {
         println("${apply<AB>(u, f = k)}")
     }
-    println("${h(A { n: 7 })} ${hold.f(A { n: 8 })}")
+    println("${h(A { n: 7 } ::)} ${hold.f(A { n: 8 } ::)}")
 }
 
 //= stdout

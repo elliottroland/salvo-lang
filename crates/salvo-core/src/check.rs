@@ -44937,7 +44937,7 @@ fn fn_value_fits(candidate: &Ty, want: &Ty) -> bool {
                 && cp.iter().zip(wp).enumerate().all(|(i, (c, w))| {
                     // [union-lift] A candidate that would lift the position's value into a union
                     // is no fit, as a call's argument needs the union's type or a `::`.
-                    (is_subtype(w, c) && !(lift_enforced() && lifts_into_union(w, c)))
+                    (is_subtype(w, c) && !lifts_into_union(w, c))
                         || (crate::types::fn_param_reads_borrow(c, w) && crate::types::fn_contract_keeps(cc.as_deref(), i))
                 })
                 && {
@@ -46265,13 +46265,6 @@ fn widens_within_ceiling(arg: &Ty, param: &Ty) -> bool {
     }
 }
 
-/// [union-lift] TRANSITIONAL (N6a1, removed by the package that sweeps the call-argument
-/// lifts): the refusal of a lift at a call is on only with `SALVO_NU_LIFT=1`.
-fn lift_enforced() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("SALVO_NU_LIFT").is_some_and(|v| !v.is_empty() && v != "0"))
-}
-
 /// [union-lift] Whether passing a value of type `arg` where `param` is expected lifts a
 /// value that is no union into a union that is no `Option`.
 fn lifts_into_union(arg: &Ty, param: &Ty) -> bool {
@@ -46292,6 +46285,10 @@ fn lifts_into_union(arg: &Ty, param: &Ty) -> bool {
         return false;
     }
     let arms = p.value_arms();
+    // A nullable of one value arm that is no `Option` ceiling (`eff[Inbound]?`) is an `Option`.
+    if p.has_none_arm() && arms.len() <= 1 {
+        return false;
+    }
     arms.iter().any(|arm| !arm.is_unknown() && is_subtype(a, arm)) || arms.iter().any(|arm| matches!(arm, Ty::Tagged { .. }))
 }
 
@@ -50164,12 +50161,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// (or a subset of it), or a bare `::` made it that type. The first
     /// operand of `(1 :: IntOrStr) == "x"` is the witness for the second.
     fn check_call_lifts(&mut self, args: &[(&'p Expr, Ty, Ty)]) {
-        // Switched off until the sweep it needs is decided (notes/NU-N6a1.md).
-        if !lift_enforced() || self.writer_module().is_std_rooted() {
-            return;
-        }
         for (i, (e, arg, param)) in args.iter().enumerate() {
-            if is_bare_retype(e) {
+            // A call a std template's stamp makes (a `by auto` body) is no call anyone wrote: there
+            // is no place to write `::`.
+            if is_bare_retype(e) || (e.span().is_expanded() && self.writer_module().is_std_rooted()) {
                 continue;
             }
             // A join lifted into the parameter's union branch by branch is a lift too.

@@ -39,8 +39,8 @@ fn main() [use] -> None {
     let c: B | C = C { n: 7 }
     println(pass_on(b))
     println(pass_on(c))
-    println(assign(C { n: 9 }))
-    println(assign(D { n: 1 }))
+    println(assign(C { n: 9 } ::))
+    println(assign(D { n: 1 } ::))
     let d: Any4 = D { n: 4 }
     if d is D {
         println(one(d))
@@ -89,9 +89,9 @@ fn main() [use] -> None {
     println(pick(0))
     println(pick(1))
     println(pick(2))
-    println(by_when(A { n: 0 }))
-    println(by_when(B { n: 0 }))
-    println(by_when(D { n: 0 }))
+    println(by_when(A { n: 0 } ::))
+    println(by_when(B { n: 0 } ::))
+    println(by_when(D { n: 0 } ::))
 }
 //= stdout
 //= b 1

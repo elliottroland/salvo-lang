@@ -12,6 +12,8 @@
 //! nu_codemod rewrite <result|iter|throw|literal|tags> [--root D] [--areas a,b] [--dry-run] [--out D2] [--report F]
 //! nu_codemod verify  --kind <declare|result|iter|throw|literal|tags> --before D --after D2 [--areas a,b]
 //! nu_codemod extract --out D [--areas a,b] [--only substring]
+//! nu_codemod lift    --salvo PATH [--root D] [--areas a,b] [--projects p1,p2] [--dry-run] [--out D2] [--report F] [--scratch D3]
+//! nu_codemod verify  --kind lift --before D --after D2 [--areas a,b]
 //! ```
 //!
 //! `--analyze PATH` (the edit commands) also runs `PATH analyze` on each check, run, emit and examples program before and after its
@@ -3338,6 +3340,15 @@ fn run() -> Res<()> {
             }
             emit(&report, &opts.report)
         }
+        "lift" => run_lift(&args),
+        "verify" if args.flags.get("kind").is_some_and(|k| k == "lift") => {
+            let opts = opts_of(&args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo])?;
+            let before = PathBuf::from(args.flags.get("before").ok_or("verify needs --before")?);
+            let after = PathBuf::from(args.flags.get("after").ok_or("verify needs --after")?);
+            let (report, ok) = run_verify_lift(&before, &after, &opts.areas)?;
+            print!("{report}");
+            if ok { Ok(()) } else { Err("verify failed".into()) }
+        }
         "verify" => {
             let kind = args.flags.get("kind").ok_or("verify needs --kind")?;
             let cmd = Cmd::parse(kind).ok_or_else(|| format!("unknown kind `{kind}`"))?;
@@ -3394,6 +3405,405 @@ fn main() {
         eprintln!("nu_codemod: {e}");
         std::process::exit(1);
     }
+}
+
+
+// ===================================================================================
+// lift: `::` at the call arguments the call-lift rule refuses (N6a1b)
+// ===================================================================================
+
+/// One `union-lift:explicit` diagnostic of `salvo analyze --format json -v`.
+#[derive(Clone, Debug)]
+struct LiftDiag {
+    file: String,
+    start: usize,
+    end: usize,
+}
+
+/// A diagnostic of `salvo analyze --format json -v`: the id and the file/byte range.
+struct JsonDiag {
+    file: String,
+    start: usize,
+    end: usize,
+    id: String,
+}
+
+fn json_field<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("\"{key}\": ");
+    let at = obj.find(&pat)? + pat.len();
+    let rest = &obj[at..];
+    if let Some(body) = rest.strip_prefix('"') {
+        let mut esc = false;
+        for (i, c) in body.char_indices() {
+            match c {
+                '\\' if !esc => esc = true,
+                '"' if !esc => return Some(&body[..i]),
+                _ => esc = false,
+            }
+        }
+        None
+    } else {
+        let end = rest.find([',', '}']).unwrap_or(rest.len());
+        Some(rest[..end].trim())
+    }
+}
+
+fn parse_json_diags(text: &str) -> Vec<JsonDiag> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim().trim_end_matches(',');
+            if !l.starts_with('{') {
+                return None;
+            }
+            Some(JsonDiag {
+                file: json_field(l, "file")?.to_string(),
+                start: json_field(l, "start")?.parse().ok()?,
+                end: json_field(l, "end")?.parse().ok()?,
+                id: json_field(l, "id").unwrap_or("").to_string(),
+            })
+        })
+        .collect()
+}
+
+fn analyze_json(salvo: &Path, dir: &Path, with_src: bool) -> Res<Vec<JsonDiag>> {
+    let mut cmd = std::process::Command::new(salvo);
+    cmd.current_dir(dir).args(["analyze", "--format", "json", "-v"]);
+    if with_src {
+        cmd.arg("--src").arg(".");
+    }
+    let out = cmd.output().map_err(|e| format!("{}: {e}", salvo.display()))?;
+    Ok(parse_json_diags(&String::from_utf8_lossy(&out.stdout)))
+}
+
+fn lift_diags(ds: &[JsonDiag]) -> Vec<LiftDiag> {
+    let mut v: Vec<LiftDiag> = ds.iter().filter(|d| d.id == "union-lift:explicit").map(|d| LiftDiag { file: d.file.clone(), start: d.start, end: d.end }).collect();
+    v.sort_by(|a, b| (&a.file, a.start, a.end).cmp(&(&b.file, b.start, b.end)));
+    v.dedup_by(|a, b| a.file == b.file && a.start == b.start && a.end == b.end);
+    v
+}
+
+/// The edits that put `::` after each lifted argument of `text`. An operand (one followed by an
+/// operator rather than `,` `)` `]` `}` or the end of the line) is parenthesised.
+fn lift_edits(text: &str, diags: &[&LiftDiag]) -> Vec<Edit> {
+    let mut out: Vec<Edit> = Vec::new();
+    for d in diags {
+        if d.end > text.len() || d.start >= d.end {
+            continue;
+        }
+        let after = text[d.end..].trim_start_matches([' ', '\t']);
+        let before = text[..d.start].trim_end_matches([' ', '\t']);
+        let delimited_after = after.is_empty() || after.starts_with([',', ')', ']', '}', '\n', '\r']) || after.starts_with("//");
+        let named = before.ends_with('=') && !["==", "!=", "<=", ">=", "+=", "-=", "*=", "/="].iter().any(|op| before.ends_with(op));
+        let delimited_before = before.ends_with(['(', ',', '[', '{']) || before.ends_with('\n') || named;
+        if delimited_after && delimited_before {
+            out.push(Edit { start: d.end, end: d.end, text: " ::".into() });
+        } else {
+            out.push(Edit { start: d.start, end: d.start, text: "(".into() });
+            out.push(Edit { start: d.end, end: d.end, text: " ::)".into() });
+        }
+    }
+    out
+}
+
+fn lift_project(salvo: &Path, dir: &Path, dry: bool, report: &mut String) -> Res<usize> {
+    let mut total = 0;
+    for round in 0..6 {
+        let ds = analyze_json(salvo, dir, false)?;
+        let lifts = lift_diags(&ds);
+        if lifts.is_empty() {
+            break;
+        }
+        let mut by_file: BTreeMap<String, Vec<&LiftDiag>> = BTreeMap::new();
+        for d in &lifts {
+            by_file.entry(d.file.clone()).or_default().push(d);
+        }
+        for (file, ds) in by_file {
+            let candidates = [PathBuf::from(&file), dir.join(&file), dir.join("src").join(&file), dir.join("salvo").join(&file)];
+            let Some(path) = candidates.iter().find(|p| p.is_absolute() == PathBuf::from(&file).is_absolute() && p.is_file()) else {
+                return Err(format!("{}: cannot find `{file}`", dir.display()));
+            };
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let edits = lift_edits(&text, &ds);
+            let _ = writeln!(report, "project\t{}\t{file}\t{} sites (round {round})", dir.display(), ds.len());
+            total += ds.len();
+            if !dry {
+                std::fs::write(path, apply_edits(&text, edits)?).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+        if dry {
+            break;
+        }
+    }
+    Ok(total)
+}
+
+/// The calls a program's `dump --phase type-check` resolved, in order: every `name@module`
+/// the text names, so a `::` that moved a call to another overload shows.
+fn callees(salvo: &Path, dir: &Path) -> Res<Vec<String>> {
+    let out = std::process::Command::new(salvo).current_dir(dir).args(["dump", "--phase", "type-check", "--src", "."]).output().map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let b = text.as_bytes();
+    let mut v = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'@' && i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_') {
+            let mut s = i;
+            while s > 0 && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_') {
+                s -= 1;
+            }
+            let mut e = i + 1;
+            while e < b.len() && (b[e].is_ascii_alphanumeric() || b[e] == b'_' || b[e] == b'.') {
+                e += 1;
+            }
+            v.push(text[s..e].to_string());
+            i = e;
+        } else {
+            i += 1;
+        }
+    }
+    Ok(v)
+}
+
+fn ids_without_lifts(ds: &[JsonDiag]) -> Vec<String> {
+    let mut v: Vec<String> = ds.iter().filter(|d| d.id != "union-lift:explicit").map(|d| d.id.clone()).collect();
+    v.sort();
+    v
+}
+
+/// The original-text position of `c`, a byte of the text `orig` with the insertions `applied`
+/// (sorted by original position) made.
+fn original_pos(c: usize, applied: &[(usize, String)]) -> usize {
+    let mut shift = 0;
+    for (op, t) in applied {
+        let at = op + shift;
+        if c >= at + t.len() {
+            shift += t.len();
+        } else {
+            break;
+        }
+    }
+    c - shift
+}
+
+fn with_insertions(orig: &str, applied: &[(usize, String)]) -> String {
+    let mut out = String::with_capacity(orig.len() + 8 * applied.len());
+    let mut at = 0;
+    for (p, t) in applied {
+        out.push_str(&orig[at..*p]);
+        out.push_str(t);
+        at = *p;
+    }
+    out.push_str(&orig[at..]);
+    out
+}
+
+/// One program: its insertions per file (original coordinates), after rounds of analyze. `Err`
+/// carries the refusal.
+fn lift_program(p: &Program, salvo: &Path, scratch: &Path, n: usize) -> Res<Option<(Vec<(usize, Vec<(usize, String)>)>, usize)>> {
+    let dir = scratch.join(format!("lift{n}"));
+    let write = |texts: &[String]| -> Res<()> {
+        let _ = std::fs::remove_dir_all(&dir);
+        for (f, text) in p.files.iter().zip(texts) {
+            if f.name.contains("..") {
+                return Err(format!("{}: not a file name", f.name));
+            }
+            let path = dir.join(&f.name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    };
+    let mut applied: Vec<Vec<(usize, String)>> = vec![Vec::new(); p.files.len()];
+    let mut texts: Vec<String> = p.files.iter().map(|f| f.text.clone()).collect();
+    write(&texts)?;
+    let first = analyze_json(salvo, &dir, true)?;
+    let baseline = ids_without_lifts(&first);
+    let mut ds = first;
+    let mut total = 0;
+    let mut callees_before: Option<Vec<String>> = None;
+    for _ in 0..6 {
+        let lifts = lift_diags(&ds);
+        if lifts.is_empty() {
+            break;
+        }
+        if callees_before.is_none() {
+            callees_before = Some(callees(salvo, &dir)?);
+        }
+        let mut progressed = false;
+        for (i, f) in p.files.iter().enumerate() {
+            let mine: Vec<&LiftDiag> = lifts.iter().filter(|d| d.file == f.name).collect();
+            if mine.is_empty() {
+                continue;
+            }
+            let fresh: Vec<(usize, String)> = lift_edits(&texts[i], &mine).into_iter().map(|e| (original_pos(e.start, &applied[i]), e.text)).collect();
+            applied[i].extend(fresh);
+            applied[i].sort_by_key(|(p, _)| *p);
+            texts[i] = with_insertions(&f.text, &applied[i]);
+            total += mine.len();
+            progressed = true;
+        }
+        if !progressed {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(format!("{}: a lift diagnostic names no file of the program", p.label));
+        }
+        write(&texts)?;
+        ds = analyze_json(salvo, &dir, true)?;
+    }
+    if total == 0 {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Ok(None);
+    }
+    let callees_after = callees(salvo, &dir)?;
+    let _ = std::fs::remove_dir_all(&dir);
+    if Some(&callees_after) != callees_before.as_ref() {
+        return Err(format!("{}: the calls the checker resolved differ after the edit", p.label));
+    }
+    if !lift_diags(&ds).is_empty() {
+        return Err(format!("{}: lifts remain after the edit", p.label));
+    }
+    let after = ids_without_lifts(&ds);
+    if after != baseline {
+        return Err(format!("{}: `salvo analyze` reports other diagnostics after the edit ({:?} before, {:?} after)", p.label, baseline, after));
+    }
+    Ok(Some((applied.into_iter().enumerate().filter(|(_, a)| !a.is_empty()).collect(), total)))
+}
+
+fn run_lift(args: &Args) -> Res<()> {
+    let opts = opts_of(args, &[Area::Check, Area::Run, Area::Emit, Area::Corpus, Area::Print, Area::Docs, Area::Inline, Area::Demo])?;
+    let salvo = std::fs::canonicalize(args.flags.get("salvo").ok_or("lift needs --salvo PATH")?).map_err(|e| e.to_string())?;
+    let scratch = args.flags.get("scratch").map(PathBuf::from).unwrap_or_else(|| opts.root.join("tmp/nu-lift"));
+    std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
+    let scratch = std::fs::canonicalize(&scratch).map_err(|e| e.to_string())?;
+    let mut report = String::from("== lift: `::` at the call arguments the lift rule refuses ==\n");
+    let mut total = 0;
+    if let Some(list) = args.flags.get("projects") {
+        for d in list.split(',').filter(|s| !s.is_empty()) {
+            total += lift_project(&salvo, &opts.root.join(d), opts.dry, &mut report)?;
+        }
+    }
+    let containers = discover(&opts.root, &opts.areas)?;
+    let programs = build_programs(&containers);
+    let results: std::sync::Mutex<Vec<(usize, Res<Option<(Vec<(usize, Vec<(usize, String)>)>, usize)>>)>> = std::sync::Mutex::new(Vec::new());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(p) = programs.get(i) else { break };
+                if !p.files.iter().any(|f| f.sv) || p.pair {
+                    continue;
+                }
+                // Only a program that mentions a lift candidate can need an edit; analyze decides.
+                let r = lift_program(p, &salvo, &scratch, i);
+                if !matches!(r, Ok(None)) {
+                    results.lock().unwrap().push((i, r));
+                }
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|r| r.0);
+    let mut edits: BTreeMap<usize, Vec<Edit>> = BTreeMap::new();
+    let mut refused: Vec<String> = Vec::new();
+    let mut touched = 0;
+    for (i, r) in results {
+        let p = &programs[i];
+        match r {
+            Ok(Some((texts, n))) => {
+                touched += 1;
+                total += n;
+                let _ = writeln!(report, "program\t{}\t{}\t{n} sites", p.area.name(), p.label);
+                for (fi, ins_list) in texts {
+                    let f = &p.files[fi];
+                    // The file's text changed by insertions only: map each to the container.
+                    for (s, ins) in ins_list {
+                        let e = f.edit(s, s, &ins, &containers[f.container].text).ok_or_else(|| format!("{}: an insertion crosses an escape", p.label))?;
+                        edits.entry(f.container).or_default().push(e);
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(why) => refused.push(why),
+        }
+    }
+    let _ = writeln!(report, "programs changed: {touched}; sites: {total}; refused: {}", refused.len());
+    for r in &refused {
+        let _ = writeln!(report, "refused {r}");
+    }
+    if !opts.dry {
+        let mut changed: BTreeMap<usize, String> = BTreeMap::new();
+        for (ci, es) in edits {
+            changed.insert(ci, apply_edits(&containers[ci].text, es)?);
+        }
+        write_changed(&containers, &changed, &opts)?;
+    }
+    emit(&report, &opts.report)
+}
+
+/// The insertions that turn `old` into `new`, as `(byte in old, text)`; an error when `new` is
+/// not `old` plus insertions of `(`, ` ::` and ` ::)`. A depth-first search over where the
+/// inserted text sits (an inserted ` ` or `)` may equal the old text beside it).
+fn insertions(old: &str, new: &str) -> Res<Vec<(usize, String)>> {
+    const INS: [&str; 3] = [" ::)", " ::", "("];
+    let (o, n) = (old.as_bytes(), new.as_bytes());
+    let mut failed: HashSet<(usize, usize)> = HashSet::new();
+    // (i, j, next option, 0 = match then the insertions)
+    let mut stack: Vec<(usize, usize, usize)> = vec![(0, 0, 0)];
+    let mut path: Vec<(usize, &str)> = Vec::new();
+    // `path.len()` at each stack frame, to undo on backtrack.
+    let mut marks: Vec<usize> = vec![0];
+    while let Some(&(i, j, opt)) = stack.last() {
+        if i == o.len() && j == n.len() {
+            return Ok(path.into_iter().map(|(p, t)| (p, t.to_string())).collect());
+        }
+        let top = stack.len() - 1;
+        if opt > INS.len() || failed.contains(&(i, j)) && opt == 0 {
+            failed.insert((i, j));
+            stack.pop();
+            let m = marks.pop().unwrap_or(0);
+            path.truncate(m);
+            continue;
+        }
+        stack[top].2 += 1;
+        if opt == 0 {
+            if i < o.len() && j < n.len() && o[i] == n[j] {
+                stack.push((i + 1, j + 1, 0));
+                marks.push(path.len());
+            }
+            continue;
+        }
+        let ins = INS[opt - 1];
+        if n[j..].starts_with(ins.as_bytes()) {
+            path.push((i, ins));
+            stack.push((i, j + ins.len(), 0));
+            marks.push(path.len() - 1);
+        }
+    }
+    Err("the texts differ by more than a `::` insertion".into())
+}
+
+fn run_verify_lift(before: &Path, after: &Path, areas: &[Area]) -> Res<(String, bool)> {
+    let cb = discover(before, areas)?;
+    let mut bad = Vec::new();
+    let mut n = 0;
+    for c in &cb {
+        let Ok(new) = std::fs::read_to_string(after.join(&c.rel)) else { continue };
+        if new == c.text {
+            continue;
+        }
+        n += 1;
+        if let Err(e) = insertions(&c.text, &new) {
+            bad.push(format!("{}: {e}", c.rel.display()));
+        }
+    }
+    let mut report = format!("verify lift: {n} changed containers compared, {} failures\n", bad.len());
+    for b in &bad {
+        let _ = writeln!(report, "FAIL {b}");
+    }
+    Ok((report, bad.is_empty()))
 }
 
 // ===================================================================================

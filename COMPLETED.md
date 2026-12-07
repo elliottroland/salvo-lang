@@ -164,6 +164,23 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-23 — The call-lift rule is on: every call-argument lift is spelled `::` (NAMED_UNIONS_BUILD.md package N6a1b, second slice; [union-lift])
+
+**What was built.** `SALVO_NU_LIFT`, `lift_enforced` and std's exemption are gone: `union-lift:explicit` holds everywhere, for std too.
+Re-measured with the rule on (after the `Result` and `try` migrations made the tagged values the rule accepts): **298 hand sites in
+data and tests, 51 in std (incl. doc examples), 12 in modules/aws** against N6a1's 717, so a codemod command did the sweep:
+`nu_codemod lift --salvo PATH [--projects …] [--areas …] [--dry-run]` runs `salvo analyze --format json -v` over each program (a
+scratch directory per program) or project, inserts ` ::` after each `union-lift:explicit` argument (an operand becomes `(x ::)`),
+repeats until none is left, and refuses a program whose other diagnostics or resolved callees (`name@module` of `dump --phase
+type-check`) differ after the edit; `verify --kind lift` checks a tree differs from the old one by `::` insertions alone. 297 sites
+in 102 programs, 51 in `lib/` (and the generator templates of `modules/aws`), 10 in the aws examples' stubs, 1 docs fence.
+**Rule changes the sweep needed.** A target of one value arm and `None` is an `Option` (`eff[Inbound]?` was refused); a call a std
+template's stamp makes (a `by auto` body, `span.is_expanded()` with a std writer) is not held to the rule. **By hand:**
+`check/functions/recursion.sv#stamps` (`::` hid the `fn-recursion-cycle` warning; the parameters became `V.C`),
+`run/named_unions/convert_across.sv` (a literal arm has no `::`, ROADMAP 0ct), `check/comptime/splice.sv` (`keep(v ::)` in a user template: `salvo analyze` does not report it, the check data does), `run/functions/fn_values_over_union_parameters.sv` (`plain`, an arm into an implicit fill over its union, is a lift and no fit now: dropped), `check/implicits/implicits.sv` (`tag(n ::, n ::)` keeps
+its tie; `tie` and `g` use subsets of one declared union). **Tests.** `lift_tests.rs` runs with the rule on and has a nullable case.
+**Transitional removed:** `SALVO_NU_LIFT` and the std exemption.
+
 ### 2026-12-23 — A `when` over a narrowed one-arm subset matches its payload; a member's auto-tagged arm is a head through a free row (NAMED_UNIONS_BUILD.md package N6a1b, first slice; [union-unwrap] [free-union])
 
 **What was built.** ROADMAP 0df, both items. (1) After `is Ok` on `Result<Result<Int, Str>, Str>`, `when r { is Ok … is Err … }` is
@@ -897,8 +914,8 @@ exception) as a checked rule that is **not yet switched on**.
   call, a handler construction, a send payload and a call through a fn value, a value that is no union passed where a non-`Option`
   union is expected is refused unless it is tagged, another argument passed to the same union already has its type (the indication
   the user asked for: `(1 :: IntOrStr) == "x"`), or it is a bare `::`. An implicit fill resolves the same way (`fn_value_fits` refuses a
-  candidate that would lift the position's value). **Measured first, as the plan required: 717 hand sites, so it is off** behind
-  `SALVO_NU_LIFT=1` (and spares std's files) until a sweep package adds the `::` (ROADMAP 0ct). The listing hook has `LIFT` and `JOIN`
+  candidate that would lift the position's value). **Measured first, as the plan required: 717 hand sites, so it was off** behind
+  `SALVO_NU_LIFT=1` (sparing std's files) until N6a1b swept it and turned it on. The listing hook has `LIFT` and `JOIN`
   records.
 - **The witness reading** (agent's call, from the decision's own example): the "indication" may come from another argument of the
   same call, not only from the lifted one, so `u == 3` and `both(u, 3)` need nothing. Recorded for the user in the N6a1 report.

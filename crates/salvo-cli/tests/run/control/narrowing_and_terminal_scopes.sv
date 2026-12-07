@@ -150,9 +150,9 @@ fn when_falls(v: A | Str | Int) [] -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    println("${then_falls(A { n: 4 })} ${then_falls("s")}")
-    println("${two_fall(A { n: 1 })} ${two_fall(5)} ${two_fall("q")}")
-    println("${when_falls(A { n: 2 })} ${when_falls(7)} ${when_falls("q")}")
+    println("${then_falls(A { n: 4 } ::)} ${then_falls("s" ::)}")
+    println("${two_fall(A { n: 1 } ::)} ${two_fall(5 ::)} ${two_fall("q" ::)}")
+    println("${when_falls(A { n: 2 } ::)} ${when_falls(7 ::)} ${when_falls("q" ::)}")
 }
 
 type AnyAStrInt = A | Str | Int

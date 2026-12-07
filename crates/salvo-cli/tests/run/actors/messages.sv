@@ -45,7 +45,7 @@ fn main() [use, spawn] -> None {
     println(waitfor out: Reply<Str> { front.reserve("apple", 3, out) })
     front.restock(5)
     println(waitfor out: Reply<Str> { front.reserve("pear", 1, out) })
-    println(describe(Inventory.Restock { qty: 2 }))
+    println(describe(Inventory.Restock { qty: 2 } ::))
     use Front(copy(store))
     println(waitfor out: Reply<Str> { reserve("fig", 2, out) })
 }
@@ -114,7 +114,7 @@ fn describe(m: message[Inventory]) [] -> Str => m {
 fn main() [use, spawn] {
     use StdConsole()
     let m = Inventory.Restock { qty: 2 }
-    println(describe(m))
+    println(describe(m ::))
     let n = Inventory.Note { text: "noted" }
     println(n.text)
     let s = spawn Store() on pool(1)
@@ -171,7 +171,7 @@ fn main() [use, spawn] {
     let s = spawn Store() on pool(1)
     send(s, Inventory.Clear {})
     send(s, Inventory.Restock { qty: 3 })
-    let m = pick(Inventory.Restock { qty: 4 })
+    let m = pick(Inventory.Restock { qty: 4 } ::)
     when m {
         is .Restock { send(s, m) }
         is .Clear { }

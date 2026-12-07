@@ -185,7 +185,7 @@ fn captured(squad: Mut List<Mut Player>) -> None {
 fn joined_read_only(squad: List<Player>, c: Bool) -> None {
     let a = get(squad, 0) ?: unreachable!()
     //~ error[proj-type:owned-value]
-    let _w = h3(a, (p) -> if c { p } else { copy(p) })
+    let _w = h3(a ::, (p) -> if c { p } else { copy(p) })
 }
 
 fn captured_read_only(squad: List<Player>) [use] -> None {

@@ -209,7 +209,7 @@ handler MemDdb for Ddb {
     fn delete_table(input: DeleteTableInput, reply: Reply<Result<DeleteTableOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         remove(tables, input.table_name)
@@ -219,7 +219,7 @@ handler MemDdb for Ddb {
     fn put_item(input: PutItemInput, reply: Reply<Result<PutItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.item, "id")}"
@@ -230,7 +230,7 @@ handler MemDdb for Ddb {
     fn get_item(input: GetItemInput, reply: Reply<Result<GetItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.key, "id")}"
@@ -245,7 +245,7 @@ handler MemDdb for Ddb {
     fn delete_item(input: DeleteItemInput, reply: Reply<Result<DeleteItemOutput, Checked<DdbFailure>>>) -> None
     => !input, !reply {
         if !contains(tables, input.table_name) {
-            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)))))
+            reply.send(Err(checked<DdbFailure>(no_table(copy(input.table_name)) ::)))
             return None
         }
         let row_key = "${input.table_name}\t${key_text(input.key, "id")}"

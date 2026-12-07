@@ -63,7 +63,7 @@ fn other_changes(u: A | B, f: (v: A | B | C) -> Int) [] -> Int {
 // into the declared type a narrowing came from with `::`, converts nothing
 // it should not.
 fn lifts(a: A, u: A | B | C) [] -> Int {
-    let _n = maybe(a) + maybe(None) + wide(C {})
+    let _n = maybe(a) + maybe(None) + wide(C {} ::)
     if u is A | B {
         return wide(u ::)
     }
@@ -141,7 +141,7 @@ fn locals(flag: Bool) [] -> A | B | C {
     let _l: A | B | C = read(true)
     let x = Mut Box { v: C {} }
     x.v = read(true)
-    let xs = array_of<A | B | C>(C {})
+    let xs = array_of<A | B | C>(C {} ::)
     xs[0] = read(false)
     let _j: A | B | C = if flag { read(true) } else { C {} }
     // A tuple assignment: an element written in the literal is held to its

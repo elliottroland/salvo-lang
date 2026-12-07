@@ -9,7 +9,7 @@ fn take(n: Number) -> Int {
 }
 
 fn an_arm_enters_the_ceiling(x: Int) -> Int {
-    return take(x)
+    return take(x ::)
 }
 
 fn the_ceiling_is_itself(n: Number) -> Int {
@@ -70,7 +70,7 @@ fn judge(v: Verdict<Int>) -> Int {
 }
 
 fn main() -> None {
-    let _a = keep(Circle { r: 1 })
+    let _a = keep(Circle { r: 1 } ::)
     let _b = judge(Good 3)
 }
 

@@ -58,7 +58,7 @@ fn main() [use] -> None {
     //~ emits: crate::std_core_union::eq::<&str>(Some(match __i0_ { crate::unions::Union2::U1(__a_) => __a_, crate::unions::Union2::U2(__a_) => __a_ }),
     println(contains(ms, u))
     //~ emits: crate::std_core_list::contains::<crate::unions::Union2<&str, String>>(&ms, crate::unions::Union2::U2(&crate::label(4i32)),
-    println(contains(ms, label(4)))
+    println(contains(ms, label(4) ::))
 }
 
 //--- an_unslotted_variable_bound_to_a_mixed_union_is_the_union

@@ -63,7 +63,7 @@ fn main() [use] -> None {
     use StdConsole()
     println(name(Good 1))
     println(name(Bad 2))
-    println(name(3))
+    println(name(3 ::))
 }
 //= stdout
 //= good

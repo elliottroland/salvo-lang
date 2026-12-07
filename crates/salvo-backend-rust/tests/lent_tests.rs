@@ -37,7 +37,7 @@ fn drop_lin(l: Lin) -> Int => !l {
 fn main() [use] {
     use StdConsole()
     let bx = Box2 { value: A { xs: List(1, 2) } }
-    println("${show(bx.value)} ${first_name(None)} ${drop_lin(Lin { id: 3 })}")
+    println("${show(bx.value ::)} ${first_name(None)} ${drop_lin(Lin { id: 3 })}")
 }
 
 type AOrB = A | B

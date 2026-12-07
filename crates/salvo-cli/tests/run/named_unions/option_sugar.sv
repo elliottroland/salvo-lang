@@ -57,7 +57,7 @@ fn main() [use] -> None {
     println(describe(7L))
     println(describe(None))
     println(describe(2.5))
-    println(wrap(9))
+    println(wrap(9 ::))
     println(json(Num { value: 5 }))
     println(json(Null {}))
     println(json(None))

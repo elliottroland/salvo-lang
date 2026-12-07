@@ -188,10 +188,10 @@ fn main() [use] -> None {
     let o: Int? = None
     let u: Int | Str = 0
     (o, u) = pair(1)
-    show(o, u)
+    show(o, u ::)
     let t = pair(2)
     (o, u) = t
-    show(o, u)
+    show(o, u ::)
     let xs = array_of(0, 0)
     let i = 1
     let j = 1

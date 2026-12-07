@@ -88,12 +88,12 @@ fn show_reordered(x: (Long | Int)?) [use] -> None {
 
 fn main() [use] -> None {
     use StdConsole
-    show(narrow(3))
-    show(narrow(4L))
-    show(narrow(2.5))
-    show_reordered(narrow_reordered(5))
-    show_reordered(narrow_reordered(6L))
-    show_reordered(narrow_reordered(2.5))
+    show(narrow(3 ::))
+    show(narrow(4L ::))
+    show(narrow(2.5 ::))
+    show_reordered(narrow_reordered(5 ::))
+    show_reordered(narrow_reordered(6L ::))
+    show_reordered(narrow_reordered(2.5 ::))
 }
 //= stdout
 //= int 3

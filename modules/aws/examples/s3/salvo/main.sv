@@ -136,7 +136,7 @@ handler MemS3 [Streams] for S3 {
             ignore(closed)
         }
         if filled is Err {
-            reply.send(Err(checked<S3Failure>(AwsError { code: "StreamFailed", message: "${detach(filled)}" })))
+            reply.send(Err(checked<S3Failure>(AwsError { code: "StreamFailed", message: "${detach(filled)}" } ::)))
             return None
         }
         let data: Bytes = buf
@@ -153,7 +153,7 @@ handler MemS3 [Streams] for S3 {
                 Err(
                     checked<
                         S3Failure
-                    >(S3Error { code: "NoSuchKey", message: "The specified key does not exist.", status: 404 })
+                    >(S3Error { code: "NoSuchKey", message: "The specified key does not exist.", status: 404 } ::)
                 )
             )
             return None

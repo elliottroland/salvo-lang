@@ -72,7 +72,7 @@ fn main() [use] -> None {
             println("ok ${o.output}")
         }
     }
-    println("${describe(3)} ${describe("a")} ${describe(true)} ${rest(4)} ${rest(false)}")
+    println("${describe(3 ::)} ${describe("a" ::)} ${describe(true ::)} ${rest(4 ::)} ${rest(false ::)}")
     println("${lit("json")}${lit("text")}${lit("xml")}")
 }
 
@@ -203,7 +203,7 @@ fn main() [use] {
     println(mixed("name"))
     println(mixed(3))
     println(mixed("other"))
-    println(mixed(Person { name: "Ada" }))
+    println(mixed(Person { name: "Ada" } ::))
     let f = Failure { code: "QueueDoesNotExist", status: 400 }
     println("${kind(f.code)} ${f.status}")
 }
@@ -253,9 +253,9 @@ fn level(s: "debug" | "info" | "warn") [] -> Int {
 
 fn main() [use] -> None {
     use StdConsole()
-    println(describe(A { n: 1 }))
-    println(describe(B { s: "x" }))
-    println(describe(3))
+    println(describe(A { n: 1 } ::))
+    println(describe(B { s: "x" } ::))
+    println(describe(3 ::))
     println("${level("debug")} ${level("info")} ${level("warn")}")
 }
 

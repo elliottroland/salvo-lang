@@ -303,7 +303,7 @@ where it may be written, decided per type parameter and never by a container's n
 
 ```salvo
 fn total(xs: List<Number>) -> Double { /* … */ }
-fn grow(xs: Mut List<Number>) { add(xs, 2.5) }          // adds a Double
+fn grow(xs: Mut List<Number>) { add(xs, 2.5 ::) }          // adds a Double
 
 fn demo(xs: List<Int | Long>, ys: Mut List<Int | Long>) {
     total(xs)      // fine: total only reads

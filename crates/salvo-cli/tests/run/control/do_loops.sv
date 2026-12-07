@@ -120,8 +120,8 @@ fn main() [use] -> None {
     let text = "123"
     let p = Mut Parsing { str: text, pos: 0 as! Idx(text) }
     digits(p)
-    walk(1)
-    shadowing(10, 2)
+    walk(1 ::)
+    shadowing(10 ::, 2)
 }
 
 type IntOrStr = Int | Str

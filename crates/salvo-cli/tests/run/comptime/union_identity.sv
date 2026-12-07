@@ -21,7 +21,7 @@ fn main() [use] -> None {
     println("source ${cmp(m, i)} ${cmp(i, m)}")
     println("manual first ${mi_cmp(m, i)} ${mi_cmp(i, m)}")
     println("imported first ${im_cmp(m, i)} ${im_cmp(i, m)}")
-    println("same arm ${im_cmp(Manual { note: "a" }, Manual { note: "b" })}")
+    println("same arm ${im_cmp(Manual { note: "a" } ::, Manual { note: "b" } ::)}")
 }
 //= stdout
 //= source -1 1
@@ -39,9 +39,9 @@ fn e2(a: Int | Str, b: Int | Str) -> Bool by eq@auto
 
 fn main() [use] -> None {
     use StdConsole()
-    println("str ${h1("a") == h2("a")}, int ${h1(7) == h2(7)}")
-    println("eq ${e1("a", "a")} ${e2("a", "a")} ${e1(1, 1)} ${e2(1, 1)}")
-    println("apart ${e1("1", 1)} ${e2(1, "1")}")
+    println("str ${h1("a" ::) == h2("a" ::)}, int ${h1(7 ::) == h2(7 ::)}")
+    println("eq ${e1("a" ::, "a" ::)} ${e2("a" ::, "a" ::)} ${e1(1 ::, 1 ::)} ${e2(1 ::, 1 ::)}")
+    println("apart ${e1("1" ::, 1 ::)} ${e2(1 ::, "1" ::)}")
 }
 
 type StrOrInt = Str | Int
@@ -100,12 +100,12 @@ fn main() [use] -> None {
     let n: Json = Nul {}
     add(keyed, t)
     add(keyed, n)
-    add(keyed, "a")
-    add(flat, Txt { value: "a" })
-    add(flat, Nul {})
-    add(flat, "a")
+    add(keyed, "a" ::)
+    add(flat, Txt { value: "a" } ::)
+    add(flat, Nul {} ::)
+    add(flat, "a" ::)
     println("${size(keyed)} ${size(flat)}")
-    println("${key_hash("a") == flat_hash("a")} ${key_tags("a")}")
+    println("${key_hash("a" ::) == flat_hash("a" ::)} ${key_tags("a" ::)}")
 }
 //= stdout
 //= 2 3
@@ -131,7 +131,7 @@ fn label_written(value: Manual | Imported) -> Str by label
 fn main() [use] -> None {
     use StdConsole()
     let m = Manual { note: "x" }
-    println("${label_named(m)}, ${label_written(m)}")
+    println("${label_named(m ::)}, ${label_written(m ::)}")
 }
 //= stdout
 //= named Source, written out
@@ -188,7 +188,7 @@ fn main() [use] -> None {
     let q: Point? = None
     println("${opt_cmp(p, q)} ${opt_cmp(q, p)} ${opt_cmp(q, q)} ${opt_eq(p, p)} ${opt_eq(p, q)}")
     println(level_names("low"))
-    println(title_written(1))
+    println(title_written(1 ::))
     println("${holder_arms(Holder { u: 1, v: None })}")
 }
 

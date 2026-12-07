@@ -20,7 +20,7 @@ fn lifts() -> Int {
     type?(n)
     let d: Number = 2.5
     let c: Shape = Circle { r: 2 }
-    return area(c) + area(Square { s: 1 }) + (if n is Int { 1 } else { 0 }) + (if d is Double { 1 } else { 0 })
+    return area(c) + area(Square { s: 1 } ::) + (if n is Int { 1 } else { 0 }) + (if d is Double { 1 } else { 0 })
 }
 
 //--- a_return_and_a_field_lift_too

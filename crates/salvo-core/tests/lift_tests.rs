@@ -1,16 +1,10 @@
 //! [union-lift] A value that is no union, passed where a union other than an
 //! `Option` is expected at a call, a function or an operator alike, needs the
 //! union's type already (or a subset of it), another argument that has it, or
-//! `::`. The refusal is behind a switch (`SALVO_NU_LIFT`) until the sweep of
-//! the programs that lift at a call lands, so these run with it on, in their
-//! own process, and only user files are held to it. Returns, annotated
-//! `let`s and fields lift as before; they are test data (`check/named_unions/lifting.sv`).
-
-use std::sync::Once;
+//! `::`. Returns, annotated `let`s and fields lift as before; they are test data
+//! (`check/named_unions/lifting.sv`).
 
 fn ids(src: &str) -> Vec<&'static str> {
-    static ON: Once = Once::new();
-    ON.call_once(|| std::env::set_var("SALVO_NU_LIFT", "1"));
     salvo_testkit::front::check_main(src).ids().into_iter().filter(|id| !id.starts_with("var-unused")).collect()
 }
 
@@ -42,6 +36,17 @@ fn a_call_takes_a_union_from_a_value_that_has_its_type_or_says_so() {
 #[test]
 fn lifting_into_an_option_stays_implicit() {
     assert!(ids(&program("    let _a = maybe(3)\n    let _b = maybe(None)\n    let _c = maybe(n)")).is_empty());
+}
+
+/// A nullable is an `Option`: a value lifts into `A | B | None` and into `eff[Hold]?` implicitly,
+/// where one lifts into the union itself only with `::`.
+#[test]
+fn a_nullable_is_an_option() {
+    let src = format!(
+        "{UNIONS}\neffect Hold {{ fn held() -> Int }}\nfn nullable(x: Int | Str | None) -> Int {{ return 1 }}\nfn handle(x: eff[Hold]?) -> Int {{ return 1 }}\n\
+         fn probe(n: Int, h: eff[Hold]) -> Int {{\n    let _a = nullable(3)\n    let _b = nullable(None)\n    let _c = handle(h)\n    let _d = take(n)\n    return 0\n}}\n"
+    );
+    assert_eq!(ids(&src), ["union-lift:explicit"]);
 }
 
 /// Another argument that already has the union's type lets the other lift:

@@ -208,18 +208,18 @@ fn stored(u: A | B | C) -> Int {
 fn main() [use] {
     use StdConsole()
     let u: A | B | C = A { xs: List(1, 2, 3) }
-    println("parameter: ${wide(u)} ${wide(C { n: 1 })}")
+    println("parameter: ${wide(u)} ${wide(C { n: 1 } ::)}")
     if u is A | B {
         println("local: ${show_sub(u)}")
     }
     println("after: ${wide(u)}")
     let o: AB? = B { name: "b" }
     println("optional: ${opt(o)} ${opt(None)}")
-    println("each: ${each(List<A | B | C>(A { xs: List(1, 2) }, C { n: 1 }, B { name: "x" }))}")
+    println("each: ${each(List<A | B | C>(A { xs: List(1, 2) } ::, C { n: 1 } ::, B { name: "x" } ::))}")
     println("field: ${field(Holder { u: A { xs: List(1, 2, 3, 4) } })}")
-    println("strings: ${strs("s")} ${strs(A { xs: List(1) })} ${strs(3)}")
-    println("scalars: ${ints(4)} ${ints(A { xs: List(1) })} ${ints(B { name: "b" })}")
-    println("captured: ${capture(A { xs: List(1, 2) })} ${stored(A { xs: List(1, 2, 3) })}")
+    println("strings: ${strs("s" ::)} ${strs(A { xs: List(1) } ::)} ${strs(3 ::)}")
+    println("scalars: ${ints(4 ::)} ${ints(A { xs: List(1) } ::)} ${ints(B { name: "b" } ::)}")
+    println("captured: ${capture(A { xs: List(1, 2) } ::)} ${stored(A { xs: List(1, 2, 3) } ::)}")
     if u is A | B {
         let c = copy(u)
         let p = Probe { f: () -> show_sub(c) }
@@ -278,7 +278,7 @@ fn pass_mut(v: MAbc.A | B) -> None {
 
 fn main() [use] {
     use StdConsole()
-    println("${pass(A { xs: Mut List(1) })} ${pass(B { s: "b" })}")
+    println("${pass(A { xs: Mut List(1) } ::)} ${pass(B { s: "b" } ::)}")
     let w: ABC.A | B = B { s: "w" }
     println("local: ${take(w)}")
     let u: ABC = A { xs: Mut List(1, 2) }

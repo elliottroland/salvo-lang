@@ -39,7 +39,7 @@ fn go(n: Number) -> Int {
 }
 
 fn main() -> None {
-    let _a = go(3)
+    let _a = go(3 ::)
 }
 
 //--- a_narrowing_to_one_arm_is_its_payload
@@ -55,5 +55,5 @@ fn one(n: Number) -> Int {
 }
 
 fn main() -> None {
-    let _a = one(3)
+    let _a = one(3 ::)
 }

@@ -1187,7 +1187,7 @@ Conventions:
   (`let s: Text.Plain = "something"`), at an annotated `let`, a return, a field, an
   assignment and a call argument. A parameter naming exactly one arm picks no union silently,
   so the call-lift rule [union-lift] does not apply to it (`show("x")` for `fn show(t:
-  Text.Plain)`, also under `SALVO_NU_LIFT`). The payload is the run-time value [union-unwrap]:
+  Text.Plain)`). The payload is the run-time value [union-unwrap]:
   no rebuild is made, and inside a type argument, a tuple or a function type the two stay
   apart [union-variance]. The payload must fit with its claims (`Text.Full` needs a
   `NonEmpty Str`); two arms are no lift (write the tag).
@@ -1232,9 +1232,11 @@ Conventions:
   An implicit fill resolves the same way, so a function whose parameter would
   lift the value its position hands it (`(IntOrStr, IntOrStr) -> Bool` at `(Int, Int) ->
   Bool`) is no fit (`fn_value_fits`). Checker: `check_call_lifts`, `lifts_into_union`.
-  **Transitional:** the refusal is switched off (`SALVO_NU_LIFT=1` turns it on, and it
-  spares std's files), because about 600 programs of the repository lift at a call and
-  the sweep that adds their `::` is a package of its own (notes/NU-N6a1.md).
+  A call a std template's stamp makes (a `by auto` body) is not held to the rule: no one wrote
+  it, and there is no place to write `::`. Every program of the repository (std, `modules/`,
+  the check, run, emit and corpus data, the docs fences) writes its `::` (N6a1b); a literal arm
+  of a literal union (`"y"` for `"x" | "y" | Fst Int`) cannot be written with `::` yet (`Str`
+  has no conversion to it): bind it first (`let y: Lit1 = "y"`).
 * [union-join] **Values joined over one ceiling are its subset** (N6a1; NAMED_UNIONS.md
   4.5). **A join with an expected union lifts each branch into it first** (user decision,
   N6a1): at a return, an annotated `let`, a field or any position whose expected type is a

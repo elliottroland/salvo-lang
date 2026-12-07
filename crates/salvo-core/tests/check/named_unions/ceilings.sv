@@ -13,7 +13,7 @@ fn take(n: Int | Long) -> Int {
 }
 
 fn a_subset_takes_its_arms(x: Int) -> Int {
-    return take(x)
+    return take(x ::)
 }
 
 //--- no_union_holds_the_set

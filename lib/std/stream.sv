@@ -768,7 +768,7 @@ export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> 
     let bytes: Bytes = data
     if size(bytes) < n {
         return Err(
-            checked<StreamError>(StreamFailed { source: "read_value", message: "the stream ended inside a value" })
+            checked<StreamError>(StreamFailed { source: "read_value", message: "the stream ended inside a value" } ::)
         )
     }
     let v = decode(bytes)
@@ -776,7 +776,7 @@ export fn read_value<T>(s: InStream, ?decode: (data: Bytes) -> T?) [Streams] -> 
         return Err(
             checked<
                 StreamError
-            >(StreamFailed { source: "read_value", message: "the bytes are not a value of the type asked for" })
+            >(StreamFailed { source: "read_value", message: "the bytes are not a value of the type asked for" } ::)
         )
     }
     return Ok(v)
@@ -819,7 +819,7 @@ fn read_fixed(s: InStream, width: Int) [Streams] -> Read<Long, Checked<StreamErr
         return End
     }
     if size(data) < width {
-        return Err(checked<StreamError>(StreamFailed { source: "read", message: "the stream ended inside a number" }))
+        return Err(checked<StreamError>(StreamFailed { source: "read", message: "the stream ended inside a number" } ::))
     }
     let first = to_long(to_int(get(data, 0) ?: unreachable!()))
     if first >= 128L {
