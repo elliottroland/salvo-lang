@@ -211,3 +211,39 @@ fn main() [use] -> None {
 //= b 1
 //= a 2
 //= s q
+
+//--- a_check_reaches_through_a_tag_over_a_named_union
+type SB = Str | Bool
+type Verdict = Good Int | Bad SB
+
+fn f(v: Verdict) -> Int {
+    if v is Bad Str {
+        return 1
+    }
+    if v is Bad {
+        return 2
+    }
+    return 0
+}
+
+fn g(v: Verdict) -> Str {
+    if v is Bad Bool {
+        return "bb"
+    }
+    if v is Str {
+        return "s ${v}"
+    }
+    return "other"
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let a: Verdict = Good 1
+    let b: Verdict = Bad "x"
+    let c: Verdict = Bad true
+    println("${f(a)} ${f(b)} ${f(c)}")
+    println("${g(a)} ${g(b)} ${g(c)}")
+}
+//= stdout
+//= 0 1 2
+//= other s x bb

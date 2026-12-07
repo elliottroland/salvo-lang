@@ -224,3 +224,17 @@ fn f(k: Key?) [] -> Int => k {
     }
     return 0
 }
+
+//--- an_option_of_another_union_is_another_type
+// [option-arms] [union-nominal] `P1?` and `P2?` erase to one flat optional, but two unions
+// with the same arms are two types, so one is no argument for the other.
+type P1 = A Int | B Str
+type P2 = C Int | D Str
+
+fn take(o: P2?) [] -> Int => o { return 0 }
+
+fn f(o: P1?, p: P2?) [] -> Int => o, p {
+    //~ error[call-resolve:no-overload]
+    let _a = take(o)
+    return take(p)
+}

@@ -770,11 +770,16 @@ part of the right side).
 
 ### The pick: `?:`
 
-The pick `?:` keeps **every arm of the subject union but the last** as the
+The pick `?:` keeps **every arm of the subject union but its `?`-marked ones** as the
 value when the subject holds one of them; otherwise the right side runs, with
-`_` bound to the last arm. The last arm is `None` when the union has one,
-wherever it is written, and otherwise the arm written last.
-`maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`;
+`_` bound to the marked arms. `None` is the marked arm of an optional, and a union
+you declare marks its own (`type Either<T, E> = Good T | ?Bad E`; see
+[The `?` arms](Unions.md#the--arms)), so on `Either<Int, Str>` the pick keeps `Good` and `_` is `Bad`.
+A union may mark several arms, then `_` is their subset; one that marks none among the
+arms the subject holds has no pick (`arm-marked:none`). A union with no declaration (a
+written `Ok Int | Err Str`, a literal union) has none marked, so the pick removes its `None`
+arm when it has one and otherwise the arm written last.
+`maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`, and is an `Int`;
 `(Ok Int | Err Str) ?: return _` keeps the `Ok Int` and hands the `Err Str` to
 the escape; on an `Int | Str | None` it keeps `Int | Str`. A diverging right
 side narrows the subject to the kept arms for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
@@ -783,9 +788,9 @@ has the whole story.
 ### The null-safe pipe: `?>`
 
 The **null-safe pipe** `?>` is the pipe analogue of safe navigation `?.`. It
-keeps the left side's arms but the last, binds `_` to them, runs the right
-side, and replaces them with the result; the last arm passes through
-unchanged.
+keeps the left side's arms but the `?`-marked ones (`None` for an optional), binds `_`
+to them, runs the right side, and replaces them with the result; the marked arms pass
+through unchanged.
 
 ```salvo
 let number: Int? = parse(text)

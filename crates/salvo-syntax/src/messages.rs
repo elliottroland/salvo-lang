@@ -5692,10 +5692,23 @@ messages! {
     union_set_cannot_infer = "union-set:cannot-infer" (set: &str, param: &str, full: &str) => format!(
         "the type argument `{param}` of `{set}` cannot be inferred from its arms: write the full type (`{full}`)"
     );
-    /// [union-set] A pick over a set, whose arms keep no written order.
-    union_set_pick_not_yet = "union-set:pick-not-yet" (ty: &dyn std::fmt::Display) => format!(
-        "a `?:`, `?.` or `?>` over `{ty}` is not supported yet: it elides the last arm as written, and a set's arms are in its union's order; \
-         write a `when`"
+    /// [arm-marked] A pick (`?:`, `?.`, `?>`) over a named union none of whose arms
+    /// the subject holds is marked `?`: it has nothing to remove.
+    arm_marked_none = "arm-marked:none" (ty: &dyn std::fmt::Display) => format!(
+        "a `?:`, `?.` or `?>` removes the arms a union marks with `?`, and none of the arms of `{ty}` is marked: \
+         mark the arm it removes in the declaration (`?Err E`), or write a `when`"
+    );
+    /// [arm-marked] A pick over a named union whose every arm is marked: nothing
+    /// is left for the other side.
+    arm_marked_all = "arm-marked:all" (ty: &dyn std::fmt::Display) => format!(
+        "a `?:`, `?.` or `?>` removes the arms a union marks with `?`, and every arm of `{ty}` is marked, \
+         which leaves nothing for the other side"
+    );
+    /// [arm-marked] A pick over a named union read through a borrow (`e` of a `for e in xs`
+    /// over `List<Either<Int, Str>>`), whose kept side no join unwraps yet.
+    arm_marked_borrowed = "arm-marked:borrowed" (ty: &dyn std::fmt::Display) => format!(
+        "a `?:`, `?.` or `?>` over `{ty}`, a named union borrowed from a container, is not supported yet: \
+         write a `when`, or copy the value first"
     );
     /// [option] A nested optional reaching code generation, which neither backend spells
     /// yet.

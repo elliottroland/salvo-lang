@@ -7532,7 +7532,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-decl] A tag is told apart by its name across the program (`Symbols::union_tags`):
         // one another module declares as a type or qualifier is no tag there. Reported
         // for a union whose uses are built: the others make no value of it yet.
-        let usable = d.decl.row.is_none() && !d.recursive && !d.arms.iter().any(|a| a.marked);
+        let usable = d.decl.row.is_none() && !d.recursive;
         for arm in d.arms.iter().filter(|a| a.declared && usable) {
             let known = if arm.unit { self.symbols.unit_tag_struct(&arm.tag).is_some() } else { self.symbols.union_tags.contains(arm.tag.as_str()) };
             if !known {
@@ -29381,11 +29381,18 @@ impl<'p, 'r> Checker<'p, 'r> {
         if arms.iter().any(|a| !plain_union_arm(a)) {
             return None;
         }
+        // [arm-marked] The marks are the declaration's, arm by arm.
+        let marks: Vec<bool> = match self.unions.and_then(|u| u.declared(alias)) {
+            Some(d) if d.info.arms.len() == arms.len() => d.info.arms.iter().map(|a| a.marked).collect(),
+            Some(d) if d.info.arms.iter().any(|a| a.marked) => return None,
+            _ => vec![false; arms.len()],
+        };
         let decls = arms
             .iter()
-            .map(|a| match a {
-                Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked: false, auto_tagged: false, home: String::new(), transparent: false },
-                other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked: false, auto_tagged: true, home: String::new(), transparent: false },
+            .zip(marks)
+            .map(|(a, marked)| match a {
+                Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked, auto_tagged: false, home: String::new(), transparent: false },
+                other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked, auto_tagged: true, home: String::new(), transparent: false },
             })
             .collect();
         Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls }))
@@ -29680,13 +29687,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                         _ => Ty::Unknown,
                     };
                 }
-                // [union-decl] A union declared with `?` arms or a row has no use
+                // [union-decl] A union declared with a row or a recursive payload has no use
                 // yet, unless the use is inside its own declaration (a recursive
                 // payload). Tags and payload-less arms expand as a Phase 1 set of
                 // tags does, until `lower_base_ref_inner` returns the ceiling.
-                if self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.new_style && (alias.row.is_some() || d.recursive || d.arms.iter().any(|a| a.marked)))) {
+                if self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.new_style && (alias.row.is_some() || d.recursive))) {
                     if self.declaring_union != Some(alias as *const ast::TypeDecl as usize) {
-                        let what = format!("using the union `{}`, declared with `?` arms, a row or a recursive payload,", alias.name.name);
+                        let what = format!("using the union `{}`, declared with a row or a recursive payload,", alias.name.name);
                         self.error(base.span, messages::union_decl_not_yet(&what));
                     }
                     return Ty::Unknown;
@@ -29717,6 +29724,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if alias.is_named_union() {
                     if let Some(whole) = self.whole_ceiling(alias, meaning.key(self.symbols).unwrap_or(name), &args, &lowered, depth) {
                         return whole;
+                    }
+                    // [arm-marked] A union whose marks a use cannot keep (no ceiling is built for
+                    // it) would be picked by its last arm: its use is refused.
+                    if self.declaring_union != Some(alias as *const ast::TypeDecl as usize) && self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.arms.iter().any(|a| a.marked))) {
+                        let what = format!("using the union `{}`, declared with `?` arms the type cannot hold,", alias.name.name);
+                        self.error(base.span, messages::union_decl_not_yet(&what));
+                        return Ty::Unknown;
                     }
                 }
                 return lowered;
@@ -29832,7 +29846,37 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(expected) = self.unwrap_tails_into_expected(&arms, tails) {
             return expected;
         }
+        if let Some(joined) = self.unwrap_tails_alike(&arms, tails) {
+            return joined;
+        }
         self.join_union(arms, tails)
+    }
+
+    /// [union-unwrap] [arm-marked] A join of a one-arm subset with values of its payload's type
+    /// is that type, as the join of what each reads as: `x ?: 0` over `Good Int | ?Bad Str` is
+    /// an `Int`, the kept arm unwrapped before the join, as `Int?` is. The join itself is
+    /// [`Self::join_union`]'s, so the claims and roots the values share are the ones kept.
+    fn unwrap_tails_alike(&mut self, arms: &[Ty], tails: &[&TailInfo]) -> Option<Ty> {
+        if tails.is_empty() || arms.iter().filter(|a| !matches!(a, Ty::Never)).count() != tails.len() {
+            return None;
+        }
+        let read = |t: &&TailInfo| -> Ty {
+            if t.logical.is_one_arm_subset() && t.logical.payload_union().is_none() {
+                t.logical.union_view().untag().clone()
+            } else {
+                t.logical.clone()
+            }
+        };
+        let values: Vec<Ty> = tails.iter().filter(|t| !matches!(t.logical, Ty::Never)).map(read).collect();
+        let first = values.first()?.clone();
+        let plain = |t: &Ty| !t.is_unknown() && !t.is_union_like() && !t.is_set() && !t.is_none_ty() && !crate::types::mentions_var(t);
+        let wrapped = tails.iter().any(|t| t.logical.is_one_arm_subset());
+        let bare = tails.iter().any(|t| !matches!(t.logical, Ty::Never) && !t.logical.is_one_arm_subset());
+        if !(wrapped && bare && values.iter().all(|v| plain(v) && crate::types::same_but_spelling(v, &first)) && crate::literal::runtime_size(&first) < 2) {
+            return None;
+        }
+        let joined = self.join_union(values, tails);
+        (plain(&joined) && crate::types::same_but_spelling(&joined, &first)).then_some(joined)
     }
 
     /// [union-unwrap] A join with an expected type that is no union, one of whose values is a
@@ -33834,8 +33878,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(at, messages::union_decl_not_yet(&what));
             return Some(None);
         }
-        if hit.declared.decl.row.is_some() || hit.declared.recursive || hit.declared.arms.iter().any(|a| a.marked) {
-            let what = format!("using the union `{}`, declared with `?` arms, a row or a recursive payload,", hit.visible);
+        if hit.declared.decl.row.is_some() || hit.declared.recursive {
+            let what = format!("using the union `{}`, declared with a row or a recursive payload,", hit.visible);
             self.error(at, messages::union_decl_not_yet(&what));
             return Some(None);
         }
@@ -41226,30 +41270,41 @@ impl<'p, 'r> Checker<'p, 'r> {
         if held.iter().any(|a| self.arm_matches_among(a, &refs, pat)) {
             return Ok(None);
         }
-        let hits: Vec<Ty> = held
-            .iter()
-            .filter(|a| match a {
-                Ty::Subset { ceiling: jc, arms: ja, .. } => {
-                    let inner: Vec<Ty> = ja.iter().map(|k| jc.arm_ty(k)).collect();
-                    let r: Vec<&Ty> = inner.iter().collect();
-                    inner.iter().any(|x| self.arm_matches_among(x, &r, pat))
+        // [union-nominal] The arm a check reaches into, the named union inside it, and the
+        // check as that union reads it: an arm that is a named union, or a tag over one
+        // (`Bad (Str | Bool)`, whose `Bad Str` is the `Str` arm of the payload).
+        let inside = |s: &mut Self, target: &Ty, pat: &CheckPat| -> bool {
+            let Ty::Subset { ceiling: jc, arms: ja, .. } = target else { return false };
+            let inner: Vec<Ty> = ja.iter().map(|k| jc.arm_ty(k)).collect();
+            let r: Vec<&Ty> = inner.iter().collect();
+            inner.iter().any(|x| s.arm_matches_among(x, &r, pat))
+        };
+        let mut hits: Vec<(Ty, Ty, CheckPat, bool)> = Vec::new();
+        for a in &held {
+            match a {
+                Ty::Subset { .. } if inside(self, a, pat) => hits.push((a.clone(), a.clone(), pat.clone(), false)),
+                Ty::Tagged { tag, payload } if matches!(&**payload, Ty::Subset { .. }) && !payload.is_option() && (pat.tags.is_empty() || pat.tags == [tag.clone()]) => {
+                    let through = CheckPat { tags: Vec::new(), ..pat.clone() };
+                    if inside(self, payload, &through) {
+                        hits.push((a.clone(), (**payload).clone(), through, true));
+                    }
                 }
-                _ => false,
-            })
-            .cloned()
-            .collect();
-        let arm = match hits.as_slice() {
+                _ => {}
+            }
+        }
+        let (arm, target, pat_in, tagged) = match hits.as_slice() {
             [] => return Ok(None),
             [one] => one.clone(),
             several => {
-                let names: Vec<String> = several.iter().map(|a| format!("`{a}`")).collect();
+                let names: Vec<String> = several.iter().map(|(a, ..)| format!("`{a}`")).collect();
                 self.error(span, messages::union_nominal_reach_ambiguous(&subj, &names.join(", ")));
                 return Err(());
             }
         };
         let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![arm.clone()]), roots: Vec::new() };
-        let (Some(outer), Some(inner)) = (self.union_test_for(strip_proj_union(repr), &whole), self.union_test_for(&arm, pat)) else { return Ok(None) };
-        let matched = self.split_set(&arm, pat, span).map(|(m, _)| m).unwrap_or(arm);
+        let (Some(outer), Some(inner)) = (self.union_test_for(strip_proj_union(repr), &whole), self.union_test_for(&target, &pat_in)) else { return Ok(None) };
+        let inner = UnionTest { inner: tagged, ..inner };
+        let matched = self.split_set(&target, &pat_in, span).map(|(m, _)| m).unwrap_or(target);
         self.out.tests.insert(self.key(span), Test::Arms(UnionTest { reach: Some(Box::new(inner)), ..outer }));
         Ok(Some(matched))
     }
@@ -41817,14 +41872,31 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.check_arms_unmatched(binding, &subj_ty, branches);
             return Ty::Unknown;
         }
-        // [union-set] A pick (`?:`, `?.`, `?>`) elides the last arm as written, and a set
-        // keeps no written order: its arms are its ceiling's. Refused until the
-        // `?`-marked arms decide what a pick keeps.
-        // An `Option` reads as its flat legacy optional, `None` last, until N7b's marked arms.
-        if origin.is_some() && matches!(strip_proj_union(&subj_ty), Ty::Subset { .. }) && !strip_proj_union(&subj_ty).is_option() {
-            self.error(span, messages::union_set_pick_not_yet(&subj_ty));
-            self.check_arms_unmatched(binding, &Ty::Unknown, branches);
-            return Ty::Unknown;
+        // [arm-marked] A pick (`?:`, `?.`, `?>`) over a named union removes its `?`-marked arms:
+        // a union with none among the arms the subject holds has nothing to remove, and one
+        // whose every arm is marked leaves nothing for the other side.
+        if origin.is_some() {
+            if let Ty::Subset { ceiling, arms, .. } = strip_proj_union(&subj_ty) {
+                if !strip_proj_union(&subj_ty).is_option() {
+                    // A borrowed one has no unwrapped side to join: its arms stay claims over the
+                    // borrow, which no join of a kept arm reads as its payload yet.
+                    if Self::is_borrowed_union(&subj_ty) {
+                        self.error(span, messages::arm_marked_borrowed(&subj_ty));
+                        self.check_arms_unmatched(binding, &Ty::Unknown, branches);
+                        return Ty::Unknown;
+                    }
+                    let marked = arms.iter().filter(|&i| ceiling.info.arms[i].marked).count();
+                    if marked == 0 {
+                        self.error(span, messages::arm_marked_none(&subj_ty));
+                    } else if marked == arms.len() {
+                        self.error(span, messages::arm_marked_all(&subj_ty));
+                    }
+                    if marked == 0 || marked == arms.len() {
+                        self.check_arms_unmatched(binding, &Ty::Unknown, branches);
+                        return Ty::Unknown;
+                    }
+                }
+            }
         }
         // [op-elvis] [op-safe-nav] A non-union subject has one arm, which
         // leaves nothing for the other side — refused like a pointless pick. Asked before
@@ -41880,8 +41952,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // refusal says so.
         let nav = match (origin, strip_proj_union(&subj_ty).union_view(), branches.first().and_then(|b| nav_link(&b.body))) {
             (Some(ast::WhenOrigin::SafeNav), Ty::Union(arms), Some(link)) if arms.len() > 2 => {
-                let last = pick_last_arm(arms);
-                let kept: Vec<Ty> = arms.iter().enumerate().filter(|(i, _)| *i != last).map(|(_, a)| a.clone()).collect();
+                let removed = pick_removed(&subj_ty, arms);
+                let kept: Vec<Ty> = arms.iter().enumerate().filter(|(i, _)| !removed.contains(i)).map(|(_, a)| a.clone()).collect();
                 // [option-arms] An `Option` keeps its payload's part.
                 let kept = match strip_proj_union(&subj_ty).option_payload() {
                     Some(payload) if !kept.iter().any(Ty::is_none_ty) => option_payload_part(payload, kept),
@@ -42063,8 +42135,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 Some(hole) => {
                     let exact = match hole {
                         ast::ArmHole::Kept => {
-                            let last = pick_last_arm(all_arms);
-                            all_arms.iter().enumerate().filter(|(i, a)| *i != last && remaining.contains(a)).map(|(_, a)| a.clone()).collect()
+                            let removed = pick_removed(subj_ty, all_arms);
+                            all_arms.iter().enumerate().filter(|(i, a)| !removed.contains(i) && remaining.contains(a)).map(|(_, a)| a.clone()).collect()
                         }
                         ast::ArmHole::Last => remaining.clone(),
                         // [call-over] Only an `is` test carries one, never a
@@ -42113,8 +42185,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-narrow] A set narrows to the subset of its arms the branch takes, and the
             // IR binds no narrowed copy of it.
             let narrow_ty = match Self::arms_as_set(&subj_ty, all_arms, &matched) {
-                // [option-arms] An `Option`'s side is its payload part, a hole's too.
-                Some(set) if borrow.is_empty() && (branch.hole.is_none() || subj_ty.is_option()) => set,
+                // [option-arms] [arm-marked] An `Option`'s side is its payload part, a hole's too;
+                // the side of a pick over a named union is its subset of the arms.
+                Some(set) if borrow.is_empty() => set,
                 _ => borrowed(self, matched.clone()),
             };
             if let Some(test) = test {
@@ -54693,6 +54766,18 @@ fn strip_proj_union(ty: &Ty) -> &Ty {
 /// the last arm.
 fn pick_last_arm(arms: &[Ty]) -> usize {
     arms.iter().position(Ty::is_none_ty).unwrap_or(arms.len().saturating_sub(1))
+}
+
+/// [arm-marked] [op-elvis-last] The positions among a pick's subject `arms` that the pick
+/// removes: the arms the declaration marks `?` when the subject is a named union (an
+/// `Option`'s `None` is one), the `None` arm or the last for a legacy set.
+fn pick_removed(subj: &Ty, arms: &[Ty]) -> Vec<usize> {
+    match strip_proj_union(subj) {
+        Ty::Subset { ceiling, arms: held, .. } if !strip_proj_union(subj).is_option() => {
+            held.iter().enumerate().filter(|(_, i)| ceiling.info.arms[*i].marked).map(|(k, _)| k).collect()
+        }
+        _ => vec![pick_last_arm(arms)],
+    }
 }
 
 /// [proj-disjoint] The handle-identity claim's name: it is about which element

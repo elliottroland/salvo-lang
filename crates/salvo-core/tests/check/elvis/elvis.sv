@@ -82,12 +82,12 @@ fn none_first(n: None | Int | Str) [] -> Int | Str
     return kept
 }
 
-// [op-elvis-last] [union-set] With no `None` the subject is a set of a named
-// union, whose arms keep no written order: a pick over it is refused until
-// `?`-marked arms say what it keeps.
+// [op-elvis-last] [arm-marked] With no `None` the subject is a set of a named
+// union, whose arms keep no written order: a pick over it removes the arms its union
+// marks `?`, and a set of a union that marks none has no pick.
 fn no_none(u: Int | Str | Bool) [] -> Int | Str
 => !u {
-    //~ error[union-set:pick-not-yet]
+    //~ error[arm-marked:none]
     return u ?: "no"
 }
 

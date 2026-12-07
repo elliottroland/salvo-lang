@@ -639,7 +639,7 @@ Conventions:
     where the union has no parameters.
   * **Transitional**: the tags of an arm that is no tag of its own (the arm of a
     provenance qualifier such as `Ok`, an auto-tagged arm such as `Number.Int`), and
-    every tag of a union with `?` arms, a row or a recursive payload, wait for
+    every tag of a union with a row or a recursive payload, wait for
     their packages (`union-decl:not-yet`).
   * **What is a payload** (provisional, the parser's reading of "the next
     postfix expression", for the user to confirm): a name, a literal or a
@@ -906,10 +906,12 @@ Conventions:
   Int }` beside `type Number = Whole Int | Int` (`union-decl:ambiguous-qualified`).
   *Uses.* A tag of a union applies and stands as a value [union-tag-apply], and
   the union's tags lower in a written type as Phase 1's tags did [union-tag-type].
-  Naming a union that has a `?` arm, a row parameter or a recursive payload in
+  Naming a union that has a row parameter or a recursive payload in
   a type, and applying a tag that is no declared tag of its own (a provenance
   qualifier leading an arm, an auto-tagged arm), is `union-decl:not-yet`
-  (transitional: types N4a1, rows N8a, `?` arms N7b); a row parameter on a
+  (transitional: types N4a1, rows N8a; N7b built the `?` arms, [arm-marked], and refuses
+  a use of a union with `?` arms whose type cannot be a ceiling, as it refuses one with
+  a row); a row parameter on a
   `type` that declares no union is `union-row:not-yet`.
 * [union-decl-derive] **An auto-tagged arm's tag is its outermost named type
   constructor** (user decision 2026-12, R5): `List<Int>` is `List`, `Array<T>` is
@@ -953,7 +955,7 @@ Conventions:
   Declarations that keep the structural expansion: one with a `None` arm or an
   optional body (`Number?`, `type K = A | None`), an arm with a claim below its top or
   without a tag, a root or a projection, a literal or a bare type-variable arm (a `Mut` at
-  an arm's top and a claim at a tagged arm's top stay in the payload, [union-claim]); one with `?` arms, a row
+  an arm's top and a claim at a tagged arm's top stay in the payload, [union-claim]); one with a row
   or a recursive payload stays `union-decl:not-yet`.
 * [union-set] **A written set is a subset of the declared union that holds it**
   (the named-union plan's N4a2; NAMED_UNIONS.md 4.2, U6, R6): `check.rs`'s
@@ -999,8 +1001,8 @@ Conventions:
   claim (below an arm's top, or on an arm without a tag), literal, variable or projection arm, a nested or named-union
   arm, a spread, a duplicate tag, a `message[..]` arm, a declaration's own body,
   and a borrowed `(A | B) in _` (`structural_sets`). A `?:`, `?.` or `?>` over a
-  set is `union-set:pick-not-yet` (transitional, replaced by the `?` arms of the
-  plan's N7b): a set's arms are in its union's order, not as written.
+  set removes the arms its union marks `?` ([arm-marked]): a set's arms are in its
+  union's order, not as written.
 * [union-subset] **A one-arm subset** (the plan's N4b; NAMED_UNIONS.md 4.2, 4.3,
   decision 5): `Number.Int`, `Result.Ok Int` and `Verdict.Good Int` are the
   subset of one arm of the named union, **written** (a lone arm named through its
@@ -1266,9 +1268,43 @@ Conventions:
   - **Nested optionals** (`Int??`, a `T?` at an optional `T`) are `Option<Option<Int>>` to
     the checker (the inner payload one arm of the view, so the two `None`s stay two) and are
     refused at code generation [option].
-  - **Until N7b:** `?:`, `?.` and `?>` over an `Option` elide its last flat arm, `None`
-    ([op-elvis-last]), as before; a declared union with a `None` arm is an alias of an
-    `Option`.
+  - **The pick:** `?:`, `?.` and `?>` over an `Option` remove its `?`-marked arm, `None`
+    ([arm-marked]), which is the arm they removed before it was marked; a declared union with
+    a `None` arm is an alias of an `Option`. Two `Option`s are two types by their payloads
+    (`is_subtype`: `P1?` is no `P2?` where the unions `P1` and `P2` have the same arms),
+    though equality and hashing read the flat view.
+* [arm-marked] **`?`-marked arms drive `?:`, `?.` and `?>`** (N7b; NAMED_UNIONS.md 2 (Q14,
+  U12), 4.6). A `?` before an arm of a type declaration's union (`type Option<T> = Some T |
+  ?None`, `type Either<T, E> = Good T | ?Bad E`) marks the arm a pick removes, and a use of a
+  union with marked arms is a type like any declared union's. A pick over a value of a
+  named union (a whole ceiling or a subset of it) takes **the marked arms among the arms
+  the subject holds** for the lowered `when`'s `#{last}` hole and the others for its
+  `#{kept}` hole, whatever their position: `Good T | ?Bad E` keeps `Good`, `?A Int | B Str
+  | C Bool` keeps `B | C`, and a union may mark several arms (`A Int | ?B Str | ?C Bool`
+  keeps `A`). `_` on the right of `?:` is the subset of the marked arms (`Two.B Str | C
+  Bool`), and the kept side narrows to the subset of the others. The kept side is one arm
+  more often than not: a one-arm subset reads as its payload, so a join of it with a value
+  of the payload's type is that type (`x ?: 0` over `Good Int | ?Bad Str` is an `Int`, as
+  over `Int?`; `unwrap_tails_alike`), and `?:` on `Int?` is an `Int`, never an `Option`.
+  `Option`'s `None` is marked, so every program over an `Option` picks as before.
+  `?` is allowed on any arm of a declaration, one whose payload is a type variable too
+  (`?Err E`).
+  - **`arm-marked:none`** (U12): none of the arms the subject holds is marked: the union
+    marks none (a written set such as `Int | Str | Bool` has no marks), or a subset the
+    subject narrowed to has none left (`x is A` on a `?Gone | A Int | B Str`).
+  - **`arm-marked:all`**: every arm the subject holds is marked, so the pick leaves
+    nothing for the other side.
+  - **`arm-marked:borrowed`** (transitional, owner N13b with the borrowed unions): a pick over
+    a named union borrowed from a container (`e` of a `for e in xs` over a `List<Either<..>>`)
+    has no unwrapped kept side to join yet, so it is refused; `copy(e) ?: d` is the spelling.
+  - A union whose declaration marks an arm but whose type cannot be built as a ceiling
+    (its payloads carry a claim below the top, a root, a `None`, a literal or a type
+    variable among the arms) is refused at its use (`union-decl:not-yet`), so a mark is
+    never dropped for the last-arm rule; a legacy structural union (no ceiling) keeps
+    [op-elvis-last]'s rule until its package gives it one.
+  - **Dead `?:`** (a union whose marked arms the subject's type has excluded, `?:` on
+    `Result<Int>`) is `arm-marked:none` today; N8a turns it into a warning for a `Result`
+    with no `Err` arm.
 * [option] **A nested optional is refused at code generation** (transitional, N7a until the
   plan's N13c on Rust and N14b on Kotlin; neither backend has a second `None` yet):
   `option:nested-not-yet` for a value or a signature whose type holds one (`Int??`,
@@ -2050,18 +2086,19 @@ Conventions:
   keeps `Ok Int` and `_` is `Err Str`; `(A | B | None) ?: d` keeps `A | B`;
   and `j ?: d` over a `Json?` (`Json.Num | Json.Text | Json.Null | None`
   once flattened [type-union]) keeps every `Json` arm.
-  * [op-elvis-last] **The last arm is `None` when the subject has one,
-    wherever it is written; otherwise it is the last written arm.** `None`
-    holds no position among a union's runtime arms
-    [type-union-arm-identity], so `None | Int | Str` and `Int | Str | None`
-    both elide `None`. Without `None` the written order decides: `Int | Str
-    | Bool` elides `Bool`, whichever arm is the "error" one, so a union a
-    pick reads is written with its failure last (`Ok A | Err E`). The order
+  * [op-elvis-last] **A pick removes the arms its union marks `?`** ([arm-marked]); a
+    union that marks none keeps today's rule: **the last arm is `None` when the subject
+    has one, wherever it is written; otherwise it is the last written arm.** The rule
+    for the unions that have no declaration (a legacy structural union, a provenance
+    set such as `Ok A | Err E`, a literal union) is that one: `None` holds no position
+    among a union's runtime arms [type-union-arm-identity], so `None | Int | Str` and
+    `Int | Str | None` both elide `None`; without `None` the written order decides, so a
+    union a pick reads is written with its failure last (`Ok A | Err E`). The order
     is the declared union's after flattening [type-union]: a spread `...T`
     or a named union inside a union contributes its arms where it is
     written, duplicates dropped at their first occurrence. The checker's
-    `pick_last_arm` is the one definition; the kept arms are the first
-    branch of the lowered `when` and the last its `else` [when-lowered], so
+    `pick_removed` (over `pick_last_arm`) is the one definition; the kept arms are the first
+    branch of the lowered `when` and the removed ones its `else` [when-lowered], so
     the backends' switches test exactly the checker's arms.
   * **One form.** There is no first-arm or back-to-front spelling: the
     `??:` (keep two) and `:?` (keep the last) forms were retired because

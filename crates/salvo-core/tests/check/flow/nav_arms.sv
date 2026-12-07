@@ -43,10 +43,10 @@ fn results(ab: A | B | None) [] -> None {
     type?(_n)
 }
 
-// [union-set] Without `None` the subject is a set, whose arms keep no written
-// order: the link is refused.
+// [arm-marked] Without `None` the subject is a set of a union that marks no arm: the
+// link is refused.
 fn no_none(s: A | B | Str) [] -> None {
-    //~ error[union-set:pick-not-yet]
+    //~ error[arm-marked:none]
     let _r = s?.size()
 }
 

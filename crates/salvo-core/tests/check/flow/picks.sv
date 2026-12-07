@@ -42,8 +42,8 @@ fn pick_three(t: Int | Str | None, u: Int | Str | Bool, n: None | Int | Str) [] 
     let _c = t ?: 0
     //~ type[Int | Str]
     type?(_c)
-    // [union-set] Without `None` the subject is a set: refused.
-    //~ error[union-set:pick-not-yet]
+    // [arm-marked] Without `None` the subject is a set of a union that marks no arm: refused.
+    //~ error[arm-marked:none]
     let _d = u ?: "no"
     let _e = n ?: 1
     //~ type[Int | Str]
@@ -69,7 +69,7 @@ fn narrowing_after(ab: A | B | None, u: Int | Str | Bool) [] -> None {
     let _m = ab ?: return
     //~ type[A | B]
     type?(ab)
-    //~ error[union-set:pick-not-yet]
+    //~ error[arm-marked:none]
     let _k = u ?: return
 }
 
@@ -82,7 +82,7 @@ fn safe_nav(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
     let _q = ab?.both()
     //~ type[Int?]
     type?(_q)
-    //~ error[union-set:pick-not-yet]
+    //~ error[arm-marked:none]
     let _w = s?.both()
 }
 
@@ -94,7 +94,7 @@ fn safe_pipe(o: Int?, ab: A | B | None, s: A | B | Str) [] -> None {
     let _q = ab ?> both(_)
     //~ type[Int?]
     type?(_q)
-    //~ error[union-set:pick-not-yet]
+    //~ error[arm-marked:none]
     let _w = s ?> both(_)
 }
 

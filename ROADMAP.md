@@ -473,8 +473,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **A tagged borrow of a local returned** (UNION_TAGS 6b-3 probe t7, `return Good(get(xs, 0) ?: unreachable!())` of a local `xs`
   from a fn whose result names a parameter's slot) is `fn-syntax:return-mismatch` and `proj-infer:local-borrow` where the plain twin
   is `proj-consume:moved`.
-- **`is Bad Str` on a `Bad (Str | Bool)`** (a tag test followed by a payload test) is `is-union:no-arm-matches`; `is Str` reaches
-  through the tag, owned or borrowed (owner N7b, with the reach-through of `is`).
 - **A union over a root has no `eq`**: `a == b` over two `Text(xs)` is `call-resolve:no-overload`, as for any named union without
   `by auto`, where the inferred mixed value (`Str in xs | Str`) compares as the value it holds (owner N9d, with `by auto` on tagged
   unions, 0cq).
@@ -519,12 +517,23 @@ declared tags).
   subset against a lifted optional, and the file stays as it is until N8c's derived `eq` exists. The `...T` span answering a flat `T | C`
   is retired (N6c); its tests are deleted.
 
-### 0cw — Open gap: an `Option` is compared by its flat view, not nominally (found 2026-12, N7a review)
+### 0cx — Left by N7b, `?` arms (2026-12-11)
 
-`Ty`'s equality and hashing read a bare `Option` as its flat optional (`types.rs`, `impl PartialEq for Ty`), so with `type P1 = Int | Str`
-and `type P2 = Int | Str`, a `P1?` passes where a `P2?` is wanted at a call (`take2o(o)`), while a `P1` for a `P2` is
-`call-resolve:no-overload` (NAMED_UNIONS.md 4.9: unions with the same arms are different types). Not a wrong program: both erase to one
-flat optional. The fix compares two `Option`s by their payloads in `is_subtype` (and equality, keeping hashing consistent); owner N7b.
+- **A tag over an optional payload is hoisted into an optional of the union** (found by N7b, an N7a defect): `type S = Held Int? | Empty`
+  lowers to `(Held Int | Empty)?`, so `fn f(s: S)` takes an optional, and a `when` over it is `when-exhaustive:missing-arms` for `None`. A
+  union with such an arm and a `?` mark is refused at its use (`union-decl:not-yet`). The tag should keep `Int?` as its payload (`Held (Int?)`).
+  Loud for a `when`, silent as a type. Owner: N7c (nested optionals, `Option` as a payload).
+- **`arm-marked:borrowed`** (transitional): a pick over a named union borrowed from a container (`for e in xs` over `List<Either<Int, Str>>`)
+  is refused, since the kept side of a borrowed subset is a claim-qualified union that no join unwraps; `copy(e) ?: d` works. Owner N13b (borrowed unions).
+- **A pick over a read-only `Str` payload on Rust** (`let kept = x ?: return …` over `type Mid = A Int | ?B Str | C Bool`) emits `x.clone()` of a
+  `Union3<i32, &str, bool>` into a `Union3<i32, String, bool>`: rustc refuses, Kotlin runs (`run/named_unions/marked_arms.sv#a_kept_str_arm_survives_the_pick`
+  is Kotlin-only). Owner N13a1 (owned and read-only forms), with 0cp.
+- **`Ok T | ?Err E` as a test-local union** (the plan's acceptance spelling) waits for N9a: `Ok` and `Err` are provenance qualifiers, so its
+  type is the legacy `Ok Int | Err Str` and its tags are `union-decl:not-yet`. N9a re-runs `marked_arms.sv` with `Either` spelled that way.
+- **A `?.` whose link returns a plain value** (`c?.n` over `Fine Box | ?Oops Str`, `n: Int`) is `union-join:none` today: the result `Int` and the
+  marked `Oops Str` share no ceiling. Whether the `Int` may lift into a marked tagged arm of the union (`?Count Int`) or the join must be spelled
+  is an open language question for the user (N8a's free unions make `Int | Oops Str` a type).
+- **A `when` head `is Bad Str`** on a `Bad (Str | Bool)` still reports `when-exhaustive:dead-branch` (the reach-through is built for `is` only); the `when` form needs the tag head first (`is Bad { … }`, then `is Str` inside).
 
 ### 0cn — Open defect: an optional of a proper subset erases to the flat union (found 2026-12-06; not closed by N7a)
 

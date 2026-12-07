@@ -2786,6 +2786,14 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
     if a.is_unknown() || b.is_unknown() {
         return true;
     }
+    // [option-arms] [union-nominal] Two `Option`s compare by their payloads: equality reads them as
+    // the flat optional they erase to, so `P1?` and `P2?` of two unions with the same arms are equal
+    // there, and a `P1` is no `P2`.
+    if let (Some(pa), Some(pb)) = (a.option_payload(), b.option_payload()) {
+        if pa != pb && a == b {
+            return is_subtype(pa, pb);
+        }
+    }
     if a == b {
         return links_fit(a, b);
     }

@@ -217,3 +217,44 @@ fn back(o: Wrap?) [] -> Int => o {
 fn into(x: Wrap) [] -> Int => x {
     return back(x)
 }
+
+//--- a_check_reaches_through_a_tag_over_a_named_union
+// [union-nominal] `v is Str` and `v is Bad Str` on a `Bad (Str | Bool)`: the tag, then the
+// payload union's arm. The side that fails keeps every arm.
+type SB = Str | Bool
+type Verdict = Good Int | Bad SB
+
+fn f(v: Verdict) [] -> Int => v {
+    if v is Bad Str {
+        //~ type[SB.Str]
+        type?(v)
+        return 1
+    }
+    if v is Str {
+        return 2
+    }
+    return 0
+}
+
+fn g(v: Verdict) [] -> Int => v {
+    if v is Bad Bool {
+        return 1
+    }
+    return 0
+}
+
+//--- a_tag_over_a_union_reaches_only_what_it_holds
+type SB = Str | Bool
+type Verdict = Good Int | Bad SB
+
+fn f(v: Verdict) [] -> Int => v {
+    //~ error[is-union:no-arm-matches]
+    if v is Bad Int {
+        return 1
+    }
+    //~ error[is-union:no-arm-matches]
+    if v is Good Str {
+        return 2
+    }
+    return 0
+}

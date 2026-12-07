@@ -678,9 +678,12 @@ if (person.surname is Str) {
 Everything on this page about unions applies to optionals. On top of that,
 Salvo has Kotlin's operators for them: `?:` for a default or an early exit,
 `?.` to reach through, and `?>` to pipe through. Each of them works on any
-union, not only on optionals, by treating **every arm but the last** as "the
-value" and the last arm as what is left: `None` when the union has one, and
-otherwise the arm written last.
+union, not only on optionals, by treating **every arm but the `?`-marked ones** as "the
+value" and the marked arms as what is left: `None` for an optional, whose
+declaration marks it (`Some T | ?None`), and the arms a union you declare marks
+`?` (`type Either<T, E> = Good T | ?Bad E`, [The `?` arms](Unions.md#the--arms)). A union
+with no declaration, such as a written `Ok Int | Err Str`, marks none: its `None`
+arm, or else the arm written last, is what is left.
 
 ```salvo
 fn greet(p: Person) -> Str {
@@ -810,8 +813,8 @@ guards, so there is nothing to name.
 
 ### Defaults and early exits: `?:`
 
-`?:` **keeps every arm but the last**. Its value is the subject when the
-subject holds any arm of its union but the last; otherwise the right side runs.
+`?:` **keeps every arm but the marked ones**. Its value is the subject when the
+subject holds any arm of its union that is not marked `?`; otherwise the right side runs.
 On an optional, `?:` keeps every value arm, as in `greet` above. It is the safe counterpart of
 Rust's `unwrap`: a path instead of a panic.
 
@@ -828,10 +831,10 @@ fn shout(p: Person) -> Str? {
 A right side that leaves contributes nothing to the type, so `nick` above is a
 plain `Str`.
 
-The pick elides the **last arm**, by position, not by name. A `None` arm is
-always the last, wherever it is written, since `None` has no position among a
-union's runtime arms; without one it is the arm written last. So a union a pick
-reads is written with its failure last, as `Ok Int | Err Str` is:
+The pick elides the arms its union **marks `?`**, wherever they stand. A union that
+has no declaration marks none: its `None` arm is the one elided, wherever it is written,
+since `None` has no position among a union's runtime arms, and without one it is the arm
+written last. So a written union a pick reads has its failure last, as `Ok Int | Err Str` is:
 
 ```salvo
 fn twice(text: Str) -> Ok Int | Err Str {
@@ -840,7 +843,7 @@ fn twice(text: Str) -> Ok Int | Err Str {
 }
 ```
 
-`_` is **the arm the pick elided**, tag and all. In `?: return _` on
+`_` is **the arm the pick elided** (the subset of them, when it elides several), tag and all. In `?: return _` on
 `Ok Int | Err Str`, `_` is the `Err Str`, so the right side can hand it to
 something that expects an error. That is the one place the placeholder is
 needed, and it reads only inside a pick's right-hand side.
@@ -910,8 +913,8 @@ println("Surname is ${person.surname ?: unreachable!()}")
 ### Reaching through: `?.`
 
 The safe-navigation operator `?.` reaches through **every arm of a union but
-the last**: `a?.b` performs `.b` on those arms and replaces them with the
-result, passing the last arm through. For a `T?` that is the familiar reading:
+the marked ones**: `a?.b` performs `.b` on those arms and replaces them with the
+result, passing the marked arms through. For a `T?` that is the familiar reading:
 `a?.b` is `None` when `a` is, and otherwise `a.b` lifted back into an
 optional. `a?.m(args)` is the dot call `a.m(args)` on the kept arms: a member
 if they have one, otherwise a function taking them first (see
@@ -954,8 +957,8 @@ type AOrB = A | B
 type IntOrStr = Int | Str
 ```
 
-The results join with `None`, and the last arm passes through. A chain
-composes: `ab?.f()?.g()` keeps the first link's result but its last arm
+The results join with `None`, and the marked arm passes through. A chain
+composes: `ab?.f()?.g()` keeps the first link's result but its marked arm
 (`Int | Str` above), and `g` takes it whole too. A function over a larger union
 than the kept arms (`fn wider(v: A | B | C)` for `ab?.wider()`) is not the kept
 union whole: the link is refused as a widening, and a link cannot write `::`,
@@ -975,7 +978,7 @@ expression may stand before the `?.`, a call link included
 To feed the kept arms through an arbitrary expression the same way, the
 null-safe pipe `?>` is the pipe analogue of `?.`: `number ?> to_str(_)` runs
 `to_str` with `_` bound to the kept value and replaces those arms with the
-result, passing the last arm through. See
+result, passing the marked arms through. See
 [Operators and the pipe](Control-Flow.md#operators-and-the-pipe).
 
 ### Comparing with `==`

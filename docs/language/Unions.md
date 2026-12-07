@@ -420,8 +420,8 @@ union with tags (see [Unions over a root](#unions-over-a-root)). A set's arms ar
 (see [Claims on a union and on its arms](#claims-on-a-union-and-on-its-arms)).
 
 A subset is not yet allowed where a value crosses a wire or the host boundary (an actor message, a host result, a
-`Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a subset is refused too
-(`union-set:pick-not-yet`): write a `when`.
+`Reply`): write the whole union there (`union-wire:subset-not-yet`). A `?:`, `?.` or `?>` over a set removes the arms
+its union marks `?` (see [The `?` arms](#the--arms)); a set of a union that marks none has no pick (`arm-marked:none`).
 
 ### A named union inside another
 
@@ -522,8 +522,34 @@ is the type. A union you declare shadows a standard-library name in its module, 
 its own `Ok`.
 
 A union whose tags are all its own can be used: it names a type, and its tags are applied (`Good 3`). A union with a
-`?` arm, a row parameter or a recursive payload is checked and recorded, but **using** one is not built yet
+row parameter or a recursive payload is checked and recorded, but **using** one is not built yet
 (`union-decl:not-yet`).
+
+### The `?` arms
+
+The `?` operators (`?:`, `?.`, `?>`) remove the arms their union marks `?`, wherever they stand, not the last arm.
+`Int?` is `Option<Int> = Some Int | ?None`, so `x ?: 0` removes `None`. A union you declare marks its own:
+
+```salvo
+type Either<T, E> = Good T | ?Bad E
+type Two = A Int | ?B Str | ?C Bool
+
+fn first(e: Either<Int, Str>) -> Int {
+    return e ?: 0           // an Int: the kept `Good Int` is read as its payload, as `Int?` is
+}
+
+fn only_a(t: Two) -> Int {
+    let n = t ?: return 0   // `B` and `C` are removed; `_` on the right is `Two.B Str | C Bool`
+    return n                // `t` and `n` are the `A` arm below
+}
+```
+
+A union may mark several arms, and `_` on the right of `?:` is the subset of them. A pick over a union that marks
+no arm among the ones its subject holds is an error (`arm-marked:none`: `x ?: 0` where `x` is an `Int | Str | Bool`,
+or where `x` was narrowed to an arm that is not marked), and so is one where every arm is marked
+(`arm-marked:all`), which would leave nothing for the other side. `?.` applies its link to the unmarked arms and
+`?>` replaces them. The unions that have no declaration (a provenance set such as
+`Ok Int | Err Str`, a literal union) keep the old rule, the `None` arm or else the last.
 
 ## Converting a union
 
@@ -1499,4 +1525,4 @@ A tag is its payload at run time. `Good Int | Bad Int` is a two-armed union of `
 refused). A tag over an optional payload may not stand beside `None` (`Good (Int?) | None`).
 
 Not built yet: a tag whose payload carries `Mut` below its top (`Good List<Mut P>`) is refused, and so
-is a union that would need a tagged arm's payload converted inside it. A union declared with `?` arms, a row parameter or a recursive payload cannot be used yet.
+is a union that would need a tagged arm's payload converted inside it. A union declared with a row parameter or a recursive payload cannot be used yet.

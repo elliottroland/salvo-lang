@@ -3,15 +3,6 @@
 // refused by a transitional id that the package owning the form removes ([union-decl] [union-row]
 // [literal-qualified]).
 
-//--- a_marked_arm_declares_and_its_use_waits
-// [union-decl] The declaration is accepted (N2b); a use of it waits for N7b.
-type Outcome<T, E> = Ok T | ?Err E
-
-//~ error[union-decl:not-yet]
-fn consume(x: Outcome<Int, Str>) -> Int {
-    return 1
-}
-
 //--- a_row_on_a_type_declares_and_its_use_waits
 type Answer<T, ...E> = Ok T | Err T
 
@@ -57,7 +48,7 @@ fn after<T>(x: Err ...T) -> Int {
 }
 
 //--- a_declared_union_in_another_declarations_payload_is_a_use
-type Inner = Mark Int | ?Gone
+type Inner<...E> = Mark Int | Gone ...E
 
 //~ error[union-decl:not-yet]
-type Outer = Wrap Inner | Int
+type Outer = Wrap Inner<Str> | Int
