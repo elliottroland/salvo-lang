@@ -272,7 +272,9 @@ export comptime struct Arm {
     // own name).
     tag: Str
     // The arm's type; usable as a type inside the body as `[arm.type]`, and
-    // what kind of type it is as `arm.type.kind`.
+    // what kind of type it is as `arm.type.kind`. An arm declared with a tag
+    // of its own (`Circle Int`) has its payload's type, and one with no
+    // payload (`Gone`) is `None`.
     type: Type
     // The position, from zero, as the union is spelled where it is stamped.
     // Arms order by it in the structural `cmp`.

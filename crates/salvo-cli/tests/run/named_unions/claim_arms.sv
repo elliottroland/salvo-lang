@@ -1,7 +1,7 @@
 // [union-decl] Arms told apart only by a claim are written with tags, so which arm a value is in
 // is the tag it was given, never what was proved about it: two equal strings given one tag are in
 // one arm and compare equal, one proved non-empty and one not; given different tags they are not.
-// (A derived `eq` on such a union is not built yet, ROADMAP 0cq: the comparison is written out.)
+// The comparison is written out first, then derived with `by auto` [union-derive].
 
 //--- the_tag_not_the_proof_decides_the_arm
 type Text = Proved NonEmpty Str | Unproved Str
@@ -49,3 +49,23 @@ fn main() [use] -> None {
 //= true unproved unproved
 //= false proved
 //= true
+
+//--- the_derived_eq_compares_the_tag_then_the_payload
+type Text = Proved NonEmpty Str | Unproved Str : Eq<self> by auto, Hashed<self> by auto
+
+fn main() [use] -> None {
+    use StdConsole()
+    let word = "abc"
+    let plain = copy(word)
+    if word is NonEmpty {
+        let a: Text = Unproved word
+        let b: Text = Unproved plain
+        let c: Text = Proved word
+        let d: Text = Proved word
+        println("${a == b} ${a == c} ${c == d}")
+        println("${hash(a) == hash(b)} ${hash(a) == hash(c)}")
+    }
+}
+//= stdout
+//= true false true
+//= true false

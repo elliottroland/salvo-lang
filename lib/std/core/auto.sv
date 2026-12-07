@@ -52,8 +52,25 @@
 // by the arms' positions as the union is spelled where it is stamped (a named
 // union among its arms is one arm), and values in the same arm by
 // that arm's own function; `eq` and `hash` tell arms apart by their types, so
-// two spellings of one union compare and hash alike. `to_str` prints a
-// struct in the shape of its literal, the same text on both backends.
+// two spellings of one union compare and hash alike, and an arm declared with
+// a tag by its tag: in `type Shape = Circle Int | Square Int`, `Circle 1` is
+// not `Square 1`, and the payloads compare by `Int`'s functions. `to_str`
+// prints a struct in the shape of its literal, the same text on both
+// backends, and a union's arm by its payload's text, a tag with no payload
+// by its name.
+//
+// **A union with a row** (`type Outcome<T, ...E> = Done T | ?Fail ...E`)
+// takes no clause: its row arm holds members only an instance knows. Stamp
+// at the instance instead, where the row arm is one arm per member, in the
+// order of the members' names, so two different members are unequal:
+//
+// ```
+// struct Late : Eq<self> by auto { ms: Int }
+// struct Lost : Eq<self> by auto { at: Int }
+// type Outcome<T, ...E> = Done T | ?Fail ...E
+//
+// fn eq(a: Outcome<Int, Late | Lost>, b: Outcome<Int, Late | Lost>) -> Bool by eq@auto
+// ```
 //
 // **Where errors land.** Each function calls the same function on every
 // field, so every field's type needs one. A field without it is reported at
@@ -221,7 +238,8 @@ export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
     [when value] {
         [arm] {
             [if arm.type is None] {
-                return "None"
+                // `None`, or a tag with no payload, is its name.
+                return arm.tag
             } else {
                 // The arm's own `to_str`, as the site sees it, by ordinary
                 // overload ranking (the arm is more specific than the union).

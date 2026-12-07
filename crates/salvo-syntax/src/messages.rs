@@ -5652,6 +5652,18 @@ messages! {
     union_claim_mut_on_union = "union-claim:mut-on-union" (ty: &str) => format!(
         "`Mut` does not apply to a union (`{ty}`): a union is a fixed type; declare `Mut` on the arms that are written through (`type Shapes = Mut Circle | Mut Square`)"
     );
+    /// [union-row] A check or `when` head reaching into a row a function is generic over.
+    union_row_inspect = "union-row:inspect" (subject: &dyn std::fmt::Display) => format!(
+        "this function is generic over the row of `{subject}`, so it knows nothing of the row's members: it can pass the arm on (or test the arm's tag), and its caller, who knows the members, tests them"
+    );
+    /// [union-derive] A `by` clause on a union with a row parameter.
+    union_derive_row_clause = "union-derive:row-clause" (union: &str, row: &str, by: &str) => format!(
+        "`{union}` has a row `...{row}`, and what its functions compare depends on the members an instance's row holds: write each one at an instance, as `fn eq(a: {union}<…>, b: {union}<…>) -> Bool by eq@{by}`, rather than one clause for every instance"
+    );
+    /// [free-union] A tag two members of a free union both declare, tested bare.
+    free_union_tag_ambiguous = "free-union:tag-ambiguous" (tag: &str, members: &str) => format!(
+        "the tag `{tag}` is an arm of more than one member of this free union ({members}): qualify it with the member, as `Member.{tag}`"
+    );
     /// [union-set] A written set that no declared union in scope holds.
     union_set_none = "union-set:none" (set: &str) => format!(
         "no union in scope has the arms `{set}`: declare one (`type Name = {set}`) and write its name"

@@ -16569,7 +16569,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         if self.names_generic(r) {
             return None;
         }
-        self.tag_in_scope(&r.name.name)
+        self.tag_of_ref(r)
     }
 
     /// [union-ceiling] The arm type `base` names when it is `Union.Arm` (an
@@ -16623,14 +16623,26 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// as a type position reads it: a name several unions declare is the tag
     /// all the same (the written set's ceiling decides which, N4a2).
     fn tag_in_scope(&self, name: &str) -> Option<TagInfo> {
+        self.tag_in_scope_at(name, None)
+    }
+
+    /// [union-tag-scope] [`Self::tag_in_scope`] for a reference read where it was written: a
+    /// stamp copies a user's type (and its tags) into std's template.
+    fn tag_of_ref(&self, r: &TypeRef) -> Option<TagInfo> {
+        self.tag_in_scope_at(&r.name.name, Some(r))
+    }
+
+    fn tag_in_scope_at(&self, name: &str, at: Option<&TypeRef>) -> Option<TagInfo> {
         let unions = self.unions?;
         // `Union.Tag` is the tag the union declares.
         let bare = name.rsplit_once('.').map_or(name, |(_, tag)| tag);
         if !self.symbols.union_tags.contains(bare) {
             return None;
         }
-        let writer = crate::ceiling::Writer { module: self.writer_module() };
-        match unions.declared_tag(self.scope, &writer, name, None) {
+        let module = at.and_then(|r| self.resolution.file_of(r)).map_or_else(|| self.writer_module(), |f| &self.files[f].module);
+        let scope = at.map_or(self.scope, |r| self.scope_of(r));
+        let writer = crate::ceiling::Writer { module };
+        match unions.declared_tag(scope, &writer, name, None) {
             crate::ceiling::Looked::Hit(hit) => Some(TagInfo { name: bare.to_string(), has_payload: hit.has_payload() }),
             crate::ceiling::Looked::Ambiguous(candidates) => Some(TagInfo { name: bare.to_string(), has_payload: candidates.iter().any(|(_, unit)| !unit) }),
             crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => None,
@@ -21748,6 +21760,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             exact: None,
             roots: Vec::new(),
             some: false,
+            tag_of: None,
         };
         let Some(test) = self.union_test_for(&repr, &pat) else {
             return false;
@@ -29366,7 +29379,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// or alias answers to: its own diagnostic says so.
     fn arm_names_nothing(&self, arm: &ast::Type) -> bool {
         match arm {
-            ast::Type::Named { base, .. } => base.args.is_empty() && !self.generics.contains(base.name.name.as_str()) && !names_type(&base.name.name, &self.named(base)),
+            ast::Type::Named { base, .. } => {
+                base.args.is_empty()
+                    && !self.generics.contains(base.name.name.as_str())
+                    && !names_type(&base.name.name, &self.named(base))
+                    // [union-ceiling] `Shape.Circle`, an arm named through its union, names it.
+                    && self.qualified_arm(base).is_none()
+                    && !self.names_declared_arm(base)
+            }
             ast::Type::QualifiedGroup { base, .. } => self.arm_names_nothing(base),
             ast::Type::Marked { inner, .. } => self.arm_names_nothing(inner),
             _ => false,
@@ -29518,7 +29538,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-tag-type] A tag written as a type is the value of a payload-less
         // tag; a tag with a payload needs one (`Good Int`), which the written
         // type's own walk reports.
-        if let Some(tag) = self.tag_in_scope(name).filter(|_| !self.names_own_union(base)) {
+        if let Some(tag) = self.tag_of_ref(base).filter(|_| !self.names_own_union(base)) {
             if self.generics.contains(name) {
                 return Ty::Var(name.to_string());
             }
@@ -30377,7 +30397,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [union-tag-type] A tag is written where a qualifier or a type goes
         // (`Good Int`): the written type's own walk checks its use.
-        if self.tag_in_scope(name).is_some() && (expect_qual || !self.names_own_union(r)) {
+        if self.tag_of_ref(r).is_some() && (expect_qual || !self.names_own_union(r)) {
             self.record_def_ref(r.name.span, name);
             return;
         }
@@ -31441,7 +31461,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         collect_frees(ty, &mut frees, 0);
         for members in frees {
             if let Some(bad) = members.iter().find(|m| self.free_member_ty_problem(m)) {
-                let why = format!("`{bad}` is not a struct or a named union, and this free union was made where a row was filled in");
+                // [union-row] U1: a row the callee's signature puts in a set union (`...E | Timeout`)
+                // must hold named types; the call says whose signature asks it.
+                let callee = match self.out.calls.get(&self.key(span)).map(|c| &c.callee) {
+                    Some(Callee::Fn { decl, .. }) => self.fn_decl_by_key(*decl),
+                    _ => None,
+                };
+                let why = match callee.and_then(|f| f.return_type.as_ref().map(|r| (f, r))) {
+                    Some((f, ret)) => format!(
+                        "`{bad}` is not a struct or a named union, and `{}` returns `{}`, a row in a set union, which holds only named types",
+                        f.name.name,
+                        salvo_syntax::print::type_text(ret)
+                    ),
+                    None => format!("`{bad}` is not a struct or a named union, and this free union was made where a row was filled in"),
+                };
                 self.error(span, messages::free_union_member(&bad.to_string(), &why));
                 return true;
             }
@@ -33812,6 +33845,52 @@ struct LoopCtx {
     continue_states: Vec<NarrowSnapshot>,
 }
 
+/// [union-row] Whether the arms a subset leaves out are exactly those a row of no types removed
+/// (each a row arm whose row argument is `Never`): the subset is all its instance holds.
+fn zero_row_left_out(ceiling: &crate::types::Ceiling, held: &crate::types::ArmSet) -> bool {
+    let emptied = |i: usize| match ceiling.info.arms.get(i).map(|a| a.payload.untag()) {
+        Some(Ty::Var(v)) => ceiling.info.params.iter().position(|p| p == v).is_some_and(|k| matches!(ceiling.args.get(k), Some(Ty::Never))),
+        _ => false,
+    };
+    let out: Vec<usize> = (0..ceiling.info.arms.len()).filter(|i| !held.iter().any(|h| h == *i)).collect();
+    !out.is_empty() && out.iter().all(|&i| emptied(i))
+}
+
+/// [free-union] What a `when` over a value with a row arm has left to cover in that arm: the
+/// members (indices into `members`) no head has covered, and per member some heads reached by
+/// its tags, the arms of it still to cover.
+struct RowLeft {
+    members: Vec<Ty>,
+    left: Vec<usize>,
+    tags: HashMap<usize, Vec<usize>>,
+}
+
+impl RowLeft {
+    /// How a missing-arms report names the arm `arm`: by the members left, when heads covered some.
+    fn missing_text(&self, arm: &Ty) -> String {
+        if self.left.len() == self.members.len() && self.tags.is_empty() {
+            return arm.to_string();
+        }
+        let member = |i: usize| match (&self.members[i], self.tags.get(&i)) {
+            (Ty::Subset { ceiling, arms, .. }, Some(left)) => {
+                let all: Vec<usize> = arms.iter().collect();
+                left.iter().filter_map(|&k| all.get(k).map(|&a| ceiling.arm_ty(a).to_string())).collect::<Vec<_>>().join(", ")
+            }
+            (m, _) => m.to_string(),
+        };
+        self.left.iter().map(|&i| member(i)).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// [free-union] A `when` head that reached into a row arm: the arm, whether that covered the
+/// arm's last member, the test (arm, member, tags) and what the head narrows the subject to.
+struct WhenReach {
+    arm: usize,
+    arm_done: bool,
+    test: UnionTest,
+    narrowed: Ty,
+}
+
 /// A parsed `is` check: qualifiers + optional base type (or `None`).
 #[derive(Clone)]
 struct CheckPat {
@@ -33840,6 +33919,9 @@ struct CheckPat {
     /// [option] The check was written `is Some …` on a nested optional: the rest of it is
     /// about the payload (`Some None` is the inner `None`), never the outer arms.
     some: bool,
+    /// [free-union] The union a qualified tag names (`ParseError.Timeout`): the member of a free
+    /// union a check on that tag reaches, when two members share it.
+    tag_of: Option<String>,
 }
 
 /// The outcome of analyzing one `is` expression.
@@ -36385,7 +36467,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         if !matches!(expr, Expr::Ident(_) | Expr::Field { .. } | Expr::TupleIndex { .. }) {
             return logical.clone();
         }
-        self.out.flow_stored(self.key(expr.span())).cloned().unwrap_or_else(|| logical.clone())
+        let stored = self.out.flow_stored(self.key(expr.span())).cloned().unwrap_or_else(|| logical.clone());
+        // [union-nominal] [free-union] A value narrowed through an arm into the union its payload
+        // holds is a copy of that payload, stored as the union it is now.
+        if crate::types::narrowed_into_payload(&stored, logical) {
+            return logical.clone();
+        }
+        stored
     }
 
     fn check_expr_inner(&mut self, expr: &'p Expr, expected: Option<&Ty>) -> Ty {
@@ -41183,6 +41271,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }),
                 roots: Vec::new(),
                 some: false,
+                tag_of: None,
             },
             None => {
                 let pat = self.parse_check(check, Some(&subj_ty));
@@ -41215,10 +41304,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-unwrap] A subject that is one tagged arm holding a union (a lone
         // tag, or a subset narrowed to the arm) is tested by the arms of that
         // union, which is what it reads as.
+        // [free-union] An `over` part on a value narrowed to its row arm is a member of the arm's
+        // free union, which the value holds.
+        let free_payload = matches!(subj_ty.strip_quals().untag(), Ty::Free { .. });
         let inner: Option<Ty> = if !is_predicate
             && !pat.unresolved
             && pat.tags.is_empty()
-            && pat.exact.is_none()
+            && (pat.exact.is_none() || free_payload)
             && (matches!(subj_ty.strip_quals(), Ty::Tagged { .. }) || subj_ty.is_one_arm_subset())
             // [tag-claims] A borrowed union under the tag is tested as one
             // is untagged [when-proj-subject].
@@ -41473,7 +41565,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ok(None);
         }
         let Ty::Subset { ceiling, arms, .. } = subj else { return Ok(None) };
-        if pat.is_none || pat.exact.is_some() || !pat.quals.is_empty() || (pat.base.is_none() && pat.tags.is_empty()) {
+        // [free-union] An `over` part (an exact hole) reaches a free union's member in a row arm.
+        let exact = pat.exact.is_some();
+        if pat.is_none || !pat.quals.is_empty() || (pat.base.is_none() && pat.tags.is_empty() && !exact) {
             return Ok(None);
         }
         let held: Vec<Ty> = arms.iter().map(|i| ceiling.arm_ty(i)).collect();
@@ -41481,14 +41575,20 @@ impl<'p, 'r> Checker<'p, 'r> {
         if held.iter().any(|a| self.arm_matches_among(a, &refs, pat)) {
             return Ok(None);
         }
+        // [union-row] Inside a function generic over the row, its members are unknown.
+        if !exact && held.iter().any(|a| self.is_generic_row_arm(a)) {
+            self.error(span, messages::union_row_inspect(subj));
+            return Err(());
+        }
         // [union-nominal] The arm a check reaches into, the named union inside it, and the
         // check as that union reads it: an arm that is a named union, or a tag over one
         // (`Bad (Str | Bool)`, whose `Bad Str` is the `Str` arm of the payload).
         let inside = |s: &mut Self, target: &Ty, pat: &CheckPat| -> bool {
-            // [free-union] The members of a free union are what a check reaches in a row arm.
+            // [free-union] The members of a free union are what a check reaches in a row arm, and
+            // through a member that is a named union, its tags.
             if let Ty::Free { members, .. } = target {
-                let r: Vec<&Ty> = members.iter().collect();
-                return members.iter().any(|x| s.arm_matches_among(x, &r, pat));
+                let (direct, through) = s.free_member_hits(members, pat);
+                return !direct.is_empty() || !through.is_empty();
             }
             let Ty::Subset { ceiling: jc, arms: ja, .. } = target else { return false };
             let inner: Vec<Ty> = ja.iter().map(|k| jc.arm_ty(k)).collect();
@@ -41498,9 +41598,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         let mut hits: Vec<(Ty, Ty, CheckPat, bool)> = Vec::new();
         for a in &held {
             match a {
-                Ty::Subset { .. } if inside(self, a, pat) => hits.push((a.clone(), a.clone(), pat.clone(), false)),
-                Ty::Tagged { tag, payload } if (matches!(&**payload, Ty::Subset { .. }) && !payload.is_option() || matches!(&**payload, Ty::Free { .. })) && (pat.tags.is_empty() || pat.tags == [tag.clone()]) => {
-                    let through = CheckPat { tags: Vec::new(), ..pat.clone() };
+                Ty::Subset { .. } if !exact && inside(self, a, pat) => hits.push((a.clone(), a.clone(), pat.clone(), false)),
+                Ty::Tagged { payload, .. } if exact && !matches!(&**payload, Ty::Free { .. }) => {}
+                Ty::Tagged { tag, payload }
+                    if (matches!(&**payload, Ty::Subset { .. }) && !payload.is_option() || matches!(&**payload, Ty::Free { .. }))
+                        && (pat.tags.is_empty() || pat.tags == [tag.clone()] || matches!(&**payload, Ty::Free { .. })) =>
+                {
+                    // [free-union] A tag other than the row arm's is a member's (`r is UnexpectedEnd`).
+                    let through = if pat.tags == [tag.clone()] || pat.tags.is_empty() { CheckPat { tags: Vec::new(), ..pat.clone() } } else { pat.clone() };
                     if inside(self, payload, &through) {
                         hits.push((a.clone(), (**payload).clone(), through, true));
                     }
@@ -41517,21 +41622,76 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Err(());
             }
         };
-        let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![arm.clone()]), roots: Vec::new(), some: false };
-        let (Some(outer), Some(inner)) = (self.union_test_for(strip_proj_union(repr), &whole), self.union_test_for(&target, &pat_in)) else { return Ok(None) };
-        let inner = UnionTest { inner: tagged, ..inner };
+        let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![arm.clone()]), roots: Vec::new(), some: false, tag_of: None };
+        let Some(outer) = self.union_test_for(strip_proj_union(repr), &whole) else { return Ok(None) };
         // [free-union] The members the check names: one is that member, as a payload narrowed to
-        // one member unwraps.
-        let matched = match &target {
+        // one member unwraps. A check on a member's tag (`r is UnexpectedEnd`) reaches through the
+        // one member that has it, a third level.
+        let (inner, matched) = match &target {
             Ty::Free { members, .. } => {
-                let r: Vec<&Ty> = members.iter().collect();
-                let hit: Vec<Ty> = members.iter().filter(|m| self.arm_matches_among(m, &r, &pat_in)).cloned().collect();
-                Ty::free_of(hit)
+                let (direct, through) = self.free_member_hits(members, &pat_in);
+                if !direct.is_empty() {
+                    let Some(inner) = self.union_test_for(&target, &pat_in) else { return Ok(None) };
+                    (inner, Ty::free_of(direct.iter().map(|&i| members[i].clone()).collect()))
+                } else {
+                    let member = match through.as_slice() {
+                        [one] => members[*one].clone(),
+                        several => {
+                            let names: Vec<String> = several.iter().map(|&i| format!("`{}`", members[i])).collect();
+                            self.error(span, messages::free_union_tag_ambiguous(&pat_in.tags.join(" "), &names.join(", ")));
+                            return Err(());
+                        }
+                    };
+                    let pick = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![member.clone()]), roots: Vec::new(), some: false, tag_of: None };
+                    let in_member = CheckPat { tag_of: None, ..pat_in.clone() };
+                    let (Some(at_member), Some(in_it)) = (self.union_test_for(&target, &pick), self.union_test_for(&member, &in_member)) else { return Ok(None) };
+                    let narrowed = self.split_set(&member, &in_member, span).map(|(m, _)| m).unwrap_or(member);
+                    (UnionTest { reach: Some(Box::new(in_it)), ..at_member }, narrowed)
+                }
             }
-            _ => self.split_set(&target, &pat_in, span).map(|(m, _)| m).unwrap_or(target),
+            _ => {
+                let Some(inner) = self.union_test_for(&target, &pat_in) else { return Ok(None) };
+                (inner, self.split_set(&target, &pat_in, span).map(|(m, _)| m).unwrap_or(target))
+            }
         };
+        let inner = UnionTest { inner: tagged, ..inner };
         self.out.tests.insert(self.key(span), Test::Arms(UnionTest { reach: Some(Box::new(inner)), ..outer }));
         Ok(Some(matched))
+    }
+
+    /// [union-row] Whether `arm` is an arm whose payload is a row variable of the function being
+    /// checked (`Fail E` of `Outcome<T, ...E>` inside `fn f<T, ...E>`): nothing is known of its
+    /// members, so no check, `when` head or `over` part reaches into it.
+    fn is_generic_row_arm(&self, arm: &Ty) -> bool {
+        let Some(row) = self.own_decl.and_then(|f| f.row.as_ref()) else { return false };
+        matches!(arm.strip_quals(), Ty::Tagged { payload, .. } if matches!(&**payload, Ty::Var(v) if *v == row.name))
+    }
+
+    /// [free-union] Which members of a free union a check names: the members it matches as they
+    /// are (`r is ParseError`), and, when it names a tag, the members that are named unions
+    /// with an arm of that tag (`r is UnexpectedEnd`); a qualified tag (`ParseError.Timeout`)
+    /// names that member's alone. Indices into `members`.
+    fn free_member_hits(&self, members: &[Ty], pat: &CheckPat) -> (Vec<usize>, Vec<usize>) {
+        let all: Vec<&Ty> = members.iter().collect();
+        let direct: Vec<usize> = (0..members.len()).filter(|&i| pat.tag_of.is_none() && self.arm_matches_among(&members[i], &all, pat)).collect();
+        let through: Vec<usize> = (0..members.len())
+            .filter(|&i| {
+                let m = &members[i];
+                let Ty::Subset { ceiling, arms, .. } = m else { return false };
+                if m.is_option() || pat.tags.is_empty() {
+                    return false;
+                }
+                if let Some(u) = &pat.tag_of {
+                    if m.arm_tag() != Some(u.rsplit('.').next().unwrap_or(u)) {
+                        return false;
+                    }
+                }
+                let inner: Vec<Ty> = arms.iter().map(|k| ceiling.arm_ty(k)).collect();
+                let r: Vec<&Ty> = inner.iter().collect();
+                inner.iter().any(|x| self.arm_matches_among(x, &r, pat))
+            })
+            .collect();
+        (direct, through)
     }
 
     /// [union-narrow] The subsets an `is` check splits the set `subj` into: the arms the check
@@ -41634,10 +41794,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                 exact: None,
                 roots: Vec::new(),
                 some: false,
+                tag_of: None,
             };
         }
         let mut quals = Vec::new();
         let mut tags: Vec<String> = Vec::new();
+        let mut tag_of: Option<String> = None;
         let mut qual_args = Vec::new();
         let mut base = None;
         let mut unresolved = false;
@@ -41679,6 +41841,9 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-tag-test] A tag in a check selects the arms over it.
             if let Some(tag) = self.names_tag(r).filter(|_| !self.names_own_union(r)) {
                 self.record_def_ref(r.name.span, name);
+                if let Some((union, _)) = name.rsplit_once('.') {
+                    tag_of = Some(union.to_string());
+                }
                 tags.push(tag.name);
                 continue;
             }
@@ -41790,6 +41955,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             exact: None,
             roots,
             some: false,
+            tag_of,
         }
     }
 
@@ -42331,7 +42497,14 @@ impl<'p, 'r> Checker<'p, 'r> {
         // stays borrowed: `is .Str` makes the subject a `Json.Str in _`. The
         // qualifier says where the value lives, not what it holds, so its
         // arms are the union's — the reading `is` gives it [is-narrowing].
+        // [union-row] A union whose row holds no types is the arms it has left: a `when` over
+        // `Outcome<Int>` takes `Done` alone.
+        let zero_row_arm: Vec<Ty> = match subj_ty.strip_quals() {
+            t @ Ty::Subset { ceiling, arms, .. } if t.is_one_arm_subset() && !t.is_option() && zero_row_left_out(ceiling, arms) => vec![t.union_view().clone()],
+            _ => Vec::new(),
+        };
         let (all_arms, borrow) = match subj_ty.union_view() {
+            _ if !zero_row_arm.is_empty() => (&zero_row_arm, Vec::new()),
             Ty::Union(arms) => (arms, Vec::new()),
             Ty::Qualified { quals, base } if Self::is_borrowed_union(subj_ty) => {
                 let Ty::Union(arms) = (**base).union_view() else { unreachable!() };
@@ -42399,6 +42572,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // exhaustiveness verdict, which the unmatched arms would falsify
         // — are suppressed [name-resolve].
         let mut unresolved_check = false;
+        // [free-union] Per row arm a head reached into: the members still to cover, and per
+        // member reached by its tags, the tags still to cover.
+        let mut row_left: HashMap<usize, RowLeft> = HashMap::new();
         for branch in branches {
             // [when-lowered] A hole is every arm of the subject but its last
             // [op-elvis-last], or the arm left.
@@ -42419,7 +42595,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                             Vec::new()
                         }
                     };
-                    CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new(), some: false }
+                    CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new(), some: false, tag_of: None }
                 }
                 None => option_some_test(self.parse_check(&branch.check, Some(&subj_ty)), subj_ty),
             };
@@ -42431,12 +42607,33 @@ impl<'p, 'r> Checker<'p, 'r> {
                 .filter(|arm| self.arm_matches_among(arm, &all_refs, &pat) || alts.iter().any(|a| self.arm_matches_among(arm, &all_refs, a)))
                 .cloned()
                 .collect();
-            if pat.unresolved || alts.iter().any(|a| a.unresolved) {
+            // [free-union] A head no arm takes may name a member of a free union a row arm holds,
+            // or one of that member's tags: the branch reaches through the arm.
+            let (reach, reach_refused) = if matched.is_empty() && alts.is_empty() && branch.hole.is_none() && !pat.unresolved && borrow.is_empty() {
+                match self.when_reach(all_arms, &remaining, &pat, &test_repr, &mut row_left, branch.span) {
+                    Ok(r) => (r, false),
+                    Err(()) => (None, true),
+                }
+            } else {
+                (None, false)
+            };
+            let matched = match &reach {
+                Some(r) if r.arm_done => vec![all_arms[r.arm].clone()],
+                _ => matched,
+            };
+            if pat.unresolved || alts.iter().any(|a| a.unresolved) || reach_refused {
                 unresolved_check = true;
-            } else if matched.is_empty() {
+            } else if matched.is_empty() && reach.is_none() && remaining.iter().any(|a| self.is_generic_row_arm(a)) {
+                // [union-row] A head that names no arm cannot reach a row only callers know.
+                self.error(branch.span, messages::union_row_inspect(subj_ty));
+                unresolved_check = true;
+            } else if matched.is_empty() && reach.is_none() {
                 self.error(branch.span, messages::when_exhaustive_dead_branch());
             }
-            let mut test = self.union_test_for(&test_repr, &pat);
+            let mut test = match &reach {
+                Some(r) => Some(r.test.clone()),
+                None => self.union_test_for(&test_repr, &pat),
+            };
             for alt in &alts {
                 let more = self.union_test_for(&test_repr, alt);
                 test = match (test, more) {
@@ -42455,14 +42652,15 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             // [union-narrow] A set narrows to the subset of its arms the branch takes, and the
             // IR binds no narrowed copy of it.
-            let narrow_ty = match Self::arms_as_set(&subj_ty, all_arms, &matched) {
+            let narrow_ty = match (&reach, Self::arms_as_set(&subj_ty, all_arms, &matched)) {
+                (Some(r), _) => r.narrowed.clone(),
                 // [option-arms] [arm-marked] An `Option`'s side is its payload part, a hole's too;
                 // the side of a pick over a named union is its subset of the arms.
-                Some(set) if borrow.is_empty() => set,
+                (None, Some(set)) if borrow.is_empty() => set,
                 _ => borrowed(self, matched.clone()),
             };
             if let Some(test) = test {
-                let set = matches!(narrow_ty, Ty::Subset { .. }) && !subj_ty.is_option();
+                let set = reach.is_none() && matches!(narrow_ty, Ty::Subset { .. }) && !subj_ty.is_option();
                 self.out.tests.insert(self.key(branch.span), Test::Arms(UnionTest { set, ..test }));
             }
             if branch.hole.is_some() {
@@ -42505,6 +42703,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             if !self.block_exits(&branch.body) {
                 fallthrough.push(self.snapshot_narrows());
                 match end {
+                    // A branch that reached into a row arm hands on that arm whole.
+                    _ if reach.is_some() => through_arms.extend(reach.iter().map(|r| all_arms[r.arm].clone())),
                     Some(end) if !is_subtype(&end, &narrow_ty_now) => through_arms.push(end),
                     _ => through_arms.extend(matched.iter().cloned()),
                 }
@@ -42546,7 +42746,14 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.out.when_missing.insert(key, remaining.iter().map(|a| a.to_string()).collect());
         }
         if !remaining.is_empty() && !unresolved_check {
-            let missing: Vec<String> = remaining.iter().map(|a| a.to_string()).collect();
+            // [free-union] A row arm some heads reached into is missing what they did not cover.
+            let missing: Vec<String> = remaining
+                .iter()
+                .map(|a| match all_arms.iter().position(|x| x == a).and_then(|i| row_left.get(&i)) {
+                    Some(left) => left.missing_text(a),
+                    None => a.to_string(),
+                })
+                .collect();
             self.error(
                 span,
                 messages::when_exhaustive_missing_arms(
@@ -42569,6 +42776,96 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.reset_assigned(&branch.body);
         }
         join
+    }
+
+    /// [free-union] What a `when` head no arm takes reaches in a row arm still to cover: a
+    /// member of its free union (`is ParseError`) or a member's tags (`is UnexpectedEnd`). Records
+    /// what is covered in `row_left`, and answers the test (the arm, then the member, then its
+    /// tags) and what the head narrows the subject to. `None` when it reaches nothing.
+    fn when_reach(&mut self, all_arms: &[Ty], remaining: &[Ty], pat: &CheckPat, repr: &Ty, row_left: &mut HashMap<usize, RowLeft>, span: Span) -> Result<Option<WhenReach>, ()> {
+        if !pat.quals.is_empty() || pat.is_none || pat.exact.is_some() {
+            return Ok(None);
+        }
+        self.when_reach_in(all_arms, remaining, pat, repr, row_left, span).map(Some).or_else(|refused| if refused { Err(()) } else { Ok(None) })
+    }
+
+    /// [`Self::when_reach`]'s work: `Err(true)` when it reported an ambiguity, `Err(false)` when it
+    /// reaches nothing.
+    fn when_reach_in(&mut self, all_arms: &[Ty], remaining: &[Ty], pat: &CheckPat, repr: &Ty, row_left: &mut HashMap<usize, RowLeft>, span: Span) -> Result<WhenReach, bool> {
+        let mut hits: Vec<(usize, Vec<Ty>, CheckPat, Vec<usize>, Vec<usize>)> = Vec::new();
+        for (a, arm) in all_arms.iter().enumerate() {
+            let Ty::Tagged { tag, payload } = arm else { continue };
+            let Ty::Free { members, .. } = &**payload else { continue };
+            if !remaining.contains(arm) {
+                continue;
+            }
+            // `is Fail ParseError`: the row arm's tag, then a member.
+            let pat_in = match pat.tags.split_first() {
+                Some((t, rest)) if t == tag && (pat.base.is_some() || !rest.is_empty()) => CheckPat { tags: rest.to_vec(), ..pat.clone() },
+                Some((t, _)) if t == tag => continue,
+                _ => pat.clone(),
+            };
+            let (direct, through) = self.free_member_hits(members, &pat_in);
+            if !direct.is_empty() || !through.is_empty() {
+                hits.push((a, members.clone(), pat_in, direct, through));
+            }
+        }
+        let (a, members, pat_in, direct, through) = match hits.len() {
+            0 => return Err(false),
+            1 => hits.remove(0),
+            _ => {
+                let names: Vec<String> = hits.iter().map(|(a, ..)| format!("`{}`", all_arms[*a])).collect();
+                self.error(span, messages::union_nominal_reach_ambiguous(&Ty::Union(all_arms.to_vec()), &names.join(", ")));
+                return Err(true);
+            }
+        };
+        let Ty::Tagged { payload, .. } = &all_arms[a] else { return Err(false) };
+        let target = (**payload).clone();
+        let left = row_left.entry(a).or_insert_with(|| RowLeft { members: members.clone(), left: (0..members.len()).collect(), tags: HashMap::new() });
+        let whole = CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(vec![all_arms[a].clone()]), roots: Vec::new(), some: false, tag_of: None };
+        let outer = self.union_test_for(repr, &whole).ok_or(false)?;
+        let (inner, narrowed) = if !direct.is_empty() {
+            let fresh: Vec<usize> = direct.iter().copied().filter(|i| left.left.contains(i)).collect();
+            if fresh.is_empty() {
+                self.error(span, messages::when_exhaustive_dead_branch());
+            }
+            let left = row_left.get_mut(&a).ok_or(false)?;
+            left.left.retain(|i| !direct.contains(i));
+            let inner = self.union_test_for(&target, &pat_in).ok_or(false)?;
+            (inner, Ty::free_of(direct.iter().map(|&i| members[i].clone()).collect()))
+        } else {
+            let m = match through.as_slice() {
+                [one] => *one,
+                several => {
+                    let names: Vec<String> = several.iter().map(|&i| format!("`{}`", members[i])).collect();
+                    self.error(span, messages::free_union_tag_ambiguous(&pat_in.tags.join(" "), &names.join(", ")));
+                    return Err(true);
+                }
+            };
+            let member = members[m].clone();
+            let Ty::Subset { ceiling, arms, .. } = &member else { return Err(false) };
+            let member_arms: Vec<Ty> = arms.iter().map(|k| ceiling.arm_ty(k)).collect();
+            let in_member = CheckPat { tag_of: None, ..pat_in.clone() };
+            let refs: Vec<&Ty> = member_arms.iter().collect();
+            let took: Vec<usize> = (0..member_arms.len()).filter(|&k| self.arm_matches_among(&member_arms[k], &refs, &in_member)).collect();
+            let left = row_left.get_mut(&a).ok_or(false)?;
+            let tags_left = left.tags.entry(m).or_insert_with(|| (0..member_arms.len()).collect());
+            if !left.left.contains(&m) || !took.iter().any(|k| tags_left.contains(k)) {
+                self.error(span, messages::when_exhaustive_dead_branch());
+            }
+            tags_left.retain(|k| !took.contains(k));
+            if tags_left.is_empty() {
+                left.left.retain(|&i| i != m);
+            }
+            let pick = CheckPat { exact: Some(vec![member.clone()]), ..whole.clone() };
+            let at_member = self.union_test_for(&target, &pick).ok_or(false)?;
+            let in_it = self.union_test_for(&member, &in_member).ok_or(false)?;
+            let narrowed = self.split_set(&member, &in_member, span).map(|(m, _)| m).unwrap_or(member.clone());
+            (UnionTest { reach: Some(Box::new(in_it)), ..at_member }, narrowed)
+        };
+        let arm_done = row_left.get(&a).is_some_and(|l| l.left.is_empty());
+        let test = UnionTest { reach: Some(Box::new(UnionTest { inner: true, ..inner })), ..outer };
+        Ok(WhenReach { arm: a, arm_done, test, narrowed })
     }
 
     /// [union-narrow] The subset of `subj`'s ceiling that holds the arms `taken` (each one of

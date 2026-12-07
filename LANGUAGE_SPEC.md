@@ -1402,12 +1402,21 @@ Conventions:
   declares no union is `union-row:not-a-union`. A row is a set of types and never the type
   of a value (Q16): a row parameter written without `...` in its declaration's signature or
   arms (`x: E`, `-> E`, `Item E`) is `union-row:bare`. A `fn` or an `effect` that declares a
-  row has it as a type variable: what a function generic over a row may do with it is
-  the plan's N8c, and what `Throw` does with one N10a's. A row passed on unchanged
+  row has it as a type variable, and **a function generic over a row passes the row arm on
+  and cannot inspect it** (N8c; NAMED_UNIONS.md 6.6): nothing is known of `E`'s members, and
+  an erased body could not test for them, so an `is` check or a `when` head that names a
+  member (or a member's tag) is `union-row:inspect` inside it (`is_generic_row_arm`), while
+  a check of the arm's own tag (`r is Fail`), a pick (`?: return _`) and returning the arm
+  are allowed; the caller, who knows the members, tests them. A row variable in a set union
+  of a signature (`-> Result<T, ...E | Timeout>`) holds only named types (U1, no bound is
+  written): a call that binds it to a non-member is `free-union:member`, naming the
+  callee's signature (`refuse_free_problem`). What `Throw` does with a row is N10a's.
+  A row passed on unchanged
   (`fn same<T, ...E>(r: Result<T, ...E>) -> Result<T, ...E>`) is generated as any generic
   is; one that grows in a generic signature or local (`-> Result<T, ...E | Timeout>`) has
   its members only per call, and is refused at code generation (`union-row:grow-not-yet`,
-  transitional, owner N8c; `Ty::open_row_set`, `ir/build/decls.rs` `fn_decl`,
+  transitional: the erased body's nested union is not the caller's flat one, and a
+  conversion at the call boundary is not built, ROADMAP 0cz; `Ty::open_row_set`, `ir/build/decls.rs` `fn_decl`,
   `Lower::let_stmt`). `Throw<>` is an error
   (a function that throws nothing declares no `Throw`): today the argument count's
   (`name-resolve:effect-type-arg-count`), until `Throw` takes a row (N10a). A union that
@@ -1451,14 +1460,33 @@ Conventions:
   ParseError` on `Outcome<Int, ParseError | HttpError>` tests the `Fail` arm, then the
   member, and narrows the value to the member (its fields read); the other side keeps
   every arm, since the row arm still holds the rest. A member that is not in the set is
-  `is-union:no-arm-matches`. (A `when` over the members, a member's tags, `over` and the
-  row-generic rules are the plan's N8c.) A free union is the positional union of its
+  `is-union:no-arm-matches`. **One rule wherever a free union is held** (N8c; the user's
+  fourteenth batch; NAMED_UNIONS.md 6.1, 6.5): any arm whose payload is a row argument, in
+  any named union (`Outcome.Fail`, a user's `type Bag<...E> = Item ...E | Empty`), is
+  tested and split by member through the value itself. **A member's tag** is reached
+  through the one member that declares it: `r is UnexpectedEnd` on `Outcome<Int, ParseError
+  | HttpError>` tests the arm, the member, then the member's arm, and narrows to
+  `ParseError.UnexpectedEnd` (the IR's `reach_chain`, one test per level, `UnionTest::reach`
+  nested); a tag two members declare is `free-union:tag-ambiguous` bare and is written
+  qualified (`r is HttpError.Timeout`, `CheckPat::tag_of`). **A `when`** may mix member
+  heads (`is ParseError`), member-tag heads (`is UnexpectedEnd`), the arm's tag with a member
+  (`is Fail ParseError`) and the arm itself (`is Fail`, the members left): a member is
+  covered when every tag of it is, the row arm when every member is, and a missing-arms
+  report names what is left (`Checker::when_reach`, `RowLeft`); such a `when` is lowered as
+  a chain of tests (`when_chain`). **`f(v) over *`** splits the row arm by member beside
+  the union's other arms, each call taking the member unwrapped (`over_position`), and
+  narrowed to the row arm (`r is Fail`) the value keeps its union's subset and splits the
+  same way. A value narrowed through an arm into its payload's union (a member, a named
+  union arm) is stored as that union from there on (`repr_of`, the IR's `expr_subject`), so
+  a later test is over it. There are no functions on a free union: a call is written with
+  `over` (Q16). A free union is the positional union of its
   members at the IR boundary, a member that is a named union staying one arm of it, so
   two members that share an arm stay two (transitional until the plan's N13c and N14b
   give each backend its own type). Widening a value to a larger row converts it
   arm by arm (the plan's N8b states and checks it). Tests: `rows.sv`, `free_unions.sv`;
-  `run/named_unions/free_union_runtime.sv`. Code: `check.rs` `lower_row_arg`,
-  `validate_row_arg`, `check_free_members`, `reach_through`, `whole_ceiling`;
+  `run/named_unions/free_union_runtime.sv`; N8c: `member_tags.sv`, `over_row_arm.sv`,
+  `row_generic.sv`, `run/named_unions/over_row_arm.sv`. Code: `check.rs` `lower_row_arg`,
+  `validate_row_arg`, `check_free_members`, `reach_through`, `free_member_hits`, `when_reach`, `whole_ceiling`;
   `types.rs` `Ty::free_of`; `union_model.rs` `member_key`.
 * [free-widen] **Widening a row rebuilds the value** (N8b; NAMED_UNIONS.md 4.4, 6.4, Q17, Q24).
   Two instances of one named union whose row arguments differ in members (`Outcome<Int, A | B>`
@@ -10270,6 +10298,29 @@ Conventions:
   expansion names it per copy; the checker sees the ordinary call.
   * Several qualifiers on one arm call the fn named for the run
     (`A_B(value)`), which exists only where someone declared it.
+* [union-derive] **The `std.core.auto` functions of a named union with tags** (N8c; NAMED_UNIONS.md
+  4.9, 6.2; ROADMAP 0cq). `eq`, `hash`, `cmp` and `to_str` stamp for every named union,
+  tags included (`type Shape = Circle Int | Square Int | Gone : Eq<self> by auto`): two
+  values are equal when they hold the same arm, told apart by the tag (`Circle 1` is not
+  `Square 1`), and their payloads are equal by the arm's own function; `cmp` orders by the
+  arm's position, then the payload; `hash` mixes a constant of the arm (its tag and payload
+  type, [comptime-union-identity]); `to_str` is the payload's text, a tag with no payload its
+  name. In the stamp, a tagged arm's `arm.type` is its payload's (`None` for a unit tag), the
+  subject is re-typed to the payload in the arm's copy (`UnwrapSubject`; a named-union arm
+  too, `own_function_payload`), and the arm's `is` check is its tag (`arm_check`). The call
+  on an arm's value is resolved as any call: the union's own function being stamped also
+  takes the arm, so an arm whose only other function is a lifted optional's (`Json` in
+  `Pair = Json | Str` beside `eq(Json?, Json?)`) is `fn-overload-ambiguous:call` (ROADMAP
+  0cq). A tag's
+  references are read where they are written (`tag_of_ref`), so a stamp in std's text finds
+  a user's tags. **A union with a row** holds members only an instance knows: a clause on
+  its declaration is `union-derive:row-clause`, and its functions are written at an
+  instance (`fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by eq@auto`),
+  where a generic union's arms are read at the instance's arguments and the row arm is one
+  arm per member, in the members' canonical order (`Expander::instance_arms`): two different
+  members are unequal, and order by their names. Stamping one per instance automatically
+  (std's `Result`) is open (ROADMAP 0cz). Tests: `named_unions/derived.sv`,
+  `run/named_unions/derived_eq_result.sv`, `run/named_unions/claim_arms.sv`.
 * [comptime-union-flat] **A stamp sees a union as it is spelled where it is
   stamped** (user decisions 2026-11-29; a named union among the arms is one
   arm from 2026-12, [union-nominal]):

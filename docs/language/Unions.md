@@ -640,19 +640,62 @@ fn describe(r: Outcome<Int, Code | Fault | Timeout>) -> Str => r {
 
 A check for a member narrows the value to that member, and the other side keeps every arm, since the `Fail` arm
 still holds the other members. A check for the row arm itself (`r is Fail`) keeps the value its union's subset:
-the payload is not a value of its own. A `when` over the members, a member's tags (`r is Slow`) and `over` through
-the row arm are not built yet.
+the payload is not a value of its own.
+
+The same rule holds for any arm whose payload is a row, in any union: the free union is reached through the value
+that holds it, never as a value of its own.
+
+- **A member's tag** is reached through the member that has it: `r is Slow` above tests the `Fail` arm, then
+  `Code`, then `Code`'s `Slow` arm, and narrows `r` to `Code.Slow Int`. When two members declare the tag, the bare
+  check is an error (`free-union:tag-ambiguous`) and you qualify it with the member: `r is Code.Slow`.
+- **A `when`** may mix member heads, member-tag heads and the arm itself. A member counts as covered when all its
+  tags are, the arm when all its members are, and a `when` that leaves some out names them:
+
+  ```salvo
+  fn kind(r: Outcome<Int, Code | Fault | Timeout>) -> Str => r {
+      return when r {
+          is Done { "done" }
+          is Gone { "gone" }        // a tag of `Code`
+          is Slow { "slow" }        // `Code` is covered now
+          is Fault { "fault" }      // a member
+          is Fail { "timeout" }     // what is left of the arm
+      }
+  }
+  ```
+- **`f(r) over *`** splits the row arm by member, beside the union's other arms: one call per member, each taking
+  the member itself. Narrowed to the row arm, `if r is Fail { log(r) over * }` calls `log(Code)`, `log(Fault)` or
+  `log(Timeout)`. A user's union with a row works the same way: on a `type Bag<...E> = Item ...E | Empty`,
+  `name(b) over *` on a `Bag<Apple | Pear>` calls `name(Apple)`, `name(Pear)` and `name(Bag.Empty)`.
+- **No function takes a free union**, `eq` and `to_str` included: a call on the arm's payload is written with
+  `over`. A union with a row gets its `eq`, `hash`, `cmp` and `to_str` at an instance ([Comparing
+  unions](#comparing-unions)).
 
 A row of no types leaves the arm out: `Outcome<Int>` is `Outcome.Done Int`, a `Fail` check on it is
 `is-union:no-arm-matches`, and `x ?: 0` on it removes nothing, which is a warning (`arm-marked:dead`). A value
 moves from a row to a larger one (`Outcome<Int, ParseError>` to `Outcome<Int, ParseError | HttpError>`) by being
 rebuilt: see [Widening a row](#widening-a-row).
 
-A function generic over a row takes `...E` as a type argument and passes it on (`fn same<T, ...E>(r: Outcome<T, ...E>)
--> Outcome<T, ...E>`). `...E | Timeout` adds a member to a row (one already in `E` is not added twice); a function
-that does so in its signature type-checks but is not generated yet (`union-row:grow-not-yet`). A row is no type of a
-value: writing it without `...` (`x: E`) is `union-row:bare`. What else such a function may do with `E` is not built
-yet.
+A `when` over a row of no types needs only the arms left: `when r { is Done { … } }` on an `Outcome<Int>`.
+
+A function generic over a row takes `...E` as a type argument and passes the row arm on unchanged:
+
+```salvo
+fn map_ok<T, U, ...E>(r: Outcome<T, ...E>, f: (T) -> U) -> Outcome<U, ...E> => !r, f {
+    if r is Done {
+        return Done f(r)
+    }
+    return r                // the `Fail` arm, whatever its members
+}
+```
+
+It cannot inspect `E`: nothing is known of its members, and on Kotlin an erased body could not test for them. So a
+check or a `when` head that names a member inside it is an error (`union-row:inspect`); testing the arm itself (`r is
+Fail`) is not. The caller, who knows the members, tests them. `...E | Timeout` adds a member to a row (one already
+in `E` is not added twice), and since a member is a named type, a call that binds `E` to a type that is not one
+(`Str`) is an error naming the signature that asks for it (`free-union:member`). A function that grows a row in its
+signature type-checks but is not generated yet (`union-row:grow-not-yet`), and a row of no types is not yet inferred
+at a call to a function generic over the row. A row is no type of a value: writing it without `...` (`x: E`) is
+`union-row:bare`.
 
 ### Widening a row
 
@@ -1298,6 +1341,16 @@ The parameters keep the template's names (`a` and `b`, `value`). What a stamp se
   compare and hash alike (hash values are unspecified, so this changes nothing a program may rely on).
   Where arms overlap (`"a" | Str`), a value is taken by the first arm spelled that holds it, so there
   the order still decides which arm, and which hash, a value gets.
+- **Tags tell arms apart**: in `type Shape = Circle Int | Square Int | Gone : Eq<self> by auto`, `Circle 1`
+  and `Square 1` are not equal, `Circle 1` and `Circle 1` are, by `Int`'s `eq`. In the template, a tagged arm's
+  `arm.type` is its payload's type (`Int`), and a tag with no payload (`Gone`) has the type `None`, so `to_str`
+  writes its name. `cmp` orders by the arm's position, then by the payload.
+- **A union with a row is stamped at an instance**, since its row arm holds members only the instance knows: a
+  clause on `type Outcome<T, ...E> = Done T | ?Fail ...E` is an error (`union-derive:row-clause`), and you write
+  the function at the instance, `fn eq(a: Outcome<Int, A | B>, b: Outcome<Int, A | B>) -> Bool by eq@auto`.
+  There the row arm is one arm per member (`Fail A`, `Fail B`, in the order of the members' names), so two
+  different members are unequal and each member compares with its own `eq`. A generic union is read at the
+  arguments the instance gives it.
 - **The arms must be yours**: `by auto` on a union with an arm declared elsewhere (`type Key = Json |
   Str : Hashed<self> by auto`) is refused, as an operator over it would be. Stamp under a name of your
   own and pass it, as above.

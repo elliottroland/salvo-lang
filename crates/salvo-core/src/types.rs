@@ -5352,3 +5352,22 @@ pub fn drops_only_mut(from: &Ty, to: &Ty) -> bool {
     };
     &dropped == to
 }
+
+/// [union-nominal] [free-union] Whether a value stored as `stored` and read as `logical` was
+/// narrowed through an arm into the union its payload holds (a free union's member, a named
+/// union arm of the stored one): the IR keeps that payload as a copy of its own type, so the
+/// checker's tests and the IR's reads are over `logical`. One rule for both
+/// (`Checker::repr_of`, the IR's `expr_subject`).
+pub fn narrowed_into_payload(stored: &Ty, logical: &Ty) -> bool {
+    let ceiling = |t: &Ty| match t.strip_quals() {
+        Ty::Subset { ceiling, .. } => Some(ceiling.clone()),
+        _ => None,
+    };
+    !stored.is_option()
+        && ceiling(stored).is_some()
+        && match logical.strip_quals() {
+            Ty::Free { .. } => true,
+            l @ Ty::Subset { .. } => !l.is_option() && ceiling(l) != ceiling(stored),
+            _ => false,
+        }
+}

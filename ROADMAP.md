@@ -474,8 +474,8 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   from a fn whose result names a parameter's slot) is `fn-syntax:return-mismatch` and `proj-infer:local-borrow` where the plain twin
   is `proj-consume:moved`.
 - **A union over a root has no `eq`**: `a == b` over two `Text(xs)` is `call-resolve:no-overload`, as for any named union without
-  `by auto`, where the inferred mixed value (`Str in xs | Str`) compares as the value it holds (owner N9d, with `by auto` on tagged
-  unions, 0cq).
+  `by auto`, where the inferred mixed value (`Str in xs | Str`) compares as the value it holds (owner N9d; `by auto` on tagged unions
+  is built since N8c, but not tried on a union over a root).
 - **A lambda capturing a projection escapes its root** (predates N5c2, plain and tagged alike): `struct Probe { f: () -> Int }`,
   `fn captured() -> Probe { let local = List("q"); let t = get(local, 0) ?: unreachable!(); return Probe { f: () -> size(t) } }` is
   accepted; rustc refuses it (E0515, E0597) and Kotlin runs it. The checker should refuse it as `proj-infer:local-borrow` (owner: the
@@ -502,39 +502,35 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
-### 0cq — Open defect: `by auto` on a union with declared tags (found by N5b, 2026-12-06)
+### 0cq — Left by N8c, derived functions on unions (2026-12-15)
 
-`type Named = Sure Int | Maybe Str : Eq<self> by auto` (or `fn e(a: Named, b: Named) -> Bool by eq@auto`) fails in the stamp: "in `eq`
-from `auto` for `Named`: unknown qualifier `Sure`", then an ambiguous `eq(Sure Int, Sure Int)`; with a tag std also declares (`Full`)
-it reads "declared in module `std.runtime` but not exported". The stamped `when` names each arm by its tag, which is no name where
-`std.core.auto` is checked. Loud. So a union of tags (and the claim unions N5b makes tagged) has no derived `eq`/`hash`/`cmp`;
-`run/named_unions/claim_arms.sv` compares by hand; add an `==` case there when this lands. Owner: unassigned (comptime splice of
-declared tags).
-- **Coverage N5b gave up, to restore with the packages that build what it needs:** `check/unique_shape/union_homes.sv` declared `Pair`'s
-  `eq` `by eq@auto`; once that file's `Either<T>` was tagged (`Some T | Nul`), the stamped `eq` on the arm `Pair.Json` became ambiguous
-  between `eq(Json?, Json?)` and `eq(Pair, Pair)` (`fn-overload-ambiguous:call`; before, `eq(Twice<Num>, Twice<Num>)`, whose structural
-  arms were `Json`'s, won, which hid it), so the `eq` is written out; N6c's rule (a one-arm subset outranks its payload) does not rank a
-  subset against a lifted optional, and the file stays as it is until N8c's derived `eq` exists. The `...T` span answering a flat `T | C`
-  is retired (N6c); its tests are deleted.
+Derived `eq`/`hash`/`cmp`/`to_str` on a union with tags are built (N8c, [union-derive]). Left:
+- **`Pair` of `check/unique_shape/union_homes.sv` cannot be `by eq@auto` yet** (a language question for the user, asked by N8c): the
+  arm `Json` of `Pair = Json | Str` has no `eq` of its own, so the stamp's call on it is ambiguous between `eq(Json?, Json?)` (a lifted
+  optional) and `eq(Pair, Pair)` (the stamp itself), `fn-overload-ambiguous:call` (pinned in `named_unions/derived.sv`). Two ways out,
+  both rule changes: rank a subset (`Json` as an arm of `Pair`) against a lifted optional, or drop the function being stamped from the
+  candidates of its arm calls (the user decided on 2026-12-02 that a stamp reaching itself gets **no** resolution rule, only the
+  `fn-recursion-same` warning). The file keeps the hand-written `eq` until one is chosen.
+- **Per-instance stamping of a union with a row** (std's `Result`, N9a): a clause on a union with a row is `union-derive:row-clause`, and
+  its functions are written at each instance (`fn eq(a: Outcome<Int, A | B>, b: …) -> Bool by eq@auto`). NAMED_UNIONS.md 6.2 says
+  `Result<Int, A | B>` *has* an `eq`, stamped per instance: that needs the checker to stamp at the instance a call needs (the comptime
+  expansion runs before resolution, so it cannot know the instances). Owner N9a, before std's `Result` takes `by auto`.
 
 ### 0cz — Left by N8a, rows and free unions (2026-12-13)
 
 - **A function generic over a row that adds members to it** (`fn timed<T, ...E>(r: Result<T, ...E>) -> Result<T, ...E |
-  Timeout>`) type-checks (the result at `E = A | B` is `Result<T, A | B | Timeout>`), but is refused at code generation
-  (`union-row:grow-not-yet`): its erased signature is the nested positional union `Union2<T, Union2<E, Timeout>>`, which at `E =
-  Union2<A, B>` is not the caller's flat `Union3`. Owner N8c (row-generic functions), with the implicit members requirement of U1.
+  Timeout>`) type-checks (the result at `E = A | B` is `Result<T, A | B | Timeout>`; U1's members requirement is checked at the call,
+  N8c), but is refused at code generation (`union-row:grow-not-yet`, transitional): its erased signature is the nested positional
+  union `Union2<T, Union2<E, Timeout>>`, which at `E = Union2<A, B>` is not the caller's flat `Union3`. N8c did not remove it: it needs a
+  representation decision (a conversion from the callee's nested union to the caller's flat one at every call boundary, both ways, or
+  one copy of the function per member set); owner N12 (the IR's union tables) or N13a1/N14a.
 - **A row-generic call with a row of no types cannot infer the row**: `same(r)` with `r: Outcome<Int>` (a one-arm subset) is
-  `call-resolve:cannot-infer` for `E`. Owner N8c.
-- **A `when` over a zero-member row** (`when r { is Done { … } }` on `Outcome<Int>`) is `when-union-subject:not-a-union`: the
-  subject is a one-arm subset, which reads as its payload (N4b). `is Done` works. Owner N8c, with `when` over row arms.
-- **`when` over a free union's members, a member's tags (`r is UnexpectedEnd`), `over` through the row arm, functions on a free
-  union**: N8c, as planned.
-- **Open defect: a written set beside a union that holds its part** (predates N8a): `Big | Shape.Circle` beside `type Big = Shape |
-  Words Str` reads as a structural union of the arms, with no diagnostic. Loud downstream or not at all; owner unassigned (N17a's
-  written-set rules).
-- **A `when` over a member union narrowed out of a free union** (N8b probe): `if r is Mid { return when r { is Mx { … } is My { … } } }`
-  with `Mid = Mx Int | My Str` a member of `Outcome<Int, Gamma | Mid>` emits `matches!(r, )` on Rust (rustc: unexpected end of macro
-  invocation) and a Kotlin syntax error. Owner N8c (`when` and member tags through a free union).
+  `call-resolve:cannot-infer` for `E`. N8c tried binding `E` to no types: the checker then accepts it, but the one-arm subset is its
+  payload at run time (`Int`) while the generic body takes the whole union (`Union2<T, E>`), and rustc and kotlinc refuse the call.
+  Needs the same boundary conversion as the row above (the payload wrapped into the arm going in, read out coming back); same owner.
+- **A `when` whose branch values are tag applications gets no expected type** (predates N8c, any union): `let out: Pick<Int> = when n {
+  is Int { Got n } is None { Lost "x" } }` is `union-tag-apply:no-expected` and `union-arm-entry:several`; the same branches as
+  `return`s work. Loud; owner unassigned.
 - **A call argument that widens a row is refused as `call-resolve:no-overload` with the `over` hint** (`takes(r)` for `r:
   Outcome<Int, A | B>` and a `takes` of `A | B | C`): the text says `over`, where the fix is `takes(r ::)`. The same for a named
   union across ceilings. Wording only; owner N9a (messages with `Result`).

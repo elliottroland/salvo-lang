@@ -532,10 +532,27 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// read as its union), or an opaque `Any` or type variable — unless a
     /// comptime fn's kind bound says the variable is never a union.
     fn over_position(&self, operand: usize, t: &Ty) -> Option<Position> {
-        let union = |arms: &Vec<Ty>| Some(Position { operand, ty: t.clone(), arms: arms.clone(), opaque: false });
+        // [free-union] A row arm holding a free union is split by member, beside the other arms:
+        // each part is the member, unwrapped.
+        let union = |arms: &Vec<Ty>| {
+            let arms = arms
+                .iter()
+                .flat_map(|a| match a {
+                    Ty::Tagged { payload, .. } if matches!(&**payload, Ty::Free { .. }) => {
+                        let Ty::Free { members, .. } = &**payload else { unreachable!() };
+                        members.clone()
+                    }
+                    other => vec![other.clone()],
+                })
+                .collect();
+            Some(Position { operand, ty: t.clone(), arms, opaque: false })
+        };
         let opaque = || Some(Position { operand, ty: t.clone(), arms: vec![t.clone()], opaque: true });
         match t.union_view() {
             Ty::Union(arms) => union(arms),
+            // [free-union] Narrowed to the row arm (`r is Err`), the value keeps its union's
+            // subset, and a call on it splits by member.
+            a @ Ty::Tagged { payload, .. } if matches!(&**payload, Ty::Free { .. }) => union(&vec![a.clone()]),
             // A union read through `proj`/`ref` alone tests as its union
             // (`is_info`, `strip_proj_union`); any other qualified union has
             // no test that narrows it, so it is not carved.
@@ -579,7 +596,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         };
         parts.iter().any(|p| {
             let pat = if p.is_none_ty() {
-                CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: true, unresolved: false, exact: None, roots: Vec::new(), some: false }
+                CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: true, unresolved: false, exact: None, roots: Vec::new(), some: false, tag_of: None }
             } else {
                 CheckPat {
                     tags: Vec::new(),
@@ -591,6 +608,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     exact: None,
                     roots: Vec::new(),
                     some: false,
+                    tag_of: None,
                 }
             };
             arm == p || self.arm_matches_among(arm, &refs, &pat)

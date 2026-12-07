@@ -249,9 +249,9 @@ fn show(n: Int) [] -> Str {
 //~ error[call-resolve:no-overload]
 fn show<A, B>(t: (A, B)) [] -> Str by show
 
-//--- a_generic_type_target
-// [comptime-generic] A written declaration at a generic `type` is still
-// refused: the arms of `Opt<A>` are not read at the declaration's arguments.
+//--- a_generic_type_target_is_read_at_its_arguments
+// [comptime-generic] [union-derive] A written declaration at a generic `type` is
+// stamped at the instance it names: the arms of `Opt<A>` are read at `A`.
 struct Box<T> { v: T }
 
 type Opt<T> = Box<T> | None
@@ -260,7 +260,6 @@ comptime fn show<T is Union>(t: T) [] -> Str => t {
     return "u"
 }
 
-//~ error[comptime-generic:generic-type-target]
 fn show<A>(t: Opt<A>) [] -> Str by show
 
 //--- a_target_that_names_the_templates_parameter

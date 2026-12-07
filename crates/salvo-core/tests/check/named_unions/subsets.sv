@@ -138,3 +138,19 @@ fn widen(s: Shape) [] -> Int => s {
 fn from_a_part(s: Shape.Circle | Shape.Square) [] -> Shape => !s {
     return s
 }
+
+//--- a_set_beside_the_union_that_holds_its_part_is_no_union
+// [union-set] `Big` holds `Shape`, so `Shape.Circle` is already inside it: no union has these
+// arms, whatever way the part is written.
+struct Circle { r: Int }
+struct Square { s: Int }
+type Shape = Circle | Square
+type Big = Shape | Words Str
+
+//~ error[union-set:none]
+fn qualified(x: Big | Shape.Circle) [] -> Int => x { return 1 }
+
+//~ error[union-set:none]
+fn bare(x: Big | Circle) [] -> Int => x { return 1 }
+
+fn the_union_alone(x: Big) [] -> Int => x { return 1 }
