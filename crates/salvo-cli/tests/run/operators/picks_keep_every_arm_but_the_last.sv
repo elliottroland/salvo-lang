@@ -37,11 +37,11 @@ fn none_first(n: Int) [] -> None | Int | Str {
     return n
 }
 
-fn parse(n: Int) [] -> Ok Int | Err Str {
+fn parse(n: Int) [] -> Result<Int, Str> {
     if n < 0 {
-        return err("negative")
+        return Err("negative")
     }
-    return ok(n)
+    return Ok(n)
 }
 
 fn routed(n: Int) [] -> Str {

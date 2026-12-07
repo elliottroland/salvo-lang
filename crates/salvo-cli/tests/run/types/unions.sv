@@ -4,14 +4,16 @@
 
 //--- unions
 
-fn parse_age(input: Int) -> Ok Int | Err Str {
+type Precise = Good Str | BadText Str | BadFlag Bool
+
+fn parse_age(input: Int) -> Result<Int, Str> {
     if input >= 0 {
-        return ok(input)
+        return Ok(input)
     }
-    return err("negative age")
+    return Err("negative age")
 }
 
-fn describe(result: Ok Int | Err Str) -> Str {
+fn describe(result: Result<Int, Str>) -> Str {
     let msg = when result {
         is Ok {
             "age ${result}"
@@ -23,6 +25,11 @@ fn describe(result: Ok Int | Err Str) -> Str {
     return msg
 }
 
+fn precise_of(b: Bool) -> Precise {
+    if b { return Precise.Good "yes" }
+    return Precise.BadFlag false
+}
+
 fn main() [use] -> None {
     use StdConsole
     let good = parse_age(36)
@@ -30,10 +37,10 @@ fn main() [use] -> None {
     let bad = parse_age(-1)
     println(describe(bad))
 
-    let precise: Ok Str | Err Str | Err Bool = ok("yes")
-    if precise is Err Str {
+    let precise = precise_of(true)
+    if precise is BadText {
         println("err str: ${precise}")
-    } elif precise is Ok {
+    } elif precise is Good {
         println("ok: ${precise}")
     } else {
         println("err bool: ${precise}")

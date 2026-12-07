@@ -1,12 +1,12 @@
 // [result-type] [result-bridge] std's `Result` on both backends: a written `Ok Int | Err Str` is
-// `Result<Int, Str>`, the old constructors (`return ok(n / 2)`) lift into the arm of their tag,
+// `Result<Int, Str>`, the old constructors (`return Ok(n / 2)`) lift into the arm of their tag,
 // `?:` takes the marked `Err` arm, `is Ok` narrows to the arm, which reads as its payload,
 // and the interpolation and `==` read the arms.
 
 //--- result_basics
-fn half(n: Int) -> Ok Int | Err Str {
+fn half(n: Int) -> Result<Int, Str> {
     if n % 2 == 0 {
-        return ok(n / 2)
+        return Ok(n / 2)
     }
     return Err "odd ${n}"
 }
@@ -49,11 +49,11 @@ fn main() [use] -> None {
 //= true false
 
 //--- branches_and_passing_on
-fn half(n: Int) -> Ok Int | Err Str {
+fn half(n: Int) -> Result<Int, Str> {
     if n % 2 == 0 {
-        return ok(n / 2)
+        return Ok(n / 2)
     }
-    return err("odd ${n}")
+    return Err("odd ${n}")
 }
 
 fn passes(n: Int) -> Result<Int, Str> {

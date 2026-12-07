@@ -82,14 +82,14 @@ fn main() [use] -> None {
 
     // Loop values join into unions and re-wrap to the declared type.
     let n = 0
-    let verdict: Ok Int | Err Str = while n < 3 {
+    let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
-            break ok(n)
+            break Ok(n)
         }
         n++
-        err("not yet")
+        Err("not yet")
     } else {
-        err("empty")
+        Err("empty")
     }
     when verdict {
         is Ok {

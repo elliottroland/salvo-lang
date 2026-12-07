@@ -1167,20 +1167,20 @@ fn main() [use] {
 
 //--- a_positional_pick
 
-fn parse(text: Str) -> Ok Int | Err Str {
+fn parse(text: Str) -> Result<Int, Str> {
     if size(text) == 0 {
-        return err("empty")
+        return Err("empty")
     }
-    return ok(size(text))
+    return Ok(size(text))
 }
 
-fn doubled(text: Str) -> Ok Int | Err Str {
+fn doubled(text: Str) -> Result<Int, Str> {
     let got: Result.Ok Int = parse(text) ?: return _
     let n: Int = got
-    return ok(n * 2)
+    return Ok(n * 2)
 }
 
-fn show(label: Str, r: Ok Int | Err Str) [Console] -> None {
+fn show(label: Str, r: Result<Int, Str>) [Console] -> None {
     when r {
         is Ok { println("${label} ok ${r}") }
         is Err { println("${label} err ${r}") }
@@ -1326,56 +1326,56 @@ fn main() [use] {
 
 //--- a_sub_union_rewrap
 
-import std.throw
+type Classified = Num Int | Text Str | Zero Str
+type Attempt = Good Int | Bad Str | Overlong Str
+type Failure = Bad Str | Overlong Str
 
-fn classify(n: Int) -> Ok Int | Ok Str | Err Str {
+fn classify(n: Int) -> Classified {
     if n == 0 {
-        return err("zero")
+        return Classified.Zero "zero"
     }
     if n > 0 {
-        return ok(n)
+        return Classified.Num n
     }
-    return ok("negative")
+    return Classified.Text "negative"
 }
 
-fn attempt(text: Str) -> Ok Int | Err Str | Thrown Str {
+fn attempt(text: Str) -> Attempt {
     if size(text) == 0 {
-        return err("empty")
+        return Attempt.Bad "empty"
     }
     if size(text) > 5 {
-        return thrown("too long")
+        return Attempt.Overlong "too long"
     }
-    return ok(size(text))
+    return Attempt.Good size(text)
 }
 
 fn show(n: Int) [Console] -> None {
     let o = classify(n)
-    if o is Ok {
-        let value = o :: -Ok
-        when value {
-            is Int { println("int ${value}") }
-            is Str { println("str ${value}") }
+    when o {
+        is Num | Text {
+            when o {
+                is Num { println("int ${o}") }
+                is Text { println("str ${o}") }
+            }
         }
-    }
-    if o is Err {
-        println("err ${o}")
+        is Zero { println("err ${o}") }
     }
 }
 
-fn run(text: Str) -> Err Str | Thrown Str {
-    let got: Ok Int = when r = attempt(text) {
-        is Ok { r }
-        is Err | Thrown { return r }
+fn run(text: Str) -> Failure {
+    let got: Int = when r = attempt(text) {
+        is Good { r }
+        is Bad | Overlong { return r }
     }
-    let n = got :: -Ok
-    return err("len ${n}")
+    return Failure.Bad "len ${got}"
 }
 
 fn report(text: Str) [Console] -> None {
     let r = run(text)
     when r {
-        is Err { println("err ${r}") }
-        is Thrown { println("thrown ${r}") }
+        is Bad { println("err ${r}") }
+        is Overlong { println("thrown ${r}") }
     }
 }
 

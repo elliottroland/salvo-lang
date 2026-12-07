@@ -15,7 +15,7 @@ struct Person canbe Mut {
 }
 
 struct Holder {
-    result: Ok Int | Err Str
+    result: Result<Int, Str>
 }
 
 fn describe(p: Person) -> Str => p {
@@ -33,7 +33,7 @@ fn main() [use] -> None {
     if p.address.city is Str {
         println("city ${p.address.city}")
     }
-    let h = Holder {result: ok(3)}
+    let h = Holder {result: Ok(3)}
     if h.result is Ok {
         println("ok ${h.result}")
     }

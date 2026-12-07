@@ -5,19 +5,19 @@
 //--- field_is
 
 struct Holder {
-    result: Ok Int | Err Str
+    result: Result<Int, Str>
 }
 
 fn main() [use] -> None {
     use StdConsole
-    let h = Holder {result: ok(1)}
+    let h = Holder {result: Ok(1)}
     if h.result is Ok Int r {
         println("ok ${r}")
     }
     if h.result is Ok {
         println("plain ${h.result}")
     }
-    let h2 = Holder {result: err("bad")}
+    let h2 = Holder {result: Err("bad")}
     if h2.result is Err Str e {
         println("err ${e}")
     }

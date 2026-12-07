@@ -5,24 +5,27 @@
 //--- tags_swap_places
 // Two tags over one host type swap places: each value keeps its tag, at a
 // call argument, into a wider optional and at an annotated `let`.
-fn read(b: Bool) -> Ok Int | Err Int {
-    if b { return ok(1) }
-    return err(2)
+type Fwd = Good Int | Bad Int
+type Swapped = Bad Int | Good Int
+
+fn read(b: Bool) -> Fwd {
+    if b { return Fwd.Good 1 }
+    return Fwd.Bad 2
 }
 
-fn show(x: Err Int | Ok Int) [use] -> None {
+fn show(x: Swapped) [use] -> None {
     use StdConsole
     when x {
-        is Err Int { println("err ${x}") }
-        is Ok Int { println("ok ${x}") }
+        is Bad { println("err ${x}") }
+        is Good { println("ok ${x}") }
     }
 }
 
-fn kept(x: Err Int | Ok Int | None) [use] -> None {
+fn kept(x: Swapped?) [use] -> None {
     use StdConsole
     when x {
-        is Err Int { println("kept err ${x}") }
-        is Ok Int { println("kept ok ${x}") }
+        is Bad { println("kept err ${x}") }
+        is Good { println("kept ok ${x}") }
         is None { println("kept none") }
     }
 }
@@ -31,11 +34,11 @@ fn main() [use] -> None {
     use StdConsole
     let r = read(true)
     let e = read(false)
-    show(r)
-    show(e)
+    show(r ::)
+    show(e ::)
     kept(r ::)
     kept(e ::)
-    let w: Err Int | Ok Int = e
+    let w: Swapped = e
     show(w)
 }
 //= stdout
@@ -46,25 +49,28 @@ fn main() [use] -> None {
 //= err 2
 
 //--- a_tag_enters_its_own_arm
-// `Ok Int | Str` into `Err Int | Ok Int | Str`: the `Ok Int` arm finds the
-// target's `Ok Int` arm though the target has another `Int` arm.
-fn y_of(b: Bool) -> Ok Int | Str {
-    if b { return ok(1) }
-    return "s"
+// `Good Int | Str` into `Bad Int | Good Int | Str`: the `Good Int` arm finds the
+// target's `Good Int` arm though the target has another `Int` arm.
+type Small = Good Int | Plain Str
+type Wide = Bad Int | Good Int | Plain Str
+
+fn y_of(b: Bool) -> Small {
+    if b { return Small.Good 1 }
+    return Small.Plain "s"
 }
 
-fn which(x: Err Int | Ok Int | Str) -> Str {
+fn which(x: Wide) -> Str {
     return when x {
-        is Err Int { "err" }
-        is Ok Int { "ok" }
-        is Str { "str" }
+        is Bad { "err" }
+        is Good { "ok" }
+        is Plain { "str" }
     }
 }
 
 fn main() [use] -> None {
     use StdConsole
-    let a: Err Int | Ok Int | Str = y_of(true)
-    let b: Err Int | Ok Int | Str = y_of(false)
+    let a: Wide = y_of(true)
+    let b: Wide = y_of(false)
     println("${which(a)} ${which(b)}")
 }
 //= stdout
@@ -140,40 +146,37 @@ fn main() [use] -> None {
 
 //--- borrowed_tags_swap_places
 // [rs-union-convert] [kt-union-convert] The same swap of two tags over a
-// `Str`, from a kept parameter, a lent local and a borrowed `for` element
-// (a `BorrowAs`, paired by the core): each value keeps its tag.
-fn read(b: Bool) -> Ok Str | Err Str {
-    if b { return ok("yes") }
-    return err("no")
+// `Str`, from an owned parameter and local: each value keeps its tag. (A kept or
+// borrowed source is refused: a conversion would copy it.)
+type Fwd = Good Str | Bad Str
+type Swapped = Bad Str | Good Str
+
+fn read(b: Bool) -> Fwd {
+    if b { return Fwd.Good "yes" }
+    return Fwd.Bad "no"
 }
 
-fn show(x: Err Str | Ok Str) -> Str {
+fn show(x: Swapped) -> Str {
     return when x {
-        is Err Str { "err ${x}" }
-        is Ok Str { "ok ${x}" }
+        is Bad { "err ${x}" }
+        is Good { "ok ${x}" }
     }
 }
 
-fn pass(x: Ok Str | Err Str) -> Str {
-    return show(x)
+fn pass(x: Fwd) -> Str => !x {
+    return show(x ::)
 }
 
 fn main() [use] -> None {
     use StdConsole
     let r = read(true)
     let e = read(false)
-    println(show(r))
-    println(show(e))
-    println(pass(r))
-    println(pass(e))
-    let xs = List(read(true), read(false))
-    for v in xs {
-        println(show(v))
-    }
+    println(show(r ::))
+    println(show(e ::))
+    println(pass(read(true)))
+    println(pass(read(false)))
 }
 //= stdout
-//= ok yes
-//= err no
 //= ok yes
 //= err no
 //= ok yes

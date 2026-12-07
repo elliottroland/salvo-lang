@@ -303,7 +303,7 @@ fn close_or(e: Result.Err Str) [use] -> None {
     println("kept ${e}")
 }
 
-fn settle(r: Ok Lines | Err Str) [] -> None => !r {
+fn settle(r: Result<Lines, Str>) [] -> None => !r {
     close_or(r) over Ok Lines | Err Str
 }
 

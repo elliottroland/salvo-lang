@@ -26,9 +26,9 @@ fn show(n: Int) -> Str { return "int ${n}" }
 fn label<T>(v: T, ?show: (T) -> Str) -> Str { return show(v) }
 fn to_str(a: A) -> Str { return "A${a.x}" }
 fn to_str(b: B) -> Str { return "B${b.x}" }
-fn read(n: Int) -> Ok Int | Err Int {
-    if n > 0 { return ok(n) }
-    return err(n)
+fn read(n: Int) -> Result<Int, Int> {
+    if n > 0 { return Ok(n) }
+    return Err(n)
 }
 fn pick(b: Bool) -> Str | Int {
     if b { return "s" }
@@ -60,7 +60,7 @@ fn main() [use] -> None {
     let xs: List<Str | Int> = List(pick(true), pick(false))
     println("${xs}")
     println(r) over *
-    let rs: List<Ok Int | Err Int> = List(read(1), read(-2))
+    let rs: List<Result<Int, Int>> = List(read(1), read(-2))
     println("${rs}")
 }
 
@@ -81,21 +81,24 @@ type StrOrInt = Str | Int
 
 //--- a_rewrap_across_tags_keeps_the_tag
 // [ir-coerce] [union-arm-entry] The re-wrap's arm map comes from the core:
-// the `Ok Int` arm of `Ok Int | Str` enters the `Ok Int` arm of `Err Int |
-// Ok Int | Str` (it trapped as an unreachable arm before the map).
-fn y_of(b: Bool) -> Ok Int | Str {
-    if b { return ok(1) }
-    return "s"
+// the `Good Int` arm of `Good Int | Str` enters the `Good Int` arm of `Bad Int |
+// Good Int | Str` (it trapped as an unreachable arm before the map).
+type Small = Good Int | Plain Str
+type Wide = Bad Int | Good Int | Plain Str
+
+fn y_of(b: Bool) -> Small {
+    if b { return Small.Good 1 }
+    return Small.Plain "s"
 }
 
 fn main() [use] -> None {
     use StdConsole
     let y = y_of(true)
-    let x: Err Int | Ok Int | Str = y
+    let x: Wide = y
     when x {
-        is Err Int { println("err") }
-        is Ok Int { println("ok") }
-        is Str { println("str") }
+        is Bad { println("err") }
+        is Good { println("ok") }
+        is Plain { println("str") }
     }
 }
 //= stdout

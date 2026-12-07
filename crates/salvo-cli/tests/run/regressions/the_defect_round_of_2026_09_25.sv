@@ -404,7 +404,7 @@ fn main() [use] {
     let xss = List(List(1, 2), List(3))
     println(to_str(xss, to_str = render_row))
     println(apply(render_row, List(1, 2)))
-    println(apply_ok(shout, ok("hi")))
+    println(apply_ok(shout, Ok("hi")))
 }
 //= stdout
 //= [[?, ?], [?]]
@@ -1244,12 +1244,12 @@ fn main() [use] {
 //--- a_lifted_claim_on_a_field_narrows_what_follows
 
 import std.throw
-struct H { result: Ok (Ok Int | Err Str) | Thrown Str }
+struct H { result: Ok (Result<Int, Str>) | Thrown Str }
 
-fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
+fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 { throw("neg") }
-    if n == 7 { return err("bad") }
-    return ok(n)
+    if n == 7 { return Err("bad") }
+    return Ok(n)
 }
 
 fn main() [use] {

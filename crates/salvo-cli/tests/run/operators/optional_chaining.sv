@@ -88,8 +88,8 @@ fn main() [use] {
     println(wrap(0L)?.inner?.label() ?: "absent")
     // A `Result`'s `Err` is its `?` arm: `?.` passes it through and keeps the `Result`,
     // with the `Ok` payload the link's.
-    let r: Ok Inner | Err Str = ok(Inner { nanos: 9L })
-    let e: Ok Inner | Err Str = err("no")
+    let r: Result<Inner, Str> = Ok(Inner { nanos: 9L })
+    let e: Result<Inner, Str> = Err("no")
     let rn = r?.nanos
     let en = e?.nanos
     println("${text(rn)} ${text(en)}")

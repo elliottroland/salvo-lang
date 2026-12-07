@@ -27,7 +27,7 @@ handler Tallying(label: Str) for Ordered Inbound, Ordered Counting {
     }
 }
 
-fn report(label: Str, outcome: Ok None | Err NetError) [Console] -> None => label, outcome {
+fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
         is Err {
@@ -107,7 +107,7 @@ handler Echoing() for Ordered Inbound, Ordered Seen {
     }
 }
 
-fn report(label: Str, outcome: Ok None | Err NetError) [Console] -> None => label, outcome {
+fn report(label: Str, outcome: Result<None, NetError>) [Console] -> None => label, outcome {
     when outcome {
         is Ok { println("${label}: sent") }
         is Err {

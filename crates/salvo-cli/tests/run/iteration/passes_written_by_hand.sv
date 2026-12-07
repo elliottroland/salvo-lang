@@ -6,19 +6,19 @@
 
 import std.throw
 
-struct Reader : Next<self, Ok Str | Err Str> canbe Mut {
+struct Reader : Next<self, Result<Str, Str>> canbe Mut {
     lines: List<Str>,
     at: Int
 }
 
-fn next(r: Mut Reader) -> Emitted (Ok Str | Err Str) | Finished => r: Mut {
+fn next(r: Mut Reader) -> Emitted (Result<Str, Str>) | Finished => r: Mut {
     let line = get(r.lines, r.at)
     if line is Str {
         r.at = r.at + 1
         if line == "boom" {
-            return emitted(err("bad line at ${r.at}"))
+            return emitted(Err("bad line at ${r.at}"))
         }
-        return emitted(ok(copy(line)))
+        return emitted(Ok(copy(line)))
     }
     return finished()
 }

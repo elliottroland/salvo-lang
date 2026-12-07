@@ -46,9 +46,9 @@ type AnyABC = A | B | C
 //--- a_union_reaches_a_non_union_one_arm_at_a_time
 // A union of several arms gives no `Int` its payload: a per-arm call with `over`, an interpolation
 // (which calls `to_str` per arm), or a narrowing.
-fn read(n: Int) -> Ok Int | Err Int {
-    if n > 0 { return ok(n) }
-    return err(n)
+fn read(n: Int) -> Result<Int, Int> {
+    if n > 0 { return Ok(n) }
+    return Err(n)
 }
 
 fn takes(n: Int) -> Int { return n * 10 }
