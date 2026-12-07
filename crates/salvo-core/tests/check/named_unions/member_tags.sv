@@ -138,3 +138,27 @@ fn a_member_twice(r: Outcome<Int, ParseError | HttpError>) [] -> Int => r {
         is HttpError { 4 }
     }
 }
+
+//--- a_member_arm_is_a_head_through_a_free_row
+struct A { n: Int }
+struct B { n: Int }
+struct C { n: Int }
+type AB = A | B
+
+fn show(r: Result<Int, AB | C>) [] -> Int => r {
+    return when r {
+        is Ok { 0 }
+        is A { r.n }
+        is B { r.n }
+        is C { r.n }
+    }
+}
+
+fn missing(r: Result<Int, AB | C>) [] -> Int => r {
+    //~ error[when-exhaustive:missing-arms]
+    return when r {
+        is Ok { 0 }
+        is A { r.n }
+        is C { r.n }
+    }
+}

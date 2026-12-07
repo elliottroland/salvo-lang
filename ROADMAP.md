@@ -502,20 +502,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
-### 0df — Left by N10b, `try` gives a `Result` (2026-12-22)
-
-- **A `when` over a one-arm subset whose payload is a union emits wrong code** (silent on Kotlin, a
-  `ClassCastException`; rustc refuses, E0308): after `is Ok` on `r: Result<Result<Int, Str>, Str>`, a
-  `when r { is Ok { … } is Err { … } }` is accepted by the checker, which narrows the inner heads through the
-  payload (`type?` says `Result.Ok Int`), but both emitters test the outer value. Repro:
-  `fn w(n: Int) [] -> Result<Result<Int, Str>, Str> { let e: Result<Int, Str> = Err("x"); if n == 0 { return Ok(e) }; return Ok(Ok(n)) }`
-  then `let r = w(1); when r { is Ok { when r { is Ok { println("v ${r}") } is Err { println("e ${r}") } } } is Err { … } }`.
-  The programs bind the payload first (`let inner: Result<Int, Str> = r`). Predates N10b (no `try`
-  involved); owner unassigned (N12/N13a1 read the tables; the checker could refuse instead).
-- **A member's auto-tagged arm is no `when` head through a free row**: on `Result<Int, AB | C>` with
-  `type AB = A | B`, `is A` is `when-union-subject` "matches no remaining union arm"; `is AB` and a
-  binding at `AB` work. Declared tags of a member (`Code.Bad`) are reached. Loud; no owner.
-
 ### 0de — Left by N10a, `Throw` rows (2026-12-21)
 
 - **A row-generic function that keeps its `Result<Int, ...E>` parameter fails on Rust**: `fn generic<...E>(r: Result<Int, ...E>) ->

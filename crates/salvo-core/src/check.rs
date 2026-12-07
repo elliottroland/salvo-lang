@@ -42027,7 +42027,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             .filter(|&i| {
                 let m = &members[i];
                 let Ty::Subset { ceiling, arms, .. } = m else { return false };
-                if m.is_option() || pat.tags.is_empty() {
+                // A tag, or a type an auto-tagged arm of the member holds (`is A` for `type AB = A | B`).
+                if m.is_option() || (pat.tags.is_empty() && pat.base.is_none()) {
                     return false;
                 }
                 if let Some(u) = &pat.tag_of {

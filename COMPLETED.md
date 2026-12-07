@@ -164,6 +164,19 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-23 — A `when` over a narrowed one-arm subset matches its payload; a member's auto-tagged arm is a head through a free row (NAMED_UNIONS_BUILD.md package N6a1b, first slice; [union-unwrap] [free-union])
+
+**What was built.** ROADMAP 0df, both items. (1) After `is Ok` on `Result<Result<Int, Str>, Str>`, `when r { is Ok … is Err … }` is
+the payload's `when` (the checker said so: `type?` gave `Result.Ok Int`), but the IR builder read the subject `r` at the outer
+union's stored type (`narrowed_into_payload` is false for a one-arm subset of the same ceiling), so the arm narrowed to the outer
+union's arm 0, a spurious `Narrow` to the payload type that Kotlin cast (`ClassCastException`) and rustc refused. `expr_subject`
+now reads a name narrowed to a one-arm subset whose payload is a union, from a wider subset, as the narrowing binding it is bound to
+(the payload union), so the `when` is over the payload. The checker was right and is unchanged. (2) `free_member_hits`
+let only a tag reach into a member of a row arm; a head naming a type an auto-tagged arm of the member holds (`is A` for
+`type AB = A | B`, in `Result<Int, AB | C>`) reaches it too (`through` hits take `pat.base`).
+**Tests.** `run/named_unions/payload_when.sv` (both backends), check data `named_unions/member_tags.sv`
+(`a_member_arm_is_a_head_through_a_free_row`, accepted and a missing arm refused).
+
 ### 2026-12-22 — The `Ok` qualifier goes; row values; free-union instances only through `over` (NAMED_UNIONS_BUILD.md package N10b, second slice; [qual-result-tags] [union-tag-scope] [union-row] [union-derive] [free-union])
 
 **What was decided** (the user: the plan's N10b; the twenty-eighth batch, bare row parameters; the twenty-ninth, revising the

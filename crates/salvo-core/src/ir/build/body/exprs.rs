@@ -2676,7 +2676,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                 // is bound to that payload: it is stored as the union it is now, as the checker reads it.
                 let stored = self.ctx.checked.flow_stored(self.key(span));
                 let reached = match (stored, self.ctx.checked.expr_ty.get(&self.key(span))) {
-                    (Some(s), Some(l)) => crate::types::narrowed_into_payload(s, l),
+                    // [union-unwrap] A name narrowed to one arm of a wider subset of its own ceiling,
+                    // that arm holding a union (`Ok` of `Result<Result<Int, Str>, Str>`), is bound
+                    // to the payload: a `when` over it matches the payload's arms.
+                    (Some(s), Some(l)) => crate::types::narrowed_into_payload(s, l) || (!s.strip_quals().is_one_arm_subset() && l.strip_quals().payload_union().is_some()),
                     _ => false,
                 };
                 let ty = match stored {
