@@ -1779,6 +1779,13 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         _ => (Vec::new(), Ty::Unknown),
                     };
                     let names: Vec<String> = (0..params.len()).map(|i| format!("__a{i}_")).collect();
+                    // [kt-throw-generic] A fn value has no call whose type arguments re-tag a signal
+                    // tagged with the callee's type parameter.
+                    if let Some(f) = self.ir_fn(id) {
+                        if f.throws.as_ref().is_some_and(salvo_core::types::mentions_var) {
+                            self.error(messages::kt_throw_generic_value(&f.name));
+                        }
+                    }
                     // An intrinsic has no Kotlin fn: a lambda around its lowering.
                     let file_idx = self.s.decl_index.loc(*id).map(|l| l.file);
                     let decl = file_idx.and_then(|fi| self.s.program.modules[fi].items.get(self.s.decl_index.loc(*id).map_or(usize::MAX, |l| l.item)));
@@ -1823,27 +1830,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 // catch matches against a union message's arms.
                 self.s.needs_throw = true;
                 let m = self.expr(message, indent);
-                let tag = message.ty.strip_quals().to_string();
-                // [kt-throw-tag] A union-typed message is thrown as its arm,
-                // tagged with the arm's type, so a `try` whose message is a
-                // wider union finds its case (2026-10-20: a sub-union
-                // `A | B` thrown into `A | B | C` carried the tag `A | B`,
-                // matched nothing and escaped the `try`).
-                let arms: Vec<Ty> = message.ty.strip_quals().value_arms().into_iter().cloned().collect();
-                if arms.len() >= 2 && !message.ty.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(&message.ty) {
-                    let mut cases = Vec::new();
-                    for (i, a) in arms.iter().enumerate() {
-                        if let Some((ctor, _)) = self.union_arm(&message.ty, i) {
-                            let wild = vec!["*"; arms.len()].join(", ");
-                            let class = ctor.split('<').next().unwrap_or(&ctor).to_string();
-                            cases.push(format!("is {class}<{wild}> -> salvo.ThrowSignal(__t_.value, \"{}\")", escape_string(&a.strip_quals().to_string())));
-                        }
-                    }
-                    if cases.len() == arms.len() {
-                        return format!("throw (when (val __t_ = {m}) {{ {}; else -> salvo.ThrowSignal(__t_, \"{}\") }})", cases.join("; "), escape_string(&tag));
-                    }
-                }
-                format!("throw salvo.ThrowSignal({m}, \"{}\")", escape_string(&tag))
+                format!("throw {}", self.signal_of(&m, &message.ty))
             }
             ExprKind::Assert { cond, message, at } => {
                 // [assert-trap] [kt-assert-trap] Salvo's failure, naming the
@@ -1925,6 +1912,33 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         }
     }
 
+    /// [kt-throw-signal] [kt-throw-tag] The signal that carries the value `m` of the Salvo type
+    /// `ty`: tagged with the type's name, or, for a union, with its arm's type and the arm's
+    /// value, so a `try` whose message is the same union or a wider one finds its case
+    /// (2026-10-20: a sub-union `A | B` thrown into `A | B | C` carried the tag `A | B`,
+    /// matched nothing and escaped the `try`).
+    fn signal_of(&mut self, m: &str, ty: &Ty) -> String {
+        let tag = signal_tag(ty);
+        let arms: Vec<Ty> = ty.strip_quals().value_arms().into_iter().cloned().collect();
+        if arms.len() >= 2 && !ty.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(ty) {
+            let mut cases = Vec::new();
+            for (i, a) in arms.iter().enumerate() {
+                if let Some((ctor, _)) = self.union_arm(ty, i) {
+                    let wild = vec!["*"; arms.len()].join(", ");
+                    let class = ctor.split('<').next().unwrap_or(&ctor).to_string();
+                    cases.push(format!("is {class}<{wild}> -> salvo.ThrowSignal(__t_.value, \"{}\")", escape_string(&signal_tag(a))));
+                }
+            }
+            if cases.len() == arms.len() {
+                // The temporary is typed: a message built in place (`Union3.U1(c)`) would
+                // otherwise be known to be one arm, and the other tests refused as always false.
+                let held = self.ty(ty);
+                return format!("(when (val __t_: {held} = {m}) {{ {}; else -> salvo.ThrowSignal(__t_, \"{}\") }})", cases.join("; "), escape_string(&tag));
+            }
+        }
+        format!("salvo.ThrowSignal({m}, \"{}\")", escape_string(&tag))
+    }
+
     /// [throw-try] `try { … }`: the body's value in the `Ok` arm of the outcome, a
     /// thrown message in the `Thrown` arm; a union message is told apart by
     /// the signal's tag.
@@ -1965,7 +1979,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                         Some((c, _)) => format!("{c}({inner_wrap})"),
                         None => inner_wrap,
                     };
-                    cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&a.strip_quals().to_string())));
+                    cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(a))));
                 }
                 // [kt-throw-tag] [kt-throw-signal] A message thrown as the whole union (`let e:
                 // ArgError = …; throw(e)`) is tagged with the union's own
@@ -1976,7 +1990,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     Some((c, _)) => format!("{c}(__signal_.payload as {whole})"),
                     None => format!("(__signal_.payload as {whole})"),
                 };
-                cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&msg.strip_quals().to_string())));
+                cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(msg))));
                 cases.push(format!("{inner}    else -> throw __signal_"));
                 format!("when (__signal_.tag) {{\n{}\n{inner}}}", cases.join("\n"))
             }
@@ -2074,6 +2088,36 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     fn call(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
+        let code = self.call_inner(e, target, type_args, args, indent);
+        // [kt-throw-generic] A callee whose thrown message is a type parameter is emitted once
+        // for every binding, so its signal is tagged with the parameter's name (`"E"`), which
+        // no `catch` lists: the call re-tags it as what this call binds the parameter to (an
+        // arm's type, for a union), as a throw of that type here would be tagged.
+        let FnRef::Decl(id) = target else { return code };
+        let Some(ir_fn) = self.ir_fn(id) else { return code };
+        let Some(thrown) = ir_fn.throws.clone().filter(salvo_core::types::mentions_var) else { return code };
+        // Only a message that is the parameter itself is re-tagged: one that holds it
+        // (`Throw<List<E>>`, a `Result<Int, E>`) is spelled with the parameter inside.
+        let Ty::Var(param) = thrown.strip_quals() else {
+            self.error(messages::kt_throw_generic_holds(&ir_fn.name, &thrown));
+            return code;
+        };
+        let Some(at) = ir_fn.type_params.iter().position(|p| p.name == *param) else { return code };
+        let Some(bound) = type_args.get(at).filter(|_| type_args.len() == ir_fn.type_params.len()).cloned() else {
+            self.error(messages::kt_throw_generic_unbound(&ir_fn.name));
+            return code;
+        };
+        let own = signal_tag(&thrown);
+        if signal_tag(&bound) == own {
+            return code;
+        }
+        self.s.needs_throw = true;
+        let held = self.ty(&bound);
+        let signal = self.signal_of(&format!("(__s_.payload as {held})"), &bound);
+        format!("(try {{ {code} }} catch (__s_: salvo.ThrowSignal) {{ if (__s_.tag == \"{}\") throw {signal} else throw __s_ }})", escape_string(&own))
+    }
+
+    fn call_inner(&mut self, e: &Expr, target: &FnRef, type_args: &[Ty], args: &[Expr], indent: usize) -> String {
         match target {
             FnRef::Local(l) => {
                 let a = self.exprs(args, indent);
@@ -3059,6 +3103,16 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
         Ty::Link(roots) => Ty::Link(roots.iter().map(|x| subst_ty_raw(x, s)).collect()),
         Ty::RootSlot(_) | Ty::RootParam(_) => t.clone(),
         other => other.clone(),
+    }
+}
+
+/// [kt-throw-signal] [kt-throw-generic] The tag a signal carrying a value of `t` has: the Salvo
+/// type's name, and a type parameter's in angle brackets (`<E>`), which no type's name is, so a
+/// user type named like the parameter is never taken for it.
+fn signal_tag(t: &Ty) -> String {
+    match t.strip_quals() {
+        Ty::Var(v) => format!("<{v}>"),
+        other => other.to_string(),
     }
 }
 

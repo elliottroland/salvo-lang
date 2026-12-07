@@ -60,8 +60,8 @@ is declared in the standard library as an ordinary effect, in a module of its
 own ([`std.throw`](../../lib/std/throw.sv)) that you import:
 
 ```salvo
-effect Throw<M> {
-    fn throw(message: M) -> Never => !message
+effect Throw<...M> {
+    fn throw(message: ...M) -> Never => !message
 }
 ```
 
@@ -82,6 +82,51 @@ provides the effect is an enclosing `try`, or a caller that declares
 `Str` throw inside a function declaring `[Throw<Int>]` is an error naming
 both.
 
+## Throwing several types
+
+`M` is a *row*, like the error side of a
+[`Result`](../../lib/std/core/result.sv#type-result): one type, or a free
+union of named types ([Unions](Unions.md)) that a function may throw any of:
+
+```salvo
+struct ParseError { at: Int }
+struct HttpError { code: Int }
+
+fn parse(line: Str) [Throw<ParseError>] -> Int { … }
+fn fetch(url: Str) [Throw<HttpError>] -> Str { … }
+
+fn load(url: Str) [Throw<ParseError | HttpError>] -> Int {
+    return parse(fetch(url))
+}
+```
+
+- **A row covers the throws of its members.** A call to a function that
+  declares `[Throw<A>]` is covered by a caller declaring `[Throw<B>]` when
+  every member of `A` is a member of `B`: `load` may call `parse` and
+  `fetch`, and a caller declaring `[Throw<ParseError | HttpError | Timeout>]`
+  may call `load`. A member the caller's row does not list is an error that
+  names it. One type that is no member type (a `Str`, a named union) is
+  covered by the same type, or by a union that has it as an arm.
+- **One `Throw` per effect list.** `[Throw<ParseError>, Throw<HttpError>]` is
+  an error naming the merged form, `[Throw<ParseError | HttpError>]`.
+- **The members are named types.** `Throw<Str | Int>` is an error: `Str` and
+  `Int` cannot be told apart as members of a free union, so the error asks
+  for a named union (`type Failure = Str | Int`, then `Throw<Failure>`).
+  `Throw<>` is an error too: a function that throws nothing declares no
+  `Throw`.
+- **A throw passed on is rebuilt into the caller's row**, as a value returned
+  into a wider `Result` is: the message keeps its member, whatever the order
+  the rows list their members in.
+- **From a `Result` to a throw**: `r ?: throw(_)` throws the removed `Err`
+  arm's payload, a free union's members included, into the row where it
+  lands.
+
+  ```salvo
+  fn total(r: Result<Int, ParseError | HttpError>) [Throw<ParseError | HttpError>] -> Int {
+      return r ?: throw(_)
+  }
+  ```
+
 ## Delimiting with `try`
 
 `try { … }` is a **compiler intrinsic** rather than an effect: there is no
@@ -98,9 +143,10 @@ error value. (A `try` that gives a `Result` is planned.)
 ## Rules and caveats
 
 - **`M` is the union of the message types the body can throw with.** A body
-  that throws with a `Str` in one place and an `Int` in another yields
-  `Ok T | Thrown (Str | Int)`, the same way an `if` with two branch types
-  yields their union. With one message type it stays bare.
+  that throws with a `ParseError` in one place and an `HttpError` in another
+  yields `Ok T | Thrown (ParseError | HttpError)`, the same way an `if` with
+  two branch types yields their union; a call that throws a row contributes
+  each of its members. With one message type it stays bare.
 - **A throw lands in the innermost `try`.** There are no labelled throws; a
   nested delimiter takes its own body's throws and lets an outer one pass
   through.

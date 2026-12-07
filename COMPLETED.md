@@ -164,6 +164,48 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-21 — `Throw` takes a row (NAMED_UNIONS_BUILD.md package N10a; [throw-row] [throw] [throw-try] [union-row] [union-set] [kt-throw-generic])
+
+**What was decided** (the user, NAMED_UNIONS.md section 7, Q21, Q24; the plan's N10a). `effect Throw<...M>`: `M` is one type or a
+free union of members, as `Result`'s row argument. A callee's `[Throw<A>]` is covered by a caller's `[Throw<B>]` when `A`'s members
+are a subset of `B`'s; an effect list declares one `Throw`; a propagated throw is a rebuild site; `Throw<>` is an error; a set of
+thrown types that is no free union (`Throw<Str | Int>`) asks for a named union (Q21); `throw(_)` passes a free-union payload straight
+on (Q24). `try` keeps giving `Ok T | Thrown M` until N10b.
+
+**What was built.** std's `Throw` declares the row (`fn throw(message: ...M)`). The checker reads an effect's row position
+(`effect_row_position`) where a `Throw<…>` entry is lowered, so a written set there is a `Ty::Free`; `validate_effect_row_arg`
+refuses a set with a non-member as `throw-row:no-free-union`, and `Throw<>` is `throw-row:empty` (it was the argument count's).
+Covering is `check_throw_covered` over `throw_members` (a free union's members, or the type itself; a member fits when it is the
+member or a value of it fits, as `Str` fits a named union listing it); it replaces `throw_message_arm`'s subtyping at a fn's landing,
+at a `try` and at a lambda's inferred row. `throw-row:two-entries` is checked over every entry of a fn's list (alias members and
+prerequisites included) and of a fn type's, naming the merged row. `throw(_)` of a removed `?`-marked arm throws its payload, rebuilt
+into the landing row (`rebuild_straight`, at once for a fn's row, at the end of the `try` for a delimiter's, through `TryCtx`'s
+`straight`). A `try` collects each site row's members; a lambda that throws several members infers their free union. A lambda whose
+effect list is declared no longer throws into a `try` around the lambda expression (its body runs where it is called).
+Rust substitutes a generic callee's row at the call's type arguments before `propagate`, so the `Break` is rebuilt into the caller's
+row. Kotlin re-tags at the call ([kt-throw-generic]): a generic callee's signal carries its type parameter's name, which no `catch`
+lists, so the call wraps it and re-throws it tagged with the bound type (arm by arm for a union, `signal_of`, the same code a throw
+uses; the parameter's tag is written `<E>`, which no type's name is); the `when` temporary of a union throw is typed, since kotlinc
+refused the other arms of a message built in place as always false. A throw row that grows in a generic function (`[Throw<A | ...E>]`)
+is `union-row:grow-not-yet` at code generation, as a growing row in a signature is (it ran right on Rust by luck and escaped on
+Kotlin). The sweep: `examples/throw-and-release` throws `StrOrInt` (generated code unchanged), `run/throwing/throwing_fn_values_and_unions.sv`
+`AnyABC`, `check/named_unions/pins_today.sv` case (e) a `Failure` union.
+The plan's added bullet (a set whose payload carries a claim, `Ok Long | Err Checked<StreamError>`, resolving to its `Result`) was
+already true at the package's entry (N9d's tag reading); `named_unions/result_claim_payload.sv` pins it.
+
+**What fell out.** A named-union subset value (`let e: A | B` under `type AnyABC = A | B | C`) thrown into a free row `Throw<A | B |
+C>` is refused: it is a value of `AnyABC`, no member of the row; the run program keeps the `AnyABC` row. A free-union value outside a
+payload does not exist (no named union holds `A | B` there), so `throw(_)` is the only way to throw one whole. On Kotlin a function
+that throws a type parameter taken as a fn value is refused (`kt-throw-generic:value`): no call re-tags its signal; the checker does
+not instantiate a generic fn value today, so nothing reaches it yet. A Kotlin call to a function whose message holds a type parameter
+without being it (`Throw<List<E>>`) is refused (`kt-throw-generic:holds`): before, a `try` with one message type caught it by a cast,
+and one with several let it escape.
+
+**Tests.** check data `named_unions/throw_rows.sv` (12 cases), `named_unions/result_claim_payload.sv`, `throws/throws.sv` (header),
+`pins_today.sv`, `rows.sv` (`throw-row:empty`); run data `named_unions/throw_cover.sv` (8 programs, both backends); Kotlin emit data
+`throwing/throw.sv` (`a_generic_throw_is_tagged_at_the_call`, `…_that_holds_its_parameter_is_refused`,
+`a_throw_row_that_grows_in_a_generic_function_is_refused`).
+
 ### 2026-12-20 — The provenance `Err`, the lowercase constructors and a free union's derived functions go (NAMED_UNIONS_BUILD.md package N9d removal slice; [result-bridge] [result-type] [union-derive] [union-arm-home])
 
 **What was decided** (the user, twenty-seventh batch; U7). Any union instance with a free union anywhere in it (a row argument of two or

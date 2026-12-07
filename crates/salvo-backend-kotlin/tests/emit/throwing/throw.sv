@@ -151,3 +151,46 @@ fn main() [use] -> None {
     }
     println("counter ${counter}")
 }
+
+//--- a_generic_throw_is_tagged_at_the_call
+// [kt-throw-generic] A throw of a type parameter is tagged with the parameter's name in the
+// generic body; the call re-tags it as the type it binds, arm by arm for a union.
+import std.throw
+
+struct A { x: Int }
+struct B { y: Int }
+
+fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>] -> Int => !r {
+    return r ?: throw(_)
+}
+
+fn caller(r: Result<Int, A | B>) [Throw<A | B>] -> Int => !r {
+    //~ emits:     return (try { salvo.main.generic(r) } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw (when (val __t_: salvo.Union2<A, B> = (__s_.payload as salvo.Union2<A, B>)) { is salvo.Union2.U1<*, *> -> salvo.ThrowSignal(__t_.value, "A"); is salvo.Union2.U2<*, *> -> salvo.ThrowSignal(__t_.value, "B"); else -> salvo.ThrowSignal(__t_, "A | B") }) else throw __s_ })
+    return generic(r)
+}
+
+
+//--- a_generic_throw_that_holds_its_parameter_is_refused
+// [kt-throw-generic] A message that holds the parameter (`List<E>`) has no tag a call can
+// replace.
+import std.throw
+
+fn generic<E>(xs: List<E>) [Throw<List<E>>] -> Int => !xs {
+    throw(xs)
+}
+
+//~ refused[kt-throw-generic:holds]
+fn caller(xs: List<Str>) [Throw<List<Str>>] -> Int => !xs {
+    return generic(xs)
+}
+
+//--- a_throw_row_that_grows_in_a_generic_function_is_refused
+// [throw-row] [union-row] The generic body would throw a set the caller's row does not spell.
+import std.throw
+
+struct A { x: Int }
+
+//~ refused[union-row:grow-not-yet]
+fn generic<...E>(r: Result<Int, ...E>) [Throw<A | ...E>] -> Int => !r {
+    return r ?: throw(_)
+}

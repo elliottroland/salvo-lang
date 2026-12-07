@@ -562,6 +562,12 @@ fn fn_decl(
         .filter(|t| !matches!(t, Ty::Named { name, .. } if name == crate::THROW_EFFECT))
         .map(|t| ctx.ir_ty(t))
         .collect();
+    // [union-row] [throw-row] So has a `Throw` whose row grows (`[Throw<A | ...E>]`): the generic
+    // body would throw a set the caller's row does not spell.
+    if let Some(open) = taken.iter().filter(|t| crate::types::is_throw_effect(t)).find_map(Ty::open_row_set) {
+        let what = format!("a throw of the growing row `{open}`");
+        lower.error(f.name.span, salvo_syntax::messages::union_row_grow_not_yet(&what));
+    }
     let throws: Option<Ty> = table_key.and_then(|_| {
         taken.iter().find_map(|t| match t {
             Ty::Named { name, args, .. } if name == crate::THROW_EFFECT => Some(args.first().map(|t| ctx.ir_ty(t)).unwrap_or(Ty::Unknown)),

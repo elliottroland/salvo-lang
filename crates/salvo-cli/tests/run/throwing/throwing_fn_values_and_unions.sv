@@ -101,7 +101,7 @@ fn pick(n: Int) [] -> A | B {
     return B { y: n }
 }
 
-fn f(n: Int) [Throw<A | B | C>] -> Int {
+fn f(n: Int) [Throw<AnyABC>] -> Int {
     if n == 0 {
         throw(C { z: 0 })
     }

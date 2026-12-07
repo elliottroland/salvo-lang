@@ -767,6 +767,29 @@ Conventions:
     Comparing Salvo type *names* is erasure-proof, unlike `is` tests on the
     payload; the `else` rethrow means a signal from outside this delimiter's
     set is passed on rather than mis-wrapped [backend-never-wrong].
+    The temporary the arms are told apart through is typed with the message's
+    union, so a message built in place (`throw(_)` of a removed arm rebuilt into
+    the row, `Union3.U1(c)`) is not known to kotlinc as one arm (whose other
+    tests it refuses as always false).
+  * [kt-throw-generic] A callee whose thrown message is a **type parameter**
+    (`fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>]`) is emitted once for
+    every binding, so its signal is tagged with the parameter's name in angle
+    brackets (`"<E>"`, `signal_tag`: no type's name is spelled so, so a user
+    type named `E` is never taken for it), which no `catch` lists. **The call
+    re-tags it**: a call binding the parameter to another type is wrapped in
+    `try { … } catch (__s_: salvo.ThrowSignal) { if (__s_.tag == "<E>") throw
+    <signal> else throw __s_ }`,
+    the signal built as a throw of the bound type here would be (`signal_of`:
+    the bound type's name, or arm by arm for a union), so the `try` that catches
+    it finds its case whatever its message. A call binding the parameter to
+    itself (recursion) is left alone. A message that holds the parameter
+    without being it (`Throw<List<E>>`) has no tag to replace and is refused at
+    the call (`kt-throw-generic:holds`). A call whose type arguments the IR does
+    not hold is refused (`kt-throw-generic:unbound`), and so is such a function
+    taken as a fn value (`kt-throw-generic:value`), which has no call to
+    re-tag at (the checker does not instantiate a generic fn value today). Rust
+    substitutes the callee's row at the call's type arguments and rebuilds at
+    `propagate` instead.
   * A single message type needs no tag dispatch: the payload is cast
     directly (user decision 2026-09-04 — wrap only when a union is present).
   * A release a loop owes inside a `try` body runs while the signal unwinds,

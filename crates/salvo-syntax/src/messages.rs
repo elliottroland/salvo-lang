@@ -6377,6 +6377,23 @@ messages! {
         "`{member}` takes the throw message as its only argument"
     );
 
+    // [throw-row]
+    /// Two `Throw` entries in one effect list.
+    throw_row_two_entries = "throw-row:two-entries" (first: &dyn std::fmt::Display, second: &dyn std::fmt::Display, merged: &dyn std::fmt::Display) => format!(
+        "an effect list declares one `Throw`, and this one has `{first}` and `{second}`: write the \
+         merged row, `[Throw<{merged}>]`"
+    );
+    /// `Throw<>`: a throw with no message types.
+    throw_row_empty = "throw-row:empty" (throw_effect: &dyn std::fmt::Display) => format!(
+        "`{throw_effect}<>` throws nothing: a function that throws nothing declares no `{throw_effect}`"
+    );
+
+    /// A set of thrown types that is no free union (a member that is no struct or named union).
+    throw_row_no_free_union = "throw-row:no-free-union" (set: &dyn std::fmt::Display, member: &dyn std::fmt::Display) => format!(
+        "`{set}` is no set of thrown members, since `{member}` is not a struct or a named union: \
+         declare a named union (`type Failure = {set}`) and write `Throw<Failure>`"
+    );
+
     // [throw-not-main]
     /// `main` declaring `Throw`.
     /// [main-effects] An entry point that declares an effect.

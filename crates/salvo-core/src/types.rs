@@ -1300,7 +1300,7 @@ impl Ty {
             Ty::Named { args, .. } => args.iter().find_map(Ty::open_row_set),
             Ty::Qualified { base, .. } | Ty::Array(base) => base.open_row_set(),
             Ty::Tagged { payload, .. } => payload.open_row_set(),
-            Ty::Fn { params, ret, .. } => params.iter().find_map(Ty::open_row_set).or_else(|| ret.open_row_set()),
+            Ty::Fn { params, ret, effects, .. } => params.iter().find_map(Ty::open_row_set).or_else(|| ret.open_row_set()).or_else(|| effects.iter().find_map(Ty::open_row_set)),
             _ => None,
         }
     }

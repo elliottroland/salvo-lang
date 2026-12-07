@@ -8513,6 +8513,17 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 let code = match f.throws.clone() {
                     Some(mt) => {
+                        // [throw-row] The message this call throws, the callee's row at this
+                        // call's type arguments: what is rebuilt into the landing row.
+                        let subst: std::collections::HashMap<String, Ty> = f.type_params.iter().map(|t| t.name.clone()).zip(type_args.iter().cloned()).collect();
+                        let mt = if type_args.len() == f.type_params.len() {
+                            super::decls::subst_ty(&mt, &subst)
+                        } else {
+                            if salvo_core::types::mentions_var(&mt) {
+                                self.error(messages::rs_ir_unsupported_node(&"a call to a generic function that throws, whose type arguments are not known"));
+                            }
+                            mt
+                        };
                         let prop = self.propagate("__m_", &mt);
                         format!("(match {code} {{ std::ops::ControlFlow::Continue(__v_) => __v_, std::ops::ControlFlow::Break(__m_) => {prop} }})")
                     }

@@ -90,9 +90,9 @@ fn port_from_file(name: Str, text: Str) [Console, Throw<Str>] -> Int => !name, t
     return parse_port(text)
 }
 
-// Messages need not be strings, and two message types meeting at one
-// delimiter make the thrown arm their union.
-fn strict_port(text: Str) [Throw<Str | Int>] -> Int => text {
+// Messages need not be strings: `StrOrInt` is a named union, and a `Str` or an
+// `Int` thrown into it becomes its arm.
+fn strict_port(text: Str) [Throw<StrOrInt>] -> Int => text {
     if size(text) == 0 {
         throw("empty")
     }
@@ -148,7 +148,7 @@ fn main() [use] {
         }
     }
 
-    // A union message: the thrown arm is `Thrown (Str | Int)`, and the union
+    // A union message: the thrown arm is `Thrown StrOrInt`, and the union
     // inside it is read by binding it at the inner type.
     let mixed = try {
         strict_port("")

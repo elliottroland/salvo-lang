@@ -994,7 +994,9 @@ Conventions:
   whole set (`(A | B) in ?r`) is a claim on the union, not a projection arm.
   Provenance arms are not judged here (their own packages'), nor is a set with
   a spread arm; a set's arms are the declared arms, claims included
-  [union-claim]. A generic union that the payloads fix two ways does
+  [union-claim]. A claim on a tagged arm's payload is part of the argument the payload
+  infers: `Ok Long | Err Checked<StreamError>` is `Result<Long, Checked<StreamError>>`
+  (`named_unions/result_claim_payload.sv`). A generic union that the payloads fix two ways does
   not hold the set when another union does. **A lone type names no ceiling**
   (Q3): `Int` is an `Int`; a lone tagged arm qualified with its generic union
   (`Result.Ok Int`) is a one-arm subset. A set of a generic union whose payloads do
@@ -1420,7 +1422,7 @@ Conventions:
   are allowed; the caller, who knows the members, tests them. A row variable in a set union
   of a signature (`-> Result<T, ...E | Timeout>`) holds only named types (U1, no bound is
   written): a call that binds it to a non-member is `free-union:member`, naming the
-  callee's signature (`refuse_free_problem`). What `Throw` does with a row is N10a's.
+  callee's signature (`refuse_free_problem`). What `Throw` does with a row is [throw-row].
   A row passed on unchanged
   (`fn same<T, ...E>(r: Result<T, ...E>) -> Result<T, ...E>`) is generated as any generic
   is; one that grows in a generic signature or local (`-> Result<T, ...E | Timeout>`) has
@@ -1428,8 +1430,7 @@ Conventions:
   transitional: the erased body's nested union is not the caller's flat one, and a
   conversion at the call boundary is not built, ROADMAP 0cz; `Ty::open_row_set`, `ir/build/decls.rs` `fn_decl`,
   `Lower::let_stmt`). `Throw<>` is an error
-  (a function that throws nothing declares no `Throw`): today the argument count's
-  (`name-resolve:effect-type-arg-count`), until `Throw` takes a row (N10a). A union that
+  (a function that throws nothing declares no `Throw`, `throw-row:empty` [throw-row]). A union that
   declares a row is used and its tags applied as any other's ([union-tag-apply]): `Fail
   x` against `Outcome<Int, A | B>` takes `x` as the payload the row argument is, so a member
   lifts into the free union by its own type.
@@ -11622,8 +11623,8 @@ Conventions:
   a **test annex** gets it without writing one, because the harness and not
   the author puts `[Throw<Failure>]` on a test body [test-implicit-import],
   2026-09-26) as the sole member of
-  `effect Throw<M> { fn throw(message: M) -> Never }` and known to the => !message
-  compiler by name; the message is *moved* into the outcome.
+  `effect Throw<...M> { fn throw(message: ...M) -> Never => !message }` and known to the
+  compiler by name; the message is *moved* into the outcome. `M` is a row [throw-row].
   * Its type is `Never`, the bottom type: nothing after it runs, so the
     intermediate frames stay silent. A fn that may throw declares
     `[Throw<M>]` and keeps its **own** return type — it never also returns
@@ -11642,7 +11643,47 @@ Conventions:
     kind (`Callee::Throw`); a call that propagates one is the call it is,
     its callee's `[Throw<M>]` being part of the callee's effects.
   * The message type must fit the landing site's: a `Str` throw inside a
-    fn declaring `[Throw<Int>]` is an error naming both.
+    fn declaring `[Throw<Int>]` is an error naming both
+    (`throw-try:message-mismatch`), by the covering rule of [throw-row].
+* [throw-row] **`Throw` takes a row** (N10a; NAMED_UNIONS.md 7, Q21, Q24): `effect
+  Throw<...M>`, `M` one type or a free union of members, as `Result`'s row argument
+  [union-row] [free-union] (`[Throw<ParseError | HttpError>]`). The effect's row argument is
+  read where an effect list is lowered (`lower_effect_ref`, `effect_row_position`; the
+  member's `message: ...M` is the row as a parameter type, so `validate_type` takes it).
+  * **Covering by member subset.** A throw (a `throw` call, or a call whose callee
+    declares `[Throw<A>]`, a named callee, a fn value or a row-generic callee at its type
+    arguments) is covered by the landing row `B` (the innermost `try`'s collected message,
+    or the enclosing fn's `[Throw<B>]`) when every member of `A` is a member of `B`, or
+    fits it as a value fits a union (a `Str` fits a named union listing `Str`; a subset
+    `Code.Bad` fits `Code`). One type counts as a one-member set when it is a member type;
+    otherwise `A` and `B` must be the same type, or `A` fit `B` (`check_throw_covered`,
+    `throw_members`). A member the row lacks is `throw-try:message-mismatch`, naming the
+    member and the row. This replaces the subtyping of the old structural message union.
+  * **One `Throw` per effect list**: `[Throw<A>, Throw<B>]`, in a fn's list or a fn
+    type's, is `throw-row:two-entries`, naming the merged form `[Throw<A | B>]`.
+  * **`Throw<>`** is `throw-row:empty`. **A set of thrown types that is no free union**
+    (`Throw<Str | Int>`: a member that is no struct or named union) is
+    `throw-row:no-free-union`, asking for a named union (`type Failure = Str | Int`,
+    `Throw<Failure>`) (Q21).
+  * **A propagated throw is a rebuild site**, like a `return` [free-widen]: a member
+    thrown through a frame declaring a wider row is rebuilt into that row's member
+    order at the propagation (Rust: `into_union` at `propagate`, the callee's row
+    substituted at the call's type arguments; Kotlin's signal is classified at the
+    `catch` by the member's tag, [kt-throw-tag]). A `try` collects the members of every
+    site's row (`check_try`); a lambda that throws several members infers their free
+    union.
+  * **`throw(_)` passes a free-union payload straight on** (Q24): in `r ?: throw(_)`
+    the `_` is the removed `Err` arm (a one-arm subset of a `?`-marked arm); the message
+    is its payload, a free union's members included, and the payload is rebuilt into the
+    landing row (`check_throw_call`, `rebuild_straight`, the `TryCtx`'s `straight` list
+    for a `try`). The linear rule is unchanged [throw-linear].
+  * **A throw row that grows in a generic function** (`fn g<...E>(…) [Throw<A | ...E>]`)
+    is refused at code generation, `union-row:grow-not-yet`, as a growing row in a
+    signature is [union-row]: the body would throw a set the caller's row does not
+    spell (`ir/build/decls.rs` `fn_decl`; `Ty::open_row_set` reads a fn type's effects
+    too). `[Throw<...E>]` itself, the row passed on, is generated.
+  * Tests: `check/named_unions/throw_rows.sv`, `check/throws/throws.sv`;
+    `run/named_unions/throw_cover.sv`, `run/throwing/*.sv`.
 * [throw-not-main] `main` may not declare `[Throw<M>]`: there is no caller
   to receive it, Rust cannot express a `main` returning `ControlFlow`, and
   Kotlin would die on an uncaught signal. The delimiter goes inside.
@@ -11669,7 +11710,9 @@ Conventions:
   * **`M` is the union of the message types the body performs** (user
     decision 2026-09-04, chosen for consistency with `if`/`when` branch
     types): one type stays bare, several form a union, and the generated
-    code only wraps when a union is present.
+    code only wraps when a union is present. A site that throws a row
+    contributes each of its members [throw-row]. (N10b makes `try` a
+    `Result<T, M>` with the members joined as a free union.)
   * `Thrown M` is **forgeable**, deliberately: the qualifier carries no
     authority, so `throw`'s `thrown(message)` constructor produces a
     value in the thrown arm without transferring control. The authority is

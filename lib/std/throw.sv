@@ -52,13 +52,20 @@
 // The effect a function declares to be allowed to throw messages of type
 // `M`: `[Throw<Str>]`. It is made available by an enclosing `try` block,
 // never by `use`.
-// @compilerrules [throw]
+//
+// `M` is a row: one type, or several named types the function may throw any
+// of, `[Throw<ParseError | HttpError>]`. A call to a function declaring
+// `[Throw<A>]` is allowed where `[Throw<B>]` is declared when every member of
+// `A` is a member of `B`, and an effect list declares one `Throw`.
+// @compilerrules [throw, throw-row]
 // @compilerknown
-export effect Throw<M> {
+export effect Throw<...M> {
     // Ends the enclosing `try` block, whose outcome becomes
     // `Thrown message`. It does not return: its type is `Never`, so nothing
-    // after it runs. The message is moved into the outcome.
-    fn throw(message: M) -> Never => !message
+    // after it runs. The message is moved into the outcome: a value of one
+    // of the row's members, or the removed `Err` of a `Result` passed straight
+    // on (`r ?: throw(_)`).
+    fn throw(message: ...M) -> Never => !message
 }
 
 // The thrown arm of a `try` outcome: `try { … }` evaluates to

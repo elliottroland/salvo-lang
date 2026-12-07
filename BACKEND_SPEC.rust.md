@@ -3441,6 +3441,11 @@ the blanket rule:
     `Continue(v)` and leaves with `Break(m)` on a throw, and a named fn
     passed into one is a forwarding closure answering its `ControlFlow`.
     A lambda whose slot cannot throw has no `Throw` to propagate.
+  * [throw-row] **The break arm rebuilds the message into the landing row**
+    (`propagate`, `into_union`): a member is wrapped into its arm of the caller's
+    row, a smaller row is rewrapped member by member (`Union2<A, B>` into
+    `Union3<A, B, C>`). A generic callee's row (`[Throw<...E>]`) is substituted at
+    the call's type arguments first, so `__m_` is read as the row the call binds.
 * [throw-try] [rs-try-label] `try { ... }` is a **labelled block**
   (`('try_N: { ... })`), not a closure. A closure would have to capture the
   fn's effect parameters and any local the body mutates — an exclusivity

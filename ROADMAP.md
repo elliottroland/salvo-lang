@@ -502,6 +502,21 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
+### 0de — Left by N10a, `Throw` rows (2026-12-21)
+
+- **A kept arm read off a pick is thrown as the subset, not its payload**: `let e = r ?: return 0` over `Result<A | B, C>` gives `e:
+  Result.Ok (A | B)`, and `throw(e)` under `[Throw<A | B | C>]` is `throw-try:message-mismatch` (the one-arm subset is no member).
+  `throw(_)` unwraps only the removed `?`-marked arm. Loud; whether a thrown one-arm subset is its payload is [union-unwrap]'s
+  question; no owner.
+- **A row-generic function that keeps its `Result<Int, ...E>` parameter fails on Rust**: `fn generic<...E>(r: Result<Int, ...E>) ->
+  Int { return r ?: 0 }` (no `=> !r`) is refused at code generation, `cannot lend a Int | (A | B) as a Int | A in _ | B in _`; Kotlin
+  runs it. Loud. Owner N13a1 (kept unions on Rust) or N12.
+- **Kotlin refuses a call to a function whose message holds a type parameter** (`Throw<List<E>>`, `kt-throw-generic:holds`):
+  the signal's tag spells the parameter inside a type, so a call cannot re-tag it. A tag computed at run time, or a re-tag that
+  rebuilds the spelling, would lift it. Loud.
+- **Kotlin refuses a function that throws a type parameter taken as a fn value** (`kt-throw-generic:value`): only a call re-tags
+  its signal. Unreachable today (a generic fn value is `call-resolve:no-overload`); a forwarding lambda would lift it.
+
 ### 0dd — Left by N9c, the `Result` sweep outside run data (2026-12-19)
 
 - **Left for N10b** (general-qualifier uses of `Ok`, `try` programs): `check/throws/throws.sv`, the `try` emit programs
@@ -524,9 +539,6 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0dc — Left by N9b, std's `Result` sweep (2026-12-18)
 
-- **A written set whose arm payload carries a claim does not resolve to its union** (`Ok Long | Err Checked<StreamError>`,
-  `plain_union_arm`): it stays a legacy provenance set. N9d respells such sites `Result<…>`; whether the set itself should resolve
-  (a claim on a payload is part of the arm's type) is for N9d, before the legacy meaning goes.
 - **A tuple of narrowed one-arm subsets does not unwrap**: `Ok((a, b))` for `a`, `b` narrowed by `is Ok` builds a tuple of
   `Result.Ok A`, `Result.Ok B`; `both`/`map2` bind them with a typed `let` first. Loud (a type error); no owner.
 

@@ -5,7 +5,9 @@
 // returns its *own* type. The delimiter is `try { ... }`, a compiler intrinsic
 // whose value is `Ok T | Thrown M` — an ordinary union, so
 // `is`/`when`/exhaustiveness need no new rules. `M` is the union of the
-// message types the body performs (user decision 2026-09-04).
+// message types the body performs (user decision 2026-09-04). `Throw`'s `M` is a
+// row [throw-row]: its members, covering and the one-`Throw` rule are
+// `named_unions/throw_rows.sv`'s.
 
 import std.throw
 

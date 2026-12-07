@@ -5461,6 +5461,9 @@ struct TryCtx {
     /// of those types (user decision 2026-09-04), which is only known once
     /// the body is checked — so each site's wrap is filled in afterwards.
     sites: Vec<(Span, Ty)>,
+    /// [throw-row] The throws that pass a removed arm's payload straight on (`?: throw(_)`):
+    /// the argument's span and its type, rebuilt into the delimiter's `M` once it is known.
+    straight: Vec<(Span, Ty)>,
     /// [flow-join] The flow state at each site: a throw lands just after the
     /// `try`, so each is a path into what follows it.
     states: Vec<NarrowSnapshot>,
@@ -7335,7 +7338,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                         // here [name-resolve].
                         let inner = self.enter_generics(&f.generics);
                         for p in &f.params {
-                            self.validate_type(&p.ty);
+                            // [throw-row] A parameter typed `...M`, the effect's row: what a member of the row
+                            // carries, or a free-union payload passed straight on.
+                            match &p.ty {
+                                ast::Type::Spread { inner: row, .. } if e.row.as_ref().is_some_and(|r| matches!(&**row, ast::Type::Named { qualifiers, base } if qualifiers.is_empty() && base.args.is_empty() && base.name.name == r.name)) => self.validate_type(row),
+                                other => self.validate_type(other),
+                            }
                         }
                         // [implicit-param] The member's implicits went with
                         // the signature facts (`check_signature_facts`).
@@ -14789,6 +14797,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         // prerequisites are expanded here, the one place a fn's list is
         // lowered (the pipeline record R6).
         let mut written: Vec<Ty> = Vec::new();
+        let mut throw_seen: Option<Ty> = None;
         for e in self.expand_effect_refs(f.effects.as_deref().unwrap_or(&[]), true) {
             if e.origin == EffectOrigin::Written {
                 if written.contains(&e.ty) {
@@ -14796,6 +14805,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                     continue;
                 }
                 written.push(e.ty.clone());
+            }
+            // [throw-row] One `Throw` per effect list, an alias's members and prerequisites
+            // included.
+            if crate::types::is_throw_effect(&e.ty) {
+                if let Some(first) = throw_seen.as_ref().filter(|first| **first != e.ty) {
+                    self.error(e.span, messages::throw_row_two_entries(&throw_row_text(first), &throw_row_text(&e.ty), &throw_merged_text(first, &e.ty)));
+                    continue;
+                }
+                throw_seen = Some(e.ty.clone());
             }
             // [effect-claim] `[Ordered E]` declares the claims this body may
             // lean on: it may call callees asking for them, and a bare `[E]`
@@ -15182,6 +15200,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error_unresolved(r.span, messages::name_resolve_unknown_effect(&name), name);
             return None;
         };
+        // [throw-row] `Throw<>`: a row of no types throws nothing.
+        if effect.row.is_some() && r.args.is_empty() && effect.generics.len() == 1 {
+            self.error(r.span, messages::throw_row_empty(&name));
+            return None;
+        }
         if r.args.len() != effect.generics.len() {
             self.error(
                 r.span,
@@ -15192,8 +15215,43 @@ impl<'p, 'r> Checker<'p, 'r> {
                 ),
             );
         }
+        // [throw-row] [union-row] The row argument of an effect is a set of members, as a
+        // union's is; an empty one throws nothing.
+        if let Some(i) = effect_row_position(effect) {
+            if let Some(arg) = r.args.get(i) {
+                self.validate_effect_row_arg(arg);
+            }
+        }
         let empty = HashMap::new();
         Some(self.lower_base_ref(r, &empty, 0))
+    }
+
+    /// [throw-row] An effect's row argument as written. A set whose member is no struct or
+    /// named union (`Throw<Str | Int>`) asks for a named union instead of a free union.
+    fn validate_effect_row_arg(&mut self, arg: &ast::Type) {
+        if let ast::Type::Union { arms, span } = arg {
+            if !arms.iter().any(|a| self.written_arm_qualified(a) || matches!(a, ast::Type::Spread { .. })) && arms.len() >= 2 {
+                let (mark, refused) = (self.out.errors.len(), self.refusals.len());
+                let mut bad: Option<String> = None;
+                for a in arms {
+                    let lowered = self.lower_type_subst(a, &HashMap::new(), 0);
+                    if lowered.is_unknown() {
+                        continue;
+                    }
+                    if self.free_member_problem(a, &lowered).is_some() {
+                        bad = Some(salvo_syntax::print::type_text(a));
+                        break;
+                    }
+                }
+                self.out.errors.truncate(mark);
+                self.refusals.truncate(refused);
+                if let Some(member) = bad {
+                    self.error(*span, messages::throw_row_no_free_union(&salvo_syntax::print::type_text(arg), &member));
+                    return;
+                }
+            }
+        }
+        self.validate_row_arg(arg);
     }
 
     /// Rejects declared effect dependencies on effect/handler member fns
@@ -23063,6 +23121,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             .collect();
         for e in self.expand_effect_refs(&plain, true) {
             if !out.contains(&e.ty) {
+                // [throw-row] One `Throw` per effect list.
+                if let Some(first) = out.iter().find(|w| crate::types::is_throw_effect(w) && crate::types::is_throw_effect(&e.ty)) {
+                    self.error(e.span, messages::throw_row_two_entries(&throw_row_text(first), &throw_row_text(&e.ty), &throw_merged_text(first, &e.ty)));
+                    continue;
+                }
                 out.push(e.ty);
             }
         }
@@ -23200,7 +23263,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Ty::Named { name: eff, args, .. } = want {
                     if eff == THROW_EFFECT && !visible.iter().any(|c| c.ty == *want) {
                         let message = args.first().cloned().unwrap_or(Ty::Unknown);
-                        self.record_throw(span, message, false);
+                        self.record_throw(span, message, false, None);
                         continue;
                     }
                 }
@@ -23254,13 +23317,14 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// nothing can receive it. Every such site is also an *exit*: the code
     /// between it and its delimiter does not run, so no linear obligation
     /// may be live [linear-obligation].
-    fn record_throw(&mut self, span: Span, message: Ty, performs: bool) {
+    fn record_throw(&mut self, span: Span, message: Ty, performs: bool, straight: Option<(Span, Ty)>) {
         match self.try_stack.last_mut() {
             // Inside a `try`: the delimiter collects the message type; the
             // wrap into its `M` is filled in once the body is checked.
             Some(ctx) => {
                 let _ = ctx.entry_depth;
                 ctx.sites.push((span, message));
+                ctx.straight.extend(straight);
                 let state = self.snapshot_narrows();
                 if let Some(ctx) = self.try_stack.last_mut() {
                     ctx.states.push(state);
@@ -23273,8 +23337,12 @@ impl<'p, 'r> Checker<'p, 'r> {
                     self.error(span, messages::throw_no_receiver(&THROW_EFFECT, &message));
                     return;
                 };
-                // The message must fit the declared one (reported there).
-                let _ = self.throw_message_arm(span, &message, &target);
+                // [throw-row] The message must be covered by the declared row.
+                self.check_throw_covered(span, &message, &target);
+                // [throw-row] A payload passed straight on is rebuilt into the row.
+                if let Some(s) = straight {
+                    self.rebuild_straight(vec![s], &target);
+                }
                 // [ir-analyze] The throw-path linear leak check moved to the IR.
             }
         }
@@ -23285,36 +23353,40 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// The arm of the target message type a site's message wraps into
-    /// [type-union-arm-identity], reporting a message the target cannot carry.
-    fn throw_message_arm(&mut self, span: Span, message: &Ty, target: &Ty) -> Option<usize> {
-        if target.is_unknown() || message.is_unknown() {
-            return None;
-        }
-        if target.is_wrapper_union() {
-            let arms = target.value_arms();
-            match arms.iter().position(|arm| **arm == *message) {
-                Some(i) => {
-                    return Some(ceiling_arm(target, i));
-                }
-                None => {
-                    if !is_subtype(message, target) {
-                        self.error(span, messages::throw_try_message_mismatch(&message, &target));
-                    }
-                    return None;
-                }
+    /// [throw-row] The payloads passed straight on into a delimiter's message type `target`.
+    fn rebuild_straight(&mut self, straight: Vec<(Span, Ty)>, target: &Ty) {
+        for (arg, logical) in straight {
+            let payload = logical.union_view().untag().clone();
+            let steps = self.payload_steps(arg, &payload, target, CoerceSite::Argument);
+            if !steps.is_empty() {
+                let key = self.key(arg);
+                self.out.converts.insert(key, Convert { steps });
             }
         }
-        if !is_subtype(message, target) {
-            self.error(span, messages::throw_try_message_mismatch(&message, &target));
+    }
+
+    /// [throw-row] A throw's message must be covered by the row it lands in: every member of the
+    /// message is a member of the target (or fits it, as a `Str` fits a named union listing
+    /// it). A callee's `[Throw<A>]` is covered by a caller's `[Throw<B>]` when `A`'s members
+    /// are a subset of `B`'s; the message that is not reports the missing member.
+    fn check_throw_covered(&mut self, span: Span, message: &Ty, target: &Ty) {
+        if target.is_unknown() || message.is_unknown() {
+            return;
         }
-        None
+        let want = throw_members(target);
+        for m in throw_members(message) {
+            if !want.iter().any(|w| *w == m || is_subtype(&m, w)) {
+                self.error(span, messages::throw_try_message_mismatch(&m, &target));
+                return;
+            }
+        }
     }
 
     /// `throw(message)` [throw]. Not an ordinary effect-member call: there
     /// is no handler to resolve — the delimiter is `try` — and the result
     /// is the bottom type, so the code after it never runs.
     fn check_throw_call(&mut self, member: &'p FnDecl, args: &[&'p Expr], typed: Option<&[Ty]>, span: Span) -> Ty {
+        let mut straight: Option<(Span, Ty)> = None;
         let message = match args.first() {
             Some(a) => {
                 // Typed already when the call was selected among overloads.
@@ -23325,7 +23397,16 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // The message is moved into the outcome, like the value
                 // passed to `err` [deduce-consume].
                 self.fate_move(a, "throw with", span);
-                ty
+                // [throw-row] `throw(_)` passes the removed arm's payload straight on (Q24): the
+                // payload is the message, a free union's members included.
+                match &ty {
+                    Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ty.is_option() && arms.iter().all(|i| ceiling.info.arms[i].marked) => {
+                        let payload = ty.union_view().untag().clone();
+                        straight = Some((a.span(), ty.clone()));
+                        payload
+                    }
+                    _ => ty,
+                }
             }
             None => {
                 self.error(span, messages::throw_argument_count(&member.name.name));
@@ -23337,7 +23418,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 self.check_expr(extra, None);
             }
         }
-        self.record_throw(span, message, true);
+        self.record_throw(span, message, true, straight);
         Ty::Never
     }
 
@@ -24988,6 +25069,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         self.try_stack.push(TryCtx {
             entry_depth: self.locals.len(),
             sites: Vec::new(),
+            straight: Vec::new(),
             states: Vec::new(),
         });
         let (value_ty, _) = self.check_branch_block(body, Vec::new());
@@ -25007,17 +25089,21 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
         // [throw-try] `M` is the union of the message types performed in the
         // body, deduplicated in first-seen order; a single type stays bare.
+        // [throw-row] A site that throws a row (a callee's `Throw<A | B>`) contributes its members.
         let mut messages: Vec<Ty> = Vec::new();
         for (_, ty) in &ctx.sites {
-            if !messages.contains(ty) {
-                messages.push(ty.clone());
+            for m in throw_members(ty) {
+                if !messages.contains(&m) {
+                    messages.push(m);
+                }
             }
         }
         let message_ty = self.mk_union(messages);
         // Each site's message must fit `M` (a mismatch is reported there).
         for (site_span, site_message) in &ctx.sites {
-            let _ = self.throw_message_arm(*site_span, site_message, &message_ty);
+            self.check_throw_covered(*site_span, site_message, &message_ty);
         }
+        self.rebuild_straight(std::mem::take(&mut ctx.straight), &message_ty);
         // The body's value is the `Ok` arm; a body that always exits
         // (`return`, an unconditional throw) contributes `Ok None`.
         let value_ty = if matches!(value_ty, Ty::Never) {
@@ -29801,7 +29887,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             let slots = self.type_fn_slots(&key);
             if slots.is_empty() {
                 // [union-row] The argument at a union's row position is a set of members.
-                let row_at = meaning.alias.and_then(row_position);
+                let row_at = meaning.alias.and_then(row_position).or_else(|| meaning.effect.and_then(effect_row_position));
                 let mut args: Vec<Ty> = base.args
                     .iter()
                     .enumerate()
@@ -31296,7 +31382,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                     }
                     // [union-row] The argument at a union's row position is a set of members
                     // (`Result<U, ...E>`, `Result<Int, A | B>`); a row anywhere else is no row's.
-                    if self.named(base).alias.and_then(row_position) == Some(i) {
+                    if self.named(base).alias.and_then(row_position).or_else(|| self.named(base).effect.and_then(effect_row_position)) == Some(i) {
                         self.validate_row_arg(a);
                         continue;
                     }
@@ -39613,8 +39699,11 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
         }
         if open_throw {
-            self.try_stack.push(TryCtx { entry_depth: self.locals.len(), sites: Vec::new(), states: Vec::new() });
+            self.try_stack.push(TryCtx { entry_depth: self.locals.len(), sites: Vec::new(), straight: Vec::new(), states: Vec::new() });
         }
+        // [throw-row] A lambda whose effect list is declared throws into its own `Throw`, never
+        // into a `try` around the lambda expression: its body runs where it is called.
+        let saved_tries = (saved_effects.is_some() && !open_throw).then(|| std::mem::take(&mut self.try_stack));
         self.effect_uses.push(Vec::new());
         // A lambda body is a loop barrier: `break`/`continue` inside it
         // never bind a loop enclosing the lambda expression.
@@ -39680,6 +39769,9 @@ impl<'p, 'r> Checker<'p, 'r> {
         // moved to the IR analysis.
         self.locals.pop();
         let mut used = self.effect_uses.pop().unwrap_or_default();
+        if let Some(tries) = saved_tries {
+            self.try_stack = tries;
+        }
         let mut thrown: Option<Ty> = None;
         // [effect-var] The open list's named effects are the value's,
         // performed or not: the caller passes them.
@@ -39689,18 +39781,22 @@ impl<'p, 'r> Checker<'p, 'r> {
             used = all;
         }
         if open_throw {
-            let ctx = self.try_stack.pop().expect("lambda throw ctx pushed above");
+            let mut ctx = self.try_stack.pop().expect("lambda throw ctx pushed above");
             let mut messages: Vec<Ty> = Vec::new();
             for (_, ty) in &ctx.sites {
-                if !messages.contains(ty) {
-                    messages.push(ty.clone());
+                for m in throw_members(ty) {
+                    if !messages.contains(&m) {
+                        messages.push(m);
+                    }
                 }
             }
             if !messages.is_empty() {
-                let message_ty = self.mk_union(messages);
+                // [throw-row] The inferred row of a value that throws several types is their free union.
+                let message_ty = if messages.len() > 1 && !messages.iter().any(|m| self.free_member_ty_problem(m)) { Ty::free_of(messages) } else { self.mk_union(messages) };
                 for (site_span, site_message) in &ctx.sites {
-                    let _ = self.throw_message_arm(*site_span, site_message, &message_ty);
+                    self.check_throw_covered(*site_span, site_message, &message_ty);
                 }
+                self.rebuild_straight(std::mem::take(&mut ctx.straight), &message_ty);
                 thrown = Some(Ty::named_plain(THROW_EFFECT.to_string(), vec![message_ty]));
             }
         }
@@ -53218,7 +53314,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             if let Ty::Named { name: eff, args, .. } = &want {
                 if eff == THROW_EFFECT {
                     let message = args.first().cloned().unwrap_or(Ty::Unknown);
-                    self.record_throw(span, message, false);
+                    self.record_throw(span, message, false, None);
                     continue;
                 }
             }
@@ -56489,6 +56585,43 @@ fn bare_row_refs(ty: &ast::Type, row: &str, out: &mut Vec<Span>) {
 /// [union-row] The position of a declaration's row parameter among its type
 /// arguments (the last), when it has one.
 pub fn row_position(decl: &ast::TypeDecl) -> Option<usize> {
+    let row = decl.row.as_ref()?;
+    decl.generics.iter().position(|g| g.name == row.name)
+}
+
+/// [throw-row] The members a thrown type stands for: a free union's, or the type itself.
+pub fn throw_members(t: &Ty) -> Vec<Ty> {
+    match t.strip_quals() {
+        Ty::Free { members, .. } => members.clone(),
+        _ => vec![t.clone()],
+    }
+}
+
+/// [throw-row] The message type of a `Throw<…>` entry, as written in a list.
+fn throw_row_text(t: &Ty) -> String {
+    match t.strip_quals() {
+        Ty::Named { args, .. } => args.first().map(|a| a.to_string()).unwrap_or_default(),
+        _ => t.to_string(),
+    }
+}
+
+/// [throw-row] The merged row of two `Throw` entries: their members, each once.
+fn throw_merged_text(a: &Ty, b: &Ty) -> String {
+    let mut members: Vec<Ty> = Vec::new();
+    for entry in [a, b] {
+        if let Ty::Named { args, .. } = entry.strip_quals() {
+            for m in args.first().map(throw_members).unwrap_or_default() {
+                if !members.contains(&m) {
+                    members.push(m);
+                }
+            }
+        }
+    }
+    members.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(" | ")
+}
+
+/// [throw-row] The position of an effect's row parameter among its type arguments.
+pub fn effect_row_position(decl: &ast::EffectDecl) -> Option<usize> {
     let row = decl.row.as_ref()?;
     decl.generics.iter().position(|g| g.name == row.name)
 }

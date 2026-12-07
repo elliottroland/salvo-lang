@@ -253,7 +253,7 @@ fn zero(b: Box<>) [] -> Int => b {
 // A function that throws nothing declares no `Throw`.
 import std.throw.Throw
 
-//~ error[name-resolve:effect-type-arg-count]
+//~ error[throw-row:empty]
 fn quiet() [Throw<>] -> Int {
     return 1
 }

@@ -77,12 +77,14 @@ fn flat_by_a_plain_binding() [] -> Int {
 }
 
 //--- e_throw_a_union_try_and_thrown
-// (e) `Throw<Str | Int>` is a union message type, `try` yields `Ok T | Thrown
-// M` over the union of the performed messages, and a written `Thrown` arm is
-// a provenance qualifier on the message.
+// (e) `Throw<Failure>` over a named union carries its arms, `try` yields `Ok T |
+// Thrown M` over the performed messages, and a written `Thrown` arm is a
+// provenance qualifier on the message.
 import std.throw
 
-fn fails(n: Int) [Throw<Str | Int>] -> Int {
+type Failure = Str | Int
+
+fn fails(n: Int) [Throw<Failure>] -> Int {
     if n > 1 {
         throw(n)
     }
@@ -91,12 +93,10 @@ fn fails(n: Int) [Throw<Str | Int>] -> Int {
 
 fn outcome() [] -> Int {
     let _o = try { fails(2) }
-    //~ type[Ok Int | Thrown (Str | Int)]
+    //~ type[Ok Int | Thrown Failure]
     type?(_o)
     return 0
 }
-
-type StrOrInt = Str | Int
 
 //--- f_literal_unions_with_other
 // (f) `"A" | "B" | Other Str` is one `Str` arm at run time; a literal it does
