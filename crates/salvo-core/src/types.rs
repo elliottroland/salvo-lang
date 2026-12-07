@@ -3840,6 +3840,14 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
     if b.is_one_arm_subset() && !a.is_set() && b.union_view().untag() == a {
         return Some(Less);
     }
+    // [union-rank-option] A named union outranks the `Option` of one of its arms: for a `Json`
+    // argument, `eq(Pair, Pair)` beats `eq(Json?, Json?)`, which is reached by lifting.
+    if arm_beats_option(a, b) {
+        return Some(Greater);
+    }
+    if arm_beats_option(b, a) {
+        return Some(Less);
+    }
     // [proj-type-var] A rooted variable (`It(?i)`) ranks as its variable.
     let var = |t: &Ty| matches!(t, Ty::Var(_) | Ty::RootedVar { .. });
     match (a.union_view(), b.union_view()) {
@@ -3921,6 +3929,16 @@ pub fn spec_cmp(a: &Ty, b: &Ty) -> Option<std::cmp::Ordering> {
         ),
         _ => None,
     }
+}
+
+/// [union-rank-option] Whether `set` is a named union (not an `Option`) and `opt` an `Option` of
+/// one of its arms.
+fn arm_beats_option(set: &Ty, opt: &Ty) -> bool {
+    if !matches!(set, Ty::Subset { .. }) || set.is_option() {
+        return false;
+    }
+    let Some(payload) = opt.option_payload() else { return false };
+    set.arms().iter().any(|arm| arm == payload)
 }
 
 /// The qualifier names of a type, sorted (`Ty::Qualified` keeps them

@@ -150,9 +150,10 @@ fn h(x: Int) -> Int {        // warns: every path calls `h` before it can return
   send (`tick@self(n)` is a message for later), and an `iter fn` calling
   itself, which only builds an iterator.
 
-A stamp whose arm has no function of its own reaches itself the same way;
-[Compile-time functions](Compile-Time-Functions.md#by-stamping) shows the
-warning there.
+A template that calls itself with `name@[site canbe self]` reaches the stamp
+the same way, and gets the same warning; a plain `name@[site]` call never
+reaches the function being stamped
+([Compile-time functions](Compile-Time-Functions.md#by-stamping)).
 
 ## Dot calls
 
@@ -362,6 +363,9 @@ anyway.
   beats `List<T>`. Which *kind* of qualifier never matters: ranking `Mut`
   against `NonEmpty` would ask you to know more than what is in front of
   you;
+- a **named union** beats the optional of one of its arms: with `type Pair
+  = Json | Str`, `eq(Pair, Pair)` beats `eq(Json?, Json?)` for a `Json`,
+  which the optional takes only by lifting it;
 - a **fixed** parameter list beats a variadic one, so `List()` picks a
   no-argument overload over `List(...elems)`.
 

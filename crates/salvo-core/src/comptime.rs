@@ -3009,13 +3009,25 @@ impl<'a> World<'a> {
     /// A type's text with aliases expanded one level and qualifiers erased
     /// [qual-erasure], for the compile-time `is <Type>` test.
     fn normalized(&self, ty: &Type) -> String {
+        self.normalized_in(ty, &mut Vec::new())
+    }
+
+    /// `seen` holds the aliases being read, so a union that names itself
+    /// (`type Expr = Num Int | Add List<Expr>`) reads as its name inside
+    /// itself instead of for ever.
+    fn normalized_in(&self, ty: &Type, seen: &mut Vec<String>) -> String {
         match ty {
             Type::Literal { value, .. } | Type::QualifiedLiteral { value, .. } => value.to_string(),
             Type::Named { base, .. } => {
                 if let Some(t) = self.type_named(base.name.name.as_str(), base.name.span) {
                     if let Some(alias) = &t.alias {
                         if base.args.is_empty() && !t.intrinsic {
-                            return self.normalized(alias);
+                            if !seen.contains(&base.name.name) {
+                                seen.push(base.name.name.clone());
+                                let out = self.normalized_in(alias, seen);
+                                seen.pop();
+                                return out;
+                            }
                         }
                     }
                 }
@@ -3023,26 +3035,26 @@ impl<'a> World<'a> {
                 stripped.span = Span::new(0, 0);
                 let mut out = stripped.name.name.clone();
                 if !stripped.args.is_empty() {
-                    let args: Vec<String> = stripped.args.iter().map(|a| self.normalized(a)).collect();
+                    let args: Vec<String> = stripped.args.iter().map(|a| self.normalized_in(a, seen)).collect();
                     out.push('<');
                     out.push_str(&args.join(", "));
                     out.push('>');
                 }
                 out
             }
-            Type::QualifiedGroup { base, .. } => self.normalized(base),
+            Type::QualifiedGroup { base, .. } => self.normalized_in(base, seen),
             Type::Union { arms, .. } => {
-                let arms: Vec<String> = arms.iter().map(|a| self.normalized(a)).collect();
+                let arms: Vec<String> = arms.iter().map(|a| self.normalized_in(a, seen)).collect();
                 arms.join(" | ")
             }
-            Type::Nullable { inner, .. } => format!("{} | None", self.normalized(inner)),
-            Type::Spread { inner, .. } => format!("...{}", self.normalized(inner)),
-            Type::Marked { inner, .. } => format!("?{}", self.normalized(inner)),
+            Type::Nullable { inner, .. } => format!("{} | None", self.normalized_in(inner, seen)),
+            Type::Spread { inner, .. } => format!("...{}", self.normalized_in(inner, seen)),
+            Type::Marked { inner, .. } => format!("?{}", self.normalized_in(inner, seen)),
             Type::Tuple { elems, .. } => {
-                let elems: Vec<String> = elems.iter().map(|e| self.normalized(e)).collect();
+                let elems: Vec<String> = elems.iter().map(|e| self.normalized_in(e, seen)).collect();
                 format!("({})", elems.join(", "))
             }
-            Type::Array { elem, .. } => format!("Array<{}>", self.normalized(elem)),
+            Type::Array { elem, .. } => format!("Array<{}>", self.normalized_in(elem, seen)),
             Type::Fn { .. } => ty.to_string(),
         }
     }
@@ -3644,7 +3656,7 @@ fn template_names(f: &FnDecl, names: &FileNames, bound: bool) -> (Vec<Diagnostic
                 }
                 Expr::Ident(id) if self.bound => self.written(id),
                 Expr::Scoped { name, module, .. } if !self.bound => {
-                    if module.len() == 1 && module[0].name == salvo_syntax::parser::SITE_SELECTOR {
+                    if module.len() == 1 && salvo_syntax::parser::is_site_selector(&module[0].name) {
                         self.out.push(Diagnostic::error(messages::comptime_hygiene_site_in_place(&name.name), module[0].span));
                     }
                 }

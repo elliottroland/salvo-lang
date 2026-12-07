@@ -5293,6 +5293,10 @@ struct Checker<'p, 'r> {
     /// this file's: a template's own name, resolved in the template's file
     /// ([`Self::written_scope`]). Taken by the resolution it is for.
     written_fns: Option<&'r ModuleScope<'p>>,
+    /// [comptime-site-self] The next call's candidates leave out the fn being stamped.
+    site_excludes_stamp: bool,
+    /// [comptime-site-self] The call being resolved left the fn being stamped out.
+    stamp_left_out: bool,
     /// [op-equality] [op-order] The comparison operator whose call is being
     /// resolved: what its diagnostics are worded for, so an error at `a == b`
     /// names the operator (`no `eq` for `==` on `Foo``), and what keeps the
@@ -5815,6 +5819,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             own_implicits: Vec::new(),
             pending_arg_tys: None,
             written_fns: None,
+            site_excludes_stamp: false,
+            stamp_left_out: false,
             operator_site: None,
             for_site: None,
             nav_site: None,
@@ -36804,7 +36810,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
                 // [comptime-hygiene] `name@[site]` is the site's `name`, as
                 // the bare name written there reads.
-                if matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELECTOR) {
+                if matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name)) {
                     if self.site_hidden.contains(&name.name) {
                         return self.fn_value_by_name(&name.name, name.span, None, expected);
                     }
@@ -48001,7 +48007,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             // as a bare call written there would reach it — the stamped
             // fn's own locals and implicits first (a generic target's
             // `?Ordered<T>` is how a field of type `T` is compared).
-            let at_site = matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELECTOR);
+            let at_site = matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name));
+            let canbe_self = matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELF_SELECTOR);
             // …but not the stamped fn's declared parameters, whose names are
             // the user's, not the template's (P23 item 6).
             if at_site && !self.site_hidden.contains(&name.name) {
@@ -48022,6 +48029,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 return Ty::Unknown;
             }
             if at_site {
+                // [comptime-site-self] `name@[site](…)` never reaches the fn being stamped.
+                self.site_excludes_stamp = !canbe_self && self.own_stamp.is_some();
                 return self.resolve_named_call(&name.name, name.span, type_args, &all_args, named, expected, None, span);
             }
             // [fn-overload-at] What the bare name would reach without the
@@ -50418,6 +50427,23 @@ impl<'p, 'r> Checker<'p, 'r> {
                     // B3.6: it was typed with no expected type and refused).
                     self.check_expr(a, exp.as_ref())
                 }
+                // [union-tag-apply] A tag application takes the parameter's type as its expected
+                // type when every candidate still in the running agrees on it (`take(Err "x")`
+                // into a `Result<Int, Str>`): a generic union's other arguments come from there.
+                Expr::Tag { .. } => {
+                    let at: Vec<Ty> = pool
+                        .iter()
+                        .filter_map(|c| c.rank.patterns.get(i).map(|p| substitute_vars(p, &c.subst, &c.generics)))
+                        .collect();
+                    let agreed = at.first().filter(|t| {
+                        at.len() == pool.len() && at.iter().all(|u| u == *t) && !ty_mentions_unknown(t) && !crate::types::mentions_var(t)
+                    });
+                    // One mistake, one diagnostic: a payload the parameter's union refuses is
+                    // reported there, and the call does not report it again [type-unknown-lenient].
+                    let before = self.out.errors.len();
+                    let t = self.check_expr(a, agreed);
+                    if agreed.is_some() && self.out.errors.len() > before { Ty::Unknown } else { t }
+                }
                 // [type-lit-adopt] A numeric literal adopts the numeric type its
                 // *parameter* expects — the rule's own `f(1)` into a `Long`
                 // parameter, which until 2026-09-18 only worked for annotated
@@ -51006,10 +51032,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                             > at
                     })
                 });
+            let self_hint;
             let hint = if spread_first {
                 ": a `...spread` can only supply a variadic tail, never a \
                  required parameter — its length is not known here, so pass the \
                  leading arguments individually"
+            } else if self.stamp_left_out {
+                // [comptime-site-self] The stamp was the one candidate left out.
+                self_hint = messages::comptime_site_self_hint(name);
+                self_hint.as_str()
             } else {
                 ""
             };
@@ -51076,6 +51107,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         let stand_in = std::mem::take(&mut self.for_stand_in);
         // [comptime-hygiene] A template's own name: its file's fns.
         let written = self.written_fns.take();
+        let exclude_stamp = std::mem::take(&mut self.site_excludes_stamp);
         // 1. The candidates [fn-overload] [effect-member-overload]: the
         // visible fns of the name and the members of the available effects
         // declaring it, as **one set** ranked by one rule (R10 P4, the pipeline record
@@ -51161,8 +51193,17 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [fn-rename] The overloads that still answer to this name — a
         // renamed one answers only to its new name — and, when the name *is*
         // a rename, exactly the overload it points at.
-        let fn_entries: Vec<crate::resolve::FnEntry<'p>> =
+        let mut fn_entries: Vec<crate::resolve::FnEntry<'p>> =
             if effect_sel.is_some() { Vec::new() } else { self.overloads_in(written, name) };
+        // [comptime-site-self] `name@[site](…)` leaves out the fn being stamped, for this call's
+        // own candidates only: what the picked fn's implicit fills reach is resolved apart.
+        let mut left_out = false;
+        if exclude_stamp {
+            let own = self.own_fn;
+            let before = fn_entries.len();
+            fn_entries.retain(|e| Some(e.key) != own);
+            left_out = fn_entries.len() != before;
+        }
         let candidates: Vec<CallCand<'p>> = fn_entries.into_iter().map(CallCand::Fn).chain(member_cands).collect();
         if self.renamed(name).is_some() {
             if at.is_some() {
@@ -51217,9 +51258,10 @@ impl<'p, 'r> Checker<'p, 'r> {
             return Ty::Unknown;
         }
 
-        let Some((best, arg_tys)) =
-            self.select_among(name, &candidates, type_args, args, named, expected, at, pre_typed, span)
-        else {
+        let saved_left_out = std::mem::replace(&mut self.stamp_left_out, left_out);
+        let selected = self.select_among(name, &candidates, type_args, args, named, expected, at, pre_typed, span);
+        self.stamp_left_out = saved_left_out;
+        let Some((best, arg_tys)) = selected else {
             return Ty::Unknown;
         };
         let best = &best;

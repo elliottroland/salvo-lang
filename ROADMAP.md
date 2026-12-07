@@ -502,15 +502,23 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
-### 0cq — Left by N8c, derived functions on unions (2026-12-15)
+### 0db — Left by N8d, ranking and the stamp selector (2026-12-17)
 
-Derived `eq`/`hash`/`cmp`/`to_str` on a union with tags are built (N8c, [union-derive]). Left:
-- **`Pair` of `check/unique_shape/union_homes.sv` cannot be `by eq@auto` yet** (a language question for the user, asked by N8c): the
-  arm `Json` of `Pair = Json | Str` has no `eq` of its own, so the stamp's call on it is ambiguous between `eq(Json?, Json?)` (a lifted
-  optional) and `eq(Pair, Pair)` (the stamp itself), `fn-overload-ambiguous:call` (pinned in `named_unions/derived.sv`). Two ways out,
-  both rule changes: rank a subset (`Json` as an arm of `Pair`) against a lifted optional, or drop the function being stamped from the
-  candidates of its arm calls (the user decided on 2026-12-02 that a stamp reaching itself gets **no** resolution rule, only the
-  `fn-recursion-same` warning). The file keeps the hand-written `eq` until one is chosen.
+- **Which `eq` a `Result.Ok Str` takes** (a language question for the user, asked by N8d): `eq(back, back)` for a `back` narrowed by
+  `if back is Ok` fits `eq(Result<T, E>, Result<T, E>)` and `eq(Str, Str)`, and no rule ranks a union against the payload of one of
+  its arms, so the call is `fn-overload-ambiguous:call`, and so is `expect_eq(back, "x")`'s `?eq` at `Result.Ok Str`. The
+  twenty-third batch's rule ranks a union above an optional *lift*, not above an unwrap; N6c ranks the arm itself (`Result.Ok T`)
+  above its payload. Options: the payload's function wins (the value is the payload at run time), or the union's (as (b) does
+  for an optional). Pinned in `check/named_unions/rank_union_over_option.sv#a_narrowed_ok_between_the_union_and_its_payload`; a
+  typed `let text: Str = back` picks one today.
+- **An unknown argument at a parameter with a dependent claim is reported again by the call**: `written_union(a, b, nope)` for
+  `x: ByA Idx(a.str) Int | ByB Idx(b.str) Int` gives the unknown name and `call-resolve:no-overload` for `written_union(…, ?)`
+  ([type-unknown-lenient] holds elsewhere). Since N8d a tag argument the parameter's type refuses (`ByA 3` there) reaches the call
+  as such an unknown argument, so `check/flow/joins.sv` annotates both errors. Loud; no owner.
+- **`name@[site]` as a function value** (not called): the twenty-third batch's exclusion of the stamp is built for calls
+  (`name@[site](…)`); a template passing `eq@[site]` as a value still reaches the stamp where it fits. Whether the value form should
+  leave it out too, with `canbe self` the same way, is the user's call (N8d left it as it was).
+
 ### 0da — Left by N9a, std's `Result` as a named union (2026-12-16)
 
 - **Per-instance stamping of a union with a row** (std's `Result`): a clause on a union with a row is `union-derive:row-clause`, and
@@ -518,8 +526,6 @@ Derived `eq`/`hash`/`cmp`/`to_str` on a union with tags are built (N8c, [union-d
   `Result<Int, A | B>` *has* an `eq`, stamped per instance: that needs the checker to stamp at the instance a call needs (the comptime
   expansion runs before resolution, so it cannot know the instances). Until then `result.sv`'s `eq`, `hash`, `cmp` and `to_str` are
   hand-written over `Ok T | Err E`. Owner unassigned (before std's `Result` takes `by auto`).
-- **A tag application at a call argument gets no expected type**: `take(Err "x")` for `fn take(r: Result<Int, Str>)` is
-  `union-tag-apply:no-expected` (a `let`, a return, a field and a `when`/`if` branch give it one since N9a). Loud; owner unassigned.
 - **`r?.f` on a `Result`** needs a written type for the link's result (a language question asked of the user; built as is).
 - **The `is` head's `Ok`/`Err` reading is one flag for the whole head** (`Checker::provenance_tags`, set by `parse_check` when the
   subject reads `Result`'s tags): an `Ok`/`Err` nested in the head's type arguments reads as a tag too. `over` sets it per position

@@ -180,6 +180,15 @@ pub const SELF_SELECTOR: &str = "self";
 /// [comptime-hygiene] The one segment of the module path `name@[site]`
 /// parses to: no module can be named it, so it never meets a real one.
 pub const SITE_SELECTOR: &str = "[site]";
+/// [comptime-site-self] The one segment of `name@[site canbe self]`: the
+/// stamping site's `name`, the function being stamped among its candidates.
+pub const SITE_SELF_SELECTOR: &str = "[site canbe self]";
+
+/// [comptime-hygiene] Whether a module segment is a `@[site]` selector, with
+/// or without `canbe self`.
+pub fn is_site_selector(name: &str) -> bool {
+    name == SITE_SELECTOR || name == SITE_SELF_SELECTOR
+}
 /// [handler-init] The contextual name of a handler's `init { … }` block.
 pub const INIT_BLOCK: &str = "init";
 
@@ -8197,12 +8206,23 @@ impl<'s> Parser<'s> {
                     let first = if self.at(&TokenKind::LBracket) {
                         let open = self.bump().span;
                         let word = self.ident()?;
+                        // [comptime-site-self] `canbe self` lets the call reach the stamp.
+                        let mut canbe_self = false;
+                        if self.at(&TokenKind::KwCanbe) {
+                            self.bump();
+                            let me = self.ident()?;
+                            if me.name != SELF_SELECTOR {
+                                self.error(messages::comptime_hygiene_site_canbe(&me.name), me.span);
+                            }
+                            canbe_self = true;
+                        }
                         let close = self.expect(&TokenKind::RBracket)?.span;
                         if word.name != "site" {
                             self.error(messages::comptime_hygiene_unknown_place(&word.name), word.span);
                         }
                         self.require_compfn(open, "a `name@[site]` selector");
-                        Ident { name: SITE_SELECTOR.to_string(), span: open.to(close) }
+                        let name = if canbe_self { SITE_SELF_SELECTOR } else { SITE_SELECTOR };
+                        Ident { name: name.to_string(), span: open.to(close) }
                     } else {
                         self.ident()?
                     };

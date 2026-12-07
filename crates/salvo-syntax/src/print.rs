@@ -42,7 +42,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use crate::ast::*;
-use crate::parser::{EFF_TYPE_NAME, SITE_SELECTOR};
+use crate::parser::{is_site_selector, EFF_TYPE_NAME, SITE_SELECTOR};
 use crate::span::Span;
 use crate::trivia::{Trivia, TriviaComment};
 
@@ -3550,10 +3550,10 @@ impl<'n> Printer<'n> {
                 // bare name means just that. In the template, as written, it
                 // is written.
                 match module.as_slice() {
-                    [m] if m.name == SITE_SELECTOR => {
+                    [m] if is_site_selector(&m.name) => {
                         if e.span().is_written() {
                             self.push("@");
-                            self.ident_as(m, "[site]");
+                            self.ident_as(m, if m.name == SITE_SELECTOR { "[site]" } else { "[site canbe self]" });
                         }
                     }
                     _ => {

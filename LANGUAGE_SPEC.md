@@ -636,7 +636,11 @@ Conventions:
     is `union-tag-apply:no-expected`, asking for the type; a union whose
     arguments the arm's payload fixes (`type Verdict<T> = Good T | Bad T`) or
     that has none needs no expected type. The payload is checked against the arm's declared payload type
-    where the union has no parameters.
+    where the union has no parameters. **At a call argument** the expected
+    type is the parameter's when every candidate still in the running takes
+    the same concrete type there (N8d): `take(Err "x")` into `fn take(r:
+    Result<Int, Str>)`; candidates that disagree give none (`union-tag-apply:no-expected`).
+    Tests: `check/named_unions/rank_union_over_option.sv`.
   * **Transitional**: the tags of an arm that is no tag of its own (the arm of a
     provenance qualifier such as `Ok`, an auto-tagged arm such as `Number.Int`), and
     every tag of a union with a row or a recursive payload, wait for
@@ -6876,8 +6880,11 @@ Conventions:
     seen.
   * In a stamp the warning lands where its diagnostics do [node-origin],
     on the arm or field the copy is for, and says that arm has no function
-    of its own: a union's `Eq<self> by auto` over an arm with no `eq`.
-    std is not exempt.
+    of its own. A template's `name@[site]` no longer reaches the stamp
+    [comptime-site-self], so in a stamp the warning comes from a
+    `name@[site canbe self]` call or a plain recursive call; a union's
+    `Eq<self> by auto` over an arm with no `eq` is now
+    `call-resolve:no-overload`. std is not exempt.
   * Once per written call: copies of it (a dispatch's, a loop walked
     twice) report it once.
   * The call is recorded (`Checked::self_calls`), with every other call
@@ -6993,6 +7000,15 @@ Conventions:
   4. with the slots otherwise equal, a **fixed** parameter list beats a
      variadic one, which is what lets `List()` pick a no-argument overload
      over `List(...elems)`.
+  * [union-rank-option] **A named union outranks the `Option` of one of its
+    arms** (the user, NAMED_UNIONS.md twenty-third batch, option (b)): a
+    parameter `Pair` (`type Pair = Json | Str`) is more specific than `Json?`,
+    so for a `Json` argument `eq(Pair, Pair)` beats `eq(Json?, Json?)`, which
+    reaches it by lifting into the optional; in a stamp or not. Only where
+    the optional's payload is an arm of the union itself (`Num`, an arm of
+    `Json`, does not make `Num | Str` outrank `Json?`), and never a union
+    against an `Option` (`types::arm_beats_option`, checked before the sets
+    compare). Tests: `check/named_unions/rank_union_over_option.sv`.
   * A candidate wins only by being at least as specific in *every* slot and
     strictly more specific in one. A sum of per-slot scores was the previous
     rule and is deliberately gone: it let one argument's gain pay for
@@ -10349,7 +10365,7 @@ Conventions:
   * Several qualifiers on one arm call the fn named for the run
     (`A_B(value)`), which exists only where someone declared it.
 * [union-derive] **The `std.core.auto` functions of a named union with tags** (N8c; NAMED_UNIONS.md
-  4.9, 6.2; ROADMAP 0cq). `eq`, `hash`, `cmp` and `to_str` stamp for every named union,
+  4.9, 6.2; the arm call's selector N8d). `eq`, `hash`, `cmp` and `to_str` stamp for every named union,
   tags included (`type Shape = Circle Int | Square Int | Gone : Eq<self> by auto`): two
   values are equal when they hold the same arm, told apart by the tag (`Circle 1` is not
   `Square 1`), and their payloads are equal by the arm's own function; `cmp` orders by the
@@ -10358,10 +10374,10 @@ Conventions:
   name. In the stamp, a tagged arm's `arm.type` is its payload's (`None` for a unit tag), the
   subject is re-typed to the payload in the arm's copy (`UnwrapSubject`; a named-union arm
   too, `own_function_payload`), and the arm's `is` check is its tag (`arm_check`). The call
-  on an arm's value is resolved as any call: the union's own function being stamped also
-  takes the arm, so an arm whose only other function is a lifted optional's (`Json` in
-  `Pair = Json | Str` beside `eq(Json?, Json?)`) is `fn-overload-ambiguous:call` (ROADMAP
-  0cq). A tag's
+  on an arm's value is `eq@[site](a, b)`, which leaves the stamp out [comptime-site-self]:
+  an arm whose only other function is a lifted optional's (`Json` in `Pair = Json | Str`
+  beside `eq(Json?, Json?)`) takes that one, and an arm with none is
+  `call-resolve:no-overload`. A tag's
   references are read where they are written (`tag_of_ref`), so a stamp in std's text finds
   a user's tags. **A union with a row** holds members only an instance knows: a clause on
   its declaration is `union-derive:row-clause`, and its functions are written at an
@@ -10973,7 +10989,35 @@ Conventions:
     expanded-in-place comptime fn, which is stamped nowhere and has ordinary
     names (`comptime-hygiene:site-in-place`). It is parsed as a module path
     of one segment, `[site]` (`parser::SITE_SELECTOR`), which no module can
-    be named.
+    be named. `name@[site canbe self]` is the segment `[site canbe self]`
+    (`parser::SITE_SELF_SELECTOR`) [comptime-site-self]; `canbe` there names
+    only `self` (`comptime-hygiene:site-canbe`).
+* [comptime-site-self] **`name@[site](…)` never resolves to the function being
+  stamped** (the user, NAMED_UNIONS.md twenty-third batch): the stamp is left
+  out of that call's own candidates, so a union's `eq@[site](a, b)` at an arm
+  with no `eq` of its own takes the next function that fits (`Json?`'s for
+  `Pair`'s arm `Json`) or none, `call-resolve:no-overload` with a hint naming
+  the selector. **`name@[site canbe self](…)` puts it back**: `self` inside the
+  selector names the stamp, for a template that means to call itself, and a
+  call that then reaches it with the same values warns [fn-recursion-same].
+  * **The call's own candidates only**: implicit fills reached through the
+    function the call picks are resolved apart, as any implicit is, so a
+    recursive type's derived function still recurses through its containers
+    (`struct Tree { kids: List<Tree> }`'s `eq@[site](a.kids, b.kids)` picks the
+    `List` `eq`, whose `?eq` at `Tree` is the stamp). A direct self-typed
+    argument needs `canbe self`.
+  * **Calls only**: `name@[site]` written as a function value (passed, not
+    called) is resolved as before and may name the stamp; whether the value
+    form should leave it out too is open (ROADMAP 0db).
+  * A user tool, not a rule for `auto`: std's templates use it because their
+    arm calls mean the arm's function. It applies to a stamp (`Stamp` on the
+    fn being checked); an expanded-in-place comptime fn has no `@[site]`.
+  * Built in `Checker::resolve_named_call` (`site_excludes_stamp`, set by the
+    `@[site]` call path; the candidate whose key is `own_fn` is dropped) and
+    `stamp_left_out`, which adds the hint to `call-resolve:no-overload`.
+    Tests: `check/comptime/not_this_stamp.sv`, `check/functions/recursion.sv`
+    (`stamps`), `check/named_unions/derived.sv`,
+    `run/named_unions/derived_eq_not_this_stamp.sv`.
   * Built as resolution reading each name of a template's text where the
     rule says (`names::template_text` tells the template's text from what
     the stamp made, by expansion [node-origin]; the name table records the

@@ -154,24 +154,23 @@ What a stamp at a union sees ([Unions](Unions.md#stamping-at-a-union)):
   where the function is declared, and a type parameter has none.
 - **Only your arms.** `by auto` on a union with an arm declared in another
   file is refused, as an operator over it would be.
-- **A warning when a stamp reaches itself**: an arm with no function of its
-  own makes the template's call at that arm reach the stamp itself, with the
-  same values, so the call would never end. Resolution is unchanged, so the
-  program still compiles: the compiler warns at the arm, where the stamp's
-  errors land (``in `eq` from `auto` for …: this call reaches `eq` itself
-  with the same values, so if it is reached it never ends; `A` has no `eq` of
-  its own``). Give the arm its function, or stamp it too:
+- **An arm with no function of its own is an error**: the template's call at
+  each arm is `eq@[site](a, b)`, and a `@[site]` call never resolves to the
+  function being stamped, so an arm with no `eq` takes the next `eq` that
+  fits it or none (``in `eq` from `auto` for …: no matching overload for
+  `eq(U.A, U.A)`: `eq@[site]` never calls the function being stamped, …``).
+  Give the arm its function, or stamp it too:
 
   ```salvo
   struct A { v: Int }
   struct B : Eq<self> by auto { w: Int }
-  type U = A | B : Eq<self> by auto     // warns at `A`, which has no `eq`
+  type U = A | B : Eq<self> by auto     // an error at `A`, which has no `eq`
   ```
 
   A recursive struct (`struct Tree : Eq<self> by auto { kids: List<Tree> }`)
-  calls itself on its field's elements, which are other values, and is not
-  warned about. The same warnings cover written functions
-  ([Functions](Functions.md#calls-that-never-end)).
+  still compares its children: `eq@[site](a.kids, b.kids)` picks `List`'s
+  `eq`, and that one's `eq` for the elements, found as any implicit is, is
+  the stamp.
 
 **One function at a time.** `by` also works on one function, keeping its full
 signature, which is how a type mixes stamped and hand-written members. Here
@@ -277,7 +276,14 @@ template says which place it means:
 - **`name@[site]`**: the one the code it is stamped into sees, as a bare
   `name` written there would reach it, the stamped fn's own implicits
   included and its declared parameters not: `cmp@[site](a.[field],
-  b.[field])`.
+  b.[field])`. It **never resolves to the function being stamped**; a
+  template that means to call itself writes **`name@[site canbe self]`**
+  (`self` names the stamp), and a call that then hands the stamp its own
+  values gets the warning any such call gets
+  ([Functions](Functions.md#calls-that-never-end)). Only the call's own
+  candidates leave the stamp out: what the function it picks fills its
+  implicits with is found as usual, so a recursive type still recurses
+  through its containers.
 - **A bare `name` the template's file cannot see** is the site's: there is
   nothing else it could mean.
 

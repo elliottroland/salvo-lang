@@ -124,6 +124,16 @@ pub fn proj_write_own_state_hint(name: &dyn std::fmt::Display, q: &dyn std::fmt:
     format!("`{name}` lost `{q}` at {what}: a change to a value drops its state qualifiers; {again}")
 }
 
+/// [comptime-site-self] The hint of a `name@[site]` call that no overload fits once the
+/// function being stamped is left out.
+pub fn comptime_site_self_hint(name: &str) -> String {
+    format!(
+        ": `{name}@[site]` never calls the function being stamped, and no other `{name}` takes \
+         these arguments; give the type its own `{name}`, or write `{name}@[site canbe self]` if \
+         the call is meant to reach the stamp"
+    )
+}
+
 /// [union-refusal] What a refused operator, field read, `?.`/`?>` link or
 /// computed call adds when an operand is a union: none of them is applied to
 /// a union's arms one by one, so the union is narrowed first. A link cannot
@@ -448,6 +458,11 @@ messages! {
     comptime_hygiene_unknown_place = "comptime-hygiene:unknown-place" (word: &str) => format!(
         "`@[{word}]` names no place: the one comptime place is `@[site]`, the code a template is \
          stamped into"
+    );
+    /// [comptime-hygiene] `name@[site canbe …]` naming something other than `self`.
+    comptime_hygiene_site_canbe = "comptime-hygiene:site-canbe" (word: &str) => format!(
+        "`@[site canbe {word}]` is not a selector: the one thing `canbe` can name there is `self`, \
+         the function being stamped (`name@[site canbe self]`)"
     );
     /// [comptime-hygiene] A template's bare fn name its own file can see.
     comptime_hygiene_ambiguous_name = "comptime-hygiene:ambiguous-name" (name: &str, template: &str, modules: &str) => format!(

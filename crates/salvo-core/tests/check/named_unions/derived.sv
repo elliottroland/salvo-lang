@@ -48,13 +48,12 @@ fn same(a: Outcome<Int, ParseError | HttpError>, b: Outcome<Int, ParseError | Ht
     return a == b
 }
 
-//--- a_named_union_arm_with_only_an_optionals_function_is_ambiguous
-// The arm `Json` of `Pair` has no `eq` of its own: `Json?`'s and `Pair`'s both take it, and no
-// rule ranks the two (ROADMAP 0cq), so the stamp's call on that arm is refused.
+//--- a_named_union_arm_with_only_an_optionals_function_takes_it
+// [comptime-site-self] The arm `Json` of `Pair` has no `eq` of its own: the stamp's `eq@[site]`
+// leaves the stamp out, so `Json?`'s `eq` takes the arm.
 struct Num : Eq<self> by auto { value: Int }
 struct Nul {}
 type Json = Num | Nul
 fn eq(a: Json?, b: Json?) [] -> Bool => a, b { return true }
-//~ error[fn-overload-ambiguous:call]
 type Pair = Json | Str
 fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto

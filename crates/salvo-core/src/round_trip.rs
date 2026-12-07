@@ -389,7 +389,7 @@ impl<'a, 'p> Writer<'a, 'p> {
             Expr::Field { field, grouped: false, .. } => (field.name.as_str(), field.span),
             // [comptime-hygiene] A stamped body's `name@[site]`, printed as
             // the bare name it means.
-            Expr::Scoped { name, module, .. } if matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELECTOR) => (name.name.as_str(), name.span),
+            Expr::Scoped { name, module, .. } if matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name)) => (name.name.as_str(), name.span),
             _ => return,
         };
         if !self.ident_at(name_span, name) {

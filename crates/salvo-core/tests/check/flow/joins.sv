@@ -639,6 +639,9 @@ fn wrong_claims(a: Cursor(?r), b: Cursor(?r2), c: Cursor(?r3)) [] -> Int => a, b
     let _i = written_union(a, b, ByB a.pos)
     //~ error[call-resolve:no-overload]
     let _j = written_union(a, b, ByA c.pos)
+    // The tag takes the parameter's type, which refuses its payload; the call
+    // then reports the unknown argument again (ROADMAP 0db).
+    //~ error[type-union:no-arm]
     //~ error[call-resolve:no-overload]
     let _k = written_union(a, b, ByA 3)
     return 0

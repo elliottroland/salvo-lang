@@ -428,10 +428,10 @@ type IntOrStr = Int | Str
 type ListOrInt = Mut List<Int> | Int
 
 //--- stamps
-// [fn-recursion-same] [comptime-instantiate] A union's stamp at an arm with no
-// function of its own: the arm's call resolves to the stamp, with the same
-// values, at every arm without `eq`, `to_str`, `cmp` or `hash`; the warning
-// lands on the arm.
+// [fn-recursion-same] [comptime-site-self] A union's stamp at an arm with no
+// function of its own: `name@[site]` leaves the stamp out of the arm's call,
+// so the call has nothing to resolve to, at every arm without `eq`, `to_str`,
+// `cmp` or `hash`; the error lands on the arm.
 struct A {
     v: Int
 }
@@ -440,14 +440,14 @@ struct B {
     w: Int
 }
 
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
+//~ error[call-resolve:no-overload]
 type U = A | B : Eq<self> by auto, ToStr<self> by auto, Ordered<self> by auto, Hashed<self> by auto
 
 // A recursive struct by auto compares its children, which are smaller.

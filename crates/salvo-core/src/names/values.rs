@@ -822,7 +822,7 @@ impl<'b, 'p> Binder<'b, 'p> {
                 // [comptime-hygiene] `name@[site]` is the bare name at the
                 // stamping site: a binding of the stamped fn answers it.
                 // A declared parameter's name is the user's, not the site's.
-                self.at_site = matches!(module.as_slice(), [m] if m.name == salvo_syntax::parser::SITE_SELECTOR);
+                self.at_site = matches!(module.as_slice(), [m] if salvo_syntax::parser::is_site_selector(&m.name));
                 let bare = self.at_site && !self.site_hidden.contains(&name.name);
                 self.name(name, if bare { ValueRole::Bare } else { ValueRole::Selected });
                 self.at_site = false;

@@ -52,7 +52,7 @@ export fn eq<V>(a: Alias<V>, b: Alias<V>) [] -> Bool => a, b { return true }
 // A named union is its own home, a named union among its arms too: `Pair`
 // is declared here, so its `eq` is this file's.
 export type Pair = Json | Str
-export fn eq(a: Pair, b: Pair) [] -> Bool => a, b { return true }
+export fn eq(a: Pair, b: Pair) [] -> Bool => a, b by eq@auto
 
 //--- refused_where_an_arm_is_another_files
 // FILE: json.sv

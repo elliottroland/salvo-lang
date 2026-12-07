@@ -57,7 +57,10 @@
 // not `Square 1`, and the payloads compare by `Int`'s functions. `to_str`
 // prints a struct in the shape of its literal, the same text on both
 // backends, and a union's arm by its payload's text, a tag with no payload
-// by its name.
+// by its name. Every arm needs its own function: the call at an arm never
+// reaches the function being stamped, so an arm with none takes the next
+// function that fits it (an optional's, for a named union among the arms) or
+// is an error. A recursive type compares through its containers.
 //
 // **A union with a row** (`type Outcome<T, ...E> = Done T | ?Fail ...E`)
 // takes no clause: its row arm holds members only an instance knows. Stamp
@@ -242,7 +245,7 @@ export comptime fn to_str<T is Union>(value: T) [] -> Str => value {
                 return arm.tag
             } else {
                 // The arm's own `to_str`, as the site sees it, by ordinary
-                // overload ranking (the arm is more specific than the union).
+                // overload ranking; `@[site]` leaves this stamp out.
                 return to_str@[site](value)
             }
         }

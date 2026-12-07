@@ -357,27 +357,23 @@ fn beat(t: Tick) [] -> Int => t {
 // is met as on a struct: a hand-written body fn, a `by` stamp of one body fn
 // keeping its signature, or a `by` on the clause, and a bare promise is
 // checked at the declaration.
-struct Dot {
+struct Dot : ToStr<self> by auto {
     at: Int
 }
 
-struct Line {
+struct Line : ToStr<self> by auto {
     from: Int,
     to: Int
 }
 
-struct Tick {}
+struct Tick : Ordered<self> by auto, Eq<self> by auto {}
 
-struct Tock {}
+struct Tock : Ordered<self> by auto, Eq<self> by auto {}
 
 struct Up {}
 
 struct Down {}
 
-// [fn-recursion-same] Neither arm has a `to_str` of its own: the stamp's
-// call at each comes back to the stamp.
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
 type Mark = Dot | Line : Hashed<self>, ToStr<self> {
     fn hash(m: Mark) [] -> Long => m {
         return 1
@@ -390,11 +386,6 @@ type Mark = Dot | Line : Hashed<self>, ToStr<self> {
     fn to_str(value: Mark) -> Str by auto
 }
 
-// [fn-recursion-same] Nor `cmp` and `eq`, for either arm.
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
-//~ warning[fn-recursion-same:same-values]
 type Beat = Tick | Tock : Ordered<self> by auto, Eq<self> by auto
 
 //~ error[group-obligation:no-member]
