@@ -66,7 +66,7 @@ fn a_tagged_value_enters_the_arm_of_its_tag_payload_first() {
 #[test]
 fn a_tagged_value_enters_the_optional_of_its_tag_payload_first() {
     assert_eq!(
-        steps("fn f() [] -> Good (Int | Str)? { return Good 3 }\n\ntype IntOrStr = Int | Str\n"),
-        vec!["option Good IntOrStr?", "wrap IntOrStr at 0"]
+        steps("fn f() [] -> (Good (Int | Str))? { return Good 3 }\n\ntype IntOrStr = Int | Str\n"),
+        vec!["option (Good IntOrStr)?", "wrap IntOrStr at 0"]
     );
 }

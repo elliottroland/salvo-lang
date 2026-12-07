@@ -844,17 +844,19 @@ Conventions:
   "b"` of provenance qualifiers is the one `Str` they erase to. The checker's
   runtime arm positions come from the same layout, so it and the emitters
   agree on every arm.
-  * **`union-tag-payload:nested-optional`**: a union that is one tagged arm and
-    `None` whose payload is optional (`Good (Int?) | None`, `(Good
-    (Int?))?`) is refused: its two optionals are one `null` on the JVM. A
-    tag over `None` itself holds the unit and is fine (`Good None | None`).
-    The same shape can be reached through a generic: generic code holds a
-    `T` as a `T?` wherever it likes (a signature, a body, a struct it
-    builds), so a type variable bound to a tag over an optional payload, at
-    a call (`absent(Good n)` with `n: Int?`) or as a type argument
-    (`List<Good (Int?)>`, `Box { v: Good n }`), is
-    `union-tag-payload:nested-optional-generic` (transitional, until generics are
-    specialised in Phase 2).
+  * [tag-optional-payload] **`Tag T?` is the tag over `T?`** (N7c, ROADMAP 0cx): the
+    `?` after a tag's payload belongs to the payload, so `type S = Held Int? | Empty`
+    has the arm `Held (Int?)` and `fn f(s: S)` takes an `S`, not an optional; written
+    in any type, `Held Int?` is `Held (Int?)` (`Checker::tag_over_optional`; a
+    declaration's `split_lead`). An optional of the tag application is bracketed,
+    `(Held Int)?`, or written `Held Int | None` or `Option<Held Int>`, and displays as
+    `(Held Int)?`. The payload lifted where it is checked (`Held 3` for `Held (Int?)`)
+    is not lifted again by the tag's conversion. A tag over an optional
+    payload beside `None` (`Good (Int?) | None`) is an `Option` of a tag whose
+    payload may be `None`, a nested optional ([option]): a tag is its payload at run
+    time, so the IR refuses it as it refuses `Int??` (`Ty::may_be_none`). A tag over
+    `None` itself holds the unit and is fine (`Good None | None`).
+    `union-tag-payload:nested-optional` and `:nested-optional-generic` are gone.
 * [tag-unit] **A payload-less tag is a unit value** (user decision 2026-12):
   a bare arm name no type answers to (`type Stops = Timeout | Cancelled`) makes `Timeout` a value, a type, and at the IR boundary an
   empty struct of the same name, declared with the union
@@ -1250,7 +1252,8 @@ Conventions:
     (`join_in_ceiling`: `(Number.Int | Double)?`). A value of the payload (or of a subset
     the payload holds) is lifted into `Some` implicitly, at a call too ([union-lift]'s
     exception; `Number` into `Number?` is no widening). `Some x` is `x` lifted (`let x: Int?
-    = Some 3`); a `Some` over a value that may be `None` is `option:nested-not-yet`.
+    = Some 3`); a `Some` over a value that may be `None` is the nested optional that holds
+    it (`Some None` is an `Option<None>`, `Some v` with `v: Int?` an `Int??`).
   - **Narrowing reaches through `Some`:** `x is Int` on a `Number?` is `Number.Int`, the
     other side `(Number.Long | Double)?`; `x is None` and `x !is None` give `None` and the
     payload (`Number`); `is Some` tests the value arms. A side holding the payload's arms is
@@ -1265,9 +1268,31 @@ Conventions:
     stays one arm), so non-nested output is unchanged (nullable on Kotlin, `Option` on
     Rust). It equals and hashes as that view. It is no set to the readers of named unions
     (`Ty::is_set` is false): its arms may carry claims and links (`Idx(xs) Int?`).
-  - **Nested optionals** (`Int??`, a `T?` at an optional `T`) are `Option<Option<Int>>` to
-    the checker (the inner payload one arm of the view, so the two `None`s stay two) and are
-    refused at code generation [option].
+  - **Nested optionals** (N7c; NAMED_UNIONS.md 2 (Q7), 4.3, 4.6): `Int??` is
+    `Option<Option<Int>>`, with the values `None`, `Some None` and `Some (Some 3)`, and a
+    `T?` at an optional `T` is one (`get` over a `List<Int?>` answers an `Int??`), so
+    generic code over `T?` keeps the two `None`s apart at every `T`. `x is None` is the outer
+    `None`, `x is Some None` the inner one, `x is Some P` tests `P` on the payload, and a
+    check no outer arm passes reaches through both levels (`x is Int` on an `Int??`, `x is
+    Some Long` on a `Number??`); the other side of a reaching or `Some` check is the
+    declared type (`split_option`), and so is the side that holds `Some None` (read as
+    `None`, it would be the outer `None` wherever it is lifted back). A value of the payload lifts into `Some` (`Int?` into
+    `Int??`), never the reverse: `Int??` into `Int?` takes `flat` (`is_subtype` compares
+    the payloads, or the value as one of the other's payload, `Ty::may_be_none`). A join
+    keeps the level (`flat_arms` keeps a nested optional one arm: `Int??` with `None`, `3`
+    or an `Int?` is an `Int??`), paths over a nested optional join as its declared type
+    (`join_types_on_paths`), and a copy of an optional of a borrow keeps it (`copy(xs.get(i))`
+    over a `List<Int?>` is an `Int??`). Not built: a `when` head reaches no inner level
+    (`is Some None` or `is Int` in a `when` over an `Int??` is
+    `when-exhaustive:dead-branch`; test with `is`, or `is Some` and a `when` over the
+    payload), and once a check took the outer `None` out the place reads as the payload, so
+    a later `is Some None` there is `is-union:no-arm-matches` (`is None` is the inner one,
+    and narrows the place to `None`, which a lift back reads as the outer one; nothing is
+    emitted, owner N13c). Paths whose types differ join as the declared type even when
+    every path took the outer `None` out.
+    Code generation refuses every nested optional [option].
+  - **`flat<T>(t: T??) -> T?`** (std `std.core.option`, in the prelude; U10) takes a level
+    off: `None` and `Some None` are both `None`.
   - **The pick:** `?:`, `?.` and `?>` over an `Option` remove its `?`-marked arm, `None`
     ([arm-marked]), which is the arm they removed before it was marked; a declared union with
     a `None` arm is an alias of an `Option`. Two `Option`s are two types by their payloads
@@ -1306,16 +1331,29 @@ Conventions:
     `Result<Int>`) is `arm-marked:none` today; N8a turns it into a warning for a `Result`
     with no `Err` arm.
 * [option] **A nested optional is refused at code generation** (transitional, N7a until the
-  plan's N13c on Rust and N14b on Kotlin; neither backend has a second `None` yet):
-  `option:nested-not-yet` for a value or a signature whose type holds one (`Int??`,
-  `List<Str??>`), for a call that instantiates a `T?` of its callee's signature at an optional `T` (`some(v)` with
-  `v: Int?` for `fn some<T>(x: T) -> T?`), and in the checker for a `Some` over a value
-  that may be `None`. The call check reads every spelling of an optional over a type
-  variable in the callee's signature (`T?`, `T | None`, `Option<T>`), std's included
-  (`Map.get` at an optional `V`); a generic struct field at an optional (`Slot<Int?>`'s
-  `v: T?`) is refused where its value is read. A generic body that writes `T?` only
-  inside it is the ROADMAP's nested-optional defect, unchanged. IR builder: `Lower::ty_of`, `fn_decl`,
-  `Lower::refuse_nested_instance`; checker: `Checker::tag_applied`.
+  plan's N13c on Rust and N14b on Kotlin; neither backend has a second `None` yet; the
+  checker types them since N7c): `option:nested-not-yet` for a value, a signature, a
+  written local type or a field whose type holds one (`Int??`, `List<Str??>`, `Some None`,
+  `Good (Int?) | None`: a tag over a payload that may be `None` is that optional at run
+  time, `Ty::may_be_none`), for a generic struct instantiated at such a type for a
+  parameter its fields put under `?` (`Slot<Int?>` for `struct Slot<T> { v: T? }`, through
+  other generic structs too; `Ctx::nested_in`), and for a call that instantiates a type
+  variable its callee's code holds under `?` at a `T` that may be `None` (`some(v)` with
+  `v: Int?` for `fn some<T>(x: T) -> T?`). What a callee holds is read from its signature
+  (every spelling: `T?`, `T | None`, `Option<T>`), the types of its body's expressions and
+  written types, the generic structs among them, and, transitively, its generic callees
+  (`fn absent<T>(x: T) { let y: T? = x … }`; `Ctx::option_vars`, `ir/build/nested.rs`),
+  std's included (`Map.get` at an optional `V`). A generic fn taken as a value is read the
+  same way, its type variables bound from the value's fn type (`apply(absent, n)` with
+  `n: Int?`; `Ctx::nested_fn_value`), and a named union whose arm nests at its arguments
+  is one (`Boxed<Int?>` for `type Boxed<T> = Held T? | Bare`). The reading over-approximates:
+  a variable a callee holds under `?` counts wherever the caller passes it, inside a
+  `List<U>` too, so some calls that make no nested optional are refused. A std function whose own signature nests (`flat`) is left out
+  of the output and every call of it is refused. The checker's `is` tests on a nested
+  optional are recorded on its outer level only, which is what N13c and N14b replace with
+  a test per level. Member calls of generic effects and handlers are not read for their
+  bodies' `T?` (owner N13c). IR builder: `Lower::ty_of`, `fn_decl`, `fields`, `let_stmt`,
+  `signature_nests`, `Lower::refuse_nested_instance`, `Ctx::option_vars`, `Ctx::nested_in`.
 * [union-bridge] **A named union and a structural union meet by arm type**
   (the plan's T9, built in N4a1, transitional until the legacy union goes in
   N17b): the ceiling enters a structural union, and a structural union enters

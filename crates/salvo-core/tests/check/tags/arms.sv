@@ -144,7 +144,7 @@ type Verdict<T> = Good T | Bad T | Int
 fn widen(g: Good (Int | Str)) [] -> Good (Int | Str | Bool) => !g { return g }
 fn reorder(g: Good (Int | Str)) [] -> Good (Str | Int) => !g { return g }
 fn optional() [] -> Good (Int?) { return Good 3 }
-fn optional_arm() [] -> Good (Int | Str)? { return Good 3 }
+fn optional_arm() [] -> (Good (Int | Str))? { return Good 3 }
 fn deep() [] -> Good (Bad (Int | Str)) { return Good(Bad 3) }
 fn deep_arm(c: Bool) [] -> Good (Bad (Int | Str)) | None {
     if c { return Good(Bad 3) }

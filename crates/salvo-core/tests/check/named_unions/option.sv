@@ -165,15 +165,6 @@ fn g() [] -> Int {
     return f(none) + f(null)
 }
 
-//--- some_over_a_value_that_may_be_none_is_refused
-fn f(v: Int?) [] -> Int => v {
-    //~ error[option:nested-not-yet]
-    let _x: Int?? = Some v
-    //~ error[option:nested-not-yet]
-    let _y: Int?? = Some None
-    return 0
-}
-
 //--- option_written_by_name
 fn f(o: Option<Str>) [] -> Str => o {
     return o ?: "none"

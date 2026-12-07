@@ -419,10 +419,21 @@ fn split_lead(inner: &Type) -> (Option<&TypeRef>, Type) {
             other => (None, other.clone()),
         }
     }
-    if let Type::Nullable { inner: i, span } = inner {
-        let (lead, payload) = raw(i);
+    // `(Wrap Expr)?` is an optional of the tag application, as bracketed; every `?` after an
+    // unbracketed payload is the payload's (`Wrap Expr??` is `Wrap (Expr??)`).
+    let mut levels: Vec<Span> = Vec::new();
+    let mut cur = inner;
+    while let Type::Nullable { inner: i, span } = cur {
+        if i.parens() > 0 {
+            break;
+        }
+        levels.push(*span);
+        cur = i;
+    }
+    if !levels.is_empty() {
+        let (lead, payload) = raw(cur);
         if lead.is_some() {
-            return (lead, Type::Nullable { inner: Box::new(payload), span: *span });
+            return (lead, levels.into_iter().rev().fold(payload, |t, span| Type::Nullable { inner: Box::new(t), span }));
         }
     }
     raw(inner)

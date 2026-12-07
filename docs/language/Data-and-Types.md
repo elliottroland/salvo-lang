@@ -663,6 +663,12 @@ A join with `None` is an `Option` too (`if c { 1 } else { None }` is an `Int?`),
 and a join with an optional reuses it: `if c { a } else { None }` with `a: Int?`
 is `Int?`, not `Int??`.
 
+Optionals nest: `Int??` is an `Option<Option<Int>>`, whose values are `None`,
+`Some None` and `Some (Some 3)`. Looking up an `Int?` stored in a list answers
+one, so "no element" and "an element that is `None`" stay apart; `flat` turns
+an `Int??` into an `Int?` when the difference does not matter
+([Lifting, widening and joining](Unions.md#lifting-widening-and-joining-inside-one-union-new) has the details).
+
 Such a value is called _nullable_, because the syntax resembles nullability in
 Kotlin, and it is checked the same way as in Kotlin:
 

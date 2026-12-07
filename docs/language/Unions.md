@@ -254,6 +254,24 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   through `Some`: `x is Int` on an `x: Number?` makes `x` a `Number.Int`, the other side a
   `(Number.Long | Double)?`, and `x !is None` makes it a `Number`. An optional of a named union is
   never spread into it: `Json?`'s `None` is not `Json.Null`.
+- **Optionals nest.** `Int??` is `Option<Option<Int>>`, with the values `None`, `Some None` and `Some
+  (Some 3)`, and a `T?` at an optional `T` is one, so generic code over `T?` never mixes up "absent" and
+  "present `None`" (`get` over a `List<Int?>` answers an `Int??`). `x is None` tests the outer `None` and
+  `x is Some None` the inner one, while `x is Int` reaches through both levels. An `Int?` lifts into an
+  `Int??` as its `Some`, but an `Int??` is no `Int?`: [flat](../../lib/std/core/option.sv#fn-flat) takes
+  a level off, turning both `None` and `Some None` into `None`.
+
+  ```salvo
+  fn first_set(xs: List<Int?>) -> Int? {
+      let at = copy(xs.get(0))      // an Int??: `None` for an empty list
+      if at is None { return None }
+      return at                     // the stored Int?, `None` included
+  }
+
+  fn first_or_none(xs: List<Int?>) -> Int? {
+      return flat(copy(xs.get(0)))  // `None` for an empty list and for a stored `None`
+  }
+  ```
 
 **At a call, a lift is written.** A value that is no union and is passed where a union (other than an
 optional) is expected needs that union's type already, or a `::`: `f(3 ::)` for `fn f(u: IntOrStr)`,
@@ -1444,11 +1462,14 @@ A set that keeps its structural form (a `None` arm, a claim arm without a tag, a
 in its written order: a union value converts between two orders, but a container cannot, so a
 `List<Int | Str | None>` is not a `List<Str | Int | None>`.
 
-**Optionals of optionals.** `Int??` is `Option<Option<Int>>` to the checker, with the values `None`, `Some
-None` and `Some (Some 3)`, but no backend can hold one yet: a value whose type is one, and a call that
-makes a function's `T?` one (`some(v)` with `v: Int?` for `fn some<T>(x: T) -> T?`), are refused when
-code is generated, and `Some` over a value that may be `None` is refused where it is written. Generic code
-can still make one inside a body without meaning to:
+**Optionals of optionals at run time.** The checker types `Int??` and keeps its levels apart, but no
+backend can hold one yet: a value, a local, a field or a signature whose type is one, a call that makes a
+function's `T?` one (`some(v)` with `v: Int?` for `fn some<T>(x: T) -> T?`), and a call of `flat` are
+refused when code is generated. A `when` does not reach an inner level yet (`is Some None` and `is Int` as
+heads of a `when` over an `Int??` match nothing): test with `is`, or take the outer level with `is Some`
+and match the payload. Once a check has taken the outer `None` out, the value reads as the payload, so
+`x is None` there is the inner `None` and `x is Some None` is refused. Generic code can still make one
+inside a body without meaning to:
 
 ```salvo
 fn drain<T>(xs: Mut List<T>, ?eat: (x: T) -> None) -> None {
@@ -1522,7 +1543,10 @@ fn main() [use] -> None {
 
 A tag is its payload at run time. `Good Int | Bad Int` is a two-armed union of `Int`s, `Good (Bad Int)` is an
 `Int`, and `Timeout` is an empty struct of that name, written as a value without braces (`Timeout { }` is
-refused). A tag over an optional payload may not stand beside `None` (`Good (Int?) | None`).
+refused). The `?` after a tag's payload belongs to the payload: `type Slot = Held Int? | Empty` has the arm
+`Held (Int?)`, and `Held None` is a value of `Slot`, not its absence. An optional of a tag application is
+bracketed, `(Held Int)?`. A tag over an optional payload beside `None` (`Good (Int?) | None`) is an
+optional of an optional at run time, which code generation refuses for now.
 
 Not built yet: a tag whose payload carries `Mut` below its top (`Good List<Mut P>`) is refused, and so
 is a union that would need a tagged arm's payload converted inside it. A union declared with a row parameter or a recursive payload cannot be used yet.

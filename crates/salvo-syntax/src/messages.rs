@@ -5749,17 +5749,6 @@ messages! {
         "`{tag} ..` leaves the other arguments of `{union}` open and nothing here says which type is expected: \
          write the type (`let r: {union}<..> = {tag} ..`)"
     );
-    /// [union-tag-payload] `Good (Int?) | None`: an optional whose one value arm is a
-    /// tag over an optional payload.
-    union_tag_payload_nested_optional = "union-tag-payload:nested-optional" (tag: &str, arm: &dyn std::fmt::Display) => format!(
-        "`{arm} | None` is an optional of an optional: `{tag}` over a payload that may be `None` cannot be told from the absent value at run time; \
-         add a second arm, or make the payload non-optional"
-    );
-    /// [union-tag-payload] A type variable bound to a tag over an optional payload.
-    union_tag_payload_nested_optional_generic = "union-tag-payload:nested-optional-generic" (var: &str, ty: &dyn std::fmt::Display) => format!(
-        "`{var}` would be `{ty}`, a tag over a payload that may be `None`: generic code may hold a `{var}` as an optional, which \
-         could not be told from the absent value, so a type variable cannot be one yet; pass a value whose payload is not optional"
-    );
     /// [union-convert] An arm enters the arm of its tag, whose payload its own payload does
     /// not convert to.
     union_convert_payload = "union-convert:payload" (arm: &dyn std::fmt::Display, to: &dyn std::fmt::Display) => format!(

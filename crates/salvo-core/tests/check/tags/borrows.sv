@@ -636,7 +636,7 @@ fn c3(h: Good Handle) [] -> None => !h {
 }
 fn c4(h: Handle) [] -> None => !h {
     //~ warning[var-unused:never-used]
-    let o: Good Handle? = Good(h)
+    let o: (Good Handle)? = Good(h)
 }
 
 //--- narrowing_a_tagged_payload

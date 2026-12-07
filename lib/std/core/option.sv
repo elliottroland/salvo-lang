@@ -34,3 +34,16 @@
 // @compilerrules [option-arms]
 // @compilerknown
 export type Option<T> = Some T | ?None
+
+// Takes one level of `?` off an optional of an optional: `None` and `Some None`
+// both become `None`, and `Some (Some 3)` becomes `Some 3`.
+//
+// ```
+// fn lookup(xs: List<Int?>, i: Int) -> Int? {
+//     return flat(get(xs, i))        // `get` answers an `Int??`
+// }
+// ```
+// @compilerrules [option-arms]
+export fn flat<T>(t: T??) -> T? => !t {
+    return t ?: None
+}

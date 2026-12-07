@@ -378,8 +378,6 @@ fn holds(b: Box<Shape>) [] -> None {
 //--- a_declared_mut_arm_over_a_variable_keeps_its_mut
 type Cell<X> = Full Mut X | Empty
 
-// Reported for the set and for its qualified tag read alone.
-//~ error[union-set:arm-claims]
 //~ error[union-set:arm-claims]
 fn leaves_off(c: Cell.Full List<Int> | Empty) [] -> None {}
 

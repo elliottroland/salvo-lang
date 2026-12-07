@@ -183,12 +183,19 @@ fn f(c: Cell) [] -> Int {
     return 0
 }
 
-//--- a_marked_union_with_a_payload_the_type_cannot_hold_is_refused
+//--- a_marked_union_over_an_optional_payload
+// [tag-optional-payload] `Held Int?` is the tag over `Int?`: the union is no optional,
+// and `?:` removes `Empty`, keeping the optional payload.
 type Slot = ?Empty | Held Int?
 
-//~ error[union-decl:not-yet]
 fn f(s: Slot) [] -> Int {
-    return 0
+    //~ type[Slot]
+    type?(s)
+    let n = s ?: return 0
+    //~ type[Slot.Held (Int?)]
+    type?(n)
+    let v: Int? = n
+    return v ?: 1
 }
 
 //--- a_marked_union_over_a_list_payload

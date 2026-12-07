@@ -195,6 +195,10 @@ fn build_item(ctx: &Ctx<'_>, file_idx: usize, item_idx: usize, item: &Item, stat
             Item::Effect(e) if e.name.name == crate::THROW_EFFECT => {}
             Item::Effect(e) => out.push(Decl::Interface(interface_decl(ctx, file_idx, id, e))),
             Item::Handler(h) => out.push(Decl::Impl(impl_decl(ctx, file_idx, id, h, statics, errors))),
+            // [option] A std function whose signature holds a nested optional (`flat`'s `T??`)
+            // has no backend spelling yet; every call of it is refused where it is made
+            // (`Lower::refuse_nested_instance`), so it is left out rather than refused here.
+            Item::Fn(f) if ctx.program.files[file_idx].module.is_std_rooted() && signature_nests(ctx, f) => {}
             Item::Fn(f) if f.body.is_some() || f.platform || f.intrinsic => {
                 let key = id;
                 let kind = if f.intrinsic {
@@ -265,6 +269,12 @@ fn fields(
                 Some(t) => ctx.written_ty(file_idx, t),
                 None => ctx.ty_of(file_idx, f.name.span).unwrap_or(Ty::Unknown),
             };
+            // [option] A field of a nested optional has no backend spelling yet.
+            if let Some(nested) = f.ty.as_ref().and_then(|t| ctx.written_ty_unerased(t)).and_then(|t| ctx.nested_in(&t)) {
+                let what = format!("a field of the nested optional `{nested}`");
+                let span = f.ty.as_ref().map_or(f.name.span, ast::Type::span);
+                errors.push(format!("{}: {}", span.start, salvo_syntax::messages::rendered(&salvo_syntax::messages::option_nested_not_yet(&what))));
+            }
             Field {
                 name: f.name.name.clone(),
                 canbe_mut: f.canbe_mut,
@@ -519,6 +529,11 @@ fn impl_decl(ctx: &Ctx<'_>, file_idx: usize, id: DeclId, h: &ast::HandlerDecl, s
     }
 }
 
+/// [option] Whether a signature, as written, holds a nested optional (`T??`).
+pub(crate) fn signature_nests(ctx: &Ctx<'_>, f: &ast::FnDecl) -> bool {
+    f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()).any(|t| ctx.written_ty_unerased(t).as_ref().and_then(Ty::nested_option).is_some())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn fn_decl(
     ctx: &Ctx<'_>,
@@ -588,7 +603,7 @@ fn fn_decl(
         .collect();
     // [option] A signature holding a nested optional has no backend spelling yet.
     for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
-        if let Some(nested) = ctx.written_ty_unerased(t).as_ref().and_then(Ty::nested_option) {
+        if let Some(nested) = ctx.written_ty_unerased(t).and_then(|t| ctx.nested_in(&t)) {
             let what = format!("a signature with the nested optional `{nested}`");
             lower.error(t.span(), salvo_syntax::messages::option_nested_not_yet(&what));
         }

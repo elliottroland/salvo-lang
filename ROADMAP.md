@@ -517,12 +517,32 @@ declared tags).
   subset against a lifted optional, and the file stays as it is until N8c's derived `eq` exists. The `...T` span answering a flat `T | C`
   is retired (N6c); its tests are deleted.
 
+### 0cy — Left by N7c, nested optionals (2026-12-12)
+
+The checker types nested optionals since N7c; code generation refuses every one (`option:nested-not-yet`). What N13c (Rust) and
+N14b (Kotlin) must build or check when they lift the refusal:
+- **`is` tests on a nested optional are recorded on the outer level only** (`union_test_for` reads the flat view `Int? | None`): `x is
+  Int`, `x is Some None` and `x is Some Int` on an `Int??` need a test per level. Today they are recorded wrong and never emitted.
+- **A place narrowed to its payload reads as that payload:** after `if x is None { return }` an `x: Int??` is an `Int?`, so `x is None`
+  there tests the inner `None` and narrows `x` to `None`, which a lift back (`let y: Int?? = x`) reads as the outer `None` though the
+  value is `Some None`. The checker keeps the declared type for `x is Some None`'s matched side, but not for this one. `x is Some None` after
+  the outer `None` is out is `is-union:no-arm-matches`.
+- **A `when` over a nested optional reaches no inner level:** heads `is Some None`, `is Int` are `when-exhaustive:dead-branch`; `is None`
+  and `is Some` work.
+- **Flow joins over a nested optional give its declared type** whenever the paths differ (conservative: a join of two paths that both took
+  the outer `None` out loses it).
+- **Walkers that rebuild a type from its `union_view` with `Ty::union_of` flatten a nested optional** (`[Int?, None]` joins back to `Int?`).
+  Fixed where found (`flat_arms`, `copy`'s merge, the `T in ?root` residual, `join_types_on_paths`); grep `union_of(` over a
+  `union_view`'s arms for the rest before trusting a nested type at the IR.
+- **Member calls** (`CalleeKind::Member`) are not checked for a type variable their body holds under `?` (`Ctx::option_vars` reads fns
+  and fn values only).
+- **`Ctx::option_vars` over-refuses:** a variable a callee holds under `?` counts wherever the caller passes it (`absent(xs)` with
+  `xs: List<U>` makes `U` held), so `outer<U>` at `U = Int?` is refused though no nested optional is made. Loud; the per-level
+  backends make the refusal go away.
+- **`flat`** is left out of the output (its signature nests) and every call is refused; it gets a body on each backend with the rest.
+
 ### 0cx — Left by N7b, `?` arms (2026-12-11)
 
-- **A tag over an optional payload is hoisted into an optional of the union** (found by N7b, an N7a defect): `type S = Held Int? | Empty`
-  lowers to `(Held Int | Empty)?`, so `fn f(s: S)` takes an optional, and a `when` over it is `when-exhaustive:missing-arms` for `None`. A
-  union with such an arm and a `?` mark is refused at its use (`union-decl:not-yet`). The tag should keep `Int?` as its payload (`Held (Int?)`).
-  Loud for a `when`, silent as a type. Owner: N7c (nested optionals, `Option` as a payload).
 - **`arm-marked:borrowed`** (transitional): a pick over a named union borrowed from a container (`for e in xs` over `List<Either<Int, Str>>`)
   is refused, since the kept side of a borrowed subset is a claim-qualified union that no join unwraps; `copy(e) ?: d` works. Owner N13b (borrowed unions).
 - **A pick over a read-only `Str` payload on Rust** (`let kept = x ?: return …` over `type Mid = A Int | ?B Str | C Bool`) emits `x.clone()` of a
@@ -1359,9 +1379,10 @@ has `None`. It is for messages and generated text: two spellings of one union ty
 - **The union representation**: one layout per union type, so `List<A | B>` and `List<B | A>` are one
   type (a canonical runtime arm order; a state qualifier making a runtime arm only for same-base
   duplicates, keeping `Sorted`/`Heap` claims; untagged variable arms in generic code; the wire codecs). "We can tackle it next, after this first piece is in."
-- **Nested optionals in generic code**: since N7a the checker types `T?` at an optional `T` as `Option<Option<…>>`
-  and code generation refuses it (`option:nested-not-yet`: a value or signature holding one, a call instantiating a
-  callee's `T?`/`T | None`/`Option<T>` at an optional `T`); a generic body writing `T?` only inside it is still flat;
+- **Nested optionals in generic code**: since N7c the checker types `T?` at an optional `T` as `Option<Option<…>>`
+  everywhere and code generation refuses it (`option:nested-not-yet`: a value, local, field or signature holding one, a
+  generic struct at an optional parameter its fields put under `?`, a call instantiating a type variable its callee's
+  code, body included, holds under `?` at an optional `T`; ROADMAP 0cy);
   inside generic code it must be two levels (a loop over `remove_last(xs) ?: break` at `T = Int?` must
   not stop at a stored `None`), which Rust does and Kotlin does not (`list.sv:326`). The boundary, the
   Kotlin encoding (depth-indexed sentinels) and the Kotlin hosts answering a `T?` are that item's design.

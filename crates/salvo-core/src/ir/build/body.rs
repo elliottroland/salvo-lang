@@ -315,7 +315,7 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     pub(crate) fn ty_of(&mut self, span: Span) -> Ty {
         // [option] A nested optional erases to one level of `None` on both backends.
-        if let Some(nested) = self.ctx.checked.ty_of(self.file_idx, span).and_then(Ty::nested_option) {
+        if let Some(nested) = self.ctx.checked.ty_of(self.file_idx, span).and_then(|t| self.ctx.nested_in(t)) {
             let what = format!("a value of the nested optional `{nested}`");
             let msg = messages::option_nested_not_yet(&what);
             let line = format!("{}: {}", span.start, messages::rendered(&msg));
@@ -668,6 +668,11 @@ impl<'a, 'p> Lower<'a, 'p> {
         // The binding's type is the written one when there is one: `let x:
         // Int? = None` holds an `Int?`, whatever the initializer's type.
         let declared: Option<Ty> = written.map(|w| self.ctx.written_ty(self.file_idx, w)).filter(|t| !t.is_unknown());
+        // [option] A written nested optional (`let g: Good (Int?) | None`) has no backend spelling yet.
+        if let Some(nested) = written.and_then(|w| self.ctx.written_ty_unerased(w)).and_then(|t| self.ctx.nested_in(&t)) {
+            let what = format!("a local of the nested optional `{nested}`");
+            self.error(written.map_or(span, ast::Type::span), messages::option_nested_not_yet(&what));
+        }
         let mut consumed_bind = self.ctx.mode(self.key(span));
         let mut v = v;
         if consumed_bind {

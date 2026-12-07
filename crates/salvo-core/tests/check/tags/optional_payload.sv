@@ -1,36 +1,93 @@
-// [union-tag-payload] A tag over an optional payload, beside `None`: the union is an
-// optional whose value arm is optional too, which no run-time form keeps
-// apart (`Good None` and `None` would both be `null` on the JVM).
+// [tag-optional-payload] A tag over an optional payload: `Held Int?` is the tag over
+// `Int?`, never an optional of the tag. Beside `None` it is an `Option` whose payload may
+// be `None` (a nested optional, [option]), which the checker types and the IR refuses.
 
-//--- an_optional_payload_beside_none_is_refused
-type Verdict<T> = Good T
+//--- a_tag_over_an_optional_payload_keeps_it
+type Slot = Held Int? | Empty
 
-//~ error[union-tag-payload:nested-optional]
-fn f(r: Good (Int?) | None) -> Str {
-    return "x"
+fn f(s: Slot) [] -> Int => s {
+    //~ type[Slot]
+    type?(s)
+    return when s {
+        is Held {
+            //~ type[Slot.Held (Int?)]
+            type?(s)
+            let v: Int? = s
+            v ?: 0
+        }
+        is Empty { 1 }
+    }
 }
 
-//--- an_optional_payload_inside_an_optional_is_refused
+fn g(v: Held Int?) [] -> Int => v {
+    //~ type[Held (Int?)]
+    type?(v)
+    return 0
+}
+
+fn h() [] -> Int {
+    let n: Int? = None
+    return f(Held n) + f(Empty)
+}
+
+fn k(v: Held Int??, w: (Held Int)?) [] -> Int => v, w {
+    // Every `?` after an unbracketed payload is the payload's; brackets make an optional of the
+    // tag application.
+    //~ type[Held (Int??)]
+    type?(v)
+    //~ type[(Held Int)?]
+    type?(w)
+    return 0
+}
+
+type Deep = Wrap Int?? | Bare
+
+fn d(x: Deep) [] -> Int => x {
+    //~ type[Deep]
+    type?(x)
+    return when x {
+        is Wrap {
+            //~ type[Deep.Wrap (Int??)]
+            type?(x)
+            0
+        }
+        is Bare { 1 }
+    }
+}
+
+//--- an_optional_payload_beside_none_is_a_nested_optional
 type Verdict<T> = Good T
 
-//~ error[union-tag-payload:nested-optional]
-fn f(r: (Good (Int?))?) -> Str {
-    return "x"
+fn f(r: Good (Int?) | None) [] -> Int => r {
+    //~ type[(Good (Int?))?]
+    type?(r)
+    if r is None {
+        return 0
+    }
+    //~ type[Good (Int?)]
+    type?(r)
+    return 1
+}
+
+fn g(r: Good Int | None) [] -> Int => r {
+    //~ type[(Good Int)?]
+    type?(r)
+    return 0
 }
 
 //--- an_optional_payload_among_several_arms_is_fine
 type Verdict<T> = Good T
 type GoodOrStr = Good (Int?) | Str
 
-fn f(r: Good (Int?) | Str | None) -> Str {
+fn f(r: Good (Int?) | Str | None) [] -> Str {
     return "x"
 }
 
-fn g(r: Good (Int?)) -> Str {
+fn g(r: Good (Int?)) [] -> Str {
     return "x"
 }
 
-fn h(r: Good (Int | Str)?) -> Str {
+fn h(r: Good (Int | Str)?) [] -> Str {
     return "x"
 }
 
@@ -40,54 +97,22 @@ type IntOrStr = Int | Str
 // `Good None` holds the unit, not an absent value.
 type Verdict<T> = Good T
 
-fn f(r: Good None | None) -> Str {
+fn f(r: Good None | None) [] -> Str {
     return "x"
 }
 
-//--- a_type_variable_bound_to_an_optional_payload_is_refused
-// Generic code may hold a `T` as a `T?` anywhere (a signature, a body, a
-// struct it builds), so a type variable is never a tag over an optional
-// payload yet.
+//--- a_type_variable_may_be_bound_to_a_tag_over_an_optional_payload
+// Generic code over a `T?` keeps the two `None`s apart at every `T`.
 type Verdict<T> = Good T
 
 struct Box<T> { v: T? }
-struct Inner<T> { x: T? }
-struct Outer<T> { v: Inner<T> }
 
-fn absent<T>(x: T?) -> Bool { return x is None }
+fn absent<T>(x: T?) [] -> Bool => x { return x is None }
 
-fn whole<T>(x: T) -> Bool {
-    let y: T? = x
-    return y is None
-}
-
-//~ error[union-tag-payload:nested-optional-generic]
-fn takes(xs: List<Good (Int?)>) -> Int { return 1 }
-
-fn main() -> None {
+fn main() [] -> None {
     let n: Int? = None
     let g = Good n
-    //~ error[union-tag-payload:nested-optional-generic]
     let _a = absent(g)
-    //~ error[union-tag-payload:nested-optional-generic]
     let _b = Box { v: g }
-    //~ error[union-tag-payload:nested-optional-generic]
-    let _c = whole(g)
-    //~ error[union-tag-payload:nested-optional-generic]
-    let _d = Outer { v: Inner { x: g } }
-}
-
-//--- a_type_variable_bound_to_a_plain_payload_is_fine
-type Verdict<T> = Good T | Str
-
-struct Box<T> { v: T? }
-
-fn absent<T>(x: T?) -> Bool { return x is None }
-
-fn main() -> None {
-    let _a = absent(Good 3)
-    let _b = Box { v: Good 3 }
-    let n: Int? = None
-    let _c: Good (Int?) | Str = Good n
-    let _d = List(Good 3)
+    let _c = List(Good n)
 }

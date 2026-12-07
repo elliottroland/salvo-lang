@@ -83,7 +83,7 @@ fn a(r: Bad (Str | Bool) | Int | None) -> Str {
     }
 }
 
-fn b(r: Bad (Str | Bool)?) -> Str {
+fn b(r: (Bad (Str | Bool))?) -> Str {
     if r is None { return "none" }
     return "some"
 }
@@ -94,7 +94,7 @@ fn main() [use] -> None {
     println(a(x))
     println(a(None))
     println(a(3))
-    let y: Bad (Str | Bool)? = Bad true
+    let y: (Bad (Str | Bool))? = Bad true
     println(b(y))
     println(b(None))
 }
@@ -129,3 +129,30 @@ type IntOrStr = Int | Str
 //= stdout
 //= bad
 //= good
+
+//--- a_tag_over_an_optional_payload_is_no_optional
+// [tag-optional-payload] `Held Int?` is the tag over `Int?`: `Held None` is a value of the
+// union, not its absence.
+type Slot = Held Int? | Empty
+
+fn show(s: Slot) [] -> Str => s {
+    return when s {
+        is Held {
+            let v: Int? = s
+            "held ${v ?: -1}"
+        }
+        is Empty { "empty" }
+    }
+}
+
+fn main() [use] -> None {
+    use StdConsole()
+    let n: Int? = None
+    println(show(Held n))
+    println(show(Held 3))
+    println(show(Empty))
+}
+//= stdout
+//= held -1
+//= held 3
+//= empty

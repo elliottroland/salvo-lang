@@ -19,6 +19,7 @@ mod erased;
 pub mod actors;
 pub mod refs;
 mod decls;
+mod nested;
 
 pub use body::Lower;
 pub use erased::{apply_convert, erase};
@@ -45,6 +46,8 @@ pub struct Ctx<'p> {
     /// hold a `proj` field): an arm of one of them may hold a projection
     /// though its type spells none.
     pub view_structs: std::sync::Arc<std::collections::HashSet<String>>,
+    /// [option] What generic code holds under an `Option` (`nested.rs`), computed on demand.
+    pub option_vars: nested::OptionVars,
 }
 
 impl<'p> Ctx<'p> {
@@ -266,7 +269,7 @@ pub fn build_files_gated<'p>(
     }
     let decision = Decision::default();
     let view_structs = std::sync::Arc::new(crate::check::view_struct_names(symbols));
-    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs };
+    let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs, option_vars: Default::default() };
     let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default() };
     let mut errors = Vec::new();
     let mut failed: HashSet<(usize, usize)> = HashSet::new();

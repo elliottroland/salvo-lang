@@ -732,6 +732,14 @@ impl<'a, 'p> Lower<'a, 'p> {
     fn fn_value(&mut self, k: crate::DeclId, name_span: Span, span: Span) -> Expr {
         let ty = self.ty_of(span);
         let id = k;
+        // [option] A generic fn as a value instantiates it as a call does: refused where a type
+        // variable its code holds under `?` binds a type that may be `None`.
+        if let Some(decl) = self.ctx.fn_by_key(k).filter(|d| !d.generics.is_empty()) {
+            let checked = self.ctx.checked.ty_of(self.file_idx, span).cloned().unwrap_or_else(|| ty.clone());
+            if let Some(what) = self.ctx.nested_fn_value(k, decl, &checked) {
+                self.error(span, messages::option_nested_not_yet(&what));
+            }
+        }
         // [throw] Neither side threads a throw [`crate::is_throw_effect`].
         // [unify-checker] One lookup for the value's facts.
         let key = self.key(name_span);
@@ -1519,14 +1527,20 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// `T`: the callee's `T?` is a nested optional there, which a backend's one level of
     /// `None` would flatten.
     fn refuse_nested_instance(&mut self, decl: &ast::FnDecl, key: crate::check::Key, span: Span) {
-        let Some(CalleeKind::Fn { type_args, .. }) = self.ctx.checked.call(key).map(|c| &c.callee) else { return };
-        let mut optional_over: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for t in decl.params.iter().map(|p| &p.ty).chain(decl.return_type.iter()) {
-            crate::nu_list::nullable_vars(t, &mut optional_over);
+        let Some(CalleeKind::Fn { type_args, decl: callee }) = self.ctx.checked.call(key).map(|c| &c.callee) else { return };
+        // A std callee whose own signature nests (`flat<T>(t: T??)`) makes one at every `T`, and
+        // is left out of the output (a program's own is refused at its signature).
+        if callee.module().is_std_rooted() && crate::ir::build::decls::signature_nests(self.ctx, decl) {
+            let what = format!("calling `{}`, whose signature holds a nested optional,", decl.name.name);
+            self.error(span, messages::option_nested_not_yet(&what));
+            return;
         }
-        let hit = decl.generics.iter().zip(type_args).find(|(g, t)| optional_over.contains(&g.name) && t.strip_quals().has_none_arm());
+        // Every type variable the callee's code holds under `?`: its signature's, its body's and
+        // its generic callees' (`let y: T? = x` inside it makes one at an optional `T`).
+        let optional_over = self.ctx.option_vars(*callee);
+        let hit = decl.generics.iter().zip(type_args).find(|(g, t)| optional_over.contains(&g.name) && t.may_be_none());
         if let Some((g, t)) = hit {
-            let what = format!("calling `{}` with `{}` = `{t}`, which makes its `{}?` a nested optional,", decl.name.name, g.name, g.name);
+            let what = format!("calling `{}` with `{}` = `{t}`, which makes the `{}?` its code holds a nested optional,", decl.name.name, g.name, g.name);
             self.error(span, messages::option_nested_not_yet(&what));
         }
     }

@@ -1231,17 +1231,31 @@ impl Ty {
         }
     }
 
+    /// [option] Whether a value of this type may be `None` at run time: it has a `None` arm,
+    /// or is a tag over a payload that may be (a tag is its payload at run time, so `Good
+    /// (Int?)` is as absent-capable as `Int?`). An `Option` of it is a nested optional.
+    pub fn may_be_none(&self) -> bool {
+        match self.strip_quals().union_view() {
+            // `Good None` holds the unit, not an absent value.
+            Ty::Tagged { payload, .. } => !payload.strip_quals().is_none_ty() && payload.may_be_none(),
+            other => other.has_none_arm(),
+        }
+    }
+
     /// [option-arms] A nested optional anywhere in this type (`Int??`, `List<Str??>`): an
     /// `Option` whose payload may itself be `None`. Its first such `Option`, for a message.
     pub fn nested_option(&self) -> Option<&Ty> {
         match self {
             Ty::Subset { ceiling, .. } if self.is_option() => {
-                if ceiling.args.first().is_some_and(Ty::has_none_arm) {
+                if ceiling.args.first().is_some_and(Ty::may_be_none) {
                     return Some(self);
                 }
                 ceiling.args.iter().find_map(Ty::nested_option)
             }
             Ty::Subset { ceiling, .. } => ceiling.args.iter().find_map(Ty::nested_option),
+            // A flat union with `None` beside an arm that may be `None` itself is one too (what
+            // an `Option` of a tag over an optional payload erases to: `Int? | None`).
+            Ty::Union(members) if members.iter().any(Ty::is_none_ty) && members.iter().any(|m| !m.is_none_ty() && m.may_be_none()) => Some(self),
             Ty::Free { members, .. } | Ty::Union(members) | Ty::Tuple(members) => members.iter().find_map(Ty::nested_option),
             Ty::Named { args, .. } => args.iter().find_map(Ty::nested_option),
             Ty::Qualified { base, .. } | Ty::Array(base) => base.nested_option(),
@@ -2793,6 +2807,13 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         if pa != pb && a == b {
             return is_subtype(pa, pb);
         }
+        // [option] With a nested optional on either side the flat view would lose a level
+        // (`Int??` reads as `Int? | None`, every arm of which fits `Int?`): an `Option` fits
+        // another by its payload, or as a value of the other's payload (`Int?` into `Int??` is
+        // `Some` of it). `Int??` into `Int?` takes `flat`.
+        if a.is_bare_option() && b.is_bare_option() && (pa.may_be_none() || pb.may_be_none()) {
+            return is_subtype(pa, pb) || is_subtype(a, pb);
+        }
     }
     if a == b {
         return links_fit(a, b);
@@ -4047,7 +4068,9 @@ impl fmt::Display for Ty {
         // a projection: `(Int | Long)?`, `(Str in xs)?`.
         if let (Ty::Subset { .. }, Some(payload)) = (self, self.option_payload()) {
             let named = matches!(payload, Ty::Subset { ceiling, arms, .. } if payload.is_option() || (arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM))));
-            let bracket = (payload.is_union_like() && !named) || matches!(payload, Ty::Fn { .. }) || (payload.is_proj() && !LINKS_HIDDEN.with(|s| s.get()));
+            // [tag-optional-payload] A tag application too: `Good Int?` is the tag over `Int?`.
+            let tagged = matches!(payload.strip_quals(), Ty::Tagged { .. }) && !payload.strip_quals().is_unit_tag();
+            let bracket = (payload.is_union_like() && !named) || tagged || matches!(payload, Ty::Fn { .. }) || (payload.is_proj() && !LINKS_HIDDEN.with(|s| s.get()));
             return if bracket { write!(f, "({payload})?") } else { write!(f, "{payload}?") };
         }
         if let Ty::Subset { ceiling, arms, .. } = self {
@@ -4208,7 +4231,7 @@ impl fmt::Display for Ty {
                     return write!(f, "{tag}");
                 }
                 // A named union reads as its name, which needs no brackets.
-                let named = matches!(&**payload, Ty::Subset { ceiling, arms, .. } if arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)));
+                let named = !payload.is_option() && matches!(&**payload, Ty::Subset { ceiling, arms, .. } if arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM)));
                 let bracket = !named && match (**payload).union_view() {
                     Ty::Tagged { .. } | Ty::Union(_) => true,
                     Ty::Qualified { base, .. } => (**base).is_union_like(),
