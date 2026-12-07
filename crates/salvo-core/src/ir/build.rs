@@ -15,7 +15,7 @@ use salvo_syntax::Span;
 use crate::ir::*;
 
 mod body;
-mod erased;
+pub(crate) mod erased;
 pub mod actors;
 pub mod refs;
 mod decls;
@@ -259,6 +259,7 @@ pub fn build_files_gated<'p>(
     gate: &'p super::gate::Gate,
 ) -> (Program, Vec<String>, HashSet<(usize, usize)>) {
     let _t = crate::timing::phase("ir build");
+    super::unions::begin();
     let mut facts_by_decl: HashMap<DeclId, Vec<&crate::check::BindFact>> = HashMap::new();
     for (k, fact) in &checked.bind_facts {
         facts_by_decl.entry(k.decl).or_default().push(fact);
@@ -270,7 +271,7 @@ pub fn build_files_gated<'p>(
     let decision = Decision::default();
     let view_structs = std::sync::Arc::new(crate::check::view_struct_names(symbols));
     let mut ctx = Ctx { program, symbols, resolution, checked, names: Ctx::compute_names(program, &resolution.decls), decision, facts_by_decl, gate, view_structs, option_vars: Default::default() };
-    let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default() };
+    let mut out = Program { modules: Vec::new(), names: HashMap::new(), member_names: Ctx::compute_member_names(program, &resolution.decls), decision: Decision::default(), unions: Default::default() };
     let mut errors = Vec::new();
     let mut failed: HashSet<(usize, usize)> = HashSet::new();
     let mut built: Vec<(usize, decls::ModuleBuild)> = Vec::new();
@@ -328,6 +329,7 @@ pub fn build_files_gated<'p>(
     out.names = ctx.names;
     out.names.extend(generated);
     out.decision = ctx.decision;
+    out.unions = super::unions::finish();
     (out, errors, failed)
 }
 

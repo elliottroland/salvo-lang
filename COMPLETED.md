@@ -164,6 +164,22 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-26 — The IR carries union tables (NAMED_UNIONS_BUILD.md package N12, first part; [ir-union-tables])
+
+Built: `ir/unions.rs` and `Program::unions`: one `IrUnion` per named-union instance (arms with tag, erased payload, `?` mark, unit flag;
+`recursive`; `borrowed`; `positional_only`) and one `IrFreeUnion` per member set, collected as `erase` lowers the checker's types
+(a thread-local collector armed by `build_files_gated`; a `Mut` or projection qualifier, a lent arm and a platform or intrinsic
+signature mark what they hold; `positional_only` closes over arm payloads). `MakeUnion` names its arm (`union: Option<ArmRef>`, instance
+and tag). The dump prints the tables after the modules; thirteen golden IR snapshots and two dump assertions changed for that (new tables and
+`=Instance.Tag` on `make_union`; nothing else). New `ir_union_tests.rs` (6). Generated code is unchanged (no emitter reads the tables yet).
+Recursion (item 1): a recursive named union is refused where used (`union-decl`), a struct that contains itself directly, mutually, or
+through a union or alias is refused (`type-no-cycle`); `type-no-cycle` now also follows a type argument that a generic union stores
+(`struct B { y: Result<A, B> }` was accepted and failed rustc with E0072).
+Measured over 959 run-data programs and the examples (m, programs holding a `Mut`/projection-arm named union): 28 run-data programs
+(areas `types`, `named_unions`, `unions`, `functions`, `handles`, `files`, `qualifiers`, `regressions`), listed by the dump's `[borrowed]`.
+**std is not clean:** `fs`'s `Result<Mut Lines, Checked<…>>` and `Result<Mut Chunks, Checked<…>>` instances are borrowed and positional-only
+(N13a1 must treat them as the first `m` cases). Every std `Option<… in …>` and every instance in a host signature is `positional_only`.
+
 ### 2026-12-25 — `Other` is a tag of a literal union (NAMED_UNIONS_BUILD.md package N11b; [literal-other] [type-literal])
 
 **What was built.** The user's Q25 (a): `type Code = "A" | "B" | Other Str` is `Str` divided into the listed literals and the

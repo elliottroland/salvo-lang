@@ -134,6 +134,7 @@ pub fn erase(ty: &Ty) -> Ty {
     // ceiling's arms (or its members) at this boundary, whatever its own arms
     // are: lowered first, since a literal arm of the ceiling collapses there.
     if matches!(ty, Ty::Subset { .. } | Ty::Free { .. }) {
+        crate::ir::unions::note(ty);
         return erase(&ty.runtime_union());
     }
     // [type-literal] literals collapse into their base first, so a union of
@@ -153,7 +154,7 @@ pub fn erase(ty: &Ty) -> Ty {
             if base.is_none_ty() && !quals.is_empty() {
                 return Ty::Qualified { quals: vec![Qual::plain(&quals[0].name, Vec::new())], base: Box::new(Ty::none()) };
             }
-            let base = erase(base);
+            let base = if crate::ir::unions::lends(quals) { crate::ir::unions::lent(|| erase(base)) } else { erase(base) };
             // [ir-types] Two qualifiers survive: `Mut`, which a backend may
             // represent differently, and the projection flavour [proj-type]
             // [proj-handle] — `proj` or `ref` — which a backend with
@@ -333,7 +334,7 @@ pub fn apply_convert(c: &Convert, value: Expr, span: Span) -> Expr {
 fn apply_step(step: &ConvertStep, value: Expr, span: Span) -> Expr {
     match step {
         ConvertStep::WrapUnion { target, arm } => {
-            Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value) } }
+            Expr { ty: erase(target), span, kind: ExprKind::MakeUnion { arm: *arm, value: Box::new(value), union: crate::ir::unions::arm_ref(target, *arm) } }
         }
         // [ir-coerce] The arm map is the checker's, in runtime arms.
         ConvertStep::Rewrap { from, to, arms, inner } => {

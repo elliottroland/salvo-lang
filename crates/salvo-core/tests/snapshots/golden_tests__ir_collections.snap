@@ -174,3 +174,15 @@ fn eq(Note, Note)@main(lent a: Note@main, lent b: Note@main) -> Bool {
   }
   return true
 }
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()
+
+union Option<Str in labels> [positional-only]
+  0 Some Str in labels
+  1 ?None ()
+
+union Option<Str>
+  0 Some Str
+  1 ?None ()

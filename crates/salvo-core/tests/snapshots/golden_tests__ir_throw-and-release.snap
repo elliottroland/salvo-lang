@@ -1,6 +1,5 @@
 ---
 source: crates/salvo-core/tests/golden_tests.rs
-assertion_line: 29
 expression: text
 ---
 module main
@@ -182,3 +181,19 @@ fn main@main() -> None {
 }
 
 union StrOrInt = Str | Int
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()
+
+union Result<Int, Str | Int>
+  0 Ok Int
+  1 ?Err Str | Int
+
+union Result<Int, Str>
+  0 Ok Int
+  1 ?Err Str
+
+union StrOrInt§main
+  0 Str Str
+  1 Int Int

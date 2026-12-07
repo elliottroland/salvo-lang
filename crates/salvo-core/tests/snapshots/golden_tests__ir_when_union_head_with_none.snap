@@ -41,3 +41,11 @@ fn level@main(lent x: (Str | Int)?) -> Str {
     }
   }
 }
+
+union Option<Str | Int>
+  0 Some Str | Int
+  1 ?None ()
+
+union StrOrInt§main
+  0 Str Str
+  1 Int Int

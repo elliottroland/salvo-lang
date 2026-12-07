@@ -31235,6 +31235,18 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
+        // A generic union or alias stores an argument inline where its body
+        // does (`Result<A, B>` holds a `B` in its `Err` arm).
+        if let Some(alias) = self.scope.type_aliases.get(name).filter(|t| !t.generics.is_empty()) {
+            if let Some(body) = alias.alias.as_ref() {
+                for (i, arg) in base.args.iter().enumerate() {
+                    let Some(param) = alias.generics.get(i) else { break };
+                    if self.type_stores_inline(body, &param.name, 0) && self.type_reaches(arg, target, seen, depth + 1) {
+                        return true;
+                    }
+                }
+            }
+        }
         if seen.iter().any(|s| s == name) {
             return false;
         }

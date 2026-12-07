@@ -44,6 +44,8 @@ pub struct Program {
     pub member_names: std::collections::HashMap<(DeclId, usize), String>,
     /// [fate-move-mode] The flow pass's decision the bodies were built from.
     pub decision: Decision,
+    /// [ir-union-tables] The named-union instances and free-union member sets the program's types name.
+    pub unions: super::unions::UnionTables,
 }
 
 pub struct Module {
@@ -769,7 +771,9 @@ pub enum ExprKind {
     /// A struct or handler instance.
     Construct { fields: Vec<(String, Expr)> },
     /// A value placed into arm `arm` of the union `ty` [type-union-arm-identity].
-    MakeUnion { arm: usize, value: Box<Expr> },
+    /// `union` names the arm in the program's union tables ([ir-union-tables])
+    /// when `ty` is a named union.
+    MakeUnion { arm: usize, value: Box<Expr>, union: Option<super::unions::ArmRef> },
     /// [type-rewrap] [ir-coerce] a value moved between two union
     /// representations: `arms[i]` is the arm of `ty` the value's runtime
     /// value arm `i` enters (`None`: no one arm takes it whole — a spread or

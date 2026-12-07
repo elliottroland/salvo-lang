@@ -16,6 +16,7 @@ pub mod nodes;
 pub mod obligations;
 pub mod safe_nav;
 pub mod sig;
+pub mod unions;
 pub mod walk;
 
 pub use build::actors::enum_key;
@@ -139,5 +140,11 @@ pub fn dump_program_over(
         }
         text.push('\n');
     }
+    // [ir-union-tables] The tables follow the modules.
+    let tables = unions::render(&ir.unions);
+    if !tables.is_empty() && text.ends_with("\n\n") {
+        text.pop();
+    }
+    text.push_str(&tables);
     Ok((text, errors))
 }

@@ -4210,7 +4210,8 @@ Conventions:
   * Cycle edges are the ones that lay a value out **inline**: a field of struct
     type, a tuple element, a union arm, a nullable's inner type, an alias
     expansion, and a type argument a generic struct *stores* inline
-    (`Wrapper<Looped>` where `Wrapper<T>` has `value: T`).
+    (`Wrapper<Looped>` where `Wrapper<T>` has `value: T`), or a generic union or alias
+    stores in an arm (`Result<Seed, Outcome>` inside `Outcome`).
   * Not edges, because each indirects already: `List`, `Set`, `Map`, an array,
     a fn type, and a `proj` field. So `struct Tree { kids: List<Tree> }` is how
     a tree is written, a mutually recursive pair through containers is legal,
@@ -20695,6 +20696,23 @@ replaced the working document TESTING.md).
   calls `next` and switches on the step. `ForEach` is the one loop with a subject, for the intrinsic
   containers a backend iterates natively [iter-for-native]. A loop's value,
   its `else` and its ran-flag are explicit locals, only when present.
+* [ir-union-tables] **The IR carries a table for every named-union instance and
+  every free-union member set its types name** (the named-union plan's N12).
+  `Program::unions` holds, per instance of a declared union (a subset shares its
+  ceiling's table), the arms in declared order with tag, erased payload, `?`
+  mark and unit flag; whether an arm's payload names the union (`recursive`);
+  whether an arm holds its payload lent (`borrowed`: a `Mut` or projection arm,
+  not an `Option`); and `positional_only`: the instance reaches a `Mut`, a
+  projection, a lend or a host signature, directly or as the payload of a union
+  that does (a backend that spells unions as enums keeps these positional). A free
+  union's table is its members in canonical order. The tables are collected as
+  `erase` lowers the checker's types (`ir::unions`), so they cover every type
+  that reaches the IR. `MakeUnion` names its arm by instance and tag when its
+  union is a named one whose runtime arms are its ceiling's. The dump prints
+  the tables after the modules (`union Name<args> [recursive] [positional-only]
+  [borrowed]`, then `position tag payload`, a `?` before a marked tag, `()` for
+  a unit payload; `free A | B`). A recursive union is refused where it is used
+  (`union-decl`), so no table is flagged recursive in a program that checks.
 * [ir-dump] The text form (`salvo_core::ir::dump`) is for reading and golden
   tests, never parsed back: one declaration per paragraph, `#n` node ids,
   `!read` for a consuming read, parameter modes before each parameter. An

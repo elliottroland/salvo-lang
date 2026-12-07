@@ -521,7 +521,8 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 - **A row-generic function that keeps its `Result<Int, ...E>` parameter fails on Rust**: `fn generic<...E>(r: Result<Int, ...E>) ->
   Int { return r ?: 0 }` (no `=> !r`) is refused at code generation, `cannot lend a Int | (A | B) as a Int | A in _ | B in _`; Kotlin
-  runs it. Loud. Owner N13a1 (kept unions on Rust) or N12.
+  runs it. Loud. Owner N13a1 (kept unions on Rust); N12 built the tables that
+  decide it (`positional_only`) and left the emitter side.
 - **Kotlin refuses a call to a function whose message holds a type parameter** (`Throw<List<E>>`, `kt-throw-generic:holds`):
   the signal's tag spells the parameter inside a type, so a call cannot re-tag it. A tag computed at run time, or a re-tag that
   rebuilds the spelling, would lift it. Loud.
@@ -573,7 +574,7 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
   N8c), but is refused at code generation (`union-row:grow-not-yet`, transitional): its erased signature is the nested positional
   union `Union2<T, Union2<E, Timeout>>`, which at `E = Union2<A, B>` is not the caller's flat `Union3`. N8c did not remove it: it needs a
   representation decision (a conversion from the callee's nested union to the caller's flat one at every call boundary, both ways, or
-  one copy of the function per member set); owner N12 (the IR's union tables) or N13a1/N14a.
+  one copy of the function per member set); the tables exist (N12) but the conversion is emitter work: owner N13a1 (Rust) / N14a (Kotlin).
 - **A row-generic call with a row of no types cannot infer the row**: `same(r)` with `r: Outcome<Int>` (a one-arm subset) is
   `call-resolve:cannot-infer` for `E`. N8c tried binding `E` to no types: the checker then accepts it, but the one-arm subset is its
   payload at run time (`Int`) while the generic body takes the whole union (`Union2<T, E>`), and rustc and kotlinc refuse the call.
@@ -632,7 +633,7 @@ declared union), so `get`'s result is typed `Int | Long | None` while the value 
 (`Union2<Int, Long>?`) while a value of the subset is held in its ceiling's union (`Union4?`). Erasing it through the payload's runtime union
 alone is not enough: `ceiling_arm` positions a lift into an `Option` on the flat view, so lifts then build the wrong arm (`run/types/union_to_optional.sv`
 went red when tried). The fix makes `Ty::runtime_view`, `ceiling_arm` and every positional reader of an `Option` agree on the ceiling's
-positions (with `None` after them); owner to be set by the orchestrator (N7b or N13c/N14b). N6c removed `cand_seed`'s structural lowering of explicit type arguments (`spans_union`), so an explicit
+positions (with `None` after them); N12 did not close it (the `Option` view and `ceiling_arm` are checker types, not table reads); owner N13c/N14b. N6c removed `cand_seed`'s structural lowering of explicit type arguments (`spans_union`), so an explicit
 `pair<A | B, C>(u)` now names the subset.
 
 ### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
@@ -6080,7 +6081,9 @@ backends**.
   `List`/array/fn-typed edges do **not** count — they indirect already) and an
   error at the declaration naming the field that closes the cycle, with the
   `List<T>` encoding as the named remedy. [type-no-cycle] landed the declaration
-  refusal for the *direct* case 2026-09-25; the union-arm case is what is left.
+  refusal for the *direct* case 2026-09-25; N12 (2026-12-26) probed the union-arm, mutual, alias, named-union and
+  generic-union (`Result<A, B>` in `B`) cases: all refused now, so step 1 is done (the last gap, a generic union's stored
+  argument, closed in N12). The IR's union tables carry a `recursive` flag for step 2.
 - **Step 2, the feature**: a boxing rule for the Rust backend — where the box goes
   (minimal-edge boxing, the presumption), transparency at every use site (literals
   wrap, reads autoderef, matches need explicit derefs since box patterns are not

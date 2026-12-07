@@ -740,3 +740,68 @@ fn main@main() -> None {
     call workflow@main(read __handle~16, read __handle~2, read __handle~17)
   }
 }
+
+union FsError [positional-only]
+  0 NotFound NotFound
+  1 PermissionDenied PermissionDenied
+  2 AlreadyExists AlreadyExists
+  3 NotADirectory NotADirectory
+  4 PathEscapes PathEscapes
+  5 IoError IoError
+  6 Streaming Streaming
+
+union Option<Str>
+  0 Some Str
+  1 ?None ()
+
+union Result<Bytes, Checked<InvalidUtf8 | StreamFailed>>
+  0 Ok Bytes
+  1 ?Err Checked<InvalidUtf8 | StreamFailed>
+
+union Result<Bytes, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>>
+  0 Ok Bytes
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union Result<InStream, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>>
+  0 Ok InStream
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union Result<Int, Checked<InvalidUtf8 | StreamFailed>>
+  0 Ok Int
+  1 ?Err Checked<InvalidUtf8 | StreamFailed>
+
+union Result<List<Str>, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>>
+  0 Ok List<Str>
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union Result<Long, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>>
+  0 Ok Long
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union Result<Mut Chunks, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>> [positional-only] [borrowed]
+  0 Ok Mut Chunks
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union Result<None, Checked<InvalidUtf8 | StreamFailed>>
+  0 Ok ()
+  1 ?Err Checked<InvalidUtf8 | StreamFailed>
+
+union Result<None, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>>
+  0 Ok ()
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union Result<OutStream, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>>
+  0 Ok OutStream
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union Result<Str, Checked<InvalidUtf8 | StreamFailed>>
+  0 Ok Str
+  1 ?Err Checked<InvalidUtf8 | StreamFailed>
+
+union Result<Str, Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>>
+  0 Ok Str
+  1 ?Err Checked<NotFound | PermissionDenied | AlreadyExists | NotADirectory | PathEscapes | IoError | Streaming>
+
+union StreamError
+  0 InvalidUtf8 InvalidUtf8
+  1 StreamFailed StreamFailed

@@ -681,6 +681,15 @@ fn fn_decl(
             }
         }
     }
+    // [ir-union-tables] A union in a host signature stays positional: the
+    // hand-written host files spell it.
+    if f.platform || f.intrinsic {
+        for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
+            if let Some(u) = ctx.written_ty_unerased(t) {
+                crate::ir::unions::lent(|| super::erased::erase(&u));
+            }
+        }
+    }
     let body = if matches!(kind, FnKind::Member { .. }) {
         None // filled by the caller with the handler's scope
     } else if ctx.gate.body_broken(file_idx, ctx.item_of(id)) {

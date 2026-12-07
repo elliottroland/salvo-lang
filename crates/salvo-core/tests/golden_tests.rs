@@ -485,7 +485,7 @@ fn the_ir_of_a_pick_tests_its_kept_arms_and_elses_the_last() {
     let (text, errors) = salvo_testkit::front::dump_ir("kt", &program, false, None).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(errors.is_empty(), "{errors:?}");
     let h = &text[text.find("fn h@main").expect("h")..];
-    let want = "read t {\n    arm#0 (arms [0, 1]) {\n      narrow#2[switch#1.arm#0] t~1: Int | Str = t\n      value read t~1\n    }\n    arm#1 (else) {\n      value make_union[Int | Str]#0(0)\n    }";
+    let want = "read t {\n    arm#0 (arms [0, 1]) {\n      narrow#2[switch#1.arm#0] t~1: Int | Str = t\n      value read t~1\n    }\n    arm#1 (else) {\n      value make_union[Int | Str]#0=IntOrStr§main.Int(0)\n    }";
     assert!(h.contains(want), "missing `{want}` in:\n{h}");
 }
 
@@ -728,7 +728,7 @@ fn main() -> None {\n    let _r = rr()\n    let y = y_of(true)\n    let _x: Swap
     assert!(errors.is_empty(), "{errors:?}");
     for line in [
         "let _x: Str | Int = rewrap[Int | Str -> Str | Int]#[1, 0](!read y)",
-        "let _u: Proved Str | Unproved Str = make_union[Proved Str | Unproved Str]#0(read s)",
+        "let _u: Proved Str | Unproved Str = make_union[Proved Str | Unproved Str]#0=Text§main.Proved(read s)",
     ] {
         assert!(text.lines().any(|l| l.trim_start().ends_with(line)), "`{line}` is not in the IR:\n{text}");
     }

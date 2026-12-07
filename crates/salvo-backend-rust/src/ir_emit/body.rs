@@ -1091,7 +1091,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             return None;
         }
         let [hit, miss] = sarms.as_slice() else { return None };
-        let ExprKind::MakeUnion { arm: k, value: hv } = &hit.body.value.as_ref()?.kind else { return None };
+        let ExprKind::MakeUnion { arm: k, value: hv, .. } = &hit.body.value.as_ref()?.kind else { return None };
         let [Stmt::Narrow { local: nar, .. }] = hit.body.stmts.as_slice() else { return None };
         if bare(hv).map(|l| &l.0) != Some(&nar.0) {
             return None;
@@ -3497,7 +3497,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             ExprKind::Op { op, args } => self.op(e, *op, args, indent),
             ExprKind::HandlerCall { instance, member, args } => self.handler_call(instance, member, args, indent),
             ExprKind::Construct { fields } => self.construct(e, fields, indent),
-            ExprKind::MakeUnion { arm, value } => {
+            ExprKind::MakeUnion { arm, value, .. } => {
                 let arms: Vec<Ty> = e.ty.strip_quals().value_arms().into_iter().cloned().collect();
                 let at = arms.get(*arm).cloned().unwrap_or(Ty::Unknown);
                 // [rs-proj-named] A value held by a read-only projection arm
@@ -5976,7 +5976,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                 };
                 return format!("Some({v})");
             }
-            ExprKind::MakeUnion { arm, value } => {
+            ExprKind::MakeUnion { arm, value, .. } => {
                 let sa: Vec<Ty> = slot.value_arms().into_iter().cloned().collect();
                 // The arm is the wrap's own (the slot's arms, all borrows,
                 // may be alike); a wrap into a union of another shape finds

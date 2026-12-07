@@ -430,3 +430,11 @@ fn main@main() -> None {
   call hoist@main(read camp, "blue")
   call println(Str)@std.core.console(read __handle~2, concat("5. banners ", call to_str@std.core.list<Str>(drop_mut(read camp.banners), fn to_str@std.core.string)))
 }
+
+union Option<Fighter in roster> [positional-only]
+  0 Some Fighter in roster
+  1 ?None ()
+
+union Option<Mut Fighter in squad> [positional-only]
+  0 Some Mut Fighter in squad
+  1 ?None ()

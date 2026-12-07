@@ -788,3 +788,27 @@ fn __dispatch_Booting_Boot_(lent_mut __handler_: Booting@main, moved __msg_: __M
     }
   }
 }
+
+union Option<Long>
+  0 Some Long
+  1 ?None ()
+
+union Option<NodeId>
+  0 Some NodeId
+  1 ?None ()
+
+union Option<Reply<Int>>
+  0 Some Reply<Int>
+  1 ?None ()
+
+union Option<Reply<Str>>
+  0 Some Reply<Str>
+  1 ?None ()
+
+union Option<Str in parts> [positional-only]
+  0 Some Str in parts
+  1 ?None ()
+
+union Option<eff[NodeGroup]>
+  0 Some eff[NodeGroup]
+  1 ?None ()

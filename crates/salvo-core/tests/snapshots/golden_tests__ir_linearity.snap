@@ -116,3 +116,7 @@ fn main@main() -> None {
   call generic_handoff@main(read __handle~2)
   call a_queue_of_tickets@main(read __handle~2)
 }
+
+union Option<Ticket>
+  0 Some Ticket
+  1 ?None ()

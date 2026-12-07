@@ -1,0 +1,331 @@
+//! [ir-union-tables] The IR's tables of named-union instances and free-union
+//! member sets. They record what the checker's `Ty::Subset` and `Ty::Free`
+//! said before `erase` lowered them to positional unions: the arms with their
+//! tags, payloads and marks, whether the union is recursive, and whether its
+//! representation must stay positional (`positional_only`). A backend reads
+//! them; the positional types still carry the values until N13a1/N14a.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+
+use crate::types::{is_proj_name, Ty};
+use crate::union_model::Ceiling;
+
+/// One arm of a named union instance.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IrArm {
+    pub tag: String,
+    /// The payload under the instance's arguments, erased.
+    pub payload: Ty,
+    /// The arm carries the `?` mark.
+    pub marked: bool,
+    /// The payload is `None` (a tag with no value).
+    pub unit: bool,
+}
+
+/// A named union instance: the declaration under its arguments. A subset
+/// shares its ceiling's table (T4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct IrUnion {
+    /// The declaration's key.
+    pub key: String,
+    /// The instance, as written (`Result<Int, A | B>`).
+    pub name: String,
+    pub args: Vec<Ty>,
+    pub arms: Vec<IrArm>,
+    /// An arm's payload names the union itself.
+    pub recursive: bool,
+    /// The instance stays a positional `UnionN` on Rust (it reaches `Mut`, a
+    /// lend or a host signature, directly or through a union that does).
+    pub positional_only: bool,
+    /// An arm holds its payload lent (`Mut P`, `proj P`): a mixed or projection-rooted union (not an `Option`).
+    pub borrowed: bool,
+}
+
+/// A free union: its members in canonical order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IrFreeUnion {
+    pub members: Vec<Ty>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UnionTables {
+    pub unions: Vec<IrUnion>,
+    pub free: Vec<IrFreeUnion>,
+}
+
+impl UnionTables {
+    pub fn is_empty(&self) -> bool {
+        self.unions.is_empty() && self.free.is_empty()
+    }
+
+    /// The table of the instance of `key` whose written name is `name`.
+    pub fn union_named(&self, name: &str) -> Option<&IrUnion> {
+        self.unions.iter().find(|u| u.name == name)
+    }
+
+    /// The instances that must stay positional.
+    pub fn positional_only(&self) -> impl Iterator<Item = &IrUnion> {
+        self.unions.iter().filter(|u| u.positional_only)
+    }
+}
+
+#[derive(Default)]
+struct Collector {
+    index: HashMap<Ceiling, usize>,
+    unions: Vec<IrUnion>,
+    edges: Vec<(usize, usize)>,
+    flagged: HashSet<usize>,
+    free: Vec<IrFreeUnion>,
+    free_seen: HashSet<Vec<Ty>>,
+    parents: Vec<usize>,
+    lent: u32,
+}
+
+thread_local! {
+    static COLLECT: RefCell<Option<Collector>> = const { RefCell::new(None) };
+}
+
+/// Starts collecting the unions `erase` lowers on this thread.
+pub fn begin() {
+    COLLECT.with(|c| *c.borrow_mut() = Some(Collector::default()));
+}
+
+/// Stops collecting and answers the tables, with `positional_only` closed over
+/// payloads: an arm's payload union of a positional union is positional too.
+pub fn finish() -> UnionTables {
+    let Some(mut c) = COLLECT.with(|c| c.borrow_mut().take()) else { return UnionTables::default() };
+    let mut flagged = std::mem::take(&mut c.flagged);
+    loop {
+        let before = flagged.len();
+        for &(parent, child) in &c.edges {
+            if flagged.contains(&parent) {
+                flagged.insert(child);
+            }
+        }
+        if flagged.len() == before {
+            break;
+        }
+    }
+    for i in flagged {
+        c.unions[i].positional_only = true;
+    }
+    // Ceilings that differ only in what erasure drops (roots, claims) are one instance.
+    let mut unions: Vec<IrUnion> = Vec::new();
+    for u in c.unions {
+        match unions.iter_mut().find(|x| x.name == u.name && x.key == u.key) {
+            Some(x) => {
+                x.positional_only |= u.positional_only;
+                x.borrowed |= u.borrowed;
+            }
+            None => unions.push(u),
+        }
+    }
+    let mut free: Vec<IrFreeUnion> = Vec::new();
+    for f in c.free {
+        if !free.contains(&f) {
+            free.push(f);
+        }
+    }
+    UnionTables { unions, free }
+}
+
+/// Runs `f` with every union it erases counted as lent: under `Mut`, a
+/// projection, or a host signature.
+pub fn lent<R>(f: impl FnOnce() -> R) -> R {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            COLLECT.with(|c| {
+                if let Some(c) = c.borrow_mut().as_mut() {
+                    c.lent -= 1;
+                }
+            });
+        }
+    }
+    COLLECT.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            c.lent += 1;
+        }
+    });
+    let _guard = Guard;
+    f()
+}
+
+/// Whether a qualifier set makes what it holds lent.
+pub fn lends(quals: &[crate::types::Qual]) -> bool {
+    quals.iter().any(|q| q.name == "Mut" || is_proj_name(&q.name))
+}
+
+/// An arm of a named union instance, by the table's name and the arm's tag.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArmRef {
+    pub union: String,
+    pub tag: String,
+}
+
+/// The arm `arm` (a position in the runtime union) of `ty`, when `ty` is a
+/// named union whose runtime arms are its ceiling's. Records the instance.
+pub fn arm_ref(ty: &Ty, arm: usize) -> Option<ArmRef> {
+    let Ty::Subset { ceiling, .. } = ty else { return None };
+    if ceiling.info.arms.iter().any(|a| a.transparent) || ceiling.info.arms.len() != ty.runtime_union().union_arms().map_or(0, <[Ty]>::len) {
+        return None;
+    }
+    // The runtime arm must be the ceiling's arm at that position, not merely as many arms.
+    let runtime = ty.runtime_union();
+    let at = runtime.union_arms()?.get(arm)?;
+    if !crate::types::same_repr(&super::build::erased::erase(at), &super::build::erased::erase(&ceiling.arm_ty(arm))) {
+        return None;
+    }
+    note(ty);
+    let tag = ceiling.info.arms.get(arm)?.tag.clone();
+    let args: Vec<String> = ceiling.args.iter().map(|a| super::build::erased::erase(a).to_string()).collect();
+    let union = if args.is_empty() { ceiling.key.clone() } else { format!("{}<{}>", ceiling.key, args.join(", ")) };
+    Some(ArmRef { union, tag })
+}
+
+/// Records `ty`, a `Ty::Subset` or `Ty::Free`, as `erase` lowers it.
+pub fn note(ty: &Ty) {
+    match ty {
+        Ty::Subset { ceiling, .. } => note_named(ceiling),
+        Ty::Free { members, .. } => note_free(members),
+        _ => {}
+    }
+}
+
+fn note_named(ceiling: &Ceiling) {
+    let step = COLLECT.with(|c| {
+        let mut guard = c.borrow_mut();
+        let c = guard.as_mut()?;
+        if let Some(&i) = c.index.get(ceiling) {
+            if let Some(&p) = c.parents.last() {
+                c.edges.push((p, i));
+            }
+            if c.lent > 0 {
+                c.flagged.insert(i);
+            }
+            return Some(None);
+        }
+        let i = c.unions.len();
+        c.index.insert(ceiling.clone(), i);
+        c.unions.push(IrUnion { key: ceiling.key.clone(), name: String::new(), args: Vec::new(), arms: Vec::new(), recursive: false, positional_only: false, borrowed: false });
+        if let Some(&p) = c.parents.last() {
+            c.edges.push((p, i));
+        }
+        if c.lent > 0 {
+            c.flagged.insert(i);
+        }
+        c.parents.push(i);
+        Some(Some(i))
+    });
+    let Some(Some(i)) = step else { return };
+    let args: Vec<Ty> = ceiling.args.iter().map(super::build::erased::erase).collect();
+    let arms: Vec<IrArm> = ceiling
+        .info
+        .arms
+        .iter()
+        .enumerate()
+        .map(|(k, a)| {
+            let payload = super::build::erased::erase(&ceiling.info.arm_ty(k, &ceiling.args));
+            IrArm { tag: a.tag.clone(), unit: a.payload.is_none_ty() || payload.strip_quals().is_none_ty(), payload, marked: a.marked }
+        })
+        .collect();
+    let lent_arm = (0..ceiling.info.arms.len()).any(|k| arm_lends(&ceiling.info.arm_ty(k, &ceiling.args)));
+    let is_option = ceiling.info.arms.iter().all(|a| a.transparent);
+    let recursive = ceiling.info.arms.iter().any(|a| mentions_key(&a.payload, &ceiling.key));
+    let name = if args.is_empty() { ceiling.key.clone() } else { format!("{}<{}>", ceiling.key, args.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ")) };
+    COLLECT.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            c.parents.pop();
+            if lent_arm {
+                c.flagged.insert(i);
+            }
+            let u = &mut c.unions[i];
+            u.name = name;
+            u.args = args;
+            u.arms = arms;
+            u.recursive = recursive;
+            u.borrowed = lent_arm && !is_option;
+        }
+    });
+}
+
+fn note_free(members: &[Ty]) {
+    // Erased every time: a member that is a named union takes the lent flag and the parent edge of this occurrence.
+    let erased: Vec<Ty> = members.iter().map(super::build::erased::erase).collect();
+    COLLECT.with(|c| {
+        if let Some(c) = c.borrow_mut().as_mut() {
+            if c.free_seen.insert(members.to_vec()) {
+                c.free.push(IrFreeUnion { members: erased });
+            }
+        }
+    });
+}
+
+/// The tables as the dump shows them, after the modules: one block per named
+/// instance (arms with position, tag, payload and `?` mark) and one line per
+/// free union. Empty when the program names none.
+pub fn render(tables: &UnionTables) -> String {
+    use std::fmt::Write;
+    let mut blocks: Vec<String> = Vec::new();
+    let mut unions: Vec<&IrUnion> = tables.unions.iter().collect();
+    unions.sort_by(|a, b| a.name.cmp(&b.name));
+    for u in unions {
+        let mut b = format!("union {}", u.name);
+        if u.recursive {
+            b.push_str(" [recursive]");
+        }
+        if u.positional_only {
+            b.push_str(" [positional-only]");
+        }
+        if u.borrowed {
+            b.push_str(" [borrowed]");
+        }
+        for (i, a) in u.arms.iter().enumerate() {
+            let _ = write!(b, "\n  {i} {}{} {}", if a.marked { "?" } else { "" }, a.tag, if a.unit { "()".to_string() } else { a.payload.to_string() });
+        }
+        blocks.push(b);
+    }
+    let mut free: Vec<String> = tables.free.iter().map(|f| format!("free {}", f.members.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(" | "))).collect();
+    free.sort();
+    blocks.extend(free);
+    if blocks.is_empty() {
+        return String::new();
+    }
+    format!("\n{}\n", blocks.join("\n\n"))
+}
+
+/// Whether an arm holds its payload lent (`Mut P`, `proj P`).
+fn arm_lends(arm: &Ty) -> bool {
+    match arm {
+        Ty::Qualified { quals, base } => lends(quals) || arm_lends(base),
+        Ty::Tagged { payload, .. } => arm_lends(payload),
+        _ => false,
+    }
+}
+
+/// Whether `ty` names the union `key` anywhere.
+fn mentions_key(ty: &Ty, key: &str) -> bool {
+    match ty {
+        Ty::Subset { ceiling, .. } => ceiling.key == key,
+        Ty::Named { name, args, .. } => crate::typekey::plain(name) == key || args.iter().any(|a| mentions_key(a, key)),
+        Ty::Union(xs) | Ty::Tuple(xs) => xs.iter().any(|a| mentions_key(a, key)),
+        Ty::Free { members, .. } => members.iter().any(|a| mentions_key(a, key)),
+        Ty::Qualified { base, .. } => mentions_key(base, key),
+        Ty::Tagged { payload, .. } => mentions_key(payload, key),
+        Ty::Array(e) => mentions_key(e, key),
+        Ty::Fn { params, ret, .. } => params.iter().any(|a| mentions_key(a, key)) || mentions_key(ret, key),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collecting_off_records_nothing() {
+        note(&Ty::none());
+        assert!(finish().is_empty());
+    }
+}

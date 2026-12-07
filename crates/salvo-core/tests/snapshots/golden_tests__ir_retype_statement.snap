@@ -34,3 +34,7 @@ fn main@main() -> None {
     retype#6 h.result: (Int | Str) | Str -> Int | Str, reads Int | Str bound __retyped~1[branch#4.cond#0]
   }
 }
+
+union Result<Int, Str>
+  0 Ok Int
+  1 ?Err Str

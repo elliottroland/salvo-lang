@@ -348,3 +348,7 @@ fn main@main() -> None {
   }
   call println(Str)@std.core.console(read __handle~2, concat("7. evens ", drop_mut(read evens)))
 }
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()

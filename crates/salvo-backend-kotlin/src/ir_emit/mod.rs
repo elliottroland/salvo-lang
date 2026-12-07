@@ -1591,7 +1591,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
                     .collect();
                 format!("{ty}({})", fs.join(", "))
             }
-            ExprKind::MakeUnion { arm, value } => {
+            ExprKind::MakeUnion { arm, value, .. } => {
                 let v = self.expr(value, indent);
                 match self.union_arm(&e.ty, *arm) {
                     Some((ctor, _)) => format!("{ctor}({v})"),

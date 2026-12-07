@@ -201,9 +201,9 @@ fn from_found(Found)@main(lent found: Found) -> Tool@main | List<UnknownOption |
     call group_errors@std.args<Fetch@main>(read errors, !read r, 0)
   }
   branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct Tool@main { verbose: call eval@std.args<Bool>(lambda() -> Bool captures [found] {
+  return make_union[Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Tool@main { verbose: call eval@std.args<Bool>(lambda() -> Bool captures [found] {
     return call given@std.args(read found, "verbose")
   }), command: call eval@std.args<(Serve@main | Fetch@main)?>(lambda() -> (Serve@main | Fetch@main)? captures [found] {
     bind#10 let s: Spec<Serve@main> = call arg_spec()@main()
@@ -321,9 +321,9 @@ fn from_found(Found)@main(lent found: Found) -> Serve@main | List<UnknownOption 
     value none[None]
   }, fn from_str(Str)@std.core.string)
   branch#14 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Serve, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct Serve@main { net: call eval@std.args<Net@main>(lambda() -> Net@main captures [found] {
+  return make_union[Serve@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Serve, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Serve@main { net: call eval@std.args<Net@main>(lambda() -> Net@main captures [found] {
     return call built@std.args<Net@main>(call from_found(Found)@main(read found))
   }), port: call eval@std.args<Int>(lambda() -> Int captures [found] {
     return call read_value@std.args<Int, Int>(read found, "port", present(branch#16 cond#0 true {
@@ -425,9 +425,9 @@ fn from_found(Found)@main(lent found: Found) -> Net@main | List<UnknownOption | 
     value none[None]
   }, fn from_str(Str)@std.core.string)
   branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Net, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct Net@main { host: call eval@std.args<Str>(lambda() -> Str captures [found] {
+  return make_union[Net@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Net, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Net@main { host: call eval@std.args<Str>(lambda() -> Str captures [found] {
     return call read_value@std.args<Str, Str>(read found, "host", present("127.0.0.1"), lambda(lent v: Str) -> Str? {
       value branch#10 cond#0 true {
         value present(read v)
@@ -499,9 +499,9 @@ fn from_found(Found)@main(lent found: Found) -> Tls@main | List<UnknownOption | 
     value none[Str?]
   }, fn from_str(Str)@std.core.string)
   branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Tls, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct Tls@main { cert: call eval@std.args<Str>(lambda() -> Str captures [found] {
+  return make_union[Tls@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Tls, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Tls@main { cert: call eval@std.args<Str>(lambda() -> Str captures [found] {
     return call read_value@std.args<Str, Str>(read found, "cert", none[None], lambda(lent v: Str) -> Str? {
       value branch#10 cond#0 true {
         value present(read v)
@@ -597,20 +597,20 @@ fn from_found(Found)@main(lent found: Found) -> Fetch@main | List<UnknownOption 
     value none[None]
   }, fn from_str(Str)@std.core.string)
   branch#15 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<Fetch, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct Fetch@main { source: call eval@std.args<FromUrl@main | FromFile@main | FromStdin@main>(lambda() -> FromUrl@main | FromFile@main | FromStdin@main captures [found] {
+  return make_union[Fetch@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<Fetch, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct Fetch@main { source: call eval@std.args<FromUrl@main | FromFile@main | FromStdin@main>(lambda() -> FromUrl@main | FromFile@main | FromStdin@main captures [found] {
     bind#16 let s: Spec<FromUrl@main> = call arg_spec()@main()
     branch#17 cond#0 call any_given@std.args<FromUrl@main>(read found, read s) {
-      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#0(call built@std.args<FromUrl@main>(call from_found(Found)@main(read found)))
+      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#0=InputSource§main.FromUrl(call built@std.args<FromUrl@main>(call from_found(Found)@main(read found)))
     }
     bind#18 let s~3: Spec<FromFile@main> = call arg_spec()@main()
     branch#19 cond#0 call any_given@std.args<FromFile@main>(read found, read s~3) {
-      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#1(call built@std.args<FromFile@main>(call from_found(Found)@main(read found)))
+      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#1=InputSource§main.FromFile(call built@std.args<FromFile@main>(call from_found(Found)@main(read found)))
     }
     bind#20 let s~4: Spec<FromStdin@main> = call arg_spec()@main()
     branch#21 cond#0 call any_given@std.args<FromStdin@main>(read found, read s~4) {
-      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#2(call built@std.args<FromStdin@main>(call from_found(Found)@main(read found)))
+      return make_union[FromUrl@main | FromFile@main | FromStdin@main]#2=InputSource§main.FromStdin(call built@std.args<FromStdin@main>(call from_found(Found)@main(read found)))
     }
     bind#22 let v: Str? = call value_of@std.args(read found, "source")
     branch#23 cond#0 !(check#24 (read v is none)) {
@@ -686,9 +686,9 @@ fn from_found(Found)@main(lent found: Found) -> FromUrl@main | List<UnknownOptio
     value none[Str?]
   }, fn from_str(Str)@std.core.string)
   branch#9 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromUrl, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct FromUrl@main { url: call eval@std.args<Str>(lambda() -> Str captures [found] {
+  return make_union[FromUrl@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromUrl, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct FromUrl@main { url: call eval@std.args<Str>(lambda() -> Str captures [found] {
     return call read_value@std.args<Str, Str>(read found, "url", none[None], lambda(lent v: Str) -> Str? {
       value branch#10 cond#0 true {
         value present(read v)
@@ -745,9 +745,9 @@ fn from_found(Found)@main(lent found: Found) -> FromFile@main | List<UnknownOpti
     value none[Str?]
   }, fn from_str(Str)@std.core.string)
   branch#6 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromFile, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct FromFile@main { file: call eval@std.args<Str>(lambda() -> Str captures [found] {
+  return make_union[FromFile@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromFile, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct FromFile@main { file: call eval@std.args<Str>(lambda() -> Str captures [found] {
     return call read_value@std.args<Str, Str>(read found, "file", none[None], lambda(lent v: Str) -> Str? {
       value branch#7 cond#0 true {
         value present(read v)
@@ -775,7 +775,81 @@ fn from_found(Found)@main(lent found: Found) -> FromStdin@main | List<UnknownOpt
     call add@std.core.list<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read errors, call copy@std.core.basic<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>(read e))
   }
   branch#3 cond#0 call NonEmpty.qualifies@std.core.nonempty<List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>(drop_mut(read errors), fn size@std.core.list) {
-    return make_union[FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1(drop_mut(drop_mut(!read errors)))
+    return make_union[FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#1=Result<FromStdin, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Err(drop_mut(drop_mut(!read errors)))
   }
-  return make_union[FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(construct FromStdin@main { })
+  return make_union[FromStdin@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0=Result<FromStdin, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>.Ok(construct FromStdin@main { })
 }
+
+union ArgError [positional-only]
+  0 UnknownOption UnknownOption
+  1 MissingValue MissingValue
+  2 Missing Missing
+  3 Invalid Invalid
+  4 Unexpected Unexpected
+  5 Repeated Repeated
+  6 Requires Requires
+  7 Conflict Conflict
+  8 MissingOne MissingOne
+  9 UnknownCommand UnknownCommand
+  10 HelpRequested HelpRequested
+
+union InputSource§main
+  0 FromUrl FromUrl
+  1 FromFile FromFile
+  2 FromStdin FromStdin
+
+union Option<Char>
+  0 Some Char
+  1 ?None ()
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()
+
+union Option<Serve | Fetch>
+  0 Some Serve | Fetch
+  1 ?None ()
+
+union Option<Str>
+  0 Some Str
+  1 ?None ()
+
+union Option<Tls>
+  0 Some Tls
+  1 ?None ()
+
+union Result<Fetch, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok Fetch
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union Result<FromFile, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok FromFile
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union Result<FromStdin, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok FromStdin
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union Result<FromUrl, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok FromUrl
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union Result<Net, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok Net
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union Result<Serve, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok Serve
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union Result<Tls, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok Tls
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union Result<Tool, List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>>
+  0 Ok Tool
+  1 ?Err List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>
+
+union ServeOrFetch§main
+  0 Serve Serve
+  1 Fetch Fetch

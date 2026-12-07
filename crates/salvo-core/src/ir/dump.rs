@@ -572,8 +572,9 @@ impl<'a> Dumper<'a> {
                 }
                 self.out.push_str(" }");
             }
-            ExprKind::MakeUnion { arm, value } => {
-                let _ = write!(self.out, "make_union[{}]#{arm}(", e.ty);
+            ExprKind::MakeUnion { arm, value, union } => {
+                let named = union.as_ref().map(|u| format!("={}.{}", u.union, u.tag)).unwrap_or_default();
+                let _ = write!(self.out, "make_union[{}]#{arm}{named}(", e.ty);
                 self.expr(value, indent);
                 self.out.push(')');
             }

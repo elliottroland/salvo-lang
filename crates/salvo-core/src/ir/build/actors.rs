@@ -238,7 +238,7 @@ pub fn generate(ctx: &Ctx<'_>, program: &mut Program) -> Vec<(DeclId, String)> {
                             .map(|(f, p)| (f.name.name.clone(), Expr { ty: p.ty.clone(), span, kind: ExprKind::Read { place: Place { root: p.local.clone(), steps: Vec::new() }, consume: true, moved: false } }))
                             .collect();
                         let built = Expr { ty: arm_ty.clone(), span, kind: ExprKind::Construct { fields } };
-                        let value = if single { built } else { Expr { ty: union_ty.clone(), span, kind: ExprKind::MakeUnion { arm: pos, value: Box::new(built) } } };
+                        let value = if single { built } else { Expr { ty: union_ty.clone(), span, kind: ExprKind::MakeUnion { arm: pos, value: Box::new(built), union: None } } };
                         let mut body = receive.body.clone().unwrap_or(Block { stmts: Vec::new(), value: None, span });
                         body.stmts.insert(0, Stmt::Let { id: NodeId(u32::MAX - 1), local: rparam.local.clone(), ty: union_ty.clone(), value });
                         made_members.push(FnDecl {

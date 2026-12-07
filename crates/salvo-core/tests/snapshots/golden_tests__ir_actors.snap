@@ -365,3 +365,11 @@ fn __dispatch_Breaking_Fragile_(lent_mut __handler_: Breaking@main, moved __msg_
     }
   }
 }
+
+union Option<Int>
+  0 Some Int
+  1 ?None ()
+
+union Option<Reply<Str>>
+  0 Some Reply<Str>
+  1 ?None ()

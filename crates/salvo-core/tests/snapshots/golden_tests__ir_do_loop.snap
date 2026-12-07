@@ -6,9 +6,9 @@ module main
 
 fn step@main(lent n: Int) -> Int | Str {
   branch#1 cond#0 (read n > 2) {
-    return make_union[Int | Str]#1("done")
+    return make_union[Int | Str]#1=IntOrStr§main.Str("done")
   }
-  return make_union[Int | Str]#0(read n)
+  return make_union[Int | Str]#0=IntOrStr§main.Int(read n)
 }
 
 fn walk@main(lent x: Int | Str) -> Int {
@@ -36,3 +36,7 @@ fn walk@main(lent x: Int | Str) -> Int {
 }
 
 union IntOrStr = Int | Str
+
+union IntOrStr§main
+  0 Int Int
+  1 Str Str

@@ -31,6 +31,11 @@ struct Wrapper<T> { value: T }
 //~ error[type-no-cycle:contains-itself]
 struct Looped { w: Wrapper<Looped> }
 
+// A generic union stores its argument inline in the arm that holds it.
+struct Seed { x: Int }
+//~ error[type-no-cycle:contains-itself]
+struct Outcome { y: Result<Seed, Outcome> }
+
 // [type-no-cycle] …and the shapes that indirect stay legal — which is what
 // the diagnostic names as the remedy. A container edge is not a cycle edge,
 // including when the recursion runs through *two* modules' worth of
@@ -44,6 +49,8 @@ struct File { parent: List<Dir> }
 struct Bag<T> { items: List<T> }
 struct N { b: Bag<N> }
 
+struct Maybe<T> { items: List<T> }
+struct Holder { m: Maybe<Holder> }
 struct Row { cells: Array<Cell> }
 struct Cell { row: Array<Row> }
 
