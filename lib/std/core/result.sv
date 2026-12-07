@@ -55,9 +55,9 @@
 // ```
 //
 // **The constructors.** `Ok x` and `Err e` apply the tags where the type is
-// known (a return, an annotated `let`, a branch of one); [ok], [Ok], [err]
-// and [Err] make a value claimed `Ok` or `Err`, which enters the arm of the
-// same tag wherever a `Result` is expected.
+// known (a return, an annotated `let`, a branch of one); `Ok(x)` and
+// `Err(e)` are the same application. [Ok] makes a value claimed `Ok`, which
+// enters the `Ok` arm wherever a `Result` is expected.
 //
 // **Every error, not the first.** A result stops at its first failure, and so
 // does `throw`. When a user should see every problem at once (each bad flag,
@@ -93,18 +93,15 @@
 // @compilerrules [result-type, qual-result-tags, mod-used-only]
 
 // The success claim: `Ok T` is a `T` that a function answered as its
-// successful result, made by [ok] or [Ok]. A value carrying it enters the
+// successful result, made by [Ok]. A value carrying it enters the
 // `Ok` arm of a [Result]; on a set of claims that is no `Result` it tells
 // the arm apart.
 // @compilerrules [qual-constructive, qual-ctor-same-file, qual-erasure]
 // @compilerknown
 export provenance qualifier Ok<T> for T
-// The failure claim: `Err E` is an `E` that a function answered as its
-// failure, made by [err] or [Err]. A value carrying it enters the `Err` arm
-// of a [Result].
-export provenance qualifier Err<T> for T
 
-// Tags a value as the success arm of a result union.
+// Tags a value as the success arm of a result union: `Ok(value)` reads as
+// "the `Ok` arm of this value".
 //
 // The value is moved into the result. It may be linear (a value that must be
 // used exactly once): its obligation travels with it.
@@ -117,30 +114,11 @@ export provenance qualifier Err<T> for T
 //     return Ok(n / 2)
 // }
 // ```
-// @compilerrules [qual-ctor-fn, linear-generics]
-export fn ok<T canbe linear>(value: T) [] -> +Ok T => !value {
-    return value
-}
-
-// Tags a value as the failure arm of a result union. The value is moved
-// into the result, as for [ok].
-// @compilerrules [qual-ctor-fn]
-export fn err<T canbe linear>(value: T) [] -> +Err T => !value {
-    return value
-}
-
-// [ok] under the tag's own name: `Ok(value)` reads as "the `Ok` arm of this
-// value". The two are the same function; use whichever reads better.
-// @compilerrules [fn-type-named, qual-ctor-same-file]
+// @compilerrules [fn-type-named, qual-ctor-same-file, qual-ctor-fn, linear-generics]
 export fn Ok<T canbe linear>(value: T) [] -> +Ok T => !value {
     // A type-named function whose name is a provenance qualifier (no base
-    // type) carries only the tag, and is a constructor like the lowercase
-    // `ok`, subject to the same same-file rule.
-    return value
-}
-
-// [err] under the tag's own name: `Err(value)`.
-export fn Err<T canbe linear>(value: T) [] -> +Err T => !value {
+    // type) carries only the tag, and is a constructor subject to the
+    // same-file rule.
     return value
 }
 

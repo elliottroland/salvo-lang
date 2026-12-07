@@ -166,6 +166,13 @@ pub fn implicit_fill_carve(callee: &str, nested: bool) -> String {
     }
 }
 
+/// [union-derive] What a refused implicit fill adds when the position is a function on a union
+/// instance holding a free union: the program declares it for the instance. The refusal keeps
+/// its own id [diag-id].
+pub fn union_derive_free_union_hint(name: &str, ty: &dyn std::fmt::Display, example: &str) -> String {
+    format!(" — `{ty}` holds a free union, so no `{name}` is derived or filled in for it: declare one for this instance, `{example}`")
+}
+
 /// [free-widen] [union-convert] What a refused call adds when an argument is a union a
 /// parameter takes only as a rebuild (another ceiling, or a wider row): `::` at the argument.
 pub fn call_widen_by_retype(name: &str, position: usize) -> String {
@@ -5677,6 +5684,13 @@ messages! {
     union_row_inspect = "union-row:inspect" (subject: &dyn std::fmt::Display) => format!(
         "this function is generic over the row of `{subject}`, so it knows nothing of the row's members: it can pass the arm on (or test the arm's tag), and its caller, who knows the members, tests them"
     );
+    /// [union-derive] `eq`, `hash`, `cmp` or `to_str` on a union instance with a free union in it,
+    /// which the program has not declared for that instance.
+    union_derive_free_union = "union-derive:free-union" (name: &str, ty: &dyn std::fmt::Display, example: &str) => format!(
+        "`{ty}` holds a free union, so it has no `{name}` of its own: no function is derived or \
+         filled in for it; declare one for this instance, `{example}`, whose stamp reaches the \
+         free union's members through `over`"
+    );
     /// [union-derive] A `by` clause on a union with a row parameter.
     union_derive_row_clause = "union-derive:row-clause" (union: &str, row: &str, by: &str) => format!(
         "`{union}` has a row `...{row}`, and what its functions compare depends on the members an instance's row holds: write each one at an instance, as `fn eq(a: {union}<…>, b: {union}<…>) -> Bool by eq@{by}`, rather than one clause for every instance"
@@ -5818,10 +5832,10 @@ messages! {
     /// [result-bridge] A value of std's `Result` (or a one-arm subset of it) where a legacy
     /// provenance set or a lone provenance claim (`Ok Int`) is expected.
     result_bridge_into_legacy = "result-bridge:into-legacy" (value: &dyn std::fmt::Display, expected: &dyn std::fmt::Display) => format!(
-        "a `{value}` is a value of `Result`, and `{expected}` names `Ok`/`Err` as claims of a legacy set: \
+        "a `{value}` is a value of `Result`, and `{expected}` names `Ok` as a claim: \
          write the `Result` type instead (`Result<..>`, or `Result.Ok T` for its one arm), or drop the annotation"
     );
-    /// [result-bridge] A claim operation (`:: -Ok`, `:: Ok`) on a value whose `Ok` or `Err` is a tag of `Result`.
+    /// [result-bridge] A claim operation (`:: -Ok`, `:: Ok`) on a value whose `Ok` is a tag of `Result`.
     result_bridge_claim_op = "result-bridge:claim-op" (tag: &str, value: &dyn std::fmt::Display) => format!(
         "`{tag}` is a tag of `{value}`, not a claim, so it cannot be dropped or kept: \
          narrow with `is {tag}` (the one-arm subset reads as its payload) or take the payload with `?:`"

@@ -50,17 +50,18 @@ pub const THROWN_QUALIFIER: &str = "Thrown";
 /// The success provenance qualifier.
 pub const OK_QUALIFIER: &str = "Ok";
 
-/// The failure provenance qualifier.
-pub const ERR_QUALIFIER: &str = "Err";
-
 /// [result-type] std's union of a function that can fail, `Result<T, ...E> = Ok T | ?Err ...E`.
 pub const RESULT_TYPE: &str = "Result";
 
 /// [result-bridge] Whether `name` is a provenance qualifier that is also a tag of std's
 /// `Result`: a value carrying the claim enters the arm of the same tag.
 pub fn is_result_bridge_name(name: &str) -> bool {
-    name == OK_QUALIFIER || name == ERR_QUALIFIER
+    name == OK_QUALIFIER
 }
+
+/// [union-derive] The functions std derives for a declared type (`by auto`), which a union
+/// instance holding a free union has only where its program declares them.
+pub const DERIVED_FNS: &[&str] = &["eq", "hash", "cmp", "to_str"];
 
 // ===== std.test =====
 

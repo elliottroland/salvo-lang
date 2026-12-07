@@ -1417,17 +1417,18 @@ function with `over` (the `part_cmp` example [above](#carving-a-union-over)).
 
 ## Tags that never meet *(new)*
 
-`std.core.result` declares its tags apart:
+A program can declare its tags apart:
 
 ```salvo
-export provenance qualifier Ok<T> for T !canbe Err
+provenance qualifier Valid<T> for T !canbe Invalid
+provenance qualifier Invalid<T> for T
 ```
 
-`!canbe Err` after the subject makes `Ok` and `Err` **incompatible**, both ways round (one side says
-it). Incompatible tags never stack, so `Ok Err Int` is an error, and `ok` given an `Err Str` makes an
-`Ok (Err Str)`. Nothing else changes: incompatible tags still drop into an untagged parameter (`Err Int`
-passes to `f(Int)`), and never decide which arm a value goes into. `Ok` and `Err` are mutually
-incompatible; std's other provenance qualifiers are compatible with each other.
+`!canbe Invalid` after the subject makes `Valid` and `Invalid` **incompatible**, both ways round (one
+side says it). Incompatible tags never stack, so `Valid Invalid Int` is an error, and `Valid(x)` given
+an `Invalid Str` makes a `Valid (Invalid Str)`. Nothing else changes: incompatible tags still drop into
+an untagged parameter (`Invalid Int` passes to `f(Int)`), and never decide which arm a value goes into.
+std's own provenance qualifiers are compatible with each other.
 
 ## Writing an operator for a union
 
@@ -1452,7 +1453,7 @@ T?)`. Tuples' and function types' operators stay in `std.core.basic`, arrays' in
 | declaration | where | allowed |
 |---|---|---|
 | `to_str(j: Json)`, `Json = Num \| Txt \| Nul` | `json.sv`, which declares the three structs | yes |
-| `eq` over `Ok T \| Err S` | `std.core.result`, which declares `Ok` and `Err` (std declares none) | yes |
+| `eq` over `Ok T \| Err S` | `std.core.result`, which declares the `Result` union and the `Ok` qualifier (std declares none of its arms' types) | yes |
 | `eq` over `Ok Json.Number \| Err Json.ParseError` | `json.sv`: the bases are its | yes |
 | `eq(a: Json?, b: Json?)` | `json.sv`: `None` is neutral | yes |
 | `eq` on `type StrOrInt = Str \| Int` | the file declaring `StrOrInt` | yes: the union is its own |

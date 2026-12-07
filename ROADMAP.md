@@ -504,22 +504,23 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0dd — Left by N9c, the `Result` sweep outside run data (2026-12-19)
 
-- **Bridge-rule tests kept on legacy shapes** (they test rules N9d deletes; N9d deletes them with the rules):
-  `check/named_unions/result_bridge_{claim_ops,elvis,lift,refused,tests}.sv`, `result.sv#a_third_arm_keeps_the_legacy_claims`,
-  `pins_today.sv`, `check/over/subjects.sv#a_result_position_beside_a_legacy_position`, `check/named_unions/{declarations,tag_scope}.sv`
-  (their `lone Err`/`Ok` hits are declarations of new unions).
 - **Left for N10b** (general-qualifier uses of `Ok`, `try` programs): `check/throws/throws.sv`, the `try` emit programs
   (`widening_materializes_the_peel*`), `check/subject/subject.sv` (`Ok Filled Box`), `qualifiers/qualifiers.sv`, `syntax/spacing.sv`,
   `places/write_field_state.sv`, `over/parts.sv`, `unique_shape/union_homes.sv` (`Good T | Ok T`), print and corpus syntax samples.
   Files that declare their own `qualifier Ok/Err` stay as they are.
-- **Old forms left in prose outside the packages' pages** (no owner in the plan; N17c): `docs/language/{Collections,Control-Flow,
-  Generics-and-Aliases,Qualifiers,Data-and-Types,Effects-and-Handlers}.md` snippets about `Ok (Ok …)`, `ok(`, `Errs`; LANGUAGE_SPEC.md
+- **Old forms left in prose outside the packages' pages** (no owner in the plan; N17c): `docs/language/{Collections,
+  Data-and-Types,Effects-and-Handlers}.md` snippets about `Ok (Ok …)` (N9d rewrote Generics-and-Aliases and Qualifiers); LANGUAGE_SPEC.md
   and BACKEND_SPEC.*.md examples naming `Ok Int | Err Int`.
 - **Kotlin `platform/host_values.sv`** (`the_boundary_passes_what_the_host_returns`, `a_bad_platform_fn_result_traps`,
   `a_bad_hosted_reply_traps`): kotlinc rejects the generated `val o: NotFound = o__7_` (`initializer type mismatch: expected NotFound, actual
   String`). Reproduced at HEAD `5143359f6` in a clean checkout, so it predates N9c; owner unassigned (N14a/N14b).
 - **A leftover git worktree** `target/wt-n9c-base` (a clean HEAD checkout, built once to test the Kotlin failure above) could not be removed
   by the agent (`git worktree remove` is blocked): `git worktree remove target/wt-n9c-base` and `git worktree prune`.
+
+- **A loop value joining an `Ok(n)` claim with a `Result` value is emitted wrongly** (found by N9d; loud on Kotlin, a kotlinc type error):
+  `let v: Result<Int, Str> = while n < 3 { if n == 2 { break Ok(n) }; n++; failed("x") } else { failed("e") }` with `fn failed(w: Str) ->
+  Result<Int, Str>` joins `+Ok Int` and `Result<Int, Str>` into `Union3<Int, Str, Int>` and assigns a `Union3` to the `Union2` loop
+  variable. The emit and golden programs write `done(n)` instead. Owner: N10b (the claim goes there) or N12.
 
 ### 0dc — Left by N9b, std's `Result` sweep (2026-12-18)
 
@@ -538,12 +539,11 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0da — Left by N9a, std's `Result` as a named union (2026-12-16)
 
-- **Per-instance stamping of a union with a row** (std's `Result`): a clause on a union with a row is `union-derive:row-clause`, and
-  its functions are written at each instance (`fn eq(a: Outcome<Int, A | B>, b: …) -> Bool by eq@auto`). NAMED_UNIONS.md 6.2 says
-  `Result<Int, A | B>` *has* an `eq`, stamped per instance: that needs the checker to stamp at the instance a call needs (the comptime
-  expansion runs before resolution, so it cannot know the instances). Until then `result.sv`'s `eq` is hand-written over
-  `Result<T, E>` (N9b left it so; it has no `hash`, `cmp` or `to_str`). An architecture design for the user; owner unassigned (before
-  std's `Result` takes `by auto`).
+- **`fn eq(a: Result<Int, A | B>, …) by eq@auto` is refused in a user file** (N9d, `union-arm-home:foreign-arm`: an operator on a union
+  is declared only in a file that defines every arm, and `Ok T` is std's). The twenty-seventh batch has a program declare the
+  functions of a free-union instance of `Result` itself; a user union with a row (`Bag<Int, A | B>`) can, std's `Result` cannot.
+  A language question for the user: let the home of an instance be the file defining its row's members, or declare such instances
+  in std, or pass `eq = …` explicitly. Pinned by `check/named_unions/derived_free_union.sv#an_instance_of_stds_result_is_declared_in_std`.
 - **The `is` head's `Ok`/`Err` reading is one flag for the whole head** (`Checker::provenance_tags`, set by `parse_check` when the
   subject reads `Result`'s tags): an `Ok`/`Err` nested in the head's type arguments reads as a tag too. `over` sets it per position
   (N9a). Nothing in the repository writes such a head; untested.

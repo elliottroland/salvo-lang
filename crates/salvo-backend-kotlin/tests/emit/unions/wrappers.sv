@@ -28,7 +28,7 @@ fn parse_age(input: Int) -> Result<Int, Str> {
         //~ emits: return salvo.Union2.U1<Int, String>(salvo.std.core.result.Ok(input))
         return Ok(input)
     }
-    //~ emits: return salvo.Union2.U2<Int, String>(salvo.std.core.result.Err("negative age"))
+    //~ emits: return salvo.Union2.U2<Int, String>("negative age")
     return Err("negative age")
 }
 
@@ -107,7 +107,7 @@ export fn main() [use] -> None {
     // Positional arm identity: Ok -> first arm, Err -> second arm.
     //~ emits: describe(salvo.Union2.U1<String, String>(salvo.std.core.result.Ok("x")))
     println(describe(Ok("x")))
-    //~ emits: describe(salvo.Union2.U2<String, String>(salvo.std.core.result.Err("y")))
+    //~ emits: describe(salvo.Union2.U2<String, String>("y"))
     println(describe(Err("y")))
 }
 

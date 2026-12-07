@@ -143,40 +143,43 @@ handler Fixed<T !canbe Mut>(seed: Set<T>) for Registry<T> {
 }
 ```
 
-### A result type from generic qualifiers
+### A checked outcome from generic qualifiers
 
-Using qualifiers and generics we can implement the equivalent of Rust's
-`Result` type. `std.core` ships exactly this pair,
-[`Ok`](../../lib/std/core/result.sv#qualifier-ok) and
-[`Err`](../../lib/std/core/result.sv#qualifier-err), so you do not have to
-declare it. But nothing about it is built in, and the declarations are just:
+Using qualifiers and generics a program can say where a value came from. A
+provenance qualifier is declared once, generic over what it qualifies:
 
 ```salvo
-provenance qualifier Ok<T> for T
-provenance qualifier Err<T> for T
+provenance qualifier Valid<T> for T
+provenance qualifier Rejected<T> for T
 
-let result: Ok Int | Err Str = get_age()
+let verdict: Valid Int | Rejected Str = check_age()
 
-if result is Ok {
-    // `result` is `Ok Int` here
-    println("Age is ${result}")
-} else { // No need to check that it's Err, because all other options are excluded by the other branches
-    // `result` is `Err Str` here
-    println("Something went wrong calculating age: ${result}")
+if verdict is Valid {
+    // `verdict` is `Valid Int` here
+    println("Age is ${verdict}")
+} else { // No need to check for Rejected, because all other options are excluded by the other branches
+    // `verdict` is `Rejected Str` here
+    println("Something went wrong calculating age: ${verdict}")
 }
 ```
 
-A value is tagged `Ok` by `ok(x)` and `Err` by `err(x)`, so a function that
-answers `Ok Int | Err Str` hands back one arm or the other, and `is` tells them
-apart (see [std.core.result](../../lib/std/core/result.sv)). Qualifiers compose
-freely ([Qualifiers](Qualifiers.md)), so nothing in the type system forbids a
-value carrying both tags; the arms stay apart because each function mints one.
+A value is tagged `Valid` by `Valid(x)` and `Rejected` by `Rejected(e)` where
+the qualifiers are declared, so a function that answers `Valid Int | Rejected
+Str` hands back one arm or the other, and `is` tells them apart. Qualifiers
+compose freely ([Qualifiers](Qualifiers.md)), so nothing in the type system
+forbids a value carrying both tags; the arms stay apart because each function
+mints one.
+
+The success and failure of a function that can fail is not written this way: it
+is std's [`Result`](../../lib/std/core/result.sv#type-result), whose `Ok` and
+`Err` are the tags of its arms ([Unions](Unions.md)), with no qualifier of the
+name `Err`.
 
 Because the qualifier's type is generic, the type it qualifies can itself be a
 qualified type:
 
 ```salvo
-let result: Ok (Ok Str | Err Int) | Err Bool = some_function()
+let verdict: Valid (Valid Str | Rejected Int) | Rejected Bool = some_function()
 ```
 
 This nesting is generally discouraged (taking it apart needs the re-typing
@@ -185,7 +188,7 @@ There is nothing wrong with having several qualifiers over various types,
 though:
 
 ```salvo
-let result: Ok Str | Err Str | Err Bool = some_function()
+let verdict: Valid Str | Rejected Str | Rejected Bool = some_function()
 ```
 
 This lets code accumulate failure modes and handle them at a higher level.
@@ -193,14 +196,14 @@ Because the qualifiers are generic, Salvo also supports more precise checks on
 such unions:
 
 ```salvo
-let result: Ok Str | Err Str | Err Bool = some_function()
+let verdict: Valid Str | Rejected Str | Rejected Bool = some_function()
 
-if result is Err Str {
-    // `result` is of type `Err Str`
+if verdict is Rejected Str {
+    // `verdict` is of type `Rejected Str`
 }
 
-if result is Err {
-    // `result` is of type `Err Str | Err Bool`
+if verdict is Rejected {
+    // `verdict` is of type `Rejected Str | Rejected Bool`
 }
 ```
 
@@ -287,12 +290,11 @@ Type aliases make union and tuple types more readable. An alias may be
 generic:
 
 ```salvo
-type Result<S, T> = Ok S | Err T
+type Choice<S, T> = Left S | Right T
 ```
 
 An alias is a name for the type it stands for, not a new type: it expands
-where it is used, with its type arguments substituted, so `Result<Int, Str>`
-and `Ok Int | Err Str` are the same type.
+where it is used, with its type arguments substituted.
 
 An alias of a **union** is also a declaration of its own: it may state
 obligations and have a body of functions declared on it

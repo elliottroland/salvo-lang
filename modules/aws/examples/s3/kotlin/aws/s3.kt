@@ -287,7 +287,7 @@ class FakeS3(private val __dep0_: salvo.std.stream.Streams) : S3, S3Calls {
             salvo.std.core.checked.ignore(closed__1_)
         }
         if (unsized) {
-            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U2<S3Error, salvo.aws.AwsError>(salvo.aws.AwsError(code = "MissingContentLength", message = "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes"))))), salvo.Union2Codec(__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_S3Error_, salvo.aws.__Codec_AwsError_))))
+            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<S3Error, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U2<S3Error, salvo.aws.AwsError>(salvo.aws.AwsError(code = "MissingContentLength", message = "S3 PutObject streams its body, so the input needs content_length: the body's length in bytes")))), salvo.Union2Codec(__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(__Codec_S3Error_, salvo.aws.__Codec_AwsError_))))
             null
             return
         }

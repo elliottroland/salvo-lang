@@ -79,7 +79,6 @@ use crate::aws_sqs::CreateQueueInput;
 use crate::aws_sqs::CreateQueueOutput;
 use crate::aws_sqs::DeleteMessageInput;
 use crate::aws_sqs::DeleteQueueInput;
-use crate::std_core_result::Err;
 use crate::aws_sqs::GetQueueUrlInput;
 use crate::aws_sqs::GetQueueUrlOutput;
 use crate::std_core_list::List;
@@ -232,7 +231,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     fn get_queue_url(&mut self, input: crate::aws_sqs::GetQueueUrlInput, reply: crate::scheduler::SalvoReply) {
         let mut url: String = format!("mem://{}", input.queue_name);
         if !(crate::std_core_map::contains_key_platform_::<String, Vec<String>>(&self.queues, &url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue(url))))));
+            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue(url)))));
             return;
         };
         crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::GetQueueUrlOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::aws_sqs::GetQueueUrlOutput>(crate::aws_sqs::GetQueueUrlOutput { queue_url: Some(url) })));
@@ -240,7 +239,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     fn send_message(&mut self, input: crate::aws_sqs::SendMessageInput, reply: crate::scheduler::SalvoReply) {
         let mut held: Option<&Vec<String>> = { match crate::std_core_map::get_platform_(&self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.queues[__l1__]), None => None } };
         if held.is_none() {
-            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue((input.queue_url).to_string()))))));
+            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_sqs::SendMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue((input.queue_url).to_string())))));
             return;
         };
         let mut grown: Vec<String> = vec![];
@@ -257,7 +256,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     fn receive_message(&mut self, input: crate::aws_sqs::ReceiveMessageInput, reply: crate::scheduler::SalvoReply) {
         let mut held: Option<&Vec<String>> = { match crate::std_core_map::get_platform_(&self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l1__) => Some(&self.queues[__l1__]), None => None } };
         if held.is_none() {
-            (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue((input.queue_url).to_string())))))));
+            (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_sqs::ReceiveMessageOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>::new(crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue((input.queue_url).to_string()))))));
             return;
         };
         let mut out: Vec<crate::aws_sqs::Message> = vec![];
@@ -275,7 +274,7 @@ impl crate::aws_sqs::__Stateful_Sqs_ for MemSqs {
     }
     fn delete_queue(&mut self, input: crate::aws_sqs::DeleteQueueInput, reply: crate::scheduler::SalvoReply) {
         if !(crate::std_core_map::contains_key_platform_::<String, Vec<String>>(&self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]))) {
-            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue((input.queue_url).to_string()))))));
+            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_sqs::SqsError, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::no_queue((input.queue_url).to_string())))));
             return;
         };
         crate::std_core_map::remove_platform_::<String, Vec<String>>(&mut self.queues, &input.queue_url, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..]));

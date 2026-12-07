@@ -3315,7 +3315,7 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// [ir-narrow] An `else` is where `branch`'s tests failed, so a name they
     /// narrowed reads as what remains — justified by the branch, not by an
     /// enclosing arm's test. Lowered under the enclosing justification, the
-    /// `else` of `if one is A` inside a `when`'s `is Errs` arm read `one`
+    /// `else` of `if one is A` inside a `when`'s `is Failed` arm read `one`
     /// as that arm's index: a `ClassCastException` on Kotlin, a type error
     /// on Rust.
     fn else_block(&mut self, branch: NodeId, b: &ast::Block, value: bool) -> Block {

@@ -1,18 +1,6 @@
 package salvo.std.core.result
 
-fun<T> ok(value: T): T {
-    return value
-}
-
-fun<T> err(value: T): T {
-    return value
-}
-
 fun<T> Ok(value: T): T {
-    return value
-}
-
-fun<T> Err(value: T): T {
     return value
 }
 
@@ -45,10 +33,10 @@ fun<A, B, E> both(a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, copy
                 }
                 (b is salvo.Union2.U2<*, *>) -> {
                     val b__3_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
-                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Err(b__3_))
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(b__3_)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:207:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:185:13"))
                 }
             }
         }
@@ -57,19 +45,19 @@ fun<A, B, E> both(a: salvo.Union2<A, List<E>>, b: salvo.Union2<B, List<E>>, copy
             when {
                 (b is salvo.Union2.U1<*, *>) -> {
                     val b__5_: B = ((b as salvo.Union2.U1<*, *>).value as B)
-                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Err(a__4_))
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(a__4_)
                 }
                 (b is salvo.Union2.U2<*, *>) -> {
                     val b__6_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
-                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.Err(salvo.std.core.result.joined(a__4_, b__6_, copy)))
+                    return salvo.Union2.U2<kotlin.Pair<A, B>, List<E>>(salvo.std.core.result.joined(a__4_, b__6_, copy))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:219:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:197:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:205:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:183:5"))
         }
     }
 }
@@ -88,10 +76,10 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: salvo.Union2<A, List<E>>, b: salvo.Union2<B
                 }
                 (b is salvo.Union2.U2<*, *>) -> {
                     val b__3_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
-                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Err(b__3_))
+                    return salvo.Union2.U2<C, List<E>>(b__3_)
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:250:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:228:13"))
                 }
             }
         }
@@ -100,19 +88,19 @@ fun<A, B, C, E, Fx> map2(fx_: Fx, a: salvo.Union2<A, List<E>>, b: salvo.Union2<B
             when {
                 (b is salvo.Union2.U1<*, *>) -> {
                     val b__5_: B = ((b as salvo.Union2.U1<*, *>).value as B)
-                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Err(a__4_))
+                    return salvo.Union2.U2<C, List<E>>(a__4_)
                 }
                 (b is salvo.Union2.U2<*, *>) -> {
                     val b__6_: List<E> = ((b as salvo.Union2.U2<*, *>).value as List<E>)
-                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.Err(salvo.std.core.result.joined(a__4_, b__6_, copy)))
+                    return salvo.Union2.U2<C, List<E>>(salvo.std.core.result.joined(a__4_, b__6_, copy))
                 }
                 else -> {
-                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:262:13"))
+                    throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:240:13"))
                 }
             }
         }
         else -> {
-            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:248:5"))
+            throw AssertionError(("salvo: " + ("unhandled union arm") + " at std.core.result:226:5"))
         }
     }
 }
@@ -128,6 +116,6 @@ fun<X> joined(a: List<X>, b: List<X>, copy: (X) -> X): List<X> {
     if (salvo.std.core.nonempty.NonEmpty_qualifies_(errors, { __a0_ -> salvo.std.core.list.sizePlatform_(__a0_) })) {
         return errors
     }
-    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std.core.result:289:5"))
+    return throw AssertionError(("salvo: " + ("two non-empty lists joined are not empty") + " at std.core.result:267:5"))
 }
 

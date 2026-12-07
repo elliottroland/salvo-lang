@@ -48,18 +48,22 @@ test "both pairs two successes" {
 test "both collects the errors of both sides" {
     let r = both(port("x"), name(""))
     expect(r is Err, "both failed")
-    expect(r == Err(List("not a port: x", "empty name")), "a's errors, then b's")
+    let both_failed: Result<(Int, Str), NonEmpty List<Str>> = Err(List("not a port: x", "empty name"))
+    expect(r == both_failed, "a's errors, then b's")
     let left = both(port("x"), name("web"))
-    expect(left == Err(List("not a port: x")), "one side's errors")
+    let one_failed: Result<(Int, Str), NonEmpty List<Str>> = Err(List("not a port: x"))
+    expect(left == one_failed, "one side's errors")
 }
 
 test "map2 runs the function on two successes and collects errors otherwise" {
     let ok = map2(port("8080"), name("web"), (p: Int, n: Str) -> label(p, n))
     expect(ok == Ok("web:8080"), "combined")
     let bad = map2(port("x"), name(""), (p: Int, n: Str) -> label(p, n))
-    expect(bad == Err(List("not a port: x", "empty name")), "both sides' errors in order")
+    let both_failed: Result<Str, NonEmpty List<Str>> = Err(List("not a port: x", "empty name"))
+    expect(bad == both_failed, "both sides' errors in order")
     let one = map2(port("80"), name(""), (p: Int, n: Str) -> label(p, n))
-    expect(one == Err(List("empty name")), "one failure is a failure")
+    let one_failed: Result<Str, NonEmpty List<Str>> = Err(List("empty name"))
+    expect(one == one_failed, "one failure is a failure")
 }
 
 test "a link keeps the result and replaces the success" {

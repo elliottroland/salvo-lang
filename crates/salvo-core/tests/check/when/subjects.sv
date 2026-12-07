@@ -74,7 +74,6 @@ export struct Holder {
 
 export fn main() [use] -> None {
     use StdConsole
-    //~ error[fn-overload-ambiguous:call]
     let h = Holder {result: ok(1)}
     //~ error[when-union-subject:not-a-variable]
     when h.result {

@@ -53,7 +53,7 @@ fn ir_linear_check_catches_a_dropped_linear_arm() {
     let src = "\
 export linear struct Problem { code: Int }\n\
 export fn close(p: Problem) -> None => !p {}\n\
-export fn attempt() -> Result<Int, Problem> { return Err Problem { code: 1 } }\n\
+export fn attempt() -> Result<Int, Problem> { return Err(Problem { code: 1 }) }\n\
 export fn drops_it() -> Int { return attempt() ?: return 0 }\n";
     let program = salvo_testkit::front::clean_program("kt", &[("main.sv", src)]);
     let symbols = salvo_core::Symbols::collect(&program);

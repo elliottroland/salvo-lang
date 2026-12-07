@@ -999,19 +999,7 @@ use crate::std_core_list::add_platform_;
 use crate::std_core_list::size_platform_;
 
 
-pub fn ok<T: crate::lent::Lent>(mut value: T) -> T {
-    return value;
-}
-
-pub fn err<T: crate::lent::Lent>(mut value: T) -> T {
-    return value;
-}
-
 pub fn Ok<T: crate::lent::Lent>(mut value: T) -> T {
-    return value;
-}
-
-pub fn Err<T: crate::lent::Lent>(mut value: T) -> T {
     return value;
 }
 
@@ -1039,23 +1027,23 @@ pub fn both<'i_, A: crate::lent::Own, B: crate::lent::Own, E: crate::lent::Own +
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<(A, B)>((x, y)));
         } else if matches!(b, crate::unions::Union2::U2(_)) {
             let mut b__3_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<E>>(b__3_));
+            return crate::unions::Union2::U2(b__3_);
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:207:13");
+            panic!("salvo: unhandled union arm at std.core.result:185:13");
         }
     } else if matches!(a, crate::unions::Union2::U2(_)) {
         let mut a__4_ = match a { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         if matches!(b, crate::unions::Union2::U1(_)) {
             let mut b__5_ = match &b { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<E>>(a__4_));
+            return crate::unions::Union2::U2(a__4_);
         } else if matches!(b, crate::unions::Union2::U2(_)) {
             let mut b__6_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<E>>(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy)));
+            return crate::unions::Union2::U2(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy));
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:219:13");
+            panic!("salvo: unhandled union arm at std.core.result:197:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.core.result:205:5");
+        panic!("salvo: unhandled union arm at std.core.result:183:5");
     };
 }
 
@@ -1069,23 +1057,23 @@ pub fn map2<'i_, A: crate::lent::Own, B: crate::lent::Own, C: crate::lent::Own, 
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<C>(f(fx_, x, y)));
         } else if matches!(b, crate::unions::Union2::U2(_)) {
             let mut b__3_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<E>>(b__3_));
+            return crate::unions::Union2::U2(b__3_);
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:250:13");
+            panic!("salvo: unhandled union arm at std.core.result:228:13");
         }
     } else if matches!(a, crate::unions::Union2::U2(_)) {
         let mut a__4_ = match a { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         if matches!(b, crate::unions::Union2::U1(_)) {
             let mut b__5_ = match &b { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<E>>(a__4_));
+            return crate::unions::Union2::U2(a__4_);
         } else if matches!(b, crate::unions::Union2::U2(_)) {
             let mut b__6_ = match b { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<Vec<E>>(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy)));
+            return crate::unions::Union2::U2(crate::std_core_result::joined::<E>(a__4_, b__6_, &mut *copy));
         } else {
-            panic!("salvo: unhandled union arm at std.core.result:262:13");
+            panic!("salvo: unhandled union arm at std.core.result:240:13");
         }
     } else {
-        panic!("salvo: unhandled union arm at std.core.result:248:5");
+        panic!("salvo: unhandled union arm at std.core.result:226:5");
     };
 }
 
@@ -1100,7 +1088,7 @@ pub fn joined<'i_, X: crate::lent::Own + 'i_>(mut a: Vec<X>, mut b: Vec<X>, copy
     if crate::std_core_nonempty::NonEmpty_qualifies_::<Vec<X>>(&errors, &mut |__a0_: &Vec<X>| crate::std_core_list::size_platform_(__a0_)) {
         return errors;
     };
-    return panic!("salvo: two non-empty lists joined are not empty at std.core.result:289:5");
+    return panic!("salvo: two non-empty lists joined are not empty at std.core.result:267:5");
 }
 
 // ===== std/core/string.rs =====
@@ -1462,7 +1450,6 @@ pub mod platform_std_core_list;
 #[path = "platform/std/core/string.rs"]
 pub mod platform_std_core_string;
 
-use crate::std_core_result::Err;
 use crate::std_core_iterator::Finished;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_result::Ok;
@@ -1513,6 +1500,14 @@ pub fn next(__p_: &mut crate::UptoIter2<'_>) -> crate::unions::Union2<i32, crate
     let mut v: i32 = __p_.at;
     __p_.at = i32::wrapping_add(__p_.at, 1i32);
     return crate::unions::Union2::U1(crate::std_core_iterator::emitted::<i32>(v));
+}
+
+pub fn failed(why: &str) -> crate::unions::Union2<i32, String> {
+    return crate::unions::Union2::U2(why.to_string());
+}
+
+pub fn done(mut n: i32) -> crate::unions::Union2<i32, String> {
+    return crate::unions::Union2::U1(crate::std_core_result::Ok::<i32>(n));
 }
 
 pub fn main() {
@@ -1615,11 +1610,11 @@ pub fn main() {
         let mut capped__19_ = capped.unwrap();
         capped__19_
     } else {
-        panic!("salvo: unreachable at main:69:34")
+        panic!("salvo: unreachable at main:77:34")
     }));
     let mut n: i32 = 0i32;
-    let mut verdict: crate::unions::Union2<i32, String> = (match {
-        let mut __loop__20_: Option<crate::unions::Union2<String, i32>> = None;
+    let mut verdict: crate::unions::Union2<i32, String> = {
+        let mut __loop__20_: Option<crate::unions::Union2<i32, String>> = None;
         let mut __ran__21_: bool = false;
         loop {
             if !((n < 3i32)) {
@@ -1627,7 +1622,7 @@ pub fn main() {
             };
             __ran__21_ = true;
             if (n == 2i32) {
-                __loop__20_ = Some(crate::unions::Union2::U2(crate::std_core_result::Ok::<i32>(n)));
+                __loop__20_ = Some(crate::done(n));
                 break;
             };
             {
@@ -1635,14 +1630,14 @@ pub fn main() {
                 n = i32::wrapping_add(n, 1i32);
                 __old__22_
             };
-            __loop__20_ = Some(crate::unions::Union2::U1(crate::std_core_result::Err::<String>(String::from("not yet"))));
+            __loop__20_ = Some(crate::failed(&String::from("not yet")));
         }
         if !(__ran__21_) {
-            __loop__20_ = Some(crate::unions::Union2::U1(crate::std_core_result::Err::<String>(String::from("empty"))));
+            __loop__20_ = Some(crate::failed(&String::from("empty")));
         };
         let mut __loop_value__23_ = (match __loop__20_ { Some(crate::unions::Union2::U1(__v_)) => crate::unions::Union2::U1(__v_), Some(crate::unions::Union2::U2(__v_)) => crate::unions::Union2::U2(__v_), None => unreachable!("salvo: unreachable union arm"), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
         __loop_value__23_
-    } { crate::unions::Union2::U1(__v_) => crate::unions::Union2::U2(__v_), crate::unions::Union2::U2(__v_) => crate::unions::Union2::U1(__v_), #[allow(unreachable_patterns)] _ => unreachable!("salvo: unreachable union arm") });
+    };
     if matches!(verdict, crate::unions::Union2::U1(_)) {
         let mut verdict__24_ = match &verdict { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("ok: {}", verdict__24_));
@@ -1650,7 +1645,7 @@ pub fn main() {
         let mut verdict__25_ = match &verdict { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         crate::std_core_console::println__Str_(&__handle__2_, &format!("err: {}", verdict__25_));
     } else {
-        panic!("salvo: unhandled union arm at main:81:5");
+        panic!("salvo: unhandled union arm at main:89:5");
     };
 }
 

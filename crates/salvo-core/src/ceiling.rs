@@ -710,10 +710,12 @@ impl<'p> UnionTable<'p> {
     /// its own (a written tag no qualifier answers to, a payload-less one), the
     /// tags of Phase 1's `tag` item kept as the unions' [union-tag-apply].
     ///
-    /// `fits` says whether a union holds the type the position expects: among several
-    /// unions that declare `name`, the one it alone accepts is meant.
-    pub fn declared_tag<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str, fits: Option<&dyn Fn(&Declared<'p>) -> bool>) -> Looked<'a, 'p> {
-        self.lookup(scope, writer, name, None, fits, true)
+    /// `expected` is the key of the union the position expects (`Result` for a return
+    /// into `Result<Int, Str>`), which picks it among several unions that declare `name`;
+    /// otherwise `fits` says whether a union holds the type the position expects: among
+    /// several, the one it alone accepts is meant.
+    pub fn declared_tag<'a>(&'a self, scope: &ModuleScope<'p>, writer: &Writer<'_>, name: &str, expected: Option<&str>, fits: Option<&dyn Fn(&Declared<'p>) -> bool>) -> Looked<'a, 'p> {
+        self.lookup(scope, writer, name, expected, fits, true)
     }
 
     /// Any arm of a union under the tag `name` (a declared one or not), qualified

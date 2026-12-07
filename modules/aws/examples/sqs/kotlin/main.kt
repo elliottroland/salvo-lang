@@ -142,7 +142,7 @@ class MemSqs : salvo.aws.sqs.Sqs {
     override fun getQueueUrl(input: salvo.aws.sqs.GetQueueUrlInput, reply: salvo.SalvoReply) {
         val url: String = "mem://${input.queueName}"
         if (!(salvo.std.core.map.containsKeyPlatform_(queues, url, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
-            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<salvo.aws.sqs.GetQueueUrlOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(url))))), salvo.Union2Codec(salvo.aws.sqs.__Codec_GetQueueUrlOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
+            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<salvo.aws.sqs.GetQueueUrlOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(url)))), salvo.Union2Codec(salvo.aws.sqs.__Codec_GetQueueUrlOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
             null
             return
         }
@@ -151,7 +151,7 @@ class MemSqs : salvo.aws.sqs.Sqs {
     override fun sendMessage(input: salvo.aws.sqs.SendMessageInput, reply: salvo.SalvoReply) {
         val held: List<String>? = salvo.std.core.map.getPlatform_(queues, input.queueUrl, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((held == null)) {
-            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<salvo.aws.sqs.SendMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(input.queueUrl))))), salvo.Union2Codec(salvo.aws.sqs.__Codec_SendMessageOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
+            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<salvo.aws.sqs.SendMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(input.queueUrl)))), salvo.Union2Codec(salvo.aws.sqs.__Codec_SendMessageOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
             null
             return
         }
@@ -169,7 +169,7 @@ class MemSqs : salvo.aws.sqs.Sqs {
     override fun receiveMessage(input: salvo.aws.sqs.ReceiveMessageInput, reply: salvo.SalvoReply) {
         val held: List<String>? = salvo.std.core.map.getPlatform_(queues, input.queueUrl, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((held == null)) {
-            reply.send(salvo.Union2.U2<salvo.aws.sqs.ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(input.queueUrl))))))
+            reply.send(salvo.Union2.U2<salvo.aws.sqs.ReceiveMessageOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(input.queueUrl)))))
             null
             return
         }
@@ -188,7 +188,7 @@ class MemSqs : salvo.aws.sqs.Sqs {
     }
     override fun deleteQueue(input: salvo.aws.sqs.DeleteQueueInput, reply: salvo.SalvoReply) {
         if (!(salvo.std.core.map.containsKeyPlatform_(queues, input.queueUrl, { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) }))) {
-            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(input.queueUrl))))), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
+            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<Unit, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.sqs.SqsError, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.sqs.SqsError, salvo.aws.AwsError>(salvo.main.noQueue(input.queueUrl)))), salvo.Union2Codec(salvo.UnitCodec, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.sqs.__Codec_SqsError_, salvo.aws.__Codec_AwsError_))))
             null
             return
         }

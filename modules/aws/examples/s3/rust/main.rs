@@ -103,7 +103,6 @@ use crate::aws::AwsError;
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_core_console::Console;
-use crate::std_core_result::Err;
 use crate::std_fs::FileInfo;
 use crate::std_fs::Fs;
 use crate::aws_s3::GetObjectInput;
@@ -295,7 +294,7 @@ impl crate::aws_s3::__Stateful_S3_ for MemS3 {
         };
         if matches!(filled, crate::unions::Union2::U2(_)) {
             let mut filled__3_ = match filled { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2::U2(crate::aws::AwsError { code: String::from("StreamFailed"), message: format!("{}", crate::std_stream::to_str((&(crate::std_core_checked::detach::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(filled__3_))).as_ref())) })))));
+            crate::scheduler::salvo_reply_wire::<crate::unions::Union2<crate::aws_s3::PutObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>(reply, crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2::U2(crate::aws::AwsError { code: String::from("StreamFailed"), message: format!("{}", crate::std_stream::to_str((&(crate::std_core_checked::detach::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(filled__3_))).as_ref())) }))));
             return;
         };
         let mut data: crate::std_core_bytes::Bytes = buf.clone();
@@ -307,7 +306,7 @@ impl crate::aws_s3::__Stateful_S3_ for MemS3 {
         let mut __tmp1__ = format!("{}/{}", input.bucket, input.key);
         let mut found: Option<&crate::std_core_bytes::Bytes> = { match crate::std_core_map::get_platform_(&self.objects, &__tmp1__, &mut |__a0_: &str| { let mut __h_ = std::hash::DefaultHasher::new(); std::hash::Hash::hash(&__a0_[..], &mut __h_); (std::hash::Hasher::finish(&__h_) as i64) }, &mut |__a0_: &str, __a1_: &str| (&__a0_[..] == &__a1_[..])) { Some(__l2__) => Some(&self.objects[__l2__]), None => None } };
         if found.is_none() {
-            (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::aws_s3::S3Error { code: String::from("NoSuchKey"), message: String::from("The specified key does not exist."), status: 404i32, request_id: None, storage_class: None, access_tier: None }))))));
+            (reply).send(std::boxed::Box::<crate::unions::Union2<crate::aws_s3::GetObjectOutput, crate::std_core_checked::Checked<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>>>::new(crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::aws_s3::S3Error, crate::aws::AwsError>>(crate::unions::Union2::U1(crate::aws_s3::S3Error { code: String::from("NoSuchKey"), message: String::from("The specified key does not exist."), status: 404i32, request_id: None, storage_class: None, access_tier: None })))));
             return;
         };
         let mut found__1_ = found.unwrap();

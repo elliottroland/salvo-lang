@@ -237,15 +237,14 @@ fn exits_not(p: Int | Str, u: Int | Str) [] -> Int {
 type IntOrStr = Int | Str
 
 //--- a_result_position_beside_a_legacy_position
-// [result-bridge] In a tuple `over`, a part over a `Result` position reads `Ok` and `Err` as its
-// tags, and a part over a legacy set's position keeps them claims.
+// [result-bridge] In a tuple `over`, a part over a `Result` position reads `Ok` as its tag, and
+// a part over a legacy set's position keeps it a claim.
 struct Eof {}
 
 fn pairing(a: Result.Ok Int, b: Ok Int) [] -> Int { return 1 }
 fn pairing(a: Result.Ok Int, b: Eof) [] -> Int { return 2 }
-fn pairing(a: Result.Ok Int, b: Err Str) [] -> Int { return 3 }
-fn pairing(a: Result.Err Str, b: Ok Int | Eof | Err Str) [] -> Int { return 4 }
+fn pairing(a: Result.Err Str, b: Ok Int | Eof) [] -> Int { return 3 }
 
-fn pairs(r: Result<Int, Str>, l: Ok Int | Eof | Err Str) [] -> Int {
-    return pairing(r, l) over (Ok Int, Ok Int) | (Ok Int, Eof) | (Ok Int, Err Str) | (Err Str, *)
+fn pairs(r: Result<Int, Str>, l: Ok Int | Eof) [] -> Int {
+    return pairing(r, l) over (Ok Int, Ok Int) | (Ok Int, Eof) | (Err Str, *)
 }

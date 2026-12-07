@@ -200,7 +200,7 @@ fn wrapped(n: Int) [Throw<Str>] -> Ok Int | Err Str {
     if flagged("x") {
         throw("bad")
     }
-    return ok(n)
+    return Ok(n)
 }
 
 fn a_nested_result_outcome_can_be_taken_apart() [] -> None {

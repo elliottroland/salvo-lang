@@ -171,7 +171,7 @@ class MemS3(private val __dep0_: salvo.std.stream.Streams) : salvo.aws.s3.S3 {
         }
         if ((filled is salvo.Union2.U2<*, *>)) {
             val filled__3_: salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>> = ((filled as salvo.Union2.U2<*, *>).value as salvo.std.core.checked.Checked<salvo.Union2<salvo.std.stream.InvalidUtf8, salvo.std.stream.StreamFailed>>)
-            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<salvo.aws.s3.PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.s3.S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U2<salvo.aws.s3.S3Error, salvo.aws.AwsError>(salvo.aws.AwsError(code = "StreamFailed", message = "${salvo.std.stream.toStr(salvo.std.core.checked.detach(filled__3_))}"))))), salvo.Union2Codec(salvo.aws.s3.__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.s3.__Codec_S3Error_, salvo.aws.__Codec_AwsError_))))
+            salvo.SalvoSched.replyWire(reply, salvo.Union2.U2<salvo.aws.s3.PutObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.s3.S3Error, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U2<salvo.aws.s3.S3Error, salvo.aws.AwsError>(salvo.aws.AwsError(code = "StreamFailed", message = "${salvo.std.stream.toStr(salvo.std.core.checked.detach(filled__3_))}")))), salvo.Union2Codec(salvo.aws.s3.__Codec_PutObjectOutput_, salvo.std.core.checked.__Codec_Checked_(salvo.Union2Codec(salvo.aws.s3.__Codec_S3Error_, salvo.aws.__Codec_AwsError_))))
             null
             return
         }
@@ -183,7 +183,7 @@ class MemS3(private val __dep0_: salvo.std.stream.Streams) : salvo.aws.s3.S3 {
     override fun getObject(input: salvo.aws.s3.GetObjectInput, reply: salvo.SalvoReply) {
         val found: salvo.platform.std.core.bytes.Bytes? = salvo.std.core.map.getPlatform_(objects, "${input.bucket}/${input.key}", { __a0_ -> (__a0_).hashCode().toLong() }, { __a0_, __a1_ -> ((__a0_) == (__a1_)) })
         if ((found == null)) {
-            reply.send(salvo.Union2.U2<salvo.aws.s3.GetObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.s3.S3Error, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.s3.S3Error, salvo.aws.AwsError>(salvo.aws.s3.S3Error(code = "NoSuchKey", message = "The specified key does not exist.", status = 404, requestId = null, storageClass = null, accessTier = null))))))
+            reply.send(salvo.Union2.U2<salvo.aws.s3.GetObjectOutput, salvo.std.core.checked.Checked<salvo.Union2<salvo.aws.s3.S3Error, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U1<salvo.aws.s3.S3Error, salvo.aws.AwsError>(salvo.aws.s3.S3Error(code = "NoSuchKey", message = "The specified key does not exist.", status = 404, requestId = null, storageClass = null, accessTier = null)))))
             null
             return
         }

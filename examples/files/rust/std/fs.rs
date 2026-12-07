@@ -1,7 +1,6 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_stream::Chunks;
-use crate::std_core_result::Err;
 use crate::std_core_iterator::Finished;
 use crate::std_stream::InStream;
 use crate::std_stream::InvalidUtf8;
@@ -380,12 +379,12 @@ pub fn read_to_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stream
             let mut closed__4_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed__4_);
         };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(content__3_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(content__3_));
     };
     let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.close__InStream_(s);
     if matches!(closed, crate::unions::Union2::U2(_)) {
         let mut closed__5_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(closed__5_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(closed__5_));
     };
     let mut content__6_ = match content { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     return crate::unions::Union2::U1(crate::std_core_result::Ok::<String>(content__6_));
@@ -413,7 +412,7 @@ pub fn read_lines(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams
     let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = crate::std_stream::close__Lines_(streams_, p);
     if matches!(closed, crate::unions::Union2::U2(_)) {
         let mut closed__6_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(closed__6_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(closed__6_));
     };
     let mut done: Vec<String> = out.clone();
     return crate::unions::Union2::U1(crate::std_core_result::Ok::<Vec<String>>(done));
@@ -431,7 +430,7 @@ pub fn write_str(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
     let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.close__OutStream_(s);
     if matches!(closed, crate::unions::Union2::U2(_)) {
         let mut closed__3_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(closed__3_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(closed__3_));
     };
     return crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(written));
 }
@@ -453,12 +452,12 @@ pub fn read_to_bytes(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Stre
             let mut closed__4_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(closed__4_);
         };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(filling__3_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(filling__3_));
     };
     let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.close__InStream_(s);
     if matches!(closed, crate::unions::Union2::U2(_)) {
         let mut closed__5_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(closed__5_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(closed__5_));
     };
     let mut done: crate::std_core_bytes::Bytes = buf.clone();
     return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::std_core_bytes::Bytes>(done));
@@ -476,7 +475,7 @@ pub fn write_bytes_to(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Str
     let mut closed: crate::unions::Union2<(), crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>> = streams_.close__OutStream_(s);
     if matches!(closed, crate::unions::Union2::U2(_)) {
         let mut closed__3_ = match closed { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(closed__3_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(closed__3_));
     };
     return crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(written));
 }
@@ -514,7 +513,7 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
             let mut shut_s__8_ = match shut_s { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(shut_s__8_);
         };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(moved__6_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(moved__6_));
     };
     if matches!(shut_w, crate::unions::Union2::U2(_)) {
         let mut shut_w__9_ = match shut_w { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
@@ -522,11 +521,11 @@ pub fn copy_file(fs_: &crate::std_fs::Fs, streams_: &crate::std_stream::Streams,
             let mut shut_s__10_ = match shut_s { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
             crate::std_core_checked::ignore::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(shut_s__10_);
         };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(shut_w__9_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(shut_w__9_));
     };
     if matches!(shut_s, crate::unions::Union2::U2(_)) {
         let mut shut_s__11_ = match shut_s { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union7<crate::std_fs::NotFound, crate::std_fs::PermissionDenied, crate::std_fs::AlreadyExists, crate::std_fs::NotADirectory, crate::std_fs::PathEscapes, crate::std_fs::IoError, crate::std_fs::Streaming>>>(crate::std_fs::fs_stream_error(shut_s__11_)));
+        return crate::unions::Union2::U2(crate::std_fs::fs_stream_error(shut_s__11_));
     };
     let mut moved__12_ = match &moved { crate::unions::Union2::U1(__v_) => *__v_, _ => unreachable!() };
     return crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(moved__12_));

@@ -105,20 +105,20 @@ fn a_set_in_a_type_argument_or_a_local_is_looked_up() {
 
 #[test]
 fn tagged_arms_find_a_generic_union_by_their_tags() {
-    // Provenance names are claims in an old declaration, which gives way to std's `Result`,
-    // whose tags they are [result-type] [result-bridge].
+    // `Err` is no qualifier, so a declaration writing it declares tags, and its `Ok` is a tag
+    // too: the set is held by it and by std's `Result` [result-type] [union-tag-scope].
     let src = "type Either<T, E> = Ok T | Err E\nfn f(x: Ok Int | Err Str) -> Int { return 1 }";
-    assert_eq!(one(src), Unique("Result".into()));
+    assert_eq!(one_reporting(src, Some("several unions")), Several(names(&["Either", "Result"])));
     let src = "type Either<T, E> = Good T | Bad E\nfn f(x: Good Int | Bad Str) -> Int { return 1 }";
     assert_eq!(one(src), Unique("Either".into()));
 }
 
 #[test]
-fn old_declarations_of_the_provenance_names_give_way_to_result() {
-    // [result-bridge] Two old declarations hold `Ok`/`Err` as claims: std's `Result` holds
-    // them as tags, and the set is its.
+fn a_declaration_of_ok_and_err_declares_tags() {
+    // [result-type] The old provenance reading of `Ok T | Err E` in a declaration is gone: each
+    // declaration holds the set as tags, beside std's `Result`.
     let src = "type Either<T, E> = Ok T | Err E\ntype Outcome = Ok Int | Err Str\nfn f(x: Ok Int | Err Str) -> Int { return 1 }";
-    assert_eq!(one(src), Unique("Result".into()));
+    assert_eq!(one_reporting(src, Some("several unions")), Several(names(&["Either", "Outcome", "Result"])));
 }
 
 #[test]

@@ -2,7 +2,6 @@ use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
 use crate::std_runtime_streams::Chunk;
 use crate::std_stream::End;
-use crate::std_core_result::Err;
 use crate::std_runtime_streams::Fault;
 use crate::std_runtime_streams::InEntry;
 use crate::std_stream::InStream;
@@ -201,7 +200,7 @@ pub fn host_received(mut reply: crate::scheduler::SalvoReply, mut handle: i64, m
         (reply).send(std::boxed::Box::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::unions::Union3::U2(got__2_.clone())));
     } else if matches!(got, crate::unions::Union3::U3(_)) {
         let mut got__3_ = match got { crate::unions::Union3::U3(__v_) => __v_, _ => unreachable!() };
-        (reply).send(std::boxed::Box::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::unions::Union3::U3(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(got__3_)))));
+        (reply).send(std::boxed::Box::<crate::unions::Union3<crate::std_stream::Packet, crate::std_stream::End, crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>>::new(crate::unions::Union3::U3(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(got__3_))));
     } else {
         panic!("salvo: unhandled union arm at std.stream.host:126:5");
     };
@@ -231,7 +230,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
             crate::std_runtime_streams::checkin_in(handle, e);
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, f)));
+            return crate::unions::Union2::U2(crate::std_stream_host::kind(source, f));
         };
         let mut text: Option<String> = crate::std_runtime_streams::decode(&mut e, &r.data);
         crate::std_runtime_streams::checkin_in(handle, e);
@@ -239,7 +238,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
             let mut t = text.unwrap();
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<String>(t));
         };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") })));
+        return crate::unions::Union2::U2(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") }));
     }
     fn raw_read_bytes(&self, handle: i64, max: i32) -> crate::unions::Union2<crate::std_core_bytes::Bytes, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> {
         let mut e: crate::std_runtime_streams::InEntry = crate::std_runtime_streams::checkout_in(handle);
@@ -248,7 +247,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         crate::std_runtime_streams::checkin_in(handle, e);
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, f)));
+            return crate::unions::Union2::U2(crate::std_stream_host::kind(source, f));
         };
         return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::std_core_bytes::Bytes>(r.data.clone()));
     }
@@ -259,7 +258,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         crate::std_runtime_streams::checkin_in(handle, e);
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, f)));
+            return crate::unions::Union2::U2(crate::std_stream_host::kind(source, f));
         };
         crate::std_core_bytes::append_platform_(&mut *buf, &r.data);
         return crate::unions::Union2::U1(crate::std_core_result::Ok::<i32>(crate::std_core_bytes::size_platform_(&r.data)));
@@ -271,7 +270,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         if r.fault.is_some() {
             let mut f = r.fault.as_ref().unwrap();
             crate::std_runtime_streams::checkin_in(handle, e);
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, f)));
+            return crate::unions::Union2::U2(crate::std_stream_host::kind(source, f));
         };
         let mut count: i64 = ((crate::std_core_bytes::size_platform_(&r.data)) as i64);
         let mut text: Option<String> = crate::std_runtime_streams::decode(&mut e, &r.data);
@@ -281,7 +280,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
             crate::std_core_string::append_platform_(&mut *buf, t);
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(count));
         };
-        return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") })));
+        return crate::unions::Union2::U2(crate::std_stream_host::kind(source, &crate::std_runtime_streams::Fault { utf8: true, message: String::from("") }));
     }
     fn raw_read_line_to_str(&self, handle: i64, buf: &mut String) -> bool {
         let mut line: Option<String> = crate::std_stream_host::next_line(handle);
@@ -304,7 +303,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         let mut failed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_in(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, f)));
+            return crate::unions::Union2::U2(crate::std_stream_host::kind(source, f));
         };
         return crate::unions::Union2::U1(());
     }
@@ -333,7 +332,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         crate::std_runtime_streams::checkin_out(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, f)));
+            return crate::unions::Union2::U2(crate::std_stream_host::kind(source, f));
         };
         return crate::unions::Union2::U1(());
     }
@@ -343,7 +342,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
         let mut failed: Option<crate::std_runtime_streams::Fault> = crate::std_runtime_streams::close_out(handle, e);
         if failed.is_some() {
             let mut f = failed.as_ref().unwrap();
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind(source, f)));
+            return crate::unions::Union2::U2(crate::std_stream_host::kind(source, f));
         };
         return crate::unions::Union2::U1(());
     }
@@ -358,7 +357,7 @@ impl crate::std_stream_host::__Stateless_RawStreams_ for HostRawStreams {
 pub fn chunk_received(mut reply: crate::scheduler::SalvoReply, mut c: crate::std_runtime_streams::Chunk) {
     if c.fault.is_some() {
         let mut f = c.fault.as_ref().unwrap();
-        crate::scheduler::salvo_reply_wire::<crate::unions::Union3<crate::std_core_bytes::Bytes, crate::std_stream::End, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(reply, crate::unions::Union3::U3(crate::std_core_result::Err::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::std_stream_host::kind((c.source).to_string(), f))));
+        crate::scheduler::salvo_reply_wire::<crate::unions::Union3<crate::std_core_bytes::Bytes, crate::std_stream::End, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(reply, crate::unions::Union3::U3(crate::std_stream_host::kind((c.source).to_string(), f)));
     } else if c.end {
         crate::scheduler::salvo_reply_wire::<crate::unions::Union3<crate::std_core_bytes::Bytes, crate::std_stream::End, crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(reply, crate::unions::Union3::U2(crate::std_stream::End {}));
     } else {
@@ -409,7 +408,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<String>(r__1_));
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_)));
+            return crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_));
         } else {
             panic!("salvo: unhandled union arm at std.stream.host:367:9");
         };
@@ -421,7 +420,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<crate::std_core_bytes::Bytes>(r__1_));
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_)));
+            return crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_));
         } else {
             panic!("salvo: unhandled union arm at std.stream.host:379:9");
         };
@@ -433,7 +432,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<i32>(r__1_));
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_)));
+            return crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_));
         } else {
             panic!("salvo: unhandled union arm at std.stream.host:391:9");
         };
@@ -445,7 +444,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             return crate::unions::Union2::U1(crate::std_core_result::Ok::<i64>(r__1_));
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_)));
+            return crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_));
         } else {
             panic!("salvo: unhandled union arm at std.stream.host:403:9");
         };
@@ -463,7 +462,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             return crate::unions::Union2::U1(());
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_)));
+            return crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_));
         } else {
             panic!("salvo: unhandled union arm at std.stream.host:423:9");
         };
@@ -487,7 +486,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             return crate::unions::Union2::U1(());
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_)));
+            return crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_));
         } else {
             panic!("salvo: unhandled union arm at std.stream.host:464:9");
         };
@@ -499,7 +498,7 @@ impl crate::std_stream::__Stateless_Streams_ for DefaultStreams {
             return crate::unions::Union2::U1(());
         } else if matches!(r, crate::unions::Union2::U2(_)) {
             let mut r__2_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
-            return crate::unions::Union2::U2(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_)));
+            return crate::unions::Union2::U2(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(r__2_));
         } else {
             panic!("salvo: unhandled union arm at std.stream.host:476:9");
         };

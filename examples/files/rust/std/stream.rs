@@ -1,6 +1,5 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_core_checked::Checked;
-use crate::std_core_result::Err;
 use crate::std_core_iterator::Finished;
 use crate::std_core_result::Ok;
 use crate::std_core_bytes::add_platform_;
@@ -485,16 +484,16 @@ pub fn read_value<T: crate::lent::Own>(streams_: &crate::std_stream::Streams, s:
     if matches!(data, crate::unions::Union2::U2(_)) {
         let mut data__4_ = match data { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         let mut failed: crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> = data__4_;
-        return crate::unions::Union3::U3(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(failed));
+        return crate::unions::Union3::U3(failed);
     };
     let mut data__5_ = match &data { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     let mut bytes = data__5_;
     if (crate::std_core_bytes::size_platform_(bytes) < n) {
-        return crate::unions::Union3::U3(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the stream ended inside a value") }))));
+        return crate::unions::Union3::U3(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the stream ended inside a value") })));
     };
     let mut v: Option<T> = decode(bytes);
     if v.is_none() {
-        return crate::unions::Union3::U3(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the bytes are not a value of the type asked for") }))));
+        return crate::unions::Union3::U3(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: String::from("read_value"), message: String::from("the bytes are not a value of the type asked for") })));
     };
     let mut v__6_ = v.unwrap();
     return crate::unions::Union3::U1(crate::std_core_result::Ok::<T>(v__6_));
@@ -541,7 +540,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
     if matches!(r, crate::unions::Union2::U2(_)) {
         let mut r__1_ = match r { crate::unions::Union2::U2(__v_) => __v_, _ => unreachable!() };
         let mut failed: crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>> = r__1_;
-        return crate::unions::Union3::U3(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(failed));
+        return crate::unions::Union3::U3(failed);
     };
     let mut r__2_ = match &r { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
     let mut data = r__2_;
@@ -549,7 +548,7 @@ pub fn read_fixed(streams_: &crate::std_stream::Streams, s: &crate::std_stream::
         return crate::unions::Union3::U2(crate::std_stream::End {});
     };
     if (crate::std_core_bytes::size_platform_(data) < width) {
-        return crate::unions::Union3::U3(crate::std_core_result::Err::<crate::std_core_checked::Checked<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>>(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: String::from("read"), message: String::from("the stream ended inside a number") }))));
+        return crate::unions::Union3::U3(crate::std_core_checked::checked::<crate::unions::Union2<crate::std_stream::InvalidUtf8, crate::std_stream::StreamFailed>>(crate::unions::Union2::U2(crate::std_stream::StreamFailed { source: String::from("read"), message: String::from("the stream ended inside a number") })));
     };
     let mut first: i64 = (((({
         let mut __pick2_: Option<u8> = crate::std_core_bytes::get_platform_(data, 0i32);

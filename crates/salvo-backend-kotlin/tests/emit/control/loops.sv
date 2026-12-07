@@ -31,6 +31,14 @@ iter fn iter(r: Upto) -> Emitted Int | Finished {
     return emitted(v)
 }
 
+fn failed(why: Str) -> Result<Int, Str> {
+    return Err(why)
+}
+
+fn done(n: Int) -> Result<Int, Str> {
+    return Ok(n)
+}
+
 fn main() [use] -> None {
     use StdConsole
 
@@ -104,15 +112,15 @@ fn main() [use] -> None {
     // Loop values join into unions and re-wrap to the declared type.
     let n = 0
     // A union-typed loop value keeps the declared arm order.
-    //~ emits: var __loop__20_: salvo.Union2<String, Int>? = null
+    //~ emits: var __loop__20_: salvo.Union2<Int, String>? = null
     let verdict: Result<Int, Str> = while n < 3 {
         if n == 2 {
-            break Ok(n)
+            break done(n)
         }
         n++
-        Err("not yet")
+        failed("not yet")
     } else {
-        Err("empty")
+        failed("empty")
     }
     when verdict {
         is Ok {

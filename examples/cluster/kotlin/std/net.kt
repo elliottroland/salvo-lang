@@ -1626,7 +1626,7 @@ class MemTransport(private val me: NodeEndpoint, private val net: Int) : Transpo
             salvo.SalvoSched.awaitReply(__wid_) as Int?
         }
         if ((sink == null)) {
-            return salvo.Union2.U2<Unit, salvo.Union2<Unreachable, WireFailed>>(salvo.Union2.U1<Unreachable, WireFailed>(salvo.std.core.result.Err(Unreachable(to = to))))
+            return salvo.Union2.U2<Unit, salvo.Union2<Unreachable, WireFailed>>(salvo.Union2.U1<Unreachable, WireFailed>(Unreachable(to = to)))
         }
         val sink__1_: Int = sink!!
         salvo.SalvoSched.sendWire(sink__1_, __Msg_Inbound_.ReceiveFrame(me, frame), __PROTO_Inbound_, __Codec___Msg_Inbound__)

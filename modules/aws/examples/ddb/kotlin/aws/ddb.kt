@@ -986,7 +986,7 @@ class FakeDdb : Ddb, DdbCalls {
     }
     override fun query(input: QueryInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "query")
-        reply.send(salvo.Union2.U2<QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.result.Err(salvo.std.core.checked.checked(salvo.Union2.U2<DdbError, salvo.aws.AwsError>(salvo.aws.AwsError(code = "NotStubbed", message = "FakeDdb cannot answer query"))))))
+        reply.send(salvo.Union2.U2<QueryOutput, salvo.std.core.checked.Checked<salvo.Union2<DdbError, salvo.aws.AwsError>>>(salvo.std.core.checked.checked(salvo.Union2.U2<DdbError, salvo.aws.AwsError>(salvo.aws.AwsError(code = "NotStubbed", message = "FakeDdb cannot answer query")))))
     }
     override fun createTable(input: CreateTableInput, reply: salvo.SalvoReply) {
         salvo.std.core.list.addPlatform_(recorded, "create_table")

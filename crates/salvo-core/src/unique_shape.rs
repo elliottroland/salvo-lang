@@ -167,6 +167,9 @@ struct Env {
     file: usize,
     generics: Vec<String>,
     subst: Vec<Bound>,
+    /// Inside a declaration that declares tags: an arm's leading name is one of its tags,
+    /// and the arm is at home in its file whatever its payload.
+    tags: bool,
 }
 
 /// [union-arm-home] An alias's type parameter and its argument.
@@ -179,7 +182,7 @@ struct Bound {
 
 impl Env {
     fn new(file: usize, generics: &[&str]) -> Env {
-        Env { file, generics: generics.iter().map(|g| g.to_string()).collect(), subst: Vec::new() }
+        Env { file, generics: generics.iter().map(|g| g.to_string()).collect(), subst: Vec::new(), tags: false }
     }
 
     fn bound(&self, name: &str) -> Option<&Bound> {
@@ -202,6 +205,7 @@ impl Env {
                 .zip(args)
                 .map(|(g, a)| Bound { name: g.name.clone(), arg: a.clone(), env: self.clone() })
                 .collect(),
+            tags: crate::ceiling::declares_tags(t),
         }
     }
 
@@ -509,6 +513,10 @@ impl Ctx<'_, '_> {
             Type::Marked { inner, .. } => self.union_arms(inner, env, depth + 1, out),
             Type::Named { qualifiers, base } => {
                 let name = base.name.name.as_str();
+                if env.tags && qualifiers.first().is_some_and(|q| self.leads_a_tag(q, env)) {
+                    out.push(arm(ArmHome::File(env.file)));
+                    return true;
+                }
                 if let Some(b) = env.bound(name) {
                     if !qualifiers.is_empty() && b.env.mentions_var(&b.arg) {
                         return self.qualified_arm(ty, qualifiers, env, out);
@@ -546,6 +554,10 @@ impl Ctx<'_, '_> {
                 self.base_arm(&bare, ty, env, depth, out)
             }
             Type::QualifiedGroup { qualifiers, base, .. } => {
+                if env.tags && qualifiers.first().is_some_and(|q| self.leads_a_tag(q, env)) {
+                    out.push(arm(ArmHome::File(env.file)));
+                    return true;
+                }
                 if env.mentions_var(base) {
                     self.qualified_arm(ty, qualifiers, env, out)
                 } else {
@@ -570,6 +582,15 @@ impl Ctx<'_, '_> {
             Home::Unknown => return false,
         }
         true
+    }
+
+    /// [union-arm-home] Whether an arm's leading name in a declaration that declares tags is
+    /// one of its tags: not the language's, and no qualifier but a provenance one (`Ok`) answers
+    /// to it (`Err`).
+    fn leads_a_tag(&self, q: &salvo_syntax::ast::TypeRef, env: &Env) -> bool {
+        let name = q.name.name.as_str();
+        !LANGUAGE_QUALIFIERS.contains(&name)
+            && self.scopes[env.file].qualifiers.get(name).is_none_or(|ds| ds.iter().all(|d| d.subject == salvo_syntax::ast::QualSubject::Provenance))
     }
 
     /// [union-arm-home] An arm built from type variables (`Ok T`, `Ok

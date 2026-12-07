@@ -14,7 +14,7 @@ fn parse_age(input: Int) -> Result<Int, Str> {
         //~ emits: return crate::unions::Union2::U1(crate::std_core_result::Ok::<i32>(input));
         return Ok(input)
     }
-    //~ emits: return crate::unions::Union2::U2(crate::std_core_result::Err::<String>(String::from("negative age")));
+    //~ emits: return crate::unions::Union2::U2(String::from("negative age"));
     return Err("negative age")
 }
 

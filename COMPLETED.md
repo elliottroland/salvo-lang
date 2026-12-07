@@ -164,6 +164,30 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-20 — The provenance `Err`, the lowercase constructors and a free union's derived functions go (NAMED_UNIONS_BUILD.md package N9d removal slice; [result-bridge] [result-type] [union-derive] [union-arm-home])
+
+**What was decided** (the user, twenty-seventh batch; U7). Any union instance with a free union anywhere in it (a row argument of two or
+more members, or an arm's payload at any depth) has no implicit `eq`, `hash`, `cmp` or `to_str`: no backend derivation, no generic
+implicit fill, no automatic stamp. The program declares them per instance with `by eq@auto`; a use without one is
+`union-derive:free-union`, naming the declaration. The lowercase constructors `ok(`, `err(`, `errs(` and the provenance qualifier `Err`
+are removed; `Ok` (the qualifier, `OK_QUALIFIER`, its dual meaning) stays until N10b.
+
+**What was built.** std loses `qualifier Err` and the functions `ok`, `err` and `Err` (`Ok(x)` stays: a claim that enters the `Ok` arm);
+`known::ERR_QUALIFIER` goes and `is_result_bridge_name` is `Ok` only. `Err x` is a tag only: `declared_tag` takes the key of the
+union the position expects (`expected_ceiling_key`) to pick Result's `Err` among unions that declare one, a written set led by a tag no
+qualifier answers to is read as tags (`leads_with_plain_tag`), so `Ok Int | Eof | Err Str` is `union-set:none`, and the unique-shape
+pass reads a tag-led arm of a tag-declaring union as its file's (`leads_a_tag`, also for a `?Err ...E` group). `Ty::holds_free_union`
+says where the refusal reads (a call with no viable overload, an implicit fill, an operator); the message gives the instance's
+declaration. The five `result_bridge_*.sv` programs are deleted, the `Ok` half is `named_unions/result_ok_claim.sv` and `over/subjects.sv`.
+The acceptance is `check/named_unions/derived_free_union.sv`.
+
+**What fell out.** `Err("x")` is a tag application and needs the expected type where the lowercase claim did not: loop values, a value
+inside `emitted(...)`. Six run programs and the emit/golden programs of both backends now bind the value to a `Result`-typed `let` or a
+helper. An `Ok(n)` claim joined with a `Result` value in a loop is emitted with a mismatched union (ROADMAP 0dd). An instance of std's
+`Result` cannot be declared in a user file (`union-arm-home:foreign-arm`), so a program cannot give `Result<Int, A | B>` an `eq`; a
+user union with a row can (ROADMAP 0da, a question for the user, pinned). Docs: Generics-and-Aliases' result section is a local
+`Valid`/`Rejected` pair, Unions.md's incompatible-tags section too.
+
 ### 2026-12-19 — The check, emit, print, corpus, inline and aws data speak `Result` (NAMED_UNIONS_BUILD.md package N9c; [result-type] [union-set] [stream-read])
 
 **What was decided** (the user, during the package). A written set held exactly by one union and contained in another is

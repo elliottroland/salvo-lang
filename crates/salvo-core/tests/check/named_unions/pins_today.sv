@@ -117,22 +117,5 @@ fn letters(s: Str) [] -> Int => !s {
     return by_letter(other(s))
 }
 
-//--- i_ok_err_as_a_written_set
-// (i) `Ok Int | Err Str` is a written set of provenance-qualified arms, not
-// a declared `Result`; it has no ceiling to look up.
-fn parse(s: Str) [] -> Result<Int, Str> => s {
-    if s == "" {
-        return Err("empty")
-    }
-    return Ok(1)
-}
-
-fn describe(s: Str) [] -> Int => s {
-    let r = parse(s)
-    //~ type[Ok Int | Err Str]
-    type?(r)
-    when r {
-        is Ok { return 1 }
-        is Err { return 2 }
-    }
-}
+// (i) moved: `Ok Int | Err Str` is std's `Result` from N9a, and `Err` only its tag from N9d
+// (named_unions/result.sv).

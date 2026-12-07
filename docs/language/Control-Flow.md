@@ -779,11 +779,11 @@ you declare marks its own (`type Either<T, E> = Good T | ?Bad E`; see
 [The `?` arms](Unions.md#the--arms)), so on `Either<Int, Str>` the pick keeps `Good` and `_` is `Bad`.
 A union may mark several arms, then `_` is their subset; one that marks none among the
 arms the subject holds has no pick (`arm-marked:none`). A union with no declaration (a
-written `Ok Int | Err Str`, a literal union) has none marked, so the pick removes its `None`
+written `Int | Str`, a literal union) has none marked, so the pick removes its `None`
 arm when it has one and otherwise the arm written last.
 `maybe_int() ?: 0` keeps the `Int` and defaults to `0` for the `None`, and is an `Int`;
-`(Ok Int | Err Str) ?: return _` keeps the `Ok Int` and hands the `Err Str` to
-the escape; on an `Int | Str | None` it keeps `Int | Str`. A diverging right
+`(Int | Str) ?: return _` keeps the `Int` and hands the `Str` to
+the escape (a `Result<Int, Str>` marks `Err`, so its pick is the same arm); on an `Int | Str | None` it keeps `Int | Str`. A diverging right
 side narrows the subject to the kept arms for the code below. [Defaults and early exits](Data-and-Types.md#defaults-and-early-exits-)
 has the whole story.
 
@@ -841,15 +841,15 @@ if list is NonEmpty {
 }
 ```
 
-Its main use is the qualified union. `Ok (Ok Int | Err Str)` is a claim
+Its main use is the qualified union. `Ok (Result<Int, Str>)` is a claim
 *about* a union, so `when` cannot take its arms apart: they belong to the inner
 type. Test the arm, then drop the claim:
 
 ```salvo
-let nested = try { wrapped(7) }        // Ok (Ok Int | Err Str) | Thrown Str
+let nested = try { wrapped(7) }        // Ok (Result<Int, Str>) | Thrown Str
 when nested {
     is Ok {
-        nested ::= -Ok                 // `nested` reads as `Ok Int | Err Str`
+        nested ::= -Ok                 // `nested` reads as `Result<Int, Str>`
         when nested {
             is Ok { println("value ${nested}") }
             is Err { println("error ${nested}") }
@@ -867,9 +867,10 @@ The rules:
   error, not a false test: a re-typing drops a known claim, it does not test
   for one (that is `is Q`). It tests nothing at all; the arm test is `is`'s.
 - **On a union**, every arm must carry what it drops, and it drops it from
-  each. So after `if outcome is Ok`, with `outcome: Ok Int | Ok Str | Err Str`,
-  `let value = outcome :: -Ok` is an `Int | Str`. Before the test it would be an
-  error, since the `Err` arm has no `Ok`.
+  each. So after `if outcome is Good`, with `outcome: Good Int | Good Str | Bad Str`
+  (`Good` and `Bad` provenance qualifiers the program declares),
+  `let value = outcome :: -Good` is an `Int | Str`. Before the test it would be an
+  error, since the `Bad` arm has no `Good`.
 - **Some qualifiers can never be dropped**: `once` (it restricts rather than
   refines), `Linear` (it carries a use obligation) and `proj` (the value is
   derived from another). A kept list leaves them on without naming them.

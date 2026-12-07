@@ -1,6 +1,5 @@
 use crate::std_core_bytes::Bytes;
 use crate::std_time::Duration;
-use crate::std_core_result::Err;
 use crate::std_core_iterator::Finished;
 use crate::std_core_list::List__T_TArray_;
 use crate::std_core_map::Map;
@@ -2140,7 +2139,7 @@ impl crate::std_net::__Stateless_Transport_ for MemTransport {
             *crate::scheduler::salvo_wait(__wid_).downcast::<Option<usize>>().expect("the awaited answer")
         };
         if sink.is_none() {
-            return crate::unions::Union2::U2(crate::unions::Union2::U1(crate::std_core_result::Err::<crate::std_net::Unreachable>(crate::std_net::Unreachable { to: (to).clone() })));
+            return crate::unions::Union2::U2(crate::unions::Union2::U1(crate::std_net::Unreachable { to: (to).clone() }));
         };
         let mut sink__1_ = sink.unwrap();
         crate::scheduler::salvo_send_wire(sink__1_, crate::std_net::__Msg_Inbound_::ReceiveFrame((self.me).clone(), frame), crate::std_net::__PROTO_Inbound_);

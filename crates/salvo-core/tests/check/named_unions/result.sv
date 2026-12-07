@@ -1,8 +1,7 @@
 // [result-type] std's `Result<T, ...E> = Ok T | ?Err ...E`: a written `Ok T | Err E` is
 // `Result<T, E>` (its arguments inferred from the payloads), `Result<Int>` is its `Ok` arm
 // alone, `Ok T | Err E | None` is `Result<T, E>?`, and `?:` takes the marked `Err` arm.
-// A set with a third arm (`Ok T | End | Err E`) is a legacy set whose `Ok` and `Err` are
-// still claims [result-bridge].
+// `Err` is no qualifier: a set with a third arm (`Ok T | Eof | Err E`) is held by no union.
 
 //--- the_two_arm_form_is_result
 fn half(n: Int) [] -> Result<Int, Str> {
@@ -73,35 +72,30 @@ fn reads() [] -> Int {
     return w ?: 1
 }
 
-//--- a_third_arm_keeps_the_legacy_claims
+//--- err_is_no_qualifier
+// `Err` is only a tag: a set with a third arm beside it is held by no union, a claim
+// operation naming it has no claim to drop, and written alone it is a tag over its payload,
+// as any union's tag is.
 struct Eof {}
 
+//~ error[union-set:none]
 fn legacy(n: Int) [] -> Ok Int | Eof | Err Str {
-    if n == 0 {
-        return Eof {}
-    }
-    if n < 0 {
-        return Err("negative")
-    }
-    return Ok(n)
+    return Eof {}
 }
 
-fn reads() [] -> Int {
-    let l = legacy(1)
-    //~ type[Ok Int | Eof | Err Str]
-    type?(l)
-    if l is Ok {
-        //~ type[Ok Int]
-        type?(l)
-        return l
+fn claims(r: Result<Int, Str>) [] -> Int => !r {
+    if r is Err {
+        //~ error[qual-retype:tag-not-claim]
+        let _a = r :: -Err
+        return 0
     }
-    let r: Result<Int, Str> = Ok(2)
-    if r is Ok {
-        //~ type[Result.Ok Int]
-        type?(r)
-        return r
-    }
-    return 0
+    return r
+}
+
+fn lone(e: Err Str) [] -> Int {
+    //~ type[Err Str]
+    type?(e)
+    return 1
 }
 
 //--- tag_applications_in_branches_take_the_expected_type
@@ -138,7 +132,7 @@ struct Timeout {}
 struct Bad {}
 
 fn wide(r: Result<Int, Bad | Timeout>) [] -> Int { return 1 }
-fn half(n: Int) [] -> Result<Int, Bad> { return Err Bad {} }
+fn half(n: Int) [] -> Result<Int, Bad> { return Err(Bad {}) }
 
 fn calls() [] -> Int {
     //~ error[call-resolve:no-overload]
@@ -222,4 +216,68 @@ fn piped() [] -> Result<Str, Str> {
     //~ type[Result<Str, Str>]
     type?(p)
     return p
+}
+
+// [union-lift] A bare value lifts into the one tagged arm whose payload takes it.
+
+//--- a_bare_value_lifts_into_the_one_arm_that_takes_it
+fn bare(n: Int) [] -> Result<Int, Str> {
+    if n > 0 {
+        return n
+    }
+    return "negative"
+}
+
+fn bare_let(n: Int) [] -> Int {
+    let r: Result<Int, Str> = n
+    return r ?: 0
+}
+
+struct Held { r: Result<Int, Str> }
+
+fn bare_field_and_assignment(n: Int) [] -> Int {
+    let h = Held { r: n }
+    let s: Result<Int, Str> = "first"
+    s = n
+    return (h.r ?: 0) + (s ?: 0)
+}
+
+type Outcome = Done Int | Str
+
+fn beside_an_untagged_arm(n: Int) [] -> Outcome {
+    return n
+}
+
+//--- two_arms_that_take_the_value_ask_for_the_tag
+fn same(n: Int) [] -> Result<Int, Int> {
+    //~ error[type-union:ambiguous-arm]
+    return n
+}
+
+fn tagged(n: Int) [] -> Result<Int, Int> {
+    return Ok n
+}
+
+// [result-type] `is Ok`, `is Err` and `when` heads on a `Result` are tag tests, narrowing to
+// its one-arm subset.
+
+//--- tag_tests_on_a_result
+fn half(n: Int) [] -> Result<Int, Str> {
+    return Ok(n)
+}
+
+fn tests() [] -> Int {
+    let r = half(4)
+    if r is Ok {
+        //~ type[Result.Ok Int]
+        type?(r)
+        return r
+    }
+    //~ type[Result.Err Str]
+    type?(r)
+    let t = half(3)
+    return when t {
+        is Ok { t }
+        is Err { 0 }
+    }
 }

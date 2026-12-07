@@ -1265,6 +1265,30 @@ impl Ty {
         }
     }
 
+    /// [union-derive] Whether this is a union instance with a free union anywhere in it: in a
+    /// row argument (`Result<Int, A | B>`), or in an arm's payload at any depth (a union holding a
+    /// `Result<Int, A | B>`). Such an instance has no implicit `eq`, `hash`, `cmp` or `to_str`.
+    pub fn holds_free_union(&self) -> bool {
+        self.free_union_within(0)
+    }
+
+    fn free_union_within(&self, depth: u8) -> bool {
+        if depth > 8 {
+            return false;
+        }
+        match self {
+            Ty::Free { .. } => true,
+            Ty::Subset { ceiling, .. } => {
+                ceiling.args.iter().any(|a| a.free_union_within(depth + 1))
+                    || (0..ceiling.info.arms.len()).any(|i| ceiling.arm_ty(i).free_union_within(depth + 1))
+            }
+            Ty::Union(members) | Ty::Tuple(members) => members.iter().any(|m| m.free_union_within(depth + 1)),
+            Ty::Qualified { base, .. } => base.free_union_within(depth),
+            Ty::Tagged { payload, .. } => payload.free_union_within(depth + 1),
+            _ => false,
+        }
+    }
+
     /// [union-row] A free union in this type that a row variable fills in beside other
     /// members (`...E | Timeout` in a generic signature): its members are known only per
     /// call, so it has no one representation in a generic body.
@@ -2835,7 +2859,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         return true;
     }
     // [result-bridge] Rule 3: a value of std's `Result` is no value of a legacy provenance set
-    // or claim, whose `Ok` and `Err` are claims (`result-bridge:into-legacy`).
+    // or claim, whose `Ok` is a claim (`result-bridge:into-legacy`).
     if result_into_legacy(a, b) {
         return false;
     }
@@ -2894,7 +2918,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
             }
         }
     }
-    // [result-bridge] `ok(r)` of a value that is itself a union (a `Result` in a `Result`)
+    // [result-bridge] `Ok(r)` of a value that is itself a union (a `Result` in a `Result`)
     // enters the `Ok` arm whose payload takes it, before a claimed group drops its claim.
     if let (Ty::Qualified { .. }, Ty::Union(arms)) = (a, b.union_view()) {
         if arms.iter().any(|arm| matches!(arm, Ty::Tagged { tag, payload } if result_bridge_claim(a, tag) && payload_fits(&without_bridge_claim(a, tag), payload))) {
@@ -2974,7 +2998,7 @@ pub fn is_subtype(a: &Ty, b: &Ty) -> bool {
         (Ty::Tagged { payload, .. }, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)) || is_subtype(payload.untag(), b),
         // A non-union is a subtype of a union when it fits some arm.
         (_, Ty::Union(arms)) => arms.iter().any(|arm| is_subtype(a, arm)),
-        // [result-bridge] A value carrying the `Ok` or `Err` claim (`ok(x)`) fits the arm of
+        // [result-bridge] A value carrying the `Ok` claim (`Ok(x)`) fits the arm of
         // std's `Result` of the same tag, as its payload: the claim is erased, so the value is
         // the payload at run time.
         (Ty::Qualified { .. }, Ty::Tagged { tag, payload }) if result_bridge_claim(a, tag) => payload_fits(&without_bridge_claim(a, tag), payload),
@@ -5421,7 +5445,7 @@ pub fn narrowed_into_payload(stored: &Ty, logical: &Ty) -> bool {
 }
 
 /// [result-bridge] Whether a value of `ty` holds an arm tagged like a provenance qualifier
-/// (std's `Result`, or a union one of whose arms is one): there `Ok` and `Err` name tags.
+/// (std's `Result`, or a union one of whose arms is one): there `Ok` names a tag.
 pub fn reads_result_tags(ty: &Ty) -> bool {
     // A value claimed `Ok` (a `try`'s `Ok (…) | Thrown M`) is a legacy claim over whatever it holds.
     if ty.quals().iter().any(|q| salvo_syntax::known::is_result_bridge_name(&q.name)) {
@@ -5439,7 +5463,7 @@ pub fn reads_result_tags(ty: &Ty) -> bool {
 }
 
 /// [result-bridge] Whether `ty` is a legacy provenance set or claim: a structural union with an
-/// arm claimed `Ok` or `Err`, or a lone `Ok T` / `Err E`, where a `Result` value cannot go.
+/// arm claimed `Ok`, or a lone `Ok T`, where a `Result` value cannot go.
 pub fn legacy_result_claims(ty: &Ty) -> bool {
     if let Ty::Qualified { quals, base } = ty {
         return quals.iter().any(|q| q.args.is_empty() && salvo_syntax::known::is_result_bridge_name(&q.name)) || legacy_result_claims(base);
