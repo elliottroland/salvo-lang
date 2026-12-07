@@ -151,7 +151,7 @@ fn guarded<[E]>(f: () [E, Throw<Str>] -> None) [E] -> Str => f {
     let r = try { f() }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "caught ${r}" }
+        is Err { return "caught ${r}" }
     }
 }
 
@@ -394,7 +394,7 @@ fn guarded<[E], X>(f: () [E, Throw<X>] -> None) [E] -> Str => f {
     let r = try { f() }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "caught" }
+        is Err { return "caught" }
     }
 }
 
@@ -402,7 +402,7 @@ fn attempt<X>(f: () [Throw<X>] -> None) [] -> Str => f {
     let r = try { f() }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "caught" }
+        is Err { return "caught" }
     }
 }
 

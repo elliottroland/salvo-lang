@@ -25,7 +25,7 @@ comptime fn repeated(test: Test, times: Int = 2, runtime: Str = "threaded") [use
                 is Ok {
                     None
                 }
-                is Thrown {
+                is Err {
                     let why: Failure = outcome
                     copy@basic(why.message)
                 }

@@ -1164,10 +1164,8 @@ pub const THROW_EFFECT: &str = salvo_syntax::known::THROW_EFFECT;
 /// emitters name the generated machine identically, which is how a mint at an
 /// argument and a `for` over the same origin agree.
 pub const ORIGIN_PASS_PREFIX: &str = "__Pass_";
-/// The value arm of a `try` outcome, from `std.core.result` [throw-try].
+/// The success claim of `std.core.result` [result-bridge].
 pub const OK_QUALIFIER: &str = salvo_syntax::known::OK_QUALIFIER;
-/// The message arm of a `try` outcome, from module `throw` [throw-try].
-pub const THROWN_QUALIFIER: &str = salvo_syntax::known::THROWN_QUALIFIER;
 /// [actor-spawn-expr] The handle a `spawn` produces, from `std.core.actor`:
 /// known by name to the compiler because its type argument is an **effect**,
 /// which is the one sanctioned exception to [effect-not-data] (user decision
@@ -5457,12 +5455,13 @@ struct TryCtx {
     /// [linear-obligation].
     entry_depth: usize,
     /// The sites that throw into this delimiter, in first-seen order:
-    /// their span and message type. The outcome's `Thrown M` is the union
-    /// of those types (user decision 2026-09-04), which is only known once
-    /// the body is checked — so each site's wrap is filled in afterwards.
+    /// their span and message type. The outcome's `Err` row `M` is the set
+    /// of those types, which is only known once the body is checked — so
+    /// each site's wrap is filled in afterwards.
     sites: Vec<(Span, Ty)>,
-    /// [throw-row] The throws that pass a removed arm's payload straight on (`?: throw(_)`):
-    /// the argument's span and its type, rebuilt into the delimiter's `M` once it is known.
+    /// [throw-row] The throws that pass a removed arm's payload straight on (`?: throw(_)`), and
+    /// the throws of a value of some arms of a named union (`throw(Bad 1)`): the argument's span
+    /// and the message's type, rebuilt into the delimiter's `M` once it is known.
     straight: Vec<(Span, Ty)>,
     /// [flow-join] The flow state at each site: a throw lands just after the
     /// `try`, so each is a path into what follows it.
@@ -23353,10 +23352,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
-    /// [throw-row] The payloads passed straight on into a delimiter's message type `target`.
+    /// [throw-row] The payloads passed straight on, and the subsets thrown, into a delimiter's
+    /// message type `target`.
     fn rebuild_straight(&mut self, straight: Vec<(Span, Ty)>, target: &Ty) {
-        for (arg, logical) in straight {
-            let payload = logical.union_view().untag().clone();
+        for (arg, payload) in straight {
             let steps = self.payload_steps(arg, &payload, target, CoerceSite::Argument);
             if !steps.is_empty() {
                 let key = self.key(arg);
@@ -23402,8 +23401,19 @@ impl<'p, 'r> Checker<'p, 'r> {
                 match &ty {
                     Ty::Subset { ceiling, arms, .. } if arms.len() == 1 && !ty.is_option() && arms.iter().all(|i| ceiling.info.arms[i].marked) => {
                         let payload = ty.union_view().untag().clone();
-                        straight = Some((a.span(), ty.clone()));
+                        straight = Some((a.span(), payload.clone()));
                         payload
+                    }
+                    // [throw-row] Some arms of a named union (`Bad 1` of `Code`, a tag) are thrown as the
+                    // union: the member the row names, which a one-arm subset's erased payload
+                    // would not say.
+                    Ty::Subset { ceiling, arms, .. } if arms.len() < ceiling.info.arms.len() && !ty.is_option() => {
+                        straight = Some((a.span(), ty.clone()));
+                        ty
+                    }
+                    Ty::Tagged { .. } => {
+                        straight = Some((a.span(), ty.clone()));
+                        ty
                     }
                     _ => ty,
                 }
@@ -23422,11 +23432,6 @@ impl<'p, 'r> Checker<'p, 'r> {
         Ty::Never
     }
 
-    /// `try { ... }` [throw-try]: the delimiter. The body's value becomes the
-    /// `Ok T` arm and the throws it performs the `Thrown M` arm, with `M`
-    /// the union of their message types (user decision 2026-09-04) — which
-    /// is why the outcome is an ordinary union: `is`, `when` and
-    /// exhaustiveness need no new rules.
     /// Whether the code being checked is inside a lambda body: a function
     /// value's body runs wherever it is *called*, which is why the
     /// asynchronous forms stop at that boundary [fate-lambda].
@@ -25056,13 +25061,13 @@ impl<'p, 'r> Checker<'p, 'r> {
         }
     }
 
+    /// `try { ... }` [throw-try]: the delimiter. It has type `Result<T, M>`: the body's value is
+    /// the `Ok` arm and the throws it performs the `Err` arm, with `M` the set of their message
+    /// types (one type, or a free union of named types, Q21) — which is why the outcome is an
+    /// ordinary union: `is`, `when` and exhaustiveness need no new rules.
     fn check_try(&mut self, body: &'p Block, span: Span) -> Ty {
-        let (Some(ok_qual), Some(thrown_qual)) = (
-            self.core_qualifier(span, OK_QUALIFIER),
-            self.core_qualifier(span, THROWN_QUALIFIER),
-        ) else {
-            // The diagnostic is reported by `core_qualifier`; check the
-            // body so its own errors still surface.
+        let Some(result) = self.std_result_alias() else {
+            self.error(span, messages::throw_try_result_missing(&known::RESULT_TYPE));
             let _ = self.check_branch_block(body, Vec::new());
             return Ty::Unknown;
         };
@@ -25087,8 +25092,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.error(span, messages::throw_try_nothing_throws(&THROW_EFFECT));
             return Ty::Unknown;
         }
-        // [throw-try] `M` is the union of the message types performed in the
-        // body, deduplicated in first-seen order; a single type stays bare.
+        // [throw-try] `M` is the set of the message types performed in the body, in first-seen
+        // order; one type stays bare, several are a free union of named types (Q21).
         // [throw-row] A site that throws a row (a callee's `Throw<A | B>`) contributes its members.
         let mut messages: Vec<Ty> = Vec::new();
         for (_, ty) in &ctx.sites {
@@ -25098,7 +25103,15 @@ impl<'p, 'r> Checker<'p, 'r> {
                 }
             }
         }
-        let message_ty = self.mk_union(messages);
+        if messages.len() > 1 {
+            let set = messages.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(" | ");
+            let bad = messages.iter().find(|m| self.free_member_ty_problem(m)).map(|m| format!("`{m}` is not a struct or a named union")).or_else(|| free_set_problem(&messages).map(|p| p.text));
+            if let Some(why) = bad {
+                self.error(span, messages::throw_try_no_free_union(&set, &why));
+                return Ty::Unknown;
+            }
+        }
+        let message_ty = if messages.len() > 1 { Ty::free_of(messages) } else { messages.pop().unwrap_or(Ty::Unknown) };
         // Each site's message must fit `M` (a mismatch is reported there).
         for (site_span, site_message) in &ctx.sites {
             self.check_throw_covered(*site_span, site_message, &message_ty);
@@ -25111,9 +25124,29 @@ impl<'p, 'r> Checker<'p, 'r> {
         } else {
             value_ty
         };
-        let ok_arm = value_ty.qualify(vec![ok_qual]);
-        let thrown_arm = message_ty.qualify(vec![thrown_qual]);
-        self.mk_union(vec![ok_arm, thrown_arm])
+        self.result_of(result, value_ty, message_ty)
+    }
+
+    /// [throw-try] std's `Result` declaration, which a `try` block's type is an instance of.
+    fn std_result_alias(&self) -> Option<&'p ast::TypeDecl> {
+        let unions = self.unions?;
+        self.symbols.type_aliases.values().copied().find(|a| a.name.name == known::RESULT_TYPE && unions.declared(a).is_some_and(|d| d.module.to_string() == "std.core.result"))
+    }
+
+    /// [throw-try] `Result<ok, err>` over std's declaration `alias`: `err` is the row, one type or
+    /// a free union.
+    fn result_of(&mut self, alias: &'p ast::TypeDecl, ok: Ty, err: Ty) -> Ty {
+        let Some(target) = alias.alias.as_ref() else { return Ty::Unknown };
+        let Some(key) = self.unions.and_then(|u| u.declared(alias)).map(|d| d.key) else { return Ty::Unknown };
+        let args = vec![ok, err];
+        let subst: HashMap<String, Ty> = alias.generics.iter().zip(&args).map(|(g, a)| (g.name.clone(), a.clone())).collect();
+        let saved_ns = self.own_alias_namespace.take();
+        self.own_alias_namespace = alias.name.name.rsplit_once('.').map(|(ns, _)| ns.to_string());
+        let saved_tags = std::mem::replace(&mut self.provenance_tags, crate::ceiling::declares_tags(alias));
+        let lowered = self.lower_type_subst(target, &subst, 1);
+        self.provenance_tags = saved_tags;
+        self.own_alias_namespace = saved_ns;
+        self.whole_ceiling(alias, key, &args, &lowered, 1).unwrap_or(Ty::Unknown)
     }
 
     /// [expr-block] A block expression: its statements run in order in a
@@ -25131,31 +25164,6 @@ impl<'p, 'r> Checker<'p, 'r> {
             self.coerce_tail(&tail, &ty);
         }
         ty
-    }
-
-    /// Resolves one of the two qualifier names the `try` intrinsic needs
-    /// from the implicitly imported core [throw-try]: `Ok` for the value arm,
-    /// `Thrown` for the message arm. Absent means std is broken or not on
-    /// the source path, which is worth saying out loud rather than
-    /// producing a nameless union.
-    fn core_qualifier(&mut self, span: Span, name: &str) -> Option<Qual> {
-        let decl = self.qualifier_named(name);
-        match decl {
-            // Written as `Ok Int` / `Thrown Str`, so the qualifier's own
-            // type argument stays implicit — exactly as `lower_quals`
-            // produces it, which is what makes the outcome type equal to a
-            // hand-written `Ok T | Thrown M`.
-            Some(_) => Some(Qual {
-                effect: false,
-                name: name.to_string(),
-                args: Vec::new(),
-                links: Vec::new(),
-            }),
-            None => {
-                self.error(span, messages::throw_try_core_qualifier_missing(&name));
-                None
-            }
-        }
     }
 
     // ================= path analysis =================
@@ -42803,7 +42811,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             }
             Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. } | _ => {
                 // [when-union-subject] A *qualified* union (`Ok (A | B)`, or
-                // an `Thrown (Str | Int)` message [throw-try]) is a claim
+                // a claim over a message) is a claim
                 // **about** a union, not a union: its arms belong to the inner
                 // type. The qualifier is droppable ([qual-erasure]'s `Qual T
                 // <: T`), so the remedy is a binding at the inner type —

@@ -1,4 +1,4 @@
-// the re-typing `x ::= -Q` and `x :: -Q` after an arm test [qual-retype]
+// reading a `try` outcome after an arm test, and the re-typing `x ::= -Q` and `x :: -Q` [qual-retype]
 //
 // Compile-and-run data ([test-run-data]), moved from the codegen tests.
 
@@ -16,9 +16,24 @@ fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     return Ok(n)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+struct Bad {
+    why: Str
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
+    }
+    return n
+}
+
+fn vet(n: Int) [Throw<Bad>] -> Int {
+    if n < 0 {
+        throw(Bad { why: "negative" })
     }
     return n
 }
@@ -27,17 +42,17 @@ fn describe(n: Int) [Console] -> None {
     let nested = try { wrapped(n) }
     when nested {
         is Ok {
-            nested ::= -Ok
-            when nested {
+            let inner: Result<Int, Str> = nested
+            when inner {
                 is Ok {
-                    println("value ${nested}")
+                    println("value ${inner}")
                 }
                 is Err {
-                    println("error ${nested}")
+                    println("error ${inner}")
                 }
             }
         }
-        is Thrown {
+        is Err {
             println("thrown ${nested}")
         }
     }
@@ -49,23 +64,18 @@ fn main() [use] -> None {
     describe(0)
     describe(-1)
     let mixed = try {
-        let a = wrapped(1)
+        let a = vet(1)
         limit(9)
     }
     when mixed {
         is Ok {
             println("mixed ok ${mixed}")
         }
-        is Thrown {
-            mixed ::= -Thrown
-            when mixed {
-                is Str {
-                    println("message text ${mixed}")
-                }
-                is Int {
-                    println("message number ${mixed}")
-                }
-            }
+        is Bad {
+            println("message text ${mixed.why}")
+        }
+        is Over {
+            println("message number ${mixed.n}")
         }
     }
 }

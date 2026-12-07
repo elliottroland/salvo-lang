@@ -27,7 +27,7 @@ fn parse(line: Str) [Throw<Str>] -> Int {
 }
 ```
 
-`parse` returns `Int`, not an outcome union: no `Result` plumbing, no
+`parse` returns `Int`, not a `Result`: no `Result` plumbing, no
 unwrapping at each call. A function that calls `parse` either declares
 `[Throw<Str>]` too, passing the throw on, or *delimits* it with `try`, which
 turns the throw back into a value:
@@ -37,20 +37,22 @@ let outcome = try {
     let n = parse(line)
     n * 2
 }
-// outcome: Ok Int | Thrown Str
+// outcome: Result<Int, Str>
 
 when outcome {
     is Ok {
         println("length doubled: ${outcome}")
     }
-    is Thrown {
+    is Err {
         println("could not parse: ${outcome}")
     }
 }
 ```
 
-The outcome is an ordinary union, so `is`, `when` and exhaustiveness work
-exactly as they do on a `Result<Int, Str>`.
+The outcome is a [`Result`](../../lib/std/core/result.sv#type-result), so
+it is matched, returned and passed like any other: `is`, `when`, `?:` and
+exhaustiveness work on it as they do on a `Result<Int, Str>` a function
+returned.
 
 ## The `Throw` effect
 
@@ -66,9 +68,7 @@ effect Throw<...M> {
 ```
 
 `import std.throw` brings [`Throw`](../../lib/std/throw.sv#effect-throw),
-`try`'s [`Thrown`](../../lib/std/throw.sv#qualifier-thrown) arm and
-[`thrown`](../../lib/std/throw.sv#fn-thrown), so a program that never throws
-links none of it. A test annex is the exception: the harness, not the
+so a program that never throws links none of it. A test annex is the exception: the harness, not the
 author, puts `[Throw<Failure>]` on a test body, so a test file behaves as if
 it had written the import (see [Testing](Testing.md)).
 
@@ -131,22 +131,33 @@ fn load(url: Str) [Throw<ParseError | HttpError>] -> Int {
 
 `try { … }` is a **compiler intrinsic** rather than an effect: there is no
 `Try` handler to register, just as there is nothing to register for loops or
-`if`. It is an expression of type `Ok T | Thrown M`, where `T` is the body's
-value type and `M` the message type.
+`if`. It is an expression of type `Result<T, M>`, where `T` is the body's
+value type and `M` the message type: the body's value is the `Ok` arm and a
+throw that lands in it the `Err` arm. So a `try` turns a throw back into the
+value a caller can return, and `?: throw(_)` turns it into a throw again:
 
-Both arms are qualified, with the provenance claims `Ok` and `Thrown`: the
-`Ok` is the claim [`std.core.result`](../../lib/std/core/result.sv#qualifier-ok)
-declares beside its `Result`, so on this union `is Ok` tests the claim, not
-`Result`'s tag. `Err` is deliberately *not* reused, because a throw is not an
-error value. (A `try` that gives a `Result` is planned.)
+```salvo
+fn load_or_err(url: Str) [] -> Result<Int, ParseError | HttpError> {
+    return try { load(url) }
+}
+
+fn load_again(url: Str) [Throw<ParseError | HttpError>] -> Int {
+    return load_or_err(url) ?: throw(_)
+}
+```
 
 ## Rules and caveats
 
-- **`M` is the union of the message types the body can throw with.** A body
+- **`M` is the set of the message types the body can throw with.** A body
   that throws with a `ParseError` in one place and an `HttpError` in another
-  yields `Ok T | Thrown (ParseError | HttpError)`, the same way an `if` with
-  two branch types yields their union; a call that throws a row contributes
-  each of its members. With one message type it stays bare.
+  yields `Result<T, ParseError | HttpError>`, a free union of the two; a call
+  that throws a row contributes each of its members. With one message type
+  it stays bare. Two types that form no free union (a `Str` from one call and
+  an `Int` from another) are an error asking for a named union, as
+  `Throw<Str | Int>` is.
+- **A `when` reads the members beside `Ok`.** On a
+  `Result<Int, ParseError | HttpError>`, `is ParseError` and `is HttpError`
+  are heads of their own, as on any `Result` whose row is a free union.
 - **A throw lands in the innermost `try`.** There are no labelled throws; a
   nested delimiter takes its own body's throws and lets an outer one pass
   through.
@@ -167,14 +178,16 @@ error value. (A `try` that gives a `Result` is planned.)
   A call throws after its arguments run, so a write in an argument is on
   the throw's path.
 - **A `try` whose body cannot throw is an error.** Nothing can produce the
-  `Thrown` arm, so the `try` is dead scaffolding; the diagnostic says to drop
+  `Err` arm, so the `try` is dead scaffolding; the diagnostic says to drop
   it.
 - **`main` cannot declare `[Throw<M>]`**: there is no caller to receive the
   throw, so the delimiter has to be inside.
-- **`Thrown M` is forgeable, deliberately.** The qualifier carries no
-  authority: the `throw` module's `thrown(message)` constructor produces a
-  value in the thrown arm without transferring control. The authority to
-  throw is `[Throw<M>]` availability alone.
+- **A `try` catches every throw that lands in it**, and its `Err` arm holds
+  nothing but the message: a body that already returns a `Result` gives
+  `Result<Result<Int, Str>, M>`, whose `Ok` arm is the body's `Result`
+  (bind it at that type to read it: `let inner: Result<Int, Str> = outcome`).
+  The authority to throw is `[Throw<M>]` availability alone; an `Err` made by
+  hand is an ordinary value.
 
 ## Linear values and throws
 

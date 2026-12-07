@@ -1541,7 +1541,7 @@ Conventions:
   another union in scope holds the set too, `std.stream`'s `Read`, it is `union-set:ambiguous`,
   decision 1: write `Result<T, E>` or `Result.Ok T | Err E`), and `Ok T |
   Err E | None` is `Result<T, E>?`; a set with any other arm (`Ok T | Eof | Err E`) is
-  `union-set:none`, and `Ok T | Thrown M` is a legacy provenance set until N10b. `Result<T>` (an empty row)
+  `union-set:none`. A `try` is a `Result` [throw-try]. `Result<T>` (an empty row)
   is the `Ok` arm alone. `T` takes the `canbe linear` bound std's constructors have; the row
   carries no written bound, and a `Result` is linear when a payload is. `Result.Ok Int` is the
   one-arm subset (R6): its other argument inferred from what it annotates, and refused
@@ -1565,8 +1565,8 @@ Conventions:
   in `is_subtype`, `unify` and `coerce_repr`: an ordinary `WrapUnion` of the arm, the claim being
   erased); a one-arm subset under the claim (`Ok(v)` of a narrowed `v`) is its payload. **(2)**
   `is Ok` and `when` heads on a `Result` are tag tests (narrowing to the one-arm subset); on a
-  legacy set they stay claim tests, as on a value claimed `Ok` over a `Result` (`try`'s `Ok (…) |
-  Thrown M`). **(3)** a `Result` value where a legacy set or a lone `Ok T` is expected is refused,
+  legacy set they stay claim tests. **(3)** a `Result` value where a legacy set or a lone `Ok T`
+  is expected is refused,
   `result-bridge:into-legacy` (`result_into_legacy`). **(4)** `?:` and `?.` take the marked
   `Err`, the arm the old rule took as the last. **(5)** a claim operation naming `Ok` (`:: -Ok`)
   on a `Result` is refused, `result-bridge:claim-op`; on `Err` it is `qual-retype:tag-not-claim`;
@@ -4845,8 +4845,8 @@ Conventions:
   **provenance** claim — about what the value *passed through*, which is
   content-independent. Two families use the one kind (user decision
   2026-09-23): **authority** (`Authenticated`, `EnvironmentId` — the value
-  came through a checkpoint) and **protocol role** — std's tags `Ok`,
-  `Thrown` and `Emitted` are provenance (`Ok(x)` is where an `Ok`
+  came through a checkpoint) and **protocol role** — std's tags `Ok`
+  and `Emitted` are provenance (`Ok(x)` is where an `Ok`
   comes from), which is what lets a tag survive mutation of the payload
   and stack with any content claim without `with`. The discriminator is
   content-dependence, not mint-onlyness: `Sorted` and `Heap` are mint-only
@@ -6312,10 +6312,9 @@ Conventions:
     are still checked, each arm's name bound at an unknown type, so a read
     of it reports nothing more (2026-11-14; the arms were checked with no
     binding, so a read was unresolved, a panic in a debug build).
-  * A **qualified union** (`Ok (A | B)`, a `Thrown (Str | Int)` message
-    [throw-try]) is a claim *about* a union, so its arms belong to the inner
-    type. Reach them by dropping the claim ([qual-retype]: `when v { is Ok
-    { v ::= -Ok; when v { … } } }`), or bind at the inner type (`let inner:
+  * A **qualified union** (`Valid (A | B)`) is a claim *about* a union, so its arms belong to the inner
+    type. Reach them by dropping the claim ([qual-retype]: `v ::= -Valid;
+    when v { … }`), or bind at the inner type (`let inner:
     A | B = value`). The droppable-qualifier rule does the
     unwrapping ([qual-erasure]: `Qual T <: T`), which is also why the
     intrinsic capability qualifiers need no special case — `once` is
@@ -11672,6 +11671,10 @@ Conventions:
     `catch` by the member's tag, [kt-throw-tag]). A `try` collects the members of every
     site's row (`check_try`); a lambda that throws several members infers their free
     union.
+  * **A tag or some arms of a named union are thrown as the union** (N10b): `throw(Bad 1)`
+    under `[Throw<Code | Timeout>]` (`type Code = Bad Int | Worse Str`) throws a `Code`, the
+    member the row names, rebuilt into the landing row as a straight throw is (`TryCtx`'s
+    `straight`); a one-arm subset's erased payload would not say which arm it was.
   * **`throw(_)` passes a free-union payload straight on** (Q24): in `r ?: throw(_)`
     the `_` is the removed `Err` arm (a one-arm subset of a `?`-marked arm); the message
     is its payload, a free union's members included, and the payload is rebuilt into the
@@ -11702,26 +11705,27 @@ Conventions:
   declaring the `Try` effect in its signature any more than there is in
   declaring that it uses loops or if-expressions"). So no `Try` handler, no
   `[Try]` in signatures, and no collision with the fusion.
-  * It is an **expression** of type `Ok T | Thrown M`, where `T` is the
-    body's value type and `M` the message type. Both arms are qualified,
-    reusing `Ok` from `std.core.result`, so `is`, `when` and exhaustiveness
-    need no new rules — the outcome is structurally an `Ok T | Err M`.
-    `Err` is deliberately *not* reused: a throw is not an error value.
-  * **`M` is the union of the message types the body performs** (user
-    decision 2026-09-04, chosen for consistency with `if`/`when` branch
-    types): one type stays bare, several form a union, and the generated
-    code only wraps when a union is present. A site that throws a row
-    contributes each of its members [throw-row]. (N10b makes `try` a
-    `Result<T, M>` with the members joined as a free union.)
-  * `Thrown M` is **forgeable**, deliberately: the qualifier carries no
-    authority, so `throw`'s `thrown(message)` constructor produces a
-    value in the thrown arm without transferring control. The authority is
-    `[Throw<M>]` availability alone.
+  * It is an **expression** of type `Result<T, M>` (NAMED_UNIONS Q22), where
+    `T` is the body's value type and `M` the message type: the body's value
+    is the `Ok` arm, a throw that lands in it the `Err` arm, so `is`, `when`,
+    `?:` and exhaustiveness need no new rules, and a `try` is returned,
+    passed and thrown on (`r ?: throw(_)`) like any `Result`.
+  * **`M` is the set of the message types the body performs** (Q21): one type
+    stays bare, several are a **free union** of them [free-union], in
+    first-seen order of the sites; a site that throws a row contributes each
+    of its members [throw-row]. Two types that form no free union (a member
+    that is no struct or named union, `Str` beside `Int`) are refused,
+    `throw-try:no-free-union`, asking for a named union. A `try` catches
+    every throw that lands in it: the `Err` arm holds nothing but the
+    message, and a body that returns a `Result` gives a `Result` in the
+    `Ok` arm.
+  * The authority to throw is `[Throw<M>]` availability alone; an `Err` made
+    by hand is an ordinary value. `try` needs std's `Result` in the program
+    (`throw-try:result-missing` otherwise).
   * A body whose every path leaves still has an `Ok` arm — `Ok None`.
   * **A `try` whose body cannot throw is an error** (user decision
-    2026-09-04): nothing can produce the thrown arm, so it is dead
-    scaffolding. The alternative (`Thrown None`) would force callers to
-    handle an arm nothing can make.
+    2026-09-04): nothing can produce the `Err` arm, so it is dead
+    scaffolding.
   * A `return` inside a `try` body returns from the enclosing *fn*: the
     delimiter catches throws, not returns.
 * [throw-try-innermost] A throw lands in the **innermost** enclosing `try`.
@@ -19550,7 +19554,7 @@ replaced the working document TESTING.md).
   and the LSP see an ordinary function.
   * `salvo test` then **synthesizes one Salvo module** (`__salvo_test_main_`),
     added to the source set rather than written to disk, whose `main` calls
-    each selected test inside its own `try` and reads `Ok … | Thrown Failure`
+    each selected test inside its own `try` and reads `Result<…, Failure>`
     off it. It is compiled and run exactly as `salvo run` compiles and runs a
     program (user decision 2026-09-23, TF-4(a)), so **no emitter has a line of
     test-shaped code** and the two backends agree by construction.

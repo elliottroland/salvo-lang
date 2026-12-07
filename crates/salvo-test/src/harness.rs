@@ -63,7 +63,7 @@ fn str_list(items: &[&String]) -> String {
 /// [test-run] The harness module's source, for `tests` in report order.
 ///
 /// One `try` per test [test-fail]: a test that completes is `Ok`, a test whose
-/// assertion threw is `Thrown Failure`, and `when` reads the two arms like any
+/// assertion threw is `Err Failure`, and `when` reads the two arms like any
 /// other union — which is the whole of why the failure channel needed no new
 /// language surface.
 pub fn harness_source(tests: &[TestCase], config: &HarnessConfig) -> String {

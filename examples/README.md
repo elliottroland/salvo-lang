@@ -8,7 +8,7 @@ compiler generated for it and the output it prints.
 |---|---|
 | [`iteration/`](iteration/) | every form of iteration: native container loops, a hand-written iterator struct, `iter fn`s, a source, a step under another name, combinators of your own, and the sequence functions |
 | [`effects/`](effects/) | several effects at once: handler state, a handler that depends on another effect, interception (a handler wrapping the effect it implements), shadowing, one member name on two effects, and two instances of one generic effect |
-| [`throw-and-release/`](throw-and-release/) | `throw`/`try` and the `Ok T \| Thrown M` outcome, with a linear resource released on every path — including before a call that may throw |
+| [`throw-and-release/`](throw-and-release/) | `throw`/`try` and the `Result<T, M>` outcome, with a linear resource released on every path — including before a call that may throw |
 | [`qualifiers/`](qualifiers/) | where a qualifier claim comes from, what survives a call, and state versus provenance |
 | [`borrowing/`](borrowing/) | borrowing with no references: read projections and views, mutable element handles, two handles proven apart (`NotEq`) or declared aliasable (`canbe`), field-granular mutation — and the four shapes rustc refuses |
 | [`collections/`](collections/) | the four collections: the literals, insertion versus key order, what may be a key, equality versus ordering, the generated constructors, and the `NonEmpty`/`Sorted`/`Distinct` claims a list can carry |

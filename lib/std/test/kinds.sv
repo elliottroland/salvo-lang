@@ -46,7 +46,7 @@ comptime fn plain(test: Test, runtime: Str = "threaded") [use] -> Verdict {
             is Ok {
                 None
             }
-            is Thrown {
+            is Err {
                 let why: Failure = outcome
                 copy@basic(why.message)
             }
@@ -73,7 +73,7 @@ comptime fn actor(test: Test, seed: Long = 0, runtime: Str = "virtual") [use, sp
         is Ok {
             Passed {}
         }
-        is Thrown {
+        is Err {
             let why: Failure = outcome
             Failed { message: copy@basic(why.message), detail: List<Str>() }
         }
@@ -108,7 +108,7 @@ comptime fn property(test: Test, runs: Int = 100, seed: Long? = None, runtime: S
                 is Ok {
                     None
                 }
-                is Thrown {
+                is Err {
                     let why: Failure = outcome
                     copy@basic(why.message)
                 }

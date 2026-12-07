@@ -39,8 +39,6 @@ pub mod std_core_result;
 pub mod std_core_string;
 #[path = "std/process.rs"]
 pub mod std_process;
-#[path = "std/throw.rs"]
-pub mod std_throw;
 #[path = "platform/std/args.rs"]
 pub mod platform_std_args;
 #[path = "platform/std/core/console.rs"]

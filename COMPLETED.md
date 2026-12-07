@@ -164,6 +164,37 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-22 — `try` gives a `Result`; `Thrown` retires (NAMED_UNIONS_BUILD.md package N10b, first slice; [throw-try] [throw-row] [kt-throw-tag])
+
+**What was decided** (the user, NAMED_UNIONS.md section 2, Q21, Q22, section 7; the plan's N10b). `try { body }` has type std's
+`Result<T, M>`: the body's value is the `Ok` arm, a throw that lands in it the `Err` arm, `M` the thrown types (one type bare,
+several a free union of them); thrown types that form no free union are an error asking for a named union (Q21). The provenance
+qualifier `Thrown` and its constructor `thrown` retire.
+
+**What was built.** `check_try` builds `Result<T, M>` over std's declaration (`std_result_alias`, `result_of`: the alias's body
+lowered at the two arguments and `whole_ceiling`), `M` the members of every site in first-seen order, `Ty::free_of` when there are
+several; a member that is no struct or named union, or a set `free_set_problem` refuses, is `throw-try:no-free-union`.
+`core_qualifier`, `known::THROWN_QUALIFIER` and `throw-try:core-qualifier-missing` are gone (`throw-try:result-missing` when std's
+`Result` is absent). std: `Thrown`/`thrown` removed from `throw.sv`; the test kinds, the property harness, `args`' `parse_valid` and
+`test.test.sv` read `is Err`. The sweep: `nu_codemod rewrite throw` retagged 62 `is Thrown` heads (6 check, 32 run, 16 emit, 1 corpus,
+5 examples, 2 docs; it left the user fn `thrown` of `check/functions/recursion.sv` alone); the `try` programs that threw a `Str` and an
+`Int` into one `try` throw structs now (`throws.sv`, `e3_step_2_throw_and_try.sv`, `throw_try.sv`/`throw.sv` emit, the Kotlin
+`THROW_DEMO`); the `::= -Ok`/`::= -Thrown` peels of a `try` outcome (`widening_materializes_the_peel*`, `re_typing_after_an_arm_test.sv`,
+`the_defect_round_of_2026_09_25.sv`) bind the inner `Result` instead; `throw_cover.sv` reads the free row's members as `when` heads.
+The plan's added bullet (a pick's kept one-arm subset passed to `throw` throws its payload) already held; a run case pins it.
+
+**What fell out.** A tag or some arms of a named union thrown into a row (`throw(Bad 1)` under `[Throw<Code | Timeout>]`, or under
+`[Throw<V>]` alone) lost the arm: the IR threw the erased payload (`throw(1)`), so Rust refused the program and Kotlin caught it by its
+payload's type (`Bad 1` of `V = Good Int | Bad Int` came back `Good 1`, silent). A tagged or partial-subset message is now rebuilt into
+the landing row as a straight throw is (`TryCtx`'s `straight`, at once for a fn's row). On Kotlin a union whose arms share a payload
+type is thrown and caught whole (`arm_tags_distinct`), and a `try` whose row member is itself a union lists that member's arms too.
+Found while rewriting: a `when` over a one-arm subset whose payload is a union is accepted and emitted wrongly on both backends
+(ROADMAP 0df, predates N10b).
+
+**Tests.** check data `named_unions/try_result.sv` (6 cases), `throws/throws.sv` (struct messages, the Q21 case), `pins_today.sv` (e);
+run data `named_unions/try_roundtrip.sv` (5 programs, both backends), `throw_cover.sv`, `throwing/*.sv`; emit data
+`throwing/throw_try.sv` and `throw.sv`.
+
 ### 2026-12-21 — `Throw` takes a row (NAMED_UNIONS_BUILD.md package N10a; [throw-row] [throw] [throw-try] [union-row] [union-set] [kt-throw-generic])
 
 **What was decided** (the user, NAMED_UNIONS.md section 7, Q21, Q24; the plan's N10a). `effect Throw<...M>`: `M` is one type or a

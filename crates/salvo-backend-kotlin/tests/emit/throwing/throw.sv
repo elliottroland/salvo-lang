@@ -47,9 +47,24 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     return size(line)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+struct Bad {
+    why: Str
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
+    }
+    return n
+}
+
+fn vet(n: Int) [Throw<Bad>] -> Int {
+    if n < 0 {
+        throw(Bad { why: "negative" })
     }
     return n
 }
@@ -76,8 +91,8 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
             is Ok {
                 println("within limit ${inner}")
             }
-            is Thrown {
-                println("over limit ${inner}")
+            is Err {
+                println("over limit ${inner.n}")
             }
         }
         sum = sum + parse(line)
@@ -85,12 +100,12 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     return sum
 }
 
-fn report_text(outcome: Ok Int | Thrown Str) [Console] -> None => !outcome {
+fn report_text(outcome: Result<Int, Str>) [Console] -> None => !outcome {
     when outcome {
         is Ok {
             println("ok ${outcome}")
         }
-        is Thrown {
+        is Err {
             println("thrown: ${outcome}")
         }
     }
@@ -101,14 +116,14 @@ fn main() [use] -> None {
     report_text(try { measure("hello") })
     report_text(try { measure("") })
     let mixed = try {
-        let n = measure("longer line")
+        let n = vet(size("longer line"))
         limit(n)
     }
     when mixed {
         is Ok {
             println("mixed ok ${mixed}")
         }
-        is Thrown {
+        is Err {
             println("mixed thrown")
         }
     }
@@ -119,7 +134,7 @@ fn main() [use] -> None {
         is Ok {
             println("counted ${counted}")
         }
-        is Thrown {
+        is Err {
             println("counted thrown: ${counted}")
         }
     }

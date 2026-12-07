@@ -106,7 +106,7 @@ fn main() [use] -> None {
     let r = try { halve(3) }
     when r {
         is Ok { println("halved ${r}") }
-        is Thrown { println("thrown ${r}") }
+        is Err { println("thrown ${r}") }
     }
 }
 

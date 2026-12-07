@@ -5447,7 +5447,7 @@ pub fn narrowed_into_payload(stored: &Ty, logical: &Ty) -> bool {
 /// [result-bridge] Whether a value of `ty` holds an arm tagged like a provenance qualifier
 /// (std's `Result`, or a union one of whose arms is one): there `Ok` names a tag.
 pub fn reads_result_tags(ty: &Ty) -> bool {
-    // A value claimed `Ok` (a `try`'s `Ok (…) | Thrown M`) is a legacy claim over whatever it holds.
+    // A value claimed `Ok` is a legacy claim over whatever it holds.
     if ty.quals().iter().any(|q| salvo_syntax::known::is_result_bridge_name(&q.name)) {
         return false;
     }

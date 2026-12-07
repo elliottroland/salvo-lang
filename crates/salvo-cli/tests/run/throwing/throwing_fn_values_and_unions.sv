@@ -24,7 +24,7 @@ fn run<T>(n: Int, f: (n: Int) [Throw<Str>] -> T) [] -> Str => f {
     }
     when r {
         is Ok { return "ok" }
-        is Thrown { return "thrown: ${r}" }
+        is Err { return "thrown: ${r}" }
     }
 }
 
@@ -45,7 +45,7 @@ fn by_implicit<V>(n: Int, ?check: (n: Int) [Throw<Str>] -> V) [] -> Str {
     }
     when r {
         is Ok { return "implicit ok" }
-        is Thrown { return "implicit thrown: ${r}" }
+        is Err { return "implicit thrown: ${r}" }
     }
 }
 
@@ -64,14 +64,14 @@ fn main() [use] -> None {
     }
     when a {
         is Ok { println("passed ${a}") }
-        is Thrown { println("passed on: ${a}") }
+        is Err { println("passed on: ${a}") }
     }
     let b = try {
         inherit(4, check)
     }
     when b {
         is Ok { println("inherited ${b}") }
-        is Thrown { println("inherited: ${b}") }
+        is Err { println("inherited: ${b}") }
     }
     let i: Str = by_implicit<Int>(-7)
     println(i)
@@ -116,7 +116,7 @@ fn main() [use] -> None {
     }
     when r {
         is Ok { println("ok") }
-        is Thrown { println("caught") }
+        is Err { println("caught") }
     }
 }
 

@@ -1,12 +1,13 @@
-// Dropping a claim after an arm test [qual-retype].
+// Reading the `Result` a `try` outcome holds after an arm test [throw-try].
 
 //--- widening_materializes_the_peel
-// [qual-retype] `is Ok` tests the arm and `::= -Ok` removes the claim, so a
-// branch can `when` the union inside a qualified one — the shape `try`
-// outcomes produce.
+// [throw-try] `is Ok` on a `try` outcome narrows to its `Ok` arm, and a binding
+// at the payload's type reads the `Result` the body returned, so a branch can
+// `when` the union inside the outcome; the members of a free-union row are
+// `when` heads beside `Ok`.
 //
-// [qual-retype] The peel is *materialized*: the arm's value is bound to a
-// shadowing local, so a nested `when` scrutinizes the inner union rather
+// The peel is *materialized*: the arm's value is bound to a
+// local, so a nested `when` scrutinizes the inner union rather
 // than the wrapper it came out of. Without it the inner match reads the
 // outer arm and the second branch is dead code — which is what this program
 // caught while the `^` lift this replaced was being built.
@@ -22,9 +23,24 @@ fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     return Ok(n)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+struct Bad {
+    why: Str
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
+    }
+    return n
+}
+
+fn vet(n: Int) [Throw<Bad>] -> Int {
+    if n < 0 {
+        throw(Bad { why: "negative" })
     }
     return n
 }
@@ -35,20 +51,21 @@ fn describe(n: Int) [Console] -> None {
     // then tests the peeled (inner) value.
     //~ emits(main.rs):     if matches!(nested, crate::unions::Union2::U1(_)) {
     //~|         let mut nested__1_ = match &nested { crate::unions::Union2::U1(__v_) => __v_, _ => unreachable!() };
-    //~|         if matches!(nested__1_, crate::unions::Union2::U1(_)) {
+    //~|         let mut inner = nested__1_;
+    //~|         if matches!(inner, crate::unions::Union2::U1(_)) {
     when nested {
         is Ok {
-            nested ::= -Ok
-            when nested {
+            let inner: Result<Int, Str> = nested
+            when inner {
                 is Ok {
-                    println("value ${nested}")
+                    println("value ${inner}")
                 }
                 is Err {
-                    println("error ${nested}")
+                    println("error ${inner}")
                 }
             }
         }
-        is Thrown {
+        is Err {
             println("thrown ${nested}")
         }
     }
@@ -60,23 +77,18 @@ fn main() [use] -> None {
     describe(0)
     describe(-1)
     let mixed = try {
-        let a = wrapped(1)
+        let a = vet(1)
         limit(9)
     }
     when mixed {
         is Ok {
             println("mixed ok ${mixed}")
         }
-        is Thrown {
-            mixed ::= -Thrown
-            when mixed {
-                is Str {
-                    println("message text ${mixed}")
-                }
-                is Int {
-                    println("message number ${mixed}")
-                }
-            }
+        is Bad {
+            println("message text ${mixed.why}")
+        }
+        is Over {
+            println("message number ${mixed.n}")
         }
     }
 }

@@ -49,7 +49,7 @@ test "expect_trap fails when the body does not" {
             always_traps(500)
         }, "a body that cannot trap")
     }
-    expect(outcome is Thrown, "a body that did not trap fails the expectation")
+    expect(outcome is Err, "a body that did not trap fails the expectation")
 }
 
 test "expect_trap_with pins which trap it meant" {
@@ -64,7 +64,7 @@ test "expect_trap_with fails on a trap with another message" {
             always_traps(3)
         }, "a different failure", "n below the bound")
     }
-    expect(outcome is Thrown, "the wrong trap is not the expected one")
+    expect(outcome is Err, "the wrong trap is not the expected one")
 }
 
 test "a trapping body may register the handlers it needs" {

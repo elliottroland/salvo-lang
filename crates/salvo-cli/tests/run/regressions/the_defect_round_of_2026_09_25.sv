@@ -1244,7 +1244,7 @@ fn main() [use] {
 //--- a_lifted_claim_on_a_field_narrows_what_follows
 
 import std.throw
-struct H { result: Ok (Result<Int, Str>) | Thrown Str }
+struct H { result: Result<(Result<Int, Str>), Str> }
 
 fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     if n < 0 { throw("neg") }
@@ -1256,9 +1256,9 @@ fn main() [use] {
     use StdConsole()
     let h = H { result: try { wrapped(7) } }
     if h.result is Ok {
-        h.result ::= -Ok
-        if h.result is Ok { println("ok ${h.result}") } else { println("not ok") }
-        if h.result is Err { println("err ${h.result}") } else { println("not err") }
+        let inner: Result<Int, Str> = h.result
+        if inner is Ok { println("ok ${inner}") } else { println("not ok") }
+        if inner is Err { println("err ${inner}") } else { println("not err") }
     }
 }
 //= stdout

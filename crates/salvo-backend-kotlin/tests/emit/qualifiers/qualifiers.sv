@@ -127,11 +127,11 @@ export fn main() [use] -> None {
 }
 
 //--- widening_materializes_the_peel_kotlin
-// [qual-retype] Kotlin materializes the same peel with a shadowing `val`
-// (the alternative, a fresh name, would need every read rewritten).
-// [qual-retype] `is Ok` tests the arm and `::= -Ok` removes the claim, so a
-// branch can `when` the union inside a qualified one — the shape `try`
-// outcomes produce.
+// Kotlin materializes the same peel with a `val`.
+// [throw-try] `is Ok` on a `try` outcome narrows to its `Ok` arm, and a binding
+// at the payload's type reads the `Result` the body returned, so a branch can
+// `when` the union inside the outcome; the members of a free-union row are
+// `when` heads beside `Ok`.
 // (`WIDEN_DEMO` in codegen_tests.rs.)
 import std.throw
 
@@ -145,9 +145,24 @@ fn wrapped(n: Int) [Throw<Str>] -> Result<Int, Str> {
     return Ok(n)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+struct Bad {
+    why: Str
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
+    }
+    return n
+}
+
+fn vet(n: Int) [Throw<Bad>] -> Int {
+    if n < 0 {
+        throw(Bad { why: "negative" })
     }
     return n
 }
@@ -157,17 +172,17 @@ fn describe(n: Int) [Console] -> None {
     when nested {
         //~ emits: : salvo.Union2<Int, String> = ((nested as salvo.Union2.U1<*, *>).value as salvo.Union2<Int, String>)
         is Ok {
-            nested ::= -Ok
-            when nested {
+            let inner: Result<Int, Str> = nested
+            when inner {
                 is Ok {
-                    println("value ${nested}")
+                    println("value ${inner}")
                 }
                 is Err {
-                    println("error ${nested}")
+                    println("error ${inner}")
                 }
             }
         }
-        is Thrown {
+        is Err {
             println("thrown ${nested}")
         }
     }
@@ -179,23 +194,18 @@ fn main() [use] -> None {
     describe(0)
     describe(-1)
     let mixed = try {
-        let a = wrapped(1)
+        let a = vet(1)
         limit(9)
     }
     when mixed {
         is Ok {
             println("mixed ok ${mixed}")
         }
-        is Thrown {
-            mixed ::= -Thrown
-            when mixed {
-                is Str {
-                    println("message text ${mixed}")
-                }
-                is Int {
-                    println("message number ${mixed}")
-                }
-            }
+        is Bad {
+            println("message text ${mixed.why}")
+        }
+        is Over {
+            println("message number ${mixed.n}")
         }
     }
 }

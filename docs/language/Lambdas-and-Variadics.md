@@ -237,7 +237,7 @@ The rules follow from "the caller supplies it":
       let r = try { f(n) }
       when r {
           is Ok { return "ok ${r}" }
-          is Thrown { return "failed: ${r}" }
+          is Err { return "failed: ${r}" }
       }
   }
   ```

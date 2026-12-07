@@ -192,7 +192,7 @@ pub fn erase(ty: &Ty) -> Ty {
             other => other,
         },
         // [type-union-arm-identity] Arms are positional over the runtime union:
-        // two arms that erase alike (`Err Str | Thrown Str`) keep their tag,
+        // two arms that erase alike (`Err Str | Other Str`) keep their tag,
         // so a rewrap or a narrowing can still tell them apart.
         Ty::Union(arms) => {
             // [union-tag-type] A claim written over a tag is inside it, so the

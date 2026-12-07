@@ -45,7 +45,7 @@ fn parse_length(line: Str) [Throw<Str>] -> Int {
 }
 
 // [throw-try] The delimiter is an intrinsic expression whose value is an ordinary
-// union: `Ok Int | Thrown Str`.
+// `Result<Int, Str>`.
 fn describe_length(line: Str) [Console] -> None {
     let outcome = try {
         parse_length(line)
@@ -54,7 +54,7 @@ fn describe_length(line: Str) [Console] -> None {
         is Ok {
             println("length ${outcome}")
         }
-        is Thrown {
+        is Err {
             println("could not parse: ${outcome}")
         }
     }

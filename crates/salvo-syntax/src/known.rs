@@ -42,15 +42,13 @@ pub enum KnownKind {
 
 /// [throw] The throw effect; its `throw` member is the operation.
 pub const THROW_EFFECT: &str = "Throw";
-/// [throw-try] What a `try` hands back for a caught throw.
-pub const THROWN_QUALIFIER: &str = "Thrown";
 
 // ===== std.core.result =====
 
 /// The success provenance qualifier.
 pub const OK_QUALIFIER: &str = "Ok";
 
-/// [result-type] std's union of a function that can fail, `Result<T, ...E> = Ok T | ?Err ...E`.
+/// [result-type] [throw-try] std's union of a function that can fail, `Result<T, ...E> = Ok T | ?Err ...E`.
 pub const RESULT_TYPE: &str = "Result";
 
 /// [result-bridge] Whether `name` is a provenance qualifier that is also a tag of std's
@@ -205,7 +203,6 @@ const fn func(module: &'static str, name: &'static str) -> Known {
 /// Every compiler-known declaration.
 pub const ALL: &[Known] = &[
     ty("std.throw", THROW_EFFECT),
-    ty("std.throw", THROWN_QUALIFIER),
     ty("std.core.result", OK_QUALIFIER),
     ty("std.core.option", OPTION_TYPE),
     ty("std.test", FAILURE_STRUCT),

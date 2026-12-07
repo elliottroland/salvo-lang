@@ -1,7 +1,7 @@
 // [throw-row] A callee's `[Throw<A>]` is covered by a caller's `[Throw<B>]` when `A`'s members are
 // a subset of `B`'s, and the thrown value is rebuilt into the caller's row where the member
-// order differs. `try` still gives `Ok T | Thrown M`; the tests read `M` through a named union
-// that lists the members (the `try` of a row answers a `Result` from N10b).
+// order differs. `try` gives a `Result<T, M>`; the tests read `M` through a named union
+// that lists the members.
 
 //--- a_member_thrown_through_wider_rows_arrives_as_itself
 import std.throw
@@ -37,14 +37,9 @@ fn show(n: Int, m: Int, k: Int) [Console] -> None {
     let r = try { wide(n, m, k) }
     when r {
         is Ok { println("ok ${r}") }
-        is Thrown {
-            let t: A | B | C = r
-            when t {
-                is A { println("A ${t.x}") }
-                is B { println("B ${t.y}") }
-                is C { println("C ${t.z}") }
-            }
-        }
+        is A { println("A ${r.x}") }
+        is B { println("B ${r.y}") }
+        is C { println("C ${r.z}") }
     }
 }
 
@@ -56,7 +51,6 @@ fn main() [use] -> None {
     show(1, 1, 1)
 }
 
-type AnyABC = A | B | C
 //= stdout
 //= A 10
 //= B 20
@@ -80,13 +74,8 @@ fn show(n: Int) [Console] -> None {
     let r = try { lift(n) }
     when r {
         is Ok { println("ok") }
-        is Thrown {
-            let t: A | B = r
-            when t {
-                is A { println("A ${t.x}") }
-                is B { println("B ${t.y}") }
-            }
-        }
+        is A { println("A ${r.x}") }
+        is B { println("B ${r.y}") }
     }
 }
 
@@ -96,7 +85,6 @@ fn main() [use] -> None {
     show(-2)
 }
 
-type AorB = A | B
 //= stdout
 //= B 3
 //= A -2
@@ -122,19 +110,9 @@ fn show(n: Int, ms: Int) [Console] -> None {
     let r = try { guarded(n, ms) }
     when r {
         is Ok { println("ok ${r}") }
-        is Thrown {
-            let t: Code | Timeout = r
-            when t {
-                is Code {
-                    let c: Code = t
-                    when c {
-                        is Bad { println("Bad ${c}") }
-                        is Worse { println("Worse ${c}") }
-                    }
-                }
-                is Timeout { println("Timeout ${t.ms}") }
-            }
-        }
+        is Bad { println("Bad ${r}") }
+        is Worse { println("Worse ${r}") }
+        is Timeout { println("Timeout ${r.ms}") }
     }
 }
 
@@ -146,7 +124,6 @@ fn main() [use] -> None {
     show(5, 1)
 }
 
-type Failure = Code | Timeout
 //= stdout
 //= Bad 1
 //= Worse w
@@ -172,14 +149,9 @@ fn show(r: Result<Int, A | B>) [Console] -> None {
     let o = try { pass(r) }
     when o {
         is Ok { println("ok ${o}") }
-        is Thrown {
-            let t: A | B | C = o
-            when t {
-                is A { println("A ${t.x}") }
-                is B { println("B ${t.y}") }
-                is C { println("C ${t.z}") }
-            }
-        }
+        is A { println("A ${o.x}") }
+        is B { println("B ${o.y}") }
+        is C { println("C ${o.z}") }
     }
 }
 
@@ -191,11 +163,10 @@ fn main() [use] -> None {
     let s = try { pass_one(Err("bad")) }
     when s {
         is Ok { println("ok") }
-        is Thrown { println("thrown ${s}") }
+        is Err { println("thrown ${s}") }
     }
 }
 
-type AnyABC = A | B | C
 //= stdout
 //= ok 4
 //= B 5
@@ -218,7 +189,7 @@ fn main() [use] -> None {
     }
     when r1 {
         is Ok { println("ok") }
-        is Thrown { println("thrown") }
+        is Err { println("thrown") }
     }
     let second: Result<Int, A | B> = Err(A { x: 6 })
     let r2 = try {
@@ -229,18 +200,12 @@ fn main() [use] -> None {
     }
     when r2 {
         is Ok { println("ok") }
-        is Thrown {
-            let t: A | B | C = r2
-            when t {
-                is A { println("A ${t.x}") }
-                is B { println("B ${t.y}") }
-                is C { println("C ${t.z}") }
-            }
-        }
+        is A { println("A ${r2.x}") }
+        is B { println("B ${r2.y}") }
+        is C { println("C ${r2.z}") }
     }
 }
 
-type AnyABC = A | B | C
 //= stdout
 //= thrown
 //= C 1
@@ -266,24 +231,18 @@ fn main() [use] -> None {
     let o = try { caller(bad) }
     when o {
         is Ok { println("ok") }
-        is Thrown {
-            let t: A | B | C = o
-            when t {
-                is A { println("A ${t.x}") }
-                is B { println("B ${t.y}") }
-                is C { println("C ${t.z}") }
-            }
-        }
+        is A { println("A ${o.x}") }
+        is B { println("B ${o.y}") }
+        is C { println("C ${o.z}") }
     }
     let fine: Result<Int, A | B> = Ok(2)
     let p = try { caller(fine) }
     when p {
         is Ok { println("ok ${p}") }
-        is Thrown { println("thrown") }
+        is Err { println("thrown") }
     }
 }
 
-type AnyABC = A | B | C
 //= stdout
 //= A 8
 //= ok 2
@@ -309,14 +268,9 @@ fn show(n: Int) [Console] -> None {
     let o = try { apply(pick, n) }
     when o {
         is Ok { println("ok ${o}") }
-        is Thrown {
-            let t: A | B | C = o
-            when t {
-                is A { println("A ${t.x}") }
-                is B { println("B ${t.y}") }
-                is C { println("C ${t.z}") }
-            }
-        }
+        is A { println("A ${o.x}") }
+        is B { println("B ${o.y}") }
+        is C { println("C ${o.z}") }
     }
 }
 
@@ -327,7 +281,6 @@ fn main() [use] -> None {
     show(7)
 }
 
-type AnyABC = A | B | C
 //= stdout
 //= A 1
 //= B 2
@@ -358,13 +311,8 @@ fn show(r: Result<Int, A>, n: Int) [Console] -> None => !r {
     let o = try { caller(r, n) }
     when o {
         is Ok { println("ok ${o}") }
-        is Thrown {
-            let t: A | C = o
-            when t {
-                is A { println("A ${t.x}") }
-                is C { println("C ${t.z}") }
-            }
-        }
+        is A { println("A ${o.x}") }
+        is C { println("C ${o.z}") }
     }
 }
 
@@ -375,7 +323,6 @@ fn main() [use] -> None {
     show(Ok(2), 3)
 }
 
-type AC = A | C
 //= stdout
 //= A 8
 //= C 1

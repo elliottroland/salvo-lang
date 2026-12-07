@@ -291,7 +291,7 @@ fn checked<T>(
             is Ok {
                 None
             }
-            is Thrown {
+            is Err {
                 let why: Failure = outcome
                 copy(why.message)
             }

@@ -824,7 +824,7 @@ fn describe(p: Mut Person) [Console] {
 ```
 
 `::` is the loosest operator: `a + b :: -Q` re-types the sum, and a re-typing
-used as an operand goes in parentheses, `(x :: -Ok) is Int`. It is not the
+used as an operand goes in parentheses, `(x :: -Valid) is Int`. It is not the
 `:` of a key-value pair (`Map("a": 1)`), so `f(k: v :: -Q)` is one pair whose
 value is re-typed. Written as a statement, `place ::= -Q` re-types a variable
 or field for the rest of its flow. It is the assignment `place = place :: -Q`,
@@ -833,30 +833,26 @@ qualifiers re-typing the place itself writes nothing, so a parameter or a
 field of an immutable value can be re-typed too:
 
 ```salvo
-let list: Ok Mut List<Str> = f()
+provenance qualifier Valid<T> for T     // a claim the program declares
+
+let list: Valid Mut List<Str> = f()
 if list is NonEmpty {
-    list ::= -Ok                    // `list` reads as `NonEmpty Mut List<Str>` from here
+    list ::= -Valid                 // `list` reads as `NonEmpty Mut List<Str>` from here
     g(list :: -Mut)                 // this call only: the non-`Mut` overload
     g(list :: NonEmpty)             // this call only: keep `NonEmpty` alone
 }
 ```
 
-Its main use is the qualified union. `Ok (Result<Int, Str>)` is a claim
+Its main use is the qualified union. `Valid (Int | Str)` is a claim
 *about* a union, so `when` cannot take its arms apart: they belong to the inner
-type. Test the arm, then drop the claim:
+type. Drop the claim, then take it apart:
 
 ```salvo
-let nested = try { wrapped(7) }        // Ok (Result<Int, Str>) | Thrown Str
-when nested {
-    is Ok {
-        nested ::= -Ok                 // `nested` reads as `Result<Int, Str>`
-        when nested {
-            is Ok { println("value ${nested}") }
-            is Err { println("error ${nested}") }
-        }
-    }
-    is Thrown {
-        println("thrown ${nested}")
+fn show(v: Valid (Int | Str)) [Console] -> None => !v {
+    v ::= -Valid                       // `v` reads as `Int | Str`
+    when v {
+        is Int { println("number ${v}") }
+        is Str { println("text ${v}") }
     }
 }
 ```

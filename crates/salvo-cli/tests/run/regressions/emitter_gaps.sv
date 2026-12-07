@@ -160,7 +160,7 @@ fn main() [use, spawn] {
     let r = try { may(2) }
     when r {
         is Ok { println("6: ${r}") }
-        is Thrown { println("6: thrown") }
+        is Err { println("6: thrown") }
     }
     println("9: ${same(3L, 3L)} ${same(None, 3L)}")
     let t = Tok { f: (x) -> x + 1 }

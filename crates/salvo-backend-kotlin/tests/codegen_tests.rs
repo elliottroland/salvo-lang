@@ -781,9 +781,7 @@ fn companion_collision_with_generated_file_is_an_error() {
 /// The whole of non-resumption in one program: propagation through a frame
 /// that declares the effect, a linear resource released *before* the call that
 /// may throw (which is the only way since `defer` was removed, 2026-09-10 —
-/// the checker rejects holding it across the call), two message types meeting
-/// at one delimiter
-/// (`Thrown (Str | Int)`), a may-throw call inside a loop, and a nested
+/// the checker rejects holding it across the call), a may-throw call inside a loop, and a nested
 /// delimiter that must not swallow the outer throw.
 const THROW_DEMO: &str = r#"
 import std.throw
@@ -813,9 +811,13 @@ fn parse(line: Str) [Throw<Str>, Console] -> Int => !line {
     return size(line)
 }
 
-fn limit(n: Int) [Throw<Int>] -> Int {
+struct Over {
+    n: Int
+}
+
+fn limit(n: Int) [Throw<Over>] -> Int {
     if n > 4 {
-        throw(n)
+        throw(Over { n: n })
     }
     return n
 }
@@ -838,8 +840,8 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
             is Ok {
                 println("within limit ${inner}")
             }
-            is Thrown {
-                println("over limit ${inner}")
+            is Err {
+                println("over limit ${inner.n}")
             }
         }
         sum = sum + parse(line)
@@ -847,12 +849,12 @@ fn total(lines: Array<Str>) [Throw<Str>, Console] -> Int => !lines {
     return sum
 }
 
-fn report_text(outcome: Ok Int | Thrown Str) [Console] -> None => !outcome {
+fn report_text(outcome: Result<Int, Str>) [Console] -> None => !outcome {
     when outcome {
         is Ok {
             println("ok ${outcome}")
         }
-        is Thrown {
+        is Err {
             println("thrown: ${outcome}")
         }
     }
@@ -863,14 +865,14 @@ fn main() [use] -> None {
     report_text(try { measure("hello") })
     report_text(try { measure("") })
     let mixed = try {
-        let n = measure("longer line")
+        let n = size("longer line")
         limit(n)
     }
     when mixed {
         is Ok {
             println("mixed ok ${mixed}")
         }
-        is Thrown {
+        is Err {
             println("mixed thrown")
         }
     }
@@ -881,7 +883,7 @@ fn main() [use] -> None {
         is Ok {
             println("counted ${counted}")
         }
-        is Thrown {
+        is Err {
             println("counted thrown: ${counted}")
         }
     }

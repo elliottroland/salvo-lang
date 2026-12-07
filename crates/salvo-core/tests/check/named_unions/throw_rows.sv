@@ -197,7 +197,7 @@ fn catches(n: Int) [] -> Int => n {
     }
     when outcome {
         is Ok { return 1 }
-        is Thrown { return 2 }
+        is Err { return 2 }
     }
 }
 
@@ -261,7 +261,7 @@ fn outside(n: Int) [] -> Int {
     }
     when o {
         is Ok { return 1 }
-        is Thrown { return 2 }
+        is Err { return 2 }
     }
 }
 
@@ -271,6 +271,6 @@ fn inside(n: Int) [] -> Int {
     }
     when o {
         is Ok { return 1 }
-        is Thrown { return 2 }
+        is Err { return 2 }
     }
 }

@@ -55,7 +55,7 @@ pub mod wire;
 
 pub use check::{
     check_program, check_program_cached, Call, Callee, Binder, Checked, Convert, EffectsPassed, ConvertStep, Instance, ImplicitArg, NarrowBy, NarrowedRead, ImplicitParam, PassDriver,
-    Test, UnionTest, OK_QUALIFIER, THROWN_QUALIFIER, THROW_EFFECT,
+    Test, UnionTest, OK_QUALIFIER, THROW_EFFECT,
 };
 pub use check_cache::CheckCache;
 pub use front::{check_over, Built};

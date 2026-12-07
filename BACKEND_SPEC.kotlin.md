@@ -747,7 +747,7 @@ Conventions:
     module that only throws emitted an unresolved `ThrowSignal`.
   * `try { ... }` is Kotlin's own `try`/`catch`, which is an **expression**,
     so the outcome falls out of it: the body's tail wrapped in the `Ok` arm,
-    or the caught payload wrapped in the `Thrown` arm. Catching the
+    or the caught payload wrapped in the `Err` arm. Catching the
     innermost signal *is* [throw-try-innermost].
   * **The arm is chosen at the `catch`, not at the throw** — the divergence
     from [rs-throw-controlflow], and a forced one: Rust wraps a message into
@@ -770,7 +770,12 @@ Conventions:
     The temporary the arms are told apart through is typed with the message's
     union, so a message built in place (`throw(_)` of a removed arm rebuilt into
     the row, `Union3.U1(c)`) is not known to kotlinc as one arm (whose other
-    tests it refuses as always false).
+    tests it refuses as always false). A union two of whose arms have one
+    payload type (`Good Int | Bad Int`, both tagged `Int`) is thrown and caught
+    whole, by the union's own tag, since an arm's type cannot tell them apart
+    (`arm_tags_distinct`; N10b: `Bad 1` was caught as `Good 1`). A `try` whose
+    row has a member that is itself a union lists that member's arms too, each
+    rebuilt into the member (`Throw<Code | Timeout>` catches `Code`'s arms).
   * [kt-throw-generic] A callee whose thrown message is a **type parameter**
     (`fn generic<...E>(r: Result<Int, ...E>) [Throw<...E>]`) is emitted once for
     every binding, so its signal is tagged with the parameter's name in angle

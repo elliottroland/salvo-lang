@@ -502,12 +502,22 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 - **Joins the model gives no ceiling yet** stay structural: a join with `None` (`None` and `Owned x` still need `::` into `Text(xs)?`),
   a `Mut`, a claim, a literal or a type variable among the branch types (owners N7a for `None`, N17a for claims).
 
+### 0df — Left by N10b, `try` gives a `Result` (2026-12-22)
+
+- **A `when` over a one-arm subset whose payload is a union emits wrong code** (silent on Kotlin, a
+  `ClassCastException`; rustc refuses, E0308): after `is Ok` on `r: Result<Result<Int, Str>, Str>`, a
+  `when r { is Ok { … } is Err { … } }` is accepted by the checker, which narrows the inner heads through the
+  payload (`type?` says `Result.Ok Int`), but both emitters test the outer value. Repro:
+  `fn w(n: Int) [] -> Result<Result<Int, Str>, Str> { let e: Result<Int, Str> = Err("x"); if n == 0 { return Ok(e) }; return Ok(Ok(n)) }`
+  then `let r = w(1); when r { is Ok { when r { is Ok { println("v ${r}") } is Err { println("e ${r}") } } } is Err { … } }`.
+  The programs bind the payload first (`let inner: Result<Int, Str> = r`). Predates N10b (no `try`
+  involved); owner unassigned (N12/N13a1 read the tables; the checker could refuse instead).
+- **A member's auto-tagged arm is no `when` head through a free row**: on `Result<Int, AB | C>` with
+  `type AB = A | B`, `is A` is `when-union-subject` "matches no remaining union arm"; `is AB` and a
+  binding at `AB` work. Declared tags of a member (`Code.Bad`) are reached. Loud; no owner.
+
 ### 0de — Left by N10a, `Throw` rows (2026-12-21)
 
-- **A kept arm read off a pick is thrown as the subset, not its payload**: `let e = r ?: return 0` over `Result<A | B, C>` gives `e:
-  Result.Ok (A | B)`, and `throw(e)` under `[Throw<A | B | C>]` is `throw-try:message-mismatch` (the one-arm subset is no member).
-  `throw(_)` unwraps only the removed `?`-marked arm. Loud; whether a thrown one-arm subset is its payload is [union-unwrap]'s
-  question; no owner.
 - **A row-generic function that keeps its `Result<Int, ...E>` parameter fails on Rust**: `fn generic<...E>(r: Result<Int, ...E>) ->
   Int { return r ?: 0 }` (no `=> !r`) is refused at code generation, `cannot lend a Int | (A | B) as a Int | A in _ | B in _`; Kotlin
   runs it. Loud. Owner N13a1 (kept unions on Rust) or N12.
@@ -519,8 +529,7 @@ Each is loud: a tagged program refused where its plain twin is accepted, or refu
 
 ### 0dd — Left by N9c, the `Result` sweep outside run data (2026-12-19)
 
-- **Left for N10b** (general-qualifier uses of `Ok`, `try` programs): `check/throws/throws.sv`, the `try` emit programs
-  (`widening_materializes_the_peel*`), `check/subject/subject.sv` (`Ok Filled Box`), `qualifiers/qualifiers.sv`, `syntax/spacing.sv`,
+- **Left for N10b's second slice** (general-qualifier uses of `Ok`; the `try` programs are done): `check/subject/subject.sv` (`Ok Filled Box`), `qualifiers/qualifiers.sv`, `syntax/spacing.sv`,
   `places/write_field_state.sv`, `over/parts.sv`, `unique_shape/union_homes.sv` (`Good T | Ok T`), print and corpus syntax samples.
   Files that declare their own `qualifier Ok/Err` stay as they are.
 - **Old forms left in prose outside the packages' pages** (no owner in the plan; N17c): `docs/language/{Collections,

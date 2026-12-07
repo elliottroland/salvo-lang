@@ -1354,7 +1354,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
             Stmt::Narrow { local, ty, from, from_ty, because, .. } => {
                 let src = self.place(from, indent);
                 // The arm the justification names tells same-typed arms
-                // apart (`Ok Int | Thrown Int`).
+                // apart (`Result<Int, Int>`).
                 let test = match because {
                     salvo_core::ir::Justification::Test { test } => self.test_arms.get(&(test.0, usize::MAX)).cloned(),
                     salvo_core::ir::Justification::Arm { switch, arm } => self.test_arms.get(&(switch.0, *arm)).cloned(),
@@ -1920,7 +1920,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     fn signal_of(&mut self, m: &str, ty: &Ty) -> String {
         let tag = signal_tag(ty);
         let arms: Vec<Ty> = ty.strip_quals().value_arms().into_iter().cloned().collect();
-        if arms.len() >= 2 && !ty.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(ty) {
+        if arms.len() >= 2 && !ty.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(ty) && arm_tags_distinct(&arms) {
             let mut cases = Vec::new();
             for (i, a) in arms.iter().enumerate() {
                 if let Some((ctor, _)) = self.union_arm(ty, i) {
@@ -1940,7 +1940,7 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
     }
 
     /// [throw-try] `try { … }`: the body's value in the `Ok` arm of the outcome, a
-    /// thrown message in the `Thrown` arm; a union message is told apart by
+    /// thrown message in the `Err` arm; a union message is told apart by
     /// the signal's tag.
     fn try_expr(&mut self, e: &Expr, body: &Block, indent: usize) -> String {
         self.s.needs_throw = true;
@@ -1966,20 +1966,35 @@ impl<'a, 'p> ModuleEmitter<'a, 'p> {
         self.out.push_str(&format!("{inner}{value}\n"));
         let body_code = std::mem::replace(&mut self.out, saved);
         let thrown = match arms.get(1) {
-            Some(msg) if msg.strip_quals().value_arms().len() >= 2 => {
+            Some(msg) if msg.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&msg.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>()) => {
                 let msg_arms: Vec<Ty> = msg.strip_quals().value_arms().into_iter().cloned().collect();
                 let mut cases = Vec::new();
                 for (i, a) in msg_arms.iter().enumerate() {
                     let at = self.ty(a);
-                    let inner_wrap = match self.union_arm(msg, i) {
-                        Some((c, _)) => format!("{c}(__signal_.payload as {at})"),
-                        None => format!("(__signal_.payload as {at})"),
+                    let wrap = |c: &mut Self, code: String| -> String {
+                        let inner_wrap = match c.union_arm(msg, i) {
+                            Some((ctor, _)) => format!("{ctor}({code})"),
+                            None => format!("({code})"),
+                        };
+                        match c.union_arm(outcome, 1) {
+                            Some((ctor, _)) => format!("{ctor}({inner_wrap})"),
+                            None => inner_wrap,
+                        }
                     };
-                    let outer = match self.union_arm(outcome, 1) {
-                        Some((c, _)) => format!("{c}({inner_wrap})"),
-                        None => inner_wrap,
-                    };
+                    let outer = wrap(self, format!("__signal_.payload as {at}"));
                     cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(a))));
+                    // [kt-throw-tag] A member that is a named union (`Code` of `Throw<Code |
+                    // Timeout>`) is thrown as one of its arms, tagged with the arm's type: each
+                    // arm finds the member it is an arm of.
+                    if a.strip_quals().value_arms().len() >= 2 && arm_tags_distinct(&a.strip_quals().value_arms().into_iter().cloned().collect::<Vec<_>>()) && !a.strip_quals().has_none_arm() && !salvo_core::literal::mentions_lit(a) {
+                        let sub: Vec<Ty> = a.strip_quals().value_arms().into_iter().cloned().collect();
+                        for (j, b) in sub.iter().enumerate() {
+                            let bt = self.ty(b);
+                            let Some((ctor, _)) = self.union_arm(a, j) else { continue };
+                            let outer = wrap(self, format!("{ctor}(__signal_.payload as {bt})"));
+                            cases.push(format!("{inner}    \"{}\" -> {outer}", escape_string(&signal_tag(b))));
+                        }
+                    }
                 }
                 // [kt-throw-tag] [kt-throw-signal] A message thrown as the whole union (`let e:
                 // ArgError = …; throw(e)`) is tagged with the union's own
@@ -3109,6 +3124,13 @@ fn subst_ty_raw(t: &Ty, s: &std::collections::HashMap<String, Ty>) -> Ty {
 /// [kt-throw-signal] [kt-throw-generic] The tag a signal carrying a value of `t` has: the Salvo
 /// type's name, and a type parameter's in angle brackets (`<E>`), which no type's name is, so a
 /// user type named like the parameter is never taken for it.
+/// [kt-throw-tag] Whether a union's arms have signal tags of their own: two arms of one payload
+/// type (`Good Int | Bad Int`) do not, so such a union is thrown and caught whole.
+fn arm_tags_distinct(arms: &[Ty]) -> bool {
+    let tags: Vec<String> = arms.iter().map(signal_tag).collect();
+    tags.iter().enumerate().all(|(i, t)| !tags[..i].contains(t))
+}
+
 fn signal_tag(t: &Ty) -> String {
     match t.strip_quals() {
         Ty::Var(v) => format!("<{v}>"),

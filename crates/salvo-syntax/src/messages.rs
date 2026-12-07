@@ -6417,10 +6417,14 @@ messages! {
         "nothing in this `try` block can throw, so it has no outcome to produce: drop the \
          `try`, or call something that declares `[{throw_effect}<M>]`"
     );
-    /// A `try` whose core-library qualifier is not in scope.
-    throw_try_core_qualifier_missing = "throw-try:core-qualifier-missing" (name: &dyn std::fmt::Display) => format!(
-        "`try` needs the `{name}` qualifier from the core library, which is not in scope \
-         (is `std` on the source path?)"
+    /// A `try` body that throws types forming no free union (Q21).
+    throw_try_no_free_union = "throw-try:no-free-union" (set: &dyn std::fmt::Display, why: &dyn std::fmt::Display) => format!(
+        "this `try` body throws `{set}`, which is no set of thrown members, since {why}: declare a \
+         named union (`type Failure = {set}`) and throw that"
+    );
+    /// A `try` whose `Result` type is not in scope.
+    throw_try_result_missing = "throw-try:result-missing" (name: &dyn std::fmt::Display) => format!(
+        "`try` gives a `{name}`, which is not in scope (is `std` on the source path?)"
     );
 
     // [type-literal]

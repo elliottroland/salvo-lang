@@ -106,8 +106,8 @@ fn strict_port(text: Str) [Throw<StrOrInt>] -> Int => text {
 // ===== 3. the delimiter: `try` =====
 //
 // `try { ... }` is a compiler intrinsic rather than an effect — there is no
-// `Try` to declare and no handler to register. Its value is `Ok T | Thrown M`,
-// an ordinary union, so `when` reads it like a result.
+// `Try` to declare and no handler to register. Its value is a `Result<T, M>`,
+// so `when` reads it like any result.
 fn report(label: Str, config: Str) [Console] -> None => label, config {
     let outcome = try {
         port_of(config)
@@ -116,7 +116,7 @@ fn report(label: Str, config: Str) [Console] -> None => label, config {
         is Ok {
             println("3. ${label}: port ${outcome}")
         }
-        is Thrown {
+        is Err {
             println("3. ${label}: rejected — ${outcome}")
         }
     }
@@ -143,12 +143,12 @@ fn main() [use] {
         is Ok {
             println("3. guarded: ${guarded}")
         }
-        is Thrown {
+        is Err {
             println("3. guarded: rejected — ${guarded}")
         }
     }
 
-    // A union message: the thrown arm is `Thrown StrOrInt`, and the union
+    // A union message: the `Err` arm holds a `StrOrInt`, and the union
     // inside it is read by binding it at the inner type.
     let mixed = try {
         strict_port("")
@@ -157,7 +157,7 @@ fn main() [use] {
         is Ok {
             println("3. mixed: ${mixed}")
         }
-        is Thrown {
+        is Err {
             let why: Str | Int = mixed
             when why {
                 is Str {
@@ -181,7 +181,7 @@ fn main() [use] {
                 let got: Int = inner
                 got
             }
-            is Thrown {
+            is Err {
                 println("3. inner caught: ${inner}")
                 parse_port("also nope")
             }
@@ -191,7 +191,7 @@ fn main() [use] {
         is Ok {
             println("3. outer: ${outer}")
         }
-        is Thrown {
+        is Err {
             println("3. outer caught: ${outer}")
         }
     }

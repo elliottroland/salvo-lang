@@ -1805,7 +1805,7 @@ export fn parse_valid<T, V>(
                 is Ok {
                     return Ok(checked)
                 }
-                is Thrown {
+                is Err {
                     let e: ArgError = checked
                     return Err(List(e))
                 }

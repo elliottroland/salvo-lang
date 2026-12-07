@@ -188,12 +188,12 @@ fn main() [use] {
     let good = try { read_all(List("alpha", "beta")) }
     when good {
         is Ok { println("read ${good}") }
-        is Thrown { println("failed: ${good}") }
+        is Err { println("failed: ${good}") }
     }
     let bad = try { read_all(List("alpha", "boom", "gamma")) }
     when bad {
         is Ok { println("read ${bad}") }
-        is Thrown { println("failed: ${bad}") }
+        is Err { println("failed: ${bad}") }
     }
 }
 
