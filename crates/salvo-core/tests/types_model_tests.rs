@@ -18,7 +18,7 @@ fn long() -> Ty {
 }
 
 fn arm(tag: &str, payload: Ty, auto_tagged: bool) -> ArmDecl {
-    ArmDecl { tag: tag.to_string(), payload, marked: false, auto_tagged, home: "main".to_string() }
+    ArmDecl { tag: tag.to_string(), payload, marked: false, auto_tagged, home: "main".to_string(), transparent: false }
 }
 
 /// `type Number = Int | Long | Double`, auto-tagged.
@@ -165,8 +165,14 @@ fn a_recursive_payload_names_the_union_and_terminates() {
 
 #[test]
 fn a_union_joins_a_subset_as_the_arms_it_holds() {
+    // [option-arms] A join with `None` is `Option` of the rest, which reads as the flat optional.
     let u = Ty::union_of(vec![number(&[0, 1]), Ty::none()]);
-    assert_eq!(u, Ty::Union(vec![int(), long(), Ty::none()]));
+    assert_eq!(u, Ty::optional(number(&[0, 1])));
+    assert_eq!(u.union_view(), &Ty::Union(vec![int(), long(), Ty::none()]));
+    assert_eq!(u.to_string(), "(Number.Int | Long)?");
+    // An `Option` among the arms gives its payload: no `Option` of an `Option`.
+    assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::none()]), Ty::optional(int()));
+    assert_eq!(Ty::union_of(vec![Ty::optional(int()), Ty::optional(long())]), Ty::optional(Ty::Union(vec![int(), long()])));
     // Sets of one ceiling join as one set of it, its positions kept.
     assert_eq!(Ty::union_of(vec![number(&[1]), number(&[1])]), number(&[1]));
     assert_eq!(Ty::union_of(vec![number(&[0]), number(&[2]), Ty::Never]), number(&[0, 2]));
@@ -315,4 +321,29 @@ fn a_rewritten_ceiling_is_never_another_instantiation_by_accident() {
         _ => a.clone(),
     });
     assert_eq!(through_args, Some(foo(int(), Ty::named("Str"))));
+}
+
+/// [option-arms] A bare `Option` is the flat optional it reads as, to equality, hashing and the
+/// spelling and representation questions alike; a nested one is not its flat view.
+#[test]
+fn an_option_is_its_flat_optional_to_equality_and_hashing() {
+    use std::hash::{Hash, Hasher};
+    fn hash(t: &Ty) -> u64 {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        t.hash(&mut h);
+        h.finish()
+    }
+    let opt = Ty::optional(number(&[0, 1]));
+    let view = opt.union_view().clone();
+    assert_eq!(opt, view);
+    assert_eq!(hash(&opt), hash(&view));
+    assert!(salvo_core::types::same_but_spelling(&opt, &view));
+    assert!(salvo_core::types::no_rebuild(&opt, &view));
+    assert!(salvo_core::types::repr_agrees(&opt, &view));
+    // `Int??` is two levels of `None`: neither `Int?` nor its flat view.
+    let nested = Ty::optional(Ty::optional(int()));
+    assert_ne!(nested, Ty::optional(int()));
+    assert_ne!(nested, Ty::Union(vec![int(), Ty::none()]));
+    assert!(nested.nested_option().is_some());
+    assert!(Ty::optional(int()).nested_option().is_none());
 }

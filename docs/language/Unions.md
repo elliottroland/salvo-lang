@@ -244,6 +244,16 @@ fn demo(flat: Circle | Square, c: Bool) -> Int {
   subset of the one union in scope that holds them all (`1` and `1L` to `Int | Long` of `Number`). With
   none, or with several and no written type to choose (`let x: Number = …` chooses), it is an error
   asking for the type.
+- **Optionals.** `T?` is the union `Option<T> = Some T | ?None` from std, and every union with `None`
+  among its arms is one: `A | B | None` is `(A | B)?`, whose set `A | B` names its union like any other.
+  A value of the payload lifts into `Some` (`let n: Number? = 1` is `Some (Number.Int 1)`), at a call
+  too, and `Some` is written only where lifting cannot decide. A join with `None` is the `Option` of the
+  join of the rest, so `1`, `1L` and `None` join to `(Number.Int | Long)?`; an optional already among
+  the branches gives its own `None` (`if c { a } else { None }` with `a: Int?` is `Int?`), and two
+  optionals join their payloads (`Double?` and `Int?` to `(Number.Int | Double)?`). A check reaches
+  through `Some`: `x is Int` on an `x: Number?` makes `x` a `Number.Int`, the other side a
+  `(Number.Long | Double)?`, and `x !is None` makes it a `Number`. An optional of a named union is
+  never spread into it: `Json?`'s `None` is not `Json.Null`.
 
 **At a call, a lift is written.** A value that is no union and is passed where a union (other than an
 optional) is expected needs that union's type already, or a `::`: `f(3 ::)` for `fn f(u: IntOrStr)`,
@@ -1408,8 +1418,11 @@ A set that keeps its structural form (a `None` arm, a claim arm without a tag, a
 in its written order: a union value converts between two orders, but a container cannot, so a
 `List<Int | Str | None>` is not a `List<Str | Int | None>`.
 
-**Optionals inside generic code.** An optional of an optional is the optional: `Int??` is `Int?`. That
-is right where you write it, but generic code can make one without meaning to:
+**Optionals of optionals.** `Int??` is `Option<Option<Int>>` to the checker, with the values `None`, `Some
+None` and `Some (Some 3)`, but no backend can hold one yet: a value whose type is one, and a call that
+makes a function's `T?` one (`some(v)` with `v: Int?` for `fn some<T>(x: T) -> T?`), are refused when
+code is generated, and `Some` over a value that may be `None` is refused where it is written. Generic code
+can still make one inside a body without meaning to:
 
 ```salvo
 fn drain<T>(xs: Mut List<T>, ?eat: (x: T) -> None) -> None {

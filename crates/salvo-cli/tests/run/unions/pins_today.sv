@@ -42,37 +42,8 @@ fn main() [use] {
 //= str
 //= double
 
-//--- d_a_generic_optional_at_an_optional_flattens
-// (d) `T?` bound to an optional `U?` is `U?`: an absent value and an absent
-// result are one `None`. Rust refuses the generated code for the nested
-// `Option`, so only Kotlin is pinned (the nested-optional defect, ROADMAP).
-// BACKENDS: kotlin
-fn some<T>(x: T) -> T? => !x {
-    return x
-}
-
-fn describe(v: Int?) -> Str => v {
-    if v is None {
-        return "none"
-    }
-    return "some ${v}"
-}
-
-fn main() [use] {
-    use StdConsole()
-    let absent: Int? = None
-    let wrapped = some(absent)
-    println(wrapped is None)
-    println(describe(wrapped))
-    let present: Int? = 3
-    println(describe(some(present)))
-    println(describe(some(4)))
-}
-//= stdout
-//= true
-//= none
-//= some 3
-//= some 4
+// (d) removed by N7a: a `T?` at an optional `T` is a nested optional, refused at code
+// generation until the backends spell it (emit/unions/nested_option_refused.sv).
 
 //--- f_an_open_literal_union_is_a_plain_string
 // (f) `"A" | "B" | Other Str` is one `Str` at run time, `other(s)` builds

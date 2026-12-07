@@ -1,0 +1,36 @@
+// A value that may be missing. `Option<T>` is the union `Some T | ?None`, and
+// `T?` is how a program writes it: `Int?` is `Option<Int>`, an `Int` or
+// `None`. Every function that may fail to find something answers one
+// (`get(xs, i)` is a `T?`), and `?:`, `?.` and `?>` take the `None` out.
+//
+// ```
+// fn first_even(xs: List<Int>) -> Int? {
+//     for x in xs {
+//         if x % 2 == 0 { return x }
+//     }
+//     return None
+// }
+//
+// fn run() -> Int {
+//     let found = first_even(List(1, 3, 4))
+//     return found ?: 0                              // 4
+// }
+// ```
+//
+// **`Some` is written only where lifting cannot decide.** A value of the payload
+// type lifts into `Some` by itself (`let x: Int? = 3`), and `None` is the
+// other arm. `Option<Option<Int>>` has the values `None`, `Some None` and
+// `Some (Some 3)`; there the outer `None` is `None` and the inner one is
+// written `Some None`.
+//
+// **`T?` over a union is an `Option` of it.** `Number?` is `Option<Number>`,
+// not a union of `Number`'s arms and `None`, and `x is Int` on it tests
+// `Some` and then `Int`.
+// @compilerrules [option-arms]
+
+// An `Int` or nothing, a `Str` or nothing: the type `T?`. `Some` holds the
+// value and `None` is its absence; `?None` marks the arm the `?` operators
+// take out.
+// @compilerrules [option-arms]
+// @compilerknown
+export type Option<T> = Some T | ?None

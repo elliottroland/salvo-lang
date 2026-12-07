@@ -5,8 +5,8 @@
 // and nothing is copied.
 
 //--- a_write_through_a_union_narrowed_to_several_arms_reaches_the_original
-// [rs-narrow-mut] Each writer narrows `MAbc` (or an optional `MAb`, unions
-// declared with `Mut` arms) to `MAbc.A | B` and lends the result: to
+// [rs-narrow-mut] Each writer narrows `MAbc` (or an optional `MAbc?`, a
+// union declared with `Mut` arms) to `MAbc.A | B` and lends the result: to
 // `grow`, from a kept parameter, from an `is` test and from a `when` head,
 // from an optional, and from an owned local; re-wrapped into the wider
 // `grow3`. Each adds one element. (A local bound from the union shares
@@ -35,8 +35,8 @@ fn when_mut(u: MAbc) -> None {
     }
 }
 
-fn opt_mut(o: MAb?) -> None {
-    if o !is None {
+fn opt_mut(o: MAbc?) -> None {
+    if o is A | B {
         grow(o)
         grow(o)
     }
@@ -81,7 +81,7 @@ fn main() [use] {
     if m is A {
         println("narrowed: ${size(m.xs)}")
     }
-    let n: MAb? = Mut A { xs: Mut List(1) }
+    let n: MAbc? = Mut A { xs: Mut List(1) }
     opt_mut(n)
     if n is A {
         println("optional: ${size(n.xs)}")
@@ -95,7 +95,6 @@ fn main() [use] {
 
 type AnyABC = A | B | C
 type MAbc = Mut A | Mut B | Mut C
-type MAb = Mut A | Mut B
 //= stdout
 //= narrowed: 7
 //= optional: 3

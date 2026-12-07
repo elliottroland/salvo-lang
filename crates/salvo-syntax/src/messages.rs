@@ -5697,6 +5697,12 @@ messages! {
         "a `?:`, `?.` or `?>` over `{ty}` is not supported yet: it elides the last arm as written, and a set's arms are in its union's order; \
          write a `when`"
     );
+    /// [option] A nested optional reaching code generation, which neither backend spells
+    /// yet.
+    option_nested_not_yet = "option:nested-not-yet" (what: &str) => format!(
+        "{what} is not supported yet: no backend can tell its inner `None` from its outer one; \
+         keep one level of `?` (a struct or a named union with tags can hold the inner case)"
+    );
     /// [union-wire] A named-union subset in a message or host position.
     union_wire_subset_not_yet = "union-wire:subset-not-yet" (ty: &str, ceiling: &str) => format!(
         "`{ty}` is a subset of `{ceiling}`, and a subset has no checked wire form yet: write `{ceiling}` in the message or host signature"

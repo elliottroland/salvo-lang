@@ -6,7 +6,7 @@ module main
 
 struct Tool wire {
   verbose: Bool
-  command: Serve@main | Fetch@main | None
+  command: (Serve@main | Fetch@main)?
 }
 
 struct Serve wire {
@@ -45,7 +45,7 @@ struct FromStdin wire {
 }
 
 fn describe@main(lent t: Tool@main) -> Str {
-  bind#1 let c: Serve@main | Fetch@main | None = read t.command
+  bind#1 let c: (Serve@main | Fetch@main)? = read t.command
   value switch#2 read c {
     arm#0 (arm 0) {
       narrow#3[switch#2.arm#0] c~1: Serve@main = c
@@ -205,14 +205,14 @@ fn from_found(Found)@main(lent found: Found) -> Tool@main | List<UnknownOption |
   }
   return make_union[Tool@main | List<UnknownOption | MissingValue | Missing | Invalid | Unexpected | Repeated | Requires | Conflict | MissingOne | UnknownCommand | HelpRequested>]#0(call Ok@std.core.result<Tool@main>(construct Tool@main { verbose: call eval@std.args<Bool>(lambda() -> Bool captures [found] {
     return call given@std.args(read found, "verbose")
-  }), command: call eval@std.args<Serve@main | Fetch@main | None>(lambda() -> Serve@main | Fetch@main | None captures [found] {
+  }), command: call eval@std.args<(Serve@main | Fetch@main)?>(lambda() -> (Serve@main | Fetch@main)? captures [found] {
     bind#10 let s: Spec<Serve@main> = call arg_spec()@main()
     branch#11 cond#0 call is_command@std.args(read found, read s.name) {
-      return make_union[Serve@main | Fetch@main | None]#0(call built@std.args<Serve@main>(call parse_named@std.args<Serve@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)))
+      return make_union[(Serve@main | Fetch@main)?]#0(call built@std.args<Serve@main>(call parse_named@std.args<Serve@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)))
     }
     bind#12 let s~2: Spec<Fetch@main> = call arg_spec()@main()
     branch#13 cond#0 call is_command@std.args(read found, read s~2.name) {
-      return make_union[Serve@main | Fetch@main | None]#1(call built@std.args<Fetch@main>(call parse_named@std.args<Fetch@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)))
+      return make_union[(Serve@main | Fetch@main)?]#1(call built@std.args<Fetch@main>(call parse_named@std.args<Fetch@main>(read found.rest, present(call copy@std.core.basic<Str>(read found.path)), fn arg_spec()@main, fn from_found(Found)@main)))
     }
     return none[None]
   }) }))

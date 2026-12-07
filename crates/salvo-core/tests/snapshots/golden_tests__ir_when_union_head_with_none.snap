@@ -4,7 +4,9 @@ expression: text
 ---
 module main
 
-fn kind@main(lent x: Str | None | Int) -> Str {
+union StrOrInt = Str | Int
+
+fn kind@main(lent x: (Str | Int)?) -> Str {
   return switch#1 read x {
     arm#0 (none or arm 0) {
       narrow#2[switch#1.arm#0] x~1: Str? = x
@@ -15,12 +17,12 @@ fn kind@main(lent x: Str | None | Int) -> Str {
       value "i"
     }
     arm#2 (else) {
-      unreachable("unhandled union arm") at main:2:12
+      unreachable("unhandled union arm") at main:4:12
     }
   }
 }
 
-fn level@main(lent x: Str | Int | None) -> Str {
+fn level@main(lent x: (Str | Int)?) -> Str {
   return switch#1 read x {
     arm#0 (none or lit 0 [Str("debug")]) {
       narrow#2[switch#1.arm#0] x~1: Str? = x
@@ -35,7 +37,7 @@ fn level@main(lent x: Str | Int | None) -> Str {
       value "n"
     }
     arm#3 (else) {
-      unreachable("unhandled union arm") at main:9:12
+      unreachable("unhandled union arm") at main:11:12
     }
   }
 }

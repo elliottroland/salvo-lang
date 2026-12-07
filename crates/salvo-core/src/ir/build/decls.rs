@@ -586,6 +586,13 @@ fn fn_decl(
         })
         .map(|p| p.name.name.clone())
         .collect();
+    // [option] A signature holding a nested optional has no backend spelling yet.
+    for t in f.params.iter().map(|p| &p.ty).chain(f.return_type.iter()) {
+        if let Some(nested) = ctx.written_ty_unerased(t).as_ref().and_then(Ty::nested_option) {
+            let what = format!("a signature with the nested optional `{nested}`");
+            lower.error(t.span(), salvo_syntax::messages::option_nested_not_yet(&what));
+        }
+    }
     for p in f.params.iter().filter(|p| !p.implicit) {
         let mode = mode_of(ctx, Some(id), &f.params, p);
         let ty = ctx.written_ty(file_idx, &p.ty);

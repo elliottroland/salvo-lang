@@ -47,6 +47,8 @@ actor effect Ledger {
     send fn record(entry: Str, amount: Long) => !entry, !amount
     send fn close()
 }
+
+type CircleOrSquare = Circle | Square
 //= stdout
 //= 50 bytes: fffffffe000000012a05f2000100000004686f6d650000000200000001610000000362c3a901013fc0000000000002686901
 //= -2 5000000000 home 2 true

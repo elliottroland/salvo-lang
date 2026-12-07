@@ -74,9 +74,10 @@ fn main() -> None {
     let _b = judge(Good 3)
 }
 
-//--- an_optional_named_union_stays_its_arms
+//--- an_optional_named_union_is_an_option_of_it
+// [option-arms] `Number?` is `Option<Number>`, never its arms spread.
 fn maybe(n: Number?) -> Int {
-    //~ type[Int | Long | Double | Float | None]
+    //~ type[Number?]
     type?(n)
     return 1
 }

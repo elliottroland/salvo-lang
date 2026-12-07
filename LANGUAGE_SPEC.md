@@ -1182,9 +1182,9 @@ Conventions:
   that path) (a set is
   positioned in its ceiling, [union-ceiling]), so it needs nothing written and no
   conversion is made (`widens_within_ceiling`, read by `union_widening`). `::` there
-  is a legal no-op (U13), never a warning. **What is not widened by itself:** a union
-  into another union's arms (a rebuild, `::`), an arm added that is `None` (`Json`
-  into `Json?`, [type-widen] until `Option` is a declared union), arms merged, and a
+  is a legal no-op (U13), never a warning. A value of an `Option`'s payload is lifted into
+  its `Some` [option-arms] (`Json` into `Json?`, implicitly at a call too). **What is not
+  widened by itself:** a union into another union's arms (a rebuild, `::`), arms merged, and a
   **place**: a union of `Mut` or borrowed arms, or any value under `Mut`, is invariant
   (a write through the wider type could put an arm the original cannot hold), so it
   stays `type-widen:explicit` and `::` re-lends it [type-widen]. The variance of type
@@ -1202,8 +1202,8 @@ Conventions:
   is meant: `(1 :: IntOrStr) == "x"`, `both(u, 3)`), or it is a bare `::` (`f(3 ::)`,
   `3 :: IntOrStr`). Lifting into an `Option` stays implicit everywhere (`g(3)` for
   `x: Int?`). A handler's construction, a send's payload and a call through a fn value
-  are calls. "An `Option`" is, until `Option` is a declared union (the plan's N7a), any
-  target with a `None` arm (`Int?`, `(A | B)?`, `Int | Str | None`). A witness argument
+  are calls. "An `Option`" is std's `Option` [option-arms] (`Int?`, `(A | B)?`, `A | B |
+  None`), which every type with a `None` arm is. A witness argument
   must be passed to the same parameter type and be a union value fitting it, or a bare `::`
   (which converts to that parameter); the witness only lifts the error, never chooses an arm.
   An implicit fill resolves the same way, so a function whose parameter would
@@ -1229,11 +1229,57 @@ Conventions:
   value's) decides among several; with no such type **several** are
   `union-join:ambiguous` and **none** is `union-join:none`, each asking for a type
   (`join_in_ceiling`). Subsets of one ceiling merge into one subset as before
-  (`Ty::union_of`). Kept as the structural union they are: a join with `None` in it or
-  a type written for the value that holds every arm and has no ceiling (a set with
-  `None`), a `Mut`, a claim, a literal or a type variable among the branch types, one
-  tag over two payloads (`type-union:tag-payload-conflict` at its conversion) and an
-  arm beside its own payload (`Good Int` and `Int`, the one-arm unwrap).
+  (`Ty::union_of`). A join with `None` is `Option` of the join of the rest [option-arms]
+  (`1`, `1L` and `None` are `(Number.Int | Long)?`). Kept as the structural union they
+  are: a type written for the value that holds every arm and has no ceiling, a `Mut`, a
+  claim, a literal or a type variable among the branch types, one tag over two payloads
+  (`type-union:tag-payload-conflict` at its conversion) and an arm beside its own payload
+  (`Good Int` and `Int`, the one-arm unwrap).
+* [option-arms] **`T?` is std's `Option<T> = Some T | ?None`** (N7a; NAMED_UNIONS.md 2 (Q1,
+  Q7), 4.3, 4.5, 4.6). `std.core.option` declares it (`@compilerknown`, in the prelude), and
+  every type with a `None` arm is an `Option`: `T?` lowers to it (`Ty::optional`), so does a
+  written `X | None`, and `A | B | None` is `Option` of the written set `A | B`, which names
+  its union as any written set does ([union-set]: `union-set:none`, `union-set:ambiguous`;
+  `Work.RunActor | RunTask | None`). Over a named union it is an `Option` of it, never flat:
+  `Number?` is `Option<Number>`, `Key?` with `Key = Json | Str` keeps `Json` one arm.
+  - **Built:** a union of arms with `None` (`Ty::union_of`, so every join) is `Option` of the
+    rest; an `Option` arm gives its payload, so `Int?` and `None` join to `Int?` (never
+    `Int??`) and `Double?` and `Int?` to `(Double | Int)?`, joined in the payloads' ceiling
+    (`join_in_ceiling`: `(Number.Int | Double)?`). A value of the payload (or of a subset
+    the payload holds) is lifted into `Some` implicitly, at a call too ([union-lift]'s
+    exception; `Number` into `Number?` is no widening). `Some x` is `x` lifted (`let x: Int?
+    = Some 3`); a `Some` over a value that may be `None` is `option:nested-not-yet`.
+  - **Narrowing reaches through `Some`:** `x is Int` on a `Number?` is `Number.Int`, the
+    other side `(Number.Long | Double)?`; `x is None` and `x !is None` give `None` and the
+    payload (`Number`); `is Some` tests the value arms. A side holding the payload's arms is
+    the payload's part (`split_option`, `option_side`); the test itself is the flat
+    optional's. `Option` counts as one level of reach-through: on a `Key?`, `is Json`
+    reaches through `Some`, and a tag inside `Json` (`is Num`) is refused as a second named
+    level, as on a `Key` ([union-nominal]'s one-level cut).
+  - **Conversion across ceilings** (`x ::`) of an `Option` maps its flat arms: every arm
+    of the view is held (`Checker::rewrap_arms`), so `IntOrBool?` converts into `Any3?`.
+  - **Representation:** an `Option` reads (`Ty::union_view`) and erases as the flat optional
+    it replaces, the payload's own arms and `None` (a named union among the payload's arms
+    stays one arm), so non-nested output is unchanged (nullable on Kotlin, `Option` on
+    Rust). It equals and hashes as that view. It is no set to the readers of named unions
+    (`Ty::is_set` is false): its arms may carry claims and links (`Idx(xs) Int?`).
+  - **Nested optionals** (`Int??`, a `T?` at an optional `T`) are `Option<Option<Int>>` to
+    the checker (the inner payload one arm of the view, so the two `None`s stay two) and are
+    refused at code generation [option].
+  - **Until N7b:** `?:`, `?.` and `?>` over an `Option` elide its last flat arm, `None`
+    ([op-elvis-last]), as before; a declared union with a `None` arm is an alias of an
+    `Option`.
+* [option] **A nested optional is refused at code generation** (transitional, N7a until the
+  plan's N13c on Rust and N14b on Kotlin; neither backend has a second `None` yet):
+  `option:nested-not-yet` for a value or a signature whose type holds one (`Int??`,
+  `List<Str??>`), for a call that instantiates a `T?` of its callee's signature at an optional `T` (`some(v)` with
+  `v: Int?` for `fn some<T>(x: T) -> T?`), and in the checker for a `Some` over a value
+  that may be `None`. The call check reads every spelling of an optional over a type
+  variable in the callee's signature (`T?`, `T | None`, `Option<T>`), std's included
+  (`Map.get` at an optional `V`); a generic struct field at an optional (`Slot<Int?>`'s
+  `v: T?`) is refused where its value is read. A generic body that writes `T?` only
+  inside it is the ROADMAP's nested-optional defect, unchanged. IR builder: `Lower::ty_of`, `fn_decl`,
+  `Lower::refuse_nested_instance`; checker: `Checker::tag_applied`.
 * [union-bridge] **A named union and a structural union meet by arm type**
   (the plan's T9, built in N4a1, transitional until the legacy union goes in
   N17b): the ceiling enters a structural union, and a structural union enters

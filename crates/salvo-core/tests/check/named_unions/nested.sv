@@ -113,9 +113,9 @@ fn joined(j: Json, s: Str) [] -> Int => j, s {
     return key(j) + key(s)
 }
 
-//--- an_optional_of_it_stays_flat
-// A set with `None` is the flat legacy union until optionals are named: the
-// arms of `Json` spelled out, and read back as a `Key` they nest again.
+//--- an_optional_of_it_is_an_option_of_it
+// [option-arms] `Key?` is `Option<Key>`: the `Json` arm stays one arm, and the
+// value without its `None` is a `Key` again.
 struct Num { value: Int }
 struct Txt { value: Str }
 type Json = Num | Txt
@@ -124,11 +124,13 @@ type Key = Json | Str
 fn key(k: Key) [] -> Int => k { return 1 }
 
 fn opt(k: Key?) [] -> Int => k {
-    //~ type[Num | Txt | Str | None]
+    //~ type[Key?]
     type?(k)
     if k is None {
         return 0
     }
+    //~ type[Key]
+    type?(k)
     return key(k)
 }
 
@@ -136,10 +138,9 @@ fn into(k: Key) [] -> Int => k {
     return opt(k)
 }
 
-//--- a_value_two_unions_down_enters_in_steps
-// A flat union read back into a union two named unions deep: the arms of
-// `ParseError` would enter `Code`, an arm of `Outer`, through `ParseError`,
-// which is not converted in one step yet.
+//--- an_optional_two_unions_down_is_its_payload_without_none
+// [option-arms] `Outer?` is `Option<Outer>`: without its `None` it is the `Outer`
+// it holds, so nothing is read back through `ParseError` and `Code`.
 struct Timeout {}
 type ParseError = UnexpectedEnd | InvalidValue Str
 type Code = ParseError | Timeout
@@ -156,7 +157,6 @@ fn opt(o: Outer?) [] -> Str => o {
     if o is None {
         return "none"
     }
-    //~ error[union-nominal:nested-rewrap]
     return name(o)
 }
 
@@ -199,9 +199,9 @@ fn both(b: Both) [] -> Str => b {
     }
 }
 
-//--- arms_told_apart_only_by_their_tags_are_not_read_back
-// A flat `Wrap?` holds `A Int` and `B Int`, which nothing but the tag tells
-// apart once flat: reading one back into the `AB` arm is refused.
+//--- an_optional_keeps_arms_told_apart_only_by_their_tags
+// [option-arms] `Wrap?` is `Option<Wrap>`: its `AB` arm stays one arm, so `A Int`
+// and `B Int` are never read back from a flat union, and a `Wrap` lifts into it.
 type AB = A Int | B Int
 type Wrap = AB | Str
 
@@ -211,11 +211,9 @@ fn back(o: Wrap?) [] -> Int => o {
     if o is None {
         return 0
     }
-    //~ error[union-nominal:nested-rewrap]
     return w(o)
 }
 
 fn into(x: Wrap) [] -> Int => x {
-    // The other way is spread arm by arm.
     return back(x)
 }

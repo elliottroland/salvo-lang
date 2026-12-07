@@ -63,6 +63,8 @@ fn missing(v: A | B | Int) [] -> Int {
 
 // A head may list `None` with other arms, first or not: the arm takes
 // `None` too, and the subject is narrowed to the listed arms and `None`.
+type AStrOrInt = A | Str | Int
+
 fn with_none(v: Str | None | Int) [] -> Int {
     return when v {
         is Str | None {

@@ -178,6 +178,8 @@ fn main() [use, spawn] {
     println("14: ${(get(xs, 0) ?: unreachable!()).dead}")
     println("16: ${use_it(H<Int> { skip: (x: Int) -> x > 2 }, 3)} ${skip("s")}")
 }
+
+type AOrB = A | B
 //= stdout
 //= 1: 4
 //= 2: 9

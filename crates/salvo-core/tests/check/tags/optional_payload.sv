@@ -20,6 +20,7 @@ fn f(r: (Good (Int?))?) -> Str {
 
 //--- an_optional_payload_among_several_arms_is_fine
 type Verdict<T> = Good T
+type GoodOrStr = Good (Int?) | Str
 
 fn f(r: Good (Int?) | Str | None) -> Str {
     return "x"

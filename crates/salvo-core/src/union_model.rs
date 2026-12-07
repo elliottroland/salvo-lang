@@ -24,6 +24,10 @@ pub struct ArmDecl {
     pub auto_tagged: bool,
     /// The module that declares the arm.
     pub home: String,
+    /// [option-arms] The arm reads as its payload: `Option`'s arms are `T` and
+    /// `None`, so a subset of it reads as the legacy optional it replaces
+    /// (`Int?` as `Int | None`) and erases to it.
+    pub transparent: bool,
 }
 
 /// What a named union declares, built once where the union is collected.
@@ -43,12 +47,31 @@ impl UnionInfo {
     pub fn arm_ty(&self, i: usize, args: &[Ty]) -> Ty {
         let decl = &self.arms[i];
         let payload = subst_params(&decl.payload, &self.params, args);
-        if decl.auto_tagged {
+        if decl.auto_tagged || decl.transparent {
             payload
         } else {
             Ty::tagged(decl.tag.clone(), payload)
         }
     }
+}
+
+/// [option-arms] The declaration of `std.core.option.Option<T> = Some T | ?None`:
+/// the one ceiling every `T?` is over. Its arms are transparent, so `Option<T>`
+/// reads as `T | None`.
+pub fn option_info() -> Arc<UnionInfo> {
+    static INFO: OnceLock<Arc<UnionInfo>> = OnceLock::new();
+    INFO.get_or_init(|| {
+        let home = "std.core.option".to_string();
+        Arc::new(UnionInfo {
+            key: salvo_syntax::known::OPTION_TYPE.to_string(),
+            params: vec!["T".to_string()],
+            arms: vec![
+                ArmDecl { tag: salvo_syntax::known::SOME_TAG.to_string(), payload: Ty::Var("T".to_string()), marked: false, auto_tagged: false, home: home.clone(), transparent: true },
+                ArmDecl { tag: "None".to_string(), payload: Ty::none(), marked: true, auto_tagged: false, home, transparent: true },
+            ],
+        })
+    })
+    .clone()
 }
 
 /// A named union with its arguments: the ceiling every subset of it keeps.

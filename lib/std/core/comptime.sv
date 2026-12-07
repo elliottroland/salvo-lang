@@ -64,7 +64,7 @@ export comptime struct Struct {
     docs: Str?
 }
 
-// A union type: a named one (`type Source = A | B | None`), or one written
+// A union type: a named one (`type Source = A | B`), or one written
 // out where a function is stamped (`fn key_eq(a: Json | Str, b: Json | Str)
 // -> Bool by eq@auto`). Its arms are as spelled there, a named union among
 // them one arm (spelled out in place, in its own order, only where the set

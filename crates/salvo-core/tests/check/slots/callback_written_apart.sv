@@ -159,6 +159,8 @@ fn main() -> None {
 fn pass(k: Int, p: Player) -> Int { return p.hp }
 fn pass(k: Str, p: Player) -> Int { return 0 }
 
+type IntOrStr = Int | Str
+
 //--- a_written_lambda_capturing_the_root_is_refused
 // [proj-independent] [proj-type-var] A lambda whose written parameter
 // type takes the projection is held to the projection's root, as an

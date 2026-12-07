@@ -59,7 +59,7 @@ pub enum Fault {
 /// The runtime arms of a union type, each with whether the type holds it.
 fn runtime_arms(t: &Ty) -> Vec<(Ty, bool)> {
     match t.strip_quals() {
-        Ty::Subset { ceiling, arms, .. } if arms.len() >= 2 => (0..ceiling.info.arms.len()).map(|i| (ceiling.arm_ty(i), arms.contains(i))).collect(),
+        s @ Ty::Subset { ceiling, arms, .. } if arms.len() >= 2 && !s.is_option() => (0..ceiling.info.arms.len()).map(|i| (ceiling.arm_ty(i), arms.contains(i))).collect(),
         other => other.value_arms().into_iter().map(|a| (a.clone(), true)).collect(),
     }
 }
@@ -81,7 +81,8 @@ pub fn across_ceilings(a: &Ty, b: &Ty) -> bool {
     match (a.strip_quals(), b.strip_quals()) {
         // A value of a named union that is an arm of the target enters that arm whole: a lift,
         // not a rebuild.
-        (Ty::Subset { ceiling: x, arms: ha, .. }, Ty::Subset { ceiling: y, arms: hb, .. }) => {
+        // [option-arms] An `Option` converts as the flat optional it erases to.
+        (sa @ Ty::Subset { ceiling: x, arms: ha, .. }, sb @ Ty::Subset { ceiling: y, arms: hb, .. }) if !sa.is_option() && !sb.is_option() => {
             x.key != y.key && ha.len() >= 2 && hb.len() >= 2 && !b.value_arms().iter().any(|t| matches!(t.strip_quals(), Ty::Subset { ceiling: c, .. } if c.key == x.key))
         }
         _ => false,

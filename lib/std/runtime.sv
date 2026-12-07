@@ -784,7 +784,7 @@ effect SchedTable {
     // A token answered when nothing can run: what moves virtual time.
     fn clock_hook(t: Token) -> None => !t
     // Work from any pool but [own]'s activations, for a send waiting for room.
-    fn virtual_work(own: Int) -> RunActor | RunTask | None => !own
+    fn virtual_work(own: Int) -> Work.RunActor | RunTask | None => !own
 }
 
 handler Scheduler for SchedTable {
@@ -1236,7 +1236,7 @@ handler Scheduler for SchedTable {
         add(clock_hooks, hook)
     }
 
-    fn virtual_work(own: Int) -> RunActor | RunTask | None => !own {
+    fn virtual_work(own: Int) -> Work.RunActor | RunTask | None => !own {
         let w = take_for(actors, pools, 0, own, true)
         if w is RunActor ra {
             active = active + 1

@@ -66,6 +66,13 @@ pub const NEXT_GROUP: &str = "Next";
 /// [iter-mint] The group a `for` mints an iterator through (`iter`).
 pub const ITER_GROUP: &str = "Iter";
 
+// ===== std.core.option =====
+
+/// [option-arms] `T?`: the union `Some T | ?None` every optional type is.
+pub const OPTION_TYPE: &str = "Option";
+/// [option-arms] The arm that holds the value.
+pub const SOME_TAG: &str = "Some";
+
 // ===== std.core.compare and std.core.basic =====
 
 /// [cmp-groups] The ordering group (`cmp`).
@@ -187,6 +194,7 @@ pub const ALL: &[Known] = &[
     ty("std.throw", THROW_EFFECT),
     ty("std.throw", THROWN_QUALIFIER),
     ty("std.core.result", OK_QUALIFIER),
+    ty("std.core.option", OPTION_TYPE),
     ty("std.test", FAILURE_STRUCT),
     ty("std.core.iterator", EMITTED_QUALIFIER),
     ty("std.core.iterator", FINISHED_STRUCT),

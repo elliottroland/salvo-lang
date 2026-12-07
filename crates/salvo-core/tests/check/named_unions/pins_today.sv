@@ -19,9 +19,10 @@ fn with_the_conversion(x: Int | Long) [] -> Int => x {
 }
 
 //--- b_written_set_beside_two_unions
-// (b) A written set that two declared unions hold is not ambiguous: sets are
-// structural, nothing looks a ceiling up (std's `RunActor | RunTask | None`
-// at runtime.sv:787 sits beside `Work` and `WaitStep` the same way).
+// (b) rewritten by N7a: a written set with `None` is the `Option` of the set
+// without it, which two declared unions hold, so it is ambiguous and one arm
+// names the union (std's `RunActor | RunTask | None` at runtime.sv:787 is
+// written `Work.RunActor | RunTask | None` for the same reason).
 struct A { n: Int }
 struct B { n: Int }
 struct Got { n: Int }
@@ -29,8 +30,13 @@ struct Sleep { n: Int }
 type Work = A | B
 type WaitStep = Got | A | B | Sleep
 
-fn written(x: A | B | None) [] -> Int => x {
-    //~ type[A | B | None]
+//~ error[union-set:ambiguous]
+fn ambiguous(x: A | B | None) [] -> Int => x {
+    return 0
+}
+
+fn written(x: Work.A | B | None) [] -> Int => x {
+    //~ type[Work?]
     type?(x)
     return 0
 }
@@ -42,11 +48,12 @@ fn from_work(w: Work) [] -> Int => w {
 
 // (c) moved: a named union inside another is one arm from N5a (named_unions/nested.sv).
 
-//--- d_nested_optionals_flatten
-// (d) `Int??` is `Int?` (one `None`), and a generic `T?` bound to an optional
-// `U?` gives `U?` again: "no element" and "an absent element" are one `None`.
-fn flat_written(x: Int??) [] -> Int => x {
-    //~ type[Int?]
+//--- d_nested_optionals_nest
+// (d) rewritten by N7a: `Int??` is `Option<Option<Int>>` in the checker, and a
+// generic `T?` bound to an optional `U?` gives `U??`. Code generation refuses
+// both until the backends spell them (`option:nested-not-yet`).
+fn nested_written(x: Int??) [] -> Int => x {
+    //~ type[Int??]
     type?(x)
     return 0
 }
@@ -55,9 +62,9 @@ fn some<T>(x: T) [] -> T? => !x {
     return x
 }
 
-fn flat_by_binding(v: Int?) [] -> Int => v {
+fn nested_by_binding(v: Int?) [] -> Int => v {
     let _r = some(v)
-    //~ type[Int?]
+    //~ type[Int??]
     type?(_r)
     return 0
 }

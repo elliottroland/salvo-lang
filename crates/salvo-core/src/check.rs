@@ -4974,6 +4974,9 @@ struct Checker<'p, 'r> {
     /// [union-set] The written sets already reported: a type is lowered more than once.
     /// [union-ceiling] Lowering the base of a borrowed group: its set stays structural.
     structural_sets: bool,
+    /// [option-arms] The text of a written set with `None` without its `None`, while that set
+    /// is looked up (`A | B` of `A | B | None`): what a diagnostic about the lookup names.
+    set_without_none: Option<String>,
     /// [union-subset] The arm of a written set being lowered: `Number.Int` there is the arm
     /// type the set is looked up by, no subset of its own.
     set_arm: Option<Span>,
@@ -5715,6 +5718,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             declaring_union: None,
             ceiling_infos: HashMap::new(),
             structural_sets: false,
+            set_without_none: None,
             set_arm: None,
             let_pattern: false,
             silenced_miss: false,
@@ -26884,7 +26888,7 @@ impl<'p, 'r> Checker<'p, 'r> {
         for n in narrows {
             if n.place.is_root() {
                 if let Some(var) = self.lookup_mut(&n.place.root) {
-                    var.narrowed = n.narrowed.clone();
+                    var.narrowed = option_part_of(&n.narrowed, &n.declared);
                     if n.declared != var.declared && n.declared != var.widened.clone().unwrap_or_else(|| var.declared.clone()) {
                         var.widened = Some(n.declared.clone());
                     }
@@ -26919,7 +26923,7 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(var) = self.lookup_mut(&n.place.root) {
                     saved.push((n.place.root.clone(), var.narrowed.clone()));
                     saved_views.push((n.place.root.clone(), var.widened.clone()));
-                    var.narrowed = n.narrowed.clone();
+                    var.narrowed = option_part_of(&n.narrowed, &n.declared);
                     if n.declared != var.declared && n.declared != var.widened.clone().unwrap_or_else(|| var.declared.clone()) {
                         var.widened = Some(n.declared.clone());
                     }
@@ -27597,8 +27601,20 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if let Some(set) = self.written_subset(ty, arms, &lowered, depth) {
                     return set;
                 }
+                // [option-arms] A set with `None` is the `Option` of the set without it, which
+                // names its union as any written set does: `A | B | None` is `(A | B)?`.
+                if lowered.len() == arms.len() && lowered.iter().filter(|a| a.is_none_ty()).count() == 1 && lowered.len() > 2 && !self.unions.is_some_and(|u| u.is_body(ty)) {
+                    let (rest_ast, rest): (Vec<ast::Type>, Vec<Ty>) = arms.iter().cloned().zip(lowered.iter().cloned()).filter(|(_, t)| !t.is_none_ty()).unzip();
+                    let text = rest_ast.iter().map(salvo_syntax::print::type_text).collect::<Vec<_>>().join(" | ");
+                    let saved = self.set_without_none.replace(text);
+                    let set = self.written_subset(ty, &rest_ast, &rest, depth);
+                    self.set_without_none = saved;
+                    if let Some(set) = set {
+                        return Ty::optional(set);
+                    }
+                }
                 // [union-nominal] The body of a declared union keeps a named union
-                // among its arms as one arm; a set with a `None` stays flat (T3).
+                // among its arms as one arm; a set with a `None` is an `Option`.
                 if self.unions.is_some_and(|u| u.is_body(ty)) && !lowered.iter().any(Ty::is_none_ty) {
                     return Ty::union_of_arms(lowered);
                 }
@@ -27613,7 +27629,8 @@ impl<'p, 'r> Checker<'p, 'r> {
                 if crate::nu_list::enabled() {
                     self.nu_nested(ty, inner_ast, &inner, subst);
                 }
-                self.mk_union(vec![inner, Ty::none()])
+                // [option-arms] `T?` is `Option<T>`.
+                Ty::optional(inner)
             }
             // [union-decl] A marked arm is the arm it marks.
             ast::Type::Marked { inner, .. } => self.lower_type_subst(inner, subst, depth),
@@ -29100,7 +29117,7 @@ impl<'p, 'r> Checker<'p, 'r> {
             && span.is_written()
             && self.out.decls.file_of(span).is_none_or(|f| f == self.file_idx)
             && !self.out.errors.iter().any(|e| e.span == span && e.id.is_some_and(|id| id.starts_with("union-set:")));
-        let set_text = salvo_syntax::print::type_text(ty);
+        let set_text = self.set_without_none.clone().unwrap_or_else(|| salvo_syntax::print::type_text(ty));
         let mut found = match held {
             crate::ceiling::Held::Mixed(names) => {
                 if own {
@@ -29367,8 +29384,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         let decls = arms
             .iter()
             .map(|a| match a {
-                Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked: false, auto_tagged: false, home: String::new() },
-                other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked: false, auto_tagged: true, home: String::new() },
+                Ty::Tagged { tag, payload } => crate::types::ArmDecl { tag: tag.clone(), payload: (**payload).clone(), marked: false, auto_tagged: false, home: String::new(), transparent: false },
+                other => crate::types::ArmDecl { tag: other.arm_tag().unwrap_or_default().to_string(), payload: other.clone(), marked: false, auto_tagged: true, home: String::new(), transparent: false },
             })
             .collect();
         Some(std::sync::Arc::new(crate::types::UnionInfo { key: key.to_string(), params, arms: decls }))
@@ -29656,6 +29673,13 @@ impl<'p, 'r> Checker<'p, 'r> {
                 // resolution; user decision 2026-10-19). Saved/restored
                 // around the recursive lowering, since an alias may itself
                 // reference another alias in a different namespace.
+                // [option-arms] std's `Option<T>` written by its name is `T?`.
+                if meaning.key(self.symbols) == Some(known::OPTION_TYPE) && self.unions.is_some_and(|u| u.declared(alias).is_some_and(|d| d.module.to_string() == "std.core.option")) {
+                    return match args.as_slice() {
+                        [inner] => Ty::optional(inner.clone()),
+                        _ => Ty::Unknown,
+                    };
+                }
                 // [union-decl] A union declared with `?` arms or a row has no use
                 // yet, unless the use is inside its own declaration (a recursive
                 // payload). Tags and payload-less arms expand as a Phase 1 set of
@@ -29925,6 +29949,15 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// has no ceiling for yet (a `None`, a claim, a `Mut`, a literal) stay the
     /// structural union they are.
     fn join_in_ceiling(&mut self, joined: Ty, at: Span) -> Ty {
+        // [option-arms] A join with `None` is `Option` of the join of the rest: `1`, `1L` and
+        // `None` join to `(Number.Int | Long)?`.
+        if let (true, Some(payload)) = (joined.is_bare_option(), joined.option_payload()) {
+            if payload.is_union_like() && !payload.is_set() && !payload.is_bare_option() {
+                let payload = self.join_in_ceiling(payload.clone(), at);
+                return Ty::optional(payload);
+            }
+            return joined;
+        }
         let Ty::Union(arms) = &joined else { return joined };
         let Some(unions) = self.unions else { return joined };
         if arms.len() < 2
@@ -30060,7 +30093,7 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// A claim is spelled as it names its value here (`respell_claims`).
     fn join_on_paths(&self, states: &[&Ty], declared: &Ty) -> Ty {
         let joined = join_types_on_paths(states, declared);
-        self.respell_claims(joined, states)
+        option_part_of(&self.respell_claims(joined, states), declared)
     }
 
     // ================= name resolution =================
@@ -33790,6 +33823,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             crate::ceiling::Looked::Type | crate::ceiling::Looked::Unknown => return None,
         };
         let bare = hit.arm().tag.clone();
+        // [option-arms] `Some x` of std's `Option` is `x` lifted into it: it has no other value.
+        if hit.declared.key == known::OPTION_TYPE && hit.declared.module.to_string() == "std.core.option" && bare == known::SOME_TAG {
+            self.record_def_ref(at, &bare);
+            let payload = expected.and_then(Ty::option_payload).cloned();
+            return Some(Some((OPTION_SOME.to_string(), payload)));
+        }
         if !hit.arm().declared {
             let what = format!("using the tag `{name}` of the union `{}`", hit.visible);
             self.error(at, messages::union_decl_not_yet(&what));
@@ -33850,6 +33889,17 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// what a tag cannot hold yet [union-tag-payload].
     fn tag_applied(&mut self, tag: &str, payload: Ty, span: Span) -> Ty {
         if payload.is_unknown() || matches!(payload, Ty::Never) {
+            return payload;
+        }
+        // [option-arms] [option] `Some x` is `x`, which lifts into the `Option` it is given to. A `Some`
+        // over a value that may be `None` is a nested optional's inner `None`, which no type
+        // holds yet.
+        if tag == OPTION_SOME {
+            if payload.has_none_arm() || payload.strip_quals().is_none_ty() {
+                let what = format!("`Some` over `{payload}`, the inner `None` of a nested optional,");
+                self.error(span, messages::option_nested_not_yet(&what));
+                return Ty::Unknown;
+            }
             return payload;
         }
         let ty = Ty::tagged(tag.to_string(), payload);
@@ -40881,7 +40931,8 @@ impl<'p, 'r> Checker<'p, 'r> {
             },
             None => {
                 let pat = self.parse_check(check, Some(&subj_ty));
-                self.expand_implied_tests(pat, &subj_ty, *span)
+                let pat = self.expand_implied_tests(pat, &subj_ty, *span);
+                option_some_test(pat, &subj_ty)
             }
         };
 
@@ -41088,7 +41139,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         if let Some(Test::Arms(t)) = self.out.tests.get_mut(&self.key(*span)) {
             match t.reach.as_mut() {
                 Some(r) => r.set = matches!(matched, Ty::Subset { .. }) && !matched.is_one_arm_subset(),
-                None => t.set = matches!(matched, Ty::Subset { .. }) && inner.is_none(),
+                // [option-arms] Narrowing an `Option` unwraps its `Some`: the narrowed value is a copy.
+                None => t.set = matches!(matched, Ty::Subset { .. }) && inner.is_none() && !subj_ty.is_option(),
             }
         }
         // [union-unwrap] A test inside one arm's payload union leaves the value in that arm:
@@ -41161,6 +41213,10 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// picks. `Ok(None)` when it reaches nothing; `Err` when it reaches several arms,
     /// which is reported.
     fn reach_through(&mut self, subj: &Ty, repr: &Ty, pat: &CheckPat, span: Span) -> Result<Option<Ty>, ()> {
+        // [option-arms] An `Option` is tested as the flat optional it erases to ([`Self::split_option`]).
+        if subj.is_option() {
+            return Ok(None);
+        }
         let Ty::Subset { ceiling, arms, .. } = subj else { return Ok(None) };
         if pat.is_none || pat.exact.is_some() || !pat.quals.is_empty() || (pat.base.is_none() && pat.tags.is_empty()) {
             return Ok(None);
@@ -41202,6 +41258,9 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// matches and the arms it leaves. Positions stay the ceiling's, so narrowing changes no
     /// value; a side no arm falls on is `Never`. `None` for a type that is no set.
     fn split_set(&mut self, subj: &Ty, pat: &CheckPat, span: Span) -> Option<(Ty, Option<Ty>)> {
+        if subj.is_option() {
+            return self.split_option(subj, pat, span);
+        }
         let Ty::Subset { ceiling, arms, .. } = subj else { return None };
         // A one-arm subset is its payload: a check on it is decided by the payload's type.
         if arms.len() < 2 {
@@ -41229,6 +41288,35 @@ impl<'p, 'r> Checker<'p, 'r> {
             _ => Ty::subset(ceiling.clone(), crate::types::ArmSet::of(idx)),
         };
         Some((side(m), Some(side(r))))
+    }
+
+    /// [option-arms] The sides an `is` check splits an `Option<P>` into. The check is decided on
+    /// the flat optional the value is at run time (`P`'s arms and `None`), and each side is
+    /// built back: the `Some` side is its payload (`x is Int` on a `Number?` is `Number.Int`,
+    /// reaching through `Some` and then `P`), the `None` side is `None`, and a side holding both
+    /// is an `Option` again (`x is Int` leaves `Number.Long | Double`'s `Option`). A side whose
+    /// payload arms are every arm of `P` is `P` itself, so `x !is None` on a `Number?` is a
+    /// `Number`.
+    fn split_option(&mut self, subj: &Ty, pat: &CheckPat, span: Span) -> Option<(Ty, Option<Ty>)> {
+        let payload = subj.option_payload()?.clone();
+        let borrow: Vec<Qual> = match subj {
+            Ty::Qualified { quals, .. } if quals.iter().all(|q| crate::types::is_proj_name(&q.name)) => quals.clone(),
+            Ty::Qualified { .. } => return None,
+            _ => Vec::new(),
+        };
+        let Ty::Union(flat) = subj.strip_quals().union_view() else { return None };
+        let flat = flat.clone();
+        if Self::literal_on_base_arm(&flat, pat) {
+            return None;
+        }
+        let all: Vec<&Ty> = flat.iter().collect();
+        let (m, r): (Vec<Ty>, Vec<Ty>) = flat.iter().cloned().partition(|a| self.arm_matches_among(a, &all, pat));
+        if m.is_empty() {
+            self.error(span, messages::is_union_no_arm_matches());
+        }
+        // A borrowed `Option` (`Number? in _`) keeps its borrow on each side, `None` apart.
+        let lent = |t: Ty| if borrow.is_empty() || t.is_none_ty() || matches!(t, Ty::Never) { t } else { t.qualify(borrow.clone()) };
+        Some((lent(option_side(&payload, m)), Some(lent(option_side(&payload, r)))))
     }
 
     /// Splits an `is` check into qualifier names and an optional base type.
@@ -41732,7 +41820,8 @@ impl<'p, 'r> Checker<'p, 'r> {
         // [union-set] A pick (`?:`, `?.`, `?>`) elides the last arm as written, and a set
         // keeps no written order: its arms are its ceiling's. Refused until the
         // `?`-marked arms decide what a pick keeps.
-        if origin.is_some() && matches!(strip_proj_union(&subj_ty), Ty::Subset { .. }) {
+        // An `Option` reads as its flat legacy optional, `None` last, until N7b's marked arms.
+        if origin.is_some() && matches!(strip_proj_union(&subj_ty), Ty::Subset { .. }) && !strip_proj_union(&subj_ty).is_option() {
             self.error(span, messages::union_set_pick_not_yet(&subj_ty));
             self.check_arms_unmatched(binding, &Ty::Unknown, branches);
             return Ty::Unknown;
@@ -41793,7 +41882,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             (Some(ast::WhenOrigin::SafeNav), Ty::Union(arms), Some(link)) if arms.len() > 2 => {
                 let last = pick_last_arm(arms);
                 let kept: Vec<Ty> = arms.iter().enumerate().filter(|(i, _)| *i != last).map(|(_, a)| a.clone()).collect();
-                Some(NavSite { at: link_spans(link), kept: self.mk_union(kept), base: subj_ty.clone() })
+                // [option-arms] An `Option` keeps its payload's part.
+                let kept = match strip_proj_union(&subj_ty).option_payload() {
+                    Some(payload) if !kept.iter().any(Ty::is_none_ty) => option_payload_part(payload, kept),
+                    _ => self.mk_union(kept),
+                };
+                Some(NavSite { at: link_spans(link), kept, base: subj_ty.clone() })
             }
             _ => None,
         };
@@ -41984,10 +42078,10 @@ impl<'p, 'r> Checker<'p, 'r> {
                     };
                     CheckPat { quals: Vec::new(), tags: Vec::new(), qual_args: Vec::new(), base: None, is_none: false, unresolved: false, exact: Some(exact), roots: Vec::new() }
                 }
-                None => self.parse_check(&branch.check, Some(&subj_ty)),
+                None => option_some_test(self.parse_check(&branch.check, Some(&subj_ty)), subj_ty),
             };
             // [when-union-head] `is A | B`: every alternative's arms.
-            let alts: Vec<CheckPat> = branch.or.iter().map(|c| self.parse_check(c, Some(&subj_ty))).collect();
+            let alts: Vec<CheckPat> = branch.or.iter().map(|c| option_some_test(self.parse_check(c, Some(&subj_ty)), subj_ty)).collect();
             let all_refs: Vec<&Ty> = all_arms.iter().collect();
             let matched: Vec<Ty> = remaining
                 .iter()
@@ -42019,11 +42113,12 @@ impl<'p, 'r> Checker<'p, 'r> {
             // [union-narrow] A set narrows to the subset of its arms the branch takes, and the
             // IR binds no narrowed copy of it.
             let narrow_ty = match Self::arms_as_set(&subj_ty, all_arms, &matched) {
-                Some(set) if borrow.is_empty() && branch.hole.is_none() => set,
+                // [option-arms] An `Option`'s side is its payload part, a hole's too.
+                Some(set) if borrow.is_empty() && (branch.hole.is_none() || subj_ty.is_option()) => set,
                 _ => borrowed(self, matched.clone()),
             };
             if let Some(test) = test {
-                let set = matches!(narrow_ty, Ty::Subset { .. });
+                let set = matches!(narrow_ty, Ty::Subset { .. }) && !subj_ty.is_option();
                 self.out.tests.insert(self.key(branch.span), Test::Arms(UnionTest { set, ..test }));
             }
             if branch.hole.is_some() {
@@ -42136,6 +42231,13 @@ impl<'p, 'r> Checker<'p, 'r> {
     /// `all_arms`, the arms `subj` holds, in order), when `subj` is a set and every arm
     /// taken is one of them.
     fn arms_as_set(subj: &Ty, all_arms: &[Ty], taken: &[Ty]) -> Option<Ty> {
+        // [option-arms] An `Option`'s arms here are the flat optional's.
+        if let (Ty::Subset { .. }, Some(payload)) = (subj, subj.option_payload()) {
+            if taken.is_empty() || taken.iter().any(|t| !all_arms.contains(t)) {
+                return None;
+            }
+            return Some(option_side(payload, taken.to_vec()));
+        }
         let Ty::Subset { ceiling, arms: held, .. } = subj else { return None };
         if taken.is_empty() {
             return None;
@@ -43143,8 +43245,10 @@ impl<'p, 'r> Checker<'p, 'r> {
         // and no value enters a target arm its set does not hold.
         let (from_rt, to_rt) = (from.strip_quals().runtime_view(), to.strip_quals().runtime_view());
         let (fa, ta) = if from.strip_quals().is_set() || to.strip_quals().is_set() { (from_rt.value_arms(), to_rt.value_arms()) } else { (from.value_arms(), to.value_arms()) };
+        // [option-arms] An `Option`'s arms are over its own two, never its flat view's: every
+        // arm of the flat optional it erases to is held.
         let held = |t: &Ty, i: usize| match t.strip_quals() {
-            Ty::Subset { arms, .. } => arms.contains(i),
+            s @ Ty::Subset { arms, .. } => s.is_option() || arms.contains(i),
             _ => true,
         };
         let mut drop: HashSet<String> = crate::types::proj_names();
@@ -44239,6 +44343,19 @@ fn unify(param: &Ty, arg: &Ty, subst: &mut HashMap<String, Ty>) -> bool {
             }
         }
     }
+    // [option-arms] `T?` against an `Option` binds `T` to its payload: `Number?` binds `T =
+    // Number`, not the arms it reads as, and `Int??` binds `T = Int?`.
+    if let Some(pp) = param.option_payload().filter(|_| param.is_bare_option()) {
+        // A flat legacy optional a walker rebuilt is the same `Option`.
+        let ap = match arg {
+            a if a.is_bare_option() => a.option_payload().cloned(),
+            a if !a.is_set() && a.is_union_like() && a.has_none_arm() => Some(a.without_none()),
+            _ => None,
+        };
+        if let Some(ap) = ap {
+            return unify(pp, &ap, subst);
+        }
+    }
     // [union-unwrap] A one-arm subset unifies as its arm.
     let one_arm_param = param.is_one_arm_subset();
     // [union-generic] A variable binds the one-arm subset itself, whose arm is no type of its own.
@@ -45065,7 +45182,8 @@ fn lifts_into_union(arg: &Ty, param: &Ty) -> bool {
     if a.is_set() || a.is_union_like() || a.is_none_ty() || matches!(a, Ty::Tagged { .. } | Ty::Link(_) | Ty::RootSlot(_) | Ty::RootParam(_) | Ty::RootedVar { .. }) {
         return false;
     }
-    if p.has_none_arm() || runtime_union_arms(p).is_none() {
+    // [option-arms] Lifting into an `Option` stays implicit, whatever its payload.
+    if p.is_option() || runtime_union_arms(p).is_none() {
         return false;
     }
     let arms = p.value_arms();
@@ -45228,6 +45346,13 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
     if widens_within_ceiling(arg, param) {
         return None;
     }
+    // [option-arms] A value of an `Option`'s payload is lifted into its `Some`, implicitly, as
+    // any value is lifted into an `Option` (`Number` into `Number?`).
+    if let Some(payload) = param.strip_quals().option_payload() {
+        if !arg.strip_quals().is_option() && !arg.has_none_arm() && is_subtype(arg, payload) && union_widening(arg, payload).is_none() && !is_place_union(arg) {
+            return None;
+        }
+    }
     let (to, entries) = arm_entries(arg, param)?;
     if is_place_union(arg) && !is_relend(arg, param) {
         return None;
@@ -45252,7 +45377,7 @@ fn union_widening(arg: &Ty, param: &Ty) -> Option<Widening> {
     let merged = hits.iter().enumerate().any(|(at, &n)| n > 1 && !nests(at));
     let added: Vec<&Ty> = to.iter().zip(&hits).filter(|(_, n)| **n == 0).map(|(t, _)| t).collect();
     // [union-nominal] Into another named union it fits only by its arms: a rebuild.
-    let across = matches!((arg.strip_quals(), param.strip_quals()), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a.key != b.key) && !is_subtype(arg, param);
+    let across = arg.strip_quals().is_set() && param.strip_quals().is_set() && matches!((arg.strip_quals(), param.strip_quals()), (Ty::Subset { ceiling: a, .. }, Ty::Subset { ceiling: b, .. }) if a.key != b.key) && !is_subtype(arg, param);
     match (merged, added.as_slice()) {
         (false, []) if across => Some(Widening::Rebuild),
         (false, []) => None,
@@ -53730,6 +53855,8 @@ impl NotMut {
 /// position in the runtime union: a set's arms sit where its ceiling's do (T4).
 fn ceiling_arm(target: &Ty, i: usize) -> usize {
     match target.strip_quals() {
+        // [option-arms] An `Option`'s runtime union is its flat optional, positioned as it reads.
+        s @ Ty::Subset { .. } if s.is_option() => i,
         Ty::Subset { arms, .. } => arms.iter().nth(i).unwrap_or(i),
         _ => i,
     }
@@ -55533,4 +55660,75 @@ fn is_tagged_optional(ty: &Ty) -> bool {
         }
         _ => false,
     }
+}
+
+/// [option-arms] A place's narrowed type read back against its declared `Option`: a walker that
+/// rebuilt it through its flat view (`Long | Double | None`) gave the same type without its
+/// names, which the declared payload gives back (`(Number.Long | Double)?`).
+fn option_part_of(narrowed: &Ty, declared: &Ty) -> Ty {
+    let Some(payload) = declared.strip_quals().option_payload() else { return narrowed.clone() };
+    if !narrowed.is_union_like() || narrowed.is_set() || narrowed.is_bare_option() {
+        return narrowed.clone();
+    }
+    let Ty::Union(view) = declared.strip_quals().union_view() else { return narrowed.clone() };
+    let arms = narrowed.arms().to_vec();
+    if arms.iter().all(|a| view.contains(a)) {
+        option_side(payload, arms)
+    } else {
+        narrowed.clone()
+    }
+}
+
+/// [option-arms] The side of an `Option<payload>` that holds the flat arms `list` (some of
+/// `payload`'s arms, and perhaps `None`): `Never` for none, `None` for `None` alone, the
+/// payload part for value arms alone (the `Some` unwrapped), and an `Option` of it for both.
+fn option_side(payload: &Ty, list: Vec<Ty>) -> Ty {
+    let none = list.iter().any(Ty::is_none_ty);
+    let values: Vec<Ty> = list.into_iter().filter(|a| !a.is_none_ty()).collect();
+    let value = if values.is_empty() { Ty::Never } else { option_payload_part(payload, values) };
+    match (value, none) {
+        (Ty::Never, false) => Ty::Never,
+        (Ty::Never, true) => Ty::none(),
+        (v, false) => v,
+        (v, true) => Ty::optional(v),
+    }
+}
+
+/// [option-arms] The part of `payload` (an `Option`'s payload) that holds the flat arms
+/// `values` (arms of the flat optional): `payload` itself when they are all of its arms, the
+/// subset of its ceiling holding exactly `values` when it is a named union, and their legacy
+/// union otherwise.
+fn option_payload_part(payload: &Ty, values: Vec<Ty>) -> Ty {
+    let own: Vec<Ty> = match payload.union_view() {
+        Ty::Union(xs) => xs.clone(),
+        one => vec![one.clone()],
+    };
+    if own.len() == values.len() && own.iter().all(|a| values.contains(a)) {
+        return payload.clone();
+    }
+    if let Ty::Subset { ceiling, arms, .. } = payload {
+        let held: Vec<usize> = arms.iter().filter(|&i| values.contains(&ceiling.arm_ty(i))).collect();
+        if !held.is_empty() && held.len() == values.len() {
+            return Ty::subset(ceiling.clone(), crate::types::ArmSet::of(held));
+        }
+    }
+    Ty::union_of(values)
+}
+
+/// [option-arms] What [`Checker::find_tag`] answers for std's `Option.Some`, which no tagged
+/// type carries: `Some x` is `x`.
+const OPTION_SOME: &str = "Option.Some";
+
+/// [option-arms] `is Some` on an `Option` tests its value arms, and `is Some P` tests `P` on its
+/// payload: the flat optional the value is at run time has no `Some` to test.
+fn option_some_test(pat: CheckPat, subj: &Ty) -> CheckPat {
+    if !subj.is_option() || pat.tags.first().map(String::as_str) != Some(known::SOME_TAG) {
+        return pat;
+    }
+    let tags = pat.tags[1..].to_vec();
+    if tags.is_empty() && pat.base.is_none() && pat.quals.is_empty() {
+        let values: Vec<Ty> = subj.union_view().value_arms().into_iter().cloned().collect();
+        return CheckPat { tags, exact: Some(values), ..pat };
+    }
+    CheckPat { tags, ..pat }
 }

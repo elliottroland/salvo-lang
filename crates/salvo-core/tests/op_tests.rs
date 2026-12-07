@@ -138,18 +138,18 @@ fn an_adopted_literal_records_its_type() {
 /// narrowing; a link applied to one kept arm says nothing more.
 #[test]
 fn a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to() {
-    let src = "struct A { x: Int }\nstruct B { x: Int }\nstruct C { y: Int }\n\nfn one(a: A) [] -> Int {\n    return a.x\n}\n\n\
+    let src = "struct A { x: Int }\nstruct B { x: Int }\nstruct C { y: Int }\ntype AOrB = A | B\ntype AOrC = A | C\n\nfn one(a: A) [] -> Int {\n    return a.x\n}\n\n\
                fn label(n: Int) [] -> Str {\n    return \"n\"\n}\n\n\
                fn probe(ab: A | B | None, ac: A | C | None, a: A?) [] -> None {\n    let _w = ab?.y\n    let _x = ab?.label()\n    let _y = ab?.one()\n    let _v = ac?.x\n    let _z = a?.missing\n}\n";
     let out = salvo_testkit::front::check_main(src);
     let messages = out.error_messages();
-    let note = "`?.` applies its link to every arm it keeps, here `A | B`, all of `A | B | None` but its last arm, as one value, and no function takes `A | B`";
+    let note = "`?.` applies its link to every arm it keeps, here `AOrB`, all of `AOrB?` but its last arm, as one value, and no function takes `AOrB`";
     let narrow = "narrow first (`is` / `when`), or write a function that takes the remaining union whole";
     assert_eq!(messages.len(), 5, "{messages:#?}");
-    assert!(messages[0].starts_with("`A | B` has no field `y`") && messages[0].contains(note) && messages[0].ends_with(narrow), "{messages:#?}");
-    assert!(messages[1].starts_with("no matching overload for `label(A | B)`") && messages[1].contains(note), "{messages:#?}");
-    assert!(messages[2].starts_with("no matching overload for `one(A | B)`") && messages[2].ends_with(narrow), "{messages:#?}");
-    assert!(messages[3].starts_with("`A | C` has no field `x`") && messages[3].ends_with(narrow), "{messages:#?}");
+    assert!(messages[0].starts_with("`AOrB` has no field `y`") && messages[0].contains(note) && messages[0].ends_with(narrow), "{messages:#?}");
+    assert!(messages[1].starts_with("no matching overload for `label(AOrB)`") && messages[1].contains(note), "{messages:#?}");
+    assert!(messages[2].starts_with("no matching overload for `one(AOrB)`") && messages[2].ends_with(narrow), "{messages:#?}");
+    assert!(messages[3].starts_with("`AOrC` has no field `x`") && messages[3].ends_with(narrow), "{messages:#?}");
     assert!(!messages[4].contains("`?.` applies") && !messages[4].contains("narrow first"), "{messages:#?}");
     let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
     assert_eq!(ids[..4], ["struct-field-resolve:not-a-struct", "call-resolve:no-overload", "call-resolve:no-overload", "struct-field-resolve:not-a-struct"], "{ids:?}");
@@ -160,8 +160,8 @@ fn a_safe_nav_over_several_kept_arms_says_what_it_applied_the_link_to() {
 
 /// [union-refusal] [op-safe-nav] [expr-safe-pipe] [type-widen] An operator,
 /// a field read and a `?>` link on a union nothing takes whole keep their
-/// refusal's id and ask for narrowing; a link names neither `over` nor `::`,
-/// also when the function takes a larger union than the kept arms.
+/// refusal's id and ask for narrowing; a link names neither `over` nor `::`.
+/// [option-arms] A function over the kept arms' whole union takes them, a subset of it.
 #[test]
 fn a_union_operand_nothing_takes_whole_asks_for_narrowing() {
     let src = "struct A { x: Int }\nstruct B { x: Int }\nstruct C { x: Int }\n\nfn f(a: A) [] -> Int {\n    return a.x\n}\n\nfn f(b: B) [] -> Int {\n    return b.x\n}\n\n\
@@ -171,7 +171,7 @@ type AnyABC = A | B | C
 ";
     let out = salvo_testkit::front::check_main(src);
     let messages = out.error_messages();
-    assert_eq!(messages.len(), 4, "{messages:#?}");
+    assert_eq!(messages.len(), 3, "{messages:#?}");
     assert!(messages[0].ends_with("narrow the union first (`is` / `when`)") && messages[0].contains("no `plus` for `+`"), "{messages:#?}");
     assert!(messages[1].ends_with("narrow the union first (`is` / `when`)") && messages[1].starts_with("`AnyABC.A | B` has no field `x`"), "{messages:#?}");
     for m in &messages[2..] {
@@ -179,5 +179,5 @@ type AnyABC = A | B | C
         assert!(!m.contains("`over") && !m.contains("`::`") && !m.contains("with `::`"), "a link never names over or `::`: {m}");
     }
     let ids: Vec<&str> = out.diagnostics().filter(|d| d.is_error()).filter_map(|d| d.id).collect();
-    assert_eq!(ids, ["call-resolve:no-overload", "struct-field-resolve:not-a-struct", "call-resolve:no-overload", "type-widen:explicit"], "{ids:?}");
+    assert_eq!(ids, ["call-resolve:no-overload", "struct-field-resolve:not-a-struct", "call-resolve:no-overload"], "{ids:?}");
 }

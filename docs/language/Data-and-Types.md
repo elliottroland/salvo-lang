@@ -643,24 +643,33 @@ holding `List<Dir>`).
 
 ## Optional values: `T?`
 
-Salvo has no null value. It emulates one with a union that has `None` as an
-arm, and since a union of a single type `T` with `None` is so common, `T?` is
-shorthand for `T | None`:
+Salvo has no null value. A value that may be missing is an
+[Option](../../lib/std/core/option.sv#type-option), the union `Some T | ?None`
+std declares, and `T?` is how it is written: `Str?` is `Option<Str>`, a `Str`
+or `None`. A value of the payload lifts into `Some` by itself, so `Some` is
+written only where lifting cannot decide:
 
 ```salvo
 let person: Person = Person {name: "Roland", age: 36}
 
-// Type of `surname` is `Str | None`
+// Type of `surname` is `Option<Str>`, written `Str?`
 let surname: Str? = person.surname
+let shown: Str? = "Roland"      // `Some "Roland"`
 ```
+
+Any union with `None` among its arms is an `Option` of the rest: `A | B | None`
+is `(A | B)?`, and the set `A | B` names its union as any written set does.
+A join with `None` is an `Option` too (`if c { 1 } else { None }` is an `Int?`),
+and a join with an optional reuses it: `if c { a } else { None }` with `a: Int?`
+is `Int?`, not `Int??`.
 
 Such a value is called _nullable_, because the syntax resembles nullability in
 Kotlin, and it is checked the same way as in Kotlin:
 
 ```salvo
-// Because `Str?` is just `Str | None` we can use normal union type checking.
-// The check narrows the field itself: inside the block, `person.surname`
-// reads as `Str`.
+// `Str?` is a union, so the normal union checks apply, and a check of the
+// value reaches through `Some`: inside the block, `person.surname` reads as
+// `Str`.
 if (person.surname is Str) {
     println("Surname is ${person.surname}") // String interpolation like in Kotlin
 }
@@ -836,9 +845,11 @@ fn twice(text: Str) -> Ok Int | Err Str {
 something that expects an error. That is the one place the placeholder is
 needed, and it reads only inside a pick's right-hand side.
 
-A union inside a union flattens, so a named union in an optional keeps all of
-its arms: with `type Json = Json.Num | Json.Text | Json.Null`, a `Json?` is
-`Json.Num | Json.Text | Json.Null | None`, and `j ?: Json.Null {}` is a `Json`.
+An optional of a named union is an `Option` of that union: with `type Json =
+Json.Num | Json.Text | Json.Null`, a `Json?` is `Option<Json>`, its `None` is
+not `Json.Null`, and `j ?: Json.Null {}` is a `Json`. A check of an arm reaches
+through `Some`: `x is Int` on a `Number?` leaves `x` a `Number.Int`, and
+`x !is None` leaves it a `Number`.
 
 A pick is a `when` underneath: `s ?: rhs` means "when `s` is any arm but its
 last, `s`; otherwise `rhs`, with `_` as `s`". Everything a `when` does follows:
@@ -938,6 +949,9 @@ fn both(ab: A | B | None) -> Int | Str | None {
     }
     return short ?: long
 }
+
+type AOrB = A | B
+type IntOrStr = Int | Str
 ```
 
 The results join with `None`, and the last arm passes through. A chain

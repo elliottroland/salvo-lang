@@ -1,6 +1,7 @@
 // [union-nominal] A named union is one arm of another: a value of it enters
 // that arm whole, a `when` names the arm, `is` reaches into it for a tag no
-// other arm has, and a flat optional of it nests again when read back.
+// other arm has, and an optional of it is an `Option` of it, one arm of
+// which is the named union.
 
 //--- a_named_union_is_one_arm_at_run_time
 struct Timeout { after: Int }
@@ -52,16 +53,22 @@ fn main() [use] -> None {
 //= reached x
 //= other
 
-//--- an_optional_of_it_is_flat_and_nests_again
+//--- an_optional_of_it_is_an_option_of_it
 struct Num { value: Int }
 struct Txt { value: Str }
 type Json = Num | Txt
 type Key = Json | Str
 
-fn flat(x: Json | Str | None) -> Str {
-    return when x {
+fn json(j: Json) -> Str {
+    return when j {
         is Num { "num" }
         is Txt { "txt" }
+    }
+}
+
+fn flat(x: Json | Str | None) -> Str {
+    return when x {
+        is Json { json(x) }
         is Str { "str" }
         is None { "none" }
     }
@@ -171,14 +178,20 @@ fn main() [use] -> None {
 //= str
 //= plain
 
-//--- a_tagged_named_arm_spreads_into_a_flat_optional
+//--- a_tagged_named_arm_is_one_arm_of_an_optional
 type AB = A Int | B Int
 type Wrap = AB | Str
 
+fn ab(v: AB) -> Str {
+    return when v {
+        is A { "a ${v}" }
+        is B { "b ${v}" }
+    }
+}
+
 fn flat(o: Wrap?) -> Str {
     return when o {
-        is A { "a ${o}" }
-        is B { "b ${o}" }
+        is AB { ab(o) }
         is Str { "s ${o}" }
         is None { "none" }
     }

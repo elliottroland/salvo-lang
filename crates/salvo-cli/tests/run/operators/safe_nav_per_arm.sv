@@ -18,21 +18,21 @@ type Json = Json.Num | Json.Text | Json.Null
 struct A { x: Int }
 struct B { x: Str }
 
-fn f(v: A | B) [] -> Int | Str {
+fn f(v: A | B) [] -> IntOrStr {
     return when v {
         is A { v.x * 10 }
         is B { "b:${v.x}" }
     }
 }
 
-fn x_of(v: A | B) [] -> Int | Str {
+fn x_of(v: A | B) [] -> IntOrStr {
     return when v {
         is A { v.x }
         is B { v.x.copy() }
     }
 }
 
-fn g(v: Int | Str) [] -> Int | Bool {
+fn g(v: IntOrStr) [] -> IntOrBool {
     return when v {
         is Int { v + 1 }
         is Str { v.size() > 3 }
@@ -78,14 +78,14 @@ fn json(n: Int) [] -> Json? {
 }
 
 // A link inside another's arguments.
-fn h(v: A | B, w: Int | Str | None) [] -> Str {
+fn h(v: A | B, w: IntOrStr?) [] -> Str {
     return when v {
         is A { "h(A ${v.x}, ${shown(w ::)})" }
         is B { "h(B ${v.x}, ${shown(w ::)})" }
     }
 }
 
-fn shown(v: Int | Str | Bool | None) [] -> Str {
+fn shown(v: AnyIntStrBool?) [] -> Str {
     return when v {
         is Int { "int ${v}" }
         is Str { "str ${v}" }
@@ -109,6 +109,8 @@ fn main() [use] {
 type AOrB = A | B
 type IntOrStr = Int | Str
 type IntOrBool = Int | Bool
+
+type AnyIntStrBool = Int | Str | Bool
 //= stdout
 //= none none none
 //= nothing

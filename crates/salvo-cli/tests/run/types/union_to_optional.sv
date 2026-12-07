@@ -136,6 +136,8 @@ fn main() [use] {
     println(three("t"))
     println(three(None))
 }
+
+type AnyAStrInt = A | Str | Int
 //= stdout
 //= w
 //= none
@@ -196,6 +198,8 @@ fn main() [use] {
     println(f(result(None)))
     println(f(result(5)))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= fv
 //= none
@@ -233,6 +237,8 @@ fn main() [use] {
     println(field(None))
     println(field(Num { n: 1 }))
 }
+
+type BoxOrNum = Box | Num
 //= stdout
 //= b
 //= none

@@ -68,10 +68,9 @@ fn whole_links(u: A | B | None) [] -> None {
     type?(_b)
 }
 
-// A function over a larger union than the kept arms is not the kept union
-// whole, and a link cannot write `::`: it is refused like any other.
+// [option-arms] The kept arms of `A | B | None` are `AnyABC.A | B`, a subset of the
+// union `wider` takes, which widens into it implicitly as any subset does.
 fn wider_link(u: A | B | None) [] -> None {
-    //~ error[type-widen:explicit]
     let _a = u?.wider()
 }
 

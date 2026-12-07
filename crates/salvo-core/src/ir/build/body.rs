@@ -314,6 +314,15 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     pub(crate) fn ty_of(&mut self, span: Span) -> Ty {
+        // [option] A nested optional erases to one level of `None` on both backends.
+        if let Some(nested) = self.ctx.checked.ty_of(self.file_idx, span).and_then(Ty::nested_option) {
+            let what = format!("a value of the nested optional `{nested}`");
+            let msg = messages::option_nested_not_yet(&what);
+            let line = format!("{}: {}", span.start, messages::rendered(&msg));
+            if !self.errors.contains(&line) {
+                self.errors.push(line);
+            }
+        }
         match self.ctx.ty_of(self.file_idx, span) {
             Some(t) => self.local_links(t),
             None => Ty::Unknown,

@@ -1515,6 +1515,22 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
+    /// [option] A call that instantiates a `T?` of its callee's signature at an optional
+    /// `T`: the callee's `T?` is a nested optional there, which a backend's one level of
+    /// `None` would flatten.
+    fn refuse_nested_instance(&mut self, decl: &ast::FnDecl, key: crate::check::Key, span: Span) {
+        let Some(CalleeKind::Fn { type_args, .. }) = self.ctx.checked.call(key).map(|c| &c.callee) else { return };
+        let mut optional_over: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for t in decl.params.iter().map(|p| &p.ty).chain(decl.return_type.iter()) {
+            crate::nu_list::nullable_vars(t, &mut optional_over);
+        }
+        let hit = decl.generics.iter().zip(type_args).find(|(g, t)| optional_over.contains(&g.name) && t.strip_quals().has_none_arm());
+        if let Some((g, t)) = hit {
+            let what = format!("calling `{}` with `{}` = `{t}`, which makes its `{}?` a nested optional,", decl.name.name, g.name, g.name);
+            self.error(span, messages::option_nested_not_yet(&what));
+        }
+    }
+
     /// [call-type-args] A call's type arguments as the IR carries them:
     /// erased, their links naming the body's locals by their IR names.
     pub(crate) fn call_type_args(&self, tys: &[Ty]) -> Vec<Ty> {
@@ -1954,6 +1970,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
         if let Some(CalleeKind::Fn { decl: k, .. }) = callee {
             let decl = self.ctx.fn_by_key(k);
+            if let Some(d) = decl {
+                self.refuse_nested_instance(d, key, span);
+            }
             // Effects as values: the instances a callee declaring effects takes.
             let mut lowered: Vec<Expr> = match leading {
                 Some(effs) => self.leading_instances(&effs, span),

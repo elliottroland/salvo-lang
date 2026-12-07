@@ -100,6 +100,7 @@ fn main() [use] -> None {
 }
 
 type StrOrBool = Str | Bool
+type BadOrInt = Bad (Str | Bool) | Int
 //= stdout
 //= bad
 //= none

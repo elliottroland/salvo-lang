@@ -18,3 +18,4 @@ crates/salvo-backend-rust/src/ir_emit/slots.rs :: * :: an emitter reads IR types
 crates/salvo-core/src/ir/build/refs.rs :: set_container :: rewrites the arms of a legacy union in place, after a set is replaced by its view
 crates/salvo-core/src/ir/build/refs.rs :: fix_fn_types :: rewrites the arms of a legacy union in place, after a set is replaced by its view
 crates/salvo-core/src/check.rs :: join_in_ceiling :: the join of plain values is the structural union it is built as, which it gives a ceiling; a subset is no join of values
+crates/salvo-core/src/types.rs :: union_of_in :: builds the union: a legacy union among its arms is read for its `None` arm, which makes it an `Option`

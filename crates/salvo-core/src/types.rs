@@ -473,6 +473,11 @@ pub enum Ty {
 
 impl PartialEq for Ty {
     fn eq(&self, other: &Ty) -> bool {
+        // [option-arms] An `Option` is the flat optional it reads as, to equality and hashing:
+        // a walker that rebuilds a type through its view (`T | None`) gives back the same type.
+        if self.is_bare_option() || other.is_bare_option() {
+            return self.union_view() == other.union_view();
+        }
         match (self, other) {
             (Ty::Named { name: na, args: aa, .. }, Ty::Named { name: nb, args: ab, .. }) => na == nb && aa == ab,
             (Ty::Link(a), Ty::Link(b)) | (Ty::Union(a), Ty::Union(b)) | (Ty::Tuple(a), Ty::Tuple(b)) => a == b,
@@ -541,6 +546,10 @@ impl std::hash::Hash for Ty {
         // [proj-type-var] A rooted variable hashes as its variable.
         if let Ty::RootedVar { name, .. } = self {
             return Ty::Var(name.clone()).hash(state);
+        }
+        // [option-arms] As its flat optional, as equality reads it.
+        if self.is_bare_option() {
+            return self.union_view().hash(state);
         }
         std::mem::discriminant(self).hash(state);
         match self {
@@ -1088,6 +1097,39 @@ impl Ty {
     }
 
     fn union_of_in(arms: Vec<Ty>, keep_named: bool) -> Ty {
+        // [option-arms] [union-join] A union with `None` among its arms is `Option` of the rest:
+        // an `Option` arm gives its payload and its `None`, so `Int?` and `None` are `Int?`
+        // (never `Int??`) and `Double?` and `Int?` are `(Double | Int)?`.
+        let optional = |a: &Ty| matches!(a, Ty::Subset { .. }) && a.is_option();
+        if arms.iter().any(|a| a.is_none_ty() || optional(a) || matches!(a, Ty::Union(xs) if xs.iter().any(Ty::is_none_ty))) {
+            let mut rest: Vec<Ty> = Vec::new();
+            for a in arms {
+                match a {
+                    a if a.is_none_ty() => {}
+                    a if optional(&a) => rest.extend(a.option_payload().cloned()),
+                    Ty::Union(xs) => rest.extend(xs.into_iter().filter(|x| !x.is_none_ty())),
+                    other => rest.push(other),
+                }
+            }
+            let payload = match rest.len() {
+                1 => rest.pop().unwrap(),
+                _ => Ty::union_of_in(rest, keep_named),
+            };
+            return match payload {
+                Ty::Never => Ty::none(),
+                p => Ty::optional(p),
+            };
+        }
+        Ty::union_of_flat(arms, keep_named)
+    }
+
+    /// [option-arms] [`Ty::union_of`] without reading `None` as `Option`'s: the flat legacy
+    /// union an `Option` reads as and erases to.
+    pub fn union_of_legacy(arms: Vec<Ty>) -> Ty {
+        Ty::union_of_flat(arms, false)
+    }
+
+    fn union_of_flat(arms: Vec<Ty>, keep_named: bool) -> Ty {
         let mut flat: Vec<Ty> = Vec::new();
         let push = |ty: Ty, flat: &mut Vec<Ty>| {
             if ty == Ty::Never {
@@ -1164,6 +1206,51 @@ impl Ty {
         Ty::Subset { ceiling, arms, view: ViewCell::default() }
     }
 
+    /// [option-arms] `Option<inner>`, the type `inner?`: the ceiling of `std.core.option.Option`
+    /// over `inner`, both arms held. It reads as `inner | None` ([`Ty::union_view`]) and erases to it.
+    pub fn optional(inner: Ty) -> Ty {
+        Ty::subset(Ceiling::new(crate::union_model::option_info(), vec![inner]), ArmSet::all(2))
+    }
+
+    /// [option-arms] Whether this is a subset of `Option` (the whole of it, or the arm `Some` or
+    /// `None` of it).
+    pub fn is_option(&self) -> bool {
+        matches!(self.strip_quals(), Ty::Subset { ceiling, .. } if ceiling.key == salvo_syntax::known::OPTION_TYPE && ceiling.info.arms.iter().all(|a| a.transparent))
+    }
+
+    /// [option-arms] Whether this is an `Option` with no claim over it.
+    pub fn is_bare_option(&self) -> bool {
+        matches!(self, Ty::Subset { .. }) && self.is_option()
+    }
+
+    /// [option-arms] The payload `T` of an `Option<T>` subset (whichever of its arms it holds).
+    pub fn option_payload(&self) -> Option<&Ty> {
+        match self.strip_quals() {
+            Ty::Subset { ceiling, .. } if self.is_option() => ceiling.args.first(),
+            _ => None,
+        }
+    }
+
+    /// [option-arms] A nested optional anywhere in this type (`Int??`, `List<Str??>`): an
+    /// `Option` whose payload may itself be `None`. Its first such `Option`, for a message.
+    pub fn nested_option(&self) -> Option<&Ty> {
+        match self {
+            Ty::Subset { ceiling, .. } if self.is_option() => {
+                if ceiling.args.first().is_some_and(Ty::has_none_arm) {
+                    return Some(self);
+                }
+                ceiling.args.iter().find_map(Ty::nested_option)
+            }
+            Ty::Subset { ceiling, .. } => ceiling.args.iter().find_map(Ty::nested_option),
+            Ty::Free { members, .. } | Ty::Union(members) | Ty::Tuple(members) => members.iter().find_map(Ty::nested_option),
+            Ty::Named { args, .. } => args.iter().find_map(Ty::nested_option),
+            Ty::Qualified { base, .. } | Ty::Array(base) => base.nested_option(),
+            Ty::Tagged { payload, .. } => payload.nested_option(),
+            Ty::Fn { params, ret, .. } => params.iter().find_map(Ty::nested_option).or_else(|| ret.nested_option()),
+            _ => None,
+        }
+    }
+
     /// [union-model] A free union of `members`: flattened, deduplicated and
     /// sorted by qualified name. One member is that member.
     pub fn free_of(members: Vec<Ty>) -> Ty {
@@ -1191,6 +1278,9 @@ impl Ty {
     /// as a union too.
     pub fn union_view(&self) -> &Ty {
         match self {
+            // [option-arms] An `Option` reads as the legacy optional it replaces, flat: `Number?`
+            // as `Int | Long | Double | None`, which is also what it erases to.
+            Ty::Subset { ceiling, arms, view } if ceiling.info.arms.iter().all(|a| a.transparent) => view.get_or_init(|| option_view(ceiling, arms)),
             Ty::Subset { ceiling, arms, view } => view.get_or_init(|| match Ty::union_of_arms(arms.iter().map(|i| ceiling.arm_ty(i)).collect()) {
                 // [union-nominal] A one-arm set holding a named union reads as that union's arms.
                 one @ Ty::Subset { .. } => one.union_view().clone(),
@@ -1251,7 +1341,8 @@ impl Ty {
                     .enumerate()
                     .map(|(i, (decl, arm))| {
                         let param = format!("{REWRITTEN_PARAM}{i}");
-                        let (tag, auto_tagged, payload) = match (decl.auto_tagged, arm) {
+                        let (tag, auto_tagged, payload) = match (decl.auto_tagged || decl.transparent, arm) {
+                            (_, arm) if decl.transparent => (decl.tag.clone(), decl.auto_tagged, arm),
                             (false, Ty::Tagged { tag, payload }) => (tag, false, *payload),
                             (auto, arm) => {
                                 debug_assert!(auto, "a walker took the tag off the arm `{}`", decl.tag);
@@ -1296,6 +1387,8 @@ impl Ty {
             // [union-unwrap] A one-arm subset is its arm's payload at run time:
             // it has no wrapper of the ceiling's union to read it out of.
             Ty::Subset { arms, .. } if arms.len() == 1 => std::borrow::Cow::Borrowed(self.union_view()),
+            // [option-arms] An `Option` erases to the flat legacy optional.
+            Ty::Subset { ceiling, .. } if ceiling.info.arms.iter().all(|a| a.transparent) => std::borrow::Cow::Owned(option_view(ceiling, &ArmSet::all(ceiling.info.arms.len()))),
             Ty::Subset { ceiling, .. } => std::borrow::Cow::Owned(Ty::union_of_arms((0..ceiling.info.arms.len()).map(|i| ceiling.arm_ty(i)).collect())),
             other => std::borrow::Cow::Borrowed(other.union_view()),
         }
@@ -1342,8 +1435,12 @@ impl Ty {
     }
 
     /// [union-model] Whether this is a named union or a subset of one, or a free union.
+    ///
+    /// [option-arms] An `Option` is not one here: it is read, converted and erased as the flat
+    /// optional (`T | None`) it replaces, and only its own readers ([`Ty::is_option`]) give it
+    /// the meaning of a named union.
     pub fn is_set(&self) -> bool {
-        matches!(self, Ty::Subset { .. } | Ty::Free { .. })
+        matches!(self, Ty::Subset { .. } | Ty::Free { .. }) && !self.is_option()
     }
 
     /// [union-model] The arms when this is a union of two or more, whatever
@@ -1402,6 +1499,10 @@ impl Ty {
 
     /// Removes `None` arms (the type of `x!`).
     pub fn without_none(&self) -> Ty {
+        // [option-arms] An `Option` without its `None` is its payload.
+        if let (Ty::Subset { .. }, Some(p)) = (self, self.option_payload()) {
+            return p.clone();
+        }
         // [union-ceiling] A set has no `None` arm.
         if self.is_set() {
             return self.clone();
@@ -1414,6 +1515,38 @@ impl Ty {
             other => other.clone(),
         }
     }
+}
+
+/// [option-arms] The flat optional an `Option` reads as: its payload's arms and `None`. A
+/// payload that may itself be `None` (a nested optional) stays one arm, so the two `None`s
+/// stay two values.
+fn option_view(ceiling: &Ceiling, arms: &ArmSet) -> Ty {
+    let held: Vec<Ty> = arms.iter().map(|i| ceiling.arm_ty(i)).collect();
+    if ceiling.args.first().is_some_and(Ty::has_none_arm) && held.len() == 2 {
+        return Ty::Union(held);
+    }
+    // The payload's own arms as it reads them: a named union held as one arm of the payload
+    // (`Json` in `Key = Json | Str`) stays one arm, as the payload's runtime union keeps it.
+    // A payload that is one arm of a named union, itself a named union (`JsonOrInt.Json`, what
+    // `u is Int` leaves of a `(Json | Int)?`), stays that one arm too: it is the arm the wider
+    // optional held, which a narrowing takes out of `Some` whole.
+    let mut flat: Vec<Ty> = Vec::new();
+    for a in held {
+        if let Ty::Subset { ceiling: c, arms: one, .. } = &a {
+            if one.len() == 1 {
+                let arm = c.arm_ty(one.iter().next().unwrap_or(0));
+                if matches!(arm.strip_quals(), Ty::Subset { .. }) && !arm.is_option() {
+                    flat.push(arm);
+                    continue;
+                }
+            }
+        }
+        match a.union_view() {
+            Ty::Union(xs) => flat.extend(xs.iter().cloned()),
+            one => flat.push(one.clone()),
+        }
+    }
+    Ty::union_of_flat(flat, true)
 }
 
 /// [proj-type] Whether a root reference is `None`: never stored, a link
@@ -2539,6 +2672,8 @@ pub fn same_but_spelling(a: &Ty, b: &Ty) -> bool {
     // [union-nominal] Two named unions are one only when they are one union: never by
     // their arms.
     match (a, b) {
+        // [option-arms] An `Option` is spelled as the flat optional it reads as.
+        (x, y) if x.is_bare_option() || y.is_bare_option() => return same_but_spelling(x.union_view(), y.union_view()),
         (Ty::Subset { ceiling: ca, arms: xa, .. }, Ty::Subset { ceiling: cb, arms: xb, .. }) => return ca.key == cb.key && xa == xb && all(&ca.args, &cb.args),
         (s @ Ty::Subset { .. }, _) | (_, s @ Ty::Subset { .. }) if !s.is_one_arm_subset() => return false,
         _ => {}
@@ -3122,6 +3257,10 @@ pub fn no_rebuild(x: &Ty, y: &Ty) -> bool {
     fn all(xs: &[Ty], ys: &[Ty]) -> bool {
         xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| no_rebuild(x, y))
     }
+    // [option-arms] An `Option` is the flat optional it erases to.
+    if x.strip_quals().is_bare_option() || y.strip_quals().is_bare_option() {
+        return no_rebuild(x.strip_quals().union_view(), y.strip_quals().union_view());
+    }
     match (x.strip_quals(), y.strip_quals()) {
         (Ty::Unknown | Ty::Never, _) | (_, Ty::Unknown | Ty::Never) => true,
         (Ty::Subset { ceiling: ca, arms: held, .. }, Ty::Subset { ceiling: cb, .. }) => ca == cb && held.len() > 1,
@@ -3419,6 +3558,10 @@ pub fn repr_agrees(a: &Ty, b: &Ty) -> bool {
     let open = |t: &Ty| matches!(t.strip_quals(), Ty::Unknown | Ty::Never | Ty::Var(_));
     if ((one_arm(a) && !b.strip_quals().is_set()) || (one_arm(b) && !a.strip_quals().is_set())) && !open(a) && !open(b) {
         return false;
+    }
+    // [option-arms] Two `Option`s are one value at run time when their payloads are.
+    if let (Some(pa), Some(pb)) = (a.option_payload(), b.option_payload()) {
+        return repr_agrees(pa, pb);
     }
     if (a.is_set() || b.is_set()) && a.is_union_like() && b.is_union_like() {
         let key = |t: &Ty| -> Vec<Ty> { t.runtime_view().value_arms().into_iter().map(|a| a.strip_quals().clone()).collect() };
@@ -3892,6 +4035,13 @@ impl fmt::Display for Ty {
         // [union-model] A named union reads as its name and arguments, a
         // proper subset as its arms with the ceiling named on the first
         // (`Number.Int | Long`), a free union as its members.
+        // [option-arms] `Option<T>` reads as `T?`, bracketed where `T` is a union, a fn type or
+        // a projection: `(Int | Long)?`, `(Str in xs)?`.
+        if let (Ty::Subset { .. }, Some(payload)) = (self, self.option_payload()) {
+            let named = matches!(payload, Ty::Subset { ceiling, arms, .. } if payload.is_option() || (arms.len() == ceiling.info.arms.len() && !ceiling.info.params.iter().any(|p| p.starts_with(REWRITTEN_PARAM))));
+            let bracket = (payload.is_union_like() && !named) || matches!(payload, Ty::Fn { .. }) || (payload.is_proj() && !LINKS_HIDDEN.with(|s| s.get()));
+            return if bracket { write!(f, "({payload})?") } else { write!(f, "{payload}?") };
+        }
         if let Ty::Subset { ceiling, arms, .. } = self {
             let name = Ty::Named { name: ceiling.key.clone(), roots: Vec::new(), args: ceiling.args.clone() };
             // A set a walker rewrote ([`Ty::rebuild_set`]) reads as its arms.
@@ -4070,7 +4220,16 @@ impl fmt::Display for Ty {
                     if value[0].is_proj() && !LINKS_HIDDEN.with(|s| s.get()) {
                         return write!(f, "({})?", value[0]);
                     }
+                    // [option-arms] A union arm (an erased named union) is bracketed too.
+                    if matches!(value[0], Ty::Union(xs) if xs.len() > 1) {
+                        return write!(f, "({})?", value[0]);
+                    }
                     return write!(f, "{}?", value[0]);
+                }
+                // [option-arms] A union with `None` is the `Option` of the rest: `(A | B)?`.
+                if value.len() > 1 && value.len() + 1 == arms.len() {
+                    let rest = Ty::Union(value.into_iter().cloned().collect());
+                    return write!(f, "({rest})?");
                 }
                 for (i, arm) in arms.iter().enumerate() {
                     if i > 0 {

@@ -135,6 +135,8 @@ fn carved_else<T>(k: Int | Str | None, a: List<T>, b: List<T>) -> Mut List<T in 
     return pick_from(k, a) over Int | Str else { filter(b, (x) -> true) }
 }
 
+type IntOrStr = Int | Str
+
 //--- a_root_names_a_kept_parameter
 // [proj-infer] A root names a parameter, and a kept one.
 //~ error[proj-infer:not-a-param]

@@ -410,6 +410,9 @@ works on both, which is what `run/tags/payload.sv` uses.
   and four `run/functions/over.sv` cases (`an_implicit_lambda_carves_its_arguments`, `a_keyed_set_and_an_ordering_by_parts`,
   `a_keyed_set_by_a_named_part_list`, `a_carved_function_value_reaches_each_parts_function`). Making `kept_union`/`borrowed_arms`
   lend a nested union arm by arm moved the refusal to `cannot lend …` at the call sites, so it needs the lend paths together.
+  Since N7a also `run/functions/fn_values_over_union_parameters.sv#an arm into the union parameter of an implicit fill`: `u is Int`
+  on a `(Json | Int)?` leaves `Option<JsonOrInt.Json>`, whose one value arm is the `Json` union (`Union2<Num, Txt>?`), and lending
+  it to `opt<T>(x: T?)` as `(Num in _ | Txt in _)?` is `rs-opt-borrow:cannot-lend` (loud; Kotlin runs it).
   **N5b added one** with the same cause, where a tagged generic union replaced a bare-variable set (`pair<AB, C>` at `Either<AB, C>`):
   `rs-opt-borrow:cannot-lend` in `run/types/lent_generics.sv#pair_binds_a_union_from_a_lent_wider_union`. The `[generic-union-span]`
   emit cases that showed a flat `A | B | C` lent into `Union2<Union2<&A, &B>, &C>` were deleted with the bare variable arms
@@ -516,15 +519,26 @@ declared tags).
   subset against a lifted optional, and the file stays as it is until N8c's derived `eq` exists. The `...T` span answering a flat `T | C`
   is retired (N6c); its tests are deleted.
 
-### 0cn — Open defect: a generic bound through an optional proper subset takes the flattened union (found 2026-12-06, owner N7a)
+### 0cw — Open gap: an `Option` is compared by its flat view, not nominally (found 2026-12, N7a review)
+
+`Ty`'s equality and hashing read a bare `Option` as its flat optional (`types.rs`, `impl PartialEq for Ty`), so with `type P1 = Int | Str`
+and `type P2 = Int | Str`, a `P1?` passes where a `P2?` is wanted at a call (`take2o(o)`), while a `P1` for a `P2` is
+`call-resolve:no-overload` (NAMED_UNIONS.md 4.9: unions with the same arms are different types). Not a wrong program: both erase to one
+flat optional. The fix compares two `Option`s by their payloads in `is_subtype` (and equality, keeping hashing consistent); owner N7b.
+
+### 0cn — Open defect: an optional of a proper subset erases to the flat union (found 2026-12-06; not closed by N7a)
 
 With a written `Int | Long` now a subset of its declared union, `copy(xs.get(i)) ?: d` over `xs: List<Int | Long>` binds `T` to the flattened
 `Int | Long | None` while the value is the ceiling's `Option<Union4>`; rustc and kotlinc both refuse the generated code. Loud. Repro (run both
 backends; the last `println` fails): `let s: List<Int | Long> = List<Int | Long>(1, 2L)`, `let w = s.get(0)`, `println(show2(copy(w) ?: 9))` with
 `fn show2(n: Int | Long) -> Str` a `when` over the two arms (the full program is in `notes/NU-N4a2.md`). N6c (generics bind subsets) did not
 close it, and the cause is the optional, not the binding: `T` is bound to the subset, but `T?` is a flat legacy union (T3, until `Option` is a
-declared union), so `get`'s result is typed `Int | Long | None` while the value is the ceiling's `Option<Union4>`. It closes with N7a
-(`T?` is `Option<T>`). N6c removed `cand_seed`'s structural lowering of explicit type arguments (`spans_union`), so an explicit
+declared union), so `get`'s result is typed `Int | Long | None` while the value is the ceiling's `Option<Union4>`. **Still open after N7a**
+(re-run 2026-12, both backends still refuse): `T?` is now `Option<T>`, but an `Option` of a proper subset erases to its flat reading view
+(`Union2<Int, Long>?`) while a value of the subset is held in its ceiling's union (`Union4?`). Erasing it through the payload's runtime union
+alone is not enough: `ceiling_arm` positions a lift into an `Option` on the flat view, so lifts then build the wrong arm (`run/types/union_to_optional.sv`
+went red when tried). The fix makes `Ty::runtime_view`, `ceiling_arm` and every positional reader of an `Option` agree on the ceiling's
+positions (with `None` after them); owner to be set by the orchestrator (N7b or N13c/N14b). N6c removed `cand_seed`'s structural lowering of explicit type arguments (`spans_union`), so an explicit
 `pair<A | B, C>(u)` now names the subset.
 
 ### 0ci — Open defect: a duplicated assignment target evaluates its subscript twice (found 2026-12-05)
@@ -1336,7 +1350,9 @@ has `None`. It is for messages and generated text: two spellings of one union ty
 - **The union representation**: one layout per union type, so `List<A | B>` and `List<B | A>` are one
   type (a canonical runtime arm order; a state qualifier making a runtime arm only for same-base
   duplicates, keeping `Sorted`/`Heap` claims; untagged variable arms in generic code; the wire codecs). "We can tackle it next, after this first piece is in."
-- **Nested optionals in generic code**: `T?` at an optional `T` stays flat at the boundary, as today;
+- **Nested optionals in generic code**: since N7a the checker types `T?` at an optional `T` as `Option<Option<…>>`
+  and code generation refuses it (`option:nested-not-yet`: a value or signature holding one, a call instantiating a
+  callee's `T?`/`T | None`/`Option<T>` at an optional `T`); a generic body writing `T?` only inside it is still flat;
   inside generic code it must be two levels (a loop over `remove_last(xs) ?: break` at `T = Int?` must
   not stop at a stored `None`), which Rust does and Kotlin does not (`list.sv:326`). The boundary, the
   Kotlin encoding (depth-indexed sentinels) and the Kotlin hosts answering a `T?` are that item's design.

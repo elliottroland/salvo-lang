@@ -164,6 +164,49 @@ stamping, file writing); it lowers every `intrinsic` std declares (its
 
 ## Decision log — newest first
 
+### 2026-12-10 — `T?` is std's `Option<T>`, joins with `None`, reach-through `Some` and nested optionals refused (NAMED_UNIONS_BUILD.md package N7a; [option-arms] [option] [union-join] [union-lift])
+
+**What was built.** std declares `export type Option<T> = Some T | ?None` (`lib/std/core/option.sv`, `@compilerknown`,
+`known::OPTION_TYPE`/`SOME_TAG`), and every type with a `None` arm is an `Option` (`Ty::optional`, `is_option`, `option_payload`,
+`nested_option`; `ArmDecl.transparent`, `union_model::option_info`): `T?`, `Option<T>` and a written `X | None` lower to it, and
+`A | B | None` is `Option` of the written set `A | B`, which names its union as any written set (`Work.RunActor | RunTask | None` in
+`runtime.sv`). Over a named union it is an `Option` of it, never flat (`Number?`, `Key?` keeping `Json` one arm). `Ty::union_of` makes
+any union with `None` an `Option` of the rest, so joins give `Int?` for `Int?` and `None` and `(Number.Int | Double)?` for `Double?`
+and `Int?`. A payload lifts into `Some` implicitly, at a call too (the user's fifteenth batch); `Some x` is `x` lifted. Narrowing
+reaches through `Some` (`x is Int` on `Number?` is `Number.Int`; `is None`, `is Some`; `split_option`, `option_side`), one named level
+deep with the `Option` counted as one. An `Option` reads and erases as the flat optional it replaces, so non-nested output is unchanged
+(nullable on Kotlin, `Option` on Rust); it equals and hashes as that view, and is no set to the readers of named unions. Display is
+`T?` (`(Int | Long)?`). Nested optionals (`Int??`, a `T?` at an optional `T`) are `Option<Option<…>>` to the checker and refused at
+code generation, `option:nested-not-yet` (transitional to N13c/N14b): a value or signature holding one, a call instantiating a
+callee's `T?`, `T | None` or `Option<T>` at an optional `T` (std's `Map.get` included), a `Some` over a value that may be `None`.
+`?:`, `?.` and `?>` keep the last-arm rule until N7b.
+
+**Fell out.** `Checker::rewrap_arms` read an `Option`'s two-arm set as flat-view positions and refused `IntOrBool? ::` into `Any3?`
+(fixed: an `Option` holds every arm of its view). A payload that is one arm of a named union which is itself a named union
+(`JsonOrInt.Json`, what `u is Int` leaves of `(Json | Int)?`) stays one arm of the view, so the narrowing takes it out of `Some`
+whole (both backends had emitted an `unreachable` for it). The codemod's `declare --none-arms` switch was not registered (its first
+run ignored `--dry-run`): fixed; `verify --kind declare` against a HEAD copy refuses on a program-count change, so the edits were
+checked by re-parsing at apply time only. Run programs rewritten because N7a changes their meaning: `nested_unions.sv` (`when` over
+`Key?`/`Wrap?` lists `is Json`/`is AB`, as on a plain `Key`), `tags/payload.sv` (declared `BadOrInt`), `operators/safe_nav_per_arm.sv`
+(named sets: the codemod's `AnyIntStrBool` made a written `Int | Str` ambiguous), `comptime/comptime.sv` (`[f.type]?` at `f.type =
+Str?` was a nested optional), `types/narrow_several_arms.sv` (`MAbc?`), `unions/pins_today.sv` (d) and `check/named_unions/pins_today.sv`
+(the nested-optional pins), `test/random.test.sv` (`Node`'s `None` arm is `struct Empty {}`). The nested-optional count of N0a (2
+programs) was re-measured: those 2 and one more (the comptime defaults program); the full run refuses no run program.
+
+**Left.** ROADMAP 0cn stays open with a new diagnosis (an `Option` of a proper subset erases to its flat view while the subset's values
+are in the ceiling's union; erasing through the payload's runtime union broke `ceiling_arm`'s lift positions, reverted). 0cw: an
+`Option` compares by its flat view, so `P1?` passes for `P2?` of a same-arms union at a call (no wrong program). Rust lends an
+`Option` whose value arm is a named union as `rs-opt-borrow:cannot-lend` (0cp, `fn_values_over_union_parameters.sv`, loud). The
+wiki was regenerated (`salvo docs`); it is a separate repository and was not committed.
+
+**Tests.** Check data `named_unions/option.sv` (15 cases: `T?` spellings, `Number?`, `A | B | None`, reach-through, `is None`/`is Some`,
+`when`, joins, lifting, `Json?` against `Json.Null`, nested `Some`, `Option<Str>`, cross-ceiling conversion, `Some 3` untyped, one-level
+reach); `nested.sv`, `joins.sv`, `pins_today.sv`, `whole_ceiling.sv` and other areas updated for the `T?` display. Run data
+`named_unions/option_sugar.sv` (both backends, incl. `Outer?`). Emit refusals `emit/unions/nested_option_refused.sv` on both backends (6
+cases). `types_model_tests.rs` `an_option_is_its_flat_optional_to_equality_and_hashing`. Goldens `ir_cli`, `ir_when_union_head_with_none`
+(display and line numbers only). Warm nextest 987/988 (252 s, 4m34 wall); the red test is `run_data` with seven Rust programs, all
+ROADMAP 0cp (owner N13a1): the six known and `fn_values_over_union_parameters.sv`'s implicit fill. `bash modules/aws/check.sh` passes.
+
 ### 2026-12-09 — Generics bind the subset, the `...T` span retires, parameter holes and the arm outranks its payload (NAMED_UNIONS_BUILD.md package N6c; [union-generic] [union-convert] [union-unwrap] [fn-overload-rank])
 
 **What was built.** A generic binds the subset its arguments hold (Q8, option (b)): most of it already held (`same(n)` with `n: Int | Long`

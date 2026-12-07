@@ -1,5 +1,5 @@
 // [type-widen] [type-union] A union changes into another union only where
-// the program says so: given `None`, or narrowed, or rebuilt into another
+// the program says so: narrowed, or rebuilt into another
 // ceiling's arms, at a call's argument (a handler's construction and a send's
 // payload included) or an assignment to a local is `type-widen:explicit`, and
 // `::` converts it. A subset widened inside its own ceiling is no change and
@@ -7,7 +7,8 @@
 // only arm by arm is `type-union:no-whole`, at a call by name, through a fn
 // value and through the enclosing fn's own implicits. Lifting a value that is
 // no union, returns, annotated `let`s, fields, element writes and joins stay
-// implicit; an interpolation runs per arm.
+// implicit, and so does a lift into an `Option` [option-arms] (`A | B` into
+// `(A | B)?` is its `Some`); an interpolation runs per arm.
 
 //--- widening_at_a_call
 struct A { n: Int }
@@ -27,7 +28,7 @@ fn spread(v: B) [] -> Int { return 8 }
 fn calls(u: A | B, o: Ok A | Ok B | Err Str) [] -> Int {
     // Inside the one ceiling, `A | B` is `A | B | C` already: no `::`, which is a legal no-op.
     let _w = wide(u)
-    //~ error[type-widen:explicit]
+    // Into its `Option` it is lifted into `Some`: no `::`.
     let _n = maybe(u)
     //~ error[type-widen:explicit]
     let _g = grouped(o)

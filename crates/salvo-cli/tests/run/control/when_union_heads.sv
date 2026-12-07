@@ -21,6 +21,8 @@ fn main() [use] {
     println(kind(None))
     println(kind(3))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= sn
 //= sn
@@ -40,6 +42,8 @@ fn main() [use] {
     println(kind(None))
     println(kind(3))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= sn
 //= sn
@@ -59,6 +63,8 @@ fn main() [use] {
     println(kind(None))
     println(kind(3))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= s
 //= in
@@ -83,6 +89,8 @@ fn main() [use] {
     println(kind(3))
     println(kind(A { n: 1 }))
 }
+
+type AnyAStrInt = A | Str | Int
 //= stdout
 //= sni
 //= sni
@@ -132,6 +140,8 @@ fn main() [use] {
     println(to_str(listed(None)))
     println(to_str(listed(3)))
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= sn
 //= sn

@@ -389,6 +389,8 @@ fn main() [use] {
     let b: Int? = 7
     println("chain ${a ?: b ?: 0}")
 }
+
+type StrOrInt = Str | Int
 //= stdout
 //= shout Addy!
 //= shout none

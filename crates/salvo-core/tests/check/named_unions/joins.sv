@@ -82,11 +82,44 @@ fn make(c: Bool) -> IntOrLongOrStr {
     return if c { 1 } else { 1L }
 }
 
-//--- joins_with_a_type_written_as_a_set_with_none_stay_structural
+//--- a_set_with_none_is_the_option_of_its_union
+// [option-arms] `Int | Str | None` is `IntOrStr?`: the set without its `None` has the
+// ceiling, and a join with `None` is `Option` of the join of the rest.
+type IntOrStr = Int | Str
+
 fn pick(c: Bool, n: Int?) -> Int {
     let _a: Int | Str | None = if c { 1 } else { "one" }
+    //~ type[IntOrStr?]
+    type?(_a)
     let _b: Int | Str | None = if c { 1 } else { None }
+    let _c = if c { 1 } else { None }
+    //~ type[Int?]
+    type?(_c)
     return n ?: 0
+}
+
+//--- a_join_with_none_joins_the_rest_in_its_ceiling
+// [option-arms] `1`, `1L` and `None` join to `(Number.Int | Long)?`; a join with an
+// `Option` reuses it, and two optionals join their payloads.
+fn pick(c: Bool, d: Bool, n: Int?, x: Double?) -> Int {
+    let _a = if c { 1 } else { if d { 1L } else { None } }
+    //~ type[(Number.Int | Long)?]
+    type?(_a)
+    let _b = if c { n } else { None }
+    //~ type[Int?]
+    type?(_b)
+    let _e = if c { x } else { n }
+    //~ type[(Number.Int | Double)?]
+    type?(_e)
+    return n ?: 0
+}
+
+//--- a_set_with_none_names_its_union
+// [option-arms] Without its `None` a set must name a declared union, as any written set does.
+fn pick(c: Bool) -> Int {
+    //~ error[union-set:none]
+    let _a: Int | Str | None = None
+    return 0
 }
 
 //--- a_join_with_an_expected_union_lifts_each_branch

@@ -399,7 +399,7 @@ fn analyze<'p>(
             .arms
             .iter()
             .zip(&built.payloads)
-            .map(|(a, payload)| ArmDecl { tag: a.tag.clone(), payload: payload.clone(), marked: a.marked, auto_tagged: a.auto_tagged, home: module.to_string() })
+            .map(|(a, payload)| ArmDecl { tag: a.tag.clone(), payload: payload.clone(), marked: a.marked, auto_tagged: a.auto_tagged, home: module.to_string(), transparent: false })
             .collect(),
     };
     Some(Declared { decl: t, key, module: module.clone(), file, info: Arc::new(info), arms: built.arms, new_style: built.new_style, recursive, problems })

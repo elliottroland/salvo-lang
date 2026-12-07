@@ -66,3 +66,5 @@ fn refused(ab: A | B | None, named: AB?, ac: A | C | None) [] -> None {
     //~ error[call-resolve:no-overload]
     let _i = ab?.add("one")
 }
+
+type AOrC = A | C

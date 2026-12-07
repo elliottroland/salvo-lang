@@ -747,22 +747,35 @@ pub fn instantiation<'a>(cx: &Cx, span: Span, callee: &str, decl: &FnDecl, bound
     }
 }
 
-fn nullable_vars(ty: &Type, out: &mut HashSet<String>) {
+/// The type variables a written type puts `?` over: `T?`, `Option<T>` and `T | None`.
+pub fn nullable_vars(ty: &Type, out: &mut HashSet<String>) {
+    fn bare_name(t: &Type) -> Option<&str> {
+        let mut bare = t;
+        while let Type::QualifiedGroup { base, .. } = bare {
+            bare = base;
+        }
+        match bare {
+            Type::Named { base, .. } if base.args.is_empty() => Some(base.name.name.as_str()),
+            _ => None,
+        }
+    }
     match ty {
         Type::Nullable { inner, .. } => {
-            let mut bare = &**inner;
-            while let Type::QualifiedGroup { base, .. } = bare {
-                bare = base;
-            }
-            if let Type::Named { base, .. } = bare {
-                if base.args.is_empty() {
-                    out.insert(base.name.name.clone());
-                }
-            }
+            out.extend(bare_name(inner).map(str::to_string));
             nullable_vars(inner, out);
         }
-        Type::Union { arms, .. } => arms.iter().for_each(|a| nullable_vars(a, out)),
-        Type::Named { base, .. } => base.args.iter().for_each(|a| nullable_vars(a, out)),
+        Type::Union { arms, .. } => {
+            if arms.iter().any(|a| bare_name(a) == Some("None")) {
+                out.extend(arms.iter().filter_map(bare_name).filter(|n| *n != "None").map(str::to_string));
+            }
+            arms.iter().for_each(|a| nullable_vars(a, out))
+        }
+        Type::Named { base, .. } => {
+            if base.name.name == salvo_syntax::known::OPTION_TYPE && base.args.len() == 1 {
+                out.extend(bare_name(&base.args[0]).map(str::to_string));
+            }
+            base.args.iter().for_each(|a| nullable_vars(a, out))
+        }
         Type::QualifiedGroup { base, .. } => nullable_vars(base, out),
         Type::Array { elem, .. } | Type::Spread { inner: elem, .. } | Type::Marked { inner: elem, .. } => nullable_vars(elem, out),
         Type::Tuple { elems, .. } => elems.iter().for_each(|e| nullable_vars(e, out)),

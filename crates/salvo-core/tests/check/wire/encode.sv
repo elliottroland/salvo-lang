@@ -61,3 +61,5 @@ fn keyed() -> None {
     //~ error[net-noremote:no-wire-form]
     let _b = decode<Set<Int>>(encode(1))
 }
+
+type TagOrInt = Tag | Int

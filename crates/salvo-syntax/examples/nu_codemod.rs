@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! nu_codemod scan    [--root D] [--areas a,b] [--kind overlap|thrown-shape|claim-use] [--json F] [--sites F]
-//! nu_codemod declare [--root D] [--areas a,b] [--dry-run] [--named-arms] [--mut-arms] [--out D2] [--report F] [--analyze SALVO [--scratch D3]]
+//! nu_codemod declare [--root D] [--areas a,b] [--dry-run] [--named-arms] [--mut-arms] [--none-arms] [--out D2] [--report F] [--analyze SALVO [--scratch D3]]
 //! nu_codemod overlap-review [--root D] [--areas a,b] [--report F]
 //! nu_codemod rewrite <result|iter|throw|literal|tags> [--root D] [--areas a,b] [--dry-run] [--out D2] [--report F]
 //! nu_codemod verify  --kind <declare|result|iter|throw|literal|tags> --before D --after D2 [--areas a,b]
@@ -1773,6 +1773,9 @@ struct DeclOpts {
     /// `Mut` and nothing else is declared without the `Mut` (it is a `Mut` on that union), any
     /// other with its arms as written.
     allow_mut: bool,
+    /// Sets with a `None` arm, and only those (`declare --none-arms`, N7a): the set without its
+    /// `None` is declared, as `A | B | None` is `(A | B)?`.
+    allow_none: bool,
 }
 
 /// Why a written set is not declared by `declare`, with the detail.
@@ -1948,9 +1951,19 @@ fn plan_declare(p: &Program, states: &[FileState], cx: &ProgCtx, opts: DeclOpts)
         }
         let _ = f;
         let FileState::Ok(module) = s else { continue };
-        for u in collect_sites(module, cx).unions {
+        for mut u in collect_sites(module, cx).unions {
+            let without_none = opts.allow_none && u.arms.iter().any(|a| a.none) && u.arms.iter().filter(|a| !a.none).count() >= 2;
+            if opts.allow_none {
+                u.arms.retain(|a| !a.none);
+            }
             let keys: BTreeSet<String> = u.arms.iter().map(|a| a.key.clone()).collect();
-            let reason = if u.in_ns { Some(("in-namespace", String::new())) } else { skip_reason(&u.arms, cx, opts) };
+            let reason = if u.in_ns {
+                Some(("in-namespace", String::new()))
+            } else if opts.allow_none && !without_none {
+                Some(("held", String::new()))
+            } else {
+                skip_reason(&u.arms, cx, opts)
+            };
             match reason {
                 Some((kind, detail)) => {
                     if let Some(&i) = skip_by_keys.get(&keys) {
@@ -2847,6 +2860,7 @@ struct Opts {
     report: Option<PathBuf>,
     named_arms: bool,
     mut_arms: bool,
+    none_arms: bool,
 }
 
 /// What a rewrite assumes of the world it runs in.
@@ -2922,7 +2936,7 @@ fn run_cmd(cmd: Cmd, opts: &Opts, uni: &Universe) -> Res<(String, Vec<String>)> 
     let mut report;
     match cmd {
         Cmd::Declare => {
-            let t = collect_declare(&programs, &containers, uni, DeclOpts { allow_named: opts.named_arms, allow_mut: opts.mut_arms, ..DeclOpts::default() }, &mut edits)?;
+            let t = collect_declare(&programs, &containers, uni, DeclOpts { allow_named: opts.named_arms, allow_mut: opts.mut_arms, allow_none: opts.none_arms, ..DeclOpts::default() }, &mut edits)?;
             report = declare_report(&t, &opts.areas);
         }
         Cmd::Rewrite(kind) => {
@@ -2974,6 +2988,11 @@ fn written_arm_lists(m: &Module) -> HashSet<Vec<String>> {
         fn visit_type(&mut self, ty: &mut Type) {
             if let Type::Union { arms, .. } = ty {
                 self.0.insert(arms.iter().map(type_text).collect());
+                // A set with `None` is the `Option` of the set without it (N7a).
+                let none = |a: &Type| matches!(a, Type::Named { qualifiers, base } if qualifiers.is_empty() && base.name.name == "None" && base.args.is_empty());
+                if arms.iter().any(none) {
+                    self.0.insert(arms.iter().filter(|a| !none(a)).map(type_text).collect());
+                }
                 // A set of `Mut` arms is a `Mut` on the set of the arms without it (N5c1).
                 let bare: Option<Vec<String>> = arms
                     .iter()
@@ -3207,7 +3226,7 @@ fn parse_args(raw: &[String]) -> Args {
     let mut i = 0;
     while i < raw.len() {
         if let Some(name) = raw[i].strip_prefix("--") {
-            if name == "dry-run" || name == "named-arms" || name == "mut-arms" {
+            if name == "dry-run" || name == "named-arms" || name == "mut-arms" || name == "none-arms" {
                 a.switches.insert(name.to_string());
             } else if let Some(v) = raw.get(i + 1) {
                 a.flags.insert(name.to_string(), v.clone());
@@ -3234,6 +3253,7 @@ fn opts_of(a: &Args, default_areas: &[Area]) -> Res<Opts> {
         report: a.flags.get("report").map(PathBuf::from),
         named_arms: a.switches.contains("named-arms"),
         mut_arms: a.switches.contains("mut-arms"),
+        none_arms: a.switches.contains("none-arms"),
     })
 }
 

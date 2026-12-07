@@ -350,7 +350,7 @@ comptime fn defaults() [] -> Str {
         [if f.default is None] {
             append(out, "${f.name}: required\n")
         } else {
-            let d: [f.type]? = f.default
+            let d: [f.type] = f.default
             append(out, "${f.name}: ${show(d)}\n")
         }
     }
